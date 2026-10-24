@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.env
+*.sqlite
+*.sqlite3
+10-fetch-the-ground/data/
+.DS_Store
+shots/
+15-scan-the-structures/data/

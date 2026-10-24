@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "types": ["vite/client", "node"],
+    "baseUrl": ".",
+    "paths": {
+      "@set-up/*": ["00-set-up/*"],
+      "@fetch-the-ground/*": ["10-fetch-the-ground/*"],
+      "@show-the-ground/*": ["20-show-the-ground/*"],
+      "@draw-proposals/*": ["30-draw-proposals/*"],
+      "@vote-on-proposals/*": ["40-vote-on-proposals/*"],
+      "@find-hotspots/*": ["50-find-hotspots/*"],
+      "@show-hotspots/*": ["55-show-hotspots/*"],
+      "@describe-hotspots/*": ["60-describe-hotspots/*"]
+    }
+  },
+  "include": ["05-start-the-app.ts", "vite.config.ts", "00-set-up", "10-fetch-the-ground", "20-show-the-ground", "30-draw-proposals", "40-vote-on-proposals", "50-find-hotspots", "55-show-hotspots", "60-describe-hotspots", "check-it-works"],
+  "exclude": ["node_modules", "dist", ".venv"]
+}

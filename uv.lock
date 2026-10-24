@@ -1,0 +1,8 @@
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "exit12n"
+version = "0.0.1"
+source = { virtual = "." }

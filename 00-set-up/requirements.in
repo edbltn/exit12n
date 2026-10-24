@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+numpy
+tifffile
+imagecodecs
+pillow
+httpx
+pytest
+python-multipart
+pyproj
+mapbox-earcut
+laspy[lazrs]
+scipy
+scikit-image
+psycopg[binary,pool]

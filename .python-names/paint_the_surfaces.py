@@ -1,0 +1,1 @@
+../15-scan-the-structures/65-paint-the-surfaces.py

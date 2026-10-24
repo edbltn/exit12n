@@ -1,0 +1,77 @@
+{
+  "tree1_cityedit.glb": {
+    "sourceSha256": "ac11933e76f93c17cc38f12e6f999244c06ede80fe5f77f5894e4fdb7967e74c",
+    "levels": {
+      "low": {
+        "file": "tree1_cityedit-low.glb",
+        "triangles": 240,
+        "bytes": 19316
+      },
+      "medium": {
+        "file": "tree1_cityedit-medium.glb",
+        "triangles": 342,
+        "bytes": 21840
+      }
+    }
+  },
+  "tree2_cityedit.glb": {
+    "sourceSha256": "19e02eb4b309fb705c7eb5e3d1cfa0b08532486a6d54088bebd6012f32bb9fbd",
+    "levels": {
+      "low": {
+        "file": "tree2_cityedit-low.glb",
+        "triangles": 92,
+        "bytes": 7404
+      },
+      "medium": {
+        "file": "tree2_cityedit-medium.glb",
+        "triangles": 223,
+        "bytes": 10708
+      }
+    }
+  },
+  "tree3_cityedit.glb": {
+    "sourceSha256": "54a5cd025120b35c19725fa713f5ad632c8870678bec58fa9d396419a155e763",
+    "levels": {
+      "low": {
+        "file": "tree3_cityedit-low.glb",
+        "triangles": 1039,
+        "bytes": 34692
+      },
+      "medium": {
+        "file": "tree3_cityedit-medium.glb",
+        "triangles": 4610,
+        "bytes": 121212
+      }
+    }
+  },
+  "tree4_cityedit.glb": {
+    "sourceSha256": "a356f83040ea7a221ec1504da97d64ac790c815eec4d50036952801db6bf3e16",
+    "levels": {
+      "low": {
+        "file": "tree4_cityedit-low.glb",
+        "triangles": 526,
+        "bytes": 21260
+      },
+      "medium": {
+        "file": "tree4_cityedit-medium.glb",
+        "triangles": 2116,
+        "bytes": 59960
+      }
+    }
+  },
+  "tree5_cityedit.glb": {
+    "sourceSha256": "647593f8c3a139fca49cb272c0bd0d27e72473a6300fc0b6f111daa7953f4372",
+    "levels": {
+      "low": {
+        "file": "tree5_cityedit-low.glb",
+        "triangles": 334,
+        "bytes": 16632
+      },
+      "medium": {
+        "file": "tree5_cityedit-medium.glb",
+        "triangles": 448,
+        "bytes": 19704
+      }
+    }
+  }
+}

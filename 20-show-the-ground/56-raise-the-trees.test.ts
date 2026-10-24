@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import { BoxGeometry, Color, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
+import { canopyOf, isConifer, modelledTrees, treeForm, treeVariant, treesFromTable, type TreeRow, type TreeVariant } from "./56-raise-the-trees";
+
+describe("treeForm", () => {
+  it("sizes a tree from the measurement, trunk from dbh", () => {
+    const t: TreeRow = [5, 6, 3, 20, 4, 12, "Quercus palustris"];
+    const f = treeForm(t, () => 99);
+    expect(f.baseZ).toBe(3);
+    expect(f.topZ).toBeCloseTo(23, 6);
+    expect(f.crownR).toBe(4);
+    expect(f.trunkD).toBeCloseTo(12 * 0.0254, 6);
+    expect(f.conifer).toBe(false);
+  });
+  it("falls back to the ground for the base and to 0.04 of the height for the trunk", () => {
+    const f = treeForm([5, 6, null, 15, 3, null, null], () => 7);
+    expect(f.baseZ).toBe(7);
+    expect(f.trunkD).toBeCloseTo(0.6, 6);
+  });
+  it("keeps the crown inside the tree's height", () => {
+    const f = treeForm([0, 0, 0, 6, 5, null, null], () => 0);
+    expect(f.crownBottomZ).toBeGreaterThan(f.baseZ);
+    expect(f.crownBottomZ).toBeLessThan(f.topZ);
+  });
+  it("tells the conifers by genus", () => {
+    for (const s of ["Pinus strobus", "Picea abies", "Taxus", "juniperus virginiana"]) expect(isConifer(s)).toBe(true);
+    for (const s of ["Quercus rubra", "Unknown", "", null]) expect(isConifer(s)).toBe(false);
+  });
+});
+
+describe("treesFromTable", () => {
+  const table = {
+    count: 2, file: "trees.i16", fields: ["x", "y", "groundZ", "heightM", "crownRadiusM", "dbhIn", "species"] as ["x", "y", "groundZ", "heightM", "crownRadiusM", "dbhIn", "species"],
+    scales: [0.1, 0.1, 0.01, 0.01, 0.01, 1, 1] as [number, number, number, number, number, number, 1], noData: -32768, species: [null, "Quercus rubra"],
+  };
+  it("decodes int16 steps, nulls and species", () => {
+    const raw = new Int16Array([5059, 9293, 250, 2492, 268, -32768, 0, -120, -30, -32768, 1500, 300, 14, 1]);
+    const rows = treesFromTable(table, raw);
+    expect(rows[0]![0]).toBeCloseTo(505.9, 6);
+    expect(rows[0]![2]).toBeCloseTo(2.5, 6);
+    expect(rows[0]![5]).toBeNull();
+    expect(rows[0]![6]).toBeNull();
+    expect(rows[1]![2]).toBeNull();
+    expect(rows[1]![5]).toBe(14);
+    expect(rows[1]![6]).toBe("Quercus rubra");
+  });
+  it("refuses a buffer of the wrong length", () => {
+    expect(() => treesFromTable(table, new Int16Array(13))).toThrow(/expected 2/);
+  });
+});
+
+describe("modelledTrees", () => {
+  const variant = (w: number, h: number): TreeVariant => ({ geometry: new BoxGeometry(w, h, w), width: w, depth: w, height: h, canopy: new Color("#3a6b2a") });
+  const variants = [variant(4, 6), variant(5, 7)];
+  it("stands every deciduous tree as a model, chunked so the chunks out of view are culled, conifers left out", () => {
+    const trees: TreeRow[] = [[0, 0, 1, 12, 3, null, "Quercus"], [10, 0, 1, 10, 2, null, null], [400, 0, 2, 8, 2, null, null], [5, 5, 1, 15, 3, null, "Pinus strobus"]];
+    const g = modelledTrees(trees, [[900, 900, 12]], () => 0, variants, 150);
+    const counts = g.children.map((m) => (m as InstancedMesh).count);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(4); // three scanned deciduous trees and one census tree
+    expect(g.children.length).toBeGreaterThanOrEqual(3); // three chunks at least
+    for (const m of g.children) expect((m as InstancedMesh).boundingSphere).toBeTruthy();
+  });
+  it("scales a model to the measured height and crown, keeping it within a plausible shape", () => {
+    const g = modelledTrees([[0, 0, 2, 12, 3, null, null]], [], () => 0, [variant(4, 6)], 150);
+    const m = g.children[0] as InstancedMesh;
+    const mat = new Matrix4(), pos = new Vector3(), q = new Quaternion(), sc = new Vector3();
+    m.getMatrixAt(0, mat); mat.decompose(pos, q, sc);
+    expect(pos.y).toBeCloseTo(2, 6); // on the measured ground
+    expect(sc.y).toBeCloseTo(2, 6); // 12 m tall from a 6 m model
+    expect(sc.x).toBeCloseTo(1.5, 6); // a 6 m crown from a 4 m model
+  });
+  it("gives a tree the same variant and turn on every load (seeded by its position)", () => {
+    const trees: TreeRow[] = Array.from({ length: 40 }, (_, i) => [i * 3.7, i * 1.3, 0, 10, 2, null, null]);
+    const twice = [0, 1].map(() => modelledTrees(trees, [], () => 0, [variant(4, 6), variant(5, 7), variant(3, 5)], 1e4)
+      .children.map((m) => { const mat = new Matrix4(); (m as InstancedMesh).getMatrixAt(0, mat); return [(m as InstancedMesh).count, ...mat.elements.map((e) => e.toFixed(6))].join(","); }));
+    expect(twice[0]).toEqual(twice[1]);
+    expect(twice[0]!.length).toBe(3); // every variant used
+  });
+});
+
+describe("treeVariant", () => {
+  it("bakes a model's parts into one geometry coloured by material, its trunk's foot at the origin", () => {
+    const root = new Group();
+    const trunk = new Mesh(new BoxGeometry(0.4, 4, 0.4), new MeshStandardMaterial({ color: new Color(0.07, 0.025, 0.002) }));
+    trunk.position.set(2, 2, 1); // its foot at (2, 0, 1)
+    const crown = new Mesh(new BoxGeometry(3, 3, 3), new MeshStandardMaterial({ color: new Color(0.03, 0.11, 0.03) }));
+    crown.position.set(2, 5, 1);
+    root.add(trunk, crown);
+    const v = treeVariant(root, 1);
+    expect(v.height).toBeCloseTo(6.5, 6);
+    expect(v.width).toBeCloseTo(3, 6);
+    v.geometry.computeBoundingBox();
+    expect(v.geometry.boundingBox!.min.y).toBeCloseTo(0, 6);
+    expect((v.geometry.boundingBox!.min.x + v.geometry.boundingBox!.max.x) / 2).toBeCloseTo(0, 6);
+    expect(v.geometry.getAttribute("color").count).toBe(v.geometry.getAttribute("position").count);
+    expect(v.canopy.g).toBeCloseTo(0.11, 6); // the canopy is the green part, not the trunk
+    expect(canopyOf([v, { ...v, canopy: new Color(0.05, 0.13, 0.05) }]).g).toBeCloseTo(0.12, 6);
+  });
+});

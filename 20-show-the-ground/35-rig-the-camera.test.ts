@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { PerspectiveCamera, Vector2, Vector3 } from "three";
+import { CameraRig, RIG, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, type Pose } from "./35-rig-the-camera";
+
+const flat = () => 0;
+const slope = (x: number, y: number) => 0.05 * x + 0.02 * y;
+const BOUNDS: [number, number, number, number] = [-5000, -5000, 5000, 5000];
+
+function camera(): PerspectiveCamera {
+  const c = new PerspectiveCamera(RIG.fovDeg, 1280 / 800, 1, 1000);
+  return c;
+}
+
+describe("the pitch curve", () => {
+  it("passes through its knots: 14° at 25 m, 30° at 120 m, 45° at 250 m, 61° at 500 m, 69° at 800 m, 72° from 2 km", () => {
+    for (const [d, p] of [[25, 14], [120, 30], [250, 45], [500, 61], [800, 69], [2000, 72], [6000, 72]] as const) expect(pitchDegFor(d)).toBeCloseTo(p, 9);
+    expect(pitchDegFor(10)).toBeCloseTo(14, 9); // level below the nearest zoom
+  });
+  it("rises monotonically to 2 km and is level beyond", () => {
+    let prev = -1;
+    for (let d = RIG.minDistanceM; d <= 2000; d *= 1.05) { const p = pitchDegFor(d); expect(p).toBeGreaterThan(prev); prev = p; }
+    for (let d = 2000; d <= RIG.maxDistanceM; d *= 1.2) expect(pitchDegFor(d)).toBeCloseTo(72, 9);
+  });
+  it("starts coming down around 600 to 800 m, and is oblique well before the ground", () => {
+    expect(pitchDegFor(1200)).toBeGreaterThan(70); // still near top-down at a kilometre and more
+    expect(pitchDegFor(650)).toBeLessThan(67); // coming down
+    expect(pitchDegFor(300)).toBeLessThan(50);
+    expect(pitchDegFor(60)).toBeLessThan(25);
+  });
+  it("takes an override (the ?pitch= debug param)", () => {
+    expect(pitchDegFor(800, RIG, 30)).toBe(30);
+  });
+});
+
+describe("placing the camera", () => {
+  it("looks at the focus from the heading's bearing, at the zoom's pitch, with near and far from the distance", () => {
+    const c = camera();
+    const pose: Pose = { x: 100, y: 200, headingDeg: 90, distance: 400 };
+    placeCamera(c, pose, 10, pitchDegFor(400));
+    const p = (pitchDegFor(400) * Math.PI) / 180;
+    expect(c.position.x).toBeCloseTo(100 + 400 * Math.cos(p), 6); // heading 90: the camera stands east of the focus
+    expect(c.position.y).toBeCloseTo(10 + 400 * Math.sin(p), 6);
+    expect(-c.position.z).toBeCloseTo(200, 6);
+    const ndc = new Vector3(100, 10, -200).project(c);
+    expect(Math.abs(ndc.x)).toBeLessThan(1e-9);
+    expect(Math.abs(ndc.y)).toBeLessThan(1e-9);
+    expect(c.near).toBeCloseTo(2, 9);
+    expect(c.far).toBeCloseTo(10000, 9);
+    placeCamera(c, { ...pose, distance: 30 }, 10, pitchDegFor(30));
+    expect(c.near).toBe(RIG.minNearM);
+  });
+});
+
+describe("zooming about the cursor", () => {
+  it("keeps the ground point under the cursor while the distance and the pitch change", () => {
+    for (const heightAt of [flat, slope]) {
+      const c = camera();
+      const pose: Pose = { x: 0, y: 0, headingDeg: 238, distance: 1200 };
+      placeCamera(c, pose, heightAt(0, 0), pitchDegFor(pose.distance));
+      const ndc = new Vector2(0.55, -0.35);
+      const anchor = groundUnder(c, ndc, heightAt(0, 0), new Vector3())!;
+      expect(anchor).not.toBeNull();
+      for (const d of [600, 150, 40, 25]) {
+        pose.distance = d;
+        // the solve moves the focus, and on a slope the focus height with it: the rig re-solves every
+        // frame with the height it has reached; four frames here
+        for (let frame = 0; frame < 4; frame++) solveAnchor(c, pose, anchor, ndc, heightAt(pose.x, pose.y), pitchDegFor(d));
+        placeCamera(c, pose, heightAt(pose.x, pose.y), pitchDegFor(d));
+        const back = anchor.clone().project(c);
+        expect(Math.hypot(back.x - ndc.x, back.y - ndc.y)).toBeLessThan(2e-3); // under a pixel at 1280 × 800
+        const under = groundUnder(c, ndc, anchor.y, new Vector3())!;
+        expect(under.distanceTo(anchor)).toBeLessThan(0.05); // and within 5 cm on the ground
+      }
+    }
+  });
+});
+
+describe("the rig", () => {
+  it("damps at 0.12 per 60 Hz frame, independent of the frame rate", () => {
+    expect(dampFactor(RIG.damping, 1 / 60)).toBeCloseTo(0.12, 9);
+    expect(1 - dampFactor(RIG.damping, 2 / 60)).toBeCloseTo(0.88 * 0.88, 9);
+  });
+  it("animates to a view, then settles and stops asking for frames within a second", () => {
+    const rig = new CameraRig(camera(), { heightAt: slope, bounds: BOUNDS });
+    rig.goTo({ x: 0, y: 0, headingDeg: 238, distance: 800 }, false);
+    expect(rig.update(1 / 60)).toBe(false);
+    rig.goTo({ x: -120, y: -150, headingDeg: 250, distance: 300 });
+    let frames = 0;
+    while (rig.update(1 / 60)) { frames++; if (frames > 600) break; }
+    expect(frames).toBeLessThan(60);
+    expect(rig.pose).toEqual({ x: -120, y: -150, headingDeg: 250, distance: 300 });
+    expect(rig.moving).toBe(false);
+  });
+  it("clamps the focus to the bounds and the distance to its range", () => {
+    const rig = new CameraRig(camera(), { heightAt: flat, bounds: BOUNDS });
+    rig.goTo({ x: 0, y: 0, headingDeg: 0, distance: 800 }, false);
+    rig.panBy(20000, -20000);
+    rig.zoomBy(1e6);
+    while (rig.update(1 / 60)) { /* settle */ }
+    expect(rig.pose.x).toBe(5000);
+    expect(rig.pose.y).toBe(-5000);
+    expect(rig.pose.distance).toBe(RIG.maxDistanceM);
+    rig.zoomBy(1e-6);
+    while (rig.update(1 / 60)) { /* settle */ }
+    expect(rig.pose.distance).toBe(RIG.minDistanceM);
+  });
+  it("keeps the camera clear of ground that rises behind it near the minimum zoom", () => {
+    const bluff = (_x: number, y: number) => (y < -10 ? 40 : 0); // a 40 m bluff 10 m south of the focus
+    const c = camera();
+    const rig = new CameraRig(c, { heightAt: bluff, bounds: BOUNDS });
+    rig.goTo({ x: 0, y: 0, headingDeg: 180, distance: RIG.minDistanceM }, false); // the camera stands south, over the bluff
+    rig.update(1 / 60);
+    expect(c.position.y).toBeGreaterThanOrEqual(42);
+    const ndc = new Vector3(0, 0, 0).project(c);
+    expect(Math.hypot(ndc.x, ndc.y)).toBeLessThan(1e-9); // still looking at the focus
+  });
+  it("turns the short way round", () => {
+    const rig = new CameraRig(camera(), { heightAt: flat, bounds: BOUNDS });
+    rig.goTo({ x: 0, y: 0, headingDeg: 350, distance: 800 }, false);
+    rig.turnBy(20);
+    rig.update(1 / 60);
+    expect(rig.pose.headingDeg).toBeGreaterThan(350); // toward 10° through 0°, not back through 180°
+    while (rig.update(1 / 60)) { /* settle */ }
+    expect(rig.pose.headingDeg).toBeCloseTo(10, 9);
+  });
+});

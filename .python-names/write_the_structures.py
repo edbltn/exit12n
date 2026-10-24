@@ -1,0 +1,1 @@
+../15-scan-the-structures/60-write-the-structures.py

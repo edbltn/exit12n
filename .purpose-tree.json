@@ -1,0 +1,11 @@
+{
+ "exempt": [
+  "60-describe-hotspots/tales_link.py",
+  "60-describe-hotspots/place_summary.py",
+  "40-vote-on-proposals/nyc-proposal-types.json"
+ ],
+ "lingua_franca": [
+  "data",
+  "models"
+ ]
+}

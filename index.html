@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Exit 12N: edit the street in 3D</title>
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@300..700&display=swap" />
+    <link rel="stylesheet" href="/20-show-the-ground/90-style-the-page.css" />
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="chrome">
+      <div class="plate toolbar" id="toolbar">
+        <div class="logo"><b>EXIT 12N</b></div>
+        <div id="tools" role="toolbar" aria-label="Tools"></div>
+        <button type="button" class="tool" id="layers-button" aria-haspopup="true" aria-expanded="false" aria-controls="layers">Layers</button>
+      </div>
+    </div>
+    <div id="rail"></div>
+    <div id="layers" class="plate popover" hidden></div>
+    <div id="zoom"></div>
+    <div id="credits">Ground: USGS 3DEP 1 m · Imagery: NYS ITS orthos (spring, leaf-off) · Buildings: NYC 3D Building Model (LOD2) + NYC Open Data footprints · Trees: NYC 2021 LiDAR canopy (NYS GIS) + NYC Parks · Bridges, parks, rail: © OpenStreetMap contributors</div>
+    <script type="module" src="/05-start-the-app.ts"></script>
+  </body>
+</html>

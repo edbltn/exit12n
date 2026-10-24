@@ -1,0 +1,16 @@
+# What never goes to Cloud Build. 20-deploy-the-api.sh stages only the API's files; this is the fence
+# behind that, should the staged context (or the project root) ever be uploaded as it is.
+.gcloudignore
+.git
+.env
+.venv/
+node_modules/
+dist/
+shots/
+10-fetch-the-ground/data/
+15-scan-the-structures/data/
+__pycache__/
+*.pyc
+*.sqlite
+*.sqlite3
+*.test.py

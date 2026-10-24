@@ -1,0 +1,1 @@
+../15-scan-the-structures/50-set-the-decks-and-piers.py

@@ -1,0 +1,13 @@
+[project]
+name = "exit12n"
+version = "0.0.1"
+description = "Edit the street in 3D (backend + ground data tools)"
+requires-python = ">=3.12"
+
+# Numbered story folders hold the Python modules (rule 8: the importable
+# module drops the number). This mapping is the one place that records it.
+[tool.pytest.ini_options]
+pythonpath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"]
+testpaths = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"]
+python_files = ["test_*.py", "*.test.py"]
+addopts = "--import-mode=importlib"

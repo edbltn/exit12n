@@ -1,0 +1,1 @@
+../60-describe-hotspots/20-fake-a-tales-room.py

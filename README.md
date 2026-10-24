@@ -1,0 +1,55 @@
+Edit the street in 3D: place proposals and draw surface-following paths on a leaf-off model of the Exit 12N area, vote on them, find the hotspots, and describe each hotspot in Tales.
+
+# exit12n
+
+A 3D, street-level sibling of [City Edit](https://cityedit.org): one level more granular than a block, in City Edit's look. It is about the Henry Hudson Parkway exit 12N easement: the off-ramp to W 125th St and the on-ramp back, about 850 m of ramp along Riverside Park in Manhattan (origin 40.81765, -73.961037). Three study areas frame it. The easement (the ramps plus 100 m by default) shows in full colour. The neighbourhood around it, Riverside Park north of W 96th St, Morningside Heights, Manhattanville-West Harlem and the Hudson out to the New Jersey line, shows slightly greyed. People draw and vote in both. Everything beyond is a fog of war.
+
+Run it with one command (see `00-set-up/`), open the printed `http://localhost:<port>/`, and you get: leaf-off terrain graded toward summer grass, textured as asphalt, concrete, grass and leaf litter near the camera, the measured trees (leaf-off models up close), buildings, bridges and piers raised on it under a soft sun (each a toggle), a toggle for Google's photorealistic 3D layer, one menu at a time: a toolbar to place proposals from a preset menu (each a low-poly object fixed to the map, shaped in a popup: circle or square, radius, turn) and to draw paths by pressing and dragging over the terrain's shortest way, reshaped by dragging; proposal types with sensible defaults, notes, up/down votes from the moment a drawing exists, a hover card of every proposal grouped there, a heatmap of where people drew the most, labels on the top three hotspots, a contested-first sort, GeoJSON export, and a Tales room per hotspot.
+
+## How it works
+
+Each numbered folder is one step of the story, in order. The first line of each folder's `README.md` says what the step is for.
+
+### 00-set-up
+Install dependencies, put the Map Tiles API key in `.env`, and start the frontend and the backend with one command.
+
+### 10-fetch-the-ground
+Define the three study areas (the easement, the neighbourhood, the fog beyond), download the 1 m DEM and leaf-off orthoimagery around the easement, a 2 m grid over the neighbourhood and an 8 m context, and the neighbourhood's trees, building heights, bridges, park features and street surfaces (the planimetrics' roadbed, sidewalks and medians).
+
+### 15-scan-the-structures
+Scan what stands on the ground from measured data: trees from the 2021 LiDAR canopy, buildings from the city's LOD2 model, and bridge decks, elevated stations, piers and seawalls from the planimetrics; and paint the ground's surface classes (asphalt, concrete, grass, leaf litter, water) from the planimetrics, the site's features and the LiDAR's classes.
+
+### 20-show-the-ground
+Render the grids draped with the leaf-off imagery in three.js, textured by surface class near the camera, shaded by study area (full colour, slightly greyed, fog of war), raise the scanned trees (leaf-off models up close), buildings, bridges and piers under a soft sun that casts the proposals' shadows, with Google's photorealistic 3D tiles as a toggle layer; a toolbar and one menu at a time.
+
+### 30-draw-proposals
+Place proposals from a preset menu and draw paths in the easement or the neighbourhood by pressing and dragging, each path the shortest way over the surface; stand each on the map as a low-poly object; shape a place in its popup (circle or square, radius, turn, a name for create-your-own) or by hand (move, turn, resize), bend or extend a path by dragging it, and set its type and width; every drawing is saved as soon as it exists.
+
+### 40-vote-on-proposals
+Give each drawing a proposal type (City Edit's NYC list and the meeting's own presets, with per-type defaults) and its object on the map (CC0 models or a parametric shape), persist submissions, and up/down-vote them.
+
+### 50-find-hotspots
+Cluster points and lines into a heatmap, rank the hotspots with points and lines treated fairly, and compute an average point or line plus a vote summary for each.
+
+### 55-show-hotspots
+Paint the heatmap on the ground, label the top three hotspots, list them ranked or contested-first while nothing is selected, show each one's averaged shape, vote summary and notes, and, under the pointer, every proposal grouped with the drawing there.
+
+### 60-describe-hotspots
+Open a Tales description room tied to a hotspot, pre-filled with the hotspot's vote summary (locally; the public prototype has no Tales).
+
+### 70-deploy-the-prototype
+Put the prototype on the web for the workshop: the votes API on Cloud Run with its rows in Postgres, the client at https://sphericalharmonics.org/exit12n/, and a smoke check of the live page.
+
+## Checks
+
+`check-it-works/` holds the headless checks that drive the running app (screenshots, drawing, hotspots, Tales round trip): outside the story, but proving each step of it. `05-serve-the-build.mjs` runs them against the production bundle served as a static host would, and measures the first paint: 11.05 MB on 2026-10-23 after the redesign (10.99 before it), the ground first and the structures, surfaces and models after it. Unit tests sit beside the code they check.
+
+## How the pieces talk
+
+The entry, `05-start-the-app.ts`, makes one `App` (`20-show-the-ground/05-keep-the-app-state.ts`) with typed state and typed events, and hands it to each step in story order: the drawing step announces that the submissions, the selection or the drawing under the pointer changed, the hotspot step listens (and shows the hover card) and announces the selected hotspot, the describe step listens for that; the chrome says which one menu is open, and the rail and the shape popup step aside while one is. Every caught error goes through the app to the status line in the chrome. Every data file is checked against a pydantic model when Python writes it and a zod schema when the viewer reads it. The votes API keeps its rows behind one storage interface: SQLite locally, Postgres when `EXIT12N_DATABASE_URL` is set. `npm run build` (with `VITE_BASE_PATH` and `VITE_API_URL`) makes a static bundle with the web copies of the data next to it.
+
+## Conventions
+
+This tree follows the "purpose tree" convention (every folder is a goal in plain words; numbered folders tell the story in order). Code files are numbered, verb-first actions in story order within their folder (`00-` is the folder's front door; tests sit beside their subject). Tool-pinned files stay at the root: `package.json`, `tsconfig.json`, `vite.config.ts`, `pyproject.toml`, `index.html`, `.env`, `.gitignore`; the app's entry is `05-start-the-app.ts`, referenced from `index.html` (05, not 00, so it does not share a number with `00-set-up`). Python files are numbered too, and both pipelines share one geometry module (`10-fetch-the-ground/10-measure-in-local-metres.py`); an import hook installed in the venv (`00-set-up/05-find-numbered-modules.py`, via a `.pth` written by the start script) resolves `import serve_the_votes` to `40-vote-on-proposals/50-serve-the-votes.py`, and `.python-names/` holds symlinks for editors (`pyrightconfig.json`). Borrowed files keep their source names (`.purpose-tree.json`). Numbered folders are reached from TypeScript through path aliases (`@show-the-ground/*` and so on; see `tsconfig.json`) and from Python through `pythonpath` entries in `pyproject.toml`.
+
+Code, icons and the look borrowed from City Edit, and the CC0 models and textures (Kenney, Quaternius, ambientCG), are listed in `BORROWED.md`.

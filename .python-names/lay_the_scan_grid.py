@@ -1,0 +1,1 @@
+../15-scan-the-structures/05-lay-the-scan-grid.py

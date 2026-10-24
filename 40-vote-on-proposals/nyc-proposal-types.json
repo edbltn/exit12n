@@ -1,0 +1,246 @@
+{
+ "format": "cityedit.vote_type_hierarchy/1",
+ "map": "nyc-proposals",
+ "generated_at": "2026-10-05T09:54:25Z",
+ "max_options": 253,
+ "source": {
+  "api": "https://cityedit.org",
+  "exported_at": "2026-10-05T09:54:25Z",
+  "vote_type_count": 38
+ },
+ "root": {
+  "id": "root",
+  "label": "What to change",
+  "description": "The changes people can ask for on the NYC Proposals map",
+  "vote_types": [
+   {
+    "id": "v01",
+    "label": "Fix dangerous intersection",
+    "kind": "point",
+    "description": "An intersection where crossing, turning or speeding makes it dangerous; make it safer"
+   },
+   {
+    "id": "v02",
+    "label": "Add pedestrian signal",
+    "kind": "point",
+    "description": "A walk signal for people crossing where there is none"
+   },
+   {
+    "id": "v03",
+    "label": "Fix signal timing",
+    "kind": "point",
+    "description": "Change how a traffic light's phases are timed"
+   },
+   {
+    "id": "v04",
+    "label": "Daylight this corner",
+    "kind": "point",
+    "description": "Remove parking at a corner so drivers and walkers can see each other"
+   },
+   {
+    "id": "v05",
+    "label": "Add curb extension",
+    "kind": "point",
+    "description": "Extend the sidewalk into the parking lane at a corner to shorten the crossing"
+   },
+   {
+    "id": "v06",
+    "label": "Add raised crosswalk",
+    "kind": "point",
+    "description": "A crosswalk raised to sidewalk height so cars slow down"
+   },
+   {
+    "id": "v07",
+    "label": "Add pedestrian refuge island",
+    "kind": "point",
+    "description": "A median island where people crossing a wide street can wait"
+   },
+   {
+    "id": "v08",
+    "label": "Ban turn on red",
+    "kind": "point",
+    "description": "Stop drivers turning on a red light"
+   },
+   {
+    "id": "v09",
+    "label": "Add intersection lighting",
+    "kind": "point",
+    "description": "Street or pedestrian lighting where it is too dark"
+   },
+   {
+    "id": "v10",
+    "label": "Add protected bike lane",
+    "kind": "route",
+    "description": "A bike lane separated from cars by a physical barrier"
+   },
+   {
+    "id": "v11",
+    "label": "Add traffic calming",
+    "kind": "route",
+    "description": "Slow drivers down on a street: speed bumps, narrower lanes, other physical measures"
+   },
+   {
+    "id": "v12",
+    "label": "Add crosswalk",
+    "kind": "route",
+    "description": "A marked crosswalk where people cross"
+   },
+   {
+    "id": "v13",
+    "label": "Widen sidewalk",
+    "kind": "route",
+    "description": "More sidewalk width along a street"
+   },
+   {
+    "id": "v14",
+    "label": "Lower speed limit",
+    "kind": "route",
+    "description": "A lower posted speed limit on a street"
+   },
+   {
+    "id": "v15",
+    "label": "Add tree",
+    "kind": "point",
+    "description": "Plant a street tree"
+   },
+   {
+    "id": "v16",
+    "label": "Add bus lane",
+    "kind": "route",
+    "description": "A lane for buses only"
+   },
+   {
+    "id": "v17",
+    "label": "Add pedestrian plaza",
+    "kind": "point",
+    "description": "Turn street space into a car-free plaza"
+   },
+   {
+    "id": "v18",
+    "label": "Street redesign",
+    "kind": "point",
+    "description": "A broad redesign of a street or corridor"
+   },
+   {
+    "id": "v19",
+    "label": "Add bike lane",
+    "kind": "route",
+    "description": "A painted bike lane"
+   },
+   {
+    "id": "v20",
+    "label": "Add bike parking",
+    "kind": "point",
+    "description": "Bike racks or bike parking"
+   },
+   {
+    "id": "v21",
+    "label": "Add Citibike station",
+    "kind": "point",
+    "description": "A bike-share dock"
+   },
+   {
+    "id": "v22",
+    "label": "Improve sidewalk",
+    "kind": "route",
+    "description": "Make a sidewalk better to walk on along a street"
+   },
+   {
+    "id": "v23",
+    "label": "Add pedestrian bridge",
+    "kind": "point",
+    "description": "A bridge for people walking over a road, rail or water"
+   },
+   {
+    "id": "v24",
+    "label": "Improve accessibility",
+    "kind": "route",
+    "description": "Make a street usable by wheelchair users and people with disabilities"
+   },
+   {
+    "id": "v25",
+    "label": "Fix curb cut",
+    "kind": "point",
+    "description": "Repair a broken or missing curb ramp"
+   },
+   {
+    "id": "v26",
+    "label": "Add bench",
+    "kind": "point",
+    "description": "A public bench to sit on"
+   },
+   {
+    "id": "v27",
+    "label": "Add bus shelter",
+    "kind": "point",
+    "description": "A shelter at a bus stop"
+   },
+   {
+    "id": "v28",
+    "label": "Add tree-lined street",
+    "kind": "route",
+    "description": "Plant trees along a whole street"
+   },
+   {
+    "id": "v29",
+    "label": "Add planter boxes",
+    "kind": "point",
+    "description": "Planters on the sidewalk or street"
+   },
+   {
+    "id": "v30",
+    "label": "Add curb cut",
+    "kind": "point",
+    "description": "A new curb ramp at a crossing"
+   },
+   {
+    "id": "v31",
+    "label": "Add tactile paving",
+    "kind": "point",
+    "description": "Textured paving at a crossing for blind people"
+   },
+   {
+    "id": "v32",
+    "label": "Add audible pedestrian signal",
+    "kind": "point",
+    "description": "A walk signal that makes sound for blind people"
+   },
+   {
+    "id": "v33",
+    "label": "Extend crossing time",
+    "kind": "point",
+    "description": "More time to cross on the walk signal"
+   },
+   {
+    "id": "v34",
+    "label": "Add subway elevator",
+    "kind": "point",
+    "description": "An elevator at a subway station"
+   },
+   {
+    "id": "v35",
+    "label": "Fix broken elevator",
+    "kind": "point",
+    "description": "Repair an out-of-service elevator"
+   },
+   {
+    "id": "v36",
+    "label": "Add accessible parking space",
+    "kind": "point",
+    "description": "A parking space for people with disabilities"
+   },
+   {
+    "id": "v37",
+    "label": "Clear sidewalk obstruction",
+    "kind": "point",
+    "description": "Remove something blocking the sidewalk"
+   },
+   {
+    "id": "v38",
+    "label": "Fix broken sidewalk",
+    "kind": "route",
+    "description": "Repair cracked or broken sidewalk"
+   }
+  ]
+ }
+}

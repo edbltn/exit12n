@@ -1,0 +1,29 @@
+{
+  "name": "exit12n",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Edit the street in 3D: draw, vote, find hotspots, describe them in Tales. Pilot of the purpose-tree convention.",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "check:build": "node check-it-works/05-serve-the-build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/three": "^0.170.0",
+    "playwright": "^1.48.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.1.0"
+  },
+  "dependencies": {
+    "3d-tiles-renderer": "^0.5.3",
+    "three": "^0.170.0",
+    "zod": "^3.23.8"
+  }
+}
