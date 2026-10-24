@@ -16,9 +16,17 @@ Step 60's Tales room per hotspot: the open turn's signed link and prompt, and th
 ### 40-add-rotation-and-a-name
 A placed shape's turn (degrees clockwise from north) and the name a "create your own" proposal is given.
 
+### 60-create-people
+The name each browser goes by, under its device hash, with the counting hash its votes carry and the Auth0 subject once it signed in.
+
+### 70 Cache resolved types
+What Clef answered for each create-your-own name, so a name costs one request ever.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
 - `20-add-a-note.sql`: Add the author's note to each submission.
 - `30-create-hotspot-descriptions.sql`: Create the table of Tales descriptions per hotspot.
 - `40-add-rotation-and-a-name.sql`: Add a placed shape's turn and a create-your-own proposal's name to each submission.
+- `60-create-people.sql`: Create the table of names per browser.
+- `70-cache-resolved-types.sql`: Create the table of Clef's answers for create-your-own names, keyed by kind and normalised name.

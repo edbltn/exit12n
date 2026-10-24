@@ -62,3 +62,18 @@ def test_ip_counting_collapses_devices_behind_one_address(tmp_path, monkeypatch)
     assert len(votes) == 1 and votes[0]["dir"] == 1
     me = c.get("/api/me", headers={"X-Voter-Id": "voter-bbbbbbbb"}).json()
     assert votes[0]["voterId"] == me["countingId"] != me["authorId"]
+
+
+def test_a_drawing_others_voted_on_is_fixed(tmp_path, monkeypatch):
+    c, _ = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    b = {"X-Voter-Id": "voter-bbbbbbbb"}
+    c.post("/api/submissions", json=SUB, headers=a)
+    c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=a)
+    assert c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 2}, headers=a).status_code == 200
+    assert c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=b).json()["lockedByOthers"] is True
+    r = c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 3}, headers=a)
+    assert r.status_code == 409 and r.json() == {"error": "locked", "votes": 2}
+    assert c.delete("/api/submissions/sub-000001", headers=a).status_code == 409
+    c.post("/api/submissions/sub-000001/vote", json={"dir": 0}, headers=b)
+    assert c.delete("/api/submissions/sub-000001", headers=a).status_code == 204

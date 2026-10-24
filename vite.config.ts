@@ -3,8 +3,7 @@
 // aliases below (kept in step with tsconfig.json "paths").
 //
 // A production build (`npm run build`) honours VITE_BASE_PATH (where the site lives, e.g. /exit12n/)
-// and VITE_API_URL (the votes API on its own host); three.js and the 3D tiles renderer get chunks of
-// their own, and the web copies of the data (int16 heights, web orthos, the compact structures and the
+// and VITE_API_URL (the votes API on its own host); three.js gets a chunk of its own, and the web copies of the data (int16 heights, web orthos, the compact structures and the
 // streets' meshes, each binary as its .gz) and three's Draco decoder are copied next to the bundle.
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,7 +36,8 @@ export function webDataFiles(): string[] {
     files.push(`${ground}/${m.int16 ? `${m.int16.file}.gz` : m.heightsFile}`, `${ground}/${m.orthoWebFile ?? m.orthoFile}`);
   }
   for (const f of ["scan.json", "trees-web.json", "trees.i16.gz", "buildings-web.json", "buildings.i16.gz", "decks.json", "piers.json",
-    "surfaces-ground.json", "surfaces-ground.i16.gz", "surfaces-ground.u16.gz", "surfaces-lines.json", "surfaces-lines.i16.gz", "surfaces-lines.u16.gz"]) files.push(`${scan}/${f}`);
+    "surfaces-ground.json", "surfaces-ground.i16.gz", "surfaces-ground.u16.gz", "surfaces-lines.json", "surfaces-lines.i16.gz", "surfaces-lines.u16.gz",
+    "street-names.json"]) files.push(`${scan}/${f}`);
   return files.filter((f) => existsSync(here(`./${f}`)));
 }
 
@@ -71,8 +71,8 @@ const base = process.env.VITE_BASE_PATH ?? "/";
 
 export default defineConfig({
   base: base.endsWith("/") ? base : `${base}/`,
-  // Only the Map Tiles key crosses into the browser bundle; nothing else from .env does.
-  envPrefix: ["VITE_", "GOOGLE_MAP_TILES_API_KEY"],
+  // Nothing from .env crosses into the browser bundle but VITE_ variables.
+  envPrefix: ["VITE_"],
   resolve: { alias: storyAliases },
   plugins: [copyTheData()],
   build: {
@@ -81,10 +81,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          // Vite's preload helper is shared by the app and the tiles renderer: kept apart, so loading the
-          // app does not pull in the tiles chunk, which only Google 3D needs.
-          if (id.includes("vite/preload-helper")) return "preload";
-          if (id.includes("node_modules/3d-tiles-renderer")) return "tiles";
           if (id.includes("node_modules/three/")) return "three";
           return undefined;
         },
@@ -96,7 +92,7 @@ export default defineConfig({
     // The Python API (40-vote-on-proposals + 60-describe-hotspots) and the
     // ground data (10-fetch-the-ground/data) are served through Vite in dev.
     proxy: {
-      "/api": { target: `http://127.0.0.1:${process.env.EXIT12N_API_PORT ?? 5112}`, changeOrigin: true },
+      "/api": { target: `http://127.0.0.1:${process.env.EXIT12N_API_PORT ?? 5112}`, changeOrigin: true, ws: true }, // ws: the live presence socket
     },
     fs: { allow: ["."] },
   },

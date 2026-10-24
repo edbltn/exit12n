@@ -1,15 +1,20 @@
-// The entry point: weigh → paint heat → group points and lines → score →
-// rank fairly → hotspots. Pure and deterministic: the same submissions in any
-// order give byte-identical output.
+// The entry point: weigh → stamp the footprints → join them into patches → carve each patch
+// into clusters by type → paint the consensus heat → score and rank the clusters → trace their
+// outlines. A cluster ranks by consensus: its members' people score (support − oppose)
+// times how much the heat on its cells agrees (s² × type bonus, heat-weighted), so a crowd
+// asking for one thing outranks the same crowd split across families. Pure and deterministic: the same submissions in any order give byte-identical
+// output, and the cluster grid in the heat answers "which hotspot is here" in O(1).
 
-import type { Hotspot, HotspotOptions, HotspotResult, Kind, Submission, XYZ } from "./05-define-the-contract";
+import type { Hotspot, HotspotOptions, HotspotResult, Submission, XYZ } from "./05-define-the-contract";
 import { DEFAULT_OPTIONS } from "./05-define-the-contract";
-import { groupLines } from "./40-group-lines";
-import { groupPoints } from "./30-group-points";
 import { hashId, hyp } from "./07-measure-geometry";
-import { paintHeat } from "./20-paint-heat";
-import { rankFairly, scoreOf, tally } from "./50-rank-fairly";
 import { type Item, weighSubmissions } from "./10-weigh-submissions";
+import { stampAll } from "./20-stamp-footprints";
+import { joinFootprints } from "./30-join-the-footprints";
+import { type Cluster, carveClusters } from "./40-carve-the-clusters";
+import { paintConsensus } from "./45-paint-the-consensus";
+import { rankFairly, scoreOf, tally } from "./50-rank-fairly";
+import { traceOutlines } from "./55-trace-the-outlines";
 
 /** The earliest member (createdAt, then id) anchors the hotspot's identity. */
 function anchorOf(members: Item[]): Item {
@@ -34,38 +39,69 @@ function midpoint(p: XYZ[]): XYZ {
 export function findHotspots(subs: Submission[], opts: Partial<HotspotOptions> = {}): HotspotResult {
   const o: HotspotOptions = { ...DEFAULT_OPTIONS, ...opts };
   const { items, skippedIds, duplicateIds } = weighSubmissions(subs, o);
-  const heat = paintHeat(items, o);
-  const points = items.filter((it) => it.sub.kind === "point");
-  const lines = items.filter((it) => it.sub.kind === "line");
+  const stamps = stampAll(items, o);
+  const patches = joinFootprints(stamps);
+  const carving = carveClusters(items, stamps, patches);
+  const heat = paintConsensus(items, stamps, carving, o);
 
-  type Draft = Omit<Hotspot, "rank"> & { members: number };
+  // How much each cluster's people agree: its cells' consensus over their plain heat (s² × type bonus, heat-weighted).
+  const held = new Float64Array(carving.clusters.length);
+  const mass = new Float64Array(carving.clusters.length);
+  for (let i = 0; i < carving.label.length; i++) {
+    const c = carving.label[i]!;
+    if (c < 0) continue;
+    held[c]! += heat.consensus[i]!;
+    mass[c]! += heat.point[i]! + heat.line[i]!;
+  }
+
+  type Draft = Omit<Hotspot, "rank" | "outline" | "footprint"> & { members: number; cluster: number };
   const drafts: Draft[] = [];
-  const add = (kind: Kind, members: Item[], representative: Hotspot["representative"], footprint: Hotspot["footprint"]) => {
-    const t = tally(members);
-    if (t.people < o.minPeople) return;
-    const anchor = anchorOf(members);
+  carving.clusters.forEach((c: Cluster, ci) => {
+    const t = tally(c.allocated, c.typeId);
+    if (t.people < o.minPeople || c.cells === 0) return;
+    const anchor = anchorOf(c.members);
+    const score = scoreOf(tally(c.members), o);
+    const top = c.top;
+    const coords = top.samples ?? [[top.x, top.y, top.z] as XYZ];
     drafts.push({
-      id: `hs-${kind[0]}-${hashId(anchor.sub.id)}`,
-      kind,
-      score: scoreOf(t, o),
+      id: `hs-c-${hashId(anchor.sub.id)}`,
+      kind: top.sub.kind,
+      typeId: c.typeId,
+      familyId: c.familyId,
+      score,
+      consensus: score * (mass[ci]! > 0 ? held[ci]! / mass[ci]! : 0),
       kindNormalizedScore: 0,
       anchorId: anchor.sub.id,
-      representative,
-      center: midpoint(representative.coords),
-      footprint,
-      memberIds: members.map((m) => m.sub.id).sort(),
+      topId: top.sub.id,
+      topNet: top.net,
+      representative: { coords, widthM: top.widthM, ...(top.sub.kind === "point" ? { shape: top.sub.shape === "square" ? "square" : "circle" } : {}) },
+      center: top.sub.kind === "point" ? [top.x, top.y, top.z] : midpoint(coords),
+      cells: c.cells,
+      memberIds: c.members.map((m) => m.sub.id).sort(),
+      allocatedIds: c.allocated.map((m) => m.sub.id).sort(),
       typeTally: t.types,
       people: t.people,
       support: t.support,
       oppose: t.oppose,
       both: t.both,
-      members: members.length,
+      members: c.members.length,
+      cluster: ci,
     });
-  };
-  for (const g of groupPoints(points, o)) add("point", g.members, g.representative, g.footprint);
-  for (const g of groupLines(lines, o)) add("line", g.members, g.representative, g.footprint);
+  });
+  const shares = { point: 0, line: 0 };
+  for (const it of items) shares[it.sub.kind]++;
+  const ranked = rankFairly(drafts, shares, o).slice(0, o.limit);
 
-  const ranked = rankFairly(drafts, { point: points.length, line: lines.length }, o);
-  const hotspots: Hotspot[] = ranked.slice(0, o.limit).map(({ members: _members, ...d }, i) => ({ ...d, rank: i + 1 }));
+  // The label grid now names hotspots: cluster index → position in the ranked list (−1 when dropped).
+  const toHotspot = new Int32Array(carving.clusters.length).fill(-1);
+  ranked.forEach((d, i) => { toHotspot[d.cluster] = i; });
+  const label = heat.cluster;
+  for (let i = 0; i < label.length; i++) if (label[i]! >= 0) label[i] = toHotspot[label[i]!]!;
+
+  const outlines = traceOutlines(label, stamps.frame, ranked.length);
+  const hotspots: Hotspot[] = ranked.map(({ members: _members, cluster: _cluster, ...d }, i) => {
+    const outline = outlines[i]!;
+    return { ...d, rank: i + 1, outline, footprint: outline[0] ?? [] };
+  });
   return { hotspots, heat, skippedIds, duplicateIds };
 }

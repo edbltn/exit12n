@@ -1,6 +1,8 @@
 # Keys and accounts
 
-## Google Map Tiles API (photorealistic 3D tiles)
+## Google Map Tiles API (photorealistic 3D tiles): no longer used
+
+The Google 3D layer was removed on 2026-10-24 (Eric: Trees, Buildings and Bridges only). The key can be deleted in the console; the notes below are history.
 
 Set up on 2026-10-19 with the gcloud CLI (account `eric@sphericalharmonics.org`):
 

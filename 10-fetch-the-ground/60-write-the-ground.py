@@ -80,7 +80,7 @@ class Edge(Strict):
 
 class Easement(Strict):
     #: "returned" (the research's easement.geojson) or "ramp-footprint" (the off-ramp's own roadbed, the default)
-    kind: Literal["returned", "ramp-footprint"]
+    kind: Literal["editable", "returned", "ramp-footprint"]
     source: str
     #: the margin grown round the ramp's footprint (m)
     marginM: float

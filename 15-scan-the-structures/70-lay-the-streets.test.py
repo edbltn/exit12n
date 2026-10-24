@@ -1,7 +1,8 @@
 import json
 
 import numpy as np
-from lay_the_streets import Lattice, Soup, curb_of, encode, march, undelta, nonzero_inside, polygon_sdf, rings_to_segments, strip, tiles_of
+from lay_the_streets import (Lattice, Soup, chain_ways, court_lines, curb_of, encode, march, undelta, nonzero_inside, play_kind, polygon_sdf,
+                             rings_to_segments, simplify, strip, tiles_of)
 from measure_in_local_metres import Frame
 
 
@@ -80,3 +81,36 @@ def test_tiles_round_trip_through_the_int16_encoding(tmp_path):
     want = pos[np.array([[0, 1, 2], [0, 2, 3]])].reshape(-1, 3)
     assert {tuple(np.round(r, 2)) for r in back} == {tuple(np.round(r, 2)) for r in want}
     assert meta["triangleCount"] == 2 and json.loads((tmp_path / "t.json").read_text())["vertexFile"] == "t.i16"
+
+
+def test_one_tennis_court_gets_its_nine_lines_and_a_whole_club_none():
+    # a court turned 29 degrees, as Manhattan's grid is
+    a = np.radians(29)
+    u, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+    ring = [list(100 * u + su * 11.885 * u + sn * 5.485 * n) for su, sn in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    lines = court_lines(ring)
+    assert len(lines) == 9
+    ends = np.vstack(lines)
+    # every line stays on the court: within its half length and half width of the centre
+    rel = ends - 100 * u
+    assert (np.abs(rel @ u) <= 11.885 + 1e-6).all() and (np.abs(rel @ n) <= 5.485 + 1e-6).all()
+    assert court_lines([[0, 0], [147, 0], [147, 45], [0, 45]]) == []
+
+
+def test_play_kinds_follow_the_sport_tag():
+    assert play_kind({"leisure": "pitch", "sport": "tennis"}) == "tennis"
+    assert play_kind({"leisure": "pitch", "sport": "table_tennis"}) == "pitch"
+    assert play_kind({"leisure": "pitch", "sport": "soccer;basketball"}) == "basketball"
+    assert play_kind({"leisure": "playground"}) == "playground"
+    assert play_kind({"highway": "pedestrian", "area": "yes"}) == "plaza"
+    assert play_kind({"leisure": "park"}) is None
+
+
+def test_ways_of_one_name_chain_end_to_end_either_way_round():
+    ways = [{"nodes": [2, 3], "pts": [[10, 0], [20, 0]]}, {"nodes": [1, 2], "pts": [[0, 0], [10, 0]]},
+            {"nodes": [4, 3], "pts": [[30, 0], [20, 0]]}, {"nodes": [8, 9], "pts": [[0, 50], [10, 50]]}]
+    chains = chain_ways(ways)
+    assert sorted(len(c) for c in chains) == [2, 4]
+    long = max(chains, key=len)
+    assert [p[0] for p in long] in ([0, 10, 20, 30], [30, 20, 10, 0])
+    assert simplify(np.array([[0, 0], [10, 0.5], [20, 0]], float), 2.0).tolist() == [[0, 0], [20, 0]]

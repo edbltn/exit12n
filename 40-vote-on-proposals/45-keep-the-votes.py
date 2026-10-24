@@ -7,6 +7,12 @@ in `schema_changes`. A database from before that record (the old `CREATE TABLE I
 recognised by its tables and columns, so its rows stay as they are.
 
 Votes come back collapsed onto the counting identity (`device` or `ip`, see 50-serve-the-votes.py).
+
+A drawing is its author's to change (update, reshape, delete) only until someone else votes on it, either
+way; the author's own vote does not count. Every write checks that inside the transaction that writes,
+holding the lock a vote must also take (SQLite: BEGIN IMMEDIATE, the database's write lock; Postgres:
+SELECT ... FOR UPDATE on the submission's row, which `cast_vote` locks too), so a vote and an edit never
+interleave: an edit that loses the race is refused with LockedByVotes.
 """
 from __future__ import annotations
 
@@ -33,6 +39,14 @@ class Missing(Exception):
     """No submission (or hotspot) with that id."""
 
 
+class LockedByVotes(Exception):
+    """Someone besides its author has voted on the drawing, so it is fixed; `votes` people have voted on it."""
+
+    def __init__(self, sid: str, votes: int) -> None:
+        super().__init__(f"{sid} is fixed: {votes} people voted")
+        self.votes = votes
+
+
 class Store(Protocol):
     kind: str
 
@@ -40,6 +54,7 @@ class Store(Protocol):
     def list_submissions(self) -> list[Row]: ...
     def get_submission(self, sid: str) -> Row | None: ...
     def author_of(self, sid: str) -> str | None: ...
+    def others_voted(self, sid: str, author_device: str) -> bool: ...
     def add_submission(self, sub: Row, author: str, now: int) -> Row: ...
     def update_submission(self, sid: str, sub: Row, now: int) -> Row: ...
     def delete_submission(self, sid: str) -> None: ...
@@ -64,15 +79,17 @@ def statements(sql: str) -> list[str]:
 
 
 class SqlStore:
-    """The queries both databases share; the subclasses connect and say how parameters are written."""
+    """The queries both databases share; the subclasses connect and say how parameters are written, and how
+    a write transaction holds a submission still while it checks and changes it."""
     kind = "sql"
     placeholder = "?"
+    row_lock = ""
 
     def __init__(self, count_by: CountBy) -> None:
         self.count_by = count_by
 
     @contextmanager
-    def _tx(self) -> Iterator[Any]:  # pragma: no cover - each subclass opens its own
+    def _tx(self, write: bool = False) -> Iterator[Any]:  # pragma: no cover - each subclass opens its own
         raise NotImplementedError
         yield
 
@@ -98,7 +115,7 @@ class SqlStore:
     def migrate(self) -> list[str]:
         """Apply the changes this database lacks; returns their names."""
         applied: list[str] = []
-        with self._tx() as cur:
+        with self._tx(write=True) as cur:
             had_record = "schema_changes" in self._tables(cur)
             cur.execute("CREATE TABLE IF NOT EXISTS schema_changes (number INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at BIGINT NOT NULL)")
             done = {r["number"] for r in self._all(cur, "SELECT number FROM schema_changes")}
@@ -134,35 +151,41 @@ class SqlStore:
         with self._tx() as cur:
             self._one(cur, "SELECT 1 AS ok")
 
-    def _votes(self, cur: Any, ids: list[str]) -> dict[str, list[Row]]:
-        """One query for all votes, collapsed onto the counting identity (latest cast wins per person)."""
+    def _votes(self, cur: Any, ids: list[str]) -> tuple[dict[str, list[Row]], dict[str, set[str]]]:
+        """One query for all votes, collapsed onto the counting identity (latest cast wins per person); and
+        each submission's voting devices (who may still change it depends on them, whatever counts)."""
         if not ids:
-            return {}
+            return {}, {}
         key = "ip_hash" if self.count_by == "ip" else "device_id"
-        rows = self._all(cur, f"SELECT submission_id, {key} AS voter, dir, cast_at FROM votes WHERE submission_id IN ({','.join('?' * len(ids))}) ORDER BY cast_at", tuple(ids))
+        rows = self._all(cur, f"SELECT submission_id, device_id, {key} AS voter, dir, cast_at FROM votes WHERE submission_id IN ({','.join('?' * len(ids))}) ORDER BY cast_at", tuple(ids))
         out: dict[str, dict[str, int]] = {}
+        devices: dict[str, set[str]] = {}
         for v in rows:
             out.setdefault(v["submission_id"], {})[v["voter"]] = v["dir"]
-        return {sid: [{"voterId": voter, "dir": d} for voter, d in per.items()] for sid, per in out.items()}
+            devices.setdefault(v["submission_id"], set()).add(v["device_id"])
+        return {sid: [{"voterId": voter, "dir": d} for voter, d in per.items()] for sid, per in out.items()}, devices
 
     @staticmethod
-    def _sub(r: Row, votes: list[Row]) -> Row:
+    def _sub(r: Row, votes: list[Row], devices: set[str]) -> Row:
         return {
             "id": r["id"], "kind": r["kind"], "typeId": r["type_id"], "widthM": r["width_m"], "shape": r["shape"],
             "color": r["color"], "coords": json.loads(r["coords"]), "waypoints": json.loads(r["waypoints"]) if r["waypoints"] else None,
             "authorId": r["author_id"], "createdAt": r["created_at"], "votes": votes, "note": r["note"],
-            "rotationDeg": r["rotation_deg"], "label": r["label"],
+            "rotationDeg": r["rotation_deg"], "label": r["label"], "lockedByOthers": bool(devices - {r["author_id"]}),
         }
 
     def _get(self, cur: Any, sid: str) -> Row | None:
         r = self._one(cur, "SELECT * FROM submissions WHERE id = ?", (sid,))
-        return self._sub(r, self._votes(cur, [sid]).get(sid, [])) if r else None
+        if not r:
+            return None
+        votes, devices = self._votes(cur, [sid])
+        return self._sub(r, votes.get(sid, []), devices.get(sid, set()))
 
     def list_submissions(self) -> list[Row]:
         with self._tx() as cur:
             rows = self._all(cur, "SELECT * FROM submissions ORDER BY created_at")
-            votes = self._votes(cur, [r["id"] for r in rows])
-            return [self._sub(r, votes.get(r["id"], [])) for r in rows]
+            votes, devices = self._votes(cur, [r["id"] for r in rows])
+            return [self._sub(r, votes.get(r["id"], []), devices.get(r["id"], set())) for r in rows]
 
     def get_submission(self, sid: str) -> Row | None:
         with self._tx() as cur:
@@ -173,8 +196,28 @@ class SqlStore:
             r = self._one(cur, "SELECT author_id FROM submissions WHERE id = ?", (sid,))
             return r["author_id"] if r else None
 
-    def add_submission(self, sub: Row, author: str, now: int) -> Row:
+    def _voters(self, cur: Any, sid: str) -> set[str]:
+        """The devices that have voted on a submission, either way."""
+        return {r["device_id"] for r in self._all(cur, "SELECT device_id FROM votes WHERE submission_id = ?", (sid,))}
+
+    def others_voted(self, sid: str, author_device: str) -> bool:
+        """Whether anyone besides the author has voted on it (then it is fixed)."""
         with self._tx() as cur:
+            return bool(self._voters(cur, sid) - {author_device})
+
+    def _hold_unvoted(self, cur: Any, sid: str) -> Row | None:
+        """Inside a write transaction: lock the submission's row, then refuse if anyone besides its author has
+        voted on it. None when there is no such submission."""
+        r = self._one(cur, f"SELECT author_id FROM submissions WHERE id = ?{self.row_lock}", (sid,))
+        if r is None:
+            return None
+        voters = self._voters(cur, sid)
+        if voters - {r["author_id"]}:
+            raise LockedByVotes(sid, len(voters))
+        return r
+
+    def add_submission(self, sub: Row, author: str, now: int) -> Row:
+        with self._tx(write=True) as cur:
             if self._one(cur, "SELECT 1 AS ok FROM submissions WHERE id = ?", (sub["id"],)):
                 raise Exists(sub["id"])
             cur.execute(self._q(
@@ -188,7 +231,9 @@ class SqlStore:
             return got
 
     def update_submission(self, sid: str, sub: Row, now: int) -> Row:
-        with self._tx() as cur:
+        with self._tx(write=True) as cur:
+            if self._hold_unvoted(cur, sid) is None:
+                raise Missing(sid)
             cur.execute(self._q("UPDATE submissions SET kind=?, type_id=?, width_m=?, shape=?, color=?, coords=?, waypoints=?, updated_at=?, note=?,"
                                 " rotation_deg=?, label=? WHERE id=?"),
                         (sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
@@ -199,13 +244,16 @@ class SqlStore:
             return got
 
     def delete_submission(self, sid: str) -> None:
-        with self._tx() as cur:
+        with self._tx(write=True) as cur:
+            if self._hold_unvoted(cur, sid) is None:
+                return
             cur.execute(self._q("DELETE FROM votes WHERE submission_id = ?"), (sid,))
             cur.execute(self._q("DELETE FROM submissions WHERE id = ?"), (sid,))
 
     def cast_vote(self, sid: str, device: str, ip: str, direction: int, now: int) -> Row:
-        with self._tx() as cur:
-            if not self._one(cur, "SELECT 1 AS ok FROM submissions WHERE id = ?", (sid,)):
+        with self._tx(write=True) as cur:
+            # the same row lock an edit holds: a vote waits for an edit under way, and an edit after it sees it
+            if not self._one(cur, f"SELECT 1 AS ok FROM submissions WHERE id = ?{self.row_lock}", (sid,)):
                 raise Missing(sid)
             cur.execute(self._q("DELETE FROM votes WHERE submission_id = ? AND device_id = ?"), (sid, device))
             if direction != 0:
@@ -246,11 +294,13 @@ class SqliteStore(SqlStore):
         self.migrate()
 
     @contextmanager
-    def _tx(self) -> Iterator[sqlite3.Cursor]:
-        con = sqlite3.connect(self.path)
+    def _tx(self, write: bool = False) -> Iterator[sqlite3.Cursor]:
+        con = sqlite3.connect(self.path, timeout=15)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys = ON")
         try:
+            if write:
+                con.execute("BEGIN IMMEDIATE")  # the write lock before the first read, so a check and its write are one step
             yield con.cursor()
             con.commit()
         finally:
@@ -266,6 +316,7 @@ class SqliteStore(SqlStore):
 class PostgresStore(SqlStore):
     kind = "postgres"
     placeholder = "%s"
+    row_lock = " FOR UPDATE"
 
     def __init__(self, dsn: str, count_by: CountBy = "device", max_connections: int = 8) -> None:
         super().__init__(count_by)
@@ -275,7 +326,7 @@ class PostgresStore(SqlStore):
         self.migrate()
 
     @contextmanager
-    def _tx(self) -> Iterator[Any]:
+    def _tx(self, write: bool = False) -> Iterator[Any]:
         with self.pool.connection() as con, con.transaction(), con.cursor() as cur:
             yield cur
 

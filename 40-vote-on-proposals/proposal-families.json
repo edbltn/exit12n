@@ -1,0 +1,131 @@
+{
+  "format": "exit12n.proposal_families/1",
+  "about": "Two levels: families (one hue each, 30 degrees apart, anchored on the bike-lane green #00a650 at 149 degrees) and the proposal types in each (in lightness order, darkest first). Read by 12-group-the-types.ts and 52-resolve-the-type.py. Synonyms and keywords feed the resolver's local fallback. A family's `colours` pins a type to an exact colour instead (the courts match the courts drawn on the map, 20-show-the-ground/44-lay-the-streets.ts).",
+  "anchor": { "familyId": "cycling", "hex": "#00a650", "hue": 149 },
+  "presets": [
+    { "id": "x01", "label": "Food truck", "kind": "point", "description": "A food truck or a food cart parked here." },
+    { "id": "x02", "label": "Add seating", "kind": "point", "description": "Movable tables and chairs." },
+    { "id": "x03", "label": "Ping-pong table", "kind": "point", "description": "An outdoor table-tennis table." },
+    { "id": "x04", "label": "Skate park", "kind": "point", "description": "A skate park or skate spot." },
+    { "id": "x05", "label": "Add a path", "kind": "route", "description": "A footpath for people walking." },
+    { "id": "x06", "label": "Create your own", "kind": "point", "description": "Anything else: give it a name." },
+    { "id": "x07", "label": "Public art", "kind": "point", "description": "A mural, a sculpture or an art installation." },
+    { "id": "x08", "label": "Rain garden", "kind": "point", "description": "A planted hollow that soaks up rain from the street, with wild plants for birds and bees." },
+    { "id": "x09", "label": "Playground", "kind": "point", "description": "Swings, slides and climbing things for children." },
+    { "id": "x10", "label": "Market stalls", "kind": "point", "description": "A weekly market, a farmers' market or a row of stalls." },
+    { "id": "x11", "label": "Tennis court", "kind": "point", "description": "A tennis or pickleball court." },
+    { "id": "x12", "label": "Basketball court", "kind": "point", "description": "A basketball or handball court." }
+  ],
+  "families": [
+    {
+      "id": "food", "label": "Food and markets", "hue": 29,
+      "keywords": ["food", "eat", "eating", "cafe", "coffee", "restaurant", "kiosk", "vendor", "cart", "market", "stall", "stand", "snack", "drink", "ice cream", "bakery"],
+      "types": {
+        "food-truck": ["food truck", "food cart", "taco truck", "ice cream truck", "street food"],
+        "market-stalls": ["market", "farmers market", "greenmarket", "flea market", "kiosk", "stall", "vendor", "pop-up shop"]
+      }
+    },
+    {
+      "id": "walking", "label": "Walking", "hue": 59,
+      "keywords": ["walk", "walking", "pedestrian", "foot", "sidewalk", "path", "crossing", "crosswalk", "promenade", "stairs", "wayfinding", "sign", "map"],
+      "types": {
+        "add-a-path": ["path", "footpath", "trail", "walkway", "promenade", "boardwalk", "stairs", "steps", "wayfinding", "signpost"],
+        "add-crosswalk": ["crosswalk", "zebra", "crossing"],
+        "add-raised-crosswalk": ["raised crossing", "speed table crossing"],
+        "add-curb-extension": ["bulb out", "neckdown", "curb extension"],
+        "add-pedestrian-refuge-island": ["refuge", "median island", "pedestrian island"],
+        "widen-sidewalk": ["wider sidewalk", "more sidewalk"],
+        "improve-sidewalk": ["better sidewalk", "repave sidewalk"],
+        "fix-broken-sidewalk": ["cracked sidewalk", "broken pavement", "trip hazard"],
+        "add-pedestrian-bridge": ["footbridge", "pedestrian bridge", "overpass", "skybridge"]
+      }
+    },
+    {
+      "id": "greening", "label": "Greening", "hue": 89,
+      "keywords": ["tree", "trees", "green", "plant", "plants", "planting", "planter", "flower", "flowers", "garden", "lawn", "grass", "hedge", "shrub", "leafy", "orchard"],
+      "types": {
+        "add-tree": ["tree", "shade tree", "street tree", "trees", "orchard", "fruit tree"],
+        "add-planter-boxes": ["planter", "planters", "flower box", "flower bed", "garden", "community garden", "lawn", "grass", "hedge", "shrubs", "reading garden"],
+        "add-tree-lined-street": ["tree lined", "allee", "row of trees", "boulevard trees"]
+      }
+    },
+    {
+      "id": "cycling", "label": "Cycling", "hue": 149,
+      "keywords": ["bike", "bikes", "bicycle", "cycling", "cyclist", "cycle", "citibike", "scooter", "e-bike", "ebike"],
+      "types": {
+        "add-protected-bike-lane": ["protected bike lane", "separated bike lane", "cycle track", "two way bike lane"],
+        "add-bike-lane": ["bike lane", "bike route", "cycle lane", "greenway"],
+        "add-bike-parking": ["bike rack", "bike racks", "bike parking", "bike corral", "bike locker", "scooter parking"],
+        "add-citibike-station": ["citibike", "bike share", "bikeshare", "dock"]
+      }
+    },
+    {
+      "id": "nature", "label": "Nature and water", "hue": 179,
+      "keywords": ["nature", "wild", "wildlife", "habitat", "meadow", "pollinator", "bird", "birds", "bees", "butterfly", "wetland", "marsh", "pond", "river", "water", "hudson", "waterfront", "shore", "kayak", "boat", "fishing", "swale", "stormwater", "rain", "flood"],
+      "types": {
+        "rain-garden": ["rain garden", "bioswale", "swale", "meadow", "wildflower", "habitat", "pollinator garden", "wetland", "pond", "kayak launch", "water access", "fishing pier", "beach", "tidal"]
+      }
+    },
+    {
+      "id": "access", "label": "Access and safety", "hue": 209,
+      "keywords": ["access", "accessible", "accessibility", "wheelchair", "ramp", "elevator", "lift", "railing", "handrail", "blind", "deaf", "tactile", "light", "lights", "lighting", "lamp", "dark", "night", "safe", "safety", "camera", "emergency"],
+      "types": {
+        "improve-accessibility": ["accessible route", "wheelchair access", "ramp", "accessible ramp", "handrail", "railing"],
+        "add-curb-cut": ["curb ramp", "curb cut", "pram ramp"],
+        "fix-curb-cut": ["broken curb ramp", "fix ramp"],
+        "add-tactile-paving": ["tactile", "warning strip", "detectable warning"],
+        "add-subway-elevator": ["elevator", "lift", "subway elevator"],
+        "fix-broken-elevator": ["broken elevator", "elevator out"],
+        "add-accessible-parking-space": ["disabled parking", "accessible parking", "handicap parking"],
+        "clear-sidewalk-obstruction": ["obstruction", "blocked sidewalk", "scaffolding", "clutter"],
+        "add-intersection-lighting": ["street light", "streetlight", "lighting", "lamp post", "lights", "light at night", "dark corner"],
+        "add-audible-pedestrian-signal": ["audible signal", "accessible pedestrian signal", "talking signal", "aps"]
+      }
+    },
+    {
+      "id": "art", "label": "Art and culture", "hue": 239,
+      "keywords": ["art", "arts", "artist", "mural", "murals", "sculpture", "statue", "installation", "gallery", "music", "concert", "stage", "performance", "theater", "theatre", "dance", "film", "movie", "screening", "memorial", "monument", "history", "plaque", "culture", "festival", "poetry"],
+      "types": {
+        "public-art": ["mural", "sculpture", "statue", "art installation", "stage", "bandshell", "amphitheater", "performance space", "outdoor movies", "memorial", "monument", "history plaque", "light art"]
+      }
+    },
+    {
+      "id": "sitting", "label": "Sitting and gathering", "hue": 269,
+      "keywords": ["sit", "sitting", "seat", "seats", "seating", "bench", "benches", "chair", "chairs", "table", "tables", "picnic", "shade", "canopy", "umbrella", "pergola", "gather", "gathering", "hangout", "lounge", "plaza", "square", "meet", "rest"],
+      "types": {
+        "add-bench": ["bench", "benches", "park bench"],
+        "add-seating": ["seating", "chairs", "tables", "picnic tables", "picnic", "cafe tables", "lounge chairs", "shade", "canopy", "pergola", "shade structure", "umbrellas", "hammock"],
+        "add-pedestrian-plaza": ["plaza", "public square", "piazza", "gathering space", "open street"]
+      }
+    },
+    {
+      "id": "play", "label": "Play and sport", "hue": 299,
+      "keywords": ["play", "playground", "kids", "children", "sport", "sports", "game", "games", "court", "courts", "basketball", "tennis", "pickleball", "handball", "soccer", "football", "field", "skate", "skating", "skateboard", "bmx", "fitness", "gym", "exercise", "workout", "run", "running", "track", "climbing", "chess", "ping pong", "table tennis"],
+      "types": {
+        "skate-park": ["skate park", "skatepark", "skate spot", "bmx", "pump track", "roller rink"],
+        "ping-pong-table": ["ping pong", "table tennis", "chess table", "game table"],
+        "playground": ["playground", "play area", "swings", "slide", "jungle gym", "splash pad", "sprinkler", "soccer field", "fitness equipment", "outdoor gym", "climbing wall", "running track"],
+        "tennis-court": ["tennis court", "tennis", "pickleball", "pickleball court"],
+        "basketball-court": ["basketball court", "basketball", "hoops", "handball court", "handball"]
+      },
+      "colours": { "tennis-court": "#3b7fb8", "basketball-court": "#b8643c" }
+    },
+    {
+      "id": "traffic", "label": "Transit and traffic", "hue": 359,
+      "keywords": ["bus", "buses", "transit", "subway", "train", "shelter", "stop", "car", "cars", "traffic", "speed", "speeding", "slow", "calming", "signal", "light", "turn", "intersection", "corner", "parking", "drivers", "truck", "lane", "road", "street", "redesign", "daylight"],
+      "types": {
+        "add-bus-lane": ["bus lane", "busway", "transit lane", "bus priority"],
+        "add-bus-shelter": ["bus shelter", "bus stop", "shelter", "transit stop", "bus bench"],
+        "add-traffic-calming": ["traffic calming", "speed bump", "speed hump", "chicane", "road diet", "narrow the road"],
+        "lower-speed-limit": ["speed limit", "slow zone", "20 mph"],
+        "fix-dangerous-intersection": ["dangerous intersection", "dangerous crossing", "safer intersection"],
+        "daylight-this-corner": ["daylighting", "daylight", "clear corner"],
+        "add-pedestrian-signal": ["walk signal", "pedestrian signal", "leading pedestrian interval"],
+        "fix-signal-timing": ["signal timing", "light timing", "green wave"],
+        "extend-crossing-time": ["more crossing time", "longer walk signal"],
+        "ban-turn-on-red": ["no turn on red", "turn ban"],
+        "street-redesign": ["street redesign", "complete street", "road redesign", "close the ramp", "remove the ramp"]
+      }
+    }
+  ]
+}

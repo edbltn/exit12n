@@ -9,7 +9,7 @@ import type { CameraState } from "./35-rig-the-camera";
 
 /** starting: nothing shown yet; ground: the terrain is up, the structures still loading; ready: everything; failed: start-up broke. */
 export type Phase = "starting" | "ground" | "ready" | "failed";
-export type LayerName = "google" | "trees" | "buildings" | "bridges" | "piers" | "features" | "green";
+export type LayerName = "trees" | "buildings" | "bridges" | "piers" | "features" | "green";
 export interface Status { level: "info" | "busy" | "error"; text: string }
 /** The one menu open at a time: the place tool's presets, or the layers popover (the rail hides while either is open). */
 export type MenuName = "presets" | "layers";
@@ -22,8 +22,6 @@ export interface AppState {
   structuresLoaded: boolean;
   /** The streets' surfaces and markings (step 15's surfaces-ground and surfaces-lines) are laid, or there were none to lay. */
   streetsLoaded: boolean;
-  googleLoaded: boolean;
-  googleShown: boolean;
   /** The last error any step reported (the checks read it). */
   error?: string;
   /** Terrain mesh vertices per grid (for the checks and the vertex budget). */
@@ -62,9 +60,9 @@ type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;
 
 export class App {
   readonly state: AppState = {
-    phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false, googleLoaded: false, googleShown: false,
+    phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false,
     vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedHotspotId: null, cursorTier: null,
-    layers: { google: false, trees: true, buildings: true, bridges: true, piers: true, features: true, green: true },
+    layers: { trees: true, buildings: true, bridges: true, piers: true, features: true, green: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,
   };
   // Each set holds the listeners of its event; the map's value type cannot say which, so `on` and `emit` cast.
@@ -92,7 +90,6 @@ export class App {
   selectHotspot(id: string | null): void { this.state.selectedHotspotId = id; this.emit("hotspot-selected", id); }
   setLayer(layer: LayerName, on: boolean): void {
     this.state.layers[layer] = on;
-    if (layer === "google") this.state.googleShown = on;
     this.emit("layer", { layer, on });
   }
   setCursorTier(tier: Tier | null): void {

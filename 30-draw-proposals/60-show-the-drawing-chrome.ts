@@ -7,14 +7,18 @@
 // width), and for a new drawing the + that places it, docked at the top of the right-hand
 // column (the rail's cards move down for it) so it never moves while its slider is dragged;
 // and the selection's card in the rail: what it is, the Cast buttons (− against, + for), the
-// note. Under 900 px the popup sits just above the bottom sheet. It renders from the tool's
-// state and calls the tool. It also hands the toolbar's trees toggle the tree preset's picture.
+// note, who placed it and who is for it by name; once anyone besides its author has voted, a
+// drawing of mine is fixed: no popup, and the card says so instead of offering its edit
+// controls (delete, the note). Under 900 px the popup sits just above the
+// bottom sheet. It renders from the tool's state and calls the tool. It also hands the
+// toolbar's trees toggle the tree preset's picture.
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { CUSTOM_TYPE_ID, PLACE_PRESETS, TYPES_BY_ID, WIDTH_LIMITS, nameOf, typesOfKind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
 import type { DrawingTool, Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
@@ -162,7 +166,7 @@ export class DrawingChrome {
   // ── the popup that shapes the selection ────────────────────────────────
   private renderPopup(): void {
     const t = this.tool, sel = t.selected();
-    const show = !!sel && t.mine(sel) && t.mode === "select" && !this.app.state.menu;
+    const show = !!sel && t.editable(sel) && t.mode === "select" && !this.app.state.menu;
     this.popup.hidden = !show;
     document.body.classList.toggle("shaping", show);
     if (!show || !sel) { this.popupFor = null; return; }
@@ -245,16 +249,19 @@ export class DrawingChrome {
     this.bindCard(sel);
   }
   private cardHtml(sel: Submission): string {
-    const t = this.tool, mine = t.mine(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel);
+    const t = this.tool, mine = t.mine(sel), editable = t.editable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel);
     const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up, net = netVotes(sel);
     const nb = (s: string) => s.replace(/ /g, "&nbsp;");
+    // who is for it, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more"
+    const supporters = listNames(sel.votes.filter((v) => v.dir === 1 && v.name).map((v) => shortName(v.name!)));
     const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${sel.shape === "square" ? "square" : "circle"}, ${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius`;
     return `
       <div class="head">
         ${this.icon(sel.typeId)}
         <div class="title"><div class="eyebrow">${provisional ? "Not placed yet" : sel.kind === "line" ? "Route proposal" : "Proposal"}${mine ? " · yours" : ""}${!provisional && !up ? " · hidden (no +)" : ""}</div><div class="name">${escapeHtml(nameOf(sel))}</div></div>
-        <div class="tools">${mine ? `<button id="del" title="Delete" aria-label="Delete this drawing">✕</button>` : ""}<button id="close" title="Close" aria-label="Close the selection">–</button></div>
+        <div class="tools">${editable ? `<button id="del" title="Delete" aria-label="Delete this drawing">✕</button>` : ""}<button id="close" title="Close" aria-label="Close the selection">–</button></div>
       </div>
+      ${mine && !editable ? `<div class="hint" id="fixed">Fixed: ${sel.votes.length}&nbsp;${sel.votes.length === 1 ? "person" : "people"} voted</div>` : ""}
       <div class="cast-row"><span class="label">Cast</span>
         <div class="cast">
           <button class="down" id="cast-down" aria-pressed="${myVote === -1}" title="Vote against" aria-label="Vote against, ${dn} so far" ${provisional ? "disabled" : ""}>−</button>
@@ -262,9 +269,10 @@ export class DrawingChrome {
         </div>
         <span class="tally"><span class="net">${net > 0 ? "+" : ""}${net}</span> <span class="muted nowrap">${up}&nbsp;for · ${dn}&nbsp;against</span></span>
       </div>
+      ${supporters ? `<div class="hint" id="supporters">For: ${escapeHtml(supporters)}</div>` : ""}
       <div class="eyebrow" style="margin-top:10px">Note</div>
-      ${mine ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}
-      <div class="meta">${size}</div>`;
+      ${editable ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}
+      <div class="meta">${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}</div>`;
   }
   private bindCard(sel: Submission): void {
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);

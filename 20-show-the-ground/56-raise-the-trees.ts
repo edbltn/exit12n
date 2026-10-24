@@ -2,7 +2,7 @@
 // measured, and the census trees beyond the scan's box sized from their trunks. Up close,
 // City Edit's own tree models (five variants, a variant and a turn per tree seeded by its
 // position, instanced in 150 m chunks the camera culls, each chunk at the originals under
-// 120 m from the camera, the medium models to 400 m, crowns beyond); from further off, two instanced meshes
+// 100 m from the camera, the medium models to 300 m, crowns to 1.2 km, nothing beyond); from further off, two instanced meshes
 // (trunks, crowns): crowns in the models' canopy green covering half their samples (alpha
 // to coverage: drawn with the opaque, no sorting), so the ground shows between them and
 // the change of look at the switch does not pop; conifers keep dull green crowns of their own.
@@ -165,7 +165,7 @@ export interface TreeLevels { full: TreeVariant[]; medium: TreeVariant[] }
 export type TreeLevel = "full" | "medium" | "crowns";
 /** Per chunk, by its distance from the camera: the originals nearer than fullM, the medium models nearer than
  *  mediumM, crowns beyond; a chunk changes level only once it is `hysteresis` past the line, so it does not flicker. */
-export const TREE_LOD = { fullM: 120, mediumM: 400, hysteresis: 0.1 };
+export const TREE_LOD = { fullM: 100, mediumM: 300, hysteresis: 0.1 }; // Eric 2026-10-24: lower fidelity sooner
 
 /** One chunk of trees: a group per level (an instanced mesh per variant, or the crowns), its box, its level now. */
 export interface TreeChunk { group: Group; levels: Record<TreeLevel, Group>; box: Box3; level: TreeLevel; trees: number }

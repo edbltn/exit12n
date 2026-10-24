@@ -5,12 +5,11 @@
 // cover the roadbed, sidewalks, lawns and the river); lit by a simple hillshade, the overlay
 // projected on top, and the study areas shaded: full colour in the easement, its outline one
 // crisp solid line 2 px wide at any zoom in City Edit's cyan over a faint feathered glow
-// inside (and a faint cyan fill while a tool is armed), the rest of the board greyed 45 % with
-// lower contrast and 12 % darker (City Edit's wash outside its city boundary), a light rim
+// inside (and a faint cyan fill while a tool is armed), the rest of the board greyed 30 % with
+// its contrast eased a little and 12 % darker (City Edit's wash outside its city boundary), a light rim
 // along the board's edge. Where a placement is refused, the easement's line and the rim near it
-// flash for a moment. The shading is a GLSL chunk shared with the streets, the skirt and the
-// Google tile materials (50-toggle-google-3d); the tier shading alone is patched into the
-// structures' and the objects' materials too.
+// flash for a moment. The shading is a GLSL chunk shared with the streets and the skirt; the
+// tier shading alone is patched into the structures' and the objects' materials too.
 import { Color, LinearSRGBColorSpace, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
 import { EDGE_ROW, MAX_EDGES, edgeSegments, type Region } from "./25-mark-the-region";
@@ -90,7 +89,8 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
     uDist: { value: region.distanceTexture(distBounds) },
     uDistBounds: { value: new Vector4(...distBounds) },
     uEdges: { value: edges.texture }, uHoodSegs: { value: edges.hoodCount }, uEaseStart: { value: edges.easementStart }, uEaseSegs: { value: edges.easementCount },
-    uHoodGrey: { value: 0.45 }, uHoodFlat: { value: 0.2 }, uOutsideDim: { value: 0.12 },
+    // greyed 30 % and its contrast eased an eighth (45 % and a fifth until 2026-10-24: "looks a little sad")
+    uHoodGrey: { value: 0.3 }, uHoodFlat: { value: 0.12 }, uOutsideDim: { value: 0.12 },
     uLinePx: { value: 2 }, uLineColor: { value: rawColor("#00c4d4") },
     uRimM: { value: 0.6 }, uRimColor: { value: rawColor("#d4d4d4") }, uRimAlpha: { value: 0.7 },
     uRecede: { value: 0 },
@@ -191,13 +191,15 @@ vec3 applyStudyAreas(vec3 col, vec3 world, vec2 d) {
 const GROUND_PARS = /* glsl */ `
 uniform sampler2D uTexAsphalt; uniform sampler2D uTexConcrete; uniform sampler2D uTexGrass; uniform sampler2D uTexLitter; uniform float uSurfOn;
 uniform sampler2D uDetailFine; uniform vec4 uDetailFineBox; uniform sampler2D uDetailWide; uniform vec4 uDetailWideBox; uniform float uSummer;
-// The tiling grass in summer green or dormant tan (the "Summer grass" switch).
+// The tiling grass in summer green or dormant tan (the "Summer grass" switch); the summer green lifted about 12 % in
+// saturation and lightness over the texture's own.
 vec3 grassAt(vec2 p) {
   vec3 grass = texture2D(uTexGrass, p / 2.5).rgb;
   vec3 dormant = mix(vec3(dot(grass, vec3(0.333))), vec3(0.55, 0.48, 0.34), 0.55) * 1.15;
-  return mix(dormant, grass * vec3(0.95, 1.0, 0.85), uSummer);
+  vec3 summer = mix(vec3(dot(grass, vec3(0.299, 0.587, 0.114))), grass, 1.12) * vec3(0.98, 1.12, 0.86);
+  return mix(dormant, summer, uSummer);
 }
-vec3 litterAt(vec2 p) { return texture2D(uTexLitter, p / 3.5).rgb; }
+vec3 litterAt(vec2 p) { return texture2D(uTexLitter, p / 3.5).rgb * vec3(1.08, 1.07, 1.02); }
 // The ortho as a detail layer: a ${DETAIL} multiply about its mean brightness.
 vec3 detailOf(vec3 ortho) { return mix(vec3(1.0), clamp(ortho / 0.42, 0.0, 2.2), ${DETAIL}); }
 vec3 orthoAt(vec2 p) {
@@ -342,27 +344,6 @@ export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.
 /** GLSL for the materials that draw on the ground beside the terrain (the streets): the shared chunks. */
 export const GROUND_SHADING = `${SURFACE_PARS}\n${GROUND_PARS}`;
 
-/** Patch any built-in material (Google tiles are MeshBasic/MeshStandard) so it projects the overlay and the study
- *  areas' shading onto its surface and ends at the board's edge like the terrain. Idempotent per material. */
-export function patchSurfaceMaterial(material: Material, shared: SurfaceUniforms): void {
-  const m = material as Material & { userData: { exit12nPatched?: boolean } };
-  if (m.userData.exit12nPatched) return;
-  m.userData.exit12nPatched = true;
-  m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared);
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vExitWorld;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvExitWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vExitWorld;\n${SURFACE_PARS}`)
-      .replace("#include <map_fragment>", `#include <map_fragment>
-vec2 exitD = tierDistances(localOf(vExitWorld));
-if (exitD.g > 0.0) discard;
-diffuseColor.rgb = applyStudyAreas(applyOverlay(diffuseColor.rgb, vExitWorld), vExitWorld, exitD);`);
-  };
-  m.customProgramCacheKey = () => "exit12n-surface";
-  m.needsUpdate = true;
-}
 
 /** Patch a structure's or an object's material (Lambert, instanced or not) so it takes the tiers' look: greyed on the
  *  board beyond the easement like the ground under it, at full colour in the easement. Idempotent. */

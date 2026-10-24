@@ -8,7 +8,10 @@
 // until they are placed: the placement to come under the cursor (red where it is refused),
 // a drawing waiting for its author's +, and the path being pressed out.
 // Objects are rebuilt only when what they show changes, and when a model arrives.
-import { CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry } from "three";
+// A press is picked here too: the first thing under it among the drawings' objects and what
+// stands on the board (scanned trees, buildings, bridges, piers), so a tree in front of a
+// drawing takes the press and nothing but a drawing can be dragged.
+import { CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Raycaster, Vector2 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
@@ -79,6 +82,12 @@ function ghostStrip(kit: ModelKit, coords: Parameters<typeof laneStrip>[1], widt
   return obj;
 }
 
+/** The board's layers (20-show-the-ground's structures) that stand up and so can hide a drawing from a press. */
+const STANDING = ["trees", "buildings", "bridges", "piers"];
+
+/** What a press meets first: a drawing's object (its id), something standing on the board (null id), and how far. */
+export interface FirstHit { id: string | null; distance: number }
+
 export class DrawingObjects {
   readonly group = new Group();
   readonly kit = new ModelKit();
@@ -117,6 +126,23 @@ export class DrawingObjects {
     requestAnimationFrame(() => { this.queued = false; this.renderNow(); });
   }
 
+  private readonly ray = new Raycaster();
+  /** The first thing a press at a client pixel meets, among the drawings' objects (not the ghosts) and the visible
+   *  scanned trees, buildings, bridges and piers; null when it meets neither (it goes on to the ground). */
+  firstHit(clientX: number, clientY: number): FirstHit | null {
+    const r = this.ground.canvas.getBoundingClientRect();
+    this.ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.ground.camera);
+    const owner = new Map<Object3D, string | null>();
+    for (const [id, b] of this.built) b.obj.traverseVisible((o) => { if ((o as Mesh).isMesh && !o.userData.ghost) owner.set(o, id); });
+    const structures = this.ground.scene.getObjectByName("structures");
+    if (structures?.visible) for (const name of STANDING) {
+      const layer = structures.children.find((c) => c.name === name);
+      if (layer?.visible) layer.traverseVisible((o) => { if ((o as Mesh).isMesh) owner.set(o, null); });
+    }
+    const hit = this.ray.intersectObjects([...owner.keys()], false)[0];
+    return hit ? { id: owner.get(hit.object) ?? null, distance: hit.distance } : null;
+  }
+
   /** Show the placement to come under the cursor (or nothing), on the next frame. */
   setGhost(g: Ghost | null): void { this.ghost = g; this.render(); }
 
@@ -141,7 +167,7 @@ export class DrawingObjects {
     const d = this.tool.draft, legs = d?.legs.filter((l) => !!l) ?? [];
     if (this.draftObj && this.draftObj.legs === d?.legs[0]) return;
     if (this.draftObj) { this.group.remove(this.draftObj.obj); dispose(this.draftObj.obj); this.draftObj = null; }
-    if (!d || !legs.length || this.ground.googleShown()) return;
+    if (!d || !legs.length) return;
     const st = this.tool.style;
     const obj = ghostStrip(this.kit, this.tool.coordsOf(legs as NonNullable<(typeof legs)[number]>[]), st.widthM, st.typeId, st.color);
     this.draftObj = { legs: d.legs[0], obj };
@@ -154,13 +180,12 @@ export class DrawingObjects {
     this.renderDraft();
     const shown = new Map(this.tool.visible().map((s) => [s.id, s]));
     for (const [id, b] of this.built) if (!shown.has(id)) { this.group.remove(b.obj); dispose(b.obj); this.built.delete(id); }
-    const googleOn = this.ground.googleShown();
     for (const s of shown.values()) {
-      const key = keyOf(s, googleOn) + (this.tool.isProvisional(s) ? "|provisional" : "");
+      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "");
       let b = this.built.get(s.id);
       if (!b || b.key !== key) {
         if (b) { this.group.remove(b.obj); dispose(b.obj); }
-        b = { key, obj: this.build(s, googleOn) };
+        b = { key, obj: this.build(s) };
         this.built.set(s.id, b);
         this.group.add(b.obj);
       }
@@ -170,11 +195,10 @@ export class DrawingObjects {
     this.ground.requestRender();
   }
 
-  private build(s: Submission, googleOn: boolean): Object3D {
+  private build(s: Submission): Object3D {
     const provisional = this.tool.isProvisional(s);
     if (s.kind === "line") {
-      // the strip follows the DEM's heights; over Google's mesh (other heights) the overlay's fill shows the line instead
-      const g = googleOn ? new Group() : provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
+      const g = provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
       if (!provisional) this.ground.shadeByTier(g);
       g.userData.base = 0;
       return g;
@@ -222,12 +246,11 @@ export class DrawingObjects {
 }
 
 /** What an object shows: rebuilt when any of it changes. */
-function keyOf(s: Submission, googleOn: boolean): string {
-  // a point stands on the visible surface, Google's mesh while it shows: re-drape it when that toggles
-  if (s.kind === "point") return `${s.typeId}|${s.widthM}|${s.shape}|${s.rotationDeg ?? 0}|${s.coords[0]!.join(",")}|${googleOn}`;
+function keyOf(s: Submission): string {
+  if (s.kind === "point") return `${s.typeId}|${s.widthM}|${s.shape}|${s.rotationDeg ?? 0}|${s.coords[0]!.join(",")}`;
   let h = 0;
   for (const c of s.coords) h = (h * 31 + c[0] * 7 + c[1] * 13 + c[2]) % 1e9;
-  return `${s.typeId}|${s.widthM}|${s.color}|${s.coords.length}|${h.toFixed(3)}|${googleOn}`;
+  return `${s.typeId}|${s.widthM}|${s.color}|${s.coords.length}|${h.toFixed(3)}`;
 }
 
 /** Free what an object owns: its parametric geometry and a strip's material (the models' meshes and the matte

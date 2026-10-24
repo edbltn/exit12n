@@ -1,6 +1,11 @@
 // The public contract of 50-find-hotspots: what the app hands in, what it gets
 // back, and every tuning knob with its default. README.md explains each knob.
 //
+// Version 2 (2026-10-24): hotspots are clusters carved out of the stamped footprints
+// (one per type within each connected patch of drawings), not point and line groups; the
+// heat is consensus (agreement within a family), with a family and a cluster per cell.
+// The version 1 fields are all still here; the point and line grouping knobs are gone.
+//
 // Coordinates are local east-north-up metres from the project origin
 // (20-show-the-ground/local-metres.ts); z is the surface height. Clustering and
 // heat work in plan view (x, y); z is carried through and averaged so the
@@ -21,10 +26,14 @@ export interface Submission {
   kind: Kind;
   /** Proposal type, e.g. "bike-lane". */
   typeId: string;
+  /** The type's family, e.g. "cycling" (40-vote-on-proposals/12-group-the-types.ts). Missing: the type is its own family. */
+  familyId?: string;
   /** Line width, or point diameter (circle) / side (square), in metres. Clamped to [0.05, 100]: one mistyped width must not set the grid for everyone. */
   widthM: number;
   /** Points only; defaults to "circle". Ignored for lines. */
   shape?: Shape;
+  /** Squares: how far the square is turned, degrees clockwise from north. */
+  rotationDeg?: number;
   color: string;
   /** Point: one coordinate (extra ones are ignored). Line: the densified surface path, ≥ 2 coordinates. */
   coords: XYZ[];
@@ -37,11 +46,10 @@ export interface Submission {
 }
 
 export interface Representative {
-  /** Point: one coordinate (robust centre). Line: the averaged path, resampled by arc length, oriented west-to-east (south-to-north on ties). */
+  /** The cluster's top drawing (its type's most voted member): a point's one coordinate, or a line's path resampled by arc length. */
   coords: XYZ[];
-  /** Weighted median of the members' widths. */
   widthM: number;
-  /** Points only: the majority shape (by member weight). */
+  /** Points only. */
   shape?: Shape;
 }
 
@@ -60,30 +68,45 @@ export interface TypeTally {
 }
 
 export interface Hotspot {
-  /** Deterministic: "hs-" + kind initial + FNV-1a of the anchor (the earliest member). Survives members joining or leaving as long as the anchor stays. */
+  /** Deterministic: "hs-c-" + FNV-1a of the anchor (the earliest member). Survives members joining or leaving as long as the anchor stays. */
   id: string;
+  /** The top drawing's kind (points and lines are one code path; the kind only steers the fair ranking). */
   kind: Kind;
-  /** 1-based position in the fair, merged ranking. */
+  /** 1-based position in the ranking. */
   rank: number;
-  /** support − opposeWeight × oppose, floored at 0 (people on both sides move it neither way). */
+  /** The cluster's type and its family: the most voted type of the patch of drawings it was carved from. */
+  typeId: string;
+  familyId: string;
+  /** The members' people: support − opposeWeight × oppose, floored at 0. */
   score: number;
-  /** score / the best score of the same kind, in [0, 1]. */
+  /** score × the cluster's agreement (Σ consensus / Σ heat over its cells: family share² × type bonus): what the ranking sorts by. */
+  consensus: number;
+  /** consensus / the best consensus of the same kind, in [0, 1]. */
   kindNormalizedScore: number;
   /** The id of the earliest member (createdAt, then id): the identity the hotspot id hashes. */
   anchorId: string;
-  /** The "average" point or line. */
+  /** The label: the member with the most net votes (authoring counts as +1), and that net. */
+  topId: string;
+  topNet: number;
+  /** The top drawing's shape. */
   representative: Representative;
-  /** A label/pin spot: the point's centre, or the line's arc-length midpoint. */
+  /** A label spot: the top drawing's centre, or its line's arc-length midpoint. */
   center: XYZ;
-  /** Closed-by-convention polygon (first vertex not repeated) in local metres, for highlight and hit tests. */
+  /** The cluster's outline rings (marching squares on the cluster grid), local metres, first vertex not repeated. */
+  outline: XY[][];
+  /** The largest outline ring, for highlight and hit tests. */
   footprint: XY[];
-  /** Member submission ids, sorted. */
+  /** Cells of the cluster grid that are this cluster's. */
+  cells: number;
+  /** The drawings of the cluster's type in its patch (they carved it), sorted. */
   memberIds: string[];
-  /** Sorted by support desc, then people desc, then typeId. */
+  /** Every drawing whose footprint reaches into the cluster (the members and the others under it), sorted: the votes allocated to it. */
+  allocatedIds: string[];
+  /** Over the allocated drawings: the cluster's type first, then by support desc, people desc, typeId. */
   typeTally: TypeTally[];
-  /** Distinct authors + voters across all members. */
+  /** Distinct authors + voters across the allocated drawings. */
   people: number;
-  /** Over the whole hotspot, as City Edit's PlaceSummary counts: all for / all against / some of each. support + oppose + both = people. */
+  /** Over the allocated drawings, as City Edit's PlaceSummary counts: all for / all against / some of each. support + oppose + both = people. */
   support: number;
   oppose: number;
   both: number;
@@ -101,74 +124,75 @@ export interface HeatGrid {
   point: Float32Array;
   /** The same for lines, painted as width-buffered strokes with intensity = reference width / width. */
   line: Float32Array;
-  /** Both layers, each exposed against its own busiest cells so neither kind drowns the other, in [0, 1). */
+  /** The consensus layer exposed against its own busiest cells, in [0, 1): what the map shows. */
   combined: Float32Array;
-  /** How `combined` was made: combined = 1 − exp(−(pointScale·point^exposureGamma + lineScale·line^exposureGamma)). Use the same formula on one layer for a per-kind view. */
+  /** How `combined` was made: combined = 1 − exp(−consensusScale · consensus^exposureGamma). pointScale and lineScale expose the
+   *  point and line layers the same way, for a per-kind view. */
   pointScale: number;
   lineScale: number;
+  consensusScale: number;
   exposureGamma: number;
+  /** Per cell: dominant family share² × total heat × (1 + typeBonus × q²), q the leading type's share of that family. */
+  consensus: Float32Array;
+  /** Per cell: the dominant family's share of the heat, in [0, 1] (1 = everyone here asked for the same family). */
+  agreement: Float32Array;
+  /** Per cell: the index into familyIds of the cell's cluster's family, 255 where no cluster is. */
+  family: Uint8Array;
+  familyIds: string[];
+  /** Per cell: the dominant proposal there (the most votes among the drawings covering it; ties to the cell's cluster
+   *  type, then the earliest), as an index into typeIds, and its votes (net with authoring as +1, times its fade). −1 / 0 where none. */
+  dominant: Int32Array;
+  dominantVotes: Float32Array;
+  typeIds: string[];
+  /** The largest dominantVotes: what the painter normalises the opacity by. */
+  maxVotes: number;
+  /** Per cell: the index into HotspotResult.hotspots of the cell's cluster, −1 where none is (the label grid; O(1) picking). */
+  cluster: Int32Array;
 }
 
 export interface HotspotOptions {
-  /** Heat cell size in metres. Grows automatically when the extent would exceed maxGridSide. */
+  /** Heat cell size in metres (the stamp and cluster grid). Grows automatically when the extent would exceed maxGridSide. */
   cellM: number;
   /** Every submission adds the heat of a brush this wide (a line of this width, a circle of this diameter), spread over its own brush: wider brushes paint thinner. */
   heatReferenceWidthM: number;
-  /** Largest number of cells along either side of the heat grid. */
+  /** Largest number of cells along either side of the grid. */
   maxGridSide: number;
-  /** Fix the heat grid to this box (e.g. the project extent) instead of the data's extent. */
+  /** Fix the grid to this box (e.g. the project extent) instead of the data's extent. */
   bounds?: { minX: number; minY: number; maxX: number; maxY: number };
-  /** Point clustering: largest edge-to-edge gap (after the size and shape terms) between a point and its hotspot's seed. */
-  pointRadiusM: number;
-  /** Point clustering: metres of separation per e-fold difference in brush width. */
-  pointSizeScaleM: number;
-  /** Point clustering: metres of separation between a circle and a square. */
-  pointShapeSeparationM: number;
-  /** Line resampling step for similarity and averaging. */
+  /** Line resampling step for the representative line. */
   lineSampleM: number;
-  /** Line matching tolerance beyond B's half-width: a sample of A "runs along" B when within wB/2 + lineMatchM of it (one-sided; Dice makes the pair symmetric). */
-  lineMatchM: number;
-  /** Coverage is measured at no more than this many evenly spaced samples per line. */
-  lineMatchProbes: number;
-  /** Two lines share a hotspot when the Dice overlap of their run-along lengths reaches this. */
-  lineLinkDice: number;
-  /** Refinement passes of the line average. */
-  lineAverageIterations: number;
-  /** The line average reads at most this many members (the heaviest). */
-  lineAverageMaxMembers: number;
-  /** Heat and seeding weight of one submission: max(heatFloor, 1 + voteWeight · (up − down)). */
+  /** Heat and carving weight of one submission: max(heatFloor, 1 + voteWeight · (up − down)). */
   voteWeight: number;
   heatFloor: number;
+  /** Consensus: a cell whose dominant family is all one type is worth (1 + typeBonus) × the family-only figure. */
+  typeBonus: number;
+  /** Per submission id, a factor in [0, 1] on its weight (a drawing being ramped in: 55-show-hotspots' pulseIn). */
+  fade?: Readonly<Record<string, number>>;
   /** In the hotspot score, each distinct opposing person cancels this many supporters. */
   opposeWeight: number;
-  /** "quota": interleave kinds in proportion to their submission share (fair); "score": merge by raw score. */
+  /** "quota": interleave the top drawings' kinds in proportion to their submission share (fair); "score": merge by consensus. */
   fairness: "quota" | "score";
-  /** Hotspots with fewer distinct people are dropped. */
+  /** Hotspots with fewer distinct people are dropped (their cells stay unlabelled). */
   minPeople: number;
   /** Return at most this many hotspots (after ranking). */
   limit: number;
-  /** combined heat: a layer's `exposurePercentile` busiest cell maps to this darkness. */
+  /** combined heat: the `exposurePercentile` busiest cell maps to this darkness. */
   exposure: number;
   exposurePercentile: number;
   /** combined heat: cell values are raised to this power first, so one submission still shows beside a crowd of 60. */
   exposureGamma: number;
 }
 
+export const CONTRACT_VERSION = 2;
+
 export const DEFAULT_OPTIONS: HotspotOptions = {
   cellM: 1,
   heatReferenceWidthM: 2,
   maxGridSide: 2048,
-  pointRadiusM: 15,
-  pointSizeScaleM: 4,
-  pointShapeSeparationM: 8,
   lineSampleM: 4,
-  lineMatchM: 6,
-  lineLinkDice: 0.5,
-  lineMatchProbes: 24,
-  lineAverageIterations: 2,
-  lineAverageMaxMembers: 64,
   voteWeight: 1,
   heatFloor: 0.25,
+  typeBonus: 0.25,
   opposeWeight: 1,
   fairness: "quota",
   minPeople: 1,
@@ -189,9 +213,14 @@ export interface HotspotResult {
 
 export interface HotspotSummary {
   hotspotId: string;
+  /** The cluster's family, as an id and as the caller labels it. */
+  familyId: string;
+  family: string;
+  /** The label on the map: the top drawing's type and net, "Add tree +5". */
+  headline: string;
   kind: Kind;
   rank: number;
-  /** Member submissions (n) out of every submission, of either kind, that touches the footprint (N). */
+  /** Member submissions (n, the cluster's type) out of every submission allocated to the cluster (N). */
   submissionsHere: number;
   submissionsInArea: number;
   /** Distinct people across the members (authors + voters). PlaceSummary.voters. */

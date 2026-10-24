@@ -77,3 +77,7 @@ uvicorn==0.54.0
     # via
     #   -c 00-set-up/requirements.txt
     #   -r 70-deploy-the-prototype/requirements.in
+websockets==17.3
+    # via
+    #   -c 00-set-up/requirements.txt
+    #   -r 70-deploy-the-prototype/requirements.in

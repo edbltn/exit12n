@@ -2,10 +2,15 @@
 // the cursor first, turned with R, Shift+R or Shift and the wheel; on a touch screen it
 // follows the finger and goes down on release); draw a path by pressing on the ground and
 // dragging (it follows the surface's shortest way, routed by the worker), its kites showing
-// as it goes; reshape a line by dragging its body (a bend where it is grabbed), a bend's kite
-// or an end's (it extends); move a placed shape by dragging it, turn and resize it with its
-// knobs, R, Shift and the wheel, or its popup. Every drawing is a Submission, provisional
-// until its author casts + (then saved). A refused point flashes the boundary near it.
+// as it goes; reshape a line by dragging it from the node under the pointer (a hollow circle
+// every 0.5 m along it, and on its bends: a bend made or moved there), a bend's kite or an
+// end's (it extends), and click a bend to remove it; move a placed shape by dragging it, turn
+// and resize it with its knobs, R, Shift and the wheel, or its popup. Every drawing is a
+// Submission, provisional until its author casts + (then saved). A refused point flashes the
+// boundary near it. Only drawings of mine that no one else has voted on answer a drag, and
+// only where nothing (a scanned tree, a building) stands in front of them; a drawing that is
+// voted on while it is in the hand (the store refuses the change with 409, or the live
+// channel's refresh shows the vote) drops the gesture and shows fixed.
 // This front door wires the tool (40) to the pointer and the keyboard, the painter (50),
 // the objects (55) and the chrome (60), keeps the drawings in step with the store, and
 // tells the app when the submissions, the selection or the hovered drawing change.
@@ -20,6 +25,7 @@ import { DrawingPainter, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome } from "./60-show-the-drawing-chrome";
+import type { Placing } from "./70-share-the-presence";
 
 export type { Mode };
 
@@ -63,7 +69,23 @@ export interface DrawTools {
   routeStats: { legs: number; totalMs: number };
   /** "api" or "memory": which store is behind the drawings (for the checks). */
   storeKind: string;
+  /** Click the bend `index` of a line of mine: it is removed and the path re-routed (null when nothing changed). */
+  removeBend(subId: string, index: number): Promise<Submission | null>;
+  /** Re-read the drawings now (the live channel calls it on every change): absorbed, or while someone is mid-edit tried
+   *  again a second later; a drawing in the hand that someone else has just voted on is dropped and shown fixed at once. */
+  refresh(): Promise<void>;
+  /** Re-read the drawings this often (ms); 0 stops it. */
+  setPollMs(ms: number): void;
+  /** Hear the placement under way (the ghost under the cursor, or a place waiting for its +), null once it ends: for the live channel (70). */
+  onPlacing(cb: (p: Placing | null) => void): () => void;
+  /** A preset's picture (58), for the live ghosts' plates. */
+  pictureOf(typeId: string): string;
 }
+
+/** Select mode, the pointer over or a click on the ground: dispatched on the canvas with the spot in local metres and the
+ *  drawing there (null over empty ground), or null when the pointer leaves the ground. Step 55 lifts the cluster there. */
+export interface GroundPoint { x: number; y: number; drawingId: string | null }
+export const GROUND_HOVER = "exit12n-ground-hover", GROUND_CLICK = "exit12n-ground-click";
 
 const DRAG_PX = 5;
 /** A grab on a drawing counts within this many screen pixels of it. */
@@ -88,6 +110,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if (c.selection) { app.selectSubmission(tool.selectedId); if (tool.selectedId) app.setMenu(null); }
     if (c.submissions) app.setSubmissions(tool.submissions());
+    announcePlacing();
   };
   const tool = new DrawingTool({
     store: opts.store, authorId: opts.authorId, voterId: opts.voterId ?? opts.authorId,
@@ -96,12 +119,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     toLatLon: ([x, y]) => grid.local.toLatLon(x, y),
     inRegion: (x, y) => region.contains(x, y),
     onChange, onError: (e, what) => app.report(e, what),
+    onFixed: (_id, votes) => app.status(`Fixed: ${votes} ${votes === 1 ? "person" : "people"} voted, so it stays as it is`, "info"),
   });
   painter = new DrawingPainter(ground, tool, startHandleDrag);
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
-  chrome = new DrawingChrome(app, ground, tool, act, new PresetPictures(objects.kit));
-  // Handles and objects ride the surface: re-drape them when Google toggles (its mesh sits at other heights).
-  app.on("layer", ({ layer }) => { if (layer === "google") { painter?.renderHandles(); objects?.render(); } });
+  const pictures = new PresetPictures(objects.kit);
+  chrome = new DrawingChrome(app, ground, tool, act, pictures);
 
   /** Metres per screen pixel at a world point, so a grab tolerance stays a few pixels at any zoom. */
   function metresPerPixel(x: number, y: number): number {
@@ -115,14 +138,16 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const container = canvas.parentElement ?? canvas;
   // "ghost": a finger holding the placement to come (it goes down on release)
   type GestureKind = "path" | "reshape" | "move" | "ghost" | HandleKind;
-  /** The gesture under way, and the drawing as it was when it began (Escape puts it back). */
-  let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null } | null = null;
+  /** The gesture under way, the drawing as it was when it began (Escape puts it back), where it was pressed, and
+   *  whether it has moved further than a click would. */
+  let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; dragged: boolean } | null = null;
   function take(ev: PointerEvent, kind: GestureKind, subId: string | null): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
-    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null };
+    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, dragged: kind === "ghost" };
     setHover(null);
     painter?.setCursorKite(null);
+    painter?.setNode(null);
     if (kind !== "ghost") app.setMenu(null);
     window.addEventListener("pointermove", onGestureMove);
     window.addEventListener("pointerup", onGestureUp);
@@ -132,6 +157,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const g = gesture;
     if (!g) return;
     g.last = ev;
+    // a press that has not left the click's few pixels is still a click (on a bend: it removes it)
+    if (!g.dragged && Math.hypot(ev.clientX - g.from.x, ev.clientY - g.from.y) <= DRAG_PX) return;
+    g.dragged = true;
     if (g.framed) return; // one pick a frame: a drag sends far more moves than frames
     g.framed = true;
     requestAnimationFrame(() => { if (gesture === g) { g.framed = false; if (g.last) follow(g.kind, g.subId, g.last); } });
@@ -196,7 +224,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       if (!p) return;
       ev.stopPropagation();
       // a line of mine under the press is reshaped (its kites showed on hover), not drawn over
-      const line = lineOfMineAt(p);
+      const target = grabbable(ev.clientX, ev.clientY, p);
+      const line = target?.kind === "line" && !tool.isProvisional(target) ? target : null;
       if (line) {
         tool.setMode("select");
         if (tool.beginReshape(line.id, p, grabM(p))) take(ev, "reshape", line.id);
@@ -207,12 +236,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       take(ev, "path", null);
       return;
     }
-    const sel = tool.selected();
-    if (tool.mode !== "select" || !sel || !tool.mine(sel)) return;
+    if (tool.mode !== "select") return;
     const p = ground.pick(ev.clientX, ev.clientY);
-    if (!p || tool.hitTest(p.x, p.y, grabM(p))?.id !== sel.id) return;
-    if (sel.kind === "point") { if (tool.beginMove(sel.id)) take(ev, "move", sel.id); }
-    else if (tool.beginReshape(sel.id, p, grabM(p))) take(ev, "reshape", sel.id);
+    const target = p ? grabbable(ev.clientX, ev.clientY, p) : null;
+    if (!p || !target) return;
+    // a line of mine is grabbed at the node under the press; a place of mine once it is selected
+    if (target.kind === "point") { if (target.id === tool.selectedId && tool.beginMove(target.id)) take(ev, "move", target.id); }
+    else if (tool.beginReshape(target.id, p, grabM(p))) take(ev, "reshape", target.id);
   }, { capture: true });
   function startHandleDrag(ev: PointerEvent, subId: string, kind: HandleKind, index: number): void {
     if (ev.button !== 0 || gesture) return;
@@ -228,10 +258,23 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     take(ev, kind, subId);
   }
-  /** A line of mine within grabbing distance of a point (Draw path reshapes it rather than drawing over it). */
+  /** A line of mine to change within grabbing distance of a point (Draw path reshapes it rather than drawing over it). */
   function lineOfMineAt(p: Pick): Submission | null {
     const hit = tool.hitTest(p.x, p.y, grabM(p));
-    return hit && hit.kind === "line" && tool.mine(hit) && !tool.isProvisional(hit) ? hit : null;
+    return hit && hit.kind === "line" && tool.editable(hit) && !tool.isProvisional(hit) ? hit : null;
+  }
+  /** The drawing a press at a client pixel takes: one of mine no one else has voted on, met first along the press (its
+   *  object, or its footprint on the ground), never one behind a scanned tree, a building, a bridge or a pier. */
+  function grabbable(clientX: number, clientY: number, p: Pick): Submission | null {
+    const first = objects?.firstHit(clientX, clientY) ?? null;
+    const groundM = ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y));
+    // something stands clear of the ground in front of the press point (lane strips lie on it: the footprint decides)
+    const sub = first && first.distance < groundM - 0.5 ? (first.id ? tool.subs.get(first.id) ?? null : null) : tool.hitTest(p.x, p.y, grabM(p));
+    return sub && tool.editable(sub) ? sub : null;
+  }
+  /** The hollow circle on the node of a line of mine under the pointer (none on anything else). */
+  function showNode(line: Submission | null, p: Pick | null): void {
+    painter?.setNode(line && p ? tool.nodeAt(line.id, p.x, p.y, grabM(p)) : null);
   }
   /** Refused here (outside the drawable area): the not-allowed cursor, the boundary flashed near the point, a word. */
   function refuse(p: Pick): void {
@@ -252,6 +295,23 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     objects?.setGhost(p && tool.mode === "place" && !app.state.menu
       ? { typeId: st.typeId, widthM: st.widthM, shape: st.shape, color: st.color, rotationDeg: tool.placeTurnDeg, x: p.x, y: p.y, ok: p.inRegion }
       : null);
+    announcePlacing();
+  }
+  // the placement under way, for the live channel: heard only when it changes
+  const placingListeners = new Set<(p: Placing | null) => void>();
+  let placingKey = "null";
+  function announcePlacing(): void {
+    if (!placingListeners.size) return;
+    const sel = tool.selected(), at = sel?.coords[0], st = tool.style;
+    const p: Placing | null = sel && at && sel.kind === "point" && tool.isProvisional(sel)
+      ? { id: sel.id, typeId: sel.typeId, label: sel.label ?? null, x: at[0], y: at[1], rotationDeg: sel.rotationDeg ?? 0, shape: sel.shape ?? "circle", widthM: sel.widthM }
+      : ghostAt?.inRegion && tool.mode === "place" && !app.state.menu
+        ? { typeId: st.typeId, label: null, x: ghostAt.x, y: ghostAt.y, rotationDeg: tool.placeTurnDeg, shape: st.shape, widthM: st.widthM }
+        : null;
+    const key = JSON.stringify(p);
+    if (key === placingKey) return;
+    placingKey = key;
+    for (const cb of placingListeners) cb(p);
   }
   /** The ghost follows the tool: turned with it, gone when Place is not armed or its menu is open. */
   function refreshGhost(): void {
@@ -269,7 +329,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     const sel = tool.selected();
-    if (!ev.shiftKey || !sel || sel.kind !== "point" || !tool.mine(sel)) return;
+    if (!ev.shiftKey || !sel || sel.kind !== "point" || !tool.editable(sel)) return;
     ev.preventDefault(); ev.stopPropagation();
     const deg = (sel.rotationDeg ?? 0) + Math.sign(ev.deltaY || ev.deltaX) * 5;
     act(tool.setRotation(deg, true), "Turning the shape");
@@ -296,9 +356,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (tool.mode !== "select") return;
-    if (!p) { tool.select(null); return; }
+    if (!p) { tool.select(null); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
     const hit = tool.hitTest(p.x, p.y, grabM(p));
     tool.select(hit ? hit.id : null);
+    canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: { x: p.x, y: p.y, drawingId: hit?.id ?? null } }));
   }
 
   // ── hover: the drawing under the pointer (lifted, outlined, and listed by the hotspot step's card) ──
@@ -323,24 +384,32 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
         canvas.style.cursor = p?.inRegion ? "crosshair" : "not-allowed";
         app.setCursorTier(p ? p.tier : null);
         setHover(null);
+        painter?.setNode(null);
         showGhost(p);
         return;
       }
       if (tool.mode === "path") {
         app.setCursorTier(p ? p.tier : null);
         // over a line of mine: lift it and show its kites (it can be reshaped); over open ground: where a path would start
-        const line = p ? lineOfMineAt(p) : null;
+        const near = p ? lineOfMineAt(p) : null;
+        const line = near && p && grabbable(x, y, p)?.id === near.id ? near : null;
         setHoverLine(line?.id ?? null);
         setHover(line ? { id: line.id, x, y } : null);
+        showNode(line, p);
         canvas.style.cursor = line ? "move" : p?.inRegion ? "crosshair" : "not-allowed";
         painter?.setCursorKite(!line && p?.inRegion ? { x: Math.round(p.x), y: Math.round(p.y) } : null);
         return;
       }
       app.setCursorTier(null);
       const hit = p ? tool.hitTest(p.x, p.y, grabM(p)) : null;
-      const sel = tool.selected();
-      canvas.style.cursor = hit && sel && hit.id === sel.id && tool.mine(sel) ? "move" : hit ? "pointer" : "";
+      // a line of mine to change shows the node a press would take; a place of mine moves once selected
+      // (only where a press would take it: nothing standing in front)
+      const grab = hit && p && tool.editable(hit) && (hit.kind === "line" || hit.id === tool.selectedId) ? grabbable(x, y, p) : null;
+      const line = grab?.kind === "line" ? grab : null;
+      showNode(line, p);
+      canvas.style.cursor = grab ? "move" : hit ? "pointer" : "";
       setHover(hit ? { id: hit.id, x, y } : null);
+      canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_HOVER, { detail: p ? { x: p.x, y: p.y, drawingId: hit?.id ?? null } : null }));
     });
   });
   function setHoverLine(id: string | null): void {
@@ -349,7 +418,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     painter.renderHandles();
   }
   canvas.addEventListener("pointerleave", () => {
-    hoverAt = null; app.setCursorTier(null); setHover(null); setHoverLine(null); painter?.setCursorKite(null);
+    hoverAt = null; app.setCursorTier(null); setHover(null); setHoverLine(null); painter?.setCursorKite(null); painter?.setNode(null);
+    canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_HOVER, { detail: null }));
     if (gesture?.kind !== "ghost") showGhost(null);
   });
 
@@ -368,36 +438,50 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if ((ev.key === "r" || ev.key === "R") && tool.mode === "place") { tool.turnPlacement(ev.shiftKey ? -15 : 15); return; }
     const sel = tool.selected();
-    if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.mine(sel)) act(tool.removeSelected(), "Deleting the drawing");
-    if ((ev.key === "r" || ev.key === "R") && sel?.kind === "point" && tool.mine(sel)) act(tool.setRotation((sel.rotationDeg ?? 0) + (ev.shiftKey ? -15 : 15)), "Turning the shape");
+    if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.editable(sel)) act(tool.removeSelected(), "Deleting the drawing");
+    if ((ev.key === "r" || ev.key === "R") && sel?.kind === "point" && tool.editable(sel)) act(tool.setRotation((sel.rotationDeg ?? 0) + (ev.shiftKey ? -15 : 15)), "Turning the shape");
   });
 
   // ── load existing, then keep in step with the room ─────────────────────
   tool.absorb(await opts.store.list());
   chrome.render();
   app.setSubmissions(tool.submissions());
-  if (opts.pollMs) {
-    let failing = false;
-    // Not while someone is mid-edit: a gesture, or a field of the card or the popup (a poll would put the
-    // stored note or width back under their cursor).
-    const editing = () => { const a = document.activeElement; return !!a && !!a.closest("#draw-card, #shape-popup") && a.matches("input, textarea, select"); };
-    const tick = async () => {
-      // nor while a Shift-wheel turn waits to be saved; and a list asked for before the tool's last change is stale
-      if (gesture || tool.busy() || editing() || turnTimer) return;
-      const asked = Date.now();
-      try {
-        const fresh = await opts.store.list();
-        if (gesture || tool.busy() || turnTimer || tool.lastChangeAt >= asked) return;
-        tool.absorb(fresh);
-        if (failing) { failing = false; app.clearStatus(); }
-      } catch (e) {
-        // Say so once while the store is unreachable, not every 3 s.
-        if (!failing) app.report(e, "Refreshing the drawings");
-        failing = true;
-      }
-    };
-    setInterval(() => void tick(), opts.pollMs);
+  // Not absorbed while someone is mid-edit: a gesture, a field of the card or the popup (a refresh would put the
+  // stored note or width back under their cursor), a Shift-wheel turn waiting to be saved; and a list asked for
+  // before the tool's last change is stale.
+  const editing = () => { const a = document.activeElement; return !!a && !!a.closest("#draw-card, #shape-popup") && a.matches("input, textarea, select"); };
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  async function refresh(): Promise<void> {
+    const asked = Date.now();
+    const fresh = await opts.store.list();
+    // the drawing in the hand was just voted on by someone else: the gesture drops, and it shows fixed
+    const held = gesture?.subId ?? tool.holding();
+    const now = held ? fresh.find((s) => s.id === held) : undefined;
+    if (now && tool.mine(now) && tool.fixed(now)) {
+      endGesture(true); tool.cancelReshape(); tool.cancelMove();
+      tool.absorb(fresh);
+      app.status(`Fixed: ${now.votes.length} ${now.votes.length === 1 ? "person" : "people"} voted, so it stays as it is`, "info");
+      return;
+    }
+    if (gesture || tool.busy() || editing() || turnTimer || tool.lastChangeAt >= asked) {
+      retry ??= setTimeout(() => { retry = null; void refresh().catch((e: unknown) => app.report(e, "Refreshing the drawings")); }, 1000);
+      return;
+    }
+    tool.absorb(fresh);
   }
+  let failing = false, poll: ReturnType<typeof setInterval> | null = null;
+  const tick = async () => {
+    try {
+      await refresh();
+      if (failing) { failing = false; app.clearStatus(); }
+    } catch (e) {
+      // Say so once while the store is unreachable, not every 3 s.
+      if (!failing) app.report(e, "Refreshing the drawings");
+      failing = true;
+    }
+  };
+  const setPollMs = (ms: number) => { if (poll) clearInterval(poll); poll = ms > 0 ? setInterval(() => void tick(), ms) : null; };
+  setPollMs(opts.pollMs ?? 0);
 
   const gestureDone = (s: Submission | null): Submission => { if (!s) throw new Error("the drawing did not change (outside the editable area, or no route)"); return s; };
   return {
@@ -416,9 +500,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     moveBend: (id, i, to) => tool.moveBend(id, i, to),
     extendLine: (id, end, to) => tool.extendLine(id, end, to),
     async moveShape(id, to) {
-      if (!tool.beginMove(id)) throw new Error("not a placed shape of mine");
+      if (!tool.beginMove(id)) throw new Error("not a placed shape of mine to change");
       tool.moveTo(to);
       return gestureDone(await tool.endMove());
     },
+    removeBend: (id, i) => tool.removeBend(id, i),
+    refresh, setPollMs,
+    onPlacing(cb) { placingListeners.add(cb); return () => { placingListeners.delete(cb); }; },
+    pictureOf: (id) => pictures.url(id),
   };
 }

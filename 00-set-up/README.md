@@ -2,7 +2,7 @@ Set up keys and dependencies and start the whole app with one command, so anyone
 
 ## Steps
 
-1. `cp 00-set-up/.env.example .env` and fill in `GOOGLE_MAP_TILES_API_KEY` (see `keys.md`).
+1. `cp 00-set-up/.env.example .env` (no key is needed any more: the Google 3D layer was removed on 2026-10-24; `keys.md` keeps the history).
 2. `npm install` (frontend) and `uv venv && uv pip install -r 00-set-up/requirements.txt` (backend + data tools).
 3. `./00-set-up/00-start-everything.sh` starts the Python API (:5112), the local fake Tales room (:5151) and the Vite dev server (:5173) together and prints the URL.
 

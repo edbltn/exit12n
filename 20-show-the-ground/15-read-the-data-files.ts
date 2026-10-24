@@ -48,7 +48,7 @@ const tier = z.union([z.literal(0), z.literal(1), z.literal(2)]);
 /** region.json (10-fetch-the-ground): the parts the viewer reads. */
 export const regionFileSchema = z.object({
   /** The easement: the research's returned land, or the off-ramp's own footprint grown `marginM`. */
-  easement: z.object({ kind: z.enum(["returned", "ramp-footprint"]), marginM: z.number().nonnegative(), ramp: z.array(z.array(xy)), outlines: z.array(z.array(xy)) }),
+  easement: z.object({ kind: z.enum(["editable", "returned", "ramp-footprint"]), marginM: z.number().nonnegative(), ramp: z.array(z.array(xy)), outlines: z.array(z.array(xy)) }),
   neighbourhood: z.object({ outlines: z.array(z.array(xy)), bounds, areaKm2: z.number() }),
   landmarks: z.array(z.object({ name: z.string(), osmWay: z.number(), x: z.number(), y: z.number(), tier })).optional(),
 });

@@ -1,12 +1,12 @@
 // Step 20: the viewer. The neighbourhood as a game board: leaf-off terrain from the grids,
 // cut at the neighbourhood's outline with a skirt below the cut, the streets' vector surfaces
 // and markings laid on it, shaded by study area (the easement in full colour, the rest of the
-// board greyed), trees, buildings, bridges and piers raised on it, Google 3D as a toggle,
-// all in three.js; off the board, only the sky.
+// board greyed), trees, buildings, bridges and piers raised on it, all in three.js; off the
+// board, only the sky.
 // Everything later steps need (picking, heights, the overlay, the scene) hangs off the
-// Ground object this returns; the structures and Google's tiles load after the ground.
+// Ground object this returns; the streets and the structures load after the ground.
 // The scene renders on demand: while the camera rig moves, when the app changes, when a
-// layer repaints or tiles arrive; idle, it draws nothing.
+// layer repaints or a texture arrives; idle, it draws nothing.
 import {
   AmbientLight, CanvasTexture, DirectionalLight, Group, HemisphereLight, MathUtils, type Mesh, type Object3D, PCFSoftShadowMap, PerspectiveCamera, Raycaster, Scene,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
@@ -22,9 +22,10 @@ import { shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } f
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
 import { layTheStreets, type Streets } from "./44-lay-the-streets";
 import { Overlay } from "./45-paint-the-overlay";
-import type { Google3DToggle } from "./50-toggle-google-3d";
+import { namedPlaces } from "./60-outline-the-site";
+import { letterTheGround, type GroundText } from "./62-letter-the-ground";
 import { raiseStructures, type Structures } from "./55-raise-the-structures";
-import { escapeHtml, layOutTheChrome, type Chrome } from "./70-lay-out-the-chrome";
+import { layOutTheChrome, type Chrome } from "./70-lay-out-the-chrome";
 import { explainTheCamera } from "./75-explain-the-camera";
 
 /** A point on the visible surface. tier: 0 = the easement, 1 = the neighbourhood, 2 = outside;
@@ -66,13 +67,12 @@ export interface Ground {
   chrome: HTMLElement;
   /** The toolbar's slot for a step's tools, and the layers popover's extra switches. */
   controls: Chrome;
-  /** Whether Google's tiles show now (the terrain and the structures are hidden then). */
-  googleShown(): boolean;
+  /** Always false: Google's 3D tiles were removed (2026-10-24); kept until steps 30 and 55 stop asking. */
   /** DEM height at a lat/lon (for checks); same numbers the terrain mesh uses. */
   sampleHeight(lat: number, lon: number): Promise<number>;
-  /** The visible surface under a client pixel: terrain, or Google's mesh while it shows. */
+  /** The visible surface under a client pixel (the terrain). */
   pick(clientX: number, clientY: number): Pick | null;
-  /** Height of the visible surface at local metres (Google's when it shows and has a tile there). */
+  /** Height of the visible surface at local metres (the terrain's). */
   surfaceHeightAt(x: number, y: number): number;
   /** Where a local point on the visible surface is on screen (client pixels). */
   screenOf(x: number, y: number): { x: number; y: number };
@@ -86,6 +86,8 @@ export interface Ground {
   shadeByTier(root: Object3D): void;
   /** The streets' surfaces and markings once laid (their triangles for the stats), else null. */
   streets(): Streets | null;
+  /** The names laid on the ground (62-letter-the-ground): `set` and `remove` a label of a step's own. */
+  groundText: GroundText;
   /** Raise the structures (after the ground has shown); resolves once they stand. */
   raiseStructures(): Promise<Structures>;
 }
@@ -174,14 +176,15 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   container.appendChild(labels.domElement);
 
   const scene = new Scene();
-  // A subtle sky behind the board: a little deeper blue overhead, a pale blue at the horizon.
-  scene.background = skyGradient("#b7cbe0", "#dfe9f3");
+  // A clear sky behind the board: a fresh blue overhead, a bright pale blue at the horizon (#b7cbe0 to #dfe9f3 until
+  // 2026-10-24, "looks a little sad").
+  scene.background = skyGradient("#8fc0ea", "#e8f3fc");
   const camera = new PerspectiveCamera(RIG.fovDeg, container.clientWidth / container.clientHeight, 2, 30000);
-  scene.add(new HemisphereLight("#eaf2ff", "#6b6355", 0.9));
-  scene.add(new AmbientLight("#ffffff", 0.25));
+  scene.add(new HemisphereLight("#eef5ff", "#74684f", 1.0));
+  scene.add(new AmbientLight("#fffaf0", 0.28));
   // A soft sun from where the hillshade's light comes (north-west and high), casting a cheap shadow map from the
   // placed objects only, onto the ground and each other; it follows the focus, its box sized to the zoom.
-  const sun = new DirectionalLight("#fff4e0", 1.4);
+  const sun = new DirectionalLight("#ffeccc", 1.65);
   const toSun = new Vector3(-0.45, 0.8, -0.35).normalize();
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -208,31 +211,13 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   scene.add(terrain.group);
   // the skirt under the board's cut edge, down to 25 m below its lowest ground
   terrain.group.add(edgeTheBoard(region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight)), shared.uRecede));
-  // the render loop's state (the rig and Google ask for frames from here on)
+  // the render loop's state (the rig asks for frames from here on)
   let structures: Structures | null = null;
   let streets: Streets | null = null;
   let queued = false, lastFrame = 0, continuing = false, moving = false;
-
-  // ── Google's tiles: the module (and the tiles renderer) load on first use ──
-  const key = import.meta.env.GOOGLE_MAP_TILES_API_KEY as string | undefined;
-  const credits = document.getElementById("credits")!;
-  const baseCredit = credits.textContent ?? "";
-  let google: Google3DToggle | null = null;
-  async function googleLayer(): Promise<Google3DToggle> {
-    if (google) return google;
-    const { Google3DToggle: Toggle } = await import("./50-toggle-google-3d");
-    google ??= new Toggle(camera, renderer, {
-      key, origin: grid.meta.origin, shared,
-      heightAt: (x, y) => grids.heightAtLocal(x, y),
-      referenceSpots: referenceSpots(region),
-      onAttribution: (text) => { credits.innerHTML = `<span class="google-wordmark">Google</span> ${escapeHtml(text)}`; },
-      // A tile that fails is shown in the status line but is not a failure of the page: the layer carries on.
-      onError: (e) => app.status(`Google 3D: a tile failed to load (${e instanceof Error ? e.message : String(e)})`, "error"),
-      onNeedsRender: () => requestRender(),
-    });
-    if (!google.group.parent) scene.add(google.group);
-    return google;
-  }
+  // the names on the ground: the streets' once laid, the places' once the site is in, and other steps' through `set`
+  const groundText = letterTheGround({ heightAt: (x, y) => grids.heightAtLocal(x, y), onBoard: (x, y) => region.contains(x, y), requestRender });
+  scene.add(groundText.group);
 
   // ── the camera rig and the views ───────────────────────────────────────
   const views = cameraViews(region, grid);
@@ -254,13 +239,11 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   // ── picking ────────────────────────────────────────────────────────────
   const raycaster = new Raycaster();
   const ndc = new Vector2();
-  const googleShowing = () => !!google?.group.visible;
   function pick(clientX: number, clientY: number): Pick | null {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    const targets = googleShowing() && google?.tiles ? [google.tiles.group] : terrain.meshes;
-    const hit = raycaster.intersectObjects(targets, true)[0];
+    const hit = raycaster.intersectObjects(terrain.meshes, true)[0];
     if (!hit) return null;
     const x = hit.point.x, y = -hit.point.z;
     const { lat, lon } = grid.local.toLatLon(x, y);
@@ -273,10 +256,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
       return p ? new Vector3(p.x, p.z, -p.y) : null;
     },
   });
-  function surfaceHeightAt(x: number, y: number): number {
-    if (google && googleShowing()) { const g = google.surfaceHeight(x, y); if (g !== null) return g; }
-    return grids.heightAtLocal(x, y);
-  }
+  const surfaceHeightAt = (x: number, y: number): number => grids.heightAtLocal(x, y);
 
   // ── rendering on demand ────────────────────────────────────────────────
   const frameHooks = new Set<() => void>();
@@ -296,7 +276,6 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     app.state.moving = on;
     renderer.setPixelRatio(on ? movingRatio : restRatio); // the drawing buffer only: the canvas keeps its CSS size
     frameStats.pixelRatio = renderer.getPixelRatio();
-    google?.setMoving(on);
   }
   function frame(now: number) {
     queued = false;
@@ -309,8 +288,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     aimTheSun(focusPoint.set(rig.pose.x, rig.focusZ, -rig.pose.y), rig.pose.distance);
     frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight).verticesInView;
     structures?.setZoom(rig.pose.distance, camera.position);
-    if (google) { google.update(); app.state.googleLoaded = google.loaded; }
     frameHooks.forEach((cb) => cb());
+    if (groundText.update(camera, rig.pose, rig.pose.distance, { width: container.clientWidth, height: container.clientHeight })) requestRender();
     renderer.render(scene, camera);
     labels.render(scene, camera);
     app.state.camera = rig.state();
@@ -320,7 +299,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     frameStats.cpuMs = performance.now() - t0;
     if (showStats) chromeParts.setStats(`${(frameStats.ms || frameStats.cpuMs).toFixed(1)} ms · ${frameStats.calls} calls · ${Math.round(frameStats.triangles / 1000)}k tris`);
     if (frameStats.frames === 2) firstRender();
-    continuing = stillMoving || frameStats.frames < 2 || !!google?.busy;
+    continuing = stillMoving || frameStats.frames < 2;
     lastFrame = now;
     if (continuing) requestRender();
   }
@@ -354,32 +333,29 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
       if (laid) terrain.group.add(laid.group);
       app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
       requestRender();
+      return groundText.loadStreets().catch((e: unknown) => app.report(e, "The street names"));
     }, (e: unknown) => app.report(e, "The streets"));
   }, (e: unknown) => { app.report(e, "The ground"); app.setPhase("failed"); });
 
-  // ── layers: the app holds which are on; the terrain, Google and the shading follow ──
+  // ── layers: the app holds which are on; the structures and the shading follow ──
+  // The bridges' one switch carries the piers and the site's outlines too.
   async function setLayer(layer: LayerName, on: boolean): Promise<void> {
-    if (layer === "google") {
-      try { await (await googleLayer()).show(on); } catch (e) { app.setLayer("google", false); throw e; }
-      if (!on) credits.textContent = baseCredit;
-    }
     app.setLayer(layer, on);
+    if (layer === "bridges") { app.setLayer("piers", on); app.setLayer("features", on); }
   }
   app.on("layer", ({ layer, on }) => {
-    if (layer === "google") terrain.group.visible = !on;
     if (layer === "green") { for (const m of terrain.sets) m.mat.uniforms.uGreen!.value = on ? m.green : 0; shared.uSummer.value = on ? 1 : 0; }
   });
   // City Edit's selection recede: the ground dims while a drawing is selected.
   app.on("submission-selected", (id) => { shared.uRecede.value = id ? 1 : 0; });
 
   const chromeParts = layOutTheChrome(app, chrome, rail, {
-    setLayer, googleAvailable: !!key,
+    setLayer,
     zoom: (dir) => { if (dir === "home") setView("default"); else rig.zoomBy(dir === "in" ? 0.7 : 1 / 0.7); },
   });
   // how to move the view, said on every load (`?tip=0` keeps it away, for the checks' shots)
   explainTheCamera(app, container, params.get("tip") === "0");
-  if (params.get("google") === "1" && key) setLayer("google", true).catch((e: unknown) => app.report(e, "Google 3D"));
-  for (const l of ["trees", "buildings", "bridges", "piers", "features", "green"] as const) if (params.get(l) === "0") void setLayer(l, false);
+  for (const l of ["trees", "buildings", "bridges", "green"] as const) if (params.get(l) === "0") void setLayer(l, false);
 
   // ── moments: the line and the rim flashed where a placement is refused, the easement pulsed when a tool is armed ──
   // Each eases a shared uniform over its own few frames, then stops asking for frames.
@@ -423,6 +399,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     shadeByTier(raised.group, shared);
     scene.add(raised.group);
     chromeParts.setCounts(raised.counts);
+    groundText.setPlaces(namedPlaces(raised.site.features, region.landmarks));
     app.state.structuresLoaded = true;
     app.clearStatus();
     return raised;
@@ -430,7 +407,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
 
   return {
     grid, grids, region, overlay, scene, camera, canvas: renderer.domElement, rig, requestRender, frameStats, rail, chrome, pick, surfaceHeightAt,
-    controls: chromeParts, googleShown: googleShowing,
+    controls: chromeParts,
     screenOf(x, y) {
       const v = new Vector3(x, surfaceHeightAt(x, y), -y).project(camera), r = renderer.domElement.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
@@ -440,24 +417,9 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     flashBoundary, setArmed,
     shadeByTier: (root) => shadeByTier(root, shared),
     streets: () => streets,
+    groundText,
     raiseStructures: raise,
   };
-}
-
-/** Flat open spots where Google's mesh and the DEM should agree: along the ramp's own
- *  pavement (no trees or buildings over it), 60 m apart, inside the inner grid. */
-function referenceSpots(region: Region): [number, number][] {
-  const out: [number, number][] = [];
-  for (const line of region.ramp) {
-    let acc = 0;
-    for (let i = 1; i < line.length; i++) {
-      const [ax, ay] = line[i - 1]!, [bx, by] = line[i]!;
-      const len = Math.hypot(bx - ax, by - ay);
-      for (let s = 60 - acc; s < len; s += 60) out.push([ax + ((bx - ax) * s) / len, ay + ((by - ay) * s) / len]);
-      acc = (acc + len) % 60;
-    }
-  }
-  return out.slice(0, 16);
 }
 
 /** The background: a vertical gradient from `top` to `horizon` (drawn behind everything, filling the view). */

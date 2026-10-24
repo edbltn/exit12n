@@ -13,8 +13,12 @@ export interface Item {
   /** Half the brush width (point radius / half-side, or line half-width), metres. */
   half: number;
   widthM: number;
-  /** max(heatFloor, 1 + voteWeight · (up − down)). */
+  /** max(heatFloor, 1 + voteWeight · (up − down)), times the submission's fade (1 unless it is ramping in). */
   weight: number;
+  /** Net votes with authoring as +1: what the cluster label shows ("Add tree +5"). */
+  net: number;
+  /** The submission's family (its typeId when it names none). */
+  familyId: string;
   /** Each voter's net direction on this submission (sum of their entries, signed), author excluded. */
   voters: Map<string, 1 | -1>;
   /** Points: the centre. Lines: the first coordinate. */
@@ -75,8 +79,9 @@ export function weighSubmissions(
     const voters = netVoters(sub);
     let net = 0;
     for (const d of voters.values()) net += d;
-    const weight = Math.max(o.heatFloor, 1 + o.voteWeight * net);
-    const base = { sub, idx: items.length, half: widthM / 2, widthM, weight, voters };
+    const fade = o.fade?.[id];
+    const weight = Math.max(o.heatFloor, 1 + o.voteWeight * net) * (fade === undefined ? 1 : Math.min(1, Math.max(0, fade)));
+    const base = { sub, idx: items.length, half: widthM / 2, widthM, weight, net: 1 + net, familyId: sub.familyId || sub.typeId, voters };
     if (sub.kind === "point") {
       if (coords.length < 1) {
         skipped.push(id);

@@ -1,14 +1,16 @@
-Find the hotspots: paint every proposal onto a heatmap, group the points and the lines that pile up in the same place, rank those groups with points and lines treated fairly, and give each one an average point or line plus a summary of who voted for what, so the app can show where people agree and Tales can describe it.
+Find the hotspots: stamp every proposal's footprint on one grid, carve each patch of overlapping drawings into clusters by its most voted types, paint the heat as agreement, rank the clusters fairly between points and lines, and give each an outline, a label and a summary of who voted for what, so the app can show where people agree and Tales can describe it.
 
 # 50-find-hotspots
 
-Pure TypeScript, no DOM, no dependencies. Owned by agent `street3d-hotspots`. Import it through the root alias:
+Pure TypeScript, no DOM, no dependencies. Contract version 2 (2026-10-24): clusters carved from stamped footprints replaced the separate point and line grouping of version 1. Import it through the root alias:
 
 ```ts
 import { findHotspots, summarizeHotspot } from "@find-hotspots/00-find-hotspots";
 
-const { hotspots, heat, skippedIds } = findHotspots(submissions);            // all options default
-const summary = summarizeHotspot(hotspots[0], submissions, { labelOf });     // for the panel and the Tales prompt
+const result = findHotspots(submissions);                                      // all options default
+const { hotspots, heat, skippedIds } = result;
+const summary = summarizeHotspot(hotspots[0], { labelOf, familyLabelOf });     // for the panel and the Tales prompt
+const here = hotspotAt(result, x, y);                                          // the cluster under a spot, O(1)
 ```
 
 Run the checks from the project root:
@@ -30,184 +32,106 @@ npx vite-node 50-find-hotspots/check-it-works/50-time-the-phases.ts  # per-phase
 - It exposes the map against itself: the busiest 1 % of cells reach darkness `EXPOSURE = 0.6`, with optical depth `−log(1 − ink)` divided by a square root of the local typical darkness. However many drawings arrive, the map never turns solid.
 - The consensus line is what you see: the dark ridge where the strokes overlap.
 
-What this module borrows: the raster of stacked strokes (the heat layers; here each stroke keeps its real footprint but carries one submission's worth of heat, see step 2); the per-layer exposure against the busiest 1 % plus a square-root compression, so one kind can't drown the other and a single proposal still shows (`combined`); and "nothing is dropped" (every submission belongs to some hotspot, even a hotspot of one). What it adds, because Eric asked for more than a picture: explicit groups, an averaged point or line per group, a ranking that is fair between points and lines, and a vote summary.
+What this module borrows: the raster of stacked strokes (each stroke keeps its real footprint but carries one submission's worth of heat, see step 2); the exposure against the busiest 1 % plus a square-root compression, so a single proposal still shows (`combined`); and "nothing is dropped" (every stamped cell belongs to exactly one cluster, even a cluster of one). What it adds, because Eric asked for more than a picture: clusters carved by what people agree on, a heat that rewards agreement, a ranking that is fair between points and lines, and a vote summary.
 
 ### 1. Weigh the submissions (`10-weigh-submissions.ts`)
 
-Unusable input is skipped and reported in `skippedIds`: no finite coordinates, a line with fewer than 2 distinct points, or an unknown kind. An id that arrives twice keeps its newest copy (`createdAt`) and is listed in `duplicateIds`. Widths are clamped to 0.05–100 m, so one mistyped width can't coarsen the heat grid or widen every neighbour search (tested). The rest are sorted by id. That canonical order is why any input order gives byte-identical output.
+Unusable input is skipped and reported in `skippedIds`: no finite coordinates, a line with fewer than 2 distinct points, or an unknown kind. An id that arrives twice keeps its newest copy (`createdAt`) and is listed in `duplicateIds`. Widths are clamped to 0.05–100 m, so one mistyped width can't coarsen the grid (tested). The rest are sorted by id. That canonical order is why any input order gives byte-identical output.
 
-A voter's entries on one submission are summed, and the sign is their vote. 40-vote-on-proposals keeps one entry per voter anyway; summing just makes the order irrelevant. The author's own vote is ignored, since authoring already counts as support. Each submission gets a **weight** `max(heatFloor, 1 + voteWeight · (up − down))`, used for heat and for finding crowds. Lines are resampled every `lineSampleM` for matching, and simplified (Douglas–Peucker, half a heat cell) for painting.
+A voter's entries on one submission are summed, and the sign is their vote. The author's own vote is ignored, since authoring already counts as support. Each submission gets a **weight** `max(heatFloor, 1 + voteWeight · (up − down))`, times its `fade` while it ramps in, used for heat and for carving; its **net** (authoring as +1, plus the others' net votes) is what a label shows. Its **family** is `familyId` (the app fills it from `40-vote-on-proposals/12-group-the-types.ts`), else its type. Lines are resampled every `lineSampleM` and simplified (Douglas–Peucker, half a cell) for stamping.
 
-### 2. Paint the heat (`20-paint-heat.ts`)
+### 2. Stamp the footprints (`20-stamp-footprints.ts`)
 
-The grid covers the data's extent (or `bounds`) at `cellM`, coarsened if a side would pass `maxGridSide`. Row 0 is the south edge, and `index = row · width + col`. Points and lines go on **separate layers**.
+The grid covers the data's extent (or `bounds`) at `cellM`, coarsened if a side would pass `maxGridSide`. Row 0 is the south edge, and `index = row · width + col`. **One function for places and paths**, since both are an area someone selected: a dot stamps its disc or square, a path its line buffered by half its width (round joins, square ends), each path into a scratch layer by max first so its own joints count once. A dot smaller than a cell still stamps the cell it is in.
 
-**Rule: heat is demand, so every submission adds the same total heat however wide its brush is.** That total is what a `heatReferenceWidthM` (2 m) brush would add: a 2 m-wide line of the same length, or a 2 m circle. A wider brush spreads it over more ground, thinner. Each cell gets `weight × fraction of the cell the brush covers × intensity`, where:
+**Heat is demand, so every submission adds the same total heat however wide its brush is**: what a `heatReferenceWidthM` (2 m) brush would add. A dot's cells share `weight × (area of a 2 m circle) / cell²` by coverage; a path's cells get `weight × 2 m / width × coverage`. One person's 8 m path reads as one person over a wide strip, not four people.
 
-- for lines, intensity = 2 m / width;
-- for points, intensity = (area of a 2 m circle) / brush area.
+The stamps are kept as CSR by cell, in two passes (count per cell, then fill): memory is the total of stamped cells, never types × cells. Each entry holds the drawing and the heat it leaves on the cell. The point and line layers (heat mass by kind) are filled on the way. Tested: a disc is stamped within one cell of its true edge and keeps exactly the 2 m brush's heat; a square is exact; a path covers its buffered line.
 
-The brush decides where the heat lands and how wide; the number of people decides how hot it gets.
+### 3. Join the footprints (`30-join-the-footprints.ts`)
 
-- A circle point covers π r², and a square point covers its side² (axis-aligned in local east-north). Circles are rescaled so their painted total is exact; the radial coverage alone is about 8 % high at a one-cell radius. A circle smaller than a cell is deposited into its 4 nearest cells.
-- A line is a width-buffered stroke with square ends and round joins. Each line is painted into a scratch layer by *max* first, so its own joints and self-overlaps count once.
+A flood fill over the stamped cells with 8 neighbours makes **patches**: footprints that touch or overlap, even corner to corner, are one patch. A drawing belongs to the patch its cells are in. The walk starts only from stamped cells.
 
-I chose this rule (the shepherd's option a) over keeping heat per area and normalizing the display by people (option b). Under (a) the heat grid itself means demand, so the heat and the ranking can't tell different stories, and every consumer of `heat` gets the same meaning without extra bookkeeping.
+### 4. Carve the clusters (`40-carve-the-clusters.ts`)
 
-The previous rule painted per area, at full intensity under any brush. In the equal-split demo, the shepherd's review read the 49-person corridor #11 (bottom right, mean stroke 5.3 m) as the most saturated band, although #2 and #3 have 144 and 158 people. Under the new rule it is no darker than them (see `shots/hotspots-equal-split.png`). Both bands the shepherd flagged turned out to be crowds, not single wide submissions. #11 ranks 11th because the fifth line slot went to #9 (68 people). The demo now also labels ranks 11–20.
+Within a patch the types are ranked by their drawings' total weight (votes). The top type's **cluster** is the union of its drawings' footprints; the next type takes the cells still free, and so on until every stamped cell of the patch is in exactly one cluster. Eric's example, tested: five tree pits and one bush with four votes, all Greening, give the trees' cluster first (five votes) and the bush's uncovered cells second. Types of equal total share a turn: a cell both cover goes to the nearer drawing (a dot's centre, a path's line), the Voronoi rule, never beyond a footprint (tested). A type left with no free cell has no cluster. Every drawing whose footprint reaches into a cluster is **allocated** to it (its votes show in the cluster's list); the cluster's own type's drawings are its **members**, and the one with the most net votes is its **top** drawing, the label.
 
-Tested:
+### 5. Paint the consensus (`45-paint-the-consensus.ts`)
 
-- painted total = a 2 m brush's worth ± 5 % for circles and squares from 0.5 to 10 m, and lines from 0.5 to 20 m wide;
-- one person's 8 m line reads cooler than five people's overlapping 1.8 m lanes, and the lanes rank first;
-- two people's 8 m lines read cooler than five people's 1.8 m lanes drawn 1–2 m apart. This test fails under the old rule (0.54 vs 0.57 mean heat) and passes now.
+In each stamped cell the heat is summed per family. With `s` the dominant family's share and `q` its leading type's share of that family:
 
-`combined = 1 − exp(−(pointScale · P^γ + lineScale · L^γ))`, where each scale makes that layer's `exposurePercentile` cell reach `exposure`.
+`consensus = s² × total × (1 + typeBonus × q²)`, `typeBonus = 0.25`
 
-### 3. Group the points (`30-group-points.ts`)
+so one strong family at a spot glows, five families at once stay dim (`s² = 0.04`), and a family that also agrees on the type glows a quarter more (tested). `agreement` keeps `s`; `family` is the cell's cluster's family (the hue field); `dominant` and `dominantVotes` are the drawing with the most votes covering the cell (ties to the cell's cluster type, then the earliest) and its votes, which is what the app paints: each cell in its dominant proposal's type colour, opacity growing with its votes against `maxVotes`. `combined = 1 − exp(−consensusScale · consensus^γ)`, the 99th-percentile cell reaching darkness 0.6.
 
-Distance between two points is the gap between their brushes, widened by size and shape:
+### 6. Score and rank fairly (`50-rank-fairly.ts`)
 
-```
-d² = max(0, centre distance − rA − rB)² + (pointSizeScaleM · ln(wA / wB))² + (shapes differ ? pointShapeSeparationM : 0)²
-```
+Each cluster is scored by distinct people (City Edit's PlaceSummary counting over its members: all for, all against, some of each; `score = max(0, support − opposeWeight · oppose)`), and ranked by **consensus** = `score × Σ consensus / Σ heat` over its cells: a crowd asking for one thing outranks the same crowd split across families. Points and lines (a cluster's kind is its top drawing's) score on different scales, so the default `"quota"` merge fills rank k with the kind furthest behind its share of submissions, ties to the higher `kindNormalizedScore`. Tested on 200 seeded datasets: an equal split gives points 50.0 % of the top 10, an 80/20 split 80.0 %; one person's 20 benches do not outrank five people.
 
-So two 30 m plaza circles 40 m apart touch, two 2 m tree pits 40 m apart don't, and a bench square sits a little further from a tree circle than another bench would. A point's **density** is `Σ weight · exp(−d² / 2σ²)` over neighbours within `pointRadiusM` (σ = radius / 2). Walking from densest to sparsest, a point becomes a **seed** unless a seed already lies within `pointRadiusM`. Every point then joins its nearest seed. This is greedy non-max suppression, the same move as City Edit's `spaceOutWinners` / `takeSpacedBlocks`, applied to the crowd. Unlike single linkage it can't chain, so a row of trees along a whole avenue does not become one hotspot.
+### 7. Assemble, outline and pick (`55-trace-the-outlines.ts`, `60-assemble-hotspots.ts`, `65-pick-the-cluster.ts`)
 
-**Average point:** the weighted geometric median of the centres (Weiszfeld), so one stray point doesn't drag it. Its width is the weighted median, its shape the weighted majority, and z the weighted mean. **Footprint:** the convex hull of the members' brushes.
+`id = "hs-c-" + 64-bit FNV-style hash of the anchor`, the earliest member (`createdAt`, then id). A joining member keeps its cluster's id (tested; over 80 % of ids survive one joiner in a dense synthetic set, since a type that gains votes can take every free cell of a weaker type in its patch). The cluster grid in the heat (`heat.cluster`) then names each cell's hotspot by its position in the ranked list, and `hotspotAt(result, x, y)` reads it in O(1). Every cluster's **outline** is traced in one pass by marching squares on that grid (only squares around labelled cells are looked at): rings half a cell outside its centres, corners cut at 45°, corner-to-corner neighbours kept apart. `footprint` is the largest ring.
 
-### 4. Group the lines (`40-group-lines.ts`)
+### 8. Summarize (`70-summarize-hotspot.ts`)
 
-A sample of line A **runs along** B when it lies within `wB/2 + lineMatchM` of B, so wide lines reach further. With cov(A→B) = the fraction of A's samples that run along B:
-
-```
-dice(A, B) = (cov(A→B) · len A + cov(B→A) · len B) / (len A + len B)
-```
-
-This is a length-weighted Dice overlap and a partial Hausdorff measure: direction doesn't matter, two copies of a line score 1, a line inside one three times its length scores 0.5, a crossing scores near 0, and a stray end doesn't break a match. Coverage is read at up to `lineMatchProbes` evenly spaced samples.
-
-It all runs as a raster join on a `lineSampleM / 2` grid. Each line stamps its run-along zone, and the zones add their weights into one raster, so **density(A) = Σ weight_B · cov(A→B)** is read in a single pass. Seeds are chosen in density order, as for points, with `dice ≥ lineLinkDice` as "within reach". Each line joins the seed it has the highest dice with. Lines are only ever compared with **seeds**, found through per-cell lists of seed zones and seed probes. A corridor of 500 overlapping lines therefore costs 500 × (a few seeds), not 500².
-
-**Average line:** start from the longest member. Each pass moves every sample to the weighted mean of its nearest point on each member that runs along it, trims the ends that less than half the group's weight reaches, and resamples by arc length. This is DTW-barycenter averaging with nearest-point matching instead of DTW. Matching by nearest point makes drawing direction irrelevant, and the trim makes the average **span exactly where a majority of the group runs** (tested). Width is the weighted median. The line is oriented west to east, and z is averaged; **the lead re-drapes it onto the surface.** At most `lineAverageMaxMembers` (the heaviest) are read. **Footprint:** the average line buffered by `width/2 + lineMatchM/2`, with mitred joins and square ends. Vertices that would run backwards on the inside of a sharp turn are dropped, so a hairpin's outline stays simple (tested), and containment uses nonzero winding.
-
-### 5. Score and rank fairly (`50-rank-fairly.ts`)
-
-The score counts **people, not submissions**, after City Edit's `docs/algorithms/07-counts.md`: count distinct devices, never sums. Each person in a hotspot is counted once, the way City Edit's `PlaceSummary` counts them:
-
-- **support** if everything they did there was for (writing a member counts as for);
-- **oppose** if everything was against;
-- **both** if some of each.
-
-These add up to `people`. `score = max(0, support − opposeWeight · oppose)`; people on both sides move it neither way. One person's 20 benches score 1 (tested). Ties go to more people, then more members, then id. `kindNormalizedScore = score / best score of that kind`.
-
-**Fairness.** Points and lines score on different scales: a line crowd spreads along a street, while a point crowd piles onto a corner. A raw-score merge therefore favours whichever kind clusters tighter. The default `fairness: "quota"` fills rank k with the kind furthest behind its **share of submissions** (`share · k − taken`), like a largest-remainder seat allocation. Ties go to the higher `kindNormalizedScore`, then score, then id. When one kind runs out, the other fills the rest (City Edit's `rankRouteProposals` backfill). `fairness: "score"` is a plain merge by score.
-
-| Test | Quota | Raw score |
-|---|---|---|
-| 200 seeded layouts, equal split: mean point share of the top 10 | **0.500** (required: 0.45–0.55) | 0.490 |
-| 100 seeded layouts, 80/20 split | **0.800** (proportional to submission share) | n/a |
-| tight point crowds, diffuse lines, equal split | **0.5** | 1.0 (all points) |
-
-The synthetic layouts happen to be balanced, so a raw merge is nearly fair there too. The third row shows why the quota is the default: it holds whatever the layout.
-
-### 6. Identify (`60-assemble-hotspots.ts`)
-
-`id = "hs-" + kind initial + 64-bit FNV-style hash of the anchor`, where the **anchor** is the earliest member (`createdAt`, then id). New submissions are always newer, so a hotspot keeps its id as members join and as unrelated submissions arrive. Tested: a joining member keeps its hotspot's id, and over 90 % of ids survive. The id changes only if the anchor leaves (a split or a deletion) or the hotspot merges into an older one. That is what a Tales conversation ties to.
-
-### 7. Summarize (`70-summarize-hotspot.ts`)
-
-`summarizeHotspot(h, subs, { labelOf })` returns plain data:
-
-- `submissionsHere` (n) of `submissionsInArea` (N): every submission of either kind whose brush or stroke (width included) touches the footprint, cleaned exactly as `findHotspots` cleans input;
-- distinct `people`, plus whole-hotspot `support` / `oppose` / `both` (all for / all against / some of each, adding up to `people`), read from the hotspot so the panel and the ranking can't disagree;
-- `types`, one row per type: submissions, people, support, oppose, both. The leading type comes first, by support;
-- `leadingType` (labelled) and `otherTypes`: `[label, people]` for every type after the leading one;
-- the representative's numbers (`widthM`, `shape`, `lengthM`, `center`);
-- a `votesLine` such as `"4 people: bench 2 for, 1 against; street tree 2 for"`.
-
-The copy follows the City Edit shepherd's prompt rules: plain literal phrases, distinct people rather than vote sums, and no "!" or "→".
+`summarizeHotspot(h, { labelOf, familyLabelOf })` returns plain data: the `family` and a `headline` ("Add tree +5"); `submissionsHere` (members, n) of `submissionsInArea` (allocated, N); distinct `people` and `support` / `oppose` / `both` over the allocated drawings (adding up to `people`); `types`, one row per type, the cluster's type first; `leadingType` and `otherTypes` (`[label, people]`); the top drawing's numbers; and a `votesLine` such as `"5 people: bench 2 for, 1 against; street tree 2 for; bike lane 1 for"`. The copy follows the City Edit shepherd's prompt rules: plain literal phrases, distinct people rather than vote sums.
 
 ## Contract
 
-The types live in `05-define-the-contract.ts`; this is the summary.
+The types live in `05-define-the-contract.ts` (`CONTRACT_VERSION = 2`); this is the summary.
 
 ```ts
-type Kind = "point" | "line"; type XYZ = [number, number, number];   // local ENU metres, z = surface height
-interface Submission { id; kind; typeId; widthM; shape?: "circle" | "square"; color; coords: XYZ[]; waypoints?; authorId;
-                       votes: { voterId; dir: 1 | -1 }[]; createdAt }
-interface Hotspot   { id; kind; rank; score; kindNormalizedScore; anchorId;
-                      representative: { coords: XYZ[]; widthM; shape? }; center: XYZ; footprint: [x, y][];
-                      memberIds: string[]; typeTally: TypeTally[]; people; support; oppose; both }
-interface TypeTally { typeId; submissions; people; support; oppose; both }
-interface HeatGrid  { originX; originY; cellM; width; height; point: Float32Array; line: Float32Array;
-                      combined: Float32Array; pointScale; lineScale; exposureGamma }
-findHotspots(subs, opts?: Partial<HotspotOptions>): { hotspots: Hotspot[]; heat: HeatGrid; skippedIds: string[]; duplicateIds: string[] }
-summarizeHotspot(h, subs, { labelOf? }): HotspotSummary
+interface Submission { id; kind; typeId; familyId?; widthM; shape?; color; coords: XYZ[]; waypoints?; authorId; votes; createdAt }
+interface Hotspot   { id; kind; rank; typeId; familyId; score; consensus; kindNormalizedScore; anchorId; topId; topNet;
+                      representative; center; outline: [x, y][][]; footprint: [x, y][]; cells;
+                      memberIds; allocatedIds; typeTally; people; support; oppose; both }
+interface HeatGrid  { originX; originY; cellM; width; height; point; line; combined; pointScale; lineScale; consensusScale; exposureGamma;
+                      consensus; agreement; family: Uint8Array; familyIds; dominant: Int32Array; dominantVotes; typeIds; maxVotes; cluster: Int32Array }
+findHotspots(subs, opts?): { hotspots; heat; skippedIds; duplicateIds }
+summarizeHotspot(h, { labelOf?, familyLabelOf? }): HotspotSummary      // adds familyId, family, headline
+hotspotAt(result, x, y): Hotspot | null
 ```
 
-Changes from the shepherd's draft:
-
-- added `anchorId`, `center` (label/pin spot), `support`/`oppose`/`both` (PlaceSummary counting), `skippedIds`/`duplicateIds`, and `heat.combined` with its scales;
-- the summary has `both`, `leadingType` and `otherTypes` for a one-to-one PlaceSummary mapping;
-- heat is equal-total per submission (`heatReferenceWidthM`), not per area;
-- votes are summed per voter (order-independent, rather than "last wins");
-- widths are clamped to 0.05–100 m;
-- `people` counts authors and voters;
-- `summarizeHotspot` takes an optional `labelOf`.
+From version 1: every field is still there, with these meanings changed: a hotspot is a cluster (`kind` is its top drawing's; `representative` is its top drawing, not an average; `memberIds` its type's drawings; the tallies cover the allocated drawings), `combined` is the exposed consensus, and `summarizeHotspot` no longer takes the submissions (N is the allocated count). The point and line grouping knobs are gone.
 
 ## Tuning knobs (`DEFAULT_OPTIONS`)
 
 | Knob | Default | What it does |
 |---|---|---|
-| `cellM` | 1 | Heat cell size (m). |
-| `heatReferenceWidthM` | 2 | Every submission adds the heat of a brush this wide (line width or circle diameter), spread over its own brush. |
+| `cellM` | 1 | Cell size (m) of the stamp, cluster and heat grid. The app uses 2. |
+| `heatReferenceWidthM` | 2 | Every submission adds the heat of a brush this wide, spread over its own brush. |
 | `maxGridSide` | 2048 | Cells per side before `cellM` is coarsened. |
-| `bounds` | data extent | Fix the heat grid to the project box. |
-| `pointRadiusM` | 15 | How far (brush gap, after size and shape terms) a point may sit from its hotspot's seed. About a building frontage. |
-| `pointSizeScaleM` | 4 | Metres of separation per e-fold width ratio (2× width ≈ 2.8 m). |
-| `pointShapeSeparationM` | 8 | Extra separation between a circle and a square. Below `pointRadiusM`, so benches and trees on one corner share a hotspot (and its summary). Set it above `pointRadiusM` to split shapes. |
-| `lineSampleM` | 4 | Line resampling step (m). The match grid is half this. |
-| `lineMatchM` | 6 | Tolerance beyond B's half-width for "runs along". Keeps the two sides of a 30 m avenue apart. |
-| `lineMatchProbes` | 24 | Most samples per line used to measure coverage. |
-| `lineLinkDice` | 0.5 | Dice needed to share a hotspot. A line inside one 3× its length just qualifies. |
-| `lineAverageIterations` | 2 | Refinement passes of the average line. |
-| `lineAverageMaxMembers` | 64 | Members read by the average (the heaviest). |
-| `voteWeight` | 1 | Heat/seed weight per net vote. |
+| `bounds` | data extent | Fix the grid to the project box. |
+| `lineSampleM` | 4 | Resampling step of a line's representative. |
+| `voteWeight` | 1 | Weight per net vote. |
 | `heatFloor` | 0.25 | Lowest weight of a heavily opposed submission (it still shows). |
+| `typeBonus` | 0.25 | Consensus bonus when the dominant family is all one type. |
+| `fade` | none | Per id, a factor in [0, 1] on weight and votes (a drawing ramping in). |
 | `opposeWeight` | 1 | Supporters one opposer cancels in the score. |
-| `fairness` | `"quota"` | `"quota"` (fair) or `"score"` (raw merge). |
-| `minPeople` | 1 | Drop hotspots with fewer distinct people. A single proposal is a hotspot, as in City Edit (`TOP_PROPOSAL_MIN_NET = 0`). |
+| `fairness` | `"quota"` | `"quota"` (fair between points and lines) or `"score"` (by consensus). |
+| `minPeople` | 1 | Drop clusters with fewer distinct people. |
 | `limit` | ∞ | Most hotspots returned. |
-| `exposure`, `exposurePercentile`, `exposureGamma` | 0.6, 0.99, 0.5 | Combined heat: the 99th-percentile cell of each layer reaches darkness 0.6, after a square root. |
+| `exposure`, `exposurePercentile`, `exposureGamma` | 0.6, 0.99, 0.5 | Combined heat: the 99th-percentile cell reaches darkness 0.6, after a square root. |
 
 ## Measured
 
-On the lead's root vitest (Node 20, Apple Silicon, shared machine with load average 6–10):
-
-- **5,000 submissions** (2,500 points and 2,500 lines of 80–350 m, in crowds of up to 560 lines): **331–400 ms** across runs of the test (389 ms after the equal-heat change). Best of 7 in `50-time-the-phases.ts`: weigh 38, heat 125, points 35, lines 134, whole 355 ms. One 100 km brush among them: 337 ms, thanks to the width clamp.
-- The first version took 1,741 ms. Most of the gain came from comparing lines with seeds instead of all pairs, from `Math.sqrt` in place of `Math.hypot`, and from capsule row spans.
+5,000 submissions (2,500 points and 2,500 lines of 80–350 m) on a 1,223 × 1,170 grid at 1 m, 2.9 million stamped cells, 72 clusters. On 2026-10-24, with the machine at load average 13 (three panes at work), version 1 took 483 ms best of 7 and this version 555 ms in the same run (at load 27: 723 and 755 ms). Phases, best of 5 at load 13: weigh 54, stamp 204, join 14, carve 42, consensus 69, whole 512 ms. The test asks for under 650 ms (version 1 asked 500 ms at load 6–10).
 
 ## For the lead (street3d-lead)
 
-- **Call it** off the main thread if you like: it's pure, takes plain objects, and returns typed arrays, so a Web Worker can transfer the heat buffers. Re-run on each change, or batched as City Edit does (it is a few hundred ms at 5,000).
-- Pass `bounds` set to the project box, so the heat grid stays put as submissions arrive and can be uploaded as one texture: `width × height` cells, row 0 = south, at `cellM` metres from (`originX`, `originY`).
-- **Heat layer:** use `heat.combined` (0..1) as alpha for one ramp. For a per-kind view, `1 − exp(−scale · v^exposureGamma)` with `pointScale` / `lineScale`.
-- **Hotspots:** draw `representative` (re-drape the line onto the surface; the point is a brush of `widthM` and `shape`), highlight `footprint`, put the rank pin at `center`, and use `kindNormalizedScore` for emphasis.
-- **Summary panel / Tales:** call `summarizeHotspot(h, subs, { labelOf: (t) => typeLabel(t) })`. Tie the Tales room to `hotspot.id`; it survives new submissions, as explained in step 6.
-- **PlaceSummary mapping** (`60-describe-hotspots/place_summary.py`, copied from City Edit). Every field maps one-to-one, with no arithmetic on your side:
+- **Call it** with `bounds` set to the project box and `cellM: 2`, so the grid stays put as submissions arrive. It is pure; a Web Worker can transfer the typed arrays.
+- **Heat layer:** paint each cell with `dominant`'s type colour at an opacity from `dominantVotes / maxVotes` (`55-show-hotspots/10-paint-the-heat.ts`). Outline each cluster with `outline` in its family's hue; label it at `center` with its type and `topNet`.
+- **Picking:** `hotspotAt(result, x, y)` for hover and click on empty ground.
+- **Tales:** tie a room to `hotspot.id`; `summarizeHotspot` maps onto PlaceSummary one-to-one:
 
   | `PlaceSummary` field | `HotspotSummary` source |
   |---|---|
   | `voters` | `people` (distinct authors + voters) |
-  | `support` | `support` (all for) |
-  | `oppose` | `oppose` (all against) |
-  | `both` | `both` (some of each). `support + oppose + both = people`, so "neither" is always 0. |
-  | `other_types` | `otherTypes`: `[label, people]` for each type after the leading one (`leadingType` is `types[0]`, the room's subject). Labels come from your `labelOf`. |
-  | `blocks_total`, `blocks_voted` | `None`. Hotspots have no blocks. Instead, `submissionsHere` (n) of `submissionsInArea` (N) gives the "n of N" line, as your `prompt_for` already writes it. |
-  | `assets`, `lanes` | `None` (no existing-conditions data for Exit 12N yet). |
+  | `support`, `oppose`, `both` | the same names; `support + oppose + both = people` |
+  | `other_types` | `otherTypes` |
+  | `blocks_total`, `blocks_voted` | `None`; `submissionsHere` of `submissionsInArea` gives the "n of N" line |
+  | `assets`, `lanes` | `None` |
   | `as_of` | Your clock. |
-
-  `describe_hotspots.summary_for` passes `both` through directly and uses the posted `otherTypes`, building it from `types[1:]` only when it is absent (the same list).
 
 ## Files
 
@@ -215,15 +139,18 @@ In Finder order. Each test sits beside the file it tests and shares its name.
 
 | File | Job |
 |---|---|
-| `00-find-hotspots.ts` | Front door: the whole public API (`findHotspots`, `summarizeHotspot`, `DEFAULT_OPTIONS`, the types). |
+| `00-find-hotspots.ts` | Front door: the whole public API (`findHotspots`, `summarizeHotspot`, `hotspotAt`, `DEFAULT_OPTIONS`, `CONTRACT_VERSION`, the types). |
 | `05-define-the-contract.ts` | Types and `DEFAULT_OPTIONS`. |
 | `07-measure-geometry.ts` | Shared plan-view geometry: resampling, distances, capsule spans, outlines, medians, ids. |
-| `10-weigh-submissions.ts` (+ `.test.ts`) | Cleaning, canonical order, votes, weights. |
-| `20-paint-heat.ts` (+ `.test.ts`) | Heat layers, equal heat per submission, exposure. |
-| `30-group-points.ts` (+ `.test.ts`) | Point grouping and the average point. |
-| `40-group-lines.ts` (+ `.test.ts`) | Line matching, grouping and the average line. |
-| `50-rank-fairly.ts` (+ `.test.ts`) | People-based score and the fair point/line merge. |
-| `60-assemble-hotspots.ts` (+ `.test.ts`) | Runs steps 10–50 in order; ids, anchors and centres. Its test covers determinism, identity and performance. |
+| `10-weigh-submissions.ts` (+ `.test.ts`) | Cleaning, canonical order, votes, weights, nets, families, fades. |
+| `20-stamp-footprints.ts` (+ `.test.ts`) | One stamp for dots and paths, equal heat per submission, coverage as CSR by cell. |
+| `30-join-the-footprints.ts` (+ `.test.ts`) | Patches of touching footprints (8-neighbour flood fill). |
+| `40-carve-the-clusters.ts` (+ `.test.ts`) | Clusters by type, most voted first, the Voronoi tie, allocation, the top drawing. |
+| `45-paint-the-consensus.ts` (+ `.test.ts`) | Consensus heat, agreement, the family and dominant-proposal fields, exposure. |
+| `50-rank-fairly.ts` (+ `.test.ts`) | People-based score and the fair point/line merge by consensus. |
+| `55-trace-the-outlines.ts` (+ `.test.ts`) | Every cluster's outline rings by marching squares, in one pass. |
+| `60-assemble-hotspots.ts` (+ `.test.ts`) | Runs steps 10–55 in order; ids, anchors, the cluster grid. Its test covers determinism, identity and performance. |
+| `65-pick-the-cluster.ts` (+ `.test.ts`) | The hotspot under a spot, from the cluster grid. |
 | `70-summarize-hotspot.ts` (+ `.test.ts`) | Panel and prompt data (maps onto PlaceSummary). |
 | `check-it-works/10-build-test-submissions.ts` | Small builders for hand-made test submissions. |
 | `check-it-works/20-make-synthetic-submissions.ts` | Seeded synthetic datasets (crowds and noise). |

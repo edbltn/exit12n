@@ -1,4 +1,4 @@
-// node check-it-works/10-shoot-the-ground.mjs [--google] [--view default|overview|top|ramp|viaduct|park|campus] [--out file.png] [--url http://localhost:5173/]
+// node check-it-works/10-shoot-the-ground.mjs [--view default|overview|top|ramp|viaduct|park|campus] [--out file.png] [--url http://localhost:5173/]
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -9,8 +9,9 @@ const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] :
 const url = new URL(opt("--url", "http://localhost:5173/"));
 const view = opt("--view", "default");
 url.searchParams.set("view", view);
-if (flag("--google")) url.searchParams.set("google", "1");
-const out = opt("--out", `shots/${view}${flag("--google") ? "-google" : ""}.png`);
+// `--google` is a no-op: Google's 3D tiles were removed from the viewer (2026-10-24); the flag is still accepted.
+if (flag("--google")) console.log("--google: no Google layer any more; shooting the board");
+const out = opt("--out", `shots/${view}.png`);
 mkdirSync(dirname(out), { recursive: true });
 
 // Known spots: name, lat, lon (bare-earth DEM; the viaduct deck is not in it).
@@ -33,17 +34,10 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text().slice(0, 300)}`); });
 await page.goto(url.toString(), { waitUntil: "load" });
-if (!flag("--google")) {
-  // The structures load after the ground (lazily); the evidence shot waits for both.
-  await page.waitForFunction(() => window.exit12n?.state?.terrainLoaded === true && (window.exit12n.state.structuresLoaded || !!window.exit12n.state.error), null, { timeout: 120_000 });
-  const err = await page.evaluate(() => window.exit12n?.state?.error);
-  if (err) errors.push(`state: ${err}`);
-} else {
-  // The globe is hidden while the Google layer shows, so wait on the tileset instead.
-  await page.waitForFunction(() => window.exit12n?.state?.googleLoaded === true || !!window.exit12n?.state?.error, null, { timeout: 180_000 });
-  const err = await page.evaluate(() => window.exit12n?.state?.error);
-  if (err) errors.push(`google: ${err}`);
-}
+// The structures load after the ground (lazily); the evidence shot waits for both.
+await page.waitForFunction(() => window.exit12n?.state?.terrainLoaded === true && (window.exit12n.state.structuresLoaded || !!window.exit12n.state.error), null, { timeout: 120_000 });
+const err = await page.evaluate(() => window.exit12n?.state?.error);
+if (err) errors.push(`state: ${err}`);
 await page.waitForTimeout(1500);
 await page.screenshot({ path: out });
 

@@ -3,10 +3,11 @@
 //   npx vite-node 50-find-hotspots/check-it-works/50-time-the-phases.ts [runs]
 import { DEFAULT_OPTIONS } from "../05-define-the-contract";
 import { findHotspots } from "../60-assemble-hotspots";
-import { groupLines } from "../40-group-lines";
-import { groupPoints } from "../30-group-points";
-import { paintHeat } from "../20-paint-heat";
 import { weighSubmissions } from "../10-weigh-submissions";
+import { stampAll } from "../20-stamp-footprints";
+import { joinFootprints } from "../30-join-the-footprints";
+import { carveClusters } from "../40-carve-the-clusters";
+import { paintConsensus } from "../45-paint-the-consensus";
 import { makeSyntheticSubmissions } from "./20-make-synthetic-submissions";
 
 const runs = Number(process.argv[2] ?? 7);
@@ -23,12 +24,14 @@ for (let r = 0; r < runs; r++) {
   };
   const { items } = weighSubmissions(subs, o);
   lap("weigh");
-  paintHeat(items, o);
-  lap("heat");
-  groupPoints(items.filter((i) => i.sub.kind === "point"), o);
-  lap("points");
-  groupLines(items.filter((i) => i.sub.kind === "line"), o);
-  lap("lines");
+  const stamps = stampAll(items, o);
+  lap("stamp");
+  const patches = joinFootprints(stamps);
+  lap("join");
+  const carving = carveClusters(items, stamps, patches);
+  lap("carve");
+  paintConsensus(items, stamps, carving, o);
+  lap("consensus");
   const t0 = performance.now();
   findHotspots(subs);
   keep("findHotspots (whole)", performance.now() - t0);

@@ -46,17 +46,17 @@ describe("fair ranking", () => {
       ...Array.from({ length: 150 }, (_, i) => pt(`q${i}`, (i % 10) * 100, 0)),
       ...Array.from({ length: 150 }, (_, i) => ln(`r${i}`, 0, 200 + (i % 50) * 40, 300, 200 + (i % 50) * 40)),
     ];
-    expect(share(findHotspots(subs, { fairness: "score" }).hotspots, 10)).toBe(1);
+    expect(share(findHotspots(subs, { fairness: "score" }).hotspots, 10)).toBe(1); // 15-person crowds beat 3-person streets
     expect(share(findHotspots(subs).hotspots, 10)).toBe(0.5);
   });
 
-  it("ranks are 1..n, scores fall within each kind, and the best of each kind normalizes to 1", () => {
+  it("ranks are 1..n, consensus falls within each kind, and the best of each kind normalizes to 1", () => {
     const { subs } = makeSyntheticSubmissions(7, { points: 200, lines: 200 });
     const { hotspots } = findHotspots(subs);
     expect(hotspots.map((h) => h.rank)).toEqual(hotspots.map((_, i) => i + 1));
     for (const kind of ["point", "line"] as const) {
       const ks = byKind(hotspots, kind);
-      for (let i = 1; i < ks.length; i++) expect(ks[i]!.score).toBeLessThanOrEqual(ks[i - 1]!.score);
+      for (let i = 1; i < ks.length; i++) expect(ks[i]!.consensus).toBeLessThanOrEqual(ks[i - 1]!.consensus);
       expect(ks[0]!.kindNormalizedScore).toBe(1);
     }
   });

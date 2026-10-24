@@ -22,10 +22,9 @@ export function renderKeepingFocus(container: HTMLElement, html: string): void {
 }
 
 export interface ChromeHooks {
-  /** Show or hide a layer; rejects when it cannot (Google without a key, a tileset error). */
+  /** Show or hide a layer; rejects when it cannot. */
   setLayer(layer: LayerName, on: boolean): Promise<void>;
   zoom(dir: "in" | "out" | "home"): void;
-  googleAvailable: boolean;
 }
 
 export interface Chrome {
@@ -54,10 +53,10 @@ function treesKeptOff(): boolean {
   try { return localStorage.getItem(TREES_KEY) === "0"; } catch { return false; }
 }
 
-const LAYER_ROWS: [LayerName, string, string][] = [
-  ["trees", "Trees", "trees"], ["buildings", "Buildings", "buildings"], ["bridges", "Bridges &amp; stations", "bridges"], ["piers", "Piers", "piers"],
-  ["features", "Site features", ""], ["green", "Summer grass", ""],
-];
+/** The layers: trees, buildings, and the bridges (whose switch carries the piers and the site's outlines too). */
+const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], ["buildings", "Buildings", "buildings"], ["bridges", "Bridges", "bridges"]];
+/** The settings below them: how the ground looks, not what stands on it. */
+const SETTING_ROWS: [LayerName, string][] = [["green", "Summer grass"]];
 
 /** The layers as a popover under the toolbar's Layers button: opened by it, closed by Escape, a click
  *  elsewhere, or any other menu opening (the app holds which one menu is open). */
@@ -67,8 +66,11 @@ function layersPopover(app: App, hooks: ChromeHooks): HTMLElement {
   box.innerHTML = `
     <div class="eyebrow" id="layers-title">Layers</div>
     <div role="group" id="layers-list" aria-labelledby="layers-title">
-    <label class="layer"><input type="checkbox" data-layer="google" ${hooks.googleAvailable ? "" : "disabled"}> Google 3D <span class="muted">${hooks.googleAvailable ? "trees, buildings as photographed" : "no key in .env"}</span></label>
-    ${LAYER_ROWS.map(([layer, label, count]) => `<label class="layer"><input type="checkbox" data-layer="${layer}" ${app.state.layers[layer] ? "checked" : ""}> ${label}${count ? ` <span class="muted" data-count="${count}">…</span>` : ""}</label>`).join("")}
+    ${LAYER_ROWS.map(([layer, label, count]) => `<label class="layer"><input type="checkbox" data-layer="${layer}" ${app.state.layers[layer] ? "checked" : ""}> ${label} <span class="muted" data-count="${count}">…</span></label>`).join("")}
+    </div>
+    <div class="eyebrow setting-title" id="settings-title">Setting</div>
+    <div role="group" aria-labelledby="settings-title">
+    ${SETTING_ROWS.map(([layer, label]) => `<label class="layer"><input type="checkbox" data-layer="${layer}" ${app.state.layers[layer] ? "checked" : ""}> ${label}</label>`).join("")}
     </div>`;
   box.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => input.addEventListener("change", () => {
     const layer = input.dataset.layer as LayerName;
@@ -88,7 +90,7 @@ function layersPopover(app: App, hooks: ChromeHooks): HTMLElement {
     const t = e.target as HTMLElement;
     if (app.state.menu === "layers" && !box.contains(t) && !button.contains(t)) app.setMenu(null);
   });
-  // The boxes follow the app, however a layer changed (a toggle, a URL flag, a failed Google start).
+  // The boxes follow the app, however a layer changed (a toggle, a URL flag).
   app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
   return box;
 }

@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { ADJECTIVES, ANIMALS, NamedStore, People, anonymousName, cleanName, isAnonymousName, listNames, nameTheSubmission, shortName } from "./35-name-the-voter";
+import { MemoryStore, type Submission } from "./20-describe-a-submission";
+
+describe("anonymousName", () => {
+  it("draws from a 40 by 40 list", () => {
+    expect(ADJECTIVES.length).toBe(40);
+    expect(ANIMALS.length).toBe(40);
+    expect(new Set(ADJECTIVES).size + new Set(ANIMALS).size).toBe(80);
+  });
+  it("is stable for a seed, the same in every browser", () => {
+    // pinned: a change here renames every anonymous person in a running workshop
+    expect(anonymousName("seed-a")).toMatchInlineSnapshot(`"Cosy Puffin"`);
+    expect(anonymousName("seed-b")).toMatchInlineSnapshot(`"Quiet Pelican"`);
+  });
+  it("spreads 1,000 seeds over many names", () => {
+    const names = new Set(Array.from({ length: 1000 }, (_, i) => anonymousName(`device-${i}`)));
+    expect(names.size).toBeGreaterThan(600);
+    for (const n of names) expect(isAnonymousName(n)).toBe(true);
+  });
+});
+
+describe("cleanName", () => {
+  it("trims, collapses space and cuts to 32 characters", () => {
+    expect(cleanName("  Maya \n\t Lopez  ")).toBe("Maya Lopez");
+    expect([...cleanName("x".repeat(100))].length).toBe(32);
+    expect([...cleanName("🦫".repeat(40))].length).toBe(32);
+  });
+  it("takes out control and format characters", () => {
+    expect(cleanName("a‮b​c\u0000d")).toBe("a b c d");
+    expect(cleanName("​ \u0007")).toBe("");
+  });
+  it("keeps markup as text (escaped where it is shown)", () => {
+    expect(cleanName("<b>Bo</b>")).toBe("<b>Bo</b>");
+  });
+});
+
+describe("how names read in a list", () => {
+  it("shows a default whole and a chosen name by its first word", () => {
+    expect(shortName("Amber Capybara")).toBe("Amber Capybara");
+    expect(shortName("Maya Lopez")).toBe("Maya");
+    expect(isAnonymousName("Amber Capybara Jr")).toBe(false);
+  });
+  it("names two, then counts the rest", () => {
+    expect(listNames([])).toBe("");
+    expect(listNames(["Amber Capybara"])).toBe("Amber Capybara");
+    expect(listNames(["Amber Capybara", "Maya"])).toBe("Amber Capybara and Maya");
+    expect(listNames(["Amber Capybara", "Maya", "Bo", "Cy"])).toBe("Amber Capybara, Maya and 2 more");
+  });
+});
+
+describe("NamedStore", () => {
+  const sub: Submission = { id: "s1", kind: "point", typeId: "add-tree", widthM: 1.5, shape: "circle", color: "#6f9b2c", coords: [[0, 0, 3]], authorId: "me", votes: [], createdAt: 1 };
+  it("names the author and the voters, me by my own name and the rest by their defaults", async () => {
+    const people = new People("voter-1", "me", false);
+    await people.setMine("  Maya  ");
+    const store = new NamedStore(new MemoryStore(), people);
+    await store.add(sub);
+    await store.vote("s1", "me", 1);
+    const voted = await store.vote("s1", "someone", 1);
+    expect(voted.authorName).toBe("Maya");
+    expect(voted.votes.map((v) => v.name)).toEqual(["Maya", anonymousName("someone")]);
+    expect((await store.list())[0]?.authorName).toBe("Maya");
+  });
+  it("lets a fetched name stand for anyone else", () => {
+    const named = nameTheSubmission({ ...sub, authorId: "x" }, { nameOf: (id) => (id === "x" ? "Bo" : "?") });
+    expect(named.authorName).toBe("Bo");
+  });
+});

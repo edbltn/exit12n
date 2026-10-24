@@ -191,7 +191,7 @@ def ramp_footprint(line: list[tuple[float, float]], planimetrics: list[dict], wa
     return outlines(R, easement, 50.0, tol=1.5 * cell_m)
 
 
-def easement_from_research(path: Path, origin: tuple[float, float]) -> list[list[list[float]]] | None:
+def easement_from_research(path: Path, origin: tuple[float, float], kind: str = "returned") -> list[list[list[float]]] | None:
     """The research's returned land (GeoJSON in lon/lat, features whose kind is "returned"), as rings in local metres,
     outer rings and holes alike (every reader takes them even-odd); None when the file is not there or holds none."""
     if not path.exists():
@@ -199,7 +199,7 @@ def easement_from_research(path: Path, origin: tuple[float, float]) -> list[list
     rings = []
     for f in json.loads(path.read_text()).get("features", []):
         g, props = f.get("geometry") or {}, f.get("properties") or {}
-        if props.get("kind") != "returned" or g.get("type") not in ("Polygon", "MultiPolygon"):
+        if props.get("kind") != kind or g.get("type") not in ("Polygon", "MultiPolygon"):
             continue
         for poly in g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]:
             for ring in poly:
@@ -343,11 +343,13 @@ def build_study_area(ramp: dict[int, list[list[float]]], pieces: dict, origin: t
     planimetrics are fetched over, before the easement can be drawn from them)."""
     xy: XYFn = lambda lon, lat: local_xy(lat, lon, origin)
     ramp_xy = [[xy(lon, lat) for lat, lon in pts] for pts in ramp.values()]
-    returned = easement_from_research(research, origin) if research else None
+    # Eric (2026-10-24): the editable area is wider than the pavement: the wedge between the parkway, Riverside
+    # Drive, W 125th St and the pollinator meadow ("editable" features); the returned pavement is the fallback.
+    returned = (easement_from_research(research, origin, "editable") or easement_from_research(research, origin)) if research else None
     if rough:
         easement, kind, easement_source = [], "ramp-footprint", "not drawn (rough pass)"
     elif returned:
-        easement, kind, easement_source = returned, "returned", f"{research.name if research else ''} (kind returned)"
+        easement, kind, easement_source = returned, "editable", f"{research.name if research else ''} (the editable wedge, else the returned pavement)"
     else:
         walls = [w["pts"] for w in (streets or {}).get("ways", []) if w["kind"] == "retaining_wall"]
         off = [xy(lon, lat) for lat, lon in ramp[OFF_RAMP]]

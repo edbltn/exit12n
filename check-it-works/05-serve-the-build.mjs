@@ -79,7 +79,7 @@ const checks = ["10-shoot-the-ground.mjs", "20-draw-and-vote.mjs", "30-find-hots
 let ok = budgetOk;
 for (const c of checks) {
   const outShot = `shots/build-${c.replace(/\.mjs$/, "")}.png`;
-  const child = spawn("node", [join(root, "check-it-works", c), "--url", url, "--out", outShot], { cwd: root });
+  const child = spawn("node", [join(root, "check-it-works", c), "--url", url, "--out", outShot, "--api", api], { cwd: root });
   let text = "";
   child.stdout.on("data", (d) => { text += d; });
   child.stderr.on("data", (d) => { text += d; });

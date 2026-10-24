@@ -9,9 +9,12 @@ the DTM (bilinear, the 1 m inner grid where it reaches, the 2 m grid elsewhere).
   roadbed    the planimetrics' roadbed (fetched by step 10 into planimetrics.json)
   median     their medians (a grass top on a curb)
   sidewalk   their sidewalks, grown 25 cm so the digitising's slivers against the roadbed close
-  footway    OpenStreetMap's paths and footways (not those mapped as sidewalks or crossings), a draped strip 2 m
-             wide (narrower than the lattice can hold), off the roadbed
+  footway    OpenStreetMap's paths and footways (not those mapped as sidewalks or crossings), a draped strip 2.5 m
+             wide (narrower than the lattice can hold), off the roadbed: the viewer draws it a warm gravel
   lawn       the lawns step 65 found (OSM's lawns and parks off the LiDAR's canopy), edges smoothed
+  tennis, basketball, pitch, playground, plaza
+             OpenStreetMap's play areas (fetched once into data/play-areas.json): its tennis courts, basketball courts,
+             other pitches, playgrounds, and pedestrian areas and squares; over the lawns, under the streets
   water      the river at its flat level, on an 8 m lattice of its own (it is flat), grown 2 m under the shore
   curb       a 0.2 m face round every sidewalk and median, whose tops stand 0.15 m above the roadbed
 
@@ -22,7 +25,12 @@ The markings (surfaces-lines): NYC's along OSM's street centrelines inside the r
 junctions: a double yellow on two-way streets, white lane lines dashed 10 ft on 30 ft between lanes of
 one direction (from the `lanes` tag), 4 in wide; a high-visibility zebra (2 ft bars, 2 ft apart, 15 ft
 long) across the roadbed at every OSM crossing node on a street; a 2 ft stop bar before every signal on
-each approach; and a darker wear band along each lane's wheel paths. Bridges and tunnels carry none.
+each approach; and a darker wear band along each lane's wheel paths. Bridges and tunnels carry none. Each
+tennis court mapped on its own (a rectangle about 24 by 11 m) gets its white lines: the baselines, the doubles
+and singles sidelines, the service lines and the centre service line.
+
+The street names (street-names.json): OSM's named streets (not service roads, bridges or tunnels), the ways of
+one name chained end to end and simplified to 2 m, for the viewer's names laid on the ground.
 
 Written as int16 centimetres about each 200 m tile's origin (x, y, z, then the class; for the lines,
 the class times two plus the side of the strip, for the viewer's edge smoothing) with uint16 indices
@@ -44,18 +52,21 @@ from scipy import ndimage
 from lay_the_scan_grid import log
 from measure_in_local_metres import Frame
 
-CLASSES = ["roadbed", "median", "sidewalk", "footway", "lawn", "water", "curb"]
+CLASSES = ["roadbed", "median", "sidewalk", "footway", "lawn", "water", "curb", "tennis", "basketball", "pitch", "playground", "plaza"]
+#: the play areas and plazas, in the order they win over each other (all under the streets, all over the lawns)
+PLAY_CLASSES = ["tennis", "basketball", "pitch", "playground", "plaza"]
 LINE_CLASSES = ["white", "yellow", "wear"]
 #: how far each class's top stands above the DTM (m): the roadbed a touch over the terrain, the sidewalks and
 #: medians a curb higher
-LIFT = {"roadbed": 0.03, "median": 0.18, "sidewalk": 0.18, "footway": 0.06, "lawn": 0.04, "water": 0.05}
+LIFT = {"roadbed": 0.03, "median": 0.18, "sidewalk": 0.18, "footway": 0.06, "lawn": 0.04, "water": 0.05,
+        "tennis": 0.05, "basketball": 0.05, "pitch": 0.05, "playground": 0.05, "plaza": 0.05}
 CURB_BOTTOM_M = -0.02
 LINE_LIFT_M = 0.05
 CELL_M, FINE_CELL_M, WATER_CELL_M = 2.0, 0.5, 8.0
 #: coarse cells this close to the easement (m) are laid on the fine lattice
 FINE_REACH_M = 12.0
 TILE_M = 200.0
-FOOTWAY_HALF_M = 1.0
+FOOTWAY_HALF_M = 1.25
 SIDEWALK_GROW_M = 0.25
 PATH_KINDS = {"footway", "path", "pedestrian", "cycleway", "steps", "bridleway", "track"}
 ROAD_KINDS = {"motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
@@ -65,6 +76,11 @@ LANE_M = 3.3
 LINE_W, DASH, GAP = 4 / 12 * FT, 10 * FT, 30 * FT
 JUNCTION_CLEAR_M, CROSSING_CLEAR_M = 9.0, 3.5
 ZEBRA_BAR, ZEBRA_LEN, STOP_BAR, STOP_BACK_M = 2 * FT, 15 * FT, 2 * FT, 10.0
+#: a tennis court (doubles, m): its length and width, the singles sidelines' inset, the service lines from the net,
+#: its lines' width; a polygon this size (give or take) is one court and gets its lines
+COURT_L, COURT_W, SINGLES_IN, SERVICE_M, COURT_LINE_W = 23.77, 10.97, 1.37, 6.40, 0.08
+#: the named street kinds whose names are laid on the ground
+NAMED_KINDS = ROAD_KINDS | {"pedestrian"}
 
 
 class Strict(BaseModel):
@@ -79,6 +95,32 @@ class MeshTile(Strict):
     vertexCount: int
     indexOffset: int
     indexCount: int
+
+
+class PlayArea(Strict):
+    kind: str
+    #: the outer ring (local metres, the closing vertex dropped), then its holes
+    rings: list[list[tuple[float, float]]]
+
+
+class PlayAreasFile(Strict):
+    origin: dict[str, float]
+    source: str
+    areas: list[PlayArea]
+
+
+class StreetName(Strict):
+    name: str
+    #: the most important OSM highway kind among its ways
+    kind: str
+    #: the chained centreline, local metres
+    pts: list[tuple[float, float]]
+
+
+class StreetNamesFile(Strict):
+    origin: dict[str, float]
+    source: str
+    streets: list[StreetName]
 
 
 class MeshFile(Strict):
@@ -458,23 +500,32 @@ def undelta(vertices: np.ndarray, indices: np.ndarray) -> tuple[np.ndarray, np.n
 
 
 # ── the ground's classes ───────────────────────────────────────────────────
-def class_fields(L: Lattice, planimetrics: list[dict], streets: dict, lawn: tuple[np.ndarray, tuple], board: np.ndarray) -> dict[str, np.ndarray]:
-    """Each class's signed distance on a lattice, earlier classes cut out of later ones, all cut at the board."""
+def class_fields(L: Lattice, planimetrics: list[dict], streets: dict, lawn: tuple[np.ndarray, tuple], board: np.ndarray,
+                 play: list[dict] | None = None) -> dict[str, np.ndarray]:
+    """Each class's signed distance on a lattice, earlier classes cut out of later ones, all cut at the board: the
+    roadbed, medians and sidewalks, then the play areas and plazas (PLAY_CLASSES, in order), then the lawns."""
     band = 3 * L.cell
     of = lambda kind: [p["rings"] for p in planimetrics if p["kind"] == kind]
     X, Y = L.xy()
     road = polygon_sdf(L, of("roadbed"), band)
     median = np.maximum(polygon_sdf(L, of("median"), band), -road)
     sidewalk = np.maximum.reduce([polygon_sdf(L, of("sidewalk"), band) - SIDEWALK_GROW_M, -road, -median])
+    fields = {"roadbed": road, "median": median, "sidewalk": sidewalk}
+    for kind in PLAY_CLASSES:
+        rings = [a["rings"] for a in play or [] if a["kind"] == kind]
+        if rings:
+            fields[kind] = np.maximum.reduce([polygon_sdf(L, rings, band)] + [-v for v in fields.values()])
     lawn_d = sample_raster(lawn[0], lawn[1], X, Y, band)
-    lawn_d = np.maximum.reduce([lawn_d, -road, -median, -sidewalk])
-    return {k: np.maximum(v, board) for k, v in (("roadbed", road), ("median", median), ("sidewalk", sidewalk), ("lawn", lawn_d))}
+    fields["lawn"] = np.maximum.reduce([lawn_d] + [-v for v in fields.values()])
+    return {k: np.maximum(v, board) for k, v in fields.items()}
 
 
 def ground_soup(L: Lattice, fields: dict[str, np.ndarray], cells: np.ndarray | None, dtm: Dtm) -> tuple[Soup, dict[str, np.ndarray]]:
     """The classes on one lattice as one soup (with the curbs), and the fields for the markings."""
     soup = Soup.empty()
-    for name in ("roadbed", "median", "sidewalk", "lawn"):
+    for name in ("roadbed", "median", "sidewalk", *PLAY_CLASSES, "lawn"):
+        if name not in fields:
+            continue
         m = march(L, fields[name], cells)
         if not len(m.ids):
             continue
@@ -651,13 +702,179 @@ def lines_soup(quads: dict[str, list[np.ndarray]], dtm: Dtm, step: float = 2.0, 
     return Soup(np.column_stack([xy, z]), np.concatenate(code).astype(np.int16), np.vstack(tri))
 
 
+# ── the play areas and the street names ───────────────────────────────────
+def min_area_rect(ring: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, float]:
+    """The smallest rectangle round a ring, by its edges' directions: its centre, its long axis (a unit vector), its
+    length and its width."""
+    best = None
+    for a, b in zip(ring, np.roll(ring, -1, axis=0)):
+        d = b - a
+        if np.hypot(*d) < 1e-6:
+            continue
+        u = d / np.hypot(*d)
+        n = np.array([-u[1], u[0]])
+        pu, pn = ring @ u, ring @ n
+        area = np.ptp(pu) * np.ptp(pn)
+        if best is None or area < best[0]:
+            best = (area, u, n, pu, pn)
+    _, u, n, pu, pn = best
+    centre = u * (pu.min() + pu.max()) / 2 + n * (pn.min() + pn.max()) / 2
+    if np.ptp(pu) >= np.ptp(pn):
+        return centre, u, float(np.ptp(pu)), float(np.ptp(pn))
+    return centre, n, float(np.ptp(pn)), float(np.ptp(pu))
+
+
+def court_lines(ring: list) -> list[np.ndarray]:
+    """A tennis court's white lines (quads, as bar draws them) when the ring is one court, give or take; else none.
+    The lines keep a regulation court's layout, stretched to the ring's rectangle."""
+    c, u, length, width = min_area_rect(np.asarray(ring, float))
+    if not (0.85 * COURT_L <= length <= 1.2 * COURT_L and 0.85 * COURT_W <= width <= 1.25 * COURT_W):
+        return []
+    n = np.array([-u[1], u[0]])
+    su, sn = length / COURT_L, width / COURT_W
+    half_l, half_w, single = length / 2, width / 2, (COURT_W / 2 - SINGLES_IN) * sn
+    w = COURT_LINE_W
+    out = [bar(c + u * s * (half_l - w / 2), n, width, w) for s in (1, -1)]                 # the baselines
+    out += [bar(c + n * s * (half_w - w / 2), u, length, w) for s in (1, -1)]               # the doubles sidelines
+    out += [bar(c + n * s * single, u, length, w) for s in (1, -1)]                         # the singles sidelines
+    out += [bar(c + u * s * SERVICE_M * su, n, 2 * single, w) for s in (1, -1)]             # the service lines
+    out.append(bar(c, u, 2 * SERVICE_M * su, w))                                            # the centre service line
+    return out
+
+
+def play_kind(tags: dict) -> str | None:
+    """Which play class an OSM element is (PLAY_CLASSES), or None."""
+    sports = set((tags.get("sport") or "").split(";"))
+    if tags.get("leisure") == "pitch":
+        return "tennis" if "tennis" in sports else "basketball" if "basketball" in sports else "pitch"
+    if tags.get("leisure") == "playground":
+        return "basketball" if "basketball" in sports else "playground"
+    if tags.get("highway") == "pedestrian" or tags.get("area:highway") == "pedestrian" or tags.get("place") == "square":
+        return "plaza"
+    return None
+
+
+def play_areas_from_elements(elements: list[dict], frame: Frame) -> list[dict]:
+    """Overpass elements (closed ways, and multipolygons' outer and inner ways, with geometry) as play areas."""
+    def ring_of(geometry: list[dict]) -> list[tuple[float, float]] | None:
+        if len(geometry) < 4 or (geometry[0]["lat"], geometry[0]["lon"]) != (geometry[-1]["lat"], geometry[-1]["lon"]):
+            return None
+        x, y = frame.from_lonlat([p["lon"] for p in geometry[:-1]], [p["lat"] for p in geometry[:-1]])
+        return [(round(float(a), 2), round(float(b), 2)) for a, b in zip(x, y)]
+
+    out = []
+    for el in elements:
+        kind = play_kind(el.get("tags", {}))
+        if not kind:
+            continue
+        if el["type"] == "way":
+            ring = ring_of(el.get("geometry", []))
+            if ring:
+                out.append({"kind": kind, "rings": [ring]})
+        elif el["type"] == "relation":
+            members = [(m.get("role"), ring_of(m.get("geometry", []))) for m in el.get("members", []) if m.get("type") == "way"]
+            holes = [r for role, r in members if role == "inner" and r]
+            out += [{"kind": kind, "rings": [r] + holes} for role, r in members if role == "outer" and r]
+    return out
+
+
+def play_areas(out: Path, ground: Path, frame: Frame) -> list[dict]:
+    """OSM's courts, pitches, playgrounds and plazas over the streets' box, from data/play-areas.json, which the
+    first run fetches from Overpass (delete it to fetch again)."""
+    path = out / "play-areas.json"
+    if not path.exists():
+        import httpx
+        from read_the_sources import overpass
+        w, s, e, n = json.loads((ground / "streets.json").read_text())["bboxLonLat"]
+        b = f"({s},{w},{n},{e})"
+        q = f"""[out:json][timeout:120];
+(
+  way["leisure"~"^(pitch|playground)$"]{b};
+  relation["leisure"~"^(pitch|playground)$"]{b};
+  way["highway"="pedestrian"]["area"="yes"]{b};
+  way["area:highway"="pedestrian"]{b};
+  way["place"="square"]{b};
+);
+out geom;"""
+        with httpx.Client(timeout=180, headers={"User-Agent": "exit12n (street surfaces)"}) as client:
+            areas = play_areas_from_elements(overpass(q, client)["elements"], frame)
+        data = {"origin": {"lat": frame.origin[0], "lon": frame.origin[1]}, "source": "OpenStreetMap via Overpass", "areas": areas}
+        PlayAreasFile.model_validate(data)
+        path.write_text(json.dumps(data, separators=(",", ":")))
+    return PlayAreasFile.model_validate_json(path.read_text()).model_dump()["areas"]
+
+
+def simplify(pts: np.ndarray, tol: float) -> np.ndarray:
+    """Douglas-Peucker: the polyline's vertices that keep it within tol metres of itself."""
+    if len(pts) < 3:
+        return pts
+    a, b = pts[0], pts[-1]
+    d = b - a
+    ln = np.hypot(*d)
+    dist = np.abs(d[0] * (pts[:, 1] - a[1]) - d[1] * (pts[:, 0] - a[0])) / ln if ln > 1e-9 else np.hypot(*(pts - a).T)
+    k = int(np.argmax(dist))
+    if dist[k] <= tol:
+        return np.array([a, b])
+    return np.vstack([simplify(pts[:k + 1], tol)[:-1], simplify(pts[k:], tol)])
+
+
+def chain_ways(ways: list[dict]) -> list[list[list[float]]]:
+    """Ways (each with nodes and pts) chained end to end where they share an end node, either way round."""
+    left = [list(zip(w["nodes"], w["pts"])) for w in ways if len(w["nodes"]) > 1]
+    chains = []
+    while left:
+        chain = left.pop(0)
+        grew = True
+        while grew:
+            grew = False
+            for i, w in enumerate(left):
+                if w[0][0] == chain[-1][0]:
+                    chain += w[1:]
+                elif w[-1][0] == chain[-1][0]:
+                    chain += w[::-1][1:]
+                elif w[-1][0] == chain[0][0]:
+                    chain = w[:-1] + chain
+                elif w[0][0] == chain[0][0]:
+                    chain = w[::-1][:-1] + chain
+                else:
+                    continue
+                left.pop(i)
+                grew = True
+                break
+        chains.append([list(p) for _, p in chain])
+    return chains
+
+
+def street_names(streets: dict, frame: Frame) -> dict:
+    """The named streets as chained, simplified centrelines (StreetNamesFile)."""
+    rank = {k: i for i, k in enumerate(["motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "pedestrian"])}
+    by_name: dict[str, list[dict]] = {}
+    for w in streets["ways"]:
+        if w.get("name") and w["kind"] in NAMED_KINDS and not w.get("bridge") and not w.get("tunnel"):
+            by_name.setdefault(w["name"], []).append(w)
+    out = []
+    for name, ways in sorted(by_name.items()):
+        kind = min((w["kind"].replace("_link", "") for w in ways), key=lambda k: rank.get(k, 99))
+        for chain in chain_ways(ways):
+            pts = simplify(np.asarray(chain, float), 2.0)
+            if len(pts) > 1 and np.hypot(*np.diff(pts, axis=0).T).sum() > 20:
+                out.append({"name": name, "kind": kind, "pts": [(round(float(x), 1), round(float(y), 1)) for x, y in pts]})
+    return {"origin": {"lat": frame.origin[0], "lon": frame.origin[1]}, "source": "OpenStreetMap via Overpass (10-fetch-the-ground/data/streets.json)",
+            "streets": out}
+
+
 # ── the step ───────────────────────────────────────────────────────────────
 def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
-    """Write surfaces-ground.* and surfaces-lines.* from step 10's region, planimetrics, streets and grids and step
-    65's class rasters (the lawns and the river)."""
+    """Write surfaces-ground.*, surfaces-lines.* and street-names.json from step 10's region, planimetrics, streets
+    and grids, step 65's class rasters (the lawns and the river) and OSM's play areas."""
     region = json.loads((ground / "region.json").read_text())
     planimetrics = json.loads((ground / "planimetrics.json").read_text())["polygons"]
     streets = json.loads((ground / "streets.json").read_text())
+    play = play_areas(out, ground, frame)
+    names = street_names(streets, frame)
+    StreetNamesFile.model_validate(names)
+    (out / "street-names.json").write_text(json.dumps(names, separators=(",", ":")))
+    log(f"streets: {len(names['streets'])} named centrelines, {len(play)} play areas and plazas")
     surfaces = json.loads((out / "surfaces.json").read_text())
     wide = surfaces["rasters"][-1]
     from PIL import Image
@@ -675,7 +892,7 @@ def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
     board = polygon_sdf(C, hood, 3 * CELL_M)
     near = polygon_sdf(C, easement, FINE_REACH_M + CELL_M)
     fine_cells = np.maximum.reduce([near[:-1, :-1], near[:-1, 1:], near[1:, :-1], near[1:, 1:]]) < FINE_REACH_M
-    fields = class_fields(C, planimetrics, streets, lawn, board)
+    fields = class_fields(C, planimetrics, streets, lawn, board, play)
     soup, _ = ground_soup(C, fields, ~fine_cells, dtm)
     jj, ii = np.nonzero(fine_cells)
     fb = (C.x0 + ii.min() * CELL_M, C.y0 + jj.min() * CELL_M, C.x0 + (ii.max() + 1) * CELL_M, C.y0 + (jj.max() + 1) * CELL_M)
@@ -684,7 +901,7 @@ def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
     parent = np.zeros((F.ny - 1, F.nx - 1), bool)
     sub = fine_cells[jj.min():jj.max() + 1, ii.min():ii.max() + 1]
     parent[:sub.shape[0] * k, :sub.shape[1] * k] = np.kron(sub, np.ones((k, k), bool))[:F.ny - 1, :F.nx - 1]
-    fine_fields = class_fields(F, planimetrics, streets, lawn, polygon_sdf(F, hood, 3 * FINE_CELL_M))
+    fine_fields = class_fields(F, planimetrics, streets, lawn, polygon_sdf(F, hood, 3 * FINE_CELL_M), play)
     fine, _ = ground_soup(F, fine_fields, parent, dtm)
     soup = soup.add(fine)
 
@@ -699,6 +916,7 @@ def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
     sources = {"roadbed, median, sidewalk": "NYC Planimetrics in 10-fetch-the-ground/data/planimetrics.json",
                "footway, markings": "OpenStreetMap in 10-fetch-the-ground/data/streets.json",
                "lawn, water": f"step 65's {wide['file']} (OSM lawns off the LiDAR canopy; the river)",
+               "tennis, basketball, pitch, playground, plaza": "OpenStreetMap via Overpass in play-areas.json",
                "heights": "10-fetch-the-ground's heights.json and heights-middle.json (bilinear)",
                "board": "region.json's neighbourhood outline"}
 
@@ -722,7 +940,9 @@ def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
     g = encode(tiles_of(soup), CLASSES, out, "surfaces-ground", frame, sources)
     log(f"streets: surfaces-ground {g['triangleCount']:,} triangles, {g['vertexCount']:,} vertices in {len(g['tiles'])} tiles; "
         + ", ".join(f"{k} {v:,}" for k, v in g["trianglesByClass"].items()))
-    lines = lines_soup(markings(streets, road_at), dtm)
+    quads = markings(streets, road_at)
+    quads["white"] += [q for a in play if a["kind"] == "tennis" for q in court_lines(a["rings"][0])]
+    lines = lines_soup(quads, dtm)
     l = encode(tiles_of(lines), LINE_CLASSES, out, "surfaces-lines", frame, {"markings": sources["footway, markings"]}, class_of=lambda c: c // 2)
     log(f"streets: surfaces-lines {l['triangleCount']:,} triangles; " + ", ".join(f"{k} {v:,}" for k, v in l["trianglesByClass"].items()))
     return {"ground": g, "lines": l}

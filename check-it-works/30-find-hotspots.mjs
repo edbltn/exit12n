@@ -51,7 +51,7 @@ console.log(`seeded ${seeded.length} submissions`);
 const voters = ["voter-alpha-0001", "voter-beta-00002", "voter-gamma-0003", "voter-delta-0004", "voter-eps-000005"];
 const subs = await (await fetch(`${api}/submissions`)).json();
 let casts = 0;
-for (const s of subs) {
+for (const s of subs.filter((x) => seeded.includes(x.id))) { // only this run's own rows: a vote on anyone else's drawing would fix it for its author
   const favourite = s.kind === "point" ? s.typeId !== "add-bus-shelter" : s.typeId !== "add-bus-lane";
   const n = favourite ? 3 + (casts % 3) : 1;
   for (let v = 0; v < n; v++) { await fetch(`${api}/submissions/${s.id}/vote`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": voters[v] }, body: JSON.stringify({ dir: favourite || v === 0 ? 1 : -1 }) }); casts++; }
@@ -75,10 +75,10 @@ await page.waitForTimeout(1500);
 await page.screenshot({ path: out });
 console.log(`screenshot: ${out}`);
 // Top-down over the same data, leaf-off and with the Google layer (the heat must show on both).
-for (const [suffix, google] of [["-top", false], ["-top-google", true]]) {
+for (const [suffix, google] of [["-top", false]]) { // the Google 3D layer is gone (2026-10-24); one top pass
   const u = new URL(url); u.searchParams.set("view", "top"); if (google) u.searchParams.set("google", "1");
   await page.goto(u.toString(), { waitUntil: "load" });
-  await page.waitForFunction((g) => !!window.exit12n?.hotspots?.result && (g ? window.exit12n.state.googleLoaded || !!window.exit12n.state.error : window.exit12n.state.terrainLoaded), google, { timeout: 180_000 });
+  await page.waitForFunction((g) => !!window.exit12n?.hotspots?.result && window.exit12n.state.terrainLoaded, google, { timeout: 180_000 });
   await page.waitForTimeout(2500);
   const f = out.replace(/\.png$/, `${suffix}.png`);
   await page.screenshot({ path: f });
@@ -88,6 +88,15 @@ console.log(JSON.stringify(result, null, 1));
 const kinds = result.top.slice(0, 4).map((h) => h.kind);
 const ok = result.hotspots >= 4 && kinds.includes("point") && kinds.includes("line") && result.summary.people >= 4 && result.heat.max > 0 && /hotspots/i.test(result.panel);
 console.log(ok ? "M5 checks: PASS" : "M5 checks: FAIL");
+// Leave the database as it was: this run's rows go (their votes cascade); the author's raw voter id is in the page.
+// The five voters withdraw first (dir 0): a drawing someone else voted on is fixed, and fixed drawings refuse DELETE.
+for (const id of seeded) for (const who of voters) await fetch(`${api}/submissions/${id}/vote`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": who }, body: JSON.stringify({ dir: 0 }) });
+const removed = await page.evaluate(async ([api, ids]) => {
+  const me = localStorage.getItem("exit12n.deviceId");
+  const codes = await Promise.all(ids.map((id) => fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": me } }).then((r) => r.status)));
+  return codes.filter((c) => c === 204).length;
+}, [api, seeded]);
+console.log(`removed ${removed} of ${seeded.length} seeded submissions`);
 if (errors.length) console.log("page errors:\n  " + errors.join("\n  "));
 await browser.close();
 process.exit(ok && errors.length === 0 ? 0 : 1);

@@ -1,5 +1,6 @@
-// Score each group by distinct people, then merge points and lines into one
-// ranking that gives each kind its fair share of the top slots.
+// Score each cluster by distinct people, rank by consensus, and merge the clusters whose
+// top drawing is a point with those whose top drawing is a line into one ranking that gives
+// each kind its fair share of the top slots.
 //
 // People, not submissions (City Edit docs/algorithms/07-counts.md: count
 // distinct devices, never sums). Within a group each person is counted once,
@@ -8,8 +9,10 @@
 // against, both if some of each. score = max(0, support − opposeWeight · oppose);
 // people on both sides are counted in `people` but move the score neither way.
 //
+// Strength is the cluster's consensus (its cells' agreed heat), then score, people, members, id.
+//
 // Fairness. Points and lines score on different scales (a line crowd spreads
-// along a street, a point crowd piles on a corner), so a raw-score merge
+// along a street, a point crowd piles on a corner), so a raw merge
 // favours whichever kind clusters tighter. The "quota" merge instead fills
 // rank k with the kind furthest behind its share of submissions (share·k −
 // taken so far), like a largest-remainder seat allocation; ties go to the
@@ -54,7 +57,8 @@ function count(sides: Map<string, number>) {
   return { people: sides.size, support, oppose, both };
 }
 
-export function tally(members: Item[]): Tally {
+/** People and per-type rows over `members`; `leadTypeId`, when given, is put first (a cluster's own type). */
+export function tally(members: Item[], leadTypeId?: string): Tally {
   const byType = new Map<string, Item[]>();
   for (const m of members) {
     const list = byType.get(m.sub.typeId);
@@ -62,7 +66,7 @@ export function tally(members: Item[]): Tally {
     else byType.set(m.sub.typeId, [m]);
   }
   const types: TypeTally[] = [...byType].map(([typeId, ms]) => ({ typeId, submissions: ms.length, ...count(sidesByPerson(ms)) }));
-  types.sort((a, b) => b.support - a.support || b.people - a.people || (a.typeId < b.typeId ? -1 : a.typeId > b.typeId ? 1 : 0));
+  types.sort((a, b) => Number(b.typeId === leadTypeId) - Number(a.typeId === leadTypeId) || b.support - a.support || b.people - a.people || (a.typeId < b.typeId ? -1 : a.typeId > b.typeId ? 1 : 0));
   return { ...count(sidesByPerson(members)), types };
 }
 
@@ -74,13 +78,14 @@ export interface Rankable {
   id: string;
   kind: Kind;
   score: number;
+  consensus: number;
   people: number;
   members: number;
   kindNormalizedScore: number;
 }
 
 const byStrength = (a: Rankable, b: Rankable) =>
-  b.score - a.score || b.people - a.people || b.members - a.members || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  b.consensus - a.consensus || b.score - a.score || b.people - a.people || b.members - a.members || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Sorts each kind, fills kindNormalizedScore, and merges. `shares` are submission counts per kind. */
 export function rankFairly<T extends Rankable>(groups: T[], shares: Record<Kind, number>, o: HotspotOptions): T[] {
@@ -88,8 +93,8 @@ export function rankFairly<T extends Rankable>(groups: T[], shares: Record<Kind,
   for (const g of groups) lists[g.kind].push(g);
   for (const kind of ["point", "line"] as const) {
     lists[kind].sort(byStrength);
-    const best = lists[kind][0]?.score ?? 0;
-    for (const g of lists[kind]) g.kindNormalizedScore = best > 0 ? g.score / best : 0;
+    const best = lists[kind][0]?.consensus ?? 0;
+    for (const g of lists[kind]) g.kindNormalizedScore = best > 0 ? g.consensus / best : 0;
   }
   if (o.fairness === "score") return groups.slice().sort(byStrength);
 

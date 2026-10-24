@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { CUSTOM_TYPE_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
 import { DrawingTool, OUTSIDE, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 
@@ -243,7 +243,7 @@ describe("style, selection and the room", () => {
     await t.pickType({ id: "add-tree", kind: "point" } as never);
     expect(t.selected()?.typeId).toBe("add-bike-lane");
     await t.setStyle({ typeId: "add-bus-lane" });
-    expect(t.selected()).toMatchObject({ typeId: "add-bus-lane", color: "#b5523c" });
+    expect(t.selected()).toMatchObject({ typeId: "add-bus-lane", color: TYPES_BY_ID.get("add-bus-lane")!.color });
   });
   it("hides others' drawings but keeps the selection when 'Others'' is off", () => {
     const { t } = tool();
@@ -330,5 +330,133 @@ describe("gestures that fail or are dropped", () => {
     const longer = await t.extendLine(line.id, "end", at(60, 0));
     expect(longer.waypoints!.length).toBe(3);
     expect(longer.coords.every((c) => Math.abs(c[1]) < 1e-6)).toBe(true);
+  });
+});
+
+async function myLine(t: DrawingTool, to = at(40, 0)) {
+  t.setMode("path");
+  t.beginPath(at(0, 0));
+  await t.pathTo(to);
+  await t.endPath();
+  await t.vote(1);
+  return t.selected()!;
+}
+
+describe("the lock: only my drawings no one else has voted on change", () => {
+  it("keeps my drawing mine to shape after my own +, and fixes it the moment someone else votes", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 10));
+    expect(t.editable(dot)).toBe(true); // provisional: mine to shape
+    await t.vote(1);
+    expect(t.editable(t.selected()!)).toBe(true);
+    await store.vote(dot.id, "them", -1); // against counts too
+    t.absorb(await store.list());
+    const sel = t.selected()!;
+    expect(t.fixed(sel)).toBe(true);
+    expect(t.editable(sel)).toBe(false);
+    expect(t.beginMove(dot.id)).toBe(false);
+    await t.setRotation(90);
+    await t.setStyle({ widthM: 9 });
+    await t.setNote("changed");
+    await t.removeSelected();
+    expect(await store.list()).toMatchObject([{ id: dot.id, widthM: dot.widthM, rotationDeg: 0, note: null }]);
+    await store.vote(dot.id, "them", 0); // taken back: mine again
+    t.absorb(await store.list());
+    expect(t.editable(t.selected()!)).toBe(true);
+  });
+  it("takes the API's word (lockedByOthers) over the votes' ids", () => {
+    const { t } = tool();
+    t.absorb([theirs({ id: "mine-1", authorId: "me", votes: [{ voterId: "me", dir: 1 }], lockedByOthers: true })]);
+    expect(t.fixed(t.subs.get("mine-1")!)).toBe(true);
+    t.absorb([theirs({ id: "mine-1", authorId: "me", votes: [{ voterId: "me", dir: 1 }, { voterId: "x", dir: 1 }], lockedByOthers: false })]);
+    expect(t.fixed(t.subs.get("mine-1")!)).toBe(false);
+  });
+  it("does not reshape or remove bends on a fixed line", async () => {
+    const { t, store } = tool();
+    const line = await myLine(t);
+    await t.bendLine(line.id, at(20, 0), at(20, 15));
+    await store.vote(line.id, "them", 1);
+    t.absorb(await store.list());
+    expect(t.beginReshape(line.id, at(10, 0), 2)).toBeNull();
+    expect(t.nodeAt(line.id, 10, 0)).toBeNull();
+    expect(await t.removeBend(line.id, 1)).toBeNull();
+    expect((await store.list())[0]!.waypoints!.length).toBe(3);
+  });
+  it("drops a drag the store refuses (someone voted meanwhile): the drawing re-read, shown fixed, and said so", async () => {
+    const fixedSaid: [string, number][] = [];
+    const store = new MemoryStore();
+    const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; }, onFixed: (id, n) => fixedSaid.push([id, n]) });
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 10));
+    await t.vote(1);
+    expect(t.beginMove(dot.id)).toBe(true);
+    t.moveTo(at(30, 30));
+    await store.vote(dot.id, "them", 1); // the vote lands while the shape is in the hand
+    expect(await t.endMove()).toBeNull();
+    expect(t.busy()).toBe(false);
+    expect(t.selected()!.coords[0]![0]).toBeCloseTo(10, 6);
+    expect(t.fixed(t.selected()!)).toBe(true);
+    expect(fixedSaid).toEqual([[dot.id, 2]]);
+    // and a reshape the same way
+    const line = await myLine(t);
+    await store.vote(line.id, "them", 1);
+    expect(t.beginReshape(line.id, at(20, 0), 2)).toBe("bend");
+    await t.reshapeTo(at(20, 15));
+    expect(await t.endReshape()).toBeNull();
+    expect(t.selected()!.waypoints!.length).toBe(2);
+    expect(t.fixed(t.selected()!)).toBe(true);
+  });
+});
+
+describe("waypoints: a node every 0.5 m along my path", () => {
+  it("snaps to the nearest 0.5 m along the path", async () => {
+    const { t } = tool();
+    const line = await myLine(t);
+    expect(t.nodeAt(line.id, 7.3, 1)).toMatchObject({ x: 7.5, y: 0, waypoint: null });
+    expect(t.nodeAt(line.id, 7.2, -1)).toMatchObject({ x: 7, y: 0, waypoint: null });
+    expect(t.nodeAt(line.id, 0.1, 0)).toMatchObject({ x: 0, y: 0, waypoint: 0 });
+    expect(t.nodeAt(line.id, 45, 0)).toMatchObject({ x: 40, y: 0, waypoint: 1 });
+  });
+  it("counts the bends and ends among the nodes, wherever they fall", async () => {
+    const { t } = tool();
+    const line = await myLine(t, at(40.3, 0));
+    expect(t.nodeAt(line.id, 40.2, 0)).toMatchObject({ x: 40.3, waypoint: 1 }); // the end (0.1 away) beats the node at 40 (0.2)
+    expect(t.nodeAt(line.id, 40.1, 0)).toMatchObject({ x: 40, waypoint: null });
+    await t.bendLine(line.id, at(20, 0), at(20.2, 15));
+    const bend = t.selected()!.waypoints![1]!;
+    expect(t.nodeAt(line.id, bend[0], bend[1])).toMatchObject({ waypoint: 1 });
+  });
+  it("puts a new bend on the node, not under the press", async () => {
+    const { t } = tool();
+    const line = await myLine(t);
+    expect(t.beginReshape(line.id, at(7.3, 0.4), 0.01)).toBe("bend");
+    const r = t.reshaping()!;
+    expect(r.waypoints.length).toBe(3);
+    expect(toXYZ(r.waypoints[1]!)[0]).toBeCloseTo(7.5, 6);
+    expect(toXYZ(r.waypoints[1]!)[1]).toBeCloseTo(0, 6);
+    t.cancelReshape();
+  });
+  it("removes a bend clicked without a drag, the path re-routed through its neighbours", async () => {
+    const { t, store } = tool();
+    const line = await myLine(t);
+    const bent = await t.bendLine(line.id, at(20, 0), at(20, 15));
+    const [bx, by] = bent.waypoints![1]!;
+    const before = t.routeStats.legs;
+    expect(t.beginReshape(line.id, at(bx, by), 2)).toBe("move");
+    const straightAgain = (await t.endReshape())!;
+    expect(t.routeStats.legs - before).toBe(1);
+    expect(straightAgain.waypoints!.map((w) => Math.round(w[0]))).toEqual([0, 40]);
+    expect(straightAgain.coords.every((c) => Math.abs(c[1]) < 1e-6)).toBe(true);
+    expect((await store.list())[0]!.waypoints!.length).toBe(2);
+  });
+  it("removes nothing for a click on an end or between bends", async () => {
+    const { t, store } = tool();
+    const line = await myLine(t);
+    expect(await t.removeBend(line.id, 0)).toBeNull();
+    expect(await t.removeBend(line.id, 1)).toBeNull();
+    expect(t.beginReshape(line.id, at(40, 0), 2)).toBe("extend-end");
+    expect(await t.endReshape()).toBeNull();
+    expect((await store.list())[0]!.waypoints!.length).toBe(2);
   });
 });

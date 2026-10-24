@@ -11,6 +11,10 @@
   --color-start: #00C4D4; --color-start-wash: rgba(0, 196, 212, .15);
   --color-end: #DC343B; --color-end-wash: rgba(220, 52, 59, .15);
   --accent: #E0A23A;
+  /* Proposal families (40-vote-on-proposals/proposal-families.json): one hue each, 30° apart from the bike-lane green; types step in lightness. */
+  --family-food: hsl(29 72% 50%); --family-walking: hsl(59 72% 50%); --family-greening: hsl(89 72% 50%); --family-cycling: hsl(149 72% 50%);
+  --family-nature: hsl(179 72% 50%); --family-access: hsl(209 72% 50%); --family-art: hsl(239 72% 50%); --family-sitting: hsl(269 72% 50%);
+  --family-play: hsl(299 72% 50%); --family-traffic: hsl(359 72% 50%); --family-other: hsl(0 0% 62%);
   --plate-tint: color-mix(in srgb, var(--paper) 92%, var(--ink));
   --plate-bg: color-mix(in srgb, var(--plate-tint) 72%, transparent);
   --plate-blur: blur(18px) saturate(1.25);
@@ -197,9 +201,26 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .camera-tip.fading { opacity: 0; }
 .camera-tip .sel { margin-top: 4px; font-size: var(--font-caption); color: var(--ink); }
 
+/* the name plate (80-ask-your-name.ts): over the middle of the map on a first visit, and the toolbar's name chip */
+.name-plate { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); top: 38%; transform: translate(-50%, -50%);
+  z-index: var(--z-modal); width: min(360px, calc(100% - 32px)); box-sizing: border-box; padding: var(--space-4); font-size: var(--font-secondary); }
+.name-plate[hidden] { display: none; }
+.name-plate h2 { margin: 6px 0 4px; font-size: var(--font-heading); font-weight: var(--weight-strong); color: var(--ink-strong); }
+.name-plate .hint { margin: 0 0 10px; line-height: 1.4; }
+.name-plate input { width: 100%; box-sizing: border-box; min-height: var(--control-height); padding: 0 10px; background: var(--paper); border: 1px solid var(--hairline); }
+.name-plate .actions { display: flex; gap: 8px; margin-top: 10px; }
+.name-plate .actions .primary { min-height: var(--control-height); }
+.name-plate .wide { width: 100%; margin-top: 10px; }
+.name-plate p.hint:last-child { margin: 10px 0 0; }
+.name-chip { max-width: 18ch; }
+.name-chip .word { overflow: hidden; text-overflow: ellipsis; }
+.name-chip .initials { display: none; }
+
 /* ── layers, zoom, credits ──────────────────────────────────────────────── */
 #layers { min-width: 240px; }
 #layers .eyebrow { margin-bottom: 6px; }
+/* the settings (how the ground looks) sit below the layers, set apart by space alone */
+#layers .setting-title { margin-top: 14px; }
 #layers .layer { display: flex; gap: 8px; align-items: center; min-height: 30px; cursor: pointer; }
 #layers input { accent-color: var(--accent); margin: 0; }
 #zoom { position: absolute; right: var(--float-gutter); bottom: 34px; display: flex; flex-direction: column; z-index: var(--z-chrome); }
@@ -207,10 +228,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #zoom button + button { border-top: 0; }
 #zoom button:hover { background: var(--hover-bg-strong); }
 #credits { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px var(--float-gutter); font-size: 10.5px; opacity: .8; background: rgba(13, 13, 13, .55); z-index: var(--z-chrome); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.google-wordmark { font-weight: var(--weight-heavy); color: var(--ink-strong); letter-spacing: .02em; }
 
 /* ── on-map elements (CSS2D) ────────────────────────────────────────────── */
-.map-label { font-size: var(--font-caption); letter-spacing: .08em; color: #f3f6f0; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; opacity: .85; white-space: nowrap; }
 .object-label, .hotspot-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
 .object-label .net, .hotspot-label .net { color: var(--ink); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .hotspot-label { pointer-events: auto; cursor: pointer; font: inherit; font-size: var(--font-caption); text-transform: uppercase; }
@@ -270,10 +289,15 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   /* while the popup shapes a selection, it has the strip above the sheet: the zoom steps aside (pinch zooms) */
   body.shaping #zoom { display: none; }
   .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + 60px); }
+  .name-plate { left: 50%; top: 30%; }
+  .name-chip { flex: none; }
 }
 
 /* ── phones: the toolbar's tools keep their words and drop their glyphs, so the trees and ? still fit ── */
 @media (max-width: 480px) {
   .tool .glyph { display: none; }
   .tool.toggle, .tool.help { padding: 0 8px; flex: none; }
+  .name-chip { padding: 0 8px; }
+  .name-chip .word { display: none; }
+  .name-chip .initials { display: inline; font-weight: var(--weight-strong); }
 }

@@ -13,3 +13,4 @@ laspy[lazrs]
 scipy
 scikit-image
 psycopg[binary,pool]
+websockets

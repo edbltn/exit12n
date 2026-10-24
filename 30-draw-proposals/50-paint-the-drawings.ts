@@ -1,14 +1,16 @@
 // The painter: every drawing shown is painted into the two drawings layers of the ground
 // overlay (a fine one over the inner grid, a coarser one over the rest of the
 // neighbourhood) as a translucent fill in its proposal's colour, so the footprint drapes
-// onto the terrain and onto Google's tiles alike under the drawing's 3D object; the
+// onto the terrain under the drawing's 3D object; the
 // selection gets a white outline, the drawing under the pointer a fainter one; a path
-// being pressed out is dashed. Handles stand over the scene: a turn knob and a size knob
-// on a selected place of mine; City Edit's kites on every waypoint of a line of mine that
-// is selected, hovered with Draw path armed, being reshaped or being pressed out (its press
-// point and its live end), the one being dragged highlighted (drag an end to extend the
-// line, a bend to move it); and, with Draw path armed over open ground, a kite where a path
-// would start with a short hint.
+// being pressed out is dashed. Handles stand over the scene, only on drawings that are mine
+// to change (no one else has voted on them): a turn knob and a size knob on a selected place;
+// City Edit's kites on every waypoint of a line that is selected, hovered with Draw path
+// armed, being reshaped or being pressed out (its press point and its live end), the one
+// being dragged highlighted (drag an end to extend the line, a bend to move it); a hollow
+// circle on the node of such a line under the pointer (where a bend can be grabbed or made,
+// every 0.5 m), filled while it is dragged; and, with Draw path armed over open ground, a
+// kite where a path would start with a short hint.
 import { Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
@@ -38,6 +40,9 @@ export class DrawingPainter {
   private readonly handles: CSS2DObject[] = [];
   private paintQueued = false;
   private cursor: CSS2DObject | null = null;
+  /** The hollow circle under the pointer, and where it stands (kept through a redraw of the handles). */
+  private node: CSS2DObject | null = null;
+  private nodeSpot: { x: number; y: number } | null = null;
   /** The drawing under the pointer (outlined faintly). */
   hoverId: string | null = null;
   /** A line of mine under the pointer while Draw path is armed: its kites show, so it reads as reshapeable. */
@@ -109,11 +114,12 @@ export class DrawingPainter {
     wps.forEach(([x, y], i) => this.kite(x, y, color, i === 0 ? "start" : i === wps.length - 1 ? "end" : "bend", subId, i, i === active));
   }
 
-  /** The handles: the selection's (when it is mine), a reshape's or a path's kites while the gesture is under way,
-   *  a hovered line's kites with Draw path armed. */
+  /** The handles: the selection's (when it is mine to change), a reshape's or a path's kites while the gesture is
+   *  under way, a hovered line's kites with Draw path armed, the hollow circle on the node under the pointer. */
   renderHandles(): void {
     for (const h of this.handles) { this.ground.scene.remove(h); h.element.remove(); }
     this.handles.length = 0;
+    this.node = null;
     const local = (p: { lat: number; lon: number }): [number, number] => { const [x, y] = this.ground.grid.local.toLocal(p.lat, p.lon); return [x, y]; };
     const draft = this.tool.draft;
     if (draft) {
@@ -124,11 +130,15 @@ export class DrawingPainter {
     }
     const r = this.tool.reshaping();
     if (r) {
-      this.lineKites(null, this.tool.subs.get(r.subId)?.color ?? "#ffffff", r.waypoints.map(local), r.index);
+      // a bend in the hand is the filled circle; an end being extended keeps its kite
+      const inHand = r.kind === "bend" || r.kind === "move";
+      const wps = r.waypoints.map(local), color = this.tool.subs.get(r.subId)?.color ?? "#ffffff";
+      wps.forEach(([x, y], i) => { if (!(inHand && i === r.index)) this.kite(x, y, color, i === 0 ? "start" : i === wps.length - 1 ? "end" : "bend", null, i, i === r.index); });
+      if (inHand) this.circle(...wps[r.index]!, true);
       return;
     }
     const sel = this.tool.selected();
-    if (sel && this.tool.mine(sel) && this.tool.mode === "select") {
+    if (sel && this.tool.editable(sel) && this.tool.mode === "select") {
       if (sel.kind === "point") {
         const spots = handleSpots(sel);
         this.handle(...spots.turn, "turn", sel.id, "Drag to turn (or R, or Shift and the wheel)");
@@ -136,7 +146,30 @@ export class DrawingPainter {
       } else if (sel.waypoints && sel.waypoints.length >= 2) this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
     }
     const hover = this.hoverLineId ? this.tool.subs.get(this.hoverLineId) : null;
-    if (hover && hover.id !== sel?.id && hover.waypoints && this.tool.mine(hover)) this.lineKites(hover.id, hover.color, hover.waypoints.map((w) => [w[0], w[1]]), -1);
+    if (hover && hover.id !== sel?.id && hover.waypoints && this.tool.editable(hover)) this.lineKites(hover.id, hover.color, hover.waypoints.map((w) => [w[0], w[1]]), -1);
+    if (this.nodeSpot) this.node = this.circle(this.nodeSpot.x, this.nodeSpot.y, false);
+  }
+
+  /** A waypoint circle at a local point: hollow where a bend can be grabbed or made, filled while one is dragged. */
+  private circle(x: number, y: number, filled: boolean): CSS2DObject {
+    const el = document.createElement("div");
+    el.className = "waypoint-node";
+    el.setAttribute("aria-hidden", "true");
+    // inline: a 12 px ring, white over a thin dark edge so it reads on pavement and grass alike; it never takes the pointer
+    el.style.cssText = `width:12px;height:12px;border-radius:50%;box-sizing:border-box;pointer-events:none;border:2px solid #fff;outline:1px solid rgba(0,0,0,.55);background:${filled ? "#fff" : "transparent"}`;
+    const obj = new CSS2DObject(el);
+    obj.position.copy(this.world(x, y, 0.2));
+    this.ground.scene.add(obj);
+    this.handles.push(obj);
+    return obj;
+  }
+  /** The hollow circle on the node under the pointer (on a line of mine to change), or none. */
+  setNode(at: { x: number; y: number } | null): void {
+    this.nodeSpot = at;
+    const n = this.node;
+    if (n) { this.ground.scene.remove(n); n.element.remove(); this.handles.splice(this.handles.indexOf(n), 1); this.node = null; }
+    if (at) this.node = this.circle(at.x, at.y, false);
+    this.ground.requestRender();
   }
 
   /** With Draw path armed over open ground: a kite where the path would start, and a short hint (null hides it). */

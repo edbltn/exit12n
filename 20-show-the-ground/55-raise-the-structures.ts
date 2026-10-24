@@ -29,7 +29,7 @@ export const RAISED: readonly StructureLayer[] = ["trees", "buildings", "bridges
 /** By zoom distance (m): the tree models (chunk by chunk at the level their distance from the camera calls for, and
  *  the conifers' trunks and crowns) nearer than TREES_FULL_M, crowns alone out to TREES_HIDDEN_M, no trees beyond;
  *  the place labels go beyond LABELS_HIDDEN_M. */
-export const TREES_FULL_M = 400, TREES_HIDDEN_M = 2500, LABELS_HIDDEN_M = 3000;
+export const TREES_FULL_M = 300, TREES_HIDDEN_M = 1200, LABELS_HIDDEN_M = 3000; // no trees at all beyond 1.2 km (Eric 2026-10-24)
 
 export interface StructureStats {
   triangles: number;
@@ -184,11 +184,10 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     return true;
   }
   const show = () => {
-    const google = app.state.googleShown;
-    for (const l of RAISED) layers[l].visible = app.state.layers[l] && !google;
+    for (const l of RAISED) layers[l].visible = app.state.layers[l];
     layers.features.visible = app.state.layers.features;
   };
-  app.on("layer", ({ layer }: { layer: LayerName }) => { if (layer === "google" || layer in layers) { show(); Object.assign(out.stats, countTriangles(group)); } });
+  app.on("layer", ({ layer }: { layer: LayerName }) => { if (layer in layers) { show(); Object.assign(out.stats, countTriangles(group)); } });
 
   async function build(): Promise<void> {
     const [site, scan] = await Promise.all([

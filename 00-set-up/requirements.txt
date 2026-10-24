@@ -116,3 +116,5 @@ typing-inspection==0.4.4
     #   pydantic
 uvicorn==0.54.0
     # via -r 00-set-up/requirements.in
+websockets==17.3
+    # via -r 00-set-up/requirements.in

@@ -3,48 +3,45 @@ import { findHotspots, summarizeHotspot } from "./00-find-hotspots";
 import { ln, pt } from "./check-it-works/10-build-test-submissions";
 
 describe("summary", () => {
-  it("tallies types, distinct people, support and oppose, and n of N in the area", () => {
+  it("names the family and the headline, tallies the allocated drawings by type and distinct people, n of N", () => {
+    const g = (s: ReturnType<typeof pt>) => ({ ...s, familyId: "sitting" });
     const subs = [
-      pt("t1", 0, 0, { typeId: "bench", shape: "square", authorId: "ann", votes: [{ voterId: "bob", dir: 1 }, { voterId: "cat", dir: -1 }] }),
-      pt("t2", 1, 0, { typeId: "bench", shape: "square", authorId: "bob", votes: [{ voterId: "ann", dir: 1 }, { voterId: "ann", dir: 1 }] }),
-      pt("t3", 0, 1, { typeId: "street-tree", authorId: "dan", votes: [{ voterId: "dan", dir: -1 }, { voterId: "cat", dir: 1 }] }),
-      ln("t4", -20, 0.5, 20, 0.5, { typeId: "bike-lane", authorId: "eve" }), // crosses the area, other kind
+      g(pt("t1", 0, 0, { typeId: "bench", shape: "square", authorId: "ann", votes: [{ voterId: "bob", dir: 1 }, { voterId: "cat", dir: -1 }] })),
+      g(pt("t2", 1, 0, { typeId: "bench", shape: "square", authorId: "bob", votes: [{ voterId: "ann", dir: 1 }, { voterId: "ann", dir: 1 }] })),
+      { ...pt("t3", 0, 1, { typeId: "street-tree", authorId: "dan", votes: [{ voterId: "dan", dir: -1 }, { voterId: "cat", dir: 1 }] }), familyId: "greening" },
+      { ...ln("t4", -20, 0.5, 20, 0.5, { typeId: "bike-lane", authorId: "eve" }), familyId: "cycling" }, // crosses the benches, other kind
       pt("t5", 500, 500),
     ];
     const { hotspots } = findHotspots(subs);
     const h = hotspots.find((x) => x.memberIds.includes("t1"))!;
-    expect(h.memberIds).toEqual(["t1", "t2", "t3"]);
-    const s = summarizeHotspot(h, subs);
-    expect(s.submissionsHere).toBe(3);
+    expect(h.typeId).toBe("bench"); // benches: 2 + 1 + 1 votes, the lane and the tree 1 each
+    expect(h.memberIds).toEqual(["t1", "t2"]);
+    expect(h.allocatedIds).toEqual(["t1", "t2", "t3", "t4"]);
+    const s = summarizeHotspot(h, { familyLabelOf: (f) => (f === "sitting" ? "Sitting and gathering" : f) });
+    expect(s.family).toBe("Sitting and gathering");
+    expect(s.headline).toBe("bench +2"); // t2: authoring + ann's one net up-vote
+    expect(s.submissionsHere).toBe(2);
     expect(s.submissionsInArea).toBe(4);
-    expect(s.people).toBe(4); // ann, bob, cat, dan
+    expect(s.people).toBe(5); // ann, bob, cat, dan, eve
     const bench = s.types.find((t) => t.typeId === "bench")!;
     expect(bench).toEqual({ typeId: "bench", submissions: 2, people: 3, support: 2, oppose: 1, both: 0 });
-    const tree = s.types.find((t) => t.typeId === "street-tree")!;
-    expect(tree).toEqual({ typeId: "street-tree", submissions: 1, people: 2, support: 2, oppose: 0, both: 0 });
     expect(s.types[0]!.typeId).toBe("bench");
-    // Whole hotspot, PlaceSummary counting: ann, bob, dan all for; cat against the bench and for the tree → both.
-    expect({ support: s.support, oppose: s.oppose, both: s.both }).toEqual({ support: 3, oppose: 0, both: 1 });
     expect(s.support + s.oppose + s.both).toBe(s.people);
-    expect(h.score).toBe(3);
-    // PlaceSummary.other_types: everything after the leading type, labelled, with distinct people.
+    expect(h.score).toBe(1); // over the members: ann and bob for, cat against
     expect(s.leadingType).toBe("bench");
-    expect(s.otherTypes).toEqual([["street tree", 2]]);
-    expect(s.votesLine).toBe("4 people: bench 2 for, 1 against; street tree 2 for");
+    expect(s.otherTypes).toEqual(expect.arrayContaining([["street tree", 2], ["bike lane", 1]]));
+    expect(s.votesLine.startsWith("5 people: bench 2 for, 1 against;")).toBe(true);
   });
 
-  it("agrees with the hotspot when an id arrives twice, and counts wide strokes that reach the area", () => {
+  it("agrees with the hotspot when an id arrives twice", () => {
     const old = pt("x", 0, 0, { createdAt: 1, votes: [{ voterId: "v", dir: -1 }] });
     const now = { ...pt("x", 0, 0, { createdAt: 2 }), authorId: old.authorId };
-    const wide = ln("wide", -50, 10.5, 50, 10.5, { widthM: 20 }); // centreline outside the 1 m-radius footprint, brush reaches y = 0.5
-    const { hotspots } = findHotspots([old, now, wide]);
-    const h = hotspots.find((x) => x.kind === "point")!;
-    const s = summarizeHotspot(h, [old, now, wide]);
+    const { hotspots } = findHotspots([old, now]);
+    const s = summarizeHotspot(hotspots[0]!);
     expect({ people: s.people, support: s.support, oppose: s.oppose, both: s.both }).toEqual({ people: 1, support: 1, oppose: 0, both: 0 });
-    expect(s.submissionsInArea).toBe(2);
   });
 
-  it("keeps a hairpin's footprint simple and covering both legs", () => {
+  it("outlines a hairpin's cluster as one simple ring covering both legs", () => {
     const leg = (id: string, y: number) => ln(id, 0, y, 100, y);
     const hairpin = (id: string, off: number) => {
       const a = leg(id, off);
@@ -55,8 +52,9 @@ describe("summary", () => {
     const { hotspots } = findHotspots([hairpin("u1", 0), hairpin("u2", 0.5), hairpin("u3", -0.5)]);
     expect(hotspots).toHaveLength(1);
     const fp = hotspots[0]!.footprint;
-    const s = summarizeHotspot(hotspots[0]!, [hairpin("u1", 0), hairpin("u2", 0.5), hairpin("u3", -0.5), pt("in1", 50, 0.5), pt("in2", 50, 9.5), pt("out", 50, 40)]);
-    expect(s.submissionsInArea).toBe(5);
+    const ys = fp.map((p) => p[1]);
+    expect(Math.min(...ys)).toBeLessThan(0);
+    expect(Math.max(...ys)).toBeGreaterThan(10);
     // No two non-adjacent edges cross.
     const cross = (a: number[], b: number[], c: number[], d: number[]) => {
       const o = (p: number[], q: number[], r: number[]) => Math.sign((q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!));

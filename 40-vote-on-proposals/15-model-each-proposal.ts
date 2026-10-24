@@ -1,6 +1,7 @@
 // What each proposal looks like on the map: a low-poly object standing on the ground,
 // in the city-builder look the 2026-10-23 meeting asked for, instead of a 2D pin. A
-// type gets a vendored CC0 model (./models, from Kenney's kits; see BORROWED.md), a
+// type gets a vendored CC0 model (./models, from Kenney's kits; see BORROWED.md; a tree is
+// one of City Edit's own tree models, the ones the map's trees are drawn with), a
 // small arrangement of them (seating: a table and chairs), or a parametric shape built
 // here (a bus shelter, a ping-pong table, a skate park as a slab with a lip); a line
 // type gets a lane strip draped along its path. Models load on first use; until one
@@ -13,6 +14,8 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
+// the median of City Edit's five tree models by size (the map's trees are all five; 20-show-the-ground/models/trees)
+import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
 import { TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
 
 /** The vendored models (./models/*.glb), each with the real size it stands for: its longest side, or its height. */
@@ -21,7 +24,8 @@ export const MODELS = {
   chair: { sizeM: 0.9, along: "height" },
   table: { sizeM: 0.75, along: "height" },
   planter: { sizeM: 1.1, along: "height" },
-  "young-tree": { sizeM: 5, along: "height", recolour: { leafsGreen: "#6e9a45", woodBark: "#6f5a48" } },
+  // City Edit's tree, normalised to a crown 1 m across: a placed tree is scaled to the drawing's width
+  "city-tree": { sizeM: 1, along: "length" },
   lamp: { sizeM: 7, along: "height" },
   "traffic-light": { sizeM: 4, along: "height" },
   cone: { sizeM: 0.7, along: "height" },
@@ -32,10 +36,15 @@ export const MODELS = {
 export type ModelName = keyof typeof MODELS;
 
 // The models as bundled URLs (fetched only when a proposal of their type is shown).
-const MODEL_URLS: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>("./models/*.glb", { eager: true, query: "?url", import: "default" }))
-    .map(([path, url]) => [path.replace(/^.*\/(.+)\.glb$/, "$1"), url]),
-);
+const MODEL_URLS: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(import.meta.glob<string>("./models/*.glb", { eager: true, query: "?url", import: "default" }))
+      .map(([path, url]) => [path.replace(/^.*\/(.+)\.glb$/, "$1"), url]),
+  ),
+  "city-tree": cityTreeUrl,
+};
+/** A tree-lined street's trees: crowns this wide (m). */
+const STREET_TREE_CROWN_M = 5;
 
 /** Matte materials, one per colour, shared by every object. */
 const MATTE = new Map<string, MeshLambertMaterial>();
@@ -268,7 +277,8 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
     return o;
   }));
   switch (typeId) {
-    case "add-tree": case "add-tree-lined-street": return group(model("young-tree"));
+    // the crown spans the drawing (its width), as the trees on the map span their measured crowns
+    case "add-tree": case "add-tree-lined-street": return group(model("city-tree", Math.max(1, widthM)));
     case "add-planter-boxes": return group(box(widthM, 0.5, widthM, "#7a5a3c"), model("planter", s * 0.8));
     case "add-bench": return group(model("bench"));
     case "add-seating": {
@@ -316,7 +326,7 @@ function standIn(name: ModelName, s: number): Object3D {
 function standInShape(name: ModelName, s: number): Object3D {
   const { sizeM, along } = MODELS[name];
   const size = sizeM * s;
-  if (name === "young-tree") return group(post(0.12 * s, size * 0.45, "#6b5440"), box(size * 0.5, size * 0.55, size * 0.5, "#5d8a3c", 0, size * 0.45));
+  if (name === "city-tree") return group(post(0.08 * size, size * 0.5, "#6b5440"), box(size, size * 0.7, size, "#4f7a32", 0, size * 0.45));
   if (name === "lamp" || name === "traffic-light") return group(post(0.08 * s, size, "#4b5560"), box(0.35 * s, 0.35 * s, 0.35 * s, name === "lamp" ? "#e8e2c8" : "#2f3438", 0, size - 0.35 * s));
   if (name === "food-truck") return group(box(size, size * 0.42, size * 0.36, "#e8e4dc", 0, 0.4), box(size * 0.25, size * 0.3, size * 0.34, "#d84c3c", size * 0.38, 0.4));
   return along === "height" ? box(size * 0.5, size, size * 0.5, "#9a8f84") : box(size, size * 0.3, size * 0.35, "#9a8f84");
@@ -360,7 +370,7 @@ function laneTexture(p: LanePaint): CanvasTexture {
 }
 
 /** A line proposal as a strip of its width draped along its path, `liftM` above it, painted for its type;
- *  a tree-lined street also gets young trees along it. Built in world-local metres (x east, y up, z south). */
+ *  a tree-lined street also gets trees along it. Built in world-local metres (x east, y up, z south). */
 export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number, typeId: string, color: string, liftM = 0.08): Group {
   const g = new Group();
   const n = coords.length;
@@ -397,7 +407,9 @@ export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number,
       along += Math.hypot(coords[i]![0] - coords[i - 1]![0], coords[i]![1] - coords[i - 1]![1]);
       if (along < next) continue;
       next += 9;
-      const tree = kit.get("young-tree") ?? standIn("young-tree", 1);
+      const model = kit.get("city-tree");
+      model?.scale.setScalar(STREET_TREE_CROWN_M);
+      const tree = model ?? standIn("city-tree", STREET_TREE_CROWN_M);
       const p = coords[i]!;
       tree.position.set(p[0], p[2], -p[1]);
       g.add(tree);

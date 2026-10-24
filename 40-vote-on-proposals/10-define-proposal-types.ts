@@ -3,6 +3,8 @@
 // things a city-builder would offer, and "create your own"), and per-type drawing
 // defaults. Standards and sources for the numbers are tabulated in this folder's README.md.
 import hierarchy from "./nyc-proposal-types.json";
+import families from "./proposal-families.json";
+import { typeColor } from "./12-group-the-types";
 
 export type Kind = "point" | "line";
 export type Shape = "circle" | "square";
@@ -15,7 +17,7 @@ export interface ProposalType {
   kind: Kind;
   defaultWidthM: number;
   shape: Shape;        // points only; lines ignore it
-  color: string;
+  color: string;       // the family hue at the type's own lightness (12-group-the-types.ts)
 }
 
 export const WIDTH_LIMITS: Record<Kind, { min: number; max: number }> = {
@@ -32,86 +34,73 @@ export function slug(label: string): string {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-// Colours by family (see README for the standards behind them).
-const BIKE_GREEN = "#00a650";   // FHWA IA-14 green-coloured pavement, "daylight green"
-const BUS_RED = "#b5523c";      // NYC DOT terra-cotta bus-lane red
-const PED_WHITE = "#f5f5f5";    // crosswalk / sidewalk markings
-const SAFETY_ORANGE = "#ff8a1e";
-const SIGNAL_YELLOW = "#ffd500";
-const TREE_OLIVE = "#6f9b2c";
-const FURNITURE_PURPLE = "#8e44ad";
-const ACCESS_BLUE = "#1e88e5";
-const PLACE_PINK = "#e91e63";
-const PLAY_TEAL = "#00897b";
-const FOOD_RED = "#e53935";
-const PATH_SAND = "#c9b48a";
-const CUSTOM_GREY = "#9e9e9e";
-
-interface Defaults { widthM: number; shape?: Shape; color: string }
+// Colours come from the type's family (12-group-the-types.ts); widths and shapes are per type
+// (see README for the standards behind them).
+interface Defaults { widthM: number; shape?: Shape }
 const DEFAULTS: Record<string, Defaults> = {
   // lines (City Edit "route")
-  "add-protected-bike-lane": { widthM: 1.8, color: BIKE_GREEN },
-  "add-bike-lane": { widthM: 1.5, color: BIKE_GREEN },
-  "add-bus-lane": { widthM: 3.35, color: BUS_RED },
-  "add-crosswalk": { widthM: 3.0, color: PED_WHITE },
-  "add-traffic-calming": { widthM: 3.0, color: SAFETY_ORANGE },
-  "lower-speed-limit": { widthM: 3.0, color: SAFETY_ORANGE },
-  "widen-sidewalk": { widthM: 1.5, color: PED_WHITE },
-  "improve-sidewalk": { widthM: 1.5, color: PED_WHITE },
-  "fix-broken-sidewalk": { widthM: 1.5, color: PED_WHITE },
-  "improve-accessibility": { widthM: 1.5, color: ACCESS_BLUE },
-  "add-tree-lined-street": { widthM: 1.5, color: TREE_OLIVE },
+  "add-protected-bike-lane": { widthM: 1.8 },
+  "add-bike-lane": { widthM: 1.5 },
+  "add-bus-lane": { widthM: 3.35 },
+  "add-crosswalk": { widthM: 3.0 },
+  "add-traffic-calming": { widthM: 3.0 },
+  "lower-speed-limit": { widthM: 3.0 },
+  "widen-sidewalk": { widthM: 1.5 },
+  "improve-sidewalk": { widthM: 1.5 },
+  "fix-broken-sidewalk": { widthM: 1.5 },
+  "improve-accessibility": { widthM: 1.5 },
+  "add-tree-lined-street": { widthM: 1.5 },
   // points
-  "add-tree": { widthM: 1.5, shape: "circle", color: TREE_OLIVE },
-  "add-planter-boxes": { widthM: 1.0, shape: "square", color: TREE_OLIVE },
-  "add-bench": { widthM: 1.8, shape: "square", color: FURNITURE_PURPLE },
-  "add-bus-shelter": { widthM: 4.0, shape: "square", color: BUS_RED },
-  "add-bike-parking": { widthM: 1.0, shape: "square", color: BIKE_GREEN },
-  "add-citibike-station": { widthM: 8.0, shape: "square", color: BIKE_GREEN },
-  "fix-dangerous-intersection": { widthM: 25, shape: "circle", color: SAFETY_ORANGE },
-  "add-pedestrian-signal": { widthM: 3.0, shape: "circle", color: SIGNAL_YELLOW },
-  "add-audible-pedestrian-signal": { widthM: 3.0, shape: "circle", color: SIGNAL_YELLOW },
-  "fix-signal-timing": { widthM: 3.0, shape: "circle", color: SIGNAL_YELLOW },
-  "extend-crossing-time": { widthM: 3.0, shape: "circle", color: SIGNAL_YELLOW },
-  "ban-turn-on-red": { widthM: 3.0, shape: "circle", color: SAFETY_ORANGE },
-  "add-intersection-lighting": { widthM: 3.0, shape: "circle", color: SIGNAL_YELLOW },
-  "daylight-this-corner": { widthM: 6.0, shape: "square", color: SAFETY_ORANGE },
-  "add-curb-extension": { widthM: 6.0, shape: "square", color: PED_WHITE },
-  "add-raised-crosswalk": { widthM: 6.0, shape: "square", color: PED_WHITE },
-  "add-pedestrian-refuge-island": { widthM: 2.0, shape: "square", color: PED_WHITE },
-  "add-pedestrian-plaza": { widthM: 20, shape: "circle", color: PLACE_PINK },
-  "street-redesign": { widthM: 30, shape: "circle", color: PLACE_PINK },
-  "add-pedestrian-bridge": { widthM: 10, shape: "circle", color: ACCESS_BLUE },
-  "add-curb-cut": { widthM: 1.5, shape: "square", color: ACCESS_BLUE },
-  "fix-curb-cut": { widthM: 1.5, shape: "square", color: ACCESS_BLUE },
-  "add-tactile-paving": { widthM: 1.5, shape: "square", color: ACCESS_BLUE },
-  "add-subway-elevator": { widthM: 3.0, shape: "square", color: ACCESS_BLUE },
-  "fix-broken-elevator": { widthM: 3.0, shape: "square", color: ACCESS_BLUE },
-  "add-accessible-parking-space": { widthM: 2.5, shape: "square", color: ACCESS_BLUE },
-  "clear-sidewalk-obstruction": { widthM: 2.0, shape: "circle", color: ACCESS_BLUE },
+  "add-tree": { widthM: 1.5, shape: "circle" },
+  "add-planter-boxes": { widthM: 1.0, shape: "square" },
+  "add-bench": { widthM: 1.8, shape: "square" },
+  "add-bus-shelter": { widthM: 4.0, shape: "square" },
+  "add-bike-parking": { widthM: 1.0, shape: "square" },
+  "add-citibike-station": { widthM: 8.0, shape: "square" },
+  "fix-dangerous-intersection": { widthM: 25, shape: "circle" },
+  "add-pedestrian-signal": { widthM: 3.0, shape: "circle" },
+  "add-audible-pedestrian-signal": { widthM: 3.0, shape: "circle" },
+  "fix-signal-timing": { widthM: 3.0, shape: "circle" },
+  "extend-crossing-time": { widthM: 3.0, shape: "circle" },
+  "ban-turn-on-red": { widthM: 3.0, shape: "circle" },
+  "add-intersection-lighting": { widthM: 3.0, shape: "circle" },
+  "daylight-this-corner": { widthM: 6.0, shape: "square" },
+  "add-curb-extension": { widthM: 6.0, shape: "square" },
+  "add-raised-crosswalk": { widthM: 6.0, shape: "square" },
+  "add-pedestrian-refuge-island": { widthM: 2.0, shape: "square" },
+  "add-pedestrian-plaza": { widthM: 20, shape: "circle" },
+  "street-redesign": { widthM: 30, shape: "circle" },
+  "add-pedestrian-bridge": { widthM: 10, shape: "circle" },
+  "add-curb-cut": { widthM: 1.5, shape: "square" },
+  "fix-curb-cut": { widthM: 1.5, shape: "square" },
+  "add-tactile-paving": { widthM: 1.5, shape: "square" },
+  "add-subway-elevator": { widthM: 3.0, shape: "square" },
+  "fix-broken-elevator": { widthM: 3.0, shape: "square" },
+  "add-accessible-parking-space": { widthM: 2.5, shape: "square" },
+  "clear-sidewalk-obstruction": { widthM: 2.0, shape: "circle" },
   // Exit 12N's own presets
-  "food-truck": { widthM: 7.0, shape: "square", color: FOOD_RED },
-  "add-seating": { widthM: 5.0, shape: "circle", color: FURNITURE_PURPLE },
-  "ping-pong-table": { widthM: 5.0, shape: "square", color: PLAY_TEAL },
-  "skate-park": { widthM: 20, shape: "square", color: PLAY_TEAL },
-  "add-a-path": { widthM: 2.0, color: PATH_SAND },
-  "create-your-own": { widthM: 6.0, shape: "circle", color: CUSTOM_GREY },
+  "food-truck": { widthM: 7.0, shape: "square" },
+  "add-seating": { widthM: 5.0, shape: "circle" },
+  "ping-pong-table": { widthM: 5.0, shape: "square" },
+  "skate-park": { widthM: 20, shape: "square" },
+  "add-a-path": { widthM: 2.0 },
+  "create-your-own": { widthM: 6.0, shape: "circle" },
+  "public-art": { widthM: 4.0, shape: "circle" },
+  "rain-garden": { widthM: 6.0, shape: "square" },
+  "playground": { widthM: 15, shape: "square" },
+  "market-stalls": { widthM: 12, shape: "square" },
+  "tennis-court": { widthM: 16, shape: "square" },
+  "basketball-court": { widthM: 20, shape: "square" },
 };
 
-/** Exit 12N's own presets, beyond City Edit's list: what the meeting wanted to place ("food trucks,
- *  seating, ping-pong tables"; "a skate park"), a footpath, and "create your own", which takes a name. */
-const EXIT12N_PRESETS: CityEditVoteType[] = [
-  { id: "x01", label: "Food truck", kind: "point", description: "A food truck or a food cart parked here." },
-  { id: "x02", label: "Add seating", kind: "point", description: "Movable tables and chairs." },
-  { id: "x03", label: "Ping-pong table", kind: "point", description: "An outdoor table-tennis table." },
-  { id: "x04", label: "Skate park", kind: "point", description: "A skate park or skate spot." },
-  { id: "x05", label: "Add a path", kind: "route", description: "A footpath for people walking." },
-  { id: "x06", label: "Create your own", kind: "point", description: "Anything else: give it a name." },
-];
+/** Exit 12N's own presets, beyond City Edit's list (proposal-families.json, so the type resolver reads them too):
+ *  what the meeting wanted to place ("food trucks, seating, ping-pong tables"; "a skate park"), a footpath,
+ *  "create your own", which takes a name, and one placeable thing for each family City Edit's list leaves empty. */
+const EXIT12N_PRESETS = families.presets as CityEditVoteType[];
 
 const FALLBACK: Record<Kind, Defaults> = {
-  line: { widthM: 3.0, color: "#9e9e9e" },
-  point: { widthM: 3.0, shape: "circle", color: "#9e9e9e" },
+  line: { widthM: 3.0 },
+  point: { widthM: 3.0, shape: "circle" },
 };
 
 interface CityEditVoteType { id: string; label: string; kind: "point" | "route"; description: string }
@@ -125,7 +114,7 @@ export const PROPOSAL_TYPES: ProposalType[] = voteTypes().map((v) => {
   const kind: Kind = v.kind === "route" ? "line" : "point";
   const id = slug(v.label);
   const d = DEFAULTS[id] ?? FALLBACK[kind];
-  return { id, cityEditId: v.id, label: v.label, description: v.description, kind, defaultWidthM: d.widthM, shape: d.shape ?? "circle", color: d.color };
+  return { id, cityEditId: v.id, label: v.label, description: v.description, kind, defaultWidthM: d.widthM, shape: d.shape ?? "circle", color: typeColor(id) };
 });
 
 export const TYPES_BY_ID: ReadonlyMap<string, ProposalType> = new Map(PROPOSAL_TYPES.map((t) => [t.id, t]));
@@ -137,18 +126,25 @@ export function typesOfKind(kind: Kind): ProposalType[] {
 /** The preset a place has no object for: the person names it (Submission.label). */
 export const CUSTOM_TYPE_ID = "create-your-own";
 
-/** The place menu's order: the meeting's placeable things first, City Edit's other point types after,
- *  "create your own" last. */
-const PLACE_FIRST = ["add-tree", "add-bench", "add-seating", "food-truck", "ping-pong-table", "skate-park", "add-planter-boxes", "add-intersection-lighting", "add-bus-shelter"];
+/** The place menu's order: the meeting's placeable things first, then Exit 12N's family presets, City Edit's
+ *  other point types after, "create your own" last. */
+const PLACE_FIRST = ["add-tree", "add-bench", "add-seating", "food-truck", "ping-pong-table", "skate-park", "add-planter-boxes", "add-intersection-lighting", "add-bus-shelter",
+  "playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden"];
 export const PLACE_PRESETS: ProposalType[] = [
   ...PLACE_FIRST.map((id) => TYPES_BY_ID.get(id)!).filter(Boolean),
   ...typesOfKind("point").filter((t) => !PLACE_FIRST.includes(t.id) && t.id !== CUSTOM_TYPE_ID),
   TYPES_BY_ID.get(CUSTOM_TYPE_ID)!,
 ];
 
-/** What a drawing is called: its own name for create-your-own, else its type's label. */
+/** Whether a drawing was made with create-your-own: it has its own name (and, once 52-resolve-the-type.py has
+ *  answered, the resolved type as its typeId), or it is still the unnamed create-your-own. */
+export function isCustom(s: { typeId: string; label?: string | null }): boolean {
+  return s.typeId === CUSTOM_TYPE_ID || !!s.label?.trim();
+}
+
+/** What a drawing is called: its own name when it has one (create-your-own), else its type's label. */
 export function nameOf(s: { typeId: string; label?: string | null }): string {
-  if (s.typeId === CUSTOM_TYPE_ID && s.label?.trim()) return s.label.trim();
+  if (s.label?.trim()) return s.label.trim();
   return TYPES_BY_ID.get(s.typeId)?.label ?? s.typeId.replace(/-/g, " ");
 }
 
@@ -169,7 +165,8 @@ const ICON_RULES: [RegExp, string][] = [
   [/sidewalk/, "walkways"],
   [/accessib|curb cut|tactile|elevator|parking space/, "accessibility"],
   [/greenway|bioswale|garden|green/, "parks"],
-  [/fountain|water/, "waterfront"],
+  [/fountain|water|rain garden/, "waterfront"],
+  [/playground|court|public art|market/, "public-space"],
   [/bench|restroom|plaza|redesign|de-pave|public|seating|ping-pong|skate|food truck/, "public-space"],
   [/path/, "walkways"],
   [/bridge/, "walkways"],

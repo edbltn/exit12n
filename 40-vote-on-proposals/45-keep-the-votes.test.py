@@ -1,11 +1,16 @@
 import os
 import shutil
 import sqlite3
+from pathlib import Path
+
+SCHEMA_CHANGES_DIR = Path(__file__).resolve().parent / "schema-changes"
+import threading
+import time
 import uuid
 from pathlib import Path
 
 import pytest
-from keep_the_votes import Exists, Missing, PostgresStore, SqliteStore, schema_changes
+from keep_the_votes import Exists, LockedByVotes, Missing, PostgresStore, SqliteStore, schema_changes
 
 HERE = Path(__file__).resolve().parent
 SUB = {"id": "sub-000001", "kind": "point", "typeId": "add-tree", "widthM": 1.5, "shape": "circle", "color": "#6f9b2c",
@@ -25,10 +30,10 @@ def contract(store) -> None:
     store.add_submission(LINE, "author-b", 2000)
     assert [s["id"] for s in store.list_submissions()] == ["line-000001", "sub-000001"]  # by created_at: the line says 5
     assert store.author_of("sub-000001") == "author-a" and store.author_of("nope") is None
-    # votes: one per device, replaced on change, removed on 0
-    assert store.cast_vote("sub-000001", "dev-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "dev-a", "dir": 1}]
+    # votes: one per device, replaced on change, removed on 0 (the remaining one the author's own, so the edits below are allowed)
+    assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1}]
     store.cast_vote("sub-000001", "dev-b", "ip-1", -1, 3001)
-    assert sum(v["dir"] for v in store.cast_vote("sub-000001", "dev-a", "ip-1", -1, 3002)["votes"]) == -2
+    assert sum(v["dir"] for v in store.cast_vote("sub-000001", "author-a", "ip-1", -1, 3002)["votes"]) == -2
     assert len(store.cast_vote("sub-000001", "dev-b", "ip-1", 0, 3003)["votes"]) == 1
     with pytest.raises(Missing):
         store.cast_vote("nope", "dev-a", "ip-1", 1, 3004)
@@ -49,10 +54,77 @@ def contract(store) -> None:
     assert store.description("hs-p-1")["description"] == "Benches."
     again = store.save_description({**row, "turn": 2, "room_url": "http://x/2", "description": "Benches.", "opened_at": 30})
     assert again["turn"] == 2 and again["description"] == "Benches." and again["closed_at"] is None
+    locks(store)
+
+
+def locks(store) -> None:
+    """A drawing is its author's to change until someone else votes on it (either way); then it is fixed."""
+    sub = {**SUB, "id": "lock-000001"}
+    store.add_submission(sub, "author-a", 5000)
+    store.cast_vote("lock-000001", "author-a", "ip-1", 1, 5001)  # the author's own + places it, and does not fix it
+    assert not store.others_voted("lock-000001", "author-a") and store.get_submission("lock-000001")["lockedByOthers"] is False
+    assert store.update_submission("lock-000001", {**sub, "widthM": 3.0}, 5002)["widthM"] == 3.0
+    store.cast_vote("lock-000001", "dev-b", "ip-1", -1, 5003)  # someone else votes (against counts too)
+    assert store.others_voted("lock-000001", "author-a") and store.get_submission("lock-000001")["lockedByOthers"] is True
+    for write in (lambda: store.update_submission("lock-000001", {**sub, "widthM": 9.0}, 5004), lambda: store.delete_submission("lock-000001")):
+        with pytest.raises(LockedByVotes) as e:
+            write()
+        assert e.value.votes == 2
+    assert store.get_submission("lock-000001")["widthM"] == 3.0
+    store.cast_vote("lock-000001", "dev-b", "ip-1", 0, 5005)  # taken back: the author's again
+    store.delete_submission("lock-000001")
+    assert store.get_submission("lock-000001") is None
+    store.delete_submission("lock-000001")  # already gone: nothing to do
+
+
+def race(store) -> None:
+    """A PUT racing a vote never lands after it. The PUT checks the votes and then, before writing, waits;
+    the vote arrives in that gap. It must wait for the PUT to commit (the check and the write are one
+    transaction holding the lock), and the PUT after it must be refused."""
+    sub = {**SUB, "id": "race-000001"}
+    store.add_submission(sub, "author-a", 1)
+    store.cast_vote("race-000001", "author-a", "ip-a", 1, 2)
+    checked, done = threading.Event(), {}
+    real = store._voters
+
+    def slow(cur, sid):
+        got = real(cur, sid)
+        checked.set()
+        time.sleep(0.4)
+        return got
+
+    store._voters = slow
+
+    def put():
+        store.update_submission("race-000001", {**sub, "note": "moved"}, 3)
+        done["put"] = time.monotonic()
+
+    def vote():
+        checked.wait(5)
+        store.cast_vote("race-000001", "dev-b", "ip-b", 1, 4)
+        done["vote"] = time.monotonic()
+
+    threads = [threading.Thread(target=put), threading.Thread(target=vote)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    store._voters = real
+    assert done["put"] < done["vote"], "the vote landed while the PUT stood between its check and its write"
+    with pytest.raises(LockedByVotes):
+        store.update_submission("race-000001", {**sub, "note": "again"}, 5)
+    got = store.get_submission("race-000001")
+    assert got["note"] == "moved" and len(got["votes"]) == 2
+    store.cast_vote("race-000001", "dev-b", "ip-b", 0, 6)
+    store.delete_submission("race-000001")
 
 
 def test_sqlite_store_keeps_the_contract(tmp_path):
     contract(SqliteStore(tmp_path / "t.sqlite"))
+
+
+def test_a_put_racing_a_vote_on_sqlite_never_lands_after_it(tmp_path):
+    race(SqliteStore(tmp_path / "t.sqlite"))
 
 
 def test_counting_by_ip_collapses_devices(tmp_path):
@@ -70,7 +142,9 @@ def test_every_change_is_applied_once_and_recorded(tmp_path):
     assert again.migrate() == []
     con = sqlite3.connect(path)
     numbers = [r[0] for r in con.execute("SELECT number FROM schema_changes ORDER BY number")]
-    assert numbers == [n for n, _, _ in schema_changes()] == [10, 20, 30, 40]
+    expected = sorted(int(f.name.split("-", 1)[0]) for f in SCHEMA_CHANGES_DIR.glob("*.sql"))
+    assert numbers == [n for n, _, _ in schema_changes()] == expected
+    assert expected[:4] == [10, 20, 30, 40]
 
 
 def test_a_database_from_before_the_record_keeps_its_rows_and_gains_the_note(tmp_path):
@@ -121,6 +195,7 @@ def test_postgres_store_keeps_the_contract():
         store = PostgresStore(f"{dsn}{'&' if '?' in dsn else '?'}options=-csearch_path%3D{schema}")
         try:
             contract(store)
+            race(store)
             assert store.migrate() == []
         finally:
             store.close()

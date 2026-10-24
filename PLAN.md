@@ -157,6 +157,24 @@ Phase 3, workshop readiness (2026-10-27 to 11-03):
 - Slack dry run with the team before Monday; a facilitator view (top-down overview for the shared screen); a
   one-paragraph onboarding plate; 30-participant polling load check; an export rehearsal for the CB9 deck.
 
+Phase 3b, live presence, consensus heat and names (Eric, 2026-10-24 evening; three panes in parallel):
+- Lessons from RuneScape and other performance-first online games, applied: the server is the authority and
+  clients only render; presence travels as tiny deltas on a fixed tick (4 Hz while placing, nothing when idle),
+  not per frame; other people's ghosts are 2D billboards from one sprite atlas, pooled, never 3D; interest
+  management (only ghosts inside the viewport plus a margin are drawn or even sent); interpolation between
+  ticks; no allocation per frame; everything degrades to the existing 3 s poll when the socket drops.
+- Live ghosts: a WebSocket on the API (`/api/live`), Postgres LISTEN/NOTIFY to fan out across Cloud Run
+  instances; a ghost shows who is placing what, in the proposal's hue but paler; placement plays a short effect
+  (ring + burst, one shot, time-limited) and the heat ramps in under it.
+- Consensus heat: a two-level taxonomy of proposal types (families with a hue each; types within a family share
+  the hue universe), the finder rewards agreement within a family and dampens mixed families, custom inputs are
+  resolved to a type by Clef (Cloudflare's decision model, as City Edit uses it) with a local fallback.
+- Names: a "name yourself" plate on first visit with a Google-Docs-style anonymous default (adjective + animal),
+  stored per browser and sent with every write; optional Auth0 login through City Edit's tenant once Eric creates
+  an application for this origin (off until then).
+Decisions needed from Eric: a Cloudflare Workers AI token for Clef (or reuse City Edit's secret), and an Auth0
+application for the exit12n origin.
+
 Phase 4, after the workshop: splat layer when imagery exists; Blender landmarks; pin clustering; the tall-crown mask.
 
 ## 4. Risks

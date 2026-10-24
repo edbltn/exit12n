@@ -60,7 +60,8 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/00-set-up" "$STAGE/40-vote-on-proposals/schema-changes" "$STAGE/60-describe-hotspots"
 cp "$HERE/Dockerfile" "$HERE/.gcloudignore" "$HERE/requirements.txt" "$STAGE/"
 cp "$ROOT/00-set-up/05-find-numbered-modules.py" "$STAGE/00-set-up/"
-cp "$ROOT/40-vote-on-proposals/45-keep-the-votes.py" "$ROOT/40-vote-on-proposals/50-serve-the-votes.py" "$STAGE/40-vote-on-proposals/"
+# every numbered API module (the Store, the routers for people, sign-in, the type resolver, live presence, and the app)
+cp "$ROOT"/40-vote-on-proposals/[0-9][0-9]-*.py "$STAGE/40-vote-on-proposals/"
 cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9][0-9]-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
 cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotspots/tales_link.py" "$ROOT/60-describe-hotspots/place_summary.py" \
   "$STAGE/60-describe-hotspots/"
@@ -68,7 +69,7 @@ cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotsp
 echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
 # Tales is off in production: TALES_BASE_URL is not set, so the API opens no rooms and says so.
 gcloud run deploy "$SERVICE" --source "$STAGE" --region "$REGION" "${G[@]}" \
-  --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi --cpu 1 --concurrency 80 \
+  --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi --cpu 1 --concurrency 80 --timeout 3600 \
   --vpc-connector "$CONNECTOR" --vpc-egress private-ranges-only \
   --set-secrets "EXIT12N_DATABASE_URL=$SECRET:latest" \
   --set-env-vars "EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=prod,VOTE_IDENTITY_SALT=$SALT" \

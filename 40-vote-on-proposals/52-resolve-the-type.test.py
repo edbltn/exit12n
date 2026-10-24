@@ -1,0 +1,117 @@
+import json
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import keep_the_votes
+import resolve_the_type as rt
+
+
+@pytest.mark.parametrize("label,note,type_id,family", [
+    ("Reading garden", "", "add-planter-boxes", "greening"),
+    ("Big shade trees", "", "add-tree", "greening"),
+    ("Taco truck", "", "food-truck", "food"),
+    ("Farmers market on Saturdays", "", "market-stalls", "food"),
+    ("Mural", "on the retaining wall", "public-art", "art"),
+    ("Bike racks", "", "add-bike-parking", "cycling"),
+    ("Basketball court", "", "basketball-court", "play"),
+    ("Swings and a slide", "", "playground", "play"),
+    ("Kayak launch", "", "rain-garden", "nature"),
+    ("Picnic tables", "", "add-seating", "sitting"),
+    ("Wheelchair ramp", "", "add-curb-cut", "access"),  # improve-accessibility is a route: a spot gets its family's first point type
+    ("Brighter lights", "it is dark at night", "add-intersection-lighting", "access"),
+    ("Bus shelter", "", "add-bus-shelter", "traffic"),
+])
+def test_fallback_resolves_names_by_their_words(label, note, type_id, family):
+    r = rt.fallback(label, note, "point")
+    assert (r.typeId, r.familyId, r.by) == (type_id, family, "fallback")
+    assert 0 < r.confidence <= 0.9
+
+
+def test_fallback_keeps_the_kind_and_says_other_for_nonsense():
+    lane = rt.fallback("Protected bike lane", "", "line")
+    assert lane.typeId == "add-protected-bike-lane" and lane.route
+    # a route-ish name drawn as a point still lands in its family, on a point type
+    assert rt.fallback("Bike lane", "", "point").familyId == "cycling"
+    assert rt.TAXONOMY.types[rt.fallback("Bike lane", "", "point").typeId].kind == "point"
+    # family keywords alone: no type phrase, but a Greening word
+    leafy = rt.fallback("Something leafy", "", "point")
+    assert leafy.familyId == "greening" and leafy.confidence == 0.3
+    nothing = rt.fallback("Xyzzy", "", "point")
+    assert (nothing.typeId, nothing.familyId, nothing.confidence) == ("create-your-own", "other", 0.0)
+
+
+def test_the_taxonomy_matches_the_client():
+    fam = json.loads((rt.HERE / "proposal-families.json").read_text())
+    listed = {t for f in fam["families"] for t in f["types"]}
+    assert listed == set(rt.TAXONOMY.types)  # every type but create-your-own has a family, none is invented
+    assert len(rt.TAXONOMY.types) == 49
+    qs = rt.clef_questions("point")
+    assert "none" in qs["type"]["criteria"] and len(qs["type"]["criteria"]) <= 255
+    assert all(rt.TAXONOMY.types[t].kind == "point" for t in qs["type"]["criteria"] if t != "none")
+
+
+class FakeClef(rt.Clef):
+    """Answers like Workers AI would, and counts the requests."""
+
+    def __init__(self, choice: str | None, p: float = 0.8, route: float = 0.1, fail: bool = False) -> None:
+        super().__init__(token="test-token", account="acct")
+        self.choice, self.p, self.route, self.fail, self.calls = choice, p, route, fail, 0
+
+    def _call(self, method, url, body=None):
+        self.calls += 1
+        assert url.endswith("/accounts/acct/ai/run/@cf/cloudflare/clef")
+        assert "NAME:\n" in body["state"] and set(body["questions"]) == {"type", "route"}
+        if self.fail:
+            raise rt.urllib.error.URLError("down")
+        return {"result": {"answers": {"type": {"type": "choice", "choice": self.choice, "probabilities": {self.choice: self.p}},
+                                       "route": {"type": "noul", "noul": self.route}}, "usage": {"input_tokens": 900}}}
+
+
+@pytest.fixture
+def store(tmp_path):
+    return keep_the_votes.SqliteStore(tmp_path / "t.sqlite")
+
+
+def client_with(store, clef):
+    app = FastAPI()
+    app.state.store = store
+    app.state.clef = clef
+    app.include_router(rt.router)
+    return TestClient(app)
+
+
+def test_clef_answers_and_is_cached_by_the_normalised_name(store):
+    clef = FakeClef("add-seating", p=0.74, route=0.2)
+    c = client_with(store, clef)
+    r = c.post("/api/resolve-type", json={"label": "Shade umbrellas", "note": "for the hot afternoons"})
+    assert r.status_code == 200
+    assert r.json() == {"typeId": "add-seating", "familyId": "sitting", "confidence": 0.74, "by": "clef", "route": False}
+    again = c.post("/api/resolve-type", json={"label": "  shade   UMBRELLAS!", "note": ""}).json()
+    assert again["typeId"] == "add-seating" and again["by"] == "clef"
+    assert clef.calls == 1  # the second name normalises to the cached one
+
+
+def test_clef_failure_or_none_falls_back_and_is_not_cached(store):
+    down = FakeClef("add-tree", fail=True)
+    r = client_with(store, down).post("/api/resolve-type", json={"label": "Taco truck"}).json()
+    assert r["by"] == "fallback" and r["typeId"] == "food-truck"
+    unsure = FakeClef("none")
+    c = client_with(store, unsure)
+    assert c.post("/api/resolve-type", json={"label": "Taco truck"}).json()["by"] == "fallback"
+    assert c.post("/api/resolve-type", json={"label": "Taco truck"}).json()["by"] == "fallback"
+    assert unsure.calls == 2  # a none is asked again next time, not cached
+    weak = FakeClef("add-tree", p=0.1)
+    assert client_with(store, weak).post("/api/resolve-type", json={"label": "Taco truck"}).json()["typeId"] == "food-truck"
+
+
+def test_without_a_token_the_fallback_answers_and_nothing_is_sent(store, monkeypatch):
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    clef = rt.Clef()
+    assert not clef.configured
+    c = client_with(store, clef)
+    r = c.post("/api/resolve-type", json={"label": "Reading garden", "kind": "point"}).json()
+    assert r == {"typeId": "add-planter-boxes", "familyId": "greening", "confidence": r["confidence"], "by": "fallback", "route": False}
+    assert c.post("/api/resolve-type", json={"label": ""}).status_code == 422
+    assert c.post("/api/resolve-type", json={"label": "x" * 61}).status_code == 422
