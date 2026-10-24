@@ -13,7 +13,7 @@ import type { Bounds } from "./25-mark-the-region";
  *  monotone cubic in ln d, level before the first knot and after the last. */
 export const RIG = {
   minDistanceM: 25,
-  maxDistanceM: 6000,
+  maxDistanceM: 4000,
   pitchCurve: [[25, 14], [120, 30], [250, 45], [500, 61], [800, 69], [2000, 72]] as [number, number][],
   fovDeg: 50,
   /** The share of the way to the target each 60 Hz frame covers. */

@@ -7,7 +7,7 @@ NAVD88 metres, the datum of the USGS 3DEP grid in 10-fetch-the-ground/data/heigh
 
 The story, one module each: 05 lay the scan grid, 10 read the LiDAR, 15 read the city's data, 20 model
 the ground and the canopy, 30 find the crowns, 40 model the buildings, 50 set the decks and piers,
-60 write the structures (and their compact web copies), 65 paint the ground's surfaces.
+60 write the structures (and their compact web copies), 65 paint the ground's surfaces, 70 lay the streets.
 
 Sources (free, keyless):
   LiDAR      NYC 2021 (Eagleview, flown 12-21 May 2021), LAS 1.4 point format 6, EPSG:2263 US ft, NAVD88 US ft.
@@ -19,14 +19,15 @@ Sources (free, keyless):
 
 Outputs in data/ (gitignored): trees.json (+ trees.i16, trees-web.json), chm.f32/chm.json/chm.png,
 buildings.f32/buildings.json (+ buildings.i16, buildings-web.json), buildings-missing.json, decks.json,
-piers.json, surfaces.json with surfaces.png and surfaces-middle.png (the ground's surface classes), scan.json,
+piers.json, surfaces.json with surfaces.png and surfaces-middle.png (the ground's surface classes),
+surfaces-ground.* and surfaces-lines.* (the streets' vector surfaces, curbs and markings), scan.json,
 scan.log, tiles/<tile>.npz (per-tile 0.5 m rasters, which make a rerun skip the tiles already done); every
 .i16 and .png has a .gz sibling. LAS tiles are downloaded to --scratch and deleted once
 rasterised.
 
 Run:  .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py [--scratch DIR] [--ftp-connections 3]
       .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py --pack-only   (the web copies of data/, no download)
-      .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py --surfaces-only   (only the surfaces, from the cached tiles)
+      .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py --surfaces-only   (only the surfaces and the streets, from the cached tiles)
 """
 from __future__ import annotations
 
@@ -52,6 +53,7 @@ from measure_in_local_metres import FRAME_CRS, ORIGIN, US_FT_M, Frame  # noqa: E
 from model_the_buildings import GML_MEMBER, GML_ZIP, build_buildings, fetch_gml_member, missing_buildings, parse_buildings  # noqa: E402
 from model_the_ground_and_canopy import make_chm, make_dtm, write_chm  # noqa: E402
 from paint_the_surfaces import paint_surfaces  # noqa: E402
+from lay_the_streets import lay_streets  # noqa: E402
 from read_the_city_data import DATASETS, SOCRATA, box_wkt, socrata  # noqa: E402
 from read_the_lidar import LIDAR_URL, ftp_listing, mosaic, scan_tiles, tiles_for_box  # noqa: E402
 from set_the_decks_and_piers import scan_decks, scan_piers  # noqa: E402
@@ -166,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.surfaces_only:
         paint_surfaces(out, GROUND, Grid.over(Frame(ORIGIN), BOX), Frame(ORIGIN))
+        lay_streets(out, GROUND, Frame(ORIGIN))
         return 0
     out.mkdir(parents=True, exist_ok=True)
     a.scratch.mkdir(parents=True, exist_ok=True)
@@ -245,6 +248,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # 6. the ground's surfaces (from step 10's planimetrics and features, and the tiles)
     paint_surfaces(out, GROUND, g, frame)
+    # 7. the streets: the ground's vector surfaces, curbs and markings (from the surfaces, the planimetrics and OSM)
+    lay_streets(out, GROUND, frame)
 
     sanity = {"decks": sanity_decks, **sanity_numbers(client, frame, g, trees, rows, cols, bindex, grounds), "piers": npier, "seawalls": len(piers) - npier}
     for k, v in sanity.items():

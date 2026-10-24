@@ -18,6 +18,8 @@ export interface TileOptions {
   strides: readonly number[];
   /** Leave out cells inside this local box [west, south, east, north] (where a finer grid draws instead). */
   hole?: [number, number, number, number];
+  /** Leave out cells whose corners all lie where this says (off the board, beyond what the shader's cut needs). */
+  drop?: (x: number, y: number) => boolean;
   /** Cells either side for the central-difference normals (the hillshade's footprint). */
   normalSpan?: number;
   tileCells?: number;
@@ -47,27 +49,35 @@ function samples(n: number, s: number): number[] {
 /** The tiles of one grid: vertices at cell centres (heights straight from the grid), normals by central
  *  differences, uv left to the shader (it is linear in x and y), and index buffers shared between the
  *  full-size tiles that have no hole in them. */
-export function terrainTiles(grid: GroundGrid, material: Material, { strides, hole, normalSpan = 1, tileCells = TILE_CELLS }: TileOptions): TerrainTile[] {
+export function terrainTiles(grid: GroundGrid, material: Material, { strides, hole, drop, normalSpan = 1, tileCells = TILE_CELLS }: TileOptions): TerrainTile[] {
   const { width, height } = grid.meta;
   const hts = grid.heights;
   // The local frame is linear in lat/lon, so a column's x and a row's y hold across the grid.
   const xs = new Float64Array(width), ys = new Float64Array(height);
   for (let c = 0; c < width; c++) xs[c] = grid.cellToLocal(c, 0)[0];
   for (let r = 0; r < height; r++) ys[r] = grid.cellToLocal(0, r)[1];
-  const inHole = (c: number, r: number) => !!hole && xs[c]! > hole[0] && xs[c]! < hole[2] && ys[r]! > hole[1] && ys[r]! < hole[3];
+  // a vertex is out when a finer grid draws there or it is off the board (the drop test sampled once per vertex)
+  const off = drop ? new Uint8Array(width * height) : null;
+  if (off) for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) off[r * width + c] = drop!(xs[c]!, ys[r]!) ? 1 : 0;
+  const inHole = (c: number, r: number) => (!!hole && xs[c]! > hole[0] && xs[c]! < hole[2] && ys[r]! > hole[1] && ys[r]! < hole[3]) || (!!off && off[r * width + c] === 1);
+  const allOut = (c0: number, r0: number, nc: number, nr: number) => {
+    for (let r = r0; r < r0 + nr; r++) for (let c = c0; c < c0 + nc; c++) if (!inHole(c, r)) return false;
+    return true;
+  };
   const shared = new Map<string, { index: BufferAttribute; vertices: number }>();
   const maxStride = Math.max(...strides);
   const tiles: TerrainTile[] = [];
 
   for (let r0 = 0; r0 < height - 1; r0 += tileCells) for (let c0 = 0; c0 < width - 1; c0 += tileCells) {
     const nc = Math.min(tileCells, width - 1 - c0) + 1, nr = Math.min(tileCells, height - 1 - r0) + 1;
-    const holed = !!hole && xs[c0 + nc - 1]! > hole[0] && xs[c0]! < hole[2] && ys[r0]! > hole[1] && ys[r0 + nr - 1]! < hole[3];
+    let holed = !!hole && xs[c0 + nc - 1]! > hole[0] && xs[c0]! < hole[2] && ys[r0]! > hole[1] && ys[r0 + nr - 1]! < hole[3];
+    if (off && !holed) for (let r = r0; r < r0 + nr && !holed; r++) for (let c = c0; c < c0 + nc; c++) if (off[r * width + c]) { holed = true; break; }
     // a quad of the tile (tile-local corner cell, size in cells) is dropped when all its corners are in the hole
     const dropped = (ci: number, ri: number, dc: number, dr: number) => {
       const c = c0 + ci, r = r0 + ri;
       return inHole(c, r) && inHole(c + dc, r) && inHole(c, r + dr) && inHole(c + dc, r + dr);
     };
-    if (holed && dropped(0, 0, nc - 1, nr - 1)) continue; // all hole: no tile
+    if (holed && allOut(c0, r0, nc, nr)) continue; // all hole or off the board: no tile
     const gridVertices = nc * nr, count = gridVertices + 2 * nc + 2 * nr;
     const pos = new Float32Array(count * 3);
     const nrm = new Int16Array(count * 3);

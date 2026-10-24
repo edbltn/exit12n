@@ -79,10 +79,17 @@ class Edge(Strict):
 
 
 class Easement(Strict):
-    bufferM: float
+    #: "returned" (the research's easement.geojson) or "ramp-footprint" (the off-ramp's own roadbed, the default)
+    kind: Literal["returned", "ramp-footprint"]
+    source: str
+    #: the margin grown round the ramp's footprint (m)
+    marginM: float
     osmWays: list[int]
     ramp: list[list[XY]]
+    #: the easement's outer rings (local metres); outline is the largest
+    outlines: list[list[XY]]
     outline: list[XY]
+    areaM2: float
 
 
 class Neighbourhood(Strict):
@@ -139,6 +146,8 @@ class SiteFeature(Strict):
 class SiteFile(Strict):
     """site.json: what the viewer raises where the scan has nothing, local metres."""
     origin: LatLon
+    #: the margin (m) round the off-ramp's footprint the easement was drawn with (it was the 100 m buffer round both
+    #: ramps until 2026-10-24); the easement itself is region.json's
     easementBufferM: float
     ramp: list[list[XY]]
     rampSource: str
@@ -184,9 +193,10 @@ def write_heights(out: Path, stem: str, arr: np.ndarray) -> tuple[str, Int16Enco
 
 # ── orthos ──────────────────────────────────────────────────────────────
 
-# The web copy of each grid's ortho: the inner grid's at its own size but lighter JPEG (it is seen
-# up close); the context's at 1024 px (about 7 m a pixel, only ever seen far off under the fog).
-WEB_ORTHO = {"inner": (4096, 82), "middle": None, "context": (1024, 85)}
+# The web copy of each grid's ortho, at half its resolution: since 2026-10-24 the orthos are only a 15 % detail
+# over the viewer's own surfaces (the inner grid's 2048 px, about 0.5 m a pixel; the neighbourhood's 860 px, about
+# 4 m). The context's (1024 px) is no longer fetched by the viewer.
+WEB_ORTHO = {"inner": (2048, 82), "middle": (860, 82), "context": (1024, 85)}
 
 
 def web_ortho(jpg: bytes, max_px: int, quality: int) -> bytes:
@@ -260,6 +270,8 @@ def pack_existing(out: Path) -> dict[str, int]:
         stem = meta.heightsFile.removesuffix(".f32")
         _, meta.int16 = write_heights(out, stem, arr)
         meta.orthoWebFile = write_web_ortho(out, meta.orthoFile, meta.role or "inner")
+        if meta.coarserFiles:  # the viewer loads the inner and the neighbourhood's grids, not the context
+            meta.coarserFiles = [f for f in meta.coarserFiles if f != "heights-context.json"]
         write_meta(out / meta_file, meta)
         sizes[f"{stem}.i16.gz"] = (out / f"{stem}.i16.gz").stat().st_size
         web = meta.orthoWebFile or meta.orthoFile

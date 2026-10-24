@@ -40,7 +40,7 @@ const seeded = await page.evaluate(async () => {
   // paths: arm the path tool with the type, press at one end, drag to the other, cast +
   const path = async (typeId, [a, b]) => { tools.select(null); tools.setMode("path"); await tools.setStyle({ typeId }); ids.push((await tools.drawPath(j(a, 6), j(b, 6))).id); await tools.vote(1); };
   const corrA = [{ lat: 40.81915, lon: -73.95935 }, { lat: 40.8159, lon: -73.9602 }];
-  const corrB = [{ lat: 40.8138, lon: -73.9650 }, { lat: 40.8158, lon: -73.9634 }]; // along the parkway, inside the easement
+  const corrB = [{ lat: 40.812613, lon: -73.965475 }, { lat: 40.815832, lon: -73.963042 }]; // up the off-ramp's pavement, inside the easement
   for (let i = 0; i < 4; i++) await path(i === 3 ? "add-protected-bike-lane" : "add-bike-lane", corrA);
   for (let i = 0; i < 3; i++) await path("add-bus-lane", corrB);
   tools.select(null);

@@ -50,7 +50,12 @@ The editable area ("the optimal highlighted area"):
   neighbourhoods the invited groups come from (Morningside Heights, Manhattanville/West Harlem, CB9). Built as three
   tiers on 2026-10-23. Still open: the easement buffer (100 m is a guess), and whether Riverbank State Park, Hamilton
   Heights or Manhattan Valley belong in.
-- The full off-ramp (W 120th to Riverside Dr) and the on-ramp are always inside the highlighted area.
+- The highlighted area is the land that would be returned to the public, nothing more (Eric, 2026-10-24):
+  the closed off-ramp's own pavement plus a 3 m margin (11,082 m², 848 m), as built by the easement research
+  (10-fetch-the-ground/easement.geojson and easement.md). The on-ramp is open and stays context. Research
+  findings: the ramp was closed by NYC DOT's Division of Bridges on 2025-07-02 for a deck defect over the Amtrak
+  tunnel, repairs mobilised June 2026, "closed until further notice"; the land is mapped Riverside Park with a
+  7 to 8 m DOT roadway strip, no NYSDOT easement found; returning it is a DOT-to-Parks jurisdiction transfer.
 
 Look and feel:
 - Mirror City Edit: typeface, palette, plates, 44 px controls, rail, pins, picker. No vendor logos (Cesium dropped).

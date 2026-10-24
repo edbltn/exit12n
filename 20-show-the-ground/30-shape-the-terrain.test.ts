@@ -102,6 +102,17 @@ describe("terrain tiles", () => {
     expect(area).toBeGreaterThan(0.45 * fullArea);
   });
 
+  it("leave out what lies off the board, and drop tiles wholly off it", () => {
+    // the board: everything west of the grid's middle
+    const mid = (w + e) / 2;
+    const tiles = terrainTiles(grid, mat, { strides: [1, 2, 4], drop: (x) => x > mid + 2 });
+    const all = terrainTiles(grid, mat, { strides: [1, 2, 4] });
+    expect(tiles.length).toBeLessThan(all.length);
+    const share = coveredArea(tiles, 1) / coveredArea(all, 1);
+    expect(share).toBeGreaterThan(0.49);
+    expect(share).toBeLessThan(0.53);
+    for (const t of tiles) expect(t.box.min.x).toBeLessThan(mid + 3);
+  });
   it("pick a coarser stride farther away, and keep the vertices in view under the budget", () => {
     expect(strideFor([1, 2, 4], 1, 50, 858, 5)).toBe(1);
     expect(strideFor([1, 2, 4], 1, 300, 858, 5)).toBe(1);

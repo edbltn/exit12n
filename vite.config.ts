@@ -4,8 +4,8 @@
 //
 // A production build (`npm run build`) honours VITE_BASE_PATH (where the site lives, e.g. /exit12n/)
 // and VITE_API_URL (the votes API on its own host); three.js and the 3D tiles renderer get chunks of
-// their own, and the web copies of the data (int16 heights, web orthos, the compact structures, each
-// binary as its .gz) and three's Draco decoder are copied next to the bundle.
+// their own, and the web copies of the data (int16 heights, web orthos, the compact structures and the
+// streets' meshes, each binary as its .gz) and three's Draco decoder are copied next to the bundle.
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
@@ -28,7 +28,8 @@ export const storyAliases = {
 export function webDataFiles(): string[] {
   const ground = "10-fetch-the-ground/data", scan = "15-scan-the-structures/data";
   const files: string[] = [`${ground}/region.json`, `${ground}/site.json`, `${ground}/site-features.geojson`];
-  for (const meta of ["heights.json", "heights-middle.json", "heights-context.json"]) {
+  // the inner grid and the neighbourhood's: the context grid stays on disk for the pipelines, the viewer no longer loads it
+  for (const meta of ["heights.json", "heights-middle.json"]) {
     files.push(`${ground}/${meta}`);
     const path = here(`./${ground}/${meta}`);
     if (!existsSync(path)) continue;
@@ -36,7 +37,7 @@ export function webDataFiles(): string[] {
     files.push(`${ground}/${m.int16 ? `${m.int16.file}.gz` : m.heightsFile}`, `${ground}/${m.orthoWebFile ?? m.orthoFile}`);
   }
   for (const f of ["scan.json", "trees-web.json", "trees.i16.gz", "buildings-web.json", "buildings.i16.gz", "decks.json", "piers.json",
-    "surfaces.json", "surfaces.png.gz", "surfaces-middle.png.gz"]) files.push(`${scan}/${f}`);
+    "surfaces-ground.json", "surfaces-ground.i16.gz", "surfaces-ground.u16.gz", "surfaces-lines.json", "surfaces-lines.i16.gz", "surfaces-lines.u16.gz"]) files.push(`${scan}/${f}`);
   return files.filter((f) => existsSync(here(`./${f}`)));
 }
 

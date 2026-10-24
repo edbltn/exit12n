@@ -4,9 +4,10 @@
 // nothing (beyond its box, buildings newer than the LOD2 model, bridges it did not
 // map) today's heuristics fill in: census trees sized by trunk diameter, footprints
 // extruded to their roof heights, decks along OpenStreetMap's bridge ways. Each kind is
-// a layer the app toggles; the site's outlines and labels go on the overlay. This file
-// loads the data (compact web formats first) and assembles the layers 56 to 60 raise.
-import { Group, InstancedMesh, type Material, type Mesh } from "three";
+// a layer the app toggles; the site's labels go in the scene. Nothing off the board (outside
+// the neighbourhood) is raised. This file loads the data (compact web formats first) and
+// assembles the layers 56 to 60 raise.
+import { Group, InstancedMesh, type Material, type Mesh, type Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
@@ -17,7 +18,7 @@ import {
 } from "./15-read-the-data-files";
 import type { GroundGrids } from "./20-load-the-ground";
 import type { Overlay } from "./45-paint-the-overlay";
-import { canopyOf, isConifer, modelledTrees, treeMeshes, treeVariant, treesFromTable, type TreeVariant } from "./56-raise-the-trees";
+import { canopyOf, isConifer, modelledTrees, treeMeshes, treeVariant, treesFromTable, type TreeChunks, type TreeLevels } from "./56-raise-the-trees";
 import { buildingsMesh, lod2FromWeb, type Lod2 } from "./57-raise-the-buildings";
 import { deckMeshes } from "./58-raise-the-decks";
 import { pierMesh } from "./59-raise-the-piers";
@@ -25,8 +26,9 @@ import { digitisedFeatures, outlineTheSite } from "./60-outline-the-site";
 
 export type StructureLayer = "trees" | "buildings" | "bridges" | "piers" | "features";
 export const RAISED: readonly StructureLayer[] = ["trees", "buildings", "bridges", "piers"];
-/** By zoom distance (m): the tree models (and the conifers' trunks and crowns) nearer than TREES_FULL_M, crowns
- *  alone out to TREES_HIDDEN_M, no trees beyond; the place labels go beyond LABELS_HIDDEN_M. */
+/** By zoom distance (m): the tree models (chunk by chunk at the level their distance from the camera calls for, and
+ *  the conifers' trunks and crowns) nearer than TREES_FULL_M, crowns alone out to TREES_HIDDEN_M, no trees beyond;
+ *  the place labels go beyond LABELS_HIDDEN_M. */
 export const TREES_FULL_M = 400, TREES_HIDDEN_M = 2500, LABELS_HIDDEN_M = 3000;
 
 export interface StructureStats {
@@ -43,17 +45,22 @@ export interface Structures {
   stats: StructureStats;
   /** Fetch the site and the scan again and rebuild every layer, disposing the old meshes. */
   reload(): Promise<void>;
-  /** Show what the zoom distance calls for (trees, labels); true when anything changed. */
-  setZoom(distanceM: number): boolean;
+  /** Show what the zoom distance and the camera call for (trees and their chunks' detail, labels); true when anything changed. */
+  setZoom(distanceM: number, camera?: Vector3): boolean;
 }
 
-/** City Edit's five tree models at their low level of detail (about 100 KB in all; ./models/trees, see BORROWED.md),
- *  loaded once, after the ground. */
-const TREE_MODEL_URLS = Object.values(import.meta.glob<string>("./models/trees/lod/tree*_cityedit-low.glb", { eager: true, query: "?url", import: "default" }));
-let treeModels: Promise<TreeVariant[]> | null = null;
-function loadTreeVariants(): Promise<TreeVariant[]> {
+/** City Edit's five tree models, the originals (1.05 MB) and their medium decimations (0.23 MB; ./models/trees, see
+ *  BORROWED.md), in the same order, loaded once, after the ground. */
+const byName = (urls: Record<string, string>) => Object.keys(urls).sort().map((k) => urls[k]!);
+const TREE_MODEL_URLS = {
+  full: byName(import.meta.glob<string>("./models/trees/tree*_cityedit.glb", { eager: true, query: "?url", import: "default" })),
+  medium: byName(import.meta.glob<string>("./models/trees/lod/tree*_cityedit-medium.glb", { eager: true, query: "?url", import: "default" })),
+};
+let treeModels: Promise<TreeLevels> | null = null;
+function loadTreeVariants(): Promise<TreeLevels> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  return (treeModels ??= Promise.all(TREE_MODEL_URLS.map((url) => loader.loadAsync(url).then((g) => treeVariant(g.scene)))));
+  const load = (urls: string[]) => Promise.all(urls.map((url) => loader.loadAsync(url).then((g) => treeVariant(g.scene))));
+  return (treeModels ??= Promise.all([load(TREE_MODEL_URLS.full), load(TREE_MODEL_URLS.medium)]).then(([full, medium]) => ({ full, medium })));
 }
 
 interface ScanData { box: { south: number; north: number; west: number; east: number } | null; trees: TreeRow[]; lod2: Lod2 | null; decks: Deck[]; piers: Pier[]; lines: ShoreLine[] }
@@ -85,6 +92,27 @@ async function loadScan(): Promise<ScanData> {
   return { box: summary?.box ?? null, trees, lod2, decks: decks?.decks ?? [], piers: piers?.piers ?? [], lines: piers?.lines ?? [] };
 }
 
+/** The middle of an LOD2 building's vertices (local x, y), the test of whether it stands on the board. */
+function spanMiddle(xyz: Float32Array, s: { offset: number; count: number }): [number, number] {
+  let x = 0, y = 0;
+  for (let i = s.offset; i < s.offset + s.count; i++) { x += xyz[3 * i]!; y += xyz[3 * i + 1]!; }
+  return [x / Math.max(1, s.count), y / Math.max(1, s.count)];
+}
+
+/** The LOD2 model with only the buildings `keep` holds, their vertices packed into a buffer of their own. */
+function keepBuildings(lod2: Lod2, keep: (s: Lod2["spans"][number]) => boolean): Lod2 {
+  const spans = lod2.spans.filter(keep);
+  const xyz = new Float32Array(3 * spans.reduce((n, s) => n + s.count, 0));
+  let at = 0;
+  const packed = spans.map((s) => {
+    xyz.set(lod2.xyz.subarray(3 * s.offset, 3 * (s.offset + s.count)), 3 * at);
+    const moved = { ...s, offset: at };
+    at += s.count;
+    return moved;
+  });
+  return { xyz, spans: packed };
+}
+
 function emptySite(origin: Site["origin"]): Site {
   return { origin, easementBufferM: 0, ramp: [], rampSource: "", trees: [], buildings: [], bridges: [], features: [], sources: {} };
 }
@@ -101,9 +129,10 @@ function disposeAll(g: Group): void {
   }
 }
 
+/** What the group draws as it is shown now (hidden levels of detail and layers count for nothing). */
 function countTriangles(group: Group): { triangles: number; drawCalls: number } {
   let triangles = 0, drawCalls = 0;
-  group.traverse((o) => {
+  group.traverseVisible((o) => {
     const m = o as Mesh;
     if (!m.isMesh) return;
     const tris = (m.geometry.index ? m.geometry.index.count : m.geometry.getAttribute("position").count) / 3;
@@ -115,7 +144,8 @@ function countTriangles(group: Group): { triangles: number; drawCalls: number } 
 
 /** Raise every layer and keep each one's visibility in step with the app's layer toggles
  *  (the raised layers hide while Google's tiles show); `onBuilt` hears of every (re)build. */
-export async function raiseStructures(app: App, grids: GroundGrids, overlay: Overlay, landmarks: Landmark[] = [], onBuilt: () => void = () => {}): Promise<Structures> {
+export async function raiseStructures(app: App, grids: GroundGrids, overlay: Overlay, landmarks: Landmark[] = [], onBuilt: () => void = () => {},
+  onBoard: (x: number, y: number) => boolean = () => true): Promise<Structures> {
   const group = new Group();
   group.name = "structures";
   const layers: Record<StructureLayer, Group> = { trees: new Group(), buildings: new Group(), bridges: new Group(), piers: new Group(), features: new Group() };
@@ -130,6 +160,7 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
   };
   // what the zoom shows: 2 = trunks and crowns, 1 = crowns, 0 = none; and the labels
   let shown = { trees: -1, labels: true }, zoomM = 0;
+  let chunks: TreeChunks | null = null;
   function applyZoom(force: boolean): boolean {
     const trees = zoomM < TREES_FULL_M ? 2 : zoomM < TREES_HIDDEN_M ? 1 : 0, labels = zoomM < LABELS_HIDDEN_M;
     if (!force && trees === shown.trees && labels === shown.labels) return false;
@@ -145,13 +176,19 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     for (const l of layers.features.children) l.visible = labels;
     return true;
   }
-  function setZoom(distanceM: number): boolean { zoomM = distanceM; return applyZoom(false); }
+  function setZoom(distanceM: number, camera?: Vector3): boolean {
+    zoomM = distanceM;
+    const changed = (shown.trees === 2 || zoomM < TREES_FULL_M) && !!camera && !!chunks?.update(camera);
+    if (!applyZoom(false) && !changed) return false;
+    Object.assign(out.stats, countTriangles(group)); // what draws now, with the chunks at their levels
+    return true;
+  }
   const show = () => {
     const google = app.state.googleShown;
     for (const l of RAISED) layers[l].visible = app.state.layers[l] && !google;
     layers.features.visible = app.state.layers.features;
   };
-  app.on("layer", ({ layer }: { layer: LayerName }) => { if (layer === "google" || layer in layers) show(); });
+  app.on("layer", ({ layer }: { layer: LayerName }) => { if (layer === "google" || layer in layers) { show(); Object.assign(out.stats, countTriangles(group)); } });
 
   async function build(): Promise<void> {
     const [site, scan] = await Promise.all([
@@ -165,36 +202,45 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     const box = scan.box ? [...local.toLocal(scan.box.south, scan.box.west).slice(0, 2), ...local.toLocal(scan.box.north, scan.box.east).slice(0, 2)] as [number, number, number, number] : null;
     const inBox = (x: number, y: number) => !!box && x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3];
 
-    const census = site.trees.filter(([x, y]) => !(scan.trees.length && inBox(x, y)));
-    const variants = await loadTreeVariants().catch((e: unknown) => { app.report(e, "The tree models"); return []; });
+    // only what stands on the board: each thing by its middle
+    const mid = (pts: readonly (readonly number[])[]) => pts.reduce((a, p) => [a[0]! + p[0]! / pts.length, a[1]! + p[1]! / pts.length], [0, 0]);
+    const on = (pts: readonly (readonly number[])[]) => { const [x, y] = mid(pts); return onBoard(x!, y!); };
+    const trees = scan.trees.filter((t) => onBoard(t[0], t[1]));
+    const census = site.trees.filter(([x, y]) => !(scan.trees.length && inBox(x, y)) && onBoard(x, y));
+    const lod2 = scan.lod2 && keepBuildings(scan.lod2, (sp) => onBoard(...spanMiddle(scan.lod2!.xyz, sp)));
+    const decksOn = scan.decks.filter((d) => on(d.ring)), piersOn = scan.piers.filter((p) => on(p.ring));
+    const levels = await loadTreeVariants().catch((e: unknown) => { app.report(e, "The tree models"); return null; });
     // the far crowns in the models' canopy green, so the switch at TREES_FULL_M changes the detail, not the colour
-    layers.trees.add(...treeMeshes(scan.trees, census, h, variants.length ? canopyOf(variants) : undefined));
-    if (variants.length) {
+    const canopy = levels?.full.length ? canopyOf(levels.full) : undefined;
+    layers.trees.add(...treeMeshes(trees, census, h, canopy));
+    chunks = null;
+    if (levels?.full.length) {
       const near = new Group();
       near.name = "near";
-      const conifers = treeMeshes(scan.trees.filter((t) => isConifer(t[6])), [], h);
+      const conifers = treeMeshes(trees.filter((t) => isConifer(t[6])), [], h);
       for (const m of conifers) m.name = `conifer-${m.name}`;
-      near.add(modelledTrees(scan.trees, census, h, variants), ...conifers);
+      chunks = modelledTrees(trees, census, h, levels, 150, canopy);
+      near.add(chunks, ...conifers);
       layers.trees.add(near);
     }
-    const buildings = buildingsMesh(scan.lod2, site.buildings, h, inBox);
+    const buildings = buildingsMesh(lod2, site.buildings.filter((b) => on(b.rings[0] ?? [])), h, inBox);
     if (buildings.mesh) layers.buildings.add(buildings.mesh);
-    const decks = deckMeshes(scan.decks, scan.piers, site.bridges, h);
+    const decks = deckMeshes(decksOn, piersOn, site.bridges.filter((b) => on(b.pts)), h);
     if (decks.meshes.length) layers.bridges.add(...decks.meshes);
-    const piers = pierMesh(scan.piers, h);
+    const piers = pierMesh(piersOn, h);
     if (piers.mesh) layers.piers.add(piers.mesh);
     const features = [...site.features, ...digitised];
-    outlineTheSite(overlay.layer("features"), layers.features, features, landmarks, h);
+    outlineTheSite(overlay.layer("features"), layers.features, features, landmarks, h, new Set(digitised));
 
     out.site = site;
     out.counts = {
-      trees: scan.trees.length + census.length, buildings: buildings.lod2 + buildings.extruded, bridges: decks.scanned + decks.osm,
-      piers: scan.piers.length, features: features.length,
+      trees: trees.length + census.length, buildings: buildings.lod2 + buildings.extruded, bridges: decks.scanned + decks.osm,
+      piers: piersOn.length, features: features.length,
     };
     out.stats = {
       ...countTriangles(group),
       raised: {
-        treesScanned: scan.trees.length, treesCensus: census.length,
+        treesScanned: trees.length, treesCensus: census.length, treesOffTheBoard: scan.trees.length - trees.length,
         buildingsLod2: buildings.lod2, buildingsExtruded: buildings.extruded, buildingsExtrudedInBox: buildings.extrudedInBox,
         decksScanned: decks.scanned, decksOsm: decks.osm, decksOsmDropped: decks.osmDropped, piers: piers.piers, seawalls: piers.seawalls,
       },

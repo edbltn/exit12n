@@ -1,16 +1,19 @@
 """Fetch the ground and what stands on it: the three study areas, a 1 m DEM and
 leaf-off orthos around the easement, a 2 m grid over the neighbourhood, an 8 m
-context for the fog of war, and the site's trees, buildings, bridges and features.
+context (kept for the pipelines; the viewer no longer loads it), and the site's trees, buildings, bridges and features.
 
 The study areas (written to data/region.json):
-  A  the easement: the Exit 12N ramps (OpenStreetMap ways 5669370, the off-ramp to
-     125th Street, and 5669328, the on-ramp back) buffered EXIT12N_EASEMENT_BUFFER_M
-     (default 100 m). Full colour; drawing and voting.
+  A  the easement: the part of Exit 12N that would be returned to the public. The research's
+     easement.geojson (its "returned" features) when it is here, else the closed off-ramp's
+     own footprint: the planimetric roadbed under OpenStreetMap way 5669370 (the off-ramp to
+     125th Street) with the medians and retaining walls that touch it, grown
+     EXIT12N_EASEMENT_MARGIN_M (default 3 m), cut where it meets the parkway's mainline and
+     Riverside Drive. The on-ramp (5669328) is not in it. Full colour; drawing and voting.
   B  the neighbourhood: Riverside Park north of W 96th St, the NTAs Morningside
      Heights (MN0901) and Manhattanville-West Harlem (MN0902), and the Hudson from
      the shore to the New York-New Jersey line, between the W 96th St line and
      MN0902's north edge extended west. Slightly greyed; drawing and voting.
-  C  everything else: fog of war, no drawing.
+  C  everything else: off the board (the viewer draws nothing there), no drawing.
 
 The story, one module each: 10 measure in local metres (shared with step 15), 20 read the
 sources, 30 clean the bare earth, 40 draw the study areas, 50 gather the site, 55 fetch the
@@ -20,17 +23,20 @@ Outputs in data/ (gitignored):
   region.json                     the easement and the neighbourhood outline (local metres and lat/lon)
   heights.f32 / heights.json      inner grid at 1 m, float32, NORTH row first, metres (NAVD88)
   heights.i16 (+ .gz)             the same as int16 centimetres for the web (scale and offset in heights.json)
-  ortho.jpg / ortho-web.jpg       leaf-off texture over exactly the inner grid's bbox, and its lighter web copy
-  heights-middle.*, ortho-middle.jpg               the neighbourhood's bbox at 2 m, same layout
-  heights-context.*, ortho-context(-web).jpg       the fog-of-war context at 8 m, same layout
+  ortho.jpg / ortho-web.jpg       leaf-off texture over exactly the inner grid's bbox, and its half-resolution web copy
+  heights-middle.*, ortho-middle(-web).jpg         the neighbourhood's bbox at 2 m, same layout
+  heights-context.*, ortho-context(-web).jpg       the wider context at 8 m, same layout (not in the viewer's list)
   site.json                       ramp, trees, buildings, bridges, features over the neighbourhood
                                   (local east/north metres from the origin)
   planimetrics.json               the planimetrics' roadbed, sidewalks and medians over the neighbourhood's grid
                                   (local metres; step 15 paints the ground's surfaces from them)
+  streets.json                    OpenStreetMap's centrelines, paths, crossings, signals and retaining walls
+                                  (local metres; step 15 lays the markings from them, step 40 the easement)
 
-Run:  .venv/bin/python 10-fetch-the-ground/00-fetch-the-ground.py [--buffer-m 100]
+Run:  .venv/bin/python 10-fetch-the-ground/00-fetch-the-ground.py [--margin-m 3]
       .venv/bin/python 10-fetch-the-ground/00-fetch-the-ground.py --pack-only   (the web copies of data/, no download)
-      .venv/bin/python 10-fetch-the-ground/00-fetch-the-ground.py --surfaces-only   (only planimetrics.json, over the existing grids)
+      .venv/bin/python 10-fetch-the-ground/00-fetch-the-ground.py --surfaces-only   (only planimetrics.json and streets.json, over the existing grids)
+      .venv/bin/python 10-fetch-the-ground/00-fetch-the-ground.py --region-only     (only region.json, from the data here and easement.geojson)
 """
 from __future__ import annotations
 
@@ -46,7 +52,7 @@ import numpy as np
 
 from clean_the_bare_earth import clean_dem
 from draw_the_study_areas import build_study_area
-from fetch_the_surfaces import fetch_surfaces, write_planimetrics
+from fetch_the_surfaces import fetch_streets, fetch_surfaces, write_planimetrics, write_streets
 from gather_the_site import build_site
 from measure_in_local_metres import Box, box_around, box_of
 from read_the_sources import (
@@ -62,7 +68,8 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     p.add_argument("--center-lat", type=float, default=float(os.environ.get("EXIT12N_CENTER_LAT", 40.81765)))
     p.add_argument("--center-lon", type=float, default=float(os.environ.get("EXIT12N_CENTER_LON", -73.961037)))
-    p.add_argument("--buffer-m", type=float, default=float(os.environ.get("EXIT12N_EASEMENT_BUFFER_M", 100)), help="the easement: this far from the ramps")
+    p.add_argument("--margin-m", type=float, default=float(os.environ.get("EXIT12N_EASEMENT_MARGIN_M", 3)),
+                   help="the easement: this margin round the off-ramp's footprint")
     p.add_argument("--inner-margin-m", type=float, default=290, help="the 1 m grid reaches this far beyond the ramps (the easement plus a margin)")
     p.add_argument("--middle-margin-m", type=float, default=40, help="the 2 m grid's margin around the neighbourhood's bounding box")
     p.add_argument("--context-half-m", type=float, default=float(os.environ.get("EXIT12N_CONTEXT_HALF_M", 3500)))
@@ -72,7 +79,8 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--context-cell-m", type=float, default=8.0)
     p.add_argument("--out", type=Path, default=DATA)
     p.add_argument("--pack-only", action="store_true", help="write the web copies (int16 heights, .gz, web orthos) of an existing data folder")
-    p.add_argument("--surfaces-only", action="store_true", help="fetch only the street surfaces (planimetrics.json) over the existing middle grid")
+    p.add_argument("--surfaces-only", action="store_true", help="fetch only the street surfaces (planimetrics.json, streets.json) over the existing middle grid")
+    p.add_argument("--region-only", action="store_true", help="rebuild only region.json from planimetrics.json, streets.json and easement.geojson")
     return p.parse_args(argv)
 
 
@@ -109,6 +117,19 @@ def write_grid(out: Path, stem: str, ortho_file: str, role: str, arr: np.ndarray
     return write_meta(out / f"{stem}.json", meta)
 
 
+def study_areas(client: httpx.Client, origin: tuple[float, float], margin_m: float, planimetrics: list[dict], streets: dict,
+                ramp: tuple[dict, str] | None = None, pieces: tuple[dict, dict] | None = None) -> dict:
+    """region.json's content: the easement (the research's, else the off-ramp's footprint) and the neighbourhood."""
+    ways, ramp_source = ramp or fetch_ramp(client)
+    found, used = pieces or fetch_study_area_pieces(client)
+    region = build_study_area(ways, found, origin, margin_m, planimetrics, streets)
+    region["sources"].update({"ramp": ramp_source, "read": used})
+    e, hood = region["easement"], region["neighbourhood"]
+    print(f"region easement {e['kind']}: {len(e['outlines'])} outline(s), {e['areaM2']:.0f} m² ({e['source']}); neighbourhood {hood['areaKm2']} km², "
+          f"{len(hood['outlines'])} outline(s), bbox {hood['bboxLonLat']}; pieces {used}", flush=True)
+    return region
+
+
 def main(argv: list[str] | None = None) -> int:
     a = arguments(argv)
     if a.pack_only:
@@ -119,18 +140,23 @@ def main(argv: list[str] | None = None) -> int:
         w, s_, e, n = json.loads((a.out / "heights-middle.json").read_text())["bbox"]
         with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
             surfaces = fetch_surfaces(Box(w, s_, e, n), client, origin)
+            streets = fetch_streets(Box(w, s_, e, n), client, origin)
         write_planimetrics(a.out / "planimetrics.json", surfaces)
-        print(f"wrote {a.out / 'planimetrics.json'}: {surfaces['counts']}")
+        write_streets(a.out / "streets.json", streets)
+        print(f"wrote {a.out / 'planimetrics.json'}: {surfaces['counts']}; streets.json: {len(streets['ways'])} ways")
+        return 0
+    if a.region_only:
+        with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
+            region = study_areas(client, origin, a.margin_m, json.loads((a.out / "planimetrics.json").read_text())["polygons"],
+                                 json.loads((a.out / "streets.json").read_text()))
+        write_region(a.out / "region.json", region)
         return 0
     a.out.mkdir(parents=True, exist_ok=True)
     with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
         ramp, ramp_source = fetch_ramp(client)
         pieces, used = fetch_study_area_pieces(client)
-        region = build_study_area(ramp, pieces, origin, a.buffer_m)
-        region["sources"].update({"ramp": ramp_source, "read": used})
-        hood = region["neighbourhood"]
-        print(f"region easement {a.buffer_m:g} m around the ramps ({ramp_source}); neighbourhood {hood['areaKm2']} km², "
-              f"{len(hood['outlines'])} outline(s), bbox {hood['bboxLonLat']}; pieces {used}", flush=True)
+        # the neighbourhood's box first (the grids and the surfaces are fetched over it), the easement from them after
+        hood = build_study_area(ramp, pieces, origin, a.margin_m, [], research=None, rough=True)["neighbourhood"]
 
         inner = box_of([pt for pts in ramp.values() for pt in pts]).expanded(a.inner_margin_m)
         middle = Box(*hood["bboxLonLat"]).expanded(a.middle_margin_m)
@@ -146,15 +172,18 @@ def main(argv: list[str] | None = None) -> int:
         cjpg = fetch_ortho(cactual, *ortho_px_for(cactual, 1.0, max_px=2048), client)
         osm, trees = fetch_site_sources(middle, client)
         surfaces = fetch_surfaces(mactual, client, origin)
+        streets = fetch_streets(mactual, client, origin)
+        region = study_areas(client, origin, a.margin_m, surfaces["polygons"], streets, ramp=(ramp, ramp_source), pieces=(pieces, used))
 
     write_region(a.out / "region.json", region)
     meta = write_grid(a.out, "heights", "ortho.jpg", "inner", arr, actual, jpg, origin,
-                      regionFile="region.json", coarserFiles=["heights-middle.json", "heights-context.json"])
+                      regionFile="region.json", coarserFiles=["heights-middle.json"])  # the context is not the viewer's
     write_grid(a.out, "heights-middle", "ortho-middle.jpg", "middle", marr, mactual, mjpg, origin)
     write_grid(a.out, "heights-context", "ortho-context.jpg", "context", carr, cactual, cjpg, origin)
-    site = build_site(ramp, ramp_source, a.buffer_m, origin, osm, trees, footprints)
+    site = build_site(ramp, ramp_source, a.margin_m, origin, osm, trees, footprints)
     write_site(a.out / "site.json", site)
     write_planimetrics(a.out / "planimetrics.json", surfaces)
+    write_streets(a.out / "streets.json", streets)
     print(f"wrote {a.out}: inner {arr.shape[::-1]} ({arr.nbytes/1e6:.1f} MB), middle {marr.shape[::-1]} ({marr.nbytes/1e6:.1f} MB), "
           f"context {carr.shape[::-1]} ({carr.nbytes/1e6:.1f} MB), site.json: {len(site['trees'])} trees, {len(site['buildings'])} buildings, "
           f"{len(site['bridges'])} bridge ways, {len(site['features'])} features")

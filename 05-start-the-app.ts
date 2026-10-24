@@ -7,6 +7,7 @@ import { showTheGround, type FrameStats } from "@show-the-ground/00-show-the-gro
 import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
 import type { Region } from "@show-the-ground/25-mark-the-region";
+import type { CameraRig } from "@show-the-ground/35-rig-the-camera";
 import type { StructureStats, Structures } from "@show-the-ground/55-raise-the-structures";
 import { drawProposals, type DrawTools } from "@draw-proposals/00-draw-proposals";
 import { MemoryStore, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
@@ -28,6 +29,8 @@ export interface DebugHandle {
   requestRender?(): void;
   /** The scene, for probes that look at what stands in it (the ghosts, the trees). */
   scene?: Scene;
+  /** The camera rig, for probes and shots that frame a spot (`rig.goTo({ x, y, headingDeg, distance }, false)`). */
+  rig?: CameraRig;
   /** Where a local point on the visible surface is on screen (client pixels), for probes that drive the pointer. */
   screenOf?(x: number, y: number): { x: number; y: number };
   tools?: DrawTools;
@@ -60,7 +63,7 @@ async function openTheStore(app: App): Promise<{ store: SubmissionStore; authorI
 async function main(app: App, debug: DebugHandle) {
   const el = (id: string) => { const e = document.getElementById(id); if (!e) throw new Error(`index.html has no #${id}`); return e; };
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
-  Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf, scene: ground.scene });
+  Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
   const { store, authorId, voterId } = await openTheStore(app);
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });

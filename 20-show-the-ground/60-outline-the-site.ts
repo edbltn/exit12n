@@ -1,8 +1,9 @@
-// The site's outlines on the ground overlay: park, meadow, wood, water, rail and campus
-// features from OpenStreetMap, and a GeoJSON digitisation of the site when one sits next
-// to the fetched data (e.g. from QGIS). The named parks, water, campuses and Grant's Tomb
-// get a label in the scene, at most 24. (The pierhead and bulkhead lines step 15 reads are
-// not drawn: the dotted lines read as clutter, 2026-10-24.)
+// The site's names and its digitisation: the named parks, water, campuses and Grant's Tomb
+// get a label in the scene (at most 24), and a GeoJSON digitisation of the site, when one
+// sits next to the fetched data (e.g. from QGIS), is drawn on the ground overlay as a thin
+// solid line. OpenStreetMap's park, wood, water and rail outlines are no longer drawn: the
+// streets' surfaces show the ground itself, and no dotted or dashed line is left on it
+// (2026-10-24; nor the pierhead and bulkhead lines step 15 reads).
 import type { Group } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { LocalMetres } from "./10-measure-in-metres";
@@ -10,13 +11,8 @@ import { GROUND_DATA_URL, fetchOptionalJson, siteFeaturesSchema, type Landmark, 
 import type { OverlayLayer } from "./45-paint-the-overlay";
 import { world, type XY } from "./54-shape-the-slabs";
 
-const STROKES: Record<string, [string, number[]]> = {
-  park: ["rgba(120,200,120,0.9)", [6, 4]], wood: ["rgba(70,140,70,0.9)", [2, 3]], forest: ["rgba(70,140,70,0.9)", [2, 3]],
-  grass: ["rgba(170,220,110,0.9)", [3, 3]], meadow: ["rgba(190,220,90,0.9)", [3, 3]], grassland: ["rgba(190,220,90,0.9)", [3, 3]],
-  scrub: ["rgba(150,170,80,0.9)", [2, 2]], water: ["rgba(90,160,220,0.9)", [8, 4]], coastline: ["rgba(90,160,220,0.9)", []],
-  rail: ["rgba(240,240,240,0.9)", [10, 6]], pitch: ["rgba(220,200,120,0.8)", [2, 2]], playground: ["rgba(240,170,120,0.8)", [2, 2]],
-  garden: ["rgba(230,150,200,0.9)", [2, 2]], "bridge-area": ["rgba(230,230,230,0.6)", [1, 2]],
-};
+/** The digitisation's line: thin, solid, light. */
+const DIGITISED_STROKE = "rgba(255,255,255,0.75)";
 const LABEL_KINDS = ["park", "wood", "forest", "meadow", "grassland", "water", "nature_reserve", "digitised"];
 const MAX_LABELS = 24;
 
@@ -41,8 +37,10 @@ export async function digitisedFeatures(local: LocalMetres): Promise<SiteFeature
   return out;
 }
 
-/** Stroke every feature into the overlay layer and put the labels into `labels` (a scene group). */
-export function outlineTheSite(feat: OverlayLayer, labels: Group, features: SiteFeature[], landmarks: Landmark[], groundAt: (x: number, y: number) => number): void {
+/** Label the named features and landmarks in `labels` (a scene group) and stroke the digitised ones (`digitised`
+ *  true, from digitisedFeatures) into the overlay layer. */
+export function outlineTheSite(feat: OverlayLayer, labels: Group, features: SiteFeature[], landmarks: Landmark[], groundAt: (x: number, y: number) => number,
+  digitised: ReadonlySet<SiteFeature> = new Set()): void {
   feat.clear();
   const ctx = feat.ctx;
   const named = new Set<string>();
@@ -61,12 +59,12 @@ export function outlineTheSite(feat: OverlayLayer, labels: Group, features: Site
   for (const f of features) {
     const pts = f.ring ?? f.pts;
     if (!pts || pts.length < 2) continue;
-    const [stroke, dash] = STROKES[f.kind] ?? ["rgba(255,255,255,0.6)", [2, 2]];
-    feat.trace(pts);
-    if (f.ring) ctx.closePath();
-    ctx.setLineDash(dash.map((d) => d * feat.pxPerM * 0.6)); ctx.lineWidth = Math.max(1.2, 0.9 * feat.pxPerM); ctx.strokeStyle = stroke;
-    if (f.underground) ctx.globalAlpha = 0.35;
-    ctx.stroke(); ctx.globalAlpha = 1;
+    if (digitised.has(f)) {
+      feat.trace(pts);
+      if (f.ring) ctx.closePath();
+      ctx.setLineDash([]); ctx.lineWidth = Math.max(1.2, 0.6 * feat.pxPerM); ctx.strokeStyle = DIGITISED_STROKE;
+      ctx.stroke();
+    }
     if (f.name && LABEL_KINDS.includes(f.kind) && (f.ring ? pts.length > 8 : true)) {
       const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
       label(f.name, cx, cy);

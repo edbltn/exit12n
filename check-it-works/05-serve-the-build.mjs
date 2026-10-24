@@ -59,7 +59,7 @@ await page.goto(`${url}?view=default`, { waitUntil: "load" });
 await page.waitForFunction(() => !!window.__groundAt || !!window.exit12n?.state?.error, null, { timeout: 180_000 });
 const groundAt = await page.evaluate(() => window.__groundAt ?? Date.now());
 const groundMs = groundAt - t0;
-await page.waitForFunction(() => window.exit12n?.state?.structuresLoaded === true || !!window.exit12n?.state?.error, null, { timeout: 180_000 });
+await page.waitForFunction(() => (window.exit12n?.state?.structuresLoaded === true && window.exit12n.state.streetsLoaded === true) || !!window.exit12n?.state?.error, null, { timeout: 180_000 });
 const allMs = Date.now() - t0;
 const all = served.slice();
 const ground = all.filter((f) => f.at <= groundAt);
@@ -70,7 +70,7 @@ console.log("first paint (ground + chrome):");
 for (const f of ground.filter((f) => f.size > 50_000).sort((a, b) => b.size - a.size)) console.log(`  ${(f.size / 1e6).toFixed(2)} MB  ${f.path.slice(base.length)}`);
 console.log(`  ${ground.length} files, ${mb(ground)} MB, terrain shown in ${(groundMs / 1000).toFixed(1)} s (headless, software WebGL, localhost)`);
 const later = all.filter((f) => f.at > groundAt);
-console.log(`structures after the ground: ${later.length} files, ${mb(later)} MB, all standing at ${(allMs / 1000).toFixed(1)} s`);
+console.log(`structures and streets after the ground: ${later.length} files, ${mb(later)} MB, all standing at ${(allMs / 1000).toFixed(1)} s`);
 const budgetOk = Number(mb(ground)) < 15 && !state.error && errors.length === 0;
 console.log(budgetOk ? `Payload: PASS (${mb(ground)} MB first paint < 15 MB)` : `Payload: FAIL (${mb(ground)} MB; ${state.error ?? errors.join("; ")})`);
 

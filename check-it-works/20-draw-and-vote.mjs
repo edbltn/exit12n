@@ -38,9 +38,9 @@ const result = await page.evaluate(async () => {
   r.unconfirmed = { saved: tools.submissions().length - r.before, selected: !!tools.selected() };
   tools.select(null);
   r.unconfirmed.afterDiscard = tools.submissions().length - r.before;
-  // 1. a tree, placed at the ramp, and the author's + that places it
+  // 1. a tree, placed on the ramp's pavement (the easement), and the author's + that places it
   tools.setMode("place");
-  const dot = await tools.placeDot({ lat: 40.81765, lon: -73.961037 });
+  const dot = await tools.placeDot({ lat: 40.8163, lon: -73.962665 });
   await tools.vote(1);
   r.dot = { typeId: dot.typeId, shape: dot.shape, widthM: dot.widthM, color: dot.color, z: +dot.coords[0][2].toFixed(2) };
   // 2. a bench: placed, widened, turned, and dragged 3 m east
@@ -94,7 +94,7 @@ const result = await page.evaluate(async () => {
   const { region, grids } = window.exit12n;
   const tierOf = (p) => { const [x, y] = grids.toLocal(p.lat, p.lon); return region.tierAt(x, y); };
   const courts = { lat: 40.7969, lon: -73.9770 }, park100 = { lat: 40.7995, lon: -73.9740 }, park103 = { lat: 40.8020, lon: -73.9722 }, nj = { lat: 40.8150, lon: -73.9790 };
-  r.tiers = { ramp: tierOf({ lat: 40.81765, lon: -73.961037 }), courts: tierOf(courts), park: tierOf(park103), newJersey: tierOf(nj) };
+  r.tiers = { ramp: tierOf({ lat: 40.8163, lon: -73.962665 }), courts: tierOf(courts), park: tierOf(park103), newJersey: tierOf(nj) };
   tools.select(null);
   tools.setMode("place");
   await tools.setStyle({ typeId: "add-bench" });

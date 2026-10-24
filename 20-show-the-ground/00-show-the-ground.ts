@@ -1,12 +1,14 @@
-// Step 20: the viewer. Leaf-off terrain from the grids shaded by study area (the
-// easement in full colour, the neighbourhood slightly greyed, a fog of war beyond),
-// trees, buildings, bridges and piers raised on it, Google 3D as a toggle, all in three.js.
+// Step 20: the viewer. The neighbourhood as a game board: leaf-off terrain from the grids,
+// cut at the neighbourhood's outline with a skirt below the cut, the streets' vector surfaces
+// and markings laid on it, shaded by study area (the easement in full colour, the rest of the
+// board greyed), trees, buildings, bridges and piers raised on it, Google 3D as a toggle,
+// all in three.js; off the board, only the sky.
 // Everything later steps need (picking, heights, the overlay, the scene) hangs off the
 // Ground object this returns; the structures and Google's tiles load after the ground.
 // The scene renders on demand: while the camera rig moves, when the app changes, when a
 // layer repaints or tiles arrive; idle, it draws nothing.
 import {
-  AmbientLight, CanvasTexture, Color, DirectionalLight, Fog, Group, HemisphereLight, MathUtils, type Mesh, type Object3D, PCFSoftShadowMap, PerspectiveCamera, Raycaster, Scene,
+  AmbientLight, CanvasTexture, DirectionalLight, Group, HemisphereLight, MathUtils, type Mesh, type Object3D, PCFSoftShadowMap, PerspectiveCamera, Raycaster, Scene,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
@@ -14,9 +16,11 @@ import type { App, LayerName } from "./05-keep-the-app-state";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
+import { edgeTheBoard } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
 import { shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
+import { layTheStreets, type Streets } from "./44-lay-the-streets";
 import { Overlay } from "./45-paint-the-overlay";
 import type { Google3DToggle } from "./50-toggle-google-3d";
 import { raiseStructures, type Structures } from "./55-raise-the-structures";
@@ -44,7 +48,7 @@ export interface FrameStats {
 export interface Ground {
   /** The 1 m inner grid around the easement: hotspots and the checks work on it. */
   grid: GroundGrid;
-  /** All grids, finest first (1 m inner, 2 m neighbourhood, 8 m context): heights and routing anywhere drawable. */
+  /** The grids, finest first (1 m inner, 2 m neighbourhood): heights and routing anywhere drawable. */
   grids: GroundGrids;
   region: Region;
   overlay: Overlay;
@@ -74,12 +78,14 @@ export interface Ground {
   screenOf(x: number, y: number): { x: number; y: number };
   /** Per-frame hooks (label updates, previews). */
   onFrame(cb: () => void): () => void;
-  /** Flash the boundary rings near a local point for a moment (a placement or a drag refused there). */
+  /** Flash the easement's line and the board's rim near a local point for a moment (a placement or a drag refused there). */
   flashBoundary(x: number, y: number): void;
   /** A tool is armed (the easement pulses once, then keeps a faint fill) or not. */
   setArmed(on: boolean): void;
   /** Give an object's materials the tiers' look (greyed in the neighbourhood, full colour in the easement). */
   shadeByTier(root: Object3D): void;
+  /** The streets' surfaces and markings once laid (their triangles for the stats), else null. */
+  streets(): Streets | null;
   /** Raise the structures (after the ground has shown); resolves once they stand. */
   raiseStructures(): Promise<Structures>;
 }
@@ -89,29 +95,29 @@ export interface Ground {
 const LOOKS = [
   { green: 0.85, shade: 0.35, strides: [1, 2, 4], normalSpan: 2 },
   { green: 0.75, shade: 0.4, strides: [1, 2, 4], normalSpan: 3 },
-  { green: 0.6, shade: 0.45, strides: [1, 2], normalSpan: 2 },
 ];
 /** The level of detail: a drawn cell may look this many pixels wide, and the tiles in view stay under this many vertices. */
 const LOD = { targetPx: 6, budget: 600_000 };
 
-/** Each grid as tiles sharing one material, finest first; each coarser grid has a hole where the finer draws. */
-function terrainTileSets(app: App, grids: GroundGrids, shared: SurfaceUniforms) {
+/** Each grid as tiles sharing one material, finest first; each coarser grid has a hole where the finer draws, and
+ *  every grid leaves out what lies off the board (`boardAt`: signed metres to its edge) beyond two of its cells. */
+function terrainTileSets(app: App, grids: GroundGrids, shared: SurfaceUniforms, boardAt: (x: number, y: number) => number) {
   const group = new Group();
   group.name = "terrain";
   const sets = grids.list.map((g, i) => {
     const look = LOOKS[Math.min(i, LOOKS.length - 1)]!;
-    // the surfaces near the camera on the inner grid and the neighbourhood's; the context keeps its ortho
-    const mat = terrainMaterial(g.orthoUrl, { shared, uvBounds: g.localBounds(), green: look.green, shade: look.shade, surfaces: i < 2 });
+    const mat = terrainMaterial(g.orthoUrl, { shared, uvBounds: g.localBounds(), green: look.green, shade: look.shade });
     if (i) { mat.polygonOffset = true; mat.polygonOffsetFactor = 2 * i; mat.polygonOffsetUnits = 2 * i; }
     const finer = grids.list[i - 1];
-    const tiles = terrainTiles(g, mat, { strides: look.strides, hole: finer?.localBounds(), normalSpan: look.normalSpan });
+    const cellM = (g.meta.cellEastM + g.meta.cellNorthM) / 2, margin = 2 * cellM * Math.max(...look.strides);
+    const tiles = terrainTiles(g, mat, { strides: look.strides, hole: finer?.localBounds(), drop: (x, y) => boardAt(x, y) > margin, normalSpan: look.normalSpan });
     const role = g.meta.role ?? (i ? `grid-${i}` : "inner");
     const tileGroup = new Group();
     tileGroup.name = `terrain-${role}`;
     for (const t of tiles) { t.mesh.receiveShadow = true; tileGroup.add(t.mesh); }
     group.add(tileGroup);
     app.state.vertices[role] = tiles.reduce((n, t) => n + t.mesh.geometry.getAttribute("position").count, 0);
-    return { tiles, mat, green: look.green, cellM: (g.meta.cellEastM + g.meta.cellNorthM) / 2, strides: look.strides };
+    return { tiles, mat, green: look.green, cellM, strides: look.strides, bounds: g.localBounds() };
   });
   console.info("terrain vertices", app.state.vertices, "tiles", sets.map((t) => t.tiles.length));
   return { group, sets, meshes: sets.flatMap((t) => t.tiles.map((x): Mesh => x.mesh)), lod: new TerrainLod(sets, LOD) };
@@ -148,12 +154,12 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const grids = await GroundGrids.load();
   const grid = grids.inner;
   const region = await Region.load(grid);
-  // The overlay covers everything drawable (and the inner grid); the shading's fields reach 400 m beyond it.
+  // The overlay covers everything drawable (and the inner grid); the shading's coarse fields reach a little beyond.
   const overlayBounds = unionBounds(pad(region.bounds(), 40), grid.localBounds());
   const overlay = new Overlay(overlayBounds);
-  const shared = surfaceUniforms(overlay, region, grid.localBounds(), pad(overlayBounds, 400));
-  // `?rings=1` draws the boundary rings all the time (debugging, the checks); otherwise they only flash
-  if (params.get("rings") === "1") shared.uRings.value = 1;
+  const distBounds = pad(overlayBounds, 60);
+  const shared = surfaceUniforms(overlay, region, grid.localBounds(), distBounds);
+  const boardAt = fieldSampler(shared.uDist.value!.image.data as Float32Array, shared.uDist.value!.image.width, distBounds, 1);
 
   // ── renderer, scene, camera ────────────────────────────────────────────
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -168,14 +174,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   container.appendChild(labels.domElement);
 
   const scene = new Scene();
-  // A subtle sky: a little deeper blue overhead, the fog's pale blue at the horizon (seen only when the camera levels out).
-  const sky = new Color("#dfe9f3");
+  // A subtle sky behind the board: a little deeper blue overhead, a pale blue at the horizon.
   scene.background = skyGradient("#b7cbe0", "#dfe9f3");
-  const [cw, cs, ce, cn] = grids.list[grids.list.length - 1]!.localBounds();
-  // The fog hides the context grid's edge; near the ground it closes in so it always ends inside the far plane.
-  const fogReach = Math.min(4200, Math.max(1400, 0.8 * Math.max(ce - cw, cn - cs)));
-  const fog = new Fog(sky, fogReach * 0.55, fogReach * 1.25);
-  scene.fog = fog;
   const camera = new PerspectiveCamera(RIG.fovDeg, container.clientWidth / container.clientHeight, 2, 30000);
   scene.add(new HemisphereLight("#eaf2ff", "#6b6355", 0.9));
   scene.add(new AmbientLight("#ffffff", 0.25));
@@ -204,10 +204,13 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     }
   }
 
-  const terrain = terrainTileSets(app, grids, shared);
+  const terrain = terrainTileSets(app, grids, shared, boardAt);
   scene.add(terrain.group);
+  // the skirt under the board's cut edge, down to 25 m below its lowest ground
+  terrain.group.add(edgeTheBoard(region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight)), shared.uRecede));
   // the render loop's state (the rig and Google ask for frames from here on)
   let structures: Structures | null = null;
+  let streets: Streets | null = null;
   let queued = false, lastFrame = 0, continuing = false, moving = false;
 
   // ── Google's tiles: the module (and the tiles renderer) load on first use ──
@@ -236,13 +239,14 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const pitchParam = params.get("pitch");
   const rig = new CameraRig(camera, {
     heightAt: (x, y) => grids.heightAtLocal(x, y),
-    bounds: grids.list[grids.list.length - 1]!.localBounds(),
+    // the focus stays over the board
+    bounds: region.bounds(),
     // `?pitch=` fixes the pitch (5° to 89.5°); empty or not a number, the curve stands
     pitchOverrideDeg: pitchParam && Number.isFinite(Number(pitchParam)) ? MathUtils.clamp(Number(pitchParam), 5, 89.5) : null,
     onWake: () => requestRender(),
   });
   const setView = (name: string, animate = true) => rig.goTo(views[name] ?? views.default!, animate);
-  // `?distance=` brings the named view nearer or further (25 m to 6 km), for a shot at a given zoom
+  // `?distance=` brings the named view nearer or further (25 m to 4 km), for a shot at a given zoom
   const distanceParam = Number(params.get("distance"));
   const first = views[params.get("view") ?? "default"] ?? views.default!;
   rig.goTo(distanceParam > 0 ? { ...first, distance: MathUtils.clamp(distanceParam, RIG.minDistanceM, RIG.maxDistanceM) } : first, false);
@@ -303,12 +307,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     const stillMoving = rig.update(dt);
     setMoving(stillMoving || rig.interacting);
     aimTheSun(focusPoint.set(rig.pose.x, rig.focusZ, -rig.pose.y), rig.pose.distance);
-    fog.far = Math.min(fogReach * 1.25, 0.95 * camera.far);
-    fog.near = Math.min(fogReach * 0.55, 0.5 * fog.far);
     frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight).verticesInView;
-    // the boundary's dashes are sized in screen pixels at the focus
-    shared.uPxM.value = (2 * rig.pose.distance * Math.tan(MathUtils.degToRad(camera.fov) / 2)) / Math.max(1, container.clientHeight);
-    structures?.setZoom(rig.pose.distance);
+    structures?.setZoom(rig.pose.distance, camera.position);
     if (google) { google.update(); app.state.googleLoaded = google.loaded; }
     frameHooks.forEach((cb) => cb());
     renderer.render(scene, camera);
@@ -338,11 +338,23 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   scene.addEventListener("childadded", requestRender);
   scene.addEventListener("childremoved", requestRender);
   for (const s of terrain.sets) void s.mat.ready.then(requestRender, () => {});
+  // the orthos are the streets' detail layer too: the inner grid's, then the neighbourhood's
+  void Promise.all(terrain.sets.map((m) => m.mat.ready)).then(([fine, wide]) => {
+    shared.uDetailFine.value = fine!; shared.uDetailFineBox.value.set(...terrain.sets[0]!.bounds);
+    shared.uDetailWide.value = wide ?? fine!; shared.uDetailWideBox.value.set(...(terrain.sets[1] ?? terrain.sets[0]!).bounds);
+  }, () => {});
   void Promise.all([...terrain.sets.map((m) => m.mat.ready), rendered]).then(() => {
     app.state.terrainLoaded = true;
     app.setPhase("ground");
-    // the surfaces near the camera come after the first paint, like the structures
-    textureTheSurfaces(shared).then(requestRender, (e: unknown) => app.report(e, "The ground's surfaces"));
+    // the textures and the streets come after the first paint, like the structures; the streets show once the textures
+    // have had their go (each failure is reported once, and a failed texture does not throw the streets away)
+    const textured = textureTheSurfaces(shared).then(requestRender, (e: unknown) => app.report(e, "The ground's textures"));
+    Promise.all([layTheStreets(shared), textured]).then(([laid]) => {
+      streets = laid;
+      if (laid) terrain.group.add(laid.group);
+      app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
+      requestRender();
+    }, (e: unknown) => app.report(e, "The streets"));
   }, (e: unknown) => { app.report(e, "The ground"); app.setPhase("failed"); });
 
   // ── layers: the app holds which are on; the terrain, Google and the shading follow ──
@@ -355,7 +367,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   }
   app.on("layer", ({ layer, on }) => {
     if (layer === "google") terrain.group.visible = !on;
-    if (layer === "green") for (const m of terrain.sets) m.mat.uniforms.uGreen!.value = on ? m.green : 0;
+    if (layer === "green") { for (const m of terrain.sets) m.mat.uniforms.uGreen!.value = on ? m.green : 0; shared.uSummer.value = on ? 1 : 0; }
   });
   // City Edit's selection recede: the ground dims while a drawing is selected.
   app.on("submission-selected", (id) => { shared.uRecede.value = id ? 1 : 0; });
@@ -369,7 +381,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   if (params.get("google") === "1" && key) setLayer("google", true).catch((e: unknown) => app.report(e, "Google 3D"));
   for (const l of ["trees", "buildings", "bridges", "piers", "features", "green"] as const) if (params.get(l) === "0") void setLayer(l, false);
 
-  // ── moments: the rings flashed where a placement is refused, the easement pulsed when a tool is armed ──
+  // ── moments: the line and the rim flashed where a placement is refused, the easement pulsed when a tool is armed ──
   // Each eases a shared uniform over its own few frames, then stops asking for frames.
   function animate(set: (t: number) => void, ms: number): () => void {
     const start = performance.now();
@@ -404,7 +416,9 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   async function raise(): Promise<Structures> {
     app.status("Loading the trees, buildings and bridges…", "busy");
     // every (re)build takes the tiers' look: a Columbia building in the neighbourhood greys, a tree on the ramp does not
-    const raised = await raiseStructures(app, grids, overlay, region.landmarks, () => { if (structures) shadeByTier(structures.group, shared); requestRender(); });
+    // nothing off the board is raised; every (re)build takes the tiers' look
+    const raised = await raiseStructures(app, grids, overlay, region.landmarks, () => { if (structures) shadeByTier(structures.group, shared); requestRender(); },
+      (x, y) => region.contains(x, y));
     structures = raised;
     shadeByTier(raised.group, shared);
     scene.add(raised.group);
@@ -425,6 +439,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     onFrame: (cb) => { frameHooks.add(cb); return () => frameHooks.delete(cb); },
     flashBoundary, setArmed,
     shadeByTier: (root) => shadeByTier(root, shared),
+    streets: () => streets,
     raiseStructures: raise,
   };
 }
@@ -456,6 +471,16 @@ function skyGradient(top: string, horizon: string): CanvasTexture {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
+}
+
+/** Bilinear samples of one channel of the coarse distance texture's data (RG floats, size² over `bounds`). */
+function fieldSampler(data: Float32Array, size: number, [w, s, e, n]: Bounds, channel: number): (x: number, y: number) => number {
+  return (x, y) => {
+    const fx = Math.min(size - 1.001, Math.max(0, ((x - w) / (e - w)) * size - 0.5)), fy = Math.min(size - 1.001, Math.max(0, ((y - s) / (n - s)) * size - 0.5));
+    const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+    const at = (a: number, b: number) => data[2 * (b * size + a) + channel]!;
+    return (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty;
+  };
 }
 
 function pad([w, s, e, n]: Bounds, m: number): Bounds { return [w - m, s - m, e + m, n + m]; }

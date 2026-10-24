@@ -13,7 +13,7 @@ function camera(): PerspectiveCamera {
 
 describe("the pitch curve", () => {
   it("passes through its knots: 14° at 25 m, 30° at 120 m, 45° at 250 m, 61° at 500 m, 69° at 800 m, 72° from 2 km", () => {
-    for (const [d, p] of [[25, 14], [120, 30], [250, 45], [500, 61], [800, 69], [2000, 72], [6000, 72]] as const) expect(pitchDegFor(d)).toBeCloseTo(p, 9);
+    for (const [d, p] of [[25, 14], [120, 30], [250, 45], [500, 61], [800, 69], [2000, 72], [4000, 72]] as const) expect(pitchDegFor(d)).toBeCloseTo(p, 9);
     expect(pitchDegFor(10)).toBeCloseTo(14, 9); // level below the nearest zoom
   });
   it("rises monotonically to 2 km and is level beyond", () => {

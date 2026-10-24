@@ -1,0 +1,230 @@
+{
+ "type": "FeatureCollection",
+ "name": "exit12n-easement",
+ "crs_note": "WGS84 lon/lat (EPSG:4326); areas and lengths measured in the project frame (metres east/north of 40.81765,-73.961037)",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "returned",
+    "name": "Exit 12N off-ramp (northbound Henry Hudson Pkwy to St Clair Pl / W 125th St)",
+    "areaM2": 11082,
+    "lengthM": 848,
+    "centrelineM": 952.7,
+    "pavementAreaM2": 5995,
+    "pavementWidthM": 7.0,
+    "marginM": 3,
+    "jurisdiction": "Mapped Riverside Park (M071, DPR/CDOT); roadway strip excluded from the Parks Properties polygon and under NYC DOT; possible State arterial (NY 9A) interest, see easement.md",
+    "onRampIncluded": false,
+    "sources": {
+     "centreline": "OpenStreetMap way 5669370 (motorway_link, 2 lanes, destination 125th Street), OSM API 0.6, fetched 2026-10-24",
+     "pavement": "NYC Planimetric Roadbed i36f-5ih7, source_id 13350001038 (the ramp roadbed polygon, 5,995 m2), buffered 3 m for shoulders, curbs and walls",
+     "jurisdictionStrip": "NYC Parks Properties enfh-gkve M071 Riverside Park: the non-parkland strip along the ramp (about 7.3 m wide), unioned in where it is wider than the buffered roadbed (the gore taper)",
+     "southEdge": "clipped by the Henry Hudson Pkwy mainline roadbed i36f-5ih7 source_id 13350000061 at the gore, where the ramp leaves the mainline",
+     "northEdge": "clipped by the St Clair Pl / 12th Ave roadbeds i36f-5ih7 source_ids 13350000348, 13350001036, 13350001037, 13350003996 and the open southbound on-ramp roadbed 12350004221; flat cap at the OSM way end",
+     "sideEdges": "roadbed edge + 3 m; the City Map (DCM usmc-hn5p) Infrastructure lines sit 2.5 to 4 m either side of the centreline, matching the 24 ft pavement",
+     "structure": "no separate bridge deck in Planimetrics r9cu-9r7b or 15-scan-the-structures/data/decks.json; the ramp crosses the Amtrak West Side Line on the Riverside Park overbuild (tunnel roof) near chainage 400 m; Amtrak portal r9cu-9r7b feat 2310 lies just outside"
+    }
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.9663431,
+       40.8116915
+      ],
+      [
+       -73.9658391,
+       40.8123099
+      ],
+      [
+       -73.9648073,
+       40.8134899
+      ],
+      [
+       -73.9646248,
+       40.813712
+      ],
+      [
+       -73.9642855,
+       40.8141514
+      ],
+      [
+       -73.9641232,
+       40.8143737
+      ],
+      [
+       -73.963251,
+       40.81566
+      ],
+      [
+       -73.9629609,
+       40.8160365
+      ],
+      [
+       -73.9628289,
+       40.8161954
+      ],
+      [
+       -73.9625542,
+       40.8165074
+      ],
+      [
+       -73.9622325,
+       40.8168367
+      ],
+      [
+       -73.9617442,
+       40.8172839
+      ],
+      [
+       -73.9616365,
+       40.8173702
+      ],
+      [
+       -73.9615494,
+       40.8174304
+      ],
+      [
+       -73.9614111,
+       40.8175141
+      ],
+      [
+       -73.9611887,
+       40.8176334
+      ],
+      [
+       -73.9611854,
+       40.8176808
+      ],
+      [
+       -73.9611176,
+       40.8176588
+      ],
+      [
+       -73.9611505,
+       40.8176402
+      ],
+      [
+       -73.9610062,
+       40.8175949
+      ],
+      [
+       -73.9609409,
+       40.8175682
+      ],
+      [
+       -73.9609305,
+       40.8175559
+      ],
+      [
+       -73.9609727,
+       40.8175746
+      ],
+      [
+       -73.9610304,
+       40.8175724
+      ],
+      [
+       -73.9612281,
+       40.81747
+      ],
+      [
+       -73.9614107,
+       40.8173666
+      ],
+      [
+       -73.9615281,
+       40.8172907
+      ],
+      [
+       -73.9616043,
+       40.8172329
+      ],
+      [
+       -73.9618626,
+       40.8170043
+      ],
+      [
+       -73.9622375,
+       40.8166458
+      ],
+      [
+       -73.9624927,
+       40.8163789
+      ],
+      [
+       -73.9626182,
+       40.8162374
+      ],
+      [
+       -73.9629657,
+       40.8158107
+      ],
+      [
+       -73.963246,
+       40.81541
+      ],
+      [
+       -73.9638591,
+       40.8145036
+      ],
+      [
+       -73.9641632,
+       40.8140826
+      ],
+      [
+       -73.9644485,
+       40.8137101
+      ],
+      [
+       -73.9647139,
+       40.8133874
+      ],
+      [
+       -73.9653655,
+       40.8126345
+      ],
+      [
+       -73.9659756,
+       40.8119196
+      ],
+      [
+       -73.9662946,
+       40.8115209
+      ],
+      [
+       -73.9665552,
+       40.8112102
+      ],
+      [
+       -73.9667097,
+       40.8110412
+      ],
+      [
+       -73.9667413,
+       40.811054
+      ],
+      [
+       -73.9667005,
+       40.8110986
+      ],
+      [
+       -73.9665146,
+       40.8114488
+      ],
+      [
+       -73.9665185,
+       40.8114577
+      ],
+      [
+       -73.9663431,
+       40.8116915
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

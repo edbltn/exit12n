@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, type InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
-import { TRUNK_SINK_M, canopyOf, isConifer, modelledTrees, treeForm, treeMeshes, treeVariant, treesFromTable, type TreeRow, type TreeVariant } from "./56-raise-the-trees";
+import { TREE_LOD, TRUNK_SINK_M, canopyOf, isConifer, levelFor, modelledTrees, treeForm, treeMeshes, treeVariant, treesFromTable, type TreeRow, type TreeVariant } from "./56-raise-the-trees";
 
 describe("treeForm", () => {
   it("sizes a tree from the measurement, trunk from dbh", () => {
@@ -51,18 +51,36 @@ describe("treesFromTable", () => {
 
 describe("modelledTrees", () => {
   const variant = (w: number, h: number): TreeVariant => ({ geometry: new BoxGeometry(w, h, w), width: w, depth: w, height: h, canopy: new Color("#3a6b2a") });
-  const variants = [variant(4, 6), variant(5, 7)];
-  it("stands every deciduous tree as a model, chunked so the chunks out of view are culled, conifers left out", () => {
+  const levels = (...vs: TreeVariant[]) => ({ full: vs, medium: vs.map((v) => ({ ...v, geometry: new BoxGeometry(v.width, v.height, v.width) })) });
+  const instancesOf = (g: Group, level: string) => {
+    let n = 0;
+    g.traverse((o) => { if (o.name === `tree-${level}`) n += (o as InstancedMesh).count; });
+    return n;
+  };
+  it("stands every deciduous tree in its chunk at every level, conifers left out", () => {
     const trees: TreeRow[] = [[0, 0, 1, 12, 3, null, "Quercus"], [10, 0, 1, 10, 2, null, null], [400, 0, 2, 8, 2, null, null], [5, 5, 1, 15, 3, null, "Pinus strobus"]];
-    const g = modelledTrees(trees, [[900, 900, 12]], () => 0, variants, 150);
-    const counts = g.children.map((m) => (m as InstancedMesh).count);
-    expect(counts.reduce((a, b) => a + b, 0)).toBe(4); // three scanned deciduous trees and one census tree
-    expect(g.children.length).toBeGreaterThanOrEqual(3); // three chunks at least
-    for (const m of g.children) expect((m as InstancedMesh).boundingSphere).toBeTruthy();
+    const g = modelledTrees(trees, [[900, 900, 12]], () => 0, levels(variant(4, 6), variant(5, 7)), 150);
+    expect(g.chunks.length).toBe(3);
+    expect(instancesOf(g, "full")).toBe(4); // three scanned deciduous trees and one census tree
+    expect(instancesOf(g, "medium")).toBe(4);
+    expect(g.chunks.reduce((n, c) => n + (c.levels.crowns.children[0] as InstancedMesh).count, 0)).toBe(4);
+  });
+  it("shows each chunk at the level its distance calls for, and holds it until it is well past the line", () => {
+    const g = modelledTrees([[0, 0, 0, 10, 2, null, null], [1000, 0, 0, 10, 2, null, null]], [], () => 0, levels(variant(4, 6)), 150);
+    const near = g.chunks.find((c) => c.box.min.x < 100)!, far = g.chunks.find((c) => c.box.min.x > 100)!;
+    expect(g.update(new Vector3(0, 50, 0))).toBe(true);
+    expect([near.level, far.level]).toEqual(["full", "crowns"]);
+    expect(near.levels.full.visible && !near.levels.medium.visible && !near.levels.crowns.visible).toBe(true);
+    expect(levelFor(TREE_LOD.fullM * 1.05, "full")).toBe("full"); // just past the line: no change
+    expect(levelFor(TREE_LOD.fullM * 1.05, "medium")).toBe("medium");
+    expect(levelFor(TREE_LOD.fullM * 1.2, "full")).toBe("medium");
+    expect(levelFor(TREE_LOD.mediumM * 0.95, "crowns")).toBe("crowns");
+    expect(levelFor(TREE_LOD.mediumM * 0.85, "crowns")).toBe("medium");
+    expect(g.update(new Vector3(0, 50, 0))).toBe(false); // nothing moved: nothing to change
   });
   it("scales a model to the measured height and crown, keeping it within a plausible shape", () => {
-    const g = modelledTrees([[0, 0, 2, 12, 3, null, null]], [], () => 0, [variant(4, 6)], 150);
-    const m = g.children[0] as InstancedMesh;
+    const g = modelledTrees([[0, 0, 2, 12, 3, null, null]], [], () => 0, levels(variant(4, 6)), 150);
+    const m = g.chunks[0]!.levels.full.children[0] as InstancedMesh;
     const mat = new Matrix4(), pos = new Vector3(), q = new Quaternion(), sc = new Vector3();
     m.getMatrixAt(0, mat); mat.decompose(pos, q, sc);
     expect(TRUNK_SINK_M).toBe(0.2);
@@ -71,13 +89,13 @@ describe("modelledTrees", () => {
     expect(sc.x).toBeCloseTo(1.5, 6); // a 6 m crown from a 4 m model
   });
   it("draws both sides of every face, as City Edit does (the models' materials are double-sided)", () => {
-    const g = modelledTrees([[0, 0, 2, 12, 3, null, null]], [], () => 0, [variant(4, 6)], 150);
-    expect(((g.children[0] as InstancedMesh).material as Material).side).toBe(DoubleSide);
+    const g = modelledTrees([[0, 0, 2, 12, 3, null, null]], [], () => 0, levels(variant(4, 6)), 150);
+    expect(((g.chunks[0]!.levels.full.children[0] as InstancedMesh).material as Material).side).toBe(DoubleSide);
   });
   it("gives a tree the same variant and turn on every load (seeded by its position)", () => {
     const trees: TreeRow[] = Array.from({ length: 40 }, (_, i) => [i * 3.7, i * 1.3, 0, 10, 2, null, null]);
-    const twice = [0, 1].map(() => modelledTrees(trees, [], () => 0, [variant(4, 6), variant(5, 7), variant(3, 5)], 1e4)
-      .children.map((m) => { const mat = new Matrix4(); (m as InstancedMesh).getMatrixAt(0, mat); return [(m as InstancedMesh).count, ...mat.elements.map((e) => e.toFixed(6))].join(","); }));
+    const twice = [0, 1].map(() => modelledTrees(trees, [], () => 0, levels(variant(4, 6), variant(5, 7), variant(3, 5)), 1e4)
+      .chunks[0]!.levels.full.children.map((m) => { const mat = new Matrix4(); (m as InstancedMesh).getMatrixAt(0, mat); return [(m as InstancedMesh).count, ...mat.elements.map((e) => e.toFixed(6))].join(","); }));
     expect(twice[0]).toEqual(twice[1]);
     expect(twice[0]!.length).toBe(3); // every variant used
   });

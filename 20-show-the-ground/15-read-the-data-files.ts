@@ -47,7 +47,8 @@ export type GroundMeta = z.infer<typeof groundMetaSchema>;
 const tier = z.union([z.literal(0), z.literal(1), z.literal(2)]);
 /** region.json (10-fetch-the-ground): the parts the viewer reads. */
 export const regionFileSchema = z.object({
-  easement: z.object({ bufferM: z.number().nonnegative(), ramp: z.array(z.array(xy)), outline: z.array(xy) }),
+  /** The easement: the research's returned land, or the off-ramp's own footprint grown `marginM`. */
+  easement: z.object({ kind: z.enum(["returned", "ramp-footprint"]), marginM: z.number().nonnegative(), ramp: z.array(z.array(xy)), outlines: z.array(z.array(xy)) }),
   neighbourhood: z.object({ outlines: z.array(z.array(xy)), bounds, areaKm2: z.number() }),
   landmarks: z.array(z.object({ name: z.string(), osmWay: z.number(), x: z.number(), y: z.number(), tier })).optional(),
 });
@@ -116,15 +117,22 @@ export type ShoreLine = z.infer<typeof shoreLine>;
 /** piers.json (15-scan-the-structures). */
 export const piersFileSchema = z.object({ piers: z.array(pier), lines: z.array(shoreLine) });
 
-/** surfaces.json (15-scan-the-structures/65-paint-the-surfaces.py): the ground's class rasters, finest first. */
-export const surfacesFileSchema = z.object({
+/** surfaces-ground.json and surfaces-lines.json (15-scan-the-structures/70-lay-the-streets.py): the streets' meshes,
+ *  int16 centimetres about each tile's origin (x, y, z, class) and uint16 indices, delta-coded within each tile. */
+export const surfaceMeshSchema = z.object({
+  encoding: z.literal("delta"),
   classes: z.array(z.string()),
-  paletteStep: z.number().int().positive(),
-  rasters: z.array(z.object({
-    file: z.string(), gzFile: z.string(), cellM: z.number().positive(), width: z.number().int().positive(), height: z.number().int().positive(),
-    bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]),
-  })).min(1),
+  fields: z.tuple([z.literal("x"), z.literal("y"), z.literal("z"), z.literal("class")]),
+  vertexFile: z.string(),
+  indexFile: z.string(),
+  vertexCount: z.number().int().nonnegative(),
+  triangleCount: z.number().int().nonnegative(),
+  tiles: z.array(z.object({
+    origin: z.tuple([z.number(), z.number(), z.number()]),
+    vertexOffset: z.number().int(), vertexCount: z.number().int(), indexOffset: z.number().int(), indexCount: z.number().int(),
+  })),
 });
+export type SurfaceMesh = z.infer<typeof surfaceMeshSchema>;
 
 /** A GeoJSON digitisation of the site (e.g. from QGIS), optional: data/site-features.geojson. */
 export const siteFeaturesSchema = z.object({

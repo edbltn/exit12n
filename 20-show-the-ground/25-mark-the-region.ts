@@ -1,12 +1,14 @@
 // The three study areas, from region.json (built by 10-fetch-the-ground):
-//   tier 0  the easement: within bufferM of the Exit 12N ramps. Full colour; drawing and voting.
+//   tier 0  the easement: the part of Exit 12N that would be returned to the public (the ramp's
+//           own footprint, its outline in region.json). Full colour; drawing and voting.
 //   tier 1  the neighbourhood: Riverside Park north of W 96th St, Morningside Heights,
-//           Manhattanville-West Harlem and the Hudson to the state line. Slightly greyed;
-//           drawing and voting.
-//   tier 2  everything else: the fog of war; drawing is refused.
-// Two distance fields drive the shading: metres to the ramps, and signed metres to the
-// neighbourhood's outline (negative inside).
-import { DataTexture, FloatType, LinearFilter, RGFormat } from "three";
+//           Manhattanville-West Harlem and the Hudson to the state line. The game board: greyed
+//           a little; drawing and voting.
+//   tier 2  everything else: off the board, drawn as nothing; drawing is refused.
+// Two signed distance fields drive the shading (metres to the easement's outline and to the
+// neighbourhood's, negative inside), coarse in a texture; near an edge the shaders measure the
+// exact distance from the outlines' own segments, handed to them in a second texture.
+import { DataTexture, FloatType, LinearFilter, NearestFilter, RGBAFormat, RGFormat } from "three";
 import type { GroundGrid } from "./20-load-the-ground";
 import { GROUND_DATA_URL, fetchJson, regionFileSchema, type Bounds, type Landmark, type RegionFile, type XY } from "./15-read-the-data-files";
 
@@ -38,19 +40,32 @@ export function insideRings(x: number, y: number, rings: readonly XY[][]): boole
   return inside;
 }
 
+/** Signed metres from a point to closed rings' edges (negative inside, even-odd). */
+export function signedDistanceToRings(x: number, y: number, rings: readonly XY[][]): number {
+  let d = Infinity;
+  for (const ring of rings) d = Math.min(d, distanceToPolyline(x, y, [...ring, ring[0]!]));
+  return insideRings(x, y, rings) ? -d : d;
+}
+
+function boundsOf(rings: readonly XY[][]): Bounds {
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+  for (const ring of rings) for (const [x, y] of ring) { w = Math.min(w, x); s = Math.min(s, y); e = Math.max(e, x); n = Math.max(n, y); }
+  return [w, s, e, n];
+}
+
 export class Region {
   constructor(
-    /** The ramp centrelines (local metres). */
+    /** The ramp centrelines (local metres; the off-ramp and the on-ramp, which is context only). */
     readonly ramp: XY[][],
-    /** The easement: this far from the ramps. */
-    readonly bufferM: number,
-    /** The neighbourhood's outline(s), local metres. */
+    /** The easement's outline(s), local metres. */
+    readonly easement: XY[][],
+    /** The neighbourhood's outline(s), local metres: the board's edge. */
     readonly outlines: XY[][],
     readonly landmarks: Landmark[] = [],
   ) {}
 
   static fromFile(f: RegionFile): Region {
-    return new Region(f.easement.ramp, f.easement.bufferM, f.neighbourhood.outlines, f.landmarks ?? []);
+    return new Region(f.easement.ramp, f.easement.outlines, f.neighbourhood.outlines, f.landmarks ?? []);
   }
 
   /** region.json next to the grids; data from before the three areas names none, and then the whole
@@ -60,48 +75,37 @@ export class Region {
     if (file) return Region.fromFile(await fetchJson(GROUND_DATA_URL + file, regionFileSchema));
     console.warn("heights.json names no region file; the whole inner grid is editable (re-run 10-fetch-the-ground)");
     const [w, s, e, n] = grid.localBounds();
-    return new Region([[[w, (s + n) / 2], [e, (s + n) / 2]]], Math.max(e - w, n - s), [[[w, s], [e, s], [e, n], [w, n]]]);
+    const box: XY[] = [[w, s], [e, s], [e, n], [w, n]];
+    return new Region([[[w, (s + n) / 2], [e, (s + n) / 2]]], [box], [box]);
   }
 
-  /** Plan distance (m) from a local point to the nearest ramp segment. */
-  distance(x: number, y: number): number {
-    let best = Infinity;
-    for (const line of this.ramp) best = Math.min(best, distanceToPolyline(x, y, line));
-    return best;
-  }
+  /** Signed metres to the easement's outline (negative inside). */
+  easementDistance(x: number, y: number): number { return signedDistanceToRings(x, y, this.easement); }
   /** 0 = the easement, 1 = the neighbourhood, 2 = outside. */
   tierAt(x: number, y: number): Tier {
-    if (this.distance(x, y) <= this.bufferM) return 0;
+    if (insideRings(x, y, this.easement)) return 0;
     return insideRings(x, y, this.outlines) ? 1 : 2;
   }
   /** Drawing and voting are allowed in the easement and the neighbourhood. */
   contains(x: number, y: number): boolean { return this.tierAt(x, y) < 2; }
 
-  /** Bounding box of the easement (the ramps plus the buffer), local metres. */
-  easementBounds(): Bounds {
-    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
-    for (const line of this.ramp) for (const [x, y] of line) { w = Math.min(w, x); s = Math.min(s, y); e = Math.max(e, x); n = Math.max(n, y); }
-    return [w - this.bufferM, s - this.bufferM, e + this.bufferM, n + this.bufferM];
-  }
+  /** Bounding box of the easement (of the ramps' lines when it has no outline), local metres. */
+  easementBounds(): Bounds { return boundsOf(this.easement.length ? this.easement : this.ramp); }
   /** Bounding box of everything drawable (the neighbourhood, which holds the easement), local metres. */
-  bounds(): Bounds {
-    let [w, s, e, n] = this.easementBounds();
-    for (const ring of this.outlines) for (const [x, y] of ring) { w = Math.min(w, x); s = Math.min(s, y); e = Math.max(e, x); n = Math.max(n, y); }
-    return [w, s, e, n];
-  }
+  bounds(): Bounds { return boundsOf([...this.easement, ...this.outlines, ...(this.easement.length || this.outlines.length ? [] : this.ramp)]); }
   /** The easement's centre, for the default camera. */
   centre(): XY {
     const [w, s, e, n] = this.easementBounds();
     return [(w + e) / 2, (s + n) / 2];
   }
 
-  /** Signed metres to the neighbourhood's outline (negative inside) on a size² grid over `bounds`,
-   *  clamped to ±clampM. Segments are bucketed so each texel only looks at nearby edges. */
-  neighbourhoodField(bounds: Bounds, size: number, clampM = 400): Float32Array {
+  /** Signed metres to rings' edges (negative inside) on a size² grid over `bounds`, clamped to ±clampM.
+   *  Segments are bucketed so each texel only looks at nearby edges. */
+  signedField(rings: readonly XY[][], bounds: Bounds, size: number, clampM = 400): Float32Array {
     const [w, s, e, n] = bounds;
     const dx = (e - w) / size, dy = (n - s) / size;
     const segs: number[][] = [];
-    for (const ring of this.outlines) for (let i = 0; i < ring.length; i++) { const a = ring[i]!, b = ring[(i + 1) % ring.length]; segs.push([a[0], a[1], b![0], b![1]]); }
+    for (const ring of rings) for (let i = 0; i < ring.length; i++) { const a = ring[i]!, b = ring[(i + 1) % ring.length]; segs.push([a[0], a[1], b![0], b![1]]); }
     const B = 32, bw = (e - w) / B, bh = (n - s) / B;
     const buckets: number[][] = Array.from({ length: B * B }, () => []);
     segs.forEach(([ax, ay, bx, by], k) => {
@@ -133,24 +137,40 @@ export class Region {
     return out;
   }
 
-  /** The shaders' distance texture over `bounds`: red = metres to the ramps, green = signed metres to
-   *  the neighbourhood's outline (negative inside). 512² over the neighbourhood is ~7 m a texel; the
-   *  shading ramps over 30 m and more, and both fields interpolate linearly. */
-  distanceTexture(bounds: Bounds, size = 512): DataTexture {
-    const [w, s, e, n] = bounds;
-    const hood = this.neighbourhoodField(bounds, size);
+  /** The shaders' coarse distance texture over `bounds`: red = signed metres to the easement's outline, green =
+   *  signed metres to the neighbourhood's (negative inside). 1024² over the neighbourhood is ~4 m a texel; near an
+   *  edge the shaders measure exactly from `edgeSegments`. */
+  distanceTexture(bounds: Bounds, size = 1024): DataTexture {
+    const ease = this.signedField(this.easement, bounds, size), hood = this.signedField(this.outlines, bounds, size);
     const data = new Float32Array(size * size * 2);
-    for (let j = 0; j < size; j++) {
-      const y = s + ((j + 0.5) / size) * (n - s);
-      for (let i = 0; i < size; i++) {
-        const x = w + ((i + 0.5) / size) * (e - w);
-        data[(j * size + i) * 2] = this.distance(x, y);
-        data[(j * size + i) * 2 + 1] = hood[j * size + i]!;
-      }
-    }
+    for (let k = 0; k < size * size; k++) { data[2 * k] = ease[k]!; data[2 * k + 1] = hood[k]!; }
     const tex = new DataTexture(data, size, size, RGFormat, FloatType);
     tex.magFilter = tex.minFilter = LinearFilter;
     tex.needsUpdate = true;
     return tex;
   }
+}
+
+/** The shaders walk at most this many edges each (40-drape-the-ortho's loop bound), laid EDGE_ROW to a texture row. */
+export const MAX_EDGES = 8192, EDGE_ROW = 256;
+
+/** Every edge of the neighbourhood's outline, then of the easement's, as [ax, ay, bx, by] texels of a float texture
+ *  EDGE_ROW wide (the shaders walk them for the exact distance near an edge). Too many edges for the shaders' loop
+ *  is an error here, not a wrong board there. */
+export function edgeSegments(region: Region): { data: Float32Array; hoodCount: number; easementStart: number; easementCount: number; texture: DataTexture } {
+  const segs: number[] = [];
+  const add = (rings: readonly XY[][]) => {
+    let k = 0;
+    for (const ring of rings) for (let i = 0; i < ring.length; i++, k++) { const a = ring[i]!, b = ring[(i + 1) % ring.length]!; segs.push(a[0], a[1], b[0], b[1]); }
+    return k;
+  };
+  const hoodCount = add(region.outlines), easementCount = add(region.easement);
+  if (hoodCount > MAX_EDGES || easementCount > MAX_EDGES) throw new Error(`region.json: ${hoodCount} + ${easementCount} outline edges, over the shaders' ${MAX_EDGES} (simplify the outlines)`);
+  const rows = Math.max(1, Math.ceil(segs.length / 4 / EDGE_ROW));
+  const data = new Float32Array(rows * EDGE_ROW * 4);
+  data.set(segs);
+  const texture = new DataTexture(data, EDGE_ROW, rows, RGBAFormat, FloatType);
+  texture.magFilter = texture.minFilter = NearestFilter;
+  texture.needsUpdate = true;
+  return { data, hoodCount, easementStart: hoodCount, easementCount, texture };
 }

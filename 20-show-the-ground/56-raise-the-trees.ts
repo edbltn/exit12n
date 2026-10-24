@@ -1,12 +1,13 @@
 // The trees: every crown step 15 found in the 2021 LiDAR canopy, as tall and wide as
 // measured, and the census trees beyond the scan's box sized from their trunks. Up close,
 // City Edit's own tree models (five variants, a variant and a turn per tree seeded by its
-// position, instanced in chunks the camera culls); from further off, two instanced meshes
+// position, instanced in 150 m chunks the camera culls, each chunk at the originals under
+// 120 m from the camera, the medium models to 400 m, crowns beyond); from further off, two instanced meshes
 // (trunks, crowns): crowns in the models' canopy green covering half their samples (alpha
 // to coverage: drawn with the opaque, no sorting), so the ground shows between them and
 // the change of look at the switch does not pop; conifers keep dull green crowns of their own.
 // Every trunk is closed and its foot sunk TRUNK_SINK_M into the ground, so a slope never shows under it.
-import { BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, type Material, type Mesh, MeshLambertMaterial, Object3D, Vector3 } from "three";
+import { Box3, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, type Material, type Mesh, MeshLambertMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { z } from "zod";
 import type { TreeRow, treesTableSchema } from "./15-read-the-data-files";
@@ -158,51 +159,122 @@ export function canopyOf(variants: TreeVariant[]): Color {
 
 const hash = (x: number, y: number, k = 1) => ((((x * 73856093) ^ (y * 19349663 * k)) >>> 0) % 1000) / 1000;
 
-/** Every deciduous tree as a model scaled to its measured height and crown, a variant and a turn chosen by its
- *  position (stable across loads), in chunks `chunkM` square, one instanced mesh per chunk and variant, so three.js
- *  culls the chunks out of view, each foot sunk TRUNK_SINK_M. Conifers keep their crowns (treeMeshes). Matte, both
+/** The models at two levels of detail, the same five variants in the same order: City Edit's originals and their
+ *  `-medium` decimations. */
+export interface TreeLevels { full: TreeVariant[]; medium: TreeVariant[] }
+export type TreeLevel = "full" | "medium" | "crowns";
+/** Per chunk, by its distance from the camera: the originals nearer than fullM, the medium models nearer than
+ *  mediumM, crowns beyond; a chunk changes level only once it is `hysteresis` past the line, so it does not flicker. */
+export const TREE_LOD = { fullM: 120, mediumM: 400, hysteresis: 0.1 };
+
+/** One chunk of trees: a group per level (an instanced mesh per variant, or the crowns), its box, its level now. */
+export interface TreeChunk { group: Group; levels: Record<TreeLevel, Group>; box: Box3; level: TreeLevel; trees: number }
+
+/** The level a chunk at `distanceM` from the camera should draw, given the level it draws now. */
+export function levelFor(distanceM: number, now: TreeLevel, lod = TREE_LOD): TreeLevel {
+  const near = (m: number, finer: boolean) => distanceM < m * (finer ? 1 + lod.hysteresis : 1 - lod.hysteresis);
+  if (near(lod.fullM, now === "full")) return "full";
+  if (near(lod.mediumM, now !== "crowns")) return "medium";
+  return "crowns";
+}
+
+/** Every deciduous tree up close, in chunks `chunkM` square: each chunk holds its trees as City Edit's original
+ *  models, as the medium models and as crowns, and shows one of them by its distance from the camera (`update`).
+ *  A tree's variant and turn are chosen by its position (stable across loads); each model is scaled to the
+ *  measured height and crown, its foot sunk TRUNK_SINK_M. Conifers keep their own crowns (treeMeshes). Matte, both
  *  sides of a face drawn as City Edit draws them; they cast no shadow. */
+export class TreeChunks extends Group {
+  readonly chunks: TreeChunk[] = [];
+  constructor(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number,
+    levels: TreeLevels, canopy: Color = BARE_CROWN, readonly chunkM = 150) {
+    super();
+    this.name = "models";
+    const n = Math.min(levels.full.length, levels.medium.length);
+    if (!n) return;
+    type Placed = { x: number; y: number; baseZ: number; h: number; crownR: number; crownBottomZ: number; turn: number; tint: number; variant: number };
+    const byChunk = new Map<string, Placed[]>();
+    const add = (p: Placed) => {
+      const key = `${Math.floor(p.x / chunkM)},${Math.floor(p.y / chunkM)}`;
+      (byChunk.get(key) ?? byChunk.set(key, []).get(key)!).push(p);
+    };
+    for (const t of scanned) {
+      const f = treeForm(t, groundAt);
+      if (f.conifer) continue;
+      add({ x: t[0], y: t[1], baseZ: f.baseZ, h: f.topZ - f.baseZ, crownR: f.crownR, crownBottomZ: f.crownBottomZ, turn: hash(t[0], t[1]), tint: hash(t[0], t[1], 3), variant: Math.floor(hash(t[0], t[1], 7) * n) % n });
+    }
+    for (const [x, y, dbh] of census) {
+      const { heightM, crownM } = treeSize(dbh), z = groundAt(x, y);
+      add({ x, y, baseZ: z, h: heightM, crownR: crownM, crownBottomZ: z + heightM - 1.8 * crownM, turn: hash(x, y), tint: hash(x, y, 3), variant: Math.floor(hash(x, y, 7) * n) % n });
+    }
+    const paint = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
+    const crownGeo = new IcosahedronGeometry(1, 0);
+    const crownMat = new MeshLambertMaterial({ color: "#ffffff", flatShading: true, opacity: 0.5, alphaToCoverage: true });
+    const o = new Object3D(), c = new Color();
+    for (const trees of byChunk.values()) {
+      const levelsOf: Record<TreeLevel, Group> = { full: new Group(), medium: new Group(), crowns: new Group() };
+      for (const level of ["full", "medium"] as const) {
+        levelsOf[level].name = level;
+        for (let vi = 0; vi < n; vi++) {
+          const mine = trees.filter((t) => t.variant === vi);
+          if (!mine.length) continue;
+          const v = levels[level][vi]!;
+          const mesh = new InstancedMesh(v.geometry, paint, mine.length);
+          mesh.name = `tree-${level}`;
+          mine.forEach((t, i) => {
+            const sy = (t.h + TRUNK_SINK_M) / v.height;
+            // as wide as the measured crown, but never so squashed or stretched that the model stops reading as a tree
+            const sxz = Math.min(1.6 * sy, Math.max(0.6 * sy, (2 * t.crownR) / Math.max(v.width, v.depth)));
+            o.position.set(t.x, t.baseZ - TRUNK_SINK_M, -t.y); o.scale.set(sxz, sy, sxz); o.rotation.set(0, t.turn * Math.PI * 2, 0); o.updateMatrix();
+            mesh.setMatrixAt(i, o.matrix);
+            mesh.setColorAt(i, c.setScalar(0.88 + 0.24 * t.tint));
+          });
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+          mesh.computeBoundingSphere();
+          levelsOf[level].add(mesh);
+        }
+      }
+      const crowns = new InstancedMesh(crownGeo, crownMat, trees.length);
+      crowns.name = "crowns";
+      trees.forEach((t, i) => {
+        o.position.set(t.x, (t.crownBottomZ + t.baseZ + t.h) / 2, -t.y); o.scale.set(t.crownR, (t.baseZ + t.h - t.crownBottomZ) / 2, t.crownR);
+        o.rotation.set(0, t.turn * 6.28, 0); o.updateMatrix();
+        crowns.setMatrixAt(i, o.matrix);
+        crowns.setColorAt(i, c.copy(canopy).multiplyScalar(0.9 + 0.2 * t.tint));
+      });
+      crowns.instanceMatrix.needsUpdate = true;
+      if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+      crowns.computeBoundingSphere();
+      levelsOf.crowns.name = "crowns";
+      levelsOf.crowns.add(crowns);
+      const group = new Group();
+      group.name = "tree-chunk";
+      group.add(levelsOf.full, levelsOf.medium, levelsOf.crowns);
+      levelsOf.full.visible = levelsOf.medium.visible = false;
+      const box = new Box3();
+      for (const t of trees) box.expandByPoint(new Vector3(t.x, t.baseZ, -t.y)).expandByPoint(new Vector3(t.x, t.baseZ + t.h, -t.y));
+      this.chunks.push({ group, levels: levelsOf, box, level: "crowns", trees: trees.length });
+      this.add(group);
+    }
+  }
+
+  /** Show each chunk at the level its distance from the camera calls for; true when any chunk changed. */
+  update(camera: Vector3, lod = TREE_LOD): boolean {
+    let changed = false;
+    for (const ch of this.chunks) {
+      const level = levelFor(ch.box.distanceToPoint(camera), ch.level, lod);
+      if (level === ch.level) continue;
+      ch.levels[ch.level].visible = false;
+      ch.levels[level].visible = true;
+      ch.level = level;
+      changed = true;
+    }
+    return changed;
+  }
+}
+
+/** The up-close trees (see TreeChunks). */
 export function modelledTrees(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number,
-  variants: TreeVariant[], chunkM = 150): Group {
-  const group = new Group();
-  group.name = "models";
-  if (!variants.length) return group;
-  type Placed = { x: number; y: number; baseZ: number; h: number; crownR: number; turn: number; tint: number };
-  const chunks = new Map<string, Placed[][]>();
-  const add = (p: Placed, x: number, y: number) => {
-    const key = `${Math.floor(p.x / chunkM)},${Math.floor(p.y / chunkM)}`;
-    let c = chunks.get(key);
-    if (!c) { c = variants.map(() => []); chunks.set(key, c); }
-    c[Math.floor(hash(x, y, 7) * variants.length) % variants.length]!.push(p);
-  };
-  for (const t of scanned) {
-    const f = treeForm(t, groundAt);
-    if (f.conifer) continue;
-    add({ x: t[0], y: t[1], baseZ: f.baseZ, h: f.topZ - f.baseZ, crownR: f.crownR, turn: hash(t[0], t[1]), tint: hash(t[0], t[1], 3) }, t[0], t[1]);
-  }
-  for (const [x, y, dbh] of census) {
-    const { heightM, crownM } = treeSize(dbh);
-    add({ x, y, baseZ: groundAt(x, y), h: heightM, crownR: crownM, turn: hash(x, y), tint: hash(x, y, 3) }, x, y);
-  }
-  const paint = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
-  const o = new Object3D(), c = new Color();
-  for (const perVariant of chunks.values()) perVariant.forEach((trees, vi) => {
-    if (!trees.length) return;
-    const v = variants[vi]!;
-    const mesh = new InstancedMesh(v.geometry, paint, trees.length);
-    mesh.name = "tree-chunk";
-    trees.forEach((t, i) => {
-      const sy = (t.h + TRUNK_SINK_M) / v.height;
-      // as wide as the measured crown, but never so squashed or stretched that the model stops reading as a tree
-      const sxz = Math.min(1.6 * sy, Math.max(0.6 * sy, (2 * t.crownR) / Math.max(v.width, v.depth)));
-      o.position.set(t.x, t.baseZ - TRUNK_SINK_M, -t.y); o.scale.set(sxz, sy, sxz); o.rotation.set(0, t.turn * Math.PI * 2, 0); o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-      mesh.setColorAt(i, c.setScalar(0.88 + 0.24 * t.tint));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
-    group.add(mesh);
-  });
-  return group;
+  levels: TreeLevels, chunkM = 150, canopy: Color = BARE_CROWN): TreeChunks {
+  return new TreeChunks(scanned, census, groundAt, levels, canopy, chunkM);
 }

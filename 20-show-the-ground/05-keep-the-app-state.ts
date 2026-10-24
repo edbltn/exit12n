@@ -20,6 +20,8 @@ export interface AppState {
   phase: Phase;
   terrainLoaded: boolean;
   structuresLoaded: boolean;
+  /** The streets' surfaces and markings (step 15's surfaces-ground and surfaces-lines) are laid, or there were none to lay. */
+  streetsLoaded: boolean;
   googleLoaded: boolean;
   googleShown: boolean;
   /** The last error any step reported (the checks read it). */
@@ -60,7 +62,7 @@ type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;
 
 export class App {
   readonly state: AppState = {
-    phase: "starting", terrainLoaded: false, structuresLoaded: false, googleLoaded: false, googleShown: false,
+    phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false, googleLoaded: false, googleShown: false,
     vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedHotspotId: null, cursorTier: null,
     layers: { google: false, trees: true, buildings: true, bridges: true, piers: true, features: true, green: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,
