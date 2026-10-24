@@ -24,9 +24,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Streets, sidewalks with curbs, medians, footways, lawns and the river as crisp vector surfaces with lane dashes,
   double yellows, crosswalks, stop bars; aerial photo only a faint detail (10/24). done, live. Verify: `?view=ramp&distance=50`
   at Broadway and 120th: crosswalk stripes, curbs.
-- Courts (tennis blue), playgrounds, plazas and visible park paths as surface colours (10/24 evening). in progress (text pane).
-- Peppier, brighter colours (10/24 evening). in progress (text pane). Verify: before/after shots v11-colours-*.png.
-- Google 3D layer: added 10/19 as a backdrop; removed on Eric's ask (10/24 evening). in progress (text pane).
+- Courts (tennis blue, basketball warm), pitches, playgrounds, plazas and visible park paths as surface colours; the Tennis court and Basketball court presets use the same colours (10/24 evening). done. Verify: `?view=park`; the Clay Tennis courts at 96th are blue; Place → Tennis court matches.
+- Peppier, brighter colours: warmer sun, brighter sky, livelier grass, lighter asphalt, neighbourhood greyed 30 % (10/24 evening). done. Verify: shots v11-colours-before/after.png.
+- Google 3D layer: added 10/19 as a backdrop; removed on Eric's ask (10/24 evening). done. Verify: no Google entry in Layers; `?google=1` does nothing; no Map Tiles key needed.
 
 ## Trees, buildings, bridges
 - Togglable 3D structures (10/19): trees, buildings, bridges. done, live. Verify: toolbar Trees button and the Layers
@@ -35,9 +35,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   Verify: 15-scan-the-structures/data/scan.json counts; the viaduct deck 12 to 24 m above 12th Ave.
 - City Edit's tree models, random variant and orientation, not dead trees (10/24); trunks fixed (10/24). done, live.
 - Lower fidelity in the distance, none past a radius (10/24 evening): full models < 100 m, medium < 300 m, crowns to
-  1.2 km, nothing beyond. done (local). Verify: `?view=overview` shows no trees past 1.2 km; `?stats=1` triangle count.
-- Layers plate only Trees, Buildings, Bridges (10/24 evening). in progress (text pane).
-- The Add tree preset's picture and object match the map's trees (10/24 evening). in progress (text pane).
+  1.2 km, nothing beyond. done. Verify: `?view=overview` shows no trees past 1.2 km; `?stats=1` triangle count.
+- Layers plate only Trees, Buildings, Bridges, with Summer grass as a setting (10/24 evening). done. Verify: the Layers popover.
+- The Add tree preset's picture and object match the map's trees: City Edit's tree5 model (10/24 evening). done.
 
 ## Camera
 - Sims-style zoom-dependent pitch, performant (10/24): log zoom, pitch curve, zoom about the cursor, damping, render
@@ -53,42 +53,40 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Nothing shows without a vote: + places it; zero-vote drawings hidden from map and finder (10/24). done, live.
   Verify: place without +, press Escape: nothing saved (check 20 asserts it).
 - Only my own unvoted proposals are draggable; the server enforces the lock in the write transaction; a vote from
-  someone else fixes the object with no race (10/24 evening). in progress (editing pane). Verify: check 20's 409 step.
+  someone else fixes the object with no race (10/24 evening). done. Verify: check 20's Lock line (409, "Fixed: N people voted"); the race test in 45-keep-the-votes.test.py.
 - Hover shows every overlapping proposal (10/23 notes). done, live (superseded by cluster hover below).
 
 ## Paths
 - Press-and-drag draws along the terrain's shortest path; drag the body to reshape; two points make it votable;
   route presets with icons; hover state; kites while dragging (10/23 notes, 10/24). done, live.
 - Hovered waypoint circles on a 0.5 m grid, filled while dragging, click to remove, only until others vote (10/24
-  evening). in progress (editing pane). Verify: shots v11-waypoint-*.png.
+  evening). done. Verify: check 20's Waypoints line; shots v11-waypoint-*.png.
 
 ## Heat, clusters and consensus
 - Translucent round heat, not square (10/19). done, live.
 - Consensus heat: a type taxonomy with family hues, custom inputs resolved by Clef, same-family hues (10/24 evening).
-  in progress (heat pane). Needs: a Cloudflare Workers AI token (Secret Manager `exit12n-cloudflare-token`) for Clef;
-  the fallback resolver works without.
+  done (the fallback resolver runs; Clef itself waits for a Cloudflare Workers AI token in Secret Manager `exit12n-cloudflare-token`). Verify: the Place menu's colours by family; `POST /api/resolve-type {"label":"little free library","kind":"point"}`.
 - Clusters: every stamped pixel in exactly one cluster, dominant type first, Voronoi ties, unbounded count; thin
   outline and the top-voted proposal of the dominant type as the label; hover or click empty ground in Select to
-  highlight a cluster and list its votes (10/24 evening). in progress (heat pane). Verify: shots v11-clusters-top.png,
-  v11-cluster-hover.png; the tree-and-bush unit test.
+  highlight a cluster and list its votes (10/24 evening). done. Verify: shots v11-clusters-top.png,
+  v11-cluster-hover.png; the tree-and-bush unit test in 50-find-hotspots/40-carve-the-clusters.test.ts.
 - Pixel colour = the dominant proposal's type colour, opacity by its votes, single votes nearly transparent (10/24
-  evening). in progress (heat pane).
+  evening). done. Verify: `?view=top` with one drawing: its colour, barely visible; after votes: solid.
 
 ## Live presence
 - Others' placements as paler 2D ghost sprites with the person's name and the proposal text; a placement effect that
   bleeds into the heat; RuneScape-style budget: server authority, 4 Hz ticks, sprite atlas, interest management (10/24
-  evening). in progress (live pane). Verify: two headless pages, the second sees a ghost within 500 ms (its probe).
+  evening). done (local; live after the API deploy). Verify: two browsers on the site; `window.exit12n.live` counters; the live pane's probe saw a ghost on the other page within 16 ms.
 
 ## Names and identity
 - "Name yourself" plate on first visit with anonymous defaults; names on cards; optional City Edit Auth0 (10/24
-  evening). in progress (names pane). Needs: an Auth0 application for the exit12n origin (settings in
-  70-deploy-the-prototype/README.md once written). Verify: `?name=` debug param; shots v11-name-*.png.
+  evening). done (names); Auth0 off until Eric creates the application described in 70-deploy-the-prototype/README.md. Verify: first visit shows the plate; the name chip in the toolbar; `?name=` sets it silently.
 
 ## Text on the map
 - Landmark labels off the map, only placements and heat labels (10/24 evening), then landmarks back within 500 m of
-  the focus (10/24 later). in progress (text pane).
+  the focus (10/24 later). done. Verify: tilt and pan: only names within 500 m of the focus show.
 - Street names and all map text laid flat on the ground, fixed to their place, Google Earth style (10/24 evening).
-  in progress (text pane). Verify: pan the map; the text moves with it; shot v11-streets-300m.png.
+  done. Verify: pan the map; the text moves with it; shot v11-streets-300m.png.
 
 ## Chrome and layout
 - City Edit's look: Red Hat Mono, plates, 44 px controls, rail, cast buttons (10/19). done, live.

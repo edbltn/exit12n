@@ -172,7 +172,8 @@ Phase 3b, live presence, consensus heat and names (Eric, 2026-10-24 evening; thr
 - Names: a "name yourself" plate on first visit with a Google-Docs-style anonymous default (adjective + animal),
   stored per browser and sent with every write; optional Auth0 login through City Edit's tenant once Eric creates
   an application for this origin (off until then).
-Decisions needed from Eric: a Cloudflare Workers AI token for Clef (or reuse City Edit's secret), and an Auth0
+Landed 2026-10-24 (commit a8b95da): all five panes integrated; see FEATURES.md for per-item verification.
+Decisions still needed from Eric: a Cloudflare Workers AI token for Clef (or reuse City Edit's secret), and an Auth0
 application for the exit12n origin.
 
 Phase 4, after the workshop: splat layer when imagery exists; Blender landmarks; pin clustering; the tall-crown mask.
