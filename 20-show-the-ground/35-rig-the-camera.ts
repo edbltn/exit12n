@@ -2,7 +2,8 @@
 // heading, and a zoom distance; the pitch follows the zoom ("zoom-dependent pitch"):
 // top-down from 2 km out, coming down from about 800 m, clearly oblique by 250 m and
 // low near the ground. Wheel and pinch zoom about the ground point under the cursor, left-drag pans,
-// right- or Shift-drag turns, the arrows, WASD, Q and E steer, a double-click recentres.
+// right- or Shift-drag turns, so does a double-click held and dragged (and two fingers twisting); the
+// arrows, WASD, Q and E steer, a plain double-click recentres.
 // Every change is damped toward its target, and `update` says whether the view still
 // moves, so the scene renders only while it does.
 import { MathUtils, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
@@ -27,6 +28,9 @@ export const RIG = {
   keyPanPerSecond: 0.8,
   keyTurnDegPerSecond: 60,
   dragTurnDegPerPixel: 0.25,
+  /** A press this soon (ms) after a click and this near it (px) is a double press: held and dragged, it turns. */
+  doublePressMs: 350,
+  doublePressPx: 8,
 };
 export type RigConfig = typeof RIG;
 
@@ -81,6 +85,14 @@ export function placeCamera(camera: PerspectiveCamera, pose: Pose, focusZ: numbe
     camera.updateProjectionMatrix();
   }
   camera.updateMatrixWorld();
+}
+
+/** A press, and when and where it was (client pixels). */
+export interface Press { t: number; x: number; y: number }
+
+/** Whether a press is the second of a double press: soon after a click and near it. */
+export function isDoublePress(click: Press | null, now: Press, c: RigConfig = RIG): boolean {
+  return !!click && now.t - click.t <= c.doublePressMs && Math.hypot(now.x - click.x, now.y - click.y) <= c.doublePressPx;
 }
 
 const raycaster = new Raycaster();
@@ -309,10 +321,13 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   const pointers = new Map<number, { x: number; y: number }>();
   let gesture:
     | { kind: "pan"; grab: Vector3 }
-    | { kind: "turn"; lastX: number }
+    | { kind: "turn"; lastX: number; double?: boolean }
     | { kind: "pinch"; grab: Vector3; sep: number; angle: number; distance: number; heading: number }
     | null = null;
   const ndc = new Vector2();
+  /** The last click (a press let go where it went down), and whether a double press has turned the view since
+   *  (then its dblclick does not recentre). */
+  let lastClick: Press | null = null, pressedAt: Press | null = null, doubleTurned = false;
 
   const two = () => { const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sep: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) }; };
   const begin = (ev: PointerEvent) => {
@@ -324,6 +339,8 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     const [only] = [...pointers.values()];
     if (!only) { gesture = null; return; }
     if (ev.button === 2 || ev.shiftKey) { gesture = { kind: "turn", lastX: only.x }; return; }
+    // the second press of a double-click, held: dragging it turns the view (let go at once, it recentres)
+    if (isDoublePress(lastClick, { t: ev.timeStamp, x: only.x, y: only.y }, rig.config)) { gesture = { kind: "turn", lastX: only.x, double: true }; doubleTurned = false; return; }
     // the hand grabs the ground at the focus height, so the focus slides along that level
     const grab = rig.grabAt(ndcOf(only.x, only.y, ndc), new Vector3());
     gesture = grab ? { kind: "pan", grab } : null;
@@ -333,6 +350,8 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     if (!rig.enabled || (ev.pointerType === "mouse" && ev.button !== 0 && ev.button !== 2)) return;
     element.setPointerCapture(ev.pointerId);
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    pressedAt = pointers.size === 1 ? { t: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;
+    doubleTurned = false; // only the press under way can have turned the view
     begin(ev);
   });
   element.addEventListener("pointermove", (ev) => {
@@ -343,7 +362,10 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     // a hand on the view (lighter frames) only once it moves it: a click does not change the resolution
     rig.interacting = true;
     if (gesture.kind === "pan") rig.dragTo(gesture.grab, ndcOf(p.x, p.y, ndc));
-    else if (gesture.kind === "turn") { rig.turnBy(-(p.x - gesture.lastX) * rig.config.dragTurnDegPerPixel); gesture.lastX = p.x; }
+    else if (gesture.kind === "turn") {
+      rig.turnBy(-(p.x - gesture.lastX) * rig.config.dragTurnDegPerPixel); gesture.lastX = p.x;
+      if (gesture.double && pressedAt && Math.hypot(p.x - pressedAt.x, p.y - pressedAt.y) > rig.config.doublePressPx) doubleTurned = true;
+    }
     else if (pointers.size >= 2) {
       const g = two();
       rig.setDistance(gesture.distance * gesture.sep / Math.max(1, g.sep));
@@ -359,6 +381,10 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   };
   const end = (ev: PointerEvent) => {
     if (!pointers.has(ev.pointerId)) return;
+    // a left click (a pan let go near where it went down; not a right or Shift turn, nor the end of a double press)
+    // can start a double press
+    lastClick = pointers.size === 1 && pressedAt && gesture?.kind === "pan" && ev.type === "pointerup" && Math.hypot(ev.clientX - pressedAt.x, ev.clientY - pressedAt.y) <= rig.config.doublePressPx
+      ? { t: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;
     if (pointers.size === 1) { release(); return; }
     pointers.delete(ev.pointerId);
     if (element.hasPointerCapture(ev.pointerId)) element.releasePointerCapture(ev.pointerId);
@@ -378,6 +404,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   }, { passive: false });
 
   element.addEventListener("dblclick", (ev) => {
+    if (doubleTurned) { doubleTurned = false; return; } // the double press turned the view: no recentring
     if (!rig.enabled || !rig.recentreOnDoubleClick()) return;
     const p = opts.pick(ev.clientX, ev.clientY);
     if (p) rig.recentre(p.x, -p.z);

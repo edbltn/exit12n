@@ -50,6 +50,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tool:hover { background: var(--hover-bg); }
 .tool.active { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .tool .glyph { font-size: 14px; width: 14px; text-align: center; }
+/* the trees' toggle: pressed while they show, its picture faded while they are hidden */
+.tool.toggle { padding: 0 10px; }
+.tool.toggle .preset-icon { width: 22px; height: 22px; }
+.tool.toggle { border-bottom: 2px solid transparent; }
+.tool.toggle[aria-pressed="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); border-bottom-color: var(--accent); }
+.tool.toggle[aria-pressed="false"] .word { opacity: .55; }
+.tool.toggle[aria-pressed="false"] img { opacity: .35; filter: grayscale(1); }
+.tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--font-caption); opacity: .62; margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .preset-icon { width: 20px; height: 20px; flex: none; object-fit: contain; }
@@ -69,9 +77,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #preset-list .row .n { opacity: .55; font-variant-numeric: tabular-nums; }
 .swatch { display: inline-block; width: 10px; height: 10px; flex: none; border: 1px solid var(--marker-outline); }
 
-/* the popup that shapes the selection, beside it on the map: labels, controls and quantities on one grid
-   (54 px labels, the control, the number and its unit), the same label column as the card's Cast row */
-.popup { position: absolute; z-index: var(--z-chrome); width: 296px; padding: var(--space-3); font-size: var(--font-secondary); box-sizing: border-box; }
+/* the popup that shapes the selection, docked at the top of the right-hand column (the rail's cards move down
+   for it; the selection never moves it): labels, controls and quantities on one grid (54 px labels, the control,
+   the number and its unit), the same label column as the card's Cast row */
+.popup { position: absolute; top: var(--float-gutter); right: var(--float-gutter); z-index: var(--z-chrome); width: var(--panel-rail); padding: var(--space-3); font-size: var(--font-secondary); box-sizing: border-box; }
+body.shaping #rail { top: calc(var(--float-gutter) + var(--popup-height, 0px) + var(--space-3)); max-height: calc(100% - 2 * var(--float-gutter) - 60px - var(--popup-height, 0px) - var(--space-3)); }
 .popup[hidden] { display: none; }
 .pop-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); }
 .pop-head .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-strong); }
@@ -81,7 +91,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .popup .field .label, .card .field .label, .cast-row .label { width: 54px; flex: none; font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; opacity: .55; white-space: nowrap; }
 .popup input[type=range] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
 .popup input[type=number], .popup select, .popup input:not([type]) { background: var(--paper); border: 1px solid var(--hairline); padding: 4px 6px; min-width: 0; min-height: 30px; box-sizing: border-box; }
-.popup input[type=number] { width: 4.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.popup input[type=number] { width: 5.4em; text-align: right; font-variant-numeric: tabular-nums; }
 .popup .qty { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .popup .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
 .popup .hint { margin: 0; }
@@ -178,6 +188,15 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .status[data-level="error"] { color: var(--notice-alert); }
 .sheet-handle { display: none; }
 
+/* the camera's tip: how to move the view, low over the middle of the map on every load, gone after a few
+   seconds or the first touch of the map; the toolbar's ? brings it back */
+.camera-tip { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); bottom: 64px; transform: translateX(-50%);
+  z-index: var(--z-chrome); padding: 10px 16px; font-size: var(--font-secondary); color: var(--ink-strong); text-align: center; pointer-events: none;
+  max-width: min(640px, calc(100% - var(--panel-rail) - 4 * var(--float-gutter))); box-sizing: border-box; transition: opacity .6s ease-out; }
+.camera-tip[hidden] { display: none; }
+.camera-tip.fading { opacity: 0; }
+.camera-tip .sel { margin-top: 4px; font-size: var(--font-caption); color: var(--ink); }
+
 /* ── layers, zoom, credits ──────────────────────────────────────────────── */
 #layers { min-width: 240px; }
 #layers .eyebrow { margin-bottom: 6px; }
@@ -231,11 +250,12 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .toolbar .logo { display: none; }
   #tools { flex: 1; }
   .tool { flex: 1; justify-content: center; padding: 0 6px; }
-  .tool .hint { display: none; }
+  .tool .hint, .tool.toggle .word { display: none; }
   .tool .armed { gap: 2px; }
   .popover { left: var(--float-gutter); right: var(--float-gutter); max-height: 55vh; overflow: auto; }
   .presets { width: auto; max-height: 55vh; }
-  .popup { left: var(--float-gutter) !important; right: auto; top: auto !important; width: min(420px, calc(100% - 2 * var(--float-gutter))); bottom: calc(var(--sheet-height, 45vh) + var(--credits-height) + var(--float-gutter)); }
+  .popup { left: var(--float-gutter); right: auto; top: auto; width: min(420px, calc(100% - 2 * var(--float-gutter))); bottom: calc(var(--sheet-height, 45vh) + var(--credits-height) + var(--float-gutter)); }
+  body.shaping #rail { top: auto; max-height: 40vh; }
   #rail { top: auto; left: 0; right: 0; bottom: var(--credits-height); width: auto; max-height: 40vh; gap: var(--space-2);
     padding: 0 var(--float-gutter) var(--float-gutter); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
     border-top: 1px solid var(--plate-line); }
@@ -249,4 +269,11 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .hover-card { display: none; }
   /* while the popup shapes a selection, it has the strip above the sheet: the zoom steps aside (pinch zooms) */
   body.shaping #zoom { display: none; }
+  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + 60px); }
+}
+
+/* ── phones: the toolbar's tools keep their words and drop their glyphs, so the trees and ? still fit ── */
+@media (max-width: 480px) {
+  .tool .glyph { display: none; }
+  .tool.toggle, .tool.help { padding: 0 8px; flex: none; }
 }

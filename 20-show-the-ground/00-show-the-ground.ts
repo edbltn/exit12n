@@ -21,6 +21,7 @@ import { Overlay } from "./45-paint-the-overlay";
 import type { Google3DToggle } from "./50-toggle-google-3d";
 import { raiseStructures, type Structures } from "./55-raise-the-structures";
 import { escapeHtml, layOutTheChrome, type Chrome } from "./70-lay-out-the-chrome";
+import { explainTheCamera } from "./75-explain-the-camera";
 
 /** A point on the visible surface. tier: 0 = the easement, 1 = the neighbourhood, 2 = outside;
  *  inRegion (tier < 2) is where drawing and voting are allowed. */
@@ -305,6 +306,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     fog.far = Math.min(fogReach * 1.25, 0.95 * camera.far);
     fog.near = Math.min(fogReach * 0.55, 0.5 * fog.far);
     frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight).verticesInView;
+    // the boundary's dashes are sized in screen pixels at the focus
+    shared.uPxM.value = (2 * rig.pose.distance * Math.tan(MathUtils.degToRad(camera.fov) / 2)) / Math.max(1, container.clientHeight);
     structures?.setZoom(rig.pose.distance);
     if (google) { google.update(); app.state.googleLoaded = google.loaded; }
     frameHooks.forEach((cb) => cb());
@@ -361,6 +364,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     setLayer, googleAvailable: !!key,
     zoom: (dir) => { if (dir === "home") setView("default"); else rig.zoomBy(dir === "in" ? 0.7 : 1 / 0.7); },
   });
+  // how to move the view, said on every load (`?tip=0` keeps it away, for the checks' shots)
+  explainTheCamera(app, container, params.get("tip") === "0");
   if (params.get("google") === "1" && key) setLayer("google", true).catch((e: unknown) => app.report(e, "Google 3D"));
   for (const l of ["trees", "buildings", "bridges", "piers", "features", "green"] as const) if (params.get(l) === "0") void setLayer(l, false);
 

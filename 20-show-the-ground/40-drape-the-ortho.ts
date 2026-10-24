@@ -3,11 +3,12 @@
 // gives way to tiling surfaces (asphalt, concrete, grass, leaf litter, water) chosen
 // by step 15's class rasters with a soft edge (42-texture-the-surfaces loads them);
 // lit by a simple hillshade, with the overlay projected on top and the study areas
-// shaded in two bands: full colour in the easement, edged by a soft cyan glow (and a
-// faint cyan fill while a tool is armed), the neighbourhood greyed by about 30 % with
-// a little less contrast (a soft step between them), the fog of war beyond. The
-// boundary rings show only for a moment where a placement is refused (or always with
-// `?rings=1`). The overlay part is a GLSL chunk shared with the Google tile materials
+// shaded in two bands: full colour in the easement, its edge drawn as City Edit draws its
+// city boundary (a crisp 2 px white line, dashed 6 px on 6 px over a fainter solid one,
+// and everything outside darkened 12 %) over a soft cyan glow (and a faint cyan fill while
+// a tool is armed), the neighbourhood greyed by about 45 % with lower contrast, the fog
+// of war beyond. The neighbourhood's own ring shows only for a moment where a placement
+// is refused, when the easement's line thickens too (or always with `?rings=1`). The overlay part is a GLSL chunk shared with the Google tile materials
 // (50-toggle-google-3d) so drawings and the shading sit on both surfaces; the tier
 // shading alone is patched into the structures' and the objects' materials too.
 import { Color, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
@@ -30,6 +31,16 @@ export interface SurfaceUniforms {
   uBuffer: IUniform<number>;
   uBand: IUniform<number>;
   uHoodGrey: IUniform<number>;
+  /** How far the neighbourhood's contrast eases toward a light grey, and how much darker everything outside the
+   *  easement is (City Edit's 12 % black wash beyond its city boundary), both 0..1. */
+  uHoodFlat: IUniform<number>;
+  uOutsideDim: IUniform<number>;
+  /** The easement's boundary line: its width (px), its opacity on the dashes and between them, and the
+   *  metres a screen pixel covers at the focus (set every frame; the dashes are 6 px long at the focus). */
+  uLinePx: IUniform<number>;
+  uLineOn: IUniform<number>;
+  uLineOff: IUniform<number>;
+  uPxM: IUniform<number>;
   uFogWidth: IUniform<number>;
   uFogColor: IUniform<Color>;
   uFogStrength: IUniform<number>;
@@ -75,13 +86,14 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
     uDist: { value: region.distanceTexture(distBounds) },
     uDistBounds: { value: new Vector4(...distBounds) },
     uBuffer: { value: region.bufferM },
-    uBand: { value: 16 },
-    uHoodGrey: { value: 0.3 },
+    uBand: { value: 3 },
+    uHoodGrey: { value: 0.45 }, uHoodFlat: { value: 0.2 }, uOutsideDim: { value: 0.12 },
+    uLinePx: { value: 2 }, uLineOn: { value: 0.9 }, uLineOff: { value: 0.35 }, uPxM: { value: 1 },
     uFogWidth: { value: 140 },
     uFogColor: { value: new Color("#b9c3cc") },
     uFogStrength: { value: 0.78 },
     uRecede: { value: 0 },
-    uGlow: { value: 0.38 }, uGlowColor: { value: new Color("#00c4d4") }, uArmed: { value: 0 },
+    uGlow: { value: 0.22 }, uGlowColor: { value: new Color("#00c4d4") }, uArmed: { value: 0 },
     uRings: { value: 0 }, uFlash: { value: 0 }, uFlashAt: { value: new Vector2() },
     uSurfFine: { value: null }, uSurfFineBox: { value: new Vector4() }, uSurfFineSize: { value: new Vector2(1, 1) },
     uSurfWide: { value: null }, uSurfWideBox: { value: new Vector4() }, uSurfWideSize: { value: new Vector2(1, 1) },
@@ -95,6 +107,7 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
 const SURFACE_PARS = /* glsl */ `
 uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uHeat; uniform sampler2D uDraw; uniform sampler2D uDrawWide; uniform sampler2D uFeat;
 uniform sampler2D uDist; uniform vec4 uDistBounds; uniform float uBuffer; uniform float uBand; uniform float uHoodGrey;
+uniform float uHoodFlat; uniform float uOutsideDim; uniform float uLinePx; uniform float uLineOn; uniform float uLineOff; uniform float uPxM;
 uniform float uFogWidth; uniform vec3 uFogColor; uniform float uFogStrength;
 uniform float uRecede; uniform float uGlow; uniform vec3 uGlowColor; uniform float uArmed;
 uniform float uRings; uniform float uFlash; uniform vec2 uFlashAt;
@@ -123,12 +136,13 @@ vec2 tierDistances(vec2 p) {
   return (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? vec2(1e5) : texture2D(uDist, uv).rg;
 }
 // The tiers' look on anything: full colour in the easement; the neighbourhood greyed by uHoodGrey with its
-// contrast eased toward a light grey (still alive); the fog of war beyond.
+// contrast eased toward a light grey (still alive) and darkened a little, as City Edit dims beyond its city
+// boundary; the fog of war beyond. The step at the boundary is crisp (a few metres), the line marks it.
 vec3 shadeByTier(vec3 col, vec2 d) {
   float hood = smoothstep(uBuffer - 0.5 * uBand, uBuffer + 0.5 * uBand, d.r);   // 0 in the easement, 1 beyond it
   float fog = smoothstep(0.0, uFogWidth, d.g);                                   // 0 inside the neighbourhood
   float grey = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(col, mix(mix(col, vec3(grey), uHoodGrey), vec3(0.62), 0.1), hood);
+  col = mix(col, mix(mix(col, vec3(grey), uHoodGrey), vec3(0.62), uHoodFlat) * (1.0 - uOutsideDim), hood);
   return mix(col, mix(vec3(grey), uFogColor, 0.55), fog * uFogStrength);
 }
 vec3 applyFogOfWar(vec3 col, vec3 world) {
@@ -144,9 +158,23 @@ vec3 applyFogOfWar(vec3 col, vec3 world) {
   col = mix(col, uGlowColor, clamp(glow + inside * uArmed, 0.0, 0.6));
   // the rings: always with ?rings=1, else only near a refused point while it flashes
   float rings = max(uRings, uFlash * (1.0 - smoothstep(150.0, 400.0, distance(p, uFlashAt))));
-  float ringA = (1.0 - smoothstep(0.0, mix(1.6, 5.0, uFlash), abs(edge))) * 0.35 * (1.0 - fog);
+  // City Edit's city boundary on the easement's edge: a crisp line uLinePx wide on screen (thicker while it
+  // flashes), dashed 6 px on 6 px at the focus's scale (the dash length steps by powers of two as the zoom
+  // changes, so the dashes stay put while it moves) over a fainter solid line, so it never breaks up
+  float px = max(fwidth(d.r), 1e-4);
+  float halfW = 0.5 * mix(uLinePx, 3.0 * uLinePx, uFlash * rings);
+  float line = 1.0 - smoothstep(halfW - 0.5, halfW + 0.5, abs(edge) / px);
+  if (line > 0.0) {
+    // along the boundary: the distance field's gradient turned a quarter (sampled a metre each way)
+    vec2 g = vec2(tierDistances(p + vec2(1.0, 0.0)).r - tierDistances(p - vec2(1.0, 0.0)).r,
+                  tierDistances(p + vec2(0.0, 1.0)).r - tierDistances(p - vec2(0.0, 1.0)).r);
+    float along = dot(p, normalize(vec2(-g.y, g.x) + 1e-6));
+    float dashM = exp2(floor(log2(12.0 * uPxM) + 0.5));
+    float dash = step(0.5, fract(along / dashM));
+    col = mix(col, vec3(1.0), line * mix(uLineOff, uLineOn, max(dash, uFlash * rings)) * (1.0 - fog));
+  }
   float ringB = (1.0 - smoothstep(0.0, mix(2.4, 7.0, uFlash), abs(d.g))) * mix(0.18, 0.75, uFlash);
-  col = mix(col, vec3(1.0), max(ringA, ringB) * rings);
+  col = mix(col, vec3(1.0), ringB * rings);
   col = mix(col, col * 0.55, uRecede);
   return col;
 }

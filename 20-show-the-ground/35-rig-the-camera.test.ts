@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector2, Vector3 } from "three";
-import { CameraRig, RIG, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, type Pose } from "./35-rig-the-camera";
+import { CameraRig, RIG, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, type Pose, isDoublePress } from "./35-rig-the-camera";
 
 const flat = () => 0;
 const slope = (x: number, y: number) => 0.05 * x + 0.02 * y;
@@ -122,5 +122,15 @@ describe("the rig", () => {
     expect(rig.pose.headingDeg).toBeGreaterThan(350); // toward 10° through 0°, not back through 180°
     while (rig.update(1 / 60)) { /* settle */ }
     expect(rig.pose.headingDeg).toBeCloseTo(10, 9);
+  });
+});
+
+describe("the double press", () => {
+  it("is a second press soon after a click and near it (the press that turns the view while held)", () => {
+    const click = { t: 1000, x: 200, y: 300 };
+    expect(isDoublePress(click, { t: 1250, x: 204, y: 297 })).toBe(true);
+    expect(isDoublePress(click, { t: 1000 + RIG.doublePressMs + 1, x: 200, y: 300 })).toBe(false); // too late
+    expect(isDoublePress(click, { t: 1100, x: 200 + RIG.doublePressPx + 1, y: 300 })).toBe(false); // too far
+    expect(isDoublePress(null, { t: 1100, x: 200, y: 300 })).toBe(false);
   });
 });

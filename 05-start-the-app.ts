@@ -2,6 +2,7 @@
 // 20-show-the-ground/05-keep-the-app-state.ts), hands it to each step in story order, and
 // keeps a small typed debug handle on `window.exit12n` for the headless checks. Every
 // step lives in its numbered folder.
+import type { Scene } from "three";
 import { showTheGround, type FrameStats } from "@show-the-ground/00-show-the-ground";
 import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
@@ -25,6 +26,8 @@ export interface DebugHandle {
   frameStats?: FrameStats;
   /** Draw a frame (the scene renders on demand; a probe calls this to keep it drawing). */
   requestRender?(): void;
+  /** The scene, for probes that look at what stands in it (the ghosts, the trees). */
+  scene?: Scene;
   /** Where a local point on the visible surface is on screen (client pixels), for probes that drive the pointer. */
   screenOf?(x: number, y: number): { x: number; y: number };
   tools?: DrawTools;
@@ -57,7 +60,7 @@ async function openTheStore(app: App): Promise<{ store: SubmissionStore; authorI
 async function main(app: App, debug: DebugHandle) {
   const el = (id: string) => { const e = document.getElementById(id); if (!e) throw new Error(`index.html has no #${id}`); return e; };
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
-  Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf });
+  Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf, scene: ground.scene });
   const { store, authorId, voterId } = await openTheStore(app);
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });

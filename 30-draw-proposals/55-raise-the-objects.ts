@@ -4,10 +4,11 @@
 // the scene's sun and take the tiers' look (greyed in the neighbourhood). The selection
 // and the drawing under the pointer are lifted rather than recoloured, and the selection
 // carries the only drawing label: its name and net votes. Ghosts, translucent at 55 % and
-// at full colour, are the same objects: the placement to come under the cursor (red where
-// it is refused), a drawing waiting for its author's +, and the path being pressed out.
+// at full colour, are the same objects hovering 0.3 m over a soft shadow on the ground
+// until they are placed: the placement to come under the cursor (red where it is refused),
+// a drawing waiting for its author's +, and the path being pressed out.
 // Objects are rebuilt only when what they show changes, and when a model arrives.
-import { Group, type Material, type Mesh, type Object3D } from "three";
+import { CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
@@ -20,15 +21,61 @@ import type { DrawingTool } from "./40-keep-the-drawing-state";
 const LIFT = { selected: 0.6, hover: 0.3, perM: 0.04 };
 /** A ghost's opacity, and its tint where the placement would be refused (City Edit's "against" red). */
 const GHOST = { opacity: 0.55, refused: "#dc343b" };
+/** How high a ghost hovers over the ground until it is placed (m), and its soft shadow's darkness and reach
+ *  (times the ghost's size). */
+export const HOVER = { m: 0.3, shadow: 0.6, reach: 1.5 };
+
+/** The soft shadow under a hovering ghost: a dark disc fading out to its rim, flat on the ground (one geometry
+ *  and one material for every ghost, never disposed with one). */
+let shadowParts: { geometry: PlaneGeometry; material: MeshBasicMaterial } | null = null;
+function softShadow(sizeM: number): Mesh {
+  if (!shadowParts) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!, grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(0,0,0,1)"); grad.addColorStop(0.75, "rgba(0,0,0,.9)"); grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+    const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    shadowParts = { geometry, material: new MeshBasicMaterial({ color: "#000000", map: new CanvasTexture(c), transparent: true, opacity: HOVER.shadow, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
+  }
+  const m = new Mesh(shadowParts.geometry, shadowParts.material);
+  m.name = "ghost-shadow";
+  m.scale.set(sizeM * HOVER.reach, 1, sizeM * HOVER.reach);
+  m.position.y = 0.05;
+  m.renderOrder = -1;
+  m.userData.ghost = true; m.userData.shared = true;
+  return m;
+}
 
 /** The placement to come, under the cursor: the armed preset at its size and turn, and whether it may go there. */
 export interface Ghost { typeId: string; widthM: number; shape: Shape; color: string; rotationDeg: number; x: number; y: number; ok: boolean }
 
-/** A point drawing's object as a ghost: its model or shape over a footprint of its size, translucent (or all red). */
+/** A point drawing's object as a ghost: its model or shape over a footprint of its size, translucent (or all red),
+ *  hovering HOVER.m over its soft shadow. */
 function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
-  const obj = pointObject(kit, g.typeId, g.widthM, g.shape);
-  obj.add(footprint(g.widthM, g.shape, g.color));
-  restyle(obj, g.ok ? { opacity: GHOST.opacity } : { opacity: GHOST.opacity, tint: GHOST.refused });
+  const body = pointObject(kit, g.typeId, g.widthM, g.shape);
+  body.add(footprint(g.widthM, g.shape, g.color));
+  restyle(body, g.ok ? { opacity: GHOST.opacity } : { opacity: GHOST.opacity, tint: GHOST.refused });
+  body.position.y = HOVER.m;
+  const obj = new Group();
+  obj.add(body, softShadow(g.widthM));
+  return obj;
+}
+
+/** A line drawing's lane strip as a ghost: translucent, hovering HOVER.m over a dark strip of its shadow. */
+function ghostStrip(kit: ModelKit, coords: Parameters<typeof laneStrip>[1], widthM: number, typeId: string, color: string): Group {
+  const obj = new Group();
+  // a plain strip (no type, so a tree-lined street's trees are not doubled in black), pulled toward the camera so
+  // the terrain's level of detail never shows through it
+  const shadow = restyle(laneStrip(kit, coords, widthM * 1.15, "", color, 0.1), { opacity: HOVER.shadow * 0.6, tint: "#000000" });
+  shadow.name = "ghost-shadow";
+  shadow.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    m.material = Object.assign((m.material as Material).clone(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.userData.ownMaterial = true;
+  });
+  obj.add(restyle(laneStrip(kit, coords, widthM, typeId, color, 0.08 + HOVER.m), { opacity: GHOST.opacity }), shadow);
   return obj;
 }
 
@@ -41,6 +88,8 @@ export class DrawingObjects {
   private ghostObj: { key: string; obj: Object3D } | null = null;
   private draftObj: { legs: unknown; obj: Object3D } | null = null;
   hoverId: string | null = null;
+  /** The selection's size when it was selected: its lift keeps to it while its popup resizes it, so it never moves. */
+  private liftedAt: { id: string; widthM: number } | null = null;
   /** The placement to come (set by the pointer while Place is armed), or null. */
   ghost: Ghost | null = null;
 
@@ -94,12 +143,13 @@ export class DrawingObjects {
     if (this.draftObj) { this.group.remove(this.draftObj.obj); dispose(this.draftObj.obj); this.draftObj = null; }
     if (!d || !legs.length || this.ground.googleShown()) return;
     const st = this.tool.style;
-    const obj = restyle(laneStrip(this.kit, this.tool.coordsOf(legs as NonNullable<(typeof legs)[number]>[]), st.widthM, st.typeId, st.color), { opacity: GHOST.opacity });
+    const obj = ghostStrip(this.kit, this.tool.coordsOf(legs as NonNullable<(typeof legs)[number]>[]), st.widthM, st.typeId, st.color);
     this.draftObj = { legs: d.legs[0], obj };
     this.group.add(obj);
   }
 
   private renderNow(): void {
+    if (this.liftedAt && this.liftedAt.id !== this.tool.selectedId) this.liftedAt = null;
     this.renderGhost();
     this.renderDraft();
     const shown = new Map(this.tool.visible().map((s) => [s.id, s]));
@@ -124,8 +174,8 @@ export class DrawingObjects {
     const provisional = this.tool.isProvisional(s);
     if (s.kind === "line") {
       // the strip follows the DEM's heights; over Google's mesh (other heights) the overlay's fill shows the line instead
-      const g = googleOn ? new Group() : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
-      if (provisional) restyle(g, { opacity: GHOST.opacity }); else this.ground.shadeByTier(g);
+      const g = googleOn ? new Group() : provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
+      if (!provisional) this.ground.shadeByTier(g);
       g.userData.base = 0;
       return g;
     }
@@ -142,8 +192,15 @@ export class DrawingObjects {
   }
 
   private lift(s: Submission, obj: Object3D): void {
-    const look = s.id === this.tool.selectedId ? LIFT.selected : s.id === this.hoverId ? LIFT.hover : 0;
-    obj.position.y = (obj.userData.base as number) + (look ? look + LIFT.perM * Math.min(s.widthM, 20) : 0);
+    const selected = s.id === this.tool.selectedId;
+    if (selected && this.liftedAt?.id !== s.id) this.liftedAt = { id: s.id, widthM: s.widthM };
+    const look = selected ? LIFT.selected : s.id === this.hoverId ? LIFT.hover : 0;
+    const w = selected ? this.liftedAt!.widthM : s.widthM;
+    const rise = look ? look + LIFT.perM * Math.min(w, 20) : 0;
+    obj.position.y = (obj.userData.base as number) + rise;
+    // a ghost's shadow stays on the ground however high the ghost rises
+    const shadow = obj.getObjectByName("ghost-shadow");
+    if (shadow) shadow.position.y = (shadow instanceof Mesh && shadow.userData.shared ? 0.05 : 0) - rise;
   }
 
   /** The selection's label: what it is and its net votes, above its object. */

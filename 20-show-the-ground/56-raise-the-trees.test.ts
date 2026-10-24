@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BoxGeometry, Color, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
-import { canopyOf, isConifer, modelledTrees, treeForm, treeVariant, treesFromTable, type TreeRow, type TreeVariant } from "./56-raise-the-trees";
+import { BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, type InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
+import { TRUNK_SINK_M, canopyOf, isConifer, modelledTrees, treeForm, treeMeshes, treeVariant, treesFromTable, type TreeRow, type TreeVariant } from "./56-raise-the-trees";
 
 describe("treeForm", () => {
   it("sizes a tree from the measurement, trunk from dbh", () => {
@@ -65,9 +65,14 @@ describe("modelledTrees", () => {
     const m = g.children[0] as InstancedMesh;
     const mat = new Matrix4(), pos = new Vector3(), q = new Quaternion(), sc = new Vector3();
     m.getMatrixAt(0, mat); mat.decompose(pos, q, sc);
-    expect(pos.y).toBeCloseTo(2, 6); // on the measured ground
-    expect(sc.y).toBeCloseTo(2, 6); // 12 m tall from a 6 m model
+    expect(TRUNK_SINK_M).toBe(0.2);
+    expect(pos.y).toBeCloseTo(2 - TRUNK_SINK_M, 6); // its foot sunk into the measured ground
+    expect(sc.y).toBeCloseTo((12 + TRUNK_SINK_M) / 6, 6); // still 12 m above the ground from a 6 m model
     expect(sc.x).toBeCloseTo(1.5, 6); // a 6 m crown from a 4 m model
+  });
+  it("draws both sides of every face, as City Edit does (the models' materials are double-sided)", () => {
+    const g = modelledTrees([[0, 0, 2, 12, 3, null, null]], [], () => 0, [variant(4, 6)], 150);
+    expect(((g.children[0] as InstancedMesh).material as Material).side).toBe(DoubleSide);
   });
   it("gives a tree the same variant and turn on every load (seeded by its position)", () => {
     const trees: TreeRow[] = Array.from({ length: 40 }, (_, i) => [i * 3.7, i * 1.3, 0, 10, 2, null, null]);
@@ -95,5 +100,45 @@ describe("treeVariant", () => {
     expect(v.geometry.getAttribute("color").count).toBe(v.geometry.getAttribute("position").count);
     expect(v.canopy.g).toBeCloseTo(0.11, 6); // the canopy is the green part, not the trunk
     expect(canopyOf([v, { ...v, canopy: new Color(0.05, 0.13, 0.05) }]).g).toBeCloseTo(0.12, 6);
+  });
+});
+
+/** How many triangles wind against their own vertex normals (a flipped face). */
+function flippedFaces(geo: import("three").BufferGeometry): number {
+  const pos = geo.getAttribute("position"), nor = geo.getAttribute("normal"), idx = geo.index!;
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3();
+  let flipped = 0;
+  for (let t = 0; t < idx.count; t += 3) {
+    const [i, j, k] = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, j); c.fromBufferAttribute(pos, k);
+    const face = b.sub(a).cross(c.sub(a));
+    n.fromBufferAttribute(nor, i).add(new Vector3().fromBufferAttribute(nor, j)).add(new Vector3().fromBufferAttribute(nor, k));
+    if (face.dot(n) < 0) flipped++;
+  }
+  return flipped;
+}
+
+describe("treeVariant's trunk", () => {
+  it("turns back the faces the decimated models wind inside out (their normals say which way is out)", () => {
+    const box = new BoxGeometry(0.4, 4, 0.4);
+    const idx = box.index!;
+    // flip every other triangle, as City Edit's -low and -medium trunks have about a third of theirs
+    for (let t = 0; t < idx.count; t += 6) { const j = idx.getX(t + 1); idx.setX(t + 1, idx.getX(t + 2)); idx.setX(t + 2, j); }
+    expect(flippedFaces(box)).toBeGreaterThan(0);
+    const root = new Group();
+    root.add(new Mesh(box, new MeshStandardMaterial({ color: new Color(0.07, 0.025, 0.002) })));
+    expect(flippedFaces(treeVariant(root, 1).geometry)).toBe(0);
+  });
+});
+
+describe("treeMeshes' trunks", () => {
+  it("are closed cylinders sunk into the ground", () => {
+    const [trunk] = treeMeshes([[0, 0, 3, 12, 3, 10, null]], [], () => 0);
+    const geo = trunk!.geometry as CylinderGeometry;
+    expect(geo.parameters.openEnded).toBe(false);
+    expect(geo.parameters.radialSegments).toBeGreaterThanOrEqual(6);
+    const mat = new Matrix4(), pos = new Vector3(), q = new Quaternion(), sc = new Vector3();
+    trunk!.getMatrixAt(0, mat); mat.decompose(pos, q, sc);
+    expect(pos.y - sc.y / 2).toBeCloseTo(3 - TRUNK_SINK_M, 6); // its foot under the measured ground
   });
 });

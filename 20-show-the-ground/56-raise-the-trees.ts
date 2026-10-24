@@ -5,12 +5,16 @@
 // (trunks, crowns): crowns in the models' canopy green covering half their samples (alpha
 // to coverage: drawn with the opaque, no sorting), so the ground shows between them and
 // the change of look at the switch does not pop; conifers keep dull green crowns of their own.
-import { BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, type Material, type Mesh, MeshLambertMaterial, Object3D } from "three";
+// Every trunk is closed and its foot sunk TRUNK_SINK_M into the ground, so a slope never shows under it.
+import { BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, type Material, type Mesh, MeshLambertMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { z } from "zod";
 import type { TreeRow, treesTableSchema } from "./15-read-the-data-files";
 
 export type { TreeRow };
+
+/** How far every trunk's foot goes below the ground under the tree (m). */
+export const TRUNK_SINK_M = 0.2;
 
 /** Tree size from trunk diameter (inches): a 4" sapling is ~5 m, a 24" oak ~16 m (census trees, outside the scan). */
 export function treeSize(dbhIn: number): { heightM: number; crownM: number; trunkM: number } {
@@ -53,7 +57,7 @@ export const BARE_CROWN = new Color("#8a7f72");
 export function treeMeshes(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number, canopy: Color = BARE_CROWN): InstancedMesh[] {
   const n = scanned.length + census.length;
   if (!n) return [];
-  const trunk = new InstancedMesh(new CylinderGeometry(0.35, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: "#3f362e" }), n);
+  const trunk = new InstancedMesh(new CylinderGeometry(0.35, 0.5, 1, 6), new MeshLambertMaterial({ color: "#3f362e" }), n);
   const crown = new InstancedMesh(new IcosahedronGeometry(1, 0),
     new MeshLambertMaterial({ color: "#ffffff", flatShading: true, opacity: 0.5, alphaToCoverage: true }), n);
   trunk.name = "trunks"; crown.name = "crowns";
@@ -61,7 +65,8 @@ export function treeMeshes(scanned: TreeRow[], census: [number, number, number][
   const place = (i: number, x: number, y: number, baseZ: number, topZ: number, crownBottomZ: number, crownR: number, trunkD: number, isConif: boolean) => {
     const r01 = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 1000 / 1000;
     const trunkTop = crownBottomZ + 0.4 * (topZ - crownBottomZ);
-    o.position.set(x, (baseZ + trunkTop) / 2, -y); o.scale.set(trunkD, trunkTop - baseZ, trunkD); o.rotation.set(0, 0, 0); o.updateMatrix();
+    const foot = baseZ - TRUNK_SINK_M;
+    o.position.set(x, (foot + trunkTop) / 2, -y); o.scale.set(trunkD, trunkTop - foot, trunkD); o.rotation.set(0, 0, 0); o.updateMatrix();
     trunk.setMatrixAt(i, o.matrix);
     o.position.set(x, (crownBottomZ + topZ) / 2, -y); o.scale.set(crownR, (topZ - crownBottomZ) / 2, crownR); o.rotation.set(0, r01 * 6.28, 0); o.updateMatrix();
     crown.setMatrixAt(i, o.matrix);
@@ -103,6 +108,7 @@ export function treeVariant(root: Object3D, lift = 1.3): TreeVariant {
     geo.setIndex(m.geometry.index ? m.geometry.index.clone() : [...Array(geo.getAttribute("position").count).keys()]);
     geo.applyMatrix4(m.matrixWorld);
     if (!geo.getAttribute("normal")) geo.computeVertexNormals();
+    windWithTheNormals(geo);
     const mat = ([] as Material[]).concat(m.material)[0] as Material & { color?: Color };
     const col = (mat.color ?? new Color("#777777")).clone().multiplyScalar(lift);
     const n = geo.getAttribute("position").count, rgb = new Float32Array(n * 3);
@@ -126,6 +132,22 @@ export function treeVariant(root: Object3D, lift = 1.3): TreeVariant {
   return { geometry, width: b.max.x - b.min.x, depth: b.max.z - b.min.z, height: b.max.y, canopy: leaves ? canopy.multiplyScalar(1 / leaves) : BARE_CROWN.clone() };
 }
 
+/** City Edit's decimated trunks (the -low and -medium files) wind about a third of their faces inside out; its
+ *  double-sided materials hide that, but the lighting still takes such a face for a back face. The exports' normals
+ *  still point out, so each face winds the way its vertices' normals say. */
+function windWithTheNormals(geo: BufferGeometry): void {
+  const pos = geo.getAttribute("position"), nor = geo.getAttribute("normal"), idx = geo.index;
+  if (!idx) return;
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), m = new Vector3();
+  for (let t = 0; t + 2 < idx.count; t += 3) {
+    const i = idx.getX(t), j = idx.getX(t + 1), k = idx.getX(t + 2);
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, j).sub(a); c.fromBufferAttribute(pos, k).sub(a);
+    n.fromBufferAttribute(nor, i).add(m.fromBufferAttribute(nor, j)).add(m.fromBufferAttribute(nor, k));
+    if (b.cross(c).dot(n) < 0) { idx.setX(t + 1, k); idx.setX(t + 2, j); }
+  }
+  idx.needsUpdate = true;
+}
+
 /** The mean canopy colour of the variants (the far crowns take it, so the switch at 400 m does not pop). */
 export function canopyOf(variants: TreeVariant[]): Color {
   if (!variants.length) return BARE_CROWN.clone();
@@ -138,7 +160,8 @@ const hash = (x: number, y: number, k = 1) => ((((x * 73856093) ^ (y * 19349663 
 
 /** Every deciduous tree as a model scaled to its measured height and crown, a variant and a turn chosen by its
  *  position (stable across loads), in chunks `chunkM` square, one instanced mesh per chunk and variant, so three.js
- *  culls the chunks out of view. Conifers keep their crowns (treeMeshes). Matte; they cast no shadow. */
+ *  culls the chunks out of view, each foot sunk TRUNK_SINK_M. Conifers keep their crowns (treeMeshes). Matte, both
+ *  sides of a face drawn as City Edit draws them; they cast no shadow. */
 export function modelledTrees(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number,
   variants: TreeVariant[], chunkM = 150): Group {
   const group = new Group();
@@ -161,7 +184,7 @@ export function modelledTrees(scanned: TreeRow[], census: [number, number, numbe
     const { heightM, crownM } = treeSize(dbh);
     add({ x, y, baseZ: groundAt(x, y), h: heightM, crownR: crownM, turn: hash(x, y), tint: hash(x, y, 3) }, x, y);
   }
-  const paint = new MeshLambertMaterial({ vertexColors: true });
+  const paint = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
   const o = new Object3D(), c = new Color();
   for (const perVariant of chunks.values()) perVariant.forEach((trees, vi) => {
     if (!trees.length) return;
@@ -169,10 +192,10 @@ export function modelledTrees(scanned: TreeRow[], census: [number, number, numbe
     const mesh = new InstancedMesh(v.geometry, paint, trees.length);
     mesh.name = "tree-chunk";
     trees.forEach((t, i) => {
-      const sy = t.h / v.height;
+      const sy = (t.h + TRUNK_SINK_M) / v.height;
       // as wide as the measured crown, but never so squashed or stretched that the model stops reading as a tree
       const sxz = Math.min(1.6 * sy, Math.max(0.6 * sy, (2 * t.crownR) / Math.max(v.width, v.depth)));
-      o.position.set(t.x, t.baseZ, -t.y); o.scale.set(sxz, sy, sxz); o.rotation.set(0, t.turn * Math.PI * 2, 0); o.updateMatrix();
+      o.position.set(t.x, t.baseZ - TRUNK_SINK_M, -t.y); o.scale.set(sxz, sy, sxz); o.rotation.set(0, t.turn * Math.PI * 2, 0); o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
       mesh.setColorAt(i, c.setScalar(0.88 + 0.24 * t.tint));
     });

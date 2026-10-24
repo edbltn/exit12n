@@ -2,11 +2,13 @@
 // Select), the armed one naming its preset with its picture; the preset menu, open only
 // while Place or Draw path is (a searchable list with a picture of each preset: for Place
 // the meeting's presets first, "create your own" last; for Draw path every route type;
-// arrows, Enter and Escape work in it); a popup beside the selected drawing of mine that
-// shapes it (a place: circle or square and its radius, a name for create-your-own; a line:
-// its type and width), and for a new drawing the + that places it; and the selection's
-// card in the rail: what it is, the Cast buttons (− against, + for), the note. Under 900 px
-// the popup sits just above the bottom sheet. It renders from the tool's state and calls the tool.
+// arrows, Enter and Escape work in it); a popup that shapes the selected drawing of mine (a
+// place: circle or square and its radius, a name for create-your-own; a line: its type and
+// width), and for a new drawing the + that places it, docked at the top of the right-hand
+// column (the rail's cards move down for it) so it never moves while its slider is dragged;
+// and the selection's card in the rail: what it is, the Cast buttons (− against, + for), the
+// note. Under 900 px the popup sits just above the bottom sheet. It renders from the tool's
+// state and calls the tool. It also hands the toolbar's trees toggle the tree preset's picture.
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
@@ -45,10 +47,12 @@ export class DrawingChrome {
     // one menu at a time: the popup steps aside while the presets or the layers are open
     app.on("menu", () => { this.renderPresets(); this.renderPopup(); });
     ground.controls.addToggle("show-others", "Others' drawings", tool.showOthers, (on) => tool.setShowOthers(on));
-    ground.onFrame(() => this.placePopup());
-    window.addEventListener("resize", () => this.placePopup());
+    // docked (90-style-the-page.css): the rail below it starts this much lower
+    new ResizeObserver(() => document.documentElement.style.setProperty("--popup-height", `${this.popup.offsetHeight}px`)).observe(this.popup);
     // a picture arrived: swap it in where City Edit's icon stood
-    pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderPopup(); this.renderCard(); };
+    const treesPicture = () => ground.controls.setTreesPicture(pictures.url("add-tree"));
+    pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderPopup(); this.renderCard(); treesPicture(); };
+    treesPicture();
   }
   private icon(typeId: string, cls = "preset-icon"): string {
     return `<img class="${cls}" src="${this.pictures.url(typeId)}" width="20" height="20" alt="" aria-hidden="true">`;
@@ -167,7 +171,6 @@ export class DrawingChrome {
     this.bindPopup(sel);
     const fresh = this.popupFor !== sel.id;
     this.popupFor = sel.id;
-    this.placePopup();
     if (fresh) this.keepInView(sel);
   }
   /** The popup's head: the preset's picture and name, and for a new drawing the + that places it. */
@@ -222,38 +225,6 @@ export class DrawingChrome {
       type.addEventListener("change", () => style({ typeId: type.value }));
     }
   }
-  /** Beside the selection on a wide screen, clear of all of it on screen (right of it, else left, else below,
-   *  never under the rail or the toolbar); above the sheet on a narrow one. */
-  private placePopup(): void {
-    const sel = this.tool.selected();
-    if (this.popup.hidden || !sel) return;
-    if (window.matchMedia(NARROW).matches) { this.popup.style.left = this.popup.style.top = ""; return; }
-    // the selection's extent on screen: its footprint's corners, or points along its path, and its label above it
-    const pts: [number, number][] = sel.kind === "point"
-      ? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([dx, dy]) => [sel.coords[0]![0] + dx! * sel.widthM * 0.6, sel.coords[0]![1] + dy! * sel.widthM * 0.6])
-      : sel.coords.filter((_, i) => i % Math.max(1, Math.floor(sel.coords.length / 24)) === 0 || i === sel.coords.length - 1).map((c) => [c[0], c[1]]);
-    const box = this.ground.canvas.getBoundingClientRect(), v = new Vector3();
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const [x, y] of pts) {
-      v.set(x, this.ground.surfaceHeightAt(x, y), -y).project(this.ground.camera);
-      const sx = box.left + ((v.x + 1) / 2) * box.width, sy = box.top + ((1 - v.y) / 2) * box.height;
-      x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
-    }
-    const labelPad = 90; // the selection's label is centred over it
-    x0 -= labelPad; x1 += labelPad; y0 -= 40;
-    const rail = this.ground.rail.getBoundingClientRect();
-    const right = rail.width && !this.ground.rail.classList.contains("menu-open") ? rail.left - 10 : window.innerWidth - 10;
-    const top0 = (document.getElementById("chrome")?.getBoundingClientRect().bottom ?? 60) + 8, bottom = window.innerHeight - 40;
-    const w = this.popup.offsetWidth, h = this.popup.offsetHeight, gap = 16;
-    const cy = Math.max(top0, Math.min(bottom - h, (y0 + y1) / 2 - h / 2));
-    let left: number, top: number;
-    if (x1 + gap + w <= right) { left = x1 + gap; top = cy; }
-    else if (x0 - gap - w >= 10) { left = x0 - gap - w; top = cy; }
-    else { left = Math.max(10, Math.min(right - w, (x0 + x1) / 2 - w / 2)); top = y1 + gap + h <= bottom ? y1 + gap : Math.max(top0, y0 - gap - h); }
-    this.popup.style.left = `${Math.max(10, Math.min(right - w, left))}px`;
-    this.popup.style.top = `${Math.max(top0, Math.min(bottom - h, top))}px`;
-  }
-
   /** On a narrow screen the popup and the sheet cover the lower half: a new selection there glides up into the
    *  upper part of the view (the camera keeps it a quarter of the way down while it settles). */
   private keepInView(sel: Submission): void {
