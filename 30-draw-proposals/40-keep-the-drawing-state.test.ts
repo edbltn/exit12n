@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, extendSpots, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 
 // A flat world: 1e-5 degrees is one metre either way; drawing is allowed where x < 100.
@@ -20,10 +20,12 @@ function tool(route = straight) {
   return { t, changes, store };
 }
 const at = (x: number, y: number): LatLon => ({ lat: y / 1e5, lon: x / 1e5 });
+/** Points to the micrometre (the flat world's degrees round-trip a hair off). */
+const um = (pts: XYZ[] | undefined) => (pts ?? []).map((p) => p.map((v) => Math.round(v * 1e6) / 1e6 + 0));
 const theirs = (over: Partial<Submission> = {}): Submission => ({ id: "theirs-1", kind: "point", typeId: "add-tree", widthM: 1.5, shape: "circle", color: "#000000", coords: [[1, 1, 0]], authorId: "them", votes: [{ voterId: "them", dir: 1 }], createdAt: 1, ...over });
 
 describe("placing", () => {
-  it("puts the chosen preset down provisionally where the ground was clicked, and saves it on the author's +", async () => {
+  it("saves the chosen preset at once where the ground was clicked, with its author's +", async () => {
     const { t, changes, store } = tool();
     t.setMode("place");
     await t.setStyle({ typeId: "add-bench" });
@@ -31,29 +33,18 @@ describe("placing", () => {
     expect(dot).toMatchObject({ typeId: "add-bench", shape: "square" });
     expect(t.mode).toBe("select");
     expect(t.selected()?.id).toBe(dot.id);
-    expect(t.isProvisional(dot)).toBe(true);
-    expect(t.visible().map((s) => s.id)).toEqual([dot.id]); // shown (as a ghost) while it waits
-    expect(await store.list()).toEqual([]); // not saved yet
-    expect(t.submissions()).toEqual([]);
-    await t.vote(-1); // only the author's + places it
-    expect(await store.list()).toEqual([]);
-    await t.vote(1);
-    expect((await store.list()).map((s) => s.id)).toEqual([dot.id]);
-    expect(t.selected()?.votes).toEqual([{ voterId: "me", dir: 1 }]);
-    expect(t.isProvisional(t.selected())).toBe(false);
+    expect(t.isProvisional(dot)).toBe(false);
+    expect((await store.list()).map((s) => [s.id, s.votes])).toEqual([[dot.id, [{ voterId: "me", dir: 1 }]]]);
+    expect(t.submissions().map((s) => s.id)).toEqual([dot.id]);
     expect(changes.some((c) => c.submissions)).toBe(true);
   });
-  it("discards an unconfirmed place when anything else is chosen, or another tool", async () => {
+  it("drops a placement whose save failed", async () => {
     const { t, store } = tool();
+    store.add = async () => { throw new Error("offline"); };
     t.setMode("place");
-    await t.placeDot(at(10, 20));
-    t.select(null); // Escape, or a click on empty ground
+    await expect(t.placeDot(at(10, 20))).rejects.toThrow("offline");
     expect(t.subs.size).toBe(0);
-    t.setMode("place");
-    await t.placeDot(at(10, 20));
-    t.setMode("path");
-    expect(t.subs.size).toBe(0);
-    expect(await store.list()).toEqual([]);
+    expect(t.selectedId).toBeNull();
   });
   it("places at the turn the ghost showed", async () => {
     const { t } = tool();
@@ -61,14 +52,6 @@ describe("placing", () => {
     t.turnPlacement(15); t.turnPlacement(15); t.turnPlacement(-45);
     expect(t.placeTurnDeg).toBe(345);
     expect((await t.placeDot(at(10, 20))).rotationDeg).toBe(345);
-  });
-  it("keeps an unconfirmed drawing through the room's poll", async () => {
-    const { t } = tool();
-    t.setMode("place");
-    const dot = await t.placeDot(at(10, 20));
-    t.absorb([theirs()]);
-    expect(t.subs.has(dot.id)).toBe(true);
-    expect(t.selected()?.id).toBe(dot.id);
   });
   it("hides a saved drawing from the map once its last + is taken back, but keeps it", async () => {
     const { t, store } = tool();
@@ -143,9 +126,7 @@ describe("drawing a path by pressing and dragging", () => {
     expect(line!.waypoints!.map((w) => w.map((v) => Math.round(v)))).toEqual([[0, 0, 0], [30, 0, 0]]);
     expect(t.mode).toBe("select");
     expect(t.selected()?.id).toBe(line!.id);
-    expect((await store.list()).length).toBe(0); // provisional until the author's +
-    await t.vote(1);
-    expect((await store.list()).length).toBe(1);
+    expect((await store.list()).map((s) => s.votes)).toEqual([[{ voterId: "me", dir: 1 }]]); // saved on release, with my +
   });
   it("follows only the latest cursor while a route is on its way", async () => {
     let calls = 0;
@@ -201,23 +182,64 @@ describe("reshaping a line by dragging it", () => {
     expect(moved!.waypoints!.length).toBe(3);
     expect(moved!.waypoints![1]![1]).toBeCloseTo(25, 6);
   });
-  it("extends a line from the end that is grabbed, routing only the new leg", async () => {
+  it("moves the end that is grabbed, re-routing only its leg, snapped to the 0.5 m grid", async () => {
+    const { t, store } = tool();
+    const line = await aLine(t);
+    let before = t.routeStats.legs;
+    expect(t.beginReshape(line.id, at(40, 0.5), 2)).toBe("move-end");
+    await t.reshapeTo(at(40.3, 29.8));
+    const moved = (await t.endReshape())!;
+    expect(t.routeStats.legs - before).toBe(1);
+    expect(um(moved.waypoints)).toEqual([[0, 0, 0], [40.5, 30, 0]]); // still two-ended: no new leg
+    before = t.routeStats.legs;
+    expect(t.beginReshape(line.id, at(0.4, 0), 2)).toBe("move-start");
+    await t.reshapeTo(at(-10.1, 0.2));
+    const both = (await t.endReshape())!;
+    expect(t.routeStats.legs - before).toBe(1);
+    expect(um(both.waypoints)).toEqual([[-10, 0, 0], [40.5, 30, 0]]);
+    expect(um([both.coords[0]!])).toEqual([[-10, 0, 0]]);
+    expect((await store.list())[0]!.waypoints!.length).toBe(2);
+  });
+  it("moves only the first or last leg of a bent line", async () => {
+    const { t } = tool();
+    const line = await aLine(t);
+    await t.bendLine(line.id, at(20, 0), at(20, 15));
+    const before = t.routeStats.legs;
+    const moved = await t.moveEnd(line.id, "start", at(0, -10));
+    expect(t.routeStats.legs - before).toBe(1);
+    expect(moved.waypoints!.map((w) => [w[0], Math.round(w[1] * 1e6) / 1e6])).toEqual([[0, -10], [20, 15], [40, 0]]);
+  });
+  it("extends a line only from its + beyond an end, routing only the new leg", async () => {
     const { t } = tool();
     const line = await aLine(t);
     const before = t.routeStats.legs;
-    expect(t.beginReshape(line.id, at(40, 0.5), 2)).toBe("extend-end");
+    expect(t.beginExtend(line.id, "end")).toBe(true);
+    expect(t.reshaping()).toMatchObject({ kind: "extend-end", index: 2 });
     await t.reshapeTo(at(40, 30));
-    const longer = await t.endReshape();
+    const longer = (await t.endReshape())!;
     expect(t.routeStats.legs - before).toBe(1);
-    expect(longer!.waypoints!.map((w) => Math.round(w[1]))).toEqual([0, 0, 30]);
-    expect(t.beginReshape(line.id, at(0, 0), 2)).toBe("extend-start");
+    expect(longer.waypoints!.map((w) => Math.round(w[1]))).toEqual([0, 0, 30]);
+    expect(t.beginExtend(line.id, "start")).toBe(true);
     await t.reshapeTo(at(-10, 0));
     expect((await t.endReshape())!.waypoints!.length).toBe(4);
+    // a + pressed and let go without a drag adds nothing
+    t.beginExtend(line.id, "end");
+    expect(await t.endReshape()).toBeNull();
+    expect(t.selected()!.waypoints!.length).toBe(4);
+  });
+  it("puts each end's + just beyond it, along the path", async () => {
+    const { t } = tool();
+    const line = await aLine(t);
+    const spots = extendSpots(line, 3);
+    expect(spots.start.map((v) => +v.toFixed(6))).toEqual([-3, 0]);
+    expect(spots.end.map((v) => +v.toFixed(6))).toEqual([43, 0]);
   });
   it("leaves the line as it was when the grab does not move, or the drag ends in the fog", async () => {
     const { t, store } = tool();
     const line = await aLine(t);
     t.beginReshape(line.id, at(20, 0), 2);
+    expect(await t.endReshape()).toBeNull();
+    expect(t.beginReshape(line.id, at(40, 0), 2)).toBe("move-end"); // a click on an end does nothing
     expect(await t.endReshape()).toBeNull();
     t.beginReshape(line.id, at(40, 0), 2);
     await t.reshapeTo(at(150, 0));
@@ -266,12 +288,14 @@ describe("style, selection and the room", () => {
     const legs = t.splitLegs({ id: "u", kind: "line", typeId: "add-bike-lane", widthM: 1.5, color: "#00a650", coords, waypoints: [[0, 0, 0], [40, 0, 0], [1, 0.5, 0]], authorId: "me", votes: [], createdAt: 1 });
     expect(legs.map((l) => l.points.length)).toEqual([4, 4]);
   });
-  it("leaves someone else's drawing as it is when a type is picked", async () => {
-    const { t } = tool();
-    t.absorb([theirs({ id: "theirs-2" })]);
+  it("forks someone else's selected drawing when a type is picked, leaving theirs as it is", async () => {
+    const { t, store } = tool();
+    await store.add(theirs({ id: "theirs-2" }));
+    t.absorb(await store.list());
     t.select("theirs-2");
     await t.pickType({ id: "add-bench", kind: "point" } as never);
     expect(t.subs.get("theirs-2")?.typeId).toBe("add-tree");
+    expect(t.selected()).toMatchObject({ typeId: "add-bench", forkedFrom: "theirs-2", authorId: "me" });
   });
   it("arms the place tool with a point type and the path tool with a line type", () => {
     const { t } = tool();
@@ -342,70 +366,154 @@ async function myLine(t: DrawingTool, to = at(40, 0)) {
   return t.selected()!;
 }
 
-describe("the lock: only my drawings no one else has voted on change", () => {
-  it("keeps my drawing mine to shape after my own +, and fixes it the moment someone else votes", async () => {
+describe("mine always, theirs forked: my drawings change whoever voted, a change to theirs is a new one of mine", () => {
+  async function theirsIn(t: DrawingTool, store: MemoryStore, over: Partial<Submission>) {
+    await store.add(theirs(over));
+    t.absorb(await store.list());
+    return t.subs.get(over.id ?? "theirs-1")!;
+  }
+  it("keeps my drawing mine to change after others vote, and says they did", async () => {
     const { t, store } = tool();
     t.setMode("place");
     const dot = await t.placeDot(at(10, 10));
-    expect(t.editable(dot)).toBe(true); // provisional: mine to shape
-    await t.vote(1);
-    expect(t.editable(t.selected()!)).toBe(true);
-    await store.vote(dot.id, "them", -1); // against counts too
+    await store.vote(dot.id, "them", -1);
     t.absorb(await store.list());
     const sel = t.selected()!;
-    expect(t.fixed(sel)).toBe(true);
-    expect(t.editable(sel)).toBe(false);
-    expect(t.beginMove(dot.id)).toBe(false);
-    await t.setRotation(90);
-    await t.setStyle({ widthM: 9 });
-    await t.setNote("changed");
-    await t.removeSelected();
-    expect(await store.list()).toMatchObject([{ id: dot.id, widthM: dot.widthM, rotationDeg: 0, note: null }]);
-    await store.vote(dot.id, "them", 0); // taken back: mine again
-    t.absorb(await store.list());
-    expect(t.editable(t.selected()!)).toBe(true);
-  });
-  it("takes the API's word (lockedByOthers) over the votes' ids", () => {
-    const { t } = tool();
-    t.absorb([theirs({ id: "mine-1", authorId: "me", votes: [{ voterId: "me", dir: 1 }], lockedByOthers: true })]);
-    expect(t.fixed(t.subs.get("mine-1")!)).toBe(true);
-    t.absorb([theirs({ id: "mine-1", authorId: "me", votes: [{ voterId: "me", dir: 1 }, { voterId: "x", dir: 1 }], lockedByOthers: false })]);
-    expect(t.fixed(t.subs.get("mine-1")!)).toBe(false);
-  });
-  it("does not reshape or remove bends on a fixed line", async () => {
-    const { t, store } = tool();
-    const line = await myLine(t);
-    await t.bendLine(line.id, at(20, 0), at(20, 15));
-    await store.vote(line.id, "them", 1);
-    t.absorb(await store.list());
-    expect(t.beginReshape(line.id, at(10, 0), 2)).toBeNull();
-    expect(t.nodeAt(line.id, 10, 0)).toBeNull();
-    expect(await t.removeBend(line.id, 1)).toBeNull();
-    expect((await store.list())[0]!.waypoints!.length).toBe(3);
-  });
-  it("drops a drag the store refuses (someone voted meanwhile): the drawing re-read, shown fixed, and said so", async () => {
-    const fixedSaid: [string, number][] = [];
-    const store = new MemoryStore();
-    const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; }, onFixed: (id, n) => fixedSaid.push([id, n]) });
-    t.setMode("place");
-    const dot = await t.placeDot(at(10, 10));
-    await t.vote(1);
+    expect([t.isMine(sel), t.othersVoted(sel), t.forkedFrom(sel), t.editable(sel)]).toEqual([true, true, null, true]);
     expect(t.beginMove(dot.id)).toBe(true);
+    t.moveTo(at(20, 20));
+    expect((await t.endMove())!.id).toBe(dot.id);
+    await t.setRotation(90);
+    await t.setNote("changed");
+    expect((await store.list())[0]).toMatchObject({ id: dot.id, rotationDeg: 90, note: "changed", votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: -1 }] });
+    await t.removeSelected();
+    expect(await store.list()).toEqual([]);
+  });
+  it("takes the API's word (othersVoted) over the votes' ids", () => {
+    const { t } = tool();
+    t.absorb([theirs({ id: "mine-1", authorId: "me", votes: [{ voterId: "me", dir: 1 }], othersVoted: true })]);
+    expect(t.othersVoted(t.subs.get("mine-1")!)).toBe(true);
+    t.absorb([theirs({ id: "mine-1", authorId: "me", votes: [{ voterId: "me", dir: 1 }, { voterId: "x", dir: 1 }], othersVoted: false })]);
+    expect(t.othersVoted(t.subs.get("mine-1")!)).toBe(false);
+  });
+  it("forks someone else's selected place when it is moved: a new drawing of mine with my +, theirs untouched", async () => {
+    const forks: Submission[] = [];
+    const store = new MemoryStore();
+    const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; }, onForked: (s) => forks.push(s) });
+    const orig = await theirsIn(t, store, { id: "theirs-1", note: "their note" });
+    expect(t.beginMove(orig.id)).toBe(false); // not selected: a press does not take it
+    t.select(orig.id);
+    expect([t.isMine(orig), t.editable(orig), t.shapeable(orig)]).toEqual([false, false, true]);
+    expect(t.beginMove(orig.id)).toBe(true);
     t.moveTo(at(30, 30));
-    await store.vote(dot.id, "them", 1); // the vote lands while the shape is in the hand
-    expect(await t.endMove()).toBeNull();
-    expect(t.busy()).toBe(false);
-    expect(t.selected()!.coords[0]![0]).toBeCloseTo(10, 6);
-    expect(t.fixed(t.selected()!)).toBe(true);
-    expect(fixedSaid).toEqual([[dot.id, 2]]);
-    // and a reshape the same way
-    const line = await myLine(t);
-    await store.vote(line.id, "them", 1);
-    expect(t.beginReshape(line.id, at(20, 0), 2)).toBe("bend");
-    await t.reshapeTo(at(20, 15));
-    expect(await t.endReshape()).toBeNull();
-    expect(t.selected()!.waypoints!.length).toBe(2);
-    expect(t.fixed(t.selected()!)).toBe(true);
+    const fork = (await t.endMove())!;
+    expect(fork.id).not.toBe(orig.id);
+    expect(fork).toMatchObject({ authorId: "me", forkedFrom: orig.id, votes: [{ voterId: "me", dir: 1 }], note: null, typeId: orig.typeId });
+    expect(fork.coords[0]![0]).toBeCloseTo(30, 6);
+    expect(t.selectedId).toBe(fork.id);
+    expect(t.subs.get(orig.id)!.coords[0]).toEqual([1, 1, 0]);
+    expect((await store.list()).find((s) => s.id === orig.id)).toMatchObject({ coords: [[1, 1, 0]], authorId: "them" });
+    expect(forks.map((s) => s.id)).toEqual([fork.id]);
+    // the fork is mine: the next change goes to it, not to another fork
+    await t.setRotation(45);
+    expect((await store.list()).length).toBe(2);
+    expect(t.selected()).toMatchObject({ id: fork.id, rotationDeg: 45 });
+  });
+  it("forks someone else's line when its end is moved, and never deletes or notes theirs", async () => {
+    const { t, store } = tool();
+    const orig = await theirsIn(t, store, { id: "their-line", kind: "line", typeId: "add-bike-lane", shape: undefined, coords: [[0, 0, 0], [20, 0, 0], [40, 0, 0]], waypoints: [[0, 0, 0], [40, 0, 0]] });
+    expect(t.beginReshape(orig.id, at(0, 0), 2)).toBeNull(); // not selected
+    t.select(orig.id);
+    expect(t.nodeAt(orig.id, 0, 0, 2)).toMatchObject({ waypoint: 0 });
+    await t.setNote("mine now?");
+    await t.removeSelected();
+    expect((await store.list()).map((s) => [s.id, s.note ?? null])).toEqual([[orig.id, null]]);
+    const fork = await t.moveEnd(orig.id, "start", at(-10, 0));
+    expect(fork).toMatchObject({ forkedFrom: orig.id, authorId: "me" });
+    expect(um(fork.waypoints)).toEqual([[-10, 0, 0], [40, 0, 0]]);
+    expect(um(t.subs.get(orig.id)!.waypoints)).toEqual([[0, 0, 0], [40, 0, 0]]);
+    expect((await store.list()).length).toBe(2);
+  });
+});
+
+describe("while a save is on its way, and saves that change nothing", () => {
+  /** A store whose adds wait until `land()`. */
+  function slowStore() {
+    const store = new MemoryStore(), add = store.add.bind(store);
+    let land = () => {};
+    store.add = (sub) => new Promise((resolve) => { land = () => resolve(add(sub)); });
+    return { store, land: () => land() };
+  }
+  it("keeps a placement put down twice in a row, its +, and a turn made before it landed, each once", async () => {
+    const { store, land } = slowStore();
+    const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
+    t.setMode("place");
+    const placing = t.placeDot(at(10, 10));
+    await t.vote(1); // + while it is on its way: nothing more to save
+    await t.setRotation(90); // a turn while it is on its way
+    t.select(null); // and something else chosen: it still lands
+    land();
+    const dot = await placing;
+    await new Promise((r) => setTimeout(r, 0));
+    expect((await store.list()).map((s) => [s.id, s.rotationDeg, s.votes.length])).toEqual([[dot.id, 90, 1]]);
+    expect(t.subs.get(dot.id)?.rotationDeg).toBe(90);
+  });
+  it("neither forks nor writes when a change leaves the drawing as it was", async () => {
+    const { t, store } = tool();
+    await store.add(theirs());
+    t.absorb(await store.list());
+    t.select("theirs-1");
+    await t.setRotation(0); // its turn already
+    await t.pickType({ id: "add-tree", kind: "point" } as never); // its type already
+    expect((await store.list()).length).toBe(1);
+    expect(t.selectedId).toBe("theirs-1");
+  });
+  it("makes one fork of someone else's drawing however many saves overlap", async () => {
+    const { store, land } = slowStore();
+    await MemoryStore.prototype.add.call(store, theirs());
+    const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
+    t.absorb(await store.list());
+    t.select("theirs-1");
+    const first = t.setRotation(15), second = t.setRotation(30);
+    land();
+    await Promise.all([first, second]);
+    const all = await store.list();
+    expect(all.length).toBe(2);
+    expect(all.find((s) => s.id !== "theirs-1")).toMatchObject({ forkedFrom: "theirs-1", rotationDeg: 30 });
+    expect(all.find((s) => s.id === "theirs-1")?.rotationDeg ?? 0).toBe(0);
+  });
+});
+
+describe("the selection box: corners scale, the stem turns", () => {
+  it("frames a place's footprint, turned with it, its stem off the north edge", () => {
+    const box = selectionBox(theirs({ shape: "square", widthM: 4, coords: [[10, 10, 0]], rotationDeg: 90 }));
+    expect(box.corners.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)])).toEqual([[12, 12], [12, 8], [8, 8], [8, 12]]);
+    expect(box.edge.map((v) => +v.toFixed(6))).toEqual([12, 10]); // turned a quarter: north is east
+    expect(box.stem.map((v) => +v.toFixed(6))).toEqual([13.5, 10]);
+  });
+  it("scales uniformly with the corner's distance from the centre", () => {
+    const s = theirs({ widthM: 4, coords: [[0, 0, 0]] });
+    expect(scaledWidth(s, [2, 2], [4, 4])).toBeCloseTo(8, 6);
+    expect(scaledWidth(s, [2, 2], [-1, 1])).toBeCloseTo(2, 6);
+  });
+  it("snaps a turn to 5°, or 15° with Shift, into [0, 360)", () => {
+    expect([snapTurn(37), snapTurn(37, true), snapTurn(-2), snapTurn(358)]).toEqual([35, 30, 0, 0]);
+  });
+  it("turns and resizes the placement to come and the selection by the wheel's and the pinch's amounts", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    t.resizePlacement(2);
+    expect(t.style.widthM).toBeCloseTo(3, 6); // the tree's 1.5 m, doubled
+    t.turnPlacement(20);
+    const dot = await t.placeDot(at(10, 10));
+    expect([dot.widthM, dot.rotationDeg]).toEqual([3, 20]);
+    await t.resizeSelection(1.5, true);
+    expect(t.selected()!.widthM).toBeCloseTo(4.5, 6);
+    expect((await store.list())[0]!.widthM).toBe(3); // a preview until the gesture rests
+    await t.resizeSelection(1);
+    expect((await store.list())[0]!.widthM).toBeCloseTo(4.5, 6);
+    t.resizePlacement(1000);
+    expect(t.style.widthM).toBeLessThanOrEqual(100);
   });
 });
 
@@ -455,7 +563,7 @@ describe("waypoints: a node every 0.5 m along my path", () => {
     const line = await myLine(t);
     expect(await t.removeBend(line.id, 0)).toBeNull();
     expect(await t.removeBend(line.id, 1)).toBeNull();
-    expect(t.beginReshape(line.id, at(40, 0), 2)).toBe("extend-end");
+    expect(t.beginReshape(line.id, at(40, 0), 2)).toBe("move-end");
     expect(await t.endReshape()).toBeNull();
     expect((await store.list())[0]!.waypoints!.length).toBe(2);
   });

@@ -1,6 +1,6 @@
 // The viewer's chrome around the scene, one menu at a time: a slim toolbar (the logo, the
-// tools later steps put in it, the trees' own toggle, remembered between visits, and a
-// Layers button whose popover holds each layer's toggle), the zoom cluster, the status
+// tools later steps put in it, and a Layers button whose popover holds each layer's toggle,
+// the trees' remembered between visits), the zoom cluster, the status
 // line every step reports into (loading, errors), and the handle that folds the rail into
 // a bottom sheet on a narrow screen. Also the HTML escaping and the focus-keeping render
 // every step's chrome uses.
@@ -36,14 +36,10 @@ export interface Chrome {
   tools: HTMLElement;
   /** Add a switch of a later step's to the layers popover (the drawing step's "Others' drawings"). */
   addToggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement;
-  /** The trees toggle's picture (the drawing step renders the tree preset's; a plain tree stands in meanwhile). */
-  setTreesPicture(url: string): void;
 }
 
 /** Where the trees' toggle is kept between visits ("0" off, "1" on; on when nothing is kept). */
 export const TREES_KEY = "exit12n.layers.trees";
-/** The trees toggle's picture until the drawing step has rendered one: a crown on a trunk, in the ink. */
-const TREE_GLYPH = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9 12h2v6H9z" fill="#d4d4d4"/><circle cx="10" cy="8" r="6" fill="#d4d4d4"/></svg>')}`;
 
 /** Keep the trees' toggle for the next visit (nothing happens where storage is blocked). */
 function rememberTrees(on: boolean): void {
@@ -55,8 +51,6 @@ function treesKeptOff(): boolean {
 
 /** The layers: trees, buildings, and the bridges (whose switch carries the piers and the site's outlines too). */
 const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], ["buildings", "Buildings", "buildings"], ["bridges", "Bridges", "bridges"]];
-/** The settings below them: how the ground looks, not what stands on it. */
-const SETTING_ROWS: [LayerName, string][] = [["green", "Summer grass"]];
 
 /** The layers as a popover under the toolbar's Layers button: opened by it, closed by Escape, a click
  *  elsewhere, or any other menu opening (the app holds which one menu is open). */
@@ -67,10 +61,6 @@ function layersPopover(app: App, hooks: ChromeHooks): HTMLElement {
     <div class="eyebrow" id="layers-title">Layers</div>
     <div role="group" id="layers-list" aria-labelledby="layers-title">
     ${LAYER_ROWS.map(([layer, label, count]) => `<label class="layer"><input type="checkbox" data-layer="${layer}" ${app.state.layers[layer] ? "checked" : ""}> ${label} <span class="muted" data-count="${count}">…</span></label>`).join("")}
-    </div>
-    <div class="eyebrow setting-title" id="settings-title">Setting</div>
-    <div role="group" aria-labelledby="settings-title">
-    ${SETTING_ROWS.map(([layer, label]) => `<label class="layer"><input type="checkbox" data-layer="${layer}" ${app.state.layers[layer] ? "checked" : ""}> ${label}</label>`).join("")}
     </div>`;
   box.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => input.addEventListener("change", () => {
     const layer = input.dataset.layer as LayerName;
@@ -93,26 +83,6 @@ function layersPopover(app: App, hooks: ChromeHooks): HTMLElement {
   // The boxes follow the app, however a layer changed (a toggle, a URL flag).
   app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
   return box;
-}
-
-/** The trees' own button in the toolbar, before Layers: pressed while they show, the choice kept between visits. */
-function treesButton(app: App, hooks: ChromeHooks): HTMLImageElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "tool toggle";
-  button.id = "trees-button";
-  button.setAttribute("aria-label", "Trees");
-  button.innerHTML = `<img class="preset-icon" src="${TREE_GLYPH}" width="20" height="20" alt="" aria-hidden="true"><span class="word">Trees</span>`;
-  document.getElementById("layers-button")!.before(button);
-  const show = (on: boolean) => { button.setAttribute("aria-pressed", String(on)); button.title = on ? "Trees: shown (click to hide)" : "Trees: hidden (click to show)"; };
-  button.addEventListener("click", () => {
-    const on = !app.state.layers.trees;
-    rememberTrees(on);
-    hooks.setLayer("trees", on).catch((e: unknown) => app.report(e, "Layer trees"));
-  });
-  app.on("layer", ({ layer, on }) => { if (layer === "trees") show(on); });
-  show(app.state.layers.trees);
-  return button.querySelector("img")!;
 }
 
 function zoomCluster(hooks: ChromeHooks): void {
@@ -174,7 +144,6 @@ function railFollowsTheMenu(app: App, rail: HTMLElement): void {
 
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
   const layers = layersPopover(app, hooks);
-  const treesPicture = treesButton(app, hooks);
   if (treesKeptOff()) void hooks.setLayer("trees", false);
   zoomCluster(hooks);
   const setStats = statusLine(app, chrome);
@@ -193,7 +162,6 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
       list.appendChild(row);
       return input;
     },
-    setTreesPicture(url) { if (treesPicture.src !== url) treesPicture.src = url; },
     setCounts(counts) {
       layers.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
         const n = counts[el.dataset.count as StructureLayer];

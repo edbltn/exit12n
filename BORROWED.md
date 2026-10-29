@@ -26,12 +26,10 @@ Everything is CC0 1.0. Sizes are of the vendored files.
 
 | Vendored as | Source | Changes |
 |---|---|---|
-| `40-vote-on-proposals/models/bench.glb` (3.6 KB) | Kenney Furniture Kit 2.0, `bench.glb` | Repacked with gltf-transform (dedup, weld, meshopt). The viewer swaps the kit's unlit materials for matte Lambert ones of the same colour. |
-| `40-vote-on-proposals/models/chair.glb` (3.6 KB), `table.glb` (2.9 KB), `planter.glb` (5.4 KB) | Kenney Furniture Kit 2.0, `chair.glb`, `tableRound.glb`, `pottedPlant.glb` | Same. |
-| `40-vote-on-proposals/models/lamp.glb` (15 KB), `traffic-light.glb` (17 KB), `cone.glb` (15 KB), `barrier.glb` (15 KB) | Kenney City Kit (Roads) 2.2, `light-curved.glb`, `traffic-light.glb`, `construction-cone.glb`, `construction-barrier.glb` | Same, with the kit's shared `Textures/colormap.png` embedded in each file. |
-| `40-vote-on-proposals/models/parasol.glb` (15 KB) | Kenney City Kit (Commercial) 2.1, `detail-parasol-a.glb` | Same, colour map embedded. |
-| `40-vote-on-proposals/models/food-truck.glb` (41 KB) | Kenney Car Kit 3.1, `delivery.glb` | Same, colour map embedded. |
-| `40-vote-on-proposals/models/License-Kenney.txt` | The kits' `License.txt` | Verbatim. |
 | `20-show-the-ground/textures/asphalt.jpg` (74 KB), `concrete.jpg` (26 KB), `grass.jpg` (84 KB), `leaf-litter.jpg` (83 KB) | ambientCG Asphalt031, Concrete034, Grass004, Ground023 (1K-JPG sets) | The colour map only, resized to 512 px, JPEG quality 82. |
 
-In all: 149 KB of CC0 models (155 KB before the young tree was removed, 2026-10-24) (under the 3 MB the brief allows) and 268 KB of textures (under 2 MB); none is in the first paint.
+Until 2026-10-28 the proposals' models were ten files from Kenney's Furniture, City (Roads, Commercial) and Car kits
+(149 KB, CC0, repacked with gltf-transform); they were replaced by models built in Blender by
+`35-model-the-furniture` (Exit 12N's own, nothing borrowed; Poly Haven was searched and had nothing in a flat-colour
+low-poly style), and their files, rows and `License-Kenney.txt` removed. The textures above remain: 268 KB (under
+2 MB), none in the first paint.

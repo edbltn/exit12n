@@ -22,6 +22,9 @@ The name each browser goes by, under its device hash, with the counting hash its
 ### 70 Cache resolved types
 What Clef answered for each create-your-own name, so a name costs one request ever.
 
+### 80-remember-the-fork
+The drawing a fork was made from, when someone changed another person's drawing and saved it as their own.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
@@ -30,3 +33,4 @@ What Clef answered for each create-your-own name, so a name costs one request ev
 - `40-add-rotation-and-a-name.sql`: Add a placed shape's turn and a create-your-own proposal's name to each submission.
 - `60-create-people.sql`: Create the table of names per browser.
 - `70-cache-resolved-types.sql`: Create the table of Clef's answers for create-your-own names, keyed by kind and normalised name.
+- `80-remember-the-fork.sql`: Add the drawing a fork was made from to each submission.

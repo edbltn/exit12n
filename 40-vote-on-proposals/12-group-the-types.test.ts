@@ -33,8 +33,8 @@ describe("proposal families", () => {
     for (const f of FAMILIES) expect(f.typeIds.some((id) => PROPOSAL_TYPES.find((t) => t.id === id)?.kind === "point"), f.id).toBe(true);
   });
   it("colours a type with its family's hue at its own lightness: one colour from afar, separate up close", () => {
-    expect(typeColor("tennis-court")).toBe("#3b7fb8"); // pinned to the courts on the map
-    expect(typeColor("basketball-court")).toBe("#b8643c");
+    expect(typeColor("tennis-court")).toBe("#447eaf"); // pinned to the courts on the map
+    expect(typeColor("basketball-court")).toBe("#af6745");
     expect(familyOf("tennis-court").id).toBe("play");
     for (const f of FAMILIES) {
       for (const id of f.typeIds) if (!id.endsWith("-court")) expect(wheelGap(hueOf(typeColor(id)), f.hue), id).toBeLessThan(2);

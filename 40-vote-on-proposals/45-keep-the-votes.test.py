@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-from keep_the_votes import Exists, LockedByVotes, Missing, PostgresStore, SqliteStore, schema_changes
+from keep_the_votes import Exists, Missing, PostgresStore, SqliteStore, schema_changes
 
 HERE = Path(__file__).resolve().parent
 SUB = {"id": "sub-000001", "kind": "point", "typeId": "add-tree", "widthM": 1.5, "shape": "circle", "color": "#6f9b2c",
@@ -23,14 +23,16 @@ def contract(store) -> None:
     """What every store must do; the same checks run on SQLite and on Postgres."""
     store.ping()
     assert store.list_submissions() == []
-    got = store.add_submission(SUB, "author-a", 1000)
-    assert got["authorId"] == "author-a" and got["createdAt"] == 1000 and got["votes"] == [] and got["coords"] == [[1, 2, 3.5]]
+    got = store.add_submission(SUB, "author-a", "ip-1", 1000)
+    # saved with its author's + in the same write
+    assert got["authorId"] == "author-a" and got["createdAt"] == 1000 and got["votes"] == [{"voterId": "author-a", "dir": 1}] and got["coords"] == [[1, 2, 3.5]]
+    assert got["forkedFrom"] is None and got["othersVoted"] is False
     with pytest.raises(Exists):
-        store.add_submission(SUB, "author-a", 1001)
-    store.add_submission(LINE, "author-b", 2000)
+        store.add_submission(SUB, "author-a", "ip-1", 1001)
+    store.add_submission(LINE, "author-b", "ip-2", 2000)
     assert [s["id"] for s in store.list_submissions()] == ["line-000001", "sub-000001"]  # by created_at: the line says 5
     assert store.author_of("sub-000001") == "author-a" and store.author_of("nope") is None
-    # votes: one per device, replaced on change, removed on 0 (the remaining one the author's own, so the edits below are allowed)
+    # votes: one per device, replaced on change, removed on 0
     assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1}]
     store.cast_vote("sub-000001", "dev-b", "ip-1", -1, 3001)
     assert sum(v["dir"] for v in store.cast_vote("sub-000001", "author-a", "ip-1", -1, 3002)["votes"]) == -2
@@ -54,46 +56,49 @@ def contract(store) -> None:
     assert store.description("hs-p-1")["description"] == "Benches."
     again = store.save_description({**row, "turn": 2, "room_url": "http://x/2", "description": "Benches.", "opened_at": 30})
     assert again["turn"] == 2 and again["description"] == "Benches." and again["closed_at"] is None
-    locks(store)
+    own_edits(store)
+    forks(store)
 
 
-def locks(store) -> None:
-    """A drawing is its author's to change until someone else votes on it (either way); then it is fixed."""
-    sub = {**SUB, "id": "lock-000001"}
-    store.add_submission(sub, "author-a", 5000)
-    store.cast_vote("lock-000001", "author-a", "ip-1", 1, 5001)  # the author's own + places it, and does not fix it
-    assert not store.others_voted("lock-000001", "author-a") and store.get_submission("lock-000001")["lockedByOthers"] is False
-    assert store.update_submission("lock-000001", {**sub, "widthM": 3.0}, 5002)["widthM"] == 3.0
-    store.cast_vote("lock-000001", "dev-b", "ip-1", -1, 5003)  # someone else votes (against counts too)
-    assert store.others_voted("lock-000001", "author-a") and store.get_submission("lock-000001")["lockedByOthers"] is True
-    for write in (lambda: store.update_submission("lock-000001", {**sub, "widthM": 9.0}, 5004), lambda: store.delete_submission("lock-000001")):
-        with pytest.raises(LockedByVotes) as e:
-            write()
-        assert e.value.votes == 2
-    assert store.get_submission("lock-000001")["widthM"] == 3.0
-    store.cast_vote("lock-000001", "dev-b", "ip-1", 0, 5005)  # taken back: the author's again
-    store.delete_submission("lock-000001")
-    assert store.get_submission("lock-000001") is None
-    store.delete_submission("lock-000001")  # already gone: nothing to do
+def own_edits(store) -> None:
+    """A drawing is always its author's to change or delete, whoever else has voted on it; others_voted only says so."""
+    sub = {**SUB, "id": "own-000001"}
+    store.add_submission(sub, "author-a", "ip-1", 5000)
+    assert not store.others_voted("own-000001", "author-a") and store.get_submission("own-000001")["othersVoted"] is False
+    store.cast_vote("own-000001", "dev-b", "ip-2", -1, 5003)  # someone else votes (against counts too)
+    assert store.others_voted("own-000001", "author-a") and store.get_submission("own-000001")["othersVoted"] is True
+    edited = store.update_submission("own-000001", {**sub, "widthM": 9.0}, 5004)
+    assert edited["widthM"] == 9.0 and len(edited["votes"]) == 2  # their vote stays with it
+    store.delete_submission("own-000001")  # and its votes go with it
+    assert store.get_submission("own-000001") is None
+    store.delete_submission("own-000001")  # already gone: nothing to do
+
+
+def forks(store) -> None:
+    """Someone else's drawing, changed by me: a new drawing of mine that remembers the one it came from."""
+    store.add_submission({**SUB, "id": "orig-000001"}, "author-a", "ip-1", 6000)
+    fork = store.add_submission({**SUB, "id": "fork-000001", "widthM": 5.0, "forkedFrom": "orig-000001"}, "dev-b", "ip-2", 6001)
+    assert fork["forkedFrom"] == "orig-000001" and fork["authorId"] == "dev-b" and fork["votes"] == [{"voterId": "dev-b", "dir": 1}]
+    orig = store.get_submission("orig-000001")
+    assert orig["widthM"] == 1.5 and orig["votes"] == [{"voterId": "author-a", "dir": 1}] and orig["forkedFrom"] is None
+    store.delete_submission("fork-000001"); store.delete_submission("orig-000001")
 
 
 def race(store) -> None:
-    """A PUT racing a vote never lands after it. The PUT checks the votes and then, before writing, waits;
-    the vote arrives in that gap. It must wait for the PUT to commit (the check and the write are one
-    transaction holding the lock), and the PUT after it must be refused."""
+    """A vote cast while an edit is being written waits for it (they share the row lock) and is kept."""
     sub = {**SUB, "id": "race-000001"}
-    store.add_submission(sub, "author-a", 1)
-    store.cast_vote("race-000001", "author-a", "ip-a", 1, 2)
+    store.add_submission(sub, "author-a", "ip-a", 1)
     checked, done = threading.Event(), {}
-    real = store._voters
+    real = store._one
 
-    def slow(cur, sid):
-        got = real(cur, sid)
-        checked.set()
-        time.sleep(0.4)
+    def slow(cur, sql, args=()):
+        got = real(cur, sql, args)
+        if "FROM submissions WHERE id" in sql and threading.current_thread().name == "put":
+            checked.set()
+            time.sleep(0.4)
         return got
 
-    store._voters = slow
+    store._one = slow
 
     def put():
         store.update_submission("race-000001", {**sub, "note": "moved"}, 3)
@@ -104,18 +109,15 @@ def race(store) -> None:
         store.cast_vote("race-000001", "dev-b", "ip-b", 1, 4)
         done["vote"] = time.monotonic()
 
-    threads = [threading.Thread(target=put), threading.Thread(target=vote)]
+    threads = [threading.Thread(target=put, name="put"), threading.Thread(target=vote)]
     for t in threads:
         t.start()
     for t in threads:
         t.join(10)
-    store._voters = real
-    assert done["put"] < done["vote"], "the vote landed while the PUT stood between its check and its write"
-    with pytest.raises(LockedByVotes):
-        store.update_submission("race-000001", {**sub, "note": "again"}, 5)
+    store._one = real
+    assert done["put"] < done["vote"], "the vote landed while the PUT was writing"
     got = store.get_submission("race-000001")
     assert got["note"] == "moved" and len(got["votes"]) == 2
-    store.cast_vote("race-000001", "dev-b", "ip-b", 0, 6)
     store.delete_submission("race-000001")
 
 
@@ -123,16 +125,16 @@ def test_sqlite_store_keeps_the_contract(tmp_path):
     contract(SqliteStore(tmp_path / "t.sqlite"))
 
 
-def test_a_put_racing_a_vote_on_sqlite_never_lands_after_it(tmp_path):
+def test_a_vote_racing_a_put_on_sqlite_waits_for_it(tmp_path):
     race(SqliteStore(tmp_path / "t.sqlite"))
 
 
 def test_counting_by_ip_collapses_devices(tmp_path):
     store = SqliteStore(tmp_path / "t.sqlite", count_by="ip")
-    store.add_submission(SUB, "author-a", 1)
+    store.add_submission(SUB, "author-a", "ip-0", 1)
     for dev in ("dev-a", "dev-b", "dev-c"):
         store.cast_vote("sub-000001", dev, "ip-1", 1, 2)
-    assert store.get_submission("sub-000001")["votes"] == [{"voterId": "ip-1", "dir": 1}]
+    assert sorted(v["voterId"] for v in store.get_submission("sub-000001")["votes"]) == ["ip-0", "ip-1"]
 
 
 def test_every_change_is_applied_once_and_recorded(tmp_path):
@@ -161,7 +163,7 @@ def test_a_database_from_before_the_record_keeps_its_rows_and_gains_the_note(tmp
     con.commit(); con.close()
     store = SqliteStore(path)
     sub = store.get_submission("old-000001")
-    assert sub["note"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1}]
+    assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1}]
     assert store.description("hs-none") is None  # the descriptions table now exists
     con = sqlite3.connect(path)
     names = dict(con.execute("SELECT number, name FROM schema_changes"))

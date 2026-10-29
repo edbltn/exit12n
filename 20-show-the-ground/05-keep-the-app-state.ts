@@ -9,7 +9,7 @@ import type { CameraState } from "./35-rig-the-camera";
 
 /** starting: nothing shown yet; ground: the terrain is up, the structures still loading; ready: everything; failed: start-up broke. */
 export type Phase = "starting" | "ground" | "ready" | "failed";
-export type LayerName = "trees" | "buildings" | "bridges" | "piers" | "features" | "green";
+export type LayerName = "trees" | "buildings" | "bridges" | "piers" | "features";
 export interface Status { level: "info" | "busy" | "error"; text: string }
 /** The one menu open at a time: the place tool's presets, or the layers popover (the rail hides while either is open). */
 export type MenuName = "presets" | "layers";
@@ -62,7 +62,7 @@ export class App {
   readonly state: AppState = {
     phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false,
     vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedHotspotId: null, cursorTier: null,
-    layers: { trees: true, buildings: true, bridges: true, piers: true, features: true, green: true },
+    layers: { trees: true, buildings: true, bridges: true, piers: true, features: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,
   };
   // Each set holds the listeners of its event; the map's value type cannot say which, so `on` and `emit` cast.

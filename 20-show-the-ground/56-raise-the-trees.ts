@@ -6,11 +6,14 @@
 // (trunks, crowns): crowns in the models' canopy green covering half their samples (alpha
 // to coverage: drawn with the opaque, no sorting), so the ground shows between them and
 // the change of look at the switch does not pop; conifers keep dull green crowns of their own.
+// The models keep their shape; their canopies are quieted toward sage and their trunks toward a
+// warm grey-brown (38-choose-the-palette), and the far crowns follow.
 // Every trunk is closed and its foot sunk TRUNK_SINK_M into the ground, so a slope never shows under it.
 import { Box3, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, type Material, type Mesh, MeshLambertMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { z } from "zod";
 import type { TreeRow, treesTableSchema } from "./15-read-the-data-files";
+import { palette } from "./38-choose-the-palette";
 
 export type { TreeRow };
 
@@ -51,18 +54,18 @@ export function treesFromTable(table: z.infer<typeof treesTableSchema>, raw: Int
 }
 
 /** The far crowns' colour before the models have said what green their canopy is. */
-export const BARE_CROWN = new Color("#8a7f72");
+export const BARE_CROWN = new Color(palette.trees.bareCrown);
 
 /** The two instanced meshes for the scanned crowns and the census trees (none when there are no trees); the
  *  crowns take `canopy` (the models' canopy green) for the deciduous trees. */
 export function treeMeshes(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number, canopy: Color = BARE_CROWN): InstancedMesh[] {
   const n = scanned.length + census.length;
   if (!n) return [];
-  const trunk = new InstancedMesh(new CylinderGeometry(0.35, 0.5, 1, 6), new MeshLambertMaterial({ color: "#3f362e" }), n);
+  const trunk = new InstancedMesh(new CylinderGeometry(0.35, 0.5, 1, 6), new MeshLambertMaterial({ color: palette.trees.trunk }), n);
   const crown = new InstancedMesh(new IcosahedronGeometry(1, 0),
     new MeshLambertMaterial({ color: "#ffffff", flatShading: true, opacity: 0.5, alphaToCoverage: true }), n);
   trunk.name = "trunks"; crown.name = "crowns";
-  const o = new Object3D(), c = new Color(), bare = canopy, conifer = new Color("#4e5f49");
+  const o = new Object3D(), c = new Color(), bare = canopy, conifer = new Color(palette.trees.conifer);
   const place = (i: number, x: number, y: number, baseZ: number, topZ: number, crownBottomZ: number, crownR: number, trunkD: number, isConif: boolean) => {
     const r01 = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 1000 / 1000;
     const trunkTop = crownBottomZ + 0.4 * (topZ - crownBottomZ);
@@ -88,9 +91,15 @@ export function treeMeshes(scanned: TreeRow[], census: [number, number, number][
  *  y = 0 about its trunk's foot, its size in its own units, and the mean colour of its canopy. */
 export interface TreeVariant { geometry: BufferGeometry; width: number; depth: number; height: number; canopy: Color }
 
+/** How the models' colours are quieted: each canopy colour `canopyMix` of the way to `sage`, each trunk's
+ *  `trunkMix` of the way to `trunk`. */
+export interface TreeTone { sage: Color; canopyMix: number; trunk: Color; trunkMix: number }
+export const TREE_TONE: TreeTone = { sage: new Color(palette.trees.sage), canopyMix: palette.trees.canopyMix, trunk: new Color(palette.trees.trunk), trunkMix: palette.trees.trunkMix };
+
 /** A loaded model file baked into one variant: each mesh moved to its place and painted its material's colour,
- *  `lift` brighter (City Edit lifts the exports' dark reflectance the same way), the trunk's foot at the origin. */
-export function treeVariant(root: Object3D, lift = 1.3): TreeVariant {
+ *  `lift` brighter (City Edit lifts the exports' dark reflectance the same way) and toned by `tone`, the trunk's
+ *  foot at the origin. */
+export function treeVariant(root: Object3D, lift = 1.3, tone: TreeTone = TREE_TONE): TreeVariant {
   root.updateMatrixWorld(true);
   const parts: BufferGeometry[] = [];
   const canopy = new Color(0, 0, 0);
@@ -112,11 +121,13 @@ export function treeVariant(root: Object3D, lift = 1.3): TreeVariant {
     windWithTheNormals(geo);
     const mat = ([] as Material[]).concat(m.material)[0] as Material & { color?: Color };
     const col = (mat.color ?? new Color("#777777")).clone().multiplyScalar(lift);
+    // the canopy is whatever is greener than it is red (the trunks are brown)
+    const leafy = col.g > col.r;
+    col.lerp(leafy ? tone.sage : tone.trunk, leafy ? tone.canopyMix : tone.trunkMix);
     const n = geo.getAttribute("position").count, rgb = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) rgb.set([col.r, col.g, col.b], 3 * i);
     geo.setAttribute("color", new Float32BufferAttribute(rgb, 3));
-    // the canopy is whatever is greener than it is red (the trunks are brown)
-    if (col.g > col.r) { canopy.add(col.clone().multiplyScalar(n)); leaves += n; }
+    if (leafy) { canopy.add(col.clone().multiplyScalar(n)); leaves += n; }
     parts.push(geo);
   });
   const geometry = mergeGeometries(parts, false);

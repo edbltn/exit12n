@@ -2,15 +2,18 @@
 // (roadbed, sidewalks and medians on a 15 cm curb, footways, lawns, the river, OSM's courts,
 // pitches, playgrounds and plazas) and the markings over the roadbed (lane lines, the double
 // yellow, zebras, stop bars, a darker wear band along each lane, the tennis courts' lines),
-// one mesh per 200 m tile so three.js culls the tiles out of view. Asphalt, concrete with
-// 1.5 m joints on Manhattan's grid, grass, park paths in a warm gravel, tennis courts in a
-// court blue, basketball courts a warm red, pitches a fresh green, playgrounds a rubber tan,
-// plazas a pale concrete and calm water, the ortho a 15 % detail over them, lit and shaded by study area like the terrain; the markings smooth
+// one mesh per 200 m tile so three.js culls the tiles out of view. Each surface takes its
+// colour from the palette (38-choose-the-palette) with its texture as grain: warm mid-grey
+// asphalt, pale concrete with subtle 1.5 m joints on Manhattan's grid, lighter curbs, muted
+// lawns, park paths in a warm gravel, the courts' blue and warm red, pitches a little greener,
+// soft play surfaces, pale plazas and a pale blue-grey river with a faint sheen toward the
+// horizon, the ortho a 15 % detail over them, lit and shaded by study area like the terrain; the markings smooth
 // their own edges and fade as they narrow under a pixel. They load after the ground has
 // shown; without step 15's surfaces-ground.json the terrain shows its own grass and litter.
-import { BufferAttribute, BufferGeometry, Group, type IUniform, Mesh, ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Group, type IUniform, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from "three";
 import { SCAN_DATA_URL, fetchBinary, fetchOptionalJson, surfaceMeshSchema, type SurfaceMesh } from "./15-read-the-data-files";
-import { GROUND_SHADING, rawColor, type SurfaceUniforms } from "./40-drape-the-ortho";
+import { glslColour as glsl, palette } from "./38-choose-the-palette";
+import { GROUND_SHADING, type SurfaceUniforms } from "./40-drape-the-ortho";
 
 /** One tile's geometry from the delta-coded buffers: positions in the world frame (x east, y up, z south), the
  *  class (or the markings' class · 2 + side) per vertex, uint16 indices. */
@@ -62,14 +65,14 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }`;
 
-/** The courts' colours (sRGB hex, written raw): step 40's "Tennis court" and "Basketball court" presets use the same. */
-export const COURT_COLOURS = { tennis: "#3b7fb8", basketball: "#b8643c" } as const;
-const glsl = (hex: string) => { const c = rawColor(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
+const G = palette.ground;
+/** A tiling texture's mean brightness (measured from the 512 px files): a surface is its palette colour times the
+ *  texture over its mean, `grain` of the way. */
+const MEAN = { asphalt: 0.471, concrete: 0.723 } as const;
 
 // classes (15-scan-the-structures/70-lay-the-streets.py): 0 roadbed, 1 median, 2 sidewalk, 3 footway, 4 lawn, 5 water, 6 curb,
 // 7 tennis, 8 basketball, 9 pitch, 10 playground, 11 plaza
 const GROUND_FRAG = /* glsl */ `
-uniform vec3 uSun; uniform float uShade;
 varying float vCode; varying vec3 vWorld; varying vec3 vNormalW;
 #include <common>
 #include <packing>
@@ -87,6 +90,7 @@ float joints(vec2 p) {
   vec2 l = 1.0 - smoothstep(vec2(0.015), vec2(0.015) + aa, g);
   return max(l.x, l.y) * (1.0 - smoothstep(0.03, 0.12, max(aa.x, aa.y)));
 }
+float grainOf(vec3 tex, float mean, float amount) { return mix(1.0, dot(tex, vec3(0.333)) / mean, amount); }
 void main() {
   vec2 p = localOf(vWorld);
   vec2 d = tierDistances(p);
@@ -95,24 +99,29 @@ void main() {
   int k = int(vCode + 0.5);
   vec3 ortho = orthoAt(p);
   vec3 col;
-  // the concrete a touch warmer than the texture's grey; the play surfaces take its grain under their paint
-  vec3 concrete = texture2D(uTexConcrete, p / 3.0).rgb * vec3(1.04, 1.0, 0.94);
-  float grain = dot(texture2D(uTexConcrete, p / 2.0).rgb, vec3(0.333)) / 0.62;
-  if (k == 0) col = texture2D(uTexAsphalt, p / 6.0).rgb * 0.88;
+  // the concrete's grain: under the sidewalks, plazas and curbs, and (finer) under the play surfaces' paint
+  float concrete = grainOf(texture2D(uTexConcrete, p / 3.0).rgb, ${MEAN.concrete}, 0.6);
+  float grain = grainOf(texture2D(uTexConcrete, p / 2.0).rgb, ${MEAN.concrete}, 0.35);
+  if (k == 0) col = ${glsl(G.asphalt)} * grainOf(texture2D(uTexAsphalt, p / 6.0).rgb, ${MEAN.asphalt}, ${G.asphaltGrain});
   else if (k == 1 || k == 4) col = grassAt(p);
-  else if (k == 2) col = concrete * (1.0 - 0.3 * joints(p));
-  else if (k == 3) col = mix(texture2D(uTexConcrete, p / 2.0).rgb, vec3(0.78, 0.68, 0.52), 0.6);
-  else if (k == 5) col = mix(ortho, vec3(0.22, 0.30, 0.34), 0.5);
-  else if (k == 7) col = ${glsl(COURT_COLOURS.tennis)} * mix(0.94, 1.04, grain);
-  else if (k == 8) col = ${glsl(COURT_COLOURS.basketball)} * mix(0.94, 1.04, grain);
-  // pitches: a fresh mown green in 5 m stripes along the grid
-  else if (k == 9) col = grassAt(p) * vec3(0.92, 1.12, 0.86) * (1.0 + 0.05 * sign(sin(dot(p, AVENUE) * 0.628)));
-  else if (k == 10) col = vec3(0.80, 0.65, 0.50) * mix(0.92, 1.05, grain);
-  else if (k == 11) col = texture2D(uTexConcrete, p / 3.0).rgb * vec3(1.14, 1.12, 1.07);
-  else col = texture2D(uTexConcrete, p / 1.5).rgb * vec3(1.16, 1.12, 1.06);
+  else if (k == 2) col = ${glsl(G.sidewalk)} * concrete * (1.0 - ${G.sidewalkJoints} * joints(p));
+  else if (k == 3) col = ${glsl(G.footway)} * grain;
+  else if (k == 5) {
+    // the river: pale blue-grey, a little of the ortho's ripple, a faint sheen of the sky's horizon at a glancing look
+    vec3 view = normalize(cameraPosition - vWorld);
+    col = ${glsl(G.water)} * mix(1.0, clamp(dot(ortho, vec3(0.333)) / 0.3, 0.6, 1.4), 0.12);
+    col = mix(col, ${glsl(G.waterSheen)}, 0.25 * pow(1.0 - clamp(view.y, 0.0, 1.0), 3.0));
+  }
+  else if (k == 7) col = ${glsl(G.courts.tennis)} * grain;
+  else if (k == 8) col = ${glsl(G.courts.basketball)} * grain;
+  // pitches: a mown green in 5 m stripes along the grid
+  else if (k == 9) col = grassAt(p) * (${glsl(G.pitch)} / ${glsl(G.lawn)}) * (1.0 + 0.04 * sign(sin(dot(p, AVENUE) * 0.628)));
+  else if (k == 10) col = ${glsl(G.playground)} * grain;
+  else if (k == 11) col = ${glsl(G.plaza)} * concrete;
+  else col = ${glsl(G.curb)} * grainOf(texture2D(uTexConcrete, p / 1.5).rgb, ${MEAN.concrete}, 0.5);
   if (k != 5) col *= detailOf(ortho);
-  float light = k == 5 ? 1.0 : 1.0 - uShade + uShade * max(0.0, dot(normalize(vNormalW), normalize(uSun)));
-  col *= light * mix(1.0, getShadowMask(), 0.5);
+  float light = k == 5 ? 1.0 : hillshade(vNormalW);
+  col *= light * mix(1.0, getShadowMask(), ${palette.light.groundShadow});
   col = applyOverlay(col, vWorld);
   col = applyStudyAreas(col, vWorld, d);
   gl_FragColor = vec4(col, cover);
@@ -130,8 +139,8 @@ void main() {
   float px = max(fwidth(side), 1e-4);
   // smooth edges, and a strip narrower than a pixel fades instead of breaking up
   float a = clamp(min(side, 1.0 - side) / px * 2.0, 0.0, 1.0) * clamp(1.0 / px, 0.0, 1.0);
-  vec3 col = k < 0.5 ? vec3(0.92) : k < 1.5 ? vec3(0.93, 0.72, 0.16) : vec3(0.06);
-  a *= (k < 1.5 ? 0.92 : 0.07) * cover;
+  vec3 col = k < 0.5 ? ${glsl(G.laneWhite)} : k < 1.5 ? ${glsl(G.laneYellow)} : ${glsl(G.wear)};
+  a *= (k < 1.5 ? 0.92 : ${G.wearAlpha}) * cover;
   if (a <= 0.003) discard;
   col = applyStudyAreas(col, vWorld, d);
   gl_FragColor = vec4(col, a);
@@ -139,7 +148,7 @@ void main() {
 
 function streetMaterial(shared: SurfaceUniforms, lines: boolean): ShaderMaterial {
   const uniforms = UniformsUtils.merge([UniformsLib.lights]) as Record<string, IUniform>;
-  Object.assign(uniforms, shared, { uSun: { value: new Vector3(-0.45, 0.8, -0.35) }, uShade: { value: 0.35 } });
+  Object.assign(uniforms, shared);
   const mat = new ShaderMaterial({
     uniforms, vertexShader: lines ? LINES_VERT : VERT, fragmentShader: lines ? LINES_FRAG : GROUND_FRAG, lights: !lines,
     transparent: lines, depthWrite: !lines, alphaToCoverage: !lines,

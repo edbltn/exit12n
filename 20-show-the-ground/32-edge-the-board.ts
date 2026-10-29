@@ -4,10 +4,11 @@
 // slight vertical gradient, lit a little by which way it faces, with a light rim along its top.
 import { BufferAttribute, BufferGeometry, type Color, DoubleSide, type IUniform, Mesh, ShaderMaterial, Vector3 } from "three";
 import type { XY } from "./25-mark-the-region";
+import { palette, toSun } from "./38-choose-the-palette";
 import { rawColor } from "./40-drape-the-ortho";
 
-/** The skirt's look: slate (#2a2d31 about its middle), a little lighter at the top and darker below, the rim (its depth in metres, colour and opacity). */
-export const SKIRT = { top: "#373b41", bottom: "#24272b", rimM: 0.6, rim: "#d4d4d4", rimAlpha: 0.7, belowM: 25, stepM: 2, liftM: 0.08 };
+/** The skirt's look: slate from the palette, a little lighter at the top and darker below, the rim (its depth in metres, colour and opacity). */
+export const SKIRT = { top: palette.skirt.top, bottom: palette.skirt.bottom, rimM: 0.6, rim: palette.study.rim, rimAlpha: palette.study.rimAlpha, belowM: 25, stepM: 2, liftM: 0.08 };
 
 /** The skirt's vertices along every ring: a pair (top, bottom) each `stepM` or less along the outline, the top on the
  *  ground (lifted a few centimetres to close the seam with the cut terrain), the bottom at `bottomZ`; each pair's
@@ -80,7 +81,7 @@ export function edgeTheBoard(rings: readonly XY[][], heightAt: (x: number, y: nu
     uniforms: {
       uTop: { value: rawColor(SKIRT.top) }, uBottom: { value: rawColor(SKIRT.bottom) }, uRim: { value: rawColor(SKIRT.rim) },
       uRimM: { value: SKIRT.rimM }, uRimAlpha: { value: SKIRT.rimAlpha }, uBelow: { value: SKIRT.belowM },
-      uSun: { value: new Vector3(-0.45, 0.8, -0.35) }, uRecede: recede,
+      uSun: { value: new Vector3(...toSun()) }, uRecede: recede,
     },
   });
   const mesh = new Mesh(skirtGeometry(rings, heightAt, bottomZ), mat);

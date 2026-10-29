@@ -1,16 +1,20 @@
 // node check-it-works/20-draw-and-vote.mjs [--out shots/m3-drawing.png] [--shots dir] [--api <the votes API; default: the one the page calls>]
 // Drives step 30 headlessly through the same gestures a hand makes: place a tree and a bench
-// (moved and turned), each provisional until its + saves it (an unconfirmed one is discarded,
-// never saved), press out a path over the bluff and cast + on release (that saves it),
-// extend it from its end, bend its body, move the bend; checks path lengths
-// against chords and that each gesture re-routes only the legs it touches. Then the study
-// areas: a place and a path in the neighbourhood (beyond the 1 m grid, routed on the 2 m one)
-// are accepted, a place in New Jersey is refused. With the real pointer: hovering the path
-// shows one hollow circle on its nearest 0.5 m node, a press and drag there makes a bend (the
-// circle filled while it moves), a click on that bend removes it. The lock: a second voter's +
-// on the bench makes the author's move come back 409 and the card say "Fixed"; a vote landing
-// on the path while it is being dragged (the live channel's refresh) drops the drag. Every row
-// the run made is deleted at the end.
+// (moved and turned), each saved at once with its author's + (one vote, theirs), press out a
+// path over the bluff (saved on release, with that +), extend it from its end's +, bend its
+// body, move the bend; checks path lengths against chords and that each gesture re-routes only
+// the legs it touches. Then the study areas: a place and a path in the neighbourhood (beyond the
+// 1 m grid, routed on the 2 m one) are accepted, a place in New Jersey is refused. With the real
+// pointer: hovering the path shows one hollow circle on its nearest 0.5 m node, a press and drag
+// there makes a bend (the circle filled while it moves), a click on that bend removes it; the
+// path's start, hovered, shows its circle and the ends' "+", and dragged 10 m it moves (on the
+// 0.5 m grid) with only the first leg re-routed, the path still two-ended. The bench's selection
+// box: its stem turns it (5° steps, a readout in degrees), a corner resizes it (a readout in
+// metres), the wheel over it turns it, ctrl and the wheel (a trackpad's pinch) resize it, a
+// two-finger touch pinch resizes it, and the wheel elsewhere still zooms the camera. Votes: a
+// second voter (another browser) dragging the bench makes a second drawing, theirs, with their
+// vote, forked from the first, which is unchanged; the author still moves the bench after
+// someone else voted on it. Every row the run made is deleted at the end.
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -31,12 +35,9 @@ let api = opt("--api", null);
 page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
 const errors = [];
 page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-// (the 409s the lock check provokes are expected: the browser logs each refused request)
-page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("status of 409")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
 await page.goto(url.toString(), { waitUntil: "load" });
 await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
-const refused = [];
-page.on("response", (res) => { if (res.status() === 409) refused.push(`${res.request().method()} ${new URL(res.url()).pathname}`); });
 
 const result = await page.evaluate(async () => {
   const { tools, grid } = window.exit12n;
@@ -44,12 +45,11 @@ const result = await page.evaluate(async () => {
   const chord = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const latLonOf = ([x, y]) => grid.local.toLatLon(x, y);
   const r = { before: tools.submissions().length };
-  // 0. a place that is never confirmed: shown while it waits, never saved, gone when something else is chosen
+  // 0. a place is saved the moment it goes down, with one vote: its author's +
   tools.setMode("place");
-  await tools.placeDot({ lat: 40.8177, lon: -73.9611 });
-  r.unconfirmed = { saved: tools.submissions().length - r.before, selected: !!tools.selected() };
+  const auto = await tools.placeDot({ lat: 40.8177, lon: -73.9611 });
+  r.auto = { saved: tools.submissions().some((s) => s.id === auto.id), votes: auto.votes.map((v) => v.dir), mine: auto.votes[0]?.voterId === auto.authorId }; // counted by device here: the author's vote carries their id
   tools.select(null);
-  r.unconfirmed.afterDiscard = tools.submissions().length - r.before;
   // 1. a tree, placed on the ramp's pavement (the easement), and the author's + that places it
   tools.setMode("place");
   const dot = await tools.placeDot({ lat: 40.8163, lon: -73.962665 });
@@ -119,7 +119,11 @@ const result = await page.evaluate(async () => {
   tools.setMode("place");
   try { await tools.placeDot(nj); r.newJersey = "accepted"; } catch (e) { r.newJersey = String(e.message); }
   // this run's drawings, counted by id (other people, and other checks, may be drawing in the same store meanwhile)
-  r.ids = [dot.id, bench.id, line.id, bDot.id, bLine.id];
+  // a short two-ended path by the courts for the ends (the bike lane starts under the viaduct's deck, which takes a press,
+  // and the park's path under its trees), starting clear of the bench
+  const eLine = await tools.drawPath({ lat: 40.79705, lon: -73.97685 }, { lat: 40.7973, lon: -73.9766 });
+  r.ids = [auto.id, dot.id, bench.id, line.id, bDot.id, bLine.id, eLine.id];
+  r.eLineId = eLine.id;
   r.count = r.ids.filter((id) => tools.submissions().some((s) => s.id === id)).length;
   tools.setMode("select");
   tools.select(line.id);
@@ -200,58 +204,178 @@ console.log("waypoints:", JSON.stringify(wp));
 const waypointsOk = wp.hover.length === 1 && wp.hover[0] === "transparent" && wp.drag.length === 1 && wp.drag[0] !== "transparent" && wp.made === 1 && wp.afterClick === 0;
 console.log(waypointsOk ? "Waypoints: PASS (one hollow circle on hover, filled while dragged, a bend made, a click removes it)" : "Waypoints: FAIL");
 
-// ── the lock: a second voter fixes the author's drawing ──
-const second = `check-second-voter-${Date.now()}`;
+// ── with the real pointer: the start of a two-ended path by the courts, hovered and dragged 10 m ──
+await page.evaluate(() => window.exit12n.tools.select(null));
+const endsLine = () => page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id), result.eLineId);
+const endsBefore = await endsLine();
+const s0 = endsBefore.waypoints[0];
+const ends = {};
+const es = (await findGrip(result.eLineId, [[s0[0], s0[1]]])) ?? { x: 0, y: 0 };
+const start = await screenAt(s0[0], s0[1]);
+ends.hover = await page.evaluate(() => {
+  const n = [...document.querySelectorAll(".waypoint-node")].map((e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, bg: e.style.background }; });
+  return { nodes: n, pluses: document.querySelectorAll(".handle-add-start, .handle-add-end").length };
+});
+ends.onStartPx = ends.hover.nodes.length === 1 ? +Math.hypot(ends.hover.nodes[0].x - start.x, ends.hover.nodes[0].y - start.y).toFixed(1) : null;
+await page.screenshot({ path: `${shots}/v12-path-end-hover.png` });
+// 10 m out from the start, in the first direction that stays in the drawable area (away from the path, or across it)
+const target = await page.evaluate(([id, s0]) => {
+  const { tools, region } = window.exit12n;
+  const s = tools.submissions().find((d) => d.id === id), c = s.coords.find((p) => Math.hypot(p[0] - s0[0], p[1] - s0[1]) >= 5) ?? s.coords[s.coords.length - 1];
+  const l = Math.hypot(s0[0] - c[0], s0[1] - c[1]), ux = (s0[0] - c[0]) / l, uy = (s0[1] - c[1]) / l;
+  for (const [dx, dy] of [[ux, uy], [-uy, ux], [uy, -ux]]) { const t = [s0[0] + 10 * dx, s0[1] + 10 * dy]; if (region.contains(t[0], t[1])) return t; }
+  return null;
+}, [result.eLineId, s0]);
+const ts = target ? await screenAt(target[0], target[1]) : es;
+await page.mouse.move(es.x, es.y);
+await page.mouse.down();
+for (let i = 1; i <= 12; i++) await page.mouse.move(es.x + ((ts.x - es.x) * i) / 12, es.y + ((ts.y - es.y) * i) / 12);
+ends.inHand = await until(filledNode);
+await page.screenshot({ path: `${shots}/v12-path-end-drag.png` });
+await page.mouse.up();
+await page.waitForFunction(([id, x, y]) => { const w = window.exit12n.tools.submissions().find((d) => d.id === id)?.waypoints[0]; return w && Math.hypot(w[0] - x, w[1] - y) > 1; }, [result.eLineId, s0[0], s0[1]], { timeout: 15_000 }).catch(() => {});
+const endsAfter = await endsLine();
+const n0 = endsAfter.waypoints[0], cutAt = (s, w) => s.coords.reduce((b, p, i) => (Math.hypot(p[0] - w[0], p[1] - w[1]) < Math.hypot(s.coords[b][0] - w[0], s.coords[b][1] - w[1]) ? i : b), 0);
+const tail = (s) => JSON.stringify(s.coords.slice(cutAt(s, s.waypoints[1])));
+Object.assign(ends, { movedM: +Math.hypot(n0[0] - s0[0], n0[1] - s0[1]).toFixed(2), onGrid: n0.slice(0, 2).every((v) => Math.abs(v * 2 - Math.round(v * 2)) < 1e-6),
+  waypoints: [endsBefore.waypoints.length, endsAfter.waypoints.length], firstLegRerouted: JSON.stringify(endsAfter.coords[0]) !== JSON.stringify(endsBefore.coords[0]), restKept: tail(endsAfter) === tail(endsBefore),
+  startsThere: Math.hypot(endsAfter.coords[0][0] - n0[0], endsAfter.coords[0][1] - n0[1]) < 1.5 });
+console.log("ends:", JSON.stringify(ends));
+const endsOk = !!target && ends.hover.nodes.length === 1 && ends.hover.nodes[0].bg === "transparent" && ends.onStartPx !== null && ends.onStartPx < 8 && ends.hover.pluses === 2 && ends.inHand
+  && Math.abs(ends.movedM - 10) <= 1.5 && ends.onGrid && ends.waypoints[0] === ends.waypoints[1] && ends.firstLegRerouted && ends.restKept && ends.startsThere;
+console.log(endsOk ? "Ends: PASS (the start's hollow circle and the ends' + on hover, filled while dragged 10 m, on the 0.5 m grid, the first leg re-routed, still two-ended)" : "Ends: FAIL");
+
+// ── the bench's selection box, the wheel and the pinch ──
+const benchNow = () => page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id), result.benchId);
+const centreOf = (el) => page.locator(el).first().boundingBox().then((b) => (b ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null));
+const readout = () => page.evaluate(() => document.querySelector(".box-readout")?.textContent ?? null);
+await page.evaluate((id) => { const t = window.exit12n.tools; t.setMode("select"); t.select(id); }, result.benchId);
+await frame(result.benchId, 45);
+await page.waitForTimeout(1500);
+const box = await page.evaluate(() => ({ corners: document.querySelectorAll(".handle-corner").length, stem: document.querySelectorAll(".handle-rotate").length, oldKnobs: document.querySelectorAll(".handle-turn, .handle-size").length }));
+await page.screenshot({ path: `${shots}/v12-selection-box.png` });
+let b0 = await benchNow();
+const [bcx, bcy] = b0.coords[0];
+// the stem dragged to 60° from north, 4 m out
+const stem = await centreOf(".handle-rotate");
+const to60 = await screenAt(bcx + 4 * Math.sin(Math.PI / 3), bcy + 4 * Math.cos(Math.PI / 3));
+if (stem) { await page.mouse.move(stem.x, stem.y); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(stem.x + ((to60.x - stem.x) * i) / 8, stem.y + ((to60.y - stem.y) * i) / 8); }
+box.turnReadout = await readout();
+await page.mouse.up();
+await page.waitForTimeout(800);
+box.turned = (await benchNow()).rotationDeg;
+// a corner (one the pointer meets first: not under the name plate or the stem) dragged out to about half again as far
+// from the centre on the screen, once the next frame has put the box back after the turn
+await until(() => document.querySelectorAll(".handle-corner").length === 4);
+b0 = await benchNow();
+const bc = await screenAt(bcx, bcy);
+const cornersSeen = await page.evaluate(() => [...document.querySelectorAll(".handle-corner")].map((e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: e.contains(at), over: at ? `${at.tagName}.${at.className}` : null }; }));
+const handleAt = cornersSeen.find((h) => h.top) ?? null;
+if (!handleAt) box.cornersSeen = cornersSeen;
+box.cornersAfterTurn = cornersSeen.length;
+const co = handleAt ? { x: bc.x + (handleAt.x - bc.x) * 1.6, y: bc.y + (handleAt.y - bc.y) * 1.6 } : null;
+if (handleAt && co) { await page.mouse.move(handleAt.x, handleAt.y); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(handleAt.x + ((co.x - handleAt.x) * i) / 8, handleAt.y + ((co.y - handleAt.y) * i) / 8); }
+box.cornerAt = handleAt;
+box.sizeReadout = await readout();
+await page.mouse.up();
+await page.waitForTimeout(800);
+box.scaled = +((await benchNow()).widthM / b0.widthM).toFixed(2);
+// the wheel over it turns it 5° a notch; ctrl and the wheel (a trackpad pinch) resize it; both saved once it rests
+const bs = await screenAt(bcx, bcy);
+b0 = await benchNow();
+await page.mouse.move(bs.x, bs.y);
+await page.mouse.wheel(0, 100);
+await page.waitForTimeout(900);
+box.wheelTurn = (((await benchNow()).rotationDeg - b0.rotationDeg) + 360) % 360;
+b0 = await benchNow();
+await page.keyboard.down("Control"); await page.mouse.wheel(0, -40); await page.keyboard.up("Control");
+await page.waitForTimeout(900);
+box.pinchScale = +((await benchNow()).widthM / b0.widthM).toFixed(2);
+await page.screenshot({ path: `${shots}/v12-pinch.png` });
+// elsewhere the wheel is the camera's: it zooms, and the bench stays as it is
+b0 = await benchNow();
+const dist0 = await page.evaluate(() => window.exit12n.rig.pose.distance);
+await page.mouse.move(60, 400); await page.mouse.wheel(0, 200);
+await page.waitForTimeout(600);
+box.cameraZoomed = (await page.evaluate(() => window.exit12n.rig.pose.distance)) !== dist0;
+box.benchKept = JSON.stringify(await benchNow()) === JSON.stringify(b0);
+// two fingers on the bench, spread apart: a touch pinch resizes it
+await frame(result.benchId, 45);
+await page.waitForTimeout(1200);
+const bt = await screenAt(bcx, bcy);
+b0 = await benchNow();
+try {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  const pts = (d) => [{ x: bt.x - d, y: bt.y, id: 1 }, { x: bt.x + d, y: bt.y, id: 2 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: bt.x - 4, y: bt.y, id: 1 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(4) });
+  for (const d of [8, 12, 16, 20]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(d) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.waitForTimeout(900);
+  box.touchScale = +((await benchNow()).widthM / b0.widthM).toFixed(2);
+} catch (e) { box.touchScale = `error: ${String(e.message ?? e)}`; }
+console.log("box:", JSON.stringify(box));
+const boxOk = box.corners === 4 && box.stem === 1 && box.oldKnobs === 0 && /^\d+°$/.test(box.turnReadout ?? "") && box.turned % 5 === 0 && Math.abs(box.turned - 60) <= 15
+  && /^\d+(\.\d)? m$/.test(box.sizeReadout ?? "") && box.scaled >= 1.2 && box.scaled <= 2.2 && box.wheelTurn === 5 && box.pinchScale > 1.3 && box.cameraZoomed && box.benchKept;
+console.log(boxOk ? "Selection box: PASS (four corners and a stem, no knobs; the stem turns it on 5° steps with a readout, a corner resizes it with a readout, the wheel turns it, ctrl and the wheel resize it, elsewhere the wheel zooms the camera)" : "Selection box: FAIL");
+const touchOk = typeof box.touchScale === "number" && box.touchScale > 1.3;
+console.log(touchOk ? "Touch pinch: PASS (two fingers spread on the bench resize it)" : `Touch pinch: FAIL (${box.touchScale})`);
+
+// ── votes: a second voter's drag makes a drawing of theirs; the author's stays, and stays the author's to change ──
 const voteAs = (who, id, dir) => fetch(`${api}/submissions/${id}/vote`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": who }, body: JSON.stringify({ dir }) }).then((r) => r.status);
-const lock = { secondVote: await voteAs(second, result.benchId, 1) };
-// the author's page has not heard yet: its move goes to the store, which refuses it
-Object.assign(lock, await page.evaluate(async (id) => {
+const listAll = () => fetch(`${api}/submissions`).then((r) => r.json());
+const votes = {};
+const benchStored = (await listAll()).find((s) => s.id === result.benchId);
+const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const page2 = await ctx2.newPage();
+page2.on("pageerror", (e) => errors.push(`second voter pageerror: ${e.message}`));
+await page2.goto(url.toString(), { waitUntil: "load" });
+await page2.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+await page2.locator("#name-plate button", { hasText: "Skip" }).click({ timeout: 15_000 }).catch(() => {});
+Object.assign(votes, await page2.evaluate(async (id) => {
   const { tools, grid } = window.exit12n;
+  await tools.refresh();
+  tools.setMode("select");
   tools.select(id);
   const s = tools.selected(), [x, y] = s.coords[0];
-  let moved;
-  try { await tools.moveShape(id, grid.local.toLatLon(x + 2, y)); moved = "moved"; } catch (e) { moved = String(e.message); }
-  await new Promise((r) => setTimeout(r, 300));
-  const now = tools.selected();
-  return { moved, stayed: Math.hypot(now.coords[0][0] - x, now.coords[0][1] - y) < 0.01, fixed: now.lockedByOthers === true,
-    card: document.querySelector("#draw-card #fixed")?.textContent ?? null, popupHidden: document.getElementById("shape-popup").hidden,
-    handles: document.querySelectorAll(".handle").length, deleteButton: !!document.querySelector("#draw-card #del") };
+  const fork = await tools.moveShape(id, grid.local.toLatLon(x + 2, y));
+  return { fork: { id: fork.id, authorId: fork.authorId, forkedFrom: fork.forkedFrom, votes: fork.votes.map((v) => [v.voterId, v.dir]), movedM: +(fork.coords[0][0] - x).toFixed(2) },
+    selected: tools.selected()?.id === fork.id, second: localStorage.getItem("exit12n.deviceId") };
 }, result.benchId));
-lock.refused = refused.slice();
-await frame(result.benchId, 60);
-await page.waitForTimeout(1000);
-await page.screenshot({ path: `${shots}/v11-fixed-card.png` });
-// a vote landing while the path is in the hand: the live channel's refresh drops the drag
-await page.evaluate(() => window.exit12n.tools.select(null));
-await frame(result.lineId, 160);
-await page.waitForTimeout(800);
-const held = await lineNow();
-const ds = (await findGrip(result.lineId, along(held.coords, fractions))) ?? { x: 0, y: 0 };
-await page.mouse.down();
-for (let i = 1; i <= 6; i++) await page.mouse.move(ds.x + 5 * i, ds.y - 5 * i);
-lock.inHand = await until(filledNode); // the drag really began: its filled circle shows
-lock.midDragVote = await voteAs(second, result.lineId, 1);
-await page.evaluate(() => window.exit12n.tools.refresh());
-await page.mouse.move(ds.x + 60, ds.y - 60);
-await page.mouse.up();
-await page.waitForTimeout(1500);
-const after = await lineNow();
-lock.dragDropped = JSON.stringify(after.waypoints) === JSON.stringify(held.waypoints) && after.lockedByOthers === true;
+await ctx2.close();
+const afterFork = await listAll();
+const orig = afterFork.find((s) => s.id === result.benchId), fork = afterFork.find((s) => s.id === votes.fork.id);
+votes.originalUnchanged = JSON.stringify(orig) === JSON.stringify(benchStored);
+votes.authorsVotes = [benchStored.votes.length, benchStored.votes[0]?.dir];
+votes.forkStored = !!fork && fork.forkedFrom === result.benchId && fork.votes.length === 1 && fork.votes[0].voterId !== benchStored.votes[0].voterId;
+// someone else votes on the author's bench: the author still moves it, in place
+votes.secondVote = await voteAs(votes.second, result.benchId, 1);
+votes.authorMove = await page.evaluate(async (id) => {
+  const { tools, grid } = window.exit12n;
+  await tools.refresh();
+  tools.select(id);
+  const s = tools.selected(), [x, y] = s.coords[0];
+  try { const m = await tools.moveShape(id, grid.local.toLatLon(x + 1, y)); return { sameId: m.id === id, movedM: +(m.coords[0][0] - x).toFixed(2), votes: m.votes.length }; } catch (e) { return { error: String(e.message) }; }
+}, result.benchId);
+await voteAs(votes.second, result.benchId, 0); // taken back
+const forkDeleted = await fetch(`${api}/submissions/${votes.fork.id}`, { method: "DELETE", headers: { "X-Voter-Id": votes.second } }).then((r) => r.status);
+votes.forkDeleted = forkDeleted;
+console.log("votes:", JSON.stringify(votes));
+const votesOk = result.auto.saved && JSON.stringify(result.auto.votes) === "[1]" && result.auto.mine && votes.authorsVotes[0] === 1 && votes.authorsVotes[1] === 1
+  && votes.fork.forkedFrom === result.benchId && votes.fork.id !== result.benchId && votes.fork.votes.length === 1 && votes.fork.votes[0][1] === 1 && Math.abs(votes.fork.movedM - 2) < 0.05 && votes.selected
+  && votes.forkStored && votes.originalUnchanged && votes.secondVote === 200 && votes.authorMove.sameId && Math.abs(votes.authorMove.movedM - 1) < 0.05 && votes.authorMove.votes === 2 && forkDeleted === 204;
+console.log(votesOk ? "Votes: PASS (placed with one vote, its author's; a second voter's drag makes a second drawing, theirs, with their vote, forked from the first, which is unchanged; the author still moves theirs after someone else voted)" : "Votes: FAIL");
 await page.evaluate(() => window.exit12n.tools.setShowOthers(true));
-for (const id of [result.benchId, result.lineId]) await voteAs(second, id, 0); // taken back: the reload below counts the author's vote alone
-console.log("lock:", JSON.stringify(lock));
-const lockOk = lock.secondVote === 200 && lock.moved !== "moved" && lock.stayed && lock.fixed && /^Fixed: 2\u00a0people voted$/.test(lock.card ?? "") && lock.popupHidden
-  && lock.handles === 0 && !lock.deleteButton && lock.refused.some((r) => r.startsWith("PUT ")) && lock.inHand && lock.midDragVote === 200 && lock.dragDropped;
-console.log(lockOk ? "Lock: PASS (a second voter's + fixes it: the move refused with 409, the card says Fixed, no handles; a vote mid-drag drops the drag)" : "Lock: FAIL");
 // Persistence: a fresh page load must show the same drawings (via the API) and the same vote.
 await page.reload({ waitUntil: "load" });
 await page.waitForFunction(() => !!window.exit12n?.tools, null, { timeout: 120_000 });
 result.afterReload = await page.evaluate(([lineId, ids]) => { const subs = window.exit12n.tools.submissions(); const line = subs.find((s) => s.id === lineId); return { count: ids.filter((id) => subs.some((s) => s.id === id)).length, net: line ? line.votes.reduce((n, v) => n + v.dir, 0) : null, waypoints: line?.waypoints?.length, store: window.exit12n.tools.storeKind }; }, [result.lineId, result.ids]);
 console.log(JSON.stringify(result, null, 1));
 const ok = result.line.pathM >= result.line.chordsM && result.votedOnRelease === 1 && result.extend.legsRerouted === 1 && result.bend.legsRerouted === 2 && result.bend.waypoints === 4
-  && result.move.legsRerouted === 2 && result.move.waypoints === 4 && result.clampedWidth === 30 && result.net === 1 && result.count === 5
-  && result.bench.rotationDeg === 30 && Math.abs(result.bench.movedM - 3) < 0.05 && result.dot.typeId === "add-tree"
-  && result.unconfirmed.saved === 0 && result.unconfirmed.selected && result.unconfirmed.afterDiscard === 0;
+  && result.move.legsRerouted === 2 && result.move.waypoints === 4 && result.clampedWidth === 30 && result.net === 1 && result.count === result.ids.length
+  && result.bench.rotationDeg === 30 && Math.abs(result.bench.movedM - 3) < 0.05 && result.dot.typeId === "add-tree";
 console.log(ok ? "M3 checks: PASS" : "M3 checks: FAIL");
 const t = result.tiers, nb = result.neighbourhood;
 const areas = t.ramp === 0 && t.courts === 1 && t.park === 1 && t.newJersey === 2 && nb.linePoints > 2 && nb.linePathM >= nb.lineChordM - 0.01 && result.newJersey === "outside the editable area";
@@ -267,4 +391,4 @@ const cleaned = await page.evaluate(async ([api, ids]) => {
 console.log("cleaned:", JSON.stringify(cleaned));
 if (errors.length) console.log("page errors:\n  " + errors.join("\n  "));
 await browser.close();
-process.exit(ok && areas && persisted && waypointsOk && lockOk && errors.length === 0 ? 0 : 1);
+process.exit(ok && areas && persisted && waypointsOk && endsOk && boxOk && touchOk && votesOk && errors.length === 0 ? 0 : 1);

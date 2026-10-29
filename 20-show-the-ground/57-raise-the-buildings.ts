@@ -1,27 +1,40 @@
-// The buildings: the city's LOD2 model as one mesh of its own triangles, roofs a lighter
-// grey than walls, and today's footprints the model lacks (newer than 2014, or with less
-// than a fifth under an LOD2 roof) extruded to their roof heights.
+// The buildings: the city's LOD2 model as one mesh of its own triangles, as an architect's
+// massing model (38-choose-the-palette: pale warm walls, roofs a little darker, every face
+// darker toward the ground, a cheap stand-in for ambient occlusion), and today's footprints the
+// model lacks (newer than 2014, or with less than a fifth under an LOD2 roof) extruded to their
+// roof heights.
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Matrix4, Mesh, MeshLambertMaterial, Path, Shape, Vector2 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { z } from "zod";
 import type { BuildingSpan, Site, buildingsWebSchema } from "./15-read-the-data-files";
+import { palette } from "./38-choose-the-palette";
 import { openRing, paint, type XY } from "./54-shape-the-slabs";
 
 export type { BuildingSpan };
 export interface Lod2 { xyz: Float32Array; spans: BuildingSpan[] }
 
-const WALL = new Color("#9a968f"), ROOF = new Color("#b8b4ad");
+const B = palette.buildings;
+const WALL = new Color(B.wall), ROOF = new Color(B.roof);
+
+/** How much light a vertex `aboveM` metres over its building's foot keeps: groundShade at the foot, all of it
+ *  groundShadeM up. */
+export function groundShade(aboveM: number): number {
+  const t = Math.min(1, Math.max(0, aboveM / B.groundShadeM));
+  return B.groundShade + (1 - B.groundShade) * t * (2 - t);
+}
 
 /** The LOD2 triangles (file: x east, y north, z up) in the scene frame (y up, z = -north), roofs a
- *  lighter grey than walls, each building a shade apart, flat normals. */
+ *  little darker than walls, each building a shade apart and darker toward its foot, flat normals. */
 export function buildingsGeometry(xyz: Float32Array, spans: BuildingSpan[]): BufferGeometry {
   const pos = new Float32Array(xyz.length), col = new Float32Array(xyz.length);
   for (let i = 0; i < xyz.length; i += 3) { pos[i] = xyz[i]!; pos[i + 1] = xyz[i + 2]!; pos[i + 2] = -xyz[i + 1]!; }
   const c = new Color();
   spans.forEach((s, k) => {
-    const shade = 0.94 + ((k * 2654435761) >>> 0) % 1000 / 8000;
+    const shade = 0.96 + ((k * 2654435761) >>> 0) % 1000 / 12500;
+    let foot = Infinity;
+    for (let i = s.offset; i < s.offset + s.count; i++) foot = Math.min(foot, pos[3 * i + 1]!);
     for (let i = s.offset; i < s.offset + s.count; i++) {
-      c.copy(i - s.offset < s.roofCount ? ROOF : WALL).multiplyScalar(shade);
+      c.copy(i - s.offset < s.roofCount ? ROOF : WALL).multiplyScalar(shade * groundShade(pos[3 * i + 1]! - foot));
       col[3 * i] = c.r; col[3 * i + 1] = c.g; col[3 * i + 2] = c.b;
     }
   });
@@ -102,6 +115,12 @@ function extrudedFootprint(rings: XY[][], heightM: number, groundAt: (x: number,
   paint(geo, WALL);
   const col = geo.getAttribute("color") as BufferAttribute, caps = geo.groups.find((g) => g.materialIndex === 0);
   if (caps) for (let i = caps.start; i < caps.start + caps.count; i++) col.setXYZ(i, ROOF.r, ROOF.g, ROOF.b);
+  // darker toward the ground, as the LOD2 model is (the extrusion's foot stands half a metre under the lowest corner)
+  const pos = geo.getAttribute("position") as BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const k = groundShade(pos.getY(i) - zMin);
+    col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k);
+  }
   geo.clearGroups();
   geo.computeVertexNormals();
   return geo;

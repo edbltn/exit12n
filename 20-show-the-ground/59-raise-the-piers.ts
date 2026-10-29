@@ -3,9 +3,10 @@
 import { type BufferGeometry, Color, DoubleSide, Mesh, MeshLambertMaterial } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Pier } from "./15-read-the-data-files";
+import { palette } from "./38-choose-the-palette";
 import { openRing, paint, slabGeometry } from "./54-shape-the-slabs";
 
-const PIER = new Color("#9d978d"), SEAWALL = new Color("#857f76");
+const PIER = new Color(palette.piers.pier), SEAWALL = new Color(palette.piers.seawall);
 
 export interface RaisedPiers { mesh: Mesh | null; piers: number; seawalls: number }
 

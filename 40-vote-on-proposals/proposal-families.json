@@ -1,6 +1,6 @@
 {
   "format": "exit12n.proposal_families/1",
-  "about": "Two levels: families (one hue each, 30 degrees apart, anchored on the bike-lane green #00a650 at 149 degrees) and the proposal types in each (in lightness order, darkest first). Read by 12-group-the-types.ts and 52-resolve-the-type.py. Synonyms and keywords feed the resolver's local fallback. A family's `colours` pins a type to an exact colour instead (the courts match the courts drawn on the map, 20-show-the-ground/44-lay-the-streets.ts).",
+  "about": "Two levels: families (one hue each, 30 degrees apart, anchored on the bike-lane green #00a650 at 149 degrees) and the proposal types in each (in lightness order, darkest first). Read by 12-group-the-types.ts and 52-resolve-the-type.py. Synonyms and keywords feed the resolver's local fallback. A family's `colours` pins a type to an exact colour instead (the courts match the courts drawn on the map, 20-show-the-ground/38-choose-the-palette.ts).",
   "anchor": { "familyId": "cycling", "hex": "#00a650", "hue": 149 },
   "presets": [
     { "id": "x01", "label": "Food truck", "kind": "point", "description": "A food truck or a food cart parked here." },
@@ -108,7 +108,7 @@
         "tennis-court": ["tennis court", "tennis", "pickleball", "pickleball court"],
         "basketball-court": ["basketball court", "basketball", "hoops", "handball court", "handball"]
       },
-      "colours": { "tennis-court": "#3b7fb8", "basketball-court": "#b8643c" }
+      "colours": { "tennis-court": "#447eaf", "basketball-court": "#af6745" }
     },
     {
       "id": "traffic", "label": "Transit and traffic", "hue": 359,

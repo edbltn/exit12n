@@ -4,28 +4,30 @@
 // moved). Every change it makes goes through the store and is announced through
 // `onChange` with what needs redrawing; the painter, the objects, the chrome and the app listen.
 //
-//   select ──setMode(place)──▶ place ──click in region──▶ (a provisional point) ──▶ select, it selected
-//   select ──setMode(path)───▶ path ──press──▶ drag (routed press → cursor) ──release──▶ (a provisional line) ──▶ select
-//   provisional, selected ──the author casts +──▶ (saved, with that vote) │ ──select anything else, Escape──▶ (discarded)
-//   select, a line of mine ──grab a node──▶ bend there │ grab a bend──▶ move it │ grab an end──▶ extend it ──release──▶ (save)
+//   select ──setMode(place)──▶ place ──click in region──▶ (saved with my +) ──▶ select, it selected
+//   select ──setMode(path)───▶ path ──press──▶ drag (routed press → cursor) ──release──▶ (saved with my +) ──▶ select
+//   select, a line of mine ──grab a node──▶ bend there │ grab a bend──▶ move it │ grab an end──▶ move it ──release──▶ (save)
+//                          ──drag an end's + (beginExtend)──▶ a new leg off that end ──release──▶ (save)
 //                                       grab a bend and let go without moving──▶ (it is removed, the path re-routed)
-//   select, a point of mine ──drag──▶ move it ──release──▶ (save); turn and resize from the popup or the handles
+//   select, a point of mine ──drag──▶ move it ──release──▶ (save); turn and resize from the selection box, the wheel,
+//                                     the pinch or the popup
 //   any ──Escape──▶ select (a gesture under way is dropped)
 //
-// Nothing stands on the map without a +: a new drawing is provisional (shaped, but only in this
-// browser) until its author casts +, which saves it and counts as their vote. A saved drawing
-// whose last + is taken back is hidden from the map (hasSupport), but kept.
+// Nothing stands on the map without a +: a new drawing is saved at once with its author's + (the store casts it in
+// the same write; while that write is on its way the drawing is provisional, and it is dropped if the write fails).
+// A saved drawing whose last + is taken back is hidden from the map (hasSupport), but kept.
 //
-// Only my own drawings that no one else has voted on change (`editable`): the moment anyone else
-// votes, either way, a drawing is fixed. The store is the authority: a change it refuses because a
-// vote got there first (lockedVotes) drops the gesture, re-reads the drawings and says so.
+// My drawings are always mine to change (`editable`), whoever has voted on them (`othersVoted` says so). Someone
+// else's drawing, once selected, can be shaped too (`shapeable`), but the change never touches theirs: it is saved as
+// a new drawing of mine with my + (`forkedFrom` names theirs), which is selected in its place. Their note and their
+// deletion stay theirs.
 //
 // A line's grab points are its nodes: one every NODE_STEP_M along its path, and its waypoints
-// wherever they fall (nodeAt); a grab between them takes the nearest.
+// wherever they fall (nodeAt); a grab between them takes the nearest. A moved end snaps to the NODE_STEP_M grid.
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { TYPES_BY_ID, clampWidth, defaultTypeFor, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { hasSupport, lockedByOthers, lockedVotes, newId, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { hasSupport, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import type { LatLonZ, Leg } from "./30-request-a-route";
 
 export type Mode = "select" | "place" | "path";
@@ -34,8 +36,9 @@ export interface Style { typeId: string; widthM: number; shape: Shape; color: st
 /** A path being pressed out: its press point and, once routed, its end and the leg between; and where the
  *  pointer is now (the live end's kite follows it before the route comes back). */
 export interface Draft { waypoints: LatLon[]; legs: (Leg | null)[]; cursor: LatLon | null }
-/** How a grab on a line reshapes it: a bend where its body was grabbed, an existing bend moved, or a new leg off an end. */
-export type ReshapeKind = "bend" | "move" | "extend-start" | "extend-end";
+/** How a grab on a line reshapes it: a bend where its body was grabbed, an existing bend moved, an end moved, or (from
+ *  an end's +) a new leg off an end. */
+export type ReshapeKind = "bend" | "move" | "move-start" | "move-end" | "extend-start" | "extend-end";
 /** What a change touched: the overlay painting, the handles, the chrome, the set of submissions, the selection. */
 export type Change = Partial<Record<"paint" | "handles" | "chrome" | "submissions" | "selection", true>>;
 
@@ -52,8 +55,8 @@ export interface ToolDeps {
   inRegion(x: number, y: number): boolean;
   onChange(change: Change): void;
   onError(error: unknown, context: string): void;
-  /** A change was refused because the drawing is fixed: `votes` people have voted on it. */
-  onFixed?(id: string, votes: number): void;
+  /** A change to someone else's drawing was saved as a new drawing of mine (with my +). */
+  onForked?(fork: Submission): void;
 }
 
 export const styleOf = (t: ProposalType): Style => ({ typeId: t.id, widthM: t.defaultWidthM, shape: t.shape, color: t.color });
@@ -109,10 +112,14 @@ export class DrawingTool {
   style: Style = styleOf(defaultTypeFor("point"));
   /** The turn a new place gets (degrees clockwise from north): the ghost shows it, R and Shift and the wheel set it. */
   placeTurnDeg = 0;
-  /** The drawing put down but not yet saved: it waits for its author's +. */
-  provisionalId: string | null = null;
+  /** Drawings put down whose first save (with their author's +) is still on its way. */
+  private readonly pending = new Set<string>();
+  /** Forks of someone else's drawings still on their way, by the original's id (a second change waits for the first). */
+  private readonly forking = new Map<string, Promise<Submission>>();
   draft: Draft | null = null;
   readonly subs = new Map<string, Submission>();
+  /** Each drawing as the store last gave it (a fork puts the original back from here, whatever a preview did to it). */
+  private readonly stored = new Map<string, Submission>();
   readonly routeStats = { legs: 0, totalMs: 0 };
   private readonly legCache = new Map<string, Leg[]>();
   private reshape: Reshape | null = null;
@@ -131,17 +138,22 @@ export class DrawingTool {
   /** The kind the type menus and the width limits follow: the selection's, else the armed tool's. */
   kind(): Kind { const sel = this.selected(); return sel ? sel.kind : this.mode === "path" ? "line" : "point"; }
   mine(s: Submission): boolean { return s.authorId === this.deps.authorId; }
-  /** Fixed: someone besides its author has voted on it (a provisional drawing never is). */
-  fixed(s: Submission): boolean { return !this.isProvisional(s) && lockedByOthers(s, this.deps.voterId); }
-  /** Mine to move, turn, resize, reshape, rename, note or delete: mine, and not fixed. */
-  editable(s: Submission): boolean { return this.mine(s) && !this.fixed(s); }
+  isMine(s: Submission): boolean { return this.mine(s); }
+  /** Someone besides its author has voted on it, either way (a provisional drawing has no votes yet). */
+  othersVoted(s: Submission): boolean { return !this.isProvisional(s) && votedByOthers(s, this.deps.voterId); }
+  /** The drawing this one was forked from, if it is a fork. */
+  forkedFrom(s: Submission): string | null { return s.forkedFrom ?? null; }
+  /** Mine to change in place (move, turn, resize, reshape, rename, note or delete): mine, whoever voted. */
+  editable(s: Submission): boolean { return this.mine(s); }
+  /** Mine to shape by hand: mine, or someone else's once selected (the change is saved as a fork of mine). */
+  shapeable(s: Submission): boolean { return this.mine(s) || s.id === this.selectedId; }
   myVoteOn(s: Submission): -1 | 0 | 1 { return s.votes.find((v) => v.voterId === this.deps.voterId)?.dir ?? 0; }
   /** The drawings shown: those someone is for (and the provisional one, and the selection), everyone's, or with
    *  "Others'" off only mine and the selection. */
   visible(): Submission[] {
-    return [...this.subs.values()].filter((s) => (hasSupport(s) || s.id === this.provisionalId || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId));
+    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId));
   }
-  isProvisional(s: Submission | null | undefined): boolean { return !!s && s.id === this.provisionalId; }
+  isProvisional(s: Submission | null | undefined): boolean { return !!s && this.pending.has(s.id); }
   /** A gesture is under way (the room's poll waits, so it does not put the stored drawing back under the hand). */
   busy(): boolean { return !!(this.draft || this.reshape || this.move); }
 
@@ -193,7 +205,7 @@ export class DrawingTool {
     d.legs = [leg];
     this.deps.onChange({ paint: true, handles: true });
   }
-  /** Release: the line exists (two points), provisional until its author's +. Null when nothing was routed. */
+  /** Release: the line exists (two points), saved with its author's +. Null when nothing was routed. */
   async endPath(): Promise<Submission | null> {
     const d = this.draft;
     if (!d) return null;
@@ -207,17 +219,16 @@ export class DrawingTool {
       coords: this.coordsOf([leg]), waypoints: d.waypoints.map((w) => this.deps.toXYZ(w)), authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
     this.legCache.set(sub.id, [leg]);
-    this.putDown(sub);
-    return sub;
+    return this.putDown(sub);
   }
   cancelDraft(): void { if (!this.draft) return; this.draft = null; this.deps.onChange({ paint: true, handles: true, chrome: true }); }
 
   // ── reshaping a line: bend its body, move a bend, extend an end ─────────
-  /** What a grab at a local point of a line of mine (not fixed) takes, with the same `toleranceM` as beginReshape: a
+  /** What a grab at a local point of a line I may shape takes, with the same `toleranceM` as beginReshape: a
    *  waypoint within it, else the nearest node. Null for anything else. */
   nodeAt(subId: string, x: number, y: number, toleranceM = 0): Node | null {
     const sub = this.subs.get(subId);
-    if (!sub || sub.kind !== "line" || !sub.waypoints || sub.waypoints.length < 2 || !this.editable(sub)) return null;
+    if (!sub || sub.kind !== "line" || !sub.waypoints || sub.waypoints.length < 2 || !this.shapeable(sub)) return null;
     return this.grabOf(sub, x, y, toleranceM);
   }
   /** What a grab at a point of a line takes: a waypoint within `toleranceM` (an end, or a bend), else the nearest node. */
@@ -231,19 +242,19 @@ export class DrawingTool {
     if (bend >= 0) return near(bend + 1);
     return nodeOnPath(sub.coords, wps, this.cutsOf(sub), x, y);
   }
-  /** Grab a line of mine (not fixed): an end within `toleranceM` extends it, a bend moves, anywhere else on its body
-   *  makes a bend on the nearest node. Null when it is not mine to reshape. */
+  /** Grab a line I may shape: an end or a bend within `toleranceM` moves, anywhere else on its body makes a bend on
+   *  the nearest node. Null when it is not mine to shape. */
   beginReshape(subId: string, p: LatLon, toleranceM: number): ReshapeKind | null {
     const sub = this.subs.get(subId);
-    if (!sub || sub.kind !== "line" || !sub.waypoints || sub.waypoints.length < 2 || !this.editable(sub)) return null;
+    if (!sub || sub.kind !== "line" || !sub.waypoints || sub.waypoints.length < 2 || !this.shapeable(sub)) return null;
     const [x, y] = this.deps.toXYZ(p);
     const n = sub.waypoints.length;
     const waypoints = sub.waypoints.map((w) => this.deps.toLatLon(w));
     const legs: (Leg | null)[] = (this.legCache.get(sub.id) ?? this.splitLegs(sub)).slice();
     const node = this.grabOf(sub, x, y, toleranceM);
     let kind: ReshapeKind, index: number, changed: number[];
-    if (node.waypoint === n - 1) { kind = "extend-end"; waypoints.push(p); legs.push(null); index = n; changed = [n - 1]; }
-    else if (node.waypoint === 0) { kind = "extend-start"; waypoints.unshift(p); legs.unshift(null); index = 0; changed = [0]; }
+    if (node.waypoint === n - 1) { kind = "move-end"; index = n - 1; changed = [n - 2]; }
+    else if (node.waypoint === 0) { kind = "move-start"; index = 0; changed = [0]; }
     else if (node.waypoint !== null) { kind = "move"; index = node.waypoint; changed = [index - 1, index]; }
     else {
       const leg = node.leg;
@@ -253,13 +264,34 @@ export class DrawingTool {
     if (this.selectedId !== subId) this.select(subId);
     return kind;
   }
-  /** Drag: the grabbed point follows the cursor, and the legs either side of it re-route (the latest cursor only). */
+  /** Press an end's +: a new leg off that end, its far point following the drag. False when it is not mine to shape. */
+  beginExtend(subId: string, end: "start" | "end"): boolean {
+    const sub = this.subs.get(subId);
+    if (!sub || sub.kind !== "line" || !sub.waypoints || sub.waypoints.length < 2 || !this.shapeable(sub)) return false;
+    const waypoints = sub.waypoints.map((w) => this.deps.toLatLon(w));
+    const legs: (Leg | null)[] = (this.legCache.get(sub.id) ?? this.splitLegs(sub)).slice();
+    const n = waypoints.length;
+    // the new point starts on the end itself, so a press let go without a drag adds nothing
+    if (end === "end") { waypoints.push(waypoints[n - 1]!); legs.push(null); this.reshape = { subId, kind: "extend-end", base: sub, waypoints, legs, index: n, changed: [n - 1], moved: false, routedAt: null }; }
+    else { waypoints.unshift(waypoints[0]!); legs.unshift(null); this.reshape = { subId, kind: "extend-start", base: sub, waypoints, legs, index: 0, changed: [0], moved: false, routedAt: null }; }
+    if (this.selectedId !== subId) this.select(subId);
+    return true;
+  }
+  /** Drag: the grabbed point follows the cursor (a moved end on the NODE_STEP_M grid), and the legs either side of it
+   *  re-route (the latest cursor only). */
   reshapeTo(p: LatLon): Promise<void> {
     const r = this.reshape;
-    if (!r || !this.inRegion(p)) return this.reshapeRoutes.settled();
-    r.waypoints[r.index] = p;
+    if (!r) return this.reshapeRoutes.settled();
+    const q = r.kind === "move-start" || r.kind === "move-end" ? this.onGrid(p) : p;
+    if (!this.inRegion(q)) return this.reshapeRoutes.settled();
+    r.waypoints[r.index] = q;
     r.moved = true;
-    return this.reshapeRoutes.push(p);
+    return this.reshapeRoutes.push(q);
+  }
+  /** A point snapped to the NODE_STEP_M grid of local metres. */
+  private onGrid(p: LatLon): LatLon {
+    const [x, y] = this.deps.toXYZ(p), snap = (v: number) => Math.round(v / NODE_STEP_M) * NODE_STEP_M;
+    return this.deps.toLatLon([snap(x), snap(y), 0]);
   }
   private async routeReshape(p: LatLon): Promise<void> {
     const r = this.reshape;
@@ -272,8 +304,8 @@ export class DrawingTool {
     this.subs.set(r.subId, { ...r.base, waypoints: wps.map((w) => this.deps.toXYZ(w)), coords: this.coordsOf(legs) });
     this.deps.onChange({ paint: true, handles: true });
   }
-  /** Release: save the reshaped line; null (and the line as it was) when nothing moved or a leg found no route, or the
-   *  store refused it (fixed meanwhile). A bend grabbed and let go without moving is removed. */
+  /** Release: save the reshaped line (someone else's as a fork of mine); null (and the line as it was) when nothing
+   *  moved or a leg found no route. A bend grabbed and let go without moving is removed; an end, nothing. */
   async endReshape(): Promise<Submission | null> {
     const r = this.reshape;
     if (!r) return null;
@@ -286,25 +318,25 @@ export class DrawingTool {
     let legs: Leg[];
     try { legs = await this.routeLegs(r.waypoints, r.legs, stale ? r.changed : r.legs.map((l, i) => (l ? -1 : i)).filter((i) => i >= 0)); } catch (e) { this.deps.onError(e, "Routing the line"); return restore(); }
     const next: Submission = { ...r.base, waypoints: r.waypoints.map((w) => this.deps.toXYZ(w)), coords: this.coordsOf(legs) };
-    try { if (!(await this.save(next))) return null; } catch (e) { restore(); throw e; }
-    this.legCache.set(next.id, legs);
-    return next;
+    let saved: Submission;
+    try { saved = await this.save(next); } catch (e) { restore(); throw e; }
+    this.legCache.set(saved.id, legs);
+    return saved;
   }
-  /** Remove a bend (not an end) of a line of mine: the path re-routes through its neighbours, and is saved. Null when
-   *  there is no such bend, the line is not mine to change, the route fails or the store refuses it. */
+  /** Remove a bend (not an end) of a line I may shape: the path re-routes through its neighbours, and is saved (a fork,
+   *  on someone else's). Null when there is no such bend, the line is not mine to shape or the route fails. */
   async removeBend(subId: string, index: number): Promise<Submission | null> {
     const sub = this.subs.get(subId);
     const wps = sub?.waypoints;
-    if (!sub || !wps || sub.kind !== "line" || !this.editable(sub) || index <= 0 || index >= wps.length - 1) return null;
+    if (!sub || !wps || sub.kind !== "line" || !this.shapeable(sub) || index <= 0 || index >= wps.length - 1) return null;
     const kept = wps.filter((_, i) => i !== index);
     const legs: (Leg | null)[] = (this.legCache.get(sub.id) ?? this.splitLegs(sub)).slice();
     legs.splice(index - 1, 2, null);
     let routed: Leg[];
     try { routed = await this.routeLegs(kept.map((w) => this.deps.toLatLon(w)), legs, [index - 1]); } catch (e) { this.deps.onError(e, "Routing the line"); return null; }
-    const next: Submission = { ...sub, waypoints: kept, coords: this.coordsOf(routed) };
-    if (!(await this.save(next))) return null;
-    this.legCache.set(next.id, routed);
-    return next;
+    const saved = await this.save({ ...sub, waypoints: kept, coords: this.coordsOf(routed) });
+    this.legCache.set(saved.id, routed);
+    return saved;
   }
   /** The reshape under way, for its kites: the line, its waypoints as they stand, and the one that follows the cursor. */
   reshaping(): { subId: string; kind: ReshapeKind; waypoints: LatLon[]; index: number } | null {
@@ -340,10 +372,14 @@ export class DrawingTool {
     if (!w || this.beginReshape(subId, this.deps.toLatLon(w), 0.01) !== "move") { this.cancelReshape(); throw new Error(`no bend ${index} to move`); }
     return this.finishGesture(to);
   }
-  async extendLine(subId: string, end: "start" | "end", to: LatLon): Promise<Submission> {
+  async moveEnd(subId: string, end: "start" | "end", to: LatLon): Promise<Submission> {
     const wps = this.subs.get(subId)?.waypoints;
     const w = end === "start" ? wps?.[0] : wps?.[wps.length - 1];
-    if (!w || this.beginReshape(subId, this.deps.toLatLon(w), 0.01) !== `extend-${end}`) { this.cancelReshape(); throw new Error(`cannot extend the ${end}`); }
+    if (!w || this.beginReshape(subId, this.deps.toLatLon(w), 0.01) !== `move-${end}`) { this.cancelReshape(); throw new Error(`cannot move the ${end}`); }
+    return this.finishGesture(to);
+  }
+  async extendLine(subId: string, end: "start" | "end", to: LatLon): Promise<Submission> {
+    if (!this.beginExtend(subId, end)) throw new Error(`cannot extend the ${end}`);
     return this.finishGesture(to);
   }
   private async finishGesture(to: LatLon): Promise<Submission> {
@@ -354,10 +390,10 @@ export class DrawingTool {
   }
 
   // ── a placed shape: move, turn, resize ─────────────────────────────────
-  /** Grab a point of mine (not fixed) to move it; false otherwise (the camera pans instead). */
+  /** Grab a point I may shape to move it; false otherwise (the camera pans instead). */
   beginMove(subId: string): boolean {
     const sub = this.subs.get(subId);
-    if (!sub || sub.kind !== "point" || !this.editable(sub)) return false;
+    if (!sub || sub.kind !== "point" || !this.shapeable(sub)) return false;
     this.move = { base: sub, moved: false };
     if (this.selectedId !== subId) this.select(subId);
     return true;
@@ -379,81 +415,100 @@ export class DrawingTool {
     this.move = null;
     const now = this.subs.get(m.base.id);
     if (!m.moved || !now) { this.subs.set(m.base.id, m.base); this.deps.onChange({ paint: true, handles: true }); return null; }
-    try { return (await this.save(now)) ? now : null; } catch (e) { this.subs.set(m.base.id, m.base); this.deps.onChange({ paint: true, handles: true }); throw e; }
+    try { return await this.save(now); } catch (e) { this.subs.set(m.base.id, m.base); this.deps.onChange({ paint: true, handles: true }); throw e; }
   }
   /** Turn the selected point (degrees clockwise from north, kept in [0, 360)); `quiet` previews without saving. */
   async setRotation(deg: number, quiet = false): Promise<void> {
     const sel = this.selected();
-    if (!sel || sel.kind !== "point" || !this.editable(sel)) return;
+    if (!sel || sel.kind !== "point" || !this.shapeable(sel)) return;
     const next: Submission = { ...sel, rotationDeg: ((deg % 360) + 360) % 360 };
     if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next);
   }
   /** Name a create-your-own proposal (or any of mine): trimmed, at most 60 characters, empty clears it. */
   async setLabel(text: string): Promise<void> {
     const sel = this.selected();
-    if (!sel || !this.editable(sel)) return;
+    if (!sel || !this.shapeable(sel)) return;
     const label = text.trim().slice(0, 60) || null;
     if ((sel.label ?? null) === label) return;
     await this.save({ ...sel, label });
   }
 
   // ── putting down, confirming, discarding and saving ────────────────────
-  /** A new drawing goes down provisionally: shown (as a ghost), selected and shapeable, saved only on its author's +. */
-  private putDown(sub: Submission): void {
-    if (this.provisionalId) this.discardProvisional();
+  /** A new drawing goes down and is saved at once with its author's +: shown (as a ghost) and selected while the
+   *  write is on its way (choosing something else meanwhile does not stop it), dropped if it fails. */
+  private async putDown(sub: Submission): Promise<Submission> {
     this.subs.set(sub.id, sub);
-    this.provisionalId = sub.id;
+    this.pending.add(sub.id);
     this.mode = "select";
     this.select(sub.id);
+    try { return await this.confirm(sub); } catch (e) { this.discardPending(sub.id); throw e; }
   }
-  /** Drop the provisional drawing (Escape, a click elsewhere, another tool): it was never saved. */
-  discardProvisional(): void {
-    const id = this.provisionalId;
-    if (!id) return;
-    this.provisionalId = null;
+  /** Drop a drawing whose first save failed. */
+  private discardPending(id: string): void {
+    this.pending.delete(id);
     this.subs.delete(id);
     this.legCache.delete(id);
     if (this.selectedId === id) this.selectedId = null;
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
   }
-  /** The author's +: the provisional drawing is saved with their vote, and stands on the map for everyone. */
-  private async confirm(sub: Submission): Promise<void> {
+  /** Save a drawing put down: the store casts its author's + in the same write, and it stands on the map for everyone.
+   *  A change made to it while the write was on its way is saved after it. */
+  private async confirm(sub: Submission): Promise<Submission> {
     this.lastChangeAt = Date.now();
-    const added = await this.deps.store.add(sub);
-    const saved = await this.deps.store.vote(added.id, this.deps.voterId, 1);
-    if (this.provisionalId === sub.id) this.provisionalId = null;
+    const saved = await this.deps.store.add(sub);
+    this.pending.delete(sub.id);
+    const local = this.subs.get(sub.id);
     const legs = this.legCache.get(sub.id);
     if (sub.id !== saved.id) { this.subs.delete(sub.id); this.legCache.delete(sub.id); if (legs) this.legCache.set(saved.id, legs); }
-    this.subs.set(saved.id, saved);
+    this.keep(saved);
     if (this.selectedId === sub.id) this.selectedId = saved.id;
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
+    if (local && local !== sub) return this.save({ ...local, id: saved.id, authorId: saved.authorId, votes: saved.votes, createdAt: saved.createdAt });
+    return saved;
   }
-  /** Save a change to a drawing; false when the store refused it because the drawing is fixed (then it is re-read). */
-  async save(sub: Submission): Promise<boolean> {
-    // a provisional drawing is shaped here only: the store hears of it once it has its +
-    if (sub.id === this.provisionalId) { this.subs.set(sub.id, sub); this.deps.onChange({ paint: true, handles: true, chrome: true }); return true; }
+  /** The store's word on a drawing: shown, and kept as it stands in the store. */
+  private keep(s: Submission): void { this.subs.set(s.id, s); this.stored.set(s.id, s); }
+  /** Save a change to a drawing: mine in place, someone else's as a new drawing of mine (a fork); a change that leaves
+   *  it as the store has it writes nothing. */
+  async save(sub: Submission): Promise<Submission> {
+    // a drawing still on its way to the store is shaped here, and saved once it lands
+    if (this.pending.has(sub.id)) { this.subs.set(sub.id, sub); this.deps.onChange({ paint: true, handles: true, chrome: true }); return sub; }
+    const was = this.stored.get(sub.id);
+    if (was && sameDrawing(was, sub)) { this.subs.set(was.id, was); this.deps.onChange({ paint: true, handles: true, chrome: true }); return was; }
+    if (!this.mine(sub)) return this.fork(sub);
+    this.lastChangeAt = Date.now();
+    const saved = await this.deps.store.update(sub);
+    this.keep(saved);
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+    return saved;
+  }
+  /** Someone else's drawing, changed: theirs goes back as the store has it, and the change is saved as a new drawing
+   *  of mine with my + (no note: theirs stays theirs), selected in its place. A change made while that fork is on its
+   *  way goes to the fork once it lands. */
+  private async fork(changed: Submission): Promise<Submission> {
+    const under = this.forking.get(changed.id);
+    if (under) {
+      const f = await under;
+      return this.save({ ...changed, id: f.id, authorId: f.authorId, authorName: f.authorName, votes: f.votes, createdAt: f.createdAt, note: f.note, othersVoted: f.othersVoted, forkedFrom: f.forkedFrom });
+    }
+    const made = this.forkNow(changed);
+    this.forking.set(changed.id, made);
+    try { return await made; } finally { this.forking.delete(changed.id); }
+  }
+  private async forkNow(changed: Submission): Promise<Submission> {
+    const original = this.stored.get(changed.id);
+    if (original) this.subs.set(original.id, original);
+    const copy: Submission = { ...changed, id: newId(), authorId: this.deps.authorId, authorName: undefined, votes: [], createdAt: Date.now(), note: null, othersVoted: undefined, forkedFrom: changed.id };
     this.lastChangeAt = Date.now();
     let saved: Submission;
-    try { saved = await this.deps.store.update(sub); } catch (e) { if (await this.refusedAsFixed(e, sub.id)) return false; throw e; }
-    this.subs.set(saved.id, saved);
-    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
-    return true;
+    try { saved = await this.deps.store.add(copy); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
+    this.keep(saved);
+    this.selectedId = saved.id;
+    this.deps.onForked?.(saved);
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
+    return saved;
   }
-  /** When the store refused a change because the drawing is fixed (someone voted first): drop any gesture, re-read the
-   *  drawings so it shows fixed, and say so. False for any other error. */
-  private async refusedAsFixed(e: unknown, id: string): Promise<boolean> {
-    const votes = lockedVotes(e);
-    if (votes === null) return false;
-    this.cancelReshape(); this.cancelMove();
-    try { this.absorb(await this.deps.store.list()); } catch (err) { this.deps.onError(err, "Refreshing the drawings"); }
-    const s = this.subs.get(id);
-    if (s && !this.fixed(s)) this.subs.set(id, { ...s, lockedByOthers: true }); // the store says so, whatever its list showed
-    this.deps.onFixed?.(id, votes);
-    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
-    return true;
-  }
-  /** Place the armed preset at a point, at the placement turn (refused in the fog of war): provisional and
-   *  selected, saved once its author casts +. */
+  /** Place the armed preset at a point, at the placement turn (refused in the fog of war): saved with my + and selected. */
   async placeDot(p: LatLon): Promise<Submission> {
     this.assertInRegion(p);
     const s = this.style;
@@ -461,19 +516,27 @@ export class DrawingTool {
       id: newId(), kind: "point", typeId: s.typeId, widthM: s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg,
       coords: [this.deps.toXYZ(p)], authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
-    this.putDown(sub);
-    return sub;
+    return this.putDown(sub);
   }
   /** Turn the placement to come (the ghost turns with it), by `deg` clockwise. */
   turnPlacement(deg: number): void {
     this.placeTurnDeg = (((this.placeTurnDeg + deg) % 360) + 360) % 360;
     this.deps.onChange({ handles: true });
   }
+  /** Resize the placement to come (the ghost with it) by a factor, within the point limits: the pinch over the ghost. */
+  resizePlacement(factor: number): void {
+    this.style.widthM = clampWidth("point", this.style.widthM * factor);
+    this.deps.onChange({ handles: true, chrome: true });
+  }
+  /** Resize the selected place by a factor (the pinch over it); `quiet` previews without saving. */
+  resizeSelection(factor: number, quiet = false): Promise<void> {
+    const sel = this.selected();
+    if (!sel || sel.kind !== "point") return Promise.resolve();
+    return this.setStyle({ widthM: sel.widthM * factor }, quiet);
+  }
 
   // ── selection, style, votes, notes ─────────────────────────────────────
   select(id: string | null): void {
-    // choosing anything else lets the unconfirmed drawing go
-    if (this.provisionalId && id !== this.provisionalId) this.discardProvisional();
     this.selectedId = id;
     const s = id ? this.subs.get(id) : undefined;
     if (s) this.style = { typeId: s.typeId, widthM: s.widthM, shape: s.shape ?? this.style.shape, color: s.color };
@@ -490,7 +553,7 @@ export class DrawingTool {
     if (s.shape) this.style.shape = s.shape;
     if (s.color) this.style.color = s.color;
     if (!sel) { if (!quiet) this.deps.onChange({ chrome: true }); return; }
-    if (!this.editable(sel)) return;
+    if (!this.shapeable(sel)) return;
     const st = this.style;
     const next: Submission = { ...sel, typeId: st.typeId, widthM: st.widthM, shape: sel.kind === "point" ? st.shape : undefined, color: st.color };
     if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next);
@@ -498,7 +561,7 @@ export class DrawingTool {
   /** Pick a type from a menu: it restyles the selection (same kind, mine), or arms the tool of its kind. */
   pickType(t: ProposalType): Promise<void> {
     const sel = this.selected();
-    if (sel && (t.kind !== sel.kind || !this.editable(sel))) { this.deps.onChange({ chrome: true }); return Promise.resolve(); }
+    if (sel && (t.kind !== sel.kind || !this.shapeable(sel))) { this.deps.onChange({ chrome: true }); return Promise.resolve(); }
     if (!sel) {
       this.style = styleOf(t);
       if (this.mode !== "select") this.mode = t.kind === "line" ? "path" : "place";
@@ -514,28 +577,26 @@ export class DrawingTool {
     if ((sel.note ?? null) === note) return;
     if (this.isProvisional(sel)) { this.subs.set(sel.id, { ...sel, note }); return; }
     this.lastChangeAt = Date.now();
-    let saved: Submission;
-    try { saved = await this.deps.store.update({ ...sel, note }); } catch (e) { if (await this.refusedAsFixed(e, sel.id)) return; throw e; }
-    this.subs.set(saved.id, saved);
+    this.keep(await this.deps.store.update({ ...sel, note }));
     this.deps.onChange({ submissions: true });
   }
   async vote(dir: 1 | -1 | 0): Promise<void> {
     if (!this.selectedId) return;
     const sel = this.selected();
-    // on a provisional drawing only the author's + means anything: it places it
-    if (this.isProvisional(sel)) { if (dir === 1 && sel) await this.confirm(sel); return; }
+    // a drawing on its way to the store already carries its author's +
+    if (this.isProvisional(sel)) return;
     this.lastChangeAt = Date.now();
-    const next = await this.deps.store.vote(this.selectedId, this.deps.voterId, dir);
-    this.subs.set(next.id, next);
+    this.keep(await this.deps.store.vote(this.selectedId, this.deps.voterId, dir));
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
   }
   async removeSelected(): Promise<void> {
     const id = this.selectedId, sel = this.selected();
     if (!id || !sel || !this.editable(sel)) return;
-    if (id === this.provisionalId) { this.discardProvisional(); return; }
+    if (this.pending.has(id)) return; // deleted once it has landed, not before
     this.lastChangeAt = Date.now();
-    try { await this.deps.store.remove(id); } catch (e) { if (await this.refusedAsFixed(e, id)) return; throw e; }
+    await this.deps.store.remove(id);
     this.subs.delete(id);
+    this.stored.delete(id);
     this.legCache.delete(id);
     this.select(null);
     this.deps.onChange({ submissions: true });
@@ -569,14 +630,15 @@ export class DrawingTool {
     for (const s of fresh) {
       seen.add(s.id);
       const have = this.subs.get(s.id);
+      this.stored.set(s.id, s);
       if (!have || JSON.stringify(have) !== JSON.stringify(s)) { this.subs.set(s.id, s); this.legCache.delete(s.id); dirty = true; }
     }
-    for (const id of [...this.subs.keys()]) if (!seen.has(id) && id !== this.provisionalId) { this.subs.delete(id); dirty = true; if (id === this.selectedId) { this.selectedId = null; unselected = true; } }
+    for (const id of [...this.subs.keys()]) if (!seen.has(id) && !this.pending.has(id)) { this.subs.delete(id); this.stored.delete(id); dirty = true; if (id === this.selectedId) { this.selectedId = null; unselected = true; } }
     if (dirty) this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, ...(unselected ? { selection: true } : {}) });
     return dirty;
   }
   /** Every saved drawing (the provisional one is not saved yet), shown on the map or not. */
-  submissions(): Submission[] { return [...this.subs.values()].filter((s) => s.id !== this.provisionalId); }
+  submissions(): Submission[] { return [...this.subs.values()].filter((s) => !this.pending.has(s.id)); }
 }
 
 /** Metres from a local point to a drawing's edge (negative inside): a line by its width, a circle by its
@@ -629,4 +691,45 @@ export function nearestIndex(pts: XYZ[], q: XYZ, from = 0): number {
   let best = from, bd = Infinity;
   for (let i = from; i < pts.length; i++) { const p = pts[i]!; const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < bd) { bd = d; best = i; } }
   return best;
+}
+
+/** Where each end's + sits: `gapM` beyond the end, along the path's last metre or so there (or its waypoints'). */
+export function extendSpots(s: Submission, gapM: number): Record<"start" | "end", [number, number]> {
+  const wps = s.waypoints ?? s.coords, path = s.coords.length >= 2 ? s.coords : wps;
+  const beyond = (end: XYZ, pts: XYZ[]): [number, number] => {
+    // the first point of the path at least a metre in from the end gives the direction out of it
+    const from = pts.find((p) => Math.hypot(p[0] - end[0], p[1] - end[1]) >= 1) ?? pts[pts.length - 1]!;
+    const dx = end[0] - from[0], dy = end[1] - from[1], l = Math.hypot(dx, dy) || 1;
+    return [end[0] + (dx / l) * gapM, end[1] + (dy / l) * gapM];
+  };
+  return { start: beyond(wps[0]!, path), end: beyond(wps[wps.length - 1]!, [...path].reverse()) };
+}
+
+/** A place's CAD-style selection box: its footprint's square (a circle's bounding one), turned with it, corners from
+ *  its north-west clockwise; the middle of its north edge, and the stem's end beyond it where the turn handle sits. */
+export function selectionBox(s: Submission): { corners: [number, number][]; edge: [number, number]; stem: [number, number] } {
+  const [cx, cy] = s.coords[0]!;
+  const h = s.widthM / 2, a = ((s.rotationDeg ?? 0) * Math.PI) / 180;
+  // clockwise from north: north is (sin a, cos a), east is (cos a, -sin a)
+  const at = (u: number, v: number): [number, number] => [cx + u * Math.cos(a) + v * Math.sin(a), cy - u * Math.sin(a) + v * Math.cos(a)];
+  return { corners: [at(-h, h), at(h, h), at(h, -h), at(-h, -h)], edge: at(0, h), stem: at(0, h + Math.max(1.5, 0.25 * h)) };
+}
+
+/** A corner dragged from `grab` to `now`: the width scaled uniformly by how much further from the centre it is. */
+export function scaledWidth(s: Submission, grab: [number, number], now: [number, number]): number {
+  const [cx, cy] = s.coords[0]!;
+  const from = Math.hypot(grab[0] - cx, grab[1] - cy) || 1e-6;
+  return clampWidth(s.kind, (s.widthM * Math.hypot(now[0] - cx, now[1] - cy)) / from);
+}
+
+/** A turn snapped to 5° (15° with `coarse`, Shift), in [0, 360). */
+export function snapTurn(deg: number, coarse = false): number {
+  const step = coarse ? 15 : 5;
+  return (((Math.round(deg / step) * step) % 360) + 360) % 360;
+}
+
+/** Whether two versions of a drawing look and read the same (what a save would change; votes and names aside). */
+export function sameDrawing(a: Submission, b: Submission): boolean {
+  const shape = (s: Submission) => JSON.stringify([s.kind, s.typeId, s.widthM, s.shape ?? null, s.color, s.coords, s.waypoints ?? null, s.rotationDeg ?? 0, s.label ?? null, s.note ?? null]);
+  return shape(a) === shape(b);
 }

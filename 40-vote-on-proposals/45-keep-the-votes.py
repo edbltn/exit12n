@@ -8,11 +8,11 @@ recognised by its tables and columns, so its rows stay as they are.
 
 Votes come back collapsed onto the counting identity (`device` or `ip`, see 50-serve-the-votes.py).
 
-A drawing is its author's to change (update, reshape, delete) only until someone else votes on it, either
-way; the author's own vote does not count. Every write checks that inside the transaction that writes,
-holding the lock a vote must also take (SQLite: BEGIN IMMEDIATE, the database's write lock; Postgres:
-SELECT ... FOR UPDATE on the submission's row, which `cast_vote` locks too), so a vote and an edit never
-interleave: an edit that loses the race is refused with LockedByVotes.
+A drawing is saved with its author's + in the same write, and is always its author's to change or delete,
+whoever else has voted on it (others_voted only tells the page so). Someone else's change to it is a new drawing of
+theirs (a fork) that names the one it came from (`forkedFrom`). Writes to a drawing hold its row (SQLite: BEGIN
+IMMEDIATE, the database's write lock; Postgres: SELECT ... FOR UPDATE, which `cast_vote` takes too), so a vote and
+an edit never interleave.
 """
 from __future__ import annotations
 
@@ -39,14 +39,6 @@ class Missing(Exception):
     """No submission (or hotspot) with that id."""
 
 
-class LockedByVotes(Exception):
-    """Someone besides its author has voted on the drawing, so it is fixed; `votes` people have voted on it."""
-
-    def __init__(self, sid: str, votes: int) -> None:
-        super().__init__(f"{sid} is fixed: {votes} people voted")
-        self.votes = votes
-
-
 class Store(Protocol):
     kind: str
 
@@ -55,7 +47,7 @@ class Store(Protocol):
     def get_submission(self, sid: str) -> Row | None: ...
     def author_of(self, sid: str) -> str | None: ...
     def others_voted(self, sid: str, author_device: str) -> bool: ...
-    def add_submission(self, sub: Row, author: str, now: int) -> Row: ...
+    def add_submission(self, sub: Row, author: str, ip: str, now: int) -> Row: ...
     def update_submission(self, sid: str, sub: Row, now: int) -> Row: ...
     def delete_submission(self, sid: str) -> None: ...
     def cast_vote(self, sid: str, device: str, ip: str, direction: int, now: int) -> Row: ...
@@ -171,7 +163,8 @@ class SqlStore:
             "id": r["id"], "kind": r["kind"], "typeId": r["type_id"], "widthM": r["width_m"], "shape": r["shape"],
             "color": r["color"], "coords": json.loads(r["coords"]), "waypoints": json.loads(r["waypoints"]) if r["waypoints"] else None,
             "authorId": r["author_id"], "createdAt": r["created_at"], "votes": votes, "note": r["note"],
-            "rotationDeg": r["rotation_deg"], "label": r["label"], "lockedByOthers": bool(devices - {r["author_id"]}),
+            "rotationDeg": r["rotation_deg"], "label": r["label"],
+            "othersVoted": bool(devices - {r["author_id"]}), "forkedFrom": r.get("forked_from"),
         }
 
     def _get(self, cur: Any, sid: str) -> Row | None:
@@ -201,38 +194,33 @@ class SqlStore:
         return {r["device_id"] for r in self._all(cur, "SELECT device_id FROM votes WHERE submission_id = ?", (sid,))}
 
     def others_voted(self, sid: str, author_device: str) -> bool:
-        """Whether anyone besides the author has voted on it (then it is fixed)."""
+        """Whether anyone besides the author has voted on it (the page says so; the author may still change it)."""
         with self._tx() as cur:
             return bool(self._voters(cur, sid) - {author_device})
 
-    def _hold_unvoted(self, cur: Any, sid: str) -> Row | None:
-        """Inside a write transaction: lock the submission's row, then refuse if anyone besides its author has
-        voted on it. None when there is no such submission."""
-        r = self._one(cur, f"SELECT author_id FROM submissions WHERE id = ?{self.row_lock}", (sid,))
-        if r is None:
-            return None
-        voters = self._voters(cur, sid)
-        if voters - {r["author_id"]}:
-            raise LockedByVotes(sid, len(voters))
-        return r
+    def _hold(self, cur: Any, sid: str) -> Row | None:
+        """Inside a write transaction: lock the submission's row (a vote waits for the write). None when there is none."""
+        return self._one(cur, f"SELECT author_id FROM submissions WHERE id = ?{self.row_lock}", (sid,))
 
-    def add_submission(self, sub: Row, author: str, now: int) -> Row:
+    def add_submission(self, sub: Row, author: str, ip: str, now: int) -> Row:
+        """Save a new drawing with its author's + (one write: it never stands without it)."""
         with self._tx(write=True) as cur:
             if self._one(cur, "SELECT 1 AS ok FROM submissions WHERE id = ?", (sub["id"],)):
                 raise Exists(sub["id"])
             cur.execute(self._q(
                 "INSERT INTO submissions (id, kind, type_id, width_m, shape, color, coords, waypoints, author_id, created_at, updated_at, note,"
-                " rotation_deg, label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+                " rotation_deg, label, forked_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
                 (sub["id"], sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
                  json.dumps(sub["waypoints"]) if sub.get("waypoints") else None, author, sub.get("createdAt") or now, now, sub.get("note"),
-                 sub.get("rotationDeg"), sub.get("label")))
+                 sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom")))
+            cur.execute(self._q("INSERT INTO votes VALUES (?,?,?,?,?)"), (sub["id"], author, ip, 1, now))
             got = self._get(cur, sub["id"])
             assert got is not None
             return got
 
     def update_submission(self, sid: str, sub: Row, now: int) -> Row:
         with self._tx(write=True) as cur:
-            if self._hold_unvoted(cur, sid) is None:
+            if self._hold(cur, sid) is None:
                 raise Missing(sid)
             cur.execute(self._q("UPDATE submissions SET kind=?, type_id=?, width_m=?, shape=?, color=?, coords=?, waypoints=?, updated_at=?, note=?,"
                                 " rotation_deg=?, label=? WHERE id=?"),
@@ -245,7 +233,7 @@ class SqlStore:
 
     def delete_submission(self, sid: str) -> None:
         with self._tx(write=True) as cur:
-            if self._hold_unvoted(cur, sid) is None:
+            if self._hold(cur, sid) is None:
                 return
             cur.execute(self._q("DELETE FROM votes WHERE submission_id = ?"), (sid,))
             cur.execute(self._q("DELETE FROM submissions WHERE id = ?"), (sid,))

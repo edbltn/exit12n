@@ -7,7 +7,12 @@
 // Slots, instances and the effect's rings come from pools allocated once. A ghost glides between
 // the live channel's ticks; at most 64 show (a nearer newcomer displaces the farthest). A placement plays a
 // one-shot 700 ms effect: a ring widening on the ground in the type's hue and 12 particles thrown
-// up from the spot. Frames are drawn only while something moves: idle, the layer asks for none.
+// up from the spot. Under each plate lies the footprint of what is being placed (Eric 2026-10-28,
+// "I should see a ghost outline of what they're trying to place"): the place's circle or turned
+// square of its radius, or for a route a strip of its width along the ghost's last few
+// positions, a thin outline over a 20 % fill in the type's colour, paler than one's own ghost;
+// every footprint and segment is one instance of a second instanced quad, its shape drawn in the
+// shader. Frames are drawn only while something moves: idle, the layer asks for none.
 import {
   CanvasTexture, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
   MeshBasicMaterial, RingGeometry, ShaderMaterial, type PerspectiveCamera, type Camera, type Vector3,
@@ -23,6 +28,9 @@ export const LOOK = {
   glideMs: 250, fadeMs: 160, effectMs: 700, particlePx: 11, ringPx: 64,
 };
 const FONT = '"Red Hat Mono", "Courier New", monospace';
+/** The footprints: how many positions a route's strip keeps and how far apart (m), the lift over the ground (m), the
+ *  colour's lightness, and the outline's and the fill's opacity. */
+export const FOOTPRINT = { trail: 6, stepM: 0.5, liftM: 0.25, lightness: 0.62, outline: 0.8, fill: 0.2 };
 
 /** A ghost as the live channel delivers it (local metres; turn in degrees; r the placement's radius). */
 export interface GhostIn { who: string; name: string; typeId: string; label: string; x: number; y: number; turn: number; shape: Shape; r: number }
@@ -36,6 +44,31 @@ export function paler(hex: string, lightness = LOOK.lightness): { css: string; r
   c.getHSL(hsl);
   const out = new Color().setHSL(hsl.h, Math.min(hsl.s, 0.85), lightness);
   return { css: `#${out.getHexString()}`, rgb: [out.r, out.g, out.b] };
+}
+
+/** How a ghost's footprint is drawn: 0 a circle, 1 a square, 2 a route's strip. */
+export function footprintKind(typeId: string, shape: Shape): 0 | 1 | 2 {
+  return TYPES_BY_ID.get(typeId)?.kind === "line" ? 2 : shape === "square" ? 1 : 0;
+}
+
+/** A route ghost's last positions (and the ground's height under each), in a ring allocated once, oldest first; a
+ *  point nearer than FOOTPRINT.stepM to the last is not kept. */
+export class Trail {
+  private readonly xyh: Float32Array;
+  private start = 0;
+  length = 0;
+  constructor(readonly capacity: number) { this.xyh = new Float32Array(3 * capacity); }
+  push(x: number, y: number, h = 0): void {
+    if (this.length && Math.hypot(x - this.x(this.length - 1), y - this.y(this.length - 1)) < FOOTPRINT.stepM) return;
+    const i = (this.start + this.length) % this.capacity;
+    this.xyh[3 * i] = x; this.xyh[3 * i + 1] = y; this.xyh[3 * i + 2] = h;
+    if (this.length < this.capacity) this.length++; else this.start = (this.start + 1) % this.capacity;
+  }
+  at(k: number): [number, number] { return [this.x(k), this.y(k)]; }
+  x(k: number): number { return this.xyh[3 * ((this.start + k) % this.capacity)]!; }
+  y(k: number): number { return this.xyh[3 * ((this.start + k) % this.capacity) + 1]!; }
+  heightAt(k: number): number { return this.xyh[3 * ((this.start + k) % this.capacity) + 2]!; }
+  clear(): void { this.start = 0; this.length = 0; }
 }
 
 /** Slots handed out by key, at most `capacity`, the lowest free first (so the atlas stays short). */
@@ -121,6 +154,9 @@ interface Shown {
   rgb: [number, number, number];
   /** What its plate shows, to redraw it only when that changes. */
   drawn: string;
+  /** Its footprint's colour, and a route's last positions. */
+  printRgb: [number, number, number];
+  trail: Trail;
 }
 interface Effect { x: number; y: number; z: number; reachM: number; rgb: [number, number, number]; t0: number; dirs: [number, number][]; ring: Mesh<RingGeometry, MeshBasicMaterial> }
 
@@ -135,6 +171,37 @@ void main() {
   gl_Position = projectionMatrix * mv;
   vUv = iUv.xy + uv * iUv.zw;
   vColor = iColor;
+}`;
+// the footprints: a quad −1..1 laid on the ground, a place's circle or square (turned, of radius iShape.y) about iA,
+// or a route's segment from iA to iB of half-width iShape.y; the shape's outline and fill drawn here
+const PRINT_VERTEX = /* glsl */ `
+attribute vec3 iA; attribute vec3 iB; attribute vec4 iShape; attribute vec4 iColor;
+varying vec2 vUv; varying float vKind; varying vec4 vColor;
+void main() {
+  vec3 p;
+  if (iShape.x < 1.5) {
+    float c = cos(iShape.z), s = sin(iShape.z);
+    vec2 q = position.xy * iShape.y;
+    p = iA + vec3(c * q.x - s * q.y, 0.0, -(s * q.x + c * q.y));
+    vUv = position.xy;
+  } else {
+    vec2 d = vec2(iB.x - iA.x, iA.z - iB.z);
+    vec2 dir = d / max(length(d), 1e-4), n = vec2(-dir.y, dir.x);
+    p = mix(iA, iB, 0.5 + 0.5 * position.x) + vec3(n.x, 0.0, -n.y) * position.y * iShape.y;
+    vUv = vec2(0.0, position.y);
+  }
+  vKind = iShape.x; vColor = iColor;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}`;
+const PRINT_FRAGMENT = /* glsl */ `
+varying vec2 vUv; varying float vKind; varying vec4 vColor;
+void main() {
+  float d = vKind < 0.5 ? length(vUv) : vKind < 1.5 ? max(abs(vUv.x), abs(vUv.y)) : abs(vUv.y);
+  float aa = max(fwidth(d), 1e-4);
+  if (d > 1.0 + aa) discard;
+  float inside = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+  float edge = smoothstep(1.0 - 2.5 * aa, 1.0 - aa, d) * inside;
+  gl_FragColor = vec4(vColor.rgb, max(${FOOTPRINT.fill} * inside, ${FOOTPRINT.outline} * edge) * vColor.a);
 }`;
 const FRAGMENT = /* glsl */ `
 uniform sampler2D map;
@@ -157,6 +224,10 @@ export interface GhostLayerOptions {
 /** The ghosts and the placement effects, drawn in one instanced call over the scene. */
 export class GhostLayer {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  /** The footprints under the plates: one instanced quad, one draw call. */
+  readonly prints: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private readonly printAttrs: Record<"iA" | "iB" | "iShape" | "iColor", InstancedBufferAttribute>;
+  private readonly printAttrList: InstancedBufferAttribute[];
   private readonly shown = new Map<string, Shown>();
   private readonly slots = new SlotPool(LIMITS.ghosts);
   private readonly effects: Effect[] = [];
@@ -206,6 +277,24 @@ export class GhostLayer {
       ground.scene.add(ring);
     }
     ground.scene.add(this.mesh);
+    const prints = new InstancedBufferGeometry();
+    prints.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    prints.setIndex([0, 1, 2, 0, 2, 3]);
+    const printCount = LIMITS.ghosts * (FOOTPRINT.trail - 1);
+    const pattr = (size: number) => new InstancedBufferAttribute(new Float32Array(printCount * size), size).setUsage(DynamicDrawUsage);
+    this.printAttrs = { iA: pattr(3), iB: pattr(3), iShape: pattr(4), iColor: pattr(4) };
+    for (const [name, a] of Object.entries(this.printAttrs)) prints.setAttribute(name, a);
+    this.printAttrList = Object.values(this.printAttrs);
+    prints.instanceCount = 0;
+    this.prints = new Mesh(prints, new ShaderMaterial({
+      vertexShader: PRINT_VERTEX, fragmentShader: PRINT_FRAGMENT, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    }));
+    this.prints.name = "live-footprints";
+    this.prints.frustumCulled = false;
+    this.prints.renderOrder = 18;
+    this.prints.visible = false;
+    ground.scene.add(this.prints);
   }
 
   /** How many ghosts stand now (fading ones included). */
@@ -217,7 +306,9 @@ export class GhostLayer {
     const have = this.shown.get(g.who);
     if (have) {
       const p = this.positionOf(have, now);
+      if (have.g.typeId !== g.typeId) { have.trail.clear(); have.printRgb = paler(colourOf(g.typeId), FOOTPRINT.lightness).rgb; }
       Object.assign(have, { g, fx: p[0], fy: p[1], fz: p[2], tx: g.x, ty: g.y, tz: z, t0: now, dying: null });
+      have.trail.push(g.x, g.y, z - LOOK.hoverM);
       if (have.drawn !== this.plateKey(g)) { have.rgb = paler(colourOf(g.typeId)).rgb; this.drawPlate(have); }
     } else {
       if (this.slots.acquire(g.who) === null) {
@@ -227,7 +318,9 @@ export class GhostLayer {
         this.shown.delete(far.key); this.slots.release(far.key);
         this.slots.acquire(g.who);
       }
-      const s: Shown = { g, fx: g.x, fy: g.y, fz: z, tx: g.x, ty: g.y, tz: z, t0: now, born: now, dying: null, rgb: paler(colourOf(g.typeId)).rgb, drawn: "" };
+      const s: Shown = { g, fx: g.x, fy: g.y, fz: z, tx: g.x, ty: g.y, tz: z, t0: now, born: now, dying: null, rgb: paler(colourOf(g.typeId)).rgb, drawn: "",
+        printRgb: paler(colourOf(g.typeId), FOOTPRINT.lightness).rgb, trail: new Trail(FOOTPRINT.trail) };
+      s.trail.push(g.x, g.y, z - LOOK.hoverM);
       this.shown.set(g.who, s);
       this.drawPlate(s);
     }
@@ -276,6 +369,8 @@ export class GhostLayer {
       n++;
     };
     const dotUv = uvOf(0, 0, 32 * a.scale, 32 * a.scale, a);
+    const P = this.printAttrs;
+    let m = 0;
     for (const s of this.shown.values()) {
       const slot = this.slots.slotOf(s.g.who);
       if (slot === undefined) continue;
@@ -286,6 +381,25 @@ export class GhostLayer {
       const cell = cellOf(slot, a);
       put(x, z, y, LOOK.plateW, LOOK.plateH + LOOK.stemPx, 0, 0, uvOf(cell.x, cell.y, a.cellW, a.cellH, a), 1, 1, 1, Math.max(0, fade));
       put(x, z - LOOK.hoverM, y, LOOK.dotPx, LOOK.dotPx, 0, -LOOK.dotPx / 2, dotUv, s.rgb[0], s.rgb[1], s.rgb[2], 0.9 * Math.max(0, fade));
+      // the footprint: the place under the plate (gliding with it), or the route's strip along its last positions
+      const kind = footprintKind(s.g.typeId, s.g.shape), r = Math.max(0.3, s.g.r), [pr, pg, pb] = s.printRgb, alpha = Math.max(0, fade);
+      if (kind < 2) {
+        P.iA.setXYZ(m, x, z - LOOK.hoverM + FOOTPRINT.liftM, -y); P.iB.setXYZ(m, 0, 0, 0);
+        P.iShape.setXYZW(m, kind, r, -(s.g.turn * Math.PI) / 180, 0); P.iColor.setXYZW(m, pr, pg, pb, alpha);
+        m++;
+      } else {
+        const t = s.trail;
+        for (let k = 1; k < t.length; k++) {
+          P.iA.setXYZ(m, t.x(k - 1), t.heightAt(k - 1) + FOOTPRINT.liftM, -t.y(k - 1)); P.iB.setXYZ(m, t.x(k), t.heightAt(k) + FOOTPRINT.liftM, -t.y(k));
+          P.iShape.setXYZW(m, 2, r, 0, 0); P.iColor.setXYZW(m, pr, pg, pb, alpha);
+          m++;
+        }
+      }
+    }
+    if (m || this.prints.visible) {
+      this.prints.geometry.instanceCount = m;
+      for (const attr of this.printAttrList) { attr.clearUpdateRanges(); attr.addUpdateRange(0, Math.max(1, m) * attr.itemSize); attr.needsUpdate = true; }
+      this.prints.visible = m > 0;
     }
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const e = this.effects[i]!, t = (now - e.t0) / (this.opts.effectMs ?? LOOK.effectMs);
@@ -313,6 +427,7 @@ export class GhostLayer {
   dispose(): void {
     this.ground.scene.remove(this.mesh);
     this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.texture?.dispose();
+    this.ground.scene.remove(this.prints); this.prints.geometry.dispose(); this.prints.material.dispose();
     for (const r of this.rings) { this.ground.scene.remove(r); r.geometry.dispose(); r.material.dispose(); }
   }
 

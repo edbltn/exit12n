@@ -1,15 +1,16 @@
 // What each proposal looks like on the map: a low-poly object standing on the ground,
 // in the city-builder look the 2026-10-23 meeting asked for, instead of a 2D pin. A
-// type gets a vendored CC0 model (./models, from Kenney's kits; see BORROWED.md; a tree is
-// one of City Edit's own tree models, the ones the map's trees are drawn with), a
-// small arrangement of them (seating: a table and chairs), or a parametric shape built
-// here (a bus shelter, a ping-pong table, a skate park as a slab with a lip); a line
-// type gets a lane strip draped along its path. Models load on first use; until one
+// type gets one of the street-furniture models built in Blender by 35-model-the-furniture
+// (./models: low-poly, in metres, flat muted colours; a tree is one of City Edit's own tree
+// models, the ones the map's trees are drawn with), an arrangement of them on a paved slab
+// (seating, a skate park, a playground, a row of market stalls), or a parametric shape
+// built here (an elevator head house, a footbridge); a line type gets a lane strip draped
+// along its path. Models load on first use; until one
 // has loaded, and for any type without one, the parametric shape stands in, never an icon.
 // Objects are built in metres about their own centre: x east, y up, z south.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, type Material, Mesh, MeshLambertMaterial,
-  type Object3D, RepeatWrapping, SRGBColorSpace, type Side, type Texture, TorusGeometry, Vector3,
+  type Object3D, RepeatWrapping, SRGBColorSpace, type Side, type Texture, Vector3,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -18,21 +19,33 @@ import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
 import { TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
 
-/** The vendored models (./models/*.glb), each with the real size it stands for: its longest side, or its height. */
+/** The models (./models/*.glb, built in metres by 35-model-the-furniture), each with the real size it stands for:
+ *  its longest side, or its height. */
 export const MODELS = {
   bench: { sizeM: 1.8, along: "length" },
-  chair: { sizeM: 0.9, along: "height" },
-  table: { sizeM: 0.75, along: "height" },
-  planter: { sizeM: 1.1, along: "height" },
-  // City Edit's tree, normalised to a crown 1 m across: a placed tree is scaled to the drawing's width
-  "city-tree": { sizeM: 1, along: "length" },
+  "seating-set": { sizeM: 1.76, along: "length" },
+  "food-truck": { sizeM: 6.62, along: "length" },
+  planter: { sizeM: 1.26, along: "length" },
   lamp: { sizeM: 7, along: "height" },
-  "traffic-light": { sizeM: 4, along: "height" },
+  "bus-shelter": { sizeM: 4.3, along: "length" },
+  "bike-rack": { sizeM: 1.85, along: "length" },
+  "bike-dock": { sizeM: 7.5, along: "length" },
+  "ping-pong": { sizeM: 2.74, along: "length" },
+  "quarter-pipe": { sizeM: 2.4, along: "length" },
+  "skate-ledge": { sizeM: 3, along: "length" },
+  "skate-rail": { sizeM: 3, along: "length" },
+  playground: { sizeM: 8, along: "length" },
+  "picnic-table": { sizeM: 1.8, along: "length" },
+  "market-stall": { sizeM: 2.8, along: "length" },
+  "trash-can": { sizeM: 0.9, along: "height" },
+  bollard: { sizeM: 0.92, along: "height" },
+  parasol: { sizeM: 2.63, along: "height" },
   cone: { sizeM: 0.7, along: "height" },
   barrier: { sizeM: 1.2, along: "length" },
-  parasol: { sizeM: 2.6, along: "height" },
-  "food-truck": { sizeM: 6.5, along: "length" },
-} as const satisfies Record<string, { sizeM: number; along: "length" | "height"; recolour?: Record<string, string> }>;
+  "traffic-light": { sizeM: 4, along: "height" },
+  // City Edit's tree, normalised to a crown 1 m across: a placed tree is scaled to the drawing's width
+  "city-tree": { sizeM: 1, along: "length" },
+} as const satisfies Record<string, { sizeM: number; along: "length" | "height" }>;
 export type ModelName = keyof typeof MODELS;
 
 // The models as bundled URLs (fetched only when a proposal of their type is shown).
@@ -69,10 +82,11 @@ export function restyle(obj: Object3D, look: { opacity?: number; tint?: string }
       const s = src as Material & { color?: Color; map?: Texture | null; side: Side };
       const color = look.tint ? new Color(look.tint) : s.color?.clone() ?? new Color("#cccccc");
       const map = look.tint ? null : s.map ?? null;
-      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}`;
+      const vertexColors = !look.tint && src.vertexColors;
+      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}|${vertexColors}`;
       let c = COPIES.get(key);
       if (!c) {
-        c = new MeshLambertMaterial({ color, map, side: s.side, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+        c = new MeshLambertMaterial({ color, map, vertexColors, side: s.side, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
         COPIES.set(key, c);
       }
       if (m.userData.ownMaterial) src.dispose(); // a strip's own material: the copy replaces it
@@ -125,9 +139,9 @@ export class ModelKit {
   }
 }
 
-/** Centre a model on its footprint, stand it on y = 0, scale it to its real size, and make its materials matte
- *  (recoloured by material name where the kit's colour does not suit: Kenney's teal leaves become green). */
-function normalise(root: Object3D, { sizeM, along, recolour }: { sizeM: number; along: "length" | "height"; recolour?: Record<string, string> }): Object3D {
+/** Centre a model on its footprint, stand it on y = 0, scale it to its real size (the built models are already in
+ *  metres, so only City Edit's tree changes), and make its materials matte, keeping its colours per vertex. */
+export function normalise(root: Object3D, { sizeM, along }: { sizeM: number; along: "length" | "height" }): Object3D {
   root.updateMatrixWorld(true);
   const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity), v = new Vector3();
   root.traverse((o) => {
@@ -135,10 +149,10 @@ function normalise(root: Object3D, { sizeM, along, recolour }: { sizeM: number; 
     if (!m.isMesh) return;
     const pos = m.geometry.getAttribute("position");
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); min.min(v); max.max(v); }
+    const vertexColors = !!m.geometry.getAttribute("color");
     const swap = (mat: Material) => {
       const src = mat as Material & { color?: Color; map?: CanvasTexture | null };
-      const named = recolour?.[src.name];
-      return new MeshLambertMaterial({ color: named ? new Color(named) : src.color ?? new Color("#cccccc"), map: src.map ?? null });
+      return new MeshLambertMaterial({ color: src.color ?? new Color("#cccccc"), map: src.map ?? null, vertexColors });
     };
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
     m.castShadow = true; m.receiveShadow = true;
@@ -181,68 +195,9 @@ function slab(w: number, d: number, h: number, color: string, shape: Shape): Mes
   return m;
 }
 
-/** A skate park: a concrete slab with a raised coping lip round its edge, a pair of ramps facing across it and a ledge. */
-function skatePark(w: number): Group {
-  const g = group(slab(w, w, 0.25, "#c8c4bc", "square"));
-  const lip = 0.35, t = 0.3;
-  g.add(box(w, lip, t, "#8d8a84", 0, 0.25, -w / 2 + t / 2), box(w, lip, t, "#8d8a84", 0, 0.25, w / 2 - t / 2),
-    box(t, lip, w, "#8d8a84", -w / 2 + t / 2, 0.25), box(t, lip, w, "#8d8a84", w / 2 - t / 2, 0.25));
-  for (const side of [-1, 1]) {
-    const ramp = wedge(w * 0.5, 1.2, w * 0.18, "#b9b4ab");
-    ramp.position.set(0, 0.25, side * (w / 2 - t - w * 0.09));
-    ramp.rotation.y = side > 0 ? 0 : Math.PI;
-    g.add(ramp);
-  }
-  g.add(box(w * 0.25, 0.45, 0.5, "#9a968f", 0, 0.25, 0));
-  return g;
-}
-/** A wedge (a ramp) w wide, rising to h over depth d toward +z. */
-function wedge(w: number, h: number, d: number, color: string): Mesh {
-  const x = w / 2, z = d / 2;
-  const p = [-x, 0, -z, x, 0, -z, x, 0, z, -x, 0, z, -x, h, z, x, h, z];
-  const idx = [0, 2, 1, 0, 3, 2, 3, 4, 5, 3, 5, 2, 0, 5, 4, 0, 1, 5, 0, 4, 3, 1, 2, 5];
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new BufferAttribute(new Float32Array(p), 3));
-  geo.setIndex(idx);
-  const flat = geo.toNonIndexed();
-  flat.computeVertexNormals();
-  const m = new Mesh(flat, matte(color, { side: DoubleSide }));
-  m.castShadow = true; m.receiveShadow = true;
-  return m;
-}
-/** A bus shelter: four posts, a roof, a back panel and a bench, `len` long. */
-function busShelter(len: number): Group {
-  const d = len * 0.38, h = 2.5, grey = "#5d6670";
-  const g = group(slab(len + 0.4, d + 0.4, 0.12, "#bdb8ae", "square"));
-  for (const x of [-len / 2 + 0.1, len / 2 - 0.1]) for (const z of [-d / 2 + 0.1, d / 2 - 0.1]) g.add(post(0.05, h, grey, x, z));
-  g.add(box(len + 0.3, 0.12, d + 0.4, "#3f4a55", 0, h), box(len, 1.9, 0.05, "#a9c4d4", 0, 0.4, -d / 2 + 0.12), box(len * 0.6, 0.45, 0.35, grey, 0, 0, -d / 2 + 0.4));
-  return g;
-}
-/** Bike racks: inverted U's a metre apart across `len`. */
-function bikeRacks(len: number): Group {
-  const g = new Group();
-  const n = Math.max(1, Math.round(len / 1));
-  for (let i = 0; i < n; i++) {
-    const u = new Mesh(new TorusGeometry(0.4, 0.03, 4, 10, Math.PI), matte("#4a4f55"));
-    u.position.set((i - (n - 1) / 2) * 1, 0.4, 0);
-    u.castShadow = true;
-    g.add(u, post(0.03, 0.4, "#4a4f55", u.position.x - 0.4), post(0.03, 0.4, "#4a4f55", u.position.x + 0.4));
-  }
-  return g;
-}
-/** A bike-share dock: a long base, a kiosk and blue bikes along it. */
-function bikeShare(len: number): Group {
-  const g = group(box(len, 0.15, 0.6, "#5b6670"), box(0.6, 1.8, 0.5, "#1e5aa8", -len / 2 + 0.3, 0, 0));
-  for (let x = -len / 2 + 1.2; x < len / 2 - 0.4; x += 0.9) g.add(box(0.12, 1.0, 1.7, "#1e88e5", x, 0.15, 0.6));
-  return g;
-}
-/** A ping-pong table: a blue-green top on legs with a net, in a paved square. */
-function pingPong(w: number): Group {
-  const g = group(slab(w, w, 0.06, "#cfc9bd", "square"));
-  g.add(box(2.74, 0.05, 1.525, "#1f6f78", 0, 0.71), box(0.03, 0.15, 1.6, "#f2f2f2", 0, 0.76));
-  for (const x of [-1.1, 1.1]) for (const z of [-0.6, 0.6]) g.add(post(0.04, 0.71, "#3a3a3a", x, z));
-  return g;
-}
+/** The paving under the arrangements, in the board's colours (cf. 20-show-the-ground/38-choose-the-palette.ts). */
+const PAVING = { plaza: "#ded9cf", skate: "#cbc5b9", lip: "#a9a397", play: "#cdb9a3", island: "#d2ccc1" };
+
 /** An elevator head house: a glass box with a roof. */
 function elevator(w: number): Group {
   const s = Math.min(w, 3);
@@ -270,6 +225,13 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
     if (m) { m.scale.setScalar(scale); return m; }
     return fallback?.() ?? standIn(name, scale);
   };
+  /** A model of its real size (smaller only where the drawing is too small for it), at x, z on a slab `y` up, turned. */
+  const real = (name: ModelName, x: number, z: number, opts: { y?: number; turn?: number; fit?: number } = {}): Object3D => {
+    const o = model(name, Math.min(1, opts.fit ?? 1));
+    o.position.set(x, opts.y ?? 0, z);
+    o.rotation.y = opts.turn ?? 0;
+    return o;
+  };
   const ring = (n: number, r: number, make: (i: number) => Object3D) => group(...Array.from({ length: n }, (_, i) => {
     const o = make(i), a = (i / n) * Math.PI * 2;
     o.position.set(Math.cos(a) * r, o.position.y, Math.sin(a) * r);
@@ -279,34 +241,47 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
   switch (typeId) {
     // the crown spans the drawing (its width), as the trees on the map span their measured crowns
     case "add-tree": case "add-tree-lined-street": return group(model("city-tree", Math.max(1, widthM)));
-    case "add-planter-boxes": return group(box(widthM, 0.5, widthM, "#7a5a3c"), model("planter", s * 0.8));
+    case "add-planter-boxes": return group(model("planter"));
     case "add-bench": return group(model("bench"));
     case "add-seating": {
-      const tables = Math.max(1, Math.min(4, Math.round(widthM / 4)));
-      return group(slab(widthM, widthM, 0.05, "#d6cfc2", shape), ...Array.from({ length: tables }, (_, i) => {
-        const set = group(model("table", 1), ring(4, 0.85, () => model("chair", 1)), model("parasol", 1));
-        const a = (i / tables) * Math.PI * 2, r = tables > 1 ? widthM * 0.25 : 0;
+      // a café set and its parasol per 4 m of width
+      const sets = Math.max(1, Math.min(4, Math.round(widthM / 4)));
+      return group(slab(widthM, widthM, 0.05, PAVING.plaza, shape), ...Array.from({ length: sets }, (_, i) => {
+        const a = (i / sets) * Math.PI * 2, r = sets > 1 ? widthM * 0.25 : 0;
+        const set = group(real("seating-set", 0, 0), real("parasol", 0, 0));
         set.position.set(Math.cos(a) * r, 0.05, Math.sin(a) * r);
+        set.rotation.y = a;
         return set;
       }));
     }
     case "food-truck": return group(model("food-truck"));
-    case "ping-pong-table": return pingPong(widthM);
-    case "skate-park": return skatePark(widthM);
-    case "add-bus-shelter": return busShelter(widthM);
-    case "add-bike-parking": return bikeRacks(widthM);
-    case "add-citibike-station": return bikeShare(widthM);
+    case "ping-pong-table": return group(slab(widthM, widthM, 0.06, PAVING.plaza, "square"), real("ping-pong", 0, 0, { y: 0.06, fit: widthM / 3 }));
+    case "skate-park": return skatePark(widthM, real);
+    case "add-bus-shelter": return group(model("bus-shelter"));
+    case "add-bike-parking": return group(model("bike-rack"));
+    case "add-citibike-station": return group(model("bike-dock"));
     case "add-intersection-lighting": return group(model("lamp", 1));
     case "add-pedestrian-signal": case "add-audible-pedestrian-signal": case "fix-signal-timing": case "extend-crossing-time": case "ban-turn-on-red":
       return group(model("traffic-light", 1));
     case "fix-dangerous-intersection": return group(ring(8, widthM / 2 - 1, () => model("cone", 1.4)), model("traffic-light", 1.2));
-    case "daylight-this-corner": return group(ring(5, widthM / 3, () => model("cone", 1.2)));
+    case "daylight-this-corner": return group(ring(5, widthM / 3, () => model("bollard", 1)));
     case "clear-sidewalk-obstruction": return group(model("barrier", 1.2));
-    case "add-curb-extension": return group(slab(widthM, widthM, 0.18, "#c9c4ba", shape), model("planter", 1));
+    case "add-curb-extension":
+      return group(slab(widthM, widthM, 0.18, PAVING.island, shape), real("planter", 0, 0, { y: 0.18 }),
+        ...[-1, 1].map((side) => real("bollard", side * (widthM / 2 - 0.4), widthM / 2 - 0.4, { y: 0.18 })));
     case "add-raised-crosswalk": return stripes(widthM, widthM, 0.12);
-    case "add-pedestrian-refuge-island": return group(slab(widthM, widthM, 0.18, "#bdb8ae", shape), post(0.05, 1.1, "#e0b000"));
+    case "add-pedestrian-refuge-island":
+      return group(slab(widthM, widthM, 0.18, PAVING.island, shape), ...[-1, 1].map((side) => real("bollard", side * Math.max(0, widthM / 2 - 0.3), 0, { y: 0.18 })));
     case "add-pedestrian-plaza": case "street-redesign":
-      return group(slab(widthM, widthM, 0.04, "#d9cbb3", shape), ring(4, widthM * 0.3, () => model("bench", 1)), model("parasol", 1.4));
+      return group(slab(widthM, widthM, 0.04, PAVING.plaza, shape), ring(4, widthM * 0.3, () => real("bench", 0, 0, { y: 0.04 })),
+        real("picnic-table", 0, 0, { y: 0.04 }), real("parasol", 0, 0, { y: 0.04 }), real("trash-can", widthM * 0.3 * 0.7, widthM * 0.3 * 0.7, { y: 0.04 }));
+    case "playground": return group(slab(widthM, widthM, 0.06, PAVING.play, shape), real("playground", 0, 0, { y: 0.06, fit: widthM / 9 }));
+    case "market-stalls": {
+      // a row of stalls, about one per 3 m of width
+      const n = Math.max(1, Math.min(6, Math.round(widthM / 3.2))), fit = widthM / (n * 2.9);
+      return group(slab(widthM, widthM, 0.04, PAVING.plaza, shape),
+        ...Array.from({ length: n }, (_, i) => real("market-stall", (i - (n - 1) / 2) * 2.9 * Math.min(1, fit), 0, { y: 0.04, fit })));
+    }
     case "add-pedestrian-bridge": return footbridge(Math.max(6, widthM));
     case "add-curb-cut": case "fix-curb-cut": case "add-tactile-paving": return group(slab(widthM, widthM, 0.04, "#e0b000", shape));
     case "add-subway-elevator": case "fix-broken-elevator": return elevator(widthM);
@@ -314,6 +289,22 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
     case "create-your-own": return new Group();
     default: return group(slab(Math.min(widthM, 3), Math.min(widthM, 3), 0.15, t?.color ?? "#9e9e9e", shape));
   }
+}
+
+/** A skate park: a concrete slab with a low lip round its edge, a row of quarter pipes at each end facing across it,
+ *  and a ledge and a rail between them; the elements keep their real size unless the drawing is too small for them. */
+function skatePark(w: number, real: (name: ModelName, x: number, z: number, opts?: { y?: number; turn?: number; fit?: number }) => Object3D): Group {
+  const top = 0.25, lip = 0.3, t = 0.3, fit = w / 14;
+  const g = group(slab(w, w, top, PAVING.skate, "square"),
+    box(w, lip, t, PAVING.lip, 0, top, -w / 2 + t / 2), box(w, lip, t, PAVING.lip, 0, top, w / 2 - t / 2),
+    box(t, lip, w, PAVING.lip, -w / 2 + t / 2, top), box(t, lip, w, PAVING.lip, w / 2 - t / 2, top));
+  const k = Math.min(1, fit), n = Math.max(1, Math.min(4, Math.floor((w * 0.6) / 2.4)));
+  // a quarter pipe faces -z as built: the south row as it is, the north row turned round
+  for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
+    g.add(real("quarter-pipe", (i - (n - 1) / 2) * 2.4 * k, side * (w / 2 - t - 1.1 * k), { y: top, turn: side < 0 ? Math.PI : 0, fit }));
+  }
+  g.add(real("skate-ledge", -w * 0.18, 0, { y: top, fit }), real("skate-rail", w * 0.18, 0, { y: top, fit }));
+  return g;
 }
 
 /** Until a model loads (or if it cannot): a plain shape of its size, so nothing is ever a 2D icon. Marked, so the
@@ -328,8 +319,8 @@ function standInShape(name: ModelName, s: number): Object3D {
   const size = sizeM * s;
   if (name === "city-tree") return group(post(0.08 * size, size * 0.5, "#6b5440"), box(size, size * 0.7, size, "#4f7a32", 0, size * 0.45));
   if (name === "lamp" || name === "traffic-light") return group(post(0.08 * s, size, "#4b5560"), box(0.35 * s, 0.35 * s, 0.35 * s, name === "lamp" ? "#e8e2c8" : "#2f3438", 0, size - 0.35 * s));
-  if (name === "food-truck") return group(box(size, size * 0.42, size * 0.36, "#e8e4dc", 0, 0.4), box(size * 0.25, size * 0.3, size * 0.34, "#d84c3c", size * 0.38, 0.4));
-  return along === "height" ? box(size * 0.5, size, size * 0.5, "#9a8f84") : box(size, size * 0.3, size * 0.35, "#9a8f84");
+  if (name === "food-truck") return group(box(size, size * 0.4, size * 0.35, "#ebe8e1", 0, 0.6 * s), box(size * 0.28, size * 0.28, size * 0.33, "#c27b62", size * 0.36, 0.55 * s));
+  return along === "height" ? box(size * 0.4, size, size * 0.4, "#a9a397") : box(size, size * 0.35, size * 0.35, "#a9a397");
 }
 
 // ── lines: lane strips ───────────────────────────────────────────────────

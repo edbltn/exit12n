@@ -1,62 +1,69 @@
-// The drawing chrome, one menu at a time. Three tools in the toolbar (Place, Draw path,
-// Select), the armed one naming its preset with its picture; the preset menu, open only
-// while Place or Draw path is (a searchable list with a picture of each preset: for Place
-// the meeting's presets first, "create your own" last; for Draw path every route type;
-// arrows, Enter and Escape work in it); a popup that shapes the selected drawing of mine (a
-// place: circle or square and its radius, a name for create-your-own; a line: its type and
-// width), and for a new drawing the + that places it, docked at the top of the right-hand
-// column (the rail's cards move down for it) so it never moves while its slider is dragged;
-// and the selection's card in the rail: what it is, the Cast buttons (− against, + for), the
-// note, who placed it and who is for it by name; once anyone besides its author has voted, a
-// drawing of mine is fixed: no popup, and the card says so instead of offering its edit
-// controls (delete, the note). Under 900 px the popup sits just above the
-// bottom sheet. It renders from the tool's state and calls the tool. It also hands the
-// toolbar's trees toggle the tree preset's picture.
+// The drawing chrome, one menu at a time. Two tools in the toolbar: Add ▾, a button of fixed
+// width naming what is armed ("Add : Bench", the name cut with an ellipsis), and Select. Add
+// drops a plate below it, the Add menu: a search field over the presets' tree
+// (59-group-the-presets: Objects and Paths, their families with a swatch of the family's
+// colour, the types with their pictures). Wide, the tree is three columns and hovering a group
+// shows what it holds in the next; under 900 px it is a sheet whose groups open in place at a
+// tap. Searching flattens it to the matching types; the arrows walk it (Right opens, Left
+// closes), Enter picks, Escape or a click elsewhere closes it, and the last group used opens
+// next time. An Object arms Place, a Path arms Draw path. The selection has one panel in the
+// rail: its picture and name (a name field for create-your-own of mine); its type from the same
+// tree and a place's shape or a line's width (a place's size and angle are the selection box's on
+// the map), and the note, mine to edit; at the foot "Your proposal · N people" with Delete, or
+// for someone else's the Cast buttons (− against, + for) and who is for it by name (a change to
+// someone else's is saved as my own version). It renders from the tool's state and calls the tool.
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { CUSTOM_TYPE_ID, PLACE_PRESETS, TYPES_BY_ID, WIDTH_LIMITS, nameOf, typesOfKind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
 import type { DrawingTool, Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
+import { findNode, pathTo, presetTree, searchPresets, stepPresets, type PresetKey, type PresetNode } from "./59-group-the-presets";
 
 const NARROW = "(max-width: 900px)";
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
 const shortLabel = (label: string) => { const s = label.replace(/^add (an? )?/i, ""); return s.charAt(0).toUpperCase() + s.slice(1); };
-const TOOLS: [Mode, string, string, string][] = [
-  ["place", "Place", "◻", "Place a proposal from the presets"],
-  ["path", "Draw path", "⟋", "Choose a route type, then press on the ground and drag: the path follows the terrain"],
-  ["select", "Select", "↖", "Select, move and reshape drawings"],
-];
+const TREE = presetTree();
+/** Where the Add menu's last open groups are kept between visits. */
+const OPEN_KEY = "exit12n.add-menu.open";
+const keptOpen = (): string[] => {
+  try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null") as unknown; return Array.isArray(v) && v.every((k) => typeof k === "string" && findNode(TREE, k)) ? v as string[] : ["b:objects"]; } catch { return ["b:objects"]; }
+};
+const rowId = (n: PresetNode) => (n.typeId ? `preset-${n.typeId}` : `group-${n.key.replace(/:/g, "-")}`);
+const swatch = (n: PresetNode) => (n.colour ? `<span class="swatch" style="background:${n.colour}" aria-hidden="true"></span>` : "");
 
 export class DrawingChrome {
   private readonly presets = Object.assign(document.createElement("div"), { className: "plate popover presets", id: "presets" });
-  private readonly popup = Object.assign(document.createElement("div"), { className: "plate popup", id: "shape-popup" });
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
   private search = "";
-  /** The preset the arrow keys have reached in the open menu. */
-  private activeType: string | null = null;
+  /** The row the arrow keys have reached in the Add menu (a group's or a type's key), and the groups open in it. */
+  private active: string | null = null;
+  private open: string[] = keptOpen();
   private popupFor: string | null = null;
+  /** The panel's type switcher: shown or not, and which of its families is open. */
+  private typesShown = false;
+  private popupOpen: string | null = null;
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
-    document.body.append(this.presets, this.popup);
+    document.body.append(this.presets);
     ground.rail.appendChild(this.card);
     this.presets.hidden = true;
-    this.popup.hidden = true;
     this.card.hidden = true;
-    // one menu at a time: the popup steps aside while the presets or the layers are open
-    app.on("menu", () => { this.renderPresets(); this.renderPopup(); });
+    app.on("menu", () => this.renderPresets());
     ground.controls.addToggle("show-others", "Others' drawings", tool.showOthers, (on) => tool.setShowOthers(on));
-    // docked (90-style-the-page.css): the rail below it starts this much lower
-    new ResizeObserver(() => document.documentElement.style.setProperty("--popup-height", `${this.popup.offsetHeight}px`)).observe(this.popup);
     // a picture arrived: swap it in where City Edit's icon stood
-    const treesPicture = () => ground.controls.setTreesPicture(pictures.url("add-tree"));
-    pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderPopup(); this.renderCard(); treesPicture(); };
-    treesPicture();
+    pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderCard(); };
+    // a click elsewhere closes the Add menu; the columns turn into a sheet under 900 px
+    document.addEventListener("pointerdown", (e) => {
+      const t = e.target as HTMLElement;
+      if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t)) app.setMenu(null);
+    });
+    window.matchMedia(NARROW).addEventListener("change", () => this.renderList());
   }
   private icon(typeId: string, cls = "preset-icon"): string {
     return `<img class="${cls}" src="${this.pictures.url(typeId)}" width="20" height="20" alt="" aria-hidden="true">`;
@@ -65,169 +72,193 @@ export class DrawingChrome {
   render(): void {
     this.renderTools();
     this.renderPresets();
-    this.renderPopup();
     this.renderCard();
   }
 
-  // ── the toolbar's tools ────────────────────────────────────────────────
+  // ── the toolbar's tools: Add ▾ and Select ──────────────────────────────
   private renderTools(): void {
     const t = this.tool;
     const armed = TYPES_BY_ID.get(t.style.typeId);
-    const names = (mode: Mode) => mode === t.mode && armed && (mode === "place" ? armed.kind === "point" : mode === "path" && armed.kind === "line");
-    renderKeepingFocus(this.ground.controls.tools, TOOLS.map(([mode, label, glyph, title]) => `
-      <button type="button" class="tool ${t.mode === mode ? "active" : ""}" id="tool-${mode}" data-mode="${mode}" aria-pressed="${t.mode === mode}" title="${title}">
-        <span class="glyph" aria-hidden="true">${glyph}</span> ${label}${names(mode) && armed ? `<span class="armed">: ${this.icon(armed.id)}<span class="hint">${escapeHtml(shortLabel(armed.label))}</span></span>` : ""}</button>`).join(""));
-    this.ground.controls.tools.querySelectorAll<HTMLButtonElement>("button[data-mode]").forEach((b) => b.addEventListener("click", () => this.chooseTool(b.dataset.mode as Mode)));
+    const adding = t.mode === "place" || t.mode === "path";
+    const named = adding && armed && (t.mode === "place" ? armed.kind === "point" : armed.kind === "line");
+    const open = this.app.state.menu === "presets";
+    renderKeepingFocus(this.ground.controls.tools, `
+      <button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
+        title="Add a proposal: an object to place or a path to draw">
+        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
+      <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
+        <span class="glyph" aria-hidden="true">↖</span> Select</button>`);
+    const tools = this.ground.controls.tools;
+    tools.querySelector("#tool-add")!.addEventListener("click", () => this.openPresets(this.app.state.menu !== "presets"));
+    tools.querySelector("#tool-select")!.addEventListener("click", () => this.chooseTool("select"));
   }
   private chooseTool(mode: Mode): void {
-    if (mode === "place" || mode === "path") {
-      // a second press on the armed tool reopens its presets
-      if (this.tool.mode !== mode) this.tool.setMode(mode);
-      this.openPresets(true);
-      if (mode === "path") this.app.status("Choose a route type, then press on the ground and drag; let go to finish", "info");
-      return;
-    }
     this.tool.setMode(mode);
     this.app.setMenu(null);
     this.app.clearStatus();
   }
 
-  // ── the preset menu (Place: things to place; Draw path: route types) ───
+  // ── the Add menu: Objects and Paths, by family, as columns or a sheet ──
   private openPresets(open: boolean): void {
-    this.search = ""; this.activeType = null;
+    this.search = ""; this.active = null;
     this.app.setMenu(open ? "presets" : null);
     if (open) this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
-  }
-  private options(): ProposalType[] {
-    const q = this.search.trim().toLowerCase();
-    return (this.tool.mode === "path" ? typesOfKind("line") : PLACE_PRESETS).filter((t) => !q || t.label.toLowerCase().includes(q));
+    this.renderTools();
   }
   private renderPresets(): void {
-    const mode = this.tool.mode;
-    const open = this.app.state.menu === "presets" && (mode === "place" || mode === "path");
+    const open = this.app.state.menu === "presets";
     this.presets.hidden = !open;
+    const button = document.getElementById("tool-add");
+    button?.setAttribute("aria-expanded", String(open));
     if (!open) return;
-    if (this.presets.dataset.mode !== mode || !this.presets.querySelector("#preset-search")) {
-      this.presets.dataset.mode = mode;
+    // anchored under the Add button (under 900 px the sheet spans the screen)
+    this.presets.style.left = button && !window.matchMedia(NARROW).matches ? `${Math.round(button.getBoundingClientRect().left)}px` : "";
+    if (!this.presets.querySelector("#preset-search")) {
+      this.presets.classList.add("add-menu");
       this.presets.innerHTML = `
-        <div class="eyebrow" id="preset-title">${mode === "path" ? "Draw a route" : "Place a proposal"}</div>
-        <input id="preset-search" placeholder="Search…" aria-label="Search the ${mode === "path" ? "route types" : "presets"}" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
-        <div id="preset-list" role="listbox" aria-labelledby="preset-title"></div>
-        <div class="hint">${mode === "path" ? "Pick one, then press on the ground and drag." : "Pick one, then click the ground. R turns it."}</div>`;
+        <div class="eyebrow" id="preset-title">Add a proposal</div>
+        <input id="preset-search" placeholder="Search objects and paths…" aria-label="Search the objects and paths" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
+        <div id="preset-list" role="tree" aria-labelledby="preset-title"></div>
+        <div class="hint">An object: click the ground (R turns it). A path: press on the ground and drag.</div>`;
       const input = this.presets.querySelector<HTMLInputElement>("#preset-search")!;
-      input.addEventListener("input", () => { this.search = input.value; this.activeType = null; this.renderList(); });
+      input.addEventListener("input", () => { this.search = input.value; this.active = null; this.renderList(); });
       input.addEventListener("keydown", (e) => this.onSearchKey(e));
     }
     this.renderList();
   }
+  private typeRow(n: PresetNode, counts: Map<string, number>, trail = ""): string {
+    const id = n.typeId!;
+    return `<div class="row type ${id === this.tool.style.typeId ? "active" : ""} ${n.key === this.active ? "cursor" : ""}" role="treeitem" aria-level="${n.level}" id="${rowId(n)}" data-key="${n.key}" data-type="${id}" aria-selected="${id === this.tool.style.typeId}">
+      ${this.icon(id)}<span class="name">${escapeHtml(n.label)}${trail ? `<span class="trail">${escapeHtml(trail)}</span>` : ""}</span><span class="n">${counts.get(id) ?? ""}</span></div>`;
+  }
+  private groupRow(n: PresetNode): string {
+    const open = this.open.includes(n.key);
+    return `<div class="row group ${open ? "open" : ""} ${n.key === this.active ? "cursor" : ""}" role="treeitem" aria-level="${n.level}" aria-expanded="${open}" id="${rowId(n)}" data-key="${n.key}">
+      ${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></div>`;
+  }
+  private rowsOf(nodes: PresetNode[], counts: Map<string, number>): string {
+    return nodes.map((n) => (n.typeId ? this.typeRow(n, counts) : this.groupRow(n))).join("");
+  }
+  /** Columns (wide): the branches, the open branch's families, the open family's types. A sheet (narrow): each
+   *  group's rows under it while it is open. A search: the matching types, each with its trail. */
   private renderList(): void {
     const list = this.presets.querySelector<HTMLElement>("#preset-list");
     if (!list || this.presets.hidden) return;
     const counts = new Map<string, number>();
     for (const s of this.tool.subs.values()) counts.set(s.typeId, (counts.get(s.typeId) ?? 0) + 1);
-    list.innerHTML = this.options().map((t) => `
-      <div class="row ${t.id === this.tool.style.typeId ? "active" : ""} ${t.id === this.activeType ? "cursor" : ""}" role="option" id="preset-${t.id}" data-type="${t.id}" aria-selected="${t.id === this.tool.style.typeId}">
-        ${this.icon(t.id)}<span class="name">${escapeHtml(t.label)}</span><span class="n">${counts.get(t.id) ?? ""}</span></div>`).join("");
-    list.querySelectorAll<HTMLElement>(".row").forEach((r) => r.addEventListener("click", () => this.choosePreset(r.dataset.type!)));
+    const narrow = window.matchMedia(NARROW).matches;
+    const hits = searchPresets(TREE, this.search);
+    list.className = this.search.trim() ? "found" : narrow ? "sheet" : "columns";
+    if (this.search.trim()) {
+      list.innerHTML = hits.length ? hits.map((h) => this.typeRow(h.node, counts, h.trail)).join("") : `<div class="empty muted">Nothing matches.</div>`;
+    } else if (narrow) {
+      const nested = (nodes: PresetNode[]): string => nodes.map((n) => (n.typeId ? this.typeRow(n, counts)
+        : `${this.groupRow(n)}${this.open.includes(n.key) ? `<div class="kids" role="group">${nested(n.children)}</div>` : ""}`)).join("");
+      list.innerHTML = nested(TREE);
+    } else {
+      const branch = findNode(TREE, this.open[0] ?? ""), family = findNode(TREE, this.open[1] ?? "");
+      list.innerHTML = `
+        <div class="col" role="group" data-col="1">${this.rowsOf(TREE, counts)}</div>
+        <div class="col" role="group" data-col="2">${branch ? this.rowsOf(branch.children, counts) : ""}</div>
+        <div class="col" role="group" data-col="3">${family ? this.rowsOf(family.children, counts) : `<div class="empty muted">Hover a family to see its types.</div>`}</div>`;
+    }
+    list.querySelectorAll<HTMLElement>(".row").forEach((r) => {
+      const key = r.dataset.key!;
+      if (r.dataset.type) { r.addEventListener("click", () => this.choosePreset(r.dataset.type!)); return; }
+      // a hover shows what a group holds (columns); a tap or a click opens it, and on the sheet a second one closes it
+      r.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !narrow) this.openGroup(key); });
+      r.addEventListener("click", () => this.openGroup(key, narrow && this.open.includes(key)));
+    });
+    // a type in a branch's own column (create-your-own) closes the family beside it on hover
+    list.querySelectorAll<HTMLElement>(".col .row.type").forEach((r) => r.addEventListener("pointerenter", (e) => {
+      const n = findNode(TREE, r.dataset.key!);
+      if (e.pointerType === "mouse" && n?.level === 2 && this.open.length > 1) { this.open = pathTo(TREE, n.parent!); this.renderList(); }
+    }));
     const input = this.presets.querySelector<HTMLInputElement>("#preset-search");
-    input?.setAttribute("aria-activedescendant", this.activeType ? `preset-${this.activeType}` : "");
-    if (this.activeType) document.getElementById(`preset-${this.activeType}`)?.scrollIntoView({ block: "nearest" });
+    const activeNode = this.active ? findNode(TREE, this.active) : null;
+    input?.setAttribute("aria-activedescendant", activeNode ? rowId(activeNode) : "");
+    if (activeNode) document.getElementById(rowId(activeNode))?.scrollIntoView({ block: "nearest" });
+  }
+  private openGroup(key: string, close = false): void {
+    const next = close ? pathTo(TREE, key).slice(0, -1) : pathTo(TREE, key);
+    if (next.join() === this.open.join()) return;
+    this.open = next;
+    this.renderList();
   }
   private choosePreset(typeId: string): void {
     const t = TYPES_BY_ID.get(typeId);
     if (!t) return;
+    // an Object arms Place, a Path arms Draw path; the groups it came from open next time
+    const mode: Mode = t.kind === "line" ? "path" : "place";
+    if (this.tool.mode !== mode) this.tool.setMode(mode);
     this.act(this.tool.pickType(t), "Choosing the preset");
-    // the menu steps aside so the ground is free to click; the tool's button reopens it
+    const leaf = TREE.flatMap((b) => [b, ...b.children]).flatMap((n) => [n, ...n.children]).find((n) => n.typeId === typeId);
+    if (leaf?.parent) { this.open = pathTo(TREE, leaf.parent); try { localStorage.setItem(OPEN_KEY, JSON.stringify(this.open)); } catch { /* a private window */ } }
+    // the menu steps aside so the ground is free to click; Add reopens it
     this.app.setMenu(null);
-    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it" : "Click the ground to place it · R turns it", "info");
+    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : "Click the ground to place it · R turns it", "info");
     this.ground.canvas.focus();
   }
-  /** Arrow keys walk the presets, Enter takes the one reached (or the first), Escape closes the menu and the tool. */
+  /** The arrows walk the tree (or the matches), Right and Left open and close a group, Enter picks the type reached (or
+   *  the first match, or opens the group reached), Escape closes the menu. */
   private onSearchKey(e: KeyboardEvent): void {
-    const ids = this.options().map((t) => t.id);
-    const at = this.activeType ? ids.indexOf(this.activeType) : -1;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      this.activeType = ids[Math.max(0, Math.min(ids.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))] ?? null;
-      this.renderList();
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const id = this.activeType ?? ids[0];
-      if (id) this.choosePreset(id);
-    } else if (e.key === "Escape") {
+    const searching = !!this.search.trim();
+    if (e.key === "Escape") {
       e.preventDefault(); e.stopPropagation();
-      const was = this.tool.mode;
-      this.tool.setMode("select");
       this.app.setMenu(null);
-      document.getElementById(`tool-${was}`)?.focus();
+      document.getElementById("tool-add")?.focus();
+      return;
+    }
+    if (searching) {
+      const ids = searchPresets(TREE, this.search).map((h) => h.node.key);
+      const at = this.active ? ids.indexOf(this.active) : -1;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        this.active = ids[Math.max(0, Math.min(ids.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))] ?? null;
+        this.renderList();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const n = findNode(TREE, this.active ?? ids[0] ?? "");
+        if (n?.typeId) this.choosePreset(n.typeId);
+      }
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Enter") {
+      e.preventDefault();
+      const n = this.active ? findNode(TREE, this.active) : null;
+      if (e.key === "Enter" && n?.typeId) { this.choosePreset(n.typeId); return; }
+      const step = stepPresets(TREE, this.active, this.open, e.key === "Enter" ? "ArrowRight" : e.key as PresetKey);
+      this.active = step.active; this.open = step.open;
+      this.renderList();
     }
   }
 
-  // ── the popup that shapes the selection ────────────────────────────────
-  private renderPopup(): void {
-    const t = this.tool, sel = t.selected();
-    const show = !!sel && t.editable(sel) && t.mode === "select" && !this.app.state.menu;
-    this.popup.hidden = !show;
-    document.body.classList.toggle("shaping", show);
-    if (!show || !sel) { this.popupFor = null; return; }
-    // a different selection, or the same one changed by a poll or a handle: re-render, keeping the focus
-    renderKeepingFocus(this.popup, sel.kind === "point" ? this.pointPopup(sel) : this.linePopup(sel));
-    this.bindPopup(sel);
-    const fresh = this.popupFor !== sel.id;
-    this.popupFor = sel.id;
-    if (fresh) this.keepInView(sel);
+  // ── the selection's panel in the rail: one for shaping it and voting on it ──
+  /** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then
+   *  their types; a tap opens a family), the selection's own family open at first. */
+  private typeSwitcher(s: Submission): string {
+    const branch = TREE[s.kind === "line" ? 1 : 0]!;
+    const label = escapeHtml(TYPES_BY_ID.get(s.typeId)?.label ?? s.typeId);
+    const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
+      ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${this.icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
+      : `<button type="button" class="row group ${this.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${this.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${this.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
+    return `<div class="field"><span class="label">Type</span><button type="button" class="type-button" id="pop-type" aria-expanded="${this.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button></div>
+      ${this.typesShown ? `<div class="type-tree" id="pop-types">${rows(branch.children)}</div>` : ""}`;
   }
-  /** The popup's head: the preset's picture and name, and for a new drawing the + that places it. */
-  private popupHead(s: Submission, title: string): string {
-    const provisional = this.tool.isProvisional(s);
-    return `
-      <div class="pop-head">${this.icon(s.typeId)}<span class="title">${title}</span></div>
-      ${provisional ? `<div class="confirm"><button type="button" class="primary" id="pop-confirm">+ ${s.kind === "line" ? "Keep this path" : "Place it"}</button><span class="hint">Your + places it; Esc discards it.</span></div>` : ""}`;
-  }
-  private pointPopup(s: Submission): string {
-    const lim = WIDTH_LIMITS.point, r = s.widthM / 2;
-    const custom = s.typeId === CUSTOM_TYPE_ID;
-    return `${this.popupHead(s, escapeHtml(TYPES_BY_ID.get(s.typeId)?.label ?? s.typeId))}
-      ${custom ? `<div class="field"><label class="label" for="pop-name">Name</label><input id="pop-name" maxlength="60" placeholder="What is it?" value="${escapeHtml(s.label ?? "")}"></div>` : ""}
+  /** The shaping fields: its type, and a place's shape or a line's width (a place's size and angle are the selection
+   *  box's on the map, with its own readouts). On someone else's drawing a change is saved as my own version. */
+  private shapeFields(s: Submission): string {
+    const num = (id: string, label: string, unit: string, min: number, max: number, step: number, value: number) =>
+      `<div class="field"><label class="label" for="${id}">${label}</label><span class="grow"></span><span class="qty"><input id="${id}" type="number" min="${min}" max="${max}" step="${step}" value="${+value.toFixed(2)}">&nbsp;${unit}</span></div>`;
+    if (s.kind === "line") {
+      const lim = WIDTH_LIMITS.line;
+      return `${this.typeSwitcher(s)}${num("pop-wn", "Width", "m", lim.min, lim.max, 0.1, s.widthM)}`;
+    }
+    return `${this.typeSwitcher(s)}
       <div class="field" role="radiogroup" aria-label="Shape">
         <span class="label">Shape</span>
         <span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>
-      </div>
-      <div class="field"><label class="label" for="pop-r">Radius</label><input id="pop-r" type="range" min="${lim.min / 2}" max="${lim.max / 2}" step="0.1" value="${r}"><span class="qty"><input id="pop-rn" type="number" aria-label="Radius in metres" min="${lim.min / 2}" max="${lim.max / 2}" step="0.1" value="${+r.toFixed(2)}">&nbsp;m</span></div>
-      <div class="field"><label class="label" for="pop-turn">Turn</label><span class="grow hint">drag ↻ or press&nbsp;R</span><span class="qty"><input id="pop-turn" type="number" min="0" max="359" step="5" value="${Math.round(s.rotationDeg ?? 0)}">&nbsp;°</span></div>`;
-  }
-  private linePopup(s: Submission): string {
-    const lim = WIDTH_LIMITS.line;
-    return `${this.popupHead(s, `Route proposal · <span class="nowrap">${polylineLength(s.coords).toFixed(0)}&nbsp;m</span>`)}
-      <div class="field"><label class="label" for="pop-type">Type</label><select id="pop-type">${typesOfKind("line").map((t) => `<option value="${t.id}" ${t.id === s.typeId ? "selected" : ""}>${escapeHtml(t.label)}</option>`).join("")}</select></div>
-      <div class="field"><label class="label" for="pop-w">Width</label><input id="pop-w" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${s.widthM}"><span class="qty"><input id="pop-wn" type="number" aria-label="Width in metres" min="${lim.min}" max="${lim.max}" step="0.1" value="${s.widthM}">&nbsp;m</span></div>
-      <div class="hint foot">Drag the line to bend it, a kite to move it.</div>`;
-  }
-  private bindPopup(sel: Submission): void {
-    const t = this.tool, p = this.popup;
-    p.querySelector("#pop-confirm")?.addEventListener("click", () => this.act(t.vote(1).then(() => this.app.clearStatus()), "Placing the proposal"));
-    const style = (s: { widthM?: number; shape?: Shape; typeId?: string }, quiet = false) => this.act(t.setStyle(s, quiet), "Shaping the drawing");
-    const pair = (range: string, num: string, toWidth: (v: number) => number) => {
-      const r = p.querySelector<HTMLInputElement>(range), n = p.querySelector<HTMLInputElement>(num);
-      if (!r || !n) return;
-      r.addEventListener("input", () => { n.value = r.value; style({ widthM: toWidth(+r.value) }, true); });
-      r.addEventListener("change", () => { n.value = r.value; style({ widthM: toWidth(+r.value) }); });
-      n.addEventListener("change", () => { r.value = n.value; style({ widthM: toWidth(+n.value) }); });
-    };
-    if (sel.kind === "point") {
-      p.querySelector("#pop-circle")!.addEventListener("click", () => style({ shape: "circle" }));
-      p.querySelector("#pop-square")!.addEventListener("click", () => style({ shape: "square" }));
-      pair("#pop-r", "#pop-rn", (r) => 2 * r);
-      const turn = p.querySelector<HTMLInputElement>("#pop-turn")!;
-      turn.addEventListener("change", () => this.act(t.setRotation(+turn.value), "Turning the shape"));
-      const name = p.querySelector<HTMLInputElement>("#pop-name");
-      name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
-      name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
-    } else {
-      pair("#pop-w", "#pop-wn", (w) => w);
-      const type = p.querySelector<HTMLSelectElement>("#pop-type")!;
-      type.addEventListener("change", () => style({ typeId: type.value }));
-    }
+      </div>`;
   }
   /** On a narrow screen the popup and the sheet cover the lower half: a new selection there glides up into the
    *  upper part of the view (the camera keeps it a quarter of the way down while it settles). */
@@ -240,49 +271,75 @@ export class DrawingChrome {
     this.ground.rig.holdUnder(world, new Vector2(v.x, 0.5));
   }
 
-  // ── the selection's card in the rail ───────────────────────────────────
+  // ── the selection's panel ──────────────────────────────────────────────
   private renderCard(): void {
     const sel = this.tool.selected();
     this.card.hidden = !sel;
-    if (!sel) return;
+    if (!sel) { this.popupFor = null; this.typesShown = false; return; }
+    // a new selection: the switcher folded, its own family the one to open
+    const fresh = this.popupFor !== sel.id;
+    if (fresh) { this.typesShown = false; this.popupOpen = pathTo(TREE, `t:${sel.kind === "line" ? "paths" : "objects"}:${sel.typeId}`)[1] ?? null; }
+    this.popupFor = sel.id;
     renderKeepingFocus(this.card, this.cardHtml(sel));
     this.bindCard(sel);
+    if (fresh) this.keepInView(sel);
   }
   private cardHtml(sel: Submission): string {
-    const t = this.tool, mine = t.mine(sel), editable = t.editable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel);
+    const t = this.tool, mine = t.isMine(sel), editable = t.editable(sel), shapeable = t.shapeable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel);
     const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up, net = netVotes(sel);
     const nb = (s: string) => s.replace(/ /g, "&nbsp;");
     // who is for it, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more"
     const supporters = listNames(sel.votes.filter((v) => v.dir === 1 && v.name).map((v) => shortName(v.name!)));
     const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${sel.shape === "square" ? "square" : "circle"}, ${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius`;
+    const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
+    const people = `${up}&nbsp;${up === 1 ? "person" : "people"}`;
     return `
       <div class="head">
         ${this.icon(sel.typeId)}
-        <div class="title"><div class="eyebrow">${provisional ? "Not placed yet" : sel.kind === "line" ? "Route proposal" : "Proposal"}${mine ? " · yours" : ""}${!provisional && !up ? " · hidden (no +)" : ""}</div><div class="name">${escapeHtml(nameOf(sel))}</div></div>
-        <div class="tools">${editable ? `<button id="del" title="Delete" aria-label="Delete this drawing">✕</button>` : ""}<button id="close" title="Close" aria-label="Close the selection">–</button></div>
+        <div class="title"><div class="eyebrow">${sel.kind === "line" ? "Route proposal" : "Proposal"}${mine && t.forkedFrom(sel) ? " · your version" : ""}${!provisional && !up ? " · hidden (no +)" : ""}</div>
+          ${custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`}</div>
+        <div class="tools"><button id="close" title="Close" aria-label="Close the selection">–</button></div>
       </div>
-      ${mine && !editable ? `<div class="hint" id="fixed">Fixed: ${sel.votes.length}&nbsp;${sel.votes.length === 1 ? "person" : "people"} voted</div>` : ""}
-      <div class="cast-row"><span class="label">Cast</span>
-        <div class="cast">
-          <button class="down" id="cast-down" aria-pressed="${myVote === -1}" title="Vote against" aria-label="Vote against, ${dn} so far" ${provisional ? "disabled" : ""}>−</button>
-          <button class="up" id="cast-up" aria-pressed="${myVote === 1}" title="${provisional ? "Cast + to place it" : "Vote for"}" aria-label="${provisional ? "Cast + to place it" : `Vote for, ${up} so far`}">+</button>
-        </div>
-        <span class="tally"><span class="net">${net > 0 ? "+" : ""}${net}</span> <span class="muted nowrap">${up}&nbsp;for · ${dn}&nbsp;against</span></span>
-      </div>
-      ${supporters ? `<div class="hint" id="supporters">For: ${escapeHtml(supporters)}</div>` : ""}
+      ${shapeable ? this.shapeFields(sel) : ""}
       <div class="eyebrow" style="margin-top:10px">Note</div>
       ${editable ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}
-      <div class="meta">${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}</div>`;
+      <div class="meta">${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}${editable ? (sel.kind === "line" ? " · drag the line to bend it, an end to move it, its + to extend it" : " · the box turns and sizes it") : ""}</div>
+      ${mine ? `<div class="cast-row" id="mine"><span class="grow">Your proposal · ${people}</span>${editable ? `<button type="button" id="del" class="quiet" title="Delete" aria-label="Delete this drawing">Delete</button>` : ""}</div>`
+        : `<div class="cast-row"><span class="label">Cast</span>
+        <div class="cast">
+          <button class="down" id="cast-down" aria-pressed="${myVote === -1}" title="Vote against" aria-label="Vote against, ${dn} so far">−</button>
+          <button class="up" id="cast-up" aria-pressed="${myVote === 1}" title="Vote for" aria-label="Vote for, ${up} so far">+</button>
+        </div>
+        <span class="tally"><span class="net">${net > 0 ? "+" : ""}${net}</span> <span class="muted nowrap">${up}&nbsp;for · ${dn}&nbsp;against</span></span>
+      </div>`}
+      ${supporters && !provisional && !mine ? `<div class="hint" id="supporters">For: ${escapeHtml(supporters)}</div>` : ""}`;
   }
   private bindCard(sel: Submission): void {
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
     card.querySelector("#close")!.addEventListener("click", () => t.select(null));
     card.querySelector("#del")?.addEventListener("click", () => this.act(t.removeSelected(), "Deleting the drawing"));
-    card.querySelector("#cast-up")!.addEventListener("click", () => this.act(t.vote(myVote === 1 ? 0 : 1), "Voting"));
-    card.querySelector("#cast-down")!.addEventListener("click", () => this.act(t.vote(myVote === -1 ? 0 : -1), "Voting"));
+    card.querySelector("#cast-up")?.addEventListener("click", () => this.act(t.vote(myVote === 1 ? 0 : 1), "Voting"));
+    card.querySelector("#cast-down")?.addEventListener("click", () => this.act(t.vote(myVote === -1 ? 0 : -1), "Voting"));
     const note = card.querySelector<HTMLTextAreaElement>("#note");
     let noteTimer: ReturnType<typeof setTimeout> | null = null;
     note?.addEventListener("input", () => { if (noteTimer) clearTimeout(noteTimer); noteTimer = setTimeout(() => this.act(t.setNote(note.value), "Saving the note"), 600); });
     note?.addEventListener("change", () => { if (noteTimer) clearTimeout(noteTimer); this.act(t.setNote(note.value), "Saving the note"); });
+    if (!t.shapeable(sel)) return;
+    card.querySelector("#pop-type")?.addEventListener("click", () => { this.typesShown = !this.typesShown; this.renderCard(); });
+    card.querySelector("#pop-types .row.type.active")?.scrollIntoView({ block: "nearest" });
+    card.querySelectorAll<HTMLButtonElement>("#pop-types .row.group").forEach((b) => b.addEventListener("click", () => {
+      this.popupOpen = this.popupOpen === b.dataset.key ? null : b.dataset.key!; this.renderCard();
+    }));
+    card.querySelectorAll<HTMLButtonElement>("#pop-types .row.type").forEach((b) => b.addEventListener("click", () => {
+      this.typesShown = false; this.act(t.pickType(TYPES_BY_ID.get(b.dataset.type!)!), "Changing the type");
+    }));
+    const style = (s: { widthM?: number; shape?: Shape }) => this.act(t.setStyle(s), "Shaping the drawing");
+    const number = (id: string, onChange: (v: number) => void) => { const n = card.querySelector<HTMLInputElement>(id); n?.addEventListener("change", () => onChange(+n.value)); };
+    card.querySelector("#pop-circle")?.addEventListener("click", () => style({ shape: "circle" }));
+    card.querySelector("#pop-square")?.addEventListener("click", () => style({ shape: "square" }));
+    number("#pop-wn", (w) => style({ widthM: w }));
+    const name = card.querySelector<HTMLInputElement>("#pop-name");
+    name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
+    name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
   }
 }

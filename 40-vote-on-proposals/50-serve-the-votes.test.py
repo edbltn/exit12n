@@ -23,6 +23,7 @@ def test_submit_vote_and_ownership(tmp_path, monkeypatch):
     assert r.status_code == 201
     sub = r.json()
     assert sub["authorId"] == api.hash_id("voter-aaaaaaaa") and "voter-aaaaaaaa" not in str(sub)
+    assert sub["votes"] == [{"voterId": sub["authorId"], "dir": 1}]  # placed with its author's +, in the POST
     assert c.post("/api/submissions", json=SUB, headers=a).status_code == 409
     # votes: one per device, replaced on change, removed on 0
     assert sum(v["dir"] for v in c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=a).json()["votes"]) == 1
@@ -64,16 +65,21 @@ def test_ip_counting_collapses_devices_behind_one_address(tmp_path, monkeypatch)
     assert votes[0]["voterId"] == me["countingId"] != me["authorId"]
 
 
-def test_a_drawing_others_voted_on_is_fixed(tmp_path, monkeypatch):
+def test_the_author_always_edits_and_others_fork(tmp_path, monkeypatch):
     c, _ = make_client(tmp_path, monkeypatch)
     a = {"X-Voter-Id": "voter-aaaaaaaa"}
     b = {"X-Voter-Id": "voter-bbbbbbbb"}
     c.post("/api/submissions", json=SUB, headers=a)
-    c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=a)
-    assert c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 2}, headers=a).status_code == 200
-    assert c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=b).json()["lockedByOthers"] is True
-    r = c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 3}, headers=a)
-    assert r.status_code == 409 and r.json() == {"error": "locked", "votes": 2}
-    assert c.delete("/api/submissions/sub-000001", headers=a).status_code == 409
-    c.post("/api/submissions/sub-000001/vote", json={"dir": 0}, headers=b)
+    assert c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=b).json()["othersVoted"] is True
+    # others voted: still the author's to change and delete
+    assert c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 3}, headers=a).json()["widthM"] == 3
+    assert c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 4}, headers=b).status_code == 403
+    # b's change is a new drawing of b's, with b's +, that says where it came from
+    fork = c.post("/api/submissions", json={**SUB, "id": "fork-000001", "widthM": 4, "forkedFrom": "sub-000001"}, headers=b)
+    assert fork.status_code == 201
+    f = fork.json()
+    assert f["forkedFrom"] == "sub-000001" and f["authorId"] != c.get("/api/submissions").json()[0]["authorId"] and len(f["votes"]) == 1
+    assert c.post("/api/submissions", json={**SUB, "id": "fork-000002", "forkedFrom": "nope-0000"}, headers=b).status_code == 400
+    orig = next(s for s in c.get("/api/submissions").json() if s["id"] == "sub-000001")
+    assert orig["widthM"] == 3 and len(orig["votes"]) == 2
     assert c.delete("/api/submissions/sub-000001", headers=a).status_code == 204

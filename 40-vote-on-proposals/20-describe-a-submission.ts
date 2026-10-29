@@ -33,9 +33,11 @@ export interface Submission {
   rotationDeg?: number;
   /** A "create your own" proposal's name ("Reading garden"). */
   label?: string | null;
-  /** Someone besides its author has voted on it, so it is fixed: the API says so by device (absent from older APIs
-   *  and the memory store; see lockedByOthers). */
-  lockedByOthers?: boolean;
+  /** Someone besides its author has voted on it: the API says so by device (absent from older APIs and the memory
+   *  store; see othersVoted). The author may still change it. */
+  othersVoted?: boolean;
+  /** The drawing this one was made from: someone else's, changed by this one's author and saved as theirs (a fork). */
+  forkedFrom?: string;
 }
 
 const xyz = z.tuple([z.number(), z.number(), z.number()]);
@@ -57,11 +59,13 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   note: z.string().nullish(),
   rotationDeg: z.number().nullish().transform((v) => v ?? undefined),
   label: z.string().nullish(),
-  lockedByOthers: z.boolean().nullish().transform((v) => v ?? undefined),
+  othersVoted: z.boolean().nullish().transform((v) => v ?? undefined),
+  forkedFrom: z.string().nullish().transform((v) => v ?? undefined),
 });
 
 export interface SubmissionStore {
   list(): Promise<Submission[]>;
+  /** Save a new drawing, with its author's + in the same write. */
   add(s: Submission): Promise<Submission>;
   update(s: Submission): Promise<Submission>;
   remove(id: string): Promise<void>;
@@ -78,53 +82,34 @@ export function hasSupport(s: { votes: readonly { dir: number }[] }): boolean {
   return s.votes.some((v) => v.dir === 1);
 }
 
-/** Whether a drawing is fixed (no one may move, turn, resize, reshape or delete it): someone besides its author has
- *  voted on it, either way. The API's word when it gives one; else the votes' ids against the author's own counting
- *  id (the id their own vote carries, which is all that matters for the author's drawings). */
-export function lockedByOthers(s: Pick<Submission, "votes" | "lockedByOthers">, authorVoterId: string): boolean {
-  return s.lockedByOthers ?? s.votes.some((v) => v.voterId !== authorVoterId);
-}
-
-/** A change refused because the drawing is fixed: `votes` people have voted on it. */
-export class LockedByVotes extends Error {
-  constructor(readonly votes: number) { super(`fixed: ${votes} people voted`); this.name = "LockedByVotes"; }
-}
-
-/** How many people voted on a drawing a refused change was refused for, or null when the error is not that refusal:
- *  a LockedByVotes, or the API store's `PUT /submissions/x: 409 {"error":"locked","votes":N}`. */
-export function lockedVotes(e: unknown): number | null {
-  if (e instanceof LockedByVotes) return e.votes;
-  const body = e instanceof Error ? / 409 (\{.*\})/.exec(e.message)?.[1] : undefined;
-  if (!body) return null;
-  try {
-    const j = JSON.parse(body) as { error?: unknown; votes?: unknown };
-    return j.error === "locked" && typeof j.votes === "number" ? j.votes : null;
-  } catch { return null; }
+/** Whether someone besides its author has voted on a drawing, either way. The API's word when it gives one; else the
+ *  votes' ids against the author's own counting id (the id their own vote carries). */
+export function othersVoted(s: Pick<Submission, "votes" | "othersVoted">, authorVoterId: string): boolean {
+  return s.othersVoted ?? s.votes.some((v) => v.voterId !== authorVoterId);
 }
 
 export function newId(): string {
   return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-/** In-memory store (used until the API store of M4 is wired, and in tests). Like the API it refuses to change or
- *  delete a drawing someone besides its author has voted on (here the author's votes carry the author's id). */
+/** In-memory store (used until the API store of M4 is wired, and in tests). Like the API it saves a new drawing with
+ *  its author's + (here the author's votes carry the author's id). */
 export class MemoryStore implements SubmissionStore {
   private subs = new Map<string, Submission>();
-  private holdUnvoted(id: string): void {
-    const s = this.subs.get(id);
-    if (s && s.votes.some((v) => v.voterId !== s.authorId)) throw new LockedByVotes(s.votes.length);
-  }
   async list() { return [...this.subs.values()]; }
-  async add(s: Submission) { this.subs.set(s.id, s); return s; }
+  async add(s: Submission) {
+    const next = { ...s, votes: [...s.votes.filter((v) => v.voterId !== s.authorId), { voterId: s.authorId, dir: 1 as const }] };
+    this.subs.set(s.id, next);
+    return next;
+  }
   async update(s: Submission) {
     const had = this.subs.get(s.id);
     if (!had) throw new Error("unknown submission");
-    this.holdUnvoted(s.id);
     const next = { ...s, votes: had.votes };
     this.subs.set(s.id, next);
     return next;
   }
-  async remove(id: string) { this.holdUnvoted(id); this.subs.delete(id); }
+  async remove(id: string) { this.subs.delete(id); }
   async vote(id: string, voterId: string, dir: 1 | -1 | 0) {
     const s = this.subs.get(id);
     if (!s) throw new Error("unknown submission");

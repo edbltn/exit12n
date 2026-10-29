@@ -25,8 +25,11 @@ Render the neighbourhood as a game board in three.js, cut at its outline with a 
 ### 30-draw-proposals
 Place proposals from a preset menu and draw paths in the easement or the neighbourhood by pressing and dragging, each path the shortest way over the surface; stand each on the map as a low-poly object; shape a place in its popup (circle or square, radius, turn, a name for create-your-own) or by hand (move, turn, resize), bend or extend a path by dragging it, and set its type and width; every drawing is saved as soon as it exists.
 
+### 35-model-the-furniture
+Build the street furniture the proposals stand on the map as (benches, a food truck, a bus shelter, bike racks, a skate park's ramps, a playground, signals and the rest) as clean low-poly glTFs in Blender from a script, in metres and the muted palette, packed small for the viewer.
+
 ### 40-vote-on-proposals
-Give each drawing a proposal type (City Edit's NYC list and the meeting's own presets, with per-type defaults) and its object on the map (CC0 models or a parametric shape), persist submissions, and up/down-vote them.
+Give each drawing a proposal type (City Edit's NYC list and the meeting's own presets, with per-type defaults) and its object on the map (step 35's models or a parametric shape), persist submissions, and up/down-vote them.
 
 ### 50-find-hotspots
 Stamp every drawing's footprint on one grid, carve each patch of overlapping drawings into clusters by its most voted types, paint the heat as agreement within a family, rank the clusters fairly, and give each an outline, a label and a vote summary.
@@ -52,4 +55,4 @@ The entry, `05-start-the-app.ts`, makes one `App` (`20-show-the-ground/05-keep-t
 
 This tree follows the "purpose tree" convention (every folder is a goal in plain words; numbered folders tell the story in order). Code files are numbered, verb-first actions in story order within their folder (`00-` is the folder's front door; tests sit beside their subject). Tool-pinned files stay at the root: `package.json`, `tsconfig.json`, `vite.config.ts`, `pyproject.toml`, `index.html`, `.env`, `.gitignore`; the app's entry is `05-start-the-app.ts`, referenced from `index.html` (05, not 00, so it does not share a number with `00-set-up`). Python files are numbered too, and both pipelines share one geometry module (`10-fetch-the-ground/10-measure-in-local-metres.py`); an import hook installed in the venv (`00-set-up/05-find-numbered-modules.py`, via a `.pth` written by the start script) resolves `import serve_the_votes` to `40-vote-on-proposals/50-serve-the-votes.py`, and `.python-names/` holds symlinks for editors (`pyrightconfig.json`). Borrowed files keep their source names (`.purpose-tree.json`). Numbered folders are reached from TypeScript through path aliases (`@show-the-ground/*` and so on; see `tsconfig.json`) and from Python through `pythonpath` entries in `pyproject.toml`.
 
-Code, icons and the look borrowed from City Edit, and the CC0 models and textures (Kenney, Quaternius, ambientCG), are listed in `BORROWED.md`.
+Code, icons and the look borrowed from City Edit, and the CC0 textures (ambientCG), are listed in `BORROWED.md`; the proposals' models are built here (step 35).

@@ -1,11 +1,12 @@
 // Bridges and stations: the planimetric decks extruded between their per-vertex surface
-// heights and their thickness (road asphalt, rail brown, pedestrian light grey, elevated
-// stations a little lighter with a roof slab 4 m up), with columns every 25 m along their
+// heights and their thickness (the palette's light concrete road decks, warm grey-brown rail,
+// near-white footbridges, elevated stations a warm grey with a roof slab 4 m up), with columns every 25 m along their
 // edges where they stand clear; OpenStreetMap bridge ways get a heuristic deck only where
 // no scanned deck or pier lies under them.
 import { type BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, BufferGeometry as Geometry, Mesh, MeshLambertMaterial, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Deck, Pier, Site } from "./15-read-the-data-files";
+import { palette } from "./38-choose-the-palette";
 import { insideRing, openRing, paint, slabGeometry, world, type XY } from "./54-shape-the-slabs";
 
 /** Whether an OpenStreetMap bridge way runs over a scanned deck or pier: 10 m of it, or 15 % of it, inside one of the rings. */
@@ -81,8 +82,8 @@ function column(x: number, y: number, undersideZ: number, groundZ: number, out: 
   out.push(c);
 }
 
-const DECK_COLOURS: Record<string, string> = { bridge: "#4b4a48", "rail-bridge": "#4a3a2e", "pedestrian-bridge": "#c6c3bd", "elevated-station": "#6d5f53", osm: "#aaa59b" };
-const STATION_ROOF = new Color("#8f8b85");
+const DECK_COLOURS: Record<string, string> = palette.decks;
+const STATION_ROOF = new Color(palette.decks.stationRoof);
 
 /** A scanned deck (and an elevated station's roof) with its columns. */
 function scannedDeck(d: Deck, groundAt: (x: number, y: number) => number, decks: BufferGeometry[], columns: BufferGeometry[]): void {
@@ -133,6 +134,6 @@ export function deckMeshes(decks: Deck[], piers: Pier[], bridges: Site["bridges"
   const decked = deckGeos.length ? mergeGeometries(deckGeos, false) : null;
   if (decked) meshes.push(new Mesh(decked, new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide })));
   const columned = columnGeos.length ? mergeGeometries(columnGeos, false) : null;
-  if (columned) meshes.push(new Mesh(columned, new MeshLambertMaterial({ color: "#8d887f" })));
+  if (columned) meshes.push(new Mesh(columned, new MeshLambertMaterial({ color: palette.decks.columns })));
   return { meshes, scanned: decks.length, osm: osm.length, osmDropped: bridges.length - osm.length };
 }

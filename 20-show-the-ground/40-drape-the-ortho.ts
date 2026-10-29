@@ -1,16 +1,18 @@
 // The ground's look, on a game board: the terrain drawn only inside the neighbourhood (cut at
 // its outline with the exact distance there, the cut's pixels covered by alpha to coverage),
-// textured as grass where the leaf-off ortho says lawn and leaf litter elsewhere, with the
-// ortho over everything as a 15 % detail multiply (the streets' own surfaces, 44-lay-the-streets,
-// cover the roadbed, sidewalks, lawns and the river); lit by a simple hillshade, the overlay
-// projected on top, and the study areas shaded: full colour in the easement, its outline one
-// crisp solid line 2 px wide at any zoom in City Edit's cyan over a faint feathered glow
-// inside (and a faint cyan fill while a tool is armed), the rest of the board greyed 30 % with
-// its contrast eased a little and 12 % darker (City Edit's wash outside its city boundary), a light rim
-// along the board's edge. Where a placement is refused, the easement's line and the rim near it
+// textured as a muted lawn where the leaf-off ortho says lawn and a soft leaf litter elsewhere
+// (the palette's colours, 38-choose-the-palette, the textures as grain), with the ortho over
+// everything as a 15 % detail multiply (the streets' own surfaces, 44-lay-the-streets, cover
+// the roadbed, sidewalks, lawns and the river); lit by a hillshade from the palette's sun (flat
+// ground keeps its colour, slopes turned away darken), the overlay projected on top, and the
+// study areas shaded: full colour in the easement, its outline one crisp solid line 2 px wide
+// at any zoom in City Edit's cyan over a faint feathered glow inside (and a faint cyan fill
+// while a tool is armed), the rest of the board desaturated 35 % and lifted a little toward a
+// light grey so the easement reads as the subject, a light rim along the board's edge. Where a placement is refused, the easement's line and the rim near it
 // flash for a moment. The shading is a GLSL chunk shared with the streets and the skirt; the
 // tier shading alone is patched into the structures' and the objects' materials too.
 import { Color, LinearSRGBColorSpace, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
+import { glslColour, palette, toSun } from "./38-choose-the-palette";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
 import { EDGE_ROW, MAX_EDGES, edgeSegments, type Region } from "./25-mark-the-region";
 
@@ -31,11 +33,10 @@ export interface SurfaceUniforms {
   uHoodSegs: IUniform<number>;
   uEaseStart: IUniform<number>;
   uEaseSegs: IUniform<number>;
-  /** How far the board beyond the easement greys (0..1), how far its contrast eases toward a light grey, and how
-   *  much darker it is (City Edit's 12 % black wash beyond its city boundary). */
+  /** How far the board beyond the easement greys (0..1), and how far it is lifted toward a light grey (uHoodTone). */
   uHoodGrey: IUniform<number>;
-  uHoodFlat: IUniform<number>;
-  uOutsideDim: IUniform<number>;
+  uHoodLift: IUniform<number>;
+  uHoodTone: IUniform<Color>;
   /** The easement's line: its width on screen (px) and colour. */
   uLinePx: IUniform<number>;
   uLineColor: IUniform<Color>;
@@ -63,8 +64,6 @@ export interface SurfaceUniforms {
   uDetailFineBox: IUniform<Vector4>;
   uDetailWide: IUniform<Texture | null>;
   uDetailWideBox: IUniform<Vector4>;
-  /** 0 = the grass as flown (dormant), 1 = summer green; follows the "Summer grass" switch. */
-  uSummer: IUniform<number>;
 }
 
 /** A colour as its sRGB hex says, unconverted: the shaders here write what they compute straight to the screen
@@ -77,7 +76,7 @@ export const DETAIL = 0.15;
 /** The shared uniforms. The overlay covers the neighbourhood; `fineBounds` (the inner grid) gets the fine drawings
  *  layer; the coarse distance fields cover `distBounds`. */
 export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bounds, distBounds: Bounds): SurfaceUniforms {
-  const b = overlay.bounds;
+  const b = overlay.bounds, S = palette.study;
   const edges = edgeSegments(region);
   return {
     uOverlayBounds: { value: new Vector4(b[0], b[1], b[2], b[3]) },
@@ -89,16 +88,15 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
     uDist: { value: region.distanceTexture(distBounds) },
     uDistBounds: { value: new Vector4(...distBounds) },
     uEdges: { value: edges.texture }, uHoodSegs: { value: edges.hoodCount }, uEaseStart: { value: edges.easementStart }, uEaseSegs: { value: edges.easementCount },
-    // greyed 30 % and its contrast eased an eighth (45 % and a fifth until 2026-10-24: "looks a little sad")
-    uHoodGrey: { value: 0.3 }, uHoodFlat: { value: 0.12 }, uOutsideDim: { value: 0.12 },
-    uLinePx: { value: 2 }, uLineColor: { value: rawColor("#00c4d4") },
-    uRimM: { value: 0.6 }, uRimColor: { value: rawColor("#d4d4d4") }, uRimAlpha: { value: 0.7 },
+    // greyed 35 % and lifted toward a light grey (until 2026-10-28 greyed 30 %, eased toward a mid grey and 12 % darker)
+    uHoodGrey: { value: S.hoodGrey }, uHoodLift: { value: S.hoodLift }, uHoodTone: { value: rawColor(S.hoodTone) },
+    uLinePx: { value: 2 }, uLineColor: { value: rawColor(S.line) },
+    uRimM: { value: 0.6 }, uRimColor: { value: rawColor(S.rim) }, uRimAlpha: { value: S.rimAlpha },
     uRecede: { value: 0 },
-    uGlow: { value: 0.22 }, uGlowColor: { value: rawColor("#00c4d4") }, uArmed: { value: 0 },
+    uGlow: { value: S.glowStrength }, uGlowColor: { value: rawColor(S.glow) }, uArmed: { value: 0 },
     uFlash: { value: 0 }, uFlashAt: { value: new Vector2() },
     uTexAsphalt: { value: null }, uTexConcrete: { value: null }, uTexGrass: { value: null }, uTexLitter: { value: null }, uSurfOn: { value: 0 },
     uDetailFine: { value: null }, uDetailFineBox: { value: new Vector4() }, uDetailWide: { value: null }, uDetailWideBox: { value: new Vector4() },
-    uSummer: { value: 1 },
   };
 }
 
@@ -106,7 +104,7 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
 export const SURFACE_PARS = /* glsl */ `
 uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uHeat; uniform sampler2D uDraw; uniform sampler2D uDrawWide; uniform sampler2D uFeat;
 uniform sampler2D uDist; uniform vec4 uDistBounds; uniform sampler2D uEdges; uniform int uHoodSegs; uniform int uEaseStart; uniform int uEaseSegs;
-uniform float uHoodGrey; uniform float uHoodFlat; uniform float uOutsideDim; uniform float uLinePx; uniform vec3 uLineColor;
+uniform float uHoodGrey; uniform float uHoodLift; uniform vec3 uHoodTone; uniform float uLinePx; uniform vec3 uLineColor;
 uniform float uRimM; uniform vec3 uRimColor; uniform float uRimAlpha;
 uniform float uRecede; uniform float uGlow; uniform vec3 uGlowColor; uniform float uArmed;
 uniform float uFlash; uniform vec2 uFlashAt;
@@ -156,13 +154,13 @@ vec2 tierDistances(vec2 p) {
 }
 // How much of a pixel lies on the board (1 inside, 0 off it, smooth over the edge's pixel).
 float boardCover(vec2 d) { return clamp(0.5 - d.g / max(fwidth(d.g), 1e-4), 0.0, 1.0); }
-// The tiers' look on anything: full colour in the easement; beyond it the board greyed by uHoodGrey with its
-// contrast eased toward a light grey and darkened a little, as City Edit dims beyond its city boundary. The step
-// at the easement's outline is a pixel wide; the line marks it.
+// The tiers' look on anything: full colour in the easement; beyond it the board greyed by uHoodGrey and lifted
+// toward a light grey by uHoodLift, so the easement reads as the subject. The step at the easement's outline is a
+// pixel wide; the line marks it.
 vec3 shadeByTier(vec3 col, vec2 d) {
   float hood = clamp(0.5 + d.r / max(fwidth(d.r), 1e-4), 0.0, 1.0);   // 0 in the easement, 1 beyond it
   float grey = dot(col, vec3(0.299, 0.587, 0.114));
-  return mix(col, mix(mix(col, vec3(grey), uHoodGrey), vec3(0.62), uHoodFlat) * (1.0 - uOutsideDim), hood);
+  return mix(col, mix(mix(col, vec3(grey), uHoodGrey), uHoodTone, uHoodLift), hood);
 }
 vec3 applyStudyAreas(vec3 col, vec3 world, vec2 d) {
   vec2 p = localOf(world);
@@ -190,16 +188,22 @@ vec3 applyStudyAreas(vec3 col, vec3 world, vec2 d) {
 /** GLSL: the textured ground off the streets, shared by the terrain and the streets' lawns. */
 const GROUND_PARS = /* glsl */ `
 uniform sampler2D uTexAsphalt; uniform sampler2D uTexConcrete; uniform sampler2D uTexGrass; uniform sampler2D uTexLitter; uniform float uSurfOn;
-uniform sampler2D uDetailFine; uniform vec4 uDetailFineBox; uniform sampler2D uDetailWide; uniform vec4 uDetailWideBox; uniform float uSummer;
-// The tiling grass in summer green or dormant tan (the "Summer grass" switch); the summer green lifted about 12 % in
-// saturation and lightness over the texture's own.
+uniform sampler2D uDetailFine; uniform vec4 uDetailFineBox; uniform sampler2D uDetailWide; uniform vec4 uDetailWideBox;
+// The lawn and the leaf litter in the palette's colours, the tiling textures over their own means (measured from the
+// 512 px files) as grain.
 vec3 grassAt(vec2 p) {
-  vec3 grass = texture2D(uTexGrass, p / 2.5).rgb;
-  vec3 dormant = mix(vec3(dot(grass, vec3(0.333))), vec3(0.55, 0.48, 0.34), 0.55) * 1.15;
-  vec3 summer = mix(vec3(dot(grass, vec3(0.299, 0.587, 0.114))), grass, 1.12) * vec3(0.98, 1.12, 0.86);
-  return mix(dormant, summer, uSummer);
+  vec3 grain = clamp(texture2D(uTexGrass, p / 2.5).rgb / vec3(0.378, 0.426, 0.19), 0.4, 1.8);
+  return ${glslColour(palette.ground.lawn)} * mix(vec3(1.0), grain, ${palette.ground.lawnGrain});
 }
-vec3 litterAt(vec2 p) { return texture2D(uTexLitter, p / 3.5).rgb * vec3(1.08, 1.07, 1.02); }
+vec3 litterAt(vec2 p) {
+  vec3 grain = clamp(texture2D(uTexLitter, p / 3.5).rgb / vec3(0.406, 0.353, 0.294), 0.4, 1.8);
+  return ${glslColour(palette.ground.litter)} * mix(vec3(1.0), grain, ${palette.ground.litterGrain});
+}
+// The hillshade from the palette's sun: flat ground keeps its colour, slopes turned toward the sun lighten a little
+// and slopes turned away darken, by the amount given.
+const vec3 SUN = vec3(${toSun().map((v) => v.toFixed(4)).join(", ")});
+float hillshadeBy(vec3 n, float amount) { return clamp(1.0 + amount * (max(0.0, dot(normalize(n), SUN)) - SUN.y), 0.5, 1.2); }
+float hillshade(vec3 n) { return hillshadeBy(n, ${palette.light.hillshade}); }
 // The ortho as a detail layer: a ${DETAIL} multiply about its mean brightness.
 vec3 detailOf(vec3 ortho) { return mix(vec3(1.0), clamp(ortho / 0.42, 0.0, 2.2), ${DETAIL}); }
 vec3 orthoAt(vec2 p) {
@@ -229,7 +233,7 @@ void main() {
 }`;
 
 const FRAG = /* glsl */ `
-uniform sampler2D uOrtho; uniform float uGreen; uniform vec3 uSun; uniform float uShade;
+uniform sampler2D uOrtho; uniform float uGreen; uniform float uShade;
 varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
 #include <common>
 #include <packing>
@@ -295,14 +299,13 @@ void main() {
   vec3 ortho = texture2D(uOrtho, vUv).rgb;
   vec3 base = liven(ortho);
   // off the streets the ground is lawn where the ortho says so and leaf litter elsewhere, the ortho a detail over it;
-  // until the textures are in, the ortho graded toward summer grass
+  // until the textures are in, the ortho graded toward summer grass (always: the winter flight's lawns read green)
   vec3 col = summerGrass(base, uGreen);
   if (uSurfOn > 0.0) {
     float lawn = smoothstep(0.15, 0.6, lawnOf(rgb2hsl(base)));
     col = mix(col, mix(litterAt(p), grassAt(p), lawn) * detailOf(ortho), uSurfOn);
   }
-  float light = 1.0 - uShade + uShade * max(0.0, dot(normalize(vNormalW), normalize(uSun)));
-  col *= light * mix(1.0, getShadowMask(), 0.5); // the objects' shadows: soft, half strength
+  col *= hillshadeBy(vNormalW, uShade) * mix(1.0, getShadowMask(), ${palette.light.groundShadow}); // the objects' shadows: soft
   col = applyOverlay(col, vWorld);
   col = applyStudyAreas(col, vWorld, d);
   gl_FragColor = vec4(col, cover);
@@ -312,7 +315,7 @@ export interface TerrainMaterialOptions {
   shared: SurfaceUniforms;
   /** The grid's box in local metres [west, south, east, north]: the ortho spans it. */
   uvBounds: Bounds;
-  /** 0 = the ortho as flown, 1 = full summer-grass grading (before the textures are in). */
+  /** How far the ortho is graded toward summer grass before the textures are in (0..1). */
   green?: number;
   /** Hillshade strength, 0..1. */
   shade?: number;
@@ -328,7 +331,6 @@ export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.
     uUvBounds: { value: new Vector4(...uvBounds) },
     uGreen: { value: green },
     uShade: { value: shade },
-    uSun: { value: new Vector4(-0.45, 0.8, -0.35) },
   });
   const mat = new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true, alphaToCoverage: true }) as ShaderMaterial & { ready: Promise<Texture> };
   mat.ready = new Promise<Texture>((resolve, reject) => {
@@ -346,8 +348,9 @@ export const GROUND_SHADING = `${SURFACE_PARS}\n${GROUND_PARS}`;
 
 
 /** Patch a structure's or an object's material (Lambert, instanced or not) so it takes the tiers' look: greyed on the
- *  board beyond the easement like the ground under it, at full colour in the easement. Idempotent. */
-export function patchTierMaterial(material: Material, shared: SurfaceUniforms): void {
+ *  board beyond the easement like the ground under it, at full colour in the easement; `saturation` under 1 also
+ *  quiets its colour (the placed objects'). Idempotent: the first patch of a material holds. */
+export function patchTierMaterial(material: Material, shared: SurfaceUniforms, saturation = 1): void {
   const m = material as Material & { userData: { exit12nTier?: boolean; exit12nPatched?: boolean } };
   if (m.userData.exit12nTier || m.userData.exit12nPatched) return;
   m.userData.exit12nTier = true;
@@ -363,17 +366,19 @@ exitWorld = instanceMatrix * exitWorld;
 vExitWorld = (modelMatrix * exitWorld).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vExitWorld;\n${SURFACE_PARS}`)
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = shadeByTier(diffuseColor.rgb, tierDistances(localOf(vExitWorld)));");
+      .replace("#include <color_fragment>", `#include <color_fragment>
+diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), diffuseColor.rgb, ${saturation.toFixed(3)});
+diffuseColor.rgb = shadeByTier(diffuseColor.rgb, tierDistances(localOf(vExitWorld)));`);
   };
-  m.customProgramCacheKey = () => "exit12n-tier";
+  m.customProgramCacheKey = () => `exit12n-tier-${saturation.toFixed(3)}`;
   m.needsUpdate = true;
 }
 
 /** Every material under an object, patched for the tiers' look (the ghost of a placement keeps its own, unpatched). */
-export function shadeByTier(root: Object3D, shared: SurfaceUniforms): void {
+export function shadeByTier(root: Object3D, shared: SurfaceUniforms, saturation = 1): void {
   root.traverse((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh || mesh.userData.ghost) return;
-    for (const mat of ([] as Material[]).concat(mesh.material)) patchTierMaterial(mat, shared);
+    for (const mat of ([] as Material[]).concat(mesh.material)) patchTierMaterial(mat, shared, saturation);
   });
 }

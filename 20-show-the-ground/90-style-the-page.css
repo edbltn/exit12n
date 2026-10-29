@@ -54,13 +54,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tool:hover { background: var(--hover-bg); }
 .tool.active { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .tool .glyph { font-size: 14px; width: 14px; text-align: center; }
-/* the trees' toggle: pressed while they show, its picture faded while they are hidden */
-.tool.toggle { padding: 0 10px; }
-.tool.toggle .preset-icon { width: 22px; height: 22px; }
-.tool.toggle { border-bottom: 2px solid transparent; }
-.tool.toggle[aria-pressed="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); border-bottom-color: var(--accent); }
-.tool.toggle[aria-pressed="false"] .word { opacity: .55; }
-.tool.toggle[aria-pressed="false"] img { opacity: .35; filter: grayscale(1); }
 .tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--font-caption); opacity: .62; margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
@@ -79,30 +72,44 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #preset-list .row.cursor { background: var(--hover-bg-strong); }
 #preset-list .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 #preset-list .row .n { opacity: .55; font-variant-numeric: tabular-nums; }
+/* the Add button keeps one size, open or closed, armed or not: the armed name is cut with an ellipsis */
+.tool.add { width: 210px; box-sizing: border-box; justify-content: flex-start; }
+.tool.add .armed { flex: 1; min-width: 0; overflow: hidden; }
+.tool.add .hint { max-width: none; flex: 1; min-width: 0; white-space: nowrap; }
+.tool.add .caret { margin-left: auto; padding-left: 4px; opacity: .7; }
+/* the Add menu: a plate below the button; three columns (branches, families, types), or a sheet under 900 px */
+.presets.add-menu { width: auto; }
+#preset-list.columns, #preset-list.found { display: flex; height: min(380px, calc(100vh - 220px)); width: 620px; }
+#preset-list.columns .col { overflow: auto; border-left: 1px solid var(--hairline); }
+#preset-list.columns .col:first-child { border-left: 0; width: 150px; flex: none; }
+#preset-list.columns .col[data-col="2"] { width: 210px; flex: none; }
+#preset-list.columns .col[data-col="3"] { flex: 1; min-width: 0; }
+#preset-list.found { flex-direction: column; overflow: auto; }
+#preset-list .row.group .more { margin-left: auto; opacity: .5; }
+#preset-list .row.group.open { background: var(--hover-bg); color: var(--ink-strong); }
+#preset-list .row .trail { display: block; font-size: var(--font-caption); opacity: .55; }
+#preset-list .empty { padding: 8px 12px; font-size: var(--font-caption); white-space: normal; }
+#preset-list.sheet .kids { margin-left: 14px; border-left: 1px solid var(--hairline); }
+#preset-list .swatch, .type-tree .swatch { width: 6px; height: 6px; flex: none; border: 0; }
+/* the panel's type switcher: the same tree, opened in place */
+.type-button { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; background: var(--paper); border: 1px solid var(--hairline); cursor: pointer; text-align: left; }
+.type-button .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-tree { max-height: 240px; overflow: auto; margin-bottom: 8px; border: 1px solid var(--hairline); }
+.type-tree button.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 3px 8px; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.type-tree button.row:hover, .type-tree button.row.group.open { background: var(--hover-bg); }
+.type-tree button.row.active { color: var(--ink-strong); box-shadow: inset 3px 0 0 var(--accent); }
+.type-tree button.row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-tree button.row .more { opacity: .5; }
+.type-tree .kids { margin-left: 12px; border-left: 1px solid var(--hairline); }
 .swatch { display: inline-block; width: 10px; height: 10px; flex: none; border: 1px solid var(--marker-outline); }
 
-/* the popup that shapes the selection, docked at the top of the right-hand column (the rail's cards move down
-   for it; the selection never moves it): labels, controls and quantities on one grid (54 px labels, the control,
-   the number and its unit), the same label column as the card's Cast row */
-.popup { position: absolute; top: var(--float-gutter); right: var(--float-gutter); z-index: var(--z-chrome); width: var(--panel-rail); padding: var(--space-3); font-size: var(--font-secondary); box-sizing: border-box; }
-body.shaping #rail { top: calc(var(--float-gutter) + var(--popup-height, 0px) + var(--space-3)); max-height: calc(100% - 2 * var(--float-gutter) - 60px - var(--popup-height, 0px) - var(--space-3)); }
-.popup[hidden] { display: none; }
-.pop-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); }
-.pop-head .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-strong); }
-.popup .field { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 32px; margin-top: 6px; }
-.popup .field > select, .popup .field > input:not([type]), .popup .field > .segs { grid-column: 2 / 4; }
 .card .field { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.popup .field .label, .card .field .label, .cast-row .label { width: 54px; flex: none; font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; opacity: .55; white-space: nowrap; }
-.popup input[type=range] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
-.popup input[type=number], .popup select, .popup input:not([type]) { background: var(--paper); border: 1px solid var(--hairline); padding: 4px 6px; min-width: 0; min-height: 30px; box-sizing: border-box; }
-.popup input[type=number] { width: 5.4em; text-align: right; font-variant-numeric: tabular-nums; }
-.popup .qty { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.popup .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
-.popup .hint { margin: 0; }
-.popup .foot { margin-top: 8px; }
+.card .field .label, .cast-row .label { width: 54px; flex: none; font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; opacity: .55; white-space: nowrap; }
+.card input[type=number], .card .title input.name { background: var(--paper); border: 1px solid var(--hairline); padding: 4px 6px; min-width: 0; min-height: 30px; box-sizing: border-box; }
+.card input[type=number] { width: 5.4em; text-align: right; font-variant-numeric: tabular-nums; }
+.card .qty { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.card .field .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
 .segs { display: flex; }
-.confirm { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.confirm .hint { line-height: 1.3; }
 .primary { min-height: 36px; padding: 0 12px; border: 1px solid var(--color-start); background: var(--color-start); color: var(--paper); font-weight: var(--weight-strong); cursor: pointer; white-space: nowrap; flex: none; }
 .primary:hover { filter: brightness(1.1); }
 .seg { min-height: 30px; padding: 0 10px; border: 1px solid var(--hairline); background: none; cursor: pointer; white-space: nowrap; }
@@ -112,6 +119,12 @@ body.shaping #rail { top: calc(var(--float-gutter) + var(--popup-height, 0px) + 
 /* the Cast buttons, on the selection's card */
 .cast-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .cast-row .tally { font-variant-numeric: tabular-nums; min-width: 0; }
+/* the panel's foot for a drawing of mine: who is for it, and Delete */
+.cast-row#mine { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.cast-row .grow { flex: 1; min-width: 0; }
+.cast-row button.quiet { min-height: 30px; padding: 0 10px; border: 1px solid var(--hairline); background: none; cursor: pointer; color: inherit; font: inherit; }
+.cast-row button.quiet:hover { background: var(--hover-bg); }
+.card .title input.name { width: 100%; font-weight: var(--weight-strong); }
 .cast button:disabled { opacity: .3; cursor: default; }
 .cast button:disabled:hover { background: none; }
 .tallies > span { white-space: nowrap; }
@@ -220,7 +233,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #layers { min-width: 240px; }
 #layers .eyebrow { margin-bottom: 6px; }
 /* the settings (how the ground looks) sit below the layers, set apart by space alone */
-#layers .setting-title { margin-top: 14px; }
 #layers .layer { display: flex; gap: 8px; align-items: center; min-height: 30px; cursor: pointer; }
 #layers input { accent-color: var(--accent); margin: 0; }
 #zoom { position: absolute; right: var(--float-gutter); bottom: 34px; display: flex; flex-direction: column; z-index: var(--z-chrome); }
@@ -239,8 +251,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #labels .handle { pointer-events: auto; }
 .handle { width: 22px; height: 22px; border-radius: 50%; background: var(--paper); border: 2px solid var(--selection); box-sizing: border-box; cursor: grab; display: grid; place-items: center; font-size: 13px; line-height: 1; color: var(--ink-strong); touch-action: none; }
 .handle:active { cursor: grabbing; }
-.handle-turn::before { content: "↻"; }
-.handle-size { border-radius: 0; width: 18px; height: 18px; }
 /* City Edit's kite: a diamond on a stem, its foot on the waypoint, in the line's colour (GraphLayer's ascii-kite) */
 .kite-anchor { width: 0; height: 0; }
 #labels .kite { pointer-events: auto; }
@@ -269,12 +279,14 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .toolbar .logo { display: none; }
   #tools { flex: 1; }
   .tool { flex: 1; justify-content: center; padding: 0 6px; }
-  .tool .hint, .tool.toggle .word { display: none; }
+  .tool .hint { display: none; }
   .tool .armed { gap: 2px; }
   .popover { left: var(--float-gutter); right: var(--float-gutter); max-height: 55vh; overflow: auto; }
   .presets { width: auto; max-height: 55vh; }
-  .popup { left: var(--float-gutter); right: auto; top: auto; width: min(420px, calc(100% - 2 * var(--float-gutter))); bottom: calc(var(--sheet-height, 45vh) + var(--credits-height) + var(--float-gutter)); }
-  body.shaping #rail { top: auto; max-height: 40vh; }
+  .tool.add { width: auto; flex: 1; justify-content: center; }
+  .tool.add .armed { flex: none; }
+  #preset-list.found { width: auto; height: auto; max-height: 45vh; }
+  #preset-list.sheet { overflow: auto; max-height: 45vh; }
   #rail { top: auto; left: 0; right: 0; bottom: var(--credits-height); width: auto; max-height: 40vh; gap: var(--space-2);
     padding: 0 var(--float-gutter) var(--float-gutter); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
     border-top: 1px solid var(--plate-line); }
@@ -286,8 +298,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + var(--float-gutter)); }
   #zoom button { width: var(--control-height); height: var(--control-height); }
   .hover-card { display: none; }
-  /* while the popup shapes a selection, it has the strip above the sheet: the zoom steps aside (pinch zooms) */
-  body.shaping #zoom { display: none; }
   .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + 60px); }
   .name-plate { left: 50%; top: 30%; }
   .name-chip { flex: none; }
@@ -296,7 +306,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 /* ── phones: the toolbar's tools keep their words and drop their glyphs, so the trees and ? still fit ── */
 @media (max-width: 480px) {
   .tool .glyph { display: none; }
-  .tool.toggle, .tool.help { padding: 0 8px; flex: none; }
+  .tool.help { padding: 0 8px; flex: none; }
   .name-chip { padding: 0 8px; }
   .name-chip .word { display: none; }
   .name-chip .initials { display: inline; font-weight: var(--weight-strong); }

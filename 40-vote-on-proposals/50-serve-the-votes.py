@@ -27,10 +27,9 @@ from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from keep_the_votes import Exists, LockedByVotes, Missing, Store, open_store
+from keep_the_votes import Exists, Missing, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
 
 HERE = Path(__file__).resolve().parent
@@ -61,6 +60,8 @@ class SubmissionIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
     rotationDeg: float | None = Field(default=None, ge=-360, le=360)
     label: str | None = Field(default=None, max_length=60)
+    # someone else's drawing this one was made from by changing it (a fork); set on its POST only
+    forkedFrom: str | None = Field(default=None, min_length=8, max_length=64)
 
 
 class VoteOut(BaseModel):
@@ -84,8 +85,9 @@ class SubmissionOut(BaseModel):
     note: str | None
     rotationDeg: float | None = None
     label: str | None = None
-    # Someone besides the author has voted on it, so it is fixed (by device, right under VOTE_COUNT_IDENTITY=ip too).
-    lockedByOthers: bool = False
+    # Someone besides the author has voted on it (by device, right under VOTE_COUNT_IDENTITY=ip too); the author may still change it.
+    othersVoted: bool = False
+    forkedFrom: str | None = None
 
 
 class VoteIn(BaseModel):
@@ -101,12 +103,6 @@ app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None)
 app.state.store = open_store(COUNT_IDENTITY)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_origin_regex=None if ALLOWED_ORIGINS else LOCALHOST,
                    allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Voter-Name"])
-
-
-@app.exception_handler(LockedByVotes)
-def locked(request: Request, e: LockedByVotes) -> JSONResponse:
-    """An edit or delete of a drawing others have voted on (the store refuses it inside its write)."""
-    return JSONResponse({"error": "locked", "votes": e.votes}, status_code=409)
 
 
 def origin_ok(origin: str | None) -> bool:
@@ -179,10 +175,13 @@ def me(request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
 
 @app.post("/api/submissions", status_code=201, response_model=SubmissionOut)
 def add_submission(sub: SubmissionIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
-    device, _ = identity(request, x_voter_id)
+    """Save a new drawing with its author's + in the same write; a fork names a drawing that exists."""
+    device, ip = identity(request, x_voter_id)
     store = store_of(request)
+    if sub.forkedFrom is not None and store.author_of(sub.forkedFrom) is None:
+        raise HTTPException(400, "forkedFrom names no drawing")
     try:
-        saved = store.add_submission(sub.model_dump(), device, now_ms())
+        saved = store.add_submission(sub.model_dump(), device, ip, now_ms())
     except Exists:
         raise HTTPException(409, "id exists") from None
     # the author's name as they gave it (48-know-the-people.py), not a header: a header cannot carry "José"

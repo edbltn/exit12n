@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Color, PerspectiveCamera, Scene } from "three";
-import { GhostLayer, LIMITS, LOOK, SlotPool, atlasLayout, cellOf, effectAt, farthest, hashOf, paler, particleDirections, uvOf, type GhostIn } from "./75-show-the-ghosts";
+import { FOOTPRINT, GhostLayer, LIMITS, LOOK, SlotPool, Trail, footprintKind, atlasLayout, cellOf, effectAt, farthest, hashOf, paler, particleDirections, uvOf, type GhostIn } from "./75-show-the-ghosts";
 
 describe("the ghosts' colour", () => {
   it("keeps the hue and takes 55 % lightness", () => {
@@ -142,5 +142,37 @@ describe("the ghost layer", () => {
     // more effects than the pool holds: the oldest makes way
     for (let i = 0; i < LIMITS.effects + 2; i++) layer.burst(i, 0, "#ff0000", 4, i, 100 + i);
     expect(layer.effectsRunning).toBe(LIMITS.effects);
+  });
+});
+
+describe("the ghosts' footprints", () => {
+  it("draws a place as its own circle or square and a route as a strip", () => {
+    expect(footprintKind("add-bench", "circle")).toBe(0);
+    expect(footprintKind("add-bench", "square")).toBe(1);
+    expect(footprintKind("add-bike-lane", "circle")).toBe(2);
+  });
+  it("keeps the last few positions of a route in a fixed ring, oldest first", () => {
+    const t = new Trail(FOOTPRINT.trail);
+    for (let i = 0; i < FOOTPRINT.trail + 3; i++) t.push(i, -i);
+    const pts = Array.from({ length: t.length }, (_, i) => t.at(i));
+    expect(pts).toHaveLength(FOOTPRINT.trail);
+    expect(pts[0]).toEqual([3, -3]);
+    expect(pts.at(-1)).toEqual([FOOTPRINT.trail + 2, -(FOOTPRINT.trail + 2)]);
+    t.push(FOOTPRINT.trail + 2.01, -(FOOTPRINT.trail + 2)); // a step under the spacing does not add a point
+    expect(t.length).toBe(FOOTPRINT.trail);
+  });
+  it("lays one footprint under each place and a strip of segments behind a route, in one instanced mesh", () => {
+    const { layer, scene } = layerOnAFakeGround();
+    layer.upsert(ghost("a", 0), 0);
+    layer.upsert({ ...ghost("b", 50), typeId: "add-bike-lane", r: 1 }, 0);
+    for (let i = 1; i <= 4; i++) layer.upsert({ ...ghost("b", 50 + 3 * i), typeId: "add-bike-lane", r: 1 }, 100 * i);
+    layer.frame(1000);
+    const prints = scene.children.find((c) => c.name === "live-footprints") as import("three").Mesh<import("three").InstancedBufferGeometry>;
+    expect(prints.visible).toBe(true);
+    expect(prints.geometry.instanceCount).toBe(1 + 4); // a's disc, b's four segments
+    expect(prints.geometry.getAttribute("iShape").getY(0)).toBeCloseTo(1, 6); // radius 1 m
+    layer.remove("a", 1000); layer.remove("b", 1000);
+    layer.frame(1000 + LOOK.fadeMs);
+    expect(prints.visible).toBe(false);
   });
 });

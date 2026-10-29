@@ -1,4 +1,4 @@
-These models are from Kenney's kits (www.kenney.nl), released under Creative Commons Zero (CC0 1.0,
-http://creativecommons.org/publicdomain/zero/1.0/); `License-Kenney.txt` is the kits' own licence text, verbatim.
-They were repacked (meshopt compression, external colour maps embedded) by gltf-transform; see ../../BORROWED.md
-for which kit and file each one is.
+These models are Exit 12N's own, built from a script by ../../35-model-the-furniture/10-build-the-models.py (Blender,
+background mode) and packed with gltf-transform's meshopt by ../../35-model-the-furniture/20-pack-the-models.sh. No
+third-party asset is in them; they carry the project's licence. Until 2026-10-28 this folder held models from Kenney's
+CC0 kits; see ../../BORROWED.md.

@@ -18,6 +18,7 @@ import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { edgeTheBoard } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
+import { palette, toSun } from "./38-choose-the-palette";
 import { shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
 import { layTheStreets, type Streets } from "./44-lay-the-streets";
@@ -82,7 +83,8 @@ export interface Ground {
   flashBoundary(x: number, y: number): void;
   /** A tool is armed (the easement pulses once, then keeps a faint fill) or not. */
   setArmed(on: boolean): void;
-  /** Give an object's materials the tiers' look (greyed in the neighbourhood, full colour in the easement). */
+  /** Give a placed object's materials the tiers' look (greyed in the neighbourhood, full colour in the easement) and
+   *  the palette's quieter saturation (the family hues stay). */
   shadeByTier(root: Object3D): void;
   /** The streets' surfaces and markings once laid (their triangles for the stats), else null. */
   streets(): Streets | null;
@@ -92,7 +94,7 @@ export interface Ground {
   raiseStructures(): Promise<Structures>;
 }
 
-/** Per grid, finest first: the summer-grass grading, the hillshade, the strides its tiles draw at, and the
+/** Per grid, finest first: the summer-grass grading (before the textures are in), the hillshade, the strides its tiles draw at, and the
  *  hillshade's footprint in cells (the strides the single meshes used to draw at, so the shading stays). */
 const LOOKS = [
   { green: 0.85, shade: 0.35, strides: [1, 2, 4], normalSpan: 2 },
@@ -119,7 +121,7 @@ function terrainTileSets(app: App, grids: GroundGrids, shared: SurfaceUniforms, 
     for (const t of tiles) { t.mesh.receiveShadow = true; tileGroup.add(t.mesh); }
     group.add(tileGroup);
     app.state.vertices[role] = tiles.reduce((n, t) => n + t.mesh.geometry.getAttribute("position").count, 0);
-    return { tiles, mat, green: look.green, cellM, strides: look.strides, bounds: g.localBounds() };
+    return { tiles, mat, cellM, strides: look.strides, bounds: g.localBounds() };
   });
   console.info("terrain vertices", app.state.vertices, "tiles", sets.map((t) => t.tiles.length));
   return { group, sets, meshes: sets.flatMap((t) => t.tiles.map((x): Mesh => x.mesh)), lod: new TerrainLod(sets, LOD) };
@@ -176,21 +178,24 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   container.appendChild(labels.domElement);
 
   const scene = new Scene();
-  // A clear sky behind the board: a fresh blue overhead, a bright pale blue at the horizon (#b7cbe0 to #dfe9f3 until
-  // 2026-10-24, "looks a little sad").
-  scene.background = skyGradient("#8fc0ea", "#e8f3fc");
+  // An architect's render (38-choose-the-palette): a pale sky behind the board, near-white at the horizon (a fresh
+  // blue #8fc0ea to #e8f3fc from 2026-10-24 to 10-28), cool sky light and a warm bounce, an ambient high enough
+  // that shadows stay soft grey.
+  const L = palette.light;
+  scene.background = skyGradient(palette.sky.top, palette.sky.horizon);
   const camera = new PerspectiveCamera(RIG.fovDeg, container.clientWidth / container.clientHeight, 2, 30000);
-  scene.add(new HemisphereLight("#eef5ff", "#74684f", 1.0));
-  scene.add(new AmbientLight("#fffaf0", 0.28));
-  // A soft sun from where the hillshade's light comes (north-west and high), casting a cheap shadow map from the
-  // placed objects only, onto the ground and each other; it follows the focus, its box sized to the zoom.
-  const sun = new DirectionalLight("#ffeccc", 1.65);
-  const toSun = new Vector3(-0.45, 0.8, -0.35).normalize();
+  scene.add(new HemisphereLight(L.hemisphere.sky, L.hemisphere.ground, L.hemisphere.intensity));
+  scene.add(new AmbientLight(L.ambient.colour, L.ambient.intensity));
+  // A warm late-afternoon sun 35° up from west by north, where the hillshade's light comes from, casting a cheap
+  // shadow map from the placed objects only, onto the ground and each other; it follows the focus, its box sized to
+  // the zoom, its edges soft.
+  const sun = new DirectionalLight(L.sun.colour, L.sun.intensity);
+  const toTheSun = new Vector3(...toSun());
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = L.shadowRadius;
   scene.add(sun, sun.target);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
@@ -198,7 +203,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   function aimTheSun(focus: Vector3, distance: number): void {
     const half = MathUtils.clamp(Math.round(distance * 0.7), 30, 400);
     sun.target.position.copy(focus);
-    sun.position.copy(focus).addScaledVector(toSun, 800);
+    sun.position.copy(focus).addScaledVector(toTheSun, 800);
     if (half !== shadowHalf) {
       shadowHalf = half;
       const cam = sun.shadow.camera;
@@ -343,9 +348,6 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     app.setLayer(layer, on);
     if (layer === "bridges") { app.setLayer("piers", on); app.setLayer("features", on); }
   }
-  app.on("layer", ({ layer, on }) => {
-    if (layer === "green") { for (const m of terrain.sets) m.mat.uniforms.uGreen!.value = on ? m.green : 0; shared.uSummer.value = on ? 1 : 0; }
-  });
   // City Edit's selection recede: the ground dims while a drawing is selected.
   app.on("submission-selected", (id) => { shared.uRecede.value = id ? 1 : 0; });
 
@@ -355,7 +357,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   });
   // how to move the view, said on every load (`?tip=0` keeps it away, for the checks' shots)
   explainTheCamera(app, container, params.get("tip") === "0");
-  for (const l of ["trees", "buildings", "bridges", "green"] as const) if (params.get(l) === "0") void setLayer(l, false);
+  for (const l of ["trees", "buildings", "bridges"] as const) if (params.get(l) === "0") void setLayer(l, false);
 
   // ── moments: the line and the rim flashed where a placement is refused, the easement pulsed when a tool is armed ──
   // Each eases a shared uniform over its own few frames, then stops asking for frames.
@@ -415,7 +417,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     sampleHeight: async (lat, lon) => { const [x, y] = grid.local.toLocal(lat, lon); return grids.heightAtLocal(x, y); },
     onFrame: (cb) => { frameHooks.add(cb); return () => frameHooks.delete(cb); },
     flashBoundary, setArmed,
-    shadeByTier: (root) => shadeByTier(root, shared),
+    shadeByTier: (root) => shadeByTier(root, shared, palette.objects.saturation),
     streets: () => streets,
     groundText,
     raiseStructures: raise,

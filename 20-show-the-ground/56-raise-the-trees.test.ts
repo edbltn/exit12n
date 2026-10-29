@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, type InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
-import { TREE_LOD, TRUNK_SINK_M, canopyOf, isConifer, levelFor, modelledTrees, treeForm, treeMeshes, treeVariant, treesFromTable, type TreeRow, type TreeVariant } from "./56-raise-the-trees";
+import { TREE_LOD, TREE_TONE, TRUNK_SINK_M, canopyOf, isConifer, levelFor, modelledTrees, treeForm, treeMeshes, treeVariant, treesFromTable, type TreeRow, type TreeTone, type TreeVariant } from "./56-raise-the-trees";
 
 describe("treeForm", () => {
   it("sizes a tree from the measurement, trunk from dbh", () => {
@@ -109,7 +109,7 @@ describe("treeVariant", () => {
     const crown = new Mesh(new BoxGeometry(3, 3, 3), new MeshStandardMaterial({ color: new Color(0.03, 0.11, 0.03) }));
     crown.position.set(2, 5, 1);
     root.add(trunk, crown);
-    const v = treeVariant(root, 1);
+    const v = treeVariant(root, 1, UNTONED);
     expect(v.height).toBeCloseTo(6.5, 6);
     expect(v.width).toBeCloseTo(3, 6);
     v.geometry.computeBoundingBox();
@@ -119,7 +119,21 @@ describe("treeVariant", () => {
     expect(v.canopy.g).toBeCloseTo(0.11, 6); // the canopy is the green part, not the trunk
     expect(canopyOf([v, { ...v, canopy: new Color(0.05, 0.13, 0.05) }]).g).toBeCloseTo(0.12, 6);
   });
+  it("quiets the canopy toward sage and the trunk toward a warm grey-brown", () => {
+    const leaf = new Color(0.03, 0.11, 0.03), bark = new Color(0.07, 0.025, 0.002);
+    const root = new Group();
+    root.add(new Mesh(new BoxGeometry(0.4, 4, 0.4), new MeshStandardMaterial({ color: bark })), new Mesh(new BoxGeometry(3, 3, 3), new MeshStandardMaterial({ color: leaf })));
+    const v = treeVariant(root, 1, { ...UNTONED, canopyMix: 0.5, trunkMix: 0.5 });
+    expect(v.canopy.r).toBeCloseTo((leaf.r + UNTONED.sage.r) / 2, 6);
+    expect(v.canopy.g).toBeCloseTo((leaf.g + UNTONED.sage.g) / 2, 6);
+    const colours = v.geometry.getAttribute("color");
+    const reds = new Set(Array.from({ length: colours.count }, (_, i) => colours.getX(i).toFixed(5)));
+    expect(reds.has(((bark.r + UNTONED.trunk.r) / 2).toFixed(5))).toBe(true);
+  });
 });
+
+/** The models' colours as they are. */
+const UNTONED: TreeTone = { ...TREE_TONE, canopyMix: 0, trunkMix: 0 };
 
 /** How many triangles wind against their own vertex normals (a flipped face). */
 function flippedFaces(geo: import("three").BufferGeometry): number {
