@@ -12,3 +12,4 @@ Unit tests live beside the code they check (`*.test.ts`, `*.test.py`); `npm test
 - `30-find-hotspots.mjs`: Seed clustered places and pressed-out paths (each confirmed with its +) and votes from several voters; check ranking, shapes and summary; shoot top-down on both layers.
 - `40-describe-in-tales.mjs`: Open a hotspot's room in the fake Tales, finish it, and check the description comes back.
 - `50-time-the-routing.test.ts`: Time the routing on the real grid and check paths beat their chords (vitest; skipped without data).
+- `60-simulate-the-neighbours.py`: Run a few named agents that carry a proposal round a circle on the live channel, so one browser can watch other people's ghosts (presence only, nothing saved).
