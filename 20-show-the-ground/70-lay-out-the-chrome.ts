@@ -3,11 +3,13 @@
 // the trees' remembered between visits, and the choices later steps add there, and the live dot the
 // presence channel of 30/70 keeps in step: Live, Catching up, Offline), the zoom cluster, the status
 // line every step reports into (loading, errors), the rail's "Yours, hidden: N" line (my drawings
-// left with no +, with Show again; the drawing step fills it), and the handle that folds the rail
-// into a bottom sheet on a narrow screen. Also the HTML escaping and the focus-keeping render
-// every step's chrome uses.
+// left with no +, with Show again; the drawing step fills it), the handle that folds the rail
+// into a bottom sheet on a narrow screen, and the toolbar's ⓘ with its About plate (the map's
+// sources, 85-credit-the-sources.ts). Also the HTML escaping and the focus-keeping render every
+// step's chrome uses.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
 import type { StructureLayer } from "./55-raise-the-structures";
+import { creditTheSources } from "./85-credit-the-sources";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -228,6 +230,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   zoomCluster(hooks);
   const setStats = statusLine(app, chrome);
   const setLive = liveDot();
+  creditTheSources(app, document.getElementById("toolbar")!);
   railSheet(rail);
   railFollowsTheMenu(app, rail);
   const setYoursHidden = yoursHiddenLine(rail);

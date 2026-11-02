@@ -250,17 +250,36 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .name-chip .word { overflow: hidden; text-overflow: ellipsis; }
 .name-chip .initials { display: none; }
 
-/* ── layers, zoom, credits ──────────────────────────────────────────────── */
+/* the About plate (85-credit-the-sources.ts): the map's sources over the middle of the map, behind the toolbar's ⓘ;
+   the card hierarchy's sizes (title 15, body 13, captions 11, 12 px padding, an 8/12 rhythm), a hairline only under the title */
+.about-plate { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); top: 50%; transform: translate(-50%, -50%);
+  z-index: var(--z-modal); width: min(520px, calc(100% - 2 * var(--float-gutter))); max-height: calc(100% - 2 * (var(--control-height) + 2 * var(--float-gutter)));
+  overflow: auto; box-sizing: border-box; padding: var(--space-3); font-size: var(--font-secondary); line-height: 1.5; }
+.about-plate[hidden] { display: none; }
+.about-plate h2 { margin: 0 0 var(--space-3); padding: 0 36px var(--space-2) 0; border-bottom: 1px solid var(--hairline);
+  font-size: 15px; line-height: 28px; font-weight: var(--weight-strong); color: var(--ink-strong); }
+.about-plate .close { position: absolute; top: var(--space-3); right: var(--space-3); width: 28px; height: 28px; padding: 0; border: 0; background: none;
+  cursor: pointer; font-size: 18px; line-height: 1; color: var(--ink); }
+.about-plate .close:hover { background: var(--hover-bg); color: var(--ink-strong); }
+.about-plate .sources { width: 100%; border-collapse: collapse; }
+.about-plate .sources th { width: 34%; padding: 0 var(--space-3) var(--space-3) 0; text-align: left; vertical-align: top; font-weight: var(--weight-body); color: var(--ink); }
+.about-plate .sources td { padding: 0 0 var(--space-3); vertical-align: top; color: var(--ink-strong); }
+.about-plate .sources tr:last-child > * { padding-bottom: 0; }
+.about-plate .provider + .provider { margin-top: var(--space-2); }
+.about-plate .provider a { color: var(--ink-strong); text-decoration: underline; text-underline-offset: 2px; }
+.about-plate .provider a:hover { text-decoration-thickness: 2px; }
+.about-plate .detail, .about-plate .licence { display: block; font-size: var(--font-caption); color: var(--ink); }
+
+/* ── layers, zoom ───────────────────────────────────────────────────────── */
 #layers { min-width: 240px; }
 #layers .eyebrow { margin-bottom: 6px; }
 /* the settings (how the ground looks) sit below the layers, set apart by space alone */
 #layers .layer { display: flex; gap: 8px; align-items: center; min-height: 30px; cursor: pointer; }
 #layers input { accent-color: var(--accent); margin: 0; }
-#zoom { position: absolute; right: var(--float-gutter); bottom: 34px; display: flex; flex-direction: column; z-index: var(--z-chrome); }
+#zoom { position: absolute; right: var(--float-gutter); bottom: var(--float-gutter); display: flex; flex-direction: column; z-index: var(--z-chrome); }
 #zoom button { width: var(--map-control-cell); height: var(--map-control-cell); border: 1px solid var(--hairline); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); cursor: pointer; font-size: 16px; line-height: 1; padding: 0; }
 #zoom button + button { border-top: 0; }
 #zoom button:hover { background: var(--hover-bg-strong); }
-#credits { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px var(--float-gutter); font-size: 10.5px; opacity: .8; background: rgba(13, 13, 13, .55); z-index: var(--z-chrome); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── on-map elements (CSS2D) ────────────────────────────────────────────── */
 .object-label, .hotspot-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
@@ -298,9 +317,9 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .card .row:focus-visible { outline-offset: -1px; }
 #layers input:focus-visible { outline-offset: 1px; }
 
-/* ── narrow screens: the rail is a bottom sheet above the credits; the layers fold to their title ── */
+/* ── narrow screens: the rail is a bottom sheet on the bottom edge; the layers fold to their title ── */
 @media (max-width: 900px) {
-  :root { --panel-rail: 300px; --credits-height: 22px; }
+  :root { --panel-rail: 300px; }
   #chrome { right: var(--float-gutter); }
   #chrome > * { max-width: 100%; box-sizing: border-box; }
   .toolbar { width: 100%; }
@@ -315,7 +334,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .tool.add .armed { flex: none; }
   #preset-list.found { width: auto; height: auto; max-height: 45vh; }
   #preset-list.sheet { overflow: auto; max-height: 45vh; }
-  #rail { top: auto; left: 0; right: 0; bottom: var(--credits-height); width: auto; max-height: 40vh; gap: var(--space-2);
+  #rail { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 40vh; gap: var(--space-2);
     padding: 0 var(--float-gutter) var(--float-gutter); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
     border-top: 1px solid var(--plate-line); }
   #rail.folded > :not(.sheet-handle) { display: none; }
@@ -323,11 +342,12 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .sheet-handle { display: flex; align-items: center; justify-content: center; position: sticky; top: 0; z-index: 1; min-height: var(--control-height);
     margin: 0 calc(-1 * var(--float-gutter)); background: var(--plate-tint); border: 0; border-bottom: 1px solid var(--hairline); cursor: pointer;
     font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; }
-  #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + var(--float-gutter)); }
+  #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
   #zoom button { width: var(--control-height); height: var(--control-height); }
   .hover-card { display: none; }
-  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + 60px); }
+  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + 60px); }
   .name-plate { left: 50%; top: 30%; }
+  .about-plate { left: 50%; }
   .name-chip { flex: none; }
 }
 
