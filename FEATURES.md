@@ -249,6 +249,12 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   formatted modal"): the bottom bar is gone; the toolbar's ⓘ opens an About plate listing every source with its licence
   where one is a matter of record (USGS public domain, NYC Open Data terms, NYS GIS free use, OpenStreetMap ODbL, Red
   Hat Mono OFL); About is a menu like the others, Escape closes it. staged. Verify: click ⓘ; `?view=ramp` shows no bottom bar.
+- Cards and plates on one grid (11/1, Eric via the fix shepherd, "crazy sized buttons, text boxes, different font
+  sizes and spacing; align everything, little dead space"): three type sizes (11/13/15 px), a 56 px label column with
+  full-width controls, 32 px controls (44 px hit areas on touch), an 8/12 px rhythm, empty states collapsed; the
+  selection card, the here-today card, the hotspot card, the rail's "Yours, hidden" line, the camera tip and the name
+  plate all follow it; the usage tip moved to the selection box's corner title and a once-per-visit status line.
+  staged. Verify: select a drawing and open the hotspot card at 1280 and 390 px; shots in the 11/2 card-hierarchy report.
 - No selectable text except proposal text (11/1): `user-select: none` on the page; only the note, a proposal's name,
   the hover card's names, the map labels and inputs select. staged. Verify: double-click the toolbar: nothing selects;
   the note's text does.
