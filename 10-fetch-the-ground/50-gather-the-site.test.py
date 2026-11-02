@@ -15,9 +15,12 @@ def test_build_site_keeps_local_metres_and_roof_heights():
     trees = [{"dbh": "12", "location": {"type": "Point", "coordinates": [-73.961037, 40.81765]}, "tpstructure": "Full"},
              {"dbh": "3", "location": {"type": "Point", "coordinates": [-73.961, 40.8176]}, "tpstructure": "Stump"}]
     osm = {"elements": [{"type": "way", "id": 1, "tags": {"bridge": "yes", "highway": "footway", "layer": "1"},
-                         "geometry": [{"lat": 40.8176, "lon": -73.9611}, {"lat": 40.8177, "lon": -73.9610}]}]}
+                         "geometry": [{"lat": 40.8176, "lon": -73.9611}, {"lat": 40.8177, "lon": -73.9610}]},
+                        {"type": "way", "id": 2, "tags": {"railway": "rail", "operator": "Amtrak", "tunnel": "yes"},
+                         "geometry": [{"lat": 40.8170, "lon": -73.9620}, {"lat": 40.8175, "lon": -73.9615}]}]}
     site = build_site(RAMP_WAYS, "test", 100, origin, osm, trees, fp)
     assert site["trees"] == [[0.0, 0.0, 12.0]]                 # the stump is dropped
     assert site["buildings"][0]["heightM"] == 10.0             # 32.8 ft
     assert site["bridges"][0]["widthM"] == 3.0 and site["bridges"][0]["layer"] == 1
     assert len(site["ramp"]) == 2 and site["easementBufferM"] == 100
+    assert [(r["id"], r["cover"]) for r in site["rails"]] == [(2, "tunnel")]   # the railways, with their cover

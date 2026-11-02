@@ -1,7 +1,9 @@
 // The streets as a city builder draws them: step 15's vector surfaces draped on the ground
 // (roadbed, sidewalks and medians on a 15 cm curb, footways, lawns, the river, OSM's courts,
 // pitches, playgrounds and plazas) and the markings over the roadbed (lane lines, the double
-// yellow, zebras, stop bars, a darker wear band along each lane, the tennis courts' lines),
+// yellow, zebras, stop bars, a darker wear band along each lane, the tennis courts' lines) with
+// the railways among them (Amtrak's track in the open cut and on its viaduct as a grey ballast
+// bed, two steel rails at standard gauge and ties every 60 cm; its tunnel a faint dashed course),
 // one mesh per 200 m tile so three.js culls the tiles out of view. Each surface takes its
 // colour from the palette (38-choose-the-palette) with its texture as grain: warm mid-grey
 // asphalt, pale concrete with subtle 1.5 m joints on Manhattan's grid, lighter curbs, muted
@@ -130,7 +132,24 @@ void main() {
   gl_FragColor = vec4(col, cover);
 }`;
 
-// markings: code = class · 2 + side (0 white, 1 yellow, 2 wear); side runs 0 to 1 across the strip
+/** The markings' classes in 70-lay-the-streets.py's order (LINE_CLASSES, surfaces-lines.json's `classes`), each with
+ *  its colour and opacity: the road markings, then the railways (the ballast first, so it draws under the steel and
+ *  the ties; the tunnel's course faint, since it is under the ground). */
+export const LINE_KINDS = [
+  { name: "white", colour: G.laneWhite, alpha: 0.92 },
+  { name: "yellow", colour: G.laneYellow, alpha: 0.92 },
+  { name: "wear", colour: G.wear, alpha: G.wearAlpha },
+  { name: "ballast", colour: palette.rail.ballast, alpha: palette.rail.ballastAlpha },
+  { name: "steel", colour: palette.rail.steel, alpha: 0.95 },
+  { name: "tie", colour: palette.rail.tie, alpha: 0.95 },
+  { name: "tunnel", colour: palette.railTunnel.colour, alpha: palette.railTunnel.alpha },
+] as const;
+
+/** GLSL picking the colour and opacity of class k (a float) from LINE_KINDS. */
+const lineKindGlsl = LINE_KINDS.map(({ colour, alpha }, i) =>
+  `${i ? " else " : ""}${i < LINE_KINDS.length - 1 ? `if (k < ${i}.5) ` : ""}{ col = ${glsl(colour)}; alpha = ${alpha.toFixed(3)}; }`).join("");
+
+// markings: code = class · 2 + side (class: LINE_KINDS' index); side runs 0 to 1 across the strip
 const LINES_FRAG = /* glsl */ `
 varying float vCode; varying vec3 vWorld;
 ${GROUND_SHADING}
@@ -142,8 +161,9 @@ void main() {
   float px = max(fwidth(side), 1e-4);
   // smooth edges, and a strip narrower than a pixel fades instead of breaking up
   float a = clamp(min(side, 1.0 - side) / px * 2.0, 0.0, 1.0) * clamp(1.0 / px, 0.0, 1.0);
-  vec3 col = k < 0.5 ? ${glsl(G.laneWhite)} : k < 1.5 ? ${glsl(G.laneYellow)} : ${glsl(G.wear)};
-  a *= (k < 1.5 ? 0.92 : ${G.wearAlpha}) * cover;
+  vec3 col; float alpha;
+  ${lineKindGlsl}
+  a *= alpha * cover;
   if (a <= 0.003) discard;
   col = applyStudyAreas(col, vWorld, d);
   gl_FragColor = vec4(col, a);

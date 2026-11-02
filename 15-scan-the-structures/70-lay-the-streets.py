@@ -27,7 +27,13 @@ one direction (from the `lanes` tag), 4 in wide; a high-visibility zebra (2 ft b
 long) across the roadbed at every OSM crossing node on a street; a 2 ft stop bar before every signal on
 each approach; and a darker wear band along each lane's wheel paths. Bridges and tunnels carry none. Each
 tennis court mapped on its own (a rectangle about 24 by 11 m) gets its white lines: the baselines, the doubles
-and singles sidelines, the service lines and the centre service line.
+and singles sidelines, the service lines and the centre service line. The railways (step 10's site.json `rails`,
+OpenStreetMap's railway=rail) come after the markings in the same mesh: where a track is open (a cutting or at
+grade) or on a bridge, a 4 m ballast bed, two steel rails 8 cm wide whose inner faces stand the standard gauge
+(1.435 m) apart, and 2.6 m ties every 60 cm; in a tunnel, only a dashed course 0.6 m wide (4 m on, 4 m off) on the
+ground above. A bridged track sits on its rail deck's surface (decks.json, taken at each vertex's nearest point on
+the track), every other one on the DTM, RAIL_LIFT_M over it (above the sidewalks' tops, so nothing hides the course).
+`lay_streets(..., lines_only=True)` (00-scan-the-structures.py --lines-only) writes surfaces-lines alone.
 
 The street names (street-names.json): OSM's named streets (not service roads, bridges or tunnels), the ways of
 one name chained end to end and simplified to 2 m, for the viewer's names laid on the ground.
@@ -50,12 +56,14 @@ from pydantic import BaseModel, ConfigDict
 from scipy import ndimage
 
 from lay_the_scan_grid import log
-from measure_in_local_metres import Frame
+from measure_in_local_metres import Frame, distance_to_lines, point_in_ring
 
 CLASSES = ["roadbed", "median", "sidewalk", "footway", "lawn", "water", "curb", "tennis", "basketball", "pitch", "playground", "plaza"]
 #: the play areas and plazas, in the order they win over each other (all under the streets, all over the lawns)
 PLAY_CLASSES = ["tennis", "basketball", "pitch", "playground", "plaza"]
-LINE_CLASSES = ["white", "yellow", "wear"]
+#: the markings, then the railways (in this order within each tile, so the ballast draws under the steel and ties)
+LINE_CLASSES = ["white", "yellow", "wear", "ballast", "steel", "tie", "tunnel"]
+RAIL_CLASSES = ["ballast", "steel", "tie", "tunnel"]
 #: how far each class's top stands above the DTM (m): the roadbed a touch over the terrain, the sidewalks and
 #: medians a curb higher
 LIFT = {"roadbed": 0.03, "median": 0.18, "sidewalk": 0.18, "footway": 0.06, "lawn": 0.04, "water": 0.05,
@@ -79,6 +87,14 @@ ZEBRA_BAR, ZEBRA_LEN, STOP_BAR, STOP_BACK_M = 2 * FT, 15 * FT, 2 * FT, 10.0
 #: a tennis court (doubles, m): its length and width, the singles sidelines' inset, the service lines from the net,
 #: its lines' width; a polygon this size (give or take) is one court and gets its lines
 COURT_L, COURT_W, SINGLES_IN, SERVICE_M, COURT_LINE_W = 23.77, 10.97, 1.37, 6.40, 0.08
+#: the railways (m): a ballast bed, two steel rails whose inner faces stand the standard gauge apart, concrete ties
+#: across them every 60 cm; in the tunnel only a dashed course (on, off) over the ground above; a track on a bridge
+#: within deckReachM of its line sits on the rail deck's surface
+#: the railways stand this far over the DTM: over the highest surface they can cross (a sidewalk or median top), so
+#: the tunnel's course is not hidden under one
+RAIL_LIFT_M = max(LIFT.values()) + LINE_LIFT_M
+RAIL = {"ballastM": 4.0, "gaugeM": 1.435, "steelM": 0.08, "tieM": 2.6, "tieW": 0.25, "tieEvery": 0.6,
+        "tunnelW": 0.6, "tunnelDash": (4.0, 4.0), "deckReachM": 3.0}
 #: the named street kinds whose names are laid on the ground
 NAMED_KINDS = ROAD_KINDS | {"pedestrian"}
 
@@ -702,6 +718,85 @@ def lines_soup(quads: dict[str, list[np.ndarray]], dtm: Dtm, step: float = 2.0, 
     return Soup(np.column_stack([xy, z]), np.concatenate(code).astype(np.int16), np.vstack(tri))
 
 
+# ── the railways ───────────────────────────────────────────────────────────
+def along(pts: np.ndarray, every: float) -> tuple[np.ndarray, np.ndarray]:
+    """Points every `every` metres along a polyline, the first half a step in, with the unit direction there."""
+    seg = np.diff(pts, axis=0)
+    seglen = np.hypot(seg[:, 0], seg[:, 1])
+    cum = np.concatenate([[0], np.cumsum(seglen)])
+    s = np.arange(every / 2, cum[-1], every)
+    k = np.clip(np.searchsorted(cum, s, side="right") - 1, 0, len(seg) - 1)
+    d = seg[k] / np.maximum(seglen[k], 1e-9)[:, None]
+    return pts[k] + d * (s - cum[k])[:, None], d
+
+
+def rail_quads(rails: list[dict], keep) -> dict[str, list[np.ndarray]]:
+    """The railways' quads by class, from site.json's rails: open and bridged track as a ballast bed, two steel rails
+    and ties every RAIL["tieEvery"]; tunnel as a dashed course on the ground above. Kept where `keep(x, y)` holds."""
+    out: dict[str, list[np.ndarray]] = {c: [] for c in RAIL_CLASSES}
+    for r in rails:
+        pts = np.asarray(r["pts"], float)
+        if len(pts) < 2:
+            continue
+        if r["cover"] == "tunnel":
+            out["tunnel"] += strip(pts, 0.0, RAIL["tunnelW"], keep, step=2.0, dash=RAIL["tunnelDash"])
+            continue
+        out["ballast"] += strip(pts, 0.0, RAIL["ballastM"], keep, step=2.0)
+        o = (RAIL["gaugeM"] + RAIL["steelM"]) / 2
+        out["steel"] += strip(pts, o, RAIL["steelM"], keep, step=2.0) + strip(pts, -o, RAIL["steelM"], keep, step=2.0)
+        p, d = along(pts, RAIL["tieEvery"])
+        ok = keep(p[:, 0], p[:, 1])
+        out["tie"] += [bar(c, np.array([-v[1], v[0]]), RAIL["tieM"], RAIL["tieW"]) for c, v, k in zip(p, d, ok) if k]
+    return out
+
+
+def nearest_on_lines(x: np.ndarray, y: np.ndarray, lines: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Each point's nearest point on any of the polylines: its x, y and the plan distance to it."""
+    best = np.full(np.shape(x), np.inf)
+    nx, ny = np.array(x, float), np.array(y, float)
+    for line in lines:
+        for (ax, ay), (bx, by) in zip(line[:-1], line[1:]):
+            dx, dy = bx - ax, by - ay
+            t = np.clip(((x - ax) * dx + (y - ay) * dy) / max(dx * dx + dy * dy, 1e-12), 0, 1)
+            px, py = ax + t * dx, ay + t * dy
+            d = np.hypot(x - px, y - py)
+            closer = d < best
+            best, nx, ny = np.where(closer, d, best), np.where(closer, px, nx), np.where(closer, py, ny)
+    return nx, ny, best
+
+
+def rail_height(rails: list[dict], decks: list[dict], ground):
+    """Heights for the railways: a point within RAIL["deckReachM"] of a bridged track takes the rail deck's surface
+    (decks.json, inverse-distance from its ring's per-vertex heights) at its nearest point on that track, when that
+    point lies on a rail deck, so a bed wider than the planimetric ring stays level across it; every other point
+    takes the ground's `ground(x, y)` (under road bridges, in the cut, over the tunnel)."""
+    bridged = [r["pts"] for r in rails if r["cover"] == "bridge"]
+    rail_decks = [(np.asarray(d["ring"], float), np.asarray(d["z"], float)) for d in decks if d["kind"] == "rail-bridge"]
+
+    def at(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        z = np.asarray(ground(x, y), float).copy()
+        if not bridged or not rail_decks:
+            return z
+        near = np.flatnonzero(distance_to_lines(x, y, bridged) <= RAIL["deckReachM"])
+        if not len(near):
+            return z
+        px, py, _ = nearest_on_lines(x[near], y[near], bridged)
+        todo = np.ones(len(near), bool)
+        for ring, rz in rail_decks:
+            on = np.flatnonzero(todo)
+            on = on[point_in_ring(px[on], py[on], ring)]
+            if not len(on):
+                continue
+            d2 = (px[on, None] - ring[None, :, 0]) ** 2 + (py[on, None] - ring[None, :, 1]) ** 2
+            k = np.argsort(d2, axis=1)[:, :8]
+            w = 1 / np.maximum(np.take_along_axis(d2, k, axis=1), 1e-6)
+            z[near[on]] = (w * rz[k]).sum(axis=1) / w.sum(axis=1)
+            todo[on] = False
+        return z
+    return at
+
+
 # ── the play areas and the street names ───────────────────────────────────
 def min_area_rect(ring: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, float]:
     """The smallest rectangle round a ring, by its edges' directions: its centre, its long axis (a unit vector), its
@@ -864,17 +959,22 @@ def street_names(streets: dict, frame: Frame) -> dict:
 
 
 # ── the step ───────────────────────────────────────────────────────────────
-def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
-    """Write surfaces-ground.*, surfaces-lines.* and street-names.json from step 10's region, planimetrics, streets
-    and grids, step 65's class rasters (the lawns and the river) and OSM's play areas."""
+def lay_streets(out: Path, ground: Path, frame: Frame, lines_only: bool = False) -> dict:
+    """Write surfaces-ground.*, surfaces-lines.* and street-names.json from step 10's region, planimetrics, streets,
+    site (its rails) and grids, step 65's class rasters (the lawns and the river), OSM's play areas and decks.json's
+    rail decks. lines_only: write surfaces-lines.* alone (the markings and the railways), leaving the ground's
+    meshes and the names as they are."""
     region = json.loads((ground / "region.json").read_text())
     planimetrics = json.loads((ground / "planimetrics.json").read_text())["polygons"]
     streets = json.loads((ground / "streets.json").read_text())
+    rails = json.loads((ground / "site.json").read_text()).get("rails", [])
+    decks = json.loads((out / "decks.json").read_text())["decks"] if (out / "decks.json").exists() else []
     play = play_areas(out, ground, frame)
-    names = street_names(streets, frame)
-    StreetNamesFile.model_validate(names)
-    (out / "street-names.json").write_text(json.dumps(names, separators=(",", ":")))
-    log(f"streets: {len(names['streets'])} named centrelines, {len(play)} play areas and plazas")
+    if not lines_only:
+        names = street_names(streets, frame)
+        StreetNamesFile.model_validate(names)
+        (out / "street-names.json").write_text(json.dumps(names, separators=(",", ":")))
+        log(f"streets: {len(names['streets'])} named centrelines, {len(play)} play areas and plazas")
     surfaces = json.loads((out / "surfaces.json").read_text())
     wide = surfaces["rasters"][-1]
     from PIL import Image
@@ -893,7 +993,7 @@ def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
     near = polygon_sdf(C, easement, FINE_REACH_M + CELL_M)
     fine_cells = np.maximum.reduce([near[:-1, :-1], near[:-1, 1:], near[1:, :-1], near[1:, 1:]]) < FINE_REACH_M
     fields = class_fields(C, planimetrics, streets, lawn, board, play)
-    soup, _ = ground_soup(C, fields, ~fine_cells, dtm)
+    soup = Soup.empty() if lines_only else ground_soup(C, fields, ~fine_cells, dtm)[0]
     jj, ii = np.nonzero(fine_cells)
     fb = (C.x0 + ii.min() * CELL_M, C.y0 + jj.min() * CELL_M, C.x0 + (ii.max() + 1) * CELL_M, C.y0 + (jj.max() + 1) * CELL_M)
     F = Lattice.over(fb, FINE_CELL_M)
@@ -902,16 +1002,17 @@ def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
     sub = fine_cells[jj.min():jj.max() + 1, ii.min():ii.max() + 1]
     parent[:sub.shape[0] * k, :sub.shape[1] * k] = np.kron(sub, np.ones((k, k), bool))[:F.ny - 1, :F.nx - 1]
     fine_fields = class_fields(F, planimetrics, streets, lawn, polygon_sdf(F, hood, 3 * FINE_CELL_M), play)
-    fine, _ = ground_soup(F, fine_fields, parent, dtm)
-    soup = soup.add(fine)
+    if not lines_only:
+        soup = soup.add(ground_soup(F, fine_fields, parent, dtm)[0])
 
     # the river, flat, on its own lattice: grown under the shore so the land's edge decides where it shows
     Wl = Lattice.over(bounds, WATER_CELL_M, snap=WATER_CELL_M)
     X, Y = Wl.xy()
     wd = np.maximum(sample_raster(water[0], water[1], X, Y, 3 * WATER_CELL_M) - 2.0, polygon_sdf(Wl, hood, 3 * WATER_CELL_M))
-    wm = march(Wl, wd)
-    level = float(np.median(dtm(wm.x, wm.y))) if len(wm.ids) else 0.0
-    soup = soup.add(soup_of(wm, np.full(len(wm.ids), level + LIFT["water"]), CLASSES.index("water")))
+    if not lines_only:
+        wm = march(Wl, wd)
+        level = float(np.median(dtm(wm.x, wm.y))) if len(wm.ids) else 0.0
+        soup = soup.add(soup_of(wm, np.full(len(wm.ids), level + LIFT["water"]), CLASSES.index("water")))
 
     sources = {"roadbed, median, sidewalk": "NYC Planimetrics in 10-fetch-the-ground/data/planimetrics.json",
                "footway, markings": "OpenStreetMap in 10-fetch-the-ground/data/streets.json",
@@ -935,15 +1036,22 @@ def lay_streets(out: Path, ground: Path, frame: Frame) -> dict:
              and not w.get("tunnel") and not w.get("bridge")]
     quads = [q for pts in paths for q in strip(np.asarray(pts, float), 0.0, 2 * FOOTWAY_HALF_M,
                                                 lambda x, y: on_board(x, y) & (road_at(x, y) > 0.5) & (walk_at(x, y) > 0.5), step=CELL_M)]
-    foot = lines_soup({"white": quads, "yellow": [], "wear": []}, dtm, lift=LIFT["footway"])
-    soup = soup.add(Soup(foot.pos, np.full(len(foot.pos), CLASSES.index("footway"), np.int16), foot.tri))
-    g = encode(tiles_of(soup), CLASSES, out, "surfaces-ground", frame, sources)
-    log(f"streets: surfaces-ground {g['triangleCount']:,} triangles, {g['vertexCount']:,} vertices in {len(g['tiles'])} tiles; "
-        + ", ".join(f"{k} {v:,}" for k, v in g["trianglesByClass"].items()))
+    g = None
+    if not lines_only:
+        foot = lines_soup({c: quads if c == "white" else [] for c in LINE_CLASSES}, dtm, lift=LIFT["footway"])
+        soup = soup.add(Soup(foot.pos, np.full(len(foot.pos), CLASSES.index("footway"), np.int16), foot.tri))
+        g = encode(tiles_of(soup), CLASSES, out, "surfaces-ground", frame, sources)
+        log(f"streets: surfaces-ground {g['triangleCount']:,} triangles, {g['vertexCount']:,} vertices in {len(g['tiles'])} tiles; "
+            + ", ".join(f"{k} {v:,}" for k, v in g["trianglesByClass"].items()))
     quads = markings(streets, road_at)
     quads["white"] += [q for a in play if a["kind"] == "tennis" for q in court_lines(a["rings"][0])]
     lines = lines_soup(quads, dtm)
-    l = encode(tiles_of(lines), LINE_CLASSES, out, "surfaces-lines", frame, {"markings": sources["footway, markings"]}, class_of=lambda c: c // 2)
+    # the railways after the markings, on their own heights (the ground, or a rail deck's surface)
+    track = rail_quads(rails, lambda x, y: sample_lattice(C, board, x, y) < -0.5)
+    lines = lines.add(lines_soup({c: track.get(c, []) for c in LINE_CLASSES}, rail_height(rails, decks, dtm), lift=RAIL_LIFT_M))
+    l = encode(tiles_of(lines), LINE_CLASSES, out, "surfaces-lines", frame,
+               {"markings": sources["footway, markings"], "railways": "OpenStreetMap's railway=rail in 10-fetch-the-ground/data/site.json; "
+                "rail decks from decks.json"}, class_of=lambda c: c // 2)
     log(f"streets: surfaces-lines {l['triangleCount']:,} triangles; " + ", ".join(f"{k} {v:,}" for k, v in l["trianglesByClass"].items()))
     return {"ground": g, "lines": l}
 

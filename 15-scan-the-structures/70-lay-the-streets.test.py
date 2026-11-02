@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pytest
 from lay_the_streets import (Lattice, Soup, chain_ways, court_lines, curb_of, encode, march, undelta, nonzero_inside, play_kind, polygon_sdf,
                              rings_to_segments, simplify, strip, tiles_of)
 from measure_in_local_metres import Frame
@@ -114,3 +115,59 @@ def test_ways_of_one_name_chain_end_to_end_either_way_round():
     long = max(chains, key=len)
     assert [p[0] for p in long] in ([0, 10, 20, 30], [30, 20, 10, 0])
     assert simplify(np.array([[0, 0], [10, 0.5], [20, 0]], float), 2.0).tolist() == [[0, 0], [20, 0]]
+
+
+def test_open_track_is_ballast_two_steel_rails_at_standard_gauge_and_ties_every_60_cm():
+    from lay_the_streets import RAIL, rail_quads
+    keep = lambda x, y: np.ones(len(x), bool)
+    q = rail_quads([{"cover": "open", "pts": [[0.0, 0.0], [30.0, 0.0]]}], keep)
+    assert not q["tunnel"]
+    # the ballast: one strip 4 m wide, centred on the line
+    ys = np.vstack(q["ballast"])[:, 1]
+    assert ys.max() == pytest.approx(2.0) and ys.min() == pytest.approx(-2.0)
+    # the steel: two strips whose inner faces stand the standard gauge apart (1.435 m), each RAIL["steelM"] wide
+    left = sorted({round(float(v), 6) for s in q["steel"] for v in s[:, 1]})
+    assert len(left) == 4
+    assert left[2] - left[1] == pytest.approx(1.435) and left[1] - left[0] == pytest.approx(RAIL["steelM"])
+    assert abs(sum(left)) < 1e-6                                    # centred on the line
+    # the ties: across the track, every 0.6 m along it, each as long as RAIL["tieM"]
+    centres = np.array(sorted(s.mean(axis=0)[0] for s in q["tie"]))
+    assert len(centres) == 50 and np.diff(centres) == pytest.approx(np.full(49, 0.6))
+    t = q["tie"][0]
+    assert np.hypot(*(t[3] - t[0])) == pytest.approx(RAIL["tieM"]) and abs(t[3][0] - t[0][0]) < 1e-9   # runs across (y)
+
+
+def test_a_tunnel_is_only_a_dashed_course_and_the_board_cuts_the_track():
+    from lay_the_streets import RAIL, rail_quads
+    q = rail_quads([{"cover": "tunnel", "pts": [[0.0, 0.0], [100.0, 0.0]]}], lambda x, y: np.ones(len(x), bool))
+    assert not q["ballast"] and not q["steel"] and not q["tie"]
+    on, off = RAIL["tunnelDash"]
+    assert sum(s[3][0] - s[0][0] for s in q["tunnel"]) == pytest.approx(100 * on / (on + off), abs=on)
+    cut = rail_quads([{"cover": "open", "pts": [[0.0, 0.0], [30.0, 0.0]]}], lambda x, y: x < 15)
+    assert cut["tie"] and all(s[:, 0].max() < 15 for k in ("ballast", "steel", "tie") for s in cut[k])
+
+
+def test_track_on_a_bridge_sits_on_its_deck_and_the_rest_on_the_ground():
+    from lay_the_streets import RAIL, rail_height
+    deck = {"kind": "rail-bridge", "ring": [[10, -5], [40, -5], [40, 5], [10, 5]], "z": [8.0, 9.0, 9.0, 8.0], "thicknessM": 2.5}
+    road = {"kind": "bridge", "ring": [[-40, -5], [-10, -5], [-10, 5], [-40, 5]], "z": [20.0] * 4, "thicknessM": 1.5}
+    rails = [{"cover": "bridge", "pts": [[10.0, 0.0], [40.0, 0.0]]}, {"cover": "open", "pts": [[-40.0, 0.0], [10.0, 0.0]]}]
+    z = rail_height(rails, [deck, road], lambda x, y: np.full(len(x), 1.0))
+    got = z(np.array([25.0, 12.0, 38.0, -25.0, 0.0]), np.array([0.0, 0.0, 0.0, 0.0, 0.0]))
+    assert got[0] == pytest.approx(8.5, abs=0.05) and got[1] < got[2]        # on the rail deck, rising with it
+    assert got[3] == pytest.approx(1.0) and got[4] == pytest.approx(1.0)      # under a road bridge, and off any deck: the ground
+
+
+def test_ballast_wider_than_its_deck_ring_stays_on_the_deck():
+    # the planimetric deck can be narrower than the 4 m bed: the bed's edge 2 m off the line is outside the ring
+    from lay_the_streets import rail_height
+    deck = {"kind": "rail-bridge", "ring": [[10, -1], [40, -1], [40, 1], [10, 1]], "z": [8.0, 9.0, 9.0, 8.0], "thicknessM": 2.5}
+    rails = [{"cover": "bridge", "pts": [[10.0, 0.0], [40.0, 0.0]]}]
+    z = rail_height(rails, [deck], lambda x, y: np.full(len(x), 1.0))
+    got = z(np.array([25.0, 25.0, 25.0]), np.array([2.0, -2.0, 0.0]))
+    assert got == pytest.approx([got[2]] * 3, abs=0.01) and got[2] == pytest.approx(8.5, abs=0.05)
+
+
+def test_the_railways_stand_over_every_ground_surface_they_cross():
+    from lay_the_streets import LIFT, RAIL_LIFT_M
+    assert RAIL_LIFT_M > max(LIFT.values())

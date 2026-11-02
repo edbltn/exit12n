@@ -231,13 +231,14 @@
    "properties": {
     "kind": "editable",
     "name": "Exit 12N editable area",
-    "sources": "The 'wedge' feature (Eric's bounds, 2026-10-24) less, on 2026-11-01 (Eric: not the tennis courts, the pollinator meadow or the parkland the park's paths reach): OpenStreetMap's pitches, playgrounds, gardens and meadows in site.json (the W 119th St tennis courts with their fence, the Pollinator Meadow, the 117th St playground); the ground within 45 m walk of a footway, path or steps reached from Riverside Drive or the park's own network (streets.json) over slopes of 27 degrees or less on the 1 m 3DEP DEM, never across the ramp, a retaining wall or the tennis fence; and the pockets between them. Built by 10-fetch-the-ground/45-draw-the-editable-area.py; see easement.md",
-    "areaM2": 53543,
+    "sources": "The 'wedge' feature (Eric's bounds, 2026-10-24) less, on 2026-11-01 (Eric: not the tennis courts, the pollinator meadow or the parkland the park's paths reach): OpenStreetMap's pitches, playgrounds, gardens and meadows in site.json (the W 119th St tennis courts with their fence, the Pollinator Meadow, the 117th St playground); the ground within 45 m walk of a footway, path or steps reached from Riverside Drive or the park's own network (streets.json) over slopes of 27 degrees or less on the 1 m 3DEP DEM, never across the ramp, a retaining wall or the tennis fence; and the pockets between them; and, on 2026-11-01 (Eric: the Amtrak rails out of the blue), Amtrak's tracks in the open cut and on the viaduct (site.json's rails) 6 m each side with the cut's slopes over 27 degrees within 20 m of them. Built by 10-fetch-the-ground/45-draw-the-editable-area.py; see easement.md",
+    "areaM2": 42876,
     "cutM2": {
      "featuresAndFence": 6916,
      "pathReached": 45894,
      "pockets": 4651,
-     "slivers": 733
+     "railCorridor": 7682,
+     "slivers": 3719
     },
     "rules": {
      "cell_m": 0.5,
@@ -248,7 +249,9 @@
      "open_m": 3.0,
      "simplify_m": 2.0,
      "round_passes": 2,
-     "round_m": 3.0
+     "round_m": 3.0,
+     "rail_half_m": 6.0,
+     "rail_slope_reach_m": 20.0
     },
     "built": "2026-11-01"
    },
@@ -1457,100 +1460,276 @@
        40.8175739
       ],
       [
-       -73.9609639,
-       40.817577
+       -73.9609638,
+       40.8175771
       ],
       [
-       -73.9615457,
-       40.8178115
+       -73.9613323,
+       40.817731
       ],
       [
-       -73.9615711,
-       40.8178142
+       -73.9613444,
+       40.8177329
       ],
       [
-       -73.9615979,
-       40.81781
+       -73.9613573,
+       40.8177318
       ],
       [
-       -73.9616196,
-       40.8177997
+       -73.9613685,
+       40.8177282
       ],
       [
-       -73.9628797,
-       40.8165852
+       -73.9613835,
+       40.8177183
       ],
       [
-       -73.9629011,
-       40.8165637
+       -73.9613874,
+       40.8177116
       ],
       [
-       -73.9629218,
-       40.8165418
+       -73.9613875,
+       40.8177037
       ],
       [
-       -73.9629419,
-       40.8165197
+       -73.9613837,
+       40.8176971
       ],
       [
-       -73.9634354,
-       40.8159494
+       -73.9612972,
+       40.8176375
       ],
       [
-       -73.9634542,
-       40.8159266
+       -73.9612966,
+       40.8176343
       ],
       [
-       -73.9634724,
-       40.8159034
+       -73.9612997,
+       40.8176306
       ],
       [
-       -73.9634898,
-       40.81588
+       -73.961304,
+       40.8176297
       ],
       [
-       -73.964027,
-       40.8151204
+       -73.9613938,
+       40.8176596
       ],
       [
-       -73.9640428,
-       40.8150963
+       -73.9614082,
+       40.817661
       ],
       [
-       -73.9640579,
-       40.8150718
+       -73.961423,
+       40.8176593
       ],
       [
-       -73.9640719,
-       40.8150471
+       -73.9614361,
+       40.8176546
       ],
       [
-       -73.9645667,
-       40.8141027
+       -73.9614505,
+       40.8176449
       ],
       [
-       -73.9645803,
-       40.8140778
+       -73.9614631,
+       40.8176354
       ],
       [
-       -73.9645944,
-       40.8140531
+       -73.9614752,
+       40.8176256
       ],
       [
-       -73.964609,
-       40.8140285
+       -73.9614866,
+       40.8176152
       ],
       [
-       -73.9649079,
-       40.8135447
+       -73.9627498,
+       40.8163565
       ],
       [
-       -73.9649238,
-       40.8135206
+       -73.9627708,
+       40.8163348
       ],
       [
-       -73.9649404,
-       40.8134968
+       -73.9627913,
+       40.8163128
+      ],
+      [
+       -73.9628113,
+       40.8162905
+      ],
+      [
+       -73.9631743,
+       40.8158686
+      ],
+      [
+       -73.9631934,
+       40.8158459
+      ],
+      [
+       -73.9632122,
+       40.815823
+      ],
+      [
+       -73.9632305,
+       40.8157999
+      ],
+      [
+       -73.9636211,
+       40.8152949
+      ],
+      [
+       -73.9636235,
+       40.8152871
+      ],
+      [
+       -73.9636224,
+       40.8152786
+      ],
+      [
+       -73.9636182,
+       40.8152713
+      ],
+      [
+       -73.9636077,
+       40.8152619
+      ],
+      [
+       -73.9635988,
+       40.8152578
+      ],
+      [
+       -73.9635881,
+       40.815256
+      ],
+      [
+       -73.9635776,
+       40.8152568
+      ],
+      [
+       -73.9635573,
+       40.8152636
+      ],
+      [
+       -73.9635534,
+       40.815263
+      ],
+      [
+       -73.9635501,
+       40.8152603
+      ],
+      [
+       -73.9635495,
+       40.8152573
+      ],
+      [
+       -73.9637988,
+       40.8148886
+      ],
+      [
+       -73.9638021,
+       40.8148865
+      ],
+      [
+       -73.9638066,
+       40.8148854
+      ],
+      [
+       -73.963811,
+       40.8148856
+      ],
+      [
+       -73.9638185,
+       40.8148884
+      ],
+      [
+       -73.9638232,
+       40.8148889
+      ],
+      [
+       -73.9638281,
+       40.814888
+      ],
+      [
+       -73.9638321,
+       40.814886
+      ],
+      [
+       -73.9638787,
+       40.8148381
+      ],
+      [
+       -73.9638974,
+       40.8148161
+      ],
+      [
+       -73.9639143,
+       40.8147931
+      ],
+      [
+       -73.9639292,
+       40.8147694
+      ],
+      [
+       -73.9640814,
+       40.8144816
+      ],
+      [
+       -73.9640985,
+       40.8144669
+      ],
+      [
+       -73.9641226,
+       40.814457
+      ],
+      [
+       -73.9641481,
+       40.8144539
+      ],
+      [
+       -73.9642031,
+       40.814462
+      ],
+      [
+       -73.9642349,
+       40.8144614
+      ],
+      [
+       -73.9642665,
+       40.8144558
+      ],
+      [
+       -73.9642952,
+       40.8144455
+      ],
+      [
+       -73.9643901,
+       40.8143904
+      ],
+      [
+       -73.9644145,
+       40.8143722
+      ],
+      [
+       -73.9644357,
+       40.8143517
+      ],
+      [
+       -73.9644533,
+       40.8143294
+      ],
+      [
+       -73.9649091,
+       40.8135452
+      ],
+      [
+       -73.9649244,
+       40.8135208
+      ],
+      [
+       -73.9649406,
+       40.8134969
       ],
       [
        -73.9649578,

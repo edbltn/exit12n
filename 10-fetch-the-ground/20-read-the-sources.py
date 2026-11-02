@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 
-from measure_in_local_metres import M_PER_DEG_LAT, Box, grid_size_for
+from measure_in_local_metres import M_PER_DEG_LAT, Box, grid_size_for, local_xy
 
 HERE = Path(__file__).resolve().parent
 USER_AGENT = "exit12n/0.1 (local dev)"
@@ -201,6 +201,23 @@ def fetch_osm_site(box: Box, client: httpx.Client) -> dict:
 );
 out geom;"""
     return overpass(q, client)
+
+
+def rails_from_osm(osm: dict | None, origin: tuple[float, float]) -> list[dict]:
+    """The railway=rail ways of an Overpass answer (the site query's rail clause: Amtrak's West Side Line, Metro-North's
+    Park Avenue viaduct; the subway stays in site.json's features) as local-metre polylines with their tags and a
+    `cover`: "tunnel" (tunnel=*), "bridge" (bridge=*), else "open" (in a cutting or at grade)."""
+    rails = []
+    for e in (osm or {}).get("elements", []):
+        t = e.get("tags", {})
+        if e.get("type") != "way" or t.get("railway") != "rail" or len(e.get("geometry") or []) < 2:
+            continue
+        tunnel, bridge = t.get("tunnel"), t.get("bridge")
+        cover = "tunnel" if tunnel and tunnel != "no" else "bridge" if bridge and bridge != "no" else "open"
+        rails.append({"id": e["id"], "name": t.get("name"), "operator": t.get("operator"), "cover": cover,
+                      "tunnel": tunnel, "bridge": bridge, "cutting": t.get("cutting"),
+                      "pts": [[round(v, 1) for v in local_xy(p["lat"], p["lon"], origin)] for p in e["geometry"]]})
+    return rails
 
 
 def fetch_trees(box: Box, client: httpx.Client) -> list[dict]:

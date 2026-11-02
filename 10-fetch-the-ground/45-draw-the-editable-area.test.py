@@ -145,3 +145,43 @@ def test_the_drawn_line_is_smooth_simple_and_holds_the_kept_area():
     for r in rings:
         assert crossings(r) == 0
         assert turns_deg(r).max() < 46                           # no stair or tooth left: every corner is rounded
+
+
+# The Amtrak line in the same wedge: an open cut down x 5 on the parkway side (west of the ramp's land), its tunnel
+# carrying on under the east half (Eric, 2026-11-01: "make that area not be highlighted by blue")
+RAILS = [{"cover": "open", "pts": [[5, -10], [5, 120]]}, {"cover": "bridge", "pts": [[5, 120], [5, 210]]},
+         {"cover": "tunnel", "pts": [[45, -10], [45, 210]]}]
+
+
+def test_the_open_rail_corridor_leaves_the_editable_area_the_tunnel_does_not():
+    out = editable_area(WEDGE, RETURNED, WAYS, FEATURES, RAMP, slope, rails=RAILS)
+    rings = out.rings
+    for y in (30, 100, 170):
+        assert not inside(rings, 5, y)         # on the tracks (the open cut, then the viaduct)
+        assert not inside(rings, 9.5, y)       # within 6 m of them
+        assert inside(rings, 15, y)            # beyond, still beside the ramp
+    assert inside(rings, 25, 100)              # the ramp's own land stays
+    assert inside(rings, 35, 100)              # over the tunnel's course (x 45 is path-reached): not cut
+    assert out.areas["railCorridor"] == pytest.approx(12 * 200 - 1 * 200, rel=0.1)   # x -1..11 less the wedge's x < 0
+    assert out.areas["kept"] + sum(out.areas[k] for k in ("featuresAndFence", "pathReached", "pockets", "railCorridor", "slivers")) \
+        == pytest.approx(out.areas["wedge"], abs=5)
+
+
+def test_the_rail_cuts_steep_slopes_go_with_it_up_to_their_top():
+    # a cut face 8 m wide beside the tracks (x 11..19) is the cut's slope; the steep face beside the ramp (x 30..40) is not
+    steep = lambda X, Y: np.where(((X >= 11) & (X <= 19)) | ((X >= 30) & (X <= 40)), 40.0, 5.0)
+    out = editable_area(WEDGE, RETURNED, WAYS, FEATURES, RAMP, steep, rails=RAILS[:1])
+    assert not inside(out.rings, 15, 60)       # the cut's slope, joined to the corridor
+    assert inside(out.rings, 35, 60)           # the ramp's own cut face, across the ramp, stays
+    assert inside(out.rings, 25, 60)
+
+
+@pytest.mark.skipif(not (DATA / "site.json").exists(), reason="run 10-fetch-the-ground first")
+def test_the_amtrak_cut_beside_the_parkway_is_out_of_the_drawn_area():
+    site = json.loads((DATA / "site.json").read_text())
+    rails = [r for r in site.get("rails", []) if r["cover"] != "tunnel" and r["operator"] == "Amtrak"]
+    assert rails, "site.json has no Amtrak rails: re-gather the site"
+    editable, wedge = (easement_from_research(RESEARCH_FILE, ORIGIN, k) for k in ("editable", "wedge"))
+    on_track = [p for r in rails for p in r["pts"] if inside(wedge, *p)]
+    assert on_track, "no Amtrak vertex in the wedge"
+    assert not any(inside(editable, *p) for p in on_track)

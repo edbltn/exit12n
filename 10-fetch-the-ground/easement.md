@@ -134,8 +134,9 @@ What was cut, in the order the step applies it:
 | The W 119th St tennis courts with their fence, the Pollinator Meadow, the 117th St playground | 6,916 | OpenStreetMap's pitches, gardens and playgrounds in site.json (10 courts, 2,782 m², fenced as one block 4 m outside their lines; the meadow 873 m²; the playground 462 m²), grown 1 m |
 | Parkland the paths reach | 45,894 | Ground within 45 m walk of a footway, path or steps that is reached from Riverside Drive's sidewalks or the park's own network south of the wedge without stepping on the ramp, over slopes of 27° or less on the 1 m DEM, never across the ramp's land, its OSM centrelines, a retaining wall or the tennis fence |
 | Pockets between those | 4,651 | Gaps narrower than 32 m left between the pieces above (the wooded strip between the courts and the Riverside Drive path, the ground between the meadow and the courts), which hold no path of their own |
-| Slivers | 733 | Kept ground narrower than 6 m, or not touching the ramp's land |
-| Kept | 53,543 | The ramp and its margin, the Amtrak cut and slopes between the ramp and the parkway, the cut face between the ramp and Riverside Drive north of Grant's Tomb (30 to 40°), the ground beside the ramp west of the courts, and the north tip at St Clair Place |
+| Amtrak's corridor (2026-11-01) | 7,682 | Eric: "make that area not be highlighted by blue". The West Side Line's two tracks where they run in the open cut beside the parkway and onto the viaduct (site.json's rails, OpenStreetMap), 6 m each side, with the cut's slopes over 27° within 20 m of them; the tunnel's course is not cut, and the ramp's deck over the north portal stays |
+| Slivers | 3,719 | Kept ground narrower than 6 m, or not touching the ramp's land (since the corridor, the flat strip between the tracks and the parkway, 2,986 m² more) |
+| Kept | 42,876 | The ramp and its margin, the cut face between the ramp and Riverside Drive north of Grant's Tomb (30 to 40°), the ground beside the ramp west of the courts, and the north tip at St Clair Place |
 
 The OSM data told maintained park from leftover ground everywhere it mattered: south of the courts the ground is
 laced with footways from the 116th to 119th St entrances, and north of the meadow the only paths run along the top

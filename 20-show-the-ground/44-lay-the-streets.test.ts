@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { decodeTile } from "./44-lay-the-streets";
+import { readFileSync } from "node:fs";
+import { LINE_KINDS, decodeTile } from "./44-lay-the-streets";
+import { palette } from "./38-choose-the-palette";
 
 describe("decodeTile", () => {
   it("undoes 70-lay-the-streets.py's delta coding into the world frame", () => {
@@ -14,5 +16,22 @@ describe("decodeTile", () => {
     expect(t.position[9]).toBeCloseTo(100 - 320, 6);
     expect(Array.from(t.index)).toEqual([0, 1, 2, 0, 2, 3]);
     expect(Array.from(t.code)).toEqual([2, 2, 2, 6]);
+  });
+});
+
+describe("LINE_KINDS", () => {
+  it("names the markings' classes in the order 70-lay-the-streets.py writes them", () => {
+    const meta = JSON.parse(readFileSync(new URL("../15-scan-the-structures/data/surfaces-lines.json", import.meta.url), "utf8")) as { classes: string[] };
+    expect(LINE_KINDS.map((k) => k.name)).toEqual(meta.classes);
+  });
+  it("draws the rails in the palette's colours, the tunnel's course at 40 %", () => {
+    const kind = (name: string) => LINE_KINDS.find((k) => k.name === name)!;
+    expect(kind("ballast").colour).toBe(palette.rail.ballast);
+    expect(kind("steel").colour).toBe(palette.rail.steel);
+    expect(kind("tie").colour).toBe(palette.rail.tie);
+    expect(kind("tunnel")).toMatchObject({ colour: palette.railTunnel.colour, alpha: 0.4 });
+    // under the steel and the ties: the ballast comes first, so its triangles draw first in each tile
+    expect(LINE_KINDS.findIndex((k) => k.name === "ballast")).toBeLessThan(LINE_KINDS.findIndex((k) => k.name === "steel"));
+    expect(LINE_KINDS.findIndex((k) => k.name === "steel")).toBeLessThan(LINE_KINDS.findIndex((k) => k.name === "tie"));
   });
 });

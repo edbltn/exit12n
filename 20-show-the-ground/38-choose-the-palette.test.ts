@@ -24,6 +24,15 @@ describe("palette", () => {
     expect(x).toBeLessThan(0); // west
     expect(z).toBeLessThan(0); // north (the scene's z points south)
   });
+  it("draws the rails: grey ballast, dark steel and ties, the tunnel's course a faint dark grey", () => {
+    const { rail, railTunnel } = palette;
+    for (const hex of [rail.ballast, rail.steel, rail.tie, railTunnel.colour]) expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+    const value = (hex: string) => [1, 3, 5].reduce((s, i) => s + parseInt(hex.slice(i, i + 2), 16), 0) / 3;
+    expect(value(rail.steel)).toBeLessThan(value(rail.tie));
+    expect(value(rail.tie)).toBeLessThan(value(rail.ballast));
+    expect(value(railTunnel.colour)).toBeLessThan(110);
+    expect(railTunnel.alpha).toBe(0.4);
+  });
   it("writes a colour as raw GLSL", () => {
     expect(glslColour("#00c4d4")).toBe("vec3(0.0000, 0.7686, 0.8314)");
   });

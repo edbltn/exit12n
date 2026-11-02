@@ -143,6 +143,18 @@ class SiteFeature(Strict):
     underground: bool | None = None
 
 
+class SiteRail(Strict):
+    """One railway=rail way (OpenStreetMap): its course in local metres, its tags, and how it is covered."""
+    id: int
+    name: str | None
+    operator: str | None
+    cover: Literal["open", "tunnel", "bridge"]
+    tunnel: str | None
+    bridge: str | None
+    cutting: str | None
+    pts: list[XY]
+
+
 class SiteFile(Strict):
     """site.json: what the viewer raises where the scan has nothing, local metres."""
     origin: LatLon
@@ -155,6 +167,8 @@ class SiteFile(Strict):
     buildings: list[SiteBuilding]
     bridges: list[SiteBridge]
     features: list[SiteFeature]
+    #: the railways (Amtrak's West Side Line, in its tunnel, its open cut and on its viaduct), since 2026-11-01
+    rails: list[SiteRail] = []
     sources: dict[str, str]
 
 

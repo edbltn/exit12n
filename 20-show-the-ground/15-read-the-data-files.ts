@@ -56,7 +56,13 @@ export type RegionFile = z.infer<typeof regionFileSchema>;
 export type Landmark = NonNullable<RegionFile["landmarks"]>[number];
 
 const feature = z.object({ kind: z.string(), name: z.string().nullable(), ring: z.array(xy).optional(), pts: z.array(xy).optional(), underground: z.boolean().optional() });
-/** site.json (10-fetch-the-ground): census trees, footprints, OpenStreetMap bridges and features, local metres. */
+/** One railway=rail way: its course, tags, and whether it runs in the open (a cutting or at grade), a tunnel or on a bridge. */
+const rail = z.object({
+  id: z.number(), name: z.string().nullable(), operator: z.string().nullable(), cover: z.enum(["open", "tunnel", "bridge"]),
+  tunnel: z.string().nullable(), bridge: z.string().nullable(), cutting: z.string().nullable(), pts: z.array(xy),
+});
+export type SiteRail = z.infer<typeof rail>;
+/** site.json (10-fetch-the-ground): census trees, footprints, OpenStreetMap bridges, features and railways, local metres. */
 export const siteSchema = z.object({
   origin: latLon,
   easementBufferM: z.number(),
@@ -67,6 +73,8 @@ export const siteSchema = z.object({
   buildings: z.array(z.object({ rings: z.array(z.array(xy)), heightM: z.number() })),
   bridges: z.array(z.object({ id: z.number(), name: z.string().nullable(), kind: z.string(), layer: z.number(), widthM: z.number(), pts: z.array(xy) })),
   features: z.array(feature),
+  /** the railways, since 2026-11-01 (step 15 lays them into the markings; the viewer reads them from there) */
+  rails: z.array(rail).optional(),
   sources: z.record(z.string(), z.string()),
 });
 export type Site = z.infer<typeof siteSchema>;

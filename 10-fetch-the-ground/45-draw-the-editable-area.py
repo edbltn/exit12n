@@ -10,10 +10,14 @@ What is cut, on a 0.5 m raster over the wedge (PIL fills, numpy and scipy.ndimag
      Drive's sidewalks, the park's own network south of the wedge) without crossing the ramp's returned land, grown
      REACH_M metres through walkable ground (slope at most MAX_SLOPE_DEG on the 1 m DEM), never across the ramp's land,
      its OSM centrelines, a retaining wall or the tennis fence;
-  4. the pockets the three leave between them (a CLOSE_M closing of the cut), which hold no path of their own.
-What stays: the returned land (always), and what is left of the wedge that touches it, opened by OPEN_M so no
-sliver survives: the cut faces and slopes either side of the ramp, the Amtrak cut along the parkway, the ground only
-the ramp reaches.
+  4. the pockets the three leave between them (a CLOSE_M closing of the cut), which hold no path of their own;
+  5. Amtrak's corridor (Eric, 2026-11-01: "place the Amtrak rails on the map, and make that area not be highlighted by
+     blue"): site.json's railways where they run in the open cut or on the viaduct (not in the tunnel), RAIL_HALF_M
+     each side, and the cut's slopes (steeper than MAX_SLOPE_DEG, within RAIL_SLOPE_REACH_M of the tracks) joined to it,
+     never across the ramp.
+What stays: the returned land (always, the ramp's deck over the tunnel's portal included), and what is left of the
+wedge that touches it, opened by OPEN_M so no sliver survives: the cut faces either side of the ramp, the ground
+only the ramp reaches.
 The outline is traced along the raster's cell edges, simplified to SIMPLIFY_M (the stairs of the 0.5 m cells and the
 1 m DEM's slope go, and the reach's small teeth) and rounded by ROUND_PASSES of Chaikin's corner cutting, no corner cut
 back more than ROUND_M (Eric, 2026-11-01: "smooth the boundary a bit", the edge along Riverside Drive stair-stepped).
@@ -26,6 +30,7 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -56,6 +61,8 @@ class Rules:
     simplify_m: float = 2.0        # the traced outline's teeth and stairs smaller than this go
     round_passes: int = 2          # corner-cutting passes over the simplified outline: every corner cut, twice
     round_m: float = 3.0           # no corner is cut further back than this, so long edges keep their line
+    rail_half_m: float = 6.0       # Amtrak's corridor: this far each side of an open or bridged track
+    rail_slope_reach_m: float = 20.0   # the cut's slopes beside the tracks go with them up to this far out
 
 
 @dataclass
@@ -110,11 +117,24 @@ def paths_from_the_park(ways: list[dict], in_wedge, on_ramp) -> tuple[list[list]
     return park, rest
 
 
+def rail_corridor(R: Raster, rails: Sequence[dict], steep: np.ndarray, allowed: np.ndarray, rules: Rules = Rules()) -> np.ndarray:
+    """The railways' corridor on the raster (Amtrak's West Side Line is the only railway in the wedge): every railway=rail
+    track not in the tunnel, whoever runs it, rules.rail_half_m each side, and the steep cells
+    (the cut's slopes) within rules.rail_slope_reach_m of them that join it; only where `allowed`."""
+    lines = [r["pts"] for r in rails if r["cover"] != "tunnel"]
+    if not lines:
+        return np.zeros_like(allowed)
+    corridor = _line_mask(R, lines, rules.rail_half_m) & allowed
+    near = ndi.distance_transform_edt(~_line_mask(R, lines, R.cell / 2)) * R.cell <= rules.rail_slope_reach_m
+    pieces, _ = ndi.label(corridor | (steep & near & allowed))
+    return np.isin(pieces, list(set(np.unique(pieces[corridor])) - {0}))
+
+
 def editable_area(wedge: list, returned: list, ways: list[dict], features: list[dict], ramp_lines: list,
-                  slope_at, rules: Rules = Rules()) -> EditableArea:
-    """The wedge less the parkland the park's paths serve (module docstring). wedge, returned: rings in local metres
-    (even-odd); ways: streets.json's ways; features: site.json's features; ramp_lines: the ramps' centrelines;
-    slope_at(X, Y) -> degrees."""
+                  slope_at, rules: Rules = Rules(), rails: Sequence[dict] = ()) -> EditableArea:
+    """The wedge less the parkland the park's paths serve and Amtrak's corridor (module docstring). wedge, returned:
+    rings in local metres (even-odd); ways: streets.json's ways; features: site.json's features; ramp_lines: the
+    ramps' centrelines; slope_at(X, Y) -> degrees; rails: site.json's rails (each with its cover and pts)."""
     pts = np.array([p for r in wedge for p in r])
     pad = rules.close_m + 10   # room for the closing to work at the wedge's edges
     lo, hi = pts.min(axis=0) - pad, pts.max(axis=0) + pad
@@ -152,7 +172,8 @@ def editable_area(wedge: list, returned: list, ways: list[dict], features: list[
     park_paths, _ = paths_from_the_park(ways, inside(W), inside(RET))
     ramp_strip = ndi.binary_dilation(RET, iterations=_cells(2, R)) | _line_mask(R, ramp_lines, 4.0)
     walls = [w["pts"] for w in ways if w["kind"] == "retaining_wall"]
-    walkable = (slope_at(X, Y) <= rules.max_slope_deg) & ~ramp_strip & ~_line_mask(R, walls, 0.75) & ~fenced & W
+    slope = slope_at(X, Y)
+    walkable = (slope <= rules.max_slope_deg) & ~ramp_strip & ~_line_mask(R, walls, 0.75) & ~fenced & W
     seed = _line_mask(R, park_paths, 1.0) & W & ~ramp_strip
     reached = seed.copy()
     step = ndi.generate_binary_structure(2, 1)
@@ -161,7 +182,9 @@ def editable_area(wedge: list, returned: list, ways: list[dict], features: list[
     # 4. pockets between the cut pieces
     first = (managed | fenced | reached) & W & ~RET
     cut = (ndi.binary_closing(first, iterations=_cells(rules.close_m, R)) | first) & W & ~RET
-    keep = ndi.binary_opening(W & ~cut, iterations=_cells(rules.open_m, R)) | RET
+    # 5. Amtrak's corridor
+    rail = rail_corridor(R, rails, slope > rules.max_slope_deg, W & ~RET & ~ramp_strip, rules) & ~cut
+    keep = ndi.binary_opening(W & ~cut & ~rail, iterations=_cells(rules.open_m, R)) | RET
     pieces, n = ndi.label(keep)
     keep = np.isin(pieces, list(set(np.unique(pieces[RET])) - {0}))
 
@@ -170,7 +193,8 @@ def editable_area(wedge: list, returned: list, ways: list[dict], features: list[
              "featuresAndFence": ((managed | fenced) & ~RET).sum() * a,
              "pathReached": (reached & ~managed & ~fenced & ~RET).sum() * a,
              "pockets": (cut & ~first).sum() * a,
-             "slivers": (W & ~cut & ~keep).sum() * a,
+             "railCorridor": rail.sum() * a,
+             "slivers": (W & ~cut & ~rail & ~keep).sum() * a,
              "kept": keep.sum() * a}
     return EditableArea(outline_rings(keep, R, rules), {k: round(float(v)) for k, v in areas.items()})
 
@@ -230,7 +254,8 @@ def main() -> None:
     heights = np.fromfile(DATA / hj["heightsFile"], dtype=np.float32).reshape(hj["height"], hj["width"])
     ramp_lines = [[local_xy(lat, lon, ORIGIN) for lat, lon in pts] for pts in RAMP_WAYS.values()]
     rules = Rules()
-    out = editable_area(wedge, returned, streets["ways"], site["features"], ramp_lines, slope_from_dem(hj, heights), rules)
+    out = editable_area(wedge, returned, streets["ways"], site["features"], ramp_lines, slope_from_dem(hj, heights), rules,
+                        rails=site.get("rails", []))
     coords = polygons_lon_lat(out.rings)
     geometry = {"type": "Polygon", "coordinates": coords[0]} if len(coords) == 1 else {"type": "MultiPolygon", "coordinates": coords}
     props = {
@@ -241,7 +266,9 @@ def main() -> None:
                     "and meadows in site.json (the W 119th St tennis courts with their fence, the Pollinator Meadow, the 117th "
                     "St playground); the ground within 45 m walk of a footway, path or steps reached from Riverside Drive or "
                     "the park's own network (streets.json) over slopes of 27 degrees or less on the 1 m 3DEP DEM, never across "
-                    "the ramp, a retaining wall or the tennis fence; and the pockets between them. Built by "
+                    "the ramp, a retaining wall or the tennis fence; and the pockets between them; and, on 2026-11-01 (Eric: the "
+                    "Amtrak rails out of the blue), Amtrak's tracks in the open cut and on the viaduct (site.json's rails) "
+                    "6 m each side with the cut's slopes over 27 degrees within 20 m of them. Built by "
                     "10-fetch-the-ground/45-draw-the-editable-area.py; see easement.md"),
         "areaM2": out.areas["kept"],
         "cutM2": {k: v for k, v in out.areas.items() if k not in ("wedge", "kept")},
