@@ -7,10 +7,10 @@
 // 1 m grid, routed on the 2 m one) are accepted, a place in New Jersey is refused. With the real
 // pointer: hovering the path shows one hollow circle on its nearest 0.5 m node, a press and drag
 // there makes a bend (the circle filled while it moves), a click on that bend removes it; the
-// path's start, hovered, shows its circle and the ends' "+", and dragged 10 m it moves (on the
+// path's start, hovered, shows its circle and no "+" (there is none since 2026-11-01), and dragged 10 m it moves (on the
 // 0.5 m grid) with only the first leg re-routed, the path still two-ended. The bench's selection
 // box: its stem turns it (5° steps, a readout in degrees), a corner resizes it (a readout in
-// metres), the wheel over it turns it, ctrl and the wheel (a trackpad's pinch) resize it, a
+// metres), the wheel over it turns it (9° for 100 px), ctrl and the wheel (a trackpad's pinch) resize it, a
 // two-finger touch pinch resizes it, and the wheel elsewhere still zooms the camera. Votes: a
 // second voter (another browser) dragging the bench makes a second drawing, theirs, with their
 // vote, forked from the first, which is unchanged; the author still moves the bench after
@@ -241,9 +241,9 @@ Object.assign(ends, { movedM: +Math.hypot(n0[0] - s0[0], n0[1] - s0[1]).toFixed(
   waypoints: [endsBefore.waypoints.length, endsAfter.waypoints.length], firstLegRerouted: JSON.stringify(endsAfter.coords[0]) !== JSON.stringify(endsBefore.coords[0]), restKept: tail(endsAfter) === tail(endsBefore),
   startsThere: Math.hypot(endsAfter.coords[0][0] - n0[0], endsAfter.coords[0][1] - n0[1]) < 1.5 });
 console.log("ends:", JSON.stringify(ends));
-const endsOk = !!target && ends.hover.nodes.length === 1 && ends.hover.nodes[0].bg === "transparent" && ends.onStartPx !== null && ends.onStartPx < 8 && ends.hover.pluses === 2 && ends.inHand
+const endsOk = !!target && ends.hover.nodes.length === 1 && ends.hover.nodes[0].bg === "transparent" && ends.onStartPx !== null && ends.onStartPx < 8 && ends.hover.pluses === 0 && ends.inHand
   && Math.abs(ends.movedM - 10) <= 1.5 && ends.onGrid && ends.waypoints[0] === ends.waypoints[1] && ends.firstLegRerouted && ends.restKept && ends.startsThere;
-console.log(endsOk ? "Ends: PASS (the start's hollow circle and the ends' + on hover, filled while dragged 10 m, on the 0.5 m grid, the first leg re-routed, still two-ended)" : "Ends: FAIL");
+console.log(endsOk ? "Ends: PASS (the start's hollow circle on hover and no + at the ends, filled while dragged 10 m, on the 0.5 m grid, the first leg re-routed, still two-ended)" : "Ends: FAIL");
 
 // ── the bench's selection box, the wheel and the pinch ──
 const benchNow = () => page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id), result.benchId);
@@ -280,7 +280,7 @@ box.sizeReadout = await readout();
 await page.mouse.up();
 await page.waitForTimeout(800);
 box.scaled = +((await benchNow()).widthM / b0.widthM).toFixed(2);
-// the wheel over it turns it 5° a notch; ctrl and the wheel (a trackpad pinch) resize it; both saved once it rests
+// the wheel over it turns it 9° a notch (0.09° a pixel); ctrl and the wheel (a trackpad pinch) resize it; both saved once it rests
 const bs = await screenAt(bcx, bcy);
 b0 = await benchNow();
 await page.mouse.move(bs.x, bs.y);
@@ -318,8 +318,8 @@ try {
 } catch (e) { box.touchScale = `error: ${String(e.message ?? e)}`; }
 console.log("box:", JSON.stringify(box));
 const boxOk = box.corners === 4 && box.stem === 1 && box.oldKnobs === 0 && /^\d+°$/.test(box.turnReadout ?? "") && box.turned % 5 === 0 && Math.abs(box.turned - 60) <= 15
-  && /^\d+(\.\d)? m$/.test(box.sizeReadout ?? "") && box.scaled >= 1.2 && box.scaled <= 2.2 && box.wheelTurn === 5 && box.pinchScale > 1.3 && box.cameraZoomed && box.benchKept;
-console.log(boxOk ? "Selection box: PASS (four corners and a stem, no knobs; the stem turns it on 5° steps with a readout, a corner resizes it with a readout, the wheel turns it, ctrl and the wheel resize it, elsewhere the wheel zooms the camera)" : "Selection box: FAIL");
+  && /^\d+(\.\d)? m$/.test(box.sizeReadout ?? "") && box.scaled >= 1.2 && box.scaled <= 2.2 && Math.abs(box.wheelTurn - 9) < 0.01 && box.pinchScale > 1.3 && box.cameraZoomed && box.benchKept;
+console.log(boxOk ? "Selection box: PASS (four corners and a stem, no knobs; the stem turns it on 5° steps with a readout, a corner resizes it with a readout, the wheel turns it 9° for 100 px, ctrl and the wheel resize it, elsewhere the wheel zooms the camera)" : "Selection box: FAIL");
 const touchOk = typeof box.touchScale === "number" && box.touchScale > 1.3;
 console.log(touchOk ? "Touch pinch: PASS (two fingers spread on the bench resize it)" : `Touch pinch: FAIL (${box.touchScale})`);
 

@@ -10,23 +10,27 @@
 // north edge, a readout in metres or degrees beside the handle while it is dragged); City
 // Edit's kites on every waypoint of a line that is selected, hovered with Draw path armed,
 // being reshaped or being pressed out (its press point and its live end), the one being
-// dragged highlighted (drag an end to move it, a bend to move it); a "+" just beyond each end
-// of such a line while it is hovered or selected (drag it to extend the line by a new leg); a
+// dragged highlighted (drag an end to move it, a bend to move it); a
 // hollow circle on the node of such a line under the pointer (where a bend can be grabbed or
 // made, every 0.5 m, and on its ends), filled while it is dragged; and, with Draw path armed
 // over open ground, a kite where a path would start with a short hint.
+// Changes to what's there (65-pick-what-is-there) paint apart from the drawings: a removal
+// hatches the thing's own footprint grey with a thin outline in the family's colour (the thing
+// stays drawn in place, never taken off the board); a move shows a faint footprint where the
+// thing would go, a dashed line from where it stands, and that spot outlined. A thing under the
+// pointer or selected wears the "here today" outline: dashed, white over dark grey, never a
+// proposal colour; the thing being moved shows its footprint under the cursor.
 import { Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { OverlayLayer } from "@show-the-ground/45-paint-the-overlay";
-import type { Submission, XYZ } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, isChange, type ExistingFootprint, type Submission, type XYZ } from "@vote-on-proposals/20-describe-a-submission";
 import type { Leg } from "./30-request-a-route";
-import { extendSpots, selectionBox, type DrawingTool } from "./40-keep-the-drawing-state";
+import { selectionBox, type DrawingTool } from "./40-keep-the-drawing-state";
+import { HERE_TODAY, type Thing } from "./65-pick-what-is-there";
 
-export type HandleKind = "corner" | "rotate" | "start" | "end" | "bend" | "add-start" | "add-end";
+export type HandleKind = "corner" | "rotate" | "start" | "end" | "bend";
 
-/** How far beyond a line's end its "+" sits, in screen pixels. */
-export const PLUS_PX = 22;
 
 /** Metres per screen pixel at a local point, so a tolerance or a gap stays a few pixels at any zoom. */
 export function metresPerPixel(ground: Ground, x: number, y: number): number {
@@ -51,8 +55,10 @@ export class DrawingPainter {
   hoverId: string | null = null;
   /** A line of mine under the pointer while Draw path is armed: its kites show, so it reads as reshapeable. */
   hoverLineId: string | null = null;
-  /** A line under the pointer (or near one of its ends' "+") that I may shape: its "+" handles show. */
-  plusLineId: string | null = null;
+  /** A thing already there under the pointer: its "here today" outline. */
+  hoverThing: Thing | null = null;
+  /** The thing being moved, under the cursor: its footprint there. */
+  ghostThing: { thing: Thing; x: number; y: number } | null = null;
   /** The readout beside a box handle being dragged ("2.4 m", "35°"), and where it stands. */
   private readout: CSS2DObject | null = null;
 
@@ -75,9 +81,16 @@ export class DrawingPainter {
     const sel = this.tool.selectedId;
     // the selection last, so it sits on top
     const shown = this.tool.visible().sort((a, b) => (a.id === sel ? 1 : 0) - (b.id === sel ? 1 : 0));
+    const changes = this.tool.visibleChanges().sort((a, b) => (a.id === sel ? 1 : 0) - (b.id === sel ? 1 : 0));
+    const thing = this.tool.selectedThing, hover = this.hoverThing && this.hoverThing.id !== thing?.id ? this.hoverThing : null;
     for (const layer of this.layers) {
       layer.clear();
-      for (const s of shown) paintSubmission(layer, s, s.id === sel ? "selected" : s.id === this.hoverId ? "hover" : "plain");
+      for (const s of shown) paintSubmission(layer, s, s.id === sel ? "selected" : s.id === this.hoverId ? "hover" : "plain", this.tool.strength(s));
+      // a change dims with the viewing mode as any drawing does (the whole of it: hatch, line and footprints)
+      for (const s of changes) { layer.ctx.globalAlpha = this.tool.strength(s); paintChange(layer, s, s.id === sel ? "selected" : s.id === this.hoverId ? "hover" : "plain"); layer.ctx.globalAlpha = 1; }
+      if (hover) paintThing(layer, hover, false);
+      if (thing) paintThing(layer, thing, true);
+      if (this.ghostThing) paintGhostThing(layer, this.ghostThing.thing, this.ghostThing.x, this.ghostThing.y, this.tool.style.color);
       const box = this.boxed();
       if (box) paintBox(layer, box);
       this.paintDraft(layer);
@@ -96,10 +109,11 @@ export class DrawingPainter {
     ctx.restore();
   }
 
-  /** The selected place I may shape, which carries the selection box (none while a gesture holds a line). */
+  /** The selected place I may shape, which carries the selection box (none while a gesture holds a line, and none on a
+   *  change to what's there: a move keeps the thing's size and is dragged, not resized). */
   private boxed(): Submission | null {
     const sel = this.tool.selected();
-    return sel && sel.kind === "point" && this.tool.mode === "select" && this.tool.shapeable(sel) && !this.tool.isProvisional(sel) ? sel : null;
+    return sel && sel.kind === "point" && this.tool.mode === "select" && this.tool.shapeable(sel) && !this.tool.isProvisional(sel) && !isChange(sel) ? sel : null;
   }
 
   // ── handles over the scene ──────────────────────────────────────────────
@@ -162,32 +176,10 @@ export class DrawingPainter {
       this.handle(...b.stem, "rotate", box.id, "Drag to turn (Shift: 15° steps)", 0, `width:16px;height:16px;border:2px solid ${box.color};background:#fff`);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
-      this.pluses(sel);
     }
     const hover = this.hoverLineId ? this.tool.subs.get(this.hoverLineId) : null;
     if (hover && hover.id !== sel?.id && hover.waypoints && this.tool.editable(hover)) this.lineKites(hover.id, hover.color, hover.waypoints.map((w) => [w[0], w[1]]), -1);
-    const plus = this.plusLineId ? this.tool.subs.get(this.plusLineId) : null;
-    if (plus && plus.id !== sel?.id && plus.kind === "line" && this.tool.shapeable(plus)) this.pluses(plus);
     if (this.nodeSpot) this.node = this.circle(this.nodeSpot.x, this.nodeSpot.y, false);
-  }
-  /** The "+" just beyond each end of a line: dragged, it adds a leg there. */
-  private pluses(s: Submission): void {
-    const wps = s.waypoints;
-    if (!wps || wps.length < 2) return;
-    const look = "width:18px;height:18px;border-radius:50%;border:2px dashed #fff;outline:1px solid rgba(0,0,0,.45);background:rgba(255,255,255,.3);color:#fff;font:600 15px/14px system-ui,sans-serif;text-shadow:0 0 2px rgba(0,0,0,.8);cursor:copy;opacity:.9";
-    const at = (w: XYZ) => PLUS_PX * metresPerPixel(this.ground, w[0], w[1]);
-    const spots = { start: extendSpots(s, at(wps[0]!)).start, end: extendSpots(s, at(wps[wps.length - 1]!)).end };
-    for (const end of ["start", "end"] as const) {
-      this.handle(...spots[end], `add-${end}`, s.id, `Drag to extend the line from its ${end}`, 0, look);
-      this.handles[this.handles.length - 1]!.element.textContent = "+";
-    }
-  }
-  /** Show the "+" handles of a line (hovered, or near one of its "+"), or none. */
-  setPlus(id: string | null): void {
-    if (this.plusLineId === id) return;
-    this.plusLineId = id;
-    this.renderHandles();
-    this.ground.requestRender();
   }
   /** The readout beside a box handle being dragged, or none. */
   setReadout(at: { x: number; y: number; text: string } | null): void {
@@ -245,14 +237,14 @@ export class DrawingPainter {
   }
 }
 
-function paintSubmission(layer: OverlayLayer, s: Submission, look: "plain" | "hover" | "selected"): void {
+function paintSubmission(layer: OverlayLayer, s: Submission, look: "plain" | "hover" | "selected", k = 1): void {
   const ctx = layer.ctx, px = layer.pxPerM;
   ctx.lineCap = ctx.lineJoin = "round";
   const outline = look === "selected" ? "rgba(255,255,255,0.95)" : look === "hover" ? "rgba(255,255,255,0.6)" : null;
   if (s.kind === "line") {
     const w = Math.max(2, s.widthM * px);
     if (outline) { layer.trace(s.coords); ctx.lineWidth = w + (look === "selected" ? 6 : 4); ctx.strokeStyle = outline; ctx.stroke(); }
-    layer.trace(s.coords); ctx.lineWidth = w; ctx.strokeStyle = withAlpha(s.color, 0.55); ctx.stroke();
+    layer.trace(s.coords); ctx.lineWidth = w; ctx.strokeStyle = withAlpha(s.color, 0.55 * k); ctx.stroke();
     return;
   }
   const c = s.coords[0];
@@ -264,9 +256,112 @@ function paintSubmission(layer: OverlayLayer, s: Submission, look: "plain" | "ho
   ctx.rotate(((s.rotationDeg ?? 0) * Math.PI) / 180); // canvas y points south, so a positive turn is clockwise on the map
   ctx.beginPath();
   if (s.shape === "square") ctx.rect(-r, -r, 2 * r, 2 * r); else ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fillStyle = withAlpha(s.color, 0.35); ctx.fill();
-  ctx.lineWidth = Math.max(1.5, 0.12 * px); ctx.strokeStyle = withAlpha(s.color, 0.85); ctx.stroke();
+  ctx.fillStyle = withAlpha(s.color, 0.35 * k); ctx.fill();
+  ctx.lineWidth = Math.max(1.5, 0.12 * px); ctx.strokeStyle = withAlpha(s.color, 0.85 * k); ctx.stroke();
   if (outline) { ctx.lineWidth = look === "selected" ? 3 : 2; ctx.strokeStyle = outline; ctx.stroke(); }
+  ctx.restore();
+}
+
+// ── changes to what's there, and the things themselves ────────────────────
+/** Begin a canvas path along a thing's footprint, moved by (dx, dy): an area's ring (closed), a walk path's line (open:
+ *  stroke it as wide as the path), or the circle of its radius. Says which. */
+function traceFootprint(layer: OverlayLayer, f: ExistingFootprint, dx = 0, dy = 0): "ring" | "path" | "circle" {
+  const ctx = layer.ctx;
+  if (f.ring) { layer.trace(f.ring.map(([x, y]) => [x + dx, y + dy])); ctx.closePath(); return "ring"; }
+  if (f.path) { layer.trace(f.path.map(([x, y]) => [x + dx, y + dy])); return "path"; }
+  const [cx, cy] = layer.toPx(f.x + dx, f.y + dy);
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(2, f.radiusM * layer.pxPerM), 0, Math.PI * 2);
+  return "circle";
+}
+/** The grey hatch (diagonal lines every 7 px) a removal's footprint is filled with. */
+let hatchPattern: CanvasPattern | null = null;
+function hatch(ctx: CanvasRenderingContext2D): CanvasPattern | string {
+  if (hatchPattern) return hatchPattern;
+  const c = document.createElement("canvas");
+  c.width = c.height = 7;
+  const g = c.getContext("2d");
+  if (!g) return HERE_TODAY.hatch;
+  g.strokeStyle = HERE_TODAY.hatch; g.lineWidth = 1.6; g.lineCap = "square";
+  g.beginPath(); g.moveTo(-1, 8); g.lineTo(8, -1); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(6, 8); g.lineTo(8, 6); g.stroke();
+  hatchPattern = ctx.createPattern(c, "repeat");
+  return hatchPattern ?? HERE_TODAY.hatch;
+}
+/** Fill (or, for a walk path, stroke as wide as the path) the footprint just traced. */
+function coverFootprint(ctx: CanvasRenderingContext2D, how: "ring" | "path" | "circle", widthPx: number, style: string | CanvasPattern): void {
+  if (how === "path") { ctx.lineWidth = widthPx; ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = style; ctx.stroke(); return; }
+  ctx.fillStyle = style; ctx.fill();
+}
+/** Outline the footprint just traced (a walk path by its edges: a wider stroke under a narrower one would hide it, so a
+ *  thin line along its middle stands for it). */
+function edgeFootprint(ctx: CanvasRenderingContext2D, how: "ring" | "path" | "circle", widthPx: number, lineWidth: number, style: string, dash: number[] = []): void {
+  ctx.setLineDash(dash);
+  ctx.lineWidth = how === "path" ? widthPx + 2 * lineWidth : lineWidth;
+  ctx.strokeStyle = style;
+  if (how === "path") { ctx.globalCompositeOperation = "destination-over"; ctx.stroke(); ctx.globalCompositeOperation = "source-over"; }
+  else ctx.stroke();
+  ctx.setLineDash([]);
+}
+/** A change to what's there: a removal hatches the thing's footprint grey with a thin outline in the type's colour; a
+ *  move paints a faint footprint where the thing would go, a dashed line from where it stands, and that spot's outline. */
+function paintChange(layer: OverlayLayer, s: Submission, look: "plain" | "hover" | "selected"): void {
+  const ex = s.existing, change = changeOf(s.typeId);
+  if (!ex || !change) { paintSubmission(layer, s, look); return; }
+  const ctx = layer.ctx, px = layer.pxPerM;
+  const outline = look === "selected" ? "rgba(255,255,255,0.95)" : look === "hover" ? "rgba(255,255,255,0.6)" : null;
+  const widthPx = Math.max(2, 2 * ex.footprint.radiusM * px);
+  ctx.save();
+  if (change.action === "remove") {
+    const how = traceFootprint(layer, ex.footprint);
+    coverFootprint(ctx, how, widthPx, hatch(ctx));
+    edgeFootprint(ctx, how, widthPx, Math.max(1.5, 0.12 * px), withAlpha(s.color, 0.9));
+    if (outline) edgeFootprint(ctx, how, widthPx, look === "selected" ? 3 : 2, outline);
+    ctx.restore();
+    return;
+  }
+  // a move: where it stands today (outlined, dashed), the line to where it would go, and the footprint there
+  const fromHow = traceFootprint(layer, ex.footprint);
+  edgeFootprint(ctx, fromHow, widthPx, Math.max(1.5, 0.1 * px), withAlpha(s.color, 0.7), [6, 5]);
+  const to: ExistingFootprint = s.kind === "line"
+    ? { x: s.coords[Math.floor(s.coords.length / 2)]![0], y: s.coords[Math.floor(s.coords.length / 2)]![1], radiusM: s.widthM / 2, path: s.coords.map((c) => [c[0], c[1]]) }
+    : { x: s.coords[0]![0], y: s.coords[0]![1], radiusM: s.widthM / 2, ...(ex.footprint.ring ? { ring: ex.footprint.ring.map(([x, y]) => turned(x - ex.footprint.x, y - ex.footprint.y, s.rotationDeg ?? 0, s.coords[0]![0], s.coords[0]![1])) } : {}) };
+  const from = s.from ?? [ex.footprint.x, ex.footprint.y, 0];
+  ctx.setLineDash([8, 6]);
+  layer.trace([[from[0], from[1]], [to.x, to.y]]); ctx.lineWidth = Math.max(1.5, 0.1 * px); ctx.strokeStyle = withAlpha(s.color, 0.85); ctx.stroke();
+  ctx.setLineDash([]);
+  const toHow = traceFootprint(layer, to);
+  coverFootprint(ctx, toHow, Math.max(2, s.widthM * px), withAlpha(s.color, 0.22));
+  edgeFootprint(ctx, toHow, Math.max(2, s.widthM * px), Math.max(1.5, 0.12 * px), withAlpha(s.color, 0.85));
+  if (outline) edgeFootprint(ctx, toHow, Math.max(2, s.widthM * px), look === "selected" ? 3 : 2, outline);
+  ctx.restore();
+}
+/** A point about the origin turned `deg` clockwise from north and put at (cx, cy). */
+function turned(x: number, y: number, deg: number, cx: number, cy: number): [number, number] {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), si = Math.sin(a);
+  return [cx + x * c + y * si, cy - x * si + y * c];
+}
+/** A thing's "here today" outline: dashed, white over dark grey (never a proposal colour); the selected thing a little
+ *  stronger, with a faint wash. */
+function paintThing(layer: OverlayLayer, t: Thing, selected: boolean): void {
+  const ctx = layer.ctx;
+  const f: ExistingFootprint = { x: t.x, y: t.y, radiusM: t.radiusM, ...(t.ring ? { ring: t.ring } : {}), ...(t.path ? { path: t.path } : {}) };
+  const widthPx = Math.max(2, 2 * t.radiusM * layer.pxPerM);
+  ctx.save();
+  ctx.lineCap = "butt"; ctx.lineJoin = "round";
+  const how = traceFootprint(layer, f);
+  if (selected) coverFootprint(ctx, how, widthPx, "rgba(255,255,255,0.14)");
+  edgeFootprint(ctx, how, widthPx, selected ? 4 : 3, HERE_TODAY.dark, [7, 5]);
+  edgeFootprint(ctx, how, widthPx, selected ? 2 : 1.5, HERE_TODAY.light, [7, 5]);
+  ctx.restore();
+}
+/** The thing being moved, under the cursor: its footprint there, faint, in the move type's colour. */
+function paintGhostThing(layer: OverlayLayer, t: Thing, x: number, y: number, color: string): void {
+  const ctx = layer.ctx;
+  const f: ExistingFootprint = { x, y, radiusM: t.radiusM, ...(t.ring ? { ring: t.ring.map(([rx, ry]) => [rx - t.x + x, ry - t.y + y] as [number, number]) } : {}) };
+  ctx.save();
+  const how = traceFootprint(layer, f);
+  coverFootprint(ctx, how, Math.max(2, 2 * t.radiusM * layer.pxPerM), withAlpha(color, 0.2));
+  edgeFootprint(ctx, how, 0, 2, withAlpha(color, 0.9), [6, 4]);
   ctx.restore();
 }
 

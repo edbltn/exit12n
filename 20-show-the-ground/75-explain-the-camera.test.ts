@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { TIP, cameraTipLines } from "./75-explain-the-camera";
+import { TIP_KEY, cameraTipLines, keepTipDismissed, tipDismissed, tipOnLoad, tipStorage } from "./75-explain-the-camera";
+
+/** A Map-backed Storage, and one that throws on every call (a private window, blocked site data). */
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return { get length() { return m.size; }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) };
+}
+const throwing = new Proxy({} as Storage, { get() { throw new DOMException("denied", "SecurityError"); } });
 
 describe("the camera's tip", () => {
   it("names the mouse's gestures, the double-click held among them", () => {
@@ -14,7 +22,25 @@ describe("the camera's tip", () => {
     expect(cameraTipLines(true, false).gestures).toContain("Two fingers twist to rotate");
     expect(cameraTipLines(true, false).gestures).not.toContain("Right-drag");
   });
-  it("stays about six seconds", () => {
-    expect(TIP.showMs).toBe(6000);
+  it("opens on every load until dismissed for good, never under ?tip=0", () => {
+    expect(tipOnLoad(false, false)).toBe(true);
+    expect(tipOnLoad(false, true)).toBe(false);
+    expect(tipOnLoad(true, false)).toBe(false);
+  });
+  it("keeps the box's state: ticked stays dismissed across loads, unticked clears it", () => {
+    const s = memoryStorage();
+    expect(tipDismissed(s)).toBe(false);
+    keepTipDismissed(s, true);
+    expect(s.getItem(TIP_KEY)).toBe("1");
+    expect(tipDismissed(s)).toBe(true);
+    keepTipDismissed(s, false);
+    expect(tipDismissed(s)).toBe(false);
+  });
+  it("survives a storage that throws: not dismissed, writes dropped", () => {
+    expect(tipStorage(() => { throw new DOMException("denied", "SecurityError"); })).toBeNull();
+    expect(tipDismissed(null)).toBe(false);
+    expect(tipDismissed(throwing)).toBe(false);
+    expect(() => keepTipDismissed(throwing, true)).not.toThrow();
+    expect(() => keepTipDismissed(null, true)).not.toThrow();
   });
 });

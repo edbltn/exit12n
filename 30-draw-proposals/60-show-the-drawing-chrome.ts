@@ -9,15 +9,17 @@
 // next time. An Object arms Place, a Path arms Draw path. The selection has one panel in the
 // rail: its picture and name (a name field for create-your-own of mine); its type from the same
 // tree and a place's shape or a line's width (a place's size and angle are the selection box's on
-// the map), and the note, mine to edit; at the foot "Your proposal · N people" with Delete, or
-// for someone else's the Cast buttons (− against, + for) and who is for it by name (a change to
-// someone else's is saved as my own version). It renders from the tool's state and calls the tool.
+// the map; a line's width a slider from 0.1 m), and the note, mine to edit; at the foot the same
+// Cast buttons on every drawing, mine or not (+ for, already pressed on what I placed; − against,
+// or on mine, taking my + back; a drawing of mine left with no votes at all is removed, so there
+// is no Delete) and who is for it by name (a change to someone else's is saved as my own version).
+// It renders from the tool's state and calls the tool.
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
 import type { DrawingTool, Mode } from "./40-keep-the-drawing-state";
@@ -55,7 +57,6 @@ export class DrawingChrome {
     this.presets.hidden = true;
     this.card.hidden = true;
     app.on("menu", () => this.renderPresets());
-    ground.controls.addToggle("show-others", "Others' drawings", tool.showOthers, (on) => tool.setShowOthers(on));
     // a picture arrived: swap it in where City Edit's icon stood
     pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderCard(); };
     // a click elsewhere closes the Add menu; the columns turn into a sheet under 900 px
@@ -248,11 +249,10 @@ export class DrawingChrome {
   /** The shaping fields: its type, and a place's shape or a line's width (a place's size and angle are the selection
    *  box's on the map, with its own readouts). On someone else's drawing a change is saved as my own version. */
   private shapeFields(s: Submission): string {
-    const num = (id: string, label: string, unit: string, min: number, max: number, step: number, value: number) =>
-      `<div class="field"><label class="label" for="${id}">${label}</label><span class="grow"></span><span class="qty"><input id="${id}" type="number" min="${min}" max="${max}" step="${step}" value="${+value.toFixed(2)}">&nbsp;${unit}</span></div>`;
     if (s.kind === "line") {
+      // a slider (the arrows step it 0.1 m), the width beside it
       const lim = WIDTH_LIMITS.line;
-      return `${this.typeSwitcher(s)}${num("pop-wn", "Width", "m", lim.min, lim.max, 0.1, s.widthM)}`;
+      return `${this.typeSwitcher(s)}<div class="field"><label class="label" for="pop-wn">Width</label><input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output></div>`;
     }
     return `${this.typeSwitcher(s)}
       <div class="field" role="radiogroup" aria-label="Shape">
@@ -288,38 +288,48 @@ export class DrawingChrome {
     const t = this.tool, mine = t.isMine(sel), editable = t.editable(sel), shapeable = t.shapeable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel);
     const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up, net = netVotes(sel);
     const nb = (s: string) => s.replace(/ /g, "&nbsp;");
-    // who is for it, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more"
-    const supporters = listNames(sel.votes.filter((v) => v.dir === 1 && v.name).map((v) => shortName(v.name!)));
+    // who is for it and who against, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more"
+    const named = (dir: 1 | -1) => listNames(sel.votes.filter((v) => v.dir === dir && v.name).map((v) => shortName(v.name!)));
+    const supporters = named(1), opponents = named(-1);
+    // a change to what's there (a removal or a move) keeps the thing's type and size; a + on a removal is against keeping it
+    const change = changeOf(sel.typeId), removal = change?.action === "remove";
+    const forWord = removal ? "Against keeping it" : "For", againstWord = removal ? "For keeping it" : "Against";
     const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${sel.shape === "square" ? "square" : "circle"}, ${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius`;
     const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
-    const people = `${up}&nbsp;${up === 1 ? "person" : "people"}`;
     return `
       <div class="head">
         ${this.icon(sel.typeId)}
-        <div class="title"><div class="eyebrow">${sel.kind === "line" ? "Route proposal" : "Proposal"}${mine && t.forkedFrom(sel) ? " · your version" : ""}${!provisional && !up ? " · hidden (no +)" : ""}</div>
+        <div class="title"><div class="eyebrow">${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!provisional && !up ? " · hidden (no +)" : ""}</div>
           ${custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`}</div>
         <div class="tools"><button id="close" title="Close" aria-label="Close the selection">–</button></div>
       </div>
-      ${shapeable ? this.shapeFields(sel) : ""}
+      ${shapeable && !change ? this.shapeFields(sel) : ""}
       <div class="eyebrow" style="margin-top:10px">Note</div>
       ${editable ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}
-      <div class="meta">${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}${editable ? (sel.kind === "line" ? " · drag the line to bend it, an end to move it, its + to extend it" : " · the box turns and sizes it") : ""}</div>
-      ${mine ? `<div class="cast-row" id="mine"><span class="grow">Your proposal · ${people}</span>${editable ? `<button type="button" id="del" class="quiet" title="Delete" aria-label="Delete this drawing">Delete</button>` : ""}</div>`
-        : `<div class="cast-row"><span class="label">Cast</span>
+      <div class="meta">${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}${editable ? (sel.kind === "line" ? " · drag the line to bend it, an end to move it" : " · the box turns and sizes it") : ""}</div>
+      <div class="cast-row" id="cast"><span class="label">Cast</span>
         <div class="cast">
-          <button class="down" id="cast-down" aria-pressed="${myVote === -1}" title="Vote against" aria-label="Vote against, ${dn} so far">−</button>
-          <button class="up" id="cast-up" aria-pressed="${myVote === 1}" title="Vote for" aria-label="Vote for, ${up} so far">+</button>
+          <button class="down" id="cast-down" aria-pressed="${!mine && myVote === -1}" ${mine && myVote !== 1 ? "disabled" : ""}
+            title="${mine ? "Take your + back (with no votes left, it is removed)" : removal ? "Keep it" : "Vote against"}" aria-label="${mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`}">−</button>
+          <button class="up" id="cast-up" aria-pressed="${myVote === 1}" title="${removal ? "Remove it" : "Vote for"}" aria-label="${removal ? "Vote to remove it" : "Vote for"}, ${up} so far">+</button>
         </div>
-        <span class="tally"><span class="net">${net > 0 ? "+" : ""}${net}</span> <span class="muted nowrap">${up}&nbsp;for · ${dn}&nbsp;against</span></span>
-      </div>`}
-      ${supporters && !provisional && !mine ? `<div class="hint" id="supporters">For: ${escapeHtml(supporters)}</div>` : ""}`;
+        <span class="tally"><span class="net">${net > 0 ? "+" : ""}${net}</span> <span class="muted nowrap">${removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`}</span></span>
+      </div>
+      ${supporters && !provisional ? `<div class="hint" id="supporters">${forWord}: ${escapeHtml(supporters)}</div>` : ""}
+      ${opponents && !provisional ? `<div class="hint" id="opponents">${againstWord}: ${escapeHtml(opponents)}</div>` : ""}`;
   }
   private bindCard(sel: Submission): void {
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
     card.querySelector("#close")!.addEventListener("click", () => t.select(null));
-    card.querySelector("#del")?.addEventListener("click", () => this.act(t.removeSelected(), "Deleting the drawing"));
-    card.querySelector("#cast-up")?.addEventListener("click", () => this.act(t.vote(myVote === 1 ? 0 : 1), "Voting"));
-    card.querySelector("#cast-down")?.addEventListener("click", () => this.act(t.vote(myVote === -1 ? 0 : -1), "Voting"));
+    // one path for every drawing: + toggles my +, − my − (on mine it only takes my + back); a drawing of mine that is
+    // left with no votes at all is removed from the store and the map
+    const cast = (dir: 1 | -1 | 0) => this.act((async () => {
+      await t.vote(dir);
+      const now = t.selected();
+      if (now && now.id === sel.id && t.isMine(now) && now.votes.length === 0) await t.removeSelected();
+    })(), "Voting");
+    card.querySelector("#cast-up")?.addEventListener("click", () => cast(myVote === 1 ? 0 : 1));
+    card.querySelector("#cast-down")?.addEventListener("click", () => cast(t.isMine(sel) || myVote === -1 ? 0 : -1));
     const note = card.querySelector<HTMLTextAreaElement>("#note");
     let noteTimer: ReturnType<typeof setTimeout> | null = null;
     note?.addEventListener("input", () => { if (noteTimer) clearTimeout(noteTimer); noteTimer = setTimeout(() => this.act(t.setNote(note.value), "Saving the note"), 600); });
@@ -334,10 +344,18 @@ export class DrawingChrome {
       this.typesShown = false; this.act(t.pickType(TYPES_BY_ID.get(b.dataset.type!)!), "Changing the type");
     }));
     const style = (s: { widthM?: number; shape?: Shape }) => this.act(t.setStyle(s), "Shaping the drawing");
-    const number = (id: string, onChange: (v: number) => void) => { const n = card.querySelector<HTMLInputElement>(id); n?.addEventListener("change", () => onChange(+n.value)); };
     card.querySelector("#pop-circle")?.addEventListener("click", () => style({ shape: "circle" }));
     card.querySelector("#pop-square")?.addEventListener("click", () => style({ shape: "square" }));
-    number("#pop-wn", (w) => style({ widthM: w }));
+    // the slider widens the line on the map and its readout as it moves (a quiet change, so the panel is not redrawn
+    // under the hand); the width is saved once the slider rests (a drag let go, or a run of arrow keys)
+    const width = card.querySelector<HTMLInputElement>("#pop-wn"), widthOut = card.querySelector<HTMLOutputElement>("#pop-wn-out");
+    let widthTimer: ReturnType<typeof setTimeout> | null = null;
+    width?.addEventListener("input", () => {
+      if (widthOut) widthOut.innerHTML = `${(+width.value).toFixed(1)}&nbsp;m`;
+      this.act(t.setStyle({ widthM: +width.value }, true), "Shaping the drawing");
+      if (widthTimer) clearTimeout(widthTimer);
+      widthTimer = setTimeout(() => style({ widthM: +width.value }), 400);
+    });
     const name = card.querySelector<HTMLInputElement>("#pop-name");
     name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
     name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });

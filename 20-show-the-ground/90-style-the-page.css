@@ -27,7 +27,12 @@
   --z-map: 1; --z-overlay: 100; --z-chrome: 600; --z-dropdown: 700; --z-modal: 1000;
 }
 
-html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main); }
+html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main);
+  -webkit-user-select: none; user-select: none; }
+/* nothing on the page is selectable text but the proposals' own words (a drawing's name and note in the panel, the
+   hover card and the labels on the map) and what is typed: a drag or a double-click on the map selects nothing */
+input, textarea, [contenteditable="true"], .description, .card .notes .note, .card .title .name, .hover-card .name, .object-label, .hotspot-label {
+  -webkit-user-select: text; user-select: text; }
 button, input, select, textarea { font: inherit; color: inherit; }
 #scene { position: absolute; inset: 0; z-index: var(--z-map); overflow: hidden; }
 #scene canvas { display: block; }
@@ -119,11 +124,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* the Cast buttons, on the selection's card */
 .cast-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .cast-row .tally { font-variant-numeric: tabular-nums; min-width: 0; }
-/* the panel's foot for a drawing of mine: who is for it, and Delete */
-.cast-row#mine { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--hairline); }
+/* the panel's foot: the same Cast buttons on mine and on others', then who is for it and who against */
+.cast-row#cast { margin-top: 12px; }
 .cast-row .grow { flex: 1; min-width: 0; }
-.cast-row button.quiet { min-height: 30px; padding: 0 10px; border: 1px solid var(--hairline); background: none; cursor: pointer; color: inherit; font: inherit; }
-.cast-row button.quiet:hover { background: var(--hover-bg); }
 .card .title input.name { width: 100%; font-weight: var(--weight-strong); }
 .cast button:disabled { opacity: .3; cursor: default; }
 .cast button:disabled:hover { background: none; }
@@ -175,6 +178,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .badge-square, .badge-diamond { display: inline-block; width: 6px; height: 6px; background: currentColor; flex: none; }
 .badge-diamond { transform: rotate(45deg) scale(.9); }
 .card .field input[type=range] { flex: 1; accent-color: var(--accent); }
+.card .field output { min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
 .card .field input[type=number], .card .field select { background: var(--paper); border: 1px solid var(--hairline); padding: 3px 6px; }
 .card .field input[type=number] { width: 4.5em; }
 .card .field input[type=color] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--hairline); background: none; }
@@ -205,14 +209,17 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .status[data-level="error"] { color: var(--notice-alert); }
 .sheet-handle { display: none; }
 
-/* the camera's tip: how to move the view, low over the middle of the map on every load, gone after a few
-   seconds or the first touch of the map; the toolbar's ? brings it back */
+/* the camera's tip: how to move the view, low over the middle of the map on every load, until its × closes it;
+   "Don't show this again" keeps it closed on later loads; the toolbar's ? opens or closes it */
 .camera-tip { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); bottom: 64px; transform: translateX(-50%);
-  z-index: var(--z-chrome); padding: 10px 16px; font-size: var(--font-secondary); color: var(--ink-strong); text-align: center; pointer-events: none;
-  max-width: min(640px, calc(100% - var(--panel-rail) - 4 * var(--float-gutter))); box-sizing: border-box; transition: opacity .6s ease-out; }
+  z-index: var(--z-chrome); padding: 10px 40px 10px 16px; font-size: var(--font-secondary); line-height: 1.5; color: var(--ink-strong); text-align: center;
+  max-width: min(640px, calc(100% - var(--panel-rail) - 4 * var(--float-gutter))); box-sizing: border-box; }
 .camera-tip[hidden] { display: none; }
-.camera-tip.fading { opacity: 0; }
 .camera-tip .sel { margin-top: 4px; font-size: var(--font-caption); color: var(--ink); }
+.camera-tip .close { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; border: 0; background: none; cursor: pointer; font-size: 18px; line-height: 1; color: var(--ink); }
+.camera-tip .close:hover { background: var(--hover-bg); color: var(--ink-strong); }
+.camera-tip .forever { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--font-caption); color: var(--ink); cursor: pointer; }
+.camera-tip .forever input { accent-color: var(--accent); margin: 0; }
 
 /* the name plate (80-ask-your-name.ts): over the middle of the map on a first visit, and the toolbar's name chip */
 .name-plate { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); top: 38%; transform: translate(-50%, -50%);
