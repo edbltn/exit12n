@@ -22,8 +22,14 @@ gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role rol
 gcloud iam service-accounts add-iam-policy-binding $RUNNER --project $P --member serviceAccount:$SA --role roles/iam.serviceAccountUser
 gcloud artifacts repositories add-iam-policy-binding cloud-run-source-deploy --location us-central1 --project $P \
   --member serviceAccount:$SA --role roles/artifactregistry.reader
-gcloud storage buckets add-iam-policy-binding gs://run-sources-elgoog-mpf-ywspom2sxeey-us-central1 \
-  --member serviceAccount:$SA --role roles/storage.admin
+gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role roles/serviceusage.serviceUsageConsumer --condition None
+# the source upload: the build buckets (new and older gcloud use different ones), and listing buckets, which
+# gcloud does to check the bucket is the project's (no predefined role has only that)
+for b in run-sources-elgoog-mpf-ywspom2sxeey-us-central1 elgoog-mpf-ywspom2sxeey_cloudbuild; do
+  gcloud storage buckets add-iam-policy-binding gs://$b --member serviceAccount:$SA --role roles/storage.admin
+done
+gcloud iam roles create bucketLister --project $P --title "List buckets (gcloud source deploys)" --permissions storage.buckets.list --stage GA
+gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role projects/$P/roles/bucketLister --condition None
 # GitHub's OIDC tokens, accepted only from this repository
 gcloud iam workload-identity-pools create github --project $P --location global --display-name "GitHub Actions"
 gcloud iam workload-identity-pools providers create-oidc exit12n --project $P --location global --workload-identity-pool github \
@@ -38,12 +44,13 @@ gh variable set GCP_SERVICE_ACCOUNT -R edbltn/exit12n --body $SA
 70-deploy-the-prototype/20-deploy-the-api.sh --env production --provision-only
 70-deploy-the-prototype/20-deploy-the-api.sh --env staging   # provisions, then deploys staging
 # the site repo's deploy key (write), its private half only in the secret
+gh api -X PATCH orgs/desire-path-mapper -F deploy_keys_enabled_for_repositories=true   # the org had deploy keys off
 ssh-keygen -q -t ed25519 -N '' -C exit12n-actions-deploy -f key
 gh repo deploy-key add key.pub -R desire-path-mapper/sphericalharmonics --allow-write --title "exit12n Actions (edbltn/exit12n deploy.yml)"
 gh secret set SITE_DEPLOY_KEY -R edbltn/exit12n < key && rm -P key key.pub
 ```
 
-The deploying account never reads a secret: Cloud Run's runtime account (the compute default) reads the DSN and the salt, and provisioning grants it that. The deploy key needs the organisation `desire-path-mapper` to allow deploy keys (Settings → Member privileges); it is scoped to the site repo alone.
+The deploying account never reads a secret: Cloud Run's runtime account (the compute default) reads the DSN and the salt, and provisioning grants it that. The organisation `desire-path-mapper` had deploy keys turned off; Eric chose to allow them (2026-11-01, the PATCH above, or Settings → Member privileges → Deploy keys). Only org admins can add one, and this one is scoped to the site repo alone.
 
 The API is the Cloud Run service `exit12n-api` (project `google-mpf-ywspom2sxeey`, `us-central1`): scale to zero, at most 3 instances of 512 MB, 80 requests each, public. Its rows live in the database `exit12n` (user `exit12n`) on the existing Cloud SQL Postgres instance `desire-path-votes-prod`. That instance has only a private IP, so the service reaches it over TCP through the VPC connector City Edit already uses (`redis-connector`, private ranges only), not through the Cloud SQL socket. The DSN is the secret `exit12n-database-url`, mounted as `EXIT12N_DATABASE_URL`. Only `https://sphericalharmonics.org` may call it from a browser. Tales is off: `TALES_BASE_URL` is unset, so the API opens no rooms and the hotspot card has no description. Cloud Run's front end keeps paths ending in `z` for itself, so the health check is `/api/health`; `/healthz` answers only locally.
 
