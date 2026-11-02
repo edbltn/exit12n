@@ -52,7 +52,7 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
   tip.className = "plate camera-tip";
   tip.id = "camera-tip";
   tip.setAttribute("role", "region");
-  tip.setAttribute("aria-label", "How to move the view");
+  tip.setAttribute("aria-labelledby", "camera-tip-title");
   tip.hidden = true;
   document.body.appendChild(tip);
 
@@ -71,8 +71,9 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
     const { gestures, selection } = cameraTipLines(touch, !!app.state.selectedSubmissionId);
     // a line breaks only between gestures, never inside one ("Double-click" stays whole)
     const phrases = gestures.split(" · ").map((g) => `<span class="nowrap">${escapeHtml(g)}</span>`).join(" · ");
-    tip.innerHTML = `<button type="button" class="close" id="camera-tip-close" title="Close" aria-label="Close the tip">×</button>
-      <div class="lines">${phrases}</div>${selection ? `<div class="sel">${escapeHtml(selection)}</div>` : ""}
+    // the card's system: a title under a hairline with its ×, the gestures (and the selection's turn) as body, one row of controls
+    tip.innerHTML = `<div class="plate-head"><h2 id="camera-tip-title">How to move the view</h2><button type="button" class="close" id="camera-tip-close" title="Close" aria-label="Close the tip">×</button></div>
+      <div class="lines">${phrases}${selection ? `<div class="sel">${escapeHtml(selection)}</div>` : ""}</div>
       <label class="forever"><input type="checkbox" id="camera-tip-forever" ${tipDismissed(storage) ? "checked" : ""}> Don't show this again</label>`;
     tip.querySelector("#camera-tip-close")!.addEventListener("click", close);
     const box = tip.querySelector<HTMLInputElement>("#camera-tip-forever")!;

@@ -85,6 +85,31 @@ const labelOf = (typeId: string) => TYPES_BY_ID.get(typeId)?.label ?? typeId.rep
 const familyLabelOf = (familyId: string) => FAMILIES_BY_ID.get(familyId)?.label ?? familyId;
 const summarize = (h: Hotspot) => summarizeHotspot(h, { labelOf, familyLabelOf });
 
+/** The hotspot card's head, on the selection card's system: a 28 px glyph, the eyebrow over the title, its tools as
+ *  28 px icon buttons (sort by agreement, contested first, fold). Folded, only the eyebrow and the unfold button, with no
+ *  hairline under them. `name` is markup, already escaped. */
+export function hotspotHeadHtml(o: { eyebrow: string; name: string; sort: "support" | "divisive"; folded: boolean }): string {
+  if (o.folded) return `<div class="head folded"><div class="title"><div class="eyebrow">${o.eyebrow}</div></div>`
+    + `<div class="tools"><button type="button" class="icon" id="hotspots-fold" title="Show the hotspots" aria-label="Show the hotspots" aria-expanded="false">▴</button></div></div>`;
+  return `<div class="head"><div class="glyphbox"><span class="badge">◆</span></div>`
+    + `<div class="title"><div class="eyebrow">${o.eyebrow}</div><div class="name">${o.name}</div></div>`
+    + `<div class="tools"><button type="button" class="icon" id="sort-support" title="Rank by agreement" aria-label="Rank by agreement" aria-pressed="${o.sort === "support"}">▲</button>`
+    + `<button type="button" class="icon" id="sort-divisive" title="Contested first" aria-label="Contested first" aria-pressed="${o.sort === "divisive"}">⚡</button>`
+    + `<button type="button" class="icon" id="hotspots-fold" title="Fold the hotspots to one line" aria-label="Fold the hotspots" aria-expanded="true">▾</button></div></div>`;
+}
+/** The card's foot on the grid: the label Export and two 32 px buttons (every drawing as GeoJSON, the ranked hotspots). */
+export function hotspotFootHtml(apiBase: string): string {
+  return `<div class="field export"><span class="label">Export</span><div class="control">`
+    + `<a class="textbtn" href="${apiBase}/export.geojson" download="exit12n-drawings.geojson" title="Every drawing with its votes, lon/lat, for QGIS">GeoJSON</a>`
+    + `<button type="button" class="textbtn" id="export-hotspots" title="The ranked hotspots with their summaries">hotspots.json</button></div></div>`;
+}
+/** A lifted cluster's tallies in body text: the people (the net's weight), for, against, both ways, contested; the − and
+ *  + colours stay on the Cast buttons. */
+export function clusterTalliesHtml(s: Pick<HotspotSummary, "people" | "support" | "oppose" | "both">, contested: boolean): string {
+  const nb = (t: string) => t.replace(/ /g, "&nbsp;");
+  return `<div class="tallies"><span class="net">${s.people}</span>&nbsp;${s.people === 1 ? "person" : "people"} · ${nb(`${s.support} for`)} · ${nb(`${s.oppose} against`)}${s.both ? ` · ${nb(`${s.both} both ways`)}` : ""}${contested ? " · contested" : ""}</div>`;
+}
+
 /** Contested: at least three people, and at least 30% of them against or on both sides. */
 export function divisiveness(h: Hotspot): number {
   return h.people >= 3 ? (h.oppose + h.both) / h.people : 0;
@@ -461,33 +486,26 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     const res = view.result;
     const sel = view.selected;
     if (folded) {
-      renderKeepingFocus(card, `<div class="head"><div class="title"><div class="eyebrow">Hotspots · ${res?.hotspots.length ?? 0}</div></div>
-        <div class="tools"><button id="hotspots-fold" title="Show the hotspots" aria-label="Show the hotspots" aria-expanded="false">▴</button></div></div>`);
+      renderKeepingFocus(card, hotspotHeadHtml({ eyebrow: `Hotspots · ${res?.hotspots.length ?? 0}`, name: "", sort, folded: true }));
       card.querySelector("#hotspots-fold")!.addEventListener("click", () => view.setFolded(false));
       return;
     }
     // a cluster lifted on the map shows its votes; one picked from the list keeps the list, its row on
     const lifted = hovered() ?? (sel && fromList?.id !== sel.hotspot.id ? sel.hotspot : null);
     const rows = ranked().slice(0, TOP_K);
-    const exportLinks = `<a class="link" href="${API_BASE}/export.geojson" download="exit12n-drawings.geojson" title="Every drawing with its votes, lon/lat, for QGIS">GeoJSON</a> <button class="link" id="export-hotspots" title="The ranked hotspots with their summaries">hotspots.json</button>`;
     renderKeepingFocus(card, `
-      <div class="head">
-        <div class="glyphbox"><span class="badge">◆</span></div>
-        <div class="title"><div class="eyebrow">Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}</div>
-          <div class="name">${lifted ? `#${lifted.rank} ${escapeHtml(labelOf(lifted.typeId))}` : "Where the drawings agree"}</div></div>
-        <div class="tools"><button id="sort-support" title="Rank by agreement" aria-label="Rank by agreement" aria-pressed="${sort === "support"}">▲</button><button id="sort-divisive" title="Contested first" aria-label="Contested first" aria-pressed="${sort === "divisive"}">⚡</button><button id="hotspots-fold" title="Fold the hotspots to one line" aria-label="Fold the hotspots" aria-expanded="true">▾</button></div>
-      </div>
+      ${hotspotHeadHtml({ eyebrow: `Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}`, name: lifted ? `#${lifted.rank} ${escapeHtml(labelOf(lifted.typeId))}` : "Where the drawings agree", sort, folded: false })}
       ${lifted ? clusterHtml(lifted, lifted.id === sel?.hotspot.id ? sel.summary : summarize(lifted), lifted.id === sel?.hotspot.id)
-        : rows.length ? `<div class="rows">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<div class="hint">Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes.</div>`}
-      <div class="meta">Export: ${exportLinks}</div>`);
+        : rows.length ? `<div class="rows list">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<p class="empty">Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes.</p>`}
+      ${hotspotFootHtml(API_BASE)}`);
     card.querySelectorAll<HTMLElement>(".row[data-id]").forEach((r) => {
       const open = () => openFromList(r.dataset.id!);
       r.addEventListener("click", open);
       r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     });
     card.querySelector("#hotspots-fold")?.addEventListener("click", () => view.setFolded(!folded));
-    card.querySelector("#sort-support")!.addEventListener("click", () => setSort("support"));
-    card.querySelector("#sort-divisive")!.addEventListener("click", () => setSort("divisive"));
+    card.querySelector("#sort-support")?.addEventListener("click", () => setSort("support"));
+    card.querySelector("#sort-divisive")?.addEventListener("click", () => setSort("divisive"));
     card.querySelector("#back-to-list")?.addEventListener("click", () => { hoveredId = null; select(null); });
     card.querySelector("#export-hotspots")?.addEventListener("click", () => {
       const data = ranked().map((h) => ({ ...summarize(h), typeId: h.typeId, center: toLonLat(h.center), representative: h.representative.coords.map(toLonLat), outline: h.outline.map((ring) => ring.map(([x, y]) => toLonLat([x, y, 0]))), allocatedIds: h.allocatedIds, divisiveness: +divisiveness(h).toFixed(2), notes: notesOf(h) }));
@@ -518,14 +536,12 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     const byId = new Map(subs.map((x) => [x.id, x]));
     const groups = s.types.map((t) => ({ t, drawings: h.allocatedIds.map((id) => byId.get(id)).filter((x): x is (typeof subs)[number] => !!x && x.typeId === t.typeId).sort((a, b) => netVotes(b) - netVotes(a)) }));
     const notes = notesOf(h);
-    return `<div class="rows" style="margin-top:10px">
-      <div class="eyebrow">${escapeHtml(s.family)} · ${nb(`${s.submissionsHere} of ${s.submissionsInArea}`)} drawings ${s.kind === "point" ? "placed" : "drawn"}&nbsp;here${isSelected ? "" : " · click to keep"}</div>
-      <div class="tallies"><span><b>${s.people}</b>&nbsp;${s.people === 1 ? "person" : "people"}</span> · <span style="color:var(--color-start)">${nb(`${s.support} for`)}</span> · <span style="color:var(--color-end)">${nb(`${s.oppose} against`)}</span>${s.both ? ` · <span>${nb(`${s.both} both ways`)}</span>` : ""}${divisiveness(h) >= 0.3 ? ` · <b>contested</b>` : ""}</div>
-      ${groups.map(({ t, drawings }) => `<div class="row" style="cursor:default"><img src="${iconFor(t.typeId)}" width="16" height="16" alt=""><span class="name">${escapeHtml(labelOf(t.typeId))}</span><span class="n">${t.support}<span class="muted">&nbsp;for</span>${t.oppose ? ` ${t.oppose}<span class="muted">&nbsp;against</span>` : ""}</span></div>
-        ${drawings.map((d) => `<div class="row sub" style="cursor:default;padding-left:24px"><span class="swatch" style="background:${typeColor(d.typeId)}"></span><span class="name">${escapeHtml(nameOf(d))}</span><span class="n net">${signed(netVotes(d))}</span></div>`).join("")}`).join("")}
+    return `<div class="cluster"><div class="eyebrow">${escapeHtml(s.family)} · ${nb(`${s.submissionsHere} of ${s.submissionsInArea}`)} drawings ${s.kind === "point" ? "placed" : "drawn"}&nbsp;here${isSelected ? "" : " · click to keep"}</div>
+      ${clusterTalliesHtml(s, divisiveness(h) >= 0.3)}</div>
+      <div class="rows">${groups.map(({ t, drawings }) => `<div class="row still"><img src="${iconFor(t.typeId)}" width="16" height="16" alt=""><span class="name">${escapeHtml(labelOf(t.typeId))}</span><span class="n">${t.support}<span class="muted">&nbsp;for</span>${t.oppose ? ` ${t.oppose}<span class="muted">&nbsp;against</span>` : ""}</span></div>
+        ${drawings.map((d) => `<div class="row still sub"><span class="swatch" style="background:${typeColor(d.typeId)}"></span><span class="name">${escapeHtml(nameOf(d))}</span><span class="n net">${signed(netVotes(d))}</span></div>`).join("")}`).join("")}</div>
       ${notes.length ? `<div class="notes"><div class="eyebrow">What people wrote</div>${notes.slice(0, 6).map((n) => `<div class="note">“${escapeHtml(n)}”</div>`).join("")}${notes.length > 6 ? `<div class="muted">+${notes.length - 6} more</div>` : ""}</div>` : ""}
-      ${isSelected ? `<div id="describe-slot"></div><button class="link" id="back-to-list">All hotspots</button>` : ""}
-    </div>`;
+      ${isSelected ? `<div id="describe-slot"></div><div class="field"><span class="label">Back</span><div class="control"><button type="button" class="textbtn" id="back-to-list">All hotspots</button></div></div>` : ""}`;
   }
 
   // ── the hover card: the proposals in the cluster of the drawing under the pointer ──

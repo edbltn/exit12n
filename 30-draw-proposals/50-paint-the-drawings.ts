@@ -35,6 +35,7 @@ import { changeOf, isChange, type ExistingFootprint, type Submission } from "@vo
 import type { Leg } from "./30-request-a-route";
 import { selectionBox, type DrawingTool } from "./40-keep-the-drawing-state";
 import { HERE_TODAY, type Thing } from "./65-pick-what-is-there";
+import { selectionTip } from "./60-show-the-drawing-chrome";
 
 export type HandleKind = "corner" | "rotate" | "start" | "end" | "bend";
 
@@ -319,7 +320,7 @@ export class DrawingPainter {
       // a finger's handles are bigger, each in a 44 px hit area (F-13); a mouse keeps the small ones
       const coarse = coarsePointer(), corner = handleSizes("corner", coarse), stem = handleSizes("rotate", coarse);
       const b = selectionBox(box), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
-      b.corners.forEach(([x, y], i) => this.handle(x, y, "corner", box.id, "Drag to resize", i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx));
+      b.corners.forEach(([x, y], i) => this.handle(x, y, "corner", box.id, selectionTip("point"), i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx));
       this.handle(...b.stem, "rotate", box.id, "Drag to turn (Shift: 15° steps)", 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);

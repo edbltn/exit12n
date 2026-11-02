@@ -67,13 +67,18 @@ export function yoursHiddenWords(names: readonly string[]): string {
   return `Yours, hidden: ${names.length} (${shown}${rest > 0 ? ` and ${rest} more` : ""})`;
 }
 
-/** The rail's line for my hidden drawings: the markup the drawing step and the checks look for. */
+/** The rail's line for my hidden drawings, on the card's system: body text and a 32 px Show again button. */
+export const YOURS_HIDDEN_CLASS = "plate yours-hidden";
+/** Its markup: the ids the drawing step and the checks look for. */
+export function yoursHiddenHtml(): string {
+  return `<span id="yours-hidden-words"></span><button type="button" class="textbtn" id="yours-hidden-show">Show again</button>`;
+}
 function yoursHiddenLine(rail: HTMLElement): Chrome["setYoursHidden"] {
   const line = document.createElement("div");
-  line.className = "plate hint yours-hidden";
+  line.className = YOURS_HIDDEN_CLASS;
   line.id = "yours-hidden";
   line.hidden = true;
-  line.innerHTML = `<span id="yours-hidden-words"></span> · <button type="button" class="link" id="yours-hidden-show">Show again</button>`;
+  line.innerHTML = yoursHiddenHtml();
   rail.appendChild(line);
   const words = line.querySelector<HTMLElement>("#yours-hidden-words")!, button = line.querySelector<HTMLButtonElement>("#yours-hidden-show")!;
   let ids: string[] = [], show: (id: string) => void = () => {};

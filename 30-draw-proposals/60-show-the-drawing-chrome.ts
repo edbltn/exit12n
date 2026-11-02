@@ -7,7 +7,9 @@
 // tap. Searching flattens it to the matching types; the arrows walk it (Right opens, Left
 // closes), Enter picks, Escape or a click elsewhere closes it, and the last group used opens
 // next time. An Object arms Place, a Path arms Draw path. The selection has one panel in the
-// rail: its picture and name (a name field for create-your-own of mine); its type from the same
+// rail, on one grid (a 56 px label column, 32 px controls, three type sizes, rows 8 px apart and
+// groups 12): its picture and name (a name field for create-your-own of mine), by whom and its
+// size as a caption under the name (the usage tip is said once in the status line); its type from the same
 // tree and a place's shape or a line's width (a place's size and angle are the selection box's on
 // the map; a line's width a slider from 0.1 m), and the note, mine to edit; at the foot the same
 // Cast buttons on every drawing, mine or not (+ for, already pressed on what I placed; − against,
@@ -76,55 +78,55 @@ export function noticeText(storeKind: "api" | "memory", unsaved: number): string
 /** What a card in the rail shows. The proposal card and the here-today card are this one shape, drawn by cardHtml
  *  (every string is markup, already escaped). */
 export interface CardView {
+  /** The 28 px picture, or "" (an empty square keeps the title's edge). */
   icon: string;
   eyebrow: string;
   /** The name: a line, or the create-your-own name field. */
   name: string;
-  /** The shaping fields under the head (type, shape, width), or "". */
-  fields: string;
-  /** The note block, or null for none (a thing that is there has no note). */
-  note: string | null;
-  /** The meta line (by whom, the size), or "" for none. */
+  /** The caption under the name: by whom and the size ("By Maya · 0.9 m radius, square"), or "". */
   meta: string;
-  /** A hint over the Cast row (hidden, "Show again"), or "". */
+  /** The shaping rows (type, shape or width; 60's `fieldRow`), or "". */
+  fields: string;
+  /** The Note row, or "" for none (a thing that is there has no note; nor has someone else's drawing without one). */
+  note: string;
+  /** A row over the Cast row (hidden, "Show again"), or "". */
   hint: string;
-  cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string;
-    /** The tally may break between its parts (the long keep and remove wording; each part stays whole). */
-    wraps?: boolean };
+  /** The Cast row: − and +, then the net and the tally's parts ("1&nbsp;for · 0&nbsp;against"), right-aligned. */
+  cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
   /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
   names: { forWord: string; supporters: string; againstWord: string; opponents: string };
-  /** Buttons under the Cast row (a thing's Remove and Move), or "". */
-  actions: string;
 }
 const nb = (s: string) => s.replace(/ /g, "&nbsp;");
 /** Who voted one way, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more". */
 const namedVoters = (votes: readonly Vote[], dir: 1 | -1) => listNames(votes.filter((v) => v.dir === dir && v.name).map((v) => shortName(v.name!)));
-/** A card: the head, the fields, the note, the meta line, the Cast row (− and +, the net and the tally), who is for and
- *  against, and the actions. */
+/** One row of the card's grid: a 56 px label cell (a caption; a `<label>` when `forId` names its field) and a control
+ *  cell that runs to the card's right edge. */
+export function fieldRow(label: string, control: string, opts: { forId?: string; attrs?: string; cls?: string } = {}): string {
+  const cell = opts.forId ? `<label class="label" for="${opts.forId}">${label}</label>` : `<span class="label">${label}</span>`;
+  return `<div class="field${opts.cls ? ` ${opts.cls}` : ""}"${opts.attrs ? ` ${opts.attrs}` : ""}>${cell}<div class="control">${control}</div></div>`;
+}
+/** A card: the head (picture, eyebrow, name, the by-whom-and-size caption, ×), then its groups 12 px apart: the
+ *  shaping rows, the note, the Cast row (with the hidden row over it), who is for and against. */
 export function cardHtml(v: CardView): string {
   const c = v.cast;
+  const people = [
+    v.names.supporters ? `<div class="caption" id="supporters">${v.names.forWord}: ${escapeHtml(v.names.supporters)}</div>` : "",
+    v.names.opponents ? `<div class="caption" id="opponents">${v.names.againstWord}: ${escapeHtml(v.names.opponents)}</div>` : "",
+  ].join("");
+  const cast = fieldRow("Cast", `<div class="cast">
+          <button type="button" class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
+            title="${c.downTitle}" aria-label="${c.downAria}">−</button><button type="button" class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
+        </div><span class="tally"><span class="net">${c.net > 0 ? "+" : ""}${c.net}</span> · ${c.tally}</span>`, { cls: "cast-row", attrs: `id="cast"` });
   return `
       <div class="head">
-        ${v.icon}
-        <div class="title"><div class="eyebrow">${v.eyebrow}</div>
-          ${v.name}</div>
-        <div class="tools"><button id="close" title="Close" aria-label="Close the selection">–</button></div>
-      </div>
-      ${v.fields}
-      ${v.note ?? ""}
-      ${v.meta ? `<div class="meta">${v.meta}</div>` : ""}
-      ${v.hint}
-      <div class="cast-row" id="cast"><span class="label">Cast</span>
-        <div class="cast">
-          <button class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
-            title="${c.downTitle}" aria-label="${c.downAria}">−</button>
-          <button class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
-        </div>
-        <span class="tally"><span class="net">${c.net > 0 ? "+" : ""}${c.net}</span> <span class="muted${c.wraps ? "" : " nowrap"}">${c.tally}</span></span>
-      </div>
-      ${v.actions}
-      ${v.names.supporters ? `<div class="hint" id="supporters">${v.names.forWord}: ${escapeHtml(v.names.supporters)}</div>` : ""}
-      ${v.names.opponents ? `<div class="hint" id="opponents">${v.names.againstWord}: ${escapeHtml(v.names.opponents)}</div>` : ""}`;
+        ${v.icon || `<span class="preset-icon" aria-hidden="true"></span>`}
+        <div class="title"><div class="eyebrow">${v.eyebrow}</div>${v.name}${v.meta ? `<div class="meta">${v.meta}</div>` : ""}</div>
+        <button type="button" class="close" id="close" title="Close" aria-label="Close the selection">×</button>
+      </div><!-- /head -->
+      ${v.fields ? `<div class="group">${v.fields}</div>` : ""}
+      ${v.note ? `<div class="group">${v.note}</div>` : ""}
+      <div class="group">${v.hint}${cast}</div>
+      ${people ? `<div class="people">${people}</div>` : ""}`;
 }
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
  *  (−) and remove (+); my vote as the card shows it, `myVote`: +1 keep, −1 remove), the tally and who is for and against. */
@@ -133,15 +135,83 @@ export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 |
   const keep = votes.filter((v) => v.dir === -1).length, remove = votes.length - keep;
   const road = t.kind === "road";
   return cardHtml({
-    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t))}</div>`, fields: "", note: null, meta: "", hint: "",
+    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t))}</div>`, meta: "", fields: "", note: "", hint: "",
     cast: {
       downPressed: myVote === -1, downDisabled: false, downTitle: road ? "Close it to cars" : "Remove it", downAria: `${road ? "Vote to close it to cars" : "Vote to remove it"}, ${remove} so far`,
       upPressed: myVote === 1, upTitle: road ? "Keep it open" : "Keep it", upAria: `${road ? "Vote to keep it open" : "Vote to keep it"}, ${keep} so far`,
-      net: keep - remove, tally: `${nb(`For keeping it: ${keep}`)} · ${nb(`Against keeping it: ${remove}`)}`, wraps: true,
+      net: keep - remove, tally: `${nb(`For keeping it: ${keep}`)} · ${nb(`Against keeping it: ${remove}`)}`,
     },
     names: { forWord: "For keeping it", supporters: namedVoters(votes, -1), againstWord: "Against keeping it", opponents: namedVoters(votes, 1) },
-    actions: "",
   });
+}
+
+/** What the card needs to know of a drawing besides the drawing itself (the tool's answers, and the type switcher's
+ *  state). */
+export interface CardFacts {
+  mine: boolean; editable: boolean; shapeable: boolean; myVote: -1 | 0 | 1; provisional: boolean; unsaved: boolean;
+  unsavedWhy?: string | null;
+  /** The type switcher's tree shown, and which of its families is open. */
+  typesShown?: boolean; popupOpen?: string | null;
+}
+/** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then their
+ *  types; a tap opens a family), the selection's own family open at first. */
+function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => string): string {
+  const branch = TREE[s.kind === "line" ? 1 : 0]!;
+  const label = escapeHtml(TYPES_BY_ID.get(s.typeId)?.label ?? s.typeId);
+  const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
+    ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
+    : `<button type="button" class="row group ${f.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${f.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${f.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
+  return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button>`)
+    + (f.typesShown ? `<div class="type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
+}
+/** The shaping rows: its type, and a place's shape (two equal halves) or a line's width (a slider from 0.1 m, its value
+ *  at the right); a place's size and angle are the selection box's on the map, with its own readouts. On someone
+ *  else's drawing a change is saved as my own version. */
+export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) => string = () => ""): string {
+  if (s.kind === "line") {
+    const lim = WIDTH_LIMITS.line;
+    return typeSwitcher(s, f, icon) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
+  }
+  return typeSwitcher(s, f, icon) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
+    { attrs: `role="radiogroup" aria-label="Shape"` });
+}
+/** The selection's card for a drawing (cardHtml): the eyebrow (what it is, not saved yet, hidden), its name, by whom and
+ *  its size as one caption, the shaping rows when it may be shaped, the Note row (mine to edit; someone else's only when
+ *  there is one), the Hidden row with Show again on a hidden one of mine, the Cast row and who is for and against. */
+export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: string) => string = () => ""): string {
+  const { mine, editable, myVote, provisional, unsaved } = f;
+  const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up;
+  // a change to what's there (a removal or a move) keeps the thing's type and size; a + on a removal is against keeping it
+  const change = changeOf(sel.typeId), removal = change?.action === "remove";
+  const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius, ${sel.shape === "square" ? "square" : "circle"}`;
+  const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
+  const note = editable
+    ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
+    : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
+  return cardHtml({
+    icon: icon(sel.typeId),
+    eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${unsaved ? ` · <span id="unsaved" title="${escapeHtml(f.unsavedWhy ?? "")}">not saved yet</span>` : !provisional && !up ? " · hidden (no +)" : ""}`,
+    name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
+    meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}`,
+    fields: f.shapeable && !change ? shapeFields(sel, f, icon) : "",
+    note,
+    hint: mine && !provisional && !up ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : "",
+    cast: {
+      downPressed: !mine && myVote === -1, downDisabled: mine && myVote !== 1 && !provisional,
+      downTitle: mine ? (provisional ? "Drop it (it is not saved yet)" : "Take your + back (with no + left it is hidden, not deleted; Undo for 5 s)") : removal ? "Keep it" : "Vote against",
+      downAria: mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
+      upPressed: myVote === 1, upTitle: removal ? "Remove it" : "Vote for", upAria: `${removal ? "Vote to remove it" : "Vote for"}, ${up} so far`,
+      net: netVotes(sel),
+      tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`,
+    },
+    names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
+      : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
+  });
+}
+/** The usage tip a first selection says once per page view in the status line (the box and the line's handles), and
+ *  that the card no longer carries. */
+export function selectionTip(kind: Submission["kind"]): string {
+  return kind === "line" ? "Drag the line to bend it, an end to move it" : "The box moves it; its corners size it and its knob turns it";
 }
 
 export class DrawingChrome {
@@ -160,6 +230,9 @@ export class DrawingChrome {
   /** The panel's type switcher: shown or not, and which of its families is open. */
   private typesShown = false;
   private popupOpen: string | null = null;
+  /** The selection's usage tip has been said in the status line (once per page view), and the status line now. */
+  private tipSaid = false;
+  private statusNow: { level: string; text: string } = { level: "info", text: "" };
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
@@ -170,6 +243,7 @@ export class DrawingChrome {
     this.card.hidden = true;
     this.notice.hidden = true;
     app.on("menu", () => this.renderPresets());
+    app.on("status", (s) => { this.statusNow = s; });
     // a picture arrived: swap it in where City Edit's icon stood
     pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderCard(); };
     // a click elsewhere closes the Add menu; the columns turn into a sheet under 900 px
@@ -194,8 +268,8 @@ export class DrawingChrome {
   private renderNotice(): void {
     const standing = noticeText(this.app.state.storeKind, this.tool.unsavedDrawings().length);
     const parts = [
-      this.undo ? `<span id="undo-words">${escapeHtml(this.undo.words)}.</span> <button type="button" class="link" id="undo">Undo</button>` : "",
-      standing ? `<span id="unsaved-words">${escapeHtml(standing)}</span>${this.tool.unsavedDrawings().length ? ` <button type="button" class="link" id="retry-saves">Try now</button>` : ""}` : "",
+      this.undo ? `<span id="undo-words">${escapeHtml(this.undo.words)}.</span> <button type="button" class="textbtn" id="undo">Undo</button>` : "",
+      standing ? `<span id="unsaved-words">${escapeHtml(standing)}</span>${this.tool.unsavedDrawings().length ? ` <button type="button" class="textbtn" id="retry-saves">Try now</button>` : ""}` : "",
     ].filter(Boolean);
     this.notice.hidden = !parts.length;
     const html = parts.length ? `<span role="status" aria-live="polite">${parts.join(" · ")}</span>` : "";
@@ -388,32 +462,6 @@ export class DrawingChrome {
     }
   }
 
-  // ── the selection's panel in the rail: one for shaping it and voting on it ──
-  /** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then
-   *  their types; a tap opens a family), the selection's own family open at first. */
-  private typeSwitcher(s: Submission): string {
-    const branch = TREE[s.kind === "line" ? 1 : 0]!;
-    const label = escapeHtml(TYPES_BY_ID.get(s.typeId)?.label ?? s.typeId);
-    const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
-      ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${this.icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
-      : `<button type="button" class="row group ${this.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${this.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${this.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
-    return `<div class="field"><span class="label">Type</span><button type="button" class="type-button" id="pop-type" aria-expanded="${this.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button></div>
-      ${this.typesShown ? `<div class="type-tree" id="pop-types">${rows(branch.children)}</div>` : ""}`;
-  }
-  /** The shaping fields: its type, and a place's shape or a line's width (a place's size and angle are the selection
-   *  box's on the map, with its own readouts). On someone else's drawing a change is saved as my own version. */
-  private shapeFields(s: Submission): string {
-    if (s.kind === "line") {
-      // a slider (the arrows step it 0.1 m), the width beside it
-      const lim = WIDTH_LIMITS.line;
-      return `${this.typeSwitcher(s)}<div class="field"><label class="label" for="pop-wn">Width</label><input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output></div>`;
-    }
-    return `${this.typeSwitcher(s)}
-      <div class="field" role="radiogroup" aria-label="Shape">
-        <span class="label">Shape</span>
-        <span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>
-      </div>`;
-  }
   /** On a narrow screen the popup and the sheet cover the lower half: a new selection there glides up into the
    *  upper part of the view (the camera keeps it a quarter of the way down while it settles). */
   private keepInView(sel: Submission): void {
@@ -430,7 +478,12 @@ export class DrawingChrome {
     const sel = this.tool.selected(), thing = sel ? null : this.tool.selectedThing;
     this.card.hidden = !sel && !thing;
     if (thing) { this.popupFor = null; this.typesShown = false; this.renderThingCard(thing); return; }
-    if (!sel) { this.popupFor = null; this.typesShown = false; return; }
+    if (!sel) {
+      this.popupFor = null; this.typesShown = false;
+      // the usage tip goes with the selection it was said for
+      if (this.statusNow.text === selectionTip("point") || this.statusNow.text === selectionTip("line")) this.app.clearStatus();
+      return;
+    }
     // a new selection: the switcher folded, its own family the one to open
     const fresh = this.popupFor !== sel.id;
     if (fresh) { this.typesShown = false; this.popupOpen = pathTo(TREE, `t:${sel.kind === "line" ? "paths" : "objects"}:${sel.typeId}`)[1] ?? null; }
@@ -438,11 +491,14 @@ export class DrawingChrome {
     renderKeepingFocus(this.card, this.cardHtml(sel));
     this.bindCard(sel);
     if (fresh) this.keepInView(sel);
+    // the usage tip, once: on the first selection I may shape (not a removal or a move, which keep the thing's size),
+    // never over an error in the status line
+    if (fresh && !this.tipSaid && this.tool.shapeable(sel) && !changeOf(sel.typeId) && this.statusNow.level !== "error") { this.tipSaid = true; this.app.status(selectionTip(sel.kind), "info"); }
   }
   /** A thing that is there, selected: the here-today card, by the same cardHtml, its buttons bound to the tool. */
   private renderThingCard(thing: Thing): void {
     const t = this.tool, mine = t.thingVote(thing);
-    renderKeepingFocus(this.card, thingCardHtml(thing, t.removalFor(thing), mine, ""));
+    renderKeepingFocus(this.card, thingCardHtml(thing, t.removalFor(thing), mine, this.icon(`remove-${thing.kind}`)));
     const card = this.card;
     card.querySelector("#close")!.addEventListener("click", () => t.selectExisting(null));
     // + keeps it and − removes it, each pressed again takes my vote back (a removal with no votes left hides)
@@ -450,33 +506,9 @@ export class DrawingChrome {
     card.querySelector("#cast-down")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === -1 ? 0 : -1), "Voting"));
   }
   private cardHtml(sel: Submission): string {
-    const t = this.tool, mine = t.isMine(sel), editable = t.editable(sel), shapeable = t.shapeable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel), unsaved = t.isUnsaved(sel);
-    const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up;
-    // a change to what's there (a removal or a move) keeps the thing's type and size; a + on a removal is against keeping it
-    const change = changeOf(sel.typeId), removal = change?.action === "remove";
-    const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${sel.shape === "square" ? "square" : "circle"}, ${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius`;
-    const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
-    return cardHtml({
-      icon: this.icon(sel.typeId),
-      eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${unsaved ? ` · <span id="unsaved" title="${escapeHtml(t.unsavedWhy(sel) ?? "")}">not saved yet</span>` : !provisional && !up ? " · hidden (no +)" : ""}`,
-      name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
-      fields: shapeable && !change ? this.shapeFields(sel) : "",
-      note: `<div class="eyebrow" style="margin-top:10px">Note</div>
-      ${editable ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}`,
-      meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}${editable ? (sel.kind === "line" ? " · drag the line to bend it, an end to move it" : " · the box turns and sizes it") : ""}`,
-      hint: mine && !provisional && !up ? `<div class="hint" id="hidden-hint">Hidden: no + is left on it. <button type="button" class="link" id="show-again">Show again</button></div>` : "",
-      cast: {
-        downPressed: !mine && myVote === -1, downDisabled: mine && myVote !== 1 && !provisional,
-        downTitle: mine ? (provisional ? "Drop it (it is not saved yet)" : "Take your + back (with no + left it is hidden, not deleted; Undo for 5 s)") : removal ? "Keep it" : "Vote against",
-        downAria: mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
-        upPressed: myVote === 1, upTitle: removal ? "Remove it" : "Vote for", upAria: `${removal ? "Vote to remove it" : "Vote for"}, ${up} so far`,
-        net: netVotes(sel),
-        tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`, wraps: removal,
-      },
-      names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
-        : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
-      actions: "",
-    });
+    const t = this.tool;
+    return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
+      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen }, (id) => this.icon(id));
   }
   private bindCard(sel: Submission): void {
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
@@ -489,6 +521,9 @@ export class DrawingChrome {
     card.querySelector("#cast-down")?.addEventListener("click", () => (mine ? this.act(this.withdrawSelected(), "Taking your + back") : cast(myVote === -1 ? 0 : -1)));
     card.querySelector("#show-again")?.addEventListener("click", () => this.act(t.showAgain(sel.id), "Showing it again"));
     const note = card.querySelector<HTMLTextAreaElement>("#note");
+    // the note grows with its words from 2 rows to 6 (CSS field-sizing where the browser has it)
+    const grow = () => { if (!note || CSS.supports("field-sizing", "content")) return; note.rows = 2; while (note.rows < 6 && note.scrollHeight > note.clientHeight) note.rows++; };
+    grow(); note?.addEventListener("input", grow); note?.addEventListener("focus", grow);
     let noteTimer: ReturnType<typeof setTimeout> | null = null;
     note?.addEventListener("input", () => { if (noteTimer) clearTimeout(noteTimer); noteTimer = setTimeout(() => this.act(t.setNote(note.value), "Saving the note"), 600); });
     note?.addEventListener("change", () => { if (noteTimer) clearTimeout(noteTimer); this.act(t.setNote(note.value), "Saving the note"); });
