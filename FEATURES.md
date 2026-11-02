@@ -2,7 +2,8 @@
 
 A living checklist. Each line: what was asked (and when), its state, and how to check it by hand or by script.
 States: done = built and verified; live = also on https://sphericalharmonics.org/exit12n/; in progress = a pane is on it;
-open = not started or waiting on a decision. Scripts live in check-it-works/ (`node check-it-works/<n>.mjs`, headless).
+open = not started or waiting on a decision; staged = on the stage/2026-11-01 branch (draft PR #1) and the staging site
+https://sphericalharmonics.org/exit12n-staging/, live once Eric merges. Scripts live in check-it-works/ (`node check-it-works/<n>.mjs`, headless).
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
@@ -11,9 +12,13 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   nothing beyond. done, live. Verify: `?view=overview`; the greyed wedge ends at the board edge; `window.exit12n.region.tierAt(x,y)`
   gives 0 on the ramp, 1 at Grant's Tomb, 2 in New Jersey; the Study areas line of check 20.
 - The highlighted area is only the land that comes back to the public (10/24), then widened to the wedge between the
-  Henry Hudson Parkway, Riverside Drive, W 125th St and the Riverside Park pollinator meadow (10/24 evening). done
-  (local), live pending the next publish. Verify: `?view=ramp`; the cyan line runs along the parkway edge, Riverside
-  Drive's edge, 125th and around the meadow; 10-fetch-the-ground/easement.geojson kind "editable" (111,231 m²).
+  Henry Hudson Parkway, Riverside Drive, W 125th St and the Riverside Park pollinator meadow (10/24 evening), then
+  trimmed (11/1, "not the tennis courts or pollinator meadow or the part of riverside park that is connected to by
+  paths") to leave out the W 119th St tennis courts and their fence, the Pollinator Meadow and the parkland the park's
+  own paths reach: the ramp, its margin and the slopes and cut faces only the ramp reaches, 53,543 m² (was 111,738).
+  Built by 10-fetch-the-ground/45-draw-the-editable-area.py from the wedge (kept as kind "wedge"); easement.md §5 says
+  what was cut and why. staged. Verify: `?view=ramp`; `tierAt(-366.7, -649.6)` (a tennis court) and `tierAt(-380, -760)`
+  (the lawn south of the courts) give 1; `tierAt(-175, -260)` (the cut face by the ramp) gives 0.
 - The easement research (10/24): what Exit 12N is, who closed it and why, who owns the land, the exact footprint.
   done. Verify: 10-fetch-the-ground/easement.md with sources.
 - Crisp easement line, no dotted lines (10/24): a 2 px solid cyan line, 12 % wash outside, no dashes anywhere. done, live.
@@ -31,6 +36,13 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   concrete, muted lawns, a pale blue-grey river, the buildings a pale massing model darker toward the ground, trees toward
   sage, the neighbourhood desaturated 35 % and lifted; every colour and the light in 20-show-the-ground/38-choose-the-palette.ts.
   done (local). Verify: shots v12-look-before/after-{default,ramp,50m}.png; `npx vitest run 20-show-the-ground/38-choose-the-palette.test.ts`.
+- No shadows on objects (11/1, "the shadows on objects look weird"): placed objects and ghosts cast and take no shadow,
+  nothing dark under a ghost, and the sun's shadow map is off. Hovering never lifts an object ("it pops it up off the
+  ground. this should not happen"). Furniture settles on its own feet on a slope (a table's pedestals, a trunk); a pad
+  wider than 3 m (a court, a pit, a plaza) stands at its centre's ground with a cut-and-fill skirt down to the lowest
+  corner, at most 4 m, never sinking (11/2). The ping-pong "plinth" was a full-size paved slab under the table; it is
+  gone, the table stands on its two concrete pedestals. staged. Verify: `npx vitest run 30-draw-proposals/55-raise-the-objects`;
+  a ping-pong table on the ramp's slope at `?view=ramp&distance=40`: no dark disc, no lift on hover or select.
 
 ## Trees, buildings, bridges
 - Togglable 3D structures (10/19): trees, buildings, bridges. done, live. Verify: the Layers popover (Trees, Buildings, Bridges).
@@ -41,17 +53,29 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   1.2 km, nothing beyond. done. Verify: `?view=overview` shows no trees past 1.2 km; `?stats=1` triangle count.
 - Layers plate only Trees, Buildings, Bridges (10/24 evening; the Summer grass setting was removed 10/28). done. Verify: the Layers popover.
 - The Add tree preset's picture and object match the map's trees: City Edit's tree5 model (10/24 evening). done.
+- Trees a little smaller (11/1): drawn at 85 % of measured height and crown, every level of detail alike. staged.
+  Verify: `TREE_SCALE` in 20-show-the-ground/56-raise-the-trees.ts; `npx vitest run 20-show-the-ground/56-raise-the-trees`.
+- Existing courts stand as the same court object the court presets use (11/1, "replace them with their proposal
+  analog, make sure the aesthetic still aligns"): pad, lines, net or hoops fitted to the court's ring. staged.
+  Verify: `?view=park`; the Clay Tennis courts carry the pad and lines; `courtObject` in 40-vote-on-proposals/15-model-each-proposal.ts.
 
 ## Camera
 - Sims-style zoom-dependent pitch, performant (10/24): log zoom, pitch curve, zoom about the cursor, damping, render
   on demand, tiled terrain LOD, resolution scaling. done, live. Verify: scroll in; the view tilts; `?stats=1` shows 0 fps idle.
 - Tilt starts earlier (10/24): 45° by 250 m, 30° by 120 m. done, live.
 - Rotation discoverable (10/24): tip plate on load, "?" in the toolbar, double-click-and-hold rotates. done, live.
+- The instructions stay up (11/1, "letting that stay up ... indefinitely (but with a way to close it)" and "always have
+  an instructions popup (with the option to dismiss forever with a checkbox. test that this would work)"): the tip shows
+  on every load and stays through zooms and pans until its ×; "Don't show this again" is kept in localStorage (try/catch,
+  private mode safe); ? opens and closes it at any time and unticking the box clears the choice; `?tip=0` builds neither
+  (for the checks). staged. Verify: `npx vitest run 20-show-the-ground/75-explain-the-camera`; load, zoom, wait 10 s:
+  still there; tick the box, close, reload: gone; ?: back.
 
 ## Placing proposals
 - Proposals as 3D objects fixed to the map, no 2D pins; preset menu with "create your own" (10/23 notes). done, live.
 - One menu at a time; the shape popup docked at the right so the radius slider holds still (10/24). done, live.
-- Ghost preview follows the cursor before placing, hovering 0.3 m with a shadow; R turns it (10/24). done, live.
+- Ghost preview follows the cursor before placing; R or the wheel turns it (10/24; the hover height and shadow disc
+  were removed 11/1). done, live.
 - Little icons for every preset, rendered from the objects (10/24). done, live.
 - Better proposal models (10/28, "the models you made are a bit clunky"): 21 clean low-poly glTFs built in Blender from
   a script (35-model-the-furniture), in metres, one material with flat muted colours: bench, café set, food truck with
@@ -66,19 +90,60 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   someone else's drawing forks a copy owned by you with your vote, the original untouched; selecting another's
   drawing without editing shows + / − (10/28; replaces the 10/24 lock rule). done. Verify: check 20's Votes line;
   schema change 80 (forked_from); drag another voter's bench: a second bench appears as yours.
+- "instead of delete have the standard −/+" (11/1): every drawing, mine or not, gets the same − / + row and nothing
+  says Delete; on mine the + shows as cast and − takes it back; a drawing of mine left with no votes leaves the map
+  (the reliability fleet's frontend-saves package turns that into a soft hide with a 5 s Undo and a "Yours, hidden"
+  rail line; see Reliability). No "Your version, with your vote" status, no "Your proposal · N people" line ("It should
+  not say anything. just be possible to go into layers to toggle mine vs others' votes"). staged. Verify: check 20's
+  Votes line; select your own drawing: − / + only.
+- "For:" and "Against:" (11/1, "I like the 'For:' Also do 'Against:'"): the panel lists by name the people whose vote
+  is + and, when there are any, those whose vote is −, on mine and on others'. staged. Verify: two identities vote
+  either way on one drawing; the panel's two lines.
+- The standard NYC parkitecture (11/1, "Add pickleball courts ... be more thorough"): 31 new types from NYC Parks' own
+  facility list (40-vote-on-proposals/parkitecture-research.md): pickleball, sand volleyball, handball and bocce courts,
+  a ring trek (the "monkey rings"), fitness station, swings, boulder, chess tables, spray shower, mini pitch, jogging
+  loop, picnic area, pergola, shade sail, overlook, stage, amphitheater, community garden, lawn, meadow, kayak launch,
+  barbecue area, kiosk, repair stand, wayfinding sign, stairs, boardwalk, granite blocks, and a Park facilities family
+  (comfort station, drinking fountain, bins, dog run); each sized to the standard, pictured, placed in the Add menu
+  and known to the type resolver ("pickle ball", "monkey bars"); 14 new Blender models, 228 KB of models in all.
+  Courts pave their true rectangle inside the square footprint (pickleball 9.1 × 18.3 m, sand pit 12 × 20 m, tennis
+  30 × 15 m) with lines, net, hoops or wall. staged. Verify: Add › Objects › Play and sport, Park facilities;
+  `npx vitest run 40-vote-on-proposals`; shots parkitecture-*.png in the 11/1 report.
 - Hover shows every overlapping proposal (10/23 notes). done, live (superseded by cluster hover below).
 - One hierarchical Add menu instead of the Place and Draw path menus (10/28): Add ▾ of fixed width (armed name cut with an
   ellipsis) drops a plate under it; Objects / Paths › families with their swatch › types with their pictures, revealed
   on hover (a tap on a phone), search flattens it, arrows/Right/Left/Enter/Escape, the last group reopens. done (local).
   Verify: shots v12-menu.png (Objects › Greening), v12-menu-390.png; `npx vitest run 30-draw-proposals/59-group-the-presets.test.ts`.
 - One panel per selected drawing instead of the popup and the card (10/28): type switcher (the same tree), shape or a
-  path's width, the note, "Your proposal · N people" with Delete or the Cast buttons; no "Fixed", no "+ Place it" (placing
-  saves with the author's vote), size and angle on the selection box. done (local). Verify: shot v12-panel.png.
+  path's width, the note, the − / + row, "For:" and "Against:"; no "Fixed", no "+ Place it" (placing saves with the
+  author's vote), size and angle on the selection box (11/1: the width is a slider from 0.1 m, the path raster's
+  resolution, to 30 m in 0.1 steps, "the width should be a slider not an updown arrow"). staged. Verify: shot v12-panel.png;
+  check 20's path line (slider floor 0.1).
 
 - CAD-style selection instead of knobs (10/28): a footprint box with four corner handles that scale and a stem
   handle that rotates in 5° steps (15° with Shift) with readouts; during placement or selection a two-finger
   scroll rotates and a pinch (ctrl-wheel or touch) resizes while over the object; the camera keeps its gestures
-  elsewhere. done. Verify: check 20's Selection box and Touch pinch lines; shots v12-selection-box.png, v12-pinch.png.
+  elsewhere. done. The wheel turns 0.09° a pixel, 1.8× the first rate (11/1, "spin a little faster"). staged.
+  Verify: check 20's Selection box and Touch pinch lines (100 px of wheel → 9°); shots v12-selection-box.png, v12-pinch.png.
+
+## What is already there
+- Propose to move or remove what is already there (11/1, "select something that is already there in real life and
+  propose to move or remove it", "make the walk paths selectable too. and the tennis courts!"): in Select, a tree, a
+  court, a pitch, a playground, a plaza or a walk path under the pointer wears a dashed grey-and-white "here today"
+  outline and tag; a click opens its panel (Remove, Move). Remove saves a remove-<kind> proposal on the thing's
+  footprint with the author's +, read as a vote against keeping it ("Against keeping it: N · For keeping it: M"); the
+  thing stays drawn under a grey hatch. Move arms a placement of the same thing and saves a move-<kind> with from and
+  to (a faint copy and a dashed line). Ten change types in a "Changes to what's there" family (hue 329), kept out of
+  the Add menu; the API checks the thing's kind, id and footprint (schema change 90). Ids are derived from the data
+  (tree:x:y, area:kind:hash, way:osm id) until the scan carries census and OSM ids. staged. Verify: `?view=ramp`, Select,
+  hover a tree: the outline and tag; Remove: a hatched footprint and a row in /api/submissions with `existing`;
+  `npx vitest run 30-draw-proposals/65-pick-what-is-there`; pytest's changes-to-what-is-there test.
+- Feasibility of everything that is already there ("doesn't cause a crazy performance degradation", 11/1): measured
+  headless at the ramp view, 9,473 trees, 118 play areas and 969 walk paths indexed in about 0.6 s after fetch (the only
+  new bytes are streets.json, 361 KB gzipped, and play-areas.json); a hover is one ray plus a 3 × 3 cell lookup, no
+  measurable frame cost; the 78 court objects add 31 draw calls and 2 % of triangles at 70 m and nothing at the far
+  view (hidden past 400 m). Buildings (LOD2 meshes by id) M, roads (way ids into the street tiles) M/L, decks S: in the
+  11/1 move-remove report. done (measured).
 
 ## Paths
 - Press-and-drag draws along the terrain's shortest path; drag the body to reshape; two points make it votable;
@@ -86,7 +151,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Hovered waypoint circles on a 0.5 m grid, filled while dragging, click to remove, only until others vote (10/24
   evening). done. Verify: check 20's Waypoints line; shots v11-waypoint-*.png.
 - Drag a path's start or end to move it (hollow circle on hover, filled while dragging, first or last leg re-routed,
-  0.5 m grid); extend from a "+" just beyond each end instead (10/28). done. Verify: check 20's Ends line; shots v12-path-end-*.png.
+  0.5 m grid) (10/28); the "+" handles beyond each end are gone (11/1, "that option shouldn't be possible. i can just
+  drag that end point ... and click within to add another waypoint"). staged. Verify: check 20's Ends line (0 "+");
+  shots v12-path-end-*.png.
 
 ## Heat, clusters and consensus
 - Translucent round heat, not square (10/19). done, live.
@@ -98,6 +165,23 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   v11-cluster-hover.png; the tree-and-bush unit test in 50-find-hotspots/40-carve-the-clusters.test.ts.
 - Pixel colour = the dominant proposal's type colour, opacity by its votes, single votes nearly transparent (10/24
   evening). done. Verify: `?view=top` with one drawing: its colour, barely visible; after votes: solid.
+- Layers › Votes: Mine or Others' (11/1, "two viewing modes (in the layers view) – one for my own proposals, another
+  for the emerging consensus"): Mine shows only my drawings and votes and a heat from them; Others' shows others'
+  drawings in full only inside emerging clusters, the rest (and mine outside them) at 15 %, with the heat from inside;
+  kept between visits. The simple rule (50-find-hotspots/48-score-the-consensus.ts, `CONSENSUS`): a cluster is emerging
+  consensus with at least max(2, 10 % of the map's voters) distinct voters and at most 35 % of its votes on other types.
+  staged. Verify: the Layers popover; check 30 seeds clusters: Others' shows the qualifying one and hides a lone vote;
+  `npx vitest run 50-find-hotspots/48`.
+- A wider version paints fainter (11/1, "if I vote for a wider version on an already voted proposal, the wider
+  version shows up visibly fainter"): overlapping proposals of one type are ranked narrowest first and each wider step
+  gets 0.6× the strength, in the heat and on the ground (49-fade-the-wider.ts). staged. Verify: fork a 3 m lane to 9 m:
+  the wide band is pale, the narrow one dark on top; `npx vitest run 50-find-hotspots/49`.
+- Heat without aliasing (11/1, "I don't like the aliasing on the colored texture"): feathered cell edges, a mipmapped
+  anisotropic texture, cluster outlines as crisp draped vector lines. staged (the mipmaps matter most on a real GPU;
+  unverified there). Verify: `?view=ramp` with votes: no stair-steps on the colour; before/after crops in the 11/1 report.
+- The hotspot leaderboard (11/1): a row opens its top proposal's panel and flies the camera to it; closing the panel
+  returns to the list at the same scroll with the row on; ▾ folds the list to "Hotspots · N", kept between visits.
+  staged. Verify: click row 2; close; the list is back; fold; reload: still folded.
 
 ## Live presence
 - Others' placements as paler 2D ghost sprites with the person's name and the proposal text; a placement effect that
@@ -107,6 +191,11 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   route's strip along its last positions, thin outline over a 20 % fill in the type's colour, paler than one's own;
   one instanced quad, pooled. done (local). Verify: `.venv/bin/python check-it-works/60-simulate-the-neighbours.py
   --agents 2`, then ?view=ramp&distance=150; shot v12-ghost-outline.png.
+- Simulated neighbours that also place (11/1, "Have some other agents place/hover objects so I can feel the
+  interactive version"): `60-simulate-the-neighbours.py --agents 6 --place 2` saves a real placement per agent per lap
+  under the agent's name (a court, a path, a planter, a bench, a food truck, a tree), keeps at most N each, and removes
+  every row it made on exit, so the database is left as found; the lead runs it on the live channel. staged.
+  Verify: run it against your own API; `/api/submissions` gains and loses the agents' rows.
 
 ## Names and identity
 - "Name yourself" plate on first visit with anonymous defaults; names on cards; optional City Edit Auth0 (10/24
@@ -124,16 +213,56 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - No Trees button in the toolbar and no Summer grass setting (10/28): Layers lists Trees, Buildings, Bridges only; the
   summer grading is always on and `?green=0` does nothing. done (local). Verify: the toolbar shows Place, Draw path, Select,
   Layers; the Layers popover.
+- No selectable text except proposal text (11/1): `user-select: none` on the page; only the note, a proposal's name,
+  the hover card's names, the map labels and inputs select. staged. Verify: double-click the toolbar: nothing selects;
+  the note's text does.
 
 ## Data, export and process
 - Notes per drawing, hide others', live refresh, divisive sort, GeoJSON and hotspots.json exports, site features
   drop-in (10/20 notes). done, live. Verify: Export links in the hotspots card.
-- Refactor behind the contracts, payload under 15 MB (10/23). done. Verify: check 05's Payload line (6.8 MB first paint).
+- Refactor behind the contracts, payload under 15 MB (10/23). done. The build now carries streets.json and
+  play-areas.json for the existing things, so the budgets are 18 MiB of data and 22 MiB in all (11/2; a slimmer client
+  copy of streets.json is queued). Verify: 70-deploy-the-prototype/10-build-the-client.sh prints and checks both.
 - Deployed at https://sphericalharmonics.org/exit12n/ with the API on Cloud Run and Postgres (10/24). done, live.
   Verify: `node 70-deploy-the-prototype/40-smoke-the-live-site.mjs`.
 - Code on GitHub, private, Brook as collaborator (10/24). done. Verify: https://github.com/edbltn/exit12n.
+- Deploy on merge (11/1, "open a staged PR ... if I merge it will deploy (test the Github actions a bit)"): GitHub
+  Actions check every PR (types, tests, the purpose tree, the build and its payload) and deploy production on a merge
+  to main (the API to Cloud Run through Workload Identity, the site into the sphericalharmonics repo with a deploy
+  key, then the smoke); staging on demand at https://sphericalharmonics.org/exit12n-staging/ with its own Cloud Run
+  service and database. Tested: the check run, a staging deploy end to end and the guard that refuses production from
+  any ref but main; production has not been deployed by the Actions yet. staged. Verify: the Actions tab of PR #1;
+  70-deploy-the-prototype/README.md for every setup command.
+- The reliability audit (11/1, "agents with different skill sets to do an audit ... another shepherd agent to ... fix
+  the reliability issues"): three read-only audits (front end, API and store, pipelines and deploy; 46 findings, 7 P0)
+  and a fix shepherd landing packages on the branch; the reports and the plan are in the lead's state directory
+  (audit/). See Reliability below.
+
+## Reliability (the 11/1 audit's fixes)
+- Bad geometry refused, a poisoned row hidden instead of blanking everyone's feed, duplicate and torn writes settled,
+  waypoints bounded, the owner check inside the write (A-01, A-03 to A-08). staged. Verify: pytest 40-vote-on-proposals;
+  POST a coordinate of 1e400: 422.
+- The identity salt lives in Secret Manager and a failed lookup stops the deploy instead of rotating it; production
+  refuses to start without a salt (A-02 / O-01). staged. Verify: 70-deploy-the-prototype/20-deploy-the-api.sh;
+  `EXIT12N_ENV=prod` with no salt: the API exits.
+- A build with missing data fails instead of shipping an empty board; `--outDir` never writes into the project; a fresh
+  clone's documented checks pass; the start script reports an API that did not start (O-03, O-04, O-09, O-13, O-14). staged.
+- The path tool recovers from a dead routing worker, a missing aerial photo no longer blanks the board, the API is given
+  up after 8 s at load (F-09, F-06, F-05). staged.
+- Presence: a blocked WebSocket writer is disconnected, every send has a deadline, a quiet peer's ghost fades, the hub
+  stops at shutdown (A-09, A-14, F-12). staged once the fix shepherd's commit lands.
+- Front-end saves (F-01 to F-03: retry a failed save, an offline buffer, a soft hide with Undo instead of a one-tap
+  delete, a "Yours, hidden: N" rail line): in progress (frontend-saves package).
 
 ## Open decisions for Eric
+- Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in
+  the 11/1 parkitecture report); until then the square is the outline and the stamp, the model paves the true rectangle.
+- Hatch the court slab itself for a removal (needs a hook in the court object); fade a removed or moved tree's own
+  instance; move a walk path with the pointer (verified only through the tools API); the existing-thing panel's proper
+  home in the drawing chrome (today a bridge card in the rail).
+- Carry census tree ids and OSM ids through 15-scan so change proposals stop deriving ids.
+- The ground lettering looks doubled and jaggy in headless shots (62-letter-the-ground's text atlas): check on a real GPU.
+- A slimmer client copy of streets.json (footways and ids only, gzipped) to bring the data payload back under 16 MiB.
 - Strict pavement vs the 3 m margin for the "returned" polygon (now superseded by the wider wedge; the pavement
   polygon is kept in easement.geojson as kind "returned").
 - "NYC DOT roadway strip through Riverside Park" rather than "NYSDOT easement" in CB9 materials.
