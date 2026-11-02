@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector2, Vector3 } from "three";
-import { CameraRig, RIG, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, type Pose, isDoublePress } from "./35-rig-the-camera";
+import { CameraRig, RIG, buttonToLetGo, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, touchPressIs, type Pose, isDoublePress } from "./35-rig-the-camera";
 
 const flat = () => 0;
 const slope = (x: number, y: number) => 0.05 * x + 0.02 * y;
@@ -132,5 +132,38 @@ describe("the double press", () => {
     expect(isDoublePress(click, { t: 1000 + RIG.doublePressMs + 1, x: 200, y: 300 })).toBe(false); // too late
     expect(isDoublePress(click, { t: 1100, x: 200 + RIG.doublePressPx + 1, y: 300 })).toBe(false); // too far
     expect(isDoublePress(null, { t: 1100, x: 200, y: 300 })).toBe(false);
+  });
+});
+
+describe("a finger on the map with an object armed: a pan or a hold (F-10)", () => {
+  it("is a pan once it moves past the slop before the hold time", () => {
+    expect(touchPressIs(RIG.pressSlopPx + 1, RIG.touchHoldMs - 1)).toBe("pan");
+    expect(touchPressIs(150, 40)).toBe("pan");
+  });
+  it("is a hold (the ghost in the hand) once it stays within the slop for the hold time, whatever it does after", () => {
+    expect(touchPressIs(RIG.pressSlopPx, RIG.touchHoldMs)).toBe("hold");
+    expect(touchPressIs(80, RIG.touchHoldMs + 200)).toBe("hold");
+  });
+  it("is undecided while it is young and still (a tap lifted now places through the click)", () => {
+    expect(touchPressIs(0, 0)).toBeNull();
+    expect(touchPressIs(RIG.pressSlopPx, RIG.touchHoldMs - 1)).toBeNull();
+  });
+  it("holds about 150 ms", () => { expect(RIG.touchHoldMs).toBeGreaterThanOrEqual(120); expect(RIG.touchHoldMs).toBeLessThanOrEqual(200); });
+});
+
+describe("a button clicked with a pointer gives the keys back to the map (F-11)", () => {
+  const button = { tagName: "BUTTON" };
+  const inside = (b: object | null) => ({ closest: (sel: string) => (sel === "button" ? b : null) });
+  it("lets go of a button (or a glyph inside one) clicked with a mouse or a finger", () => {
+    expect(buttonToLetGo({ detail: 1, target: inside(button) })).toBe(button);
+    expect(buttonToLetGo({ detail: 2, target: inside(button) })).toBe(button);
+  });
+  it("keeps the focus where the keyboard put it (Enter or Space on a button: detail 0)", () => {
+    expect(buttonToLetGo({ detail: 0, target: inside(button) })).toBeNull();
+  });
+  it("leaves anything that is not a button alone (a text field, a slider, the canvas)", () => {
+    expect(buttonToLetGo({ detail: 1, target: inside(null) })).toBeNull();
+    expect(buttonToLetGo({ detail: 1, target: null })).toBeNull();
+    expect(buttonToLetGo({ detail: 1, target: {} })).toBeNull();
   });
 });

@@ -567,7 +567,9 @@ export class DrawingTool {
   }
   /** Take my + back from the selection: with no + left on it the drawing is hidden (kept in the store) and
    *  unselected; with others still for it only my + goes. A drawing not saved yet is dropped here, with no store
-   *  call. Either way Undo (undoWithdraw) puts it back for UNDO_MS. Null when nothing of mine is selected. */
+   *  call. Either way Undo (undoWithdraw) puts it back for UNDO_MS. Null when nothing of mine is selected. The map
+   *  shows it at once as it will stand (a slow answer left it selected and shown for seconds); a store that refuses
+   *  puts it back as it was, selected again if nothing else is. */
   async withdrawSelected(): Promise<Submission | null> {
     const sel = this.selected();
     if (!sel || !this.editable(sel)) return null;
@@ -576,10 +578,20 @@ export class DrawingTool {
       this.discardPending(sel.id);
       return sel;
     }
-    const saved = await this.writing(() => this.deps.store.vote(sel.id, this.deps.voterId, 0));
+    const without = { ...sel, votes: sel.votes.filter((v) => v.voterId !== this.deps.voterId) };
+    this.subs.set(sel.id, without);
+    if (!hasSupport(without)) this.select(null);
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+    let saved: Submission;
+    try { saved = await this.writing(() => this.deps.store.vote(sel.id, this.deps.voterId, 0)); } catch (e) {
+      if (this.subs.get(sel.id) === without) this.subs.set(sel.id, sel);
+      if (this.selectedId === null) this.select(sel.id);
+      this.deps.onChange({ paint: true, chrome: true, submissions: true });
+      throw e;
+    }
     this.keep(saved);
     this.lastWithdrawn = { sub: saved, at: Date.now(), wasUnsaved: false };
-    if (!hasSupport(saved)) this.select(null);
+    if (!hasSupport(saved) && this.selectedId === sel.id) this.select(null);
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
     return saved;
   }

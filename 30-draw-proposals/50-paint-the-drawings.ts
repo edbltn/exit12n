@@ -61,6 +61,17 @@ const DIRTY_PAD_PX = 8;
 /** How high the highlights stand over the ground, and how often they touch it. */
 const HIGHLIGHT_LIFT_M = 0.35, HIGHLIGHT_STEP_M = 1;
 
+/** How big a selection box handle is drawn (`facePx`) and how big an area takes a press on it (`hitPx`): on a touch
+ *  screen (`coarse`) a 32 px face in a 44 px area, Apple's least target; with a mouse the small corners (12 px) and
+ *  stem (16 px), hit where they are drawn. */
+export function handleSizes(kind: "corner" | "rotate", coarse: boolean): { facePx: number; hitPx: number } {
+  if (coarse) return { facePx: 32, hitPx: 44 };
+  const px = kind === "corner" ? 12 : 16;
+  return { facePx: px, hitPx: px };
+}
+/** Whether the main pointer is a finger (a touch screen). */
+const coarsePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 export class DrawingPainter {
   private readonly layers: OverlayLayer[];
   /** Per layer, the box the shaders take from a finer layer instead (the wide layer's hole is the fine layer). */
@@ -243,11 +254,19 @@ export class DrawingPainter {
   }
 
   // ── handles over the scene ──────────────────────────────────────────────
-  /** A handle over the scene; `look` is its inline style (the stylesheet's .handle gives it the pointer). */
-  private handle(x: number, y: number, kind: HandleKind, subId: string | null, title: string, index = 0, look = ""): void {
+  /** A handle over the scene; `look` is its inline style (the stylesheet's .handle gives it the pointer). With `hitPx`
+   *  the element is a transparent hit area that size and the look is its face, centred in it. */
+  private handle(x: number, y: number, kind: HandleKind, subId: string | null, title: string, index = 0, look = "", hitPx = 0): void {
     const el = document.createElement("div");
     el.className = `handle handle-${kind}`;
-    if (look) el.style.cssText = look;
+    if (hitPx) {
+      const cursor = /cursor:([^;]+)/.exec(look)?.[1] ?? "grab";
+      el.style.cssText = `width:${hitPx}px;height:${hitPx}px;border:0;border-radius:0;background:transparent;display:grid;place-items:center;cursor:${cursor}`;
+      const face = document.createElement("div");
+      face.className = "handle-face";
+      face.style.cssText = `${look};box-sizing:border-box;pointer-events:none`;
+      el.append(face);
+    } else if (look) el.style.cssText = look;
     el.title = title;
     el.setAttribute("aria-hidden", "true");
     if (subId) el.addEventListener("pointerdown", (ev) => this.onHandleDown(ev, subId, kind, index));
@@ -297,9 +316,11 @@ export class DrawingPainter {
     const sel = this.tool.selected();
     const box = this.boxed();
     if (box) {
-      const b = selectionBox(box), look = (cursor: string) => `width:12px;height:12px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
-      b.corners.forEach(([x, y], i) => this.handle(x, y, "corner", box.id, "Drag to resize", i, look(i % 2 ? "nesw-resize" : "nwse-resize")));
-      this.handle(...b.stem, "rotate", box.id, "Drag to turn (Shift: 15° steps)", 0, `width:16px;height:16px;border:2px solid ${box.color};background:#fff`);
+      // a finger's handles are bigger, each in a 44 px hit area (F-13); a mouse keeps the small ones
+      const coarse = coarsePointer(), corner = handleSizes("corner", coarse), stem = handleSizes("rotate", coarse);
+      const b = selectionBox(box), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
+      b.corners.forEach(([x, y], i) => this.handle(x, y, "corner", box.id, "Drag to resize", i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx));
+      this.handle(...b.stem, "rotate", box.id, "Drag to turn (Shift: 15° steps)", 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
     }

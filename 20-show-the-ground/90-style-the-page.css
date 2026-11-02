@@ -284,6 +284,13 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .kite.active { transform: scale(1.4); }
 .kite.active .kite-glyph { text-shadow: 0 1px 0 var(--selection), 0 -1px 0 var(--selection), 1px 0 0 var(--selection), -1px 0 0 var(--selection); }
 #labels .cursor-kite .kite { pointer-events: none; opacity: .9; }
+/* a finger's kites: 32 px wide in a 44 px hit area (the box's corners and stem size themselves, 50) */
+@media (pointer: coarse) {
+  .kite { left: -16px; width: 32px; height: 46px; }
+  .kite::before { content: ""; position: absolute; inset: -6px; }
+  .kite-glyph { font-size: 27px; }
+  .kite-stem { height: 14px; }
+}
 .kite-hint { position: absolute; left: 14px; bottom: 26px; white-space: nowrap; font-size: var(--font-caption); color: var(--ink-strong); padding: 2px 6px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
 
 /* ── keyboard: focus shows as City Edit's selection, a white hairline with square corners ── */

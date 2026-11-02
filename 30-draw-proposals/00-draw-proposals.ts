@@ -1,7 +1,8 @@
 // Step 30: drawing on the ground. Place a preset by clicking the ground (its ghost follows
 // the cursor first, turned with R, Shift+R, the wheel or a two-finger scroll over it and
-// resized with a pinch over it; on a touch screen it follows the finger and goes down on
-// release, and a second finger pinches it); draw a path by pressing on the ground and dragging
+// resized with a pinch over it; on a touch screen a finger that moves pans the camera, one held still
+// for 150 ms takes it (it follows the finger and goes down on release, never on a cancelled touch), a
+// tap puts it down, and a second finger pinches it when it starts on it, else the camera); draw a path by pressing on the ground and dragging
 // (it follows the surface's shortest way, routed by the worker), its kites showing as it goes;
 // reshape a line by dragging it from the node under the pointer (a hollow circle every 0.5 m
 // along it, and on its bends and ends: a bend made or moved there, an end moved, its leg
@@ -32,6 +33,7 @@ import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo } from "./60-show-the-drawing-chrome";
 import { ChangeObjects, ExistingPanel, loadWhatIsThere, pickStandingTree, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
+import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
 
 export type { Mode };
 
@@ -197,11 +199,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   /** The gesture under way, the drawing as it was when it began (Escape puts it back), where it was pressed (and by
    *  which pointer), whether it has moved further than a click would, the box corner grabbed, and a pinch. */
   let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; pointerId: number; dragged: boolean;
-    corner: [number, number] | null; pinch: Pinch | null } | null = null;
+    corner: [number, number] | null; pinch: Pinch | null; press: { x: number; y: number; t: number } | null } | null = null;
   function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
-    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, pinch: null };
+    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, pinch: null, press: null };
     setHover(null);
     setHoverThing(null);
     painter?.setCursorKite(null);
@@ -216,6 +218,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (!g) return;
     if (g.pinch) { pinchTo(g.pinch, ev); return; }
     if (ev.pointerId !== g.pointerId) return;
+    // a finger whose hold was called on a stalled frame, but whose own events say it moved first: it was a pan
+    if (g.kind === "ghost" && g.press) {
+      const is = touchPressIs(Math.hypot(ev.clientX - g.press.x, ev.clientY - g.press.y), ev.timeStamp - g.press.t);
+      if (is === "pan") { ghostToCamera(ev); return; }
+      if (is === "hold") g.press = null;
+    }
     g.last = ev;
     // a press that has not left the click's few pixels is still a click (on a bend: it removes it)
     if (!g.dragged && Math.hypot(ev.clientX - g.from.x, ev.clientY - g.from.y) <= DRAG_PX) return;
@@ -257,16 +265,24 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const g = gesture;
     // a pinch ends when either finger lifts; another pointer's lift is not this gesture's
     if (g && !g.pinch && ev.pointerId !== g.pointerId) return;
+    // a cancelled touch (an edge swipe, a notification, a palm) puts nothing down
+    if (g?.kind === "ghost" && ev.type === "pointercancel") { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); showGhost(null); return; }
     // a finger lifted from the ghost puts it down where it was (or is refused there)
     if (g?.kind === "ghost") { const p = ground.pick(ev.clientX, ev.clientY); endGesture(true); objects?.setGhost(null); changes?.setGhost(null); if (p) place(p); return; }
     // a pinched ghost is resized, not put down: the next touch shows it again
     if (g?.kind === "pinch" && !g.base) { endGesture(false); showGhost(null); return; }
     endGesture(false);
   }
-  /** A second finger while the first holds the ghost or the selected place (or presses it): the two pinch it. */
+  /** A second finger while the first holds the ghost (both on it) or the selected place (or presses it): the two pinch
+   *  it. A second finger anywhere else, or while the first is still undecided, goes on to the camera with the first. */
   function startPinch(ev: PointerEvent): boolean {
+    if (touch && ev.pointerId !== touch.pointerId) { disarmTouch(); return false; }
     const g = gesture;
     if (!g || g.pinch || ev.pointerType !== "touch" || (g.kind !== "ghost" && g.kind !== "move")) return false;
+    if (g.kind === "ghost" && !overGhost(ground.pick(ev.clientX, ev.clientY))) {
+      ghostToCamera({ pointerId: g.pointerId, clientX: g.last?.clientX ?? g.from.x, clientY: g.last?.clientY ?? g.from.y, timeStamp: ev.timeStamp });
+      return false;
+    }
     ev.stopPropagation(); ev.preventDefault();
     if (g.kind === "move") tool.cancelMove();
     const first = { x: g.last?.clientX ?? g.from.x, y: g.last?.clientY ?? g.from.y }, second = { x: ev.clientX, y: ev.clientY };
@@ -293,6 +309,51 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       tool.resizePlacement((pn.widthM * factor) / tool.style.widthM);
       tool.turnPlacement(turn - tool.placeTurnDeg);
     }
+  }
+  /** The finger holding the ghost goes to the camera instead (a pan after all, or a second finger off the ghost): the
+   *  ghost is dropped, nothing is put down, and the rig pans from where the finger is. */
+  function ghostToCamera(first: PanStart): void {
+    endGesture(true); objects?.setGhost(null); changes?.setGhost(null); showGhost(null);
+    ground.rig.beginPan(first);
+  }
+  // A finger with an object armed: the camera has it (and pans) until it is held still for RIG.touchHoldMs; then the
+  // ghost is in the hand and goes down where it is lifted. A tap places through the click; a cancel places nothing.
+  let touch: { pointerId: number; x: number; y: number; t: number; last: PointerEvent; timer: ReturnType<typeof setTimeout> } | null = null;
+  function armTouch(ev: PointerEvent): void {
+    disarmTouch();
+    const t = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, t: ev.timeStamp, last: ev, timer: setTimeout(() => { if (touch === t) holdTouch(t.last); }, RIG.touchHoldMs) };
+    touch = t;
+    // in the capture phase, before the rig hears the move: a hold decided on it takes the move from the camera
+    window.addEventListener("pointermove", onTouchMove, true);
+    window.addEventListener("pointerup", onTouchEnd);
+    window.addEventListener("pointercancel", onTouchEnd);
+  }
+  function disarmTouch(): void {
+    if (!touch) return;
+    clearTimeout(touch.timer);
+    touch = null;
+    window.removeEventListener("pointermove", onTouchMove, true);
+    window.removeEventListener("pointerup", onTouchEnd);
+    window.removeEventListener("pointercancel", onTouchEnd);
+  }
+  function onTouchMove(ev: PointerEvent): void {
+    const t = touch;
+    if (!t || ev.pointerId !== t.pointerId) return;
+    t.last = ev;
+    const is = touchPressIs(Math.hypot(ev.clientX - t.x, ev.clientY - t.y), ev.timeStamp - t.t);
+    if (is === "pan") disarmTouch(); // the camera keeps it
+    else if (is === "hold") holdTouch(ev);
+  }
+  function onTouchEnd(ev: PointerEvent): void { if (touch && ev.pointerId === touch.pointerId) disarmTouch(); }
+  /** Held still: the ghost under the finger, taken from the camera (and no click when it lifts). */
+  function holdTouch(ev: PointerEvent): void {
+    const t = touch;
+    if (!t || gesture || tool.mode !== "place" || app.state.menu) { disarmTouch(); return; }
+    disarmTouch();
+    down = null;
+    take(ev, "ghost", null);
+    gesture!.press = { x: t.x, y: t.y, t: t.t };
+    showGhost(ground.pick(ev.clientX, ev.clientY));
   }
   /** Let go: save what the gesture made, or with `cancel` (Escape) drop it and put the drawing back. */
   function endGesture(cancel: boolean): void {
@@ -323,10 +384,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (startPinch(ev)) return;
     if (ev.target !== canvas || ev.button !== 0 || ev.shiftKey || !ev.isPrimary || gesture) return;
     if (tool.mode === "place" && ev.pointerType !== "mouse" && !app.state.menu) {
-      // a finger: the ghost appears under it while it is down, and goes down on release
-      const p = ground.pick(ev.clientX, ev.clientY);
-      take(ev, "ghost", null);
-      if (p) showGhost(p);
+      // a finger: the camera has it until it is held still (then the ghost is in the hand, put down on release)
+      armTouch(ev);
       return;
     }
     if (tool.mode === "path") {
@@ -523,7 +582,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (!painter || (painter.hoverThing?.id ?? null) === (t?.id ?? null)) return;
     painter.hoverThing = t;
     painter.paint();
-    changes?.setTag(tool.selectedThing ?? t);
+    const tagged = tool.selectedThing ?? t;
+    changes?.setTag(tagged, !!tagged && tool.removalLeads(tagged));
   }
   canvas.addEventListener("pointermove", (ev) => {
     if (gesture || ev.buttons) { if (!gesture) setHover(null); return; }
