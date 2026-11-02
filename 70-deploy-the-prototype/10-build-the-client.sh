@@ -8,7 +8,7 @@
 # set (the Actions' check build sets it, so it needs no gcloud); EXIT12N_BASE_PATH overrides the base.
 # Writes dist/data-manifest.json (each data file's bytes and sha256) and diffs it against the live folder's.
 # Checks: every data file in the bundle is tracked in git (so a fresh checkout and the Actions build the same
-# bundle), no file over GitHub's 100 MB, dist/ under 20 MiB and its data under 16 MiB.
+# bundle), no file over GitHub's 100 MB, dist/ under 22 MiB and its data under 18 MiB (raised from 20/16 for streets.json, 2026-11-01).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -75,7 +75,7 @@ files = [(os.path.getsize(os.path.join(d, f)), os.path.join(d, f)) for d, _, fs 
 mib = lambda n: n / 1048576
 total = sum(n for n, _ in files)
 data = sum(n for n, f in files if f.startswith(("dist/10-", "dist/15-")))
-line = f"dist {mib(total):.2f} MiB in {len(files)} files, of which data {mib(data):.2f} MiB (budgets 20 and 16)"
+line = f"dist {mib(total):.2f} MiB in {len(files)} files, of which data {mib(data):.2f} MiB (budgets 22 and 18)"
 print(f"== {line}; largest:")
 for n, f in sorted(files, reverse=True)[:5]:
     print(f"  {mib(n):.2f} MiB  {f}")
@@ -83,6 +83,6 @@ if os.environ.get("GITHUB_STEP_SUMMARY"):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
         fh.write(f"{line}; base {sys.argv[1]}, API {sys.argv[2]}\n")
 fail = [f"{f} is over GitHub's 100 MB file limit" for n, f in files if n >= 100 * 10**6]
-fail += ["dist is over the 20 MiB budget"] * (total >= 20 * 1048576) + ["the data in dist is over the 16 MiB budget"] * (data >= 16 * 1048576)
+fail += ["dist is over the 22 MiB budget"] * (total >= 22 * 1048576) + ["the data in dist is over the 18 MiB budget"] * (data >= 18 * 1048576)
 sys.exit("\n".join(fail) or None)
 EOF
