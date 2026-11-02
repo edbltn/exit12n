@@ -1,86 +1,155 @@
 #!/usr/bin/env bash
-# Deploy the votes API to Cloud Run with its rows in Postgres. Idempotent: the database, its user and the
-# secret holding the DSN are made only when missing; every run builds and deploys the current code,
-# prints the URL and asks /api/health (Cloud Run keeps /healthz for itself). Prints no password and no DSN.
+# Deploy the votes API to Cloud Run with its rows in Postgres, for one environment. The same code runs on a
+# laptop and in the Actions (.github/workflows/deploy.yml):
+#
+#   20-deploy-the-api.sh [--env production|staging] [--service NAME] [--provision-only | --deploy-only]
+#
+# By default it provisions, then deploys. Provisioning (an owner's step, idempotent) makes the database, its
+# user, the DSN secret and the identity-salt secret when missing and lets the runtime account read them.
+# --deploy-only (the Actions) skips provisioning and needs both secrets to exist already; --provision-only
+# deploys nothing. Every deploy builds the current code, prints the URL and asks /api/health (Cloud Run
+# keeps /healthz for itself). Prints no password, DSN or salt.
+#
+# The identity salt hashes voter and ip ids, so it must never change for a database that has rows: it lives
+# in Secret Manager and the service reads it from there. A missing salt secret is made only for a service
+# Cloud Run confirms does not exist; an existing service's salt is copied into the secret as it is, and any
+# other answer from Cloud Run stops the script (audit A-02).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/70-deploy-the-prototype"
+
+ENVIRONMENT=production SERVICE="" MODE=all
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env) ENVIRONMENT="$2"; shift 2 ;;
+    --service) SERVICE="$2"; shift 2 ;;
+    --deploy-only) MODE=deploy; shift ;;
+    --provision-only) MODE=provision; shift ;;
+    *) echo "usage: $0 [--env production|staging] [--service NAME] [--provision-only | --deploy-only]" >&2; exit 2 ;;
+  esac
+done
+case "$ENVIRONMENT" in
+  production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api ;;
+  staging) NAME=exit12n-staging DB=exit12n_staging APP_ENV=staging MAX=2 DEFAULT_SERVICE=exit12n-api-staging ;;
+  *) echo "--env is production or staging, not '$ENVIRONMENT'" >&2; exit 2 ;;
+esac
+SERVICE="${SERVICE:-$DEFAULT_SERVICE}"
+DB_USER="$DB"
+SECRET="$NAME-database-url"
+SALT_SECRET="$NAME-identity-salt"
+
 PROJECT="${EXIT12N_GCP_PROJECT:-google-mpf-ywspom2sxeey}"
 REGION=us-central1
-SERVICE=exit12n-api
-INSTANCE=desire-path-votes-prod   # the existing Cloud SQL Postgres; exit12n gets a database of its own on it
-DB=exit12n
-DB_USER=exit12n
-SECRET=exit12n-database-url
+INSTANCE=desire-path-votes-prod   # the existing Cloud SQL Postgres; each environment gets a database of its own on it
 # The instance has a private IP only, so the service reaches it through the VPC connector City Edit uses.
 CONNECTOR=redis-connector
-SITE_ORIGIN=https://sphericalharmonics.org
+SITE_ORIGIN=https://sphericalharmonics.org   # production's /exit12n/ and staging's /exit12n-staging/ share it
 G=(--project "$PROJECT" --quiet)
+echo "== $ENVIRONMENT: service $SERVICE, database $DB, secrets $SECRET and $SALT_SECRET ($MODE)"
 
-echo "== database $DB on $INSTANCE"
-gcloud sql databases describe "$DB" --instance "$INSTANCE" "${G[@]}" >/dev/null 2>&1 \
-  || gcloud sql databases create "$DB" --instance "$INSTANCE" "${G[@]}"
+provision() {
+  echo "== database $DB on $INSTANCE"
+  gcloud sql databases describe "$DB" --instance "$INSTANCE" "${G[@]}" >/dev/null 2>&1 \
+    || gcloud sql databases create "$DB" --instance "$INSTANCE" "${G[@]}"
 
-echo "== user $DB_USER and secret $SECRET"
-# grep reads the whole list (no -q), so gcloud never dies of a closed pipe under pipefail.
-has_user() { gcloud sql users list --instance "$INSTANCE" "${G[@]}" --format='value(name)' | grep -x "$DB_USER" >/dev/null; }
-if ! gcloud secrets describe "$SECRET" "${G[@]}" >/dev/null 2>&1; then
-  # The password lives only in the secret: made here, set on the user, never printed.
-  host="$(gcloud sql instances describe "$INSTANCE" "${G[@]}" --format=json \
-    | python3 -c 'import json,sys; print(next(a["ipAddress"] for a in json.load(sys.stdin)["ipAddresses"] if a["type"] == "PRIVATE"))')"
-  pw="$(openssl rand -hex 24)"
-  if has_user; then
-    gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
-  else
-    gcloud sql users create "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+  echo "== user $DB_USER and secret $SECRET"
+  # grep reads the whole list (no -q), so gcloud never dies of a closed pipe under pipefail.
+  has_user() { gcloud sql users list --instance "$INSTANCE" "${G[@]}" --format='value(name)' | grep -x "$DB_USER" >/dev/null; }
+  if ! gcloud secrets describe "$SECRET" "${G[@]}" >/dev/null 2>&1; then
+    # The password lives only in the secret: made here, set on the user, never printed.
+    local host pw
+    host="$(gcloud sql instances describe "$INSTANCE" "${G[@]}" --format=json \
+      | python3 -c 'import json,sys; print(next(a["ipAddress"] for a in json.load(sys.stdin)["ipAddresses"] if a["type"] == "PRIVATE"))')"
+    pw="$(openssl rand -hex 24)"
+    if has_user; then
+      gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+    else
+      gcloud sql users create "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+    fi
+    printf 'postgresql://%s:%s@%s:5432/%s' "$DB_USER" "$pw" "$host" "$DB" \
+      | gcloud secrets create "$SECRET" --data-file=- --replication-policy=automatic "${G[@]}" >/dev/null
+    unset pw
+  elif ! has_user; then
+    echo "The secret $SECRET exists but the user $DB_USER does not: delete the secret and rerun." >&2; exit 1
   fi
-  printf 'postgresql://%s:%s@%s:5432/%s' "$DB_USER" "$pw" "$host" "$DB" \
-    | gcloud secrets create "$SECRET" --data-file=- --replication-policy=automatic "${G[@]}" >/dev/null
-  unset pw
-elif ! has_user; then
-  echo "The secret $SECRET exists but the user $DB_USER does not: delete the secret and rerun." >&2; exit 1
-fi
-RUNNER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
-gcloud secrets add-iam-policy-binding "$SECRET" --member "serviceAccount:$RUNNER" \
-  --role roles/secretmanager.secretAccessor "${G[@]}" >/dev/null
 
-# The identity salt hashes voter and ip ids; it must survive redeploys, so an existing one is kept.
-SALT="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format=json 2>/dev/null | python3 -c '
+  echo "== identity salt $SALT_SECRET"
+  if ! gcloud secrets describe "$SALT_SECRET" "${G[@]}" >/dev/null 2>&1; then
+    local out err salt
+    err="$(mktemp)"
+    if out="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format=json 2>"$err")"; then
+      # The service exists: its salt is a plain variable from before the secret. Copy it exactly; anything
+      # else (no salt, a reference to a secret that is gone, unreadable JSON) stops here.
+      salt="$(printf '%s' "$out" | python3 -c '
 import json, sys
-try:
-    env = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
-    print(next(e["value"] for e in env if e["name"] == "VOTE_IDENTITY_SALT"))
-except Exception:
-    pass' || true)"
-[ -n "$SALT" ] || SALT="$(openssl rand -hex 16)"
+env = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+salt = [e for e in env if e["name"] == "VOTE_IDENTITY_SALT"]
+if len(salt) != 1 or not salt[0].get("value"):
+    sys.exit("the service has no plain VOTE_IDENTITY_SALT to keep")
+print(salt[0]["value"], end="")')" || { echo "Refusing to make a new salt for the existing $SERVICE." >&2; rm -f "$err"; exit 1; }
+      echo "  copying $SERVICE's salt into the secret"
+    elif grep -qE 'Cannot find service|could not be found|NOT_FOUND' "$err"; then
+      salt="$(openssl rand -hex 16)"
+      echo "  $SERVICE does not exist yet: a new salt"
+    else
+      echo "Could not read $SERVICE, so its salt is unknown; stopping rather than making a new one:" >&2
+      cat "$err" >&2; rm -f "$err"; exit 1
+    fi
+    rm -f "$err"
+    printf '%s' "$salt" | gcloud secrets create "$SALT_SECRET" --data-file=- --replication-policy=automatic \
+      --labels app=exit12n "${G[@]}" >/dev/null
+    unset salt out
+  fi
 
-echo "== staging the API's files"
-STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
-mkdir -p "$STAGE/00-set-up" "$STAGE/40-vote-on-proposals/schema-changes" "$STAGE/60-describe-hotspots"
-cp "$HERE/Dockerfile" "$HERE/.gcloudignore" "$HERE/requirements.txt" "$STAGE/"
-cp "$ROOT/00-set-up/05-find-numbered-modules.py" "$STAGE/00-set-up/"
-# every numbered API module (the Store, the routers for people, sign-in, the type resolver, live presence, and the app)
-for f in "$ROOT"/40-vote-on-proposals/[0-9][0-9]-*.py; do case "$f" in *.test.py) ;; *) cp "$f" "$STAGE/40-vote-on-proposals/";; esac; done
-# the type resolver reads the proposal types and families at import
-cp "$ROOT/40-vote-on-proposals/nyc-proposal-types.json" "$ROOT/40-vote-on-proposals/proposal-families.json" "$STAGE/40-vote-on-proposals/"
-cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9][0-9]-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
-cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotspots/tales_link.py" "$ROOT/60-describe-hotspots/place_summary.py" \
-  "$STAGE/60-describe-hotspots/"
+  local runner
+  runner="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
+  for s in "$SECRET" "$SALT_SECRET"; do
+    gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" \
+      --role roles/secretmanager.secretAccessor "${G[@]}" >/dev/null
+  done
+}
 
-echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
-# Tales is off in production: TALES_BASE_URL is not set, so the API opens no rooms and says so.
-gcloud run deploy "$SERVICE" --source "$STAGE" --region "$REGION" "${G[@]}" \
-  --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi --cpu 1 --concurrency 80 --timeout 3600 \
-  --vpc-connector "$CONNECTOR" --vpc-egress private-ranges-only \
-  --set-secrets "EXIT12N_DATABASE_URL=$SECRET:latest" \
-  --set-env-vars "EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=prod,VOTE_IDENTITY_SALT=$SALT" \
-  --labels app=exit12n
+deploy() {
+  echo "== staging the API's files"
+  STAGE="$(mktemp -d)"
+  trap 'rm -rf "$STAGE"' EXIT
+  mkdir -p "$STAGE/00-set-up" "$STAGE/40-vote-on-proposals/schema-changes" "$STAGE/60-describe-hotspots"
+  cp "$HERE/Dockerfile" "$HERE/.gcloudignore" "$HERE/requirements.txt" "$STAGE/"
+  cp "$ROOT/00-set-up/05-find-numbered-modules.py" "$STAGE/00-set-up/"
+  # every numbered API module (the Store, the routers for people, sign-in, the type resolver, live presence, and the app)
+  for f in "$ROOT"/40-vote-on-proposals/[0-9][0-9]-*.py; do case "$f" in *.test.py) ;; *) cp "$f" "$STAGE/40-vote-on-proposals/";; esac; done
+  # the type resolver reads the proposal types and families at import
+  cp "$ROOT/40-vote-on-proposals/nyc-proposal-types.json" "$ROOT/40-vote-on-proposals/proposal-families.json" "$STAGE/40-vote-on-proposals/"
+  cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9][0-9]-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
+  cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotspots/tales_link.py" "$ROOT/60-describe-hotspots/place_summary.py" \
+    "$STAGE/60-describe-hotspots/"
 
-URL="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)')"
-echo "== $URL"
-for i in 1 2 3 4 5 6; do
-  if out="$(curl -fsS "$URL/api/health")"; then echo "health: $out"; exit 0; fi
-  sleep 5
-done
-echo "health: no answer from $URL/api/health" >&2; exit 1
+  # Clef (the type resolver's model) only when its account is named; without it the API's local fallback answers.
+  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV"
+  local secrets="EXIT12N_DATABASE_URL=$SECRET:latest,VOTE_IDENTITY_SALT=$SALT_SECRET:latest"
+  if [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+    env="$env,CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+    secrets="$secrets,CLOUDFLARE_API_TOKEN=exit12n-cloudflare-token:latest"
+  fi
+
+  echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
+  # Tales is off: TALES_BASE_URL is not set, so the API opens no rooms and says so. --set-env-vars and
+  # --set-secrets replace the service's whole lists, so a laptop and the Actions leave the same service.
+  gcloud run deploy "$SERVICE" --source "$STAGE" --region "$REGION" "${G[@]}" \
+    --allow-unauthenticated --min-instances 0 --max-instances "$MAX" --memory 512Mi --cpu 1 --concurrency 80 --timeout 3600 \
+    --vpc-connector "$CONNECTOR" --vpc-egress private-ranges-only \
+    --set-secrets "$secrets" --set-env-vars "$env" \
+    --labels "app=exit12n,environment=$ENVIRONMENT"
+
+  URL="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)')"
+  echo "== $URL"
+  [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$URL" >> "$GITHUB_OUTPUT"
+  for i in 1 2 3 4 5 6; do
+    if out="$(curl -fsS "$URL/api/health")"; then echo "health: $out"; return 0; fi
+    sleep 5
+  done
+  echo "health: no answer from $URL/api/health" >&2; exit 1
+}
+
+[ "$MODE" = deploy ] || provision
+[ "$MODE" = provision ] || deploy

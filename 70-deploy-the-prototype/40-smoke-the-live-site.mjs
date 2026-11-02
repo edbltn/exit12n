@@ -42,6 +42,17 @@ try {
     const good = health.status === 200 && /"store":"postgres"/.test(health.body);
     console.log(`${good ? "API: PASS" : "API: FAIL"} (${api}/health from the page: ${health.status} ${health.body.slice(0, 120)})`);
     ok &&= good;
+    // The live channel, opened from the page so the API's origin check is part of it; a second socket
+    // (the page's own is the first), closed at once, so it shows as a passer-by for a moment at most.
+    const live = await page.evaluate((a) => new Promise((done) => {
+      const u = new URL(`${a}/live`); u.protocol = u.protocol === "https:" ? "wss:" : "ws:"; u.searchParams.set("name", "smoke");
+      const ws = new WebSocket(u);
+      const t = setTimeout(() => { ws.close(); done({ open: false, why: "no open in 15 s" }); }, 15_000);
+      ws.onopen = () => { clearTimeout(t); ws.close(1000); done({ open: true, url: u.toString() }); };
+      ws.onclose = (e) => { clearTimeout(t); done({ open: false, why: `closed ${e.code}` }); };
+    }), api);
+    console.log(live.open ? `Live channel: PASS (${live.url} opened)` : `Live channel: FAIL (${live.why})`);
+    ok &&= live.open;
   }
 
   await page.waitForTimeout(1500);

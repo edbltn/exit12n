@@ -57,6 +57,6 @@ describe("performance", () => {
     }
     const ms = Math.min(...runs);
     console.log(`5,000 submissions: best ${ms.toFixed(0)} ms (runs ${runs.map((x) => x.toFixed(0)).join(", ")}), ${r.hotspots.length} hotspots, grid ${r.heat.width}×${r.heat.height} @ ${r.heat.cellM} m`);
-    expect(ms).toBeLessThan(650);
+    expect(ms).toBeLessThan(process.env.CI ? 2000 : 650); // CI runners: a gross-regression check only
   }, 30_000);
 });

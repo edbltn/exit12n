@@ -4,9 +4,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { chord3D, shortestSurfacePath, type HeightField } from "@draw-proposals/10-route-over-the-surface";
 
 const META = new URL("../10-fetch-the-ground/data/heights.json", import.meta.url);
-const F32 = new URL("../10-fetch-the-ground/data/heights.f32", import.meta.url);
+// The float grid the metadata names: a pipeline output, absent from a checkout that carries only the web copies.
+const F32 = existsSync(META) ? new URL(JSON.parse(readFileSync(META, "utf8")).heightsFile, META) : null;
 
-describe.skipIf(!existsSync(META))("surface routing on the real Exit 12N grid", () => {
+describe.skipIf(!F32 || !existsSync(F32))("surface routing on the real Exit 12N grid", () => {
+  if (!F32 || !existsSync(F32)) return; // a skipped suite's body still runs at collection
   const meta = JSON.parse(readFileSync(META, "utf8"));
   const buf = readFileSync(F32);
   const f: HeightField = { width: meta.width, height: meta.height, cellEastM: meta.cellEastM, cellNorthM: meta.cellNorthM,
