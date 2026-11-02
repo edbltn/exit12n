@@ -1,6 +1,6 @@
 // The viewer's chrome around the scene, one menu at a time: a slim toolbar (the logo, the
 // tools later steps put in it, and a Layers button whose popover holds each layer's toggle,
-// the trees' remembered between visits), the zoom cluster, the status
+// the trees' remembered between visits, and the choices later steps add there), the zoom cluster, the status
 // line every step reports into (loading, errors), and the handle that folds the rail into
 // a bottom sheet on a narrow screen. Also the HTML escaping and the focus-keeping render
 // every step's chrome uses.
@@ -34,8 +34,11 @@ export interface Chrome {
   setStats(text: string): void;
   /** The toolbar's slot for a step's tool buttons (before the Layers button). */
   tools: HTMLElement;
-  /** Add a switch of a later step's to the layers popover (the drawing step's "Others' drawings"). */
+  /** Add a switch of a later step's to the layers popover. */
   addToggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement;
+  /** Add a choice of a later step's to the layers popover, one of a few options (the hotspot step's Mine / Others' votes);
+   *  returns a setter that moves the choice without telling `onChange`. */
+  addChoice<T extends string>(name: string, legend: string, options: readonly (readonly [T, string])[], value: T, onChange: (value: T) => void): (value: T) => void;
 }
 
 /** Where the trees' toggle is kept between visits ("0" off, "1" on; on when nothing is kept). */
@@ -161,6 +164,17 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
       input.addEventListener("change", () => onChange(input.checked));
       list.appendChild(row);
       return input;
+    },
+    addChoice(name, legend, options, value, onChange) {
+      const group = document.createElement("div");
+      group.setAttribute("role", "radiogroup");
+      group.id = `${escapeHtml(name)}-choice`;
+      group.className = "layer-choice";
+      group.innerHTML = `<div class="eyebrow">${escapeHtml(legend)}</div>` + options.map(([v, label]) =>
+        `<label class="layer"><input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(v)}" ${v === value ? "checked" : ""}> ${escapeHtml(label)}</label>`).join("");
+      group.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => { if (input.checked) onChange(input.value as typeof value); }));
+      list.appendChild(group);
+      return (v) => { const input = group.querySelector<HTMLInputElement>(`input[value="${CSS.escape(v)}"]`); if (input) input.checked = true; };
     },
     setCounts(counts) {
       layers.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {

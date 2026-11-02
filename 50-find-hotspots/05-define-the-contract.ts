@@ -110,6 +110,11 @@ export interface Hotspot {
   support: number;
   oppose: number;
   both: number;
+  /** Emerging consensus (48-score-the-consensus): distinct voters across the allocated drawings, the share of their
+   *  votes not for the cluster's type, and whether the cluster passes `CONSENSUS`'s thresholds. */
+  activity: number;
+  conflict: number;
+  emerging: boolean;
 }
 
 export interface HeatGrid {
@@ -143,6 +148,8 @@ export interface HeatGrid {
    *  type, then the earliest), as an index into typeIds, and its votes (net with authoring as +1, times its fade). −1 / 0 where none. */
   dominant: Int32Array;
   dominantVotes: Float32Array;
+  /** Per cell: the strongest width fade (49-fade-the-wider) among the drawings of the dominant proposal's type covering it, 1 where nothing is wider; the painter multiplies its opacity by it. */
+  dominantFade: Float32Array;
   typeIds: string[];
   /** The largest dominantVotes: what the painter normalises the opacity by. */
   maxVotes: number;

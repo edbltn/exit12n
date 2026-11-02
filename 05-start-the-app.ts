@@ -83,7 +83,8 @@ async function main(app: App, debug: DebugHandle) {
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  const hotspots = showHotspots(app, ground);
+  const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id) });
+  hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   if (app.state.storeKind === "api") {
     const live = sharePresence(app, ground, tools, { name: () => people.myName, pulseIn: (id) => hotspots.pulseIn(id) });

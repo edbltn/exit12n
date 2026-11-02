@@ -4,24 +4,33 @@
 // The heat is painted into the ground overlay (so it drapes onto the terrain) in the colour of the placed objects: each cell its dominant proposal's type colour,
 // opacity growing with that proposal's votes. Every cluster the finder carves gets a thin
 // outline in its family's hue and a label ("Add tree +5") at its top drawing, the only text
-// the hotspots put on the map. In Select mode, hovering the ground lifts the cluster under
+// the hotspots put on the map; the outlines are vector lines draped on the ground, and the heat is
+// feathered and mipmapped, so neither steps nor shimmers. Under Votes in the Layers popover, Mine
+// shows only my drawings and votes and Others' others' where they agree (30-filter-by-the-view);
+// the drawing step reads each drawing's opacity here. In Select mode, hovering the ground lifts the cluster under
 // the pointer and the rail lists every drawing allocated to it, grouped by type with their
 // votes; a click keeps it selected until the next click. Hovering a drawing shows a small card
-// of the proposals in its cluster. `pulseIn(id)` ramps a new drawing's heat in over 600 ms.
+// of the proposals in its cluster. A leaderboard row opens its top proposal and flies there; closing
+// it brings the list back; the list folds to one line. `pulseIn(id)` ramps a new drawing's heat in over 600 ms.
 // It announces the selected hotspot to the app (step 60 listens for that).
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { GROUND_CLICK, GROUND_HOVER, type GroundPoint } from "@draw-proposals/00-draw-proposals";
-import { findHotspots, hotspotAt, summarizeHotspot, type Hotspot, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
+import { fadeTheWider, findHotspots, hotspotAt, summarizeHotspot, type Hotspot, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { TYPES_BY_ID, iconFor, nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { FAMILIES_BY_ID, familyColor, familyOf, typeColor } from "@vote-on-proposals/12-group-the-types";
 import { hasSupport, netVotes } from "@vote-on-proposals/20-describe-a-submission";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
+import { LinearMipmapLinearFilter } from "three";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { heatBounds, heatToRGBA } from "./10-paint-the-heat";
 import { labelsFor } from "./20-label-the-clusters";
+import { filterTheView, keptView, opacityOfLook, rememberView, type Look, type Me, type ViewFilter, type ViewMode } from "./30-filter-by-the-view";
 
 export interface HotspotView {
   update(subs: Submission[]): Promise<void>;
@@ -40,7 +49,30 @@ export interface HotspotView {
   pulseIn(id: string): void;
   /** What the last recompute cost (the finder, and the heat image), for the checks. */
   stats: { findMs: number; imageMs: number; recomputes: number };
+  /** The view chosen in the Layers popover: my drawings and votes, or others' (where they agree). */
+  mode(): ViewMode;
+  setMode(mode: ViewMode): void;
+  /** How the drawing step shows a drawing in the current view. */
+  lookOf(s: Pick<Submission, "id" | "authorId" | "votes">): Look;
+  /** How strongly the drawing step paints a drawing, in [0, 1]: its look in this view (0 hidden, faint), times its
+   *  width fade (a wider drawing over a narrower one of its type paints fainter, as in the heat). */
+  opacityOf(s: Pick<Submission, "id" | "authorId" | "votes">): number;
+  /** Told whenever the looks may have changed (a new view, new drawings or votes). */
+  onLooks(listener: () => void): void;
+  /** The leaderboard is folded to its one-line header. */
+  folded(): boolean;
+  setFolded(on: boolean): void;
 }
+
+export interface HotspotOptions {
+  /** Who I am, for the Mine view (without it nothing counts as mine). */
+  me?: Me;
+  /** Select a drawing the way a click on it does (opens its panel): a leaderboard row selects its cluster's top proposal. */
+  selectDrawing?: (id: string | null) => void;
+}
+
+/** Where the leaderboard's fold is kept between visits ("1" folded). */
+export const FOLD_KEY = "exit12n.hotspots.folded";
 
 const TOP_K = 10;
 const PULSE_MS = 600, PULSE_STEP_MS = 100;
@@ -58,15 +90,46 @@ export function withFamilies(subs: readonly Submission[]): Submission[] {
   return subs.filter(hasSupport).map((s) => ({ ...s, familyId: familyOf(s.typeId).id }));
 }
 
-export function showHotspots(app: App, ground: Ground): HotspotView {
+/** Chaikin's corner cutting on a closed ring, `passes` times: the marching-squares outline loses its grid steps. */
+export function smoothRing(ring: readonly (readonly [number, number])[], passes: number): [number, number][] {
+  let pts = ring.map(([x, y]) => [x, y] as [number, number]);
+  for (let p = 0; p < passes && pts.length >= 3; p++) {
+    const next: [number, number][] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, ay] = pts[i]!, [bx, by] = pts[(i + 1) % pts.length]!;
+      next.push([0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by], [0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by]);
+    }
+    pts = next;
+  }
+  return pts;
+}
+
+export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}): HotspotView {
   const { grid, overlay } = ground;
   const heatLayer = overlay.layer("heat", 2048); // the whole drawable area (easement + neighbourhood)
+  // About half a metre a texel over the whole area: mipmaps and anisotropy keep it from shimmering where it is seen
+  // small or at a slant (the GPU rebuilds the levels on each upload; the layer re-uploads only on a repaint).
+  heatLayer.texture.generateMipmaps = true;
+  heatLayer.texture.minFilter = LinearMipmapLinearFilter;
+  heatLayer.texture.anisotropy = 8; // three clamps it to what the GPU allows
+  heatLayer.texture.needsUpdate = true;
   const labels = labelsFor(ground);
   const card = document.createElement("div");
   card.className = "plate card"; card.id = "hotspot-card";
   ground.rail.appendChild(card);
 
   let subs: (Submission & { familyId: string })[] = [];
+  /** Every drawing on the map (the finder's input before the view filters it) and the finder's result over all of them. */
+  let allSubs: (Submission & { familyId: string })[] = [];
+  let allResult: HotspotResult | null = null, allStale = true;
+  /** 50-find-hotspots' width fade over every drawing on the map, for the drawing step's paint. */
+  let widthFade = new Map<string, number>();
+  let mode: ViewMode = keptView();
+  let filter: ViewFilter = filterTheView(mode, [], opts.me ?? null, null);
+  const lookListeners: (() => void)[] = [];
+  let folded = (() => { try { return localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } })();
+  /** A leaderboard row was clicked: when the drawing's panel closes, the list comes back with this row on. */
+  let fromList: { id: string; scroll: number; open: boolean } | null = null, closing = false;
   let selectedId: string | null = null;
   let hoveredId: string | null = null;
   let sort: "support" | "divisive" = "support";
@@ -75,12 +138,22 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
   let heatImage: HTMLCanvasElement | null = null;
   const labelled = new Set<string>();
   const view: HotspotView = { update, select, result: null, selected: null, describeSlot: () => card.querySelector<HTMLElement>("#describe-slot"), setSort, ranked, hovered, pulseIn,
-    stats: { findMs: 0, imageMs: 0, recomputes: 0 } };
+    stats: { findMs: 0, imageMs: 0, recomputes: 0 },
+    mode: () => mode,
+    setMode(m) { if (m === mode) return; mode = m; rememberView(m); setChoice(m); recompute(); },
+    lookOf: (s) => (s.id === app.state.selectedSubmissionId ? "full" : filter.lookOf(s)),
+    opacityOf: (s) => (s.id === app.state.selectedSubmissionId ? 1 : opacityOfLook(filter.lookOf(s)) * (widthFade.get(s.id) ?? 1)),
+    onLooks: (l) => { lookListeners.push(l); },
+    folded: () => folded,
+    setFolded(on) { folded = on; try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* a private window */ } renderCard(); } };
+  // The Layers popover's choice: my drawings and votes, or others' where they agree.
+  const setChoice = ground.controls.addChoice("view", "Votes", [["mine", "Mine"], ["others", "Others'"]] as const, mode, (m) => view.setMode(m));
 
   // every caller of a debounced update hears when the recompute that covers it is done
   let waiting: (() => void)[] = [];
   function update(next: Submission[]): Promise<void> {
-    subs = withFamilies(next) as typeof subs;
+    allSubs = withFamilies(next) as typeof subs;
+    allStale = true;
     if (pending) clearTimeout(pending);
     return new Promise((resolve) => {
       waiting.push(resolve);
@@ -108,7 +181,7 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
   function pulseStep() {
     pulseTimer = null;
     const now = performance.now();
-    const here = new Set(subs.map((s) => s.id));
+    const here = new Set(allSubs.map((s) => s.id)); // every drawing, whatever the view shows
     for (const [id, p] of pulses) {
       if (p.start === null && here.has(id)) p.start = now;
       if ((p.start !== null && now - p.start >= PULSE_MS) || (p.start === null && now - p.asked >= PULSE_WAIT_MS)) pulses.delete(id);
@@ -129,7 +202,13 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
     const [w, s, e, n] = ground.region.bounds(); // hotspots anywhere people may draw
     const fade = fades();
     const t0 = performance.now();
-    const result = subs.length ? findHotspots(subs, { cellM: 2, bounds: { minX: w, minY: s, maxX: e, maxY: n }, ...(fade ? { fade } : {}) }) : null;
+    const find = (rows: typeof subs, withFade: boolean) => (rows.length ? findHotspots(rows, { cellM: 2, bounds: { minX: w, minY: s, maxX: e, maxY: n }, ...(withFade && fade ? { fade } : {}) }) : null);
+    // Others': which clusters agree is scored over every drawing (votes only: a ramp-in does not change it)
+    if (allStale) { widthFade = fadeTheWider(allSubs); allResult = null; allStale = false; }
+    if (mode === "others" && !allResult && allSubs.length) allResult = find(allSubs, false);
+    filter = filterTheView(mode, allSubs, opts.me ?? null, mode === "others" ? allResult : null);
+    subs = filter.heatRows as typeof subs;
+    const result = find(subs, true);
     const t1 = performance.now();
     view.result = result;
     heatImage = result ? imageOf(result) : null;
@@ -137,7 +216,9 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
     if (selectedId && !result?.hotspots.some((h) => h.id === selectedId)) selectedId = null;
     if (hoveredId && !result?.hotspots.some((h) => h.id === hoveredId)) hoveredId = null;
     renderLabels();
+    buildOutlines();
     select(selectedId);
+    for (const l of lookListeners) l();
   }
 
   function imageOf(result: HotspotResult): HTMLCanvasElement {
@@ -160,16 +241,15 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
       const [x0, y0] = heatLayer.toPx(hw, hn), [x1, y1] = heatLayer.toPx(he, hs);
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
       ctx.drawImage(heatImage, x0, y0, x1 - x0, y1 - y0);
-      for (const h of result.hotspots) paintOutline(ctx, h, h.id === selectedId || h.id === hoveredId);
+      for (const h of result.hotspots) if (h.id === selectedId || h.id === hoveredId) paintFill(ctx, h);
     }
     heatLayer.commit();
+    for (const [key, line] of outlines) { const id = key.split("#")[0]; (line.material as LineMaterial).linewidth = id === selectedId || id === hoveredId ? 3 : 1.5; }
+    ground.requestRender();
   }
-  /** A cluster's outline: thin in its family's hue; lifted (3 px, a light fill) when hovered or selected. */
-  function paintOutline(ctx: CanvasRenderingContext2D, h: Hotspot, on: boolean) {
-    const colour = familyColor(h.familyId);
+  /** A lifted cluster's light fill in its family's hue (soft is right for a fill: it stays in the heat raster). */
+  function paintFill(ctx: CanvasRenderingContext2D, h: Hotspot) {
     ctx.save();
-    ctx.lineJoin = "round";
-    ctx.setLineDash([]);
     ctx.beginPath();
     for (const ring of h.outline) {
       if (ring.length < 3) continue;
@@ -178,11 +258,64 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
       for (let i = 1; i < ring.length; i++) { const [x, y] = heatLayer.toPx(ring[i]![0], ring[i]![1]); ctx.lineTo(x, y); }
       ctx.closePath();
     }
-    if (on) { ctx.globalAlpha = 0.18; ctx.fillStyle = colour; ctx.fill("evenodd"); ctx.globalAlpha = 1; }
-    ctx.lineWidth = on ? 3 : 1.5;
-    ctx.strokeStyle = colour;
-    ctx.stroke();
+    ctx.globalAlpha = 0.18; ctx.fillStyle = familyColor(h.familyId); ctx.fill("evenodd");
     ctx.restore();
+  }
+
+  // ── outlines: crisp vector lines draped on the ground (the heat raster is too coarse to carry a thin line) ──
+  const outlines = new Map<string, Line2>();
+  const OUTLINE_LIFT_M = 0.3, OUTLINE_STEP_M = 1;
+  const resolution = () => [ground.canvas.clientWidth || 1, ground.canvas.clientHeight || 1] as const;
+  window.addEventListener("resize", () => { for (const l of outlines.values()) (l.material as LineMaterial).resolution.set(...resolution()); });
+  /** The outlines of the current hotspots: kept when a cluster's rings did not change, built anew when they did. */
+  function buildOutlines() {
+    const keep = new Set<string>();
+    // a cluster whose rings changed loses its old lines first
+    for (const h of view.result?.hotspots ?? []) {
+      const old = outlines.get(h.id);
+      if (old && old.userData.sig !== outlineKey(h))
+        for (const [k, l] of [...outlines]) if (k === h.id || k.startsWith(`${h.id}#`)) { ground.scene.remove(l); l.geometry.dispose(); (l.material as LineMaterial).dispose(); outlines.delete(k); }
+    }
+    for (const h of view.result?.hotspots ?? []) {
+      const sig = outlineKey(h);
+      if (outlines.get(h.id)?.userData.sig === sig) { keep.add(h.id); for (const k of outlines.keys()) if (k.startsWith(`${h.id}#`)) keep.add(k); continue; }
+      for (const ring of h.outline) {
+        if (ring.length < 3) continue;
+        // one line per ring, rounded (the grid's steps are not the drawings' shape), closed, densified, each vertex on the ground
+        const round = smoothRing(ring, 2);
+        const pts = [...round, round[0]!];
+        const seg: number[] = [];
+        for (let i = 1; i < pts.length; i++) {
+          const [ax, ay] = pts[i - 1]!, [bx, by] = pts[i]!;
+          const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / OUTLINE_STEP_M));
+          for (let k = i === 1 ? 0 : 1; k <= steps; k++) {
+            const x = ax + ((bx - ax) * k) / steps, y = ay + ((by - ay) * k) / steps;
+            seg.push(x, ground.surfaceHeightAt(x, y) + OUTLINE_LIFT_M, -y);
+          }
+        }
+        keep.add(addOutline(h, seg, sig));
+      }
+    }
+    for (const [k, l] of outlines) if (!keep.has(k)) { ground.scene.remove(l); l.geometry.dispose(); (l.material as LineMaterial).dispose(); outlines.delete(k); }
+  }
+  /** What an outline's line depends on: its rings and its colour (a pulse step that changes neither keeps the lines). */
+  const outlineKey = (h: Hotspot) => `${h.familyId}|${h.outline.map((r) => r.map(([x, y]) => `${x},${y}`).join(" ")).join("|")}`;
+  function addOutline(h: Hotspot, pos: number[], sig: string): string {
+    const geometry = new LineGeometry();
+    geometry.setPositions(pos);
+    const material = new LineMaterial({ color: familyColor(h.familyId), linewidth: 1.5, worldUnits: false });
+    material.resolution.set(...resolution());
+    const line = new Line2(geometry, material);
+    line.computeLineDistances();
+    line.renderOrder = 2;
+    line.name = `hotspot-outline-${h.id}`;
+    line.userData.sig = sig;
+    ground.scene.add(line);
+    // a cluster of several rings: the first under its id, the rest under "<id>#n"
+    let key = h.id, n = 1;
+    while (outlines.has(key)) key = `${h.id}#${n++}`;
+    outlines.set(key, line);
+    return key;
   }
 
   // ── a label per cluster, at its top drawing ────────────────────────────
@@ -216,6 +349,8 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
     renderCard();
   });
   ground.canvas.addEventListener(GROUND_CLICK, (ev) => {
+    if (closing) { closing = false; return; } // the click that closed a panel opened from the list: the list comes back as it was
+    fromList = null;
     const p = (ev as CustomEvent<GroundPoint | null>).detail;
     const h = p && view.result ? hotspotAt(view.result, p.x, p.y) : null;
     select(h?.id ?? null);
@@ -225,11 +360,47 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
   const railFree = () => !app.state.selectedSubmissionId && !app.state.menu;
   app.on("submission-selected", () => { card.hidden = !railFree(); });
   app.on("menu", () => { card.hidden = !railFree(); });
+  /** A leaderboard row: select the cluster, open its top proposal's panel (the map click's own path), and fly there. */
+  function openFromList(id: string) {
+    const h = view.result?.hotspots.find((x) => x.id === id);
+    if (!h) return;
+    fromList = { id, scroll: ground.rail.scrollTop, open: true };
+    select(id);
+    flyTo(h);
+    opts.selectDrawing?.(h.topId);
+  }
+  /** Frame a cluster: its box's centre, a distance from its extent, the heading kept (the pitch follows the distance). */
+  function flyTo(h: Hotspot) {
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const ring of h.outline) for (const [x, y] of ring) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
+    if (!Number.isFinite(w)) { w = e = h.center[0]; s = n = h.center[1]; }
+    const extent = Math.max(e - w, n - s);
+    ground.rig.goTo({ x: (w + e) / 2, y: (s + n) / 2, headingDeg: ground.rig.target.headingDeg, distance: Math.min(600, Math.max(70, 2.4 * extent)) }, true);
+  }
+  // Closing the drawing's panel brings the leaderboard back where it was, the row still on.
+  app.on("submission-selected", (id) => {
+    if (id || !fromList?.open) return;
+    fromList.open = false; // once: a later panel closing is not this one
+    const { id: row, scroll } = fromList;
+    // a click on empty ground closes the panel first and is then dispatched as a ground click: let that one pass
+    closing = true;
+    setTimeout(() => { closing = false; }, 0);
+    if (selectedId !== row) select(row);
+    requestAnimationFrame(() => { ground.rail.scrollTop = scroll; card.querySelector<HTMLElement>(`#hotspot-row-${CSS.escape(row)}`)?.scrollIntoView({ block: "nearest" }); });
+  });
+
   function renderCard() {
     card.hidden = !railFree();
     const res = view.result;
     const sel = view.selected;
-    const lifted = hovered() ?? sel?.hotspot ?? null;
+    if (folded) {
+      renderKeepingFocus(card, `<div class="head"><div class="title"><div class="eyebrow">Hotspots · ${res?.hotspots.length ?? 0}</div></div>
+        <div class="tools"><button id="hotspots-fold" title="Show the hotspots" aria-label="Show the hotspots" aria-expanded="false">▴</button></div></div>`);
+      card.querySelector("#hotspots-fold")!.addEventListener("click", () => view.setFolded(false));
+      return;
+    }
+    // a cluster lifted on the map shows its votes; one picked from the list keeps the list, its row on
+    const lifted = hovered() ?? (sel && fromList?.id !== sel.hotspot.id ? sel.hotspot : null);
     const rows = ranked().slice(0, TOP_K);
     const exportLinks = `<a class="link" href="${API_BASE}/export.geojson" download="exit12n-drawings.geojson" title="Every drawing with its votes, lon/lat, for QGIS">GeoJSON</a> <button class="link" id="export-hotspots" title="The ranked hotspots with their summaries">hotspots.json</button>`;
     renderKeepingFocus(card, `
@@ -237,16 +408,17 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
         <div class="glyphbox"><span class="badge">◆</span></div>
         <div class="title"><div class="eyebrow">Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}</div>
           <div class="name">${lifted ? `#${lifted.rank} ${escapeHtml(labelOf(lifted.typeId))}` : "Where the drawings agree"}</div></div>
-        <div class="tools"><button id="sort-support" title="Rank by agreement" aria-label="Rank by agreement" aria-pressed="${sort === "support"}">▲</button><button id="sort-divisive" title="Contested first" aria-label="Contested first" aria-pressed="${sort === "divisive"}">⚡</button></div>
+        <div class="tools"><button id="sort-support" title="Rank by agreement" aria-label="Rank by agreement" aria-pressed="${sort === "support"}">▲</button><button id="sort-divisive" title="Contested first" aria-label="Contested first" aria-pressed="${sort === "divisive"}">⚡</button><button id="hotspots-fold" title="Fold the hotspots to one line" aria-label="Fold the hotspots" aria-expanded="true">▾</button></div>
       </div>
       ${lifted ? clusterHtml(lifted, lifted.id === sel?.hotspot.id ? sel.summary : summarize(lifted), lifted.id === sel?.hotspot.id)
         : rows.length ? `<div class="rows">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<div class="hint">Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes.</div>`}
       <div class="meta">Export: ${exportLinks}</div>`);
     card.querySelectorAll<HTMLElement>(".row[data-id]").forEach((r) => {
-      const toggle = () => select(r.dataset.id === selectedId ? null : r.dataset.id ?? null);
-      r.addEventListener("click", toggle);
-      r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+      const open = () => openFromList(r.dataset.id!);
+      r.addEventListener("click", open);
+      r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     });
+    card.querySelector("#hotspots-fold")?.addEventListener("click", () => view.setFolded(!folded));
     card.querySelector("#sort-support")!.addEventListener("click", () => setSort("support"));
     card.querySelector("#sort-divisive")!.addEventListener("click", () => setSort("divisive"));
     card.querySelector("#back-to-list")?.addEventListener("click", () => { hoveredId = null; select(null); });
@@ -272,7 +444,7 @@ export function showHotspots(app: App, ground: Ground): HotspotView {
       <span class="swatch" style="background:${familyColor(h.familyId)}"></span>
       <span class="name">${h.rank}. ${escapeHtml(labelOf(h.typeId))} <span class="muted">${signed(h.topNet)}</span>${h.allocatedIds.length > h.memberIds.length ? ` <span class="muted">+${h.allocatedIds.length - h.memberIds.length}</span>` : ""}</span>
       ${div >= 0.3 ? `<span class="n" title="${Math.round(div * 100)}% against or torn">⚡</span>` : ""}
-      <span class="n">${people(h.people)}</span></div>`;
+      <span class="n">${people(h.people)}</span></div>${h.id === selectedId && fromList?.id === h.id ? `<div id="describe-slot"></div>` : ""}`;
   }
   /** A lifted cluster: its family and tallies, every drawing allocated to it grouped by type with its votes, the notes, and (selected) the description. */
   function clusterHtml(h: Hotspot, s: HotspotSummary, isSelected: boolean): string {
