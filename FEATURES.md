@@ -239,6 +239,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - No Trees button in the toolbar and no Summer grass setting (10/28): Layers lists Trees, Buildings, Bridges only; the
   summer grading is always on and `?green=0` does nothing. done (local). Verify: the toolbar shows Place, Draw path, Select,
   Layers; the Layers popover.
+- The sources behind an ⓘ (11/1, Eric via the fix shepherd, "move the bottom credits line behind an info icon with a
+  formatted modal"): the bottom bar is gone; the toolbar's ⓘ opens an About plate listing every source with its licence
+  where one is a matter of record (USGS public domain, NYC Open Data terms, NYS GIS free use, OpenStreetMap ODbL, Red
+  Hat Mono OFL); About is a menu like the others, Escape closes it. staged. Verify: click ⓘ; `?view=ramp` shows no bottom bar.
 - No selectable text except proposal text (11/1): `user-select: none` on the page; only the note, a proposal's name,
   the hover card's names, the map labels and inputs select. staged. Verify: double-click the toolbar: nothing selects;
   the note's text does.
