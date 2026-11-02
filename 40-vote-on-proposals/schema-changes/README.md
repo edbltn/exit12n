@@ -25,6 +25,9 @@ What Clef answered for each create-your-own name, so a name costs one request ev
 ### 80-remember-the-fork
 The drawing a fork was made from, when someone changed another person's drawing and saved it as their own.
 
+### 90-remember-what-is-there
+The thing a change proposal is about, and where it stands today for a move.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
@@ -34,3 +37,4 @@ The drawing a fork was made from, when someone changed another person's drawing 
 - `60-create-people.sql`: Create the table of names per browser.
 - `70-cache-resolved-types.sql`: Create the table of Clef's answers for create-your-own names, keyed by kind and normalised name.
 - `80-remember-the-fork.sql`: Add the drawing a fork was made from to each submission.
+- `90-remember-what-is-there.sql`: Add the existing thing and a move's from to each submission.

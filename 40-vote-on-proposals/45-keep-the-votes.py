@@ -12,7 +12,13 @@ A drawing is saved with its author's + in the same write, and is always its auth
 whoever else has voted on it (others_voted only tells the page so). Someone else's change to it is a new drawing of
 theirs (a fork) that names the one it came from (`forkedFrom`). Writes to a drawing hold its row (SQLite: BEGIN
 IMMEDIATE, the database's write lock; Postgres: SELECT ... FOR UPDATE, which `cast_vote` takes too), so a vote and
-an edit never interleave.
+an edit never interleave; the same held row says who may change it (`NotYours` for anyone but its author), so an
+edit or a delete that waited behind a delete-and-recreate is refused, not written over the new owner. A create is one
+conflict-aware insert (`ON CONFLICT DO NOTHING`), so two creates of one id racing through a Postgres pool end as one
+row and one `Exists`. A list or a get reads the drawings and their votes from one snapshot (SQLite: a deferred
+transaction; Postgres: REPEATABLE READ), so a change committed between the two reads is wholly seen or wholly not.
+Migrations run under the database's write lock (SQLite) or a transaction-scoped advisory lock (Postgres), so two
+instances starting at once apply a change once.
 """
 from __future__ import annotations
 
@@ -39,6 +45,10 @@ class Missing(Exception):
     """No submission (or hotspot) with that id."""
 
 
+class NotYours(Exception):
+    """The submission is someone else's: only its author changes or deletes it."""
+
+
 class Store(Protocol):
     kind: str
 
@@ -48,8 +58,8 @@ class Store(Protocol):
     def author_of(self, sid: str) -> str | None: ...
     def others_voted(self, sid: str, author_device: str) -> bool: ...
     def add_submission(self, sub: Row, author: str, ip: str, now: int) -> Row: ...
-    def update_submission(self, sid: str, sub: Row, now: int) -> Row: ...
-    def delete_submission(self, sid: str) -> None: ...
+    def update_submission(self, sid: str, sub: Row, now: int, actor: str) -> Row: ...
+    def delete_submission(self, sid: str, actor: str) -> bool: ...
     def cast_vote(self, sid: str, device: str, ip: str, direction: int, now: int) -> Row: ...
     def description(self, hotspot_id: str) -> Row | None: ...
     def save_description(self, row: Row) -> Row: ...
@@ -81,9 +91,13 @@ class SqlStore:
         self.count_by = count_by
 
     @contextmanager
-    def _tx(self, write: bool = False) -> Iterator[Any]:  # pragma: no cover - each subclass opens its own
+    def _tx(self, write: bool = False, snapshot: bool = False) -> Iterator[Any]:  # pragma: no cover - each subclass opens its own
+        """A transaction: `write` takes the write lock before the first read; `snapshot` makes every read in it see one state."""
         raise NotImplementedError
         yield
+
+    def _lock_schema(self, cur: Any) -> None:
+        """Hold the schema still while the ledger is read and changed (SQLite's write lock already does)."""
 
     def _q(self, sql: str) -> str:
         return sql if self.placeholder == "?" else sql.replace("?", self.placeholder)
@@ -108,6 +122,7 @@ class SqlStore:
         """Apply the changes this database lacks; returns their names."""
         applied: list[str] = []
         with self._tx(write=True) as cur:
+            self._lock_schema(cur)
             had_record = "schema_changes" in self._tables(cur)
             cur.execute("CREATE TABLE IF NOT EXISTS schema_changes (number INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at BIGINT NOT NULL)")
             done = {r["number"] for r in self._all(cur, "SELECT number FROM schema_changes")}
@@ -165,6 +180,9 @@ class SqlStore:
             "authorId": r["author_id"], "createdAt": r["created_at"], "votes": votes, "note": r["note"],
             "rotationDeg": r["rotation_deg"], "label": r["label"],
             "othersVoted": bool(devices - {r["author_id"]}), "forkedFrom": r.get("forked_from"),
+            # a change to what's there (schema change 90): the thing it is about, and for a move where it stands today
+            "existing": json.loads(r["existing"]) if r.get("existing") else None,
+            "from": json.loads(r["moved_from"]) if r.get("moved_from") else None,
         }
 
     def _get(self, cur: Any, sid: str) -> Row | None:
@@ -175,13 +193,13 @@ class SqlStore:
         return self._sub(r, votes.get(sid, []), devices.get(sid, set()))
 
     def list_submissions(self) -> list[Row]:
-        with self._tx() as cur:
+        with self._tx(snapshot=True) as cur:
             rows = self._all(cur, "SELECT * FROM submissions ORDER BY created_at")
             votes, devices = self._votes(cur, [r["id"] for r in rows])
             return [self._sub(r, votes.get(r["id"], []), devices.get(r["id"], set())) for r in rows]
 
     def get_submission(self, sid: str) -> Row | None:
-        with self._tx() as cur:
+        with self._tx(snapshot=True) as cur:
             return self._get(cur, sid)
 
     def author_of(self, sid: str) -> str | None:
@@ -202,41 +220,58 @@ class SqlStore:
         """Inside a write transaction: lock the submission's row (a vote waits for the write). None when there is none."""
         return self._one(cur, f"SELECT author_id FROM submissions WHERE id = ?{self.row_lock}", (sid,))
 
+    @staticmethod
+    def _json_or_none(value: Any) -> str | None:
+        return json.dumps(value) if value else None
+
     def add_submission(self, sub: Row, author: str, ip: str, now: int) -> Row:
-        """Save a new drawing with its author's + (one write: it never stands without it)."""
+        """Save a new drawing with its author's + (one write: it never stands without it). The insert itself says
+        whether the id was free (`ON CONFLICT DO NOTHING`, then the row count): two creates of one id that both passed
+        a check would otherwise end as one row and one uncaught violation."""
         with self._tx(write=True) as cur:
-            if self._one(cur, "SELECT 1 AS ok FROM submissions WHERE id = ?", (sub["id"],)):
-                raise Exists(sub["id"])
             cur.execute(self._q(
                 "INSERT INTO submissions (id, kind, type_id, width_m, shape, color, coords, waypoints, author_id, created_at, updated_at, note,"
-                " rotation_deg, label, forked_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+                " rotation_deg, label, forked_from, existing, moved_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING"),
                 (sub["id"], sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
-                 json.dumps(sub["waypoints"]) if sub.get("waypoints") else None, author, sub.get("createdAt") or now, now, sub.get("note"),
-                 sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom")))
+                 self._json_or_none(sub.get("waypoints")), author, sub.get("createdAt") or now, now, sub.get("note"),
+                 sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom"), self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from"))))
+            if cur.rowcount != 1:
+                raise Exists(sub["id"])
             cur.execute(self._q("INSERT INTO votes VALUES (?,?,?,?,?)"), (sub["id"], author, ip, 1, now))
             got = self._get(cur, sub["id"])
             assert got is not None
             return got
 
-    def update_submission(self, sid: str, sub: Row, now: int) -> Row:
+    def _hold_own(self, cur: Any, sid: str, actor: str) -> Row | None:
+        """Inside a write transaction: the submission's row, held, when it is the actor's; None when there is none;
+        NotYours when it is someone else's. The row held is the row compared, so a check never goes stale."""
+        held = self._hold(cur, sid)
+        if held is not None and held["author_id"] != actor:
+            raise NotYours(sid)
+        return held
+
+    def update_submission(self, sid: str, sub: Row, now: int, actor: str) -> Row:
         with self._tx(write=True) as cur:
-            if self._hold(cur, sid) is None:
+            if self._hold_own(cur, sid, actor) is None:
                 raise Missing(sid)
             cur.execute(self._q("UPDATE submissions SET kind=?, type_id=?, width_m=?, shape=?, color=?, coords=?, waypoints=?, updated_at=?, note=?,"
-                                " rotation_deg=?, label=? WHERE id=?"),
+                                " rotation_deg=?, label=?, existing=?, moved_from=? WHERE id=?"),
                         (sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
-                         json.dumps(sub["waypoints"]) if sub.get("waypoints") else None, now, sub.get("note"), sub.get("rotationDeg"), sub.get("label"), sid))
+                         self._json_or_none(sub.get("waypoints")), now, sub.get("note"), sub.get("rotationDeg"), sub.get("label"),
+                         self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sid))
             got = self._get(cur, sid)
             if got is None:
                 raise Missing(sid)
             return got
 
-    def delete_submission(self, sid: str) -> None:
+    def delete_submission(self, sid: str, actor: str) -> bool:
+        """Delete the actor's drawing with its votes; False when there is no such drawing."""
         with self._tx(write=True) as cur:
-            if self._hold(cur, sid) is None:
-                return
+            if self._hold_own(cur, sid, actor) is None:
+                return False
             cur.execute(self._q("DELETE FROM votes WHERE submission_id = ?"), (sid,))
             cur.execute(self._q("DELETE FROM submissions WHERE id = ?"), (sid,))
+            return True
 
     def cast_vote(self, sid: str, device: str, ip: str, direction: int, now: int) -> Row:
         with self._tx(write=True) as cur:
@@ -282,13 +317,14 @@ class SqliteStore(SqlStore):
         self.migrate()
 
     @contextmanager
-    def _tx(self, write: bool = False) -> Iterator[sqlite3.Cursor]:
+    def _tx(self, write: bool = False, snapshot: bool = False) -> Iterator[sqlite3.Cursor]:
         con = sqlite3.connect(self.path, timeout=15)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys = ON")
         try:
-            if write:
-                con.execute("BEGIN IMMEDIATE")  # the write lock before the first read, so a check and its write are one step
+            # a write takes the write lock before its first read, so a check and its write are one step; any other
+            # transaction holds its read lock from its first SELECT to its end, so two reads see one state
+            con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield con.cursor()
             con.commit()
         finally:
@@ -311,12 +347,23 @@ class PostgresStore(SqlStore):
         from psycopg.rows import dict_row
         from psycopg_pool import ConnectionPool
         self.pool = ConnectionPool(dsn, min_size=1, max_size=max_connections, kwargs={"row_factory": dict_row}, open=True)
-        self.migrate()
+        try:
+            self.migrate()
+        except BaseException:
+            self.pool.close()  # a store that could not start leaves no connections behind
+            raise
 
     @contextmanager
-    def _tx(self, write: bool = False) -> Iterator[Any]:
+    def _tx(self, write: bool = False, snapshot: bool = False) -> Iterator[Any]:
         with self.pool.connection() as con, con.transaction(), con.cursor() as cur:
+            if snapshot and not write:
+                cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")  # every read in it sees one state
             yield cur
+
+    SCHEMA_LOCK = 0x4531_2E00  # one advisory-lock key for the schema ledger, the same in every instance
+
+    def _lock_schema(self, cur: Any) -> None:
+        cur.execute("SELECT pg_advisory_xact_lock(%s)", (self.SCHEMA_LOCK,))  # released with the transaction
 
     def _tables(self, cur: Any) -> set[str]:
         return {r["table_name"] for r in self._all(cur, "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()")}
