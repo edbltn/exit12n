@@ -22,8 +22,8 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   ("could you smooth the boundary a bit?"): the traced outline simplified at 2 m and rounded with two capped Chaikin
   passes, area within 2 %; the next lever if more is wanted is `simplify_m` 3 m in 45-draw-the-editable-area.py.
 - Amtrak's rails on the map and their corridor out of the voting area (11/1, Eric via the fix shepherd): the West Side
-  Line's rails are read from OpenStreetMap into site.json and drawn draped on the ground, the tunnel course as a faint
-  dashed line; the open-cut corridor is subtracted from the editable area by 45-draw-the-editable-area.py and the
+  Line's rails are read from OpenStreetMap into site.json and drawn draped on the ground where they run above ground;
+  the tunnel's course is not drawn (11/2, "I only want to see the rail above ground"); the open-cut corridor is subtracted from the editable area by 45-draw-the-editable-area.py and the
   easement notes' Kept row says so; `00-scan-the-structures.py --lines-only` re-lays markings and rails without
   rewriting the ground surfaces. staged. Verify: `?view=ramp`: rails along the cut north of the tennis courts, the cyan
   line clear of them; `tierAt` on the cut gives 1.
