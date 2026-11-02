@@ -7,7 +7,10 @@ name: deploy
 
 on:
   push:
-    branches: [main]
+    # TEMPORARY (2026-11-01, until the staged PR merges): workflow_dispatch needs this file on main, so a push
+    # to deploy/staging deploys staging and a push to deploy/production asks for production from a branch,
+    # which the guard refuses. Remove these two and their branches after the test.
+    branches: [main, "deploy/staging", "deploy/production"]
   workflow_dispatch:
     inputs:
       environment:
@@ -17,7 +20,7 @@ on:
         default: staging
 
 concurrency:
-  group: deploy-${{ github.event_name == 'push' && 'production' || inputs.environment }}
+  group: deploy-${{ inputs.environment || (github.ref_name == 'main' && 'production') || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -32,10 +35,18 @@ jobs:
       - name: Production only from main
         id: pick
         env:
-          ENVIRONMENT: ${{ github.event_name == 'push' && 'production' || inputs.environment }}
+          EVENT: ${{ github.event_name }}
+          INPUT: ${{ inputs.environment }}
           REF: ${{ github.ref }}
         run: |
-          echo "environment $ENVIRONMENT from $REF"
+          # a dispatch names it; a push to main is production; a push to deploy/<env> names it (temporary)
+          case "$EVENT:$REF" in
+            workflow_dispatch:*) ENVIRONMENT="$INPUT" ;;
+            push:refs/heads/main) ENVIRONMENT=production ;;
+            push:refs/heads/deploy/*) ENVIRONMENT="${REF#refs/heads/deploy/}" ;;
+            *) ENVIRONMENT="" ;;
+          esac
+          echo "environment '$ENVIRONMENT' from $EVENT of $REF"
           case "$ENVIRONMENT" in
             production) [ "$REF" = refs/heads/main ] || { echo "::error::Production deploys only from main, not $REF"; exit 1; } ;;
             staging) ;;
