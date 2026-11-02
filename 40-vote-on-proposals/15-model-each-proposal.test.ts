@@ -1,11 +1,11 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Box3, type Mesh, type MeshLambertMaterial, type Object3D, Vector3 } from "three";
+import { Box3, BoxGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_TYPES } from "./10-define-proposal-types";
-import { MODELS, ModelKit, normalise, pointObject, restyle } from "./15-model-each-proposal";
+import { DRAPED, MODELS, ModelKit, WHITE_GHOST, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
 const files = readdirSync(dir).filter((f) => f.endsWith(".glb"));
@@ -28,10 +28,16 @@ describe("the vendored models", () => {
     expect(files.map((f) => f.replace(/\.glb$/, "")).sort()).toEqual(Object.keys(MODELS).filter((n) => n !== "city-tree").sort());
   });
 
-  it("each stay under 40 KB, and 1.5 MB in all", () => {
+  it("each stay under 40 KB, and 250 KB in all", () => {
     const sizes = files.map((f) => statSync(dir + f).size);
     for (const [i, s] of sizes.entries()) expect(s, files[i]).toBeLessThan(40 * 1024);
-    expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(1.5 * 1024 * 1024);
+    expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(250 * 1024);
+  });
+
+  it("include the parkitecture of 2026-11-01", () => {
+    for (const name of ["ring-trek", "fitness-rig", "boulder", "chess-table", "raised-bed", "grill", "kiosk", "repair-stand", "drinking-fountain", "wayfinding-sign", "comfort-station", "swings", "pickleball-net", "volleyball-net"]) {
+      expect(files, name).toContain(`${name}.glb`);
+    }
   });
 
   it.each(files)("%s: one material, flat vertex colours, no textures, standing on its centre at its catalogued size", async (file) => {
@@ -72,5 +78,70 @@ describe("pointObject", () => {
       const box = new Box3().setFromObject(obj);
       expect(box.max.y, t.id).toBeGreaterThan(0);
     }
+  });
+  it("paves a court's real envelope inside its square footprint, never a square of pavement (the lead's condition, 2026-11-01)", () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    const pad = (id: string, w: number) => { const b = new Box3().setFromObject(pointObject(kit, id, w, "square")); const s = b.getSize(new Vector3()); return [+Math.min(s.x, s.z).toFixed(1), +Math.max(s.x, s.z).toFixed(1)]; };
+    expect(pad("pickleball-court", 18.3)).toEqual([9.1, 18.3]); // USA Pickleball's 30 × 60 ft minimum surface
+    expect(pad("sand-volleyball-court", 20)).toEqual([12, 20]); // an 8 × 16 m court with a 2 m free zone
+    expect(pad("handball-court", 10.4)).toEqual([6.1, 10.4]); // a one-wall court's 20 × 34 ft floor, the 16 ft wall across its end
+    // a resized drawing scales the envelope with it, aspect kept
+    expect(pad("pickleball-court", 9.2)).toEqual([4.6, 9.2]);
+  });
+});
+
+describe("lane paint", () => {
+  it("paints every route type, the new ones with a pattern of their own", () => {
+    for (const t of PROPOSAL_TYPES.filter((t) => t.kind === "line")) expect(lanePaint(t.id, t.color).fill, t.id).toMatch(/^#/);
+    expect(lanePaint("add-stairs", "#000000").steps).toBe(true);
+    expect(lanePaint("boardwalk", "#000000").planks).toBe(true);
+    expect(lanePaint("jogging-loop", "#000000").track).toBe(true);
+  });
+});
+
+describe("restyle, ghost-white (another person's placement under way)", () => {
+  it("drops the type's colour, its map and its vertex colours for one translucent white, casting no depth", () => {
+    const obj = new Group().add(
+      new Mesh(new BoxGeometry(), new MeshLambertMaterial({ color: "#00a650", map: new Texture(), vertexColors: true })),
+      new Mesh(new BoxGeometry(), [new MeshLambertMaterial({ color: "#dc343b" }), new MeshLambertMaterial({ color: "#3a6fd8" })]),
+    );
+    restyle(obj, WHITE_GHOST);
+    const mats = meshes(obj).flatMap((m) => (Array.isArray(m.material) ? m.material : [m.material])) as MeshLambertMaterial[];
+    expect(mats).toHaveLength(3);
+    for (const m of mats) {
+      expect(m.color.getHexString()).toBe("ffffff");
+      expect(m.map).toBeNull();
+      expect(m.vertexColors).toBe(false);
+      expect(m.transparent).toBe(true);
+      expect(m.opacity).toBeCloseTo(0.45, 6);
+      expect(m.depthWrite).toBe(false);
+    }
+    expect(new Set(mats).size).toBe(1); // one shared copy, whatever the type's colours were
+  });
+});
+
+describe("soft areas drape the ground (Eric, 2026-11-01: the meadow should be warped to fit, not cut the hill)", () => {
+  it("flags the soft, flat, ground-coloured areas and not the courts, pads, stages or paving", () => {
+    for (const id of ["lawn", "pollinator-meadow", "community-garden", "rain-garden", "picnic-area", "barbecue-area", "dog-run"]) expect(DRAPED.has(id), id).toBe(true);
+    for (const id of ["tennis-court", "basketball-court", "sand-volleyball-court", "mini-pitch", "skate-park", "performance-stage", "scenic-overlook", "add-pedestrian-plaza", "spray-shower", "add-bench"]) expect(DRAPED.has(id), id).toBe(false);
+    for (const id of DRAPED) expect(PROPOSAL_TYPES.some((t) => t.id === id), id).toBe(true);
+  });
+  it("builds a soft area's ground as a subdivided surface to drape, marked for 55, and a court's pad as before", () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    const meadow = pointObject(kit, "pollinator-meadow", 24, "circle");
+    expect(meadow.userData.drapes).toBe(true);
+    const ground = meshes(meadow).filter((m) => m.userData.drape);
+    expect(ground).toHaveLength(1);
+    const tris = ground[0]!.geometry.index!.count / 3;
+    expect(tris).toBeGreaterThan(500); // about 1 m cells over 452 m²
+    const court = pointObject(kit, "tennis-court", 30, "square");
+    expect(court.userData.drapes).toBeFalsy();
+    expect(meshes(court).some((m) => m.userData.drape)).toBe(false);
+    // a dog run's gravel and a rain garden's ground drape too; a picnic area has no ground of its own but its tables stand apart
+    expect(meshes(pointObject(kit, "dog-run", 12, "square")).filter((m) => m.userData.drape)).toHaveLength(1);
+    expect(meshes(pointObject(kit, "rain-garden", 6, "square")).filter((m) => m.userData.drape)).toHaveLength(1);
+    expect(pointObject(kit, "picnic-area", 12, "circle").userData.drapes).toBe(true);
   });
 });

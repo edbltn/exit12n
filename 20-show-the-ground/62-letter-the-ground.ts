@@ -3,7 +3,9 @@
 // memorials' at their middles but only within 500 m of where the camera looks, and whatever
 // later steps letter through `set` (the hotspots' labels). Each is flat text (troika's SDF
 // text, Red Hat Mono) draped at the ground's height under it and tilted with the street's
-// grade, drawn with a polygon offset so it never floats, turned so it never reads upside
+// grade and the ground's fall across it, lifted just clear of the highest ground under its
+// footprint so no street, curb or hillside covers it, drawn after the streets with a polygon
+// offset and no depth of its own, turned so it never reads upside
 // down, sized in metres by zoom band (hidden nearer than 60 m and beyond 1.2 km), fading in
 // and out over 300 ms, and kept apart by a collision pass on a screen-space grid. A change
 // asks for frames until its fades settle; at rest it asks for none.
@@ -67,8 +69,17 @@ export const LANDMARK_RADIUS_M = 500, FADE_EDGE_M = 100;
 const FADE_S = 0.3;
 /** The letters' advance in em (a monospace face) and the places' extra letter spacing. */
 const ADVANCE_EM = 0.6, PLACE_SPACING_EM = 0.08;
-/** Names stand this far over the ground (m) under their polygon offset (the streets' tops stand 3 to 18 cm up). */
-const LIFT_M = 0.3;
+/** Names stand this far over the highest ground under them (m), under their polygon offset (the streets' tops stand
+ *  3 to 18 cm up). */
+export const LIFT_M = 0.3;
+/** The draw order: the street names after the streets' surfaces and markings (44-lay-the-streets' STREETS_ORDER),
+ *  the places' and the others' after those. */
+export const TEXT_ORDER = { street: 3, place: 5, other: 6 } as const;
+/** The street names' material: depth-tested (what stands in front hides them), writing no depth, pulled toward the
+ *  eye by a polygon offset to settle what the lift cannot far off. */
+export const ON_GROUND = { transparent: true, depthTest: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16, toneMapped: false } as const;
+/** A label's footprint across its axis (m per metre of letter height): its letters with their outline. */
+const HALF_WIDTH_EM = 0.5;
 const COLLISION_CELL_PX = 16;
 const STREET_RANK: Record<string, number> = { motorway: 0, trunk: 1, primary: 2, secondary: 3, tertiary: 4, residential: 5, living_street: 6, unclassified: 6, pedestrian: 7 };
 
@@ -117,6 +128,29 @@ export function placeAlong(pts: readonly (readonly [number, number])[], spacingM
     out.push({ x: m[0], y: m[1], angle: Math.atan2(b[1] - a[1], b[0] - a[0]), stray });
   }
   return out;
+}
+
+/** The plane a label of `halfLenM` × `halfWidthM` lies in, centred at (x, y) along `angle`: the ground under it
+ *  sampled along and across, a plane fitted through the samples (`grade` rises per metre along the label, `roll` per
+ *  metre to its left), then lifted so it stands LIFT_M over the highest of them. `z` is its height at the middle. */
+export function fitLabelPlane(heightAt: (x: number, y: number) => number, x: number, y: number, angle: number, halfLenM: number, halfWidthM: number, liftM = LIFT_M): { z: number; grade: number; roll: number } {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  // every ~1.5 m along (8 to 32 steps) and five rows across: the samples sit symmetric about the middle, so the
+  // least-squares plane is the mean and the two moments
+  const nu = Math.min(32, Math.max(8, Math.ceil((2 * halfLenM) / 1.5))), nv = 4;
+  const hs = new Float64Array((nu + 1) * (nv + 1)), us = new Float64Array(hs.length), vs = new Float64Array(hs.length);
+  let sum = 0, su = 0, sv = 0, uu = 0, vv = 0, k = 0;
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++, k++) {
+    const u = -halfLenM + (2 * halfLenM * i) / nu, v = -halfWidthM + (2 * halfWidthM * j) / nv;
+    const h = heightAt(x + u * c - v * s, y + u * s + v * c);
+    hs[k] = h; us[k] = u; vs[k] = v;
+    sum += h; su += h * u; sv += h * v; uu += u * u; vv += v * v;
+  }
+  const grade = uu > 0 ? su / uu : 0, roll = vv > 0 ? sv / vv : 0;
+  let z = sum / hs.length, over = -Infinity;
+  for (let i = 0; i < hs.length; i++) over = Math.max(over, hs[i]! - (z + grade * us[i]! + roll * vs[i]!));
+  z += over + liftM;
+  return { z, grade, roll };
 }
 
 /** A direction turned (or not) so that text along it reads left to right on screen: `rightX, rightY` is the screen's
@@ -171,8 +205,9 @@ interface Label {
   sizeM: number;
   colour: string;
   halfLenM: number;
-  /** Height of its middle and the grade along it (streets; the others lie level at the highest ground under them). */
-  z: number; grade: number;
+  /** Height of its middle and the grade along it (streets; the others lie level at the highest ground under them);
+   *  `roll` is the plane's rise per metre to the label's left (streets). */
+  z: number; grade: number; roll: number;
   rank: number;
   /** The street's name as a number (one per name), so two carriageways of one street carry one name between them. */
   nameId: number;
@@ -213,7 +248,7 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
   group.name = "ground-text";
   // the streets' names are hidden by what stands in front of them; the places' and the others' draw over everything
   // (they lie level, so where the ground rises under them they would be cut)
-  const onGround = new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16, toneMapped: false });
+  const onGround = new MeshBasicMaterial(ON_GROUND);
   const overAll = new MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: DoubleSide, toneMapped: false });
   const streets: Label[] = [];
   let places: Label[] = [];
@@ -225,8 +260,8 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
   let band = -1, last = 0;
   // scratch, so the pass allocates nothing per frame
   const right = new Vector3(), v = new Vector3(), w = new Vector3();
-  const qYaw = new Quaternion(), qTilt = new Quaternion(), qFlat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
-  const UP = new Vector3(0, 1, 0), ACROSS = new Vector3(0, 1, 0);
+  const qYaw = new Quaternion(), qTilt = new Quaternion(), qRoll = new Quaternion(), qFlat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+  const UP = new Vector3(0, 1, 0), ACROSS = new Vector3(0, 1, 0), ALONG = new Vector3(1, 0, 0);
   const viewProj = new Matrix4();
   const screen = { ax: 0, ay: 0, bx: 0, by: 0, halfPx: 0 };
   // the street names laid this pass (name, x, y), so a name is not laid again within half its band's spacing
@@ -242,17 +277,15 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
   function label(kind: Label["kind"], text: string, x: number, y: number, sizeM: number, angle: number | null, colour: string, rank: number, b: number): Label {
     const spacing = kind === "place" ? PLACE_SPACING_EM : 0;
     const halfLenM = (text.length * (ADVANCE_EM + spacing) * sizeM) / 2;
-    let z = heightAt(x, y), grade = 0;
+    let z = heightAt(x, y), grade = 0, roll = 0;
     if (angle !== null && kind === "street") {
-      // tilted with the street's grade, and lifted where the ground bulges over the chord
-      const dx = Math.cos(angle) * halfLenM, dy = Math.sin(angle) * halfLenM;
-      const z0 = heightAt(x - dx, y - dy), z1 = heightAt(x + dx, y + dy);
-      grade = (z1 - z0) / (2 * halfLenM);
-      z = Math.max((z0 + z1) / 2, z);
+      // tilted with the street's grade and the fall across it, and lifted clear of the ground under its footprint
+      ({ z, grade, roll } = fitLabelPlane(heightAt, x, y, angle, halfLenM, HALF_WIDTH_EM * sizeM));
     } else {
       for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) z = Math.max(z, heightAt(x + ox * halfLenM, y + oy * halfLenM));
+      z += LIFT_M;
     }
-    return { kind, text, x, y, angle, sizeM, colour, halfLenM, z: z + LIFT_M, grade, rank, nameId: -1, band: b, alpha: 0, target: 0, flipped: false, mesh: null, laidAngle: NaN };
+    return { kind, text, x, y, angle, sizeM, colour, halfLenM, z, grade, roll, rank, nameId: -1, band: b, alpha: 0, target: 0, flipped: false, mesh: null, laidAngle: NaN };
   }
 
   function meshOf(l: Label): TroikaText {
@@ -262,7 +295,7 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
     t.letterSpacing = l.kind === "place" ? PLACE_SPACING_EM : 0;
     t.color = l.colour; t.outlineWidth = "9%"; t.outlineColor = "#16181b"; t.sdfGlyphSize = 64;
     t.material = l.kind === "street" ? onGround : overAll;
-    t.renderOrder = l.kind === "street" ? 3 : l.kind === "place" ? 5 : 6;
+    t.renderOrder = TEXT_ORDER[l.kind];
     t.matrixAutoUpdate = false;
     t.frustumCulled = true;
     t.visible = false;
@@ -271,15 +304,17 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
     return (l.mesh = t);
   }
 
-  /** Turn and place a label's mesh: flat on the ground, along `angle`, tilted with its grade (sign follows its turn). */
+  /** Turn and place a label's mesh: flat on the ground, along `angle`, tilted with its grade and roll (their signs
+   *  follow its turn). */
   function lay(l: Label, angle: number): void {
     const t = meshOf(l);
     if (angle === l.laidAngle) return;
     l.laidAngle = angle;
-    const grade = l.flipped ? -l.grade : l.grade;
+    const grade = l.flipped ? -l.grade : l.grade, roll = l.flipped ? -l.roll : l.roll;
     qYaw.setFromAxisAngle(UP, angle);
     qTilt.setFromAxisAngle(ACROSS, -Math.atan(grade));
-    t.quaternion.copy(qYaw).multiply(qFlat).multiply(qTilt);
+    qRoll.setFromAxisAngle(ALONG, Math.atan(roll));
+    t.quaternion.copy(qYaw).multiply(qFlat).multiply(qTilt).multiply(qRoll);
     t.position.set(l.x, l.z, -l.y);
     t.updateMatrix();
     t.updateMatrixWorld();

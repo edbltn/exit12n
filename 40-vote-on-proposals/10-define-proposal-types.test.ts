@@ -1,18 +1,45 @@
 import { describe, expect, it } from "vitest";
 import { typeColor } from "./12-group-the-types";
-import { CUSTOM_TYPE_ID, isCustom, PLACE_PRESETS, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind } from "./10-define-proposal-types";
+import families from "./proposal-families.json";
+import { CUSTOM_TYPE_ID, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind } from "./10-define-proposal-types";
 
 describe("proposal types", () => {
   it("carries every City Edit NYC type and Exit 12N's own presets, each with a kind and a default", () => {
+    // the counts come from the data, so a worker may append a preset without touching this test
+    const presets = (families as { presets: unknown[] }).presets.length;
     expect(PROPOSAL_TYPES.filter((t) => t.cityEditId.startsWith("v")).length).toBe(38);
-    expect(PROPOSAL_TYPES.length).toBe(50);
+    expect(PROPOSAL_TYPES.length).toBe(38 + presets);
     for (const t of PROPOSAL_TYPES) {
       expect(["point", "line"]).toContain(t.kind);
       expect(t.defaultWidthM).toBeGreaterThanOrEqual(WIDTH_LIMITS[t.kind].min);
       expect(t.defaultWidthM).toBeLessThanOrEqual(WIDTH_LIMITS[t.kind].max);
       expect(t.color).toMatch(/^#[0-9a-f]{6}$/);
     }
-    expect(new Set(PROPOSAL_TYPES.map((t) => t.id)).size).toBe(50);
+    expect(new Set(PROPOSAL_TYPES.map((t) => t.id)).size).toBe(38 + presets);
+  });
+  it("gives every type a footprint of its own (a default width and, for a place, a shape), never the fallback", () => {
+    for (const t of PROPOSAL_TYPES) {
+      expect(TYPE_DEFAULTS, t.id).toHaveProperty(t.id);
+      if (t.kind === "point") expect(TYPE_DEFAULTS[t.id]!.shape, t.id).toBeDefined();
+    }
+  });
+  it("has the standard NYC parkitecture (2026-11-01): courts, pits, rings and the rest, sized to the standards", () => {
+    // courts and pits: the square footprint is the outline and the stamp; the model paves the real envelope inside it
+    expect(TYPES_BY_ID.get("pickleball-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 18.3, color: "#447eaf" }); // the map's court blue, as the tennis courts
+    expect(TYPES_BY_ID.get("sand-volleyball-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 20 });
+    expect(TYPES_BY_ID.get("sand-volleyball-court")!.color).not.toBe(typeColor("playground")); // a sand buff of its own
+    expect(TYPES_BY_ID.get("ring-trek")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 5 });
+    expect(TYPES_BY_ID.get("handball-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 10.4 });
+    expect(TYPES_BY_ID.get("bocce-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 18.3 });
+    expect(TYPES_BY_ID.get("dog-run")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 24 });
+    expect(TYPES_BY_ID.get("comfort-station")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 10 });
+    for (const id of ["fitness-station", "swings", "climbing-boulder", "chess-tables", "spray-shower", "mini-pitch", "picnic-area", "pergola", "shade-sail",
+      "scenic-overlook", "performance-stage", "amphitheater", "community-garden", "lawn", "pollinator-meadow", "kayak-launch", "barbecue-area", "cafe-kiosk",
+      "bike-repair-stand", "wayfinding-sign", "drinking-fountain", "litter-and-recycling-bins", "granite-blocks"]) expect(TYPES_BY_ID.get(id)?.kind, id).toBe("point");
+    for (const id of ["jogging-loop", "add-stairs", "boardwalk"]) expect(TYPES_BY_ID.get(id)?.kind, id).toBe("line");
+    // the old catch-alls no longer claim them
+    expect(TYPES_BY_ID.get("tennis-court")!.description).not.toMatch(/pickleball/i);
+    expect(TYPES_BY_ID.get("basketball-court")!.description).not.toMatch(/handball/i);
   });
   it("has Eric's three examples: green bike lane line, square bench, circular tree", () => {
     const bike = TYPES_BY_ID.get("add-bike-lane")!;
@@ -34,10 +61,13 @@ describe("proposal types", () => {
     for (const id of ["add-tree", "add-bench", "add-seating", "food-truck", "ping-pong-table", "skate-park", "add-planter-boxes"]) expect(ids.slice(0, 9)).toContain(id);
     expect(ids[ids.length - 1]).toBe(CUSTOM_TYPE_ID);
     expect(PLACE_PRESETS.every((t) => t.kind === "point")).toBe(true);
-    expect(new Set(ids).size).toBe(typesOfKind("point").length);
+    expect(new Set(ids).size).toBe(typesOfKind("point").filter(placeable).length);
+    expect(ids.some((id) => id.startsWith("remove-") || id.startsWith("move-"))).toBe(false); // the change types are made by selecting a thing, never placed
     expect(TYPES_BY_ID.get("skate-park")).toMatchObject({ kind: "point", shape: "square" });
     expect(TYPES_BY_ID.get("add-a-path")).toMatchObject({ kind: "line" });
     for (const id of ["playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden"]) expect(ids.slice(0, 15)).toContain(id);
+    // Eric's three (2026-11-01) come right after the family presets, before City Edit's street types
+    for (const id of ["pickleball-court", "sand-volleyball-court", "ring-trek"]) expect(ids.slice(15, 18)).toContain(id);
   });
   it("names a drawing by its own name when it was made with create-your-own", () => {
     expect(nameOf({ typeId: CUSTOM_TYPE_ID, label: "Reading garden" })).toBe("Reading garden");

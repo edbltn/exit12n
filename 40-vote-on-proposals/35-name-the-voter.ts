@@ -5,10 +5,9 @@
 // someone who never chose. The votes API keeps the chosen names (48-know-the-people.py);
 // `People` reads them and names a drawing's author and the people for it, and `NamedStore`
 // fills those names into every submission a store hands out.
-import { API_BASE } from "./40-store-through-the-api";
+import { API_BASE, callTheApi } from "./40-store-through-the-api";
 import type { Submission, SubmissionStore } from "./20-describe-a-submission";
 import { z } from "zod";
-import { parseAs } from "@show-the-ground/15-read-the-data-files";
 
 export const NAME_KEY = "exit12n.name";
 export const NAME_MAX = 32;
@@ -88,9 +87,25 @@ export class People {
   myName: string;
   signedIn = false;
 
-  /** `myId`: this browser's author id (the device hash; the voter id without the API). `api`: false without it. */
-  constructor(readonly voterId: string, readonly myId: string, readonly api: boolean, private readonly base = API_BASE) {
-    this.myName = keptName() ?? anonymousName(myId);
+  /** This browser's author id (the device hash; the voter id without the API, until `connect`). */
+  myId: string;
+  /** Whether the API is behind the names (false without it, until `connect`). */
+  api: boolean;
+  /** A name was chosen (kept from an earlier visit, or set on the plate this visit): it stands whatever the id. */
+  private chosen: boolean;
+  constructor(readonly voterId: string, myId: string, api: boolean, private readonly base = API_BASE) {
+    this.myId = myId; this.api = api;
+    const kept = keptName();
+    this.chosen = kept !== null;
+    this.myName = kept ?? anonymousName(myId);
+  }
+  /** The API answered after a start without it: go by its author id from now on (the id the others see), fetch the
+   *  names, and let the anonymous default follow the id unless a name was chosen. */
+  connect(authorId: string): void {
+    this.myId = authorId;
+    this.api = true;
+    this.fetchedAt = 0;
+    if (!this.chosen) this.myName = anonymousName(authorId);
   }
   /** What to call the person behind an author or counting id. */
   nameOf(id: string): string {
@@ -102,13 +117,8 @@ export class People {
     return true;
   }
 
-  private async call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, body?: unknown): Promise<T> {
-    const r = await fetch(this.base + path, {
-      method, headers: { "Content-Type": "application/json", "X-Voter-Id": this.voterId },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
-    return parseAs(schema, await r.json(), `${method} ${path}`);
+  private call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, body?: unknown): Promise<T> {
+    return callTheApi(this.base, this.voterId, method, path, schema, body); // given up after FETCH_TIMEOUT_MS
   }
   /** Fetch the kept names (at most every 3 s unless forced; nothing without the API). */
   async refresh(force = false): Promise<void> {
@@ -125,6 +135,7 @@ export class People {
   async setMine(raw: string): Promise<string> {
     const name = cleanName(raw) || anonymousName(this.myId);
     this.myName = name;
+    this.chosen = true;
     keepName(name);
     if (this.api) {
       const me = await this.call("PUT", "/me", meNameSchema, { name });

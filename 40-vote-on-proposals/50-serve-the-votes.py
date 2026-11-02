@@ -5,6 +5,14 @@ EXIT12N_ALLOWED_ORIGINS lists them (default: any localhost port); /healthz answe
 saved drawing, edit and vote is announced on the live socket (55-share-the-presence.py, /api/live),
 so open pages refetch at once and see the placement's effect.
 
+What comes in is checked before anything is written: every coordinate is a finite metre within the board (a NaN,
+an Infinity, a 1e400 or a string is 422 and nothing is saved), a point is one coordinate and a line at least two,
+waypoints are capped like coords, and a request body over BODY_LIMIT bytes is 413 as it streams in. A row that
+fails those checks anyway (geometry from before them) is left out of the feed and the export, logged once by id,
+and kept in the database with its votes, so one bad row never blanks the room. Once a drawing and its vote are
+committed the answer is 201: a failed name lookup or announcement is logged, and the same author sending the same
+drawing again (a retry whose first answer was lost) gets it back as saved rather than a conflict.
+
 Identity follows City Edit's split (server/vote_identity.py, borrowed as a
 pattern, see BORROWED.md): the browser sends its localStorage voter id in the
 X-Voter-Id header; the server stores only its sha256 (the STORAGE identity,
@@ -18,23 +26,32 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Any, AsyncIterator, Awaitable, Callable, Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_serializer, model_validator
 
-from keep_the_votes import Exists, Missing, Store, open_store
+from keep_the_votes import Exists, Missing, NotYours, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
 
 HERE = Path(__file__).resolve().parent
+log = logging.getLogger("exit12n.votes")
 COUNT_IDENTITY: Literal["device", "ip"] = "ip" if os.environ.get("VOTE_COUNT_IDENTITY", "device") == "ip" else "device"
 IDENTITY_SALT = os.environ.get("VOTE_IDENTITY_SALT", "exit12n-local")
+# Production (EXIT12N_ENV=prod, or any Postgres) never runs on the built-in salt: a silently different salt detaches
+# every browser from its drawings and lets everyone vote again, so the service refuses to start instead.
+if not os.environ.get("VOTE_IDENTITY_SALT") and (os.environ.get("EXIT12N_ENV") == "prod" or os.environ.get("EXIT12N_DATABASE_URL")):
+    raise SystemExit("exit12n votes: VOTE_IDENTITY_SALT is not set; a production service (EXIT12N_ENV=prod or EXIT12N_DATABASE_URL) refuses to start on the built-in salt")
 # Which pages may call the API from another origin (a comma-separated list); by default any localhost port.
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("EXIT12N_ALLOWED_ORIGINS", "").split(",") if o.strip()]
 LOCALHOST = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
@@ -44,24 +61,80 @@ def hash_id(raw: str) -> str:
     return hashlib.sha256((IDENTITY_SALT + ":" + raw).encode()).hexdigest()[:32]
 
 
-XYZ = tuple[float, float, float]
+# The board: local metres from the origin. The context grid reaches 3,500 m each way and the neighbourhood is 3.4 km
+# across, so no drawing lies farther than this; a coordinate beyond it, or not a finite number, is refused.
+BOARD_HALF_M = 10_000.0
+Metre = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-BOARD_HALF_M, le=BOARD_HALF_M)]  # a number, not a string that reads as one
+XYZ = tuple[Metre, Metre, Metre]
+XY = tuple[Metre, Metre]
+MAX_COORDS = 20_000  # a line's densified surface path (a 3 km walk at 0.5 m is 6,000)
+MAX_WAYPOINTS = 2_000  # a line's clicked dots and bends: a handful in practice
+BODY_LIMIT = 2 * 1024 * 1024  # bytes: a line of MAX_COORDS coordinates is about 0.6 MB
+
+EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path", "road")
+# derived ids until the pipeline carries census and OSM ids: a tree by its table coordinates (0.1 m), an area by a hash of its ring, a walk path or a road by its OSM way
+EXISTING_ID = {"tree": r"^tree:-?\d+(\.\d)?:-?\d+(\.\d)?$", "court": r"^area:court:[0-9a-f]{8}$", "playground": r"^area:playground:[0-9a-f]{8}$",
+               "plaza": r"^area:plaza:[0-9a-f]{8}$", "path": r"^way:\d{1,12}$", "road": r"^way:\d{1,12}$"}
+# the kinds whose change is a line along the thing (an OSM way); a road is closed to cars (remove-road), never moved
+LINE_KINDS = ("path", "road")
+
+
+class Footprint(BaseModel):
+    """Where a thing that is there stands: its centre and the radius of a circle of its area; an area's ring or a walk path's line when it has one."""
+    x: Metre
+    y: Metre
+    radiusM: float = Field(gt=0, le=200, allow_inf_nan=False)
+    ring: list[XY] | None = Field(default=None, min_length=3, max_length=2000)
+    path: list[XY] | None = Field(default=None, min_length=2, max_length=2000)
+
+    @model_serializer(mode="wrap")
+    def _without_an_absent_path(self, handler: Callable[[Any], dict]) -> dict:
+        out = handler(self)
+        if out.get("path") is None:  # the ring is echoed as null when absent; a path only when there is one
+            out.pop("path", None)
+        return out
+
+
+class Existing(BaseModel):
+    kind: Literal["tree", "court", "playground", "plaza", "path", "road"]
+    id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z]+:[A-Za-z0-9:.\-]+$")
+    footprint: Footprint
 
 
 class SubmissionIn(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     id: str = Field(min_length=8, max_length=64)
     kind: Literal["point", "line"]
     typeId: str = Field(min_length=1, max_length=64)
-    widthM: float = Field(gt=0, le=100)
+    widthM: float = Field(gt=0, le=100, allow_inf_nan=False)
     shape: Literal["circle", "square"] | None = None
     color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
-    coords: list[XYZ] = Field(min_length=1, max_length=20000)
-    waypoints: list[XYZ] | None = None
+    coords: list[XYZ] = Field(min_length=1, max_length=MAX_COORDS)
+    waypoints: list[XYZ] | None = Field(default=None, max_length=MAX_WAYPOINTS)
     createdAt: int | None = None
     note: str | None = Field(default=None, max_length=500)
-    rotationDeg: float | None = Field(default=None, ge=-360, le=360)
+    rotationDeg: float | None = Field(default=None, ge=-360, le=360, allow_inf_nan=False)
     label: str | None = Field(default=None, max_length=60)
     # someone else's drawing this one was made from by changing it (a fork); set on its POST only
     forkedFrom: str | None = Field(default=None, min_length=8, max_length=64)
+    # a change to what's there (remove-<kind>, move-<kind>): the thing it is about, and for a move where it stands today
+    existing: Existing | None = None
+    from_: XYZ | None = Field(default=None, alias="from")
+
+    @model_validator(mode="after")
+    def _shaped_like_its_kind(self) -> "SubmissionIn":
+        """A point is one coordinate with no waypoints; a line is at least two coordinates, and at least two waypoints when it has them."""
+        if self.kind == "point":
+            if len(self.coords) != 1:
+                raise ValueError("a point is one coordinate")
+            if self.waypoints:
+                raise ValueError("a point has no waypoints")
+        else:
+            if len(self.coords) < 2:
+                raise ValueError("a line is at least two coordinates")
+            if self.waypoints is not None and len(self.waypoints) < 2:
+                raise ValueError("a line's waypoints are at least two")
+        return self
 
 
 class VoteOut(BaseModel):
@@ -71,6 +144,7 @@ class VoteOut(BaseModel):
 
 class SubmissionOut(BaseModel):
     """What every submission route answers (40-store-through-the-api.ts parses it with zod)."""
+    model_config = ConfigDict(populate_by_name=True)
     id: str
     kind: Literal["point", "line"]
     typeId: str
@@ -88,6 +162,8 @@ class SubmissionOut(BaseModel):
     # Someone besides the author has voted on it (by device, right under VOTE_COUNT_IDENTITY=ip too); the author may still change it.
     othersVoted: bool = False
     forkedFrom: str | None = None
+    existing: Existing | None = None
+    from_: XYZ | None = Field(default=None, alias="from")
 
 
 class VoteIn(BaseModel):
@@ -99,8 +175,48 @@ class MeOut(BaseModel):
     countingId: str
 
 
-app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None)
+Scope = dict[str, Any]
+Receive = Callable[[], Awaitable[dict[str, Any]]]
+Send = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+class BoundBody:
+    """Refuse a request body over `limit` bytes (413) as it streams in, whatever Content-Length says or leaves out:
+    neither a header nor the field caps on coords and waypoints alone keep one request from being arbitrarily large."""
+
+    def __init__(self, app: Callable[[Scope, Receive, Send], Awaitable[None]], limit: int = BODY_LIMIT) -> None:
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        declared = dict(scope.get("headers") or ()).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > self.limit:
+            return await JSONResponse({"detail": f"body over {self.limit} bytes"}, status_code=413)(scope, receive, send)
+        got = 0
+
+        async def bounded() -> dict[str, Any]:
+            nonlocal got
+            msg = await receive()
+            if msg["type"] == "http.request":
+                got += len(msg.get("body", b""))
+                if got > self.limit:  # raised while the route reads its body: FastAPI re-raises it and answers 413
+                    raise HTTPException(413, f"body over {self.limit} bytes")
+            return msg
+
+        await self.app(scope, bounded, send)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """The presence hub ends with the app: its ticker, the announcement pump, the Postgres listener and sender (bounded)."""
+    yield
+    await app.state.live.close()
+
+
+app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.state.store = open_store(COUNT_IDENTITY)
+app.add_middleware(BoundBody)  # inside CORS, so a 413 carries the CORS headers a page needs to read it
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_origin_regex=None if ALLOWED_ORIGINS else LOCALHOST,
                    allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Voter-Name"])
 
@@ -118,6 +234,12 @@ app.include_router(live_router)
 
 def store_of(request: Request) -> Store:
     return request.app.state.store
+
+
+@app.exception_handler(RequestValidationError)
+async def unprocessable(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """422 with where and why, without echoing the input: a NaN or an Infinity in it cannot be written back as JSON."""
+    return JSONResponse({"detail": [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in exc.errors()]}, status_code=422)
 
 
 # Step 60 (Tales descriptions per hotspot) mounts its routes here so the app has one API; it lives in
@@ -141,16 +263,80 @@ def identity(request: Request, voter: str | None) -> tuple[str, str]:
     return hash_id(voter), hash_id("ip:" + ip)
 
 
-def require_author(store: Store, sid: str, device: str) -> None:
-    author = store.author_of(sid)
-    if author is None:
-        raise HTTPException(404, "unknown submission")
-    if author != device:
-        raise HTTPException(403, "not yours")
-
-
 def now_ms() -> int:
     return int(time.time() * 1000)
+
+
+CHANGE = re.compile(r"^(?:(remove)-(tree|court|playground|plaza|path|road)|(move)-(tree|court|playground|plaza|path))$")
+
+
+def check_change(sub: SubmissionIn) -> None:
+    """A remove-<kind> or move-<kind> names the thing it is about, of that kind, with an id of that kind's shape, and sits on it;
+    a move also says where the thing stands today (on it); every other type carries neither block."""
+    m = CHANGE.match(sub.typeId)
+    if not m:
+        if sub.existing is not None or sub.from_ is not None:
+            raise HTTPException(400, "only a remove-<kind> or move-<kind> proposal is about something that is there")
+        return
+    action, kind = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+    ex = sub.existing
+    if ex is None:
+        raise HTTPException(400, f"{sub.typeId} needs the thing it is about (existing)")
+    if ex.kind != kind:
+        raise HTTPException(400, f"{sub.typeId} is about a {kind}, not a {ex.kind}")
+    if not re.match(EXISTING_ID[kind], ex.id):
+        raise HTTPException(400, f"not the id of a {kind}: {ex.id}")
+    if (sub.kind == "line") != (kind in LINE_KINDS):
+        raise HTTPException(400, "a change to a walk path or a road is a line; to anything else, a point")
+    near = lambda p: math.hypot(p[0] - ex.footprint.x, p[1] - ex.footprint.y) <= max(1.0, ex.footprint.radiusM)  # noqa: E731
+    if action == "remove":
+        if sub.from_ is not None:
+            raise HTTPException(400, "a removal has no from")
+        if kind not in LINE_KINDS and not near(sub.coords[0]):
+            raise HTTPException(400, "a removal sits where the thing is")
+    else:
+        if sub.from_ is None:
+            raise HTTPException(400, f"{sub.typeId} says where the thing stands today (from)")
+        if not near(sub.from_):
+            raise HTTPException(400, "from is where the thing stands today")
+
+
+_left_out: set[str] = set()
+
+
+def healthy(rows: list[dict]) -> list[dict]:
+    """The rows the client's schema accepts. A row that fails (geometry from before the checks above) is left out,
+    logged once by id, and kept in the database with its votes: one bad row never blanks the feed for everyone."""
+    out = []
+    for r in rows:
+        try:
+            SubmissionOut.model_validate(r)
+            out.append(r)
+        except ValidationError as e:
+            if r.get("id") not in _left_out:
+                _left_out.add(r.get("id"))
+                log.warning("votes: submission %s left out of the feed, it fails the schema: %s", r.get("id"), str(e).splitlines()[0])
+    return out
+
+
+REPLAYED = ("kind", "typeId", "widthM", "shape", "color", "coords", "waypoints", "note", "rotationDeg", "label", "forkedFrom", "existing", "from")
+
+
+def same_drawing(saved: dict, sent: dict) -> bool:
+    """Whether what was sent is the drawing already saved (tuples and lists alike): a retry, not a second drawing with that id."""
+    plain = lambda v: json.loads(json.dumps(v))  # noqa: E731
+    return all(plain(saved.get(k)) == plain(sent.get(k)) for k in REPLAYED)
+
+
+def name_of(store: Store, device: str) -> str | None:
+    """The author's name as they gave it (48-know-the-people.py), not a header: a header cannot carry "José". A lookup
+    that fails after the drawing is committed is logged, never the route's error."""
+    try:
+        person = row_of(store, device)
+    except Exception as e:  # noqa: BLE001 - whatever the people table does, the drawing is saved
+        log.warning("votes: no name for a saved drawing (%s)", e)
+        return None
+    return person["name"] if person else None
 
 
 @app.get("/healthz")
@@ -164,7 +350,7 @@ def healthz(request: Request) -> dict:
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])
 def list_submissions(request: Request) -> list[dict]:
-    return store_of(request).list_submissions()
+    return healthy(store_of(request).list_submissions())
 
 
 @app.get("/api/me", response_model=MeOut)
@@ -175,27 +361,36 @@ def me(request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
 
 @app.post("/api/submissions", status_code=201, response_model=SubmissionOut)
 def add_submission(sub: SubmissionIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
-    """Save a new drawing with its author's + in the same write; a fork names a drawing that exists."""
+    """Save a new drawing with its author's + in the same write; a fork names a drawing that exists. The same author
+    sending the same drawing again (a retry whose first answer was lost) gets it back as saved; another payload under
+    that id, or another author, is a conflict."""
     device, ip = identity(request, x_voter_id)
     store = store_of(request)
+    check_change(sub)
     if sub.forkedFrom is not None and store.author_of(sub.forkedFrom) is None:
         raise HTTPException(400, "forkedFrom names no drawing")
+    row = sub.model_dump(by_alias=True)
     try:
-        saved = store.add_submission(sub.model_dump(), device, ip, now_ms())
+        saved = store.add_submission(row, device, ip, now_ms())
     except Exists:
-        raise HTTPException(409, "id exists") from None
-    # the author's name as they gave it (48-know-the-people.py), not a header: a header cannot carry "José"
-    person = row_of(store, device)
-    announce(request, placed(saved, person["name"] if person else None))
+        saved = store.get_submission(sub.id)
+        if saved is None or saved["authorId"] != device or not same_drawing(saved, row):
+            raise HTTPException(409, "id exists") from None
+        return saved  # already placed and announced
+    announce(request, placed(saved, name_of(store, device)))
     return saved
 
 
 @app.put("/api/submissions/{sid}", response_model=SubmissionOut)
 def update_submission(sid: str, sub: SubmissionIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
     device, _ = identity(request, x_voter_id)
-    store = store_of(request)
-    require_author(store, sid, device)
-    saved = store.update_submission(sid, sub.model_dump(), now_ms())
+    check_change(sub)
+    try:  # who may change it is settled on the row held for the write, never on a read before it
+        saved = store_of(request).update_submission(sid, sub.model_dump(by_alias=True), now_ms(), device)
+    except Missing:
+        raise HTTPException(404, "unknown submission") from None
+    except NotYours:
+        raise HTTPException(403, "not yours") from None
     announce(request, {"t": "changed", "kind": "submission", "id": sid})
     return saved
 
@@ -203,9 +398,11 @@ def update_submission(sid: str, sub: SubmissionIn, request: Request, x_voter_id:
 @app.delete("/api/submissions/{sid}", status_code=204)
 def delete_submission(sid: str, request: Request, x_voter_id: str | None = Header(default=None)) -> None:
     device, _ = identity(request, x_voter_id)
-    store = store_of(request)
-    require_author(store, sid, device)
-    store.delete_submission(sid)
+    try:
+        if not store_of(request).delete_submission(sid, device):
+            raise HTTPException(404, "unknown submission")
+    except NotYours:
+        raise HTTPException(403, "not yours") from None
     announce(request, {"t": "changed", "kind": "deleted", "id": sid})
 
 
@@ -243,14 +440,14 @@ def to_lon_lat(xyz: list, origin: tuple[float, float]) -> list[float]:
 def export_geojson(request: Request) -> dict:
     """Every submission with its votes, as a GeoJSON FeatureCollection in lon/lat (QGIS-ready)."""
     origin = _origin()
-    subs = store_of(request).list_submissions()
+    subs = healthy(store_of(request).list_submissions())
     features = []
     for s in subs:
         coords = [to_lon_lat(c, origin) for c in s["coords"]]
         geometry = {"type": "Point", "coordinates": coords[0]} if s["kind"] == "point" else {"type": "LineString", "coordinates": coords}
         up = sum(1 for v in s["votes"] if v["dir"] == 1)
         down = sum(1 for v in s["votes"] if v["dir"] == -1)
-        props = {k: s.get(k) for k in ("id", "kind", "typeId", "widthM", "shape", "color", "note", "label", "rotationDeg", "authorId", "createdAt")}
+        props = {k: s.get(k) for k in ("id", "kind", "typeId", "widthM", "shape", "color", "note", "label", "rotationDeg", "authorId", "createdAt", "existing", "from")}
         props.update({"up": up, "down": down, "net": up - down})
         features.append({"type": "Feature", "geometry": geometry, "properties": props})
     return {"type": "FeatureCollection", "features": features, "crs": {"type": "name", "properties": {"name": "EPSG:4326"}}}

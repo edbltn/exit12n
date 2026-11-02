@@ -166,3 +166,222 @@ def test_two_instances_share_ghosts_and_events_over_postgres():
         await two.stop()
 
     asyncio.run(run())
+
+
+# ── a slow page, a stalled bus, a lost listener, a stale ghost (audit A-09, A-03, A-14, F-12) ──────────────
+import time
+from types import SimpleNamespace
+
+
+class StalledBus:
+    """A bus whose sends never answer (Postgres behind a dead network)."""
+    def __init__(self):
+        self.attempts = 0
+
+    async def start(self, deliver, state=None):
+        return None
+
+    async def send(self, msg):
+        self.attempts += 1
+        await asyncio.Event().wait()
+
+    async def stop(self):
+        return None
+
+
+class SwitchableBus:
+    """A bus whose listener the test takes down and brings back."""
+    async def start(self, deliver, state=None):
+        self.state = state
+
+    async def send(self, msg):
+        return None
+
+    async def stop(self):
+        return None
+
+
+def drain(conn) -> list:
+    return [json.loads(conn.outbox.get_nowait() or "null") for _ in range(conn.outbox.qsize())]
+
+
+async def until(conn, pred, seconds=3.0):
+    """The first message from `conn`'s outbox that `pred` accepts, within `seconds`."""
+    async with asyncio.timeout(seconds):
+        while True:
+            m = json.loads(await conn.outbox.get())
+            if pred(m):
+                return m
+
+
+def test_a_page_whose_socket_stalls_is_closed_and_unregistered_within_the_deadline(monkeypatch):
+    """A-09: the writer is stuck in a send that never completes; once the page falls OUTBOX behind, the endpoint
+    must end within a bounded time, send its close frame, and leave no connection or ghost behind."""
+    import share_the_presence as live
+    from starlette.websockets import WebSocket
+    monkeypatch.setattr(live, "SEND_S", 0.2)
+    monkeypatch.setattr(live, "CLOSE_S", 0.2)
+
+    async def run():
+        hub = live.Hub(live.LocalBus(), ping_s=1000)
+        incoming: asyncio.Queue = asyncio.Queue()
+        await incoming.put({"type": "websocket.connect"})
+        entered, release, closed = asyncio.Event(), asyncio.Event(), []
+
+        async def send(message):
+            if message["type"] == "websocket.send":
+                entered.set()
+                await release.wait()
+            elif message["type"] == "websocket.close":
+                closed.append(message)
+
+        scope = {"type": "websocket", "path": "/api/live", "headers": [], "app": SimpleNamespace(state=SimpleNamespace(live=hub))}
+        task = asyncio.create_task(live.live(WebSocket(scope, incoming.get, send)))
+        await asyncio.wait_for(entered.wait(), 2)  # the hello is in flight and will never land
+        conn = next(iter(hub.conns.values()))
+        viewer = live.Conn("v", "Viewer", outbox=asyncio.Queue(10 * live.OUTBOX))  # roomy: it must hear everything below
+        await hub.join(viewer)
+        await hub.receive(viewer, json.dumps(VIEW), now=0)
+        await hub.receive(conn, json.dumps(GHOST), now=0)  # the stalled page was placing something
+        t0 = time.monotonic()
+        for _ in range(live.OUTBOX + 1):
+            await hub.publish({"t": "changed", "kind": "vote", "id": "x"})
+        await asyncio.wait_for(task, 3)
+        assert time.monotonic() - t0 < 3
+        assert conn.closed and conn.who not in hub.conns and conn.who not in hub.ghosts
+        assert [m["type"] for m in closed] == ["websocket.close"]
+        assert {"t": "ghost", "who": conn.who, "gone": True} in drain(viewer)
+        release.set()
+        await hub.stop()
+
+    asyncio.run(run())
+
+
+def test_publishing_never_waits_on_a_stalled_bus(monkeypatch):
+    """A-03: a route's announcement goes into a bounded queue drained in the background with a deadline per send;
+    the route (and a leaving page) never wait on Postgres."""
+    import share_the_presence as live
+    monkeypatch.setattr(live, "BUS_SEND_S", 0.05)
+
+    async def run():
+        bus = StalledBus()
+        hub = live.Hub(bus)
+        a = live.Conn("a", "Ann")
+        await hub.join(a)
+        await hub.receive(a, json.dumps(GHOST), now=0)
+        t0 = time.monotonic()
+        for i in range(live.BUS_QUEUE + 50):
+            await asyncio.wait_for(hub.publish({"t": "changed", "kind": "vote", "id": str(i)}), 1.0)
+        hub.publish_nowait({"t": "changed", "kind": "vote", "id": "sync"})
+        assert time.monotonic() - t0 < 0.5
+        assert hub.stats["bus_dropped"] >= 50  # the queue is bounded; what does not fit is dropped, not waited for
+        await asyncio.wait_for(hub.leave(a), 1.0)  # its ghost's goodbye is queued the same way
+        await asyncio.sleep(0.3)
+        assert bus.attempts >= 2 and hub.stats["bus_failed"] >= 1  # each send is given up after BUS_SEND_S and the next tried
+        await hub.stop()
+
+    asyncio.run(run())
+
+
+def test_a_lost_listener_is_told_to_the_pages_and_a_resync_follows_its_return():
+    """A-14: while the cross-instance listener is down the pings say so (the page polls faster); when it is back
+    every page gets one resync (a full re-read). The one-process bus is never degraded."""
+    import share_the_presence as live
+
+    async def run():
+        bus = SwitchableBus()
+        hub = live.Hub(bus, ping_s=0.05)
+        a = live.Conn("a", "Ann")
+        await hub.join(a)
+        assert not hub.degraded
+        await until(a, lambda m: m["t"] == "ping" and "degraded" not in m)
+        await bus.state(False)
+        assert hub.degraded
+        assert await until(a, lambda m: m["t"] == "ping" and m.get("degraded") is True, 0.5)
+        b = live.Conn("b", "Bo")  # a page arriving mid-outage is told at once, not at the next tick
+        await hub.join(b)
+        got = drain(b)
+        assert got[0]["t"] == "hello" and any(m == {"t": "ping", "degraded": True} for m in got)
+        drain(a)
+        await bus.state(True)
+        assert not hub.degraded
+        for c in (a, b):
+            assert await until(c, lambda m: m["t"] == "resync", 0.5)
+        await asyncio.sleep(0.2)
+        later = drain(a) + drain(b)
+        assert later and all(m["t"] == "ping" and "degraded" not in m for m in later)  # one resync each, clean pings after
+        await hub.stop()
+
+        plain = live.Hub(live.LocalBus(), ping_s=0.05)
+        c = live.Conn("c", "Cy")
+        await plain.join(c)
+        await asyncio.sleep(0.2)
+        assert not plain.degraded and all(m == {"t": "ping"} or m["t"] == "hello" for m in drain(c))
+        await plain.stop()
+
+    asyncio.run(run())
+
+
+def test_stale_ghosts_are_swept_every_few_seconds_not_only_at_the_ping(monkeypatch):
+    """F-12: a peer whose page went quiet (wifi gone, socket still open) leaves the others' maps on the sweep's
+    own cadence, not the 20 s ping's."""
+    import share_the_presence as live
+    monkeypatch.setattr(live, "GHOST_TTL_S", 0.1)
+
+    async def run():
+        hub = live.Hub(live.LocalBus(), ping_s=60, sweep_s=0.05)
+        a, b = live.Conn("a", "Ann"), live.Conn("b", "Bo")
+        await hub.join(a)
+        await hub.join(b)
+        await hub.receive(b, json.dumps(VIEW))
+        await hub.receive(a, json.dumps(GHOST))
+        assert (await until(b, lambda m: m["t"] == "ghost"))["who"] == "a"
+        assert await until(b, lambda m: m == {"t": "ghost", "who": "a", "gone": True}, 1.0)
+        assert "a" not in hub.ghosts and not any(m["t"] == "ping" for m in drain(b))
+        await hub.stop()
+
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(not os.environ.get("EXIT12N_TEST_DATABASE_URL"), reason="needs EXIT12N_TEST_DATABASE_URL (a throwaway Postgres)")
+def test_a_lost_postgres_listener_degrades_the_pings_and_resyncs_when_it_is_back():
+    """A-14 over a real LISTEN: its backend terminated, the next ping says degraded; the listener's return
+    (about a second later) brings one resync, and the room relays again."""
+    import share_the_presence as live
+    import psycopg
+    dsn = os.environ["EXIT12N_TEST_DATABASE_URL"]
+
+    async def run():
+        one, two = live.Hub(live.PostgresBus(dsn), ping_s=0.2), live.Hub(live.PostgresBus(dsn))
+        a, b = live.Conn("a1", "Ann"), live.Conn("b2", "Bo")
+        await one.join(a)
+        await two.join(b)
+        for _ in range(200):  # until both listen: a barrier event from two reaches a
+            await two.publish({"t": "changed", "kind": "vote", "id": "ready"})
+            await asyncio.sleep(0.03)
+            if any(m.get("id") == "ready" for m in drain(a)):
+                break
+        else:
+            raise AssertionError("the listeners never came up")
+        assert not one.degraded
+        admin = await psycopg.AsyncConnection.connect(dsn, autocommit=True)
+        try:
+            await admin.execute("SELECT pg_terminate_backend(%s)", (one.bus._listener.info.backend_pid,))
+            assert await until(a, lambda m: m["t"] == "ping" and m.get("degraded") is True, 3.0)
+            assert await until(a, lambda m: m["t"] == "resync", 5.0)
+            assert not one.degraded
+            for _ in range(100):  # the room relays again
+                await two.publish({"t": "changed", "kind": "vote", "id": "back"})
+                await asyncio.sleep(0.03)
+                if any(m.get("id") == "back" for m in drain(a)):
+                    break
+            else:
+                raise AssertionError("no event after the listener came back")
+            await asyncio.sleep(0.5)
+            assert not any(m.get("degraded") for m in drain(a))
+        finally:
+            await admin.close()
+            await one.stop()
+            await two.stop()
+
+    asyncio.run(run())

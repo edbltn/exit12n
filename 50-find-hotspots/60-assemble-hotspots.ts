@@ -1,6 +1,6 @@
 // The entry point: weigh → stamp the footprints → join them into patches → carve each patch
-// into clusters by type → paint the consensus heat → score and rank the clusters → trace their
-// outlines. A cluster ranks by consensus: its members' people score (support − oppose)
+// into clusters by type → fade the wider overlapping drawings → paint the consensus heat → score and rank the clusters → trace their
+// outlines, and score each for emerging consensus. A cluster ranks by consensus: its members' people score (support − oppose)
 // times how much the heat on its cells agrees (s² × type bonus, heat-weighted), so a crowd
 // asking for one thing outranks the same crowd split across families. Pure and deterministic: the same submissions in any order give byte-identical
 // output, and the cluster grid in the heat answers "which hotspot is here" in O(1).
@@ -14,6 +14,8 @@ import { joinFootprints } from "./30-join-the-footprints";
 import { type Cluster, carveClusters } from "./40-carve-the-clusters";
 import { paintConsensus } from "./45-paint-the-consensus";
 import { rankFairly, scoreOf, tally } from "./50-rank-fairly";
+import { scoreTheConsensus, votersOnTheMap } from "./48-score-the-consensus";
+import { fadeTheWider } from "./49-fade-the-wider";
 import { traceOutlines } from "./55-trace-the-outlines";
 
 /** The earliest member (createdAt, then id) anchors the hotspot's identity. */
@@ -42,7 +44,26 @@ export function findHotspots(subs: Submission[], opts: Partial<HotspotOptions> =
   const stamps = stampAll(items, o);
   const patches = joinFootprints(stamps);
   const carving = carveClusters(items, stamps, patches);
-  const heat = paintConsensus(items, stamps, carving, o);
+  // two drawings overlap where they share a stamped cell: join each to the first of its type there
+  const typeOf = new Map<string, number>();
+  const itemType = Int32Array.from(items, (it) => { let t = typeOf.get(it.sub.typeId); if (t === undefined) typeOf.set(it.sub.typeId, (t = typeOf.size)); return t; });
+  // only types drawn at more than one width can fade
+  const lo = new Float64Array(typeOf.size).fill(Infinity), hi = new Float64Array(typeOf.size).fill(-Infinity);
+  items.forEach((it, k) => { const t = itemType[k]!; lo[t] = Math.min(lo[t]!, it.widthM); hi[t] = Math.max(hi[t]!, it.widthM); });
+  const varies = Uint8Array.from(lo, (l, t) => (hi[t]! - l > 0.05 ? 1 : 0));
+  const fades = varies.some((v) => v) ? fadeTheWider(items.map((it) => it.sub), (join) => {
+    const seenIn = new Int32Array(typeOf.size).fill(-1), first = new Int32Array(typeOf.size);
+    for (let c = 0; c < stamps.cellStart.length - 1; c++) {
+      const a = stamps.cellStart[c]!, b = stamps.cellStart[c + 1]!;
+      if (b - a < 2) continue;
+      for (let e = a; e < b; e++) {
+        const k = stamps.entryItem[e]!, t = itemType[k]!;
+        if (!varies[t]) continue;
+        if (seenIn[t] !== c) { seenIn[t] = c; first[t] = k; } else join(first[t]!, k);
+      }
+    }
+  }) : new Map<string, number>();
+  const heat = paintConsensus(items, stamps, carving, o, Float32Array.from(items, (it) => fades.get(it.sub.id) ?? 1));
 
   // How much each cluster's people agree: its cells' consensus over their plain heat (s² × type bonus, heat-weighted).
   const held = new Float64Array(carving.clusters.length);
@@ -54,6 +75,7 @@ export function findHotspots(subs: Submission[], opts: Partial<HotspotOptions> =
     mass[c]! += heat.point[i]! + heat.line[i]!;
   }
 
+  const mapVoters = votersOnTheMap(items.map((it) => it.sub));
   type Draft = Omit<Hotspot, "rank" | "outline" | "footprint"> & { members: number; cluster: number };
   const drafts: Draft[] = [];
   carving.clusters.forEach((c: Cluster, ci) => {
@@ -84,6 +106,7 @@ export function findHotspots(subs: Submission[], opts: Partial<HotspotOptions> =
       support: t.support,
       oppose: t.oppose,
       both: t.both,
+      ...scoreTheConsensus(c.typeId, c.allocated.map((m) => m.sub), mapVoters),
       members: c.members.length,
       cluster: ci,
     });

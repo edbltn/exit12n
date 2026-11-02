@@ -11,11 +11,21 @@
 //                                       grab a bend and let go without moving──▶ (it is removed, the path re-routed)
 //   select, a point of mine ──drag──▶ move it ──release──▶ (save); turn and resize from the selection box, the wheel,
 //                                     the pinch or the popup
+//   select, a thing that is there (a tree, a court, a walk path, a road) ──click──▶ it selected (selectExisting: nothing
+//                            is made; its here-today card) ──+ / −──▶ (voteOnThing: my vote on its remove-<kind>, made on
+//                            the first vote; + is a − on the removal, keep it). The move of a thing (beginMoveExisting: place,
+//                            or path for a walk path, armed with the thing's size ──click (or drag)──▶ a move-<kind> saved
+//                            with my +, from → to) stays in the tool and the data; the card has no button for it.
 //   any ──Escape──▶ select (a gesture under way is dropped)
 //
 // Nothing stands on the map without a +: a new drawing is saved at once with its author's + (the store casts it in
-// the same write; while that write is on its way the drawing is provisional, and it is dropped if the write fails).
-// A saved drawing whose last + is taken back is hidden from the map (hasSupport), but kept.
+// the same write; while that write is on its way the drawing is provisional). A first save that fails keeps the
+// drawing on the map, marked not saved yet (`isUnsaved`), and is tried again with backoff, on `retrySaves` (the app
+// calls it when the browser comes back online and after every poll that answers) and when the store is swapped
+// (`setStore`: the memory store is a buffer, not a mode); it is dropped only on a 4xx or when its author withdraws it.
+// A saved drawing whose last + is taken back is hidden from the map (hasSupport), but kept: nothing in the tool
+// deletes from a tap (`withdrawSelected` takes the + back, `undoWithdraw` puts it back within UNDO_MS, `showAgain`
+// later); `removeSelected` stays for the admin path only.
 //
 // My drawings are always mine to change (`editable`), whoever has voted on them (`othersVoted` says so). Someone
 // else's drawing, once selected, can be shaped too (`shapeable`), but the change never touches theirs: it is saved as
@@ -27,8 +37,10 @@
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { TYPES_BY_ID, clampWidth, defaultTypeFor, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { hasSupport, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, hasSupport, isChange, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
+import { asMove, moveOf, removalOf, type Thing } from "./65-pick-what-is-there";
 
 export type Mode = "select" | "place" | "path";
 export interface LatLon { lat: number; lon: number }
@@ -62,6 +74,12 @@ export interface ToolDeps {
 export const styleOf = (t: ProposalType): Style => ({ typeId: t.id, widthM: t.defaultWidthM, shape: t.shape, color: t.color });
 
 export const OUTSIDE = "outside the editable area";
+/** How long after a withdrawal its Undo still puts the + back. */
+export const UNDO_MS = 5000;
+/** The waits between tries of a save that failed: doubling from the first to the last. */
+export const RETRY_FIRST_MS = 1000, RETRY_MAX_MS = 30000;
+/** A failed save the store will never take (a 4xx: refused, not lost); anything else is tried again. */
+export const permanentFailure = (e: unknown): boolean => e instanceof HttpError && e.status >= 400 && e.status < 500;
 
 /** How far apart a line's nodes (where a bend can be grabbed or made) sit along its path, in metres. */
 export const NODE_STEP_M = 0.5;
@@ -108,12 +126,34 @@ interface Reshape {
 export class DrawingTool {
   mode: Mode = "select";
   selectedId: string | null = null;
+  /** A thing already on the board, selected (65-pick-what-is-there): its here-today card (60) holds the Cast row. Never
+   *  with a drawing selected. */
+  selectedThing: Thing | null = null;
+  /** The thing a placement under way moves: the drawing put down becomes its move-<kind>. */
+  movingThing: Thing | null = null;
   showOthers = true;
+  /** How strongly each drawing shows, from the hotspot step's view and width fade: 0 hidden, under 1 fainter. */
+  opacityOf: (s: Submission) => number = () => 1;
+  /** The selection and a drawing being placed always show in full. */
+  strength(s: Submission): number { return s.id === this.selectedId || this.pending.has(s.id) ? 1 : this.opacityOf(s); }
   style: Style = styleOf(defaultTypeFor("point"));
   /** The turn a new place gets (degrees clockwise from north): the ghost shows it, R and Shift and the wheel set it. */
   placeTurnDeg = 0;
-  /** Drawings put down whose first save (with their author's +) is still on its way. */
+  /** Drawings put down whose first save (with their author's +) is still on its way, or has failed and waits for a retry. */
   private readonly pending = new Set<string>();
+  /** The pending drawings whose last save failed, with why (the card says "not saved yet"; retrySaves tries them again). */
+  private readonly unsaved = new Map<string, string>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryWait = RETRY_FIRST_MS;
+  private retryingNow = false;
+  /** The last + taken back (or the last unsaved drawing dropped), for Undo. */
+  private lastWithdrawn: { sub: Submission; at: number; wasUnsaved: boolean } | null = null;
+  /** Store writes on their way (a poll that lands meanwhile may carry the old version: 00's refresh waits). */
+  private inflight = 0;
+  /** The writes, one after another, so a later change never lands before an earlier one. */
+  private chain: Promise<unknown> = Promise.resolve();
+  /** Votes on a thing still on their way, by the thing's id (a second press waits for the first, so one removal is made). */
+  private readonly thingVotes = new Map<string, Promise<Submission | null>>();
   /** Forks of someone else's drawings still on their way, by the original's id (a second change waits for the first). */
   private readonly forking = new Map<string, Promise<Submission>>();
   draft: Draft | null = null;
@@ -145,15 +185,43 @@ export class DrawingTool {
   forkedFrom(s: Submission): string | null { return s.forkedFrom ?? null; }
   /** Mine to change in place (move, turn, resize, reshape, rename, note or delete): mine, whoever voted. */
   editable(s: Submission): boolean { return this.mine(s); }
-  /** Mine to shape by hand: mine, or someone else's once selected (the change is saved as a fork of mine). */
-  shapeable(s: Submission): boolean { return this.mine(s) || s.id === this.selectedId; }
+  /** Mine to shape by hand: mine, or someone else's once selected (the change is saved as a fork of mine). A removal is
+   *  never shaped: it sits where the thing is (a move's new spot can still be dragged). */
+  shapeable(s: Submission): boolean { return (this.mine(s) || s.id === this.selectedId) && changeOf(s.typeId)?.action !== "remove"; }
   myVoteOn(s: Submission): -1 | 0 | 1 { return s.votes.find((v) => v.voterId === this.deps.voterId)?.dir ?? 0; }
   /** The drawings shown: those someone is for (and the provisional one, and the selection), everyone's, or with
    *  "Others'" off only mine and the selection. */
-  visible(): Submission[] {
-    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId));
+  visible(): Submission[] { return this.shown().filter((s) => !isChange(s)); }
+  /** The change proposals shown (remove-<kind>, move-<kind>): no object stands in for them (55 skips them); the painter
+   *  hatches a removal's footprint and draws a move's, and 65's objects show a move's faint copy. A removal is drawn
+   *  only while removing leads (its net over 0) or it is selected: a thing more people keep than remove stays "here
+   *  today", whatever votes its removal carries. */
+  visibleChanges(): Submission[] { return this.shown().filter((s) => isChange(s) && (changeOf(s.typeId)!.action !== "remove" || removalLeadsOn(s) || s.id === this.selectedId)); }
+  private shown(): Submission[] {
+    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId) && this.strength(s) > 0);
   }
   isProvisional(s: Submission | null | undefined): boolean { return !!s && this.pending.has(s.id); }
+  /** Put down, but its save failed so far (it stays on the map and is tried again). */
+  isUnsaved(s: Submission | null | undefined): boolean { return !!s && this.unsaved.has(s.id); }
+  /** Why its last save failed ("Failed to fetch", "POST /submissions: no answer in 8 s"), or null when it is saved. */
+  unsavedWhy(s: Submission | null | undefined): string | null { return (s && this.unsaved.get(s.id)) ?? null; }
+  /** The drawings waiting to be saved (the "not saved yet" chip counts them). */
+  unsavedDrawings(): Submission[] { return [...this.unsaved.keys()].map((id) => this.subs.get(id)).filter((s): s is Submission => !!s); }
+  /** My saved drawings that stand nowhere (no + left on them): the rail lists them with "Show again". Never a removal:
+   *  one I made by voting to keep a thing has no + by design, and its "Show again" would be a vote to remove it (the
+   *  thing's here-today card is where a removal is voted on). */
+  hiddenOfMine(): Submission[] { return [...this.subs.values()].filter((s) => this.mine(s) && !this.pending.has(s.id) && !hasSupport(s) && changeOf(s.typeId)?.action !== "remove"); }
+  /** How many store writes are on their way. */
+  writesInFlight(): number { return this.inflight; }
+  /** A store write: counted while on its way, after every write before it, and marking the tool's last change. */
+  private writing<T>(fn: () => Promise<T>): Promise<T> {
+    // nothing on its way: the write starts now (not a tick later); else after the last one
+    const run = this.inflight === 0 ? fn() : this.chain.then(fn, fn);
+    this.inflight++;
+    this.lastChangeAt = Date.now();
+    this.chain = run.catch(() => undefined);
+    return run.finally(() => { this.inflight--; this.lastChangeAt = Date.now(); });
+  }
   /** A gesture is under way (the room's poll waits, so it does not put the stored drawing back under the hand). */
   busy(): boolean { return !!(this.draft || this.reshape || this.move); }
 
@@ -214,10 +282,13 @@ export class DrawingTool {
     const leg = d.legs[0];
     if (!leg || d.waypoints.length < 2) { this.deps.onChange({ paint: true, handles: true, chrome: true }); return null; }
     const s = this.style;
-    const sub: Submission = {
+    let sub: Submission = {
       id: newId(), kind: "line", typeId: s.typeId, widthM: s.widthM, color: s.color,
       coords: this.coordsOf([leg]), waypoints: d.waypoints.map((w) => this.deps.toXYZ(w)), authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
+    // a walk path being moved: the drawn line is where it would go
+    const moving = this.movingThing;
+    if (moving) { this.movingThing = null; sub = asMove(sub, moving, this.zAt(moving.x, moving.y)); }
     this.legCache.set(sub.id, [leg]);
     return this.putDown(sub);
   }
@@ -435,36 +506,141 @@ export class DrawingTool {
 
   // ── putting down, confirming, discarding and saving ────────────────────
   /** A new drawing goes down and is saved at once with its author's +: shown (as a ghost) and selected while the
-   *  write is on its way (choosing something else meanwhile does not stop it), dropped if it fails. */
+   *  write is on its way (choosing something else meanwhile does not stop it). A save that fails keeps it on the map,
+   *  not saved yet, and tries again (the promise resolves with the local copy); a 4xx drops it and rejects. */
   private async putDown(sub: Submission): Promise<Submission> {
     this.subs.set(sub.id, sub);
     this.pending.add(sub.id);
     this.mode = "select";
     this.select(sub.id);
-    try { return await this.confirm(sub); } catch (e) { this.discardPending(sub.id); throw e; }
+    return this.confirm(sub);
   }
-  /** Drop a drawing whose first save failed. */
+  /** Drop a drawing whose first save failed or was withdrawn before it landed. */
   private discardPending(id: string): void {
     this.pending.delete(id);
+    this.unsaved.delete(id);
     this.subs.delete(id);
     this.legCache.delete(id);
     if (this.selectedId === id) this.selectedId = null;
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
   }
   /** Save a drawing put down: the store casts its author's + in the same write, and it stands on the map for everyone.
-   *  A change made to it while the write was on its way is saved after it. */
+   *  A failure keeps it (marked not saved yet) and schedules a retry, unless the store refused it (a 4xx). */
   private async confirm(sub: Submission): Promise<Submission> {
-    this.lastChangeAt = Date.now();
-    const saved = await this.deps.store.add(sub);
+    let saved: Submission;
+    try { saved = await this.writing(() => this.deps.store.add(sub)); } catch (e) {
+      if (!this.pending.has(sub.id)) return this.subs.get(sub.id) ?? sub; // withdrawn, or landed by another way, meanwhile
+      if (permanentFailure(e)) { this.discardPending(sub.id); throw e; }
+      this.unsaved.set(sub.id, e instanceof Error ? e.message : String(e));
+      this.scheduleRetry();
+      this.deps.onChange({ handles: true, chrome: true });
+      return this.subs.get(sub.id) ?? sub;
+    }
+    return this.landed(sub, saved);
+  }
+  /** The store took a drawing put down: it is saved. The local copy's changes made meanwhile (a note typed, a turn)
+   *  stay on screen and are saved after it. */
+  private async landed(sub: Submission, saved: Submission): Promise<Submission> {
     this.pending.delete(sub.id);
+    this.unsaved.delete(sub.id);
+    this.retryWait = RETRY_FIRST_MS;
     const local = this.subs.get(sub.id);
     const legs = this.legCache.get(sub.id);
     if (sub.id !== saved.id) { this.subs.delete(sub.id); this.legCache.delete(sub.id); if (legs) this.legCache.set(saved.id, legs); }
-    this.keep(saved);
+    const changed = local && local !== sub && !sameDrawing(local, saved) ? { ...local, id: saved.id, authorId: saved.authorId, authorName: saved.authorName, votes: saved.votes, createdAt: saved.createdAt } : null;
+    this.stored.set(saved.id, saved);
+    this.subs.set(saved.id, changed ?? saved);
     if (this.selectedId === sub.id) this.selectedId = saved.id;
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
-    if (local && local !== sub) return this.save({ ...local, id: saved.id, authorId: saved.authorId, votes: saved.votes, createdAt: saved.createdAt });
+    if (changed) return this.save(changed);
     return saved;
+  }
+  private scheduleRetry(): void {
+    if (this.retryTimer || !this.unsaved.size) return;
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; void this.retrySaves(); }, this.retryWait);
+    this.retryWait = Math.min(RETRY_MAX_MS, this.retryWait * 2);
+  }
+  /** Try again to save every drawing whose save failed (the app calls it on `online` and after a poll that answered;
+   *  the tool itself with backoff). Each is saved as it stands now, changes made meanwhile included. */
+  async retrySaves(): Promise<void> {
+    if (this.retryingNow) return;
+    if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    this.retryingNow = true;
+    try {
+      for (const id of [...this.unsaved.keys()]) {
+        const local = this.subs.get(id);
+        if (!local || !this.pending.has(id)) { this.unsaved.delete(id); continue; }
+        try { await this.confirm(local); } catch (e) { this.deps.onError(e, "Saving the drawing"); }
+      }
+    } finally { this.retryingNow = false; }
+  }
+  /** Take my + back from the selection: with no + left on it the drawing is hidden (kept in the store) and
+   *  unselected; with others still for it only my + goes. A drawing not saved yet is dropped here, with no store
+   *  call. Either way Undo (undoWithdraw) puts it back for UNDO_MS. Null when nothing of mine is selected. The map
+   *  shows it at once as it will stand (a slow answer left it selected and shown for seconds); a store that refuses
+   *  puts it back as it was, selected again if nothing else is. */
+  async withdrawSelected(): Promise<Submission | null> {
+    const sel = this.selected();
+    if (!sel || !this.editable(sel)) return null;
+    if (this.pending.has(sel.id)) {
+      this.lastWithdrawn = { sub: sel, at: Date.now(), wasUnsaved: true };
+      this.discardPending(sel.id);
+      return sel;
+    }
+    const without = { ...sel, votes: sel.votes.filter((v) => v.voterId !== this.deps.voterId) };
+    this.subs.set(sel.id, without);
+    if (!hasSupport(without)) this.select(null);
+    // Undo works from now (the notice shows before the store answers): its + is written after this withdrawal
+    const mark = { sub: sel, at: Date.now(), wasUnsaved: false };
+    this.lastWithdrawn = mark;
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+    let saved: Submission;
+    try { saved = await this.writing(() => this.deps.store.vote(sel.id, this.deps.voterId, 0)); } catch (e) {
+      if (this.lastWithdrawn === mark) this.lastWithdrawn = null;
+      if (this.subs.get(sel.id) === without) this.subs.set(sel.id, sel);
+      if (this.selectedId === null) this.select(sel.id);
+      this.deps.onChange({ paint: true, chrome: true, submissions: true });
+      throw e;
+    }
+    this.keep(saved);
+    if (this.lastWithdrawn === mark) this.lastWithdrawn = { ...mark, sub: saved };
+    if (!hasSupport(saved) && this.selectedId === sel.id) this.select(null);
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+    return saved;
+  }
+  /** Put back the + just taken (or the unsaved drawing just dropped), within UNDO_MS; false when there is nothing to undo. */
+  async undoWithdraw(): Promise<boolean> {
+    const w = this.lastWithdrawn;
+    if (!w || Date.now() - w.at > UNDO_MS) return false;
+    this.lastWithdrawn = null;
+    if (w.wasUnsaved) { await this.putDown(w.sub); return true; }
+    await this.showAgain(w.sub.id);
+    return true;
+  }
+  /** Cast my + on a drawing of mine again (a hidden one comes back on the map), and select it. */
+  async showAgain(id: string): Promise<void> {
+    const saved = await this.writing(() => this.deps.store.vote(id, this.deps.voterId, 1));
+    this.keep(saved);
+    this.select(id);
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+  }
+  /** Swap the store under the tool (the votes API answered after a start without it): every drawing of mine kept in
+   *  the old store with a + goes to the new one as my own, with my +, as a save to retry; the rest is dropped (the
+   *  app absorbs the new store's list after). */
+  async setStore(next: { store: SubmissionStore; authorId: string; voterId: string }): Promise<void> {
+    const was = this.deps.authorId;
+    this.deps.store = next.store; this.deps.authorId = next.authorId; this.deps.voterId = next.voterId;
+    for (const s of [...this.subs.values()]) {
+      if (this.pending.has(s.id)) continue; // not saved anywhere yet: it goes with the retries as it is
+      if (s.authorId !== was || !hasSupport(s)) { this.subs.delete(s.id); this.stored.delete(s.id); this.legCache.delete(s.id); if (this.selectedId === s.id) this.selectedId = null; continue; }
+      this.subs.set(s.id, { ...s, authorId: next.authorId, authorName: undefined, votes: [], othersVoted: undefined });
+      this.stored.delete(s.id);
+      this.pending.add(s.id);
+      this.unsaved.set(s.id, "not saved yet");
+    }
+    for (const s of this.subs.values()) if (this.pending.has(s.id) && s.authorId === was) this.subs.set(s.id, { ...s, authorId: next.authorId });
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
+    await this.retrySaves();
   }
   /** The store's word on a drawing: shown, and kept as it stands in the store. */
   private keep(s: Submission): void { this.subs.set(s.id, s); this.stored.set(s.id, s); }
@@ -476,8 +652,7 @@ export class DrawingTool {
     const was = this.stored.get(sub.id);
     if (was && sameDrawing(was, sub)) { this.subs.set(was.id, was); this.deps.onChange({ paint: true, handles: true, chrome: true }); return was; }
     if (!this.mine(sub)) return this.fork(sub);
-    this.lastChangeAt = Date.now();
-    const saved = await this.deps.store.update(sub);
+    const saved = await this.writing(() => this.deps.store.update(sub));
     this.keep(saved);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
     return saved;
@@ -499,24 +674,106 @@ export class DrawingTool {
     const original = this.stored.get(changed.id);
     if (original) this.subs.set(original.id, original);
     const copy: Submission = { ...changed, id: newId(), authorId: this.deps.authorId, authorName: undefined, votes: [], createdAt: Date.now(), note: null, othersVoted: undefined, forkedFrom: changed.id };
-    this.lastChangeAt = Date.now();
     let saved: Submission;
-    try { saved = await this.deps.store.add(copy); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
+    try { saved = await this.writing(() => this.deps.store.add(copy)); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
     this.keep(saved);
     this.selectedId = saved.id;
     this.deps.onForked?.(saved);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
     return saved;
   }
-  /** Place the armed preset at a point, at the placement turn (refused in the fog of war): saved with my + and selected. */
+  /** Place the armed preset at a point, at the placement turn (refused in the fog of war): saved with my + and selected.
+   *  With a thing being moved, the placement is its move: the thing's size at the point, from where it stands today. */
   async placeDot(p: LatLon): Promise<Submission> {
     this.assertInRegion(p);
+    const moving = this.movingThing;
+    if (moving) {
+      this.movingThing = null;
+      return this.putDown({ ...moveOf(moving, this.deps.toXYZ(p), this.zAt(moving.x, moving.y), this.deps.authorId), rotationDeg: this.placeTurnDeg });
+    }
     const s = this.style;
     const sub: Submission = {
       id: newId(), kind: "point", typeId: s.typeId, widthM: s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg,
       coords: [this.deps.toXYZ(p)], authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
     return this.putDown(sub);
+  }
+
+  // ── what is there: a thing selected, its removal, its move ──────────────
+  /** The surface height at a local point (through the deps' lat/lon). */
+  private zAt(x: number, y: number): number { return this.deps.toXYZ(this.deps.toLatLon([x, y, 0]))[2]; }
+  /** Select a thing already on the board (or none): the drawing selection goes; its panel offers Remove and Move. */
+  selectExisting(t: Thing | null): void {
+    this.selectedId = null;
+    this.selectedThing = t;
+    this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
+  }
+  /** My − on the selected thing (voteOnThing), its removal made if there is none; the thing stays selected. Refused
+   *  outside the editable area. (The checks' handle; the card's − does the same.) */
+  async proposeRemoval(): Promise<Submission> {
+    const t = this.selectedThing;
+    if (!t) throw new Error("nothing that is there is selected");
+    if (!this.deps.inRegion(t.x, t.y)) throw new Error(OUTSIDE);
+    return (await this.voteOnThing(t, -1))!;
+  }
+  /** The removal a vote on a thing goes to: its remove-<kind> (hidden ones too), the one with the most votes (then the
+   *  first made) when several were made; null when none is. */
+  removalFor(t: Pick<Thing, "kind" | "id">): Submission | null {
+    let best: Submission | null = null;
+    for (const s of this.subs.values()) {
+      if (s.typeId !== `remove-${t.kind}` || s.existing?.id !== t.id) continue;
+      if (!best || s.votes.length > best.votes.length || (s.votes.length === best.votes.length && s.createdAt < best.createdAt)) best = s;
+    }
+    return best;
+  }
+  /** My vote on a thing as its card shows it: +1 keep it (my − on its removal), −1 remove it (my +), 0 none. */
+  thingVote(t: Pick<Thing, "kind" | "id">): -1 | 0 | 1 {
+    const r = this.removalFor(t), v = r ? this.myVoteOn(r) : 0;
+    return v === 1 ? -1 : v === -1 ? 1 : 0;
+  }
+  /** Whether removing a thing leads (more for removing it than for keeping it): its removal is drawn, its tag says so. */
+  removalLeads(t: Pick<Thing, "kind" | "id">): boolean { const r = this.removalFor(t); return !!r && removalLeadsOn(r); }
+  /** Vote on a thing that is there: +1 keep it, −1 remove it, 0 take my vote back. The vote is stored on the thing's
+   *  remove-<kind> (+ there is −1, − is +1). With no removal yet, the first vote makes it: the store saves a new drawing
+   *  with its author's +, which on a removal means "remove it", so a keep sets my vote to −1 at once, in the same flow.
+   *  Withdrawing leaves a removal with no votes hidden, never deleted. Nothing changes the selection. */
+  async voteOnThing(t: Thing, dir: 1 | -1 | 0): Promise<Submission | null> {
+    const before = this.thingVotes.get(t.id);
+    const run = (before ? before.catch(() => null) : Promise.resolve(null)).then(() => this.voteOnThingNow(t, dir));
+    this.thingVotes.set(t.id, run);
+    try { return await run; } finally { if (this.thingVotes.get(t.id) === run) this.thingVotes.delete(t.id); }
+  }
+  private async voteOnThingNow(t: Thing, dir: 1 | -1 | 0): Promise<Submission | null> {
+    const onRemoval: 1 | -1 | 0 = dir === 1 ? -1 : dir === -1 ? 1 : 0;
+    let r = this.removalFor(t);
+    if (!r) {
+      if (dir === 0) return null;
+      if (!this.deps.inRegion(t.x, t.y)) throw new Error(OUTSIDE);
+      r = await this.writing(() => this.deps.store.add(removalOf(t, this.deps.authorId, (x, y) => this.zAt(x, y))));
+      // kept, but not drawn yet: with a keep to follow, the author's + must never show as a removal
+      this.keep(r);
+      if (onRemoval === 1) { this.deps.onChange({ paint: true, chrome: true, submissions: true }); return r; }
+    } else if (this.myVoteOn(r) === onRemoval) return r;
+    const id = r.id;
+    const cast = () => this.writing(() => this.deps.store.vote(id, this.deps.voterId, onRemoval));
+    // a keep that fails right after the removal was made would leave my + (remove) standing: one more try
+    const saved = await cast().catch(() => cast());
+    this.keep(saved);
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+    return saved;
+  }
+  /** Propose to move the selected thing: Place (or Draw path, for a walk path) is armed with the thing's own size and the
+   *  move-<kind> type; the next placement is its move. */
+  beginMoveExisting(): void {
+    const t = this.selectedThing;
+    if (!t) return;
+    this.selectedThing = null;
+    this.movingThing = t;
+    const typeId = `move-${t.kind}`;
+    this.mode = t.path ? "path" : "place";
+    this.style = { typeId, widthM: 2 * t.radiusM, shape: "circle", color: TYPES_BY_ID.get(typeId)?.color ?? this.style.color };
+    this.placeTurnDeg = 0;
+    this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
   }
   /** Turn the placement to come (the ghost turns with it), by `deg` clockwise. */
   turnPlacement(deg: number): void {
@@ -538,6 +795,7 @@ export class DrawingTool {
   // ── selection, style, votes, notes ─────────────────────────────────────
   select(id: string | null): void {
     this.selectedId = id;
+    this.selectedThing = null;
     const s = id ? this.subs.get(id) : undefined;
     if (s) this.style = { typeId: s.typeId, widthM: s.widthM, shape: s.shape ?? this.style.shape, color: s.color };
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
@@ -545,6 +803,8 @@ export class DrawingTool {
   /** Style changes apply to the selection (saved unless `quiet`, as while a slider moves) and to new drawings. */
   async setStyle(s: { typeId?: string; widthM?: number; shape?: Shape; color?: string }, quiet = false): Promise<void> {
     const sel = this.selected();
+    // a change to what's there keeps the thing's type and size
+    if (sel && isChange(sel)) { if (!quiet) this.deps.onChange({ chrome: true }); return; }
     if (s.typeId && s.typeId !== this.style.typeId) {
       const t = TYPES_BY_ID.get(s.typeId);
       if (t && (!sel || t.kind === sel.kind)) this.style = styleOf(t);
@@ -561,7 +821,7 @@ export class DrawingTool {
   /** Pick a type from a menu: it restyles the selection (same kind, mine), or arms the tool of its kind. */
   pickType(t: ProposalType): Promise<void> {
     const sel = this.selected();
-    if (sel && (t.kind !== sel.kind || !this.shapeable(sel))) { this.deps.onChange({ chrome: true }); return Promise.resolve(); }
+    if (sel && (t.kind !== sel.kind || !this.shapeable(sel) || isChange(sel))) { this.deps.onChange({ chrome: true }); return Promise.resolve(); }
     if (!sel) {
       this.style = styleOf(t);
       if (this.mode !== "select") this.mode = t.kind === "line" ? "path" : "place";
@@ -576,25 +836,24 @@ export class DrawingTool {
     const note = text.trim().slice(0, 500) || null;
     if ((sel.note ?? null) === note) return;
     if (this.isProvisional(sel)) { this.subs.set(sel.id, { ...sel, note }); return; }
-    this.lastChangeAt = Date.now();
-    this.keep(await this.deps.store.update({ ...sel, note }));
+    this.keep(await this.writing(() => this.deps.store.update({ ...sel, note })));
     this.deps.onChange({ submissions: true });
   }
   async vote(dir: 1 | -1 | 0): Promise<void> {
-    if (!this.selectedId) return;
-    const sel = this.selected();
+    const id = this.selectedId, sel = this.selected();
+    if (!id) return;
     // a drawing on its way to the store already carries its author's +
     if (this.isProvisional(sel)) return;
-    this.lastChangeAt = Date.now();
-    this.keep(await this.deps.store.vote(this.selectedId, this.deps.voterId, dir));
+    this.keep(await this.writing(() => this.deps.store.vote(id, this.deps.voterId, dir)));
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
   }
+  /** Delete the selection from the store: the admin path only (no key or button of the UI reaches it since
+   *  2026-11-01; a tap takes the + back instead, see withdrawSelected). */
   async removeSelected(): Promise<void> {
     const id = this.selectedId, sel = this.selected();
     if (!id || !sel || !this.editable(sel)) return;
     if (this.pending.has(id)) return; // deleted once it has landed, not before
-    this.lastChangeAt = Date.now();
-    await this.deps.store.remove(id);
+    await this.writing(() => this.deps.store.remove(id));
     this.subs.delete(id);
     this.stored.delete(id);
     this.legCache.delete(id);
@@ -604,6 +863,9 @@ export class DrawingTool {
   setMode(m: Mode): void {
     this.cancelDraft();
     this.cancelReshape();
+    // a move under way is dropped with its armed type
+    if (this.movingThing) { this.movingThing = null; this.style = styleOf(defaultTypeFor(m === "path" ? "line" : "point")); }
+    this.selectedThing = null;
     this.mode = m;
     if (m !== "select") {
       const kind: Kind = m === "path" ? "line" : "point";
@@ -612,24 +874,33 @@ export class DrawingTool {
     } else this.deps.onChange({ handles: true, chrome: true });
   }
   setShowOthers(on: boolean): void { this.showOthers = on; this.deps.onChange({ paint: true, chrome: true }); }
+  setOpacity(f: (s: Submission) => number): void { this.opacityOf = f; this.deps.onChange({ paint: true, chrome: true }); }
 
   /** The drawing nearest a local point within the tolerance (brush edges count, a square by its own turn), among those shown. */
   hitTest(x: number, y: number, toleranceM: number): Submission | null {
     let best: Submission | null = null, bd = Infinity;
-    for (const s of this.visible()) {
+    for (const s of this.shown()) {
+      // a removal is never what a press takes: the thing under it is, and its here-today card holds the vote
+      if (changeOf(s.typeId)?.action === "remove") continue;
       const d = distanceTo(s, x, y);
       if (d <= toleranceM && d < bd) { bd = d; best = s; }
     }
     return best;
   }
 
-  /** Take the store's list as the truth (first load and every poll); returns whether anything changed. */
+  /** Take the store's list as the truth (first load and every poll); returns whether anything changed. A drawing put
+   *  down whose save is still on its way (or waits for a retry) is left alone, unless the list already holds it: then
+   *  its save landed (the answer was lost) and it is kept as saved. */
   absorb(fresh: Submission[]): boolean {
     let dirty = false, unselected = false;
     const seen = new Set<string>();
     for (const s of fresh) {
       seen.add(s.id);
       const have = this.subs.get(s.id);
+      if (this.pending.has(s.id)) {
+        if (have) { void this.landed(have, s).catch((e: unknown) => this.deps.onError(e, "Saving the drawing")); dirty = true; }
+        continue;
+      }
       this.stored.set(s.id, s);
       if (!have || JSON.stringify(have) !== JSON.stringify(s)) { this.subs.set(s.id, s); this.legCache.delete(s.id); dirty = true; }
     }
@@ -640,6 +911,9 @@ export class DrawingTool {
   /** Every saved drawing (the provisional one is not saved yet), shown on the map or not. */
   submissions(): Submission[] { return [...this.subs.values()].filter((s) => !this.pending.has(s.id)); }
 }
+
+/** Whether removing leads on a removal: more are for removing the thing (+) than for keeping it (−). */
+export function removalLeadsOn(s: Pick<Submission, "votes">): boolean { return s.votes.reduce((n, v) => n + v.dir, 0) > 0; }
 
 /** Metres from a local point to a drawing's edge (negative inside): a line by its width, a circle by its
  *  radius, a square by its half-side in its own turned frame. */

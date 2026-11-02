@@ -42,6 +42,10 @@ export interface Submission {
   authorId: string;
   /** One entry per voter (40-vote-on-proposals keeps it so). If a voter appears more than once their entries are summed and the sign is their vote, so order never matters. The author's own vote is ignored (authoring already counts as support). */
   votes: Vote[];
+  /** A vote against something that is there (a removal: + is for removing it, − for keeping it). It weighs by its net
+   *  lead, voteWeight × (removes − keeps) over every voter, the author's vote counted, and is never lifted by heatFloor;
+   *  while that lead is not positive it is skipped (listed in skippedIds): no heat, no cluster, no label. */
+  removal?: boolean;
   createdAt: number;
 }
 
@@ -110,6 +114,11 @@ export interface Hotspot {
   support: number;
   oppose: number;
   both: number;
+  /** Emerging consensus (48-score-the-consensus): distinct voters across the allocated drawings, the share of their
+   *  votes not for the cluster's type, and whether the cluster passes `CONSENSUS`'s thresholds. */
+  activity: number;
+  conflict: number;
+  emerging: boolean;
 }
 
 export interface HeatGrid {
@@ -143,6 +152,8 @@ export interface HeatGrid {
    *  type, then the earliest), as an index into typeIds, and its votes (net with authoring as +1, times its fade). −1 / 0 where none. */
   dominant: Int32Array;
   dominantVotes: Float32Array;
+  /** Per cell: the strongest width fade (49-fade-the-wider) among the drawings of the dominant proposal's type covering it, 1 where nothing is wider; the painter multiplies its opacity by it. */
+  dominantFade: Float32Array;
   typeIds: string[];
   /** The largest dominantVotes: what the painter normalises the opacity by. */
   maxVotes: number;
@@ -161,7 +172,7 @@ export interface HotspotOptions {
   bounds?: { minX: number; minY: number; maxX: number; maxY: number };
   /** Line resampling step for the representative line. */
   lineSampleM: number;
-  /** Heat and carving weight of one submission: max(heatFloor, 1 + voteWeight · (up − down)). */
+  /** Heat and carving weight of one submission: max(heatFloor, 1 + voteWeight · (up − down)); a removal's is voteWeight · its lead, unfloored. */
   voteWeight: number;
   heatFloor: number;
   /** Consensus: a cell whose dominant family is all one type is worth (1 + typeBonus) × the family-only figure. */
@@ -205,7 +216,7 @@ export const DEFAULT_OPTIONS: HotspotOptions = {
 export interface HotspotResult {
   hotspots: Hotspot[];
   heat: HeatGrid;
-  /** Ids of submissions that could not be used at all (no finite coordinates, a line with < 2 distinct points, an unknown kind). */
+  /** Ids of submissions that could not be used at all (no finite coordinates, a line with < 2 distinct points, an unknown kind), and removals whose lead is not positive. */
   skippedIds: string[];
   /** Ids that arrived more than once; the newest copy (createdAt) was used, the others dropped. */
   duplicateIds: string[];

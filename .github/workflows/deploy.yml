@@ -1,0 +1,119 @@
+# Deploy the prototype: the votes API to Cloud Run, the client to the site's GitHub Pages repo, then a smoke of
+# the live page. A push to main (merging the staged PR) deploys production; a manual run picks the environment:
+#   production → exit12n-api,          https://sphericalharmonics.org/exit12n/          (only from main)
+#   staging    → exit12n-api-staging,  https://sphericalharmonics.org/exit12n-staging/  (any ref)
+# The same scripts run by hand from a laptop (70-deploy-the-prototype/README.md).
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy (production only from main)
+        type: choice
+        options: [staging, production]
+        default: staging
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'production' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.pick.outputs.environment }}
+    steps:
+      - name: Production only from main
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT: ${{ inputs.environment }}
+          REF: ${{ github.ref }}
+        run: |
+          # a dispatch names it; a push to main is production
+          case "$EVENT:$REF" in
+            workflow_dispatch:*) ENVIRONMENT="$INPUT" ;;
+            push:refs/heads/main) ENVIRONMENT=production ;;
+            *) ENVIRONMENT="" ;;
+          esac
+          echo "environment '$ENVIRONMENT' from $EVENT of $REF"
+          case "$ENVIRONMENT" in
+            production) [ "$REF" = refs/heads/main ] || { echo "::error::Production deploys only from main, not $REF"; exit 1; } ;;
+            staging) ;;
+            *) echo "::error::Unknown environment '$ENVIRONMENT'"; exit 1 ;;
+          esac
+          echo "environment=$ENVIRONMENT" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write   # Workload Identity Federation: GitHub's OIDC token, no JSON key
+    env:
+      ENVIRONMENT: ${{ needs.guard.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      # The database, its user and both secrets are an owner's one-time step (20-deploy-the-api.sh without
+      # --deploy-only); here the service is only built and deployed, reading the salt from its secret.
+      - name: Deploy the API
+        id: api
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: 70-deploy-the-prototype/20-deploy-the-api.sh --env "$ENVIRONMENT" --deploy-only
+
+      - name: Build the client
+        env:
+          EXIT12N_API_URL: ${{ steps.api.outputs.api_url }}/api
+        run: 70-deploy-the-prototype/10-build-the-client.sh --env "$ENVIRONMENT"
+
+      - name: Publish on the site
+        env:
+          SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          # github.com's host keys from its API (over HTTPS), not from an unauthenticated keyscan.
+          curl -fsS https://api.github.com/meta | python3 -c 'import json,sys; [print("github.com", k) for k in json.load(sys.stdin)["ssh_keys"]]' > ~/.ssh/known_hosts
+          eval "$(ssh-agent -s)"
+          ssh-add - <<< "$SITE_DEPLOY_KEY"
+          git clone -q --filter=blob:none --branch main git@github.com:desire-path-mapper/sphericalharmonics.git "$RUNNER_TEMP/site"
+          git -C "$RUNNER_TEMP/site" config user.name "exit12n deploy"
+          git -C "$RUNNER_TEMP/site" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          EXIT12N_SITE_REPO="$RUNNER_TEMP/site" 70-deploy-the-prototype/30-publish-the-site.sh --env "$ENVIRONMENT" --wait
+
+      - name: Smoke the live page
+        run: |
+          npx playwright install --with-deps chromium
+          folder=exit12n; [ "$ENVIRONMENT" = production ] || folder=exit12n-staging
+          node 70-deploy-the-prototype/40-smoke-the-live-site.mjs --url "https://sphericalharmonics.org/$folder/" --out shots/smoke.png
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ env.ENVIRONMENT }}
+          path: shots/smoke.png
+          if-no-files-found: ignore
+          retention-days: 14

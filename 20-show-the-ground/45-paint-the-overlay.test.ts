@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { dirtyBox, layerCap, layerSize, needsRepaint, type Bounds, type Painted } from "./45-paint-the-overlay";
+
+describe("layerCap: how big an overlay layer may be on this device", () => {
+  it("keeps 4096 px on a desktop with a fine pointer", () => {
+    expect(layerCap({ coarse: false, dpr: 2, innerWidth: 1440 })).toBe(4096);
+    expect(layerCap({ coarse: false, dpr: 1, innerWidth: 1280 })).toBe(4096);
+  });
+  it("caps at 2048 px on a touch screen (a phone, a tablet)", () => {
+    expect(layerCap({ coarse: true, dpr: 3, innerWidth: 390 })).toBe(2048);
+    expect(layerCap({ coarse: true, dpr: 2, innerWidth: 1366 })).toBe(2048);
+  });
+  it("caps at 2048 px on a small screen even with a mouse", () => {
+    expect(layerCap({ coarse: false, dpr: 1, innerWidth: 800 })).toBe(2048);
+  });
+});
+
+describe("layerSize: a layer's canvas within the cap, keeping the metres square", () => {
+  it("fits the longer side to the cap", () => {
+    expect(layerSize(1000, 2000, 4096)).toEqual([2048, 4096]);
+    expect(layerSize(1000, 2000, 2048)).toEqual([1024, 2048]);
+  });
+  it("never goes below one pixel", () => {
+    expect(layerSize(0, 10, 2048)).toEqual([1, 2048]);
+  });
+});
+
+const item = (key: string, box: Bounds): Painted => ({ key, box });
+
+describe("dirtyBox: the part of the map a repaint must cover", () => {
+  const a = item("a1", [0, 0, 10, 10]), b = item("b1", [100, 100, 110, 110]);
+  it("is null when nothing painted changed (a hover over no drawing, a selection that paints the same)", () => {
+    expect(dirtyBox(new Map([["a", a], ["b", b]]), new Map([["a", { ...a }], ["b", { ...b }]]))).toBeNull();
+  });
+  it("covers a changed drawing where it was and where it is", () => {
+    const moved = item("a2", [20, 0, 30, 10]);
+    expect(dirtyBox(new Map([["a", a], ["b", b]]), new Map([["a", moved], ["b", b]]))).toEqual([0, 0, 30, 10]);
+  });
+  it("covers a drawing that came or went", () => {
+    expect(dirtyBox(new Map([["a", a]]), new Map([["a", a], ["b", b]]))).toEqual([100, 100, 110, 110]);
+    expect(dirtyBox(new Map([["a", a], ["b", b]]), new Map([["b", b]]))).toEqual([0, 0, 10, 10]);
+  });
+  it("covers everything on the first paint", () => {
+    expect(dirtyBox(new Map(), new Map([["a", a], ["b", b]]))).toEqual([0, 0, 110, 110]);
+  });
+});
+
+describe("needsRepaint: whether a layer sees the dirty box", () => {
+  const layer: Bounds = [-1000, -1000, 1000, 1000], hole: Bounds = [-300, -300, 300, 300];
+  it("skips a layer the box does not reach", () => {
+    expect(needsRepaint(layer, null, [2000, 0, 2010, 10], 0)).toBe(false);
+    expect(needsRepaint(layer, null, [0, 0, 10, 10], 0)).toBe(true);
+  });
+  it("skips the wide layer when the change is inside the fine layer's box (the shader never shows it there)", () => {
+    expect(needsRepaint(layer, hole, [0, 0, 10, 10], 4)).toBe(false);
+  });
+  it("repaints the wide layer when the change reaches the hole's edge (its texels there are sampled)", () => {
+    expect(needsRepaint(layer, hole, [290, 0, 299, 10], 4)).toBe(true);
+    expect(needsRepaint(layer, hole, [280, 0, 320, 10], 4)).toBe(true);
+  });
+  it("is false when nothing is dirty", () => {
+    expect(needsRepaint(layer, hole, null, 4)).toBe(false);
+  });
+});

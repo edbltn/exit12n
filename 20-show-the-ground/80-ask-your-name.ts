@@ -76,14 +76,13 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
   const render = () => {
     const fallback = anonymousName(people.myId);
     const signIn = !session.enabled ? "" : people.signedIn
-      ? `<p class="hint">Signed in with City Edit. <button type="button" class="link" id="name-signout">Sign out</button></p>`
-      : `<button type="button" class="textbtn wide" id="name-signin">Sign in with City Edit</button>`;
+      ? `<p class="body">Signed in with City Edit. <button type="button" class="link" id="name-signout">Sign out</button></p>`
+      : `<div class="actions"><button type="button" class="textbtn wide" id="name-signin">Sign in with City Edit</button></div>`;
+    // the card's system: a title under a hairline, a line of body, the field and its buttons in one row
     plate.innerHTML = `
-      <div class="eyebrow">Exit 12N</div>
       <h2 id="name-title">What should we call you?</h2>
-      <p class="hint" id="name-hint">Your name shows beside what you place and vote for.${firstTime ? " Skip to stay anonymous." : ""}</p>
-      <input id="name-field" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" aria-label="Your name" value="${escapeHtml(people.myName)}" placeholder="${escapeHtml(fallback)}">
-      <div class="actions"><button type="button" class="primary" id="name-continue">Continue</button><button type="button" class="textbtn" id="name-skip">${firstTime ? "Skip" : "Cancel"}</button></div>
+      <p class="body" id="name-hint">Your name shows beside what you place and vote for.${firstTime ? " Skip to stay anonymous." : ""}</p>
+      <div class="actions"><input id="name-field" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" aria-label="Your name" value="${escapeHtml(people.myName)}" placeholder="${escapeHtml(fallback)}"><button type="button" class="primary" id="name-continue">Continue</button><button type="button" class="textbtn" id="name-skip">${firstTime ? "Skip" : "Cancel"}</button></div>
       ${signIn}`;
     const field = plate.querySelector<HTMLInputElement>("#name-field")!;
     const confirm = () => { void save(field.value || fallback); close(); };

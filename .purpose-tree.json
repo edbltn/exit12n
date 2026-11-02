@@ -1,4 +1,7 @@
 {
+ "ignore": [
+  "00-set-up/07-check-the-tree.py"
+ ],
  "exempt": [
   "60-describe-hotspots/tales_link.py",
   "60-describe-hotspots/place_summary.py",

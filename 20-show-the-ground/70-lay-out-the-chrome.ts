@@ -1,11 +1,15 @@
 // The viewer's chrome around the scene, one menu at a time: a slim toolbar (the logo, the
 // tools later steps put in it, and a Layers button whose popover holds each layer's toggle,
-// the trees' remembered between visits), the zoom cluster, the status
-// line every step reports into (loading, errors), and the handle that folds the rail into
-// a bottom sheet on a narrow screen. Also the HTML escaping and the focus-keeping render
-// every step's chrome uses.
+// the trees' remembered between visits, and the choices later steps add there, and the live dot the
+// presence channel of 30/70 keeps in step: Live, Catching up, Offline), the zoom cluster, the status
+// line every step reports into (loading, errors), the rail's "Yours, hidden: N" line (my drawings
+// left with no +, with Show again; the drawing step fills it), the handle that folds the rail
+// into a bottom sheet on a narrow screen, and the toolbar's ⓘ with its About plate (the map's
+// sources, 85-credit-the-sources.ts). Also the HTML escaping and the focus-keeping render every
+// step's chrome uses.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
 import type { StructureLayer } from "./55-raise-the-structures";
+import { creditTheSources } from "./85-credit-the-sources";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -13,12 +17,22 @@ export function escapeHtml(s: string): string {
 }
 
 /** Re-render a container's HTML, keeping the keyboard focus on the element with the same id
- *  (the chrome re-renders on every change, and a keyboard user must not lose their place). */
+ *  (the chrome re-renders on every change, and a keyboard user must not lose their place). A field being typed in
+ *  keeps what is typed: when the focused element is a text field whose value differs from the rendered one (the
+ *  model lags the typing while a save is on its way), the new field takes the old value and caret. */
 export function renderKeepingFocus(container: HTMLElement, html: string): void {
   const active = document.activeElement;
   const id = active instanceof HTMLElement && container.contains(active) ? active.id : "";
+  const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
+  const typed = field && id ? { value: field.value, start: field.selectionStart, end: field.selectionEnd } : null;
   container.innerHTML = html;
-  if (id) document.getElementById(id)?.focus();
+  if (!id) return;
+  const next = document.getElementById(id);
+  if (typed && next && (next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement) && next.value !== typed.value) {
+    next.value = typed.value;
+    if (typed.start !== null && typed.end !== null) { try { next.setSelectionRange(typed.start, typed.end); } catch { /* a field with no caret (a range, a checkbox) */ } }
+  }
+  next?.focus();
 }
 
 export interface ChromeHooks {
@@ -34,9 +48,56 @@ export interface Chrome {
   setStats(text: string): void;
   /** The toolbar's slot for a step's tool buttons (before the Layers button). */
   tools: HTMLElement;
-  /** Add a switch of a later step's to the layers popover (the drawing step's "Others' drawings"). */
+  /** Add a switch of a later step's to the layers popover. */
   addToggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement;
+  /** Add a choice of a later step's to the layers popover, one of a few options (the hotspot step's Mine / Others' votes);
+   *  returns a setter that moves the choice without telling `onChange`. */
+  addChoice<T extends string>(name: string, legend: string, options: readonly (readonly [T, string])[], value: T, onChange: (value: T) => void): (value: T) => void;
+  /** The live dot before Layers: what the presence channel (30/70) is doing. Hidden until it first says. */
+  setLive(state: LiveState): void;
+  /** The rail's "Yours, hidden: N (Bench, Tree)" line with Show again: my drawings left with no + (the drawing step
+   *  sets it on every change; an empty list hides the line). `showAgain` casts my + back on one. */
+  setYoursHidden(drawings: readonly { id: string; name: string }[], showAgain: (id: string) => void): void;
 }
+
+/** "Yours, hidden: 3 (Bench, Tree and 1 more)"; empty for none. */
+export function yoursHiddenWords(names: readonly string[]): string {
+  if (!names.length) return "";
+  const shown = names.slice(0, 2).join(", "), rest = names.length - 2;
+  return `Yours, hidden: ${names.length} (${shown}${rest > 0 ? ` and ${rest} more` : ""})`;
+}
+
+/** The rail's line for my hidden drawings, on the card's system: body text and a 32 px Show again button. */
+export const YOURS_HIDDEN_CLASS = "plate yours-hidden";
+/** Its markup: the ids the drawing step and the checks look for. */
+export function yoursHiddenHtml(): string {
+  return `<span id="yours-hidden-words"></span><button type="button" class="textbtn" id="yours-hidden-show">Show again</button>`;
+}
+function yoursHiddenLine(rail: HTMLElement): Chrome["setYoursHidden"] {
+  const line = document.createElement("div");
+  line.className = YOURS_HIDDEN_CLASS;
+  line.id = "yours-hidden";
+  line.hidden = true;
+  line.innerHTML = yoursHiddenHtml();
+  rail.appendChild(line);
+  const words = line.querySelector<HTMLElement>("#yours-hidden-words")!, button = line.querySelector<HTMLButtonElement>("#yours-hidden-show")!;
+  let ids: string[] = [], show: (id: string) => void = () => {};
+  button.addEventListener("click", () => { for (const id of ids) show(id); });
+  return (drawings, showAgain) => {
+    ids = drawings.map((d) => d.id); show = showAgain;
+    words.textContent = yoursHiddenWords(drawings.map((d) => d.name));
+    button.title = ids.length > 1 ? `Cast your + back on all ${ids.length}` : "Cast your + back on it";
+    line.hidden = !ids.length;
+  };
+}
+
+/** The live channel as the toolbar tells it: open, open but the room cannot hear the other instances, or closed. */
+export type LiveState = "live" | "degraded" | "offline";
+export const LIVE_WORDS: Record<LiveState, { word: string; title: string }> = {
+  live: { word: "Live", title: "You see what the others place as they place it" },
+  degraded: { word: "Catching up", title: "The room cannot hear every instance right now; the drawings are re-read every 3 s" },
+  offline: { word: "Offline", title: "The live channel is closed; the drawings are re-read every 3 s and it reconnects by itself" },
+};
 
 /** Where the trees' toggle is kept between visits ("0" off, "1" on; on when nothing is kept). */
 export const TREES_KEY = "exit12n.layers.trees";
@@ -119,6 +180,32 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
   return (text) => { stats = text; render(last); };
 }
 
+/** The live dot: a dot and a word before the Layers button, hidden until the presence channel first says how it is. */
+function liveDot(): (state: LiveState) => void {
+  const chip = document.createElement("span");
+  chip.className = "tool live";
+  chip.id = "live";
+  chip.hidden = true;
+  chip.setAttribute("role", "status");
+  chip.setAttribute("aria-live", "polite");
+  const glyph = document.createElement("span");
+  glyph.className = "glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  glyph.textContent = "\u25CF";
+  const word = document.createElement("span");
+  word.className = "word";
+  chip.append(glyph, word);
+  const layersButton = document.getElementById("layers-button");
+  if (layersButton?.parentElement) layersButton.parentElement.insertBefore(chip, layersButton);
+  else document.getElementById("toolbar")?.appendChild(chip);
+  return (state) => {
+    chip.hidden = false;
+    chip.dataset.state = state;
+    word.textContent = LIVE_WORDS[state].word;
+    chip.title = LIVE_WORDS[state].title;
+  };
+}
+
 /** On a narrow screen the rail is a bottom sheet; its handle folds it down to its first line. */
 function railSheet(rail: HTMLElement): void {
   const handle = document.createElement("button");
@@ -147,11 +234,16 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   if (treesKeptOff()) void hooks.setLayer("trees", false);
   zoomCluster(hooks);
   const setStats = statusLine(app, chrome);
+  const setLive = liveDot();
+  creditTheSources(app, document.getElementById("toolbar")!);
   railSheet(rail);
   railFollowsTheMenu(app, rail);
+  const setYoursHidden = yoursHiddenLine(rail);
   const list = layers.querySelector<HTMLElement>("#layers-list")!;
   return {
     setStats,
+    setLive,
+    setYoursHidden,
     tools: document.getElementById("tools")!,
     addToggle(id, label, checked, onChange) {
       const row = document.createElement("label");
@@ -161,6 +253,17 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
       input.addEventListener("change", () => onChange(input.checked));
       list.appendChild(row);
       return input;
+    },
+    addChoice(name, legend, options, value, onChange) {
+      const group = document.createElement("div");
+      group.setAttribute("role", "radiogroup");
+      group.id = `${escapeHtml(name)}-choice`;
+      group.className = "layer-choice";
+      group.innerHTML = `<div class="eyebrow">${escapeHtml(legend)}</div>` + options.map(([v, label]) =>
+        `<label class="layer"><input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(v)}" ${v === value ? "checked" : ""}> ${escapeHtml(label)}</label>`).join("");
+      group.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => { if (input.checked) onChange(input.value as typeof value); }));
+      list.appendChild(group);
+      return (v) => { const input = group.querySelector<HTMLInputElement>(`input[value="${CSS.escape(v)}"]`); if (input) input.checked = true; };
     },
     setCounts(counts) {
       layers.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {

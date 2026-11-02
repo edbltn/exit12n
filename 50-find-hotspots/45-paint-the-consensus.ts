@@ -8,7 +8,8 @@
 //
 // The painter colours a cell by its dominant proposal (the drawing with the most votes
 // covering it; a tie goes to the cell's cluster type, then the earliest drawing), so this
-// pass also keeps that proposal's type and votes per cell.
+// pass also keeps that proposal's type and votes per cell, and the width fade there (the
+// strongest among the drawings of that type covering it, so a narrower one reads on top).
 //
 // The exposed value borrows borderline's exposure (The Drawn World, weighAll): consensus is
 // raised to `exposureGamma` (one drawing should still show beside a crowd), scaled so the
@@ -67,7 +68,8 @@ export function consensusOf(total: number, familyMax: number, leadTypeInFamily: 
   return s * s * total * (1 + typeBonus * q * q);
 }
 
-export function paintConsensus(items: Item[], st: Stamps, carving: Carving, o: HotspotOptions): HeatGrid {
+/** `widthFade` per item (canonical index): 49-fade-the-wider's strength, 1 when not given. */
+export function paintConsensus(items: Item[], st: Stamps, carving: Carving, o: HotspotOptions, widthFade?: Float32Array): HeatGrid {
   const f = st.frame;
   const n = f.width * f.height;
   // Small integer ids for the families and types present.
@@ -93,6 +95,7 @@ export function paintConsensus(items: Item[], st: Stamps, carving: Carving, o: H
   const agreement = new Float32Array(n);
   const dominant = new Int32Array(n).fill(-1);
   const dominantVotes = new Float32Array(n);
+  const dominantFade = new Float32Array(n);
   const votesOf = items.map((it) => Math.max(1, it.net) * Math.min(1, fadeOf(it, o)));
   const clusterType = carving.clusters.map((c) => typeIndex.get(c.typeId)!);
   let maxVotes = 0;
@@ -141,6 +144,10 @@ export function paintConsensus(items: Item[], st: Stamps, carving: Carving, o: H
     }
     dominant[i] = itemType[dk]!;
     dominantVotes[i] = dv;
+    // the narrowest of the dominant type here reads on top: the strongest fade among them
+    let fade = 0;
+    if (widthFade) { for (let e = a; e < b; e++) { const k = st.entryItem[e]!; if (itemType[k] === itemType[dk] && widthFade[k]! > fade) fade = widthFade[k]!; } } else fade = 1;
+    dominantFade[i] = fade;
     if (dv > maxVotes) maxVotes = dv;
     agreement[i] = total > 0 ? bestFSum / total : 0;
     for (let e = a; e < b; e++) {
@@ -184,6 +191,7 @@ export function paintConsensus(items: Item[], st: Stamps, carving: Carving, o: H
     familyIds,
     dominant,
     dominantVotes,
+    dominantFade,
     typeIds,
     maxVotes,
     cluster: carving.label,

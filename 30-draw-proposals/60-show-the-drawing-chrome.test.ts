@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { noticeFirst, noticeText, proposalCardHtml, shortcutsApplyTo, thingCardHtml, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { roadThing, treeThing } from "./65-pick-what-is-there";
+import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
+
+describe("the keyboard shortcuts apply only with the focus on the page or the canvas", () => {
+  it("lets Backspace, Delete, R and Escape through on the body and the canvas, never in a text field", () => {
+    expect(shortcutsApplyTo(null)).toBe(true);
+    expect(shortcutsApplyTo({ tagName: "BODY" })).toBe(true);
+    expect(shortcutsApplyTo({ tagName: "CANVAS" })).toBe(true);
+    expect(shortcutsApplyTo({ tagName: "TEXTAREA" })).toBe(false);
+    expect(shortcutsApplyTo({ tagName: "INPUT" })).toBe(false);
+    expect(shortcutsApplyTo({ tagName: "BUTTON" })).toBe(false);
+    expect(shortcutsApplyTo({ tagName: "DIV", isContentEditable: true })).toBe(false);
+  });
+});
+
+describe("what the standing notice says", () => {
+  it("counts the drawings not saved yet, offline or not, and says nothing when all is saved", () => {
+    expect(noticeText("memory", 0)).toMatch(/^Offline: /);
+    expect(noticeText("memory", 1)).toBe("Offline: 1 drawing not saved yet");
+    expect(noticeText("memory", 3)).toBe("Offline: 3 drawings not saved yet");
+    expect(noticeText("api", 2)).toBe("2 drawings not saved yet · trying again");
+    expect(noticeText("api", 0)).toBe("");
+  });
+});
+
+describe("the here-today card: the proposal card's path, for a thing that is there", () => {
+  const oak = treeThing(10, 20, 4, 12, "Quercus rubra");
+  const removal = (votes: Submission["votes"]): Submission => ({ id: "rm-1", kind: "point", typeId: "remove-tree", widthM: 8, shape: "circle", color: "#000000", coords: [[10, 20, 0]], authorId: "them", votes, createdAt: 1,
+    existing: { kind: "tree", id: oak.id, footprint: { x: 10, y: 20, radiusM: 4 } } });
+  it("is Here today, the thing's name, the Cast row, the tally and the people lines: nothing else (no note, type, shape, details, Remove or Move)", () => {
+    const html = thingCardHtml(oak, null, 0, "");
+    expect(html).toMatch(/<div class="eyebrow">Here today<\/div>/);
+    expect(html).toMatch(/<div class="name">Tree<\/div>/);
+    expect(html).not.toMatch(/textarea|Note|pop-type|pop-circle|pop-wn/);
+    expect(html).toMatch(/id="cast-down"[^>]*>−</);
+    expect(html).toMatch(/id="cast-up"[^>]*>\+</);
+    expect(html).not.toMatch(/existing-remove|existing-move|class="meta"|Quercus/);
+    expect(html).toMatch(/For&nbsp;keeping&nbsp;it:&nbsp;0 · Against&nbsp;keeping&nbsp;it:&nbsp;0/);
+  });
+  it("counts the removal's votes as keep and remove: + is for keeping it (a − on the removal), − against", () => {
+    const html = thingCardHtml(oak, removal([{ voterId: "them", dir: 1 }, { voterId: "me", dir: -1, name: "Amber Capybara" }, { voterId: "x", dir: -1 }]), 1, "");
+    expect(html).toMatch(/For&nbsp;keeping&nbsp;it:&nbsp;2 · Against&nbsp;keeping&nbsp;it:&nbsp;1/);
+    expect(html).toMatch(/<span class="net">\+1<\/span>/);
+    expect(html).toMatch(/id="cast-up" aria-pressed="true"/);
+    expect(html).toMatch(/id="cast-down" aria-pressed="false"/);
+    expect(html).toMatch(/id="supporters">For keeping it: Amber Capybara/);
+  });
+  it("names a road by its street, and asks to keep it open or close it to cars", () => {
+    const html = thingCardHtml(roadThing(1, [[0, 0], [50, 0]], "Claremont Avenue", null), null, 0, "");
+    expect(html).toMatch(/<div class="name">Road · Claremont Avenue<\/div>/);
+    expect(html).toMatch(/id="cast-down"[^>]*title="Close it to cars"/);
+    expect(html).toMatch(/id="cast-up"[^>]*title="Keep it open"/);
+    expect(thingCardHtml(roadThing(1, [[0, 0], [50, 0]], null, null), null, 0, "")).toMatch(/<div class="name">Road<\/div>/);
+  });
+});
+
+describe("the Undo notice of a withdrawal shows before the store answers", () => {
+  it("says Hidden when no + but mine is on it, else that only my + goes", () => {
+    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }] }, 1)).toBe("Hidden");
+    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: -1 }] }, 1)).toBe("Hidden");
+    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: 1 }] }, 1)).toBe("Your + is taken back");
+  });
+  it("renders the notice first, then waits for the store; a refusal clears it and is passed on", async () => {
+    const seen: string[] = [];
+    let answer: (v: string) => void = () => undefined;
+    const done = noticeFirst("Hidden", (w) => seen.push(`show ${w}`), () => seen.push("clear"), () => new Promise<string>((r) => { answer = r; seen.push("asked"); }));
+    expect(seen).toEqual(["show Hidden", "asked"]);
+    answer("saved");
+    expect(await done).toBe("saved");
+    expect(seen).toEqual(["show Hidden", "asked"]);
+    await expect(noticeFirst("Hidden", (w) => seen.push(`show ${w}`), () => seen.push("clear"), async () => { throw new Error("409"); })).rejects.toThrow("409");
+    expect(seen.slice(2)).toEqual(["show Hidden", "clear"]);
+  });
+});
+
+describe("the selection card on one grid: a label cell and a control cell per row, the meta in the header, one tally style", () => {
+  const vote = (voterId: string, dir: 1 | -1, name?: string) => ({ voterId, dir, ...(name ? { name } : {}) });
+  const bench: Submission = { id: "b1", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+    authorId: "me", authorName: "Shepherd", votes: [vote("me", 1, "Shepherd")], createdAt: 1 };
+  const path: Submission = { ...bench, id: "p1", kind: "line", typeId: "add-path", widthM: 2.5, shape: undefined, coords: [[0, 0, 0], [182, 0, 0]] };
+  const theirs: Submission = { ...bench, id: "t1", authorId: "them", authorName: "Maya", votes: [vote("them", 1, "Maya"), vote("x", 1, "Amber Capybara"), vote("y", -1)] };
+  const removal: Submission = { ...bench, id: "r1", typeId: "remove-tree", widthM: 6, shape: "circle", authorId: "them", authorName: "Maya", votes: [vote("them", 1, "Maya")],
+    existing: { kind: "tree", id: "tree-1", footprint: { x: 0, y: 0, radiusM: 3 } } };
+  const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  const theirFacts = { mine: false, editable: false, shapeable: true, myVote: 0 as const, provisional: false, unsaved: false };
+  /** Every grid row: its label and that a control cell follows it. */
+  const rows = (html: string) => [...html.matchAll(/<div class="field[^"]*"[^>]*>\s*<(?:span|label) class="label"[^>]*>([^<]*)<\/(?:span|label)>\s*<div class="control/g)].map((m) => m[1]);
+  const fieldCount = (html: string) => (html.match(/<div class="field/g) ?? []).length;
+  const head = (html: string) => /<div class="head">([\s\S]*?)<\/div>\s*<!-- \/head -->/.exec(html)?.[1] ?? "";
+
+  it("mine, a point: Type, Shape, Note and Cast rows; the byline and size as a caption in the header; no usage tip", () => {
+    const html = proposalCardHtml(bench, mineFacts);
+    expect(rows(html)).toEqual(["Type", "Shape", "Note", "Cast"]);
+    expect(fieldCount(html)).toBe(4);
+    expect(head(html)).toMatch(/<div class="meta">By Shepherd · 0\.9&nbsp;m radius, square<\/div>/);
+    expect(html).not.toMatch(/turns and sizes|drag the line|No note|style="margin-top/);
+    expect(html).toMatch(/<textarea id="note" rows="2"/);
+    expect(html).toMatch(/<span class="tally"><span class="net">\+1<\/span> · 1&nbsp;for · 0&nbsp;against<\/span>/);
+    expect(html).toMatch(/<button[^>]*class="close"[^>]*>×<\/button>/);
+    expect(html).toMatch(/<div class="people"><div class="caption" id="supporters">For: Shepherd<\/div><\/div>/);
+  });
+  it("mine, a line: Type, Width (the slider and its value), Note, Cast; its length and width in the header", () => {
+    const html = proposalCardHtml(path, mineFacts);
+    expect(rows(html)).toEqual(["Type", "Width", "Note", "Cast"]);
+    expect(head(html)).toMatch(/<div class="meta">By Shepherd · 182&nbsp;m long, 2\.5&nbsp;m wide<\/div>/);
+  });
+  it("someone else's without a note: no Note row and nothing that says so; with one, a Note row holding the words", () => {
+    const bare = proposalCardHtml(theirs, theirFacts);
+    expect(rows(bare)).toEqual(["Type", "Shape", "Cast"]);
+    expect(bare).not.toMatch(/Note|No note/);
+    expect(bare).toMatch(/<span class="net">\+1<\/span> · 2&nbsp;for · 1&nbsp;against/);
+    expect(bare).toMatch(/id="supporters">For: Maya and Amber Capybara</);
+    const noted = proposalCardHtml({ ...theirs, note: "Shade for the bus stop" }, theirFacts);
+    expect(rows(noted)).toEqual(["Type", "Shape", "Note", "Cast"]);
+    expect(noted).toMatch(/<div class="control"><div class="description">Shade for the bus stop<\/div>/);
+  });
+  it("a removal: Here today · removal, no fields, the Cast row, the tally in the same style", () => {
+    const html = proposalCardHtml(removal, { ...theirFacts, shapeable: false });
+    expect(html).toMatch(/<div class="eyebrow">Here today · removal<\/div>/);
+    expect(rows(html)).toEqual(["Cast"]);
+    expect(html).toMatch(/<span class="tally"><span class="net">\+1<\/span> · /);
+    expect(html).not.toMatch(/<span class="muted/);
+  });
+  it("not saved yet: said in the eyebrow, no people lines", () => {
+    const html = proposalCardHtml(bench, { ...mineFacts, provisional: true, unsaved: true, unsavedWhy: "offline" });
+    expect(html).toMatch(/id="unsaved"[^>]*>not saved yet</);
+    expect(html).not.toMatch(/class="people"/);
+  });
+  it("hidden (mine, no + left): a Hidden row whose control is the Show again button, before the Cast row", () => {
+    const html = proposalCardHtml({ ...bench, votes: [] }, { ...mineFacts, myVote: 0 });
+    expect(rows(html)).toEqual(["Type", "Shape", "Note", "Hidden", "Cast"]);
+    expect(html).toMatch(/id="hidden-hint"/);
+    expect(html).toMatch(/<button type="button" class="textbtn" id="show-again">Show again<\/button>/);
+  });
+  it("the here-today card takes the same grid: one Cast row, the tally after the net", () => {
+    const html = thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "");
+    expect(rows(html)).toEqual(["Cast"]);
+    expect(html).toMatch(/<span class="net">0<\/span> · For&nbsp;keeping&nbsp;it:&nbsp;0 · Against&nbsp;keeping&nbsp;it:&nbsp;0/);
+  });
+});

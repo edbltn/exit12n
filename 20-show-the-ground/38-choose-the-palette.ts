@@ -39,6 +39,11 @@ export const palette = {
     /** The markings: off-white lines, a muted double yellow, and the faint wear band along each lane. */
     laneWhite: "#ebe7dd", laneYellow: "#d6b456", wear: "#4a4744", wearAlpha: 0.05,
   },
+  /** The railways (Amtrak's West Side Line): a gravel-grey ballast bed, dark steel rails and weathered ties where the
+   *  track is open or on its viaduct; where it runs in the tunnel, a dark grey dashed course at 40 %, so its line
+   *  reads without pretending to be on the surface. */
+  rail: { ballast: "#a8a39b", ballastAlpha: 0.95, steel: "#5b5853", tie: "#8a8178" },
+  railTunnel: { colour: "#4a4744", alpha: 0.4 },
   study: {
     /** The easement: one solid cyan line and a faint glow inside it (City Edit's cyan). */
     line: "#00c4d4", glow: "#00c4d4", glowStrength: 0.22,

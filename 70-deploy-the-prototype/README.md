@@ -2,6 +2,56 @@ Put the prototype on the web for the workshop: the votes API on Cloud Run with i
 
 Run the scripts in order from anywhere; each finds the project root itself. They need `gcloud` signed in as an owner of the GCP project, Node with the project's `node_modules`, and the site's GitHub Pages checkout (`~/Documents/actogon/sphericalharmonics`, or `EXIT12N_SITE_REPO`) with push rights.
 
+Each script takes `--env production` (the default) or `--env staging`. Production is the service `exit12n-api`, the database `exit12n` and https://sphericalharmonics.org/exit12n/; staging is `exit12n-api-staging` (at most 2 instances), the database `exit12n_staging` (user `exit12n_staging`) on the same instance and https://sphericalharmonics.org/exit12n-staging/, against the staging API. Staging exists so the Actions can be tried without touching production; it scales to zero and shares the instance, so it costs only while someone uses it.
+
+## Deploying from GitHub
+
+`.github/workflows/check.yml` runs on every pull request and every push to a `stage/**` branch: `npx tsc --noEmit`, `npx vitest run`, `pytest` (SQLite), the purpose-tree check (`00-set-up/07-check-the-tree.py --strict`), and `10-build-the-client.sh` for `/exit12n/`, whose payload check prints the bundle's size and fails over 22 MiB, or over 18 MiB of data. It also writes `dist/data-manifest.json` (each data file's bytes and sha256) and prints what changes against the live folder's. It keeps `dist/` as the run's artifact. The web copies of the data are tracked in git (the `!` lines in `.gitignore`, exactly the files `webDataFiles()` lists, about 18 MB), so a fresh checkout builds the same bundle a laptop does; `10-build-the-client.sh` fails if the bundle carries a data file git does not track.
+
+`.github/workflows/deploy.yml` deploys production on every push to `main`, so merging the staged pull request deploys it. Run it by hand (Actions → deploy → Run workflow, or `gh workflow run deploy.yml -R edbltn/exit12n --ref <branch> -f environment=staging`) to deploy staging from any branch; its first job refuses production from any ref but `main`. It signs in to Google Cloud with Workload Identity Federation (no key file), runs `20-deploy-the-api.sh --env <env> --deploy-only`, builds with `10-build-the-client.sh --env <env>` against the URL it just deployed, publishes with `30-publish-the-site.sh --env <env> --wait` into a fresh clone of the site repo, waits until GitHub Pages serves the new bundle, and runs `40-smoke-the-live-site.mjs` against the page (its screenshot is the run's artifact). It reads the repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` and, if set, `CLOUDFLARE_ACCOUNT_ID` (which also mounts `exit12n-cloudflare-token`), and the secret `SITE_DEPLOY_KEY`.
+
+The one-time setup, as run on 2026-11-01 by an owner of the project (`P=google-mpf-ywspom2sxeey`, project number `906562157830`):
+
+```sh
+P=google-mpf-ywspom2sxeey; PN=906562157830
+SA=github-deploy@$P.iam.gserviceaccount.com; RUNNER=$PN-compute@developer.gserviceaccount.com
+# the deploying account and the least it needs for `gcloud run deploy --source`
+gcloud iam service-accounts create github-deploy --project $P --display-name "GitHub Actions deploy (edbltn/exit12n)"
+gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role roles/run.admin --condition None
+gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role roles/cloudbuild.builds.editor --condition None
+gcloud iam service-accounts add-iam-policy-binding $RUNNER --project $P --member serviceAccount:$SA --role roles/iam.serviceAccountUser
+gcloud artifacts repositories add-iam-policy-binding cloud-run-source-deploy --location us-central1 --project $P \
+  --member serviceAccount:$SA --role roles/artifactregistry.reader
+gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role roles/serviceusage.serviceUsageConsumer --condition None
+# the source upload: the build buckets (new and older gcloud use different ones), and listing buckets, which
+# gcloud does to check the bucket is the project's (no predefined role has only that)
+for b in run-sources-elgoog-mpf-ywspom2sxeey-us-central1 elgoog-mpf-ywspom2sxeey_cloudbuild; do
+  gcloud storage buckets add-iam-policy-binding gs://$b --member serviceAccount:$SA --role roles/storage.admin
+done
+gcloud iam roles create bucketLister --project $P --title "List buckets (gcloud source deploys)" --permissions storage.buckets.list --stage GA
+gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role projects/$P/roles/bucketLister --condition None
+# GitHub's OIDC tokens, accepted only from this repository
+gcloud iam workload-identity-pools create github --project $P --location global --display-name "GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc exit12n --project $P --location global --workload-identity-pool github \
+  --display-name "edbltn/exit12n" --issuer-uri https://token.actions.githubusercontent.com \
+  --attribute-mapping 'google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref' \
+  --attribute-condition "assertion.repository == 'edbltn/exit12n'"
+gcloud iam service-accounts add-iam-policy-binding $SA --project $P --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github/attribute.repository/edbltn/exit12n"
+gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER -R edbltn/exit12n --body projects/$PN/locations/global/workloadIdentityPools/github/providers/exit12n
+gh variable set GCP_SERVICE_ACCOUNT -R edbltn/exit12n --body $SA
+# each environment's database, user, DSN secret and salt secret (no deploy)
+70-deploy-the-prototype/20-deploy-the-api.sh --env production --provision-only
+70-deploy-the-prototype/20-deploy-the-api.sh --env staging   # provisions, then deploys staging
+# the site repo's deploy key (write), its private half only in the secret
+gh api -X PATCH orgs/desire-path-mapper -F deploy_keys_enabled_for_repositories=true   # the org had deploy keys off
+ssh-keygen -q -t ed25519 -N '' -C exit12n-actions-deploy -f key
+gh repo deploy-key add key.pub -R desire-path-mapper/sphericalharmonics --allow-write --title "exit12n Actions (edbltn/exit12n deploy.yml)"
+gh secret set SITE_DEPLOY_KEY -R edbltn/exit12n < key && rm -P key key.pub
+```
+
+The deploying account never reads a secret: Cloud Run's runtime account (the compute default) reads the DSN and the salt, and provisioning grants it that. The organisation `desire-path-mapper` had deploy keys turned off; Eric chose to allow them (2026-11-01, the PATCH above, or Settings → Member privileges → Deploy keys). Only org admins can add one, and this one is scoped to the site repo alone.
+
 The API is the Cloud Run service `exit12n-api` (project `google-mpf-ywspom2sxeey`, `us-central1`): scale to zero, at most 3 instances of 512 MB, 80 requests each, public. Its rows live in the database `exit12n` (user `exit12n`) on the existing Cloud SQL Postgres instance `desire-path-votes-prod`. That instance has only a private IP, so the service reaches it over TCP through the VPC connector City Edit already uses (`redis-connector`, private ranges only), not through the Cloud SQL socket. The DSN is the secret `exit12n-database-url`, mounted as `EXIT12N_DATABASE_URL`. Only `https://sphericalharmonics.org` may call it from a browser. Tales is off: `TALES_BASE_URL` is unset, so the API opens no rooms and the hotspot card has no description. Cloud Run's front end keeps paths ending in `z` for itself, so the health check is `/api/health`; `/healthz` answers only locally.
 
 The live channel (`/api/live`, 40-vote-on-proposals/55-share-the-presence.py) is a WebSocket on the same service. Cloud Run carries WebSockets with no extra setting and session affinity is not needed: each instance relays its own pages' presence to the others through Postgres LISTEN/NOTIFY on the channel `exit12n_live` (two connections per instance with pages open, out of the database's limit), and presence is never stored. A socket counts as one request for as long as it stays open, so 80 per instance and 3 instances hold 240 pages at once, and Cloud Run ends it at the request timeout: the deploy should pass `--timeout 3600` (the 60-minute maximum; the default 300 s would cut every socket after 5 minutes), and the page reconnects at once when a long connection ends. The image runs uvicorn with the `websockets` library. When the socket is down the pages fall back to the 3 s poll.
@@ -22,9 +72,9 @@ The callback is the API's own host, not the site's: the round trip starts and en
 
 ## Files
 
-- `10-build-the-client.sh`: Build the bundle for `/exit12n/` against the live API, and check it fits GitHub Pages (no file over 100 MB, the folder under 60 MB).
-- `20-deploy-the-api.sh`: Make the database, its user and the DSN secret when missing, stage the API's files with the Dockerfile, deploy the service from that source, print its URL and ask `/api/health`. Rerunning it redeploys and keeps the voter-id salt.
-- `30-publish-the-site.sh`: Let the Map Tiles key answer the site, copy `dist/` into the site repo's `exit12n/`, commit only that folder and push.
-- `40-smoke-the-live-site.mjs`: Open the live page headlessly, wait for the terrain and the structures, ask the page's API for its health from inside the page, and screenshot the ramp.
+- `10-build-the-client.sh`: Build the bundle for `/exit12n/` (or `/exit12n-staging/`) against that environment's API, and check the payload: every data file in it tracked in git, no file over 100 MB, `dist/` under 22 MiB and its data under 18 MiB; writes and diffs the data manifest.
+- `20-deploy-the-api.sh`: Make the environment's database, its user, the DSN secret and the identity-salt secret when missing (`--provision-only` stops there), stage the API's files with the Dockerfile, deploy the service from that source (`--deploy-only`, the Actions' way, skips the making), print its URL and ask `/api/health`. The salt that hashes voter and ip ids lives in the secret `exit12n-identity-salt` (staging: `exit12n-staging-identity-salt`) and the service reads it from there; a new one is made only when Cloud Run confirms the service does not exist, and any other failure to read the service stops the script, so a redeploy can never change who owns which drawing (audit A-02).
+- `30-publish-the-site.sh`: Let the Map Tiles key answer the site (laptop only), copy `dist/` into the site repo's `exit12n/` (or `exit12n-staging/`), commit only that folder and push; `--wait` waits until GitHub Pages serves the new bundle.
+- `40-smoke-the-live-site.mjs`: Open the live page headlessly (`--url` for staging), wait for the terrain and the structures, ask the page's API for its health and open its live channel from inside the page, and screenshot the ramp.
 
 Also here: `Dockerfile` (the API's image: Python 3.12 slim, `requirements.txt` through uv, the numbered-module import hook, uvicorn trusting Cloud Run's forwarded client address, its WebSockets on the `websockets` library); `.gcloudignore` (what never goes to Cloud Build); `requirements.in`, `requirements.txt` (the API's own dependencies, compiled with `uv pip compile` against `00-set-up/requirements.txt`).

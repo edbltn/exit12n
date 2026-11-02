@@ -38,7 +38,7 @@ What this module borrows: the raster of stacked strokes (each stroke keeps its r
 
 Unusable input is skipped and reported in `skippedIds`: no finite coordinates, a line with fewer than 2 distinct points, or an unknown kind. An id that arrives twice keeps its newest copy (`createdAt`) and is listed in `duplicateIds`. Widths are clamped to 0.05–100 m, so one mistyped width can't coarsen the grid (tested). The rest are sorted by id. That canonical order is why any input order gives byte-identical output.
 
-A voter's entries on one submission are summed, and the sign is their vote. The author's own vote is ignored, since authoring already counts as support. Each submission gets a **weight** `max(heatFloor, 1 + voteWeight · (up − down))`, times its `fade` while it ramps in, used for heat and for carving; its **net** (authoring as +1, plus the others' net votes) is what a label shows. Its **family** is `familyId` (the app fills it from `40-vote-on-proposals/12-group-the-types.ts`), else its type. Lines are resampled every `lineSampleM` and simplified (Douglas–Peucker, half a cell) for stamping.
+A voter's entries on one submission are summed, and the sign is their vote. The author's own vote is ignored, since authoring already counts as support. Each submission gets a **weight** `max(heatFloor, 1 + voteWeight · (up − down))`, times its `fade` while it ramps in, used for heat and for carving; its **net** (authoring as +1, plus the others' net votes) is what a label shows. A **removal** (`removal: true`, a vote against something that is there: + for removing it, − for keeping it) weighs instead by its remove lead, `voteWeight · (removes − keeps)` over every voter with the author's vote counted, times its fade, never lifted by `heatFloor`, and its net is that lead; while keep leads or ties it is skipped (listed in `skippedIds`), so it stamps no heat, joins no cluster and gets no label (tested). Its **family** is `familyId` (the app fills it from `40-vote-on-proposals/12-group-the-types.ts`), else its type. Lines are resampled every `lineSampleM` and simplified (Douglas–Peucker, half a cell) for stamping.
 
 ### 2. Stamp the footprints (`20-stamp-footprints.ts`)
 
@@ -76,12 +76,18 @@ Each cluster is scored by distinct people (City Edit's PlaceSummary counting ove
 
 `summarizeHotspot(h, { labelOf, familyLabelOf })` returns plain data: the `family` and a `headline` ("Add tree +5"); `submissionsHere` (members, n) of `submissionsInArea` (allocated, N); distinct `people` and `support` / `oppose` / `both` over the allocated drawings (adding up to `people`); `types`, one row per type, the cluster's type first; `leadingType` and `otherTypes` (`[label, people]`); the top drawing's numbers; and a `votesLine` such as `"5 people: bench 2 for, 1 against; street tree 2 for; bike lane 1 for"`. The copy follows the City Edit shepherd's prompt rules: plain literal phrases, distinct people rather than vote sums.
 
+### 9. Score the consensus and fade the wider (`48-score-the-consensus.ts`, `49-fade-the-wider.ts`)
+
+A cluster is emerging consensus when enough different people have voted there and few of their votes go elsewhere: at least 2 voters, or 10 % of everyone voting on the map once that is more, and at most 35 % of its votes either against something or for another type than the cluster's. These thresholds are `CONSENSUS` in `48-score-the-consensus.ts`; every hotspot carries its `activity` (voters), `conflict` (that share) and `emerging`, and the app's Others' view shows others' drawings in full only inside emerging clusters.
+
+Where drawings of the same type overlap (a fork that widens a lane, or two dots laid over each other), the wider ones paint fainter so the narrower reads on top: their distinct widths are ranked narrowest first and each wider step gets 0.6 times the strength of the one below, whatever the votes. `fadeTheWider` finds the overlaps geometrically for the drawings' painter; the finder passes the overlaps it already knows from its stamped cells (sharing a 2 m cell, a little looser than the geometry; the geometric search cost 3 s on the 5,000-drawing test), and keeps the strongest fade among the dominant type's drawings in each cell as the heat grid's `dominantFade`.
+
 ## Contract
 
 The types live in `05-define-the-contract.ts` (`CONTRACT_VERSION = 2`); this is the summary.
 
 ```ts
-interface Submission { id; kind; typeId; familyId?; widthM; shape?; color; coords: XYZ[]; waypoints?; authorId; votes; createdAt }
+interface Submission { id; kind; typeId; familyId?; widthM; shape?; color; coords: XYZ[]; waypoints?; authorId; votes; removal?; createdAt }
 interface Hotspot   { id; kind; rank; typeId; familyId; score; consensus; kindNormalizedScore; anchorId; topId; topNet;
                       representative; center; outline: [x, y][][]; footprint: [x, y][]; cells;
                       memberIds; allocatedIds; typeTally; people; support; oppose; both }
@@ -115,12 +121,12 @@ From version 1: every field is still there, with these meanings changed: a hotsp
 
 ## Measured
 
-5,000 submissions (2,500 points and 2,500 lines of 80–350 m) on a 1,223 × 1,170 grid at 1 m, 2.9 million stamped cells, 72 clusters. On 2026-10-24, with the machine at load average 13 (three panes at work), version 1 took 483 ms best of 7 and this version 555 ms in the same run (at load 27: 723 and 755 ms). Phases, best of 5 at load 13: weigh 54, stamp 204, join 14, carve 42, consensus 69, whole 512 ms. The test asks for under 650 ms (version 1 asked 500 ms at load 6–10).
+5,000 submissions (2,500 points and 2,500 lines of 80–350 m) on a 1,223 × 1,170 grid at 1 m, 2.9 million stamped cells, 72 clusters. On 2026-10-24, with the machine at load average 13 (three panes at work), version 1 took 483 ms best of 7 and this version 555 ms in the same run (at load 27: 723 and 755 ms). Phases, best of 5 at load 13: weigh 54, stamp 204, join 14, carve 42, consensus 69, whole 512 ms. On 2026-11-01 at load average 40, adding the consensus score and the width fade took the same run from 530 ms (HEAD) to 614 ms best of 7. The test asks for under 900 ms locally and 2,000 ms on CI (version 1 asked 500 ms at load 6–10, then 650 ms).
 
 ## For the lead (street3d-lead)
 
 - **Call it** with `bounds` set to the project box and `cellM: 2`, so the grid stays put as submissions arrive. It is pure; a Web Worker can transfer the typed arrays.
-- **Heat layer:** paint each cell with `dominant`'s type colour at an opacity from `dominantVotes / maxVotes` (`55-show-hotspots/10-paint-the-heat.ts`). Outline each cluster with `outline` in its family's hue; label it at `center` with its type and `topNet`.
+- **Heat layer:** paint each cell with `dominant`'s type colour at an opacity from `dominantVotes / maxVotes`, times `dominantFade` (`55-show-hotspots/10-paint-the-heat.ts`). Outline each cluster with `outline` in its family's hue; label it at `center` with its type and `topNet`.
 - **Picking:** `hotspotAt(result, x, y)` for hover and click on empty ground.
 - **Tales:** tie a room to `hotspot.id`; `summarizeHotspot` maps onto PlaceSummary one-to-one:
 
@@ -142,11 +148,13 @@ In Finder order. Each test sits beside the file it tests and shares its name.
 | `00-find-hotspots.ts` | Front door: the whole public API (`findHotspots`, `summarizeHotspot`, `hotspotAt`, `DEFAULT_OPTIONS`, `CONTRACT_VERSION`, the types). |
 | `05-define-the-contract.ts` | Types and `DEFAULT_OPTIONS`. |
 | `07-measure-geometry.ts` | Shared plan-view geometry: resampling, distances, capsule spans, outlines, medians, ids. |
-| `10-weigh-submissions.ts` (+ `.test.ts`) | Cleaning, canonical order, votes, weights, nets, families, fades. |
+| `10-weigh-submissions.ts` (+ `.test.ts`) | Cleaning, canonical order, votes, weights, nets, families, fades; a removal by its remove lead. |
 | `20-stamp-footprints.ts` (+ `.test.ts`) | One stamp for dots and paths, equal heat per submission, coverage as CSR by cell. |
 | `30-join-the-footprints.ts` (+ `.test.ts`) | Patches of touching footprints (8-neighbour flood fill). |
 | `40-carve-the-clusters.ts` (+ `.test.ts`) | Clusters by type, most voted first, the Voronoi tie, allocation, the top drawing. |
 | `45-paint-the-consensus.ts` (+ `.test.ts`) | Consensus heat, agreement, the family and dominant-proposal fields, exposure. |
+| `48-score-the-consensus.ts` (+ `.test.ts`) | Emerging consensus per cluster: activity, conflict, the `CONSENSUS` thresholds. |
+| `49-fade-the-wider.ts` (+ `.test.ts`) | Wider overlapping drawings of a type paint fainter: the width rank, shared by the heat and the painter. |
 | `50-rank-fairly.ts` (+ `.test.ts`) | People-based score and the fair point/line merge by consensus. |
 | `55-trace-the-outlines.ts` (+ `.test.ts`) | Every cluster's outline rings by marching squares, in one pass. |
 | `60-assemble-hotspots.ts` (+ `.test.ts`) | Runs steps 10–55 in order; ids, anchors, the cluster grid. Its test covers determinism, identity and performance. |

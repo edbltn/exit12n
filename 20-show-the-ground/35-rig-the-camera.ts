@@ -31,6 +31,10 @@ export const RIG = {
   /** A press this soon (ms) after a click and this near it (px) is a double press: held and dragged, it turns. */
   doublePressMs: 350,
   doublePressPx: 8,
+  /** A press that moves no further than this (px) is still a click or a hold. */
+  pressSlopPx: 5,
+  /** A finger held this long (ms) within the slop takes the armed object's ghost; one that moves sooner pans. */
+  touchHoldMs: 150,
 };
 export type RigConfig = typeof RIG;
 
@@ -95,6 +99,21 @@ export function isDoublePress(click: Press | null, now: Press, c: RigConfig = RI
   return !!click && now.t - click.t <= c.doublePressMs && Math.hypot(now.x - click.x, now.y - click.y) <= c.doublePressPx;
 }
 
+/** A finger pressed on the map with an object armed, by how far (px) it has moved and how long (ms, by the events'
+ *  own time stamps) since it went down: a pan once it moves past the slop before the hold time, a hold (the ghost in
+ *  the hand) once it has stayed within the slop that long, undecided before either. */
+export function touchPressIs(movedPx: number, elapsedMs: number, c: RigConfig = RIG): "pan" | "hold" | null {
+  if (elapsedMs >= c.touchHoldMs) return "hold";
+  return movedPx > c.pressSlopPx ? "pan" : null;
+}
+
+/** The button a click with a mouse or a finger landed on (`detail` > 0; Enter or Space on a button is 0), to let go
+ *  of: Chrome leaves the focus on it, and the map's keys (R, Escape, Delete, the arrows) then went to the button. */
+export function buttonToLetGo<T>(ev: { detail: number; target: { closest?(sel: string): T | null } | null }): T | null {
+  if (ev.detail <= 0 || !ev.target || typeof ev.target.closest !== "function") return null;
+  return ev.target.closest("button");
+}
+
 const raycaster = new Raycaster();
 const plane = new Plane(new Vector3(0, 1, 0), 0);
 
@@ -132,6 +151,9 @@ export interface RigOptions {
 /** The least height the camera keeps above the ground under it (m). */
 const CLEARANCE_M = 2;
 
+/** A pointer already down, handed to the rig: which, and where it is now. */
+export interface PanStart { pointerId: number; clientX: number; clientY: number; timeStamp: number }
+
 type Steer = "forward" | "back" | "left" | "right" | "turn-left" | "turn-right";
 
 export class CameraRig {
@@ -143,6 +165,9 @@ export class CameraRig {
   enabled = true;
   /** Whether a double-click recentres (the line tool takes double-clicks to finish a line). */
   recentreOnDoubleClick: () => boolean = () => true;
+  /** Hand the rig a pointer that is already down (a finger the drawing let go of: a press that turned out to be a
+   *  pan, or the first of two fingers that went to the camera): it pans from where it is now. Wired by steerTheCamera. */
+  beginPan: (ev: PanStart) => void = () => undefined;
   /** True while the view is still on its way to the targets (or a key is held). */
   moving = false;
   /** True while a hand is on it (a drag or a pinch), moving or not. */
@@ -330,7 +355,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   let lastClick: Press | null = null, pressedAt: Press | null = null, doubleTurned = false;
 
   const two = () => { const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sep: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) }; };
-  const begin = (ev: PointerEvent) => {
+  const begin = (ev: { button: number; shiftKey: boolean; timeStamp: number }) => {
     if (pointers.size >= 2) {
       const g = two(), grab = groundAt(g.mx, g.my);
       gesture = grab ? { kind: "pinch", grab, sep: Math.max(1, g.sep), angle: g.angle, distance: rig.target.distance, heading: rig.target.headingDeg } : null;
@@ -354,6 +379,13 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     doubleTurned = false; // only the press under way can have turned the view
     begin(ev);
   });
+  rig.beginPan = (ev) => {
+    if (!rig.enabled || pointers.has(ev.pointerId)) return;
+    try { element.setPointerCapture(ev.pointerId); } catch { /* the pointer has already gone */ }
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    pressedAt = null; lastClick = null; doubleTurned = false;
+    begin({ button: 0, shiftKey: false, timeStamp: ev.timeStamp });
+  };
   element.addEventListener("pointermove", (ev) => {
     const p = pointers.get(ev.pointerId);
     if (!p || !gesture) return;
@@ -423,4 +455,12 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   });
   window.addEventListener("keyup", (ev) => { const s = STEER_KEYS[ev.key.length === 1 ? ev.key.toLowerCase() : ev.key]; if (s) rig.steer(s, false); });
   window.addEventListener("blur", () => rig.stopSteering());
+  // A button clicked with a mouse or a finger lets go of the focus (Chrome keeps it there, and the keys above and the
+  // drawing's R, Escape and Delete then went to the button); one reached by the keyboard keeps it.
+  window.addEventListener("click", (ev) => {
+    const b = buttonToLetGo({ detail: ev.detail, target: ev.target as Element | null });
+    // the button itself, or the one a re-render put in its place (the toolbar keeps the focus on the same id)
+    const a = document.activeElement;
+    if (b instanceof HTMLElement && a instanceof HTMLButtonElement && (a === b || !b.isConnected)) a.blur();
+  });
 }

@@ -1,0 +1,400 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it } from "vitest";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
+import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
+import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, settleHeight, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+
+// ground rising half a metre per metre to the north
+const bank = (_x: number, y: number) => 0.5 * y;
+const square = (r: number): [number, number][] => [[r, r], [r, -r], [-r, r], [-r, -r]];
+
+describe("settleHeight", () => {
+  it("stands on flat ground at its height", () => {
+    expect(settleHeight(() => 4, 10, 20, square(1.5), 30)).toBe(4);
+  });
+  it("sinks to the lowest ground under its feet on a slope, however it is turned", () => {
+    expect(settleHeight(bank, 0, 0, square(0.5), 0)).toBeCloseTo(-0.25, 6);
+    expect(settleHeight(bank, 0, 0, square(0.4), 45)).toBeCloseTo(-0.2 * Math.SQRT2, 6);
+  });
+  it("turns its feet clockwise from north with the object", () => {
+    // one foot 0.5 m east: turned 90° clockwise it stands 0.5 m south
+    expect(settleHeight(bank, 0, 0, [[0.5, 0]], 90)).toBeCloseTo(-0.25, 6);
+  });
+  it("never sinks more than MAX_SINK_M below the ground at its centre (one corner over a dip does not bury it)", () => {
+    expect(MAX_SINK_M).toBeCloseTo(0.3, 6);
+    expect(settleHeight(bank, 0, 0, square(2), 0)).toBeCloseTo(-MAX_SINK_M, 6);
+    const dip = (x: number, y: number) => (x > 2 && y > 2 ? -1 : 0);
+    expect(settleHeight(dip, 0, 0, square(2.5), 0)).toBeCloseTo(-MAX_SINK_M, 6);
+  });
+  it("stands at its centre when it has no feet, and ignores samples off the grid", () => {
+    expect(settleHeight(bank, 0, 4, [], 0)).toBeCloseTo(2, 6);
+    expect(settleHeight((x) => (x > 0 ? Number.NaN : 2), 0, 0, square(1), 0)).toBe(2);
+  });
+});
+
+describe("feetOf", () => {
+  it("is the extent of what the object stands on, not its whole size", () => {
+    // a table: a 2.7 by 1.5 m top 0.76 m up on one pedestal 0.4 m square
+    const table = new Group();
+    const top = new Mesh(new BoxGeometry(2.7, 0.04, 1.5), new MeshBasicMaterial());
+    top.position.y = 0.76;
+    const leg = new Mesh(new BoxGeometry(0.4, 0.76, 0.4), new MeshBasicMaterial());
+    leg.position.set(0.5, 0.38, -0.2); // north of the centre (three's z points south)
+    table.add(top, leg);
+    const feet = feetOf(table);
+    const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
+    expect(Math.min(...xs)).toBeCloseTo(0.3, 6);
+    expect(Math.max(...xs)).toBeCloseTo(0.7, 6);
+    expect(Math.min(...ys)).toBeCloseTo(0, 6);
+    expect(Math.max(...ys)).toBeCloseTo(0.4, 6);
+    expect(feetOf(new Group())).toEqual([]);
+  });
+});
+
+describe("standOn", () => {
+  // parkitecture's probe (2026-11-01): a pickleball court's 18.3 × 9.1 m pad on the bluff at local (−98, −116.9),
+  // ground 12.89 m at its centre and 15.27 / 19.33 / 7.95 / 10.42 m under its corners
+  const court: [number, number][] = [[-9.15, -4.55], [-9.15, 4.55], [9.15, -4.55], [9.15, 4.55]];
+  const bluff = (x: number, y: number) => {
+    const dx = x + 98, dy = y + 116.9;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return 12.89;
+    return dx < 0 ? (dy < 0 ? 15.27 : 19.33) : (dy < 0 ? 7.95 : 10.42);
+  };
+  it("tells a pad (a court, a pit, a plaza) from furniture on feet", () => {
+    expect(PAD_M).toBe(3);
+    expect(isPad(court)).toBe(true);
+    expect(isPad([[-0.8, -0.3], [-0.8, 0.3], [0.8, -0.3], [0.8, 0.3]])).toBe(false); // a table's two pedestals
+    expect(isPad([])).toBe(false);
+  });
+  it("stands a pad at the ground at its centre, never below it, its skirt down to the lowest corner, at most 4 m", () => {
+    const s = standOn(bluff, -98, -116.9, court, 0);
+    expect(s.y).toBeCloseTo(12.89, 6);
+    expect(MAX_SKIRT_M).toBe(4);
+    expect(s.skirtM).toBeCloseTo(4, 6); // 12.89 − 7.95 = 4.94, capped
+    const gentle = standOn((x) => (x > 0 ? 9 : 10), 0, 0, court, 0);
+    expect(gentle.y).toBe(10);
+    expect(gentle.skirtM).toBeCloseTo(1, 6);
+  });
+  it("settles furniture on its feet as before, with no skirt", () => {
+    const s = standOn(bank, 0, 0, square(0.5), 0);
+    expect(s.y).toBeCloseTo(-0.25, 6);
+    expect(s.skirtM).toBe(0);
+  });
+});
+
+describe("padSkirt", () => {
+  it("runs a wall of the pad's own material down from under its footprint", () => {
+    const pad = new Group();
+    const slab = new Mesh(new BoxGeometry(18.3, 0.66, 9.1), new MeshBasicMaterial({ color: "#8a8f94" }));
+    slab.position.y = -0.27; // top 0.06 up, skirt 0.6 down
+    pad.add(slab);
+    const feet = feetOf(pad);
+    expect(isPad(feet)).toBe(true);
+    const skirt = padSkirt(pad, feet);
+    expect(skirt.name).toBe("skirt");
+    expect(skirt.material).toBe(slab.material);
+    expect(skirt.scale.x).toBeCloseTo(18.3 - 0.02, 4);
+    expect(skirt.scale.z).toBeCloseTo(9.1 - 0.02, 4);
+    expect(skirt.position.y).toBe(0);
+  });
+});
+
+describe("pressPick: what a press takes from a ray's hits", () => {
+  const all = () => true;
+  const hit = (layer: RayHit["layer"], distance: number, id: string | null = null): RayHit => ({ layer, distance, id });
+  it("takes the drawing behind a nearer crown or building: they never block a drawing (the bench under a crown, 2026-11-01)", () => {
+    expect(pressPick([hit("trees", 40), hit("drawing", 45, "bench")], all)).toEqual({ id: "bench", distance: 45 });
+    expect(pressPick([hit("buildings", 30), hit("drawing", 45, "bench")], all)).toEqual({ id: "bench", distance: 45 });
+    expect(pressPick([hit("drawing", 45, "bench"), hit("trees", 40)], all)).toEqual({ id: "bench", distance: 45 }); // in any order
+  });
+  it("still lets a nearer bridge or pier hide a drawing (the viaduct's deck takes a press)", () => {
+    expect(pressPick([hit("bridges", 30), hit("drawing", 45, "lane")], all)).toEqual({ id: null, distance: 30 });
+    expect(pressPick([hit("trees", 20), hit("piers", 30), hit("drawing", 45, "lane")], all)).toEqual({ id: null, distance: 30 });
+  });
+  it("takes the nearest of several drawings, and nothing from a crown or a building alone", () => {
+    expect(pressPick([hit("drawing", 50, "far"), hit("drawing", 44, "near"), hit("trees", 40)], all)).toEqual({ id: "near", distance: 44 });
+    expect(pressPick([hit("trees", 40), hit("buildings", 60)], all)).toBeNull();
+    expect(pressPick([], all)).toBeNull();
+  });
+  it("does not see a hidden layer at all: its hits neither block nor take", () => {
+    const noBridges = (l: string) => l !== "bridges";
+    expect(pressPick([hit("bridges", 30), hit("drawing", 45, "lane")], noBridges)).toEqual({ id: "lane", distance: 45 });
+    expect(pressPick([hit("bridges", 30)], noBridges)).toBeNull();
+  });
+});
+
+/** A kit whose models are a green box with vertex colours, there from the start or only once `arrive()` is called. */
+function fakeKit(loaded = true) {
+  const kit = new ModelKit();
+  kit.onError = () => {};
+  let ready = loaded;
+  kit.get = () => {
+    if (!ready) return null;
+    const m = new Mesh(new BoxGeometry(1.8, 0.8, 0.6).translate(0, 0.4, 0), new MeshLambertMaterial({ color: "#00a650", vertexColors: true }));
+    m.userData.shared = true;
+    return new Group().add(m);
+  };
+  return { kit, arrive: () => { ready = true; kit.onLoad("bench"); } };
+}
+const materialsOf = (o: Object3D) => {
+  const out: MeshLambertMaterial[] = [];
+  o.traverse((c) => { const m = c as Mesh; if (m.isMesh) out.push(...((Array.isArray(m.material) ? m.material : [m.material]) as MeshLambertMaterial[])); });
+  return out;
+};
+
+describe("whiteGhostOf (another person's placement under way)", () => {
+  it("builds without a three.js error (an empty add() logs one; seen by check 25 on 2026-11-02)", () => {
+    const errors: unknown[] = [];
+    const before = console.error;
+    console.error = (...a: unknown[]) => { errors.push(a); };
+    try {
+      expect(whiteGhostOf(fakeKit().kit, "add-bench", 1.8, "square")).not.toBeNull();
+    } finally { console.error = before; }
+    expect(errors).toEqual([]);
+  });
+  it("stands the type's object in translucent white, with no colour of the type's anywhere and no shadow", () => {
+    const obj = whiteGhostOf(fakeKit().kit, "add-bench", 1.8, "square")!;
+    expect(obj).not.toBeNull();
+    const mats = materialsOf(obj);
+    expect(mats.length).toBeGreaterThan(0);
+    for (const m of mats) {
+      expect(m.color.getHexString()).toBe("ffffff");
+      expect(m.vertexColors).toBe(false);
+      expect(m.map ?? null).toBeNull();
+      expect(m.opacity).toBeCloseTo(0.45, 6);
+    }
+    obj.traverse((o) => { expect(o.castShadow).toBe(false); expect(o.receiveShadow).toBe(false); });
+    expect(obj.userData.feet).toHaveLength(4);
+    expect(obj.userData.heightM).toBeCloseTo(0.8, 5); // how tall it stands, for the plate above it
+  });
+  it("is nothing while the model loads, for a route, and for create-your-own (the white footprint alone shows)", () => {
+    expect(whiteGhostOf(fakeKit(false).kit, "add-bench", 1.8, "square")).toBeNull();
+    expect(whiteGhostOf(fakeKit().kit, "add-bike-lane", 1.5, "circle")).toBeNull();
+    expect(whiteGhostOf(fakeKit().kit, "create-your-own", 4, "circle")).toBeNull();
+  });
+});
+
+describe("whiteGhostOf, drawn cheaply", () => {
+  it("merges a model of many meshes into one mesh, one draw call, keeping its shape", () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    kit.get = () => {
+      const g = new Group();
+      for (let i = 0; i < 5; i++) {
+        const geo = new BoxGeometry(0.3, 0.8, 0.6).translate(-0.6 + 0.3 * i, 0.4, 0);
+        // a mix of indexed and not
+        const m = new Mesh(i === 2 ? geo.toNonIndexed() : geo, new MeshLambertMaterial({ color: ["#00a650", "#dc343b", "#3a6fd8", "#eeeeee", "#222222"][i]!, vertexColors: i === 0 }));
+        m.userData.shared = true;
+        g.add(m);
+      }
+      return g;
+    };
+    const obj = whiteGhostOf(kit, "add-bench", 1.8, "square")!;
+    const meshes: Mesh[] = [];
+    obj.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes).toHaveLength(1);
+    expect(meshes[0]!.userData.shared).toBeFalsy(); // its own merged geometry, freed with it
+    const box = new Box3().setFromObject(obj);
+    expect(box.max.x - box.min.x).toBeCloseTo(1.5, 5);
+    expect(box.max.y).toBeCloseTo(0.8, 5);
+  });
+});
+
+describe("standAt", () => {
+  it("puts an object where it stands, turned clockwise from north", () => {
+    const obj = whiteGhostOf(fakeKit().kit, "add-bench", 1.8, "square")!;
+    standAt(obj, () => 7, 10, 20, 90);
+    expect(obj.position.toArray()).toEqual([10, 7, -20]);
+    expect(obj.rotation.y).toBeCloseTo(-Math.PI / 2, 6);
+  });
+});
+
+describe("GhostObjectPool", () => {
+  it("hands out one object per take, takes them back per type and reuses them", () => {
+    const pool = new GhostObjectPool(fakeKit().kit, 4);
+    const a = pool.take("add-bench", 1.8, "square")!, b = pool.take("add-bench", 1.8, "square")!;
+    expect(a).not.toBe(b);
+    expect(pool.live).toBe(2);
+    pool.give(a);
+    expect(pool.live).toBe(1);
+    expect(pool.idle).toBe(1);
+    expect(pool.take("add-bench", 1.8, "square")).toBe(a); // the same look comes back from the pool
+    expect(pool.take("add-tree", 3, "circle")).not.toBe(a); // another type is built for itself
+  });
+  it("holds at most its capacity, live and idle together", () => {
+    const pool = new GhostObjectPool(fakeKit().kit, 3);
+    const got = [pool.take("add-bench", 1.8, "square"), pool.take("add-bench", 1.8, "square"), pool.take("add-tree", 3, "circle")];
+    expect(pool.take("add-tree", 3, "circle")).toBeNull();
+    pool.give(got[0]!);
+    expect(pool.take("add-planter-boxes", 1, "square")).not.toBeNull(); // the idle bench makes way
+    expect(pool.live + pool.idle).toBeLessThanOrEqual(3);
+  });
+  it("counts each model's arrival, so what waited for one is built then", () => {
+    const { kit, arrive } = fakeKit(false);
+    const pool = new GhostObjectPool(kit, 4);
+    let told = 0;
+    pool.onArrive = () => { told++; };
+    expect(pool.take("add-bench", 1.8, "square")).toBeNull();
+    const epoch = pool.epoch;
+    arrive();
+    expect(pool.epoch).toBe(epoch + 1);
+    expect(told).toBe(1);
+    expect(pool.take("add-bench", 1.8, "square")).not.toBeNull();
+  });
+});
+
+/** The real models, parsed from their files (quantized, as the browser gets them), in a kit that has them all. */
+const REAL = new Map<string, Object3D>();
+async function loadReal(name: keyof typeof MODELS, file: string) {
+  const buf = readFileSync(fileURLToPath(new URL(file, import.meta.url)));
+  await MeshoptDecoder.ready;
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "");
+  REAL.set(name, normalise(gltf.scene, MODELS[name]));
+}
+function realKit(missing: string[] = []) {
+  const kit = new ModelKit();
+  kit.onError = () => {};
+  kit.get = (name) => (missing.includes(name) ? null : REAL.get(name)?.clone() ?? null);
+  return kit;
+}
+const sizeOf = (o: Object3D) => new Box3().setFromObject(o, true).getSize(new Vector3()); // precise: a turned part's own box overstates it
+
+describe("whiteGhostOf on the real (quantized) models", () => {
+  beforeAll(async () => {
+    await loadReal("bench", "../40-vote-on-proposals/models/bench.glb");
+    await loadReal("food-truck", "../40-vote-on-proposals/models/food-truck.glb");
+    await loadReal("pickleball-net", "../40-vote-on-proposals/models/pickleball-net.glb");
+    await loadReal("city-tree", "../20-show-the-ground/models/trees/tree5_cityedit.glb");
+  });
+  it("keeps each object's real shape and size when its parts are merged (a model's quantized parts, and a court's slab with its net)", () => {
+    for (const [typeId, widthM] of [["add-bench", 1.8], ["food-truck", 7], ["add-tree", 5], ["pickleball-court", 18.3]] as const) {
+      const kit = realKit();
+      const want = sizeOf(pointObject(kit, typeId, widthM, "square"));
+      const obj = whiteGhostOf(kit, typeId, widthM, "square");
+      expect(obj, typeId).not.toBeNull();
+      const got = sizeOf(obj!);
+      for (const k of ["x", "y", "z"] as const) expect(Math.abs(got[k] - want[k]), `${typeId} ${k}`).toBeLessThan(0.02);
+      obj!.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh) return;
+        expect(m.userData.ghost, `${typeId} ${m.name}`).toBe(true); // the skirt too
+        if (m.name !== "white-ghost-body") return;
+        const pos = (m.geometry as BufferGeometry).getAttribute("position");
+        expect(pos.array, typeId).toBeInstanceOf(Float32Array);
+      });
+    }
+  });
+  it("builds a court again once its net's model arrives, never keeping the stand-in net (pooled or live)", () => {
+    const kit = realKit(["pickleball-net"]);
+    const pool = new GhostObjectPool(kit, 8);
+    const early = pool.take("pickleball-court", 18.3, "square");
+    if (early) { expect(pool.current(early)).toBe(true); pool.give(early); }
+    kit.get = (name) => REAL.get(name)?.clone() ?? null;
+    kit.onLoad("pickleball-net");
+    if (early) expect(pool.current(early)).toBe(false);
+    const later = pool.take("pickleball-court", 18.3, "square")!;
+    expect(later).not.toBe(early);
+    expect(pool.current(later)).toBe(true);
+  });
+});
+
+describe("whiteGhostOf, a mirrored part", () => {
+  it("keeps its faces outward (the winding turned with the mirror)", () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    kit.get = () => {
+      const m = new Mesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new MeshLambertMaterial());
+      m.scale.x = -1;
+      m.userData.shared = true;
+      return new Group().add(m);
+    };
+    const obj = whiteGhostOf(kit, "add-bench", 1.8, "square")!;
+    const body = obj.getObjectByName("white-ghost-body") as Mesh;
+    const pos = body.geometry.getAttribute("position"), nor = body.geometry.getAttribute("normal");
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3();
+    for (let t = 0; t < pos.count; t += 3) {
+      a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+      const face = b.sub(a).cross(c.sub(a));
+      expect(face.dot(n.fromBufferAttribute(nor, t))).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the hill weirdly\")", () => {
+  // the bank again: half a metre up per metre north
+  const worldOf = (o: Object3D) => o.getWorldPosition(new Vector3());
+  const groundUnder = (w: Vector3) => bank(w.x, -w.z);
+  const drapeErrors = (obj: Object3D) => {
+    obj.updateMatrixWorld(true);
+    const out: number[] = [];
+    obj.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || !m.userData.drape) return;
+      const p = m.geometry.getAttribute("position"), v = new Vector3();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); out.push(Math.abs(v.y - (groundUnder(v) + DRAPE_LIFT_M))); }
+    });
+    return out;
+  };
+
+  it("lays the meadow's ground on the hill wherever it stands and however it is turned, with no skirt", () => {
+    const meadow = pointObject(fakeKit().kit, "pollinator-meadow", 24, "circle");
+    for (const [x, y, turn] of [[0, 0, 0], [30, -12, 35], [-5, 40, 200]] as const) {
+      standAt(meadow, bank, x, y, turn);
+      const errs = drapeErrors(meadow);
+      expect(errs.length).toBeGreaterThan(300);
+      expect(Math.max(...errs)).toBeLessThan(0.001);
+    }
+    expect(meadow.getObjectByName("skirt")).toBeUndefined();
+    expect(meadow.position.y).toBeCloseTo(bank(-5, 40), 6); // its base: the ground at its centre
+  });
+
+  it("settles what stands on it (the flowers, the tables, the dog run's bench) at its own feet, not at the centre's height", () => {
+    for (const [id, w] of [["pollinator-meadow", 24], ["picnic-area", 14], ["dog-run", 14]] as const) {
+      const obj = pointObject(fakeKit().kit, id, w, id === "dog-run" ? "square" : "circle");
+      standAt(obj, () => 0, 0, 0, 0);
+      obj.updateMatrixWorld(true);
+      const rest = new Map<Object3D, number>();
+      for (const c of obj.children) if (!c.userData.drape) rest.set(c, worldOf(c).y);
+      standAt(obj, bank, 0, 0, 20);
+      obj.updateMatrixWorld(true);
+      let far = 0;
+      for (const [c, y0] of rest) {
+        const w = worldOf(c), lift = w.y - groundUnder(w) - y0;
+        far = Math.max(far, Math.abs(-w.z));
+        // a rider wider than a pad (a fence) stands at the ground at its centre; one on feet settles at most MAX_SINK_M
+        expect(lift, `${id}: ${c.name || c.type} at ${w.x.toFixed(1)}, ${(-w.z).toFixed(1)}`).toBeLessThanOrEqual(0.001);
+        expect(lift, id).toBeGreaterThanOrEqual(-MAX_SINK_M - 0.001);
+      }
+      expect(far, id).toBeGreaterThan(3); // some rider stands metres up or down the bank
+    }
+  });
+
+  it("keeps a court flat on its pad with its skirt down the bank", () => {
+    const court = pointObject(fakeKit().kit, "tennis-court", 30, "square");
+    court.userData.feet = feetOf(court);
+    court.add(padSkirt(court, court.userData.feet));
+    standAt(court, bank, 0, 0, 0);
+    expect(drapeErrors(court)).toHaveLength(0);
+    expect(court.getObjectByName("skirt")!.visible).toBe(true);
+    expect(court.position.y).toBe(0);
+  });
+
+  it("drapes a live ghost's ground too: kept apart from the merged white body", () => {
+    const obj = whiteGhostOf(fakeKit().kit, "pollinator-meadow", 24, "circle")!;
+    expect(obj.getObjectByName("skirt")).toBeUndefined();
+    standAt(obj, bank, 8, 8, 10);
+    const errs = drapeErrors(obj);
+    expect(errs.length).toBeGreaterThan(300);
+    expect(Math.max(...errs)).toBeLessThan(0.001);
+    // and its merged flowers follow the bank, each part as high over the ground under it as it stood on the flat
+    const body = obj.getObjectByName("white-ghost-body") as Mesh;
+    const p = body.geometry.getAttribute("position"), v = new Vector3();
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(body.matrixWorld); const d = v.y - groundUnder(v); lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    expect(lo).toBeGreaterThan(-0.05);
+    expect(hi).toBeLessThan(1.2); // the tallest flower's top: 0.75 + 0.34 m
+  });
+});

@@ -11,8 +11,8 @@ import type { CameraState } from "./35-rig-the-camera";
 export type Phase = "starting" | "ground" | "ready" | "failed";
 export type LayerName = "trees" | "buildings" | "bridges" | "piers" | "features";
 export interface Status { level: "info" | "busy" | "error"; text: string }
-/** The one menu open at a time: the place tool's presets, or the layers popover (the rail hides while either is open). */
-export type MenuName = "presets" | "layers";
+/** The one menu open at a time: the place tool's presets, the layers popover, or the About plate (the rail hides while any is open). */
+export type MenuName = "presets" | "layers" | "about";
 /** The drawing under the pointer, and where the pointer is (the hover card sits beside it). */
 export interface Hover { id: string; clientX: number; clientY: number }
 

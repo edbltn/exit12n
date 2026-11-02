@@ -1,12 +1,13 @@
 """Gather the site: everything the viewer raises in 3D where the scan has nothing, in local metres
 (x east, y north), heights left to the grid: the NYC Parks census trees (OpenStreetMap's mapped trees
 when the census is down), the city's building footprints with their roof heights, and OpenStreetMap's
-bridge ways (with a width from their tags), rail lines and park, wood, water and campus features.
+bridge ways (with a width from their tags), rail lines and park, wood, water and campus features, and its
+railways as `rails`, with their tags and cover (open, tunnel or bridge).
 """
 from __future__ import annotations
 
 from measure_in_local_metres import FEET, local_xy
-from read_the_sources import polygons_of
+from read_the_sources import polygons_of, rails_from_osm
 
 BRIDGE_WIDTH_M = {"motorway": 13.0, "motorway_link": 6.0, "trunk": 13.0, "primary": 16.0, "secondary": 16.0, "tertiary": 12.0,
                   "residential": 10.0, "service": 5.0, "pedestrian": 8.0, "footway": 3.0, "cycleway": 3.0, "path": 2.5, "steps": 2.5,
@@ -34,7 +35,7 @@ def build_site(ramp: dict[int, list[list[float]]], ramp_source: str, buffer_m: f
         "easementBufferM": buffer_m,
         "ramp": [[xy(lat, lon) for lat, lon in pts] for pts in ramp.values()],
         "rampSource": ramp_source,
-        "trees": [], "buildings": [], "bridges": [], "features": [],
+        "trees": [], "buildings": [], "bridges": [], "features": [], "rails": rails_from_osm(osm, origin),
         "sources": {},
     }
     # trees: [x, y, dbh inches]; NYC Parks first, OSM nodes (no size) for whatever it lacks
@@ -89,9 +90,9 @@ def build_site(ramp: dict[int, list[list[float]]], ramp_source: str, buffer_m: f
                     site["bridges"].append({"id": e["id"], "name": t.get("name"), "kind": kind, "layer": int(t.get("layer") or 1),
                                             "widthM": bridge_width(t), "pts": pts})
             elif t.get("railway") in ("rail", "subway", "light_rail"):
-                site["features"].append({"kind": "rail", "name": t.get("name"), "pts": pts, "underground": t.get("tunnel") == "yes"})
+                site["features"].append({"kind": "rail", "name": t.get("name"), "pts": pts, "underground": t.get("tunnel") not in (None, "no")})
             elif closed:
                 kind = t.get("natural") or t.get("landuse") or t.get("leisure")
                 site["features"].append({"kind": kind, "name": t.get("name"), "ring": pts})
-        site["sources"]["bridges"] = site["sources"]["features"] = "OpenStreetMap via Overpass"
+        site["sources"]["bridges"] = site["sources"]["features"] = site["sources"]["rails"] = "OpenStreetMap via Overpass"
     return site

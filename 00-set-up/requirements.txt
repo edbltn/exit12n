@@ -17,6 +17,8 @@ click==8.5.0
     # via uvicorn
 fastapi==0.149.0
     # via -r 00-set-up/requirements.in
+fasteners==0.20
+    # via pgserver
 h11==0.16.0
     # via
     #   httpcore
@@ -62,13 +64,19 @@ packaging==26.3
     #   lazy-loader
     #   pytest
     #   scikit-image
+pgserver==0.1.4
+    # via -r 00-set-up/requirements.in
 pillow==13.0.0
     # via
     #   -r 00-set-up/requirements.in
     #   imageio
     #   scikit-image
+platformdirs==4.14.3
+    # via pgserver
 pluggy==1.7.0
     # via pytest
+psutil==7.2.2
+    # via pgserver
 psycopg==3.3.6
     # via -r 00-set-up/requirements.in
 psycopg-binary==3.3.6

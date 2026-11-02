@@ -6,7 +6,34 @@ __pycache__/
 .env
 *.sqlite
 *.sqlite3
-10-fetch-the-ground/data/
 .DS_Store
 shots/
-15-scan-the-structures/data/
+
+# Pipeline outputs stay local, except the web copies the viewer fetches (webDataFiles() in 00-set-up/20-carry-the-data.ts):
+# tracked so a fresh checkout, and the Actions, build the same bundle a laptop does.
+10-fetch-the-ground/data/*
+15-scan-the-structures/data/*
+!10-fetch-the-ground/data/region.json
+!10-fetch-the-ground/data/site.json
+!10-fetch-the-ground/data/heights.json
+!10-fetch-the-ground/data/heights.i16.gz
+!10-fetch-the-ground/data/ortho-web.jpg
+!10-fetch-the-ground/data/heights-middle.json
+!10-fetch-the-ground/data/heights-middle.i16.gz
+!10-fetch-the-ground/data/ortho-middle-web.jpg
+!10-fetch-the-ground/data/streets.json
+!15-scan-the-structures/data/scan.json
+!15-scan-the-structures/data/trees-web.json
+!15-scan-the-structures/data/trees.i16.gz
+!15-scan-the-structures/data/buildings-web.json
+!15-scan-the-structures/data/buildings.i16.gz
+!15-scan-the-structures/data/decks.json
+!15-scan-the-structures/data/piers.json
+!15-scan-the-structures/data/surfaces-ground.json
+!15-scan-the-structures/data/surfaces-ground.i16.gz
+!15-scan-the-structures/data/surfaces-ground.u16.gz
+!15-scan-the-structures/data/surfaces-lines.json
+!15-scan-the-structures/data/surfaces-lines.i16.gz
+!15-scan-the-structures/data/surfaces-lines.u16.gz
+!15-scan-the-structures/data/street-names.json
+!15-scan-the-structures/data/play-areas.json

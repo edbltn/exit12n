@@ -6,10 +6,14 @@
 // places); the page says which part of the board it sees (twice a second at most, only when that
 // changes) and hears only the ghosts there; the ghosts glide between ticks (75). While the socket is
 // open the 3 s poll backs off to 15 s and the drawings are re-read on each event instead; when it
-// drops, the poll comes back and the socket reconnects with a growing wait. Everything works without it.
+// drops, the poll comes back and the socket reconnects with a growing wait. While the room says it is degraded
+// (its instance cannot hear the others) the poll comes back too, and its resync re-reads the drawings once. A
+// peer's ghost not heard of for 8 s is dropped here (75); the server's sweep is the backstop. The toolbar's live
+// dot (20/70) follows: Live, Catching up, Offline. Everything works without it.
 import { Vector3, type PerspectiveCamera } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
+import type { LiveState } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
@@ -31,6 +35,16 @@ export interface LiveTools {
   pictureOf?(typeId: string): string;
 }
 
+/** What the channel needs of a socket (a WebSocket, or a stand-in in a test). */
+export interface SocketLike {
+  readonly readyState: number;
+  send(data: string): void;
+  close(): void;
+  onopen: ((ev: Event) => void) | null;
+  onmessage: ((ev: MessageEvent) => void) | null;
+  onclose: ((ev: CloseEvent) => void) | null;
+}
+
 export interface PresenceOptions {
   /** This person's name, sent when the socket opens (a change reconnects with the new one). */
   name: string | (() => string);
@@ -38,11 +52,13 @@ export interface PresenceOptions {
   pulseIn?(id: string): void;
   /** The socket's URL; by default the API's /live as ws:// or wss://. */
   url?: string;
+  /** Open a socket to a URL; by default `new WebSocket(url)` (a test hands in a fake). */
+  open?: (url: string) => SocketLike;
 }
 
 /** What the checks read (window.exit12n.live). */
 export interface LiveStats {
-  readonly connected: boolean; readonly ghosts: number; sent: number; received: number; bytesSent: number; bytesReceived: number; effects: number;
+  readonly connected: boolean; readonly degraded: boolean; readonly ghosts: number; sent: number; received: number; bytesSent: number; bytesReceived: number; effects: number;
   /** Wall-clock ms: the last placement sent, the last ghost heard, the last effect played, the last placed or changed event heard (for the probes' timings). */
   ghostSentAt: number; ghostHeardAt: number; effectAt: number; eventAt: number;
   /** The drawing the last effect played for. */
@@ -52,8 +68,8 @@ export interface Presence { stats: LiveStats; layer: GhostLayer; close(): void }
 
 /** The tick: the placement goes out at most this often, a resting one is resent this often, the view at most this often. */
 export const TICK = { ghostMs: 250, keepAliveMs: 5000, viewMs: 500, refreshDebounceMs: 100, silentMs: 45_000, pulseWaitMs: 8000 };
-/** The poll while the socket is open, and without it. */
-export const POLL = { open: 15_000, closed: 3000 };
+/** The poll while the socket is open, without it, and while the room says it is degraded (as if without it). */
+export const POLL = { open: 15_000, closed: 3000, degraded: 3000 };
 
 // ── pure parts (tested beside this file) ──────────────────────────────────
 
@@ -139,23 +155,25 @@ type Incoming =
   | { t: "ghost"; who: string; gone: true }
   | { t: "placed"; id: string; kind: string; typeId: string; color: string; x: number; y: number; name: string }
   | { t: "changed"; kind: string; id: string }
-  | { t: "ping" };
+  | { t: "ping"; degraded?: boolean }
+  | { t: "resync" };
 
 export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: PresenceOptions): Presence {
   const nameNow = () => (typeof opts.name === "function" ? opts.name() : opts.name);
   const layer = new GhostLayer(ground, {
-    pictureOf: (id) => tools.pictureOf?.(id) ?? "",
     centre: () => ({ x: ground.rig.pose.x, y: ground.rig.pose.y }),
     // `?fxms=` stretches the placement effect, so a shot on a slow headless page catches it mid-flight
-    effectMs: Number(new URLSearchParams(location.search).get("fxms")) || undefined,
+    effectMs: Number(new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("fxms")) || undefined,
   });
-  let socket: WebSocket | null = null, connectedName = "", attempt = 0, openedAt = 0, lastHeard = 0;
+  let socket: SocketLike | null = null, connectedName = "", attempt = 0, openedAt = 0, lastHeard = 0, degraded = false;
   let closed = false, reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   const stats = {
     get connected() { return socket?.readyState === 1; },
+    get degraded() { return degraded; },
     get ghosts() { return layer.count; },
     sent: 0, received: 0, bytesSent: 0, bytesReceived: 0, effects: 0, ghostSentAt: 0, ghostHeardAt: 0, effectAt: 0, eventAt: 0, effectId: "",
   };
+  const tell = (s: LiveState) => ground.controls.setLive(s);
   const send = (text: string) => {
     if (socket?.readyState !== 1) return;
     socket.send(text);
@@ -227,6 +245,14 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
     pulses.set(id, performance.now());
   }
 
+  /** The room's instance cannot hear the others (or can again): poll as if offline until its resync. Said once per change. */
+  const setDegraded = (d: boolean) => {
+    if (d === degraded) return;
+    degraded = d;
+    tools.setPollMs?.(d ? POLL.degraded : POLL.open);
+    tell(d ? "degraded" : "live");
+  };
+
   function onMessage(ev: MessageEvent): void {
     const text = typeof ev.data === "string" ? ev.data : "";
     stats.received++; stats.bytesReceived += text.length;
@@ -236,14 +262,19 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
     if (m.t === "ghost") { stats.ghostHeardAt = Date.now(); if (m.gone) layer.remove(m.who); else layer.upsert(m); }
     else if (m.t === "placed") { stats.eventAt = Date.now(); playEffect(m.id, [m.x, m.y], m.typeId, m.color); refreshSoon(); }
     else if (m.t === "changed") { stats.eventAt = Date.now(); refreshSoon(); }
+    else if (m.t === "ping") setDegraded(m.degraded === true);
+    else if (m.t === "resync") { setDegraded(false); refreshSoon(); } // the room heard nothing for a while: re-read once
   }
 
   // ── the socket: open, back off the poll; dropped, poll again and reconnect with a growing wait ──
   function connect(): void {
-    if (closed || typeof WebSocket === "undefined") return;
+    if (closed || (!opts.open && typeof WebSocket === "undefined")) return;
     connectedName = nameNow();
-    let ws: WebSocket;
-    try { ws = new WebSocket(opts.url ?? socketUrl(API_BASE, location.href, connectedName)); } catch (e) { app.report(e, "The live channel"); return; }
+    let ws: SocketLike;
+    try {
+      const url = opts.url ?? socketUrl(API_BASE, location.href, connectedName);
+      ws = opts.open ? opts.open(url) : new WebSocket(url);
+    } catch (e) { app.report(e, "The live channel"); return; }
     socket = ws;
     ws.onopen = () => {
       openedAt = lastHeard = performance.now();
@@ -251,15 +282,19 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
       sendView();
       tick();
       if (ticker.active && !tickTimer) tickTimer = setInterval(tick, TICK.ghostMs);
+      degraded = false;
       tools.setPollMs?.(POLL.open);
+      tell("live");
       refreshSoon(); // whatever happened while it was closed
     };
     ws.onmessage = onMessage;
     ws.onclose = () => {
       if (socket !== ws) return;
       socket = null;
+      degraded = false;
       layer.clear();
       tools.setPollMs?.(POLL.closed);
+      tell("offline");
       if (closed) return;
       // a connection that lasted (Cloud Run ends them after 60 minutes) reconnects at once; a refused one waits longer each time
       attempt = openedAt && performance.now() - openedAt > 10_000 ? 0 : attempt + 1;

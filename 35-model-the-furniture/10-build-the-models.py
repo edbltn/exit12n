@@ -481,9 +481,206 @@ def traffic_light() -> Model:
     return m
 
 
+# ── the parkitecture of 2026-11-01 (NYC Parks' standard amenities; see 40-vote-on-proposals/parkitecture-research.md) ──
+def ring_trek() -> Model:
+    """Overhead rings ("monkey rings"): two A-frame ends 5 m apart under a top beam 2.3 m up, eight rings hanging
+    from short chains, on steel posts."""
+    m = Model("ring-trek")
+    top = 2.3
+    for x in (-2.4, 2.4):
+        for y in (-0.55, 0.55):
+            m.rod((x, y, 0), (x, 0, top), 0.045, 6, FRAME)
+        m.rod((x, -0.55, 1.0), (x, 0.55, 1.0), 0.03, 4, FRAME)       # a brace
+    m.rod((-2.5, 0, top), (2.5, 0, top), 0.045, 6, FRAME)
+    for i in range(8):
+        x = -2.1 + i * 0.6
+        m.rod((x, 0, top), (x, 0, top - 0.3), 0.012, 3, METAL)
+        m.ring(0.11, 0.016, 8, (x, 0, top - 0.42), AMBER, rot(rx=90))
+    return m
+
+
+def fitness_rig() -> Model:
+    """An adult fitness station 6 m long: pull-up bars at three heights, parallel dip bars, a sit-up bench and
+    a step box, all steel on posts."""
+    m = Model("fitness-rig")
+    # pull-up bars: four posts, three bars stepping down
+    for x, h in ((-2.7, 2.4), (-1.7, 2.1), (-0.7, 1.8)):
+        for y in (-0.5, 0.5):
+            m.rod((x, y, 0), (x, y, h), 0.045, 6, FRAME)
+        m.rod((x, -0.5, h), (x, 0.5, h), 0.025, 6, METAL)
+    m.rod((-2.7, -0.5, 2.4), (-0.7, -0.5, 1.8), 0.025, 4, FRAME)
+    m.rod((-2.7, 0.5, 2.4), (-0.7, 0.5, 1.8), 0.025, 4, FRAME)
+    # parallel bars 1.4 m long, 1.3 m up
+    for y in (-0.25, 0.25):
+        for x in (0.3, 1.7):
+            m.rod((x, y, 0), (x, y, 1.3), 0.035, 6, FRAME)
+        m.rod((0.2, y, 1.3), (1.8, y, 1.3), 0.025, 6, METAL)
+    # a sit-up bench, tilted, and a step box
+    m.box((1.4, 0.35, 0.05), (2.5, -0.5, 0.45), WOOD, rot(ry=-15))
+    m.box((0.06, 0.3, 0.6), (3.1, -0.5, 0.3), FRAME)
+    m.box((0.06, 0.3, 0.25), (1.95, -0.5, 0.12), FRAME)
+    m.box((0.6, 0.6, 0.45), (2.6, 0.55, 0.225), CONCRETE_DARK)
+    return m
+
+
+def boulder() -> Model:
+    """A climbing boulder 2.6 m across and 2.2 m high: a lumpy ball with a flat foot and a few coloured holds."""
+    m = Model("boulder")
+    m.blob(1.3, (0, 0, 1.0), "#8e8a82", squash=0.85, seed=7)
+    rng = random.Random(3)
+    for i in range(12):
+        a = rng.uniform(0, 2 * math.pi)
+        r, z = 1.2 * rng.uniform(0.9, 1.0), rng.uniform(0.4, 1.7)
+        m.box((0.12, 0.12, 0.1), (r * math.cos(a), r * math.sin(a), z), (TERRACOTTA, AMBER, TEAL)[i % 3])
+    return m
+
+
+def chess_table() -> Model:
+    """A concrete game table 0.8 m square with a chequered top and two stools facing across it."""
+    m = Model("chess-table")
+    m.cylinder(0.12, 0.12, 0.7, 8, (0, 0, 0), CONCRETE)
+    m.box((0.8, 0.8, 0.06), (0, 0, 0.73), CONCRETE)
+    for i in range(8):
+        for j in range(8):
+            if (i + j) % 2 == 0:
+                m.box((0.07, 0.07, 0.004), (-0.245 + i * 0.07, -0.245 + j * 0.07, 0.762), DARK)
+    for y in (-0.65, 0.65):
+        m.cylinder(0.08, 0.08, 0.42, 8, (0, y, 0), CONCRETE)
+        m.cylinder(0.18, 0.18, 0.04, 10, (0, y, 0.42), CONCRETE)
+    return m
+
+
+def raised_bed() -> Model:
+    """A GreenThumb raised bed 1.2 x 2.4 m of timber, 0.6 m high, full of soil and leafy plants."""
+    m = Model("raised-bed")
+    for y in (-0.57, 0.57):
+        m.box((2.4, 0.06, 0.6), (0, y, 0.3), WOOD)
+    for x in (-1.17, 1.17):
+        m.box((0.06, 1.2, 0.6), (x, 0, 0.3), WOOD)
+    m.box((2.3, 1.1, 0.02), (0, 0, 0.56), SOIL)
+    for i, (x, y) in enumerate(((-0.8, -0.3), (-0.3, 0.3), (0.3, -0.25), (0.85, 0.3), (0.0, -0.05))):
+        m.blob(0.26, (x, y, 0.72), (SAGE, SAGE_LIGHT, SAGE_DARK, GREEN)[i % 4], squash=0.8, seed=20 + i)
+    return m
+
+
+def grill() -> Model:
+    """NYC Parks' pedestal barbecue grill: a steel post with a firebox 0.9 m up and a grate."""
+    m = Model("grill")
+    m.cylinder(0.06, 0.06, 0.8, 8, (0, 0, 0), METAL, caps=(False, False))
+    m.box((0.6, 0.45, 0.22), (0, 0, 0.91), DARK)
+    m.box((0.56, 0.41, 0.01), (0, 0, 1.025), METAL_MID)
+    for i in range(6):
+        m.box((0.56, 0.015, 0.012), (0, -0.17 + i * 0.07, 1.035), STEEL)
+    return m
+
+
+def kiosk() -> Model:
+    """A cafe kiosk 3 m square: a timber box with a serving hatch and counter on +y, a striped awning and a
+    shallow roof."""
+    m = Model("kiosk")
+    m.box((3.0, 3.0, 2.8), (0, 0, 1.4), WOOD_DARK)
+    m.box((3.2, 3.2, 0.12), (0, 0, 2.86), METAL)
+    m.box((2.0, 0.04, 1.0), (0, 1.5, 1.8), DARK)                     # the hatch
+    m.box((2.2, 0.4, 0.06), (0, 1.68, 1.3), WOOD)                     # the counter
+    m.box((0.7, 0.04, 1.9), (-1.0, -1.51, 0.95), DARK)                # a door at the back
+    w = 2.6 / 6
+    for i in range(6):
+        m.box((w, 1.0, 0.03), (-1.3 + w * (i + 0.5), 1.95, 2.55), TERRACOTTA if i % 2 == 0 else CANVAS, rot(rx=12))
+    return m
+
+
+def repair_stand() -> Model:
+    """A bike repair stand 1.5 m tall: a square post with two hanger arms, a hanging tool set and a pump."""
+    m = Model("repair-stand")
+    m.box((0.1, 0.1, 1.5), (0, 0, 0.75), METAL)
+    m.box((0.36, 0.1, 0.04), (0, 0, 1.46), METAL)
+    for x in (-0.14, 0.14):
+        m.rod((x, 0, 1.44), (x, 0.28, 1.2), 0.012, 4, METAL)
+    for i in range(5):
+        m.rod((0.06, 0, 1.3 - i * 0.02), (0.06, 0, 0.9), 0.006, 3, STEEL)
+    m.cylinder(0.025, 0.025, 1.0, 6, (-0.14, -0.1, 0), STEEL)        # the pump
+    m.box((0.2, 0.03, 0.03), (-0.14, -0.1, 1.0), DARK)
+    return m
+
+
+def drinking_fountain() -> Model:
+    """NYC Parks' cast-iron drinking fountain: a fluted pedestal with a bowl, a bubbler and a bottle filler."""
+    m = Model("drinking-fountain")
+    m.cylinder(0.22, 0.18, 0.1, 10, (0, 0, 0), METAL)
+    m.cylinder(0.12, 0.1, 0.75, 10, (0, 0, 0.1), "#55615b")
+    m.cylinder(0.2, 0.24, 0.12, 12, (0, 0, 0.85), "#55615b", top_colour=METAL_MID)
+    m.cylinder(0.015, 0.015, 0.08, 6, (0.05, 0, 0.97), STEEL)
+    m.box((0.08, 0.08, 0.3), (-0.2, 0, 0.95), "#55615b")               # the bottle filler
+    return m
+
+
+def wayfinding_sign() -> Model:
+    """A park wayfinding sign: a dark green post with a panel 2.5 m tall and a pale map."""
+    m = Model("wayfinding-sign")
+    m.box((0.08, 0.08, 2.5), (0, 0, 1.25), "#3f5a47")
+    m.box((0.6, 0.06, 1.3), (0, 0, 1.75), "#3f5a47")
+    m.box((0.5, 0.012, 0.8), (0, 0.035, 1.85), LIGHT)
+    m.box((0.5, 0.012, 0.25), (0, 0.035, 1.3), WHITE)
+    return m
+
+
+def comfort_station() -> Model:
+    """NYC Parks' comfort station: a brick-and-block restroom 8 x 6 m with a pitched roof, two doors on +y, a
+    clerestory band and a bench by the doors."""
+    m = Model("comfort-station")
+    m.box((8.0, 6.0, 3.0), (0, 0, 1.5), "#b7a493")
+    m.box((8.1, 6.1, 0.35), (0, 0, 2.95), GLASS_DARK)                 # the clerestory band
+    m.prism([(-3.3, 3.1), (3.3, 3.1), (0.0, 4.2)], 8.8, METAL_MID, at=(0, 0, 0), axis="x")
+    for x in (-1.6, 1.6):
+        m.box((0.9, 0.04, 2.1), (x, 3.01, 1.05), DARK)
+    m.box((3.0, 0.5, 0.05), (0, 3.3, 0.45), WOOD)
+    for x in (-1.3, 1.3):
+        m.box((0.05, 0.4, 0.44), (x, 3.3, 0.22), METAL)
+    return m
+
+
+def swings() -> Model:
+    """A two-bay swing set 6 m long on A-frames, 2.4 m high, with four belt seats on chains."""
+    m = Model("swings")
+    top = 2.4
+    for x in (-3.0, 0.0, 3.0):
+        for y in (-1.0, 1.0):
+            m.rod((x, y, 0), (x, 0, top), 0.055, 6, FRAME)
+    m.rod((-3.1, 0, top), (3.1, 0, top), 0.06, 6, FRAME)
+    for x in (-2.2, -0.8, 0.8, 2.2):
+        for dx in (-0.22, 0.22):
+            m.rod((x + dx, 0, top), (x + dx, 0, 0.5), 0.012, 3, METAL)
+        m.box((0.5, 0.2, 0.04), (x, 0, 0.48), DARK)
+    return m
+
+
+def pickleball_net() -> Model:
+    """A pickleball net: 6.7 m between the posts, 0.91 m at the posts and 0.86 m at the centre, with a white band."""
+    m = Model("pickleball-net")
+    for x in (-3.35, 3.35):
+        m.cylinder(0.04, 0.04, 0.95, 8, (x, 0, 0), METAL)
+    m.box((6.7, 0.02, 0.78), (0, 0, 0.44), "#2b2f33")
+    m.box((6.7, 0.03, 0.06), (0, 0, 0.86), WHITE)
+    return m
+
+
+def volleyball_net() -> Model:
+    """A volleyball net: posts 9.5 m apart and 2.55 m tall, the net 1 m deep with its top at 2.43 m."""
+    m = Model("volleyball-net")
+    for x in (-4.75, 4.75):
+        m.cylinder(0.05, 0.05, 2.55, 8, (x, 0, 0), METAL)
+    m.box((8.6, 0.02, 0.94), (0, 0, 1.92), "#2b2f33")
+    m.box((8.6, 0.03, 0.07), (0, 0, 2.42), WHITE)
+    m.box((8.6, 0.03, 0.05), (0, 0, 1.46), WHITE)
+    return m
+
+
 BUILDERS = [bench, seating_set, food_truck, planter, lamp, bus_shelter, bike_rack, bike_dock, ping_pong, quarter_pipe,
             skate_ledge, skate_rail, playground, picnic_table, market_stall, trash_can, bollard, parasol, cone, barrier,
-            traffic_light]
+            traffic_light,
+            # the parkitecture of 2026-11-01
+            ring_trek, fitness_rig, boulder, chess_table, raised_bed, grill, kiosk, repair_stand, drinking_fountain,
+            wayfinding_sign, comfort_station, swings, pickleball_net, volleyball_net]
 
 
 # ── into Blender and out as glTF ─────────────────────────────────────────

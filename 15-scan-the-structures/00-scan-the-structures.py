@@ -28,6 +28,7 @@ rasterised.
 Run:  .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py [--scratch DIR] [--ftp-connections 3]
       .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py --pack-only   (the web copies of data/, no download)
       .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py --surfaces-only   (only the surfaces and the streets, from the cached tiles)
+      .venv/bin/python 15-scan-the-structures/00-scan-the-structures.py --lines-only   (only surfaces-lines: the markings and the railways)
 """
 from __future__ import annotations
 
@@ -76,6 +77,8 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--ftp-connections", type=int, default=3, help="parallel FTP downloads (at most 4)")
     p.add_argument("--pack-only", action="store_true", help="write the web copies (trees.i16, buildings.i16, .gz) of an existing data folder")
     p.add_argument("--surfaces-only", action="store_true", help="paint only the ground's surfaces, from the cached tiles and step 10's data")
+    p.add_argument("--lines-only", action="store_true",
+                   help="lay only surfaces-lines (the markings and the railways), leaving surfaces-ground and the names as they are")
     return p.parse_args(argv)
 
 
@@ -165,6 +168,9 @@ def main(argv: list[str] | None = None) -> int:
     out: Path = a.out
     if a.pack_only:
         print(json.dumps(pack_existing(out), indent=1))
+        return 0
+    if a.lines_only:
+        lay_streets(out, GROUND, Frame(ORIGIN), lines_only=True)
         return 0
     if a.surfaces_only:
         paint_surfaces(out, GROUND, Grid.over(Frame(ORIGIN), BOX), Frame(ORIGIN))

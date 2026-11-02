@@ -1,92 +1,435 @@
 // Every drawing shown stands on the map as a low-poly object (40-vote-on-proposals'
 // catalogue): a placed shape's model at its centre, turned with it and scaled to its
-// size; a line's lane strip draped along its path. The objects cast the soft shadows of
-// the scene's sun and take the tiers' look (greyed in the neighbourhood). The selection
-// and the drawing under the pointer are lifted rather than recoloured, and the selection
+// size; a line's lane strip draped along its path. Each object meets the ground by what it
+// stands on. Furniture on feet (a table's pedestals, a bench's legs, a tree's trunk) settles
+// to the lowest ground under its feet, so on a slope no foot floats and the uphill ones go a
+// little into the bank, but never more than MAX_SINK_M below the ground at its centre. A
+// pad or slab (a court, a pit, a plaza: feet wider than PAD_M) never sinks: it stands at the
+// ground at its centre, with a skirt of its own material run down to its lowest corner
+// (cut and fill, at most MAX_SKIRT_M). A soft area (a meadow, a lawn, a dog run: 15's DRAPED)
+// neither settles nor skirts: its ground is draped on the terrain vertex by vertex and each
+// thing on it (a flower, a table, a bench) settles at its own feet. The objects take the tiers' look (greyed in
+// the neighbourhood) and the scene's light, but cast and take no shadow, and nothing is
+// drawn under them (Eric, 2026-11-01: "don't put shadows on them"). The selection and the
+// drawing under the pointer stay where they stand: the overlay's outline and the selection
+// box mark them (Eric: hovering "should not" pop an object off the ground). The selection
 // carries the only drawing label: its name and net votes. Ghosts, translucent at 55 % and
-// at full colour, are the same objects hovering 0.3 m over a soft shadow on the ground
-// until they are placed: the placement to come under the cursor (red where it is refused),
-// a drawing waiting for its author's +, and the path being pressed out.
+// at full colour, are the same objects standing on the ground over their footprint until
+// they are placed: the placement to come under the cursor (red where it is refused),
+// a drawing waiting for its author's +, and the path being pressed out. Another person's
+// placement under way (75's live ghosts) stands as the same object in translucent white, no
+// colour of its type's until it is placed, from a pool of them kept per look.
 // Objects are rebuilt only when what they show changes, and when a model arrives.
 // A press is picked here too: the first thing under it among the drawings' objects and what
 // stands on the board (scanned trees, buildings, bridges, piers), so a tree in front of a
 // drawing takes the press and nothing but a drawing can be dragged.
-import { CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Raycaster, Vector2 } from "three";
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Raycaster, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
+import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
-import { nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { ModelKit, footprint, laneStrip, pointObject, restyle } from "@vote-on-proposals/15-model-each-proposal";
+import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround } from "@vote-on-proposals/15-model-each-proposal";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 
-/** How far the selection and the hovered drawing rise (m, and per metre of their size). */
-const LIFT = { selected: 0.6, hover: 0.3, perM: 0.04 };
 /** A ghost's opacity, and its tint where the placement would be refused (City Edit's "against" red). */
 const GHOST = { opacity: 0.55, refused: "#dc343b" };
-/** How high a ghost hovers over the ground until it is placed (m), and its soft shadow's darkness and reach
- *  (times the ghost's size). */
-export const HOVER = { m: 0.3, shadow: 0.6, reach: 1.5 };
-
-/** The soft shadow under a hovering ghost: a dark disc fading out to its rim, flat on the ground (one geometry
- *  and one material for every ghost, never disposed with one). */
-let shadowParts: { geometry: PlaneGeometry; material: MeshBasicMaterial } | null = null;
-function softShadow(sizeM: number): Mesh {
-  if (!shadowParts) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d")!, grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, "rgba(0,0,0,1)"); grad.addColorStop(0.75, "rgba(0,0,0,.9)"); grad.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-    const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    shadowParts = { geometry, material: new MeshBasicMaterial({ color: "#000000", map: new CanvasTexture(c), transparent: true, opacity: HOVER.shadow, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
-  }
-  const m = new Mesh(shadowParts.geometry, shadowParts.material);
-  m.name = "ghost-shadow";
-  m.scale.set(sizeM * HOVER.reach, 1, sizeM * HOVER.reach);
-  m.position.y = 0.05;
-  m.renderOrder = -1;
-  m.userData.ghost = true; m.userData.shared = true;
-  return m;
-}
 
 /** The placement to come, under the cursor: the armed preset at its size and turn, and whether it may go there. */
 export interface Ghost { typeId: string; widthM: number; shape: Shape; color: string; rotationDeg: number; x: number; y: number; ok: boolean }
 
+/** No shadows on the objects (Eric, 2026-11-01): they neither cast the sun's nor take one. The models come from the
+ *  catalogue with their shadow flags set; this clears them on the copy that stands here. */
+function shadowless<T extends Object3D>(obj: T): T {
+  obj.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
+  return obj;
+}
+
+export { DRAPE_LIFT_M };
+
+/** What counts as an object's feet: its geometry within this much of its lowest point (m). */
+const FEET_M = 0.25;
+/** The deepest an object sinks below the ground at its centre to keep its feet on a slope (m). */
+export const MAX_SINK_M = 0.3;
+
+/** Feet wider than this either way make an object a pad or slab (a court, a pit, a plaza): it stands, it does not settle (m). */
+export const PAD_M = 3;
+/** The deepest a pad's skirt runs down to the ground at its lowest corner (m). */
+export const MAX_SKIRT_M = 4;
+
+/** Every vertex of an object in its own frame (x, y, z flat), and the mesh that holds the lowest. */
+function verticesOf(obj: Object3D): { pts: number[]; lowest: Mesh | null } {
+  obj.updateMatrixWorld(true);
+  const toObj = new Matrix4().copy(obj.matrixWorld).invert(), m = new Matrix4(), v = new Vector3();
+  const pts: number[] = [];
+  let lowest: Mesh | null = null, low = Infinity;
+  obj.traverse((o) => {
+    const mesh = o as Mesh;
+    const pos = mesh.isMesh ? (mesh.geometry as BufferGeometry).getAttribute("position") : null;
+    if (!pos) return;
+    m.multiplyMatrices(toObj, mesh.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      pts.push(v.x, v.y, v.z);
+      if (v.y < low) { low = v.y; lowest = mesh; }
+    }
+  });
+  return { pts, lowest };
+}
+
+/** The corners of an object's feet, as (east, north) offsets in its own unturned frame: the extent of its geometry
+ *  within FEET_M of its lowest point (a table's two pedestals, a tree's trunk, a court's whole slab); [] when it has
+ *  no geometry. */
+export function feetOf(obj: Object3D): [number, number][] {
+  const { pts } = verticesOf(obj);
+  const v = new Vector3();
+  if (!pts.length) return [];
+  let low = Infinity;
+  for (let i = 1; i < pts.length; i += 3) low = Math.min(low, pts[i]!);
+  const box = new Box3();
+  for (let i = 0; i < pts.length; i += 3) if (pts[i + 1]! <= low + FEET_M) box.expandByPoint(v.set(pts[i]!, 0, pts[i + 2]!));
+  // three's z points south: north = -z
+  return [[box.min.x, -box.min.z], [box.min.x, -box.max.z], [box.max.x, -box.min.z], [box.max.x, -box.max.z]];
+}
+
+/** Where a point object stands: the lowest ground under its feet's corners (local metres, turned clockwise from north
+ *  by rotationDeg as the object is), but at most maxSinkM below the ground at its centre; at its centre when it has no
+ *  feet. On a slope no foot floats; over a dip it does not drown. */
+export function settleHeight(heightAt: (x: number, y: number) => number, x: number, y: number, feet: [number, number][], rotationDeg: number, maxSinkM = MAX_SINK_M): number {
+  const turn = (rotationDeg * Math.PI) / 180;
+  let low = Infinity;
+  for (const [dx, dy] of feet) {
+    const h = heightAt(x + dx * Math.cos(turn) + dy * Math.sin(turn), y - dx * Math.sin(turn) + dy * Math.cos(turn));
+    if (Number.isFinite(h)) low = Math.min(low, h);
+  }
+  const centre = heightAt(x, y);
+  if (!Number.isFinite(low)) return centre;
+  return Number.isFinite(centre) ? Math.max(low, centre - maxSinkM) : low;
+}
+
+/** Whether feet are a pad's or a slab's (wider than PAD_M either way) rather than furniture's. */
+export function isPad(feet: [number, number][]): boolean {
+  if (!feet.length) return false;
+  const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
+  return Math.max(...xs) - Math.min(...xs) > PAD_M || Math.max(...ys) - Math.min(...ys) > PAD_M;
+}
+
+/** How a point object stands: its base height, and how deep a pad's skirt runs below it (0 for furniture). */
+export interface Stance { y: number; skirtM: number }
+
+/** Where a point object stands (local metres, turned clockwise from north by rotationDeg). A pad stands at the ground
+ *  at its centre, never below it, its skirt reaching down to its lowest corner (at most MAX_SKIRT_M); furniture on feet
+ *  settles by them (settleHeight). */
+export function standOn(heightAt: (x: number, y: number) => number, x: number, y: number, feet: [number, number][], rotationDeg: number): Stance {
+  if (!isPad(feet)) return { y: settleHeight(heightAt, x, y, feet, rotationDeg), skirtM: 0 };
+  const turn = (rotationDeg * Math.PI) / 180;
+  const corners = feet.map(([dx, dy]) => heightAt(x + dx * Math.cos(turn) + dy * Math.sin(turn), y - dx * Math.sin(turn) + dy * Math.cos(turn))).filter(Number.isFinite);
+  const low = corners.length ? Math.min(...corners) : NaN, centre = heightAt(x, y);
+  const at = Number.isFinite(centre) ? centre : low;
+  return { y: at, skirtM: Number.isFinite(low) ? Math.min(MAX_SKIRT_M, Math.max(0, at - low)) : 0 };
+}
+
+/** One box for every pad's skirt: a unit cube hanging from y = 0, scaled to the pad and its depth. */
+let skirtBox: BoxGeometry | null = null;
+
+/** A pad's skirt: a wall of the pad's own material under its feet, its top at the pad's base, 1 cm inside its edges so
+ *  it never fights the slab's own sides; its depth is set where the pad stands (scale.y). */
+export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
+  skirtBox ??= new BoxGeometry(1, 1, 1).translate(0, -0.5, 0);
+  const { lowest } = verticesOf(obj);
+  const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const skirt = new Mesh(skirtBox, lowest?.material ?? new MeshLambertMaterial({ color: "#8f8a80" }));
+  skirt.name = "skirt";
+  skirt.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
+  skirt.scale.set(Math.max(0.01, x1 - x0 - 0.02), 0.01, Math.max(0.01, y1 - y0 - 0.02));
+  skirt.userData.shared = true; // the box and the pad's material belong to others
+  return skirt;
+}
+
 /** A point drawing's object as a ghost: its model or shape over a footprint of its size, translucent (or all red),
- *  hovering HOVER.m over its soft shadow. */
+ *  standing on the ground. */
 function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
   const body = pointObject(kit, g.typeId, g.widthM, g.shape);
-  body.add(footprint(g.widthM, g.shape, g.color));
+  const soft = !!body.userData.drapes;
+  const feet = soft ? [] : feetOf(body);
+  if (isPad(feet)) body.add(padSkirt(body, feet));
+  // a soft area's footprint is its draped ground (one of the type's colour where it has none of its own)
+  if (!soft) body.add(footprint(g.widthM, g.shape, g.color));
+  else if (!body.children.some((c) => c.userData.drape)) body.add(softGround(g.widthM, g.shape, g.color));
   restyle(body, g.ok ? { opacity: GHOST.opacity } : { opacity: GHOST.opacity, tint: GHOST.refused });
-  body.position.y = HOVER.m;
   const obj = new Group();
-  obj.add(body, softShadow(g.widthM));
+  obj.add(shadowless(body));
+  obj.userData.feet = feet;
   return obj;
 }
 
-/** A line drawing's lane strip as a ghost: translucent, hovering HOVER.m over a dark strip of its shadow. */
+/** Another person's placement under way (75's live ghosts): the type's object in translucent white, no colour of the
+ *  type's anywhere and no shadow, over no footprint of its own (75 draws a white outline under it). Null for a route (75
+ *  draws its strip), for create-your-own (nothing stands) and while the model loads (the white outline alone shows
+ *  meanwhile, never a stand-in). */
+export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group | null {
+  if (TYPES_BY_ID.get(typeId)?.kind === "line") return null;
+  const body = pointObject(kit, typeId, widthM, shape);
+  let standIn = false, meshes = 0;
+  body.traverse((o) => { if (o.userData.standIn) standIn = true; if ((o as Mesh).isMesh) meshes++; });
+  if (standIn || !meshes) { dispose(body); return null; }
+  const heightM = new Box3().setFromObject(body).max.y;
+  const soft = !!body.userData.drapes;
+  const feet = soft ? [] : feetOf(body);
+  restyle(body, WHITE_GHOST);
+  const obj = new Group();
+  obj.name = "white-ghost";
+  // a soft area's ground stays apart, to be draped where it stands; the rest merges and stands as one on it
+  const grounds = soft ? body.children.filter((c) => c.userData.drape) : [];
+  for (const m of grounds) body.remove(m);
+  const one = grounds.length && !body.children.length ? null : mergedInto(body);
+  if (!one && !grounds.length) { dispose(body); return null; }
+  if (one) {
+    if (soft) one.userData.follow = true; // its flowers or tables follow the ground under each of them (layOnGround)
+    obj.add(one);
+  }
+  if (grounds.length) obj.add(...grounds); // add() with no argument logs an error in three.js
+  if (soft) obj.userData.drapes = true;
+  if (isPad(feet)) {
+    const skirt = padSkirt(body, feet); // apart: its depth is set where it stands
+    skirt.userData.ghost = true;
+    obj.add(skirt);
+  }
+  dispose(body); // the parts' own geometry: the merged copy replaces it
+  shadowless(obj);
+  obj.userData.feet = feet;
+  obj.userData.heightM = heightM; // how tall it stands (75 lifts the plate clear of it)
+  return obj;
+}
+
+/** An object's meshes merged into one mesh (a ghost's parts all wear the one white material, so one draw call stands
+ *  for a model of many parts): each part's shape (position and normal, as plain floats: the models' are quantized, and
+ *  metres would overflow them) in the object's own frame, its faces turned back out where a part is mirrored, under its
+ *  material (double-sided if any part is). Null when it has no meshes or they cannot be merged. */
+function mergedInto(root: Object3D): Mesh | null {
+  root.updateMatrixWorld(true);
+  const toRoot = new Matrix4().copy(root.matrixWorld).invert(), m = new Matrix4();
+  const parts: BufferGeometry[] = [];
+  let material: Material | null = null;
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    const mat = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material;
+    if (!material || mat.side === DoubleSide) material = mat;
+    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const g = new BufferGeometry();
+    g.setAttribute("position", floats(src.getAttribute("position")));
+    if (src.getAttribute("normal")) g.setAttribute("normal", floats(src.getAttribute("normal"))); else g.computeVertexNormals();
+    if (src !== mesh.geometry) src.dispose();
+    m.multiplyMatrices(toRoot, mesh.matrixWorld);
+    g.applyMatrix4(m);
+    if (m.determinant() < 0) turnFaces(g);
+    parts.push(g);
+  });
+  const merged = parts.length ? mergeGeometries(parts) : null;
+  for (const p of parts) p.dispose();
+  if (!merged || !material) return null;
+  const one = new Mesh(merged, material);
+  one.name = "white-ghost-body";
+  one.userData.ghost = true;
+  return one;
+}
+
+/** A three-wide attribute as plain floats (a quantized one read back to its true values). */
+function floats(a: BufferGeometry["attributes"][string]): BufferAttribute {
+  const out = new Float32Array(a.count * 3);
+  for (let i = 0; i < a.count; i++) { out[3 * i] = a.getX(i); out[3 * i + 1] = a.getY(i); out[3 * i + 2] = a.getZ(i); }
+  return new BufferAttribute(out, 3);
+}
+
+/** Turn every triangle of an unindexed geometry the other way round (a mirror turned it inside out). */
+function turnFaces(g: BufferGeometry): void {
+  for (const a of Object.values(g.attributes) as BufferAttribute[]) {
+    const n = a.itemSize, arr = a.array;
+    for (let t = 0; t + 2 < a.count; t += 3) for (let k = 0; k < n; k++) {
+      const i = (t + 1) * n + k, j = (t + 2) * n + k, x = arr[i]!;
+      arr[i] = arr[j]!; arr[j] = x;
+    }
+  }
+}
+
+/** The live ghosts' objects, kept per look (type, width, shape): one taken per peer placing, given back when the peer
+ *  goes and handed to the next of the same look, never more than `capacity` live and idle together (an idle one of
+ *  another look makes way). Models load on first use, like a placed object's; `epoch` counts their arrivals, so what
+ *  waited for one is built then, and `onArrive` is told. An object built before the latest arrival may hold a stand-in
+ *  part (a court's net while its model loaded), so it is no longer `current`: given back, it is freed, not pooled, and
+ *  the idle ones are freed when a model arrives. */
+export class GhostObjectPool {
+  private readonly pooled = new Map<string, Object3D[]>();
+  /** Taken and not given back. */
+  live = 0;
+  /** How many models have arrived since the pool began. */
+  epoch = 0;
+  onArrive: () => void = () => {};
+
+  constructor(readonly kit: ModelKit = new ModelKit(), readonly capacity = 64) {
+    const before = kit.onLoad;
+    kit.onLoad = (name) => { before(name); this.epoch++; this.dispose(); this.onArrive(); };
+  }
+
+  /** The pool's name for a look: two ghosts with the same key stand the same object. */
+  static keyOf(typeId: string, widthM: number, shape: Shape): string { return `${typeId}|${widthM.toFixed(1)}|${shape}`; }
+
+  /** Whether an object was built since the latest model arrived. */
+  current(obj: Object3D): boolean { return obj.userData.epoch === this.epoch; }
+
+  /** Waiting in the pool. */
+  get idle(): number { let n = 0; for (const list of this.pooled.values()) n += list.length; return n; }
+
+  /** An object of this look (pooled or built), or null while its model loads, for what stands nothing, or when full. */
+  take(typeId: string, widthM: number, shape: Shape): Object3D | null {
+    const key = GhostObjectPool.keyOf(typeId, widthM, shape);
+    const have = this.pooled.get(key)?.pop();
+    if (have) { this.live++; return have; }
+    if (this.live + this.idle >= this.capacity && !this.evictOne()) return null;
+    const obj = whiteGhostOf(this.kit, typeId, widthM, shape);
+    if (!obj) return null;
+    obj.userData.poolKey = key;
+    obj.userData.epoch = this.epoch;
+    this.live++;
+    return obj;
+  }
+
+  /** An object back to the pool, out of the scene. */
+  give(obj: Object3D): void {
+    obj.removeFromParent();
+    this.live = Math.max(0, this.live - 1);
+    if (!this.current(obj)) { dispose(obj); return; }
+    const key = obj.userData.poolKey as string;
+    const list = this.pooled.get(key) ?? [];
+    list.push(obj);
+    this.pooled.set(key, list);
+  }
+
+  /** Free every idle object (the live ones are their holder's to give back first). */
+  dispose(): void {
+    for (const list of this.pooled.values()) for (const o of list) dispose(o);
+    this.pooled.clear();
+  }
+
+  private evictOne(): boolean {
+    for (const [key, list] of this.pooled) {
+      const o = list.pop();
+      if (!list.length) this.pooled.delete(key);
+      if (o) { dispose(o); return true; }
+    }
+    return false;
+  }
+}
+
+/** Put a point object where it stands (local metres; turned clockwise from north, seen from above) and hang a pad's
+ *  skirt down to the ground at its lowest corner. */
+export function standAt(obj: Object3D, heightAt: (x: number, y: number) => number, x: number, y: number, rotationDeg: number): void {
+  const soft = softPartOf(obj);
+  const st = standOn(heightAt, x, y, soft ? [] : (obj.userData.feet as [number, number][] | undefined) ?? [], rotationDeg);
+  obj.position.set(x, st.y, -y);
+  obj.rotation.y = -(rotationDeg * Math.PI) / 180;
+  const skirt = obj.getObjectByName("skirt");
+  if (skirt) { skirt.scale.y = Math.max(0.01, st.skirtM); skirt.visible = st.skirtM > 0.01; }
+  if (soft) layOnGround(obj, soft, heightAt, st.y, `${x}|${y}|${rotationDeg}`);
+}
+
+/** A merged body over a soft area: each vertex as high over the ground under it as it was built over y = 0 (its heights
+ *  kept from the first time), the object's base taken off; normals kept (a ghost's parts lean a little on a slope). */
+function followGround(m: Mesh, place: Matrix4, heightAt: (x: number, y: number) => number, base: number): void {
+  const pos = m.geometry.getAttribute("position");
+  const rest = (m.userData.restHeights ??= Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i))) as Float32Array;
+  for (let i = 0; i < pos.count; i++) {
+    cornerV.set(pos.getX(i), 0, pos.getZ(i)).applyMatrix4(place);
+    const h = heightAt(cornerV.x, -cornerV.z);
+    pos.setY(i, rest[i]! + (Number.isFinite(h) ? h - base : 0));
+  }
+  pos.needsUpdate = true;
+  m.geometry.computeBoundingBox();
+  m.geometry.computeBoundingSphere();
+}
+
+/** The group of a soft area (15's DRAPED) within an object, if it is one: the object itself, or the body a ghost wraps. */
+function softPartOf(obj: Object3D): Object3D | null {
+  if (obj.userData.drapes) return obj;
+  return obj.children.find((c) => c.userData.drapes) ?? null;
+}
+
+const relM = new Matrix4(), toSceneM = new Matrix4(), cornerV = new Vector3();
+/** A soft area where it stands (its base `baseY`, the ground at its centre): its ground draped vertex by vertex, and
+ *  each other thing on it (a flower, a table, a fence: the soft group's direct children) raised or lowered by the
+ *  ground under its own feet, the way a whole object settles: the lowest under its feet's corners, at most MAX_SINK_M
+ *  under the ground at their middle; one wider than a pad (a fence round it) at the ground at its middle. A live
+ *  ghost's merged body (`follow`) has each vertex raised by the ground under it instead. Its parts
+ *  stand in the frame the object stands in (its parent's, the scene's), unscaled and turned only about the vertical.
+ *  Laid again only when it stands somewhere new (`at`). */
+function layOnGround(obj: Object3D, soft: Object3D, heightAt: (x: number, y: number) => number, baseY: number, at: string): void {
+  if (obj.userData.laidAt === at) return;
+  obj.userData.laidAt = at;
+  obj.updateMatrix();
+  obj.updateMatrixWorld(true);
+  const toObj = new Matrix4().copy(obj.matrixWorld).invert();
+  const sceneOf = (o: Object3D) => toSceneM.multiplyMatrices(obj.matrix, relM.multiplyMatrices(toObj, o.matrixWorld));
+  const base = Number.isFinite(baseY) ? baseY : 0;
+  for (const c of soft.children) {
+    if (c.name === "skirt") continue;
+    if (c.userData.drape) {
+      const m = c as Mesh;
+      drapeOnGround(m.geometry, heightAt, DRAPE_LIFT_M, sceneOf(m));
+      continue;
+    }
+    if (c.userData.follow) { followGround(c as Mesh, sceneOf(c), heightAt, base); continue; }
+    c.userData.restY ??= c.position.y;
+    const feet = (c.userData.feet ??= feetOf(c)) as [number, number][];
+    if (!feet.length) continue;
+    const place = sceneOf(c);
+    const hs: number[] = [];
+    let mx = 0, my = 0;
+    for (const [fx, fy] of feet) {
+      cornerV.set(fx, 0, -fy).applyMatrix4(place);
+      mx += cornerV.x / feet.length; my += -cornerV.z / feet.length;
+      const h = heightAt(cornerV.x, -cornerV.z);
+      if (Number.isFinite(h)) hs.push(h);
+    }
+    const mid = heightAt(mx, my);
+    const h = !Number.isFinite(mid) ? (hs.length ? Math.min(...hs) : base) : isPad(feet) || !hs.length ? mid : Math.max(Math.min(...hs), mid - MAX_SINK_M);
+    c.position.y = (c.userData.restY as number) + h - base;
+  }
+}
+
+/** A line drawing's lane strip as a ghost: translucent, draped on the ground like the strip it will become. */
 function ghostStrip(kit: ModelKit, coords: Parameters<typeof laneStrip>[1], widthM: number, typeId: string, color: string): Group {
   const obj = new Group();
-  // a plain strip (no type, so a tree-lined street's trees are not doubled in black), pulled toward the camera so
-  // the terrain's level of detail never shows through it
-  const shadow = restyle(laneStrip(kit, coords, widthM * 1.15, "", color, 0.1), { opacity: HOVER.shadow * 0.6, tint: "#000000" });
-  shadow.name = "ghost-shadow";
-  shadow.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh) return;
-    m.material = Object.assign((m.material as Material).clone(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    m.userData.ownMaterial = true;
-  });
-  obj.add(restyle(laneStrip(kit, coords, widthM, typeId, color, 0.08 + HOVER.m), { opacity: GHOST.opacity }), shadow);
+  obj.add(shadowless(restyle(laneStrip(kit, coords, widthM, typeId, color, 0.08), { opacity: GHOST.opacity })));
   return obj;
 }
 
-/** The board's layers (20-show-the-ground's structures) that stand up and so can hide a drawing from a press. */
-const STANDING = ["trees", "buildings", "bridges", "piers"];
+/** The board's layers (20-show-the-ground's structures) that stand up. */
+const STANDING = ["trees", "buildings", "bridges", "piers"] as const;
+type Standing = (typeof STANDING)[number];
+/** Those a press sees through: a crown or a building never hides a drawing from it (a bench under a crown, now that
+ *  objects stand on the ground; the lead, 2026-11-01). A bridge's deck or a pier still does. */
+const SEE_THROUGH: ReadonlySet<string> = new Set<Standing>(["trees", "buildings"]);
 
 /** What a press meets first: a drawing's object (its id), something standing on the board (null id), and how far. */
 export interface FirstHit { id: string | null; distance: number }
+/** One of a ray's hits: a drawing's object (its id), or a standing layer's mesh (null id), and how far. */
+export interface RayHit { id: string | null; layer: "drawing" | Standing; distance: number }
+
+/** What a press takes from a ray's hits: the nearest drawing, unless a bridge or a pier stands nearer (then that,
+ *  with a null id: it hides what is behind it). A crown or a building never blocks a drawing and is never taken; a
+ *  layer that is not shown (Layers) is not there at all. Null when the ray meets nothing a press takes or stops at. */
+export function pressPick(hits: readonly RayHit[], shown: (layer: Standing) => boolean): FirstHit | null {
+  for (const h of [...hits].sort((a, b) => a.distance - b.distance)) {
+    if (h.layer === "drawing") return { id: h.id, distance: h.distance };
+    if (!shown(h.layer) || SEE_THROUGH.has(h.layer)) continue;
+    return { id: null, distance: h.distance };
+  }
+  return null;
+}
 
 export class DrawingObjects {
   readonly group = new Group();
@@ -96,9 +439,8 @@ export class DrawingObjects {
   private queued = false;
   private ghostObj: { key: string; obj: Object3D } | null = null;
   private draftObj: { legs: unknown; obj: Object3D } | null = null;
+  /** The drawing under the pointer (the overlay outlines it; its object does not move). */
   hoverId: string | null = null;
-  /** The selection's size when it was selected: its lift keeps to it while its popup resizes it, so it never moves. */
-  private liftedAt: { id: string; widthM: number } | null = null;
   /** The placement to come (set by the pointer while Place is armed), or null. */
   ghost: Ghost | null = null;
 
@@ -132,15 +474,15 @@ export class DrawingObjects {
   firstHit(clientX: number, clientY: number): FirstHit | null {
     const r = this.ground.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.ground.camera);
-    const owner = new Map<Object3D, string | null>();
-    for (const [id, b] of this.built) b.obj.traverseVisible((o) => { if ((o as Mesh).isMesh && !o.userData.ghost) owner.set(o, id); });
+    const owner = new Map<Object3D, Pick<RayHit, "id" | "layer">>();
+    for (const [id, b] of this.built) b.obj.traverseVisible((o) => { if ((o as Mesh).isMesh && !o.userData.ghost) owner.set(o, { id, layer: "drawing" }); });
     const structures = this.ground.scene.getObjectByName("structures");
-    if (structures?.visible) for (const name of STANDING) {
-      const layer = structures.children.find((c) => c.name === name);
-      if (layer?.visible) layer.traverseVisible((o) => { if ((o as Mesh).isMesh) owner.set(o, null); });
-    }
-    const hit = this.ray.intersectObjects([...owner.keys()], false)[0];
-    return hit ? { id: owner.get(hit.object) ?? null, distance: hit.distance } : null;
+    const layerOf = (name: Standing) => structures?.children.find((c) => c.name === name);
+    // only the layers a press can stop at (a crown or a building it sees through), and only those shown
+    const shown = (name: Standing) => !!structures?.visible && !!layerOf(name)?.visible;
+    for (const name of STANDING) if (shown(name) && !SEE_THROUGH.has(name)) layerOf(name)!.traverseVisible((o) => { if ((o as Mesh).isMesh) owner.set(o, { id: null, layer: name }); });
+    const hits = this.ray.intersectObjects([...owner.keys()], false).map((h): RayHit => ({ ...owner.get(h.object)!, distance: h.distance }));
+    return pressPick(hits, shown);
   }
 
   /** Show the placement to come under the cursor (or nothing), on the next frame. */
@@ -157,9 +499,12 @@ export class DrawingObjects {
       this.ghostObj = { key, obj: ghostOf(this.kit, g) };
       this.group.add(this.ghostObj.obj);
     }
-    const obj = this.ghostObj.obj;
-    obj.position.set(g.x, this.ground.surfaceHeightAt(g.x, g.y), -g.y);
-    obj.rotation.y = -(g.rotationDeg * Math.PI) / 180;
+    this.stand(this.ghostObj.obj, g.x, g.y, g.rotationDeg);
+  }
+
+  /** Put a point object where it stands, turned, and hang a pad's skirt down to the ground at its lowest corner. */
+  private stand(obj: Object3D, x: number, y: number, rotationDeg: number): void {
+    standAt(obj, (hx, hy) => this.ground.surfaceHeightAt(hx, hy), x, y, rotationDeg);
   }
 
   /** The path being pressed out, as a ghost of its lane strip. */
@@ -175,13 +520,12 @@ export class DrawingObjects {
   }
 
   private renderNow(): void {
-    if (this.liftedAt && this.liftedAt.id !== this.tool.selectedId) this.liftedAt = null;
     this.renderGhost();
     this.renderDraft();
     const shown = new Map(this.tool.visible().map((s) => [s.id, s]));
     for (const [id, b] of this.built) if (!shown.has(id)) { this.group.remove(b.obj); dispose(b.obj); this.built.delete(id); }
     for (const s of shown.values()) {
-      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "");
+      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "") + (this.tool.strength(s) < 1 ? "|faint" : "");
       let b = this.built.get(s.id);
       if (!b || b.key !== key) {
         if (b) { this.group.remove(b.obj); dispose(b.obj); }
@@ -189,42 +533,30 @@ export class DrawingObjects {
         this.built.set(s.id, b);
         this.group.add(b.obj);
       }
-      this.lift(s, b.obj);
     }
     this.renderLabel();
     this.ground.requestRender();
   }
 
   private build(s: Submission): Object3D {
-    const provisional = this.tool.isProvisional(s);
+    const provisional = this.tool.isProvisional(s) || this.tool.strength(s) < 1; // faint in this view, or a wider one over a narrower: a ghost
     if (s.kind === "line") {
       const g = provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
-      if (!provisional) this.ground.shadeByTier(g);
-      g.userData.base = 0;
+      if (!provisional) this.ground.shadeByTier(shadowless(g));
       return g;
     }
     const [x, y] = s.coords[0]!;
     const shape = s.shape ?? "circle";
     // waiting for its author's +: a ghost of itself
     const obj = provisional ? ghostOf(this.kit, { typeId: s.typeId, widthM: s.widthM, shape, color: s.color, ok: true }) : pointObject(this.kit, s.typeId, s.widthM, shape);
-    const ground = this.ground.surfaceHeightAt(x, y);
-    obj.position.set(x, ground, -y);
-    obj.rotation.y = -((s.rotationDeg ?? 0) * Math.PI) / 180; // clockwise from north, seen from above
-    obj.userData.base = ground;
-    if (!provisional) { obj.traverse((o) => { o.castShadow = true; }); this.ground.shadeByTier(obj); }
+    if (!obj.userData.feet) {
+      const feet = obj.userData.drapes ? [] : feetOf(obj); // a soft area is laid on the ground where it stands, no skirt
+      obj.userData.feet = feet;
+      if (isPad(feet)) obj.add(padSkirt(obj, feet));
+    }
+    this.stand(obj, x, y, s.rotationDeg ?? 0);
+    if (!provisional) this.ground.shadeByTier(shadowless(obj));
     return obj;
-  }
-
-  private lift(s: Submission, obj: Object3D): void {
-    const selected = s.id === this.tool.selectedId;
-    if (selected && this.liftedAt?.id !== s.id) this.liftedAt = { id: s.id, widthM: s.widthM };
-    const look = selected ? LIFT.selected : s.id === this.hoverId ? LIFT.hover : 0;
-    const w = selected ? this.liftedAt!.widthM : s.widthM;
-    const rise = look ? look + LIFT.perM * Math.min(w, 20) : 0;
-    obj.position.y = (obj.userData.base as number) + rise;
-    // a ghost's shadow stays on the ground however high the ghost rises
-    const shadow = obj.getObjectByName("ghost-shadow");
-    if (shadow) shadow.position.y = (shadow instanceof Mesh && shadow.userData.shared ? 0.05 : 0) - rise;
   }
 
   /** The selection's label: what it is and its net votes, above its object. */
@@ -238,7 +570,7 @@ export class DrawingObjects {
     el.className = "object-label";
     el.innerHTML = this.tool.isProvisional(s) ? `${escapeHtml(nameOf(s))} <span class="net">not placed yet</span>` : `${escapeHtml(nameOf(s))} <span class="net">${net > 0 ? "+" : ""}${net}</span>`;
     const obj = new CSS2DObject(el);
-    const top = s.kind === "point" ? Math.max(3, s.widthM * 0.5) + LIFT.selected : 2;
+    const top = s.kind === "point" ? Math.max(3, s.widthM * 0.5) + 0.6 : 2;
     obj.position.set(at[0], this.ground.surfaceHeightAt(at[0], at[1]) + top, -at[1]);
     this.ground.scene.add(obj);
     this.label = obj;

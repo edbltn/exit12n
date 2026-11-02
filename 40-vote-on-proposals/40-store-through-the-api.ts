@@ -10,15 +10,80 @@ export const API_BASE: string = ((import.meta.env.VITE_API_URL as string | undef
 
 const meSchema = z.object({ authorId: z.string(), countingId: z.string() });
 
+/** How long a call to the API may take before it is given up (a Cloud Run cold start is a few seconds; a stalled
+ *  proxy is forever). */
+export const FETCH_TIMEOUT_MS = 8000;
+
+/** The API answered with an error status. */
+export class HttpError extends Error {
+  constructor(readonly what: string, readonly status: number, body: string) {
+    super(`${what}: ${status} ${body.slice(0, 200)}`);
+    this.name = "HttpError";
+  }
+}
+/** The API did not answer in time (the request is aborted). */
+export class NoAnswerError extends Error {
+  constructor(what: string, ms: number) { super(`${what}: no answer in ${ms / 1000} s`); this.name = "NoAnswerError"; }
+}
+
+/** `fetch`, given up after `ms`: the request is aborted and this rejects with a NoAnswerError, whether or not the
+ *  fetch heeds the abort. (A manual AbortController rather than AbortSignal.timeout: older Safari lacks it.) */
+export function fetchWithin(url: string, init: RequestInit, what: string, ms = FETCH_TIMEOUT_MS): Promise<Response> {
+  const ctl = new AbortController();
+  return new Promise<Response>((resolve, reject) => {
+    const timer = setTimeout(() => { ctl.abort(); reject(new NoAnswerError(what, ms)); }, ms);
+    fetch(url, { ...init, signal: ctl.signal }).then(
+      (r) => { clearTimeout(timer); resolve(r); },
+      (e: unknown) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
+/** A call to the API: the timeout, an HttpError on an error status, the reply parsed against its schema. */
+export async function callTheApi<T>(base: string, voterId: string, method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
+  const what = `${method} ${path}`;
+  const r = await fetchWithin(base + path, {
+    method, headers: { "Content-Type": "application/json", "X-Voter-Id": voterId }, body: body === undefined ? undefined : JSON.stringify(body),
+  }, what);
+  if (!r.ok) throw new HttpError(what, r.status, await r.text());
+  if (!schema || r.status === 204) return undefined as T;
+  return parseAs(schema, await r.json(), what);
+}
+
+/** Whether a failed call is worth another go: no answer, a dropped connection, or a 5xx; never a 4xx or a bad reply. */
+export function worthRetrying(e: unknown): boolean {
+  if (e instanceof HttpError) return e.status >= 500;
+  return e instanceof NoAnswerError || e instanceof TypeError; // fetch rejects with a TypeError when the network fails
+}
+
+/** Run `fn` up to `tries` times, waiting baseMs, 2·baseMs, 4·baseMs… between, while its failure is worth retrying. */
+export async function retrying<T>(fn: () => Promise<T>, { tries = 3, baseMs = 500 }: { tries?: number; baseMs?: number } = {}): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e) {
+      if (i + 1 >= tries || !worthRetrying(e)) throw e;
+      await new Promise((r) => setTimeout(r, baseMs * 2 ** i));
+    }
+  }
+}
+
+/** Run `fn` until it answers, however long it takes: waiting baseMs, 2·baseMs… up to maxMs between tries (the API
+ *  unreachable at load is asked again until it is back). `onWake` hands out a function that cuts the wait short
+ *  (the browser's `online` event). A failure not worth retrying (a 4xx) is thrown. */
+export function untilItAnswers<T>(fn: () => Promise<T>, { baseMs = 2000, maxMs = 30000, onWake }: { baseMs?: number; maxMs?: number; onWake?: (wake: () => void) => void } = {}): Promise<T> {
+  let wake: (() => void) | null = null;
+  onWake?.(() => wake?.());
+  return (async () => {
+    for (let wait = baseMs; ; wait = Math.min(maxMs, wait * 2)) {
+      try { return await fn(); } catch (e) { if (!worthRetrying(e)) throw e; }
+      await new Promise<void>((r) => { const t = setTimeout(() => { wake = null; r(); }, wait); wake = () => { clearTimeout(t); wake = null; r(); }; });
+    }
+  })();
+}
+
 export class ApiStore implements SubmissionStore {
   constructor(private voterId: string, private base = API_BASE) {}
-  private async call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
-    const r = await fetch(this.base + path, {
-      method, headers: { "Content-Type": "application/json", "X-Voter-Id": this.voterId }, body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
-    if (!schema || r.status === 204) return undefined as T;
-    return parseAs(schema, await r.json(), `${method} ${path}`);
+  private call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
+    return callTheApi(this.base, this.voterId, method, path, schema, body);
   }
   /** The server-side author id (a hash of the voter id). */
   me(): Promise<{ authorId: string; countingId: string }> { return this.call("GET", "/me", meSchema); }

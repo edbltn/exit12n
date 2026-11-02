@@ -43,7 +43,7 @@ describe("determinism and identity", () => {
 describe("performance", () => {
   // Version 1 (points and lines grouped apart) took 483 ms best of 7 on the same machine at load 13 where this takes 555 ms
   // (2026-10-24): stamping keeps every footprint, and the carving, consensus, outlines and the cluster grid come on top.
-  it("handles 5,000 submissions in under 650 ms", () => {
+  it("handles 5,000 submissions in under 900 ms", () => {
     const { subs } = makeSyntheticSubmissions(99, { points: 2500, lines: 2500 });
     findHotspots(subs.slice(0, 500)); // warm the JIT
     // Best of 3: vitest runs the test files in parallel and this machine is shared, so a
@@ -57,6 +57,6 @@ describe("performance", () => {
     }
     const ms = Math.min(...runs);
     console.log(`5,000 submissions: best ${ms.toFixed(0)} ms (runs ${runs.map((x) => x.toFixed(0)).join(", ")}), ${r.hotspots.length} hotspots, grid ${r.heat.width}×${r.heat.height} @ ${r.heat.cellM} m`);
-    expect(ms).toBeLessThan(650);
+    expect(ms).toBeLessThan(process.env.CI ? 2000 : 900); // 900: the consensus score and width fade (2026-11-01) cost ~15 % at load 40 // CI runners: a gross-regression check only
   }, 30_000);
 });

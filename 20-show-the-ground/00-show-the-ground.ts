@@ -19,7 +19,7 @@ import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { edgeTheBoard } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
 import { palette, toSun } from "./38-choose-the-palette";
-import { shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
+import { orthoStandIn, shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
 import { layTheStreets, type Streets } from "./44-lay-the-streets";
 import { Overlay } from "./45-paint-the-overlay";
@@ -191,13 +191,13 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   // the zoom, its edges soft.
   const sun = new DirectionalLight(L.sun.colour, L.sun.intensity);
   const toTheSun = new Vector3(...toSun());
-  sun.castShadow = true;
+  sun.castShadow = false; // nothing casts since 2026-11-01 (Eric: no shadows on objects); the map stays configured for a later look
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   sun.shadow.radius = L.shadowRadius;
   scene.add(sun, sun.target);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = PCFSoftShadowMap;
   let shadowHalf = 0;
   function aimTheSun(focus: Vector3, distance: number): void {
@@ -321,13 +321,24 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   overlay.onCommit = requestRender;
   scene.addEventListener("childadded", requestRender);
   scene.addEventListener("childremoved", requestRender);
-  for (const s of terrain.sets) void s.mat.ready.then(requestRender, () => {});
+  for (const s of terrain.sets) void s.mat.ready.then(requestRender);
+  // The orthos never reject: a photo that does not load resolves to null over a lawn-coloured stand-in (said once in
+  // the status line). The ground is up at its first render with the orthos in or given up, never more than
+  // ORTHO_WAIT_MS after that render; only the heights (before any of this) can fail the start-up.
+  const orthos = Promise.all(terrain.sets.map((m) => m.mat.ready));
+  void orthos.then((ts) => {
+    if (ts.every(Boolean)) return;
+    // said once everything has loaded, so the loading lines that follow do not hide it
+    const say = () => app.status("The ground's aerial photo did not load; the ground shows without it.");
+    if (app.state.phase === "ready") say(); else { const off = app.on("phase", (p) => { if (p === "ready") { off(); say(); } }); }
+  });
   // the orthos are the streets' detail layer too: the inner grid's, then the neighbourhood's
-  void Promise.all(terrain.sets.map((m) => m.mat.ready)).then(([fine, wide]) => {
-    shared.uDetailFine.value = fine!; shared.uDetailFineBox.value.set(...terrain.sets[0]!.bounds);
-    shared.uDetailWide.value = wide ?? fine!; shared.uDetailWideBox.value.set(...(terrain.sets[1] ?? terrain.sets[0]!).bounds);
-  }, () => {});
-  void Promise.all([...terrain.sets.map((m) => m.mat.ready), rendered]).then(() => {
+  void orthos.then(([fine, wide]) => {
+    shared.uDetailFine.value = fine ?? wide ?? orthoStandIn(); shared.uDetailFineBox.value.set(...terrain.sets[0]!.bounds);
+    shared.uDetailWide.value = wide ?? fine ?? orthoStandIn(); shared.uDetailWideBox.value.set(...(terrain.sets[1] ?? terrain.sets[0]!).bounds);
+  });
+  const ORTHO_WAIT_MS = 10_000;
+  void rendered.then(() => Promise.race([orthos, new Promise((r) => setTimeout(r, ORTHO_WAIT_MS))])).then(() => {
     app.state.terrainLoaded = true;
     app.setPhase("ground");
     // the textures and the streets come after the first paint, like the structures; the streets show once the textures
@@ -340,7 +351,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
       requestRender();
       return groundText.loadStreets().catch((e: unknown) => app.report(e, "The street names"));
     }, (e: unknown) => app.report(e, "The streets"));
-  }, (e: unknown) => { app.report(e, "The ground"); app.setPhase("failed"); });
+  }, (e: unknown) => app.report(e, "The ground"));
 
   // ── layers: the app holds which are on; the structures and the shading follow ──
   // The bridges' one switch carries the piers and the site's outlines too.

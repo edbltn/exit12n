@@ -82,3 +82,94 @@ describe("reconnecting", () => {
     expect(backoffMs(10, () => 0)).toBeCloseTo(24_000);
   });
 });
+
+// ── the channel on a fake socket: the poll while degraded, the resync, live and offline (audit A-14, F-12) ──
+import { afterEach, beforeEach, vi } from "vitest";
+import { Scene } from "three";
+import { POLL, sharePresence, type SocketLike } from "./70-share-the-presence";
+import type { LiveState } from "@show-the-ground/70-lay-out-the-chrome";
+
+class FakeSocket implements SocketLike {
+  readyState = 0;
+  sent: string[] = [];
+  onopen: ((ev: Event) => void) | null = null;
+  onmessage: ((ev: MessageEvent) => void) | null = null;
+  onclose: ((ev: CloseEvent) => void) | null = null;
+  send(text: string): void { this.sent.push(text); }
+  close(): void { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.({} as CloseEvent); }
+  open(): void { this.readyState = 1; this.onopen?.({} as Event); }
+  hear(m: object): void { this.onmessage?.({ data: JSON.stringify(m) } as MessageEvent); }
+  /** The far end went away: the browser fires close. */
+  drop(): void { this.readyState = 3; this.onclose?.({} as CloseEvent); }
+}
+
+function channelOnAFakeSocket() {
+  const sockets: FakeSocket[] = [];
+  const camera = new PerspectiveCamera(60, 1, 1, 10_000);
+  camera.position.set(0, 200, 0); camera.lookAt(0, 0, -0.001);
+  const ground = {
+    scene: new Scene(), camera, canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => {}, surfaceHeightAt: () => 10,
+    rig: { pose: { x: 0, y: 0, distance: 200 }, focusZ: 10 }, onFrame: () => () => {},
+    controls: { setLive: vi.fn<(state: LiveState) => void>() },
+  };
+  const app = { report: (e: unknown) => { throw e; }, on: () => () => {} };
+  const setPollMs = vi.fn<(ms: number) => void>(), refresh = vi.fn(async () => {});
+  const presence = sharePresence(app as never, ground as never, { submissions: () => [], setPollMs, refresh }, {
+    name: "Maya", url: "ws://test/api/live", open: () => { const s = new FakeSocket(); sockets.push(s); return s; },
+  });
+  return { presence, sockets, setPollMs, refresh, stats: presence.stats, setLive: ground.controls.setLive };
+}
+
+describe("the channel, on a fake socket", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("polls faster while the room says it is degraded, and re-reads once on its resync", async () => {
+    const { presence, sockets, setPollMs, refresh, setLive } = channelOnAFakeSocket();
+    const ws = sockets[0]!;
+    ws.open();
+    expect(setPollMs).toHaveBeenLastCalledWith(POLL.open);
+    await vi.advanceTimersByTimeAsync(TICK.refreshDebounceMs + 1);
+    expect(refresh).toHaveBeenCalledTimes(1); // whatever happened while it was closed
+    ws.hear({ t: "ping", degraded: true });
+    expect(setPollMs).toHaveBeenLastCalledWith(POLL.degraded);
+    expect(presence.stats.degraded).toBe(true);
+    ws.hear({ t: "ping", degraded: true });
+    expect(setPollMs).toHaveBeenCalledTimes(2); // said once, not on every ping
+    expect(setLive.mock.calls.map(([s]) => s)).toEqual(["live", "degraded"]); // the toolbar's dot follows
+    ws.hear({ t: "resync" });
+    expect(setPollMs).toHaveBeenLastCalledWith(POLL.open);
+    expect(presence.stats.degraded).toBe(false);
+    expect(setLive).toHaveBeenLastCalledWith("live");
+    await vi.advanceTimersByTimeAsync(TICK.refreshDebounceMs + 1);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    ws.hear({ t: "ping" });
+    await vi.advanceTimersByTimeAsync(TICK.refreshDebounceMs + 1);
+    expect(refresh).toHaveBeenCalledTimes(2); // a plain ping re-reads nothing
+    presence.close();
+  });
+
+  it("says live or offline as the socket closes and reopens, clearing the ghosts in between", async () => {
+    const { presence, sockets, setPollMs, stats, setLive } = channelOnAFakeSocket();
+    const ws = sockets[0]!;
+    expect(stats.connected).toBe(false);
+    ws.open();
+    expect(stats.connected).toBe(true);
+    ws.hear({ t: "ghost", who: "p1", name: "Peer", typeId: "add-tree", label: "Add tree", x: 0, y: 0, turn: 0, shape: "circle", r: 2.5 });
+    expect(stats.ghosts).toBe(1);
+    ws.drop();
+    expect(stats.connected).toBe(false);
+    expect(stats.ghosts).toBe(0);
+    expect(setPollMs).toHaveBeenLastCalledWith(POLL.closed);
+    expect(setLive.mock.calls.map(([s]) => s)).toEqual(["live", "offline"]); // the toolbar's dot says so
+    await vi.advanceTimersByTimeAsync(3000); // a socket that did not last reconnects after 2 s ±20 %
+    expect(sockets).toHaveLength(2);
+    sockets[1]!.open();
+    expect(stats.connected).toBe(true);
+    expect(setPollMs).toHaveBeenLastCalledWith(POLL.open);
+    expect(setLive).toHaveBeenLastCalledWith("live");
+    presence.close();
+    expect(stats.connected).toBe(false);
+    expect(setLive).toHaveBeenLastCalledWith("offline");
+  });
+});

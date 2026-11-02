@@ -1,12 +1,15 @@
-// How to move the view, said once on every load: a plate low over the middle of the map
-// names the camera's gestures (and, with a drawing selected, how to turn it), fades after
-// about six seconds or at the first touch of the map, and the toolbar's ? brings it back.
-// A touch screen gets the finger gestures instead of the mouse's.
+// How to move the view, said on every load: a plate low over the middle of the map names the
+// camera's gestures (and, with a drawing selected, how to turn it) and stays until it is closed,
+// for people who are new to maps on a computer. Its × closes it for this page view; ticking
+// "Don't show this again" keeps it closed on every later load in this browser (localStorage,
+// wrapped for private windows). The toolbar's ? opens or closes it at any time, ticked or not,
+// and unticking the box there clears the choice. A touch screen gets the finger gestures
+// instead of the mouse's.
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 
-/** How long the tip stays (ms) before it fades, and how long the fade takes (the stylesheet's transition). */
-export const TIP = { showMs: 6000, fadeMs: 600 };
+/** Where "Don't show this again" is kept. */
+export const TIP_KEY = "exit12n.camera-tip.dismissed";
 
 /** The tip's lines: the camera's gestures for a mouse or for fingers, and the selection's turn when there is one. */
 export function cameraTipLines(touch: boolean, selected: boolean): { gestures: string; selection: string | null } {
@@ -16,20 +19,40 @@ export function cameraTipLines(touch: boolean, selected: boolean): { gestures: s
   return { gestures: gestures.join(" · "), selection: selected ? (touch ? "The knob turns the selection" : "R or the knob rotates it") : null };
 }
 
+/** The storage the choice lives in, or null where reaching it throws (a private window, blocked site data). */
+export function tipStorage(get: () => Storage = () => window.localStorage): Storage | null {
+  try { return get(); } catch { return null; }
+}
+/** Whether "Don't show this again" was ticked in this browser (no storage, or a read that throws: not ticked). */
+export function tipDismissed(storage: Storage | null): boolean {
+  try { return storage?.getItem(TIP_KEY) === "1"; } catch { return false; }
+}
+/** Keep the box's state (ticked: kept; unticked: cleared); a write that throws is dropped, the tip still closes. */
+export function keepTipDismissed(storage: Storage | null, on: boolean): void {
+  try { if (on) storage?.setItem(TIP_KEY, "1"); else storage?.removeItem(TIP_KEY); } catch { /* a private window */ }
+}
+/** Whether the tip opens by itself once the ground shows: always, unless the checks keep it away or it was dismissed for good. */
+export function tipOnLoad(suppressed: boolean, dismissed: boolean): boolean {
+  return !suppressed && !dismissed;
+}
+
 export interface CameraTip {
-  /** Show the tip (again), for TIP.showMs or until the map is touched. */
+  /** Show the tip (again); it stays until closed. */
   open(): void;
+  close(): void;
   readonly element: HTMLElement;
 }
 
 /** `suppressed` (the `?tip=0` flag, for the checks' shots) builds neither the tip nor its ? button. */
-export function explainTheCamera(app: App, scene: HTMLElement, suppressed = false): CameraTip | null {
+export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = false, storage: Storage | null = tipStorage()): CameraTip | null {
+  // the tip no longer listens to the map (_scene): it stays through pans, zooms and presses
   if (suppressed) return null;
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const tip = document.createElement("div");
   tip.className = "plate camera-tip";
   tip.id = "camera-tip";
-  tip.setAttribute("role", "status");
+  tip.setAttribute("role", "region");
+  tip.setAttribute("aria-labelledby", "camera-tip-title");
   tip.hidden = true;
   document.body.appendChild(tip);
 
@@ -41,36 +64,33 @@ export function explainTheCamera(app: App, scene: HTMLElement, suppressed = fals
   help.title = "How to move the view";
   help.setAttribute("aria-label", "How to move the view");
   help.setAttribute("aria-controls", "camera-tip");
+  help.setAttribute("aria-expanded", "false");
   document.getElementById("toolbar")!.appendChild(help);
 
-  let fadeTimer: ReturnType<typeof setTimeout> | null = null, hideTimer: ReturnType<typeof setTimeout> | null = null;
   const render = () => {
     const { gestures, selection } = cameraTipLines(touch, !!app.state.selectedSubmissionId);
     // a line breaks only between gestures, never inside one ("Double-click" stays whole)
     const phrases = gestures.split(" · ").map((g) => `<span class="nowrap">${escapeHtml(g)}</span>`).join(" · ");
-    tip.innerHTML = `<div>${phrases}</div>${selection ? `<div class="sel">${escapeHtml(selection)}</div>` : ""}`;
+    // the card's system: a title under a hairline with its ×, the gestures (and the selection's turn) as body, one row of controls
+    tip.innerHTML = `<div class="plate-head"><h2 id="camera-tip-title">How to move the view</h2><button type="button" class="close" id="camera-tip-close" title="Close" aria-label="Close the tip">×</button></div>
+      <div class="lines">${phrases}${selection ? `<div class="sel">${escapeHtml(selection)}</div>` : ""}</div>
+      <label class="forever"><input type="checkbox" id="camera-tip-forever" ${tipDismissed(storage) ? "checked" : ""}> Don't show this again</label>`;
+    tip.querySelector("#camera-tip-close")!.addEventListener("click", close);
+    const box = tip.querySelector<HTMLInputElement>("#camera-tip-forever")!;
+    box.addEventListener("change", () => keepTipDismissed(storage, box.checked));
   };
-  const clear = () => { if (fadeTimer) clearTimeout(fadeTimer); if (hideTimer) clearTimeout(hideTimer); fadeTimer = hideTimer = null; };
-  const fade = () => {
-    if (tip.hidden || tip.classList.contains("fading")) return;
-    clear();
-    tip.classList.add("fading");
-    hideTimer = setTimeout(() => { tip.hidden = true; tip.classList.remove("fading"); }, TIP.fadeMs);
-  };
-  const open = () => {
-    clear();
+  function open(): void {
     render();
-    tip.classList.remove("fading");
     tip.hidden = false;
-    fadeTimer = setTimeout(fade, TIP.showMs);
-  };
-  // the first touch of the map: a press, the wheel, a key that steers (not the ? that opened it)
-  scene.addEventListener("pointerdown", fade, { capture: true });
-  scene.addEventListener("wheel", fade, { capture: true, passive: true });
-  window.addEventListener("keydown", (e) => { if (e.target !== help) fade(); });
-  help.addEventListener("click", () => (tip.hidden || tip.classList.contains("fading") ? open() : fade()));
+    help.setAttribute("aria-expanded", "true");
+  }
+  function close(): void {
+    tip.hidden = true;
+    help.setAttribute("aria-expanded", "false");
+  }
+  help.addEventListener("click", () => (tip.hidden ? open() : close()));
   app.on("submission-selected", () => { if (!tip.hidden) render(); });
   // once the ground shows, so it sits over the map rather than the loading screen
-  const off = app.on("phase", (phase) => { if (phase === "ground") { off(); open(); } });
-  return { open, element: tip };
+  const off = app.on("phase", (phase) => { if (phase === "ground") { off(); if (tipOnLoad(false, tipDismissed(storage))) open(); } });
+  return { open, close, element: tip };
 }

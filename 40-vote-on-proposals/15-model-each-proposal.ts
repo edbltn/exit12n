@@ -7,14 +7,18 @@
 // built here (an elevator head house, a footbridge); a line type gets a lane strip draped
 // along its path. Models load on first use; until one
 // has loaded, and for any type without one, the parametric shape stands in, never an icon.
+// A soft area (a meadow, a lawn, a dog run's gravel: DRAPED) is no slab: its ground is a
+// surface cut into about 1 m cells that 30-draw-proposals drapes on the hill, and what stands
+// on it settles at its own feet; a court, a pad or a stage stays flat on its skirt.
 // Objects are built in metres about their own centre: x east, y up, z south.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, type Material, Mesh, MeshLambertMaterial,
-  type Object3D, RepeatWrapping, SRGBColorSpace, type Side, type Texture, Vector3,
+  type Object3D, RepeatWrapping, SRGBColorSpace, type Side, SphereGeometry, type Texture, TorusGeometry, Vector3,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
+import { drapeCellM, footprintGrid } from "@show-the-ground/54-shape-the-slabs";
 // the median of City Edit's five tree models by size (the map's trees are all five; 20-show-the-ground/models/trees)
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
 import { TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
@@ -43,6 +47,21 @@ export const MODELS = {
   cone: { sizeM: 0.7, along: "height" },
   barrier: { sizeM: 1.2, along: "length" },
   "traffic-light": { sizeM: 4, along: "height" },
+  // the NYC parkitecture of 2026-11-01 (see ../35-model-the-furniture and parkitecture-research.md)
+  "ring-trek": { sizeM: 5, along: "length" },
+  "fitness-rig": { sizeM: 5.93, along: "length" },
+  boulder: { sizeM: 2.68, along: "length" },
+  "chess-table": { sizeM: 1.64, along: "length" },
+  "raised-bed": { sizeM: 2.4, along: "length" },
+  grill: { sizeM: 1.04, along: "height" },
+  kiosk: { sizeM: 4.04, along: "length" },
+  "repair-stand": { sizeM: 1.5, along: "height" },
+  "drinking-fountain": { sizeM: 1.1, along: "height" },
+  "wayfinding-sign": { sizeM: 2.5, along: "height" },
+  "comfort-station": { sizeM: 8.8, along: "length" },
+  swings: { sizeM: 6.2, along: "length" },
+  "pickleball-net": { sizeM: 6.78, along: "length" },
+  "volleyball-net": { sizeM: 9.6, along: "length" },
   // City Edit's tree, normalised to a crown 1 m across: a placed tree is scaled to the drawing's width
   "city-tree": { sizeM: 1, along: "length" },
 } as const satisfies Record<string, { sizeM: number; along: "length" | "height" }>;
@@ -68,6 +87,34 @@ export function matte(color: string | Color, opts: { side?: typeof DoubleSide } 
   return m;
 }
 
+/** Another person's placement under way (30-draw-proposals' live ghosts): the object in one translucent white, its
+ *  type's colours, map and vertex colours dropped (Eric, 2026-11-01: "color should only denote the type of object, and
+ *  only once it is placed"). */
+export const WHITE_GHOST = { tint: "#ffffff", opacity: 0.45 } as const;
+
+/** The soft, flat, ground-coloured areas (Eric, 2026-11-01: the meadow "should be warped to fit", not cut the hill):
+ *  their ground drapes the terrain and what stands on them settles at its own feet (30-draw-proposals/55). The courts,
+ *  pads, stages, decks and paving are not here: they stay flat on a skirt. A plaza's paving stays flat until Eric says
+ *  paving should follow the ground too. */
+export const DRAPED: ReadonlySet<string> = new Set(["lawn", "pollinator-meadow", "community-garden", "rain-garden", "picnic-area", "barbecue-area", "dog-run"]);
+
+/** How far a soft area's ground lies over the terrain (m): the lane strips' lift, over the streets' own lawns (4 cm)
+ *  and paths (6 cm), with the same polygon offset. */
+export const DRAPE_LIFT_M = 0.08;
+
+const SOFT = new Map<string, MeshLambertMaterial>();
+/** A soft area's ground: a flat footprint `widthM` across on about 1 m cells, `DRAPE_LIFT_M` up until it is draped
+ *  where it stands (marked `drape`; its geometry is its own). */
+export function softGround(widthM: number, shape: Shape, color: string): Mesh {
+  let mat = SOFT.get(color);
+  if (!mat) { mat = new MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); SOFT.set(color, mat); }
+  const m = new Mesh(footprintGrid(shape, widthM, drapeCellM(widthM)).translate(0, DRAPE_LIFT_M, 0), mat);
+  m.geometry.computeVertexNormals();
+  m.name = "soft-ground";
+  m.userData.drape = true;
+  return m;
+}
+
 /** Plain copies of the catalogue's materials, one per colour, map, side and look. */
 const COPIES = new Map<string, MeshLambertMaterial>();
 /** An object with its materials swapped for plain copies: translucent for a ghost (a placement to come, a drawing
@@ -83,10 +130,11 @@ export function restyle(obj: Object3D, look: { opacity?: number; tint?: string }
       const color = look.tint ? new Color(look.tint) : s.color?.clone() ?? new Color("#cccccc");
       const map = look.tint ? null : s.map ?? null;
       const vertexColors = !look.tint && src.vertexColors;
-      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}|${vertexColors}`;
+      const offset = src.polygonOffset;
+      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}|${vertexColors}|${offset}`;
       let c = COPIES.get(key);
       if (!c) {
-        c = new MeshLambertMaterial({ color, map, vertexColors, side: s.side, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+        c = new MeshLambertMaterial({ color, map, vertexColors, side: s.side, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, polygonOffset: offset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
         COPIES.set(key, c);
       }
       if (m.userData.ownMaterial) src.dispose(); // a strip's own material: the copy replaces it
@@ -95,7 +143,6 @@ export function restyle(obj: Object3D, look: { opacity?: number; tint?: string }
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
     m.userData.ghost = true;
     m.userData.ownMaterial = false; // the copies are shared through the cache
-    m.castShadow = false;
   });
   return obj;
 }
@@ -155,7 +202,6 @@ export function normalise(root: Object3D, { sizeM, along }: { sizeM: number; alo
       return new MeshLambertMaterial({ color: src.color ?? new Color("#cccccc"), map: src.map ?? null, vertexColors });
     };
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
-    m.castShadow = true; m.receiveShadow = true;
     m.userData.shared = true; // every copy shares this geometry and material: never disposed with an object
   });
   const size = max.clone().sub(min);
@@ -174,13 +220,11 @@ export function normalise(root: Object3D, { sizeM, along }: { sizeM: number; alo
 function box(w: number, h: number, d: number, color: string, x = 0, y = 0, z = 0): Mesh {
   const m = new Mesh(new BoxGeometry(w, h, d), matte(color));
   m.position.set(x, y + h / 2, z);
-  m.castShadow = true; m.receiveShadow = true;
   return m;
 }
 function post(r: number, h: number, color: string, x = 0, z = 0): Mesh {
   const m = new Mesh(new CylinderGeometry(r, r, h, 6), matte(color));
   m.position.set(x, h / 2, z);
-  m.castShadow = true;
   return m;
 }
 function group(...parts: Object3D[]): Group { const g = new Group(); g.add(...parts); return g; }
@@ -191,12 +235,208 @@ function slab(w: number, d: number, h: number, color: string, shape: Shape): Mes
   const geo = shape === "circle" ? new CylinderGeometry(w / 2, w / 2, h + skirt, 24) : new BoxGeometry(w, h + skirt, d);
   const m = new Mesh(geo, matte(color));
   m.position.y = (h - skirt) / 2;
-  m.receiveShadow = true;
   return m;
 }
 
 /** The paving under the arrangements, in the board's colours (cf. 20-show-the-ground/38-choose-the-palette.ts). */
-const PAVING = { plaza: "#ded9cf", skate: "#cbc5b9", lip: "#a9a397", play: "#cdb9a3", island: "#d2ccc1" };
+const PAVING = { plaza: "#ded9cf", skate: "#cbc5b9", lip: "#a9a397", play: "#cdb9a3", island: "#d2ccc1", lawn: "#a5b787", meadow: "#a3a86e", rain: "#7f9468", gravel: "#cfc2aa", sand: "#d9c6a0", wet: "#b9c4c9", granite: "#9d9a94", timber: "#b48f6a", line: "#f1efe8" };
+
+/** A rectangular slab, `l` along x and `w` across z, its top `h` up, with the same skirt as `slab`. */
+function slabRect(l: number, w: number, h: number, color: string, map?: Texture | null): Mesh {
+  const skirt = 0.6;
+  const m = new Mesh(new BoxGeometry(l, h + skirt, w), map ? new MeshLambertMaterial({ map }) : matte(color));
+  if (map) m.userData.ownMaterial = true;
+  m.position.y = (h - skirt) / 2;
+  return m;
+}
+
+/** The sand's grain: a tiling canvas of speckled buff, one tile 4 m, in the manner of the streets' surface textures
+ *  (20-show-the-ground/42-texture-the-surfaces.ts: a mean colour with grain over it). Null where there is no
+ *  document (the tests), where a plain buff stands in. */
+let SAND: CanvasTexture | null | undefined;
+function sandTexture(l: number, w: number): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  if (SAND === undefined) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d")!;
+    g.fillStyle = PAVING.sand; g.fillRect(0, 0, 128, 128);
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 2600; i++) {
+      const v = rnd();
+      g.fillStyle = v < 0.5 ? "rgba(120,100,70,0.18)" : "rgba(255,250,235,0.22)";
+      g.fillRect(Math.floor(rnd() * 128), Math.floor(rnd() * 128), 1 + Math.floor(rnd() * 2), 1 + Math.floor(rnd() * 2));
+    }
+    SAND = new CanvasTexture(c);
+    SAND.colorSpace = SRGBColorSpace;
+    SAND.wrapS = SAND.wrapT = RepeatWrapping;
+    SAND.anisotropy = 4;
+  }
+  if (!SAND) return null;
+  const t = SAND.clone();
+  t.repeat.set(Math.max(1, l / 4), Math.max(1, w / 4));
+  t.needsUpdate = true;
+  return t;
+}
+
+/** A painted line `len` long along x (or across z when `across`), on a surface `y` up. */
+function line(len: number, x: number, z: number, y: number, across = false, width = 0.06, color = PAVING.line): Mesh {
+  const m = new Mesh(new BoxGeometry(across ? width : len, 0.012, across ? len : width), matte(color));
+  m.position.set(x, y + 0.006, z);
+  return m;
+}
+/** A painted ring (a circle or an arc) of radius r on a surface `y` up. */
+function arc(r: number, x: number, z: number, y: number, start = 0, length = Math.PI * 2, color = PAVING.line): Mesh {
+  const m = new Mesh(new TorusGeometry(r, 0.035, 4, 48, length), matte(color));
+  m.rotation.x = -Math.PI / 2;
+  m.rotation.z = start;
+  m.position.set(x, y + 0.006, z);
+  return m;
+}
+/** Fence posts every `step` metres round an l × w rectangle with two rails, `h` high (a dog run, a garden). */
+function fence(l: number, w: number, h: number, color: string, step = 2.5, gap = 0): Group {
+  const g = new Group();
+  const post = (x: number, z: number) => g.add(box(0.07, h, 0.07, color, x, 0, z));
+  const rail = (len: number, x: number, z: number, along: boolean, y: number) => g.add(box(along ? len : 0.04, 0.04, along ? 0.04 : len, color, x, y, z));
+  const nx = Math.max(1, Math.round(l / step)), nz = Math.max(1, Math.round(w / step));
+  for (let i = 0; i <= nx; i++) { post(-l / 2 + (i * l) / nx, -w / 2); post(-l / 2 + (i * l) / nx, w / 2); }
+  for (let j = 1; j < nz; j++) { post(-l / 2, -w / 2 + (j * w) / nz); post(l / 2, -w / 2 + (j * w) / nz); }
+  for (const y of [h * 0.45, h - 0.06]) {
+    rail(l, 0, -w / 2, true, y); rail(l, 0, w / 2, true, y);
+    rail(w, -l / 2, 0, false, y);
+    if (gap) { const side = (w - gap) / 2; rail(side, l / 2, -w / 2 + side / 2, false, y); rail(side, l / 2, w / 2 - side / 2, false, y); } else rail(w, l / 2, 0, false, y);
+  }
+  return g;
+}
+
+// ── courts ───────────────────────────────────────────────────────────────
+/** The courts, each with its lines (the court proper) and the envelope it is paved on (the surface a real one needs),
+ *  in metres: the pad's long side is the drawing's width, so the square footprint is the outline and the stamp and
+ *  the model paves the true rectangle inside it. Sources in parkitecture-research.md. */
+export type CourtKind = "tennis" | "basketball" | "pickleball" | "handball" | "volleyball" | "pitch" | "bocce";
+export const COURTS: Record<CourtKind, { lines: [number, number]; pad: [number, number]; surface: string }> = {
+  tennis: { lines: [23.77, 10.97], pad: [30, 15], surface: "#447eaf" },        // ITF court; a club pad (36.6 × 18.3 for tournaments)
+  basketball: { lines: [25.6, 15.2], pad: [28, 16.5], surface: "#af6745" },    // an 84 × 50 ft court
+  pickleball: { lines: [13.41, 6.1], pad: [18.29, 9.14], surface: "#447eaf" }, // 20 × 44 ft lines on USA Pickleball's 30 × 60 ft minimum
+  handball: { lines: [10.36, 6.1], pad: [10.36, 6.1], surface: PAVING.skate },  // a one-wall court: 20 × 34 ft floor, the wall 16 ft high
+  volleyball: { lines: [16, 8], pad: [20, 12], surface: PAVING.sand },          // an 8 × 16 m court in a 12 × 20 m pit
+  pitch: { lines: [24, 15], pad: [25, 16], surface: "#98b27c" },                // a small-sided (futsal-sized) turf pitch
+  bocce: { lines: [18.29, 3.66], pad: [18.29, 3.66], surface: "#d2c7b4" },      // a 12 × 60 ft park court of crushed shell
+};
+
+/** A court of `kind` on a pad `padL` × `padW` (long side along x), lines scaled to the kind's proportion of the pad,
+ *  with its net, hoops, wall or goals: the thing both a court proposal and an existing court on the board stand as. */
+export function courtPad(kit: ModelKit | null, kind: CourtKind, padL: number, padW: number): Group {
+  const c = COURTS[kind];
+  const top = kind === "volleyball" ? 0.1 : 0.06;
+  const sand = kind === "volleyball" ? sandTexture(padL, padW) : null;
+  const g = group(slabRect(padL, padW, top, c.surface, sand));
+  const s = Math.min(padL / c.pad[0], padW / c.pad[1]);
+  const lw = kind === "volleyball" ? 0.08 : 0.06, lc = kind === "volleyball" ? "#f6f1e4" : PAVING.line;
+  // the lines stay on the pad: where the court is the whole pad (handball, bocce) they sit just inside its edge
+  const L = Math.min(c.lines[0] * s, padL - lw), W = Math.min(c.lines[1] * s, padW - lw), y = top;
+  const rect = (l: number, w: number, x = 0, z = 0) => {
+    g.add(line(l, x, z - w / 2, y, false, lw, lc), line(l, x, z + w / 2, y, false, lw, lc), line(w, x - l / 2, z, y, true, lw, lc), line(w, x + l / 2, z, y, true, lw, lc));
+  };
+  rect(L, W);
+  const fit = Math.min(1, s);
+  const model = (name: ModelName, x: number, fallback: () => Object3D) => {
+    const m = kit?.get(name);
+    if (!m) { const f = fallback(); f.position.set(x, y, 0); return f; }
+    m.scale.setScalar(fit); m.position.set(x, y, 0); m.rotation.y = Math.PI / 2;
+    return m;
+  };
+  const net = (len: number, h: number) => group(box(0.03, h, len, "#2b2f33", 0, 0), box(0.05, 0.06, len, PAVING.line, 0, h - 0.06), post(0.04, h + 0.04, "#4c5054", 0, -len / 2), post(0.04, h + 0.04, "#4c5054", 0, len / 2));
+  switch (kind) {
+    case "tennis": {
+      const sW = 8.23 * s;
+      g.add(line(L, 0, -sW / 2, y, false, lw, lc), line(L, 0, sW / 2, y, false, lw, lc));
+      for (const x of [-6.4 * s, 6.4 * s]) g.add(line(sW, x, 0, y, true, lw, lc));
+      g.add(line(12.8 * s, 0, 0, y, false, lw, lc));
+      const n = net(12.8 * s, 1.07 * fit); n.position.y = y; g.add(n);
+      break;
+    }
+    case "basketball": {
+      g.add(arc(1.8 * s, 0, 0, y), line(W, 0, 0, y, true, lw, lc));
+      for (const side of [-1, 1]) {
+        const xb = side * L / 2;
+        g.add(line(5.8 * s, xb - side * 2.9 * s, -2.45 * s, y, false, lw, lc), line(5.8 * s, xb - side * 2.9 * s, 2.45 * s, y, false, lw, lc), line(4.9 * s, xb - side * 5.8 * s, 0, y, true, lw, lc));
+        g.add(arc(1.8 * s, xb - side * 5.8 * s, 0, y, side > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI));
+        g.add(arc(6.75 * s, xb - side * 1.575 * s, 0, y, side > 0 ? Math.PI / 2 + 0.38 : -Math.PI / 2 + 0.38, Math.PI - 0.76));
+        // the hoop: a post behind the baseline, a backboard and a ring
+        const hp = group(post(0.08, 3.05 * fit, "#4c5054", 0, 0), box(1.8 * fit, 1.05 * fit, 0.05, "#e4e4e4", 0, 2.6 * fit, side * -0.6 * fit));
+        const ring = new Mesh(new TorusGeometry(0.23 * fit, 0.02, 6, 20), matte("#d9844c"));
+        ring.rotation.x = Math.PI / 2; ring.position.set(0, 3.05 * fit, side * -0.85 * fit); hp.add(ring);
+        hp.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; hp.position.set(xb + side * 0.5, y, 0);
+        g.add(hp);
+      }
+      break;
+    }
+    case "pickleball": {
+      for (const x of [-2.13 * s, 2.13 * s]) g.add(line(W, x, 0, y, true, lw, lc));
+      for (const side of [-1, 1]) g.add(line(L / 2 - 2.13 * s, side * (L / 4 + 1.065 * s), 0, y, false, lw, lc));
+      g.add(model("pickleball-net", 0, () => net(6.7 * fit, 0.9 * fit)));
+      break;
+    }
+    case "handball": {
+      g.add(line(W, -L / 2 + 4.88 * s, 0, y, true, lw, lc));
+      g.add(box(0.4, 4.88 * fit, W, PAVING.lip, -padL / 2 + 0.2, 0, 0)); // the 16 ft wall across the -x end of the pad
+      break;
+    }
+    case "volleyball": {
+      g.add(line(W, 0, 0, y, true, lw, lc));
+      g.add(model("volleyball-net", 0, () => net(9.5 * fit, 2.43 * fit)));
+      // the pit's timber edge, flush with the envelope
+      g.add(box(padL, 0.25, 0.15, PAVING.timber, 0, 0, -padW / 2 + 0.075), box(padL, 0.25, 0.15, PAVING.timber, 0, 0, padW / 2 - 0.075),
+        box(0.15, 0.25, padW, PAVING.timber, -padL / 2 + 0.075, 0, 0), box(0.15, 0.25, padW, PAVING.timber, padL / 2 - 0.075, 0, 0));
+      break;
+    }
+    case "pitch": {
+      g.add(line(W, 0, 0, y, true, lw, lc), arc(3 * s, 0, 0, y));
+      for (const side of [-1, 1]) {
+        const xb = side * L / 2;
+        g.add(line(6 * s, xb - side * 3 * s, -5 * s, y, false, lw, lc), line(6 * s, xb - side * 3 * s, 5 * s, y, false, lw, lc), line(10 * s, xb - side * 6 * s, 0, y, true, lw, lc));
+        g.add(post(0.06, 2 * fit, "#f4f4f4", xb, -1.5 * fit), post(0.06, 2 * fit, "#f4f4f4", xb, 1.5 * fit), box(0.06, 0.06, 3 * fit, "#f4f4f4", xb, 2 * fit, 0));
+      }
+      break;
+    }
+    case "bocce": {
+      for (const z of [-padW / 2 - 0.1, padW / 2 + 0.1]) g.add(box(padL + 0.4, 0.3, 0.2, PAVING.timber, 0, 0, z));
+      for (const x of [-padL / 2 - 0.1, padL / 2 + 0.1]) g.add(box(0.2, 0.3, padW + 0.4, PAVING.timber, x, 0, 0));
+      g.add(line(padW, 0, 0, y, true, 0.04, "#8a7f6c"));
+      break;
+    }
+  }
+  return g;
+}
+
+/** For the things already on the board (30-draw-proposals/65-pick-what-is-there.ts): a court fitted to a ring in local
+ *  metres (x east, y north): the pad is the ring's smallest oriented bounding rectangle, the lines the kind's proportion
+ *  of it. The group is placed at the rectangle's centre in the scene (x, 0, −y) and turned with it; the caller sets its
+ *  height. `userData` carries `{ lengthM, widthM, headingRad }`. */
+export function courtObject(kind: CourtKind, ring: readonly (readonly [number, number])[], kit: ModelKit | null = null): Group {
+  const pts = ring.length > 2 && ring[0]![0] === ring.at(-1)![0] && ring[0]![1] === ring.at(-1)![1] ? ring.slice(0, -1) : ring;
+  let best = { area: Infinity, a: 0, cx: 0, cy: 0, l: 1, w: 1 };
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!, q = pts[(i + 1) % pts.length]!;
+    const a = Math.atan2(q[1] - p[1], q[0] - p[0]), ca = Math.cos(a), sa = Math.sin(a);
+    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (const [x, y] of pts) { const u = x * ca + y * sa, v = -x * sa + y * ca; minU = Math.min(minU, u); maxU = Math.max(maxU, u); minV = Math.min(minV, v); maxV = Math.max(maxV, v); }
+    const l = maxU - minU, w = maxV - minV;
+    if (l * w < best.area) {
+      const cu = (minU + maxU) / 2, cv = (minV + maxV) / 2;
+      best = { area: l * w, a, cx: cu * ca - cv * sa, cy: cu * sa + cv * ca, l, w };
+    }
+  }
+  const long = Math.max(best.l, best.w), short = Math.min(best.l, best.w);
+  const heading = best.l >= best.w ? best.a : best.a + Math.PI / 2;
+  const g = courtPad(kit, kind, Math.max(1, long), Math.max(1, short));
+  g.position.set(best.cx, 0, -best.cy);
+  g.rotation.y = heading; // a heading in the x-north plane turns the other way once north is −z
+  g.userData.lengthM = long; g.userData.widthM = short; g.userData.headingRad = heading;
+  return g;
+}
 
 /** An elevator head house: a glass box with a roof. */
 function elevator(w: number): Group {
@@ -216,8 +456,15 @@ function stripes(w: number, d: number, h: number): Group {
   return g;
 }
 
-/** What the person sees at a point proposal: a model, an arrangement, or a parametric shape (or nothing for create-your-own). */
+/** What the person sees at a point proposal: a model, an arrangement, or a parametric shape (or nothing for
+ *  create-your-own). A soft area's group is marked `drapes`: its direct children other than its ground stand apart. */
 export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
+  const g = pointShape(kit, typeId, widthM, shape);
+  if (DRAPED.has(typeId)) g.userData.drapes = true;
+  return g;
+}
+
+function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
   const t = TYPES_BY_ID.get(typeId);
   const s = Math.min(3, Math.max(0.5, widthM / (t?.defaultWidthM ?? widthM)));
   const model = (name: ModelName, scale = s, fallback?: () => Object3D): Object3D => {
@@ -244,18 +491,18 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
     case "add-planter-boxes": return group(model("planter"));
     case "add-bench": return group(model("bench"));
     case "add-seating": {
-      // a café set and its parasol per 4 m of width
+      // a café set and its parasol per 4 m of width, on the ground as it is
       const sets = Math.max(1, Math.min(4, Math.round(widthM / 4)));
-      return group(slab(widthM, widthM, 0.05, PAVING.plaza, shape), ...Array.from({ length: sets }, (_, i) => {
+      return group(...Array.from({ length: sets }, (_, i) => {
         const a = (i / sets) * Math.PI * 2, r = sets > 1 ? widthM * 0.25 : 0;
         const set = group(real("seating-set", 0, 0), real("parasol", 0, 0));
-        set.position.set(Math.cos(a) * r, 0.05, Math.sin(a) * r);
+        set.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
         set.rotation.y = a;
         return set;
       }));
     }
     case "food-truck": return group(model("food-truck"));
-    case "ping-pong-table": return group(slab(widthM, widthM, 0.06, PAVING.plaza, "square"), real("ping-pong", 0, 0, { y: 0.06, fit: widthM / 3 }));
+    case "ping-pong-table": return group(real("ping-pong", 0, 0, { fit: widthM / 3 }));
     case "skate-park": return skatePark(widthM, real);
     case "add-bus-shelter": return group(model("bus-shelter"));
     case "add-bike-parking": return group(model("bike-rack"));
@@ -275,14 +522,147 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
     case "add-pedestrian-plaza": case "street-redesign":
       return group(slab(widthM, widthM, 0.04, PAVING.plaza, shape), ring(4, widthM * 0.3, () => real("bench", 0, 0, { y: 0.04 })),
         real("picnic-table", 0, 0, { y: 0.04 }), real("parasol", 0, 0, { y: 0.04 }), real("trash-can", widthM * 0.3 * 0.7, widthM * 0.3 * 0.7, { y: 0.04 }));
-    case "playground": return group(slab(widthM, widthM, 0.06, PAVING.play, shape), real("playground", 0, 0, { y: 0.06, fit: widthM / 9 }));
+    case "playground": return group(real("playground", 0, 0, { fit: widthM / 9 }));
     case "market-stalls": {
       // a row of stalls, about one per 3 m of width
       const n = Math.max(1, Math.min(6, Math.round(widthM / 3.2))), fit = widthM / (n * 2.9);
-      return group(slab(widthM, widthM, 0.04, PAVING.plaza, shape),
-        ...Array.from({ length: n }, (_, i) => real("market-stall", (i - (n - 1) / 2) * 2.9 * Math.min(1, fit), 0, { y: 0.04, fit })));
+      return group(...Array.from({ length: n }, (_, i) => real("market-stall", (i - (n - 1) / 2) * 2.9 * Math.min(1, fit), 0, { fit })));
     }
     case "add-pedestrian-bridge": return footbridge(Math.max(6, widthM));
+    // the courts and pits: the real envelope paved inside the square footprint, its long side the drawing's width
+    case "tennis-court": return courtPad(kit, "tennis", widthM, widthM * 0.5);
+    case "basketball-court": return courtPad(kit, "basketball", widthM, widthM * (16.5 / 28));
+    case "pickleball-court": return courtPad(kit, "pickleball", widthM, widthM * 0.5);
+    case "handball-court": return courtPad(kit, "handball", widthM, widthM * (6.1 / 10.36));
+    case "sand-volleyball-court": return courtPad(kit, "volleyball", widthM, widthM * 0.6);
+    case "mini-pitch": return courtPad(kit, "pitch", widthM, widthM * 0.64);
+    case "bocce-court": return courtPad(kit, "bocce", widthM, widthM * (3.66 / 18.29));
+    // play
+    // play equipment stands on its own feet (55-raise-the-objects settles it on the ground; no slab crosses a slope)
+    case "ring-trek": return group(real("ring-trek", 0, 0, { fit: widthM / 5 }));
+    case "fitness-station": return group(real("fitness-rig", 0, 0, { fit: widthM / 7 }));
+    case "swings": return group(real("swings", 0, 0, { fit: widthM / 6.5 }));
+    case "climbing-boulder": return group(real("boulder", 0, 0, { fit: widthM / 3.5 }));
+    case "chess-tables": {
+      const n = Math.max(1, Math.min(6, Math.round(widthM / 2))), fit = widthM / (n * 1.9);
+      return group(...Array.from({ length: n }, (_, i) => real("chess-table", (i - (n - 1) / 2) * 1.9 * Math.min(1, fit), 0, { fit, turn: Math.PI / 2 })));
+    }
+    case "spray-shower": {
+      const g = group(slab(widthM, widthM, 0.04, PAVING.wet, shape), post(0.08, 2.6, "#4c5054"), box(0.5, 0.08, 0.5, "#4c5054", 0, 2.6));
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.add(post(0.03, 0.4, "#9fc3d8", Math.cos(a) * widthM * 0.3, Math.sin(a) * widthM * 0.3)); }
+      return g;
+    }
+    // sitting and gathering
+    case "picnic-area": {
+      const n = Math.max(1, Math.min(6, Math.round(widthM / 4))), r = n > 1 ? widthM * 0.3 : 0;
+      return group(...Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return real("picnic-table", Math.cos(a) * r, Math.sin(a) * r, { turn: a }); }), real("trash-can", widthM * 0.42, widthM * 0.42));
+    }
+    case "pergola": {
+      const l = widthM, d = widthM * 0.66, h = 2.8, g = group();
+      for (const x of [-l / 2 + 0.2, 0, l / 2 - 0.2]) for (const z of [-d / 2 + 0.2, d / 2 - 0.2]) g.add(box(0.2, h, 0.2, PAVING.timber, x, 0, z));
+      for (const z of [-d / 2 + 0.2, d / 2 - 0.2]) g.add(box(l + 0.4, 0.22, 0.14, PAVING.timber, 0, h, z));
+      for (let x = -l / 2; x <= l / 2 + 0.01; x += 0.45) g.add(box(0.08, 0.16, d + 0.6, PAVING.timber, x, h + 0.22, 0));
+      g.add(real("bench", 0, -d / 2 + 0.6, { turn: Math.PI }));
+      return g;
+    }
+    case "shade-sail": {
+      const r = widthM * 0.45, h = 3.4, g = group();
+      const corners = [0, 1, 2].map((i) => { const a = (i / 3) * Math.PI * 2 + Math.PI / 6; return [Math.cos(a) * r, Math.sin(a) * r] as const; });
+      for (const [x, z] of corners) g.add(post(0.07, h + 0.4, "#4c5054", x, z));
+      const geo = new BufferGeometry();
+      geo.setAttribute("position", new BufferAttribute(new Float32Array(corners.flatMap(([x, z], i) => [x, h - (i === 1 ? 0.7 : 0), z])), 3));
+      geo.computeVertexNormals();
+      const sail = new Mesh(geo, matte("#e8e1d2", { side: DoubleSide }));
+      return g.add(sail);
+    }
+    case "scenic-overlook": {
+      const l = widthM, d = widthM * 0.5, g = group(slabRect(l, d, 0.3, "#b4aea4"));
+      g.add(box(l, 1.1, 0.06, "#6d7378", 0, 0.3, -d / 2 + 0.03), box(0.06, 1.1, d, "#6d7378", -l / 2 + 0.03, 0.3, 0), box(0.06, 1.1, d, "#6d7378", l / 2 - 0.03, 0.3, 0));
+      for (const x of [-l / 4, l / 4]) g.add(real("bench", x, d / 2 - 0.5, { y: 0.3, turn: Math.PI }));
+      return g;
+    }
+    // art and culture
+    case "performance-stage": {
+      const l = widthM, d = widthM * 0.6, h = 0.9, g = group(slabRect(l, d, h, "#5a5450"));
+      for (const x of [-l / 2 + 0.3, l / 2 - 0.3]) for (const z of [-d / 2 + 0.3, d / 2 - 0.3]) g.add(box(0.25, 4.5, 0.25, "#4c5054", x, h, z));
+      g.add(box(l + 0.6, 0.3, d + 0.6, "#8a8f93", 0, h + 4.5, 0), box(l + 0.6, 2.2, 0.1, "#8a8f93", 0, h + 2.6, -d / 2 - 0.25));
+      return g;
+    }
+    case "amphitheater": {
+      const g = group(), tiers = 4, step = widthM / 2 / (tiers + 1);
+      for (let i = 1; i <= tiers; i++) {
+        const r = step * (i + 1), m = new Mesh(new CylinderGeometry(r, r, 0.38 * i + 0.6, 48, 1, false, 0, Math.PI), matte(i % 2 ? "#cfc8bc" : "#d9d3c7"));
+        m.position.y = (0.38 * i + 0.6) / 2 - 0.6; g.add(m);
+      }
+      g.add(slab(step * 2, step * 2, 0.08, PAVING.plaza, "circle"));
+      return g;
+    }
+    // greening
+    case "community-garden": {
+      const g = group(fence(widthM, widthM, 1.2, PAVING.timber, 2.4, 1.2));
+      const cols = Math.max(1, Math.floor((widthM - 1.5) / 3.2)), rows = Math.max(1, Math.floor((widthM - 1.5) / 2.0));
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) g.add(real("raised-bed", (i - (cols - 1) / 2) * 3.2, (j - (rows - 1) / 2) * 2.0, {}));
+      return g;
+    }
+    case "lawn": return group(softGround(widthM, shape, PAVING.lawn));
+    case "rain-garden": {
+      // a planted hollow: its ground, and tufts of grasses and sedges over it
+      const g = group(softGround(widthM, shape, PAVING.rain));
+      let seed = 23; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (let i = 0; i < Math.min(40, widthM * 4); i++) {
+        const x = (rnd() - 0.5) * widthM * 0.85, z = (rnd() - 0.5) * widthM * 0.85;
+        if (shape === "circle" && Math.hypot(x, z) > widthM * 0.45) continue;
+        const m = new Mesh(new SphereGeometry(0.22 + rnd() * 0.18, 6, 4), matte(["#6f8a5a", "#839a62", "#5f7a55", "#a3a86e"][i % 4]!));
+        m.scale.y = 0.7; m.position.set(x, 0.12, z); g.add(m);
+      }
+      return g;
+    }
+    // nature and water
+    case "pollinator-meadow": {
+      const g = group(softGround(widthM, shape, PAVING.meadow));
+      let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (let i = 0; i < Math.min(60, widthM * 4); i++) {
+        const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * widthM * 0.46;
+        const m = new Mesh(new SphereGeometry(0.18 + rnd() * 0.16, 6, 4), matte(["#d8a64f", "#b06a9a", "#e8e1d2", "#8d9d76", "#8d9d76"][i % 5]!));
+        m.position.set(Math.cos(a) * rr, 0.35 + rnd() * 0.4, Math.sin(a) * rr); g.add(m);
+      }
+      return g;
+    }
+    case "kayak-launch": {
+      const l = widthM, d = widthM * 0.3, g = group(slabRect(l * 0.7, d, 0.35, "#b4aea4"));
+      g.children[0]!.position.x = l * 0.15;
+      const ramp = box(l * 0.3, 0.1, d * 0.6, "#8c877f", -l * 0.35, 0.2, 0); ramp.rotation.z = -0.2; g.add(ramp);
+      for (const z of [-d / 2 + 0.35, d / 2 - 0.35]) for (const x of [-l * 0.15, l * 0.45]) g.add(post(0.12, 1.2, "#6d7378", x, z));
+      for (const [z, c] of [[-d * 0.25, "#d9844c"], [d * 0.25, "#3f71a9"]] as const) g.add(box(3.6, 0.3, 0.6, c, l * 0.15, 0.35, z));
+      return g;
+    }
+    // food and markets
+    case "barbecue-area": {
+      const n = Math.max(1, Math.min(4, Math.round(widthM / 3)));
+      return group(...Array.from({ length: n }, (_, i) => real("grill", (i - (n - 1) / 2) * 3, -widthM * 0.3)), real("picnic-table", 0, widthM * 0.2));
+    }
+    case "cafe-kiosk": return group(real("kiosk", 0, 0, { fit: widthM / 4.5 }));
+    // cycling, walking
+    case "bike-repair-stand": return group(model("repair-stand", 1));
+    case "wayfinding-sign": return group(model("wayfinding-sign", 1));
+    // park facilities
+    case "comfort-station": return group(real("comfort-station", 0, 0, { fit: widthM / 9.5 }));
+    case "drinking-fountain": return group(model("drinking-fountain", 1));
+    case "litter-and-recycling-bins": return group(real("trash-can", -0.45, 0), real("trash-can", 0.45, 0));
+    case "dog-run": {
+      const g = group(softGround(widthM, "square", PAVING.gravel), fence(widthM, widthM, 1.3, "#4c5054", 2.5, 1.2));
+      g.add(real("bench", -widthM * 0.3, -widthM * 0.3), real("drinking-fountain", widthM * 0.3, widthM * 0.3), real("trash-can", widthM * 0.42, -widthM * 0.42));
+      return g;
+    }
+    // transit and traffic
+    case "granite-blocks": {
+      const n = Math.max(2, Math.min(6, Math.round(widthM / 1.5))), g = group();
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * (widthM / n);
+        g.add(i % 2 ? real("bollard", x, 0) : box(1.2, 0.6, 0.6, PAVING.granite, x, 0, 0));
+      }
+      return g;
+    }
     case "add-curb-cut": case "fix-curb-cut": case "add-tactile-paving": return group(slab(widthM, widthM, 0.04, "#e0b000", shape));
     case "add-subway-elevator": case "fix-broken-elevator": return elevator(widthM);
     case "add-accessible-parking-space": return group(slab(widthM, widthM * 2, 0.03, "#1e88e5", "square"), post(0.04, 2.2, "#c8c8c8", widthM / 2, -widthM));
@@ -325,12 +705,15 @@ function standInShape(name: ModelName, s: number): Object3D {
 
 // ── lines: lane strips ───────────────────────────────────────────────────
 /** A lane strip's paint: its fill, the lines along its edges, and stripes across it. */
-interface LanePaint { fill: string; edge?: string; dashed?: boolean; zebra?: boolean; chevrons?: boolean }
-function lanePaint(typeId: string, color: string): LanePaint {
+export interface LanePaint { fill: string; edge?: string; dashed?: boolean; zebra?: boolean; chevrons?: boolean; steps?: boolean; planks?: boolean; track?: boolean }
+export function lanePaint(typeId: string, color: string): LanePaint {
   if (/bike/.test(typeId)) return { fill: color, edge: "#f4f4f4" };
   if (/bus/.test(typeId)) return { fill: color, edge: "#f4f4f4", dashed: true };
   if (/crosswalk/.test(typeId)) return { fill: "#4d5156", zebra: true };
   if (/calming|speed/.test(typeId)) return { fill: "#5a5e63", chevrons: true };
+  if (typeId === "add-stairs") return { fill: "#cfc9bd", steps: true };
+  if (typeId === "boardwalk") return { fill: "#b48f6a", planks: true };
+  if (typeId === "jogging-loop") return { fill: "#b5604f", edge: "#f4f4f4", track: true };
   return { fill: color };
 }
 const LANE_TEXTURES = new Map<string, CanvasTexture>();
@@ -352,6 +735,14 @@ function laneTexture(p: LanePaint): CanvasTexture {
     g.strokeStyle = "#ff8a1e"; g.lineWidth = 6;
     g.beginPath(); g.moveTo(8, 90); g.lineTo(32, 50); g.lineTo(56, 90); g.stroke();
   }
+  if (p.steps) { // a tread every 30 cm: a shadow line under each nosing
+    for (let y = 0; y < 128; y += 10) { g.fillStyle = "rgba(60,55,50,0.45)"; g.fillRect(0, y, 64, 2); g.fillStyle = "rgba(255,255,255,0.25)"; g.fillRect(0, y + 2, 64, 1); }
+  }
+  if (p.planks) { // boards across the walk, a gap between each
+    for (let y = 0; y < 128; y += 5) { g.fillStyle = "rgba(70,50,35,0.55)"; g.fillRect(0, y, 64, 1); }
+    g.fillStyle = "rgba(90,65,45,0.35)"; g.fillRect(31, 0, 2, 128);
+  }
+  if (p.track) { g.fillStyle = "rgba(255,255,255,0.75)"; g.fillRect(31, 0, 2, 128); }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
@@ -388,7 +779,6 @@ export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number,
   geo.computeVertexNormals();
   const mat = new MeshLambertMaterial({ map: laneTexture(lanePaint(typeId, color)), side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const strip = new Mesh(geo, mat);
-  strip.receiveShadow = true;
   strip.userData.ownMaterial = true;
   g.add(strip);
   if (typeId === "add-tree-lined-street") {

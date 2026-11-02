@@ -1,0 +1,67 @@
+# Check every pull request and every push to a stage branch: types, the two test suites, the purpose tree,
+# and the production build with its payload budget. The built dist/ is kept as an artifact.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: ["stage/**"]
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: 00-set-up/requirements.txt
+
+      - name: Install
+        run: |
+          npm ci
+          uv venv .venv --python 3.12
+          uv pip install --python .venv/bin/python -r 00-set-up/requirements.txt
+          # The numbered-module import hook, as 00-set-up/00-start-everything.sh installs it.
+          purelib="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+          echo "import runpy; runpy.run_path('$PWD/00-set-up/05-find-numbered-modules.py')" > "$purelib/purpose-tree-numbered-modules.pth"
+
+      - name: Types
+        run: npx tsc --noEmit
+
+      - name: Client tests
+        run: npx vitest run
+
+      # SQLite, plus a throwaway Postgres from the pgserver wheel when it starts; when it cannot, the Postgres
+      # tests skip, and -rs prints each skip's reason in the summary.
+      - name: API and pipeline tests
+        run: .venv/bin/python -m pytest -q -rs
+
+      - name: Purpose tree
+        run: .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
+
+      - name: Build for /exit12n/ and check the payload
+        env:
+          EXIT12N_API_URL: https://exit12n-api-katze52zaq-uc.a.run.app/api
+        run: 70-deploy-the-prototype/10-build-the-client.sh --env production
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 14

@@ -22,12 +22,18 @@
   --plate-sheen: rgba(255, 255, 255, .07);
   --plate-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .08);
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
-  --control-height: 44px; --float-gutter: 10px; --panel-rail: 380px; --map-control-cell: 28px; --tool-size: 22px;
+  --control-height: 44px; --control-compact: 32px; --font-title: 15px; --label-column: 56px; --float-gutter: 10px; --panel-rail: 380px; --map-control-cell: 28px; --tool-size: 22px;
   --heat-gradient: linear-gradient(90deg, rgb(92,118,250), rgb(74,84,190) 18%, rgb(96,56,120) 25%, rgb(196,96,56) 51%, rgb(232,154,54) 74%, rgb(250,214,120) 89%, rgb(252,240,203));
   --z-map: 1; --z-overlay: 100; --z-chrome: 600; --z-dropdown: 700; --z-modal: 1000;
 }
+@media (pointer: coarse) { :root { --control-compact: 40px; } }
 
-html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main); }
+html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main);
+  -webkit-user-select: none; user-select: none; }
+/* nothing on the page is selectable text but the proposals' own words (a drawing's name and note in the panel, the
+   hover card and the labels on the map) and what is typed: a drag or a double-click on the map selects nothing */
+input, textarea, [contenteditable="true"], .description, .card .notes .note, .card .title .name, .hover-card .name, .object-label, .hotspot-label {
+  -webkit-user-select: text; user-select: text; }
 button, input, select, textarea { font: inherit; color: inherit; }
 #scene { position: absolute; inset: 0; z-index: var(--z-map); overflow: hidden; }
 #scene canvas { display: block; }
@@ -55,6 +61,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tool.active { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .tool .glyph { font-size: 14px; width: 14px; text-align: center; }
 .tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
+/* the live dot (set by 30/70): a dot and a word before Layers, grey while offline; hidden until the channel has spoken */
+.tool.live { cursor: default; gap: 7px; }
+.tool.live[hidden] { display: none; }
+.tool.live .glyph { font-size: 9px; }
+.tool.live[data-state="live"] { color: var(--ink-strong); }
+.tool.live[data-state="degraded"] .glyph { opacity: .5; }
+.tool.live[data-state="offline"] { opacity: .6; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--font-caption); opacity: .62; margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .preset-icon { width: 20px; height: 20px; flex: none; object-fit: contain; }
@@ -64,7 +77,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .popover { position: absolute; top: calc(var(--float-gutter) + var(--control-height) + var(--space-2)); left: var(--float-gutter); z-index: var(--z-dropdown); padding: var(--space-3); font-size: var(--font-secondary); }
 .popover[hidden] { display: none; }
 .presets { width: 300px; max-height: calc(100% - 150px); display: flex; flex-direction: column; gap: var(--space-2); }
-.presets input { background: var(--paper); border: 1px solid var(--hairline); padding: 8px 10px; min-height: 36px; box-sizing: border-box; }
+.presets input { flex: none; background: none; border: 1px solid var(--hairline); padding: 0 8px; height: var(--control-compact); box-sizing: border-box; }
 #preset-list { overflow: auto; margin: 0 calc(-1 * var(--space-3)); }
 #preset-list .row { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 9px; min-height: 32px; box-sizing: border-box; border-left: 3px solid transparent; cursor: pointer; white-space: nowrap; }
 #preset-list .row:hover { background: var(--hover-bg); }
@@ -92,10 +105,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #preset-list.sheet .kids { margin-left: 14px; border-left: 1px solid var(--hairline); }
 #preset-list .swatch, .type-tree .swatch { width: 6px; height: 6px; flex: none; border: 0; }
 /* the panel's type switcher: the same tree, opened in place */
-.type-button { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; background: var(--paper); border: 1px solid var(--hairline); cursor: pointer; text-align: left; }
+.type-button { flex: 1; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--control-compact); box-sizing: border-box; padding: 0 8px; background: none; border: 1px solid var(--hairline); cursor: pointer; text-align: left; }
+.type-button:hover { background: var(--hover-bg); }
 .type-button .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.type-tree { max-height: 240px; overflow: auto; margin-bottom: 8px; border: 1px solid var(--hairline); }
-.type-tree button.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 3px 8px; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.type-tree { max-height: 240px; overflow: auto; margin-left: var(--label-column); border: 1px solid var(--hairline); }
+.type-tree button.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-compact); padding: 0 8px; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .type-tree button.row:hover, .type-tree button.row.group.open { background: var(--hover-bg); }
 .type-tree button.row.active { color: var(--ink-strong); box-shadow: inset 3px 0 0 var(--accent); }
 .type-tree button.row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -103,40 +117,66 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .type-tree .kids { margin-left: 12px; border-left: 1px solid var(--hairline); }
 .swatch { display: inline-block; width: 10px; height: 10px; flex: none; border: 1px solid var(--marker-outline); }
 
-.card .field { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.card .field .label, .cast-row .label { width: 54px; flex: none; font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; opacity: .55; white-space: nowrap; }
-.card input[type=number], .card .title input.name { background: var(--paper); border: 1px solid var(--hairline); padding: 4px 6px; min-width: 0; min-height: 30px; box-sizing: border-box; }
+/* the selection card (30/60) on one grid: each row a 56 px label cell (a caption whose text sits on the control's
+   line) and a control cell running to the card's right edge; rows 8 apart in a group, groups 12 apart */
+.card .field { display: grid; grid-template-columns: var(--label-column) minmax(0, 1fr); align-items: start; }
+.card .field .label { font-size: var(--font-caption); line-height: var(--control-compact); text-transform: uppercase; letter-spacing: .08em; opacity: .55; white-space: nowrap; }
+.card .field .control { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-compact); }
+/* the Note label on the note's first line: the textarea's padding (6) and border (1) twice, and one line; a read-only
+   note's .description is padded 7 to match */
+.card .field.note .label { line-height: calc(2 * 6px + 2px + var(--font-secondary) * 1.45); }
+.card input[type=number], .card .title input.name { background: none; border: 1px solid var(--hairline); padding: 0 8px; min-width: 0; height: var(--control-compact); box-sizing: border-box; }
 .card input[type=number] { width: 5.4em; text-align: right; font-variant-numeric: tabular-nums; }
 .card .qty { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .card .field .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
 .segs { display: flex; }
-.primary { min-height: 36px; padding: 0 12px; border: 1px solid var(--color-start); background: var(--color-start); color: var(--paper); font-weight: var(--weight-strong); cursor: pointer; white-space: nowrap; flex: none; }
-.primary:hover { filter: brightness(1.1); }
-.seg { min-height: 30px; padding: 0 10px; border: 1px solid var(--hairline); background: none; cursor: pointer; white-space: nowrap; }
+.card .segs { flex: 1; }
+/* one surface for every control: the plate's own background and a hairline; the primary action a stronger line */
+.primary { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--ink); background: none; color: var(--ink-strong); font-weight: var(--weight-strong); cursor: pointer; white-space: nowrap; flex: none; }
+.primary:hover { background: var(--hover-bg); }
+.seg { height: var(--control-compact); padding: 0 10px; border: 1px solid var(--hairline); background: none; cursor: pointer; white-space: nowrap; }
+.card .seg { flex: 1; }
+.seg:hover { background: var(--hover-bg); }
 .seg + .seg { border-left: 0; }
-.seg[aria-checked="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); }
+.seg[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 
-/* the Cast buttons, on the selection's card */
-.cast-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-.cast-row .tally { font-variant-numeric: tabular-nums; min-width: 0; }
-/* the panel's foot for a drawing of mine: who is for it, and Delete */
-.cast-row#mine { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--hairline); }
-.cast-row .grow { flex: 1; min-width: 0; }
-.cast-row button.quiet { min-height: 30px; padding: 0 10px; border: 1px solid var(--hairline); background: none; cursor: pointer; color: inherit; font: inherit; }
-.cast-row button.quiet:hover { background: var(--hover-bg); }
+/* the Cast row, on the selection's card: − and + at the left, the net and the tally right-aligned on their line */
+.card .cast-row .control { align-items: flex-start; }
+.cast-row .tally { margin-left: auto; min-width: 0; padding-top: calc((var(--control-compact) - 1.45em) / 2); text-align: right; font-variant-numeric: tabular-nums; }
 .card .title input.name { width: 100%; font-weight: var(--weight-strong); }
 .cast button:disabled { opacity: .3; cursor: default; }
 .cast button:disabled:hover { background: none; }
 .tallies > span { white-space: nowrap; }
 .cast-row .tally .net { color: var(--ink-strong); font-weight: var(--weight-strong); }
 .cast { display: flex; }
-.cast button { width: var(--control-height); height: var(--control-height); border: 1px solid var(--hairline); background: none; font-size: 18px; font-weight: var(--weight-heavy); cursor: pointer; }
+.cast button { width: var(--control-compact); height: var(--control-compact); padding: 0; border: 1px solid var(--hairline); background: none; font-size: var(--font-title); line-height: 1; font-weight: var(--weight-heavy); cursor: pointer; }
 .cast button + button { border-left: 0; }
 .cast .down { color: var(--color-end); } .cast .up { color: var(--color-start); }
 .cast .down:hover { background: var(--color-end-wash); } .cast .up:hover { background: var(--color-start-wash); }
 .cast .down[aria-pressed="true"] { background: var(--color-end); color: var(--paper); } .cast .up[aria-pressed="true"] { background: var(--color-start); color: var(--paper); }
-.textbtn { height: var(--control-height); padding: 0 12px; border: 1px solid var(--hairline); background: none; cursor: pointer; font-size: var(--font-secondary); }
+.textbtn { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--hairline); background: none; cursor: pointer; font-size: var(--font-secondary); white-space: nowrap; flex: none; }
 .textbtn:hover { background: var(--hover-bg); }
+
+/* the hotspot card (55) on the selection card's system: the same head (its tools 28 px icon buttons), blocks 12 apart,
+   the ranked list as 32 px rows, Export and Back on the grid */
+#hotspot-card:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-3); line-height: 1.45; }
+#hotspot-card .head { margin-bottom: 0; }
+#hotspot-card .head.folded { padding-bottom: 0; border-bottom: 0; }
+#hotspot-card .title .name { font-size: var(--font-title); line-height: 1.3; white-space: normal; }
+#hotspot-card .glyphbox .badge { font-size: var(--font-title); }
+.card .tools button.icon { width: 28px; height: 28px; border: 0; font-size: var(--font-title); }
+.card .tools button.icon[aria-pressed="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); }
+#hotspot-card .rows { gap: 0; margin-top: 0; }
+#hotspot-card .row { min-height: var(--control-compact); padding: 0 var(--space-2); margin: 0 calc(-1 * var(--space-2)); gap: var(--space-2); box-sizing: border-box; }
+#hotspot-card .row.still { cursor: default; min-height: 0; padding-top: 2px; padding-bottom: 2px; }
+#hotspot-card .row.still:hover { background: none; }
+#hotspot-card .row.sub { padding-left: 24px; }
+#hotspot-card .tallies .net { color: var(--ink-strong); font-weight: var(--weight-strong); }
+#hotspot-card .notes { margin-top: 0; }
+#hotspot-card .empty { margin: 0; opacity: .55; }
+#hotspot-card #describe-slot:empty { display: none; }
+#hotspot-card .field .textbtn { flex: 1; justify-content: center; }
+a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; color: inherit; text-decoration: none; }
 
 /* the hover card: every proposal grouped with the drawing under the pointer */
 .hover-card { position: fixed; z-index: var(--z-dropdown); max-width: 300px; padding: 8px 10px; font-size: var(--font-caption); pointer-events: none; }
@@ -152,6 +192,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #rail.menu-open { display: none; }
 .card[hidden] { display: none; }
 .card { padding: var(--space-3); font-size: var(--font-secondary); line-height: 1.4; min-width: 220px; animation: indicator-modal-in 120ms ease-out; }
+#draw-card { line-height: 1.45; }
+#draw-card .head { margin-bottom: 0; }
+#draw-card .title .name { font-size: var(--font-title); line-height: 1.3; }
+#draw-card .meta { margin: 0; font-size: var(--font-caption); letter-spacing: .02em; opacity: .55; }
+#draw-card > .group, #draw-card > .people { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }
+#draw-card > .people { gap: var(--space-1); }
+#draw-card .caption { font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; opacity: .55; }
+#draw-card .field .grow { flex: 1; }
+/* × closes: 28 px, no border, on the head's middle line */
+.card .head .close, .plate .close { width: 28px; height: 28px; flex: none; padding: 0; border: 0; background: none; cursor: pointer; font-size: var(--font-title); line-height: 1; color: var(--ink); }
+.card .head .close:hover, .plate .close:hover { background: var(--hover-bg); color: var(--ink-strong); }
 @keyframes indicator-modal-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .card .head { display: flex; gap: 10px; align-items: center; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--hairline); }
 .card .head .preset-icon { width: 28px; height: 28px; }
@@ -174,11 +225,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card .row .n { opacity: .62; font-variant-numeric: tabular-nums; }
 .badge-square, .badge-diamond { display: inline-block; width: 6px; height: 6px; background: currentColor; flex: none; }
 .badge-diamond { transform: rotate(45deg) scale(.9); }
-.card .field input[type=range] { flex: 1; accent-color: var(--accent); }
-.card .field input[type=number], .card .field select { background: var(--paper); border: 1px solid var(--hairline); padding: 3px 6px; }
-.card .field input[type=number] { width: 4.5em; }
+.card .field input[type=range] { flex: 1; min-width: 0; height: var(--control-compact); margin: 0; accent-color: var(--accent); }
+.card .field output { min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
 .card .field input[type=color] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--hairline); background: none; }
-.card textarea { width: 100%; box-sizing: border-box; background: var(--paper); border: 1px solid var(--hairline); padding: 4px 6px; resize: vertical; min-height: 36px; margin-top: 6px; }
+/* the note: 2 rows, growing with its words to 6 (60 sets rows where field-sizing is not there), no handle */
+.card textarea { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 6px 8px; background: none; border: 1px solid var(--hairline); line-height: 1.45; resize: none;
+  field-sizing: content; min-height: calc(2 * 1.45em + 14px); max-height: calc(6 * 1.45em + 14px); overflow: auto; }
+#draw-card .field.note .description { padding: 7px 0; }
 .stepper { display: inline-flex; border: 1px solid var(--hairline); font-size: var(--font-caption); font-variant-numeric: tabular-nums; margin-top: 8px; }
 .stepper > * { padding: 3px 8px; border: 0; background: none; cursor: pointer; }
 .stepper > * + * { border-left: 1px solid var(--hairline); }
@@ -191,6 +244,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .link:hover { text-decoration-thickness: 2px; }
 .link.off { opacity: .45; text-decoration: none; cursor: default; }
 .description { white-space: pre-wrap; margin-top: 4px; }
+#draw-card .description { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .muted { opacity: .55; }
 .hint { font-size: var(--font-caption); opacity: .55; margin-top: 4px; }
 .err { color: var(--notice-alert); font-size: var(--font-caption); white-space: pre-wrap; }
@@ -203,43 +257,69 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .status[hidden] { display: none; }
 .status[data-level="busy"] { opacity: .8; }
 .status[data-level="error"] { color: var(--notice-alert); }
+/* the drawing step's notice beside it (30/60): the drawings not saved yet, and Undo after a + is taken back */
+.notice { max-width: 48ch; padding: 6px var(--space-3); box-sizing: border-box; }
+.notice .textbtn { margin-left: var(--space-2); }
+/* the rail's "Yours, hidden: N" line (my drawings left with no +; the drawing step fills it) */
+.yours-hidden { display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-3); font-size: var(--font-secondary); line-height: 1.45; }
+.yours-hidden #yours-hidden-words { flex: 1; min-width: 0; }
+.yours-hidden[hidden] { display: none; }
 .sheet-handle { display: none; }
 
-/* the camera's tip: how to move the view, low over the middle of the map on every load, gone after a few
-   seconds or the first touch of the map; the toolbar's ? brings it back */
+/* the camera's tip: how to move the view, low over the middle of the map on every load, until its × closes it;
+   "Don't show this again" keeps it closed on later loads; the toolbar's ? opens or closes it */
 .camera-tip { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); bottom: 64px; transform: translateX(-50%);
-  z-index: var(--z-chrome); padding: 10px 16px; font-size: var(--font-secondary); color: var(--ink-strong); text-align: center; pointer-events: none;
-  max-width: min(640px, calc(100% - var(--panel-rail) - 4 * var(--float-gutter))); box-sizing: border-box; transition: opacity .6s ease-out; }
-.camera-tip[hidden] { display: none; }
-.camera-tip.fading { opacity: 0; }
-.camera-tip .sel { margin-top: 4px; font-size: var(--font-caption); color: var(--ink); }
+  z-index: var(--z-chrome); width: max-content; max-width: min(560px, calc(100% - var(--panel-rail) - 4 * var(--float-gutter))); box-sizing: border-box; }
+.camera-tip .lines { color: var(--ink-strong); }
+.camera-tip .forever { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-compact); cursor: pointer; }
+.camera-tip .forever input { accent-color: var(--accent); margin: 0; }
+/* the plates over the map (the camera tip, the name plate): padding 12, body 13/1.45, a title of 15 over a hairline
+   (8 above it, 12 below), blocks 12 apart, the controls in one row of 32 px */
+.camera-tip, .name-plate { padding: var(--space-3); font-size: var(--font-secondary); line-height: 1.45; display: flex; flex-direction: column; gap: var(--space-3); }
+.camera-tip[hidden], .name-plate[hidden] { display: none; }
+.plate-head { display: flex; align-items: center; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--hairline); }
+.camera-tip h2, .name-plate h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--font-title); line-height: 1.3; font-weight: var(--weight-strong); color: var(--ink-strong); }
+.name-plate h2 { padding-bottom: var(--space-2); border-bottom: 1px solid var(--hairline); }
 
 /* the name plate (80-ask-your-name.ts): over the middle of the map on a first visit, and the toolbar's name chip */
 .name-plate { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); top: 38%; transform: translate(-50%, -50%);
-  z-index: var(--z-modal); width: min(360px, calc(100% - 32px)); box-sizing: border-box; padding: var(--space-4); font-size: var(--font-secondary); }
-.name-plate[hidden] { display: none; }
-.name-plate h2 { margin: 6px 0 4px; font-size: var(--font-heading); font-weight: var(--weight-strong); color: var(--ink-strong); }
-.name-plate .hint { margin: 0 0 10px; line-height: 1.4; }
-.name-plate input { width: 100%; box-sizing: border-box; min-height: var(--control-height); padding: 0 10px; background: var(--paper); border: 1px solid var(--hairline); }
-.name-plate .actions { display: flex; gap: 8px; margin-top: 10px; }
-.name-plate .actions .primary { min-height: var(--control-height); }
-.name-plate .wide { width: 100%; margin-top: 10px; }
-.name-plate p.hint:last-child { margin: 10px 0 0; }
+  z-index: var(--z-modal); width: min(400px, calc(100% - 2 * var(--float-gutter))); box-sizing: border-box; }
+.name-plate .body { margin: 0; }
+.name-plate input { flex: 1; min-width: 0; box-sizing: border-box; height: var(--control-compact); padding: 0 8px; background: none; border: 1px solid var(--hairline); }
+.name-plate .actions { display: flex; gap: var(--space-2); }
+.name-plate .wide { flex: 1; }
 .name-chip { max-width: 18ch; }
 .name-chip .word { overflow: hidden; text-overflow: ellipsis; }
 .name-chip .initials { display: none; }
 
-/* ── layers, zoom, credits ──────────────────────────────────────────────── */
+/* the About plate (85-credit-the-sources.ts): the map's sources over the middle of the map, behind the toolbar's ⓘ;
+   the card hierarchy's sizes (title 15, body 13, captions 11, 12 px padding, an 8/12 rhythm), a hairline only under the title */
+.about-plate { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); top: 50%; transform: translate(-50%, -50%);
+  z-index: var(--z-modal); width: min(520px, calc(100% - 2 * var(--float-gutter))); max-height: calc(100% - 2 * (var(--control-height) + 2 * var(--float-gutter)));
+  overflow: auto; box-sizing: border-box; padding: var(--space-3); font-size: var(--font-secondary); line-height: 1.5; }
+.about-plate[hidden] { display: none; }
+.about-plate h2 { margin: 0 0 var(--space-3); padding: 0 36px var(--space-2) 0; border-bottom: 1px solid var(--hairline);
+  font-size: 15px; line-height: 28px; font-weight: var(--weight-strong); color: var(--ink-strong); }
+.about-plate .close { position: absolute; top: var(--space-3); right: var(--space-3); }
+.about-plate .sources { width: 100%; border-collapse: collapse; }
+.about-plate .sources th { width: 34%; padding: 0 var(--space-3) var(--space-3) 0; text-align: left; vertical-align: top; font-weight: var(--weight-body); color: var(--ink); }
+.about-plate .sources td { padding: 0 0 var(--space-3); vertical-align: top; color: var(--ink-strong); }
+.about-plate .sources tr:last-child > * { padding-bottom: 0; }
+.about-plate .provider + .provider { margin-top: var(--space-2); }
+.about-plate .provider a { color: var(--ink-strong); text-decoration: underline; text-underline-offset: 2px; }
+.about-plate .provider a:hover { text-decoration-thickness: 2px; }
+.about-plate .detail, .about-plate .licence { display: block; font-size: var(--font-caption); color: var(--ink); }
+
+/* ── layers, zoom ───────────────────────────────────────────────────────── */
 #layers { min-width: 240px; }
 #layers .eyebrow { margin-bottom: 6px; }
 /* the settings (how the ground looks) sit below the layers, set apart by space alone */
 #layers .layer { display: flex; gap: 8px; align-items: center; min-height: 30px; cursor: pointer; }
 #layers input { accent-color: var(--accent); margin: 0; }
-#zoom { position: absolute; right: var(--float-gutter); bottom: 34px; display: flex; flex-direction: column; z-index: var(--z-chrome); }
+#zoom { position: absolute; right: var(--float-gutter); bottom: var(--float-gutter); display: flex; flex-direction: column; z-index: var(--z-chrome); }
 #zoom button { width: var(--map-control-cell); height: var(--map-control-cell); border: 1px solid var(--hairline); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); cursor: pointer; font-size: 16px; line-height: 1; padding: 0; }
 #zoom button + button { border-top: 0; }
 #zoom button:hover { background: var(--hover-bg-strong); }
-#credits { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px var(--float-gutter); font-size: 10.5px; opacity: .8; background: rgba(13, 13, 13, .55); z-index: var(--z-chrome); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── on-map elements (CSS2D) ────────────────────────────────────────────── */
 .object-label, .hotspot-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
@@ -263,6 +343,13 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .kite.active { transform: scale(1.4); }
 .kite.active .kite-glyph { text-shadow: 0 1px 0 var(--selection), 0 -1px 0 var(--selection), 1px 0 0 var(--selection), -1px 0 0 var(--selection); }
 #labels .cursor-kite .kite { pointer-events: none; opacity: .9; }
+/* a finger's kites: 32 px wide in a 44 px hit area (the box's corners and stem size themselves, 50) */
+@media (pointer: coarse) {
+  .kite { left: -16px; width: 32px; height: 46px; }
+  .kite::before { content: ""; position: absolute; inset: -6px; }
+  .kite-glyph { font-size: 27px; }
+  .kite-stem { height: 14px; }
+}
 .kite-hint { position: absolute; left: 14px; bottom: 26px; white-space: nowrap; font-size: var(--font-caption); color: var(--ink-strong); padding: 2px 6px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
 
 /* ── keyboard: focus shows as City Edit's selection, a white hairline with square corners ── */
@@ -270,9 +357,9 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .card .row:focus-visible { outline-offset: -1px; }
 #layers input:focus-visible { outline-offset: 1px; }
 
-/* ── narrow screens: the rail is a bottom sheet above the credits; the layers fold to their title ── */
+/* ── narrow screens: the rail is a bottom sheet on the bottom edge; the layers fold to their title ── */
 @media (max-width: 900px) {
-  :root { --panel-rail: 300px; --credits-height: 22px; }
+  :root { --panel-rail: 300px; }
   #chrome { right: var(--float-gutter); }
   #chrome > * { max-width: 100%; box-sizing: border-box; }
   .toolbar { width: 100%; }
@@ -287,19 +374,22 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .tool.add .armed { flex: none; }
   #preset-list.found { width: auto; height: auto; max-height: 45vh; }
   #preset-list.sheet { overflow: auto; max-height: 45vh; }
-  #rail { top: auto; left: 0; right: 0; bottom: var(--credits-height); width: auto; max-height: 40vh; gap: var(--space-2);
+  #rail { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 40vh; gap: var(--space-2);
     padding: 0 var(--float-gutter) var(--float-gutter); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
     border-top: 1px solid var(--plate-line); }
   #rail.folded > :not(.sheet-handle) { display: none; }
   #rail .card { animation: none; }
+  #rail #draw-card .head { position: sticky; top: calc(var(--control-height) + 1px); z-index: 1; margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+    padding: var(--space-3) var(--space-3) var(--space-2); background: var(--plate-tint); }
   .sheet-handle { display: flex; align-items: center; justify-content: center; position: sticky; top: 0; z-index: 1; min-height: var(--control-height);
     margin: 0 calc(-1 * var(--float-gutter)); background: var(--plate-tint); border: 0; border-bottom: 1px solid var(--hairline); cursor: pointer;
     font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; }
-  #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + var(--float-gutter)); }
+  #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
   #zoom button { width: var(--control-height); height: var(--control-height); }
   .hover-card { display: none; }
-  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--credits-height) + 60px); }
+  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + 60px); }
   .name-plate { left: 50%; top: 30%; }
+  .about-plate { left: 50%; }
   .name-chip { flex: none; }
 }
 

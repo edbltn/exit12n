@@ -11,7 +11,7 @@
 // light grey so the easement reads as the subject, a light rim along the board's edge. Where a placement is refused, the easement's line and the rim near it
 // flash for a moment. The shading is a GLSL chunk shared with the streets and the skirt; the
 // tier shading alone is patched into the structures' and the objects' materials too.
-import { Color, LinearSRGBColorSpace, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
+import { Color, DataTexture, LinearSRGBColorSpace, RGBAFormat, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
 import { glslColour, palette, toSun } from "./38-choose-the-palette";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
 import { EDGE_ROW, MAX_EDGES, edgeSegments, type Region } from "./25-mark-the-region";
@@ -323,7 +323,15 @@ export interface TerrainMaterialOptions {
 
 /** The terrain material: cut at the board's edge (alpha to coverage over the cut's pixels), textured with the ortho
  *  as a detail, hillshade, overlay, the study areas. */
-export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.85, shade = 0.35 }: TerrainMaterialOptions): ShaderMaterial & { ready: Promise<Texture> } {
+/** What the terrain shows where its ortho did not load: one lawn-coloured texel (hue ~54°, light ~0.42), so the
+ *  summer-grass grading still turns it green and the detail layer stays neutral. Made once, on first need. */
+let standIn: DataTexture | null = null;
+export function orthoStandIn(): Texture {
+  if (!standIn) { standIn = new DataTexture(new Uint8Array([120, 117, 92, 255]), 1, 1, RGBAFormat); standIn.needsUpdate = true; }
+  return standIn;
+}
+
+export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.85, shade = 0.35 }: TerrainMaterialOptions): ShaderMaterial & { ready: Promise<Texture | null> } {
   const tex = new TextureLoader();
   const uniforms = UniformsUtils.merge([UniformsLib.lights]) as Record<string, IUniform>;
   Object.assign(uniforms, shared, {
@@ -332,13 +340,18 @@ export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.
     uGreen: { value: green },
     uShade: { value: shade },
   });
-  const mat = new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true, alphaToCoverage: true }) as ShaderMaterial & { ready: Promise<Texture> };
-  mat.ready = new Promise<Texture>((resolve, reject) => {
+  const mat = new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true, alphaToCoverage: true }) as ShaderMaterial & { ready: Promise<Texture | null> };
+  // the ortho is the ground's photo: when it does not come (a 404, a dropped connection) the ground is still the
+  // ground, so this resolves to null over the stand-in rather than failing the start-up
+  mat.ready = new Promise<Texture | null>((resolve) => {
     tex.load(orthoUrl, (t) => {
       t.colorSpace = NoColorSpace; // sampled raw and written raw: no double conversion
       t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 8;
       uniforms.uOrtho!.value = t; resolve(t);
-    }, undefined, (e) => reject(new Error(`ortho failed to load: ${orthoUrl} ${String(e)}`)));
+    }, undefined, () => {
+      console.warn(`The ground's photo did not load (${orthoUrl}); the ground shows without it.`);
+      uniforms.uOrtho!.value = orthoStandIn(); resolve(null);
+    });
   });
   return mat;
 }

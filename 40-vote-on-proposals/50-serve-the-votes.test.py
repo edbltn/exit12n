@@ -1,4 +1,6 @@
 import importlib
+
+import pytest
 import os
 import sys
 
@@ -24,7 +26,9 @@ def test_submit_vote_and_ownership(tmp_path, monkeypatch):
     sub = r.json()
     assert sub["authorId"] == api.hash_id("voter-aaaaaaaa") and "voter-aaaaaaaa" not in str(sub)
     assert sub["votes"] == [{"voterId": sub["authorId"], "dir": 1}]  # placed with its author's +, in the POST
-    assert c.post("/api/submissions", json=SUB, headers=a).status_code == 409
+    assert c.post("/api/submissions", json=SUB, headers=a).status_code == 201  # the author's retry: acknowledged as saved
+    assert c.post("/api/submissions", json={**SUB, "widthM": 2}, headers=a).status_code == 409  # another drawing under that id
+    assert c.post("/api/submissions", json=SUB, headers=b).status_code == 409  # someone else's
     # votes: one per device, replaced on change, removed on 0
     assert sum(v["dir"] for v in c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=a).json()["votes"]) == 1
     assert sum(v["dir"] for v in c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=b).json()["votes"]) == 2
@@ -83,3 +87,253 @@ def test_the_author_always_edits_and_others_fork(tmp_path, monkeypatch):
     orig = next(s for s in c.get("/api/submissions").json() if s["id"] == "sub-000001")
     assert orig["widthM"] == 3 and len(orig["votes"]) == 2
     assert c.delete("/api/submissions/sub-000001", headers=a).status_code == 204
+
+
+TREE = {"kind": "tree", "id": "tree:10.0:20.0", "footprint": {"x": 10, "y": 20, "radiusM": 4}}
+COURT = {"kind": "court", "id": "area:court:0badf00d", "footprint": {"x": 14, "y": 7.5, "radiusM": 11.57, "ring": [[0, 0], [28, 0], [28, 15], [0, 15]]}}
+REMOVE = {"id": "rm-0000001", "kind": "point", "typeId": "remove-tree", "widthM": 8, "shape": "circle", "color": "#aa3377", "coords": [[10, 20, 7]], "existing": TREE}
+MOVE = {"id": "mv-0000001", "kind": "point", "typeId": "move-tree", "widthM": 8, "shape": "circle", "color": "#aa3377", "coords": [[30, 40, 5]], "existing": TREE, "from": [10, 20, 7]}
+
+
+def test_changes_to_what_is_there_carry_the_thing_and_are_checked(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    if "existing" not in api.SubmissionIn.model_fields:
+        pytest.skip("the API does not carry `existing` yet (audit/needs-move-remove-api.md, the api-store worker)")
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    b = {"X-Voter-Id": "voter-bbbbbbbb"}
+    post = lambda body, who=a: c.post("/api/submissions", json=body, headers=who).status_code  # noqa: E731
+    # a change names the thing it is about, of the kind its type says, with an id of that kind, sitting on it
+    assert post({**REMOVE, "existing": None}) == 400
+    assert post({**REMOVE, "existing": {**TREE, "kind": "court"}}) == 400
+    assert post({**REMOVE, "existing": {**TREE, "id": "area:court:deadbeef"}}) == 400
+    assert post({**REMOVE, "existing": {**TREE, "id": "tree:1;DROP"}}) == 422
+    assert post({**REMOVE, "existing": {**TREE, "kind": "bench"}}) == 422
+    assert post({**REMOVE, "coords": [[40, 20, 7]]}) == 400  # a removal sits where the thing is
+    assert post({**REMOVE, "from": [10, 20, 7]}) == 400  # a removal has no from
+    assert post({**REMOVE, "kind": "line", "coords": [[10, 20, 7], [12, 20, 7]]}) == 400  # a change is a point
+    assert post({**MOVE, "from": None}) == 400  # a move says where the thing stands today
+    assert post({**MOVE, "from": [50, 50, 1]}) == 400  # and that is on the thing
+    assert post({**SUB, "id": "plain-00001", "existing": TREE}) == 400  # an ordinary proposal is about nothing that is there
+    assert post({**SUB, "id": "plain-00002", "from": [1, 2, 3]}) == 400
+    r = c.post("/api/submissions", json=REMOVE, headers=a)
+    assert r.status_code == 201
+    saved = r.json()
+    assert saved["from"] is None and saved["existing"]["kind"] == "tree" and saved["existing"]["id"] == TREE["id"]
+    assert {k: saved["existing"]["footprint"][k] for k in ("x", "y", "radiusM")} == TREE["footprint"] and saved["existing"]["footprint"].get("ring") is None
+    assert saved["votes"] == [{"voterId": saved["authorId"], "dir": 1}]  # the author's auto-vote, as for any drawing
+    assert c.post("/api/submissions", json=MOVE, headers=a).status_code == 201
+    court = {**REMOVE, "id": "rm-0000002", "typeId": "remove-court", "widthM": 23.14, "coords": [[14, 7.5, 2]], "existing": COURT}
+    assert post(court) == 201
+    listed = {s["id"]: s for s in c.get("/api/submissions").json()}
+    assert listed["mv-0000001"]["from"] == [10, 20, 7] and listed["mv-0000001"]["existing"]["id"] == TREE["id"]
+    assert listed["rm-0000002"]["existing"]["footprint"]["ring"] == COURT["footprint"]["ring"]
+    # a second identity votes against the removal, as on any drawing; the author still edits it, the thing kept
+    assert sum(v["dir"] for v in c.post("/api/submissions/rm-0000001/vote", json={"dir": -1}, headers=b).json()["votes"]) == 0
+    edited = c.put("/api/submissions/rm-0000001", json={**REMOVE, "note": "it blocks the view"}, headers=a).json()
+    assert edited["note"] == "it blocks the view" and edited["existing"]["id"] == TREE["id"]
+    assert c.put("/api/submissions/rm-0000001", json={**REMOVE, "existing": None}, headers=a).status_code == 400
+    # the export carries the thing and the from
+    feats = {f["properties"]["id"]: f for f in c.get("/api/export.geojson").json()["features"]}
+    assert feats["rm-0000001"]["properties"]["existing"]["id"] == TREE["id"]
+    assert feats["mv-0000001"]["properties"]["from"] == [10, 20, 7]
+    assert feats["sub-000001"]["properties"]["existing"] is None if "sub-000001" in feats else True
+
+
+# ── the audit of 2026-11-01: geometry, bounds, races, and what happens after the commit ────────────
+import json
+import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+A = {"X-Voter-Id": "voter-aaaaaaaa"}
+B = {"X-Voter-Id": "voter-bbbbbbbb"}
+JSON = {"Content-Type": "application/json"}
+
+
+def test_a_road_is_closed_to_cars_by_a_remove_road_along_its_line(tmp_path, monkeypatch):
+    """A road (a driveable way of streets.json) is a thing that is there: its removal is a line along the way, carrying the
+    way as `existing` {kind: road, id: way:<id>}; a tree's id under the road kind is refused."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    road = {"kind": "road", "id": "way:5668966", "footprint": {"x": 50, "y": 0, "radiusM": 3.25, "path": [[0, 0], [100, 0]]}}
+    body = {"id": "rm-road-001", "kind": "line", "typeId": "remove-road", "widthM": 6.5, "color": "#aa3377", "coords": [[0, 0, 3], [100, 0, 3]],
+            "waypoints": [[0, 0, 3], [100, 0, 3]], "label": "Close the road to cars", "existing": road}
+    r = c.post("/api/submissions", json=body, headers=a)
+    assert r.status_code == 201, r.text
+    assert r.json()["existing"]["kind"] == "road" and r.json()["existing"]["id"] == "way:5668966"
+    assert c.post("/api/submissions", json={**body, "id": "rm-road-002", "existing": {**road, "id": "tree:10.0:20.0"}}, headers=a).status_code == 400
+    assert c.post("/api/submissions", json={**body, "id": "rm-road-003", "kind": "point", "coords": [[50, 0, 3]], "waypoints": None}, headers=a).status_code == 400  # a road's change is a line
+    assert c.post("/api/submissions", json={**body, "id": "mv-road-001", "typeId": "move-road", "from": [50, 0, 3]}, headers=a).status_code == 400  # a road is closed, never moved
+
+def raw_post(c, body: str, who=A):
+    """POST a body as text: JSON syntax (NaN, Infinity, 1e400) that json= would never produce."""
+    return c.post("/api/submissions", content=body, headers={**who, **JSON})
+
+
+def test_non_finite_or_malformed_coordinates_are_refused_and_nothing_is_saved(tmp_path, monkeypatch):
+    """A-01: every coordinate is a finite metre within the board; anything else is 422 and leaves no row."""
+    c, api = make_client(tmp_path, monkeypatch)
+    for bad in ("NaN", "Infinity", "-Infinity", "1e400", '"1"', "null"):
+        r = raw_post(c, json.dumps({**SUB, "id": f"bad-{abs(hash(bad))}"}).replace("[1, 2, 3.5]", f"[{bad}, 2, 3.5]"))
+        assert r.status_code == 422, (bad, r.status_code, r.text[:200])
+    for coords in ([[1, 2]], [[1, 2, 3, 4]], [[]], [["a", "b", "c"]], [[api.BOARD_HALF_M + 1, 0, 0]], [[0, -api.BOARD_HALF_M - 1, 0]], [[0, 0, 1e9]], []):
+        assert c.post("/api/submissions", json={**SUB, "coords": coords}, headers=A).status_code == 422, coords
+    line = {**SUB, "id": "line-000009", "kind": "line", "coords": [[0, 0, 1], [1, 0, 1]]}
+    assert raw_post(c, json.dumps({**line, "waypoints": [[0, 0, 1], [1, 0, 1]]}).replace("[1, 0, 1]]}", "[1e400, 0, 1]]}")).status_code == 422
+    assert c.post("/api/submissions", json={**line, "waypoints": [[0, 0], [1, 0]]}, headers=A).status_code == 422
+    assert c.get("/api/submissions").json() == []
+    assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
+
+
+def test_a_poisoned_row_hides_itself_and_the_feed_stays_whole(tmp_path, monkeypatch):
+    """A-01: a row with non-finite geometry already in the database (from before the check) is dropped from the feed
+    and the export, logged once; every healthy row and its votes stay visible; the bad row and its votes stay stored."""
+    c, api = make_client(tmp_path, monkeypatch)
+    assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
+    assert c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=B).status_code == 200
+    con = sqlite3.connect(tmp_path / "t.sqlite")
+    con.execute("INSERT INTO submissions (id, kind, type_id, width_m, shape, color, coords, waypoints, author_id, created_at, updated_at)"
+                " VALUES ('bad-000001', 'point', 'add-tree', 1.5, 'circle', '#6f9b2c', '[[Infinity, 2, 3.5]]', NULL, 'someone', 1, 1)")
+    con.execute("INSERT INTO votes VALUES ('bad-000001', 'someone', 'ip', 1, 1)")
+    con.commit()
+    con.close()
+    feed = c.get("/api/submissions")
+    assert feed.status_code == 200
+    assert [(s["id"], len(s["votes"])) for s in feed.json()] == [("sub-000001", 2)]
+    export = c.get("/api/export.geojson")
+    assert export.status_code == 200 and [f["properties"]["id"] for f in export.json()["features"]] == ["sub-000001"]
+    assert c.get("/api/health").status_code == 200
+    con = sqlite3.connect(tmp_path / "t.sqlite")
+    assert con.execute("SELECT count(*) FROM votes WHERE submission_id = 'bad-000001'").fetchone()[0] == 1
+    con.close()
+
+
+def test_waypoints_and_the_shape_of_a_drawing_are_bounded(tmp_path, monkeypatch):
+    """A-08: waypoints have a cap like coords; a point is one coordinate with no waypoints, a line at least two of each."""
+    c, api = make_client(tmp_path, monkeypatch)
+    line = {"id": "line-000001", "kind": "line", "typeId": "add-a-path", "widthM": 2, "color": "#9a9719", "coords": [[0, 0, 1], [1, 0, 1], [2, 0, 1]]}
+    assert c.post("/api/submissions", json={**line, "waypoints": [[0, 0, 1]] * (api.MAX_WAYPOINTS + 1)}, headers=A).status_code == 422
+    assert c.post("/api/submissions", json={**line, "waypoints": [[0, 0, 1]]}, headers=A).status_code == 422  # one waypoint is no line
+    assert c.post("/api/submissions", json={**line, "coords": [[0, 0, 1]]}, headers=A).status_code == 422  # a line of one vertex
+    assert c.post("/api/submissions", json={**SUB, "coords": [[1, 2, 3], [4, 5, 6]]}, headers=A).status_code == 422  # a point of two
+    assert c.post("/api/submissions", json={**SUB, "waypoints": [[1, 2, 3], [4, 5, 6]]}, headers=A).status_code == 422  # a point with waypoints
+    assert c.get("/api/submissions").json() == []
+    assert c.post("/api/submissions", json={**line, "waypoints": [[0, 0, 1], [2, 0, 1]]}, headers=A).status_code == 201
+    assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
+
+
+def test_a_body_over_the_cap_is_refused_as_it_streams_in(tmp_path, monkeypatch):
+    """A-08: a request body over BODY_LIMIT bytes is 413, counted as it arrives, with or without a Content-Length."""
+    c, api = make_client(tmp_path, monkeypatch)
+    big = json.dumps({**SUB, "note": "x" * (api.BODY_LIMIT + 16)}).encode()
+    assert c.post("/api/submissions", content=big, headers={**A, **JSON}).status_code == 413
+
+    def chunks():
+        for i in range(0, len(big), 64 * 1024):
+            yield big[i:i + 64 * 1024]
+
+    assert c.post("/api/submissions", content=chunks(), headers={**A, **JSON}).status_code == 413
+    assert c.get("/api/submissions").json() == []
+    assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201  # the cap leaves a normal POST alone
+
+
+def test_a_replayed_post_is_acknowledged_and_a_different_one_refused(tmp_path, monkeypatch):
+    """A-05 (replay policy): the same author sending the same drawing again (a retry) gets it back as saved, 201;
+    the same id with another payload, or from someone else, is a conflict."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    first = c.post("/api/submissions", json=SUB, headers=A)
+    again = c.post("/api/submissions", json=SUB, headers=A)
+    assert first.status_code == again.status_code == 201 and again.json() == first.json()
+    assert c.post("/api/submissions", json={**SUB, "widthM": 9}, headers=A).status_code == 409
+    assert c.post("/api/submissions", json=SUB, headers=B).status_code == 409
+    assert len(c.get("/api/submissions").json()) == 1
+
+
+def test_two_posts_of_one_id_at_once_answer_201_and_409(tmp_path, monkeypatch):
+    """A-05: two creates of one id from two people at the same moment: one saved, one conflict, never a 500."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    with ThreadPoolExecutor(2) as pool:
+        codes = sorted(r.status_code for r in pool.map(lambda who: c.post("/api/submissions", json=SUB, headers=who), (A, B)))
+    assert codes == [201, 409]
+    assert len(c.get("/api/submissions").json()) == 1
+
+
+def test_the_owner_check_lives_in_the_write(tmp_path, monkeypatch):
+    """A-06: an authorised edit that pauses while its row is deleted and the id re-used by someone else is refused
+    at the write (403), and the new owner's drawing is untouched."""
+    c, api = make_client(tmp_path, monkeypatch)
+    assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
+    store = api.app.state.store
+    real = store.update_submission
+    reached, go = threading.Event(), threading.Event()
+
+    def held(*args, **kw):
+        reached.set()
+        go.wait(5)
+        return real(*args, **kw)
+
+    monkeypatch.setattr(store, "update_submission", held)
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(c.put, "/api/submissions/sub-000001", json={**SUB, "note": "alice's late edit"}, headers=A)
+        assert reached.wait(5)
+        assert c.delete("/api/submissions/sub-000001", headers=A).status_code == 204
+        recreated = c.post("/api/submissions", json={**SUB, "note": "bob's drawing"}, headers=B).json()
+        go.set()
+        late = pending.result(10)
+    assert late.status_code == 403, late.text
+    now = c.get("/api/submissions").json()
+    assert [(s["id"], s["authorId"], s["note"]) for s in now] == [("sub-000001", recreated["authorId"], "bob's drawing")]
+    assert c.put("/api/submissions/gone-000001", json=SUB, headers=A).status_code == 404
+
+
+def test_a_failed_name_lookup_after_the_commit_still_answers_201(tmp_path, monkeypatch):
+    """A-03 (the name part): once the drawing and its vote are committed, a failed name lookup is logged and the
+    answer is still 201 with the drawing; a retry is acknowledged, not refused."""
+    c, api = make_client(tmp_path, monkeypatch)
+
+    def unreachable(*_):
+        raise RuntimeError("the people table could not be read")
+
+    monkeypatch.setattr(api, "row_of", unreachable)
+    r = c.post("/api/submissions", json=SUB, headers=A)
+    assert r.status_code == 201 and r.json()["votes"] == [{"voterId": r.json()["authorId"], "dir": 1}]
+    assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
+    assert len(c.get("/api/submissions").json()) == 1
+
+
+def _import_in_a_subprocess(env: dict) -> "subprocess.CompletedProcess":
+    """Import the API module in a fresh interpreter with exactly these variables on top of a clean environment."""
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
+            "PYTHONPATH": os.pathsep.join(os.path.join(root, d) for d in ("10-fetch-the-ground", "40-vote-on-proposals", "60-describe-hotspots"))}
+    return subprocess.run([sys.executable, "-c", "import serve_the_votes"], env={**base, **env}, capture_output=True, text=True, timeout=60)
+
+
+def test_production_refuses_to_start_without_an_identity_salt(tmp_path):
+    """A silently different salt detaches every browser from its drawings and lets everyone vote again, so a
+    production service (EXIT12N_ENV=prod, or any Postgres) must refuse to start without VOTE_IDENTITY_SALT."""
+    db = str(tmp_path / "votes.sqlite")
+    for env in ({"EXIT12N_ENV": "prod", "EXIT12N_DB_PATH": db}, {"EXIT12N_DATABASE_URL": "postgresql://nobody@127.0.0.1:1/none"}):
+        r = _import_in_a_subprocess(env)
+        assert r.returncode != 0, f"started without a salt under {env}"
+        assert "VOTE_IDENTITY_SALT" in r.stderr
+    ok = _import_in_a_subprocess({"EXIT12N_ENV": "prod", "EXIT12N_DB_PATH": db, "VOTE_IDENTITY_SALT": "a-real-salt"})
+    assert ok.returncode == 0, ok.stderr[-500:]
+    local = _import_in_a_subprocess({"EXIT12N_DB_PATH": db})
+    assert local.returncode == 0, local.stderr[-500:]  # local development keeps the built-in salt
+
+
+def test_the_app_stops_the_presence_hub_at_shutdown(tmp_path, monkeypatch):
+    """The hub's ticker, announcement pump and bus end with the app (its lifespan), not with the process."""
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("EXIT12N_DB_PATH", str(tmp_path / "t.sqlite"))
+    sys.modules.pop("serve_the_votes", None)
+    api = importlib.import_module("serve_the_votes")
+    hub = api.app.state.live
+    with TestClient(api.app) as client:
+        with client.websocket_connect("/api/live") as ws:  # a page joining starts the ticker
+            hello = ws.receive_json()
+            assert hello["t"] == "hello"
+            assert hub._started and hub._ticker is not None
+    assert hub._started is False and hub._ticker is None, "the hub kept running after the app shut down"

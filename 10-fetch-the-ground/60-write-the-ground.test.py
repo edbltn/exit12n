@@ -44,7 +44,9 @@ def test_web_ortho_is_capped_and_still_a_jpeg():
     assert small.size == (150, 100) and small.format == "JPEG"
 
 
-@pytest.mark.skipif(not (DATA / "heights.json").exists(), reason="10-fetch-the-ground has not run")
+# A checkout carries only the web copies of the data; the full grids are pipeline outputs.
+@pytest.mark.skipif(not all((DATA / n).exists() for n in ("heights.f32", "heights-middle.f32", "heights-context.json")),
+                    reason="10-fetch-the-ground has not run (a checkout carries only the web copies)")
 def test_the_written_files_match_their_models():
     for name in ("heights.json", "heights-middle.json", "heights-context.json"):
         meta = GroundMeta.model_validate_json((DATA / name).read_text())
