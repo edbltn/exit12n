@@ -30,7 +30,7 @@ import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo } from "./60-show-the-drawing-chrome";
-import { ChangeObjects, ExistingPanel, loadWhatIsThere, pickStandingTree, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
+import { ChangeObjects, ExistingPanel, loadWhatIsThere, pickStandingTree, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 
 export type { Mode };
@@ -374,11 +374,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     return hit && hit.kind === "line" && tool.editable(hit) && !tool.isProvisional(hit) ? hit : null;
   }
   /** The drawing a press at a client pixel takes: one of mine no one else has voted on, met first along the press (its
-   *  object, or its footprint on the ground), never one behind a scanned tree, a building, a bridge or a pier. */
+   *  object, or its footprint on the ground), never one behind a bridge or a pier (a crown or a building never hides one). */
   function grabbable(clientX: number, clientY: number, p: Pick): Submission | null {
     const first = objects?.firstHit(clientX, clientY) ?? null;
     const groundM = ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y));
-    // something stands clear of the ground in front of the press point (lane strips lie on it: the footprint decides)
+    // a drawing's object, or a bridge or pier standing clear of the ground in front of the press point (55's pressPick:
+    // a crown or a building never blocks a drawing); else the footprint at the ground point decides (lane strips lie on it)
     const sub = first && first.distance < groundM - 0.5 ? (first.id ? tool.subs.get(first.id) ?? null : null) : tool.hitTest(p.x, p.y, grabM(p));
     return sub && tool.shapeable(sub) ? sub : null;
   }
@@ -408,14 +409,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const moving = tool.movingThing;
     act(tool.placeDot(p).then((s) => app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info")), "Placing the proposal");
   }
-  /** The thing already there a client pixel points at: a tree standing in front of the point (by the ray), else, over no
-   *  drawing, the thing on the ground there. Null before the things have loaded. */
+  /** The thing already there a client pixel points at (65's thingUnderPointer): none over a drawing, else a tree standing
+   *  in front of the point (by the ray), else the thing on the ground there; no tree at all while the Trees layer is
+   *  off. Null before the things have loaded. */
   function thingUnder(clientX: number, clientY: number, p: Pick, hit: Submission | null): Thing | null {
     if (!there) return null;
-    const standing = pickStandingTree(ground, there, clientX, clientY);
-    const groundM = ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y));
-    if (standing && standing.distance < groundM - 0.5) return standing.thing;
-    return !hit && p.inRegion ? there.at(p.x, p.y, grabM(p)) : null;
+    const treesShown = app.state.layers.trees;
+    return thingUnderPointer({ there, standing: hit || !treesShown ? null : pickStandingTree(ground, there, clientX, clientY, treesShown),
+      groundM: ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y)), drawingUnder: !!hit, treesShown, x: p.x, y: p.y, toleranceM: grabM(p), inRegion: p.inRegion });
   }
 
   // ── the ghost: the placement to come, under the cursor (or the finger) ──
@@ -558,8 +559,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       }
       app.setCursorTier(null);
       const under = p ? tool.hitTest(p.x, p.y, grabM(p)) : null;
-      // a thing already there (a tree standing in front, or over no drawing the court or path on the ground) wears its
-      // "here today" outline; a drawing behind a tree is not the one under the pointer
+      // over no drawing, a thing already there (a tree standing in front, or the court or path on the ground) wears its
+      // "here today" outline; a drawing under a crown is still the one under the pointer (a crown never takes it)
       const thing = p ? thingUnder(x, y, p, under) : null;
       const hit = thing ? null : under;
       // a line of mine to change shows the node a press would take; a place of mine moves once selected

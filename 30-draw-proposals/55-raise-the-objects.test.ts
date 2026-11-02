@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from "three";
-import { MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, settleHeight, standOn } from "./55-raise-the-objects";
+import { MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, settleHeight, standOn, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -94,5 +94,29 @@ describe("padSkirt", () => {
     expect(skirt.scale.x).toBeCloseTo(18.3 - 0.02, 4);
     expect(skirt.scale.z).toBeCloseTo(9.1 - 0.02, 4);
     expect(skirt.position.y).toBe(0);
+  });
+});
+
+describe("pressPick: what a press takes from a ray's hits", () => {
+  const all = () => true;
+  const hit = (layer: RayHit["layer"], distance: number, id: string | null = null): RayHit => ({ layer, distance, id });
+  it("takes the drawing behind a nearer crown or building: they never block a drawing (the bench under a crown, 2026-11-01)", () => {
+    expect(pressPick([hit("trees", 40), hit("drawing", 45, "bench")], all)).toEqual({ id: "bench", distance: 45 });
+    expect(pressPick([hit("buildings", 30), hit("drawing", 45, "bench")], all)).toEqual({ id: "bench", distance: 45 });
+    expect(pressPick([hit("drawing", 45, "bench"), hit("trees", 40)], all)).toEqual({ id: "bench", distance: 45 }); // in any order
+  });
+  it("still lets a nearer bridge or pier hide a drawing (the viaduct's deck takes a press)", () => {
+    expect(pressPick([hit("bridges", 30), hit("drawing", 45, "lane")], all)).toEqual({ id: null, distance: 30 });
+    expect(pressPick([hit("trees", 20), hit("piers", 30), hit("drawing", 45, "lane")], all)).toEqual({ id: null, distance: 30 });
+  });
+  it("takes the nearest of several drawings, and nothing from a crown or a building alone", () => {
+    expect(pressPick([hit("drawing", 50, "far"), hit("drawing", 44, "near"), hit("trees", 40)], all)).toEqual({ id: "near", distance: 44 });
+    expect(pressPick([hit("trees", 40), hit("buildings", 60)], all)).toBeNull();
+    expect(pressPick([], all)).toBeNull();
+  });
+  it("does not see a hidden layer at all: its hits neither block nor take", () => {
+    const noBridges = (l: string) => l !== "bridges";
+    expect(pressPick([hit("bridges", 30), hit("drawing", 45, "lane")], noBridges)).toEqual({ id: "lane", distance: 45 });
+    expect(pressPick([hit("bridges", 30)], noBridges)).toBeNull();
   });
 });

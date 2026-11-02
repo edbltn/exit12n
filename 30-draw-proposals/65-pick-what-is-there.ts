@@ -125,9 +125,10 @@ export class WhatIsThere {
     return out;
   }
   /** The thing under a point, within `toleranceM` of its edge: a tree first (the nearest trunk among the crowns
-   *  holding it), then a walk path, then the smallest area. Null over open ground. */
-  at(x: number, y: number, toleranceM = 0): Thing | null {
-    const near = this.around(x, y).filter((t) => distanceToThing(t, x, y) <= toleranceM);
+   *  holding it), then a walk path, then the smallest area. Null over open ground. `keep` leaves some out (the trees,
+   *  while the Trees layer is off). */
+  at(x: number, y: number, toleranceM = 0, keep: (t: Thing) => boolean = () => true): Thing | null {
+    const near = this.around(x, y).filter((t) => keep(t) && distanceToThing(t, x, y) <= toleranceM);
     const rank = (t: Thing) => (t.kind === "tree" ? 0 : t.path ? 1 : 2);
     let best: Thing | null = null, bd = Infinity;
     for (const t of near) {
@@ -213,9 +214,10 @@ export async function loadWhatIsThere(ground: Ground): Promise<{ there: WhatIsTh
 const ray = new Raycaster(), ndc = new Vector2(), m4 = new Matrix4(), pos = new Vector3();
 /** The tree a ray through a client pixel meets first among the trees' instanced meshes (its instance's matrix names
  *  it), and how far: null when the ray meets no tree, or the instance is no tree the index knows. */
-export function pickStandingTree(ground: Ground, there: WhatIsThere, clientX: number, clientY: number): { thing: Thing; distance: number } | null {
-  const trees = ground.scene.getObjectByName("structures")?.getObjectByName("trees");
-  if (!trees?.visible) return null;
+export function pickStandingTree(ground: Ground, there: WhatIsThere, clientX: number, clientY: number, treesShown = true): { thing: Thing; distance: number } | null {
+  // a tree whose layer is off (Layers: Trees) is not there to the pointer at all
+  const structures = ground.scene.getObjectByName("structures"), trees = structures?.getObjectByName("trees");
+  if (!treesShown || !structures?.visible || !trees?.visible) return null;
   const r = ground.canvas.getBoundingClientRect();
   ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, ground.camera);
@@ -229,6 +231,18 @@ export function pickStandingTree(ground: Ground, there: WhatIsThere, clientX: nu
     if (thing) return { thing, distance: hit.distance };
   }
   return null;
+}
+
+/** The thing already there a pointer takes, from what is under it: no thing over a drawing (a crown in front never
+ *  takes the pointer from it), else a tree standing in front of the ground (`standing`, by the ray; `groundM` how far
+ *  the ground is), else, inside the drawable area, the thing on the ground there. With the Trees layer off no tree at
+ *  all, by its crown or its footprint: hidden things are not there to the pointer. */
+export function thingUnderPointer(o: { there: WhatIsThere; standing: { thing: Thing; distance: number } | null; groundM: number; drawingUnder: boolean;
+  treesShown: boolean; x: number; y: number; toleranceM: number; inRegion: boolean }): Thing | null {
+  if (o.drawingUnder) return null;
+  const standing = o.treesShown && o.standing?.thing.kind === "tree" ? o.standing : null;
+  if (standing && standing.distance < o.groundM - 0.5) return standing.thing;
+  return o.inRegion ? o.there.at(o.x, o.y, o.toleranceM, o.treesShown ? undefined : (t) => t.kind !== "tree") : null;
 }
 
 // ── the proposals a thing makes ───────────────────────────────────────────

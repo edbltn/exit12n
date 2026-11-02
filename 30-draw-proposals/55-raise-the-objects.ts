@@ -162,11 +162,29 @@ function ghostStrip(kit: ModelKit, coords: Parameters<typeof laneStrip>[1], widt
   return obj;
 }
 
-/** The board's layers (20-show-the-ground's structures) that stand up and so can hide a drawing from a press. */
-const STANDING = ["trees", "buildings", "bridges", "piers"];
+/** The board's layers (20-show-the-ground's structures) that stand up. */
+const STANDING = ["trees", "buildings", "bridges", "piers"] as const;
+type Standing = (typeof STANDING)[number];
+/** Those a press sees through: a crown or a building never hides a drawing from it (a bench under a crown, now that
+ *  objects stand on the ground; the lead, 2026-11-01). A bridge's deck or a pier still does. */
+const SEE_THROUGH: ReadonlySet<string> = new Set<Standing>(["trees", "buildings"]);
 
 /** What a press meets first: a drawing's object (its id), something standing on the board (null id), and how far. */
 export interface FirstHit { id: string | null; distance: number }
+/** One of a ray's hits: a drawing's object (its id), or a standing layer's mesh (null id), and how far. */
+export interface RayHit { id: string | null; layer: "drawing" | Standing; distance: number }
+
+/** What a press takes from a ray's hits: the nearest drawing, unless a bridge or a pier stands nearer (then that,
+ *  with a null id: it hides what is behind it). A crown or a building never blocks a drawing and is never taken; a
+ *  layer that is not shown (Layers) is not there at all. Null when the ray meets nothing a press takes or stops at. */
+export function pressPick(hits: readonly RayHit[], shown: (layer: Standing) => boolean): FirstHit | null {
+  for (const h of [...hits].sort((a, b) => a.distance - b.distance)) {
+    if (h.layer === "drawing") return { id: h.id, distance: h.distance };
+    if (!shown(h.layer) || SEE_THROUGH.has(h.layer)) continue;
+    return { id: null, distance: h.distance };
+  }
+  return null;
+}
 
 export class DrawingObjects {
   readonly group = new Group();
@@ -211,15 +229,15 @@ export class DrawingObjects {
   firstHit(clientX: number, clientY: number): FirstHit | null {
     const r = this.ground.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.ground.camera);
-    const owner = new Map<Object3D, string | null>();
-    for (const [id, b] of this.built) b.obj.traverseVisible((o) => { if ((o as Mesh).isMesh && !o.userData.ghost) owner.set(o, id); });
+    const owner = new Map<Object3D, Pick<RayHit, "id" | "layer">>();
+    for (const [id, b] of this.built) b.obj.traverseVisible((o) => { if ((o as Mesh).isMesh && !o.userData.ghost) owner.set(o, { id, layer: "drawing" }); });
     const structures = this.ground.scene.getObjectByName("structures");
-    if (structures?.visible) for (const name of STANDING) {
-      const layer = structures.children.find((c) => c.name === name);
-      if (layer?.visible) layer.traverseVisible((o) => { if ((o as Mesh).isMesh) owner.set(o, null); });
-    }
-    const hit = this.ray.intersectObjects([...owner.keys()], false)[0];
-    return hit ? { id: owner.get(hit.object) ?? null, distance: hit.distance } : null;
+    const layerOf = (name: Standing) => structures?.children.find((c) => c.name === name);
+    // only the layers a press can stop at (a crown or a building it sees through), and only those shown
+    const shown = (name: Standing) => !!structures?.visible && !!layerOf(name)?.visible;
+    for (const name of STANDING) if (shown(name) && !SEE_THROUGH.has(name)) layerOf(name)!.traverseVisible((o) => { if ((o as Mesh).isMesh) owner.set(o, { id: null, layer: name }); });
+    const hits = this.ray.intersectObjects([...owner.keys()], false).map((h): RayHit => ({ ...owner.get(h.object)!, distance: h.distance }));
+    return pressPick(hits, shown);
   }
 
   /** Show the placement to come under the cursor (or nothing), on the next frame. */

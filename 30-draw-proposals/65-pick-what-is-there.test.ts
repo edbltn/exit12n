@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changeOf } from "@vote-on-proposals/20-describe-a-submission";
-import { WhatIsThere, areaThing, moveOf, pathThing, removalOf, treeThing } from "./65-pick-what-is-there";
+import { WhatIsThere, areaThing, moveOf, pathThing, removalOf, thingUnderPointer, treeThing } from "./65-pick-what-is-there";
 
 const ring: [number, number][] = [[100, 100], [136, 100], [136, 118], [100, 118]];
 
@@ -72,5 +72,29 @@ describe("what is there: the trees and play areas on the board", () => {
     expect(mv.from).toEqual([14, 7.5, 2]);
     expect(mv.existing?.footprint.ring).toHaveLength(4);
     expect(changeOf(mv.typeId)).toEqual({ action: "move", kind: "court" });
+  });
+});
+
+describe("thingUnderPointer: the thing already there that a pointer takes", () => {
+  const oak = treeThing(10, 2, 3, 9, null);
+  const walk = pathThing(5671536, [[0, 0], [20, 0]], "Riverside Park path");
+  const there = new WhatIsThere([walk, oak]);
+  const at = { x: 10, y: 1, toleranceM: 0, inRegion: true };
+  it("takes a crown standing in front of the ground, else the thing on the ground there", () => {
+    expect(thingUnderPointer({ there, standing: { thing: oak, distance: 30 }, groundM: 50, drawingUnder: false, treesShown: true, ...at })?.id).toBe(oak.id);
+    expect(thingUnderPointer({ there, standing: null, groundM: 50, drawingUnder: false, treesShown: true, ...at })?.id).toBe(oak.id); // its footprint
+    expect(thingUnderPointer({ there, standing: null, groundM: 50, drawingUnder: false, treesShown: true, ...at, x: 5 })?.id).toBe(walk.id);
+  });
+  it("never takes a crown over a drawing under the pointer: the drawing is what is meant", () => {
+    expect(thingUnderPointer({ there, standing: { thing: oak, distance: 30 }, groundM: 50, drawingUnder: true, treesShown: true, ...at })).toBeNull();
+  });
+  it("with the Trees layer off, no tree at all: neither its crown nor its footprint; the path under it still", () => {
+    expect(thingUnderPointer({ there, standing: { thing: oak, distance: 30 }, groundM: 50, drawingUnder: false, treesShown: false, ...at, x: 5 })?.id).toBe(walk.id);
+    expect(thingUnderPointer({ there, standing: null, groundM: 50, drawingUnder: false, treesShown: false, ...at, y: 3 })).toBeNull(); // the oak's crown, off the path
+    expect(thingUnderPointer({ there, standing: null, groundM: 50, drawingUnder: false, treesShown: false, ...at, y: 0.5 })?.id).toBe(walk.id); // under the crown, on the path
+    expect(there.at(10, 0.5, 0, (t) => t.kind !== "tree")?.id).toBe(walk.id);
+  });
+  it("outside the drawable area, only a crown in front", () => {
+    expect(thingUnderPointer({ there, standing: null, groundM: 50, drawingUnder: false, treesShown: true, ...at, inRegion: false })).toBeNull();
   });
 });
