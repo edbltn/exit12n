@@ -11,6 +11,9 @@
 //                                       grab a bend and let go without moving──▶ (it is removed, the path re-routed)
 //   select, a point of mine ──drag──▶ move it ──release──▶ (save); turn and resize from the selection box, the wheel,
 //                                     the pinch or the popup
+//   select, a thing that is there (a tree, a court, a walk path) ──click──▶ it selected (selectExisting) ──Remove──▶
+//                            (a remove-<kind> saved with my + on its footprint) │ ──Move──▶ place (or path, for a walk
+//                            path) armed with the thing's size ──click (or drag)──▶ (a move-<kind> saved with my +, from → to)
 //   any ──Escape──▶ select (a gesture under way is dropped)
 //
 // Nothing stands on the map without a +: a new drawing is saved at once with its author's + (the store casts it in
@@ -27,8 +30,9 @@
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { TYPES_BY_ID, clampWidth, defaultTypeFor, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { hasSupport, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, hasSupport, isChange, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import type { LatLonZ, Leg } from "./30-request-a-route";
+import { asMove, moveOf, removalOf, type Thing } from "./65-pick-what-is-there";
 
 export type Mode = "select" | "place" | "path";
 export interface LatLon { lat: number; lon: number }
@@ -108,7 +112,15 @@ interface Reshape {
 export class DrawingTool {
   mode: Mode = "select";
   selectedId: string | null = null;
+  /** A thing already on the board, selected (65-pick-what-is-there): its panel offers Remove and Move. Never with a drawing selected. */
+  selectedThing: Thing | null = null;
+  /** The thing a placement under way moves: the drawing put down becomes its move-<kind>. */
+  movingThing: Thing | null = null;
   showOthers = true;
+  /** How strongly each drawing shows, from the hotspot step's view and width fade: 0 hidden, under 1 fainter. */
+  opacityOf: (s: Submission) => number = () => 1;
+  /** The selection and a drawing being placed always show in full. */
+  strength(s: Submission): number { return s.id === this.selectedId || this.pending.has(s.id) ? 1 : this.opacityOf(s); }
   style: Style = styleOf(defaultTypeFor("point"));
   /** The turn a new place gets (degrees clockwise from north): the ghost shows it, R and Shift and the wheel set it. */
   placeTurnDeg = 0;
@@ -145,13 +157,18 @@ export class DrawingTool {
   forkedFrom(s: Submission): string | null { return s.forkedFrom ?? null; }
   /** Mine to change in place (move, turn, resize, reshape, rename, note or delete): mine, whoever voted. */
   editable(s: Submission): boolean { return this.mine(s); }
-  /** Mine to shape by hand: mine, or someone else's once selected (the change is saved as a fork of mine). */
-  shapeable(s: Submission): boolean { return this.mine(s) || s.id === this.selectedId; }
+  /** Mine to shape by hand: mine, or someone else's once selected (the change is saved as a fork of mine). A removal is
+   *  never shaped: it sits where the thing is (a move's new spot can still be dragged). */
+  shapeable(s: Submission): boolean { return (this.mine(s) || s.id === this.selectedId) && changeOf(s.typeId)?.action !== "remove"; }
   myVoteOn(s: Submission): -1 | 0 | 1 { return s.votes.find((v) => v.voterId === this.deps.voterId)?.dir ?? 0; }
   /** The drawings shown: those someone is for (and the provisional one, and the selection), everyone's, or with
    *  "Others'" off only mine and the selection. */
-  visible(): Submission[] {
-    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId));
+  visible(): Submission[] { return this.shown().filter((s) => !isChange(s)); }
+  /** The change proposals shown (remove-<kind>, move-<kind>): no object stands in for them (55 skips them); the painter
+   *  hatches a removal's footprint and draws a move's, and 65's objects show a move's faint copy. */
+  visibleChanges(): Submission[] { return this.shown().filter(isChange); }
+  private shown(): Submission[] {
+    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId) && this.strength(s) > 0);
   }
   isProvisional(s: Submission | null | undefined): boolean { return !!s && this.pending.has(s.id); }
   /** A gesture is under way (the room's poll waits, so it does not put the stored drawing back under the hand). */
@@ -214,10 +231,13 @@ export class DrawingTool {
     const leg = d.legs[0];
     if (!leg || d.waypoints.length < 2) { this.deps.onChange({ paint: true, handles: true, chrome: true }); return null; }
     const s = this.style;
-    const sub: Submission = {
+    let sub: Submission = {
       id: newId(), kind: "line", typeId: s.typeId, widthM: s.widthM, color: s.color,
       coords: this.coordsOf([leg]), waypoints: d.waypoints.map((w) => this.deps.toXYZ(w)), authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
+    // a walk path being moved: the drawn line is where it would go
+    const moving = this.movingThing;
+    if (moving) { this.movingThing = null; sub = asMove(sub, moving, this.zAt(moving.x, moving.y)); }
     this.legCache.set(sub.id, [leg]);
     return this.putDown(sub);
   }
@@ -508,15 +528,53 @@ export class DrawingTool {
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
     return saved;
   }
-  /** Place the armed preset at a point, at the placement turn (refused in the fog of war): saved with my + and selected. */
+  /** Place the armed preset at a point, at the placement turn (refused in the fog of war): saved with my + and selected.
+   *  With a thing being moved, the placement is its move: the thing's size at the point, from where it stands today. */
   async placeDot(p: LatLon): Promise<Submission> {
     this.assertInRegion(p);
+    const moving = this.movingThing;
+    if (moving) {
+      this.movingThing = null;
+      return this.putDown({ ...moveOf(moving, this.deps.toXYZ(p), this.zAt(moving.x, moving.y), this.deps.authorId), rotationDeg: this.placeTurnDeg });
+    }
     const s = this.style;
     const sub: Submission = {
       id: newId(), kind: "point", typeId: s.typeId, widthM: s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg,
       coords: [this.deps.toXYZ(p)], authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
     return this.putDown(sub);
+  }
+
+  // ── what is there: a thing selected, its removal, its move ──────────────
+  /** The surface height at a local point (through the deps' lat/lon). */
+  private zAt(x: number, y: number): number { return this.deps.toXYZ(this.deps.toLatLon([x, y, 0]))[2]; }
+  /** Select a thing already on the board (or none): the drawing selection goes; its panel offers Remove and Move. */
+  selectExisting(t: Thing | null): void {
+    this.selectedId = null;
+    this.selectedThing = t;
+    this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
+  }
+  /** Propose to take the selected thing out: a remove-<kind> on its footprint, saved with my + and selected (refused
+   *  where drawing is: the thing must stand in the editable area). */
+  async proposeRemoval(): Promise<Submission> {
+    const t = this.selectedThing;
+    if (!t) throw new Error("nothing that is there is selected");
+    if (!this.deps.inRegion(t.x, t.y)) throw new Error(OUTSIDE);
+    this.selectedThing = null;
+    return this.putDown(removalOf(t, this.deps.authorId, (x, y) => this.zAt(x, y)));
+  }
+  /** Propose to move the selected thing: Place (or Draw path, for a walk path) is armed with the thing's own size and the
+   *  move-<kind> type; the next placement is its move. */
+  beginMoveExisting(): void {
+    const t = this.selectedThing;
+    if (!t) return;
+    this.selectedThing = null;
+    this.movingThing = t;
+    const typeId = `move-${t.kind}`;
+    this.mode = t.path ? "path" : "place";
+    this.style = { typeId, widthM: 2 * t.radiusM, shape: "circle", color: TYPES_BY_ID.get(typeId)?.color ?? this.style.color };
+    this.placeTurnDeg = 0;
+    this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
   }
   /** Turn the placement to come (the ghost turns with it), by `deg` clockwise. */
   turnPlacement(deg: number): void {
@@ -538,6 +596,7 @@ export class DrawingTool {
   // ── selection, style, votes, notes ─────────────────────────────────────
   select(id: string | null): void {
     this.selectedId = id;
+    this.selectedThing = null;
     const s = id ? this.subs.get(id) : undefined;
     if (s) this.style = { typeId: s.typeId, widthM: s.widthM, shape: s.shape ?? this.style.shape, color: s.color };
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
@@ -545,6 +604,8 @@ export class DrawingTool {
   /** Style changes apply to the selection (saved unless `quiet`, as while a slider moves) and to new drawings. */
   async setStyle(s: { typeId?: string; widthM?: number; shape?: Shape; color?: string }, quiet = false): Promise<void> {
     const sel = this.selected();
+    // a change to what's there keeps the thing's type and size
+    if (sel && isChange(sel)) { if (!quiet) this.deps.onChange({ chrome: true }); return; }
     if (s.typeId && s.typeId !== this.style.typeId) {
       const t = TYPES_BY_ID.get(s.typeId);
       if (t && (!sel || t.kind === sel.kind)) this.style = styleOf(t);
@@ -561,7 +622,7 @@ export class DrawingTool {
   /** Pick a type from a menu: it restyles the selection (same kind, mine), or arms the tool of its kind. */
   pickType(t: ProposalType): Promise<void> {
     const sel = this.selected();
-    if (sel && (t.kind !== sel.kind || !this.shapeable(sel))) { this.deps.onChange({ chrome: true }); return Promise.resolve(); }
+    if (sel && (t.kind !== sel.kind || !this.shapeable(sel) || isChange(sel))) { this.deps.onChange({ chrome: true }); return Promise.resolve(); }
     if (!sel) {
       this.style = styleOf(t);
       if (this.mode !== "select") this.mode = t.kind === "line" ? "path" : "place";
@@ -604,6 +665,9 @@ export class DrawingTool {
   setMode(m: Mode): void {
     this.cancelDraft();
     this.cancelReshape();
+    // a move under way is dropped with its armed type
+    if (this.movingThing) { this.movingThing = null; this.style = styleOf(defaultTypeFor(m === "path" ? "line" : "point")); }
+    this.selectedThing = null;
     this.mode = m;
     if (m !== "select") {
       const kind: Kind = m === "path" ? "line" : "point";
@@ -612,11 +676,12 @@ export class DrawingTool {
     } else this.deps.onChange({ handles: true, chrome: true });
   }
   setShowOthers(on: boolean): void { this.showOthers = on; this.deps.onChange({ paint: true, chrome: true }); }
+  setOpacity(f: (s: Submission) => number): void { this.opacityOf = f; this.deps.onChange({ paint: true, chrome: true }); }
 
   /** The drawing nearest a local point within the tolerance (brush edges count, a square by its own turn), among those shown. */
   hitTest(x: number, y: number, toleranceM: number): Submission | null {
     let best: Submission | null = null, bd = Infinity;
-    for (const s of this.visible()) {
+    for (const s of this.shown()) {
       const d = distanceTo(s, x, y);
       if (d <= toleranceM && d < bd) { bd = d; best = s; }
     }

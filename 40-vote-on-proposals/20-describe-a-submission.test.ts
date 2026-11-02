@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryStore, hasSupport, netVotes, othersVoted, submissionSchema, type Submission } from "./20-describe-a-submission";
+import { EXISTING_KINDS, MemoryStore, changeOf, hasSupport, isChange, netVotes, othersVoted, submissionSchema, type Submission } from "./20-describe-a-submission";
 
 const sub = (id: string): Submission => ({ id, kind: "point", typeId: "add-tree", widthM: 1.5, shape: "circle", color: "#6f9b2c", coords: [[0, 0, 3]], authorId: "a", votes: [], createdAt: 1 });
 
@@ -47,5 +47,33 @@ describe("authors and others: saved with the author's +, always the author's, fo
     expect([parsed.othersVoted, parsed.forkedFrom]).toEqual([true, "orig-1"]);
     const bare = submissionSchema.parse({ ...api, forkedFrom: null });
     expect([bare.othersVoted, bare.forkedFrom]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("changes to what's there: a proposal about a thing already on the map", () => {
+  it("parses the existing thing and a move's from (null stays absent)", () => {
+    const api = { ...sub("s1"), typeId: "remove-tree", shape: "circle", waypoints: null, note: null, rotationDeg: null, label: "Remove tree",
+      existing: { kind: "tree", id: "tree:1.0:2.0", footprint: { x: 1, y: 2, radiusM: 3, ring: null } }, from: null };
+    const removal = submissionSchema.parse(api);
+    expect(removal.existing).toEqual({ kind: "tree", id: "tree:1.0:2.0", footprint: { x: 1, y: 2, radiusM: 3 } });
+    expect(removal.from).toBeUndefined();
+    const move = submissionSchema.parse({ ...api, typeId: "move-court", from: [1, 2, 3],
+      existing: { kind: "court", id: "area:court:0badf00d", footprint: { x: 1, y: 2, radiusM: 3, ring: [[0, 0], [2, 0], [2, 4]] } } });
+    expect(move.from).toEqual([1, 2, 3]);
+    expect(move.existing?.footprint.ring).toEqual([[0, 0], [2, 0], [2, 4]]);
+    const plain = submissionSchema.parse({ ...api, typeId: "add-tree", label: null, existing: null });
+    expect([plain.existing, plain.from]).toEqual([undefined, undefined]);
+    expect(() => submissionSchema.parse({ ...api, existing: { kind: "bench", id: "x", footprint: { x: 1, y: 2, radiusM: 3 } } })).toThrow();
+  });
+  it("knows the change types: remove-<kind> and move-<kind> for the kinds of things on the board", () => {
+    expect(EXISTING_KINDS).toEqual(["tree", "court", "playground", "plaza", "path"]);
+    expect(changeOf("remove-path")).toEqual({ action: "remove", kind: "path" });
+    expect(changeOf("remove-tree")).toEqual({ action: "remove", kind: "tree" });
+    expect(changeOf("move-court")).toEqual({ action: "move", kind: "court" });
+    expect(changeOf("move-plaza")).toEqual({ action: "move", kind: "plaza" });
+    expect(changeOf("add-tree")).toBeNull();
+    expect(changeOf("remove-bench")).toBeNull();
+    expect(isChange({ typeId: "remove-playground" })).toBe(true);
+    expect(isChange(sub("s1"))).toBe(false);
   });
 });

@@ -13,6 +13,20 @@ export interface Vote {
   name?: string;
 }
 
+/** The kinds of things already on the board that a proposal can be about (30-draw-proposals/65-pick-what-is-there.ts
+ *  finds them): the scanned and census trees, the courts (tennis, basketball, pitches), playgrounds, plazas, and the
+ *  walk paths (OpenStreetMap's footways). */
+export const EXISTING_KINDS = ["tree", "court", "playground", "plaza", "path"] as const;
+export type ExistingKind = (typeof EXISTING_KINDS)[number];
+export type XY = [number, number];
+
+/** Where a thing that is there stands: its centre and the radius of a circle of its area (what the heat stamps), and
+ *  its real outline when it has one: an area's ring, or a walk path's line (its radius is then half its width). Open to a
+ *  third shape (a turned rectangle) when the courts need it. */
+export interface ExistingFootprint { x: number; y: number; radiusM: number; ring?: XY[]; path?: XY[] }
+/** A thing already on the board, as a change proposal carries it: what it is, a stable id, and where it stands. */
+export interface Existing { kind: ExistingKind; id: string; footprint: ExistingFootprint }
+
 export interface Submission {
   id: string;
   kind: Kind;
@@ -38,11 +52,33 @@ export interface Submission {
   othersVoted?: boolean;
   /** The drawing this one was made from: someone else's, changed by this one's author and saved as theirs (a fork). */
   forkedFrom?: string;
+  /** A change to what's there (`remove-<kind>`, `move-<kind>`): the thing it is about. A removal's coords are the thing's;
+   *  a move's coords are where the thing would go. */
+  existing?: Existing;
+  /** A move: where the thing stands today (the centre of its footprint, with the surface height). */
+  from?: XYZ;
 }
 
+/** What a change proposal's type says: the action and the kind of thing, or null for every other type. */
+export function changeOf(typeId: string): { action: "remove" | "move"; kind: ExistingKind } | null {
+  const m = /^(remove|move)-([a-z]+)$/.exec(typeId);
+  if (!m || !(EXISTING_KINDS as readonly string[]).includes(m[2]!)) return null;
+  return { action: m[1] as "remove" | "move", kind: m[2] as ExistingKind };
+}
+/** Whether a drawing is a change to what's there (by its type: the `existing` block must then be with it). */
+export function isChange(s: { typeId: string }): boolean { return changeOf(s.typeId) !== null; }
+
 const xyz = z.tuple([z.number(), z.number(), z.number()]);
+const xy = z.tuple([z.number(), z.number()]);
+const absent = <T>(v: T | null | undefined): T | undefined => v ?? undefined;
+export const existingSchema: z.ZodType<Existing, z.ZodTypeDef, unknown> = z.object({
+  kind: z.enum(EXISTING_KINDS),
+  id: z.string().min(1),
+  footprint: z.object({ x: z.number(), y: z.number(), radiusM: z.number().positive(), ring: z.array(xy).nullish().transform(absent), path: z.array(xy).nullish().transform(absent) })
+    .transform((f) => ({ x: f.x, y: f.y, radiusM: f.radiusM, ...(f.ring ? { ring: f.ring } : {}), ...(f.path ? { path: f.path } : {}) })),
+});
 /** A Submission as the votes API sends it (50-serve-the-votes.py's SubmissionOut): nulls for the
- *  absent shape, waypoints, note, rotation and name, and the author's and voters' names when it carries them. Parsing turns the nulls into the optional fields above. */
+ *  absent shape, waypoints, note, rotation, name, existing thing and from, and the author's and voters' names when it carries them. Parsing turns the nulls into the optional fields above. */
 export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.object({
   id: z.string(),
   kind: z.enum(["point", "line"]),
@@ -61,6 +97,8 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   label: z.string().nullish(),
   othersVoted: z.boolean().nullish().transform((v) => v ?? undefined),
   forkedFrom: z.string().nullish().transform((v) => v ?? undefined),
+  existing: existingSchema.nullish().transform(absent),
+  from: xyz.nullish().transform(absent),
 });
 
 export interface SubmissionStore {

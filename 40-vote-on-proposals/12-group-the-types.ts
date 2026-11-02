@@ -23,6 +23,11 @@ interface FamilyData { id: string; label: string; hue: number; keywords: string[
 /** The unnamed "create your own" until it is resolved, and any type id this table does not know: grey. */
 export const OTHER_FAMILY: Family = { id: "other", label: "Other", hue: 0, typeIds: ["create-your-own"] };
 
+/** The family of the changes to what's there (`remove-<kind>`, `move-<kind>`; 30-draw-proposals/65-pick-what-is-there.ts):
+ *  one hue for every proposal about a thing already on the board, so the heat reads them as one family; its types are
+ *  never placed from the Add menu (the place menu leaves this family out). */
+export const CHANGES_FAMILY_ID = "changes";
+
 export const FAMILIES: Family[] = (data.families as unknown as FamilyData[]).map((f) => ({ id: f.id, label: f.label, hue: f.hue, typeIds: Object.keys(f.types) }));
 export const FAMILIES_BY_ID: ReadonlyMap<string, Family> = new Map([...FAMILIES, OTHER_FAMILY].map((f) => [f.id, f]));
 const FAMILY_OF_TYPE = new Map<string, Family>(FAMILIES.flatMap((f) => f.typeIds.map((t) => [t, f] as const)));

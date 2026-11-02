@@ -4,6 +4,7 @@ import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
 import { DrawingTool, OUTSIDE, extendSpots, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
+import type { Thing } from "./65-pick-what-is-there";
 
 // A flat world: 1e-5 degrees is one metre either way; drawing is allowed where x < 100.
 const toXYZ = (p: LatLon, z?: number): XYZ => [p.lon * 1e5, p.lat * 1e5, z ?? 0];
@@ -566,5 +567,78 @@ describe("waypoints: a node every 0.5 m along my path", () => {
     expect(t.beginReshape(line.id, at(40, 0), 2)).toBe("move-end");
     expect(await t.endReshape()).toBeNull();
     expect((await store.list())[0]!.waypoints!.length).toBe(2);
+  });
+});
+
+describe("proposing to move or remove what is there", () => {
+  const oak: Thing = { kind: "tree", id: "tree:10.0:20.0", label: "tree", x: 10, y: 20, radiusM: 4, heightM: 12, species: "Quercus rubra" };
+  it("selects an existing thing, then saves its removal at its footprint with my + and the thing itself", async () => {
+    const { t, changes, store } = tool();
+    t.select(null);
+    t.selectExisting(oak);
+    expect(t.selectedThing?.id).toBe(oak.id);
+    expect(t.selectedId).toBeNull();
+    expect(changes.at(-1)).toMatchObject({ selection: true, chrome: true, paint: true });
+    const rm = await t.proposeRemoval();
+    expect(rm).toMatchObject({ kind: "point", typeId: "remove-tree", widthM: 8, shape: "circle", coords: [[10, 20, 0]], label: "Remove tree", existing: { kind: "tree", id: oak.id, footprint: { x: 10, y: 20, radiusM: 4 } } });
+    expect(rm.from).toBeUndefined();
+    expect(t.selectedThing).toBeNull();
+    expect(t.selectedId).toBe(rm.id);
+    expect(t.isProvisional(rm)).toBe(false);
+    expect((await store.list()).map((s) => [s.id, s.votes])).toEqual([[rm.id, [{ voterId: "me", dir: 1 }]]]);
+    // no object stands in for a change on the map (55 builds nothing for it); the painter and the heat still see it
+    expect(t.visible()).toEqual([]);
+    expect(t.visibleChanges().map((s) => s.id)).toEqual([rm.id]);
+    expect(t.hitTest(10, 20, 0)?.id).toBe(rm.id);
+    expect(t.submissions().map((s) => s.id)).toEqual([rm.id]);
+    // selecting a thing again drops the drawing selection, and selecting a drawing drops the thing
+    t.selectExisting(oak);
+    expect(t.selectedId).toBeNull();
+    t.select(rm.id);
+    expect(t.selectedThing).toBeNull();
+  });
+  it("arms a move of the thing (a placement of the same size) and saves the placement as a move with from and to", async () => {
+    const { t, changes } = tool();
+    t.selectExisting(oak);
+    t.beginMoveExisting();
+    expect(t.mode).toBe("place");
+    expect(t.style).toMatchObject({ typeId: "move-tree", widthM: 8, shape: "circle" });
+    expect(t.movingThing?.id).toBe(oak.id);
+    expect(t.selectedThing).toBeNull();
+    expect(changes.at(-1)).toMatchObject({ chrome: true, handles: true });
+    const mv = await t.placeDot(at(30, 40));
+    expect(mv).toMatchObject({ typeId: "move-tree", widthM: 8, from: [10, 20, 0], label: "Move tree", existing: { kind: "tree", id: oak.id } });
+    expect(um(mv.coords)).toEqual([[30, 40, 0]]);
+    expect(t.movingThing).toBeNull();
+    expect(t.mode).toBe("select");
+    expect(t.selectedId).toBe(mv.id);
+    // Escape (back to Select) drops an armed move
+    t.selectExisting(oak);
+    t.beginMoveExisting();
+    t.setMode("select");
+    expect(t.movingThing).toBeNull();
+    expect(t.selectedThing).toBeNull();
+    expect(t.style.typeId).not.toBe("move-tree");
+  });
+  it("refuses a change outside the editable area, and never retypes or reshapes a change proposal", async () => {
+    const { t } = tool();
+    t.selectExisting({ ...oak, x: 150, id: "tree:150.0:20.0" });
+    await expect(t.proposeRemoval()).rejects.toThrow(OUTSIDE);
+    expect(t.subs.size).toBe(0);
+    t.selectExisting(oak);
+    const rm = await t.proposeRemoval();
+    await t.setStyle({ typeId: "add-bench", widthM: 3, shape: "square" });
+    expect(t.selected()).toMatchObject({ typeId: "remove-tree", widthM: 8, shape: "circle" });
+    await t.pickType(TYPES_BY_ID.get("add-bench")!);
+    expect(t.selected()?.typeId).toBe("remove-tree");
+    expect(t.beginMove(rm.id)).toBe(false); // a removal stays where the thing is
+    // a move's "to" may still be dragged (it is where the thing would go)
+    t.selectExisting(oak);
+    t.beginMoveExisting();
+    const mv = await t.placeDot(at(30, 40));
+    expect(t.beginMove(mv.id)).toBe(true);
+    t.moveTo(at(31, 40));
+    expect((await t.endMove())?.coords[0]?.[0]).toBeCloseTo(31, 6);
+    expect(t.selected()?.from).toEqual([10, 20, 0]);
   });
 });
