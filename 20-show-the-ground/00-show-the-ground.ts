@@ -191,13 +191,13 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   // the zoom, its edges soft.
   const sun = new DirectionalLight(L.sun.colour, L.sun.intensity);
   const toTheSun = new Vector3(...toSun());
-  sun.castShadow = true;
+  sun.castShadow = false; // nothing casts since 2026-11-01 (Eric: no shadows on objects); the map stays configured for a later look
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   sun.shadow.radius = L.shadowRadius;
   scene.add(sun, sun.target);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = PCFSoftShadowMap;
   let shadowHalf = 0;
   function aimTheSun(focus: Vector3, distance: number): void {

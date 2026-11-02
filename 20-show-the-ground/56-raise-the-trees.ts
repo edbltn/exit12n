@@ -1,4 +1,4 @@
-// The trees: every crown step 15 found in the 2021 LiDAR canopy, as tall and wide as
+// The trees: every crown step 15 found in the 2021 LiDAR canopy, drawn 85 % (TREE_SCALE) as tall and wide as
 // measured, and the census trees beyond the scan's box sized from their trunks. Up close,
 // City Edit's own tree models (five variants, a variant and a turn per tree seeded by its
 // position, instanced in 150 m chunks the camera culls, each chunk at the originals under
@@ -20,20 +20,26 @@ export type { TreeRow };
 /** How far every trunk's foot goes below the ground under the tree (m). */
 export const TRUNK_SINK_M = 0.2;
 
-/** Tree size from trunk diameter (inches): a 4" sapling is ~5 m, a 24" oak ~16 m (census trees, outside the scan). */
+/** Every tree is drawn this much of its measured (or estimated) height and crown, so the trees read a little
+ *  smaller than life and leave the ground and the drawings room (Eric, 2026-11-01: "make the trees a little smaller").
+ *  One factor for the models, the far crowns and the census trees alike, so nothing pops at a level-of-detail switch. */
+export const TREE_SCALE = 0.85;
+
+/** Tree size from trunk diameter (inches): a 4" sapling is ~5 m, a 24" oak ~16 m (census trees, outside the scan),
+ *  drawn TREE_SCALE of that. */
 export function treeSize(dbhIn: number): { heightM: number; crownM: number; trunkM: number } {
-  const heightM = Math.max(3, Math.min(24, 2.5 + 0.55 * dbhIn));
+  const heightM = Math.max(3, Math.min(24, 2.5 + 0.55 * dbhIn)) * TREE_SCALE;
   return { heightM, crownM: 0.32 * heightM, trunkM: Math.max(0.08, (dbhIn * 0.0254) / 2) };
 }
 
 const CONIFERS = /^(pinus|picea|taxus|juniperus)\b/i;
 export const isConifer = (species: string | null | undefined): boolean => CONIFERS.test(species ?? "");
 
-/** A scanned tree's shape: base on the measured ground, crown as wide as measured and at most
- *  70 % of the height deep, trunk from the inventory's diameter or 4 % of the height. */
+/** A scanned tree's shape: base on the measured ground, height and crown TREE_SCALE of the measurement, the crown at
+ *  most 70 % of the height deep, trunk from the inventory's diameter or 4 % of the height. */
 export function treeForm([x, y, groundZ, heightM, crownRadiusM, dbhIn, species]: TreeRow, groundAt: (x: number, y: number) => number) {
   const baseZ = groundZ ?? groundAt(x, y);
-  const h = Math.max(2, heightM), crownR = Math.max(0.5, crownRadiusM);
+  const h = Math.max(2, heightM) * TREE_SCALE, crownR = Math.max(0.5, crownRadiusM) * TREE_SCALE;
   const depth = Math.min(2.2 * crownR, 0.7 * h);
   return { baseZ, topZ: baseZ + h, crownR, crownBottomZ: baseZ + h - depth, trunkD: dbhIn ? dbhIn * 0.0254 : 0.04 * h, conifer: isConifer(species) };
 }

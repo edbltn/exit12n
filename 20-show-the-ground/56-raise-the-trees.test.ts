@@ -1,21 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, type InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
-import { TREE_LOD, TREE_TONE, TRUNK_SINK_M, canopyOf, isConifer, levelFor, modelledTrees, treeForm, treeMeshes, treeVariant, treesFromTable, type TreeRow, type TreeTone, type TreeVariant } from "./56-raise-the-trees";
+import { TREE_LOD, TREE_SCALE, TREE_TONE, TRUNK_SINK_M, canopyOf, isConifer, levelFor, modelledTrees, treeForm, treeMeshes, treeSize, treeVariant, treesFromTable, type TreeRow, type TreeTone, type TreeVariant } from "./56-raise-the-trees";
 
 describe("treeForm", () => {
+  it("draws every tree a little smaller than measured (Eric, 2026-11-01), crown and height together", () => {
+    expect(TREE_SCALE).toBeCloseTo(0.85, 6);
+    expect(treeSize(12).heightM).toBeCloseTo((2.5 + 0.55 * 12) * TREE_SCALE, 6);
+    expect(treeSize(12).crownM).toBeCloseTo(0.32 * (2.5 + 0.55 * 12) * TREE_SCALE, 6);
+  });
   it("sizes a tree from the measurement, trunk from dbh", () => {
     const t: TreeRow = [5, 6, 3, 20, 4, 12, "Quercus palustris"];
     const f = treeForm(t, () => 99);
     expect(f.baseZ).toBe(3);
-    expect(f.topZ).toBeCloseTo(23, 6);
-    expect(f.crownR).toBe(4);
+    expect(f.topZ).toBeCloseTo(3 + 20 * TREE_SCALE, 6);
+    expect(f.crownR).toBeCloseTo(4 * TREE_SCALE, 6);
     expect(f.trunkD).toBeCloseTo(12 * 0.0254, 6);
     expect(f.conifer).toBe(false);
   });
   it("falls back to the ground for the base and to 0.04 of the height for the trunk", () => {
     const f = treeForm([5, 6, null, 15, 3, null, null], () => 7);
     expect(f.baseZ).toBe(7);
-    expect(f.trunkD).toBeCloseTo(0.6, 6);
+    expect(f.trunkD).toBeCloseTo(0.04 * 15 * TREE_SCALE, 6);
   });
   it("keeps the crown inside the tree's height", () => {
     const f = treeForm([0, 0, 0, 6, 5, null, null], () => 0);
@@ -85,8 +90,8 @@ describe("modelledTrees", () => {
     m.getMatrixAt(0, mat); mat.decompose(pos, q, sc);
     expect(TRUNK_SINK_M).toBe(0.2);
     expect(pos.y).toBeCloseTo(2 - TRUNK_SINK_M, 6); // its foot sunk into the measured ground
-    expect(sc.y).toBeCloseTo((12 + TRUNK_SINK_M) / 6, 6); // still 12 m above the ground from a 6 m model
-    expect(sc.x).toBeCloseTo(1.5, 6); // a 6 m crown from a 4 m model
+    expect(sc.y).toBeCloseTo((12 * TREE_SCALE + TRUNK_SINK_M) / 6, 6); // 12 m measured, drawn TREE_SCALE of that, from a 6 m model
+    expect(sc.x).toBeCloseTo(1.5 * TREE_SCALE, 6); // a 6 m crown (drawn smaller) from a 4 m model
   });
   it("draws both sides of every face, as City Edit does (the models' materials are double-sided)", () => {
     const g = modelledTrees([[0, 0, 2, 12, 3, null, null]], [], () => 0, levels(variant(4, 6)), 150);

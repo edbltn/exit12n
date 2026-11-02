@@ -117,3 +117,31 @@ m of it falls inside the polygon. The portal touches the polygon over 6.5 m². G
 - Will Amtrak need permanent vehicle access, and how wide? Is there a 1930s Parks/DOT jurisdiction
   record for the West Side Improvement? A FOIL request to Parks Map Files could find it.
 - Is the 3 m margin right? The pavement alone is 5,995 m².
+
+## 5. The editable area, trimmed (2026-11-01)
+
+Eric asked that the blue voting area leave out the tennis courts, the pollinator meadow and the part of Riverside
+Park the park's own paths reach, the parkland the Riverside Park Conservancy looks after. The wedge he drew on
+2026-10-24 (the Henry Hudson Parkway, Riverside Drive, W 125th St / St Clair Place, the gore; 111,738 m² on a
+0.5 m raster) is kept in `easement.geojson` as the feature of kind `wedge`, unchanged. The `editable` feature is
+now built from it by `45-draw-the-editable-area.py`, which anyone can re-run; the `returned` feature (the ramp's
+own 11,082 m²) is untouched and always stays inside.
+
+What was cut, in the order the step applies it:
+
+| Piece | m² | Why |
+| --- | ---: | --- |
+| The W 119th St tennis courts with their fence, the Pollinator Meadow, the 117th St playground | 6,916 | OpenStreetMap's pitches, gardens and playgrounds in site.json (10 courts, 2,782 m², fenced as one block 4 m outside their lines; the meadow 873 m²; the playground 462 m²), grown 1 m |
+| Parkland the paths reach | 45,894 | Ground within 45 m walk of a footway, path or steps that is reached from Riverside Drive's sidewalks or the park's own network south of the wedge without stepping on the ramp, over slopes of 27° or less on the 1 m DEM, never across the ramp's land, its OSM centrelines, a retaining wall or the tennis fence |
+| Pockets between those | 4,651 | Gaps narrower than 32 m left between the pieces above (the wooded strip between the courts and the Riverside Drive path, the ground between the meadow and the courts), which hold no path of their own |
+| Slivers | 733 | Kept ground narrower than 6 m, or not touching the ramp's land |
+| Kept | 53,543 | The ramp and its margin, the Amtrak cut and slopes between the ramp and the parkway, the cut face between the ramp and Riverside Drive north of Grant's Tomb (30 to 40°), the ground beside the ramp west of the courts, and the north tip at St Clair Place |
+
+The OSM data told maintained park from leftover ground everywhere it mattered: south of the courts the ground is
+laced with footways from the 116th to 119th St entrances, and north of the meadow the only paths run along the top
+of the cut face by Riverside Drive, so the slope rule (no lawn or bed over 27°) and the 45 m reach drew the line.
+Two judgements are mine, not the data's: the 45 m reach (25 m left a ragged wooded lobe east of the courts in, 80 m
+took the ground beside the ramp south of the courts) and the 16 m closing that takes the strip between the courts
+and the Riverside Drive path out with them. The St Clair steps (OSM steps from Riverside Drive down to St Clair
+Place) count as a park path, so the slope beside them at the north end is cut. Overlay on the 2022-25 leaf-off
+ortho: the shot named in the lead's report.
