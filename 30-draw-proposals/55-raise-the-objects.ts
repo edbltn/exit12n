@@ -191,7 +191,7 @@ export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shap
     if (soft) one.userData.follow = true; // its flowers or tables follow the ground under each of them (layOnGround)
     obj.add(one);
   }
-  obj.add(...grounds);
+  if (grounds.length) obj.add(...grounds); // add() with no argument logs an error in three.js
   if (soft) obj.userData.drapes = true;
   if (isPad(feet)) {
     const skirt = padSkirt(body, feet); // apart: its depth is set where it stands

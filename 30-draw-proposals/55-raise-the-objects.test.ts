@@ -146,6 +146,15 @@ const materialsOf = (o: Object3D) => {
 };
 
 describe("whiteGhostOf (another person's placement under way)", () => {
+  it("builds without a three.js error (an empty add() logs one; seen by check 25 on 2026-11-02)", () => {
+    const errors: unknown[] = [];
+    const before = console.error;
+    console.error = (...a: unknown[]) => { errors.push(a); };
+    try {
+      expect(whiteGhostOf(fakeKit().kit, "add-bench", 1.8, "square")).not.toBeNull();
+    } finally { console.error = before; }
+    expect(errors).toEqual([]);
+  });
   it("stands the type's object in translucent white, with no colour of the type's anywhere and no shadow", () => {
     const obj = whiteGhostOf(fakeKit().kit, "add-bench", 1.8, "square")!;
     expect(obj).not.toBeNull();
