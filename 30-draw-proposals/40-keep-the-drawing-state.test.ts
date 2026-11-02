@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, extendSpots, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, extendSpots, removalLeadsOn, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -1020,5 +1020,15 @@ describe("here today: a vote on a thing that is there is a vote on its removal (
     expect(t.visibleChanges().map((s) => s.id)).toEqual(["a", "dddd"]);
     // a removal is never what a press takes: the thing under it is (its card holds the vote)
     expect(t.hitTest(10, 20, 0)?.id).toBe("dddd");
+  });
+});
+
+describe("removalLeadsOn", () => {
+  const v = (voterId: string, dir: 1 | -1) => ({ voterId, dir });
+  it("is a strict lead of removes over keeps, the author's vote counted", () => {
+    expect(removalLeadsOn({ votes: [v("a", 1), v("b", 1), v("c", -1)] })).toBe(true);
+    expect(removalLeadsOn({ votes: [v("a", 1), v("b", -1)] })).toBe(false);
+    expect(removalLeadsOn({ votes: [v("a", 1), v("b", -1), v("c", -1)] })).toBe(false);
+    expect(removalLeadsOn({ votes: [v("a", -1)] })).toBe(false);
   });
 });

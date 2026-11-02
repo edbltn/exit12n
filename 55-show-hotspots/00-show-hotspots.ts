@@ -25,7 +25,7 @@ import { fadeTheWider, hotspotAt, summarizeHotspot, type Hotspot, type HotspotOp
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { TYPES_BY_ID, iconFor, nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { FAMILIES_BY_ID, familyColor, familyOf, typeColor } from "@vote-on-proposals/12-group-the-types";
-import { hasSupport, netVotes } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, hasSupport, netVotes } from "@vote-on-proposals/20-describe-a-submission";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { LinearMipmapLinearFilter } from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
@@ -90,9 +90,11 @@ export function divisiveness(h: Hotspot): number {
   return h.people >= 3 ? (h.oppose + h.both) / h.people : 0;
 }
 
-/** What the finder gets: each drawing with its type's family ("other" for an unresolved create-your-own). */
-export function withFamilies(subs: readonly Submission[]): Submission[] {
-  return subs.filter(hasSupport).map((s) => ({ ...s, familyId: familyOf(s.typeId).id }));
+/** What the finder gets: each drawing with its type's family ("other" for an unresolved create-your-own), and a
+ *  removal marked as one (the finder weighs it by its remove lead and drops it while keep leads or ties). A removal
+ *  with no + (one made by a keep) is dropped here already: with no remove vote it cannot lead. */
+export function withFamilies(subs: readonly Submission[]): (Submission & { familyId: string; removal?: true })[] {
+  return subs.filter(hasSupport).map((s) => ({ ...s, familyId: familyOf(s.typeId).id, ...(changeOf(s.typeId)?.action === "remove" ? { removal: true as const } : {}) }));
 }
 
 /** Chaikin's corner cutting on a closed ring, `passes` times: the marching-squares outline loses its grid steps. */

@@ -38,7 +38,7 @@ What this module borrows: the raster of stacked strokes (each stroke keeps its r
 
 Unusable input is skipped and reported in `skippedIds`: no finite coordinates, a line with fewer than 2 distinct points, or an unknown kind. An id that arrives twice keeps its newest copy (`createdAt`) and is listed in `duplicateIds`. Widths are clamped to 0.05–100 m, so one mistyped width can't coarsen the grid (tested). The rest are sorted by id. That canonical order is why any input order gives byte-identical output.
 
-A voter's entries on one submission are summed, and the sign is their vote. The author's own vote is ignored, since authoring already counts as support. Each submission gets a **weight** `max(heatFloor, 1 + voteWeight · (up − down))`, times its `fade` while it ramps in, used for heat and for carving; its **net** (authoring as +1, plus the others' net votes) is what a label shows. Its **family** is `familyId` (the app fills it from `40-vote-on-proposals/12-group-the-types.ts`), else its type. Lines are resampled every `lineSampleM` and simplified (Douglas–Peucker, half a cell) for stamping.
+A voter's entries on one submission are summed, and the sign is their vote. The author's own vote is ignored, since authoring already counts as support. Each submission gets a **weight** `max(heatFloor, 1 + voteWeight · (up − down))`, times its `fade` while it ramps in, used for heat and for carving; its **net** (authoring as +1, plus the others' net votes) is what a label shows. A **removal** (`removal: true`, a vote against something that is there: + for removing it, − for keeping it) weighs instead by its remove lead, `voteWeight · (removes − keeps)` over every voter with the author's vote counted, times its fade, never lifted by `heatFloor`, and its net is that lead; while keep leads or ties it is skipped (listed in `skippedIds`), so it stamps no heat, joins no cluster and gets no label (tested). Its **family** is `familyId` (the app fills it from `40-vote-on-proposals/12-group-the-types.ts`), else its type. Lines are resampled every `lineSampleM` and simplified (Douglas–Peucker, half a cell) for stamping.
 
 ### 2. Stamp the footprints (`20-stamp-footprints.ts`)
 
@@ -87,7 +87,7 @@ Where drawings of the same type overlap (a fork that widens a lane, or two dots 
 The types live in `05-define-the-contract.ts` (`CONTRACT_VERSION = 2`); this is the summary.
 
 ```ts
-interface Submission { id; kind; typeId; familyId?; widthM; shape?; color; coords: XYZ[]; waypoints?; authorId; votes; createdAt }
+interface Submission { id; kind; typeId; familyId?; widthM; shape?; color; coords: XYZ[]; waypoints?; authorId; votes; removal?; createdAt }
 interface Hotspot   { id; kind; rank; typeId; familyId; score; consensus; kindNormalizedScore; anchorId; topId; topNet;
                       representative; center; outline: [x, y][][]; footprint: [x, y][]; cells;
                       memberIds; allocatedIds; typeTally; people; support; oppose; both }
@@ -148,7 +148,7 @@ In Finder order. Each test sits beside the file it tests and shares its name.
 | `00-find-hotspots.ts` | Front door: the whole public API (`findHotspots`, `summarizeHotspot`, `hotspotAt`, `DEFAULT_OPTIONS`, `CONTRACT_VERSION`, the types). |
 | `05-define-the-contract.ts` | Types and `DEFAULT_OPTIONS`. |
 | `07-measure-geometry.ts` | Shared plan-view geometry: resampling, distances, capsule spans, outlines, medians, ids. |
-| `10-weigh-submissions.ts` (+ `.test.ts`) | Cleaning, canonical order, votes, weights, nets, families, fades. |
+| `10-weigh-submissions.ts` (+ `.test.ts`) | Cleaning, canonical order, votes, weights, nets, families, fades; a removal by its remove lead. |
 | `20-stamp-footprints.ts` (+ `.test.ts`) | One stamp for dots and paths, equal heat per submission, coverage as CSR by cell. |
 | `30-join-the-footprints.ts` (+ `.test.ts`) | Patches of touching footprints (8-neighbour flood fill). |
 | `40-carve-the-clusters.ts` (+ `.test.ts`) | Clusters by type, most voted first, the Voronoi tie, allocation, the top drawing. |
