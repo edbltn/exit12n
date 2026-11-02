@@ -17,11 +17,31 @@ import resolve_the_type as rt
     ("Bike racks", "", "add-bike-parking", "cycling"),
     ("Basketball court", "", "basketball-court", "play"),
     ("Swings and a slide", "", "playground", "play"),
-    ("Kayak launch", "", "rain-garden", "nature"),
-    ("Picnic tables", "", "add-seating", "sitting"),
+    ("Kayak launch", "", "kayak-launch", "nature"),
+    ("Picnic tables", "", "picnic-area", "sitting"),
     ("Wheelchair ramp", "", "add-curb-cut", "access"),  # improve-accessibility is a route: a spot gets its family's first point type
     ("Brighter lights", "it is dark at night", "add-intersection-lighting", "access"),
     ("Bus shelter", "", "add-bus-shelter", "traffic"),
+    # the parkitecture of 2026-11-01, in the words people type
+    ("pickle ball", "", "pickleball-court", "play"),
+    ("Pickleball courts", "two of them", "pickleball-court", "play"),
+    ("beach volleyball", "", "sand-volleyball-court", "play"),
+    ("volleyball sand pit", "", "sand-volleyball-court", "play"),
+    ("monkey bars", "", "ring-trek", "play"),
+    ("monkey rings", "", "ring-trek", "play"),
+    ("Handball wall", "", "handball-court", "play"),
+    ("bocce", "", "bocce-court", "play"),
+    ("outdoor gym", "pull-up bars", "fitness-station", "play"),
+    ("dog park", "", "dog-run", "park"),
+    ("public restroom", "", "comfort-station", "park"),
+    ("water fountain", "", "drinking-fountain", "park"),
+    ("trash cans", "", "litter-and-recycling-bins", "park"),
+    ("BBQ grills", "", "barbecue-area", "food"),
+    ("bandshell", "", "performance-stage", "art"),
+    ("community garden", "raised beds", "community-garden", "greening"),
+    ("wildflower meadow", "", "pollinator-meadow", "nature"),
+    ("Splash pad", "", "spray-shower", "play"),
+    ("Tennis court", "", "tennis-court", "play"),
 ])
 def test_fallback_resolves_names_by_their_words(label, note, type_id, family):
     r = rt.fallback(label, note, "point")
@@ -46,7 +66,10 @@ def test_the_taxonomy_matches_the_client():
     fam = json.loads((rt.HERE / "proposal-families.json").read_text())
     listed = {t for f in fam["families"] for t in f["types"]}
     assert listed == set(rt.TAXONOMY.types)  # every type but create-your-own has a family, none is invented
-    assert len(rt.TAXONOMY.types) == 49
+    assert len(rt.TAXONOMY.types) == 38 + len(fam["presets"]) - 1  # City Edit's 38 and the presets, create-your-own aside; the count comes from the data
+    # a route proposal typed as a stair or a track resolves to the new route types
+    assert rt.fallback("Stairs down to the ramp", "", "line").typeId == "add-stairs"
+    assert rt.fallback("Running track", "", "line").typeId == "jogging-loop"
     qs = rt.clef_questions("point")
     assert "none" in qs["type"]["criteria"] and len(qs["type"]["criteria"]) <= 255
     assert all(rt.TAXONOMY.types[t].kind == "point" for t in qs["type"]["criteria"] if t != "none")

@@ -1,6 +1,6 @@
 {
   "format": "exit12n.proposal_families/1",
-  "about": "Two levels: families (one hue each, 30 degrees apart, anchored on the bike-lane green #00a650 at 149 degrees) and the proposal types in each (in lightness order, darkest first). Read by 12-group-the-types.ts and 52-resolve-the-type.py. Synonyms and keywords feed the resolver's local fallback. A family's `colours` pins a type to an exact colour instead (the courts match the courts drawn on the map, 20-show-the-ground/38-choose-the-palette.ts).",
+  "about": "Two levels: families (one hue each, 30 degrees apart, anchored on the bike-lane green #00a650 at 149 degrees) and the proposal types in each (in lightness order, darkest first). Read by 12-group-the-types.ts and 52-resolve-the-type.py. Synonyms and keywords feed the resolver's local fallback. A family's `colours` pins a type to an exact colour instead (the courts match the courts drawn on the map, 20-show-the-ground/38-choose-the-palette.ts; the sand its buff). Presets x13 onward are the NYC parkitecture of 2026-11-01 (parkitecture-research.md).",
   "anchor": { "familyId": "cycling", "hex": "#00a650", "hue": 149 },
   "presets": [
     { "id": "x01", "label": "Food truck", "kind": "point", "description": "A food truck or a food cart parked here." },
@@ -13,8 +13,51 @@
     { "id": "x08", "label": "Rain garden", "kind": "point", "description": "A planted hollow that soaks up rain from the street, with wild plants for birds and bees." },
     { "id": "x09", "label": "Playground", "kind": "point", "description": "Swings, slides and climbing things for children." },
     { "id": "x10", "label": "Market stalls", "kind": "point", "description": "A weekly market, a farmers' market or a row of stalls." },
-    { "id": "x11", "label": "Tennis court", "kind": "point", "description": "A tennis or pickleball court." },
-    { "id": "x12", "label": "Basketball court", "kind": "point", "description": "A basketball or handball court." }
+    { "id": "x11", "label": "Tennis court", "kind": "point", "description": "A tennis court." },
+    { "id": "x12", "label": "Basketball court", "kind": "point", "description": "A basketball court." },
+    { "id": "x13", "label": "Pickleball court", "kind": "point", "description": "A pickleball court with its net: 20 × 44 ft lines on a 30 × 60 ft surface." },
+    { "id": "x14", "label": "Sand volleyball court", "kind": "point", "description": "A sand volleyball court: an 8 × 16 m court in a 12 × 20 m sand pit, with its net." },
+    { "id": "x15", "label": "Handball court", "kind": "point", "description": "A one-wall handball court: a 20 ft wall and a 34 ft floor." },
+    { "id": "x16", "label": "Bocce court", "kind": "point", "description": "A bocce court: a long gravel lane in a timber frame." },
+    { "id": "x17", "label": "Ring trek", "kind": "point", "description": "Overhead rings to swing along hand over hand (monkey rings, monkey bars)." },
+    { "id": "x18", "label": "Fitness station", "kind": "point", "description": "Outdoor fitness equipment: pull-up and parallel bars, a sit-up bench." },
+    { "id": "x19", "label": "Swings", "kind": "point", "description": "A swing set." },
+    { "id": "x20", "label": "Climbing boulder", "kind": "point", "description": "A climbing boulder on a soft surface." },
+    { "id": "x21", "label": "Chess tables", "kind": "point", "description": "Game tables with stools, for chess, checkers and dominoes." },
+    { "id": "x22", "label": "Spray shower", "kind": "point", "description": "A spray shower or splash pad for hot days." },
+    { "id": "x23", "label": "Mini pitch", "kind": "point", "description": "A small-sided turf pitch for soccer and other field games." },
+    { "id": "x24", "label": "Jogging loop", "kind": "route", "description": "A running path or track." },
+    { "id": "x25", "label": "Picnic area", "kind": "point", "description": "Picnic tables with a bin." },
+    { "id": "x26", "label": "Pergola", "kind": "point", "description": "A pergola: posts and slatted beams for shade, with a bench under it." },
+    { "id": "x27", "label": "Shade sail", "kind": "point", "description": "A shade sail on three posts." },
+    { "id": "x28", "label": "Scenic overlook", "kind": "point", "description": "A deck with a railing to look out from, over the park and the river." },
+    { "id": "x29", "label": "Performance stage", "kind": "point", "description": "A stage or bandshell for music and performances." },
+    { "id": "x30", "label": "Amphitheater", "kind": "point", "description": "Steps in a half ring to sit on, facing a stage or the view." },
+    { "id": "x31", "label": "Community garden", "kind": "point", "description": "A community garden of raised beds behind a low fence." },
+    { "id": "x32", "label": "Lawn", "kind": "point", "description": "An open lawn." },
+    { "id": "x33", "label": "Pollinator meadow", "kind": "point", "description": "A meadow of wildflowers and grasses for bees, butterflies and birds." },
+    { "id": "x34", "label": "Kayak launch", "kind": "point", "description": "A floating dock and ramp for kayaks and canoes." },
+    { "id": "x35", "label": "Barbecue area", "kind": "point", "description": "Pedestal grills and a picnic table, as in NYC Parks' barbecuing areas." },
+    { "id": "x36", "label": "Cafe kiosk", "kind": "point", "description": "A small cafe kiosk with a hatch and an awning." },
+    { "id": "x37", "label": "Bike repair stand", "kind": "point", "description": "A fix-it stand with tools and a pump." },
+    { "id": "x38", "label": "Wayfinding sign", "kind": "point", "description": "A park sign with a map and directions." },
+    { "id": "x39", "label": "Add stairs", "kind": "route", "description": "Steps down a slope." },
+    { "id": "x40", "label": "Boardwalk", "kind": "route", "description": "A timber boardwalk." },
+    { "id": "x41", "label": "Comfort station", "kind": "point", "description": "A public restroom (NYC Parks' comfort station)." },
+    { "id": "x42", "label": "Drinking fountain", "kind": "point", "description": "A drinking fountain with a bottle filler." },
+    { "id": "x43", "label": "Litter and recycling bins", "kind": "point", "description": "A pair of litter and recycling baskets." },
+    { "id": "x44", "label": "Dog run", "kind": "point", "description": "A fenced dog run." },
+    { "id": "x45", "label": "Granite blocks", "kind": "point", "description": "Granite blocks and bollards closing a street to cars, as in NYC's plazas." },
+    { "id": "c01", "label": "Remove tree", "kind": "point", "description": "Take out a tree that is here today.", "block": "move-remove" },
+    { "id": "c02", "label": "Move tree", "kind": "point", "description": "Move a tree that is here today to a new spot.", "block": "move-remove" },
+    { "id": "c03", "label": "Remove court", "kind": "point", "description": "Take out a court that is here today.", "block": "move-remove" },
+    { "id": "c04", "label": "Move court", "kind": "point", "description": "Move a court that is here today to a new spot.", "block": "move-remove" },
+    { "id": "c05", "label": "Remove playground", "kind": "point", "description": "Take out a playground that is here today.", "block": "move-remove" },
+    { "id": "c06", "label": "Move playground", "kind": "point", "description": "Move a playground that is here today to a new spot.", "block": "move-remove" },
+    { "id": "c07", "label": "Remove plaza", "kind": "point", "description": "Take out a plaza that is here today.", "block": "move-remove" },
+    { "id": "c08", "label": "Move plaza", "kind": "point", "description": "Move a plaza that is here today to a new spot.", "block": "move-remove" },
+    { "id": "c09", "label": "Remove path", "kind": "point", "description": "Take out a walk path that is here today.", "block": "move-remove" },
+    { "id": "c10", "label": "Move path", "kind": "point", "description": "Move a walk path that is here today to a new spot.", "block": "move-remove" }
   ],
   "families": [
     {
@@ -22,14 +65,19 @@
       "keywords": ["food", "eat", "eating", "cafe", "coffee", "restaurant", "kiosk", "vendor", "cart", "market", "stall", "stand", "snack", "drink", "ice cream", "bakery"],
       "types": {
         "food-truck": ["food truck", "food cart", "taco truck", "ice cream truck", "street food"],
-        "market-stalls": ["market", "farmers market", "greenmarket", "flea market", "kiosk", "stall", "vendor", "pop-up shop"]
+        "market-stalls": ["market", "farmers market", "greenmarket", "flea market", "stall", "vendor", "pop-up shop"],
+        "barbecue-area": ["barbecue", "barbeque", "bbq", "grill", "grills", "barbecue area", "cookout", "grilling"],
+        "cafe-kiosk": ["cafe", "kiosk", "coffee kiosk", "coffee stand", "snack bar", "concession", "concession stand"]
       }
     },
     {
       "id": "walking", "label": "Walking", "hue": 59,
       "keywords": ["walk", "walking", "pedestrian", "foot", "sidewalk", "path", "crossing", "crosswalk", "promenade", "stairs", "wayfinding", "sign", "map"],
       "types": {
-        "add-a-path": ["path", "footpath", "trail", "walkway", "promenade", "boardwalk", "stairs", "steps", "wayfinding", "signpost"],
+        "add-a-path": ["path", "footpath", "trail", "walkway", "promenade"],
+        "add-stairs": ["stairs", "steps", "staircase", "stairway", "stair"],
+        "boardwalk": ["boardwalk", "timber walkway", "wooden path", "decking"],
+        "wayfinding-sign": ["wayfinding", "sign", "signs", "signage", "map sign", "signpost", "directions"],
         "add-crosswalk": ["crosswalk", "zebra", "crossing"],
         "add-raised-crosswalk": ["raised crossing", "speed table crossing"],
         "add-curb-extension": ["bulb out", "neckdown", "curb extension"],
@@ -45,8 +93,10 @@
       "keywords": ["tree", "trees", "green", "plant", "plants", "planting", "planter", "flower", "flowers", "garden", "lawn", "grass", "hedge", "shrub", "leafy", "orchard"],
       "types": {
         "add-tree": ["tree", "shade tree", "street tree", "trees", "orchard", "fruit tree"],
-        "add-planter-boxes": ["planter", "planters", "flower box", "flower bed", "garden", "community garden", "lawn", "grass", "hedge", "shrubs", "reading garden"],
-        "add-tree-lined-street": ["tree lined", "allee", "row of trees", "boulevard trees"]
+        "add-planter-boxes": ["planter", "planters", "flower box", "flower bed", "garden", "hedge", "shrubs", "reading garden"],
+        "add-tree-lined-street": ["tree lined", "allee", "row of trees", "boulevard trees"],
+        "community-garden": ["community garden", "raised beds", "raised bed", "garden plots", "allotment", "vegetable garden", "greenthumb", "urban farm"],
+        "lawn": ["lawn", "open lawn", "grass", "great lawn", "green space", "turf"]
       }
     },
     {
@@ -56,14 +106,17 @@
         "add-protected-bike-lane": ["protected bike lane", "separated bike lane", "cycle track", "two way bike lane"],
         "add-bike-lane": ["bike lane", "bike route", "cycle lane", "greenway"],
         "add-bike-parking": ["bike rack", "bike racks", "bike parking", "bike corral", "bike locker", "scooter parking"],
-        "add-citibike-station": ["citibike", "bike share", "bikeshare", "dock"]
+        "add-citibike-station": ["citibike", "bike share", "bikeshare", "bike dock"],
+        "bike-repair-stand": ["bike repair", "repair stand", "fix it station", "fixit station", "bike pump", "air pump", "repair station"]
       }
     },
     {
       "id": "nature", "label": "Nature and water", "hue": 179,
       "keywords": ["nature", "wild", "wildlife", "habitat", "meadow", "pollinator", "bird", "birds", "bees", "butterfly", "wetland", "marsh", "pond", "river", "water", "hudson", "waterfront", "shore", "kayak", "boat", "fishing", "swale", "stormwater", "rain", "flood"],
       "types": {
-        "rain-garden": ["rain garden", "bioswale", "swale", "meadow", "wildflower", "habitat", "pollinator garden", "wetland", "pond", "kayak launch", "water access", "fishing pier", "beach", "tidal"]
+        "rain-garden": ["rain garden", "bioswale", "swale", "wetland", "pond", "stormwater garden"],
+        "pollinator-meadow": ["pollinator meadow", "meadow", "wildflowers", "wildflower", "pollinator garden", "bird garden", "butterfly garden", "native plants", "habitat", "prairie"],
+        "kayak-launch": ["kayak launch", "kayak", "kayaks", "canoe", "canoes", "boat launch", "kayaking", "boathouse", "water access", "fishing pier", "dock"]
       }
     },
     {
@@ -86,7 +139,9 @@
       "id": "art", "label": "Art and culture", "hue": 239,
       "keywords": ["art", "arts", "artist", "mural", "murals", "sculpture", "statue", "installation", "gallery", "music", "concert", "stage", "performance", "theater", "theatre", "dance", "film", "movie", "screening", "memorial", "monument", "history", "plaque", "culture", "festival", "poetry"],
       "types": {
-        "public-art": ["mural", "sculpture", "statue", "art installation", "stage", "bandshell", "amphitheater", "performance space", "outdoor movies", "memorial", "monument", "history plaque", "light art"]
+        "public-art": ["mural", "sculpture", "statue", "art installation", "outdoor movies", "memorial", "monument", "history plaque", "light art"],
+        "performance-stage": ["stage", "bandshell", "band shell", "performance space", "concert stage", "bandstand", "outdoor theater"],
+        "amphitheater": ["amphitheater", "amphitheatre", "steps to sit on", "seating steps", "bleachers", "tiered seating"]
       }
     },
     {
@@ -94,21 +149,47 @@
       "keywords": ["sit", "sitting", "seat", "seats", "seating", "bench", "benches", "chair", "chairs", "table", "tables", "picnic", "shade", "canopy", "umbrella", "pergola", "gather", "gathering", "hangout", "lounge", "plaza", "square", "meet", "rest"],
       "types": {
         "add-bench": ["bench", "benches", "park bench"],
-        "add-seating": ["seating", "chairs", "tables", "picnic tables", "picnic", "cafe tables", "lounge chairs", "shade", "canopy", "pergola", "shade structure", "umbrellas", "hammock"],
-        "add-pedestrian-plaza": ["plaza", "public square", "piazza", "gathering space", "open street"]
+        "add-seating": ["seating", "chairs", "tables", "cafe tables", "lounge chairs", "movable chairs", "umbrellas", "hammock"],
+        "add-pedestrian-plaza": ["plaza", "public square", "piazza", "gathering space", "open street"],
+        "picnic-area": ["picnic area", "picnic tables", "picnic table", "picnic"],
+        "pergola": ["pergola", "arbor", "trellis", "gazebo"],
+        "shade-sail": ["shade sail", "shade structure", "canopy", "shade", "sun shade"],
+        "scenic-overlook": ["overlook", "lookout", "viewing platform", "belvedere", "viewpoint", "view of the river", "observation deck"]
       }
     },
     {
       "id": "play", "label": "Play and sport", "hue": 299,
-      "keywords": ["play", "playground", "kids", "children", "sport", "sports", "game", "games", "court", "courts", "basketball", "tennis", "pickleball", "handball", "soccer", "football", "field", "skate", "skating", "skateboard", "bmx", "fitness", "gym", "exercise", "workout", "run", "running", "track", "climbing", "chess", "ping pong", "table tennis"],
+      "keywords": ["play", "playground", "kids", "children", "sport", "sports", "game", "games", "court", "courts", "basketball", "tennis", "pickleball", "handball", "volleyball", "bocce", "soccer", "football", "field", "pitch", "skate", "skating", "skateboard", "bmx", "fitness", "gym", "exercise", "workout", "run", "running", "track", "climbing", "chess", "ping pong", "table tennis", "rings", "monkey", "swing", "swings"],
       "types": {
         "skate-park": ["skate park", "skatepark", "skate spot", "bmx", "pump track", "roller rink"],
-        "ping-pong-table": ["ping pong", "table tennis", "chess table", "game table"],
-        "playground": ["playground", "play area", "swings", "slide", "jungle gym", "splash pad", "sprinkler", "soccer field", "fitness equipment", "outdoor gym", "climbing wall", "running track"],
-        "tennis-court": ["tennis court", "tennis", "pickleball", "pickleball court"],
-        "basketball-court": ["basketball court", "basketball", "hoops", "handball court", "handball"]
+        "ping-pong-table": ["ping pong", "table tennis"],
+        "playground": ["playground", "play area", "swings", "slide", "jungle gym", "play structure"],
+        "tennis-court": ["tennis court", "tennis"],
+        "basketball-court": ["basketball court", "basketball", "hoops"],
+        "pickleball-court": ["pickleball court", "pickleball", "pickle ball", "pickle ball court"],
+        "sand-volleyball-court": ["volleyball", "beach volleyball", "sand volleyball", "volleyball court", "sand pit", "sand court", "volleyball pit"],
+        "handball-court": ["handball court", "handball", "handball wall", "wall ball", "wallball", "one wall"],
+        "bocce-court": ["bocce court", "bocce", "bocce ball", "boules", "petanque"],
+        "ring-trek": ["ring trek", "monkey bars", "monkey rings", "overhead rings", "overhead ladder", "rings"],
+        "fitness-station": ["fitness station", "fitness equipment", "outdoor gym", "exercise equipment", "pull up bars", "pullup bars", "calisthenics", "workout", "parallel bars", "exercise stations"],
+        "swings": ["swing set", "swing", "adult swings"],
+        "climbing-boulder": ["climbing boulder", "boulder", "climbing wall", "bouldering", "climbing rocks"],
+        "chess-tables": ["chess tables", "chess table", "chess", "checkers", "game tables", "game table", "dominoes"],
+        "spray-shower": ["spray shower", "splash pad", "sprinkler", "sprinklers", "water play", "spray"],
+        "mini-pitch": ["mini pitch", "soccer field", "soccer pitch", "futsal", "turf field", "football pitch", "cricket", "ball field"],
+        "jogging-loop": ["jogging loop", "running track", "track", "jogging path", "running path", "fitness trail"]
       },
-      "colours": { "tennis-court": "#447eaf", "basketball-court": "#af6745" }
+      "colours": { "tennis-court": "#447eaf", "basketball-court": "#af6745", "pickleball-court": "#447eaf", "sand-volleyball-court": "#d9c6a0", "mini-pitch": "#98b27c" }
+    },
+    {
+      "id": "park", "label": "Park facilities", "hue": 119,
+      "keywords": ["restroom", "restrooms", "bathroom", "bathrooms", "toilet", "toilets", "fountain", "trash", "garbage", "litter", "bin", "bins", "dog", "dogs", "facilities", "maintenance", "fence", "fencing"],
+      "types": {
+        "comfort-station": ["comfort station", "restroom", "restrooms", "bathroom", "bathrooms", "toilet", "toilets", "public toilet", "public restroom"],
+        "drinking-fountain": ["drinking fountain", "water fountain", "fountain", "bottle filler", "hydration station", "water bottle refill"],
+        "litter-and-recycling-bins": ["trash can", "trash cans", "garbage can", "litter basket", "recycling", "bins", "trash", "garbage", "waste"],
+        "dog-run": ["dog run", "dog park", "dogs", "dog", "off leash"]
+      }
     },
     {
       "id": "traffic", "label": "Transit and traffic", "hue": 359,
@@ -124,8 +205,15 @@
         "fix-signal-timing": ["signal timing", "light timing", "green wave"],
         "extend-crossing-time": ["more crossing time", "longer walk signal"],
         "ban-turn-on-red": ["no turn on red", "turn ban"],
-        "street-redesign": ["street redesign", "complete street", "road redesign", "close the ramp", "remove the ramp"]
+        "street-redesign": ["street redesign", "complete street", "road redesign", "close the ramp", "remove the ramp"],
+        "granite-blocks": ["granite blocks", "granite block", "bollards", "car barrier", "close to cars", "block cars", "jersey barrier", "no cars"]
       }
+    },
+    {
+      "id": "changes", "label": "Changes to what's there", "hue": 329,
+      "about": "Appended 2026-11-01 by move-remove: proposals about things already on the board (30-draw-proposals/65-pick-what-is-there.ts picks them). Not placeable from Add; each carries the thing in Submission.existing. The presets c01..c10 above are their labels. Keep this block last.",
+      "keywords": [],
+      "types": { "remove-tree": [], "move-tree": [], "remove-court": [], "move-court": [], "remove-playground": [], "move-playground": [], "remove-plaza": [], "move-plaza": [], "remove-path": [], "move-path": [] }
     }
   ]
 }

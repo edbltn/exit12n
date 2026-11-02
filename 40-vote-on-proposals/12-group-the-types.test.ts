@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { FAMILIES, OTHER_FAMILY, familyColor, familyOf, hslHex, lightnessOf, resolveType, typeColor } from "./12-group-the-types";
 import { CUSTOM_TYPE_ID, PROPOSAL_TYPES } from "./10-define-proposal-types";
+import data from "./proposal-families.json";
+
+/** The types a family pins to an exact colour (the courts to the map's courts, the sand to its buff). */
+const PINNED = new Set((data.families as { colours?: Record<string, string> }[]).flatMap((f) => Object.keys(f.colours ?? {})));
 
 /** Hue in degrees of a #rrggbb colour. */
 function hueOf(hex: string): number {
@@ -24,20 +28,27 @@ describe("proposal families", () => {
     for (const f of FAMILIES) for (const id of f.typeIds) expect(ids.has(id), `${f.id}: ${id}`).toBe(true);
     expect(familyOf("no-such-type")).toBe(OTHER_FAMILY);
   });
-  it("has the ten families, 30° apart from the bike-lane green, each with a placeable point type", () => {
-    expect(FAMILIES.map((f) => f.label)).toEqual(expect.arrayContaining(["Greening", "Sitting and gathering", "Play and sport", "Food and markets", "Walking", "Cycling", "Transit and traffic", "Art and culture", "Nature and water", "Access and safety"]));
-    expect(FAMILIES.length).toBe(10);
+  it("has the families 30° apart from the bike-lane green, each on its own slot, each with a placeable point type", () => {
+    // the ten of 2026-10-24 and Park facilities (2026-11-01); the count is not fixed here so a worker may append one (12 slots on the wheel)
+    expect(FAMILIES.map((f) => f.label)).toEqual(expect.arrayContaining(["Greening", "Sitting and gathering", "Play and sport", "Food and markets", "Walking", "Cycling", "Transit and traffic", "Art and culture", "Nature and water", "Access and safety", "Park facilities"]));
+    expect(FAMILIES.length).toBeGreaterThanOrEqual(11);
+    expect(FAMILIES.length).toBeLessThanOrEqual(12);
     const anchor = hueOf("#00a650");
     for (const f of FAMILIES) expect(((f.hue - Math.round(anchor)) % 30 + 30) % 30).toBe(0);
-    expect(new Set(FAMILIES.map((f) => f.hue)).size).toBe(10);
+    expect(new Set(FAMILIES.map((f) => f.hue)).size).toBe(FAMILIES.length);
     for (const f of FAMILIES) expect(f.typeIds.some((id) => PROPOSAL_TYPES.find((t) => t.id === id)?.kind === "point"), f.id).toBe(true);
   });
   it("colours a type with its family's hue at its own lightness: one colour from afar, separate up close", () => {
     expect(typeColor("tennis-court")).toBe("#447eaf"); // pinned to the courts on the map
     expect(typeColor("basketball-court")).toBe("#af6745");
+    expect(typeColor("pickleball-court")).toBe("#447eaf"); // the same blue as the real courts on the map
+    expect(typeColor("mini-pitch")).toBe("#98b27c"); // the map's pitch green
+    expect(PINNED.has("sand-volleyball-court")).toBe(true); // a sand buff, not the play hue
     expect(familyOf("tennis-court").id).toBe("play");
+    expect(familyOf("pickleball-court").id).toBe("play");
+    expect(familyOf("comfort-station").id).toBe("park");
     for (const f of FAMILIES) {
-      for (const id of f.typeIds) if (!id.endsWith("-court")) expect(wheelGap(hueOf(typeColor(id)), f.hue), id).toBeLessThan(2);
+      for (const id of f.typeIds) if (!PINNED.has(id)) expect(wheelGap(hueOf(typeColor(id)), f.hue), id).toBeLessThan(2);
       const ls = f.typeIds.map(lightnessOf);
       expect(new Set(ls).size).toBe(ls.length);
       for (const l of ls) { expect(l).toBeGreaterThanOrEqual(0.34); expect(l).toBeLessThanOrEqual(0.66); }

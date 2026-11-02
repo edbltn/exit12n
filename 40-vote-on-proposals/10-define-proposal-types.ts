@@ -4,7 +4,7 @@
 // defaults. Standards and sources for the numbers are tabulated in this folder's README.md.
 import hierarchy from "./nyc-proposal-types.json";
 import families from "./proposal-families.json";
-import { typeColor } from "./12-group-the-types";
+import { CHANGES_FAMILY_ID, familyOf, typeColor } from "./12-group-the-types";
 
 export type Kind = "point" | "line";
 export type Shape = "circle" | "square";
@@ -21,7 +21,7 @@ export interface ProposalType {
 }
 
 export const WIDTH_LIMITS: Record<Kind, { min: number; max: number }> = {
-  line: { min: 0.3, max: 30 },
+  line: { min: 0.1, max: 30 },
   point: { min: 0.3, max: 40 },
 };
 
@@ -35,9 +35,9 @@ export function slug(label: string): string {
 }
 
 // Colours come from the type's family (12-group-the-types.ts); widths and shapes are per type
-// (see README for the standards behind them).
-interface Defaults { widthM: number; shape?: Shape }
-const DEFAULTS: Record<string, Defaults> = {
+// (see README for the standards behind them). Every type has an entry of its own (the test checks it).
+export interface Defaults { widthM: number; shape?: Shape }
+export const TYPE_DEFAULTS: Record<string, Defaults> = {
   // lines (City Edit "route")
   "add-protected-bike-lane": { widthM: 1.8 },
   "add-bike-lane": { widthM: 1.5 },
@@ -91,6 +91,47 @@ const DEFAULTS: Record<string, Defaults> = {
   "market-stalls": { widthM: 12, shape: "square" },
   "tennis-court": { widthM: 16, shape: "square" },
   "basketball-court": { widthM: 20, shape: "square" },
+  // the NYC parkitecture of 2026-11-01 (parkitecture-research.md): for a court or a pit the square is the outline and
+  // the stamp, the side its envelope's long side; the model paves the real envelope inside it
+  "pickleball-court": { widthM: 18.3, shape: "square" },
+  "sand-volleyball-court": { widthM: 20, shape: "square" },
+  "handball-court": { widthM: 10.4, shape: "square" },
+  "bocce-court": { widthM: 18.3, shape: "square" },
+  "ring-trek": { widthM: 5.0, shape: "square" },
+  "fitness-station": { widthM: 10, shape: "square" },
+  swings: { widthM: 6.0, shape: "square" },
+  "climbing-boulder": { widthM: 4.0, shape: "circle" },
+  "chess-tables": { widthM: 4.0, shape: "square" },
+  "spray-shower": { widthM: 8.0, shape: "circle" },
+  "mini-pitch": { widthM: 25, shape: "square" },
+  "jogging-loop": { widthM: 2.5 },
+  "picnic-area": { widthM: 8.0, shape: "square" },
+  pergola: { widthM: 6.0, shape: "square" },
+  "shade-sail": { widthM: 8.0, shape: "circle" },
+  "scenic-overlook": { widthM: 8.0, shape: "square" },
+  "performance-stage": { widthM: 10, shape: "square" },
+  amphitheater: { widthM: 16, shape: "circle" },
+  "community-garden": { widthM: 12, shape: "square" },
+  lawn: { widthM: 15, shape: "circle" },
+  "pollinator-meadow": { widthM: 12, shape: "circle" },
+  "kayak-launch": { widthM: 10, shape: "square" },
+  "barbecue-area": { widthM: 8.0, shape: "square" },
+  "cafe-kiosk": { widthM: 5.0, shape: "square" },
+  "bike-repair-stand": { widthM: 1.5, shape: "square" },
+  "wayfinding-sign": { widthM: 1.5, shape: "circle" },
+  "add-stairs": { widthM: 2.5 },
+  boardwalk: { widthM: 3.0 },
+  "comfort-station": { widthM: 10, shape: "square" },
+  "drinking-fountain": { widthM: 1.5, shape: "circle" },
+  "litter-and-recycling-bins": { widthM: 1.5, shape: "square" },
+  "dog-run": { widthM: 24, shape: "square" },
+  "granite-blocks": { widthM: 6.0, shape: "square" },
+  // changes to what's there (30-draw-proposals/65-pick-what-is-there.ts): the drawing takes the thing's own size; these only name a shape
+  "remove-tree": { widthM: 6.0, shape: "circle" }, "move-tree": { widthM: 6.0, shape: "circle" },
+  "remove-court": { widthM: 23, shape: "circle" }, "move-court": { widthM: 23, shape: "circle" },
+  "remove-playground": { widthM: 15, shape: "circle" }, "move-playground": { widthM: 15, shape: "circle" },
+  "remove-plaza": { widthM: 20, shape: "circle" }, "move-plaza": { widthM: 20, shape: "circle" },
+  "remove-path": { widthM: 2.5, shape: "circle" }, "move-path": { widthM: 2.5, shape: "circle" },
 };
 
 /** Exit 12N's own presets, beyond City Edit's list (proposal-families.json, so the type resolver reads them too):
@@ -113,7 +154,7 @@ function voteTypes(): CityEditVoteType[] {
 export const PROPOSAL_TYPES: ProposalType[] = voteTypes().map((v) => {
   const kind: Kind = v.kind === "route" ? "line" : "point";
   const id = slug(v.label);
-  const d = DEFAULTS[id] ?? FALLBACK[kind];
+  const d = TYPE_DEFAULTS[id] ?? FALLBACK[kind];
   return { id, cityEditId: v.id, label: v.label, description: v.description, kind, defaultWidthM: d.widthM, shape: d.shape ?? "circle", color: typeColor(id) };
 });
 
@@ -126,13 +167,22 @@ export function typesOfKind(kind: Kind): ProposalType[] {
 /** The preset a place has no object for: the person names it (Submission.label). */
 export const CUSTOM_TYPE_ID = "create-your-own";
 
-/** The place menu's order: the meeting's placeable things first, then Exit 12N's family presets, City Edit's
- *  other point types after, "create your own" last. */
+/** The place menu's order: the meeting's placeable things first, then Exit 12N's family presets, Eric's three of
+ *  2026-11-01 (pickleball, the sand pit, the rings) and the rest of the parkitecture, City Edit's other point types
+ *  after, "create your own" last. */
 const PLACE_FIRST = ["add-tree", "add-bench", "add-seating", "food-truck", "ping-pong-table", "skate-park", "add-planter-boxes", "add-intersection-lighting", "add-bus-shelter",
-  "playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden"];
+  "playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden",
+  "pickleball-court", "sand-volleyball-court", "ring-trek", "handball-court", "bocce-court", "mini-pitch", "fitness-station", "swings", "climbing-boulder", "chess-tables", "spray-shower",
+  "picnic-area", "pergola", "shade-sail", "scenic-overlook", "performance-stage", "amphitheater", "community-garden", "lawn", "pollinator-meadow", "kayak-launch",
+  "barbecue-area", "cafe-kiosk", "bike-repair-stand", "wayfinding-sign", "comfort-station", "drinking-fountain", "litter-and-recycling-bins", "dog-run", "granite-blocks"];
+/** Whether a type can be placed from the Add menu: the change proposals (remove or move what is there, the `changes`
+ *  family) are made by selecting the thing on the board, never placed. */
+export function placeable(t: ProposalType): boolean {
+  return t.kind === "point" && familyOf(t.id).id !== CHANGES_FAMILY_ID;
+}
 export const PLACE_PRESETS: ProposalType[] = [
   ...PLACE_FIRST.map((id) => TYPES_BY_ID.get(id)!).filter(Boolean),
-  ...typesOfKind("point").filter((t) => !PLACE_FIRST.includes(t.id) && t.id !== CUSTOM_TYPE_ID),
+  ...typesOfKind("point").filter((t) => placeable(t) && !PLACE_FIRST.includes(t.id) && t.id !== CUSTOM_TYPE_ID),
   TYPES_BY_ID.get(CUSTOM_TYPE_ID)!,
 ];
 
@@ -166,7 +216,10 @@ const ICON_RULES: [RegExp, string][] = [
   [/accessib|curb cut|tactile|elevator|parking space/, "accessibility"],
   [/greenway|bioswale|garden|green/, "parks"],
   [/fountain|water|rain garden/, "waterfront"],
-  [/playground|court|public art|market/, "public-space"],
+  [/playground|court|public art|market|pitch|ring trek|fitness|swings|boulder|chess|picnic|pergola|shade|overlook|stage|amphitheater|kiosk|barbecue|dog run|granite|stairs|boardwalk|jogging/, "public-space"],
+  [/garden|lawn|meadow/, "parks"],
+  [/fountain|kayak|spray/, "waterfront"],
+  [/comfort station|bins|sign|repair/, "community"],
   [/bench|restroom|plaza|redesign|de-pave|public|seating|ping-pong|skate|food truck/, "public-space"],
   [/path/, "walkways"],
   [/bridge/, "walkways"],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOM_TYPE_ID, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, placeable, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
 import { familyColor } from "@vote-on-proposals/12-group-the-types";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets } from "./59-group-the-presets";
 
@@ -10,7 +10,7 @@ describe("presetTree", () => {
   it("has Objects and Paths, every point type under Objects and every route type under Paths, once", () => {
     expect(tree.map((n) => n.label)).toEqual(["Objects", "Paths"]);
     const [objects, paths] = tree;
-    expect(leaves(objects!).sort()).toEqual(typesOfKind("point").map((t) => t.id).sort());
+    expect(leaves(objects!).sort()).toEqual(typesOfKind("point").filter(placeable).map((t) => t.id).sort()); // the change types are not placed
     expect(leaves(paths!).sort()).toEqual(typesOfKind("line").map((t) => t.id).sort());
   });
   it("groups by family in the family's colour, create-your-own last in Objects", () => {
