@@ -251,8 +251,17 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   up after 8 s at load (F-09, F-06, F-05). staged.
 - Presence: a blocked WebSocket writer is disconnected, every send has a deadline, a quiet peer's ghost fades, the hub
   stops at shutdown (A-09, A-14, F-12). staged once the fix shepherd's commit lands.
-- Front-end saves (F-01 to F-03: retry a failed save, an offline buffer, a soft hide with Undo instead of a one-tap
-  delete, a "Yours, hidden: N" rail line): in progress (frontend-saves package).
+- Nothing is lost on a tap, a failed save or an API down at load (F-01 to F-04, F-14, F-15; 11/2): a first save that
+  fails (no connection, a 5xx, no answer in 8 s) keeps the drawing on the map, marked "not saved yet" in its card, and
+  retries with backoff, when the browser is back online and after every poll that answers; it is dropped only when the
+  API refuses it (a 4xx, said in the status line). The memory store is a buffer, not a mode: when /api/me does not
+  answer at load, drawing starts at once and the API is asked again (2, 4, 8 ... 30 s); when it answers the store swaps
+  and what was drawn is saved as this person's own with their +. A notice counts the drawings not saved yet, with Try
+  now. − on your own drawing (or Backspace / Delete with it selected, never in a text field) takes your + back; with no
+  + left it is hidden, never deleted, with a 5 s "Hidden. Undo" notice, then Show again in its card and a "Yours,
+  hidden: N" rail line. No key or button sends a DELETE. staged. Verify: `npx vitest run 30-draw-proposals/40-keep-the-drawing-state`;
+  the auditor's probes a to d in the 11/2 frontend-saves report (one unreproduced double withdrawal after an Undo under
+  load is the open eye).
 
 ## Open decisions for Eric
 - Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in
