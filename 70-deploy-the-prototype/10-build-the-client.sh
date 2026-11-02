@@ -6,6 +6,7 @@
 # production: https://sphericalharmonics.org/exit12n/ against exit12n-api; staging: /exit12n-staging/ against
 # exit12n-api-staging. The API URL is the Cloud Run service's (20-deploy-the-api.sh), or EXIT12N_API_URL when
 # set (the Actions' check build sets it, so it needs no gcloud); EXIT12N_BASE_PATH overrides the base.
+# Writes dist/data-manifest.json (each data file's bytes and sha256) and diffs it against the live folder's.
 # Checks: every data file in the bundle is tracked in git (so a fresh checkout and the Actions build the same
 # bundle), no file over GitHub's 100 MB, dist/ under 20 MiB and its data under 16 MiB.
 set -euo pipefail
@@ -40,8 +41,36 @@ for f in $(cd dist && find 10-fetch-the-ground 15-scan-the-structures -type f); 
 done
 [ -z "$untracked" ] || { echo "Not tracked in git, so the Actions' build would lack them (add a ! line to .gitignore):$untracked"; exit 1; }
 
-python3 - "$BASE" "$API_URL" <<'EOF'
-import os, sys
+python3 - "$BASE" "$API_URL" "https://sphericalharmonics.org/$FOLDER/data-manifest.json" <<'EOF'
+import hashlib, json, os, sys, urllib.request
+# The data manifest: every data file the bundle carries, with its size and sha256, served beside the page so the
+# next build can say what it changes against what is live.
+manifest = {}
+for d, _, fs in os.walk("dist"):
+    for f in fs:
+        path = os.path.join(d, f)
+        if path.startswith(("dist/10-", "dist/15-")):
+            with open(path, "rb") as fh:
+                manifest[path[len("dist/"):]] = {"bytes": os.path.getsize(path), "sha256": hashlib.sha256(fh.read()).hexdigest()}
+manifest = dict(sorted(manifest.items()))
+with open("dist/data-manifest.json", "w") as fh:
+    json.dump(manifest, fh, indent=1)
+print(f"== data manifest: {len(manifest)} files")
+for name, m in manifest.items():
+    print(f"  {m['bytes']:>9}  {m['sha256'][:12]}  {name}")
+try:
+    with urllib.request.urlopen(sys.argv[3], timeout=15) as r:
+        live = json.load(r)
+except Exception as e:
+    print(f"== against live: no manifest at {sys.argv[3]} ({e.__class__.__name__}: {e}); the first publish puts one there")
+else:
+    added = [n for n in manifest if n not in live]
+    removed = [n for n in live if n not in manifest]
+    changed = [n for n in manifest if n in live and manifest[n]["sha256"] != live[n].get("sha256")]
+    print(f"== against live ({sys.argv[3]}): {len(added)} added, {len(removed)} removed, {len(changed)} changed")
+    for n in added: print(f"  + {n} ({manifest[n]['bytes']} bytes)")
+    for n in removed: print(f"  - {n}")
+    for n in changed: print(f"  ~ {n} ({live[n].get('bytes')} → {manifest[n]['bytes']} bytes)")
 files = [(os.path.getsize(os.path.join(d, f)), os.path.join(d, f)) for d, _, fs in os.walk("dist") for f in fs]
 mib = lambda n: n / 1048576
 total = sum(n for n, _ in files)

@@ -47,9 +47,10 @@ jobs:
       - name: Client tests
         run: npx vitest run
 
-      # SQLite; the Postgres tests skip without EXIT12N_TEST_DATABASE_URL.
+      # SQLite, plus a throwaway Postgres from the pgserver wheel when it starts; when it cannot, the Postgres
+      # tests skip, and -rs prints each skip's reason in the summary.
       - name: API and pipeline tests
-        run: .venv/bin/python -m pytest -q
+        run: .venv/bin/python -m pytest -q -rs
 
       - name: Purpose tree
         run: .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
