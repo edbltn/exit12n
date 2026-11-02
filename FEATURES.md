@@ -181,6 +181,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Heat without aliasing (11/1, "I don't like the aliasing on the colored texture"): feathered cell edges, a mipmapped
   anisotropic texture, cluster outlines as crisp draped vector lines. staged (the mipmaps matter most on a real GPU;
   unverified there). Verify: `?view=ramp` with votes: no stair-steps on the colour; before/after crops in the 11/1 report.
+- Heat and overlay performance (F-07, F-08; 11/2): the finder runs in a Web Worker with a crossfade ramp, a placement
+  costs one recompute, a hover uploads no layer (the selection, hover and "here today" highlights are draped vector
+  lines and the layers repaint only their dirty box), 2048 px layers on phones. staged.
 - The hotspot leaderboard (11/1): a row opens its top proposal's panel and flies the camera to it; closing the panel
   returns to the list at the same scroll with the row on; ▾ folds the list to "Hotspots · N", kept between visits.
   staged. Verify: click row 2; close; the list is back; fold; reload: still folded.
