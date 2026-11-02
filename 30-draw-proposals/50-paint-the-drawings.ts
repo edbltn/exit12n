@@ -1,9 +1,13 @@
 // The painter: every drawing shown is painted into the two drawings layers of the ground
 // overlay (a fine one over the inner grid, a coarser one over the rest of the
 // neighbourhood) as a translucent fill in its proposal's colour, so the footprint drapes
-// onto the terrain under the drawing's 3D object; the
-// selection gets a white outline, the drawing under the pointer a fainter one; a path
-// being pressed out is dashed. Handles stand over the scene, only on drawings I may shape
+// onto the terrain under the drawing's 3D object; a path being pressed out is dashed. The
+// layers are repainted only where something painted differently (the dirty box), and only
+// in the layers that show it (a change inside the fine layer leaves the wide one alone), so
+// a hover or a selection uploads no layer at all: their highlights are thin vector lines
+// draped on the ground over the footprint (the selection's white, the drawing under the
+// pointer's fainter, the selection box in the drawing's colour, a thing already there under
+// the pointer in the dashed "here today" white over dark grey). Handles stand over the scene, only on drawings I may shape
 // (mine, or someone else's once selected: a change to theirs is saved as a fork of mine): on a
 // selected place a CAD-style selection box (its footprint's square, painted on the ground in
 // its colour, with a scaling handle on each corner and a turning handle on a stem off its
@@ -22,9 +26,12 @@
 // proposal colour; the thing being moved shows its footprint under the cursor.
 import { Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
-import type { OverlayLayer } from "@show-the-ground/45-paint-the-overlay";
-import { changeOf, isChange, type ExistingFootprint, type Submission, type XYZ } from "@vote-on-proposals/20-describe-a-submission";
+import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted } from "@show-the-ground/45-paint-the-overlay";
+import { changeOf, isChange, type ExistingFootprint, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Leg } from "./30-request-a-route";
 import { selectionBox, type DrawingTool } from "./40-keep-the-drawing-state";
 import { HERE_TODAY, type Thing } from "./65-pick-what-is-there";
@@ -43,8 +50,31 @@ export function withAlpha(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
+/** What a layer paint is: a drawing, a change, the selected thing, the thing being moved or the path being pressed out. */
+interface Item extends Painted { paint(layer: OverlayLayer): void }
+/** A highlight's line: closed or open, in local metres; its colour, width (screen px) and dash (metres, 0 solid). Opaque, so
+ *  it shares the hotspot outlines' shader program and a first hover compiles nothing. */
+interface Stroke { pts: [number, number][]; closed: boolean; color: string; widthPx: number; dashM: number }
+
+/** Screen pixels of slack around a dirty box (a stroke's half width, the antialiasing). */
+const DIRTY_PAD_PX = 8;
+/** How high the highlights stand over the ground, and how often they touch it. */
+const HIGHLIGHT_LIFT_M = 0.35, HIGHLIGHT_STEP_M = 1;
+
 export class DrawingPainter {
   private readonly layers: OverlayLayer[];
+  /** Per layer, the box the shaders take from a finer layer instead (the wide layer's hole is the fine layer). */
+  private readonly holes: (Bounds | null)[];
+  /** What the layers hold now, by item id: what it looked like and where. */
+  private painted = new Map<string, Painted>();
+  /** Layer repaints so far, per layer (the checks read them). */
+  readonly repaints = new Map<string, number>();
+  /** The highlights' lines in the scene, and what they show. */
+  private highlightLines: Line2[] = [];
+  private highlightKey = "";
+  /** The highlights' materials, by look, kept for the page's life: disposing one would release its shader program, and
+   *  the next hover would compile it again (seconds under a software GPU). */
+  private readonly materials = new Map<string, LineMaterial>();
   private readonly handles: CSS2DObject[] = [];
   private paintQueued = false;
   private cursor: CSS2DObject | null = null;
@@ -65,7 +95,10 @@ export class DrawingPainter {
   constructor(private readonly ground: Ground, private readonly tool: DrawingTool,
     private readonly onHandleDown: (ev: PointerEvent, subId: string, kind: HandleKind, index: number) => void) {
     // The same layers the surface shaders were given (see 40-drape-the-ortho).
-    this.layers = [ground.overlay.layer("drawings", 4096, ground.grid.localBounds()), ground.overlay.layer("drawings-wide", 4096)];
+    const fine = ground.overlay.layer("drawings", 4096, ground.grid.localBounds());
+    this.layers = [fine, ground.overlay.layer("drawings-wide", 4096)];
+    this.holes = [null, fine.bounds];
+    window.addEventListener("resize", () => { for (const m of this.materials.values()) m.resolution.set(...this.resolution()); });
   }
 
   private world(x: number, y: number, up = 0.3): Vector3 { return new Vector3(x, this.ground.surfaceHeightAt(x, y) + up, -y); }
@@ -78,24 +111,117 @@ export class DrawingPainter {
   }
 
   private paintNow(): void {
-    const sel = this.tool.selectedId;
-    // the selection last, so it sits on top
-    const shown = this.tool.visible().sort((a, b) => (a.id === sel ? 1 : 0) - (b.id === sel ? 1 : 0));
-    const changes = this.tool.visibleChanges().sort((a, b) => (a.id === sel ? 1 : 0) - (b.id === sel ? 1 : 0));
-    const thing = this.tool.selectedThing, hover = this.hoverThing && this.hoverThing.id !== thing?.id ? this.hoverThing : null;
-    for (const layer of this.layers) {
-      layer.clear();
-      for (const s of shown) paintSubmission(layer, s, s.id === sel ? "selected" : s.id === this.hoverId ? "hover" : "plain", this.tool.strength(s));
-      // a change dims with the viewing mode as any drawing does (the whole of it: hatch, line and footprints)
-      for (const s of changes) { layer.ctx.globalAlpha = this.tool.strength(s); paintChange(layer, s, s.id === sel ? "selected" : s.id === this.hoverId ? "hover" : "plain"); layer.ctx.globalAlpha = 1; }
-      if (hover) paintThing(layer, hover, false);
-      if (thing) paintThing(layer, thing, true);
-      if (this.ghostThing) paintGhostThing(layer, this.ghostThing.thing, this.ghostThing.x, this.ghostThing.y, this.tool.style.color);
-      const box = this.boxed();
-      if (box) paintBox(layer, box);
-      this.paintDraft(layer);
+    const items = this.items();
+    const next = new Map<string, Painted>(items.map((it) => [it.key.slice(0, it.key.indexOf("|")), { key: it.key, box: it.box }]));
+    const dirty = dirtyBox(this.painted, next);
+    this.painted = next;
+    this.layers.forEach((layer, i) => {
+      const pad = DIRTY_PAD_PX / layer.pxPerM;
+      if (!needsRepaint(layer.bounds, this.holes[i]!, dirty, pad + 2 / layer.pxPerM)) return; // two of its own texels in from the hole's edge
+      const box: Bounds = [dirty![0] - pad, dirty![1] - pad, dirty![2] + pad, dirty![3] + pad];
+      // the dirty box in canvas pixels (y down), whole pixels, inside the canvas
+      const [ax, ay] = layer.toPx(box[0], box[3]), [bx, by] = layer.toPx(box[2], box[1]);
+      const x0 = Math.max(0, Math.floor(ax)), y0 = Math.max(0, Math.floor(ay));
+      const x1 = Math.min(layer.canvas.width, Math.ceil(bx)), y1 = Math.min(layer.canvas.height, Math.ceil(by));
+      if (x1 <= x0 || y1 <= y0) return;
+      const ctx = layer.ctx;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+      ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
+      // everything that reaches the box, in paint order, so what is under and over a change stays so
+      for (const it of items) if (it.box[2] >= box[0] && it.box[0] <= box[2] && it.box[3] >= box[1] && it.box[1] <= box[3]) it.paint(layer);
+      ctx.restore();
+      this.repaints.set(layer.name, (this.repaints.get(layer.name) ?? 0) + 1);
       layer.commit();
+    });
+    this.highlight();
+  }
+
+  /** What the layers should hold, in paint order, each with a key that changes when its paint would ("<id>|..."). */
+  private items(): Item[] {
+    const out: Item[] = [];
+    const k3 = (n: number) => n.toFixed(3);
+    for (const s of this.tool.visible()) {
+      const k = this.tool.strength(s);
+      out.push({ key: `d:${s.id}|${submissionKey(s)}|${k3(k)}`, box: submissionBox(s), paint: (layer) => paintSubmission(layer, s, "plain", k) });
     }
+    // a change dims with the viewing mode as any drawing does (the whole of it: hatch, line and footprints)
+    for (const s of this.tool.visibleChanges()) {
+      const k = this.tool.strength(s);
+      out.push({ key: `c:${s.id}|${submissionKey(s)}|${JSON.stringify(s.existing ?? null)}|${s.from?.join(",") ?? ""}|${k3(k)}`, box: changeBox(s),
+        paint: (layer) => { layer.ctx.globalAlpha = k; paintChange(layer, s, "plain"); layer.ctx.globalAlpha = 1; } });
+    }
+    const thing = this.tool.selectedThing;
+    if (thing) out.push({ key: `t:${thing.id}|${thingKey(thing)}`, box: footprintBox(thing), paint: (layer) => paintThing(layer, thing, true) });
+    const g = this.ghostThing;
+    if (g) {
+      const color = this.tool.style.color, at: Thing = { ...g.thing, x: g.x, y: g.y, ...(g.thing.ring ? { ring: g.thing.ring.map(([rx, ry]) => [rx - g.thing.x + g.x, ry - g.thing.y + g.y] as [number, number]) } : {}) };
+      out.push({ key: `g:|${thingKey(g.thing)}|${k3(g.x)},${k3(g.y)}|${color}`, box: footprintBox(at), paint: (layer) => paintGhostThing(layer, g.thing, g.x, g.y, color) });
+    }
+    const legs = (this.tool.draft?.legs ?? []).filter((l): l is Leg => !!l);
+    if (legs.length) {
+      const coords = this.tool.coordsOf(legs), { color, widthM } = this.tool.style;
+      out.push({ key: `p:|${color}|${widthM}|${coords.map((c) => `${k3(c[0])},${k3(c[1])}`).join(";")}`, box: coordsBox(coords, widthM / 2 + 1), paint: (layer) => this.paintDraft(layer) });
+    }
+    return out;
+  }
+
+  // ── highlights: thin lines draped over the footprints, not painted into the layers ──
+  private resolution(): [number, number] { return [this.ground.canvas.clientWidth || 1, this.ground.canvas.clientHeight || 1]; }
+  /** The selection's outline, the hovered drawing's, the selection box, and the "here today" outline of the thing under the pointer. */
+  private strokes(): Stroke[] {
+    const out: Stroke[] = [];
+    const sel = this.tool.selected();
+    const ring = (s: Submission, color: string, widthPx: number) => { for (const r of outlineOf(s)) out.push({ ...r, color, widthPx, dashM: 0 }); };
+    if (sel) ring(sel, "#ffffff", 3);
+    const hover = this.hoverId && this.hoverId !== sel?.id ? this.tool.subs.get(this.hoverId) : undefined;
+    if (hover && (this.tool.visible().includes(hover) || this.tool.visibleChanges().includes(hover))) ring(hover, "#e6e6e6", 2);
+    const box = this.boxed();
+    if (box) {
+      const b = selectionBox(box);
+      out.push({ pts: b.corners, closed: true, color: box.color, widthPx: 1.5, dashM: 0 }, { pts: [b.edge, b.stem], closed: false, color: box.color, widthPx: 1.5, dashM: 0 });
+    }
+    const t = this.hoverThing && this.hoverThing.id !== this.tool.selectedThing?.id ? this.hoverThing : null;
+    if (t) for (const r of footprintOutline(t)) out.push({ ...r, color: HERE_TODAY.dark, widthPx: 3, dashM: 1.2 }, { ...r, color: HERE_TODAY.light, widthPx: 1.5, dashM: 1.2 });
+    return out;
+  }
+  /** Rebuild the highlight lines when what they show changed (a hover change costs a few small lines, no upload). */
+  private highlight(): void {
+    const strokes = this.strokes();
+    const key = strokes.map((s) => `${s.color}${s.widthPx}${s.dashM}${s.closed}${s.pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(";")}`).join("|");
+    if (key === this.highlightKey) return;
+    this.highlightKey = key;
+    for (const l of this.highlightLines) { this.ground.scene.remove(l); l.geometry.dispose(); }
+    this.highlightLines = [];
+    for (const s of strokes) {
+      const pts = s.closed && s.pts.length > 2 ? [...s.pts, s.pts[0]!] : s.pts;
+      if (pts.length < 2) continue;
+      const pos: number[] = [];
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1]!, [bx, by] = pts[i]!;
+        const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / HIGHLIGHT_STEP_M));
+        for (let k = i === 1 ? 0 : 1; k <= steps; k++) {
+          const x = ax + ((bx - ax) * k) / steps, y = ay + ((by - ay) * k) / steps;
+          pos.push(x, this.ground.surfaceHeightAt(x, y) + HIGHLIGHT_LIFT_M, -y);
+        }
+      }
+      const geometry = new LineGeometry();
+      geometry.setPositions(pos);
+      const look = `${s.color}|${s.widthPx}|${s.dashM}`;
+      let material = this.materials.get(look);
+      if (!material) {
+        material = new LineMaterial({ color: s.color, linewidth: s.widthPx, worldUnits: false, ...(s.dashM ? { dashed: true, dashSize: s.dashM, gapSize: s.dashM * 0.7 } : {}) });
+        material.resolution.set(...this.resolution());
+        this.materials.set(look, material);
+      }
+      const line = new Line2(geometry, material);
+      if (s.dashM) line.computeLineDistances();
+      line.renderOrder = 3;
+      line.name = "drawing-highlight";
+      this.ground.scene.add(line);
+      this.highlightLines.push(line);
+    }
+    this.ground.requestRender();
   }
 
   private paintDraft(layer: OverlayLayer): void {
@@ -237,6 +363,82 @@ export class DrawingPainter {
   }
 }
 
+// ── what an item paints, and where (for the dirty box), and the highlights' outlines ──────
+const f2 = (n: number) => n.toFixed(2);
+/** Everything about a drawing that its paint shows (its look in the view is added by the caller). */
+function submissionKey(s: Submission): string {
+  return `${s.kind}|${s.typeId}|${s.color}|${s.widthM}|${s.shape ?? ""}|${s.rotationDeg ?? 0}|${s.coords.map((c) => `${f2(c[0])},${f2(c[1])}`).join(";")}`;
+}
+function thingKey(t: Thing): string {
+  return `${t.id}|${f2(t.x)},${f2(t.y)}|${t.radiusM}|${t.ring?.length ?? 0}|${t.path?.length ?? 0}`;
+}
+/** The box around local points, `margin` metres out. */
+function coordsBox(pts: readonly (readonly number[])[], margin: number): Bounds {
+  let b: Bounds = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of pts) b = [Math.min(b[0], p[0]!), Math.min(b[1], p[1]!), Math.max(b[2], p[0]!), Math.max(b[3], p[1]!)];
+  return [b[0] - margin, b[1] - margin, b[2] + margin, b[3] + margin];
+}
+/** A drawing's paint: a line's stroke, a place's circle or turned square (half its width times √2 covers any turn). */
+function submissionBox(s: Submission): Bounds {
+  return coordsBox(s.kind === "line" ? s.coords : s.coords.slice(0, 1), (s.kind === "line" ? s.widthM / 2 : (s.widthM / 2) * Math.SQRT2) + 0.5);
+}
+/** A footprint's box: its ring or path, or its circle, `radiusM` out. */
+function footprintBox(f: { x: number; y: number; radiusM: number; ring?: readonly (readonly number[])[]; path?: readonly (readonly number[])[] }): Bounds {
+  return coordsBox([[f.x, f.y], ...(f.ring ?? []), ...(f.path ?? [])], f.radiusM + 0.5);
+}
+/** A change's paint: the thing's footprint, the line from where it stands, and (a move) where it would go. */
+function changeBox(s: Submission): Bounds {
+  let b = submissionBox(s);
+  if (s.existing) b = unionBox(b, footprintBox(s.existing.footprint));
+  if (s.from) b = unionBox(b, coordsBox([s.from], 0.5));
+  return b;
+}
+/** A closed ring of `n` points on a circle. */
+function circleRing(cx: number, cy: number, r: number, n = 40): [number, number][] {
+  return Array.from({ length: n }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / n), cy + r * Math.sin((2 * Math.PI * i) / n)] as [number, number]);
+}
+/** The outline of a stroke `halfW` either side of a polyline, round at its ends (mitred bends, the mitre held to 2 × halfW). */
+export function strokeRing(pts: readonly (readonly number[])[], halfW: number): [number, number][] {
+  const p = pts.map((c) => [c[0]!, c[1]!] as [number, number]).filter((c, i, a) => i === 0 || Math.hypot(c[0] - a[i - 1]![0], c[1] - a[i - 1]![1]) > 1e-6);
+  if (p.length < 2) return p.length ? circleRing(p[0]![0], p[0]![1], halfW) : [];
+  const normal = (a: [number, number], b: [number, number]): [number, number] => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return [-dy / l, dx / l]; };
+  const side = (sign: number): [number, number][] => p.map((c, i) => {
+    const n0 = i > 0 ? normal(p[i - 1]!, c) : null, n1 = i < p.length - 1 ? normal(c, p[i + 1]!) : null;
+    let [nx, ny] = n0 && n1 ? [n0[0] + n1[0], n0[1] + n1[1]] : (n0 ?? n1)!;
+    const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+    const along = n0 && n1 ? Math.min(2, 1 / Math.max(0.5, nx * n0[0] + ny * n0[1])) : 1; // the mitre's length
+    return [c[0] + sign * nx * halfW * along, c[1] + sign * ny * halfW * along];
+  });
+  const cap = (c: [number, number], from: [number, number]): [number, number][] => {
+    const a0 = Math.atan2(from[1] - c[1], from[0] - c[0]);
+    return Array.from({ length: 7 }, (_, i) => [c[0] + halfW * Math.cos(a0 - (Math.PI * (i + 1)) / 8), c[1] + halfW * Math.sin(a0 - (Math.PI * (i + 1)) / 8)] as [number, number]);
+  };
+  const left = side(1), right = side(-1).reverse();
+  return [...left, ...cap(p[p.length - 1]!, left[left.length - 1]!), ...right, ...cap(p[0]!, right[right.length - 1]!)];
+}
+/** A thing's (or a change's) footprint as highlight lines: its ring, the outline of its path, or its circle. */
+function footprintOutline(f: ExistingFootprint): { pts: [number, number][]; closed: boolean }[] {
+  if (f.ring) return [{ pts: f.ring.map(([x, y]) => [x, y] as [number, number]), closed: true }];
+  if (f.path) return [{ pts: strokeRing(f.path, f.radiusM), closed: true }];
+  return [{ pts: circleRing(f.x, f.y, f.radiusM), closed: true }];
+}
+/** A drawing's highlight lines: a line's stroke outline, a place's circle or turned square; a removal's footprint, a move's
+ *  footprint where it would go. */
+function outlineOf(s: Submission): { pts: [number, number][]; closed: boolean }[] {
+  const ex = s.existing, change = changeOf(s.typeId);
+  if (ex && change?.action === "remove") return footprintOutline(ex.footprint);
+  if (ex && change?.action === "move" && s.kind === "point" && ex.footprint.ring) {
+    const c = s.coords[0]!;
+    return [{ pts: ex.footprint.ring.map(([x, y]) => turned(x - ex.footprint.x, y - ex.footprint.y, s.rotationDeg ?? 0, c[0], c[1])), closed: true }];
+  }
+  if (s.kind === "line") return [{ pts: strokeRing(s.coords, Math.max(0.25, s.widthM / 2)), closed: true }];
+  const c = s.coords[0];
+  if (!c) return [];
+  const r = s.widthM / 2;
+  if (s.shape === "square") return [{ pts: [[-r, r], [r, r], [r, -r], [-r, -r]].map(([x, y]) => turned(x!, y!, s.rotationDeg ?? 0, c[0], c[1])), closed: true }];
+  return [{ pts: circleRing(c[0], c[1], r), closed: true }];
+}
+
 function paintSubmission(layer: OverlayLayer, s: Submission, look: "plain" | "hover" | "selected", k = 1): void {
   const ctx = layer.ctx, px = layer.pxPerM;
   ctx.lineCap = ctx.lineJoin = "round";
@@ -362,18 +564,5 @@ function paintGhostThing(layer: OverlayLayer, t: Thing, x: number, y: number, co
   const how = traceFootprint(layer, f);
   coverFootprint(ctx, how, Math.max(2, 2 * t.radiusM * layer.pxPerM), withAlpha(color, 0.2));
   edgeFootprint(ctx, how, 0, 2, withAlpha(color, 0.9), [6, 4]);
-  ctx.restore();
-}
-
-/** A place's selection box on the ground: its footprint's square in its colour, and the stem to the turning handle. */
-function paintBox(layer: OverlayLayer, s: Submission): void {
-  const ctx = layer.ctx, b = selectionBox(s);
-  const xyz = (p: [number, number]): XYZ => [p[0], p[1], 0];
-  ctx.save();
-  ctx.setLineDash([]);
-  ctx.lineWidth = Math.max(1.5, 0.06 * layer.pxPerM);
-  ctx.strokeStyle = withAlpha(s.color, 0.95);
-  layer.trace([...b.corners, b.corners[0]!].map(xyz)); ctx.stroke();
-  layer.trace([b.edge, b.stem].map(xyz)); ctx.stroke();
   ctx.restore();
 }

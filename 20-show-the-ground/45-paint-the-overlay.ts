@@ -1,10 +1,65 @@
 // A canvas laid over the ground in local metres. Later steps paint into its layers
 // (heat, drawings, features) and the terrain and Google-tile shaders project the
 // result straight down onto whatever surface is showing, so a line drawn on the
-// leaf-off ground lands on the same street under Google's trees.
+// leaf-off ground lands on the same street under Google's trees. Each layer is capped
+// by the device (4096 px a side on a desktop, 2048 on a touch or small screen, where
+// four 4096 layers would be most of the memory a page may hold), and a painter that
+// knows what changed repaints only the dirty box, and only in the layers that show it.
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from "three";
 
 export type Bounds = [number, number, number, number]; // west, south, east, north, local metres
+
+/** The largest layer side on a desktop, and on a touch or small screen. */
+export const LAYER_PX = 4096, SMALL_LAYER_PX = 2048;
+/** Below this many device pixels across, a screen is small (a phone held either way, a small window on a small display). */
+const SMALL_SCREEN_PX = 1024;
+
+/** How big a layer may be here: 2048 px on a touch screen (`pointer: coarse`) or a small one, else 4096. At 2048 the
+ *  inner grid is still about 2 px a metre. */
+export function layerCap(env: { coarse: boolean; dpr: number; innerWidth: number }): number {
+  return env.coarse || env.dpr * env.innerWidth < SMALL_SCREEN_PX ? SMALL_LAYER_PX : LAYER_PX;
+}
+/** This device's cap (4096 where there is no window to ask). */
+export function deviceLayerCap(): number {
+  if (typeof window === "undefined") return LAYER_PX;
+  let coarse = false;
+  try { coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false; } catch { /* an old browser */ }
+  return layerCap({ coarse, dpr: window.devicePixelRatio || 1, innerWidth: window.innerWidth || 0 });
+}
+/** A layer's canvas over `widthM` × `heightM`: the longer side at `maxPx`, the metres kept square, at least 1 px. */
+export function layerSize(widthM: number, heightM: number, maxPx: number): [number, number] {
+  const scale = Math.min(maxPx / widthM, maxPx / heightM);
+  return [Math.max(1, Math.round(widthM * scale)), Math.max(1, Math.round(heightM * scale))];
+}
+
+/** One thing a painter put in a layer: what it looked like (any string that changes when its paint would) and its box. */
+export interface Painted { key: string; box: Bounds }
+/** The union of two boxes. */
+export function unionBox(a: Bounds | null, b: Bounds): Bounds {
+  return a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : [...b];
+}
+/** The part of the map a repaint must cover: every item that came, went, or paints differently, where it was and
+ *  where it is. Null when nothing changed (a hover that paints nothing, a selection that paints the same). */
+export function dirtyBox(prev: ReadonlyMap<string, Painted>, next: ReadonlyMap<string, Painted>): Bounds | null {
+  let box: Bounds | null = null;
+  for (const [id, n] of next) {
+    const p = prev.get(id);
+    if (p && p.key === n.key) continue;
+    box = unionBox(box, n.box);
+    if (p) box = unionBox(box, p.box);
+  }
+  for (const [id, p] of prev) if (!next.has(id)) box = unionBox(box, p.box);
+  return box;
+}
+/** Whether a layer over `layer` shows any of `dirty`. `hole` is a box the surface shaders take from a finer layer
+ *  instead (the wide drawings layer under the fine one): a change wholly inside it, `marginM` in from its edge (the
+ *  texels at the edge are still sampled), needs no repaint here. */
+export function needsRepaint(layer: Bounds, hole: Bounds | null, dirty: Bounds | null, marginM: number): boolean {
+  if (!dirty) return false;
+  if (dirty[2] < layer[0] || dirty[0] > layer[2] || dirty[3] < layer[1] || dirty[1] > layer[3]) return false;
+  if (hole && dirty[0] >= hole[0] + marginM && dirty[1] >= hole[1] + marginM && dirty[2] <= hole[2] - marginM && dirty[3] <= hole[3] - marginM) return false;
+  return true;
+}
 
 export interface OverlayLayer {
   readonly name: string;
@@ -27,21 +82,21 @@ export class Overlay {
   readonly layers = new Map<string, OverlayLayer>();
   /** Told after every layer's commit (the scene renders on demand, so a fresh paint asks for a frame). */
   onCommit: () => void = () => {};
-  constructor(readonly bounds: Bounds) {}
+  /** `cap`: the largest layer side on this device (`deviceLayerCap`). */
+  constructor(readonly bounds: Bounds, readonly cap: number = deviceLayerCap()) {}
 
   get widthM() { return this.bounds[2] - this.bounds[0]; }
   get heightM() { return this.bounds[3] - this.bounds[1]; }
 
-  /** A layer at most `maxPx` wide or tall over `bounds` (default: the whole overlay); "drawings"
+  /** A layer at most `maxPx` (and the device's cap) wide or tall over `bounds` (default: the whole overlay); "drawings"
    *  wants ~3 px/m, so it keeps a fine layer over the inner grid and a coarser one over the rest. */
-  layer(name: string, maxPx = 4096, bounds: Bounds = this.bounds): OverlayLayer {
+  layer(name: string, maxPx = LAYER_PX, bounds: Bounds = this.bounds): OverlayLayer {
     const have = this.layers.get(name);
     if (have) return have;
     const widthM = bounds[2] - bounds[0], heightM = bounds[3] - bounds[1];
-    const scale = Math.min(maxPx / widthM, maxPx / heightM);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(widthM * scale));
-    canvas.height = Math.max(1, Math.round(heightM * scale));
+    [canvas.width, canvas.height] = layerSize(widthM, heightM, Math.min(maxPx, this.cap));
+    const scale = Math.min(canvas.width / widthM, canvas.height / heightM);
     const ctx = canvas.getContext("2d")!;
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;

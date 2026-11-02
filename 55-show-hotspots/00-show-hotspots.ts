@@ -11,14 +11,17 @@
 // the pointer and the rail lists every drawing allocated to it, grouped by type with their
 // votes; a click keeps it selected until the next click. Hovering a drawing shows a small card
 // of the proposals in its cluster. A leaderboard row opens its top proposal and flies there; closing
-// it brings the list back; the list folds to one line. `pulseIn(id)` ramps a new drawing's heat in over 600 ms.
-// It announces the selected hotspot to the app (step 60 listens for that).
+// it brings the list back; the list folds to one line. `pulseIn(id)` fades a new drawing's heat in over 600 ms.
+// The finder and the heat image run in a Web Worker (05-find-in-a-worker), so a placement costs the main
+// thread one image upload, not a tenth of a second of finding; the fade is the painter's (the heat before
+// and after, blended), not a recompute per step; one heat canvas is reused. It announces the selected
+// hotspot to the app (step 60 listens for that).
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { GROUND_CLICK, GROUND_HOVER, type GroundPoint } from "@draw-proposals/00-draw-proposals";
-import { fadeTheWider, findHotspots, hotspotAt, summarizeHotspot, type Hotspot, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
+import { fadeTheWider, hotspotAt, summarizeHotspot, type Hotspot, type HotspotOptions as FinderOptions, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { TYPES_BY_ID, iconFor, nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { FAMILIES_BY_ID, familyColor, familyOf, typeColor } from "@vote-on-proposals/12-group-the-types";
@@ -28,7 +31,8 @@ import { LinearMipmapLinearFilter } from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { heatBounds, heatToRGBA } from "./10-paint-the-heat";
+import { HotspotFinder, answer, type Found } from "./05-find-in-a-worker";
+import { fadeIn, heatBounds } from "./10-paint-the-heat";
 import { labelsFor } from "./20-label-the-clusters";
 import { filterTheView, keptView, opacityOfLook, rememberView, type Look, type Me, type ViewFilter, type ViewMode } from "./30-filter-by-the-view";
 
@@ -45,10 +49,11 @@ export interface HotspotView {
   ranked(): Hotspot[];
   /** The cluster lifted by the pointer (Select mode), if any. */
   hovered(): Hotspot | null;
-  /** Ramp a drawing's heat in from nothing over 600 ms (the placement effect); one that has not arrived yet ramps from when it does. */
+  /** Fade a drawing's heat in from nothing over 600 ms (the placement effect); one that has not arrived yet fades in when it does. */
   pulseIn(id: string): void;
-  /** What the last recompute cost (the finder, and the heat image), for the checks. */
-  stats: { findMs: number; imageMs: number; recomputes: number };
+  /** What the last recompute cost (the finder and the heat image, in the worker unless `worker` is false; `mainMs` what
+   *  the main thread spent taking it in), how many there have been, and how many fade steps painted, for the checks. */
+  stats: { findMs: number; imageMs: number; recomputes: number; mainMs: number; worker: boolean; fadeSteps: number };
   /** The view chosen in the Layers popover: my drawings and votes, or others' (where they agree). */
   mode(): ViewMode;
   setMode(mode: ViewMode): void;
@@ -134,13 +139,17 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   let hoveredId: string | null = null;
   let sort: "support" | "divisive" = "support";
   let pending: ReturnType<typeof setTimeout> | null = null;
-  /** The heat image of the last recompute, kept so a hover repaints only the outlines. */
-  let heatImage: HTMLCanvasElement | null = null;
+  /** The heat image of the last recompute (one canvas, reused), and the heat before a placement while it fades. */
+  const heatImage = document.createElement("canvas"), fromImage = document.createElement("canvas");
+  // their contexts once, on the CPU (they are written with putImageData and only drawn into the heat layer)
+  const heatCtx = heatImage.getContext("2d", { willReadFrequently: true })!, fromCtx = fromImage.getContext("2d", { willReadFrequently: true })!;
+  const ctxOf = (c: HTMLCanvasElement) => (c === heatImage ? heatCtx : fromCtx);
+  let heatShown = false;
   const labelled = new Set<string>();
   const view: HotspotView = { update, select, result: null, selected: null, describeSlot: () => card.querySelector<HTMLElement>("#describe-slot"), setSort, ranked, hovered, pulseIn,
-    stats: { findMs: 0, imageMs: 0, recomputes: 0 },
+    stats: { findMs: 0, imageMs: 0, recomputes: 0, mainMs: 0, worker: true, fadeSteps: 0 },
     mode: () => mode,
-    setMode(m) { if (m === mode) return; mode = m; rememberView(m); setChoice(m); recompute(); },
+    setMode(m) { if (m === mode) return; mode = m; rememberView(m); setChoice(m); void recompute(); },
     lookOf: (s) => (s.id === app.state.selectedSubmissionId ? "full" : filter.lookOf(s)),
     opacityOf: (s) => (s.id === app.state.selectedSubmissionId ? 1 : opacityOfLook(filter.lookOf(s)) * (widthFade.get(s.id) ?? 1)),
     onLooks: (l) => { lookListeners.push(l); },
@@ -157,7 +166,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     if (pending) clearTimeout(pending);
     return new Promise((resolve) => {
       waiting.push(resolve);
-      pending = setTimeout(() => { const done = waiting; waiting = []; recompute(); done.forEach((r) => r()); }, 150);
+      pending = setTimeout(() => { const done = waiting; waiting = []; void recompute().then(() => done.forEach((r) => r())); }, 150);
     });
   }
   function ranked(): Hotspot[] {
@@ -168,86 +177,142 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   function hovered(): Hotspot | null { return view.result?.hotspots.find((h) => h.id === hoveredId) ?? null; }
   function setSort(s: "support" | "divisive") { sort = s; renderCard(); }
 
-  // ── pulseIn: a new drawing's weight and votes ramp from 0 to 1 over PULSE_MS, a recompute a step ──
-  /** Per drawing being ramped in: when it was asked for, and when its ramp began (null until the drawing is here). */
-  const pulses = new Map<string, { asked: number; start: number | null }>();
+  // ── pulseIn: a new drawing's heat fades in over PULSE_MS: the painter blends the heat before it into the heat with it ──
+  /** Drawings asked to fade in that are not in the heat yet, and when they were asked for. */
+  const pulses = new Map<string, number>();
   /** A drawing that has not arrived this long after its pulse was asked for is let go. */
   const PULSE_WAIT_MS = 5000;
-  let pulseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The fade under way: when it began (`fromImage` holds the heat before it). */
+  let fade: { start: number } | null = null;
+  let fadeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The drawings the shown heat was found from. */
+  let shownIds = new Set<string>();
   function pulseIn(id: string) {
-    pulses.set(id, { asked: performance.now(), start: null });
-    if (!pulseTimer) pulseStep();
+    if (shownIds.has(id)) { void fadeInShown(new Set([id])); return; } // already in the heat: fade from the heat without it
+    pulses.set(id, performance.now()); // the recompute that first finds it in the heat fades it in
   }
-  function pulseStep() {
-    pulseTimer = null;
-    const now = performance.now();
-    const here = new Set(allSubs.map((s) => s.id)); // every drawing, whatever the view shows
-    for (const [id, p] of pulses) {
-      if (p.start === null && here.has(id)) p.start = now;
-      if ((p.start !== null && now - p.start >= PULSE_MS) || (p.start === null && now - p.asked >= PULSE_WAIT_MS)) pulses.delete(id);
-    }
-    const ramping = [...pulses.values()].some((p) => p.start !== null);
-    if (ramping || pulses.size === 0) recompute(); // the last step paints everyone at full weight
-    if (pulses.size) pulseTimer = setTimeout(pulseStep, PULSE_STEP_MS);
+  /** Start a fade from what `fromImage` holds now; `painted` when its first step is already on the layer. */
+  function startFade(painted = false) {
+    fade = { start: performance.now() };
+    if (fadeTimer) return;
+    if (painted) fadeTimer = setTimeout(fadeStep, PULSE_STEP_MS); else fadeStep();
   }
-  function fades(): Record<string, number> | undefined {
-    if (!pulses.size) return undefined;
-    const now = performance.now();
-    const out: Record<string, number> = {};
-    for (const [id, p] of pulses) out[id] = p.start === null ? 0 : Math.min(1, (now - p.start) / PULSE_MS);
-    return out;
+  function fadeStep() {
+    fadeTimer = null;
+    paintHeat();
+    view.stats.fadeSteps++;
+    if (fade && fadeIn(performance.now(), fade.start, PULSE_MS) < 1) fadeTimer = setTimeout(fadeStep, PULSE_STEP_MS);
+    else fade = null;
+  }
+  /** Fade in drawings the heat already shows: the heat without them is found (in the worker) and faded from. */
+  async function fadeInShown(ids: Set<string>) {
+    const found = await find(subs.filter((s) => !ids.has(s.id)), finderOptions(), true).catch(() => null);
+    if (!found) return;
+    if (found.result && found.rgba) putImage(fromImage, found.rgba, found.result.heat.width, found.result.heat.height);
+    else clearImage(fromImage);
+    startFade();
   }
 
-  function recompute() {
+  // ── recompute: the finder in the worker; one at a time, and one more if anything changed meanwhile ──
+  const finder = new HotspotFinder();
+  let inFlight: Promise<void> | null = null, queued: Promise<void> | null = null;
+  function recompute(): Promise<void> {
+    if (!inFlight) { inFlight = run().finally(() => { inFlight = null; }); return inFlight; }
+    if (!queued) queued = inFlight.then(() => { queued = null; return recompute(); });
+    return queued;
+  }
+  function finderOptions(): Partial<FinderOptions> {
     const [w, s, e, n] = ground.region.bounds(); // hotspots anywhere people may draw
-    const fade = fades();
-    const t0 = performance.now();
-    const find = (rows: typeof subs, withFade: boolean) => (rows.length ? findHotspots(rows, { cellM: 2, bounds: { minX: w, minY: s, maxX: e, maxY: n }, ...(withFade && fade ? { fade } : {}) }) : null);
-    // Others': which clusters agree is scored over every drawing (votes only: a ramp-in does not change it)
-    if (allStale) { widthFade = fadeTheWider(allSubs); allResult = null; allStale = false; }
-    if (mode === "others" && !allResult && allSubs.length) allResult = find(allSubs, false);
-    filter = filterTheView(mode, allSubs, opts.me ?? null, mode === "others" ? allResult : null);
-    subs = filter.heatRows as typeof subs;
-    const result = find(subs, true);
-    const t1 = performance.now();
-    view.result = result;
-    heatImage = result ? imageOf(result) : null;
-    view.stats = { findMs: Math.round(t1 - t0), imageMs: Math.round(performance.now() - t1), recomputes: view.stats.recomputes + 1 };
-    if (selectedId && !result?.hotspots.some((h) => h.id === selectedId)) selectedId = null;
-    if (hoveredId && !result?.hotspots.some((h) => h.id === hoveredId)) hoveredId = null;
-    renderLabels();
-    buildOutlines();
-    select(selectedId);
-    for (const l of lookListeners) l();
+    return { cellM: 2, bounds: { minX: w, minY: s, maxX: e, maxY: n } };
   }
+  /** Find in the worker; if it fails (no Worker here, a worker that broke or timed out), here on the main thread. */
+  async function find(rows: typeof subs, options: Partial<FinderOptions>, image: boolean): Promise<Found> {
+    try {
+      const r = await finder.find(rows, options, { image });
+      view.stats.worker = true;
+      return r;
+    } catch (e) {
+      console.warn("Finding the hotspots on the main thread:", (e as Error)?.message ?? e);
+      view.stats.worker = false;
+      const r = answer({ type: "find", id: 0, rows, options, image }, typeColor);
+      if (r.type === "error") throw new Error(r.message);
+      return r;
+    }
+  }
+  function putImage(canvas: HTMLCanvasElement, rgba: Uint8ClampedArray, width: number, height: number) {
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    ctxOf(canvas).putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
+  }
+  function clearImage(canvas: HTMLCanvasElement) { ctxOf(canvas).clearRect(0, 0, canvas.width, canvas.height); }
 
-  function imageOf(result: HotspotResult): HTMLCanvasElement {
-    const { heat } = result;
-    const src = document.createElement("canvas");
-    src.width = heat.width; src.height = heat.height;
-    const sctx = src.getContext("2d")!;
-    const img = sctx.createImageData(heat.width, heat.height);
-    img.data.set(heatToRGBA(heat, typeColor));
-    sctx.putImageData(img, 0, 0);
-    return src;
+  async function run() {
+    try {
+      const options = finderOptions();
+      // Others': which clusters agree is scored over every drawing (votes only)
+      if (allStale) { widthFade = fadeTheWider(allSubs); allResult = null; allStale = false; }
+      const all = allSubs, m = mode;
+      let findMs = 0;
+      if (m === "others" && !allResult && all.length) { const r = await find(all, options, false); allResult = r.result; findMs += r.findMs; }
+      const viewFilter = filterTheView(m, all, opts.me ?? null, m === "others" ? allResult : null);
+      const rows = viewFilter.heatRows as typeof subs;
+      const found = await find(rows, options, true);
+      const t0 = performance.now();
+      filter = viewFilter;
+      subs = rows;
+      // a drawing asked to fade in that is in this heat for the first time fades from the heat before it
+      const now = performance.now();
+      for (const [id, asked] of pulses) if (now - asked >= PULSE_WAIT_MS) pulses.delete(id);
+      const arriving = [...pulses.keys()].filter((id) => rows.some((s) => s.id === id) && !shownIds.has(id));
+      if (arriving.length) {
+        for (const id of arriving) pulses.delete(id);
+        if (heatShown) { fromImage.width = heatImage.width; fromImage.height = heatImage.height; fromCtx.drawImage(heatImage, 0, 0); }
+        else { fromImage.width = heatImage.width || 1; fromImage.height = heatImage.height || 1; clearImage(fromImage); }
+      }
+      view.result = found.result;
+      if (found.result && found.rgba) { putImage(heatImage, found.rgba, found.result.heat.width, found.result.heat.height); heatShown = true; }
+      else heatShown = false;
+      shownIds = new Set(rows.map((s) => s.id));
+      if (selectedId && !found.result?.hotspots.some((h) => h.id === selectedId)) selectedId = null;
+      if (hoveredId && !found.result?.hotspots.some((h) => h.id === hoveredId)) hoveredId = null;
+      renderLabels();
+      buildOutlines();
+      if (arriving.length) fade = { start: performance.now() };
+      select(selectedId); // paints the heat (the first step of a fade, if one began)
+      if (arriving.length) startFade(true);
+      for (const l of lookListeners) l();
+      view.stats = { ...view.stats, findMs: Math.round(findMs + found.findMs), imageMs: Math.round(found.imageMs), recomputes: view.stats.recomputes + 1, mainMs: Math.round(performance.now() - t0) };
+    } catch (e) {
+      app.report(e, "Finding the hotspots");
+    }
   }
 
   function paintHeat() {
     const ctx = heatLayer.ctx;
     heatLayer.clear();
     const result = view.result;
-    if (result && heatImage) {
+    if (result && heatShown) {
       const [hw, hs, he, hn] = heatBounds(result.heat);
       const [x0, y0] = heatLayer.toPx(hw, hn), [x1, y1] = heatLayer.toPx(he, hs);
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(heatImage, x0, y0, x1 - x0, y1 - y0);
-      for (const h of result.hotspots) if (h.id === selectedId || h.id === hoveredId) paintFill(ctx, h);
+      const t = fade ? fadeIn(performance.now(), fade.start, PULSE_MS) : 1;
+      if (t < 1) {
+        // the heat before at 1 − t plus the heat after at t, added: an exact blend of the premultiplied colours
+        ctx.save();
+        ctx.globalAlpha = 1 - t; ctx.drawImage(fromImage, x0, y0, x1 - x0, y1 - y0);
+        ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = t; ctx.drawImage(heatImage, x0, y0, x1 - x0, y1 - y0);
+        ctx.restore();
+      } else ctx.drawImage(heatImage, x0, y0, x1 - x0, y1 - y0);
+      for (const h of result.hotspots) if (h.id === selectedId) paintFill(ctx, h);
     }
     heatLayer.commit();
+    styleOutlines();
+  }
+  /** The selected and the hovered cluster's outlines at 3 px, the rest at 1.5 (a hover changes only this: no upload). */
+  function styleOutlines() {
     for (const [key, line] of outlines) { const id = key.split("#")[0]; (line.material as LineMaterial).linewidth = id === selectedId || id === hoveredId ? 3 : 1.5; }
     ground.requestRender();
   }
-  /** A lifted cluster's light fill in its family's hue (soft is right for a fill: it stays in the heat raster). */
+  /** The selected cluster's light fill in its family's hue (soft is right for a fill: it stays in the heat raster). */
   function paintFill(ctx: CanvasRenderingContext2D, h: Hotspot) {
     ctx.save();
     ctx.beginPath();
@@ -345,7 +410,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     if ((h?.id ?? null) === hoveredId) return;
     hoveredId = h?.id ?? null;
     ground.canvas.style.cursor = h ? "pointer" : "";
-    paintHeat();
+    styleOutlines();
     renderCard();
   });
   ground.canvas.addEventListener(GROUND_CLICK, (ev) => {

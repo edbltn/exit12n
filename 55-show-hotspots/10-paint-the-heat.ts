@@ -73,6 +73,14 @@ function tent(src: Float32Array, out: Float32Array, width: number, height: numbe
   }
 }
 
+/** How far a placement's fade has come at `now`, in [0, 1], linearly from `start` over `ms`. The painter draws the heat
+ *  before the placement at 1 − this and the heat after it at this, added (so the blend is exact on the premultiplied
+ *  colour): the new drawing's colour rises from nothing while everything else stays as it was. */
+export function fadeIn(now: number, start: number, ms: number): number {
+  if (ms <= 0) return 1;
+  return Math.min(1, Math.max(0, (now - start) / ms));
+}
+
 /** The grid's box in local metres: [west, south, east, north]. */
 export function heatBounds(heat: HeatGrid): [number, number, number, number] {
   return [heat.originX, heat.originY, heat.originX + heat.width * heat.cellM, heat.originY + heat.height * heat.cellM];

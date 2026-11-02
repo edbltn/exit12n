@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alphaFor, heatBounds, heatToRGBA, rgbOf } from "./10-paint-the-heat";
+import { alphaFor, fadeIn, heatBounds, heatToRGBA, rgbOf } from "./10-paint-the-heat";
 import { findHotspots } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@find-hotspots/00-find-hotspots";
 
@@ -61,5 +61,18 @@ describe("heat image", () => {
     expect(a(soft, 2.5, 0.5)).toBeGreaterThan(0); // feathered: a little colour beyond the edge
     expect(a(soft, 1.5, 0.5)).toBeLessThan(a(hard, 1.5, 0.5)); // and a little less just inside it
     expect(Array.from(soft.subarray(((height - 1 - 8) * width + 10) * 4, ((height - 1 - 8) * width + 10) * 4 + 3))).toEqual(rgbOf("#5a8a1f")); // the colour, not darkened by the fade
+  });
+});
+
+describe("the placement fade (pulseIn): the painter blends the old heat into the new, no recompute per step", () => {
+  it("runs from nothing at the start to all of it at the end, linearly", () => {
+    expect(fadeIn(1000, 1000, 600)).toBe(0);
+    expect(fadeIn(1300, 1000, 600)).toBeCloseTo(0.5);
+    expect(fadeIn(1600, 1000, 600)).toBe(1);
+  });
+  it("clamps before the start and after the end, and a zero-length fade is done", () => {
+    expect(fadeIn(900, 1000, 600)).toBe(0);
+    expect(fadeIn(5000, 1000, 600)).toBe(1);
+    expect(fadeIn(1000, 1000, 0)).toBe(1);
   });
 });
