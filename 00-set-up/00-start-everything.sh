@@ -49,7 +49,16 @@ FAKE_TALES=0
 if [ "$TALES_BASE_URL" = "http://localhost:$TALES_PORT" ]; then FAKE_TALES=1; refuse_taken "fake Tales room" "$TALES_PORT" "TALES_FAKE_PORT=... and TALES_BASE_URL=http://localhost:..."; fi
 
 PIDS=()
-trap 'kill "${PIDS[@]}" 2>/dev/null || true' EXIT
+# Stop every child and its descendants (npm's vite and esbuild, uvicorn's workers), not only the direct children:
+# on Linux a killed npm leaves vite running and a killed uvicorn takes a moment, so each tree is told, waited for
+# (about 3 s) and then killed outright. Nothing of the stack may survive the script.
+stop_tree() { for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; kill "$1" 2>/dev/null || true; }
+stop_all() {
+  for p in "${PIDS[@]}"; do stop_tree "$p"; done
+  for _ in $(seq 1 15); do alive=0; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && alive=1; done; [ "$alive" = 0 ] && break; sleep 0.2; done
+  for p in "${PIDS[@]}"; do for c in $(pgrep -P "$p" 2>/dev/null); do kill -9 "$c" 2>/dev/null || true; done; kill -9 "$p" 2>/dev/null || true; done
+}
+trap 'stop_all' EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 "$PY" -m uvicorn serve_the_votes:app --port "$PORT" --host 127.0.0.1 --app-dir 40-vote-on-proposals --log-level warning &
