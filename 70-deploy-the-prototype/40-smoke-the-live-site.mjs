@@ -56,8 +56,10 @@ try {
   }
 
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: out });
-  console.log(`screenshot: ${out}`);
+  // Evidence, not a check: software WebGL on a CI runner can take over 30 s to give a frame.
+  await page.screenshot({ path: out, timeout: 120_000 })
+    .then(() => console.log(`screenshot: ${out}`))
+    .catch((e) => console.log(`screenshot: none (${e.message.split("\n")[0]})`));
   if (errors.length) { console.log(`page errors: FAIL\n  ${errors.join("\n  ")}`); ok = false; }
   else console.log("page errors: none");
 } finally {
