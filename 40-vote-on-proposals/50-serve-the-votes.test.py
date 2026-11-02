@@ -150,6 +150,21 @@ B = {"X-Voter-Id": "voter-bbbbbbbb"}
 JSON = {"Content-Type": "application/json"}
 
 
+def test_a_road_is_closed_to_cars_by_a_remove_road_along_its_line(tmp_path, monkeypatch):
+    """A road (a driveable way of streets.json) is a thing that is there: its removal is a line along the way, carrying the
+    way as `existing` {kind: road, id: way:<id>}; a tree's id under the road kind is refused."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    road = {"kind": "road", "id": "way:5668966", "footprint": {"x": 50, "y": 0, "radiusM": 3.25, "path": [[0, 0], [100, 0]]}}
+    body = {"id": "rm-road-001", "kind": "line", "typeId": "remove-road", "widthM": 6.5, "color": "#aa3377", "coords": [[0, 0, 3], [100, 0, 3]],
+            "waypoints": [[0, 0, 3], [100, 0, 3]], "label": "Close the road to cars", "existing": road}
+    r = c.post("/api/submissions", json=body, headers=a)
+    assert r.status_code == 201, r.text
+    assert r.json()["existing"]["kind"] == "road" and r.json()["existing"]["id"] == "way:5668966"
+    assert c.post("/api/submissions", json={**body, "id": "rm-road-002", "existing": {**road, "id": "tree:10.0:20.0"}}, headers=a).status_code == 400
+    assert c.post("/api/submissions", json={**body, "id": "rm-road-003", "kind": "point", "coords": [[50, 0, 3]], "waypoints": None}, headers=a).status_code == 400  # a road's change is a line
+    assert c.post("/api/submissions", json={**body, "id": "mv-road-001", "typeId": "move-road", "from": [50, 0, 3]}, headers=a).status_code == 400  # a road is closed, never moved
+
 def raw_post(c, body: str, who=A):
     """POST a body as text: JSON syntax (NaN, Infinity, 1e400) that json= would never produce."""
     return c.post("/api/submissions", content=body, headers={**who, **JSON})

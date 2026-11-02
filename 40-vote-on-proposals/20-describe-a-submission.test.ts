@@ -66,7 +66,9 @@ describe("changes to what's there: a proposal about a thing already on the map",
     expect(() => submissionSchema.parse({ ...api, existing: { kind: "bench", id: "x", footprint: { x: 1, y: 2, radiusM: 3 } } })).toThrow();
   });
   it("knows the change types: remove-<kind> and move-<kind> for the kinds of things on the board", () => {
-    expect(EXISTING_KINDS).toEqual(["tree", "court", "playground", "plaza", "path"]);
+    expect(EXISTING_KINDS).toEqual(["tree", "court", "playground", "plaza", "path", "road"]);
+    expect(changeOf("remove-road")).toEqual({ action: "remove", kind: "road" });
+    expect(changeOf("move-road")).toBeNull(); // a road is closed to cars, never moved
     expect(changeOf("remove-path")).toEqual({ action: "remove", kind: "path" });
     expect(changeOf("remove-tree")).toEqual({ action: "remove", kind: "tree" });
     expect(changeOf("move-court")).toEqual({ action: "move", kind: "court" });

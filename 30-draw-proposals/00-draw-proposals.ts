@@ -31,7 +31,7 @@ import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo } from "./60-show-the-drawing-chrome";
-import { ChangeObjects, ExistingPanel, loadWhatIsThere, pickStandingTree, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
+import { ChangeObjects, loadWhatIsThere, pickStandingTree, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
 
@@ -109,10 +109,10 @@ export interface DrawTools {
   whatIsThere(): Promise<WhatIsThere>;
   /** The thing already there under a local point (a tree by its crown, a path by its strip, an area by its ring), or null. */
   thingAt(x: number, y: number): Thing | null;
-  /** Select a thing already there (its panel offers Remove and Move), or none. */
+  /** Select a thing already there (its here-today card: − / +), or none. */
   selectThing(t: Thing | null): void;
   selectedThing(): Thing | null;
-  /** Propose to take the selected thing out: a remove-<kind> saved with my + and selected. */
+  /** My − on the selected thing (its remove-<kind> made if there is none); the thing stays selected. */
   proposeRemoval(): Promise<Submission>;
   /** Propose to move the selected thing: Place (or Draw path) armed with it; the next placement is its move. */
   beginMoveExisting(): void;
@@ -140,7 +140,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const act = (p: Promise<unknown>, what: string) => { p.catch((e: unknown) => app.report(e, what)); };
 
   let painter: DrawingPainter | null = null, objects: DrawingObjects | null = null, chrome: DrawingChrome | null = null;
-  let changes: ChangeObjects | null = null, existingPanel: ExistingPanel | null = null;
+  let changes: ChangeObjects | null = null;
   /** The things already there (65), once loaded. */
   let there: WhatIsThere | null = null, thereStats: ThereStats | null = null;
   /** Where the pointer last put the ghost (the placement to come). */
@@ -149,8 +149,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (c.paint) { painter?.paint(); objects?.render(); changes?.render(tool.visibleChanges()); }
     if (c.handles) { painter?.renderHandles(); objects?.render(); refreshGhost(); }
     if (c.chrome) {
+      // the selection's card, a drawing's or (here today) a thing's, by the same code (60)
       chrome?.render();
-      existingPanel?.render();
+      // the tag over the selected or hovered thing follows its votes: "· removal leads" while more would remove it
+      const tagged = tool.selectedThing ?? painter?.hoverThing ?? null;
+      changes?.setTag(tagged, !!tagged && tool.removalLeads(tagged));
       ground.setArmed(tool.mode !== "select");
       if (tool.mode !== "path" && painter) { painter.setCursorKite(null); painter.hoverLineId = null; }
     }
@@ -158,7 +161,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       // a thing already there, selected, takes the rail as a drawing would (the hotspot card steps aside)
       app.selectSubmission(tool.selectedId ?? (tool.selectedThing ? `existing:${tool.selectedThing.id}` : null));
       if (tool.selectedId || tool.selectedThing) app.setMenu(null);
-      changes?.setTag(tool.selectedThing ?? painter?.hoverThing ?? null);
+      const tagged = tool.selectedThing ?? painter?.hoverThing ?? null;
+      changes?.setTag(tagged, !!tagged && tool.removalLeads(tagged));
     }
     if (c.submissions) app.setSubmissions(tool.submissions());
     // the rail's "Yours, hidden: N" line (20/70): my drawings left with no +, each brought back with my +
@@ -178,7 +182,6 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const pictures = new PresetPictures(objects.kit);
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
   changes = new ChangeObjects(ground, objects.kit);
-  existingPanel = new ExistingPanel(ground.rail, tool, act);
   // the things already there load beside the structures (the same tree table, the play areas, the walk paths)
   const thereReady = loadWhatIsThere(ground).then((r) => { there = r.there; thereStats = r.stats; changes?.setThings(r.there); return r.there; });
   thereReady.catch((e: unknown) => app.report(e, "What is there"));
@@ -582,7 +585,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (!painter || (painter.hoverThing?.id ?? null) === (t?.id ?? null)) return;
     painter.hoverThing = t;
     painter.paint();
-    changes?.setTag(tool.selectedThing ?? t);
+    const tagged = tool.selectedThing ?? t;
+    changes?.setTag(tagged, !!tagged && tool.removalLeads(tagged));
   }
   canvas.addEventListener("pointermove", (ev) => {
     if (gesture || ev.buttons) { if (!gesture) setHover(null); return; }

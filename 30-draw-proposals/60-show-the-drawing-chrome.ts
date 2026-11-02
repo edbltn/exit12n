@@ -15,19 +15,25 @@
 // offers Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
 // and who is for it by name (a change to someone else's is saved as my own version). A drawing
 // whose save failed says "not saved yet" in its card, and one notice beside the status line counts
-// them ("Offline: 2 drawings not saved yet") until they are saved.
+// them ("Offline: 2 drawings not saved yet") until they are saved. A thing that is there (65),
+// selected, has the same card by the same code (cardHtml): "Here today" and its name, no note,
+// type or shape, the same Cast row with + to keep it and − to remove it (each a vote on its
+// removal, 40's voteOnThing), "For keeping it: n · Against keeping it: m", and who is for and
+// against by name; nothing else (Eric, 2026-11-01: Remove and Move were redundant with − and +; a
+// move-<kind> is still in the data, made by no button of this card).
 // It renders from the tool's state and calls the tool.
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, hasSupport, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, hasSupport, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
 import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, type PresetKey, type PresetNode } from "./59-group-the-presets";
+import { thingName, type Thing } from "./65-pick-what-is-there";
 
 const NARROW = "(max-width: 900px)";
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
@@ -48,9 +54,16 @@ export function shortcutsApplyTo(target: { tagName?: string; isContentEditable?:
   const tag = target.tagName?.toUpperCase();
   return (tag === "BODY" || tag === "CANVAS") && !target.isContentEditable;
 }
-/** What the notice says after my + is taken back: hidden when no + is left on it, else only mine went. */
-export function withdrawWords(s: { votes: readonly { dir: number }[] }): string {
-  return hasSupport(s) ? "Your + is taken back" : "Hidden";
+/** What the notice says when my + is taken back, said before the store answers (from the drawing as it stands and my
+ *  vote on it): Hidden when no + but mine is on it, else only mine goes. */
+export function withdrawWordsBefore(s: Pick<Submission, "votes">, myVote: -1 | 0 | 1): string {
+  return s.votes.filter((v) => v.dir === 1).length - (myVote === 1 ? 1 : 0) > 0 ? "Your + is taken back" : "Hidden";
+}
+/** Show a notice, then wait for the write it announces: the notice is up before the store answers, and a refusal takes
+ *  it down again (and is passed on). */
+export async function noticeFirst<T>(words: string, show: (words: string) => void, clear: () => void, write: () => Promise<T>): Promise<T> {
+  show(words);
+  try { return await write(); } catch (e) { clear(); throw e; }
 }
 /** The standing notice: the drawings not saved yet, and that the votes API is not answering (the memory store is
  *  the buffer then); empty when everything is saved through the API. */
@@ -58,6 +71,77 @@ export function noticeText(storeKind: "api" | "memory", unsaved: number): string
   const n = unsaved === 1 ? "1 drawing not saved yet" : `${unsaved} drawings not saved yet`;
   if (storeKind === "memory") return unsaved ? `Offline: ${n}` : "Offline: the votes API is not answering · drawings are kept in this browser until it does";
   return unsaved ? `${n} · trying again` : "";
+}
+
+/** What a card in the rail shows. The proposal card and the here-today card are this one shape, drawn by cardHtml
+ *  (every string is markup, already escaped). */
+export interface CardView {
+  icon: string;
+  eyebrow: string;
+  /** The name: a line, or the create-your-own name field. */
+  name: string;
+  /** The shaping fields under the head (type, shape, width), or "". */
+  fields: string;
+  /** The note block, or null for none (a thing that is there has no note). */
+  note: string | null;
+  /** The meta line (by whom, the size), or "" for none. */
+  meta: string;
+  /** A hint over the Cast row (hidden, "Show again"), or "". */
+  hint: string;
+  cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string;
+    /** The tally may break between its parts (the long keep and remove wording; each part stays whole). */
+    wraps?: boolean };
+  /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
+  names: { forWord: string; supporters: string; againstWord: string; opponents: string };
+  /** Buttons under the Cast row (a thing's Remove and Move), or "". */
+  actions: string;
+}
+const nb = (s: string) => s.replace(/ /g, "&nbsp;");
+/** Who voted one way, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more". */
+const namedVoters = (votes: readonly Vote[], dir: 1 | -1) => listNames(votes.filter((v) => v.dir === dir && v.name).map((v) => shortName(v.name!)));
+/** A card: the head, the fields, the note, the meta line, the Cast row (− and +, the net and the tally), who is for and
+ *  against, and the actions. */
+export function cardHtml(v: CardView): string {
+  const c = v.cast;
+  return `
+      <div class="head">
+        ${v.icon}
+        <div class="title"><div class="eyebrow">${v.eyebrow}</div>
+          ${v.name}</div>
+        <div class="tools"><button id="close" title="Close" aria-label="Close the selection">–</button></div>
+      </div>
+      ${v.fields}
+      ${v.note ?? ""}
+      ${v.meta ? `<div class="meta">${v.meta}</div>` : ""}
+      ${v.hint}
+      <div class="cast-row" id="cast"><span class="label">Cast</span>
+        <div class="cast">
+          <button class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
+            title="${c.downTitle}" aria-label="${c.downAria}">−</button>
+          <button class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
+        </div>
+        <span class="tally"><span class="net">${c.net > 0 ? "+" : ""}${c.net}</span> <span class="muted${c.wraps ? "" : " nowrap"}">${c.tally}</span></span>
+      </div>
+      ${v.actions}
+      ${v.names.supporters ? `<div class="hint" id="supporters">${v.names.forWord}: ${escapeHtml(v.names.supporters)}</div>` : ""}
+      ${v.names.opponents ? `<div class="hint" id="opponents">${v.names.againstWord}: ${escapeHtml(v.names.opponents)}</div>` : ""}`;
+}
+/** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
+ *  (−) and remove (+); my vote as the card shows it, `myVote`: +1 keep, −1 remove), the tally and who is for and against. */
+export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 | 0 | 1, icon: string): string {
+  const votes = removal?.votes ?? [];
+  const keep = votes.filter((v) => v.dir === -1).length, remove = votes.length - keep;
+  const road = t.kind === "road";
+  return cardHtml({
+    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t))}</div>`, fields: "", note: null, meta: "", hint: "",
+    cast: {
+      downPressed: myVote === -1, downDisabled: false, downTitle: road ? "Close it to cars" : "Remove it", downAria: `${road ? "Vote to close it to cars" : "Vote to remove it"}, ${remove} so far`,
+      upPressed: myVote === 1, upTitle: road ? "Keep it open" : "Keep it", upAria: `${road ? "Vote to keep it open" : "Vote to keep it"}, ${keep} so far`,
+      net: keep - remove, tally: `${nb(`For keeping it: ${keep}`)} · ${nb(`Against keeping it: ${remove}`)}`, wraps: true,
+    },
+    names: { forWord: "For keeping it", supporters: namedVoters(votes, -1), againstWord: "Against keeping it", opponents: namedVoters(votes, 1) },
+    actions: "",
+  });
 }
 
 export class DrawingChrome {
@@ -124,15 +208,20 @@ export class DrawingChrome {
     this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the drawings"));
   }
   /** Take my + back from the selection (the "−", the "+" pressed again, Backspace, Delete): the tool hides or drops
-   *  it, and the notice offers Undo for UNDO_MS. */
+   *  it at once, and the notice offers Undo for UNDO_MS from then, before the store answers (the tool writes the Undo's
+   *  + after the withdrawal); a refusal takes the notice down (the tool puts the drawing back). */
   async withdrawSelected(): Promise<void> {
     const sel = this.tool.selected();
-    const out = await this.tool.withdrawSelected();
-    if (!out) return;
-    if (this.undo) clearTimeout(this.undo.timer);
-    const words = sel && this.tool.isProvisional(sel) ? "Dropped (it was not saved yet)" : withdrawWords(out);
-    this.undo = { words, timer: setTimeout(() => { this.undo = null; this.renderNotice(); }, UNDO_MS) };
-    this.renderNotice();
+    if (!sel || !this.tool.editable(sel)) return;
+    const words = this.tool.isProvisional(sel) ? "Dropped (it was not saved yet)" : withdrawWordsBefore(sel, this.tool.myVoteOn(sel));
+    let shown: { words: string; timer: ReturnType<typeof setTimeout> } | null = null;
+    await noticeFirst(words, (w) => {
+      if (this.undo) clearTimeout(this.undo.timer);
+      shown = this.undo = { words: w, timer: setTimeout(() => { if (this.undo === shown) { this.undo = null; this.renderNotice(); } }, UNDO_MS) };
+      this.renderNotice();
+    }, () => {
+      if (shown && this.undo === shown) { clearTimeout(shown.timer); this.undo = null; this.renderNotice(); }
+    }, () => this.tool.withdrawSelected());
   }
   private async undoWithdraw(): Promise<void> {
     if (this.undo) { clearTimeout(this.undo.timer); this.undo = null; }
@@ -338,8 +427,9 @@ export class DrawingChrome {
 
   // ── the selection's panel ──────────────────────────────────────────────
   private renderCard(): void {
-    const sel = this.tool.selected();
-    this.card.hidden = !sel;
+    const sel = this.tool.selected(), thing = sel ? null : this.tool.selectedThing;
+    this.card.hidden = !sel && !thing;
+    if (thing) { this.popupFor = null; this.typesShown = false; this.renderThingCard(thing); return; }
     if (!sel) { this.popupFor = null; this.typesShown = false; return; }
     // a new selection: the switcher folded, its own family the one to open
     const fresh = this.popupFor !== sel.id;
@@ -349,40 +439,44 @@ export class DrawingChrome {
     this.bindCard(sel);
     if (fresh) this.keepInView(sel);
   }
+  /** A thing that is there, selected: the here-today card, by the same cardHtml, its buttons bound to the tool. */
+  private renderThingCard(thing: Thing): void {
+    const t = this.tool, mine = t.thingVote(thing);
+    renderKeepingFocus(this.card, thingCardHtml(thing, t.removalFor(thing), mine, ""));
+    const card = this.card;
+    card.querySelector("#close")!.addEventListener("click", () => t.selectExisting(null));
+    // + keeps it and − removes it, each pressed again takes my vote back (a removal with no votes left hides)
+    card.querySelector("#cast-up")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === 1 ? 0 : 1), "Voting"));
+    card.querySelector("#cast-down")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === -1 ? 0 : -1), "Voting"));
+  }
   private cardHtml(sel: Submission): string {
     const t = this.tool, mine = t.isMine(sel), editable = t.editable(sel), shapeable = t.shapeable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel), unsaved = t.isUnsaved(sel);
-    const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up, net = netVotes(sel);
-    const nb = (s: string) => s.replace(/ /g, "&nbsp;");
-    // who is for it and who against, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more"
-    const named = (dir: 1 | -1) => listNames(sel.votes.filter((v) => v.dir === dir && v.name).map((v) => shortName(v.name!)));
-    const supporters = named(1), opponents = named(-1);
+    const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up;
     // a change to what's there (a removal or a move) keeps the thing's type and size; a + on a removal is against keeping it
     const change = changeOf(sel.typeId), removal = change?.action === "remove";
-    const forWord = removal ? "Against keeping it" : "For", againstWord = removal ? "For keeping it" : "Against";
     const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${sel.shape === "square" ? "square" : "circle"}, ${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius`;
     const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
-    return `
-      <div class="head">
-        ${this.icon(sel.typeId)}
-        <div class="title"><div class="eyebrow">${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${unsaved ? ` · <span id="unsaved" title="${escapeHtml(t.unsavedWhy(sel) ?? "")}">not saved yet</span>` : !provisional && !up ? " · hidden (no +)" : ""}</div>
-          ${custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`}</div>
-        <div class="tools"><button id="close" title="Close" aria-label="Close the selection">–</button></div>
-      </div>
-      ${shapeable && !change ? this.shapeFields(sel) : ""}
-      <div class="eyebrow" style="margin-top:10px">Note</div>
-      ${editable ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}
-      <div class="meta">${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}${editable ? (sel.kind === "line" ? " · drag the line to bend it, an end to move it" : " · the box turns and sizes it") : ""}</div>
-      ${mine && !provisional && !up ? `<div class="hint" id="hidden-hint">Hidden: no + is left on it. <button type="button" class="link" id="show-again">Show again</button></div>` : ""}
-      <div class="cast-row" id="cast"><span class="label">Cast</span>
-        <div class="cast">
-          <button class="down" id="cast-down" aria-pressed="${!mine && myVote === -1}" ${mine && myVote !== 1 && !provisional ? "disabled" : ""}
-            title="${mine ? (provisional ? "Drop it (it is not saved yet)" : "Take your + back (with no + left it is hidden, not deleted; Undo for 5 s)") : removal ? "Keep it" : "Vote against"}" aria-label="${mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`}">−</button>
-          <button class="up" id="cast-up" aria-pressed="${myVote === 1}" title="${removal ? "Remove it" : "Vote for"}" aria-label="${removal ? "Vote to remove it" : "Vote for"}, ${up} so far">+</button>
-        </div>
-        <span class="tally"><span class="net">${net > 0 ? "+" : ""}${net}</span> <span class="muted nowrap">${removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`}</span></span>
-      </div>
-      ${supporters && !provisional ? `<div class="hint" id="supporters">${forWord}: ${escapeHtml(supporters)}</div>` : ""}
-      ${opponents && !provisional ? `<div class="hint" id="opponents">${againstWord}: ${escapeHtml(opponents)}</div>` : ""}`;
+    return cardHtml({
+      icon: this.icon(sel.typeId),
+      eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${unsaved ? ` · <span id="unsaved" title="${escapeHtml(t.unsavedWhy(sel) ?? "")}">not saved yet</span>` : !provisional && !up ? " · hidden (no +)" : ""}`,
+      name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
+      fields: shapeable && !change ? this.shapeFields(sel) : "",
+      note: `<div class="eyebrow" style="margin-top:10px">Note</div>
+      ${editable ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}`,
+      meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}${editable ? (sel.kind === "line" ? " · drag the line to bend it, an end to move it" : " · the box turns and sizes it") : ""}`,
+      hint: mine && !provisional && !up ? `<div class="hint" id="hidden-hint">Hidden: no + is left on it. <button type="button" class="link" id="show-again">Show again</button></div>` : "",
+      cast: {
+        downPressed: !mine && myVote === -1, downDisabled: mine && myVote !== 1 && !provisional,
+        downTitle: mine ? (provisional ? "Drop it (it is not saved yet)" : "Take your + back (with no + left it is hidden, not deleted; Undo for 5 s)") : removal ? "Keep it" : "Vote against",
+        downAria: mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
+        upPressed: myVote === 1, upTitle: removal ? "Remove it" : "Vote for", upAria: `${removal ? "Vote to remove it" : "Vote for"}, ${up} so far`,
+        net: netVotes(sel),
+        tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`, wraps: removal,
+      },
+      names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
+        : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
+      actions: "",
+    });
   }
   private bindCard(sel: Submission): void {
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);

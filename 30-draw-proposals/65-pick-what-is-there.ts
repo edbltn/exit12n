@@ -1,17 +1,21 @@
-// Pick what is already there, so people can propose to move or remove it (Eric, 2026-11-01:
-// "select something that is already there in real life and propose to move or remove it").
+// Pick what is already there, so people can voice their support for it, or propose to move or
+// remove it (Eric, 2026-11-01: "select something that is already there in real life and propose
+// to move or remove it"; "a similar interface when I select it: −/+ ... just a here today").
 // The things: the scanned and census trees step 20 raises, the courts, pitches, playgrounds and
-// plazas of play-areas.json, and the walk paths (OpenStreetMap's footways) of streets.json,
-// each on the board, with a stable id (the data carries no census or OSM ids for trees and
-// areas yet: a tree is named by its table coordinates, an area by a hash of its ring, a path by
-// its OSM way). A small grid index finds the thing under a ground point (a tree by its crown, a
-// path by its strip, an area by its ring); a tree standing in front of the pointer is picked by
-// a ray against the trees' instanced meshes (the instance's matrix says which tree). A thing is
-// unmistakably "here today": a dashed grey-and-white outline on hover (never a proposal
-// colour), a "Here today" tag over it, and its own panel with Remove and Move. The proposals
-// this makes are ordinary submissions of the family "Changes to what's there" (remove-<kind>,
-// move-<kind>) carrying the thing in `existing` and, for a move, `from`; a removal keeps the
-// thing drawn in place (the painter hatches its footprint grey); a move shows a faint copy at its
+// plazas of play-areas.json, the walk paths (OpenStreetMap's footways) and the roads (its
+// driveable ways) of streets.json, each on the board, with a stable id (the data carries no
+// census or OSM ids for trees and areas yet: a tree is named by its table coordinates, an area
+// by a hash of its ring, a path or a road by its OSM way). A small grid index finds the thing
+// under a ground point (a tree by its trunk, a path within 2 m of its line, then a tree by its
+// crown, an area by its ring, a road by its strip); a tree standing in front of the pointer is
+// picked by a ray against the trees' instanced meshes (the instance's matrix says which tree). A
+// thing is unmistakably "here today": a dashed grey-and-white outline on hover (never a proposal
+// colour), a "Here today" tag over it, and the here-today card (60: the proposal card's Cast row,
+// + to keep it and − to remove it, and nothing else). A vote on a thing is a vote on
+// its removal (40's voteOnThing). The proposals this makes are ordinary submissions of the family
+// "Changes to what's there" (remove-<kind>, move-<kind>; a road is only closed, remove-road)
+// carrying the thing in `existing` and, for a move, `from`; a removal that leads (more for
+// removing than for keeping) hatches the thing's footprint grey; a move shows a faint copy at its
 // new spot (a tree as a translucent model, a court as the court object the court types stand as)
 // and a line from where it stands; the existing courts themselves stand as that same court object,
 // so an existing court and a proposed one look alike apart from the "Here today" affordance. 40 holds the state, 50 paints, 00
@@ -32,7 +36,7 @@ import { z } from "zod";
 export interface Thing {
   kind: ExistingKind;
   id: string;
-  /** What to call it: "tree", "tennis court", "playground", "walk path". */
+  /** What to call it: "tree", "tennis court", "playground", "walk path", "road". */
   label: string;
   x: number;
   y: number;
@@ -41,7 +45,7 @@ export interface Thing {
   path?: XY[];
   heightM?: number;
   species?: string | null;
-  /** A walk path's name from OpenStreetMap, when it has one. */
+  /** A walk path's or a road's name from OpenStreetMap, when it has one. */
   name?: string | null;
 }
 
@@ -54,6 +58,17 @@ const AREA_KINDS: Record<string, { kind: ExistingKind; label: string }> = {
 export const PATH_WIDTH_M = 2.5;
 /** The OpenStreetMap kinds the street tiles draw as walk paths (the same set as 70-lay-the-streets.py's PATH_KINDS). */
 const PATH_KINDS = new Set(["footway", "path", "pedestrian", "cycleway", "steps", "bridleway", "track"]);
+/** The OpenStreetMap kinds that are roads people could close to cars: the driveable ways, not the footways, and not the
+ *  parkway (a motorway, with its links and bridges) nor the ramps (the *_link ways). */
+const ROAD_KINDS = new Set(["primary", "secondary", "tertiary", "residential", "unclassified", "service", "living_street"]);
+/** A lane's width (m): a road's strip is its lanes (two when OSM does not say) times this. */
+export const LANE_M = 3.25;
+/** Within this of a tree's trunk a press on the ground takes the tree whatever else is there (m). */
+export const TRUNK_PICK_M = 1.5;
+/** Within this of a walk path's line a press takes the path, under a crown too (m). */
+export const PATH_PICK_M = 2;
+/** Whether a way of streets.json is a road (a driveable way). */
+export function isRoadWay(w: { kind: string }): boolean { return ROAD_KINDS.has(w.kind); }
 
 /** FNV-1a of a string, as 8 hex digits. */
 export function fnv1a(s: string): string {
@@ -82,18 +97,29 @@ export function areaThing(areaKind: string, ring: XY[]): Thing {
   return { kind, id: `area:${kind}:${fnv1a(key)}`, label, x: centre[0], y: centre[1], radiusM: Math.max(0.5, Math.sqrt(area / Math.PI)), ring };
 }
 
-/** A walk path as a thing: its OpenStreetMap way id, its line, the middle of its length as its centre, half its width. */
-export function pathThing(wayId: number, pts: XY[], name: string | null = null): Thing {
+/** The middle of a line's length. */
+function middleOf(pts: XY[]): XY {
   const along = [0];
   for (let i = 1; i < pts.length; i++) along.push(along[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
   const half = along[along.length - 1]! / 2;
   let i = 0;
   while (i + 2 < along.length && along[i + 1]! < half) i++;
   const a = pts[i]!, b = pts[i + 1] ?? a, span = along[i + 1]! - along[i]!, t = span ? (half - along[i]!) / span : 0;
-  return { kind: "path", id: `way:${wayId}`, label: "walk path", x: a[0] + t * (b[0] - a[0]), y: a[1] + t * (b[1] - a[1]), radiusM: PATH_WIDTH_M / 2, path: pts, name };
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+}
+/** A walk path as a thing: its OpenStreetMap way id, its line, the middle of its length as its centre, half its width. */
+export function pathThing(wayId: number, pts: XY[], name: string | null = null): Thing {
+  const [x, y] = middleOf(pts);
+  return { kind: "path", id: `way:${wayId}`, label: "walk path", x, y, radiusM: PATH_WIDTH_M / 2, path: pts, name };
+}
+/** A road as a thing: its OpenStreetMap way id, its line, the middle of its length, a strip of its lanes (two when OSM
+ *  does not say), its name. */
+export function roadThing(wayId: number, pts: XY[], name: string | null, lanes: number | null): Thing {
+  const [x, y] = middleOf(pts);
+  return { kind: "road", id: `way:${wayId}`, label: "road", x, y, radiusM: ((lanes && lanes > 0 ? lanes : 2) * LANE_M) / 2, path: pts, name };
 }
 
-/** Metres from a point to a thing's edge (negative inside): a tree's crown, a path's strip, an area's ring. */
+/** Metres from a point to a thing's edge (negative inside): a tree's crown, a path's or a road's strip, an area's ring. */
 export function distanceToThing(t: Thing, x: number, y: number): number {
   if (t.path) return distanceToPolyline(x, y, t.path) - t.radiusM;
   if (t.ring) { const d = distanceToPolyline(x, y, [...t.ring, t.ring[0]!]); return insideRings(x, y, [t.ring]) ? -d : d; }
@@ -124,16 +150,21 @@ export class WhatIsThere {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of this.cells.get(`${cx + i},${cy + j}`) ?? []) if (!out.includes(t)) out.push(t);
     return out;
   }
-  /** The thing under a point, within `toleranceM` of its edge: a tree first (the nearest trunk among the crowns
-   *  holding it), then a walk path, then the smallest area. Null over open ground. `keep` leaves some out (the trees,
-   *  while the Trees layer is off). */
+  /** The thing under a point. What the point is on comes first: a tree by its trunk (within TRUNK_PICK_M), a walk path
+   *  within PATH_PICK_M of its line (under a crown too), a tree by its crown (the nearest trunk), the smallest area
+   *  holding it, a road by its strip. Only then a thing whose edge is merely within `toleranceM` (the nearest edge): a
+   *  crown that only reaches the tolerance never takes a press on a path (zoomed out, 8 px is metres wide). Null over
+   *  open ground. `keep` leaves some out (the trees, while the Trees layer is off). */
   at(x: number, y: number, toleranceM = 0, keep: (t: Thing) => boolean = () => true): Thing | null {
-    const near = this.around(x, y).filter((t) => keep(t) && distanceToThing(t, x, y) <= toleranceM);
-    const rank = (t: Thing) => (t.kind === "tree" ? 0 : t.path ? 1 : 2);
     let best: Thing | null = null, bd = Infinity;
-    for (const t of near) {
-      const d = t.kind === "tree" ? Math.hypot(x - t.x, y - t.y) : t.path ? distanceToPolyline(x, y, t.path) : t.radiusM;
-      const key = rank(t) * 1e6 + d;
+    for (const t of this.around(x, y)) {
+      if (!keep(t)) continue;
+      const line = t.path ? distanceToPolyline(x, y, t.path) : Infinity, trunk = Math.hypot(x - t.x, y - t.y), edge = distanceToThing(t, x, y);
+      let key: number;
+      if (t.kind === "tree" && trunk <= TRUNK_PICK_M) key = trunk;
+      else if (t.kind === "path" && line <= Math.max(PATH_PICK_M, t.radiusM)) key = 1e6 + line;
+      else if (edge > 0) key = edge <= toleranceM ? 5e6 + edge : Infinity;
+      else key = t.kind === "tree" ? 2e6 + trunk : t.kind === "road" ? 4e6 + line : t.path ? 1e6 + line : 3e6 + t.radiusM;
       if (key < bd) { bd = key; best = t; }
     }
     return best;
@@ -147,13 +178,15 @@ export class WhatIsThere {
 }
 
 const playAreasSchema = z.object({ areas: z.array(z.object({ kind: z.string(), rings: z.array(z.array(z.tuple([z.number(), z.number()]))) })) });
-const streetsSchema = z.object({ ways: z.array(z.object({ id: z.number(), kind: z.string(), name: z.string().nullable().optional(), footway: z.string().nullable().optional(), pts: z.array(z.tuple([z.number(), z.number()])) })) });
+const streetsSchema = z.object({ ways: z.array(z.object({ id: z.number(), kind: z.string(), name: z.string().nullable().optional(), footway: z.string().nullable().optional(),
+  lanes: z.number().nullable().optional(), pts: z.array(z.tuple([z.number(), z.number()])) })) });
 
 /** How long the load took and what it found (the feasibility numbers). */
-export interface ThereStats { ms: number; fetchMs: number; trees: number; census: number; areas: number; paths: number; bytes: number }
+export interface ThereStats { ms: number; fetchMs: number; trees: number; census: number; areas: number; paths: number; roads: number; bytes: number }
 
 /** Load the things on the board: the scanned trees (trees-web.json, as 55-raise-the-structures raises them) and the
- *  census trees beyond the scan's box (site.json), the play areas (play-areas.json), the walk paths (streets.json). A
+ *  census trees beyond the scan's box (site.json), the play areas (play-areas.json), the walk paths and the roads
+ *  (streets.json). A
  *  file that is missing leaves its things out. */
 export async function loadWhatIsThere(ground: Ground): Promise<{ there: WhatIsThere; stats: ThereStats }> {
   const t0 = performance.now();
@@ -199,15 +232,21 @@ export async function loadWhatIsThere(ground: Ground): Promise<{ there: WhatIsTh
     if (!on(t.x, t.y)) continue;
     things.push(t); nAreas++;
   }
-  let nPaths = 0;
+  let nPaths = 0, nRoads = 0;
   for (const w of streets?.ways ?? []) {
-    if (!PATH_KINDS.has(w.kind) || w.footway === "sidewalk" || w.footway === "crossing" || w.pts.length < 2) continue;
+    if (w.pts.length < 2) continue;
+    if (isRoadWay(w)) {
+      const t = roadThing(w.id, w.pts, w.name ?? null, w.lanes ?? null);
+      if (on(t.x, t.y)) { things.push(t); nRoads++; }
+      continue;
+    }
+    if (!PATH_KINDS.has(w.kind) || w.footway === "sidewalk" || w.footway === "crossing") continue;
     const t = pathThing(w.id, w.pts, w.name ?? null);
     if (!on(t.x, t.y)) continue;
     things.push(t); nPaths++;
   }
   const there = new WhatIsThere(things);
-  return { there, stats: { ms: Math.round(performance.now() - t0), fetchMs: Math.round(fetched - t0), trees: scanned, census, areas: nAreas, paths: nPaths, bytes } };
+  return { there, stats: { ms: Math.round(performance.now() - t0), fetchMs: Math.round(fetched - t0), trees: scanned, census, areas: nAreas, paths: nPaths, roads: nRoads, bytes } };
 }
 
 // ── picking a tree that stands in front of the pointer ───────────────────
@@ -235,13 +274,17 @@ export function pickStandingTree(ground: Ground, there: WhatIsThere, clientX: nu
 
 /** The thing already there a pointer takes, from what is under it: no thing over a drawing (a crown in front never
  *  takes the pointer from it), else a tree standing in front of the ground (`standing`, by the ray; `groundM` how far
- *  the ground is), else, inside the drawable area, the thing on the ground there. With the Trees layer off no tree at
- *  all, by its crown or its footprint: hidden things are not there to the pointer. */
+ *  the ground is) unless the ground behind it is on a walk path's line (the crowns are drawn at half opacity, so the
+ *  path shows through: a press on it means the path), else, inside the drawable area, the thing on the ground there.
+ *  With the Trees layer off no tree at all, by its crown or its footprint: hidden things are not there to the pointer. */
 export function thingUnderPointer(o: { there: WhatIsThere; standing: { thing: Thing; distance: number } | null; groundM: number; drawingUnder: boolean;
   treesShown: boolean; x: number; y: number; toleranceM: number; inRegion: boolean }): Thing | null {
   if (o.drawingUnder) return null;
   const standing = o.treesShown && o.standing?.thing.kind === "tree" ? o.standing : null;
-  if (standing && standing.distance < o.groundM - 0.5) return standing.thing;
+  if (standing && standing.distance < o.groundM - 0.5) {
+    const ground = o.inRegion ? o.there.at(o.x, o.y, 0) : null;
+    return ground?.kind === "path" ? ground : standing.thing;
+  }
   return o.inRegion ? o.there.at(o.x, o.y, o.toleranceM, o.treesShown ? undefined : (t) => t.kind !== "tree") : null;
 }
 
@@ -251,12 +294,14 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function existingOf(t: Thing): Existing {
   return { kind: t.kind, id: t.id, footprint: { x: t.x, y: t.y, radiusM: t.radiusM, ...(t.ring ? { ring: t.ring } : {}), ...(t.path ? { path: t.path } : {}) } };
 }
-/** Propose to take a thing out: a `remove-<kind>` drawing on the thing's own footprint (a walk path as the line it is),
- *  carrying the thing; `z` is the surface height at a point (or one height). */
+/** What a removal of a thing is called: a road's is its closing to cars. */
+export function removalLabel(t: Pick<Thing, "kind" | "label">): string { return t.kind === "road" ? "Close the road to cars" : `Remove ${t.label}`; }
+/** Propose to take a thing out: a `remove-<kind>` drawing on the thing's own footprint (a walk path or a road as the
+ *  line it is), carrying the thing; `z` is the surface height at a point (or one height). */
 export function removalOf(t: Thing, authorId: string, z: number | ((x: number, y: number) => number), createdAt = Date.now()): Submission {
   const zAt = typeof z === "number" ? () => z : z;
   const typeId = `remove-${t.kind}`;
-  const base = { id: newId(), typeId, color: typeColor(typeId), authorId, votes: [], createdAt, note: null, label: `Remove ${t.label}`, existing: existingOf(t) };
+  const base = { id: newId(), typeId, color: typeColor(typeId), authorId, votes: [], createdAt, note: null, label: removalLabel(t), existing: existingOf(t) };
   if (t.path) {
     const coords = t.path.map(([x, y]): XYZ => [x, y, zAt(x, y)]);
     return { ...base, kind: "line", widthM: 2 * t.radiusM, coords, waypoints: [coords[0]!, coords[coords.length - 1]!] };
@@ -281,55 +326,13 @@ export function keepTally(s: Pick<Submission, "votes">): { againstKeeping: numbe
 /** The look of an existing thing's outline: dashed, grey under white, never a proposal colour. */
 export const HERE_TODAY = { dark: "rgba(40,44,48,0.9)", light: "rgba(255,255,255,0.95)", hatch: "rgba(70,74,78,0.55)" };
 
-// ── the panel: "This is a <thing> that's here today", Remove, Move ────────
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
-/** A thing's details in a line: a tree's species and size, a path's name and length, an area's size. */
-export function describeThing(t: Thing): string {
-  if (t.kind === "tree") return [t.species, t.heightM ? `${t.heightM.toFixed(0)} m tall` : null, `crown ${(2 * t.radiusM).toFixed(0)} m`].filter(Boolean).join(" · ");
-  if (t.path) { let l = 0; for (let i = 1; i < t.path.length; i++) l += Math.hypot(t.path[i]![0] - t.path[i - 1]![0], t.path[i]![1] - t.path[i - 1]![1]); return [t.name, `${l.toFixed(0)} m long, ${(2 * t.radiusM).toFixed(1)} m wide`].filter(Boolean).join(" · "); }
-  return `about ${Math.round(Math.PI * t.radiusM * t.radiusM).toLocaleString()} m²`;
-}
-/** The panel's markup (the same plate classes as the selection's panel). */
-export function existingPanelHtml(t: Thing): string {
-  const article = /^[aeiou]/.test(t.label) ? "an" : "a";
-  return `
-    <div class="head">
-      <div class="title"><div class="eyebrow">Here today · ${esc(t.kind)}</div><div class="name">${esc(cap(t.label))}</div></div>
-      <div class="tools"><button id="existing-close" title="Close" aria-label="Close">–</button></div>
-    </div>
-    <div class="description">This is ${article} ${esc(t.label)} that's here today${describeThing(t) ? ` (${esc(describeThing(t))})` : ""}. Propose to take it out, or to move it somewhere else; either is saved with your + and others vote on it.</div>
-    <div class="cast-row" id="existing-actions"><span class="grow"></span>
-      <button type="button" class="quiet" id="existing-remove" title="Propose to take it out">Remove</button>
-      <button type="button" class="quiet" id="existing-move" title="Propose to move it: pick its new spot on the map">Move</button>
-    </div>`;
-}
-/** What the panel needs from the tool. */
-export interface ExistingActions { selectedThing: Thing | null; selectExisting(t: Thing | null): void; proposeRemoval(): Promise<Submission>; beginMoveExisting(): void }
-/** Wire the panel's buttons to the tool. */
-export function bindExistingPanel(card: HTMLElement, tool: ExistingActions, act: (p: Promise<unknown>, what: string) => void): void {
-  card.querySelector("#existing-close")?.addEventListener("click", () => tool.selectExisting(null));
-  card.querySelector("#existing-remove")?.addEventListener("click", () => act(tool.proposeRemoval(), "Proposing the removal"));
-  card.querySelector("#existing-move")?.addEventListener("click", () => tool.beginMoveExisting());
-}
-/** The card in the rail for a selected thing (hidden when none is); the selection's own panel in 60 could render the
- *  same markup instead (existingPanelHtml, bindExistingPanel). */
-export class ExistingPanel {
-  readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "existing-card" });
-  private forId: string | null = null;
-  constructor(rail: HTMLElement, private readonly tool: ExistingActions, private readonly act: (p: Promise<unknown>, what: string) => void) {
-    rail.appendChild(this.card);
-    this.card.hidden = true;
-  }
-  render(): void {
-    const t = this.tool.selectedThing;
-    this.card.hidden = !t;
-    if (!t) { this.forId = null; return; }
-    if (this.forId === t.id) return;
-    this.forId = t.id;
-    this.card.innerHTML = existingPanelHtml(t);
-    bindExistingPanel(this.card, this.tool, this.act);
-  }
-}
+// ── how a thing reads: its name and its tag (the here-today card itself is 60's) ──
+/** A thing's name on its card: "Tree", "Tennis court", "Road · Riverside Drive" (a road or a path by its street name
+ *  when OpenStreetMap has one). */
+export function thingName(t: Pick<Thing, "label" | "name">): string { return t.name ? `${cap(t.label)} · ${t.name}` : cap(t.label); }
+/** The tag over a hovered or selected thing: "Here today · road", and, while more people are for removing it than for
+ *  keeping it, "· removal leads". */
+export function tagText(t: Pick<Thing, "label">, removing: boolean): string { return `Here today · ${t.label}${removing ? " · removal leads" : ""}`; }
 
 // ── the few objects of this step: a move's faint copy, the move's ghost, the "Here today" tag, existing courts ──
 /** The court kind (15-model-each-proposal's `CourtKind`) an existing court of play-areas.json is drawn as. */
@@ -348,6 +351,8 @@ export class ChangeObjects {
   private readonly built = new Map<string, { key: string; obj: Object3D }>();
   private ghostObj: { key: string; obj: Object3D } | null = null;
   private tag: CSS2DObject | null = null;
+  /** The thing and words the tag shows now ("<id>|<removal leads>"), so an unchanged tag is not rebuilt. */
+  private tagKey: string | null = null;
   /** The existing courts, each as the court object, by the thing's id, with whether it is drawn as proposed for removal. */
   private readonly courts = new Map<string, { thing: Thing; removed: boolean; obj: Object3D }>();
   private removed = new Set<string>();
@@ -422,13 +427,16 @@ export class ChangeObjects {
     this.ghostObj.obj.position.set(g.x, this.ground.surfaceHeightAt(g.x, g.y) + 0.3, -g.y);
     this.ground.requestRender();
   }
-  /** The "Here today" tag over a hovered or selected thing, or none. */
-  setTag(t: Thing | null): void {
+  /** The "Here today" tag over a hovered or selected thing (saying so while its removal leads), or none. */
+  setTag(t: Thing | null, removing = false): void {
+    const key = t ? `${t.id}|${removing}` : null;
+    if (key === this.tagKey) return;
+    this.tagKey = key;
     if (this.tag) { this.ground.scene.remove(this.tag); this.tag.element.remove(); this.tag = null; }
     if (t) {
       const el = document.createElement("div");
       el.className = "object-label here-today";
-      el.textContent = `Here today · ${t.label}`;
+      el.textContent = tagText(t, removing);
       el.setAttribute("aria-hidden", "true");
       this.tag = new CSS2DObject(el);
       const top = t.kind === "tree" ? (t.heightM ?? 6) + 1 : 2.5;

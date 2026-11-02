@@ -132,6 +132,7 @@ export const TYPE_DEFAULTS: Record<string, Defaults> = {
   "remove-playground": { widthM: 15, shape: "circle" }, "move-playground": { widthM: 15, shape: "circle" },
   "remove-plaza": { widthM: 20, shape: "circle" }, "move-plaza": { widthM: 20, shape: "circle" },
   "remove-path": { widthM: 2.5, shape: "circle" }, "move-path": { widthM: 2.5, shape: "circle" },
+  "remove-road": { widthM: 6.5, shape: "circle" },
 };
 
 /** Exit 12N's own presets, beyond City Edit's list (proposal-families.json, so the type resolver reads them too):

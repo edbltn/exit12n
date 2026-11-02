@@ -71,10 +71,12 @@ MAX_COORDS = 20_000  # a line's densified surface path (a 3 km walk at 0.5 m is 
 MAX_WAYPOINTS = 2_000  # a line's clicked dots and bends: a handful in practice
 BODY_LIMIT = 2 * 1024 * 1024  # bytes: a line of MAX_COORDS coordinates is about 0.6 MB
 
-EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path")
-# derived ids until the pipeline carries census and OSM ids: a tree by its table coordinates (0.1 m), an area by a hash of its ring, a walk path by its OSM way
+EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path", "road")
+# derived ids until the pipeline carries census and OSM ids: a tree by its table coordinates (0.1 m), an area by a hash of its ring, a walk path or a road by its OSM way
 EXISTING_ID = {"tree": r"^tree:-?\d+(\.\d)?:-?\d+(\.\d)?$", "court": r"^area:court:[0-9a-f]{8}$", "playground": r"^area:playground:[0-9a-f]{8}$",
-               "plaza": r"^area:plaza:[0-9a-f]{8}$", "path": r"^way:\d{1,12}$"}
+               "plaza": r"^area:plaza:[0-9a-f]{8}$", "path": r"^way:\d{1,12}$", "road": r"^way:\d{1,12}$"}
+# the kinds whose change is a line along the thing (an OSM way); a road is closed to cars (remove-road), never moved
+LINE_KINDS = ("path", "road")
 
 
 class Footprint(BaseModel):
@@ -94,7 +96,7 @@ class Footprint(BaseModel):
 
 
 class Existing(BaseModel):
-    kind: Literal["tree", "court", "playground", "plaza", "path"]
+    kind: Literal["tree", "court", "playground", "plaza", "path", "road"]
     id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z]+:[A-Za-z0-9:.\-]+$")
     footprint: Footprint
 
@@ -265,7 +267,7 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
-CHANGE = re.compile(r"^(remove|move)-(tree|court|playground|plaza|path)$")
+CHANGE = re.compile(r"^(?:(remove)-(tree|court|playground|plaza|path|road)|(move)-(tree|court|playground|plaza|path))$")
 
 
 def check_change(sub: SubmissionIn) -> None:
@@ -276,7 +278,7 @@ def check_change(sub: SubmissionIn) -> None:
         if sub.existing is not None or sub.from_ is not None:
             raise HTTPException(400, "only a remove-<kind> or move-<kind> proposal is about something that is there")
         return
-    action, kind = m.group(1), m.group(2)
+    action, kind = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
     ex = sub.existing
     if ex is None:
         raise HTTPException(400, f"{sub.typeId} needs the thing it is about (existing)")
@@ -284,13 +286,13 @@ def check_change(sub: SubmissionIn) -> None:
         raise HTTPException(400, f"{sub.typeId} is about a {kind}, not a {ex.kind}")
     if not re.match(EXISTING_ID[kind], ex.id):
         raise HTTPException(400, f"not the id of a {kind}: {ex.id}")
-    if (sub.kind == "line") != (kind == "path"):
-        raise HTTPException(400, "a change to a walk path is a line; to anything else, a point")
+    if (sub.kind == "line") != (kind in LINE_KINDS):
+        raise HTTPException(400, "a change to a walk path or a road is a line; to anything else, a point")
     near = lambda p: math.hypot(p[0] - ex.footprint.x, p[1] - ex.footprint.y) <= max(1.0, ex.footprint.radiusM)  # noqa: E731
     if action == "remove":
         if sub.from_ is not None:
             raise HTTPException(400, "a removal has no from")
-        if kind != "path" and not near(sub.coords[0]):
+        if kind not in LINE_KINDS and not near(sub.coords[0]):
             raise HTTPException(400, "a removal sits where the thing is")
     else:
         if sub.from_ is None:

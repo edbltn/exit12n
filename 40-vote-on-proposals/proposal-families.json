@@ -57,7 +57,8 @@
     { "id": "c07", "label": "Remove plaza", "kind": "point", "description": "Take out a plaza that is here today.", "block": "move-remove" },
     { "id": "c08", "label": "Move plaza", "kind": "point", "description": "Move a plaza that is here today to a new spot.", "block": "move-remove" },
     { "id": "c09", "label": "Remove path", "kind": "point", "description": "Take out a walk path that is here today.", "block": "move-remove" },
-    { "id": "c10", "label": "Move path", "kind": "point", "description": "Move a walk path that is here today to a new spot.", "block": "move-remove" }
+    { "id": "c10", "label": "Move path", "kind": "point", "description": "Move a walk path that is here today to a new spot.", "block": "move-remove" },
+    { "id": "c11", "label": "Remove road", "kind": "point", "description": "Close a road that is here today to cars (its removal is labelled \"Close the road to cars\": + keeps it open, − closes it).", "block": "move-remove" }
   ],
   "families": [
     {
@@ -211,9 +212,9 @@
     },
     {
       "id": "changes", "label": "Changes to what's there", "hue": 329,
-      "about": "Appended 2026-11-01 by move-remove: proposals about things already on the board (30-draw-proposals/65-pick-what-is-there.ts picks them). Not placeable from Add; each carries the thing in Submission.existing. The presets c01..c10 above are their labels. Keep this block last.",
+      "about": "Appended 2026-11-01 by move-remove: proposals about things already on the board (30-draw-proposals/65-pick-what-is-there.ts picks them). Not placeable from Add; each carries the thing in Submission.existing. The presets c01..c11 above are their labels (a road is closed, never moved: remove-road only). Keep this block last.",
       "keywords": [],
-      "types": { "remove-tree": [], "move-tree": [], "remove-court": [], "move-court": [], "remove-playground": [], "move-playground": [], "remove-plaza": [], "move-plaza": [], "remove-path": [], "move-path": [] }
+      "types": { "remove-tree": [], "move-tree": [], "remove-court": [], "move-court": [], "remove-playground": [], "move-playground": [], "remove-plaza": [], "move-plaza": [], "remove-path": [], "move-path": [], "remove-road": [] }
     }
   ]
 }
