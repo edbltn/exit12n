@@ -146,7 +146,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   cars); the vote is stored on the thing's remove-<kind> change proposal (`existing {kind, id, footprint}`, schema
   change 90), made by the first vote with that voter's actual direction. The thing draws as here today until removing
   leads (net over 0); then its footprint is hatched and the tag reads "removal leads"; the heat counts a removal by its
-  net lead only. Walk paths select by a press within 2 m of their line, under crowns too; existing courts stand as the
+  net lead only (303d87a: nothing while keep leads or ties). Walk paths select by a press within 2 m of their line, under crowns too; existing courts stand as the
   same court object the presets use. Ten change types in a "Changes to what's there" family (hue 329), kept out of the
   Add menu; ids derived from the data until the scan carries census and OSM ids. staged. Verify: `?view=ramp`, Select,
   hover a tree: the outline and tag; click, −: a hatched footprint once removing leads and a row in /api/submissions with
@@ -228,6 +228,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   the focus (10/24 later). done. Verify: tilt and pan: only names within 500 m of the focus show.
 - Street names and all map text laid flat on the ground, fixed to their place, Google Earth style (10/24 evening).
   done. Verify: pan the map; the text moves with it; shot v11-streets-300m.png.
+- Street names on top of the surfaces (11/1, Eric via the fix shepherd, "the surfaces cover Riverside Drive"): each
+  name lies on a plane fitted under the whole label and never goes under the street mesh (99 of 102 names clear it;
+  the last three clip a curb or median by under 0.5 m, a queued follow-up); place names and the hotspot labels still
+  draw over everything so they stay readable. staged. Verify: `?view=ramp&distance=200`: "Riverside Drive" reads whole.
 
 ## Chrome and layout
 - City Edit's look: Red Hat Mono, plates, 44 px controls, rail, cast buttons (10/19). done, live.
