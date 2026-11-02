@@ -14,6 +14,9 @@ What is cut, on a 0.5 m raster over the wedge (PIL fills, numpy and scipy.ndimag
 What stays: the returned land (always), and what is left of the wedge that touches it, opened by OPEN_M so no
 sliver survives: the cut faces and slopes either side of the ramp, the Amtrak cut along the parkway, the ground only
 the ramp reaches.
+The outline is traced along the raster's cell edges, simplified to SIMPLIFY_M (the stairs of the 0.5 m cells and the
+1 m DEM's slope go, and the reach's small teeth) and rounded by ROUND_PASSES of Chaikin's corner cutting, no corner cut
+back more than ROUND_M (Eric, 2026-11-01: "smooth the boundary a bit", the edge along Riverside Drive stair-stepped).
 
 Run:  .venv/bin/python 10-fetch-the-ground/45-draw-the-editable-area.py   (rewrites the "editable" feature of easement.geojson;
       then 00-fetch-the-ground.py --region-only carries it into region.json)
@@ -31,7 +34,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from draw_the_study_areas import RESEARCH_FILE, Raster, easement_from_research, even_odd, trace_outlines
-from measure_in_local_metres import ORIGIN, local_xy, lon_lat_of, signed_area, simplify_ring
+from measure_in_local_metres import ORIGIN, local_xy, lon_lat_of, round_ring, signed_area, simplify_ring
 from read_the_sources import RAMP_WAYS
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -50,7 +53,9 @@ class Rules:
     court_fence_m: float = 4.0     # the courts' fence stands this far outside their lines
     close_m: float = 16.0          # pockets narrower than twice this between cut pieces go with them
     open_m: float = 3.0            # slivers of the kept ground narrower than twice this go
-    simplify_m: float = 0.75
+    simplify_m: float = 2.0        # the traced outline's teeth and stairs smaller than this go
+    round_passes: int = 2          # corner-cutting passes over the simplified outline: every corner cut, twice
+    round_m: float = 3.0           # no corner is cut further back than this, so long edges keep their line
 
 
 @dataclass
@@ -167,13 +172,21 @@ def editable_area(wedge: list, returned: list, ways: list[dict], features: list[
              "pockets": (cut & ~first).sum() * a,
              "slivers": (W & ~cut & ~keep).sum() * a,
              "kept": keep.sum() * a}
+    return EditableArea(outline_rings(keep, R, rules), {k: round(float(v)) for k, v in areas.items()})
+
+
+def outline_rings(mask: np.ndarray, R: Raster, rules: Rules = Rules()) -> list[list[list[float]]]:
+    """The mask's outlines in local metres (outer rings counter-clockwise, holes clockwise), each traced along the cell
+    edges, simplified to rules.simplify_m and rounded by rules.round_passes of corner cutting (no cut longer than
+    rules.round_m); rings under 25 m² are dropped."""
     rings = []
-    for ring in trace_outlines(keep):
-        if abs(signed_area(ring)) * a < 25:
+    for ring in trace_outlines(mask):
+        if abs(signed_area(ring)) * R.cell ** 2 < 25:
             continue
-        local = np.column_stack([R.x0 + ring[:, 0] * c, R.y0 + ring[:, 1] * c])
-        rings.append([[round(float(x), 2), round(float(y), 2)] for x, y in simplify_ring(local, rules.simplify_m)])
-    return EditableArea(rings, {k: round(float(v)) for k, v in areas.items()})
+        local = np.column_stack([R.x0 + ring[:, 0] * R.cell, R.y0 + ring[:, 1] * R.cell])
+        smooth = round_ring(simplify_ring(local, rules.simplify_m), rules.round_passes, rules.round_m)
+        rings.append([[round(float(x), 2), round(float(y), 2)] for x, y in smooth])
+    return rings
 
 
 def slope_from_dem(heights_json: dict, heights: np.ndarray, origin=ORIGIN):

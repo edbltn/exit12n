@@ -3,9 +3,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from draw_the_editable_area import editable_area, paths_from_the_park, polygons_lon_lat, slope_from_dem
-from draw_the_study_areas import RESEARCH_FILE, easement_from_research
-from measure_in_local_metres import ORIGIN, local_xy, point_in_ring
+from draw_the_editable_area import Rules, editable_area, outline_rings, paths_from_the_park, polygons_lon_lat, slope_from_dem
+from draw_the_study_areas import RESEARCH_FILE, Raster, easement_from_research
+from measure_in_local_metres import ORIGIN, local_xy, point_in_ring, signed_area
 from read_the_sources import RAMP_WAYS
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -90,3 +90,58 @@ def test_slope_reads_the_dem_north_row_first():
     rise = np.repeat(np.arange(4, dtype=np.float32)[::-1, None], 4, axis=1) * 10   # north row highest
     at = slope_from_dem(hj, rise)
     assert float(at(np.array([3.0]), np.array([5.0]))[0]) > 45
+
+
+def turns_deg(ring) -> np.ndarray:
+    """How far the outline turns at each vertex, in degrees (0 = straight on)."""
+    r = np.asarray(ring, float)
+    a, b = r - np.roll(r, 1, axis=0), np.roll(r, -1, axis=0) - r
+    return np.degrees(np.abs(np.arctan2(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0], (a * b).sum(axis=1))))
+
+
+def crossings(ring) -> int:
+    """Pairs of non-adjacent edges of a closed ring that cross."""
+    r = np.asarray(ring, float)
+    p, q = r, np.roll(r, -1, axis=0)
+    n = len(r)
+    cross = lambda o, a, b: (a[..., 0] - o[..., 0]) * (b[..., 1] - o[..., 1]) - (a[..., 1] - o[..., 1]) * (b[..., 0] - o[..., 0])
+    P, Q = p[:, None], q[:, None]
+    d1, d2 = cross(P, Q, p[None]), cross(P, Q, q[None])
+    d3, d4 = cross(p[None], q[None], P), cross(p[None], q[None], Q)
+    hit = (d1 * d2 < 0) & (d3 * d4 < 0)
+    i, j = np.nonzero(np.triu(hit, 2))
+    return int(((j - i) % n != n - 1).sum())
+
+
+@pytest.mark.parametrize("stair_m, within_m", [(0.5, 0.3), (1.0, 0.6)])   # the raster's own cells; the 1 m DEM's slope
+def test_a_staircase_mask_comes_out_on_its_straight_edge_and_never_steps_back(stair_m, within_m):
+    # 100 by 60 m at 0.5 m, filled below the line y = 20 + x / 3 (sampled on stair_m cells) between x 5 and 95 and
+    # above y 5, like the traced edge along the Drive: a riser every 3 stair cells
+    R = Raster(0.0, 0.0, 0.5, 200, 120)
+    X, Y = R.centres()
+    bx, by = (np.floor(X / stair_m) + 0.5) * stair_m, (np.floor(Y / stair_m) + 0.5) * stair_m
+    mask = (by < 20 + bx / 3) & (X > 5) & (X < 95) & (Y > 5)
+    rings = outline_rings(mask, R, Rules())
+    assert len(rings) == 1
+    ring = np.array(rings[0])
+    line = np.concatenate([np.linspace(p, q, 2 + int(np.hypot(*(q - p)) / 0.25), endpoint=False)
+                           for p, q in zip(ring, np.roll(ring, -1, axis=0))])   # every 0.25 m
+    edge = line[(line[:, 0] > 10) & (line[:, 0] < 90) & (line[:, 1] > 10)]   # the drawn line along the stair, sampled
+    assert len(edge) >= 20
+    off = np.abs(edge[:, 1] - 20 - edge[:, 0] / 3) / np.hypot(1, 1 / 3)
+    assert off.max() <= within_m                                 # on the straight edge all the way along
+    along = edge @ np.array([3.0, 1.0]) / np.hypot(3, 1)
+    assert (np.diff(along) < 0).all()                            # one way along it (counter-clockwise: westward), never back
+    assert turns_deg(ring).max() < 46                            # no stair's right angle left; the box's corners rounded
+
+
+@pytest.mark.skipif(not (DATA / "streets.json").exists() or not (DATA / "heights.json").exists(), reason="run 10-fetch-the-ground first")
+def test_the_drawn_line_is_smooth_simple_and_holds_the_kept_area():
+    doc = json.loads(RESEARCH_FILE.read_text())
+    props = next(f["properties"] for f in doc["features"] if f["properties"]["kind"] == "editable")
+    rings = easement_from_research(RESEARCH_FILE, ORIGIN, "editable")
+    drawn = sum(signed_area(np.array(r)) for r in rings)
+    assert drawn == pytest.approx(props["areaM2"], rel=0.02)    # the line holds the raster's kept area within 2 %
+    for r in rings:
+        assert crossings(r) == 0
+        assert turns_deg(r).max() < 46                           # no stair or tooth left: every corner is rounded

@@ -5,8 +5,8 @@ The project's frame is flat: metres east (x) and north (y) of the origin (40.817
 x = (lon - lon0)·111320·cos(lat0), y = (lat - lat0)·111320, the same numbers as the viewer's
 20-show-the-ground/10-measure-in-metres.ts. Here are that frame, lat/lon boxes, the state-plane
 projection the city's data comes in (EPSG:6539 feet to WGS 84, through pyproj), and the plane
-geometry both steps need: point in polygon, distance to polylines and rings, ring area and
-simplification.
+geometry both steps need: point in polygon, distance to polylines and rings, ring area,
+simplification and rounding.
 """
 from __future__ import annotations
 
@@ -230,3 +230,20 @@ def simplify_ring(ring: np.ndarray, tol: float) -> np.ndarray:
             keep[a + 1 + i] = True
             stack += [(a, a + 1 + i), (a + 1 + i, b)]
     return ring[keep]
+
+
+def round_ring(ring: np.ndarray, passes: int = 2, max_cut: float = math.inf) -> np.ndarray:
+    """Chaikin's corner cutting on a closed ring (no repeated end point), every corner the closing one included: each
+    pass replaces each corner v by two points on its edges, the same distance t from v on both, t a quarter of the
+    shorter edge (Chaikin's 1/4 and 3/4 points where the edges are equal) but never more than max_cut, so a long
+    straight edge keeps its line and a corner's meaning, and each turn splits into two halves. The ring doubles each
+    pass and stays inside the hull of the old one; a square loses 1/8 of its area to the first pass."""
+    r = np.asarray(ring, float)
+    for _ in range(passes):
+        to_prev, to_next = np.roll(r, 1, axis=0) - r, np.roll(r, -1, axis=0) - r
+        lp, ln = np.hypot(*to_prev.T), np.hypot(*to_next.T)
+        t = np.minimum(np.minimum(lp, ln) / 4, max_cut)
+        safe = lambda L: np.where(L > 0, L, 1.0)
+        a, b = r + to_prev * (t / safe(lp))[:, None], r + to_next * (t / safe(ln))[:, None]
+        r = np.roll(np.stack([a, b], axis=1).reshape(-1, 2), -1, axis=0)   # start on the first edge, like the ring
+    return r
