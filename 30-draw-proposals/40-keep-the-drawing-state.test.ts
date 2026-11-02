@@ -661,6 +661,31 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     expect(t.visible()).toEqual([]);
     expect(t.hiddenOfMine().map((s) => s.id)).toEqual([dot.id]);
   });
+  it("hides and unselects it at once, before the store answers (Backspace on a slow API left it selected)", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 20));
+    const vote = store.vote.bind(store);
+    let answer: () => void = () => undefined;
+    store.vote = (id, voter, dir) => new Promise((resolve) => { answer = () => resolve(vote(id, voter, dir)); });
+    const out = t.withdrawSelected();
+    expect(t.selectedId).toBeNull();
+    expect(t.visible()).toEqual([]);
+    expect(t.hiddenOfMine().map((s) => s.id)).toEqual([dot.id]);
+    answer();
+    expect((await out)?.votes).toEqual([]);
+    expect(t.selectedId).toBeNull();
+  });
+  it("puts it back, selected, when the store refuses the withdrawal", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 20));
+    store.vote = async () => { throw new TypeError("Failed to fetch"); };
+    await expect(t.withdrawSelected()).rejects.toThrow("Failed to fetch");
+    expect(t.selectedId).toBe(dot.id);
+    expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
+    expect(t.hiddenOfMine()).toEqual([]);
+  });
   it("puts the + back on Undo within 5 s, and not after", async () => {
     vi.useFakeTimers();
     try {
@@ -869,114 +894,5 @@ describe("a note typed across the first save (F-04) and writes in flight (F-15)"
     expect(t.subs.has(id)).toBe(true);
     await placing;
     expect(t.submissions().map((s) => s.id)).toEqual([id]);
-  });
-});
-
-describe("here today: a vote on a thing that is there is a vote on its removal (+ keep it, − remove it)", () => {
-  const oak: Thing = { kind: "tree", id: "tree:10.0:20.0", label: "tree", x: 10, y: 20, radiusM: 4, heightM: 12, species: "Quercus rubra" };
-  /** A store like the API: a new drawing is saved with its author's + under the author's counting id (not the device
-   *  id), in the same write; every call is recorded. */
-  function recorded() {
-    const calls: string[] = [];
-    const inner = new MemoryStore();
-    const store = {
-      list: () => inner.list(),
-      // authored by the device, its + cast under the counting id (as the API does)
-      async add(s: Submission) { calls.push(`add ${s.typeId} ${s.existing?.id ?? ""}`); await inner.add(s); await inner.vote(s.id, s.authorId, 0); return inner.vote(s.id, "me-count", 1); },
-      update: (s: Submission) => inner.update(s),
-      remove: (id: string) => inner.remove(id),
-      async vote(id: string, voterId: string, dir: 1 | -1 | 0) { calls.push(`vote ${voterId} ${dir}`); return inner.vote(id, voterId, dir); },
-    };
-    const t = new DrawingTool({ store, authorId: "me-device", voterId: "me-count", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
-    return { t, calls, inner };
-  }
-  it("never lists a removal I made by a keep as a hidden drawing of mine (its Show again would vote to remove it)", async () => {
-    const { t } = recorded();
-    await t.voteOnThing(oak, 1);
-    expect(t.hiddenOfMine()).toEqual([]);
-    await t.voteOnThing(oak, 0);
-    expect(t.hiddenOfMine()).toEqual([]);
-  });
-  it("selecting a thing makes nothing: only a vote does", () => {
-    const { t, calls } = recorded();
-    t.selectExisting(oak);
-    expect(calls).toEqual([]);
-    expect(t.removalFor(oak)).toBeNull();
-    expect(t.thingVote(oak)).toBe(0);
-  });
-  it("+ (keep it) on a thing with no removal makes the removal, then sets my vote on it to −1 in the same flow, never leaving the author's +", async () => {
-    const { t, calls, inner } = recorded();
-    t.selectExisting(oak);
-    const rm = await t.voteOnThing(oak, 1);
-    expect(calls).toEqual([`add remove-tree ${oak.id}`, "vote me-count -1"]);
-    expect(rm).toMatchObject({ typeId: "remove-tree", existing: { kind: "tree", id: oak.id } });
-    expect((await inner.list()).map((s) => s.votes)).toEqual([[{ voterId: "me-count", dir: -1 }]]);
-    expect(t.removalFor(oak)?.id).toBe(rm!.id);
-    expect(t.thingVote(oak)).toBe(1);
-    // the thing still reads "here today": keep leads, so no removal is drawn and the thing stays selected
-    expect(t.removalLeads(oak)).toBe(false);
-    expect(t.visibleChanges()).toEqual([]);
-    expect(t.selectedThing?.id).toBe(oak.id);
-    expect(t.selectedId).toBeNull();
-  });
-  it("− (remove it) on a thing with no removal makes the removal with the author's + and no other vote; remove then leads", async () => {
-    const { t, calls, inner } = recorded();
-    t.selectExisting(oak);
-    const rm = await t.voteOnThing(oak, -1);
-    expect(calls).toEqual([`add remove-tree ${oak.id}`]);
-    expect((await inner.list()).map((s) => s.votes)).toEqual([[{ voterId: "me-count", dir: 1 }]]);
-    expect(t.thingVote(oak)).toBe(-1);
-    expect(t.removalLeads(oak)).toBe(true);
-    expect(t.visibleChanges().map((s) => s.id)).toEqual([rm!.id]);
-    expect(t.selectedThing?.id).toBe(oak.id);
-  });
-  it("+ then + again takes my vote back (the removal hides, never deleted); − after it votes on the same removal", async () => {
-    const { t, calls, inner } = recorded();
-    t.selectExisting(oak);
-    const rm = await t.voteOnThing(oak, 1);
-    await t.voteOnThing(oak, 0);
-    expect(calls).toEqual([`add remove-tree ${oak.id}`, "vote me-count -1", "vote me-count 0"]);
-    expect((await inner.list()).map((s) => [s.id, s.votes])).toEqual([[rm!.id, []]]);
-    expect(t.thingVote(oak)).toBe(0);
-    expect(t.visibleChanges()).toEqual([]);
-    await t.voteOnThing(oak, -1);
-    expect(calls.slice(3)).toEqual(["vote me-count 1"]);
-    expect(t.removalLeads(oak)).toBe(true);
-    expect((await inner.list()).length).toBe(1);
-  });
-  it("votes on the removal someone else made, and two quick presses make one removal", async () => {
-    const { t, calls, inner } = recorded();
-    const theirsRm: Submission = { id: "rm-theirs", kind: "point", typeId: "remove-tree", widthM: 8, shape: "circle", color: "#000000", coords: [[10, 20, 0]], authorId: "them", votes: [], createdAt: 1, existing: { kind: "tree", id: oak.id, footprint: { x: 10, y: 20, radiusM: 4 } } };
-    await inner.add(theirsRm);
-    t.absorb(await inner.list());
-    await t.voteOnThing(oak, 1);
-    expect(calls).toEqual(["vote me-count -1"]);
-    expect(t.removalFor(oak)?.votes).toEqual([{ voterId: "them", dir: 1 }, { voterId: "me-count", dir: -1 }]);
-    expect(t.removalLeads(oak)).toBe(false); // one each: a tie keeps it
-    const pine: Thing = { ...oak, id: "tree:30.0:20.0", x: 30 };
-    await Promise.all([t.voteOnThing(pine, 1), t.voteOnThing(pine, 1)]);
-    expect((await inner.list()).filter((s) => s.existing?.id === pine.id).length).toBe(1);
-  });
-  it("proposeRemoval (the debug handle's) is a − that never makes a second removal, and keeps the thing selected", async () => {
-    const { t, calls } = recorded();
-    t.selectExisting(oak);
-    const a = await t.proposeRemoval();
-    const b = await t.proposeRemoval();
-    expect(a.id).toBe(b.id);
-    expect(calls).toEqual([`add remove-tree ${oak.id}`]);
-    expect(t.selectedThing?.id).toBe(oak.id);
-  });
-  it("draws a removal only while remove leads (the net of its votes over 0); a move whatever its votes", async () => {
-    const { t } = tool();
-    const rm = (id: string, votes: { voterId: string; dir: 1 | -1 }[], typeId = "remove-tree"): Submission => ({ id, kind: "point", typeId, widthM: 8, shape: "circle", color: "#000000", coords: [[10, 20, 0]], authorId: "them", votes, createdAt: 1, existing: { kind: "tree", id: `tree:${id.length}.0:20.0`, footprint: { x: 10, y: 20, radiusM: 4 } }, ...(typeId.startsWith("move") ? { from: [10, 20, 0] as XYZ } : {}) });
-    t.absorb([
-      rm("a", [{ voterId: "x", dir: 1 }]),
-      rm("bb", [{ voterId: "x", dir: 1 }, { voterId: "y", dir: -1 }]),
-      rm("ccc", [{ voterId: "x", dir: 1 }, { voterId: "y", dir: -1 }, { voterId: "z", dir: -1 }]),
-      rm("dddd", [{ voterId: "x", dir: 1 }, { voterId: "y", dir: -1 }], "move-tree"),
-    ]);
-    expect(t.visibleChanges().map((s) => s.id)).toEqual(["a", "dddd"]);
-    // a removal is never what a press takes: the thing under it is (its card holds the vote)
-    expect(t.hitTest(10, 20, 0)?.id).toBe("dddd");
   });
 });

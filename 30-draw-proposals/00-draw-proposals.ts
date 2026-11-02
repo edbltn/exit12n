@@ -582,8 +582,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (!painter || (painter.hoverThing?.id ?? null) === (t?.id ?? null)) return;
     painter.hoverThing = t;
     painter.paint();
-    const tagged = tool.selectedThing ?? t;
-    changes?.setTag(tagged, !!tagged && tool.removalLeads(tagged));
+    changes?.setTag(tool.selectedThing ?? t);
   }
   canvas.addEventListener("pointermove", (ev) => {
     if (gesture || ev.buttons) { if (!gesture) setHover(null); return; }
