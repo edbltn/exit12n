@@ -249,8 +249,19 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   clone's documented checks pass; the start script reports an API that did not start (O-03, O-04, O-09, O-13, O-14). staged.
 - The path tool recovers from a dead routing worker, a missing aerial photo no longer blanks the board, the API is given
   up after 8 s at load (F-09, F-06, F-05). staged.
-- Presence: a blocked WebSocket writer is disconnected, every send has a deadline, a quiet peer's ghost fades, the hub
-  stops at shutdown (A-09, A-14, F-12). staged once the fix shepherd's commit lands.
+- Presence: a blocked WebSocket writer is disconnected, every send has a deadline, a placement is acknowledged whatever
+  Postgres is doing, a page that cannot hear the others polls every 3 s and re-reads once on resync (a Live / Catching
+  up / Offline dot before Layers), a peer's ghost goes after 8 s of silence, the hub stops at shutdown (A-09, A-03,
+  A-14, F-12). staged.
+- The Clef resolver's cache key no longer aliases unrelated labels, and Clef is bounded (4 in flight, 2 s a name) so
+  a slow answer never holds the votes (A-10, A-11). staged.
+- Checks that fail where they fail (O-15, O-06): 05 brings up its own stack and refuses :5112; 20 waits on app state
+  instead of fixed sleeps, names each verdict and cleans up in finally; 25 (new) watches simulated neighbours; 30
+  checks the ranking order; 40 seeds its own bench. staged. Verify: `node check-it-works/05-serve-the-build.mjs`.
+- Picking (11/2, from the Touch pinch failure and Eric's "I shouldn't be able to select trees if the layer isn't
+  enabled"): a scanned tree's crown or a building never blocks the pick of a drawing (a bridge or pier nearer does),
+  and a layer switched off in Layers is not there to the pointer at all, neither by crown nor footprint. staged.
+  Verify: check 20's Touch pinch line; Layers › Trees off, hover a tree in Select: no outline.
 - Nothing is lost on a tap, a failed save or an API down at load (F-01 to F-04, F-14, F-15; 11/2): a first save that
   fails (no connection, a 5xx, no answer in 8 s) keeps the drawing on the map, marked "not saved yet" in its card, and
   retries with backoff, when the browser is back online and after every poll that answers; it is dropped only when the
