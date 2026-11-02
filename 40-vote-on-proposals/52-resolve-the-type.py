@@ -4,8 +4,12 @@
 With CLOUDFLARE_API_TOKEN (and CLOUDFLARE_ACCOUNT_ID) set, it asks Clef, Cloudflare's decision model
 on Workers AI (@cf/cloudflare/clef, as City Edit's server/decisions/client.py does; see BORROWED.md):
 one choice question (which of the types of that kind, each with its description, or none of them) and
-one yes/no (is this a route along a street rather than a spot). Clef's answers are cached by the
-normalised name in the store (`resolved_types`, schema change 70), so a name costs one request ever.
+one yes/no (is this a route along a street rather than a spot). Clef's answers are cached in the store
+(`resolved_types`, schema change 70) under a hash of the Unicode-normalised name, the note, the kind and
+the taxonomy's version, so a name costs one request ever; a name with no letters or digits is not cached.
+Clef is bounded so a slow provider never holds the API's request threads: at most CLEF_CONCURRENCY calls
+in flight on their own threads, a CLEF_DEADLINE_S budget per name, and a breaker that serves the fallback
+for CLEF_COOLDOWN_S after CLEF_BREAKER_FAILURES failures in a row; when no slot is free, the fallback answers.
 Without a token, or when Clef fails or says none, a local fallback answers at once: the name's words
 against each type's label, description and synonyms, then each family's keywords
 (proposal-families.json). Nothing here blocks the app: the fallback always answers, and the token
@@ -13,18 +17,24 @@ never leaves the server.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 import os
 import re
+import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -35,6 +45,13 @@ CUSTOM = "create-your-own"
 OTHER = "other"
 # Below this, Clef's pick is not trusted and the fallback answers instead.
 MIN_CLEF_CONFIDENCE = 0.2
+# The provider's budget: calls in flight at once, seconds per name, failures in a row that open the
+# breaker, and how long it stays open. Clef's threads are its own, never the API's request threads.
+CLEF_CONCURRENCY = 4
+CLEF_DEADLINE_S = 2.0
+CLEF_BREAKER_FAILURES = 3
+CLEF_COOLDOWN_S = 30.0
+clock = time.monotonic  # the breaker's clock (tests move it)
 
 router = APIRouter(prefix="/api")
 
@@ -173,10 +190,15 @@ class Decision:
 class Clef:
     """One forward pass scores every option of every question. Never raises: a failure is a Decision with ok=False."""
 
-    def __init__(self, token: str | None = None, account: str | None = None, timeout_s: float = 8.0) -> None:
+    def __init__(self, token: str | None = None, account: str | None = None, timeout_s: float = CLEF_DEADLINE_S) -> None:
         self.token = token if token is not None else os.environ.get("CLOUDFLARE_API_TOKEN") or None
         self.account = account if account is not None else os.environ.get("CLOUDFLARE_ACCOUNT_ID") or None
         self.timeout_s = timeout_s
+        self._slots = threading.BoundedSemaphore(CLEF_CONCURRENCY)
+        self._pool: ThreadPoolExecutor | None = None
+        self._lock = threading.Lock()
+        self._failures = 0
+        self._open_until = 0.0
 
     @property
     def configured(self) -> bool:
@@ -196,15 +218,70 @@ class Clef:
                 rows = self._call("GET", f"{API}/accounts").get("result") or []
                 self.account = rows[0]["id"] if rows else None
             res = self._call("POST", f"{API}/accounts/{self.account}/ai/run/{MODEL}", {"state": state, "questions": questions}).get("result") or {}
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as e:
+        except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             logger.warning(f"[RESOLVE] clef failed: {e}")
             return Decision(ok=False, error=str(e))
-        answers = res.get("answers") or {}
-        for qid, q in questions.items():
-            a = answers.get(qid)
-            if a is None or (q["type"] == "choice" and a.get("choice") not in q["criteria"]):
-                return Decision(ok=False, error=f"{qid}: no valid answer")
-        return Decision(answers=answers, input_tokens=(res.get("usage") or {}).get("input_tokens", 0))
+        try:
+            answers = res.get("answers") or {}
+            for qid, q in questions.items():
+                a = answers.get(qid)
+                if not isinstance(a, dict) or (q["type"] == "choice" and a.get("choice") not in q["criteria"]):
+                    return Decision(ok=False, error=f"{qid}: no valid answer")
+            return Decision(answers=answers, input_tokens=(res.get("usage") or {}).get("input_tokens", 0))
+        except (AttributeError, TypeError) as e:
+            logger.warning(f"[RESOLVE] clef answered in a shape it should not: {e}")
+            return Decision(ok=False, error=str(e))
+
+    # ── the budget: bounded threads, a deadline and a breaker ──
+    def _record(self, ok: bool) -> None:
+        with self._lock:
+            if ok:
+                self._failures = 0
+                return
+            self._failures += 1
+            if self._failures >= CLEF_BREAKER_FAILURES:
+                self._open_until = clock() + CLEF_COOLDOWN_S
+                logger.warning(f"[RESOLVE] clef breaker open for {CLEF_COOLDOWN_S:.0f}s after {self._failures} failures")
+
+    def _start(self, state: str, questions: dict) -> Future | None:
+        """Start a decision on Clef's own threads, or None when the breaker is open or every slot is busy."""
+        with self._lock:
+            if clock() < self._open_until:
+                return None
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(CLEF_CONCURRENCY, thread_name_prefix="clef")
+        if not self._slots.acquire(blocking=False):
+            return None
+        try:
+            fut = self._pool.submit(self.decide, state, questions)
+        except RuntimeError:
+            self._slots.release()
+            return None
+        fut.timed_out = False  # type: ignore[attr-defined]
+
+        def done(f: Future) -> None:
+            self._slots.release()  # the slot is held until the call really ends, so stalls stay bounded
+            if not getattr(f, "timed_out", False):
+                self._record(not f.exception() and f.result().ok)
+
+        fut.add_done_callback(done)
+        return fut
+
+    async def decide_within_budget(self, state: str, questions: dict) -> Decision:
+        """decide(), but never longer than the deadline and never more than CLEF_CONCURRENCY at once."""
+        fut = self._start(state, questions)
+        if fut is None:
+            return Decision(ok=False, error="clef busy or cooling")
+        try:
+            return await asyncio.wait_for(asyncio.wrap_future(fut), CLEF_DEADLINE_S)
+        except asyncio.TimeoutError:
+            fut.timed_out = True  # type: ignore[attr-defined]
+            self._record(False)
+            logger.warning(f"[RESOLVE] clef over its {CLEF_DEADLINE_S}s budget")
+            return Decision(ok=False, error="deadline")
+        except Exception as e:  # decide() never raises; this keeps the promise if it ever does
+            logger.warning(f"[RESOLVE] clef raised: {e!r}")
+            return Decision(ok=False, error=str(e))
 
 
 def clef_questions(kind: str, tax: Taxonomy = TAXONOMY) -> dict:
@@ -228,22 +305,49 @@ def clef_state(label: str, note: str) -> str:
     return "\n\n".join(parts)
 
 
-def ask_clef(clef: Clef, label: str, note: str, kind: str, tax: Taxonomy = TAXONOMY) -> Resolution | None:
-    d = clef.decide(clef_state(label, note), clef_questions(kind, tax))
+def read_decision(d: Decision, tax: Taxonomy = TAXONOMY) -> Resolution | None:
     if not d.ok:
         return None
-    choice = d.choice("type")
-    p = d.prob("type", choice) if choice else None
-    route = (d.yes("route") or 0.0) >= 0.5
-    if not choice or choice == "none" or p is None or p < MIN_CLEF_CONFIDENCE:
+    try:
+        choice = d.choice("type")
+        p = d.prob("type", choice) if choice else None
+        route = float(d.yes("route") or 0.0) >= 0.5
+        if not choice or choice == "none" or p is None or float(p) < MIN_CLEF_CONFIDENCE:
+            return None
+        t = tax.types[choice]
+        return Resolution(t.id, t.family, round(float(p), 3), "clef", route)
+    except (TypeError, ValueError, KeyError, AttributeError):
         return None
-    t = tax.types[choice]
-    return Resolution(t.id, t.family, round(float(p), 3), "clef", route)
+
+
+async def ask_clef(clef: Clef, label: str, note: str, kind: str, tax: Taxonomy = TAXONOMY) -> Resolution | None:
+    return read_decision(await clef.decide_within_budget(clef_state(label, note), clef_questions(kind, tax)), tax)
 
 
 # ── the cache (schema change 70) ─────────────────────────────────────────
-def cache_key(label: str, kind: str) -> str:
-    return f"{kind}:{normalise(label)}"
+def key_text(text: str) -> str:
+    """NFKC, case-folded, every run of Unicode letters and digits kept, the rest a single space."""
+    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold()))
+
+
+def taxonomy_version(tax: Taxonomy = TAXONOMY) -> str:
+    """Everything Clef is shown or that shapes a cached answer: change any of it and old answers stop matching."""
+    seen = [MODEL, MIN_CLEF_CONFIDENCE, clef_questions("point", tax), clef_questions("line", tax),
+            sorted((t.id, t.family) for t in tax.types.values())]
+    return hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:16]
+
+
+TAXONOMY_VERSION = taxonomy_version()
+
+
+def cache_key(label: str, note: str, kind: str) -> str | None:
+    """A hash of the normalised name and note, the kind and the taxonomy's version; None (do not cache)
+    when the name has no letters or digits at all, so no empty key can stand for every such name."""
+    name = key_text(label)
+    if not name:
+        return None
+    digest = hashlib.sha256(json.dumps([TAXONOMY_VERSION, kind, name, key_text(note)], ensure_ascii=False).encode()).hexdigest()
+    return f"v2:{kind}:{digest}"
 
 
 def cached(store: Any, key: str) -> Resolution | None:
@@ -281,23 +385,27 @@ class ResolveOut(BaseModel):
     route: bool
 
 
-def resolve(store: Any, clef: Clef, label: str, note: str, kind: str) -> Resolution:
-    """Cache, then Clef (cached when it answers), else the fallback (not cached: it is instant and a token may come later)."""
-    key = cache_key(label, kind)
+async def resolve(store: Any, clef: Clef, label: str, note: str, kind: str) -> Resolution:
+    """Cache, then Clef within its budget (cached when it answers), else the fallback (not cached: it is
+    instant and a token may come later). Without a token this is the fallback alone, as before."""
     if clef.configured:
-        hit = cached(store, key)
-        if hit:
-            return hit
-        r = ask_clef(clef, label, note, kind)
+        key = cache_key(label, note, kind)
+        if key:
+            hit = await run_in_threadpool(cached, store, key)
+            if hit:
+                return hit
+        r = await ask_clef(clef, label, note, kind)
         if r:
-            remember(store, key, r)
+            if key:
+                await run_in_threadpool(remember, store, key, r)
             return r
     return fallback(label, note, kind)
 
 
 @router.post("/resolve-type", response_model=ResolveOut)
-def resolve_type(body: ResolveIn, request: Request) -> dict:
+async def resolve_type(body: ResolveIn, request: Request) -> dict:
+    """Async, so a resolution waiting on Clef holds no request thread: /api/health and the votes never queue behind it."""
     clef = getattr(request.app.state, "clef", None)
     if clef is None:
         clef = request.app.state.clef = Clef()
-    return resolve(request.app.state.store, clef, body.label, body.note, body.kind).__dict__
+    return (await resolve(request.app.state.store, clef, body.label, body.note, body.kind)).__dict__
