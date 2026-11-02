@@ -161,7 +161,6 @@ type Incoming =
 export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: PresenceOptions): Presence {
   const nameNow = () => (typeof opts.name === "function" ? opts.name() : opts.name);
   const layer = new GhostLayer(ground, {
-    pictureOf: (id) => tools.pictureOf?.(id) ?? "",
     centre: () => ({ x: ground.rig.pose.x, y: ground.rig.pose.y }),
     // `?fxms=` stretches the placement effect, so a shot on a slow headless page catches it mid-flight
     effectMs: Number(new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("fxms")) || undefined,

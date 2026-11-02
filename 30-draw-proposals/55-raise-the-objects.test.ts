@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from "three";
-import { MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, settleHeight, standOn, type RayHit } from "./55-raise-the-objects";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it } from "vitest";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
+import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
+import { GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, settleHeight, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -118,5 +123,193 @@ describe("pressPick: what a press takes from a ray's hits", () => {
     const noBridges = (l: string) => l !== "bridges";
     expect(pressPick([hit("bridges", 30), hit("drawing", 45, "lane")], noBridges)).toEqual({ id: "lane", distance: 45 });
     expect(pressPick([hit("bridges", 30)], noBridges)).toBeNull();
+  });
+});
+
+/** A kit whose models are a green box with vertex colours, there from the start or only once `arrive()` is called. */
+function fakeKit(loaded = true) {
+  const kit = new ModelKit();
+  kit.onError = () => {};
+  let ready = loaded;
+  kit.get = () => {
+    if (!ready) return null;
+    const m = new Mesh(new BoxGeometry(1.8, 0.8, 0.6).translate(0, 0.4, 0), new MeshLambertMaterial({ color: "#00a650", vertexColors: true }));
+    m.userData.shared = true;
+    return new Group().add(m);
+  };
+  return { kit, arrive: () => { ready = true; kit.onLoad("bench"); } };
+}
+const materialsOf = (o: Object3D) => {
+  const out: MeshLambertMaterial[] = [];
+  o.traverse((c) => { const m = c as Mesh; if (m.isMesh) out.push(...((Array.isArray(m.material) ? m.material : [m.material]) as MeshLambertMaterial[])); });
+  return out;
+};
+
+describe("whiteGhostOf (another person's placement under way)", () => {
+  it("stands the type's object in translucent white, with no colour of the type's anywhere and no shadow", () => {
+    const obj = whiteGhostOf(fakeKit().kit, "add-bench", 1.8, "square")!;
+    expect(obj).not.toBeNull();
+    const mats = materialsOf(obj);
+    expect(mats.length).toBeGreaterThan(0);
+    for (const m of mats) {
+      expect(m.color.getHexString()).toBe("ffffff");
+      expect(m.vertexColors).toBe(false);
+      expect(m.map ?? null).toBeNull();
+      expect(m.opacity).toBeCloseTo(0.45, 6);
+    }
+    obj.traverse((o) => { expect(o.castShadow).toBe(false); expect(o.receiveShadow).toBe(false); });
+    expect(obj.userData.feet).toHaveLength(4);
+    expect(obj.userData.heightM).toBeCloseTo(0.8, 5); // how tall it stands, for the plate above it
+  });
+  it("is nothing while the model loads, for a route, and for create-your-own (the white footprint alone shows)", () => {
+    expect(whiteGhostOf(fakeKit(false).kit, "add-bench", 1.8, "square")).toBeNull();
+    expect(whiteGhostOf(fakeKit().kit, "add-bike-lane", 1.5, "circle")).toBeNull();
+    expect(whiteGhostOf(fakeKit().kit, "create-your-own", 4, "circle")).toBeNull();
+  });
+});
+
+describe("whiteGhostOf, drawn cheaply", () => {
+  it("merges a model of many meshes into one mesh, one draw call, keeping its shape", () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    kit.get = () => {
+      const g = new Group();
+      for (let i = 0; i < 5; i++) {
+        const geo = new BoxGeometry(0.3, 0.8, 0.6).translate(-0.6 + 0.3 * i, 0.4, 0);
+        // a mix of indexed and not
+        const m = new Mesh(i === 2 ? geo.toNonIndexed() : geo, new MeshLambertMaterial({ color: ["#00a650", "#dc343b", "#3a6fd8", "#eeeeee", "#222222"][i]!, vertexColors: i === 0 }));
+        m.userData.shared = true;
+        g.add(m);
+      }
+      return g;
+    };
+    const obj = whiteGhostOf(kit, "add-bench", 1.8, "square")!;
+    const meshes: Mesh[] = [];
+    obj.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes).toHaveLength(1);
+    expect(meshes[0]!.userData.shared).toBeFalsy(); // its own merged geometry, freed with it
+    const box = new Box3().setFromObject(obj);
+    expect(box.max.x - box.min.x).toBeCloseTo(1.5, 5);
+    expect(box.max.y).toBeCloseTo(0.8, 5);
+  });
+});
+
+describe("standAt", () => {
+  it("puts an object where it stands, turned clockwise from north", () => {
+    const obj = whiteGhostOf(fakeKit().kit, "add-bench", 1.8, "square")!;
+    standAt(obj, () => 7, 10, 20, 90);
+    expect(obj.position.toArray()).toEqual([10, 7, -20]);
+    expect(obj.rotation.y).toBeCloseTo(-Math.PI / 2, 6);
+  });
+});
+
+describe("GhostObjectPool", () => {
+  it("hands out one object per take, takes them back per type and reuses them", () => {
+    const pool = new GhostObjectPool(fakeKit().kit, 4);
+    const a = pool.take("add-bench", 1.8, "square")!, b = pool.take("add-bench", 1.8, "square")!;
+    expect(a).not.toBe(b);
+    expect(pool.live).toBe(2);
+    pool.give(a);
+    expect(pool.live).toBe(1);
+    expect(pool.idle).toBe(1);
+    expect(pool.take("add-bench", 1.8, "square")).toBe(a); // the same look comes back from the pool
+    expect(pool.take("add-tree", 3, "circle")).not.toBe(a); // another type is built for itself
+  });
+  it("holds at most its capacity, live and idle together", () => {
+    const pool = new GhostObjectPool(fakeKit().kit, 3);
+    const got = [pool.take("add-bench", 1.8, "square"), pool.take("add-bench", 1.8, "square"), pool.take("add-tree", 3, "circle")];
+    expect(pool.take("add-tree", 3, "circle")).toBeNull();
+    pool.give(got[0]!);
+    expect(pool.take("add-planter-boxes", 1, "square")).not.toBeNull(); // the idle bench makes way
+    expect(pool.live + pool.idle).toBeLessThanOrEqual(3);
+  });
+  it("counts each model's arrival, so what waited for one is built then", () => {
+    const { kit, arrive } = fakeKit(false);
+    const pool = new GhostObjectPool(kit, 4);
+    let told = 0;
+    pool.onArrive = () => { told++; };
+    expect(pool.take("add-bench", 1.8, "square")).toBeNull();
+    const epoch = pool.epoch;
+    arrive();
+    expect(pool.epoch).toBe(epoch + 1);
+    expect(told).toBe(1);
+    expect(pool.take("add-bench", 1.8, "square")).not.toBeNull();
+  });
+});
+
+/** The real models, parsed from their files (quantized, as the browser gets them), in a kit that has them all. */
+const REAL = new Map<string, Object3D>();
+async function loadReal(name: keyof typeof MODELS, file: string) {
+  const buf = readFileSync(fileURLToPath(new URL(file, import.meta.url)));
+  await MeshoptDecoder.ready;
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "");
+  REAL.set(name, normalise(gltf.scene, MODELS[name]));
+}
+function realKit(missing: string[] = []) {
+  const kit = new ModelKit();
+  kit.onError = () => {};
+  kit.get = (name) => (missing.includes(name) ? null : REAL.get(name)?.clone() ?? null);
+  return kit;
+}
+const sizeOf = (o: Object3D) => new Box3().setFromObject(o, true).getSize(new Vector3()); // precise: a turned part's own box overstates it
+
+describe("whiteGhostOf on the real (quantized) models", () => {
+  beforeAll(async () => {
+    await loadReal("bench", "../40-vote-on-proposals/models/bench.glb");
+    await loadReal("food-truck", "../40-vote-on-proposals/models/food-truck.glb");
+    await loadReal("pickleball-net", "../40-vote-on-proposals/models/pickleball-net.glb");
+    await loadReal("city-tree", "../20-show-the-ground/models/trees/tree5_cityedit.glb");
+  });
+  it("keeps each object's real shape and size when its parts are merged (a model's quantized parts, and a court's slab with its net)", () => {
+    for (const [typeId, widthM] of [["add-bench", 1.8], ["food-truck", 7], ["add-tree", 5], ["pickleball-court", 18.3]] as const) {
+      const kit = realKit();
+      const want = sizeOf(pointObject(kit, typeId, widthM, "square"));
+      const obj = whiteGhostOf(kit, typeId, widthM, "square");
+      expect(obj, typeId).not.toBeNull();
+      const got = sizeOf(obj!);
+      for (const k of ["x", "y", "z"] as const) expect(Math.abs(got[k] - want[k]), `${typeId} ${k}`).toBeLessThan(0.02);
+      obj!.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh) return;
+        expect(m.userData.ghost, `${typeId} ${m.name}`).toBe(true); // the skirt too
+        if (m.name !== "white-ghost-body") return;
+        const pos = (m.geometry as BufferGeometry).getAttribute("position");
+        expect(pos.array, typeId).toBeInstanceOf(Float32Array);
+      });
+    }
+  });
+  it("builds a court again once its net's model arrives, never keeping the stand-in net (pooled or live)", () => {
+    const kit = realKit(["pickleball-net"]);
+    const pool = new GhostObjectPool(kit, 8);
+    const early = pool.take("pickleball-court", 18.3, "square");
+    if (early) { expect(pool.current(early)).toBe(true); pool.give(early); }
+    kit.get = (name) => REAL.get(name)?.clone() ?? null;
+    kit.onLoad("pickleball-net");
+    if (early) expect(pool.current(early)).toBe(false);
+    const later = pool.take("pickleball-court", 18.3, "square")!;
+    expect(later).not.toBe(early);
+    expect(pool.current(later)).toBe(true);
+  });
+});
+
+describe("whiteGhostOf, a mirrored part", () => {
+  it("keeps its faces outward (the winding turned with the mirror)", () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    kit.get = () => {
+      const m = new Mesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new MeshLambertMaterial());
+      m.scale.x = -1;
+      m.userData.shared = true;
+      return new Group().add(m);
+    };
+    const obj = whiteGhostOf(kit, "add-bench", 1.8, "square")!;
+    const body = obj.getObjectByName("white-ghost-body") as Mesh;
+    const pos = body.geometry.getAttribute("position"), nor = body.geometry.getAttribute("normal");
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3();
+    for (let t = 0; t < pos.count; t += 3) {
+      a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+      const face = b.sub(a).cross(c.sub(a));
+      expect(face.dot(n.fromBufferAttribute(nor, t))).toBeGreaterThan(0);
+    }
   });
 });

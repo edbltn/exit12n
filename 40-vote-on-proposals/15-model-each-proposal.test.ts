@@ -1,11 +1,11 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Box3, type Mesh, type MeshLambertMaterial, type Object3D, Vector3 } from "three";
+import { Box3, BoxGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_TYPES } from "./10-define-proposal-types";
-import { MODELS, ModelKit, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
+import { MODELS, ModelKit, WHITE_GHOST, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
 const files = readdirSync(dir).filter((f) => f.endsWith(".glb"));
@@ -97,5 +97,26 @@ describe("lane paint", () => {
     expect(lanePaint("add-stairs", "#000000").steps).toBe(true);
     expect(lanePaint("boardwalk", "#000000").planks).toBe(true);
     expect(lanePaint("jogging-loop", "#000000").track).toBe(true);
+  });
+});
+
+describe("restyle, ghost-white (another person's placement under way)", () => {
+  it("drops the type's colour, its map and its vertex colours for one translucent white, casting no depth", () => {
+    const obj = new Group().add(
+      new Mesh(new BoxGeometry(), new MeshLambertMaterial({ color: "#00a650", map: new Texture(), vertexColors: true })),
+      new Mesh(new BoxGeometry(), [new MeshLambertMaterial({ color: "#dc343b" }), new MeshLambertMaterial({ color: "#3a6fd8" })]),
+    );
+    restyle(obj, WHITE_GHOST);
+    const mats = meshes(obj).flatMap((m) => (Array.isArray(m.material) ? m.material : [m.material])) as MeshLambertMaterial[];
+    expect(mats).toHaveLength(3);
+    for (const m of mats) {
+      expect(m.color.getHexString()).toBe("ffffff");
+      expect(m.map).toBeNull();
+      expect(m.vertexColors).toBe(false);
+      expect(m.transparent).toBe(true);
+      expect(m.opacity).toBeCloseTo(0.45, 6);
+      expect(m.depthWrite).toBe(false);
+    }
+    expect(new Set(mats).size).toBe(1); // one shared copy, whatever the type's colours were
   });
 });

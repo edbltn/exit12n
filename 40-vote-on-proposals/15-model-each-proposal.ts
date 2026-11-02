@@ -83,6 +83,11 @@ export function matte(color: string | Color, opts: { side?: typeof DoubleSide } 
   return m;
 }
 
+/** Another person's placement under way (30-draw-proposals' live ghosts): the object in one translucent white, its
+ *  type's colours, map and vertex colours dropped (Eric, 2026-11-01: "color should only denote the type of object, and
+ *  only once it is placed"). */
+export const WHITE_GHOST = { tint: "#ffffff", opacity: 0.45 } as const;
+
 /** Plain copies of the catalogue's materials, one per colour, map, side and look. */
 const COPIES = new Map<string, MeshLambertMaterial>();
 /** An object with its materials swapped for plain copies: translucent for a ghost (a placement to come, a drawing

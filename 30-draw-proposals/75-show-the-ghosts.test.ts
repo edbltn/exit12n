@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { Color, PerspectiveCamera, Scene } from "three";
-import { FOOTPRINT, GhostLayer, LIMITS, LOOK, SlotPool, Trail, footprintKind, atlasLayout, cellOf, effectAt, farthest, hashOf, paler, particleDirections, uvOf, type GhostIn } from "./75-show-the-ghosts";
+import { BoxGeometry, Color, Group, type InstancedBufferGeometry, Mesh, MeshLambertMaterial, type Object3D, PerspectiveCamera, Scene } from "three";
+import { ModelKit } from "@vote-on-proposals/15-model-each-proposal";
+import { TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { GhostObjectPool } from "./55-raise-the-objects";
+import { FOOTPRINT, GhostLayer, LIMITS, LOOK, SlotPool, Trail, footprintKind, atlasLayout, cellOf, effectAt, farthest, hashOf, paler, particleDirections, plateKeyOf, uvOf, type GhostIn } from "./75-show-the-ghosts";
 
 describe("the ghosts' colour", () => {
   it("keeps the hue and takes 55 % lightness", () => {
@@ -73,7 +76,7 @@ function layerOnAFakeGround() {
   const scene = new Scene();
   let frames = 0;
   const ground = { scene, camera: new PerspectiveCamera(), canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => { frames++; }, surfaceHeightAt: () => 10 };
-  const layer = new GhostLayer(ground, { pictureOf: () => "", centre: () => ({ x: 0, y: 0 }) });
+  const layer = new GhostLayer(ground, { centre: () => ({ x: 0, y: 0 }) });
   return { layer, scene, camera: ground.camera, frames: () => frames };
 }
 const ghost = (who: string, x: number, y = 0): GhostIn => ({ who, name: "Maya", typeId: "add-bench", label: "Bench", x, y, turn: 0, shape: "circle", r: 1 });
@@ -181,7 +184,7 @@ describe("a peer's ghost that goes quiet (the auditor's j2 scenario: silent from
   const peer = (who: string, x: number) => ({ who, name: "Peer", typeId: "add-tree", label: "Add tree", x, y: 0, turn: 0, shape: "circle" as const, r: 2.5 });
   function layer() {
     const ground = { scene: new Scene(), camera: new PerspectiveCamera(), canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => {}, surfaceHeightAt: () => 10 };
-    return new GhostLayer(ground, { pictureOf: () => "", centre: () => ({ x: 0, y: 0 }) });
+    return new GhostLayer(ground, { centre: () => ({ x: 0, y: 0 }) });
   }
   it("drops a ghost not heard of for 8 s, so a reconnecting peer never shows twice", () => {
     const l = layer();
@@ -200,12 +203,21 @@ describe("a peer's ghost that goes quiet (the auditor's j2 scenario: silent from
     expect(l.count).toBe(1);
     l.dispose();
   });
+  it("keeps asking for frames once a ghost goes stale, until it has faded out and gone", () => {
+    const l = layer();
+    l.upsert(peer("a", 0), 0);
+    l.frame(LOOK.glideMs + LOOK.fadeMs); // settled
+    expect(l.frame(LOOK.staleMs + 1)).toBe(true); // stale now: fading out, so another frame is wanted
+    expect(l.frame(LOOK.staleMs + 1 + LOOK.fadeMs)).toBe(false);
+    expect(l.count).toBe(0);
+    l.dispose();
+  });
   it("asks for a frame when a ghost would go stale, so an idle page still drops it", () => {
     vi.useFakeTimers();
     try {
       let frames = 0;
       const ground = { scene: new Scene(), camera: new PerspectiveCamera(), canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => { frames++; }, surfaceHeightAt: () => 10 };
-      const l = new GhostLayer(ground, { pictureOf: () => "", centre: () => ({ x: 0, y: 0 }) });
+      const l = new GhostLayer(ground, { centre: () => ({ x: 0, y: 0 }) });
       l.upsert(peer("a", 0), 0);
       l.frame(LOOK.glideMs + LOOK.fadeMs); // settled: no more frames asked for by movement
       const before = frames;
@@ -213,5 +225,163 @@ describe("a peer's ghost that goes quiet (the auditor's j2 scenario: silent from
       expect(frames).toBeGreaterThan(before);
       l.dispose();
     } finally { vi.useRealTimers(); }
+  });
+});
+
+/** The layer with a pool whose models are coloured boxes, there at once or only on `arrive()`. */
+function layerWithObjects(loaded = true, modelHeightM = 0.8) {
+  const kit = new ModelKit();
+  kit.onError = () => {};
+  let ready = loaded;
+  kit.get = () => {
+    if (!ready) return null;
+    const m = new Mesh(new BoxGeometry(1.8, modelHeightM, 0.6).translate(0, modelHeightM / 2, 0), new MeshLambertMaterial({ color: "#00a650", vertexColors: true }));
+    m.userData.shared = true;
+    return new Group().add(m);
+  };
+  const pool = new GhostObjectPool(kit, LIMITS.ghosts);
+  const scene = new Scene();
+  const ground = { scene, camera: new PerspectiveCamera(), canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => {}, surfaceHeightAt: () => 10 };
+  const layer = new GhostLayer(ground, { centre: () => ({ x: 0, y: 0 }), objects: pool });
+  const objects = scene.getObjectByName("live-ghost-objects")!;
+  const standing = () => objects.children.filter((c) => c.visible);
+  return { layer, pool, scene, objects, standing, arrive: () => { ready = true; kit.onLoad("bench"); } };
+}
+const materialsOf = (o: Object3D) => {
+  const out: MeshLambertMaterial[] = [];
+  o.traverse((c) => { const m = c as Mesh; if (m.isMesh) out.push(...((Array.isArray(m.material) ? m.material : [m.material]) as MeshLambertMaterial[])); });
+  return out;
+};
+
+describe("the ghosts as white objects (Eric, 2026-11-01: colour only for the type, and only once placed)", () => {
+  it("stands one object per peer, white and translucent, with no type colour in its material", () => {
+    const { layer, standing } = layerWithObjects();
+    layer.upsert(ghost("a", 0), 0);
+    layer.upsert({ ...ghost("b", 20), typeId: "add-tree", label: "Tree", r: 2 }, 0);
+    layer.upsert({ ...ghost("c", -20), turn: 90 }, 0);
+    layer.frame(LOOK.glideMs + LOOK.fadeMs);
+    expect(standing()).toHaveLength(3);
+    const typeColours = new Set(["add-bench", "add-tree"].map((id) => TYPES_BY_ID.get(id)!.color.replace("#", "").toLowerCase()));
+    for (const obj of standing()) {
+      for (const m of materialsOf(obj)) {
+        expect(m.color.getHexString()).toBe("ffffff");
+        expect(typeColours.has(m.color.getHexString())).toBe(false);
+        expect(m.vertexColors).toBe(false);
+        expect(m.opacity).toBeCloseTo(0.45, 6);
+      }
+    }
+    // standing on the ground under its plate, turned as the peer turned it
+    const c = standing().find((o) => Math.abs(o.position.x + 20) < 1e-6)!;
+    expect(c.position.y).toBe(10);
+    expect(c.rotation.y).toBeCloseTo(-Math.PI / 2, 6);
+  });
+  it("glides the object with the plate between ticks", () => {
+    const { layer, standing } = layerWithObjects();
+    layer.upsert(ghost("a", 0), 0);
+    layer.frame(LOOK.glideMs);
+    layer.upsert(ghost("a", 10), 1000);
+    layer.frame(1000 + LOOK.glideMs / 2);
+    expect(standing()[0]!.position.x).toBeCloseTo(5, 5);
+    layer.frame(1000 + LOOK.glideMs);
+    expect(standing()[0]!.position.x).toBe(10);
+  });
+  it("gives a peer's object back to the pool when it goes, and when it goes quiet for 8 s", () => {
+    const { layer, pool, standing } = layerWithObjects();
+    layer.upsert(ghost("a", 0), 0); layer.upsert(ghost("b", 5), 0);
+    layer.frame(100);
+    expect(pool.live).toBe(2);
+    layer.remove("a", 200);
+    layer.frame(200 + LOOK.fadeMs);
+    expect(standing()).toHaveLength(1);
+    expect(pool.live).toBe(1);
+    expect(pool.idle).toBe(1);
+    layer.frame(LOOK.staleMs + 1); // b silent since 0: stale
+    layer.frame(LOOK.staleMs + 1 + LOOK.fadeMs);
+    expect(layer.count).toBe(0);
+    expect(standing()).toHaveLength(0);
+    expect(pool.live).toBe(0);
+    // a newcomer of the same type reuses a pooled object instead of building one
+    layer.upsert(ghost("c", 0), 9000);
+    layer.frame(9100);
+    expect(pool.live).toBe(1);
+    expect(pool.idle).toBe(1);
+  });
+  it("shows the white footprint alone until the model arrives, then the object", () => {
+    const { layer, scene, standing, arrive } = layerWithObjects(false);
+    layer.upsert(ghost("a", 0), 0);
+    layer.frame(100);
+    expect(standing()).toHaveLength(0);
+    const prints = scene.getObjectByName("live-footprints") as Mesh<InstancedBufferGeometry>;
+    expect(prints.geometry.instanceCount).toBe(1);
+    arrive();
+    layer.frame(200);
+    expect(standing()).toHaveLength(1);
+  });
+  it("draws every footprint, the dot and a route's strip in white: an outline alone under a place, a translucent strip for a route", () => {
+    const { layer, scene } = layerWithObjects();
+    layer.upsert(ghost("a", 0), 0);
+    layer.upsert({ ...ghost("b", 50), typeId: "add-bike-lane", r: 1 }, 0);
+    layer.upsert({ ...ghost("b", 53), typeId: "add-bike-lane", r: 1 }, 100);
+    layer.frame(1000);
+    const prints = scene.getObjectByName("live-footprints") as Mesh<InstancedBufferGeometry>;
+    const col = prints.geometry.getAttribute("iColor"), shape = prints.geometry.getAttribute("iShape");
+    expect(prints.geometry.instanceCount).toBe(2);
+    for (let i = 0; i < 2; i++) expect([col.getX(i), col.getY(i), col.getZ(i)]).toEqual([1, 1, 1]);
+    expect(shape.getW(0)).toBe(0); // the place: no fill
+    expect(shape.getW(1)).toBeGreaterThan(0); // the route: a translucent strip
+    const dots = layer.mesh.geometry.getAttribute("iColor");
+    for (const i of [1, 3]) expect([dots.getX(i), dots.getY(i), dots.getZ(i)]).toEqual([1, 1, 1]);
+    expect(scene.getObjectByName("live-ghost-objects")!.children.filter((c) => c.visible)).toHaveLength(1); // the route stands no object
+  });
+  it("lifts a plate clear of a tall object (never lower than its 2 m), its dot staying on the ground", () => {
+    const tall = layerWithObjects(true, 4);
+    tall.layer.upsert({ ...ghost("a", 0), r: 0.9 }, 0); // a bench of its own size: the model's 4 m stand as they are
+    tall.layer.frame(LOOK.glideMs + LOOK.fadeMs);
+    const c = tall.layer.mesh.geometry.getAttribute("iCenter");
+    expect(c.getY(0)).toBeCloseTo(10 + 4 + LOOK.clearM, 5);
+    expect(c.getY(1)).toBe(10);
+    const low = layerWithObjects(true, 0.8);
+    low.layer.upsert({ ...ghost("a", 0), r: 0.9 }, 0);
+    low.layer.frame(LOOK.glideMs + LOOK.fadeMs);
+    expect(low.layer.mesh.geometry.getAttribute("iCenter").getY(0)).toBe(10 + LOOK.hoverM);
+  });
+  it("asks for the new look's object when a peer switches type, even after a take that gave nothing", () => {
+    const { layer, standing } = layerWithObjects();
+    layer.upsert({ ...ghost("a", 0), typeId: "create-your-own", label: "Your own" }, 0);
+    layer.frame(100);
+    expect(standing()).toHaveLength(0); // create-your-own stands nothing
+    layer.upsert(ghost("a", 1), 200); // now a bench, its model already there (no new epoch)
+    layer.frame(300);
+    expect(standing()).toHaveLength(1);
+  });
+  it("keeps the same object while a peer resizes within one pool look, and swaps it only for another look", () => {
+    const { layer, pool, standing } = layerWithObjects();
+    layer.upsert({ ...ghost("a", 0), r: 1 }, 0);
+    layer.frame(100);
+    const first = standing()[0];
+    layer.upsert({ ...ghost("a", 0), r: 1.02 }, 200); // 2.04 m wide: the same look (2.0 m) to the pool
+    layer.frame(300);
+    expect(standing()[0]).toBe(first);
+    expect(pool.idle).toBe(0);
+    layer.upsert({ ...ghost("a", 0), r: 2 }, 400);
+    layer.frame(500);
+    expect(standing()[0]).not.toBe(first);
+  });
+  it("builds a standing object again once another model arrives (it may have been built round a stand-in)", () => {
+    const { layer, pool, standing, arrive } = layerWithObjects();
+    layer.upsert(ghost("a", 0), 0);
+    layer.frame(100);
+    const first = standing()[0];
+    arrive();
+    layer.frame(200);
+    expect(standing()).toHaveLength(1);
+    expect(standing()[0]).not.toBe(first);
+    expect(pool.current(standing()[0]!)).toBe(true);
+  });
+  it("keys a plate on its text alone: no swatch, no picture, no type colour", () => {
+    const g = ghost("a", 0);
+    expect(plateKeyOf(g)).toBe("Maya|Bench");
+    expect(plateKeyOf({ ...g, typeId: "add-tree" })).toBe(plateKeyOf(g)); // the same words, the same plate
+    expect(plateKeyOf({ ...g, label: "" })).toBe("Maya|add bench");
   });
 });

@@ -14,17 +14,20 @@
 // carries the only drawing label: its name and net votes. Ghosts, translucent at 55 % and
 // at full colour, are the same objects standing on the ground over their footprint until
 // they are placed: the placement to come under the cursor (red where it is refused),
-// a drawing waiting for its author's +, and the path being pressed out.
+// a drawing waiting for its author's +, and the path being pressed out. Another person's
+// placement under way (75's live ghosts) stands as the same object in translucent white, no
+// colour of its type's until it is placed, from a pool of them kept per look.
 // Objects are rebuilt only when what they show changes, and when a model arrives.
 // A press is picked here too: the first thing under it among the drawings' objects and what
 // stands on the board (scanned trees, buildings, bridges, piers), so a tree in front of a
 // drawing takes the press and nothing but a drawing can be dragged.
-import { Box3, BoxGeometry, BufferGeometry, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Raycaster, Vector2, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Raycaster, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
-import { nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { ModelKit, footprint, laneStrip, pointObject, restyle } from "@vote-on-proposals/15-model-each-proposal";
+import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle } from "@vote-on-proposals/15-model-each-proposal";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 
@@ -155,6 +158,166 @@ function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Grou
   return obj;
 }
 
+/** Another person's placement under way (75's live ghosts): the type's object in translucent white, no colour of the
+ *  type's anywhere and no shadow, over no footprint of its own (75 draws a white outline under it). Null for a route (75
+ *  draws its strip), for create-your-own (nothing stands) and while the model loads (the white outline alone shows
+ *  meanwhile, never a stand-in). */
+export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group | null {
+  if (TYPES_BY_ID.get(typeId)?.kind === "line") return null;
+  const body = pointObject(kit, typeId, widthM, shape);
+  let standIn = false, meshes = 0;
+  body.traverse((o) => { if (o.userData.standIn) standIn = true; if ((o as Mesh).isMesh) meshes++; });
+  if (standIn || !meshes) { dispose(body); return null; }
+  const heightM = new Box3().setFromObject(body).max.y;
+  const feet = feetOf(body);
+  restyle(body, WHITE_GHOST);
+  const obj = new Group();
+  obj.name = "white-ghost";
+  const one = mergedInto(body);
+  if (!one) { dispose(body); return null; }
+  obj.add(one);
+  if (isPad(feet)) {
+    const skirt = padSkirt(body, feet); // apart: its depth is set where it stands
+    skirt.userData.ghost = true;
+    obj.add(skirt);
+  }
+  dispose(body); // the parts' own geometry: the merged copy replaces it
+  shadowless(obj);
+  obj.userData.feet = feet;
+  obj.userData.heightM = heightM; // how tall it stands (75 lifts the plate clear of it)
+  return obj;
+}
+
+/** An object's meshes merged into one mesh (a ghost's parts all wear the one white material, so one draw call stands
+ *  for a model of many parts): each part's shape (position and normal, as plain floats: the models' are quantized, and
+ *  metres would overflow them) in the object's own frame, its faces turned back out where a part is mirrored, under its
+ *  material (double-sided if any part is). Null when it has no meshes or they cannot be merged. */
+function mergedInto(root: Object3D): Mesh | null {
+  root.updateMatrixWorld(true);
+  const toRoot = new Matrix4().copy(root.matrixWorld).invert(), m = new Matrix4();
+  const parts: BufferGeometry[] = [];
+  let material: Material | null = null;
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    const mat = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material;
+    if (!material || mat.side === DoubleSide) material = mat;
+    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const g = new BufferGeometry();
+    g.setAttribute("position", floats(src.getAttribute("position")));
+    if (src.getAttribute("normal")) g.setAttribute("normal", floats(src.getAttribute("normal"))); else g.computeVertexNormals();
+    if (src !== mesh.geometry) src.dispose();
+    m.multiplyMatrices(toRoot, mesh.matrixWorld);
+    g.applyMatrix4(m);
+    if (m.determinant() < 0) turnFaces(g);
+    parts.push(g);
+  });
+  const merged = parts.length ? mergeGeometries(parts) : null;
+  for (const p of parts) p.dispose();
+  if (!merged || !material) return null;
+  const one = new Mesh(merged, material);
+  one.name = "white-ghost-body";
+  one.userData.ghost = true;
+  return one;
+}
+
+/** A three-wide attribute as plain floats (a quantized one read back to its true values). */
+function floats(a: BufferGeometry["attributes"][string]): BufferAttribute {
+  const out = new Float32Array(a.count * 3);
+  for (let i = 0; i < a.count; i++) { out[3 * i] = a.getX(i); out[3 * i + 1] = a.getY(i); out[3 * i + 2] = a.getZ(i); }
+  return new BufferAttribute(out, 3);
+}
+
+/** Turn every triangle of an unindexed geometry the other way round (a mirror turned it inside out). */
+function turnFaces(g: BufferGeometry): void {
+  for (const a of Object.values(g.attributes) as BufferAttribute[]) {
+    const n = a.itemSize, arr = a.array;
+    for (let t = 0; t + 2 < a.count; t += 3) for (let k = 0; k < n; k++) {
+      const i = (t + 1) * n + k, j = (t + 2) * n + k, x = arr[i]!;
+      arr[i] = arr[j]!; arr[j] = x;
+    }
+  }
+}
+
+/** The live ghosts' objects, kept per look (type, width, shape): one taken per peer placing, given back when the peer
+ *  goes and handed to the next of the same look, never more than `capacity` live and idle together (an idle one of
+ *  another look makes way). Models load on first use, like a placed object's; `epoch` counts their arrivals, so what
+ *  waited for one is built then, and `onArrive` is told. An object built before the latest arrival may hold a stand-in
+ *  part (a court's net while its model loaded), so it is no longer `current`: given back, it is freed, not pooled, and
+ *  the idle ones are freed when a model arrives. */
+export class GhostObjectPool {
+  private readonly pooled = new Map<string, Object3D[]>();
+  /** Taken and not given back. */
+  live = 0;
+  /** How many models have arrived since the pool began. */
+  epoch = 0;
+  onArrive: () => void = () => {};
+
+  constructor(readonly kit: ModelKit = new ModelKit(), readonly capacity = 64) {
+    const before = kit.onLoad;
+    kit.onLoad = (name) => { before(name); this.epoch++; this.dispose(); this.onArrive(); };
+  }
+
+  /** The pool's name for a look: two ghosts with the same key stand the same object. */
+  static keyOf(typeId: string, widthM: number, shape: Shape): string { return `${typeId}|${widthM.toFixed(1)}|${shape}`; }
+
+  /** Whether an object was built since the latest model arrived. */
+  current(obj: Object3D): boolean { return obj.userData.epoch === this.epoch; }
+
+  /** Waiting in the pool. */
+  get idle(): number { let n = 0; for (const list of this.pooled.values()) n += list.length; return n; }
+
+  /** An object of this look (pooled or built), or null while its model loads, for what stands nothing, or when full. */
+  take(typeId: string, widthM: number, shape: Shape): Object3D | null {
+    const key = GhostObjectPool.keyOf(typeId, widthM, shape);
+    const have = this.pooled.get(key)?.pop();
+    if (have) { this.live++; return have; }
+    if (this.live + this.idle >= this.capacity && !this.evictOne()) return null;
+    const obj = whiteGhostOf(this.kit, typeId, widthM, shape);
+    if (!obj) return null;
+    obj.userData.poolKey = key;
+    obj.userData.epoch = this.epoch;
+    this.live++;
+    return obj;
+  }
+
+  /** An object back to the pool, out of the scene. */
+  give(obj: Object3D): void {
+    obj.removeFromParent();
+    this.live = Math.max(0, this.live - 1);
+    if (!this.current(obj)) { dispose(obj); return; }
+    const key = obj.userData.poolKey as string;
+    const list = this.pooled.get(key) ?? [];
+    list.push(obj);
+    this.pooled.set(key, list);
+  }
+
+  /** Free every idle object (the live ones are their holder's to give back first). */
+  dispose(): void {
+    for (const list of this.pooled.values()) for (const o of list) dispose(o);
+    this.pooled.clear();
+  }
+
+  private evictOne(): boolean {
+    for (const [key, list] of this.pooled) {
+      const o = list.pop();
+      if (!list.length) this.pooled.delete(key);
+      if (o) { dispose(o); return true; }
+    }
+    return false;
+  }
+}
+
+/** Put a point object where it stands (local metres; turned clockwise from north, seen from above) and hang a pad's
+ *  skirt down to the ground at its lowest corner. */
+export function standAt(obj: Object3D, heightAt: (x: number, y: number) => number, x: number, y: number, rotationDeg: number): void {
+  const st = standOn(heightAt, x, y, (obj.userData.feet as [number, number][] | undefined) ?? [], rotationDeg);
+  obj.position.set(x, st.y, -y);
+  obj.rotation.y = -(rotationDeg * Math.PI) / 180;
+  const skirt = obj.getObjectByName("skirt");
+  if (skirt) { skirt.scale.y = Math.max(0.01, st.skirtM); skirt.visible = st.skirtM > 0.01; }
+}
+
 /** A line drawing's lane strip as a ghost: translucent, draped on the ground like the strip it will become. */
 function ghostStrip(kit: ModelKit, coords: Parameters<typeof laneStrip>[1], widthM: number, typeId: string, color: string): Group {
   const obj = new Group();
@@ -259,11 +422,7 @@ export class DrawingObjects {
 
   /** Put a point object where it stands, turned, and hang a pad's skirt down to the ground at its lowest corner. */
   private stand(obj: Object3D, x: number, y: number, rotationDeg: number): void {
-    const st = standOn((hx, hy) => this.ground.surfaceHeightAt(hx, hy), x, y, obj.userData.feet as [number, number][], rotationDeg);
-    obj.position.set(x, st.y, -y);
-    obj.rotation.y = -(rotationDeg * Math.PI) / 180; // clockwise from north, seen from above
-    const skirt = obj.getObjectByName("skirt");
-    if (skirt) { skirt.scale.y = Math.max(0.01, st.skirtM); skirt.visible = st.skirtM > 0.01; }
+    standAt(obj, (hx, hy) => this.ground.surfaceHeightAt(hx, hy), x, y, rotationDeg);
   }
 
   /** The path being pressed out, as a ghost of its lane strip. */

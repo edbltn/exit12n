@@ -1,41 +1,53 @@
-// Other people's placements as ghosts: 2D billboards, never 3D, the way performance-first online
-// games draw other players' intentions. Each ghost is a small plate (its author's name, what they
-// are placing, and the preset's picture from 58) in the proposal's colour, paler (55 % lightness,
-// 45 % opacity), hovering 2 m over the spot with a dot on the ground under it, the same size on
-// screen at any zoom. Every plate lives in ONE canvas atlas, and every ghost, dot and particle is
-// one instance of ONE instanced quad: one texture, one draw call, nothing allocated per frame.
-// Slots, instances and the effect's rings come from pools allocated once. A ghost glides between
-// the live channel's ticks; at most 64 show (a nearer newcomer displaces the farthest). A placement plays a
-// one-shot 700 ms effect: a ring widening on the ground in the type's hue and 12 particles thrown
-// up from the spot. Under each plate lies the footprint of what is being placed (Eric 2026-10-28,
-// "I should see a ghost outline of what they're trying to place"): the place's circle or turned
-// square of its radius, or for a route a strip of its width along the ghost's last few
-// positions, a thin outline over a 20 % fill in the type's colour, paler than one's own ghost;
-// every footprint and segment is one instance of a second instanced quad, its shape drawn in the
-// shader. Frames are drawn only while something moves: idle, the layer asks for none.
+// Other people's placements under way as ghosts, the way online games draw other players'
+// intentions, and with no colour of their own (Eric, 2026-11-01: "I should see ghosts of the
+// objects being placed, and they should all be colored in white ... color should only denote
+// the type of object, and only once it is placed"). Each ghost is the object being placed
+// (the same low-poly model one's own ghost shows, from 55's pool, kept per look) standing on
+// the ground in translucent white, a white outline of its footprint under it, and above it a
+// small grey plate with its author's name over what is being placed, 2 m up, the same size on
+// screen at any zoom; a route being drawn is a white translucent strip along the ghost's last
+// few positions. A model loads on first use, as a placed one does; until it arrives the white
+// outline alone shows. Every plate lives in ONE canvas atlas, and every plate, dot and
+// particle is one instance of ONE instanced quad; every footprint and strip segment is one
+// instance of a second, its shape drawn in the shader. Slots, instances and the effect's rings
+// come from pools allocated once. A ghost glides between the live channel's ticks; at most 64
+// show (a nearer newcomer displaces the farthest). A placement plays a one-shot 700 ms effect:
+// a ring widening on the ground in the type's hue and 12 particles thrown up from the spot (the
+// placed object and its heat carry the type's colour from then on). Frames are drawn only while
+// something moves: idle, the layer asks for none.
 import {
-  CanvasTexture, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
-  MeshBasicMaterial, RingGeometry, ShaderMaterial, type PerspectiveCamera, type Camera, type Vector3,
+  CanvasTexture, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
+  MeshBasicMaterial, type Object3D, RingGeometry, ShaderMaterial, type PerspectiveCamera, type Camera, type Vector3,
 } from "three";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { TYPES_BY_ID, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { GhostObjectPool, standAt } from "./55-raise-the-objects";
 
 /** How many of each the pools hold. */
 export const LIMITS = { ghosts: 64, effects: 4, particles: 12 };
-/** The look: the paler colour, the hover height, a plate's size in CSS pixels, the glide and fade times, the effect. */
+/** The look: the effect's paler colour, the plate's grey and opacity, the hover height (at least; a taller object's
+ *  plate stands clearM over its top), a plate's size in CSS pixels, the glide and fade times, the effect. */
 export const LOOK = {
-  lightness: 0.55, opacity: 0.45, hoverM: 2, plateW: 232, plateH: 52, stemPx: 7, dotPx: 9,
+  lightness: 0.55, plate: "#2b2b2b", opacity: 0.55, hoverM: 2, clearM: 0.5, plateW: 232, plateH: 52, stemPx: 7, dotPx: 9,
   glideMs: 250, fadeMs: 160, effectMs: 700, particlePx: 11, ringPx: 64,
   // a ghost not heard of for this long goes (its page resends every 5 s while it places; the server sweeps at 15 s)
   staleMs: 8000,
 };
 const FONT = '"Red Hat Mono", "Courier New", monospace';
-/** The footprints: how many positions a route's strip keeps and how far apart (m), the lift over the ground (m), the
- *  colour's lightness, and the outline's and the fill's opacity. */
-export const FOOTPRINT = { trail: 6, stepM: 0.5, liftM: 0.25, lightness: 0.62, outline: 0.8, fill: 0.2 };
+/** The footprints, all white: how many positions a route's strip keeps and how far apart (m), the lift over the ground
+ *  (m), the outline's opacity, a place's fill (none: the object stands in it) and a route strip's. */
+export const FOOTPRINT = { trail: 6, stepM: 0.5, liftM: 0.25, outline: 0.8, fill: 0, stripFill: 0.35 };
 
 /** A ghost as the live channel delivers it (local metres; turn in degrees; r the placement's radius). */
 export interface GhostIn { who: string; name: string; typeId: string; label: string; x: number; y: number; turn: number; shape: Shape; r: number }
+
+/** A ghost's look as the white objects' pool names it. */
+const lookOf = (g: GhostIn): string => GhostObjectPool.keyOf(g.typeId, 2 * g.r, g.shape);
+
+/** What a ghost's plate shows, to redraw it only when that changes: its words alone (no swatch, no picture, no colour). */
+export function plateKeyOf(g: Pick<GhostIn, "name" | "label" | "typeId">): string {
+  return `${g.name}|${g.label || g.typeId.replace(/-/g, " ")}`;
+}
 
 // ── pure parts (tested beside this file) ──────────────────────────────────
 
@@ -155,12 +167,13 @@ interface Shown {
   born: number; dying: number | null;
   /** When it was last heard of (ms): silent for LOOK.staleMs, it goes. */
   heard: number;
-  rgb: [number, number, number];
   /** What its plate shows, to redraw it only when that changes. */
   drawn: string;
-  /** Its footprint's colour, and a route's last positions. */
-  printRgb: [number, number, number];
+  /** A route's last positions. */
   trail: Trail;
+  /** Its white object from the pool (null while the model loads, for a route, or for what stands nothing), the pool's
+   *  epoch when it was last asked for one, and whether it must be stood again this frame. */
+  obj: Object3D | null; asked: number; place: boolean;
 }
 interface Effect { x: number; y: number; z: number; reachM: number; rgb: [number, number, number]; t0: number; dirs: [number, number][]; ring: Mesh<RingGeometry, MeshBasicMaterial> }
 
@@ -180,7 +193,7 @@ void main() {
 // or a route's segment from iA to iB of half-width iShape.y; the shape's outline and fill drawn here
 const PRINT_VERTEX = /* glsl */ `
 attribute vec3 iA; attribute vec3 iB; attribute vec4 iShape; attribute vec4 iColor;
-varying vec2 vUv; varying float vKind; varying vec4 vColor;
+varying vec2 vUv; varying float vKind; varying float vFill; varying vec4 vColor;
 void main() {
   vec3 p;
   if (iShape.x < 1.5) {
@@ -194,18 +207,18 @@ void main() {
     p = mix(iA, iB, 0.5 + 0.5 * position.x) + vec3(n.x, 0.0, -n.y) * position.y * iShape.y;
     vUv = vec2(0.0, position.y);
   }
-  vKind = iShape.x; vColor = iColor;
+  vKind = iShape.x; vFill = iShape.w; vColor = iColor;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const PRINT_FRAGMENT = /* glsl */ `
-varying vec2 vUv; varying float vKind; varying vec4 vColor;
+varying vec2 vUv; varying float vKind; varying float vFill; varying vec4 vColor;
 void main() {
   float d = vKind < 0.5 ? length(vUv) : vKind < 1.5 ? max(abs(vUv.x), abs(vUv.y)) : abs(vUv.y);
   float aa = max(fwidth(d), 1e-4);
   if (d > 1.0 + aa) discard;
   float inside = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
   float edge = smoothstep(1.0 - 2.5 * aa, 1.0 - aa, d) * inside;
-  gl_FragColor = vec4(vColor.rgb, max(${FOOTPRINT.fill} * inside, ${FOOTPRINT.outline} * edge) * vColor.a);
+  gl_FragColor = vec4(vColor.rgb, max(vFill * inside, ${FOOTPRINT.outline} * edge) * vColor.a);
 }`;
 const FRAGMENT = /* glsl */ `
 uniform sampler2D map;
@@ -217,8 +230,9 @@ void main() {
 }`;
 
 export interface GhostLayerOptions {
-  /** A preset's picture (a data or icon URL). */
-  pictureOf(typeId: string): string;
+  /** The pool the white objects come from: 00-draw-proposals' (sharing the drawings' models), or one of its own,
+   *  loading the models it needs on first use. */
+  objects?: GhostObjectPool;
   /** Where the view is centred (local metres), to keep the nearest ghosts when there are too many. */
   centre(): { x: number; y: number };
   /** How long the placement effect plays (ms; default LOOK.effectMs): the probes stretch it to catch it mid-flight. */
@@ -239,7 +253,10 @@ export class GhostLayer {
   private canvas: HTMLCanvasElement | null = null;
   private layout: AtlasLayout;
   private texture: CanvasTexture | null = null;
-  private readonly images = new Map<string, HTMLImageElement>();
+  /** The white objects standing for the ghosts, and the pool they come from. */
+  readonly objects = new Group();
+  private readonly pool: GhostObjectPool;
+  private readonly heightAt = (x: number, y: number): number => this.ground.surfaceHeightAt(x, y);
   private readonly attrs: Record<"iCenter" | "iSize" | "iOffset" | "iUv" | "iColor", InstancedBufferAttribute>;
   private readonly attrList: InstancedBufferAttribute[];
   private dirtyAtlas = false;
@@ -300,6 +317,10 @@ export class GhostLayer {
     this.prints.renderOrder = 18;
     this.prints.visible = false;
     ground.scene.add(this.prints);
+    this.objects.name = "live-ghost-objects";
+    ground.scene.add(this.objects);
+    this.pool = opts.objects ?? new GhostObjectPool(undefined, LIMITS.ghosts);
+    this.pool.onArrive = () => ground.requestRender();
   }
 
   /** How many ghosts stand now (fading ones included). */
@@ -311,20 +332,22 @@ export class GhostLayer {
     const have = this.shown.get(g.who);
     if (have) {
       const p = this.positionOf(have, now);
-      if (have.g.typeId !== g.typeId) { have.trail.clear(); have.printRgb = paler(colourOf(g.typeId), FOOTPRINT.lightness).rgb; }
-      Object.assign(have, { g, fx: p[0], fy: p[1], fz: p[2], tx: g.x, ty: g.y, tz: z, t0: now, heard: now, dying: null });
+      if (have.g.typeId !== g.typeId) have.trail.clear();
+      // another look to the pool (type, size to 0.1 m, shape): its object goes back and the new one is asked for
+      if (lookOf(have.g) !== lookOf(g)) { if (have.obj) this.pool.give(have.obj); have.obj = null; have.asked = -1; }
+      Object.assign(have, { g, fx: p[0], fy: p[1], fz: p[2], tx: g.x, ty: g.y, tz: z, t0: now, heard: now, dying: null, place: true });
       have.trail.push(g.x, g.y, z - LOOK.hoverM);
-      if (have.drawn !== this.plateKey(g)) { have.rgb = paler(colourOf(g.typeId)).rgb; this.drawPlate(have); }
+      if (have.drawn !== plateKeyOf(g)) this.drawPlate(have);
     } else {
       if (this.slots.acquire(g.who) === null) {
         // the pool is full: a newcomer nearer the view's centre than the farthest ghost takes its place
         const c = this.opts.centre(), far = farthest(this.targets(), c.x, c.y);
         if (!far || far.d <= Math.hypot(g.x - c.x, g.y - c.y)) return;
-        this.shown.delete(far.key); this.slots.release(far.key);
+        this.drop(far.key);
         this.slots.acquire(g.who);
       }
-      const s: Shown = { g, fx: g.x, fy: g.y, fz: z, tx: g.x, ty: g.y, tz: z, t0: now, heard: now, born: now, dying: null, rgb: paler(colourOf(g.typeId)).rgb, drawn: "",
-        printRgb: paler(colourOf(g.typeId), FOOTPRINT.lightness).rgb, trail: new Trail(FOOTPRINT.trail) };
+      const s: Shown = { g, fx: g.x, fy: g.y, fz: z, tx: g.x, ty: g.y, tz: z, t0: now, heard: now, born: now, dying: null, drawn: "",
+        trail: new Trail(FOOTPRINT.trail), obj: null, asked: -1, place: true };
       s.trail.push(g.x, g.y, z - LOOK.hoverM);
       this.shown.set(g.who, s);
       this.drawPlate(s);
@@ -343,7 +366,7 @@ export class GhostLayer {
   /** Every ghost gone at once (the socket closed). */
   clear(): void {
     this.sleep();
-    for (const who of [...this.shown.keys()]) { this.shown.delete(who); this.slots.release(who); }
+    for (const who of [...this.shown.keys()]) this.drop(who);
     this.ground.requestRender();
   }
 
@@ -368,11 +391,12 @@ export class GhostLayer {
     let nextStale = Infinity;
     for (const s of this.shown.values()) {
       if (s.dying !== null) continue;
-      if (now - s.heard > LOOK.staleMs) s.dying = now; else nextStale = Math.min(nextStale, s.heard + LOOK.staleMs);
+      // gone stale: it fades out from now, so frames are wanted until it has gone (at this frame its fade is still 1)
+      if (now - s.heard > LOOK.staleMs) { s.dying = now; moving = true; } else nextStale = Math.min(nextStale, s.heard + LOOK.staleMs);
     }
     this.wakeIn(nextStale - now);
     // the ghosts that faded out give their slots back
-    for (const [who, s] of this.shown) if (s.dying !== null && now - s.dying >= LOOK.fadeMs) { this.shown.delete(who); this.slots.release(who); }
+    for (const [who, s] of this.shown) if (s.dying !== null && now - s.dying >= LOOK.fadeMs) this.drop(who);
     if (this.dirtyAtlas && this.texture) { this.texture.needsUpdate = true; this.dirtyAtlas = false; }
     const a = this.layout, A = this.attrs;
     let n = 0;
@@ -391,20 +415,35 @@ export class GhostLayer {
       if (now - s.t0 < LOOK.glideMs) moving = true;
       const fade = s.dying !== null ? 1 - (now - s.dying) / LOOK.fadeMs : Math.min(1, (now - s.born) / LOOK.fadeMs);
       if (fade < 1) moving = true;
+      const kind = footprintKind(s.g.typeId, s.g.shape), r = Math.max(0.3, s.g.r), alpha = Math.max(0, fade);
+      // the object, white, standing where the plate is (asked for again only once another model has arrived, and built
+      // again then: it may have been built round a stand-in part)
+      if (s.obj && !this.pool.current(s.obj)) { this.pool.give(s.obj); s.obj = null; }
+      if (kind < 2 && !s.obj && s.dying === null && s.asked !== this.pool.epoch) {
+        s.asked = this.pool.epoch;
+        s.obj = this.pool.take(s.g.typeId, 2 * s.g.r, s.g.shape);
+        if (s.obj) { this.objects.add(s.obj); s.place = true; }
+      }
+      if (s.obj) {
+        s.obj.visible = s.dying === null;
+        if (s.place || now - s.t0 < LOOK.glideMs) standAt(s.obj, this.heightAt, x, y, s.g.turn);
+        s.place = now - s.t0 < LOOK.glideMs;
+      }
+      // the plate over the spot, clear of a tall object's top; the dot on the ground under it
+      const lift = s.obj ? Math.max(0, (Number(s.obj.userData.heightM) || 0) + LOOK.clearM - LOOK.hoverM) : 0;
       const cell = cellOf(slot, a);
-      put(x, z, y, LOOK.plateW, LOOK.plateH + LOOK.stemPx, 0, 0, uvOf(cell.x, cell.y, a.cellW, a.cellH, a), 1, 1, 1, Math.max(0, fade));
-      put(x, z - LOOK.hoverM, y, LOOK.dotPx, LOOK.dotPx, 0, -LOOK.dotPx / 2, dotUv, s.rgb[0], s.rgb[1], s.rgb[2], 0.9 * Math.max(0, fade));
-      // the footprint: the place under the plate (gliding with it), or the route's strip along its last positions
-      const kind = footprintKind(s.g.typeId, s.g.shape), r = Math.max(0.3, s.g.r), [pr, pg, pb] = s.printRgb, alpha = Math.max(0, fade);
+      put(x, z + lift, y, LOOK.plateW, LOOK.plateH + LOOK.stemPx, 0, 0, uvOf(cell.x, cell.y, a.cellW, a.cellH, a), 1, 1, 1, Math.max(0, fade));
+      put(x, z - LOOK.hoverM, y, LOOK.dotPx, LOOK.dotPx, 0, -LOOK.dotPx / 2, dotUv, 1, 1, 1, 0.9 * Math.max(0, fade));
+      // the footprint, white: the place's outline under the plate (gliding with it), or the route's strip along its last positions
       if (kind < 2) {
         P.iA.setXYZ(m, x, z - LOOK.hoverM + FOOTPRINT.liftM, -y); P.iB.setXYZ(m, 0, 0, 0);
-        P.iShape.setXYZW(m, kind, r, -(s.g.turn * Math.PI) / 180, 0); P.iColor.setXYZW(m, pr, pg, pb, alpha);
+        P.iShape.setXYZW(m, kind, r, -(s.g.turn * Math.PI) / 180, FOOTPRINT.fill); P.iColor.setXYZW(m, 1, 1, 1, alpha);
         m++;
       } else {
         const t = s.trail;
         for (let k = 1; k < t.length; k++) {
           P.iA.setXYZ(m, t.x(k - 1), t.heightAt(k - 1) + FOOTPRINT.liftM, -t.y(k - 1)); P.iB.setXYZ(m, t.x(k), t.heightAt(k) + FOOTPRINT.liftM, -t.y(k));
-          P.iShape.setXYZW(m, 2, r, 0, 0); P.iColor.setXYZW(m, pr, pg, pb, alpha);
+          P.iShape.setXYZW(m, 2, r, 0, FOOTPRINT.stripFill); P.iColor.setXYZW(m, 1, 1, 1, alpha);
           m++;
         }
       }
@@ -451,7 +490,18 @@ export class GhostLayer {
     this.ground.scene.remove(this.mesh);
     this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.texture?.dispose();
     this.ground.scene.remove(this.prints); this.prints.geometry.dispose(); this.prints.material.dispose();
+    for (const s of this.shown.values()) if (s.obj) { this.pool.give(s.obj); s.obj = null; }
+    this.ground.scene.remove(this.objects);
+    if (!this.opts.objects) this.pool.dispose();
     for (const r of this.rings) { this.ground.scene.remove(r); r.geometry.dispose(); r.material.dispose(); }
+  }
+
+  /** A ghost gone for good: its slot freed, its object back to the pool. */
+  private drop(who: string): void {
+    const s = this.shown.get(who);
+    if (s?.obj) { this.pool.give(s.obj); s.obj = null; }
+    this.shown.delete(who);
+    this.slots.release(who);
   }
 
   private *targets(): Iterable<[string, { x: number; y: number }]> {
@@ -474,8 +524,6 @@ export class GhostLayer {
     return [s.fx + (s.tx - s.fx) * t, s.fy + (s.ty - s.fy) * t, s.fz + (s.tz - s.fz) * t];
   }
 
-  private plateKey(g: GhostIn): string { return `${g.name}|${g.label}|${g.typeId}|${this.opts.pictureOf(g.typeId)}`; }
-
   /** The atlas canvas, made (or grown four rows at a time) so every slot in use has a cell; growing redraws them all. */
   private atlas(): CanvasRenderingContext2D | null {
     if (typeof document === "undefined") return null;
@@ -497,29 +545,26 @@ export class GhostLayer {
     return this.canvas.getContext("2d");
   }
 
-  /** Draw a ghost's plate into its cell: the paler colour at 45 %, the picture, the name over what is being placed, a stem to the spot. */
+  /** Draw a ghost's plate into its cell: grey at LOOK.opacity, the name over what is being placed, a stem to the spot;
+   *  no swatch and no picture (colour is the placed object's alone; the white object shows what it is). */
   private drawPlate(s: Shown): void {
     const slot = this.slots.slotOf(s.g.who);
     const ctx = slot === undefined ? null : this.atlas();
     if (!ctx || slot === undefined) return;
     const a = this.layout, k = a.scale, { x, y } = cellOf(slot, a);
-    const key = this.plateKey(s.g);
-    s.drawn = key;
-    const url = this.opts.pictureOf(s.g.typeId);
+    s.drawn = plateKeyOf(s.g);
     ctx.save();
     ctx.clearRect(x, y, a.cellW, a.cellH);
     ctx.translate(x, y); ctx.scale(k, k);
-    const W = LOOK.plateW, H = LOOK.plateH, tint = paler(colourOf(s.g.typeId));
+    const W = LOOK.plateW, H = LOOK.plateH;
     ctx.globalAlpha = LOOK.opacity;
-    ctx.fillStyle = tint.css;
+    ctx.fillStyle = LOOK.plate;
     ctx.fillRect(0, 0, W, H);
     ctx.beginPath(); ctx.moveTo(W / 2 - 6, H); ctx.lineTo(W / 2 + 6, H); ctx.lineTo(W / 2, H + LOOK.stemPx); ctx.closePath(); ctx.fill();
     ctx.globalAlpha = 1;
-    const img = this.image(url, () => { if (this.shown.get(s.g.who) === s) { s.drawn = ""; this.drawPlate(s); } });
-    if (img) ctx.drawImage(img, 6, 6, H - 12, H - 12);
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "rgba(0,0,0,.65)"; ctx.shadowBlur = 2;
-    const left = H, room = W - left - 6;
+    const left = 10, room = W - left - 8;
     ctx.font = `600 12px ${FONT}`;
     ctx.fillText(fit(ctx, s.g.name, room), left, 21);
     ctx.font = `400 12px ${FONT}`;
@@ -527,17 +572,6 @@ export class GhostLayer {
     ctx.restore();
     this.dirtyAtlas = true;
     this.ground.requestRender();
-  }
-
-  /** A picture, loaded once; `then` runs when it arrives (the plate is drawn without it meanwhile). */
-  private image(url: string, then: () => void): HTMLImageElement | null {
-    const have = this.images.get(url);
-    if (have) return have.complete && have.naturalWidth ? have : null;
-    const img = new Image();
-    img.onload = then;
-    img.src = url;
-    this.images.set(url, img);
-    return null;
   }
 }
 
@@ -548,5 +582,3 @@ function fit(ctx: CanvasRenderingContext2D, text: string, room: number): string 
   while (t.length > 1 && ctx.measureText(`${t}…`).width > room) t = t.slice(0, -1);
   return `${t}…`;
 }
-
-const colourOf = (typeId: string): string => TYPES_BY_ID.get(typeId)?.color ?? "#9a9a9a";
