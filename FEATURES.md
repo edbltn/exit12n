@@ -196,6 +196,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   route's strip along its last positions, thin outline over a 20 % fill in the type's colour, paler than one's own;
   one instanced quad, pooled. done (local). Verify: `.venv/bin/python check-it-works/60-simulate-the-neighbours.py
   --agents 2`, then ?view=ramp&distance=150; shot v12-ghost-outline.png.
+- Neighbours always on locally (11/1, Eric via the fix shepherd): the start script runs three presence-only simulated
+  neighbours circling the ramp from the start; `EXIT12N_NEIGHBOURS=0` turns them off. staged. Verify: `./00-set-up/00-start-everything.sh`,
+  then `?view=ramp&distance=150`: three ghosts.
 - Simulated neighbours that also place (11/1, "Have some other agents place/hover objects so I can feel the
   interactive version"): `60-simulate-the-neighbours.py --agents 6 --place 2` saves a real placement per agent per lap
   under the agent's name (a court, a path, a planter, a bench, a food truck, a tree), keeps at most N each, and removes
