@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GroundGrid, type GroundMeta } from "@show-the-ground/20-load-the-ground";
-import { SurfaceRouter } from "./30-request-a-route";
+import { ROUTE_TIMEOUT_MS, SurfaceRouter } from "./30-request-a-route";
 
 function grid(bbox: [number, number, number, number], cells: number): GroundGrid {
   const meta: GroundMeta = {
@@ -21,5 +21,90 @@ describe("SurfaceRouter.gridFor", () => {
   it("moves to the coarser grid when one end leaves the finer one", () => {
     expect(router.gridFor({ lat: 40.80, lon: -73.96 }, { lat: 40.78, lon: -73.98 })).toBe(middle);
     expect(router.gridFor({ lat: 40.70, lon: -73.96 }, { lat: 40.80, lon: -73.96 })).toBe(middle); // nowhere: the coarsest, clamped
+  });
+});
+
+// A stand-in Worker: records what it was sent; `reply` decides what (if anything) comes back.
+type Reply = (msg: { type: string; id?: number }, w: FakeWorker) => void;
+class FakeWorker {
+  static made: FakeWorker[] = [];
+  static reply: Reply = () => {};
+  onerror: ((ev: Event) => void) | null = null;
+  onmessageerror: ((ev: MessageEvent) => void) | null = null;
+  terminated = false;
+  private listeners: ((ev: MessageEvent) => void)[] = [];
+  constructor() { FakeWorker.made.push(this); }
+  addEventListener(_t: string, f: (ev: MessageEvent) => void) { this.listeners.push(f); }
+  removeEventListener(_t: string, f: (ev: MessageEvent) => void) { this.listeners = this.listeners.filter((g) => g !== f); }
+  postMessage(msg: { type: string; id?: number }) { queueMicrotask(() => FakeWorker.reply(msg, this)); }
+  send(data: unknown) { for (const f of [...this.listeners]) f({ data } as MessageEvent); }
+  terminate() { this.terminated = true; }
+}
+const answers: Reply = (msg, w) => {
+  if (msg.type === "init") w.send({ type: "ready" });
+  if (msg.type === "route") w.send({ type: "path", id: msg.id, points: [[0, 0, 1], [1, 1, 2]], lengthM: 1.4, ms: 1 });
+};
+
+describe("SurfaceRouter when a worker never answers or breaks", () => {
+  const inner = grid([-73.97, 40.79, -73.95, 40.81], 4);
+  const a = { lat: 40.80, lon: -73.96 }, b = { lat: 40.805, lon: -73.955 };
+  beforeEach(() => { FakeWorker.made = []; FakeWorker.reply = answers; vi.stubGlobal("Worker", FakeWorker); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("routes through the worker when it answers", async () => {
+    const leg = await new SurfaceRouter([inner]).route(a, b);
+    expect(leg.points).toHaveLength(2);
+    expect(leg.lengthM).toBe(1.4);
+  });
+
+  it("rejects a route that gets no reply within the timeout, then routes again on a new worker", async () => {
+    FakeWorker.reply = (msg, w) => { if (msg.type === "init") w.send({ type: "ready" }); }; // routes swallowed
+    const router = new SurfaceRouter([inner]);
+    const p = router.route(a, b);
+    const seen = expect(p).rejects.toThrow(/did not come back/);
+    await vi.advanceTimersByTimeAsync(ROUTE_TIMEOUT_MS + 10);
+    await seen;
+    expect(FakeWorker.made[0]!.terminated).toBe(true);
+    FakeWorker.reply = answers;
+    const leg = await router.route(a, b);
+    expect(leg.points).toHaveLength(2);
+    expect(FakeWorker.made).toHaveLength(2);
+  });
+
+  it("rejects when the worker never says it is ready", async () => {
+    FakeWorker.reply = () => {};
+    const p = new SurfaceRouter([inner]).route(a, b);
+    const seen = expect(p).rejects.toThrow(/did not come back/);
+    await vi.advanceTimersByTimeAsync(ROUTE_TIMEOUT_MS + 10);
+    await seen;
+  });
+
+  it("rejects at once when the worker errors, and the next route gets a new worker", async () => {
+    FakeWorker.reply = (msg, w) => {
+      if (msg.type === "init") w.send({ type: "ready" });
+      if (msg.type === "route") w.onerror?.({ message: "boom" } as unknown as Event);
+    };
+    const router = new SurfaceRouter([inner]);
+    await expect(router.route(a, b)).rejects.toThrow(/routing worker stopped/i);
+    FakeWorker.reply = answers;
+    const leg = await router.route(a, b);
+    expect(leg.points).toHaveLength(2);
+    expect(FakeWorker.made).toHaveLength(2);
+  });
+
+  it("rejects when a reply cannot be read (messageerror)", async () => {
+    FakeWorker.reply = (msg, w) => {
+      if (msg.type === "init") w.send({ type: "ready" });
+      if (msg.type === "route") w.onmessageerror?.({} as MessageEvent);
+    };
+    await expect(new SurfaceRouter([inner]).route(a, b)).rejects.toThrow(/routing worker stopped/i);
+  });
+
+  it("passes on the worker's own error reply (a route before init answers with one)", async () => {
+    FakeWorker.reply = (msg, w) => {
+      if (msg.type === "init") w.send({ type: "ready" });
+      if (msg.type === "route") w.send({ type: "error", id: msg.id, message: "worker not initialised" });
+    };
+    await expect(new SurfaceRouter([inner]).route(a, b)).rejects.toThrow(/not initialised/);
   });
 });

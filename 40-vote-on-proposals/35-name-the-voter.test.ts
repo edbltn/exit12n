@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADJECTIVES, ANIMALS, NamedStore, People, anonymousName, cleanName, isAnonymousName, listNames, nameTheSubmission, shortName } from "./35-name-the-voter";
 import { MemoryStore, type Submission } from "./20-describe-a-submission";
+import { FETCH_TIMEOUT_MS } from "./40-store-through-the-api";
 
 describe("anonymousName", () => {
   it("draws from a 40 by 40 list", () => {
@@ -65,5 +66,16 @@ describe("NamedStore", () => {
   it("lets a fetched name stand for anyone else", () => {
     const named = nameTheSubmission({ ...sub, authorId: "x" }, { nameOf: (id) => (id === "x" ? "Bo" : "?") });
     expect(named.authorName).toBe("Bo");
+  });
+});
+
+describe("People's calls give up on an API that never answers", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {}))); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  it("rejects the sign-in session at the fetch timeout (the name plate then comes up without it)", async () => {
+    const p = new People("v1", "a1", true, "/api").session();
+    const seen = expect(p).rejects.toThrow(/GET \/auth\/session: no answer in 8 s/);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS + 10);
+    await seen;
   });
 });

@@ -12,7 +12,7 @@ self.onmessage = (ev: MessageEvent) => {
     return;
   }
   if (msg.type === "route") {
-    if (!field) throw new Error("worker not initialised");
+    if (!field) { (self as unknown as Worker).postMessage({ type: "error", id: msg.id, message: "The routing worker got a route before its ground (not initialised)." }); return; }
     const t0 = performance.now();
     try {
       const path = shortestSurfacePath(field, msg.from as Cell, msg.to as Cell);

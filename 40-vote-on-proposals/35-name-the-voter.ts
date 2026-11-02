@@ -5,10 +5,9 @@
 // someone who never chose. The votes API keeps the chosen names (48-know-the-people.py);
 // `People` reads them and names a drawing's author and the people for it, and `NamedStore`
 // fills those names into every submission a store hands out.
-import { API_BASE } from "./40-store-through-the-api";
+import { API_BASE, callTheApi } from "./40-store-through-the-api";
 import type { Submission, SubmissionStore } from "./20-describe-a-submission";
 import { z } from "zod";
-import { parseAs } from "@show-the-ground/15-read-the-data-files";
 
 export const NAME_KEY = "exit12n.name";
 export const NAME_MAX = 32;
@@ -102,13 +101,8 @@ export class People {
     return true;
   }
 
-  private async call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, body?: unknown): Promise<T> {
-    const r = await fetch(this.base + path, {
-      method, headers: { "Content-Type": "application/json", "X-Voter-Id": this.voterId },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
-    return parseAs(schema, await r.json(), `${method} ${path}`);
+  private call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, body?: unknown): Promise<T> {
+    return callTheApi(this.base, this.voterId, method, path, schema, body); // given up after FETCH_TIMEOUT_MS
   }
   /** Fetch the kept names (at most every 3 s unless forced; nothing without the API). */
   async refresh(force = false): Promise<void> {
