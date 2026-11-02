@@ -324,7 +324,13 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   home in the drawing chrome (today a bridge card in the rail).
 - Carry census tree ids and OSM ids through 15-scan so change proposals stop deriving ids.
 - The ground lettering looks doubled and jaggy in headless shots (62-letter-the-ground's text atlas): check on a real GPU.
-- A slimmer client copy of streets.json (footways and ids only, gzipped) to bring the data payload back under 16 MiB.
+- A slimmer client copy of streets.json (footways and ids only, gzipped) to bring the data payload back under 16 MiB
+  (17.29 of 18 MiB after the rails).
+- Audit findings deferred with a reason (fix-plan.md in the lead's state directory): A-12 ip-counted vote naming (only
+  with VOTE_COUNT_IDENTITY=ip), A-13 a legacy schema without its ledger, A-15 a server-side 4 Hz ghost cap (a 10/s abuse
+  cap exists), O-07 a source outage shipping different data (data frozen until 11/9), O-08's data-hash part, O-12 step
+  15's fixed box; plus a shader warm-up, preset pictures on the main renderer, a shared model kit for ghosts, the
+  lettering's height from the street surfaces, happy-dom for DOM tests.
 - Strict pavement vs the 3 m margin for the "returned" polygon (now superseded by the wider wedge; the pavement
   polygon is kept in easement.geojson as kind "returned").
 - "NYC DOT roadway strip through Riverside Park" rather than "NYSDOT easement" in CB9 materials.
