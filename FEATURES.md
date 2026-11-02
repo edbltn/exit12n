@@ -128,6 +128,11 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   elsewhere. done. The wheel turns 0.09° a pixel, 1.8× the first rate (11/1, "spin a little faster"). staged.
   Verify: check 20's Selection box and Touch pinch lines (100 px of wheel → 9°); shots v12-selection-box.png, v12-pinch.png.
 
+- Touch and keys (F-10, F-11, F-13; 11/2): on a phone a moving finger pans and a finger held 150 ms carries the
+  ghost, a cancelled touch places nothing; a clicked button gives the keys back to the map; the selection box has 32 px
+  handles in 44 px hit areas on touch; Backspace hides the drawing at once (the withdrawal is optimistic). staged.
+  Verify: check 20's Touch pinch line; device emulation on `?view=ramp`.
+
 ## What is already there
 - Propose to move or remove what is already there (11/1, "select something that is already there in real life and
   propose to move or remove it", "make the walk paths selectable too. and the tennis courts!"): in Select, a tree, a
