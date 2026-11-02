@@ -307,3 +307,18 @@ def test_production_refuses_to_start_without_an_identity_salt(tmp_path):
     assert ok.returncode == 0, ok.stderr[-500:]
     local = _import_in_a_subprocess({"EXIT12N_DB_PATH": db})
     assert local.returncode == 0, local.stderr[-500:]  # local development keeps the built-in salt
+
+
+def test_the_app_stops_the_presence_hub_at_shutdown(tmp_path, monkeypatch):
+    """The hub's ticker, announcement pump and bus end with the app (its lifespan), not with the process."""
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("EXIT12N_DB_PATH", str(tmp_path / "t.sqlite"))
+    sys.modules.pop("serve_the_votes", None)
+    api = importlib.import_module("serve_the_votes")
+    hub = api.app.state.live
+    with TestClient(api.app) as client:
+        with client.websocket_connect("/api/live") as ws:  # a page joining starts the ticker
+            hello = ws.receive_json()
+            assert hello["t"] == "hello"
+            assert hub._started and hub._ticker is not None
+    assert hub._started is False and hub._ticker is None, "the hub kept running after the app shut down"

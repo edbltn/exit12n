@@ -26,6 +26,8 @@ export const LIMITS = { ghosts: 64, effects: 4, particles: 12 };
 export const LOOK = {
   lightness: 0.55, opacity: 0.45, hoverM: 2, plateW: 232, plateH: 52, stemPx: 7, dotPx: 9,
   glideMs: 250, fadeMs: 160, effectMs: 700, particlePx: 11, ringPx: 64,
+  // a ghost not heard of for this long goes (its page resends every 5 s while it places; the server sweeps at 15 s)
+  staleMs: 8000,
 };
 const FONT = '"Red Hat Mono", "Courier New", monospace';
 /** The footprints: how many positions a route's strip keeps and how far apart (m), the lift over the ground (m), the
@@ -151,6 +153,8 @@ interface Shown {
   fx: number; fy: number; fz: number; tx: number; ty: number; tz: number; t0: number;
   /** Fading in (since `born`) or out (since `dying`, then released). */
   born: number; dying: number | null;
+  /** When it was last heard of (ms): silent for LOOK.staleMs, it goes. */
+  heard: number;
   rgb: [number, number, number];
   /** What its plate shows, to redraw it only when that changes. */
   drawn: string;
@@ -239,6 +243,7 @@ export class GhostLayer {
   private readonly attrs: Record<"iCenter" | "iSize" | "iOffset" | "iUv" | "iColor", InstancedBufferAttribute>;
   private readonly attrList: InstancedBufferAttribute[];
   private dirtyAtlas = false;
+  private staleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly scale = Math.min(2, Math.max(1, typeof devicePixelRatio === "number" ? devicePixelRatio : 1));
 
   constructor(private readonly ground: Pick<Ground, "scene" | "camera" | "canvas" | "requestRender" | "surfaceHeightAt">, private readonly opts: GhostLayerOptions) {
@@ -307,7 +312,7 @@ export class GhostLayer {
     if (have) {
       const p = this.positionOf(have, now);
       if (have.g.typeId !== g.typeId) { have.trail.clear(); have.printRgb = paler(colourOf(g.typeId), FOOTPRINT.lightness).rgb; }
-      Object.assign(have, { g, fx: p[0], fy: p[1], fz: p[2], tx: g.x, ty: g.y, tz: z, t0: now, dying: null });
+      Object.assign(have, { g, fx: p[0], fy: p[1], fz: p[2], tx: g.x, ty: g.y, tz: z, t0: now, heard: now, dying: null });
       have.trail.push(g.x, g.y, z - LOOK.hoverM);
       if (have.drawn !== this.plateKey(g)) { have.rgb = paler(colourOf(g.typeId)).rgb; this.drawPlate(have); }
     } else {
@@ -318,7 +323,7 @@ export class GhostLayer {
         this.shown.delete(far.key); this.slots.release(far.key);
         this.slots.acquire(g.who);
       }
-      const s: Shown = { g, fx: g.x, fy: g.y, fz: z, tx: g.x, ty: g.y, tz: z, t0: now, born: now, dying: null, rgb: paler(colourOf(g.typeId)).rgb, drawn: "",
+      const s: Shown = { g, fx: g.x, fy: g.y, fz: z, tx: g.x, ty: g.y, tz: z, t0: now, heard: now, born: now, dying: null, rgb: paler(colourOf(g.typeId)).rgb, drawn: "",
         printRgb: paler(colourOf(g.typeId), FOOTPRINT.lightness).rgb, trail: new Trail(FOOTPRINT.trail) };
       s.trail.push(g.x, g.y, z - LOOK.hoverM);
       this.shown.set(g.who, s);
@@ -337,6 +342,7 @@ export class GhostLayer {
 
   /** Every ghost gone at once (the socket closed). */
   clear(): void {
+    this.sleep();
     for (const who of [...this.shown.keys()]) { this.shown.delete(who); this.slots.release(who); }
     this.ground.requestRender();
   }
@@ -358,6 +364,13 @@ export class GhostLayer {
   /** Lay out this frame's instances; true while anything still moves (the caller asks for another frame). */
   frame(now = performance.now()): boolean {
     let moving = false;
+    // a ghost not heard of for LOOK.staleMs goes (its page went quiet); the next one to go stale wakes the page in time
+    let nextStale = Infinity;
+    for (const s of this.shown.values()) {
+      if (s.dying !== null) continue;
+      if (now - s.heard > LOOK.staleMs) s.dying = now; else nextStale = Math.min(nextStale, s.heard + LOOK.staleMs);
+    }
+    this.wakeIn(nextStale - now);
     // the ghosts that faded out give their slots back
     for (const [who, s] of this.shown) if (s.dying !== null && now - s.dying >= LOOK.fadeMs) { this.shown.delete(who); this.slots.release(who); }
     if (this.dirtyAtlas && this.texture) { this.texture.needsUpdate = true; this.dirtyAtlas = false; }
@@ -424,7 +437,17 @@ export class GhostLayer {
     return moving;
   }
 
+  /** Ask for a frame in `ms` (a ghost will have gone stale by then), so an idle page still drops it. */
+  private wakeIn(ms: number): void {
+    if (!Number.isFinite(ms) || this.staleTimer) return;
+    this.staleTimer = setTimeout(() => { this.staleTimer = null; this.ground.requestRender(); }, Math.max(16, ms));
+  }
+  private sleep(): void {
+    if (this.staleTimer) { clearTimeout(this.staleTimer); this.staleTimer = null; }
+  }
+
   dispose(): void {
+    this.sleep();
     this.ground.scene.remove(this.mesh);
     this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.texture?.dispose();
     this.ground.scene.remove(this.prints); this.prints.geometry.dispose(); this.prints.material.dispose();

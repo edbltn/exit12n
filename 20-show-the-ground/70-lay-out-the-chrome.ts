@@ -1,6 +1,7 @@
 // The viewer's chrome around the scene, one menu at a time: a slim toolbar (the logo, the
 // tools later steps put in it, and a Layers button whose popover holds each layer's toggle,
-// the trees' remembered between visits, and the choices later steps add there), the zoom cluster, the status
+// the trees' remembered between visits, and the choices later steps add there, and the live dot the
+// presence channel of 30/70 keeps in step: Live, Catching up, Offline), the zoom cluster, the status
 // line every step reports into (loading, errors), and the handle that folds the rail into
 // a bottom sheet on a narrow screen. Also the HTML escaping and the focus-keeping render
 // every step's chrome uses.
@@ -39,7 +40,17 @@ export interface Chrome {
   /** Add a choice of a later step's to the layers popover, one of a few options (the hotspot step's Mine / Others' votes);
    *  returns a setter that moves the choice without telling `onChange`. */
   addChoice<T extends string>(name: string, legend: string, options: readonly (readonly [T, string])[], value: T, onChange: (value: T) => void): (value: T) => void;
+  /** The live dot before Layers: what the presence channel (30/70) is doing. Hidden until it first says. */
+  setLive(state: LiveState): void;
 }
+
+/** The live channel as the toolbar tells it: open, open but the room cannot hear the other instances, or closed. */
+export type LiveState = "live" | "degraded" | "offline";
+export const LIVE_WORDS: Record<LiveState, { word: string; title: string }> = {
+  live: { word: "Live", title: "You see what the others place as they place it" },
+  degraded: { word: "Catching up", title: "The room cannot hear every instance right now; the drawings are re-read every 3 s" },
+  offline: { word: "Offline", title: "The live channel is closed; the drawings are re-read every 3 s and it reconnects by itself" },
+};
 
 /** Where the trees' toggle is kept between visits ("0" off, "1" on; on when nothing is kept). */
 export const TREES_KEY = "exit12n.layers.trees";
@@ -122,6 +133,32 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
   return (text) => { stats = text; render(last); };
 }
 
+/** The live dot: a dot and a word before the Layers button, hidden until the presence channel first says how it is. */
+function liveDot(): (state: LiveState) => void {
+  const chip = document.createElement("span");
+  chip.className = "tool live";
+  chip.id = "live";
+  chip.hidden = true;
+  chip.setAttribute("role", "status");
+  chip.setAttribute("aria-live", "polite");
+  const glyph = document.createElement("span");
+  glyph.className = "glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  glyph.textContent = "\u25CF";
+  const word = document.createElement("span");
+  word.className = "word";
+  chip.append(glyph, word);
+  const layersButton = document.getElementById("layers-button");
+  if (layersButton?.parentElement) layersButton.parentElement.insertBefore(chip, layersButton);
+  else document.getElementById("toolbar")?.appendChild(chip);
+  return (state) => {
+    chip.hidden = false;
+    chip.dataset.state = state;
+    word.textContent = LIVE_WORDS[state].word;
+    chip.title = LIVE_WORDS[state].title;
+  };
+}
+
 /** On a narrow screen the rail is a bottom sheet; its handle folds it down to its first line. */
 function railSheet(rail: HTMLElement): void {
   const handle = document.createElement("button");
@@ -150,11 +187,13 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   if (treesKeptOff()) void hooks.setLayer("trees", false);
   zoomCluster(hooks);
   const setStats = statusLine(app, chrome);
+  const setLive = liveDot();
   railSheet(rail);
   railFollowsTheMenu(app, rail);
   const list = layers.querySelector<HTMLElement>("#layers-list")!;
   return {
     setStats,
+    setLive,
     tools: document.getElementById("tools")!,
     addToggle(id, label, checked, onChange) {
       const row = document.createElement("label");

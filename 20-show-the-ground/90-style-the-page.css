@@ -60,6 +60,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tool.active { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .tool .glyph { font-size: 14px; width: 14px; text-align: center; }
 .tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
+/* the live dot (set by 30/70): a dot and a word before Layers, grey while offline; hidden until the channel has spoken */
+.tool.live { cursor: default; gap: 7px; }
+.tool.live[hidden] { display: none; }
+.tool.live .glyph { font-size: 9px; }
+.tool.live[data-state="live"] { color: var(--ink-strong); }
+.tool.live[data-state="degraded"] .glyph { opacity: .5; }
+.tool.live[data-state="offline"] { opacity: .6; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--font-caption); opacity: .62; margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .preset-icon { width: 20px; height: 20px; flex: none; object-fit: contain; }

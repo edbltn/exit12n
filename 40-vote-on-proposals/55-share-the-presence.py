@@ -15,10 +15,17 @@ Server → client:  {t:"hello", who}                              the connection
                   {t:"ghost", who, name, typeId, label, x, y, turn, shape, r} | {t:"ghost", who, gone:true}
                   {t:"placed", id, kind, typeId, color, x, y, name}   an author's + saved a drawing
                   {t:"changed", kind:"submission"|"vote"|"deleted", id}
-                  {t:"ping"}                                    every 20 s
+                  {t:"ping"} | {t:"ping", degraded:true}        every 20 s; `degraded` while this instance cannot hear
+                                                                the other instances (the page polls faster meanwhile)
+                  {t:"resync"}                                  it hears them again: re-read the drawings (events in
+                                                                the gap are lost; placement effects are best-effort)
 
 A connection sending more than 10 messages a second, or one over 1 kB, is closed (1008); one that
-cannot keep up with what it is sent is closed too, so a slow page never holds up the others.
+cannot keep up with what it is sent is closed too, so a slow page never holds up the others. Its reader
+and writer are supervised together, every send and the close frame have a deadline, and a page whose
+socket stalls is unregistered, its ghost with it, within a bounded time. What a route announces is
+queued (bounded) and sent to the other instances in the background with a deadline per send, so a
+stalled Postgres never holds a request or a leaving page. Stale ghosts are swept every 5 s.
 """
 from __future__ import annotations
 
@@ -42,8 +49,16 @@ CHANNEL = "exit12n_live"
 MAX_PER_SECOND = 10
 MAX_BYTES = 1024
 OUTBOX = 256
-# A ghost not heard of for this long is dropped (its page resends every 5 s while it places).
+# A send to a page that takes longer than this, or a close frame that does: the page is gone, stop waiting for it.
+SEND_S = 3.0
+CLOSE_S = 2.0
+# Announcements waiting for the other instances; beyond this the newest are dropped (the pages' poll catches up).
+BUS_QUEUE = 512
+# One notify to Postgres, connecting included.
+BUS_SEND_S = 5.0
+# A ghost not heard of for this long is dropped (its page resends every 5 s while it places); looked for every SWEEP_S.
 GHOST_TTL_S = 15.0
+SWEEP_S = 5.0
 PING_S = 20.0
 # Coordinates beyond this many metres from the origin are not on the board.
 BOARD_M = 20_000.0
@@ -52,6 +67,7 @@ ANONYMOUS = "Anonymous"
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 Msg = dict[str, Any]
+StateCb = Callable[[bool], Awaitable[None]]
 
 
 def clean_text(raw: object, limit: int, default: str = "") -> str:
@@ -136,6 +152,8 @@ class Conn:
     stamps: deque[float] = field(default_factory=deque)
     outbox: asyncio.Queue[str | None] = field(default_factory=lambda: asyncio.Queue(OUTBOX))
     closed: bool = False
+    # Set when the page is closed from this side (it fell behind, or left): the endpoint stops waiting on its socket.
+    gone: asyncio.Event = field(default_factory=asyncio.Event)
 
     def allow(self, now: float) -> bool:
         """Rate limit: at most MAX_PER_SECOND messages in any second."""
@@ -161,18 +179,20 @@ class Conn:
         while not self.outbox.empty():
             self.outbox.get_nowait()
         self.outbox.put_nowait(None)
+        self.gone.set()
 
 
 class Bus(Protocol):
-    """How events reach the other instances of the API."""
-    async def start(self, deliver: Callable[[Msg], Awaitable[None]]) -> None: ...
+    """How events reach the other instances of the API. `state(True|False)` is called when the bus starts or stops
+    hearing them (a bus that always hears, or has nobody to hear, never calls it)."""
+    async def start(self, deliver: Callable[[Msg], Awaitable[None]], state: StateCb | None = None) -> None: ...
     async def send(self, msg: Msg) -> None: ...
     async def stop(self) -> None: ...
 
 
 class LocalBus:
-    """One process (SQLite): nothing beyond it to tell."""
-    async def start(self, deliver: Callable[[Msg], Awaitable[None]]) -> None:
+    """One process (SQLite): nothing beyond it to tell, and nothing to lose."""
+    async def start(self, deliver: Callable[[Msg], Awaitable[None]], state: StateCb | None = None) -> None:
         return None
 
     async def send(self, msg: Msg) -> None:
@@ -184,7 +204,8 @@ class LocalBus:
 
 class PostgresBus:
     """LISTEN/NOTIFY on CHANNEL: one listening connection per instance (only while it has pages open, and
-    reconnected if it drops) and one for sending; each instance skips what it sent itself."""
+    reconnected if it drops) and one for sending; each instance skips what it sent itself. The hub is told when
+    the listener is up and when it is down; a connection stuck mid-statement is dropped, never reused or waited on."""
 
     def __init__(self, dsn: str) -> None:
         self.dsn = dsn
@@ -193,12 +214,40 @@ class PostgresBus:
         self._sender: Any = None
         self._task: asyncio.Task[None] | None = None
         self._send_lock = asyncio.Lock()
+        self._state: StateCb | None = None
+        self._closing: set[asyncio.Task[None]] = set()
 
     async def _connect(self) -> Any:
         from psycopg import AsyncConnection
-        return await AsyncConnection.connect(self.dsn, autocommit=True)
+        return await asyncio.wait_for(AsyncConnection.connect(self.dsn, autocommit=True), BUS_SEND_S)
 
-    async def start(self, deliver: Callable[[Msg], Awaitable[None]]) -> None:
+    def _drop(self, which: str) -> None:
+        """Forget the connection named `which` and close it in the background, bounded."""
+        conn = getattr(self, which)
+        setattr(self, which, None)
+        if conn is None:
+            return
+
+        async def quietly() -> None:
+            try:
+                await asyncio.wait_for(conn.close(), 1.0)
+            except Exception:  # noqa: BLE001 - it is gone either way
+                pass
+
+        t = asyncio.get_running_loop().create_task(quietly())
+        self._closing.add(t)
+        t.add_done_callback(self._closing.discard)
+
+    async def _tell(self, up: bool) -> None:
+        if self._state is None:
+            return
+        try:
+            await self._state(up)
+        except Exception as e:  # noqa: BLE001 - the hub's problem must not stop the listener
+            log.warning("live: could not report the bus state (%s)", e)
+
+    async def start(self, deliver: Callable[[Msg], Awaitable[None]], state: StateCb | None = None) -> None:
+        self._state = state
         if self._task is None:
             self._task = asyncio.create_task(self._listen(deliver))
 
@@ -207,8 +256,9 @@ class PostgresBus:
         while True:
             try:
                 self._listener = await self._connect()
-                await self._listener.execute(f"LISTEN {CHANNEL}")
+                await asyncio.wait_for(self._listener.execute(f"LISTEN {CHANNEL}"), BUS_SEND_S)
                 wait = 1.0
+                await self._tell(True)
                 async for n in self._listener.notifies():
                     try:
                         msg = json.loads(n.payload)
@@ -218,13 +268,12 @@ class PostgresBus:
                     if msg.pop("from", None) != self.instance:
                         await deliver(msg)
             except asyncio.CancelledError:
+                self._drop("_listener")
                 raise
             except Exception as e:  # the connection dropped: say so, wait, listen again
                 log.warning("live: listening on %s failed (%s); again in %.0f s", CHANNEL, e, wait)
-            finally:
-                if self._listener is not None:
-                    await self._listener.close()
-                    self._listener = None
+            self._drop("_listener")
+            await self._tell(False)
             await asyncio.sleep(wait)
             wait = min(wait * 2, 30.0)
 
@@ -237,8 +286,11 @@ class PostgresBus:
                         self._sender = await self._connect()
                     await self._sender.execute("SELECT pg_notify(%s, %s)", (CHANNEL, payload))
                     return
+                except asyncio.CancelledError:  # the caller's deadline: whatever this connection was doing, drop it
+                    self._drop("_sender")
+                    raise
                 except Exception:
-                    self._sender = None
+                    self._drop("_sender")
                     if attempt == 2:
                         raise
 
@@ -250,9 +302,9 @@ class PostgresBus:
             except asyncio.CancelledError:
                 pass
             self._task = None
-        if self._sender is not None:
-            await self._sender.close()
-            self._sender = None
+        self._drop("_sender")
+        if self._closing:
+            await asyncio.gather(*self._closing, return_exceptions=True)
 
 
 def bus_for(dsn: str | None) -> Bus:
@@ -262,49 +314,91 @@ def bus_for(dsn: str | None) -> Bus:
 class Hub:
     """Every open page on this instance and every ghost on the board (this instance's and the others')."""
 
-    def __init__(self, bus: Bus, origin_ok: Callable[[str | None], bool] = lambda _o: True, ping_s: float = PING_S) -> None:
+    def __init__(self, bus: Bus, origin_ok: Callable[[str | None], bool] = lambda _o: True, ping_s: float = PING_S,
+                 sweep_s: float = SWEEP_S) -> None:
         self.bus = bus
         self.origin_ok = origin_ok
         self.ping_s = ping_s
+        self.sweep_s = sweep_s
         self.conns: dict[str, Conn] = {}
         self.ghosts: dict[str, Ghost] = {}
-        self.stats = {"in": 0, "out": 0, "dropped": 0}
+        self.stats = {"in": 0, "out": 0, "dropped": 0, "bus_dropped": 0, "bus_failed": 0}
+        # True while this instance cannot hear the other instances (its listener is down): the pages are told.
+        self.degraded = False
         self._ticker: asyncio.Task[None] | None = None
         self._started = False
+        self._outgoing: asyncio.Queue[Msg] | None = None
+        self._pump: asyncio.Task[None] | None = None
+        self._bus_failing = False
+        self._bus_dropping = False
 
     async def _ensure_started(self) -> None:
         if self._started:
             return
         self._started = True
-        await self.bus.start(self._deliver)
+        await self.bus.start(self._deliver, self._bus_state)
         self._ticker = asyncio.create_task(self._tick())
 
     async def _tick(self) -> None:
+        """Sweep the stale ghosts every sweep_s; ping every page every ping_s."""
+        period = min(self.ping_s, self.sweep_s)
+        last_ping = time.monotonic()
         while True:
-            await asyncio.sleep(self.ping_s)
-            self.sweep(time.monotonic())
+            await asyncio.sleep(period)
+            now = time.monotonic()
+            self.sweep(now)
+            if now - last_ping >= self.ping_s - period / 2:
+                last_ping = now
+                for c in list(self.conns.values()):
+                    self._post(c, self._ping())
+
+    def _ping(self) -> Msg:
+        return {"t": "ping", "degraded": True} if self.degraded else {"t": "ping"}
+
+    async def _bus_state(self, up: bool) -> None:
+        """The bus started or stopped hearing the other instances. Down: every page is told now (and on every ping)
+        so it polls faster. Back: every page gets one resync and re-reads the drawings; what happened in the gap is lost
+        here, the placement effects of that gap with it (best-effort by design)."""
+        if up == (not self.degraded):
+            return
+        self.degraded = not up
+        if up:
+            log.info("live: hearing the other instances again; pages told to re-read")
             for c in list(self.conns.values()):
-                c.post({"t": "ping"})
+                self._post(c, {"t": "resync"})
+        else:
+            log.warning("live: not hearing the other instances; pages told to poll")
+            for c in list(self.conns.values()):
+                self._post(c, self._ping())
 
     async def stop(self) -> None:
-        if self._ticker is not None:
-            self._ticker.cancel()
-            self._ticker = None
+        """Shut down: the ticker, the announcement pump, the bus. Bounded; for the app's lifespan."""
+        for t in (self._ticker, self._pump):
+            if t is not None:
+                t.cancel()
+        pending = {t for t in (self._ticker, self._pump) if t is not None}
+        if pending:
+            await asyncio.wait(pending, timeout=CLOSE_S)
+        self._ticker = self._pump = None
         await self.bus.stop()
         self._started = False
+
+    close = stop
 
     # ── pages ──────────────────────────────────────────────────────────
     async def join(self, conn: Conn) -> None:
         await self._ensure_started()
         self.conns[conn.who] = conn
         conn.post({"t": "hello", "who": conn.who})
+        if self.degraded:  # a page arriving mid-outage is told now, not at the next ping
+            self._post(conn, self._ping())
 
     async def leave(self, conn: Conn) -> None:
         conn.close()
         self.conns.pop(conn.who, None)
         if self.ghosts.pop(conn.who, None) is not None:
             self._fan(gone(conn.who), conn.who, None)
-            await self._send(gone(conn.who))
+            self._send(gone(conn.who))
 
     async def receive(self, conn: Conn, raw: str, now: float | None = None) -> bool:
         """Handle one message from a page; False when the page must be dropped (too fast, too big)."""
@@ -327,13 +421,13 @@ class Hub:
             if m.get("gone"):
                 if self.ghosts.pop(conn.who, None) is not None:
                     self._fan(gone(conn.who), conn.who, None)
-                    await self._send(gone(conn.who))
+                    self._send(gone(conn.who))
             else:
                 g = Ghost.parse(conn.who, conn.name, m, now)
                 if g is not None:
                     self.ghosts[conn.who] = g
                     self._fan(g.wire(), conn.who, g)
-                    await self._send(g.wire())
+                    self._send(g.wire())
         return True
 
     def _set_view(self, conn: Conn, rect: Rect) -> None:
@@ -367,11 +461,44 @@ class Hub:
                 c.shown.discard(who)
                 self._post(c, gone(who))
 
-    async def _send(self, msg: Msg) -> None:
+    # ── the other instances: a bounded queue, drained in the background with a deadline per send ──
+    def _send(self, msg: Msg) -> None:
+        """Queue a message for the other instances and return at once. Full queue: the newest is dropped and said once;
+        the pages' periodic refresh catches up on what was dropped."""
+        if isinstance(self.bus, LocalBus):
+            return
         try:
-            await self.bus.send(msg)
-        except Exception as e:  # the other instances miss this one; the pages' poll still catches up
-            log.warning("live: could not tell the other instances (%s)", e)
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            log.warning("live: no event loop to tell the other instances from; %s dropped", msg.get("t"))
+            return
+        if self._outgoing is None:
+            self._outgoing = asyncio.Queue(BUS_QUEUE)
+        if self._pump is None or self._pump.done():
+            self._pump = loop.create_task(self._drain())
+        try:
+            self._outgoing.put_nowait(msg)
+            self._bus_dropping = False
+        except asyncio.QueueFull:
+            self.stats["bus_dropped"] += 1
+            if not self._bus_dropping:
+                self._bus_dropping = True
+                log.warning("live: %d announcements waiting for the other instances; dropping the newest", BUS_QUEUE)
+
+    async def _drain(self) -> None:
+        assert self._outgoing is not None
+        while True:
+            msg = await self._outgoing.get()
+            try:
+                await asyncio.wait_for(self.bus.send(msg), BUS_SEND_S)
+                self._bus_failing = False
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # the other instances miss this one; said once per streak, the pages' poll catches up
+                self.stats["bus_failed"] += 1
+                if not self._bus_failing:
+                    self._bus_failing = True
+                    log.warning("live: could not tell the other instances (%s)", e)
 
     async def _deliver(self, msg: Msg) -> None:
         """An event from another instance."""
@@ -389,27 +516,32 @@ class Hub:
             for c in self.conns.values():
                 self._post(c, msg)
 
-    async def publish(self, msg: Msg) -> None:
-        """A placed drawing or a changed submission or vote: to every page here and on the other instances."""
-        for c in self.conns.values():
+    def publish_nowait(self, msg: Msg) -> None:
+        """A placed drawing or a changed submission or vote: to every page here now, and queued for the other
+        instances. Returns at once whatever Postgres is doing; for a route, through `announce`."""
+        for c in list(self.conns.values()):
             self._post(c, msg)
-        await self._send(msg)
+        self._send(msg)
+
+    async def publish(self, msg: Msg) -> None:
+        """The same, awaitable; it never waits on the bus."""
+        self.publish_nowait(msg)
 
     def sweep(self, now: float) -> None:
-        """Drop the ghosts not heard of for GHOST_TTL_S (a page on an instance that went away)."""
+        """Drop the ghosts not heard of for GHOST_TTL_S (a page on an instance that went away, or one gone quiet)."""
         for who in [w for w, g in self.ghosts.items() if now - g.at > GHOST_TTL_S]:
             del self.ghosts[who]
             self._fan(gone(who), who, None)
 
 
 def announce(request: Request, msg: Msg) -> None:
-    """Tell the room from a (sync) API route; a failure is logged, never the route's."""
+    """Tell the room from a (sync) API route; bounded, and a failure is logged, never the route's."""
     hub: Hub | None = getattr(request.app.state, "live", None)
     if hub is None:
         return
     try:
-        anyio.from_thread.run(hub.publish, msg)
-    except Exception as e:
+        anyio.from_thread.run_sync(hub.publish_nowait, msg)
+    except Exception as e:  # noqa: BLE001 - the drawing is saved; the pages' poll catches up
         log.warning("live: could not announce %s (%s)", msg.get("t"), e)
 
 
@@ -437,19 +569,30 @@ async def live(ws: WebSocket, name: str | None = None) -> None:
 
     async def write() -> None:
         while (text := await conn.outbox.get()) is not None:
-            await ws.send_text(text)
-        await ws.close(code=1008)
+            await asyncio.wait_for(ws.send_text(text), SEND_S)
 
-    writer = asyncio.create_task(write())
+    async def read() -> None:
+        while await hub.receive(conn, await ws.receive_text()):
+            pass
+
+    # The reader, the writer and the hub closing the page are supervised together: the first to end ends the others,
+    # and every step of the cleanup has a deadline, so a stalled socket holds no task and no slot for long.
+    writer, reader = asyncio.create_task(write()), asyncio.create_task(read())
+    closing = asyncio.create_task(conn.gone.wait())
+    tasks = (writer, reader, closing)
     try:
-        while not conn.closed:
-            if not await hub.receive(conn, await ws.receive_text()):
-                break
-    except WebSocketDisconnect:
-        pass
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in done:
+            if t is not closing and not t.cancelled() and t.exception() is not None and not isinstance(t.exception(), WebSocketDisconnect):
+                log.info("live: %s dropped (%s)", conn.who, repr(t.exception()))
     finally:
+        for t in tasks:
+            t.cancel()
         await hub.leave(conn)
         try:
-            await writer
-        except Exception:  # the socket is already gone; nothing left to write
+            await asyncio.wait_for(ws.close(code=1008), CLOSE_S)
+        except Exception:  # noqa: BLE001 - the socket is already gone, or will not even take a close frame
             pass
+        _, pending = await asyncio.wait(tasks, timeout=CLOSE_S)
+        if pending:
+            log.warning("live: %s's socket tasks did not end in %.0f s", conn.who, CLOSE_S)

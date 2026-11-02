@@ -31,8 +31,9 @@ import math
 import os
 import re
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any, Awaitable, Callable, Literal
+from typing import Annotated, Any, AsyncIterator, Awaitable, Callable, Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -204,7 +205,14 @@ class BoundBody:
         await self.app(scope, bounded, send)
 
 
-app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None)
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """The presence hub ends with the app: its ticker, the announcement pump, the Postgres listener and sender (bounded)."""
+    yield
+    await app.state.live.close()
+
+
+app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.state.store = open_store(COUNT_IDENTITY)
 app.add_middleware(BoundBody)  # inside CORS, so a 413 carries the CORS headers a page needs to read it
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_origin_regex=None if ALLOWED_ORIGINS else LOCALHOST,

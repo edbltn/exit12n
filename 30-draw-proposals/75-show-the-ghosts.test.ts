@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Color, PerspectiveCamera, Scene } from "three";
 import { FOOTPRINT, GhostLayer, LIMITS, LOOK, SlotPool, Trail, footprintKind, atlasLayout, cellOf, effectAt, farthest, hashOf, paler, particleDirections, uvOf, type GhostIn } from "./75-show-the-ghosts";
 
@@ -174,5 +174,44 @@ describe("the ghosts' footprints", () => {
     layer.remove("a", 1000); layer.remove("b", 1000);
     layer.frame(1000 + LOOK.fadeMs);
     expect(prints.visible).toBe(false);
+  });
+});
+
+describe("a peer's ghost that goes quiet (the auditor's j2 scenario: silent from 8 s, back at 16 s)", () => {
+  const peer = (who: string, x: number) => ({ who, name: "Peer", typeId: "add-tree", label: "Add tree", x, y: 0, turn: 0, shape: "circle" as const, r: 2.5 });
+  function layer() {
+    const ground = { scene: new Scene(), camera: new PerspectiveCamera(), canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => {}, surfaceHeightAt: () => 10 };
+    return new GhostLayer(ground, { pictureOf: () => "", centre: () => ({ x: 0, y: 0 }) });
+  }
+  it("drops a ghost not heard of for 8 s, so a reconnecting peer never shows twice", () => {
+    const l = layer();
+    l.upsert(peer("a", 0), 0); l.upsert(peer("a", 0), 4000); // two beats, then silence
+    l.frame(4000 + LOOK.staleMs - 1);
+    expect(l.count).toBe(1);
+    l.frame(4000 + LOOK.staleMs + 1); // stale: fading out
+    l.frame(4000 + LOOK.staleMs + 1 + LOOK.fadeMs);
+    expect(l.count).toBe(0);
+    l.upsert(peer("b", 6), 16_000); // the same person, back on a new connection
+    l.frame(16_400);
+    expect(l.count).toBe(1);
+    // a ghost heard again is not stale
+    l.upsert(peer("b", 6), 21_000);
+    l.frame(21_000 + LOOK.staleMs - 1);
+    expect(l.count).toBe(1);
+    l.dispose();
+  });
+  it("asks for a frame when a ghost would go stale, so an idle page still drops it", () => {
+    vi.useFakeTimers();
+    try {
+      let frames = 0;
+      const ground = { scene: new Scene(), camera: new PerspectiveCamera(), canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => { frames++; }, surfaceHeightAt: () => 10 };
+      const l = new GhostLayer(ground, { pictureOf: () => "", centre: () => ({ x: 0, y: 0 }) });
+      l.upsert(peer("a", 0), 0);
+      l.frame(LOOK.glideMs + LOOK.fadeMs); // settled: no more frames asked for by movement
+      const before = frames;
+      vi.advanceTimersByTime(LOOK.staleMs + 50);
+      expect(frames).toBeGreaterThan(before);
+      l.dispose();
+    } finally { vi.useRealTimers(); }
   });
 });
