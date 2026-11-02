@@ -134,17 +134,20 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   Verify: check 20's Touch pinch line; device emulation on `?view=ramp`.
 
 ## What is already there
-- Propose to move or remove what is already there (11/1, "select something that is already there in real life and
-  propose to move or remove it", "make the walk paths selectable too. and the tennis courts!"): in Select, a tree, a
-  court, a pitch, a playground, a plaza or a walk path under the pointer wears a dashed grey-and-white "here today"
-  outline and tag; a click opens its panel (Remove, Move). Remove saves a remove-<kind> proposal on the thing's
-  footprint with the author's +, read as a vote against keeping it ("Against keeping it: N · For keeping it: M"); the
-  thing stays drawn under a grey hatch. Move arms a placement of the same thing and saves a move-<kind> with from and
-  to (a faint copy and a dashed line). Ten change types in a "Changes to what's there" family (hue 329), kept out of
-  the Add menu; the API checks the thing's kind, id and footprint (schema change 90). Ids are derived from the data
-  (tree:x:y, area:kind:hash, way:osm id) until the scan carries census and OSM ids. staged. Verify: `?view=ramp`, Select,
-  hover a tree: the outline and tag; Remove: a hatched footprint and a row in /api/submissions with `existing`;
-  `npx vitest run 30-draw-proposals/65-pick-what-is-there`; pytest's changes-to-what-is-there test.
+- Here today (11/1, "select something that is already there in real life and propose to move or remove it", then
+  "a similar interface when I select it: −/+, almost identical interface ... not framed as a proposal, just 'here today'",
+  "make the walk paths selectable too. and the tennis courts!"): in Select, a tree, a court, a pitch, a playground, a
+  plaza, a walk path or a road under the pointer wears a dashed grey-and-white "here today" outline and tag (never while
+  its layer is off); a click opens the same card a proposal has, framed "Here today": its name, the − / + row, "For
+  keeping it: n · Against keeping it: m" and who by name. + keeps it, − removes it (a road: keep it open or close it to
+  cars); the vote is stored on the thing's remove-<kind> change proposal (`existing {kind, id, footprint}`, schema
+  change 90), made by the first vote with that voter's actual direction. The thing draws as here today until removing
+  leads (net over 0); then its footprint is hatched and the tag reads "removal leads"; the heat counts a removal by its
+  net lead only. Walk paths select by a press within 2 m of their line, under crowns too; existing courts stand as the
+  same court object the presets use. Ten change types in a "Changes to what's there" family (hue 329), kept out of the
+  Add menu; ids derived from the data until the scan carries census and OSM ids. staged. Verify: `?view=ramp`, Select,
+  hover a tree: the outline and tag; click, −: a hatched footprint once removing leads and a row in /api/submissions with
+  `existing`; Layers › Trees off: no tree picks; `npx vitest run 30-draw-proposals/65-pick-what-is-there`.
 - Feasibility of everything that is already there ("doesn't cause a crazy performance degradation", 11/1): measured
   headless at the ramp view, 9,473 trees, 118 play areas and 969 walk paths indexed in about 0.6 s after fetch (the only
   new bytes are streets.json, 361 KB gzipped, and play-areas.json); a hover is one ray plus a 3 × 3 cell lookup, no
