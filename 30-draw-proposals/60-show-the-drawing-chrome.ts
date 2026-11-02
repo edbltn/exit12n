@@ -35,7 +35,7 @@ import { polylineLength } from "./10-route-over-the-surface";
 import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, type PresetKey, type PresetNode } from "./59-group-the-presets";
-import { thingName, type Thing } from "./65-pick-what-is-there";
+import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
 
 const NARROW = "(max-width: 900px)";
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
@@ -155,7 +155,7 @@ export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 |
   const keep = votes.filter((v) => v.dir === -1).length, remove = votes.length - keep;
   const road = t.kind === "road";
   return cardHtml({
-    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t))}</div>`, meta: "", fields: "", note: "", hint: "",
+    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t, { part: false }))}</div>`, meta: escapeHtml(pieceOf(t) ?? ""), fields: "", note: "", hint: "",
     cast: {
       downPressed: myVote === -1, downDisabled: false, downTitle: road ? "Close it to cars" : "Remove it", downAria: `${road ? "Vote to close it to cars" : "Vote to remove it"}, ${remove} so far`,
       upPressed: myVote === 1, upTitle: road ? "Keep it open" : "Keep it", upAria: `${road ? "Vote to keep it open" : "Vote to keep it"}, ${keep} so far`,
