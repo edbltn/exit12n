@@ -14,3 +14,4 @@ scipy
 scikit-image
 psycopg[binary,pool]
 websockets
+pgserver

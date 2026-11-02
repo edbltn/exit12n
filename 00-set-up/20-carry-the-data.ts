@@ -1,0 +1,75 @@
+// Carry the data the viewer fetches into a production build, wherever --outDir points, and refuse to build
+// without it (vite.config.ts uses the plugin). The web copies of the data (int16 heights, web orthos, the
+// compact structures and the streets' meshes, each binary as its .gz) and three's Draco decoder are fetched
+// by URL, not imported, so the bundler would not copy them on its own.
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, URL } from "node:url";
+import type { Plugin } from "vite";
+
+/** A path under the project root. */
+const here = (p: string) => fileURLToPath(new URL(`../${p.replace(/^\.\//, "")}`, import.meta.url));
+
+/** The site's digitisation is optional: the build writes an empty one when there is none. */
+const OPTIONAL_DATA = new Set(["10-fetch-the-ground/data/site-features.geojson"]);
+
+/** Every data file the viewer fetches, by folder, present or not: what a build must carry. */
+function listWebDataFiles(exists: (f: string) => boolean = (f) => existsSync(here(`./${f}`))): string[] {
+  const ground = "10-fetch-the-ground/data", scan = "15-scan-the-structures/data";
+  // streets.json carries the walk paths people can propose to move or remove (30-draw-proposals/65-pick-what-is-there.ts)
+  const files: string[] = [`${ground}/region.json`, `${ground}/site.json`, `${ground}/site-features.geojson`, `${ground}/streets.json`];
+  // the inner grid and the neighbourhood's: the context grid stays on disk for the pipelines, the viewer no longer loads it
+  for (const meta of ["heights.json", "heights-middle.json"]) {
+    files.push(`${ground}/${meta}`);
+    if (!exists(`${ground}/${meta}`)) continue; // the grid's own files are named inside it; the metadata itself is reported missing
+    const m = JSON.parse(readFileSync(here(`./${ground}/${meta}`), "utf8")) as { heightsFile: string; int16?: { file: string }; orthoFile: string; orthoWebFile?: string };
+    files.push(`${ground}/${m.int16 ? `${m.int16.file}.gz` : m.heightsFile}`, `${ground}/${m.orthoWebFile ?? m.orthoFile}`);
+  }
+  for (const f of ["scan.json", "trees-web.json", "trees.i16.gz", "buildings-web.json", "buildings.i16.gz", "decks.json", "piers.json",
+    "surfaces-ground.json", "surfaces-ground.i16.gz", "surfaces-ground.u16.gz", "surfaces-lines.json", "surfaces-lines.i16.gz", "surfaces-lines.u16.gz",
+    "street-names.json", "play-areas.json"]) files.push(`${scan}/${f}`);
+  return files;
+}
+
+/** The data files on disk that a build carries. */
+export function webDataFiles(): string[] {
+  return listWebDataFiles().filter((f) => existsSync(here(`./${f}`)));
+}
+
+/** The required data files `exists` says are absent: a build without any of them would ship a board missing that layer. */
+export function missingRequiredFiles(exists: (f: string) => boolean = (f) => existsSync(here(`./${f}`))): string[] {
+  return listWebDataFiles(exists).filter((f) => !OPTIONAL_DATA.has(f) && !exists(f));
+}
+
+/** Copy the data and the Draco decoder into the build (they are fetched by URL, not imported). */
+export function copyTheData(): Plugin {
+  let dest = here("./dist");
+  return {
+    name: "exit12n-copy-the-data",
+    apply: "build",
+    // an absolute --outDir stays absolute; a relative one is under the root
+    configResolved(c) { dest = resolve(c.root, c.build.outDir); },
+    closeBundle() {
+      const missing = missingRequiredFiles();
+      if (missing.length) {
+        throw new Error(`The build would ship without ${missing.length} data file(s) the viewer needs:\n  ${missing.join("\n  ")}\n`
+          + "Make them with 10-fetch-the-ground/00-fetch-the-ground.py and 15-scan-the-structures/00-scan-the-structures.py (--pack-only from existing data).");
+      }
+      for (const f of webDataFiles()) {
+        const to = join(dest, f);
+        mkdirSync(dirname(to), { recursive: true });
+        cpSync(here(`./${f}`), to);
+      }
+      // The site's digitisation is optional; a static host answers a missing file with a 404 the
+      // console reports, so the build always carries one (empty when there is none).
+      const digitised = join(dest, "10-fetch-the-ground/data/site-features.geojson");
+      if (!existsSync(digitised)) {
+        mkdirSync(dirname(digitised), { recursive: true });
+        writeFileSync(digitised, JSON.stringify({ type: "FeatureCollection", features: [] }));
+      }
+      const draco = here("./node_modules/three/examples/jsm/libs/draco/gltf");
+      mkdirSync(join(dest, "draco"), { recursive: true });
+      for (const f of ["draco_decoder.js", "draco_decoder.wasm", "draco_wasm_wrapper.js"]) cpSync(join(draco, f), join(dest, "draco", f));
+    },
+  };
+}

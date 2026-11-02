@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Edit the street in 3D: draw, vote, find hotspots, describe them in Tales. Pilot of the purpose-tree convention.",
   "scripts": {
-    "dev": "vite --port 5173 --strictPort",
+    "dev": "vite --port ${EXIT12N_WEB_PORT:-5173} --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
