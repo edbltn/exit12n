@@ -7,9 +7,12 @@ when it stops (Ctrl-C, SIGTERM or --hours), so a run leaves the drawings as it f
 name stays in the people table, under a voter id fixed per agent, so a second run reuses it.
 
 Run:  .venv/bin/python check-it-works/60-simulate-the-neighbours.py [--url ws://127.0.0.1:5112/api/live]
-          [--agents 2] [--centre -137,-150] [--radius 18] [--period 90] [--hours 0] [--place 0] [--api URL]
+          [--agents 2] [--centre -313,-471] [--radius 18] [--period 90] [--hours 0] [--place 0] [--api URL]
 --url wss://exit12n-api-katze52zaq-uc.a.run.app/api/live --origin https://sphericalharmonics.org  talks to the live site.
 --api defaults to the --url's host over http(s) (…/api); --place 0 (the default) is presence only, nothing saved.
+00-set-up/00-start-everything.sh runs three of these against its own API (EXIT12N_NEIGHBOURS=0 turns them off).
+The default centre lies between the default view's focus (the easement's centre) and ?view=ramp's, so both
+show the agents; every agent's whole circle stays inside the editable area (the .test.py checks it on region.json).
 """
 from __future__ import annotations
 
@@ -165,6 +168,12 @@ async def one_agent(url: str, origin: str | None, agent: Agent, placer: Placer |
             backoff = min(30.0, backoff * 2)
 
 
+def circle_of(a: argparse.Namespace, i: int) -> tuple[float, float, float]:
+    """Agent i's circle (centre x, y and radius, local metres): each a little off the last, so their ghosts never sit on one another."""
+    cx, cy = (float(v) for v in a.centre.split(","))
+    return cx + 12 * i, cy - 10 * i, a.radius + 4 * i
+
+
 async def main(a: argparse.Namespace, placers: list[Placer]) -> None:
     cx, cy = (float(v) for v in a.centre.split(","))
     stop_at = time.time() + (a.hours * 3600 if a.hours else 10 * 365 * 86400)
@@ -175,7 +184,8 @@ async def main(a: argparse.Namespace, placers: list[Placer]) -> None:
         placer = Placer(api, agent, a.place) if a.place > 0 else None
         if placer:
             placers.append(placer)
-        tasks.append(one_agent(a.url, a.origin, agent, placer, cx + 12 * i, cy - 10 * i, a.radius + 4 * i, a.period * (1 + 0.3 * i), i * 2.1, stop_at))
+        ax, ay, ar = circle_of(a, i)
+        tasks.append(one_agent(a.url, a.origin, agent, placer, ax, ay, ar, a.period * (1 + 0.3 * i), i * 2.1, stop_at))
     # SIGTERM ends a run as Ctrl-C does, so the rows are deleted either way
     me = asyncio.current_task()
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: me and me.cancel())
@@ -189,7 +199,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--url", default="ws://127.0.0.1:5112/api/live")
     p.add_argument("--origin", default=None, help="Origin header (the live hub refuses foreign browser origins; none means 'not a browser')")
     p.add_argument("--agents", type=int, default=2, help=f"how many (at most {len(AGENTS)})")
-    p.add_argument("--centre", default="-137,-150", help="local metres x,y (default: the middle of the ramp)")
+    p.add_argument("--centre", default="-313,-471", help="local metres x,y (default: on the ramp, where the default view and ?view=ramp both look)")
     p.add_argument("--radius", type=float, default=18.0)
     p.add_argument("--period", type=float, default=90.0, help="seconds per lap")
     p.add_argument("--hours", type=float, default=0.0, help="stop after this many hours (0 = until Ctrl-C)")

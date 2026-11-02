@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Start everything: build ground data if missing, then the Python API, the local fake Tales room, and the Vite dev server.
 # Ports: EXIT12N_API_PORT (default 5112), EXIT12N_WEB_PORT (default 5173), the fake room's TALES_FAKE_PORT (5151).
+# EXIT12N_NEIGHBOURS (default 3, 0 for none) simulated neighbours circle the ramp on the live channel, presence only
+# (check-it-works/60-simulate-the-neighbours.py), so their ghosts are on the map from the start. Local only: the
+# build and deploy paths never run this script. A SIGTERM or Ctrl-C to the script stops every child it started.
 # Each must be free: a port another process already holds stops the script with a message, rather than
 # proxying to whatever answers there. Variables set by the caller win over .env.
 set -euo pipefail
@@ -47,6 +50,8 @@ if [ "$TALES_BASE_URL" = "http://localhost:$TALES_PORT" ]; then FAKE_TALES=1; re
 
 PIDS=()
 trap 'kill "${PIDS[@]}" 2>/dev/null || true' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 "$PY" -m uvicorn serve_the_votes:app --port "$PORT" --host 127.0.0.1 --app-dir 40-vote-on-proposals --log-level warning &
 PIDS+=($!)
 wait_healthy API "$!" "http://127.0.0.1:$PORT/api/health"
@@ -57,4 +62,13 @@ if [ "$FAKE_TALES" = 1 ]; then
   wait_healthy "fake Tales room" "$!" "http://127.0.0.1:$TALES_PORT/_fake/state"
   echo "== fake Tales room on $TALES_BASE_URL (local only)"
 fi
-npm run dev
+NEIGHBOURS="${EXIT12N_NEIGHBOURS:-3}"
+if [ "$NEIGHBOURS" != 0 ]; then
+  "$PY" check-it-works/60-simulate-the-neighbours.py --url "ws://127.0.0.1:$PORT/api/live" --agents "$NEIGHBOURS" >/dev/null &
+  PIDS+=($!)
+  echo "== $NEIGHBOURS neighbours circling the ramp (EXIT12N_NEIGHBOURS=0 turns them off)"
+fi
+# in the background and waited for, so a SIGTERM reaches the trap at once rather than after Vite exits
+npm run dev &
+PIDS+=($!)
+wait "$!"
