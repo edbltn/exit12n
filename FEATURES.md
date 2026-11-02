@@ -21,6 +21,12 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   (the lawn south of the courts) give 1; `tierAt(-175, -260)` (the cut face by the ramp) gives 0. Smoothed since 11/2
   ("could you smooth the boundary a bit?"): the traced outline simplified at 2 m and rounded with two capped Chaikin
   passes, area within 2 %; the next lever if more is wanted is `simplify_m` 3 m in 45-draw-the-editable-area.py.
+- Amtrak's rails on the map and their corridor out of the voting area (11/1, Eric via the fix shepherd): the West Side
+  Line's rails are read from OpenStreetMap into site.json and drawn draped on the ground, the tunnel course as a faint
+  dashed line; the open-cut corridor is subtracted from the editable area by 45-draw-the-editable-area.py and the
+  easement notes' Kept row says so; `00-scan-the-structures.py --lines-only` re-lays markings and rails without
+  rewriting the ground surfaces. staged. Verify: `?view=ramp`: rails along the cut north of the tennis courts, the cyan
+  line clear of them; `tierAt` on the cut gives 1.
 - The easement research (10/24): what Exit 12N is, who closed it and why, who owns the land, the exact footprint.
   done. Verify: 10-fetch-the-ground/easement.md with sources.
 - Crisp easement line, no dotted lines (10/24): a 2 px solid cyan line, 12 % wash outside, no dashes anywhere. done, live.
