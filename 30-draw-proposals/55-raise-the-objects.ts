@@ -1,17 +1,25 @@
 // Every drawing shown stands on the map as a low-poly object (40-vote-on-proposals'
 // catalogue): a placed shape's model at its centre, turned with it and scaled to its
-// size; a line's lane strip draped along its path. The objects cast the soft shadows of
-// the scene's sun and take the tiers' look (greyed in the neighbourhood). The selection
-// and the drawing under the pointer are lifted rather than recoloured, and the selection
+// size; a line's lane strip draped along its path. Each object meets the ground by what it
+// stands on. Furniture on feet (a table's pedestals, a bench's legs, a tree's trunk) settles
+// to the lowest ground under its feet, so on a slope no foot floats and the uphill ones go a
+// little into the bank, but never more than MAX_SINK_M below the ground at its centre. A
+// pad or slab (a court, a pit, a plaza: feet wider than PAD_M) never sinks: it stands at the
+// ground at its centre, with a skirt of its own material run down to its lowest corner
+// (cut and fill, at most MAX_SKIRT_M). The objects take the tiers' look (greyed in
+// the neighbourhood) and the scene's light, but cast and take no shadow, and nothing is
+// drawn under them (Eric, 2026-11-01: "don't put shadows on them"). The selection and the
+// drawing under the pointer stay where they stand: the overlay's outline and the selection
+// box mark them (Eric: hovering "should not" pop an object off the ground). The selection
 // carries the only drawing label: its name and net votes. Ghosts, translucent at 55 % and
-// at full colour, are the same objects hovering 0.3 m over a soft shadow on the ground
-// until they are placed: the placement to come under the cursor (red where it is refused),
+// at full colour, are the same objects standing on the ground over their footprint until
+// they are placed: the placement to come under the cursor (red where it is refused),
 // a drawing waiting for its author's +, and the path being pressed out.
 // Objects are rebuilt only when what they show changes, and when a model arrives.
 // A press is picked here too: the first thing under it among the drawings' objects and what
 // stands on the board (scanned trees, buildings, bridges, piers), so a tree in front of a
 // drawing takes the press and nothing but a drawing can be dragged.
-import { CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Raycaster, Vector2 } from "three";
+import { Box3, BoxGeometry, BufferGeometry, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Raycaster, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
@@ -20,65 +28,137 @@ import { ModelKit, footprint, laneStrip, pointObject, restyle } from "@vote-on-p
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 
-/** How far the selection and the hovered drawing rise (m, and per metre of their size). */
-const LIFT = { selected: 0.6, hover: 0.3, perM: 0.04 };
 /** A ghost's opacity, and its tint where the placement would be refused (City Edit's "against" red). */
 const GHOST = { opacity: 0.55, refused: "#dc343b" };
-/** How high a ghost hovers over the ground until it is placed (m), and its soft shadow's darkness and reach
- *  (times the ghost's size). */
-export const HOVER = { m: 0.3, shadow: 0.6, reach: 1.5 };
-
-/** The soft shadow under a hovering ghost: a dark disc fading out to its rim, flat on the ground (one geometry
- *  and one material for every ghost, never disposed with one). */
-let shadowParts: { geometry: PlaneGeometry; material: MeshBasicMaterial } | null = null;
-function softShadow(sizeM: number): Mesh {
-  if (!shadowParts) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d")!, grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, "rgba(0,0,0,1)"); grad.addColorStop(0.75, "rgba(0,0,0,.9)"); grad.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-    const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    shadowParts = { geometry, material: new MeshBasicMaterial({ color: "#000000", map: new CanvasTexture(c), transparent: true, opacity: HOVER.shadow, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
-  }
-  const m = new Mesh(shadowParts.geometry, shadowParts.material);
-  m.name = "ghost-shadow";
-  m.scale.set(sizeM * HOVER.reach, 1, sizeM * HOVER.reach);
-  m.position.y = 0.05;
-  m.renderOrder = -1;
-  m.userData.ghost = true; m.userData.shared = true;
-  return m;
-}
 
 /** The placement to come, under the cursor: the armed preset at its size and turn, and whether it may go there. */
 export interface Ghost { typeId: string; widthM: number; shape: Shape; color: string; rotationDeg: number; x: number; y: number; ok: boolean }
 
-/** A point drawing's object as a ghost: its model or shape over a footprint of its size, translucent (or all red),
- *  hovering HOVER.m over its soft shadow. */
-function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
-  const body = pointObject(kit, g.typeId, g.widthM, g.shape);
-  body.add(footprint(g.widthM, g.shape, g.color));
-  restyle(body, g.ok ? { opacity: GHOST.opacity } : { opacity: GHOST.opacity, tint: GHOST.refused });
-  body.position.y = HOVER.m;
-  const obj = new Group();
-  obj.add(body, softShadow(g.widthM));
+/** No shadows on the objects (Eric, 2026-11-01): they neither cast the sun's nor take one. The models come from the
+ *  catalogue with their shadow flags set; this clears them on the copy that stands here. */
+function shadowless<T extends Object3D>(obj: T): T {
+  obj.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   return obj;
 }
 
-/** A line drawing's lane strip as a ghost: translucent, hovering HOVER.m over a dark strip of its shadow. */
+/** What counts as an object's feet: its geometry within this much of its lowest point (m). */
+const FEET_M = 0.25;
+/** The deepest an object sinks below the ground at its centre to keep its feet on a slope (m). */
+export const MAX_SINK_M = 0.3;
+
+/** Feet wider than this either way make an object a pad or slab (a court, a pit, a plaza): it stands, it does not settle (m). */
+export const PAD_M = 3;
+/** The deepest a pad's skirt runs down to the ground at its lowest corner (m). */
+export const MAX_SKIRT_M = 4;
+
+/** Every vertex of an object in its own frame (x, y, z flat), and the mesh that holds the lowest. */
+function verticesOf(obj: Object3D): { pts: number[]; lowest: Mesh | null } {
+  obj.updateMatrixWorld(true);
+  const toObj = new Matrix4().copy(obj.matrixWorld).invert(), m = new Matrix4(), v = new Vector3();
+  const pts: number[] = [];
+  let lowest: Mesh | null = null, low = Infinity;
+  obj.traverse((o) => {
+    const mesh = o as Mesh;
+    const pos = mesh.isMesh ? (mesh.geometry as BufferGeometry).getAttribute("position") : null;
+    if (!pos) return;
+    m.multiplyMatrices(toObj, mesh.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      pts.push(v.x, v.y, v.z);
+      if (v.y < low) { low = v.y; lowest = mesh; }
+    }
+  });
+  return { pts, lowest };
+}
+
+/** The corners of an object's feet, as (east, north) offsets in its own unturned frame: the extent of its geometry
+ *  within FEET_M of its lowest point (a table's two pedestals, a tree's trunk, a court's whole slab); [] when it has
+ *  no geometry. */
+export function feetOf(obj: Object3D): [number, number][] {
+  const { pts } = verticesOf(obj);
+  const v = new Vector3();
+  if (!pts.length) return [];
+  let low = Infinity;
+  for (let i = 1; i < pts.length; i += 3) low = Math.min(low, pts[i]!);
+  const box = new Box3();
+  for (let i = 0; i < pts.length; i += 3) if (pts[i + 1]! <= low + FEET_M) box.expandByPoint(v.set(pts[i]!, 0, pts[i + 2]!));
+  // three's z points south: north = -z
+  return [[box.min.x, -box.min.z], [box.min.x, -box.max.z], [box.max.x, -box.min.z], [box.max.x, -box.max.z]];
+}
+
+/** Where a point object stands: the lowest ground under its feet's corners (local metres, turned clockwise from north
+ *  by rotationDeg as the object is), but at most maxSinkM below the ground at its centre; at its centre when it has no
+ *  feet. On a slope no foot floats; over a dip it does not drown. */
+export function settleHeight(heightAt: (x: number, y: number) => number, x: number, y: number, feet: [number, number][], rotationDeg: number, maxSinkM = MAX_SINK_M): number {
+  const turn = (rotationDeg * Math.PI) / 180;
+  let low = Infinity;
+  for (const [dx, dy] of feet) {
+    const h = heightAt(x + dx * Math.cos(turn) + dy * Math.sin(turn), y - dx * Math.sin(turn) + dy * Math.cos(turn));
+    if (Number.isFinite(h)) low = Math.min(low, h);
+  }
+  const centre = heightAt(x, y);
+  if (!Number.isFinite(low)) return centre;
+  return Number.isFinite(centre) ? Math.max(low, centre - maxSinkM) : low;
+}
+
+/** Whether feet are a pad's or a slab's (wider than PAD_M either way) rather than furniture's. */
+export function isPad(feet: [number, number][]): boolean {
+  if (!feet.length) return false;
+  const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
+  return Math.max(...xs) - Math.min(...xs) > PAD_M || Math.max(...ys) - Math.min(...ys) > PAD_M;
+}
+
+/** How a point object stands: its base height, and how deep a pad's skirt runs below it (0 for furniture). */
+export interface Stance { y: number; skirtM: number }
+
+/** Where a point object stands (local metres, turned clockwise from north by rotationDeg). A pad stands at the ground
+ *  at its centre, never below it, its skirt reaching down to its lowest corner (at most MAX_SKIRT_M); furniture on feet
+ *  settles by them (settleHeight). */
+export function standOn(heightAt: (x: number, y: number) => number, x: number, y: number, feet: [number, number][], rotationDeg: number): Stance {
+  if (!isPad(feet)) return { y: settleHeight(heightAt, x, y, feet, rotationDeg), skirtM: 0 };
+  const turn = (rotationDeg * Math.PI) / 180;
+  const corners = feet.map(([dx, dy]) => heightAt(x + dx * Math.cos(turn) + dy * Math.sin(turn), y - dx * Math.sin(turn) + dy * Math.cos(turn))).filter(Number.isFinite);
+  const low = corners.length ? Math.min(...corners) : NaN, centre = heightAt(x, y);
+  const at = Number.isFinite(centre) ? centre : low;
+  return { y: at, skirtM: Number.isFinite(low) ? Math.min(MAX_SKIRT_M, Math.max(0, at - low)) : 0 };
+}
+
+/** One box for every pad's skirt: a unit cube hanging from y = 0, scaled to the pad and its depth. */
+let skirtBox: BoxGeometry | null = null;
+
+/** A pad's skirt: a wall of the pad's own material under its feet, its top at the pad's base, 1 cm inside its edges so
+ *  it never fights the slab's own sides; its depth is set where the pad stands (scale.y). */
+export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
+  skirtBox ??= new BoxGeometry(1, 1, 1).translate(0, -0.5, 0);
+  const { lowest } = verticesOf(obj);
+  const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const skirt = new Mesh(skirtBox, lowest?.material ?? new MeshLambertMaterial({ color: "#8f8a80" }));
+  skirt.name = "skirt";
+  skirt.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
+  skirt.scale.set(Math.max(0.01, x1 - x0 - 0.02), 0.01, Math.max(0.01, y1 - y0 - 0.02));
+  skirt.userData.shared = true; // the box and the pad's material belong to others
+  return skirt;
+}
+
+/** A point drawing's object as a ghost: its model or shape over a footprint of its size, translucent (or all red),
+ *  standing on the ground. */
+function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
+  const body = pointObject(kit, g.typeId, g.widthM, g.shape);
+  const feet = feetOf(body);
+  if (isPad(feet)) body.add(padSkirt(body, feet));
+  body.add(footprint(g.widthM, g.shape, g.color));
+  restyle(body, g.ok ? { opacity: GHOST.opacity } : { opacity: GHOST.opacity, tint: GHOST.refused });
+  const obj = new Group();
+  obj.add(shadowless(body));
+  obj.userData.feet = feet;
+  return obj;
+}
+
+/** A line drawing's lane strip as a ghost: translucent, draped on the ground like the strip it will become. */
 function ghostStrip(kit: ModelKit, coords: Parameters<typeof laneStrip>[1], widthM: number, typeId: string, color: string): Group {
   const obj = new Group();
-  // a plain strip (no type, so a tree-lined street's trees are not doubled in black), pulled toward the camera so
-  // the terrain's level of detail never shows through it
-  const shadow = restyle(laneStrip(kit, coords, widthM * 1.15, "", color, 0.1), { opacity: HOVER.shadow * 0.6, tint: "#000000" });
-  shadow.name = "ghost-shadow";
-  shadow.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh) return;
-    m.material = Object.assign((m.material as Material).clone(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    m.userData.ownMaterial = true;
-  });
-  obj.add(restyle(laneStrip(kit, coords, widthM, typeId, color, 0.08 + HOVER.m), { opacity: GHOST.opacity }), shadow);
+  obj.add(shadowless(restyle(laneStrip(kit, coords, widthM, typeId, color, 0.08), { opacity: GHOST.opacity })));
   return obj;
 }
 
@@ -96,9 +176,8 @@ export class DrawingObjects {
   private queued = false;
   private ghostObj: { key: string; obj: Object3D } | null = null;
   private draftObj: { legs: unknown; obj: Object3D } | null = null;
+  /** The drawing under the pointer (the overlay outlines it; its object does not move). */
   hoverId: string | null = null;
-  /** The selection's size when it was selected: its lift keeps to it while its popup resizes it, so it never moves. */
-  private liftedAt: { id: string; widthM: number } | null = null;
   /** The placement to come (set by the pointer while Place is armed), or null. */
   ghost: Ghost | null = null;
 
@@ -157,9 +236,16 @@ export class DrawingObjects {
       this.ghostObj = { key, obj: ghostOf(this.kit, g) };
       this.group.add(this.ghostObj.obj);
     }
-    const obj = this.ghostObj.obj;
-    obj.position.set(g.x, this.ground.surfaceHeightAt(g.x, g.y), -g.y);
-    obj.rotation.y = -(g.rotationDeg * Math.PI) / 180;
+    this.stand(this.ghostObj.obj, g.x, g.y, g.rotationDeg);
+  }
+
+  /** Put a point object where it stands, turned, and hang a pad's skirt down to the ground at its lowest corner. */
+  private stand(obj: Object3D, x: number, y: number, rotationDeg: number): void {
+    const st = standOn((hx, hy) => this.ground.surfaceHeightAt(hx, hy), x, y, obj.userData.feet as [number, number][], rotationDeg);
+    obj.position.set(x, st.y, -y);
+    obj.rotation.y = -(rotationDeg * Math.PI) / 180; // clockwise from north, seen from above
+    const skirt = obj.getObjectByName("skirt");
+    if (skirt) { skirt.scale.y = Math.max(0.01, st.skirtM); skirt.visible = st.skirtM > 0.01; }
   }
 
   /** The path being pressed out, as a ghost of its lane strip. */
@@ -175,13 +261,12 @@ export class DrawingObjects {
   }
 
   private renderNow(): void {
-    if (this.liftedAt && this.liftedAt.id !== this.tool.selectedId) this.liftedAt = null;
     this.renderGhost();
     this.renderDraft();
     const shown = new Map(this.tool.visible().map((s) => [s.id, s]));
     for (const [id, b] of this.built) if (!shown.has(id)) { this.group.remove(b.obj); dispose(b.obj); this.built.delete(id); }
     for (const s of shown.values()) {
-      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "");
+      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "") + (this.tool.strength(s) < 1 ? "|faint" : "");
       let b = this.built.get(s.id);
       if (!b || b.key !== key) {
         if (b) { this.group.remove(b.obj); dispose(b.obj); }
@@ -189,42 +274,30 @@ export class DrawingObjects {
         this.built.set(s.id, b);
         this.group.add(b.obj);
       }
-      this.lift(s, b.obj);
     }
     this.renderLabel();
     this.ground.requestRender();
   }
 
   private build(s: Submission): Object3D {
-    const provisional = this.tool.isProvisional(s);
+    const provisional = this.tool.isProvisional(s) || this.tool.strength(s) < 1; // faint in this view, or a wider one over a narrower: a ghost
     if (s.kind === "line") {
       const g = provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
-      if (!provisional) this.ground.shadeByTier(g);
-      g.userData.base = 0;
+      if (!provisional) this.ground.shadeByTier(shadowless(g));
       return g;
     }
     const [x, y] = s.coords[0]!;
     const shape = s.shape ?? "circle";
     // waiting for its author's +: a ghost of itself
     const obj = provisional ? ghostOf(this.kit, { typeId: s.typeId, widthM: s.widthM, shape, color: s.color, ok: true }) : pointObject(this.kit, s.typeId, s.widthM, shape);
-    const ground = this.ground.surfaceHeightAt(x, y);
-    obj.position.set(x, ground, -y);
-    obj.rotation.y = -((s.rotationDeg ?? 0) * Math.PI) / 180; // clockwise from north, seen from above
-    obj.userData.base = ground;
-    if (!provisional) { obj.traverse((o) => { o.castShadow = true; }); this.ground.shadeByTier(obj); }
+    if (!obj.userData.feet) {
+      const feet = feetOf(obj);
+      obj.userData.feet = feet;
+      if (isPad(feet)) obj.add(padSkirt(obj, feet));
+    }
+    this.stand(obj, x, y, s.rotationDeg ?? 0);
+    if (!provisional) this.ground.shadeByTier(shadowless(obj));
     return obj;
-  }
-
-  private lift(s: Submission, obj: Object3D): void {
-    const selected = s.id === this.tool.selectedId;
-    if (selected && this.liftedAt?.id !== s.id) this.liftedAt = { id: s.id, widthM: s.widthM };
-    const look = selected ? LIFT.selected : s.id === this.hoverId ? LIFT.hover : 0;
-    const w = selected ? this.liftedAt!.widthM : s.widthM;
-    const rise = look ? look + LIFT.perM * Math.min(w, 20) : 0;
-    obj.position.y = (obj.userData.base as number) + rise;
-    // a ghost's shadow stays on the ground however high the ghost rises
-    const shadow = obj.getObjectByName("ghost-shadow");
-    if (shadow) shadow.position.y = (shadow instanceof Mesh && shadow.userData.shared ? 0.05 : 0) - rise;
   }
 
   /** The selection's label: what it is and its net votes, above its object. */
@@ -238,7 +311,7 @@ export class DrawingObjects {
     el.className = "object-label";
     el.innerHTML = this.tool.isProvisional(s) ? `${escapeHtml(nameOf(s))} <span class="net">not placed yet</span>` : `${escapeHtml(nameOf(s))} <span class="net">${net > 0 ? "+" : ""}${net}</span>`;
     const obj = new CSS2DObject(el);
-    const top = s.kind === "point" ? Math.max(3, s.widthM * 0.5) + LIFT.selected : 2;
+    const top = s.kind === "point" ? Math.max(3, s.widthM * 0.5) + 0.6 : 2;
     obj.position.set(at[0], this.ground.surfaceHeightAt(at[0], at[1]) + top, -at[1]);
     this.ground.scene.add(obj);
     this.label = obj;
