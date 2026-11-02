@@ -3,7 +3,7 @@
 // pitches, playgrounds and plazas) and the markings over the roadbed (lane lines, the double
 // yellow, zebras, stop bars, a darker wear band along each lane, the tennis courts' lines) with
 // the railways among them (Amtrak's track in the open cut and on its viaduct as a grey ballast
-// bed, two steel rails at standard gauge and ties every 60 cm; its tunnel a faint dashed course),
+// bed, two steel rails at standard gauge and ties every 60 cm; its tunnel's course not drawn),
 // one mesh per 200 m tile so three.js culls the tiles out of view. Each surface takes its
 // colour from the palette (38-choose-the-palette) with its texture as grain: warm mid-grey
 // asphalt, pale concrete with subtle 1.5 m joints on Manhattan's grid, lighter curbs, muted
@@ -134,7 +134,7 @@ void main() {
 
 /** The markings' classes in 70-lay-the-streets.py's order (LINE_CLASSES, surfaces-lines.json's `classes`), each with
  *  its colour and opacity: the road markings, then the railways (the ballast first, so it draws under the steel and
- *  the ties; the tunnel's course faint, since it is under the ground). */
+ *  the ties; the tunnel's course not drawn at all: only the rail above ground shows). */
 export const LINE_KINDS = [
   { name: "white", colour: G.laneWhite, alpha: 0.92 },
   { name: "yellow", colour: G.laneYellow, alpha: 0.92 },
@@ -142,7 +142,7 @@ export const LINE_KINDS = [
   { name: "ballast", colour: palette.rail.ballast, alpha: palette.rail.ballastAlpha },
   { name: "steel", colour: palette.rail.steel, alpha: 0.95 },
   { name: "tie", colour: palette.rail.tie, alpha: 0.95 },
-  { name: "tunnel", colour: palette.railTunnel.colour, alpha: palette.railTunnel.alpha },
+  { name: "tunnel", colour: palette.railTunnel.colour, alpha: 0 }, // not drawn (Eric, 11/2: only the rail above ground); the class stays so the codes keep their order
 ] as const;
 
 /** GLSL picking the colour and opacity of class k (a float) from LINE_KINDS. */

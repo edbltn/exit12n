@@ -24,12 +24,12 @@ describe("LINE_KINDS", () => {
     const meta = JSON.parse(readFileSync(new URL("../15-scan-the-structures/data/surfaces-lines.json", import.meta.url), "utf8")) as { classes: string[] };
     expect(LINE_KINDS.map((k) => k.name)).toEqual(meta.classes);
   });
-  it("draws the rails in the palette's colours, the tunnel's course at 40 %", () => {
+  it("draws the rails in the palette's colours, and never the tunnel's course (opacity 0)", () => {
     const kind = (name: string) => LINE_KINDS.find((k) => k.name === name)!;
     expect(kind("ballast").colour).toBe(palette.rail.ballast);
     expect(kind("steel").colour).toBe(palette.rail.steel);
     expect(kind("tie").colour).toBe(palette.rail.tie);
-    expect(kind("tunnel")).toMatchObject({ colour: palette.railTunnel.colour, alpha: 0.4 });
+    expect(kind("tunnel")).toMatchObject({ colour: palette.railTunnel.colour, alpha: 0 });
     // under the steel and the ties: the ballast comes first, so its triangles draw first in each tile
     expect(LINE_KINDS.findIndex((k) => k.name === "ballast")).toBeLessThan(LINE_KINDS.findIndex((k) => k.name === "steel"));
     expect(LINE_KINDS.findIndex((k) => k.name === "steel")).toBeLessThan(LINE_KINDS.findIndex((k) => k.name === "tie"));
