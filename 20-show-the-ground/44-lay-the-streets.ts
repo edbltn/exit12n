@@ -38,6 +38,9 @@ export function decodeTile(tile: SurfaceMesh["tiles"][number], vertices: Int16Ar
   return { position, code, index };
 }
 
+/** The draw order: the surfaces, then the markings over them (the ground's names, 62-letter-the-ground, come after). */
+export const STREETS_ORDER = { surfaces: 1, markings: 2 } as const;
+
 const VERT = /* glsl */ `
 attribute float aCode;
 varying float vCode; varying vec3 vWorld; varying vec3 vNormalW;
@@ -178,7 +181,7 @@ async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean)
     const mesh = new Mesh(geo, mat);
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = !lines;
-    mesh.renderOrder = lines ? 2 : 1;
+    mesh.renderOrder = lines ? STREETS_ORDER.markings : STREETS_ORDER.surfaces;
     group.add(mesh);
   }
   return group;
