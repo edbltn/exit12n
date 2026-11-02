@@ -40,13 +40,20 @@ for f in $(cd dist && find 10-fetch-the-ground 15-scan-the-structures -type f); 
 done
 [ -z "$untracked" ] || { echo "Not tracked in git, so the Actions' build would lack them (add a ! line to .gitignore):$untracked"; exit 1; }
 
-big="$(find dist -type f -size +100M)"
-[ -z "$big" ] || { echo "Over GitHub's 100 MB file limit: $big"; exit 1; }
-sizes="$(find dist -type f -exec stat -c '%s %n' {} + 2>/dev/null || find dist -type f -exec stat -f '%z %N' {} +)"
-read -r all data <<<"$(echo "$sizes" | awk '{t += $1; if ($2 ~ /^dist\/(10|15)-/) d += $1} END {print t, d}')"
-echo "== dist: $(awk "BEGIN {printf \"%.2f\", $all / 1048576}") MiB in $(find dist -type f | wc -l | tr -d ' ') files," \
-  "of which data $(awk "BEGIN {printf \"%.2f\", $data / 1048576}") MiB (budgets 20 and 16); largest:"
-echo "$sizes" | sort -n -r | head -5 | awk '{printf "  %.2f MiB  %s\n", $1 / 1048576, $2}'
-[ "$all" -lt $((20 * 1048576)) ] || { echo "dist is over the 20 MiB budget"; exit 1; }
-[ "$data" -lt $((16 * 1048576)) ] || { echo "the data in dist is over the 16 MiB budget"; exit 1; }
-[ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "dist $(awk "BEGIN {printf \"%.2f\", $all / 1048576}") MiB, data $(awk "BEGIN {printf \"%.2f\", $data / 1048576}") MiB (budgets 20 and 16), base $BASE, API $API_URL" >> "$GITHUB_STEP_SUMMARY"
+python3 - "$BASE" "$API_URL" <<'EOF'
+import os, sys
+files = [(os.path.getsize(os.path.join(d, f)), os.path.join(d, f)) for d, _, fs in os.walk("dist") for f in fs]
+mib = lambda n: n / 1048576
+total = sum(n for n, _ in files)
+data = sum(n for n, f in files if f.startswith(("dist/10-", "dist/15-")))
+line = f"dist {mib(total):.2f} MiB in {len(files)} files, of which data {mib(data):.2f} MiB (budgets 20 and 16)"
+print(f"== {line}; largest:")
+for n, f in sorted(files, reverse=True)[:5]:
+    print(f"  {mib(n):.2f} MiB  {f}")
+if os.environ.get("GITHUB_STEP_SUMMARY"):
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+        fh.write(f"{line}; base {sys.argv[1]}, API {sys.argv[2]}\n")
+fail = [f"{f} is over GitHub's 100 MB file limit" for n, f in files if n >= 100 * 10**6]
+fail += ["dist is over the 20 MiB budget"] * (total >= 20 * 1048576) + ["the data in dist is over the 16 MiB budget"] * (data >= 16 * 1048576)
+sys.exit("\n".join(fail) or None)
+EOF
