@@ -66,6 +66,20 @@ export async function retrying<T>(fn: () => Promise<T>, { tries = 3, baseMs = 50
   }
 }
 
+/** Run `fn` until it answers, however long it takes: waiting baseMs, 2·baseMs… up to maxMs between tries (the API
+ *  unreachable at load is asked again until it is back). `onWake` hands out a function that cuts the wait short
+ *  (the browser's `online` event). A failure not worth retrying (a 4xx) is thrown. */
+export function untilItAnswers<T>(fn: () => Promise<T>, { baseMs = 2000, maxMs = 30000, onWake }: { baseMs?: number; maxMs?: number; onWake?: (wake: () => void) => void } = {}): Promise<T> {
+  let wake: (() => void) | null = null;
+  onWake?.(() => wake?.());
+  return (async () => {
+    for (let wait = baseMs; ; wait = Math.min(maxMs, wait * 2)) {
+      try { return await fn(); } catch (e) { if (!worthRetrying(e)) throw e; }
+      await new Promise<void>((r) => { const t = setTimeout(() => { wake = null; r(); }, wait); wake = () => { clearTimeout(t); wake = null; r(); }; });
+    }
+  })();
+}
+
 export class ApiStore implements SubmissionStore {
   constructor(private voterId: string, private base = API_BASE) {}
   private call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {

@@ -87,9 +87,25 @@ export class People {
   myName: string;
   signedIn = false;
 
-  /** `myId`: this browser's author id (the device hash; the voter id without the API). `api`: false without it. */
-  constructor(readonly voterId: string, readonly myId: string, readonly api: boolean, private readonly base = API_BASE) {
-    this.myName = keptName() ?? anonymousName(myId);
+  /** This browser's author id (the device hash; the voter id without the API, until `connect`). */
+  myId: string;
+  /** Whether the API is behind the names (false without it, until `connect`). */
+  api: boolean;
+  /** A name was chosen (kept from an earlier visit, or set on the plate this visit): it stands whatever the id. */
+  private chosen: boolean;
+  constructor(readonly voterId: string, myId: string, api: boolean, private readonly base = API_BASE) {
+    this.myId = myId; this.api = api;
+    const kept = keptName();
+    this.chosen = kept !== null;
+    this.myName = kept ?? anonymousName(myId);
+  }
+  /** The API answered after a start without it: go by its author id from now on (the id the others see), fetch the
+   *  names, and let the anonymous default follow the id unless a name was chosen. */
+  connect(authorId: string): void {
+    this.myId = authorId;
+    this.api = true;
+    this.fetchedAt = 0;
+    if (!this.chosen) this.myName = anonymousName(authorId);
   }
   /** What to call the person behind an author or counting id. */
   nameOf(id: string): string {
@@ -119,6 +135,7 @@ export class People {
   async setMine(raw: string): Promise<string> {
     const name = cleanName(raw) || anonymousName(this.myId);
     this.myName = name;
+    this.chosen = true;
     keepName(name);
     if (this.api) {
       const me = await this.call("PUT", "/me", meNameSchema, { name });

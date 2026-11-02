@@ -214,6 +214,13 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .status[hidden] { display: none; }
 .status[data-level="busy"] { opacity: .8; }
 .status[data-level="error"] { color: var(--notice-alert); }
+/* the drawing step's notice beside it (30/60): the drawings not saved yet, and Undo after a + is taken back */
+.notice { max-width: 40ch; }
+.notice .link { margin-left: 4px; }
+/* the rail's "Yours, hidden: N" line (my drawings left with no +; the drawing step fills it) */
+.yours-hidden { padding: 6px var(--space-3); margin-top: 0; opacity: 1; }
+.yours-hidden[hidden] { display: none; }
+.yours-hidden .link { margin-left: 2px; }
 .sheet-handle { display: none; }
 
 /* the camera's tip: how to move the view, low over the middle of the map on every load, until its × closes it;

@@ -11,9 +11,9 @@ import type { CameraRig } from "@show-the-ground/35-rig-the-camera";
 import type { StructureStats, Structures } from "@show-the-ground/55-raise-the-structures";
 import { drawProposals, type DrawTools } from "@draw-proposals/00-draw-proposals";
 import { MemoryStore, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
-import { ApiStore } from "@vote-on-proposals/40-store-through-the-api";
+import { ApiStore, untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
-import { NamedStore, People } from "@vote-on-proposals/35-name-the-voter";
+import { NamedStore, People, keptName } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
@@ -53,8 +53,21 @@ declare global {
   interface Window { exit12n?: DebugHandle }
 }
 
-/** The API keeps submissions and votes; without it (e.g. `npm run dev` alone) drawings live in memory. */
-async function openTheStore(app: App): Promise<{ store: SubmissionStore; authorId: string; voterId: string; people: People }> {
+/** The API's word on who this browser is: the author id (a hash of the voter id) and the id its votes count under. */
+interface ApiIds { authorId: string; countingId: string }
+/** The store opened at start, and, when the API did not answer, its ids once it does (the store is swapped then). */
+interface Opened { store: SubmissionStore; authorId: string; voterId: string; people: People; api: ApiStore; later: Promise<ApiIds> | null }
+
+/** Said once everything has loaded, so the loading lines that follow do not hide it (as 80-ask-your-name does). */
+function sayWhenReady(app: App, text: string, level: "info" | "error"): void {
+  if (app.state.phase === "ready") { app.status(text, level); return; }
+  const off = app.on("phase", (p) => { if (p === "ready") { off(); app.status(text, level); } });
+}
+
+/** The API keeps submissions and votes. When it does not answer at start (a cold start, a captive portal, `npm run
+ *  dev` alone) the drawings go to a memory store meanwhile, a buffer, not a mode: the API is asked again with backoff
+ *  (and when the browser comes back online), and `later` resolves when it answers, for the swap. */
+async function openTheStore(app: App): Promise<Opened> {
   const voter = identifyTheVoter();
   if (!voter.remembered) app.status("This browser cannot keep a voter id (storage is off): after a reload your drawings are no longer yours to edit", "error");
   const api = new ApiStore(voter.id);
@@ -62,23 +75,30 @@ async function openTheStore(app: App): Promise<{ store: SubmissionStore; authorI
     const { authorId, countingId } = await api.me();
     app.state.storeKind = "api";
     const people = new People(voter.id, authorId, true);
-    return { store: new NamedStore(api, people), authorId, voterId: countingId, people };
+    return { store: new NamedStore(api, people), authorId, voterId: countingId, people, api, later: null };
   } catch (e) {
-    app.status(`Votes API not reachable (${e instanceof Error ? e.message : String(e)}): drawings stay in this browser`, "error");
+    sayWhenReady(app, `Votes API not reachable (${e instanceof Error ? e.message : String(e)}): drawings are kept in this browser until it answers`, "error");
     const people = new People(voter.id, voter.id, false);
-    return { store: new NamedStore(new MemoryStore(), people), authorId: voter.id, voterId: voter.id, people };
+    const later = untilItAnswers(() => api.me(), { onWake: (wake) => window.addEventListener("online", wake) });
+    return { store: new NamedStore(new MemoryStore(), people), authorId: voter.id, voterId: voter.id, people, api, later };
   }
 }
 
+const CONNECTING = "Connecting to the votes API…";
+
 async function main(app: App, debug: DebugHandle) {
   const el = (id: string) => { const e = document.getElementById(id); if (!e) throw new Error(`index.html has no #${id}`); return e; };
-  // The store and the name plate come up while the ground loads behind them.
+  // The store and the name plate come up while the ground loads behind them; a slow API is said after 1.5 s.
+  let shown = "";
+  app.on("status", (s) => { shown = s.text; });
   const opened = openTheStore(app);
+  const slow = setTimeout(() => app.status(CONNECTING, "busy"), 1500);
+  void opened.finally(() => { clearTimeout(slow); if (shown === CONNECTING) app.clearStatus(); });
   const named = opened.then(({ people }) => askYourName(app, people)).then((namePlate) => { debug.namePlate = namePlate; },
     (e: unknown) => app.report(e, "Asking your name"));
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
-  const { store, authorId, voterId, people } = await opened;
+  const { store, authorId, voterId, people, api, later } = await opened;
   debug.people = people;
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
@@ -86,17 +106,31 @@ async function main(app: App, debug: DebugHandle) {
   const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
-  if (app.state.storeKind === "api") {
+  const goLive = () => {
     const live = sharePresence(app, ground, tools, { name: () => people.myName, pulseIn: (id) => hotspots.pulseIn(id) });
     Object.assign(debug, { live: live.stats });
-  }
+  };
+  if (app.state.storeKind === "api") goLive();
+  // The API answers after all: the drawings made meanwhile go to it as this person's own (and a name they chose), the
+  // poll and the live channel start, and the "Offline" notice (step 30/60) clears itself.
+  else later?.then(async (ids) => {
+    people.connect(ids.authorId);
+    if (keptName()) people.setMine(people.myName).catch((e: unknown) => console.warn("Keeping your name on the server", e));
+    app.state.storeKind = "api";
+    await tools.setStore({ store: new NamedStore(api, people), authorId: ids.authorId, voterId: ids.countingId });
+    tools.setPollMs(3000);
+    goLive();
+    app.status(tools.unsaved().length ? `The votes API answers: ${tools.unsaved().length} drawing(s) still to save` : "The votes API answers: your drawings are saved", "info");
+  }).catch((e: unknown) => app.report(e, "Connecting to the votes API"));
   app.setSubmissions(tools.submissions());
   const describer = describeHotspots(app, hotspots, { placeName: "Exit 12N, W 125th St & Riverside Dr", openWindow: !new URLSearchParams(location.search).has("nowindow") });
   Object.assign(debug, { tools, hotspots, describer });
-  // The structures come once the ground has shown, so the first paint neither waits for them nor shares the line with them.
+  // The structures come once the ground has shown, so the first paint neither waits for them nor shares the line with
+  // them (the ground sets terrainLoaded before it announces "ground", so the wait cannot miss it; a ground that failed
+  // to start is already in the status line).
   if (!app.state.terrainLoaded) {
-    const phase = await new Promise<string>((resolve) => { const off = app.on("phase", (p) => { if (p === "ground" || p === "failed") { off(); resolve(p); } }); });
-    if (phase === "failed") return; // the ground's failure is already in the status line
+    if (app.state.phase === "failed") return;
+    await new Promise<void>((resolve) => { const off = app.on("phase", (p) => { if (p === "ground") { off(); resolve(); } }); });
   }
   const structures = await ground.raiseStructures();
   Object.assign(debug, { structures, reloadStructures: async () => { await structures.reload(); return structures.stats; } });

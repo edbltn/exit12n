@@ -79,3 +79,23 @@ describe("People's calls give up on an API that never answers", () => {
     await seen;
   });
 });
+
+describe("People.connect: the API answers after a start without it", () => {
+  it("goes by the API's author id from then on, names me by it, and fetches names again", () => {
+    const people = new People("voter-1", "voter-1", false);
+    expect(people.nameOf("author-1")).toBe(anonymousName("author-1"));
+    people.connect("author-1");
+    expect(people.api).toBe(true);
+    expect(people.myId).toBe("author-1");
+    expect(people.myName).toBe(anonymousName("author-1")); // no name was chosen: the default follows the id the others see
+    expect(people.nameOf("author-1")).toBe(people.myName);
+    expect(people.nameOf("voter-1")).toBe(anonymousName("voter-1"));
+  });
+  it("keeps a name the person chose", async () => {
+    const people = new People("voter-1", "voter-1", false);
+    await people.setMine("Maya");
+    people.connect("author-1");
+    expect(people.myName).toBe("Maya");
+    expect(people.nameOf("author-1")).toBe("Maya");
+  });
+});

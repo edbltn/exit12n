@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiStore, FETCH_TIMEOUT_MS, HttpError, retrying } from "./40-store-through-the-api";
+import { ApiStore, FETCH_TIMEOUT_MS, HttpError, retrying, untilItAnswers } from "./40-store-through-the-api";
 
 /** A fetch that never answers (it does hear the abort, as a browser's does). */
 const silent = vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => {
@@ -80,5 +80,35 @@ describe("retrying", () => {
     const fn = vi.fn().mockRejectedValue(new Error("GET /x: authorId: Required"));
     await expect(retrying(fn, { tries: 3, baseMs: 10 })).rejects.toThrow(/Required/);
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("untilItAnswers keeps asking with backoff, capped, until the call answers", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  it("resolves with the first answer, having waited 2 s, 4 s, 8 s… at most 30 s between tries", async () => {
+    let calls = 0;
+    const me = vi.fn(async () => { calls++; if (calls < 7) throw new TypeError("Failed to fetch"); return { ok: calls }; });
+    const p = untilItAnswers(me, { baseMs: 2000, maxMs: 30000 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(2000); expect(calls).toBe(2);
+    await vi.advanceTimersByTimeAsync(4000); expect(calls).toBe(3);
+    await vi.advanceTimersByTimeAsync(8000); expect(calls).toBe(4);
+    await vi.advanceTimersByTimeAsync(16000); expect(calls).toBe(5);
+    await vi.advanceTimersByTimeAsync(30000); expect(calls).toBe(6);
+    await vi.advanceTimersByTimeAsync(29999); expect(calls).toBe(6);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(p).resolves.toEqual({ ok: 7 });
+  });
+  it("tries at once when woken (the browser came back online)", async () => {
+    let calls = 0, wake = (): void => {};
+    const me = vi.fn(async () => { calls++; if (calls < 2) throw new TypeError("Failed to fetch"); return calls; });
+    const p = untilItAnswers(me, { baseMs: 2000, maxMs: 30000, onWake: (w) => { wake = w; } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+    wake();
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(p).resolves.toBe(2);
   });
 });

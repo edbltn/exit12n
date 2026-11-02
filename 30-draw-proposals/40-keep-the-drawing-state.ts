@@ -17,8 +17,13 @@
 //   any ──Escape──▶ select (a gesture under way is dropped)
 //
 // Nothing stands on the map without a +: a new drawing is saved at once with its author's + (the store casts it in
-// the same write; while that write is on its way the drawing is provisional, and it is dropped if the write fails).
-// A saved drawing whose last + is taken back is hidden from the map (hasSupport), but kept.
+// the same write; while that write is on its way the drawing is provisional). A first save that fails keeps the
+// drawing on the map, marked not saved yet (`isUnsaved`), and is tried again with backoff, on `retrySaves` (the app
+// calls it when the browser comes back online and after every poll that answers) and when the store is swapped
+// (`setStore`: the memory store is a buffer, not a mode); it is dropped only on a 4xx or when its author withdraws it.
+// A saved drawing whose last + is taken back is hidden from the map (hasSupport), but kept: nothing in the tool
+// deletes from a tap (`withdrawSelected` takes the + back, `undoWithdraw` puts it back within UNDO_MS, `showAgain`
+// later); `removeSelected` stays for the admin path only.
 //
 // My drawings are always mine to change (`editable`), whoever has voted on them (`othersVoted` says so). Someone
 // else's drawing, once selected, can be shaped too (`shapeable`), but the change never touches theirs: it is saved as
@@ -31,6 +36,7 @@ import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { TYPES_BY_ID, clampWidth, defaultTypeFor, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, isChange, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
 import { asMove, moveOf, removalOf, type Thing } from "./65-pick-what-is-there";
 
@@ -66,6 +72,12 @@ export interface ToolDeps {
 export const styleOf = (t: ProposalType): Style => ({ typeId: t.id, widthM: t.defaultWidthM, shape: t.shape, color: t.color });
 
 export const OUTSIDE = "outside the editable area";
+/** How long after a withdrawal its Undo still puts the + back. */
+export const UNDO_MS = 5000;
+/** The waits between tries of a save that failed: doubling from the first to the last. */
+export const RETRY_FIRST_MS = 1000, RETRY_MAX_MS = 30000;
+/** A failed save the store will never take (a 4xx: refused, not lost); anything else is tried again. */
+export const permanentFailure = (e: unknown): boolean => e instanceof HttpError && e.status >= 400 && e.status < 500;
 
 /** How far apart a line's nodes (where a bend can be grabbed or made) sit along its path, in metres. */
 export const NODE_STEP_M = 0.5;
@@ -124,8 +136,19 @@ export class DrawingTool {
   style: Style = styleOf(defaultTypeFor("point"));
   /** The turn a new place gets (degrees clockwise from north): the ghost shows it, R and Shift and the wheel set it. */
   placeTurnDeg = 0;
-  /** Drawings put down whose first save (with their author's +) is still on its way. */
+  /** Drawings put down whose first save (with their author's +) is still on its way, or has failed and waits for a retry. */
   private readonly pending = new Set<string>();
+  /** The pending drawings whose last save failed, with why (the card says "not saved yet"; retrySaves tries them again). */
+  private readonly unsaved = new Map<string, string>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryWait = RETRY_FIRST_MS;
+  private retryingNow = false;
+  /** The last + taken back (or the last unsaved drawing dropped), for Undo. */
+  private lastWithdrawn: { sub: Submission; at: number; wasUnsaved: boolean } | null = null;
+  /** Store writes on their way (a poll that lands meanwhile may carry the old version: 00's refresh waits). */
+  private inflight = 0;
+  /** The writes, one after another, so a later change never lands before an earlier one. */
+  private chain: Promise<unknown> = Promise.resolve();
   /** Forks of someone else's drawings still on their way, by the original's id (a second change waits for the first). */
   private readonly forking = new Map<string, Promise<Submission>>();
   draft: Draft | null = null;
@@ -171,6 +194,25 @@ export class DrawingTool {
     return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId) && this.strength(s) > 0);
   }
   isProvisional(s: Submission | null | undefined): boolean { return !!s && this.pending.has(s.id); }
+  /** Put down, but its save failed so far (it stays on the map and is tried again). */
+  isUnsaved(s: Submission | null | undefined): boolean { return !!s && this.unsaved.has(s.id); }
+  /** Why its last save failed ("Failed to fetch", "POST /submissions: no answer in 8 s"), or null when it is saved. */
+  unsavedWhy(s: Submission | null | undefined): string | null { return (s && this.unsaved.get(s.id)) ?? null; }
+  /** The drawings waiting to be saved (the "not saved yet" chip counts them). */
+  unsavedDrawings(): Submission[] { return [...this.unsaved.keys()].map((id) => this.subs.get(id)).filter((s): s is Submission => !!s); }
+  /** My saved drawings that stand nowhere (no + left on them): the rail lists them with "Show again". */
+  hiddenOfMine(): Submission[] { return [...this.subs.values()].filter((s) => this.mine(s) && !this.pending.has(s.id) && !hasSupport(s)); }
+  /** How many store writes are on their way. */
+  writesInFlight(): number { return this.inflight; }
+  /** A store write: counted while on its way, after every write before it, and marking the tool's last change. */
+  private writing<T>(fn: () => Promise<T>): Promise<T> {
+    // nothing on its way: the write starts now (not a tick later); else after the last one
+    const run = this.inflight === 0 ? fn() : this.chain.then(fn, fn);
+    this.inflight++;
+    this.lastChangeAt = Date.now();
+    this.chain = run.catch(() => undefined);
+    return run.finally(() => { this.inflight--; this.lastChangeAt = Date.now(); });
+  }
   /** A gesture is under way (the room's poll waits, so it does not put the stored drawing back under the hand). */
   busy(): boolean { return !!(this.draft || this.reshape || this.move); }
 
@@ -455,36 +497,125 @@ export class DrawingTool {
 
   // ── putting down, confirming, discarding and saving ────────────────────
   /** A new drawing goes down and is saved at once with its author's +: shown (as a ghost) and selected while the
-   *  write is on its way (choosing something else meanwhile does not stop it), dropped if it fails. */
+   *  write is on its way (choosing something else meanwhile does not stop it). A save that fails keeps it on the map,
+   *  not saved yet, and tries again (the promise resolves with the local copy); a 4xx drops it and rejects. */
   private async putDown(sub: Submission): Promise<Submission> {
     this.subs.set(sub.id, sub);
     this.pending.add(sub.id);
     this.mode = "select";
     this.select(sub.id);
-    try { return await this.confirm(sub); } catch (e) { this.discardPending(sub.id); throw e; }
+    return this.confirm(sub);
   }
-  /** Drop a drawing whose first save failed. */
+  /** Drop a drawing whose first save failed or was withdrawn before it landed. */
   private discardPending(id: string): void {
     this.pending.delete(id);
+    this.unsaved.delete(id);
     this.subs.delete(id);
     this.legCache.delete(id);
     if (this.selectedId === id) this.selectedId = null;
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
   }
   /** Save a drawing put down: the store casts its author's + in the same write, and it stands on the map for everyone.
-   *  A change made to it while the write was on its way is saved after it. */
+   *  A failure keeps it (marked not saved yet) and schedules a retry, unless the store refused it (a 4xx). */
   private async confirm(sub: Submission): Promise<Submission> {
-    this.lastChangeAt = Date.now();
-    const saved = await this.deps.store.add(sub);
+    let saved: Submission;
+    try { saved = await this.writing(() => this.deps.store.add(sub)); } catch (e) {
+      if (!this.pending.has(sub.id)) return this.subs.get(sub.id) ?? sub; // withdrawn, or landed by another way, meanwhile
+      if (permanentFailure(e)) { this.discardPending(sub.id); throw e; }
+      this.unsaved.set(sub.id, e instanceof Error ? e.message : String(e));
+      this.scheduleRetry();
+      this.deps.onChange({ handles: true, chrome: true });
+      return this.subs.get(sub.id) ?? sub;
+    }
+    return this.landed(sub, saved);
+  }
+  /** The store took a drawing put down: it is saved. The local copy's changes made meanwhile (a note typed, a turn)
+   *  stay on screen and are saved after it. */
+  private async landed(sub: Submission, saved: Submission): Promise<Submission> {
     this.pending.delete(sub.id);
+    this.unsaved.delete(sub.id);
+    this.retryWait = RETRY_FIRST_MS;
     const local = this.subs.get(sub.id);
     const legs = this.legCache.get(sub.id);
     if (sub.id !== saved.id) { this.subs.delete(sub.id); this.legCache.delete(sub.id); if (legs) this.legCache.set(saved.id, legs); }
-    this.keep(saved);
+    const changed = local && local !== sub && !sameDrawing(local, saved) ? { ...local, id: saved.id, authorId: saved.authorId, authorName: saved.authorName, votes: saved.votes, createdAt: saved.createdAt } : null;
+    this.stored.set(saved.id, saved);
+    this.subs.set(saved.id, changed ?? saved);
     if (this.selectedId === sub.id) this.selectedId = saved.id;
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
-    if (local && local !== sub) return this.save({ ...local, id: saved.id, authorId: saved.authorId, votes: saved.votes, createdAt: saved.createdAt });
+    if (changed) return this.save(changed);
     return saved;
+  }
+  private scheduleRetry(): void {
+    if (this.retryTimer || !this.unsaved.size) return;
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; void this.retrySaves(); }, this.retryWait);
+    this.retryWait = Math.min(RETRY_MAX_MS, this.retryWait * 2);
+  }
+  /** Try again to save every drawing whose save failed (the app calls it on `online` and after a poll that answered;
+   *  the tool itself with backoff). Each is saved as it stands now, changes made meanwhile included. */
+  async retrySaves(): Promise<void> {
+    if (this.retryingNow) return;
+    if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    this.retryingNow = true;
+    try {
+      for (const id of [...this.unsaved.keys()]) {
+        const local = this.subs.get(id);
+        if (!local || !this.pending.has(id)) { this.unsaved.delete(id); continue; }
+        try { await this.confirm(local); } catch (e) { this.deps.onError(e, "Saving the drawing"); }
+      }
+    } finally { this.retryingNow = false; }
+  }
+  /** Take my + back from the selection: with no + left on it the drawing is hidden (kept in the store) and
+   *  unselected; with others still for it only my + goes. A drawing not saved yet is dropped here, with no store
+   *  call. Either way Undo (undoWithdraw) puts it back for UNDO_MS. Null when nothing of mine is selected. */
+  async withdrawSelected(): Promise<Submission | null> {
+    const sel = this.selected();
+    if (!sel || !this.editable(sel)) return null;
+    if (this.pending.has(sel.id)) {
+      this.lastWithdrawn = { sub: sel, at: Date.now(), wasUnsaved: true };
+      this.discardPending(sel.id);
+      return sel;
+    }
+    const saved = await this.writing(() => this.deps.store.vote(sel.id, this.deps.voterId, 0));
+    this.keep(saved);
+    this.lastWithdrawn = { sub: saved, at: Date.now(), wasUnsaved: false };
+    if (!hasSupport(saved)) this.select(null);
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+    return saved;
+  }
+  /** Put back the + just taken (or the unsaved drawing just dropped), within UNDO_MS; false when there is nothing to undo. */
+  async undoWithdraw(): Promise<boolean> {
+    const w = this.lastWithdrawn;
+    if (!w || Date.now() - w.at > UNDO_MS) return false;
+    this.lastWithdrawn = null;
+    if (w.wasUnsaved) { await this.putDown(w.sub); return true; }
+    await this.showAgain(w.sub.id);
+    return true;
+  }
+  /** Cast my + on a drawing of mine again (a hidden one comes back on the map), and select it. */
+  async showAgain(id: string): Promise<void> {
+    const saved = await this.writing(() => this.deps.store.vote(id, this.deps.voterId, 1));
+    this.keep(saved);
+    this.select(id);
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+  }
+  /** Swap the store under the tool (the votes API answered after a start without it): every drawing of mine kept in
+   *  the old store with a + goes to the new one as my own, with my +, as a save to retry; the rest is dropped (the
+   *  app absorbs the new store's list after). */
+  async setStore(next: { store: SubmissionStore; authorId: string; voterId: string }): Promise<void> {
+    const was = this.deps.authorId;
+    this.deps.store = next.store; this.deps.authorId = next.authorId; this.deps.voterId = next.voterId;
+    for (const s of [...this.subs.values()]) {
+      if (this.pending.has(s.id)) continue; // not saved anywhere yet: it goes with the retries as it is
+      if (s.authorId !== was || !hasSupport(s)) { this.subs.delete(s.id); this.stored.delete(s.id); this.legCache.delete(s.id); if (this.selectedId === s.id) this.selectedId = null; continue; }
+      this.subs.set(s.id, { ...s, authorId: next.authorId, authorName: undefined, votes: [], othersVoted: undefined });
+      this.stored.delete(s.id);
+      this.pending.add(s.id);
+      this.unsaved.set(s.id, "not saved yet");
+    }
+    for (const s of this.subs.values()) if (this.pending.has(s.id) && s.authorId === was) this.subs.set(s.id, { ...s, authorId: next.authorId });
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
+    await this.retrySaves();
   }
   /** The store's word on a drawing: shown, and kept as it stands in the store. */
   private keep(s: Submission): void { this.subs.set(s.id, s); this.stored.set(s.id, s); }
@@ -496,8 +627,7 @@ export class DrawingTool {
     const was = this.stored.get(sub.id);
     if (was && sameDrawing(was, sub)) { this.subs.set(was.id, was); this.deps.onChange({ paint: true, handles: true, chrome: true }); return was; }
     if (!this.mine(sub)) return this.fork(sub);
-    this.lastChangeAt = Date.now();
-    const saved = await this.deps.store.update(sub);
+    const saved = await this.writing(() => this.deps.store.update(sub));
     this.keep(saved);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
     return saved;
@@ -519,9 +649,8 @@ export class DrawingTool {
     const original = this.stored.get(changed.id);
     if (original) this.subs.set(original.id, original);
     const copy: Submission = { ...changed, id: newId(), authorId: this.deps.authorId, authorName: undefined, votes: [], createdAt: Date.now(), note: null, othersVoted: undefined, forkedFrom: changed.id };
-    this.lastChangeAt = Date.now();
     let saved: Submission;
-    try { saved = await this.deps.store.add(copy); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
+    try { saved = await this.writing(() => this.deps.store.add(copy)); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
     this.keep(saved);
     this.selectedId = saved.id;
     this.deps.onForked?.(saved);
@@ -637,25 +766,24 @@ export class DrawingTool {
     const note = text.trim().slice(0, 500) || null;
     if ((sel.note ?? null) === note) return;
     if (this.isProvisional(sel)) { this.subs.set(sel.id, { ...sel, note }); return; }
-    this.lastChangeAt = Date.now();
-    this.keep(await this.deps.store.update({ ...sel, note }));
+    this.keep(await this.writing(() => this.deps.store.update({ ...sel, note })));
     this.deps.onChange({ submissions: true });
   }
   async vote(dir: 1 | -1 | 0): Promise<void> {
-    if (!this.selectedId) return;
-    const sel = this.selected();
+    const id = this.selectedId, sel = this.selected();
+    if (!id) return;
     // a drawing on its way to the store already carries its author's +
     if (this.isProvisional(sel)) return;
-    this.lastChangeAt = Date.now();
-    this.keep(await this.deps.store.vote(this.selectedId, this.deps.voterId, dir));
+    this.keep(await this.writing(() => this.deps.store.vote(id, this.deps.voterId, dir)));
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
   }
+  /** Delete the selection from the store: the admin path only (no key or button of the UI reaches it since
+   *  2026-11-01; a tap takes the + back instead, see withdrawSelected). */
   async removeSelected(): Promise<void> {
     const id = this.selectedId, sel = this.selected();
     if (!id || !sel || !this.editable(sel)) return;
     if (this.pending.has(id)) return; // deleted once it has landed, not before
-    this.lastChangeAt = Date.now();
-    await this.deps.store.remove(id);
+    await this.writing(() => this.deps.store.remove(id));
     this.subs.delete(id);
     this.stored.delete(id);
     this.legCache.delete(id);
@@ -688,13 +816,19 @@ export class DrawingTool {
     return best;
   }
 
-  /** Take the store's list as the truth (first load and every poll); returns whether anything changed. */
+  /** Take the store's list as the truth (first load and every poll); returns whether anything changed. A drawing put
+   *  down whose save is still on its way (or waits for a retry) is left alone, unless the list already holds it: then
+   *  its save landed (the answer was lost) and it is kept as saved. */
   absorb(fresh: Submission[]): boolean {
     let dirty = false, unselected = false;
     const seen = new Set<string>();
     for (const s of fresh) {
       seen.add(s.id);
       const have = this.subs.get(s.id);
+      if (this.pending.has(s.id)) {
+        if (have) { void this.landed(have, s).catch((e: unknown) => this.deps.onError(e, "Saving the drawing")); dirty = true; }
+        continue;
+      }
       this.stored.set(s.id, s);
       if (!have || JSON.stringify(have) !== JSON.stringify(s)) { this.subs.set(s.id, s); this.legCache.delete(s.id); dirty = true; }
     }

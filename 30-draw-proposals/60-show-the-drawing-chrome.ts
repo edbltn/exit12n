@@ -11,18 +11,21 @@
 // tree and a place's shape or a line's width (a place's size and angle are the selection box's on
 // the map; a line's width a slider from 0.1 m), and the note, mine to edit; at the foot the same
 // Cast buttons on every drawing, mine or not (+ for, already pressed on what I placed; − against,
-// or on mine, taking my + back; a drawing of mine left with no votes at all is removed, so there
-// is no Delete) and who is for it by name (a change to someone else's is saved as my own version).
+// or on mine, taking my + back: with no + left the drawing is hidden, never deleted, and a notice
+// offers Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
+// and who is for it by name (a change to someone else's is saved as my own version). A drawing
+// whose save failed says "not saved yet" in its card, and one notice beside the status line counts
+// them ("Offline: 2 drawings not saved yet") until they are saved.
 // It renders from the tool's state and calls the tool.
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, hasSupport, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
-import type { DrawingTool, Mode } from "./40-keep-the-drawing-state";
+import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, type PresetKey, type PresetNode } from "./59-group-the-presets";
 
@@ -38,9 +41,33 @@ const keptOpen = (): string[] => {
 const rowId = (n: PresetNode) => (n.typeId ? `preset-${n.typeId}` : `group-${n.key.replace(/:/g, "-")}`);
 const swatch = (n: PresetNode) => (n.colour ? `<span class="swatch" style="background:${n.colour}" aria-hidden="true"></span>` : "");
 
+/** Whether the drawing shortcuts (Backspace, Delete, R, Escape) apply with the focus where it is: on the page itself
+ *  or the canvas, never in a text field, a button or anything editable (Backspace there edits text, as it should). */
+export function shortcutsApplyTo(target: { tagName?: string; isContentEditable?: boolean } | null): boolean {
+  if (!target) return true;
+  const tag = target.tagName?.toUpperCase();
+  return (tag === "BODY" || tag === "CANVAS") && !target.isContentEditable;
+}
+/** What the notice says after my + is taken back: hidden when no + is left on it, else only mine went. */
+export function withdrawWords(s: { votes: readonly { dir: number }[] }): string {
+  return hasSupport(s) ? "Your + is taken back" : "Hidden";
+}
+/** The standing notice: the drawings not saved yet, and that the votes API is not answering (the memory store is
+ *  the buffer then); empty when everything is saved through the API. */
+export function noticeText(storeKind: "api" | "memory", unsaved: number): string {
+  const n = unsaved === 1 ? "1 drawing not saved yet" : `${unsaved} drawings not saved yet`;
+  if (storeKind === "memory") return unsaved ? `Offline: ${n}` : "Offline: the votes API is not answering · drawings are kept in this browser until it does";
+  return unsaved ? `${n} · trying again` : "";
+}
+
 export class DrawingChrome {
   private readonly presets = Object.assign(document.createElement("div"), { className: "plate popover presets", id: "presets" });
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
+  /** One line beside the status line: the drawings not saved yet, and Undo for 5 s after a + is taken back. */
+  private readonly notice = Object.assign(document.createElement("div"), { className: "plate status notice", id: "draw-notice" });
+  private undo: { words: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** The notice as last rendered (it is redrawn only when its words change, so its buttons stay put under a click). */
+  private noticeHtml = "";
   private search = "";
   /** The row the arrow keys have reached in the Add menu (a group's or a type's key), and the groups open in it. */
   private active: string | null = null;
@@ -54,8 +81,10 @@ export class DrawingChrome {
     private readonly pictures: PresetPictures) {
     document.body.append(this.presets);
     ground.rail.appendChild(this.card);
+    (document.getElementById("chrome") ?? document.body).appendChild(this.notice);
     this.presets.hidden = true;
     this.card.hidden = true;
+    this.notice.hidden = true;
     app.on("menu", () => this.renderPresets());
     // a picture arrived: swap it in where City Edit's icon stood
     pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderCard(); };
@@ -74,6 +103,42 @@ export class DrawingChrome {
     this.renderTools();
     this.renderPresets();
     this.renderCard();
+    this.renderNotice();
+  }
+
+  // ── the notice: not saved yet, and Undo ────────────────────────────────
+  private renderNotice(): void {
+    const standing = noticeText(this.app.state.storeKind, this.tool.unsavedDrawings().length);
+    const parts = [
+      this.undo ? `<span id="undo-words">${escapeHtml(this.undo.words)}.</span> <button type="button" class="link" id="undo">Undo</button>` : "",
+      standing ? `<span id="unsaved-words">${escapeHtml(standing)}</span>${this.tool.unsavedDrawings().length ? ` <button type="button" class="link" id="retry-saves">Try now</button>` : ""}` : "",
+    ].filter(Boolean);
+    this.notice.hidden = !parts.length;
+    const html = parts.length ? `<span role="status" aria-live="polite">${parts.join(" · ")}</span>` : "";
+    if (html === this.noticeHtml) return;
+    this.noticeHtml = html;
+    if (!html) { this.notice.innerHTML = ""; return; }
+    this.notice.dataset.level = standing && !this.undo ? "error" : "info";
+    renderKeepingFocus(this.notice, html);
+    this.notice.querySelector("#undo")?.addEventListener("click", () => this.act(this.undoWithdraw(), "Putting your + back"));
+    this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the drawings"));
+  }
+  /** Take my + back from the selection (the "−", the "+" pressed again, Backspace, Delete): the tool hides or drops
+   *  it, and the notice offers Undo for UNDO_MS. */
+  async withdrawSelected(): Promise<void> {
+    const sel = this.tool.selected();
+    const out = await this.tool.withdrawSelected();
+    if (!out) return;
+    if (this.undo) clearTimeout(this.undo.timer);
+    const words = sel && this.tool.isProvisional(sel) ? "Dropped (it was not saved yet)" : withdrawWords(out);
+    this.undo = { words, timer: setTimeout(() => { this.undo = null; this.renderNotice(); }, UNDO_MS) };
+    this.renderNotice();
+  }
+  private async undoWithdraw(): Promise<void> {
+    if (this.undo) { clearTimeout(this.undo.timer); this.undo = null; }
+    const done = await this.tool.undoWithdraw();
+    this.renderNotice();
+    if (!done) this.app.status("Too late to undo: the + can be cast again from the drawing's card", "info");
   }
 
   // ── the toolbar's tools: Add ▾ and Select ──────────────────────────────
@@ -285,7 +350,7 @@ export class DrawingChrome {
     if (fresh) this.keepInView(sel);
   }
   private cardHtml(sel: Submission): string {
-    const t = this.tool, mine = t.isMine(sel), editable = t.editable(sel), shapeable = t.shapeable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel);
+    const t = this.tool, mine = t.isMine(sel), editable = t.editable(sel), shapeable = t.shapeable(sel), myVote = t.myVoteOn(sel), provisional = t.isProvisional(sel), unsaved = t.isUnsaved(sel);
     const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up, net = netVotes(sel);
     const nb = (s: string) => s.replace(/ /g, "&nbsp;");
     // who is for it and who against, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more"
@@ -299,7 +364,7 @@ export class DrawingChrome {
     return `
       <div class="head">
         ${this.icon(sel.typeId)}
-        <div class="title"><div class="eyebrow">${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!provisional && !up ? " · hidden (no +)" : ""}</div>
+        <div class="title"><div class="eyebrow">${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${unsaved ? ` · <span id="unsaved" title="${escapeHtml(t.unsavedWhy(sel) ?? "")}">not saved yet</span>` : !provisional && !up ? " · hidden (no +)" : ""}</div>
           ${custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`}</div>
         <div class="tools"><button id="close" title="Close" aria-label="Close the selection">–</button></div>
       </div>
@@ -307,10 +372,11 @@ export class DrawingChrome {
       <div class="eyebrow" style="margin-top:10px">Note</div>
       ${editable ? `<textarea id="note" maxlength="500" aria-label="Note" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>` : `<div class="description">${sel.note ? escapeHtml(sel.note) : "<span class=muted>No note.</span>"}</div>`}
       <div class="meta">${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}${editable ? (sel.kind === "line" ? " · drag the line to bend it, an end to move it" : " · the box turns and sizes it") : ""}</div>
+      ${mine && !provisional && !up ? `<div class="hint" id="hidden-hint">Hidden: no + is left on it. <button type="button" class="link" id="show-again">Show again</button></div>` : ""}
       <div class="cast-row" id="cast"><span class="label">Cast</span>
         <div class="cast">
-          <button class="down" id="cast-down" aria-pressed="${!mine && myVote === -1}" ${mine && myVote !== 1 ? "disabled" : ""}
-            title="${mine ? "Take your + back (with no votes left, it is removed)" : removal ? "Keep it" : "Vote against"}" aria-label="${mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`}">−</button>
+          <button class="down" id="cast-down" aria-pressed="${!mine && myVote === -1}" ${mine && myVote !== 1 && !provisional ? "disabled" : ""}
+            title="${mine ? (provisional ? "Drop it (it is not saved yet)" : "Take your + back (with no + left it is hidden, not deleted; Undo for 5 s)") : removal ? "Keep it" : "Vote against"}" aria-label="${mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`}">−</button>
           <button class="up" id="cast-up" aria-pressed="${myVote === 1}" title="${removal ? "Remove it" : "Vote for"}" aria-label="${removal ? "Vote to remove it" : "Vote for"}, ${up} so far">+</button>
         </div>
         <span class="tally"><span class="net">${net > 0 ? "+" : ""}${net}</span> <span class="muted nowrap">${removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`}</span></span>
@@ -321,15 +387,13 @@ export class DrawingChrome {
   private bindCard(sel: Submission): void {
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
     card.querySelector("#close")!.addEventListener("click", () => t.select(null));
-    // one path for every drawing: + toggles my +, − my − (on mine it only takes my + back); a drawing of mine that is
-    // left with no votes at all is removed from the store and the map
-    const cast = (dir: 1 | -1 | 0) => this.act((async () => {
-      await t.vote(dir);
-      const now = t.selected();
-      if (now && now.id === sel.id && t.isMine(now) && now.votes.length === 0) await t.removeSelected();
-    })(), "Voting");
-    card.querySelector("#cast-up")?.addEventListener("click", () => cast(myVote === 1 ? 0 : 1));
-    card.querySelector("#cast-down")?.addEventListener("click", () => cast(t.isMine(sel) || myVote === -1 ? 0 : -1));
+    // one path for every drawing: + toggles my +, − my −; on mine either takes my + back (withdrawSelected: hidden
+    // with no + left, never deleted, Undo in the notice)
+    const cast = (dir: 1 | -1 | 0) => this.act(t.vote(dir), "Voting");
+    const mine = t.isMine(sel);
+    card.querySelector("#cast-up")?.addEventListener("click", () => (mine && myVote === 1 ? this.act(this.withdrawSelected(), "Taking your + back") : cast(myVote === 1 ? 0 : 1)));
+    card.querySelector("#cast-down")?.addEventListener("click", () => (mine ? this.act(this.withdrawSelected(), "Taking your + back") : cast(myVote === -1 ? 0 : -1)));
+    card.querySelector("#show-again")?.addEventListener("click", () => this.act(t.showAgain(sel.id), "Showing it again"));
     const note = card.querySelector<HTMLTextAreaElement>("#note");
     let noteTimer: ReturnType<typeof setTimeout> | null = null;
     note?.addEventListener("input", () => { if (noteTimer) clearTimeout(noteTimer); noteTimer = setTimeout(() => this.act(t.setNote(note.value), "Saving the note"), 600); });

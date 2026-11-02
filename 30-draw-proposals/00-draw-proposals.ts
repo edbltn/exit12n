@@ -22,14 +22,14 @@
 import { Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
-import type { Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SurfaceRouter } from "./30-request-a-route";
 import { DrawingTool, OUTSIDE, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode } from "./40-keep-the-drawing-state";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
-import { DrawingChrome } from "./60-show-the-drawing-chrome";
+import { DrawingChrome, shortcutsApplyTo } from "./60-show-the-drawing-chrome";
 import { ChangeObjects, ExistingPanel, loadWhatIsThere, pickStandingTree, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 
@@ -77,8 +77,21 @@ export interface DrawTools {
   /** Every object asked for has its model (or failed): for the checks' screenshots. */
   modelsSettled(): Promise<void>;
   routeStats: { legs: number; totalMs: number };
-  /** "api" or "memory": which store is behind the drawings (for the checks). */
-  storeKind: string;
+  /** "api" or "memory": which store is behind the drawings now (for the checks; it changes when the API answers late). */
+  readonly storeKind: string;
+  /** Swap the store under the drawings (the votes API answered after a start without it): what was drawn meanwhile
+   *  is saved there as the author's own, then the store's list is taken as the truth. */
+  setStore(next: { store: SubmissionStore; authorId: string; voterId: string }): Promise<void>;
+  /** The drawings put down whose save failed so far (kept on the map, tried again). */
+  unsaved(): Submission[];
+  /** Try again now to save them (the app calls it when the browser is back online). */
+  retrySaves(): Promise<void>;
+  /** My saved drawings with no + left on them (hidden from the map); `showAgain` casts my + back on one. */
+  hiddenOfMine(): Submission[];
+  showAgain(id: string): Promise<void>;
+  /** Take my + back from the selection (hidden, never deleted; Undo for 5 s), as Backspace and the card's "−" do. */
+  withdrawSelected(): Promise<void>;
+  undoWithdraw(): Promise<boolean>;
   /** Click the bend `index` of a line I may shape: it is removed and the path re-routed (null when nothing changed). */
   removeBend(subId: string, index: number): Promise<Submission | null>;
   /** Re-read the drawings now (the live channel calls it on every change): absorbed, or while someone is mid-edit tried
@@ -113,9 +126,13 @@ export const GROUND_HOVER = "exit12n-ground-hover", GROUND_CLICK = "exit12n-grou
 const DRAG_PX = 5;
 /** A grab on a drawing counts within this many screen pixels of it. */
 const GRAB_PX = 8;
+/** Said when a drawing's first save failed: it is kept, and saved when the API answers. */
+const NOT_SAVED_YET = "Not saved yet: the votes API did not answer. It stays on the map and is saved when it does";
 
 export async function drawProposals(app: App, ground: Ground, opts: DrawOptions): Promise<DrawTools> {
   const { grid, grids, region } = ground;
+  /** The store behind the drawings now (swapped by setStore when the API answers late). */
+  let store = opts.store;
   // Drawing reaches the whole neighbourhood: route on the 1 m inner grid or the 2 m one around it.
   const router = new SurfaceRouter(grids.list.slice(0, 2));
   const act = (p: Promise<unknown>, what: string) => { p.catch((e: unknown) => app.report(e, what)); };
@@ -142,10 +159,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       changes?.setTag(tool.selectedThing ?? painter?.hoverThing ?? null);
     }
     if (c.submissions) app.setSubmissions(tool.submissions());
+    // the rail's "Yours, hidden: N" line (20/70): my drawings left with no +, each brought back with my +
+    if (c.submissions || c.chrome) ground.controls.setYoursHidden(tool.hiddenOfMine().map((s) => ({ id: s.id, name: nameOf(s) })), (id) => act(tool.showAgain(id), "Showing it again"));
     announcePlacing();
   };
   const tool = new DrawingTool({
-    store: opts.store, authorId: opts.authorId, voterId: opts.voterId ?? opts.authorId,
+    store, authorId: opts.authorId, voterId: opts.voterId ?? opts.authorId,
     route: (a, b) => router.route(a, b),
     toXYZ: (p, z) => grids.toLocal(p.lat, p.lon, z),
     toLatLon: ([x, y]) => grid.local.toLatLon(x, y),
@@ -292,7 +311,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       if (boxed && g.base) tool.restore(g.base);
       return;
     }
-    if (g.kind === "path") act(tool.endPath().then((s) => { app.status(s ? "Saved with your +" : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path");
+    if (g.kind === "path") act(tool.endPath().then((s) => { app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path");
     else if (reshapes(g.kind)) act(tool.endReshape(), "Saving the line");
     else if (g.kind === "move") act(tool.endMove(), "Moving the shape");
     // the box's handles and a pinch preview quietly: one save of the whole shape (its turn with it); a handle pressed and
@@ -382,11 +401,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     ground.flashBoundary(p.x, p.y);
     app.status(`Outside the study area: ${OUTSIDE}`, "info");
   }
-  /** Put the armed preset down at a point, as the ghost showed it (refused outside the drawable area). */
+  /** Put the armed preset down at a point, as the ghost showed it (refused outside the drawable area). A save that
+   *  fails keeps it on the map: said so, and tried again. */
   function place(p: Pick): void {
     if (!p.inRegion) { refuse(p); return; }
     const moving = tool.movingThing;
-    act(tool.placeDot(p).then(() => app.status(moving ? `Proposed: move the ${moving.label} here, with your +` : "Placed, with your +", "info")), "Placing the proposal");
+    act(tool.placeDot(p).then((s) => app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info")), "Placing the proposal");
   }
   /** The thing already there a client pixel points at: a tree standing in front of the point (by the ray), else, over no
    *  drawing, the thing on the ground there. Null before the things have loaded. */
@@ -566,8 +586,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
 
   // ── the keyboard ───────────────────────────────────────────────────────
   window.addEventListener("keydown", (ev) => {
-    const t = ev.target as HTMLElement | null;
-    if (t && t !== document.body && !(t instanceof HTMLCanvasElement)) return;
+    // never in a text field or on a button: Backspace there edits text; Delete and Backspace take the + back, not the drawing
+    if (!shortcutsApplyTo(ev.target as HTMLElement | null)) return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key === "Escape") {
       if (gesture) { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); return; }
@@ -579,23 +599,24 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if ((ev.key === "r" || ev.key === "R") && tool.mode === "place") { tool.turnPlacement(ev.shiftKey ? -15 : 15); return; }
     const sel = tool.selected();
-    if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.editable(sel)) act(tool.removeSelected(), "Deleting the drawing");
+    // Delete and Backspace take my + back (hidden, never deleted; Undo in the notice for 5 s), the same as the card's "−"
+    if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.editable(sel)) { ev.preventDefault(); act(chrome!.withdrawSelected(), "Taking your + back"); }
     if ((ev.key === "r" || ev.key === "R") && sel?.kind === "point" && tool.shapeable(sel)) act(tool.setRotation((sel.rotationDeg ?? 0) + (ev.shiftKey ? -15 : 15)), "Turning the shape");
   });
 
   // ── load existing, then keep in step with the room ─────────────────────
-  tool.absorb(await opts.store.list());
+  tool.absorb(await store.list());
   chrome.render();
   app.setSubmissions(tool.submissions());
   // Not absorbed while someone is mid-edit: a gesture, a field of the card or the popup (a refresh would put the
-  // stored note or width back under their cursor), a Shift-wheel turn waiting to be saved; and a list asked for
-  // before the tool's last change is stale.
+  // stored note or width back under their cursor), a Shift-wheel turn waiting to be saved, a write still on its
+  // way (the list may carry the old version); and a list asked for before the tool's last change is stale.
   const editing = () => { const a = document.activeElement; return !!a && !!a.closest("#draw-card, #shape-popup") && a.matches("input, textarea, select"); };
   let retry: ReturnType<typeof setTimeout> | null = null;
   async function refresh(): Promise<void> {
     const asked = Date.now();
-    const fresh = await opts.store.list();
-    if (gesture || tool.busy() || editing() || turnTimer || tool.lastChangeAt >= asked) {
+    const fresh = await store.list();
+    if (gesture || tool.busy() || editing() || turnTimer || tool.writesInFlight() > 0 || tool.lastChangeAt >= asked) {
       retry ??= setTimeout(() => { retry = null; void refresh().catch((e: unknown) => app.report(e, "Refreshing the drawings")); }, 1000);
       return;
     }
@@ -606,6 +627,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     try {
       await refresh();
       if (failing) { failing = false; app.clearStatus(); }
+      // the store answers: the drawings whose save failed get another go
+      if (tool.unsavedDrawings().length) void tool.retrySaves();
     } catch (e) {
       // Say so once while the store is unreachable, not every 3 s.
       if (!failing) app.report(e, "Refreshing the drawings");
@@ -614,10 +637,21 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   };
   const setPollMs = (ms: number) => { if (poll) clearInterval(poll); poll = ms > 0 ? setInterval(() => void tick(), ms) : null; };
   setPollMs(opts.pollMs ?? 0);
+  // back online: the drawings not saved yet go now, not at the next backoff
+  window.addEventListener("online", () => { if (tool.unsavedDrawings().length) void tool.retrySaves(); });
 
   const gestureDone = (s: Submission | null): Submission => { if (!s) throw new Error("the drawing did not change (outside the editable area, or no route)"); return s; };
   return {
-    storeKind: app.state.storeKind,
+    get storeKind() { return app.state.storeKind; },
+    async setStore(next) {
+      store = next.store;
+      await tool.setStore(next);
+      tool.absorb(await store.list());
+      app.setSubmissions(tool.submissions());
+    },
+    unsaved: () => tool.unsavedDrawings(), retrySaves: () => tool.retrySaves(),
+    hiddenOfMine: () => tool.hiddenOfMine(), showAgain: (id) => tool.showAgain(id),
+    withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
     setMode: (m) => tool.setMode(m), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),
     setRotation: (deg) => tool.setRotation(deg), setLabel: (text) => tool.setLabel(text),
