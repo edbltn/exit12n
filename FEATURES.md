@@ -55,6 +55,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   1.2 km, nothing beyond. done. Verify: `?view=overview` shows no trees past 1.2 km; `?stats=1` triangle count.
 - Layers plate only Trees, Buildings, Bridges (10/24 evening; the Summer grass setting was removed 10/28). done. Verify: the Layers popover.
 - The Add tree preset's picture and object match the map's trees: City Edit's tree5 model (10/24 evening). done.
+- Soft areas lie on the ground (11/1, Eric via the fix shepherd): a meadow, lawn, garden, sand pit or dog run drapes
+  the hill instead of cutting into it; courts, pads and paving stay flat on their skirt (built ground). staged. Verify:
+  place a pollinator meadow on the ramp's slope at `?view=ramp&distance=40`: it follows the ground.
 - Trees a little smaller (11/1): drawn at 85 % of measured height and crown, every level of detail alike. staged.
   Verify: `TREE_SCALE` in 20-show-the-ground/56-raise-the-trees.ts; `npx vitest run 20-show-the-ground/56-raise-the-trees`.
 - Existing courts stand as the same court object the court presets use (11/1, "replace them with their proposal
