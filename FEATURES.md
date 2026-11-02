@@ -200,6 +200,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Others' placements as paler 2D ghost sprites with the person's name and the proposal text; a placement effect that
   bleeds into the heat; RuneScape-style budget: server authority, 4 Hz ticks, sprite atlas, interest management (10/24
   evening). done (local; live after the API deploy). Verify: two browsers on the site; `window.exit12n.live` counters; the live pane's probe saw a ghost on the other page within 16 ms.
+- Others' ghosts are the object itself in translucent white over a white outline of its footprint, colour only once
+  placed (11/1, Eric via the fix shepherd; replaces the coloured plates below); each ghost's object one merged mesh. staged.
+  Verify: run the simulator; `?view=ramp&distance=150`: white translucent benches and trees circling.
 - Others' ghosts show the outline of what they are placing (10/28): a circle or turned square of its radius, or a
   route's strip along its last positions, thin outline over a 20 % fill in the type's colour, paler than one's own;
   one instanced quad, pooled. done (local). Verify: `.venv/bin/python check-it-works/60-simulate-the-neighbours.py
