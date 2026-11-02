@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
-import { GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, settleHeight, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, settleHeight, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -311,5 +311,81 @@ describe("whiteGhostOf, a mirrored part", () => {
       const face = b.sub(a).cross(c.sub(a));
       expect(face.dot(n.fromBufferAttribute(nor, t))).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the hill weirdly\")", () => {
+  // the bank again: half a metre up per metre north
+  const worldOf = (o: Object3D) => o.getWorldPosition(new Vector3());
+  const groundUnder = (w: Vector3) => bank(w.x, -w.z);
+  const drapeErrors = (obj: Object3D) => {
+    obj.updateMatrixWorld(true);
+    const out: number[] = [];
+    obj.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || !m.userData.drape) return;
+      const p = m.geometry.getAttribute("position"), v = new Vector3();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); out.push(Math.abs(v.y - (groundUnder(v) + DRAPE_LIFT_M))); }
+    });
+    return out;
+  };
+
+  it("lays the meadow's ground on the hill wherever it stands and however it is turned, with no skirt", () => {
+    const meadow = pointObject(fakeKit().kit, "pollinator-meadow", 24, "circle");
+    for (const [x, y, turn] of [[0, 0, 0], [30, -12, 35], [-5, 40, 200]] as const) {
+      standAt(meadow, bank, x, y, turn);
+      const errs = drapeErrors(meadow);
+      expect(errs.length).toBeGreaterThan(300);
+      expect(Math.max(...errs)).toBeLessThan(0.001);
+    }
+    expect(meadow.getObjectByName("skirt")).toBeUndefined();
+    expect(meadow.position.y).toBeCloseTo(bank(-5, 40), 6); // its base: the ground at its centre
+  });
+
+  it("settles what stands on it (the flowers, the tables, the dog run's bench) at its own feet, not at the centre's height", () => {
+    for (const [id, w] of [["pollinator-meadow", 24], ["picnic-area", 14], ["dog-run", 14]] as const) {
+      const obj = pointObject(fakeKit().kit, id, w, id === "dog-run" ? "square" : "circle");
+      standAt(obj, () => 0, 0, 0, 0);
+      obj.updateMatrixWorld(true);
+      const rest = new Map<Object3D, number>();
+      for (const c of obj.children) if (!c.userData.drape) rest.set(c, worldOf(c).y);
+      standAt(obj, bank, 0, 0, 20);
+      obj.updateMatrixWorld(true);
+      let far = 0;
+      for (const [c, y0] of rest) {
+        const w = worldOf(c), lift = w.y - groundUnder(w) - y0;
+        far = Math.max(far, Math.abs(-w.z));
+        // a rider wider than a pad (a fence) stands at the ground at its centre; one on feet settles at most MAX_SINK_M
+        expect(lift, `${id}: ${c.name || c.type} at ${w.x.toFixed(1)}, ${(-w.z).toFixed(1)}`).toBeLessThanOrEqual(0.001);
+        expect(lift, id).toBeGreaterThanOrEqual(-MAX_SINK_M - 0.001);
+      }
+      expect(far, id).toBeGreaterThan(3); // some rider stands metres up or down the bank
+    }
+  });
+
+  it("keeps a court flat on its pad with its skirt down the bank", () => {
+    const court = pointObject(fakeKit().kit, "tennis-court", 30, "square");
+    court.userData.feet = feetOf(court);
+    court.add(padSkirt(court, court.userData.feet));
+    standAt(court, bank, 0, 0, 0);
+    expect(drapeErrors(court)).toHaveLength(0);
+    expect(court.getObjectByName("skirt")!.visible).toBe(true);
+    expect(court.position.y).toBe(0);
+  });
+
+  it("drapes a live ghost's ground too: kept apart from the merged white body", () => {
+    const obj = whiteGhostOf(fakeKit().kit, "pollinator-meadow", 24, "circle")!;
+    expect(obj.getObjectByName("skirt")).toBeUndefined();
+    standAt(obj, bank, 8, 8, 10);
+    const errs = drapeErrors(obj);
+    expect(errs.length).toBeGreaterThan(300);
+    expect(Math.max(...errs)).toBeLessThan(0.001);
+    // and its merged flowers follow the bank, each part as high over the ground under it as it stood on the flat
+    const body = obj.getObjectByName("white-ghost-body") as Mesh;
+    const p = body.geometry.getAttribute("position"), v = new Vector3();
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(body.matrixWorld); const d = v.y - groundUnder(v); lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    expect(lo).toBeGreaterThan(-0.05);
+    expect(hi).toBeLessThan(1.2); // the tallest flower's top: 0.75 + 0.34 m
   });
 });

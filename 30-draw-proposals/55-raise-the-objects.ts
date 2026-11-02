@@ -6,7 +6,9 @@
 // little into the bank, but never more than MAX_SINK_M below the ground at its centre. A
 // pad or slab (a court, a pit, a plaza: feet wider than PAD_M) never sinks: it stands at the
 // ground at its centre, with a skirt of its own material run down to its lowest corner
-// (cut and fill, at most MAX_SKIRT_M). The objects take the tiers' look (greyed in
+// (cut and fill, at most MAX_SKIRT_M). A soft area (a meadow, a lawn, a dog run: 15's DRAPED)
+// neither settles nor skirts: its ground is draped on the terrain vertex by vertex and each
+// thing on it (a flower, a table, a bench) settles at its own feet. The objects take the tiers' look (greyed in
 // the neighbourhood) and the scene's light, but cast and take no shadow, and nothing is
 // drawn under them (Eric, 2026-11-01: "don't put shadows on them"). The selection and the
 // drawing under the pointer stay where they stand: the overlay's outline and the selection
@@ -25,9 +27,10 @@ import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, 
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
+import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle } from "@vote-on-proposals/15-model-each-proposal";
+import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround } from "@vote-on-proposals/15-model-each-proposal";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 
@@ -43,6 +46,8 @@ function shadowless<T extends Object3D>(obj: T): T {
   obj.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   return obj;
 }
+
+export { DRAPE_LIFT_M };
 
 /** What counts as an object's feet: its geometry within this much of its lowest point (m). */
 const FEET_M = 0.25;
@@ -148,9 +153,12 @@ export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
  *  standing on the ground. */
 function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
   const body = pointObject(kit, g.typeId, g.widthM, g.shape);
-  const feet = feetOf(body);
+  const soft = !!body.userData.drapes;
+  const feet = soft ? [] : feetOf(body);
   if (isPad(feet)) body.add(padSkirt(body, feet));
-  body.add(footprint(g.widthM, g.shape, g.color));
+  // a soft area's footprint is its draped ground (one of the type's colour where it has none of its own)
+  if (!soft) body.add(footprint(g.widthM, g.shape, g.color));
+  else if (!body.children.some((c) => c.userData.drape)) body.add(softGround(g.widthM, g.shape, g.color));
   restyle(body, g.ok ? { opacity: GHOST.opacity } : { opacity: GHOST.opacity, tint: GHOST.refused });
   const obj = new Group();
   obj.add(shadowless(body));
@@ -169,13 +177,22 @@ export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shap
   body.traverse((o) => { if (o.userData.standIn) standIn = true; if ((o as Mesh).isMesh) meshes++; });
   if (standIn || !meshes) { dispose(body); return null; }
   const heightM = new Box3().setFromObject(body).max.y;
-  const feet = feetOf(body);
+  const soft = !!body.userData.drapes;
+  const feet = soft ? [] : feetOf(body);
   restyle(body, WHITE_GHOST);
   const obj = new Group();
   obj.name = "white-ghost";
-  const one = mergedInto(body);
-  if (!one) { dispose(body); return null; }
-  obj.add(one);
+  // a soft area's ground stays apart, to be draped where it stands; the rest merges and stands as one on it
+  const grounds = soft ? body.children.filter((c) => c.userData.drape) : [];
+  for (const m of grounds) body.remove(m);
+  const one = grounds.length && !body.children.length ? null : mergedInto(body);
+  if (!one && !grounds.length) { dispose(body); return null; }
+  if (one) {
+    if (soft) one.userData.follow = true; // its flowers or tables follow the ground under each of them (layOnGround)
+    obj.add(one);
+  }
+  obj.add(...grounds);
+  if (soft) obj.userData.drapes = true;
   if (isPad(feet)) {
     const skirt = padSkirt(body, feet); // apart: its depth is set where it stands
     skirt.userData.ghost = true;
@@ -311,11 +328,76 @@ export class GhostObjectPool {
 /** Put a point object where it stands (local metres; turned clockwise from north, seen from above) and hang a pad's
  *  skirt down to the ground at its lowest corner. */
 export function standAt(obj: Object3D, heightAt: (x: number, y: number) => number, x: number, y: number, rotationDeg: number): void {
-  const st = standOn(heightAt, x, y, (obj.userData.feet as [number, number][] | undefined) ?? [], rotationDeg);
+  const soft = softPartOf(obj);
+  const st = standOn(heightAt, x, y, soft ? [] : (obj.userData.feet as [number, number][] | undefined) ?? [], rotationDeg);
   obj.position.set(x, st.y, -y);
   obj.rotation.y = -(rotationDeg * Math.PI) / 180;
   const skirt = obj.getObjectByName("skirt");
   if (skirt) { skirt.scale.y = Math.max(0.01, st.skirtM); skirt.visible = st.skirtM > 0.01; }
+  if (soft) layOnGround(obj, soft, heightAt, st.y, `${x}|${y}|${rotationDeg}`);
+}
+
+/** A merged body over a soft area: each vertex as high over the ground under it as it was built over y = 0 (its heights
+ *  kept from the first time), the object's base taken off; normals kept (a ghost's parts lean a little on a slope). */
+function followGround(m: Mesh, place: Matrix4, heightAt: (x: number, y: number) => number, base: number): void {
+  const pos = m.geometry.getAttribute("position");
+  const rest = (m.userData.restHeights ??= Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i))) as Float32Array;
+  for (let i = 0; i < pos.count; i++) {
+    cornerV.set(pos.getX(i), 0, pos.getZ(i)).applyMatrix4(place);
+    const h = heightAt(cornerV.x, -cornerV.z);
+    pos.setY(i, rest[i]! + (Number.isFinite(h) ? h - base : 0));
+  }
+  pos.needsUpdate = true;
+  m.geometry.computeBoundingBox();
+  m.geometry.computeBoundingSphere();
+}
+
+/** The group of a soft area (15's DRAPED) within an object, if it is one: the object itself, or the body a ghost wraps. */
+function softPartOf(obj: Object3D): Object3D | null {
+  if (obj.userData.drapes) return obj;
+  return obj.children.find((c) => c.userData.drapes) ?? null;
+}
+
+const relM = new Matrix4(), toSceneM = new Matrix4(), cornerV = new Vector3();
+/** A soft area where it stands (its base `baseY`, the ground at its centre): its ground draped vertex by vertex, and
+ *  each other thing on it (a flower, a table, a fence: the soft group's direct children) raised or lowered by the
+ *  ground under its own feet, the way a whole object settles: the lowest under its feet's corners, at most MAX_SINK_M
+ *  under the ground at their middle; one wider than a pad (a fence round it) at the ground at its middle. A live
+ *  ghost's merged body (`follow`) has each vertex raised by the ground under it instead. Its parts
+ *  stand in the frame the object stands in (its parent's, the scene's), unscaled and turned only about the vertical.
+ *  Laid again only when it stands somewhere new (`at`). */
+function layOnGround(obj: Object3D, soft: Object3D, heightAt: (x: number, y: number) => number, baseY: number, at: string): void {
+  if (obj.userData.laidAt === at) return;
+  obj.userData.laidAt = at;
+  obj.updateMatrix();
+  obj.updateMatrixWorld(true);
+  const toObj = new Matrix4().copy(obj.matrixWorld).invert();
+  const sceneOf = (o: Object3D) => toSceneM.multiplyMatrices(obj.matrix, relM.multiplyMatrices(toObj, o.matrixWorld));
+  const base = Number.isFinite(baseY) ? baseY : 0;
+  for (const c of soft.children) {
+    if (c.name === "skirt") continue;
+    if (c.userData.drape) {
+      const m = c as Mesh;
+      drapeOnGround(m.geometry, heightAt, DRAPE_LIFT_M, sceneOf(m));
+      continue;
+    }
+    if (c.userData.follow) { followGround(c as Mesh, sceneOf(c), heightAt, base); continue; }
+    c.userData.restY ??= c.position.y;
+    const feet = (c.userData.feet ??= feetOf(c)) as [number, number][];
+    if (!feet.length) continue;
+    const place = sceneOf(c);
+    const hs: number[] = [];
+    let mx = 0, my = 0;
+    for (const [fx, fy] of feet) {
+      cornerV.set(fx, 0, -fy).applyMatrix4(place);
+      mx += cornerV.x / feet.length; my += -cornerV.z / feet.length;
+      const h = heightAt(cornerV.x, -cornerV.z);
+      if (Number.isFinite(h)) hs.push(h);
+    }
+    const mid = heightAt(mx, my);
+    const h = !Number.isFinite(mid) ? (hs.length ? Math.min(...hs) : base) : isPad(feet) || !hs.length ? mid : Math.max(Math.min(...hs), mid - MAX_SINK_M);
+    c.position.y = (c.userData.restY as number) + h - base;
+  }
 }
 
 /** A line drawing's lane strip as a ghost: translucent, draped on the ground like the strip it will become. */
@@ -468,7 +550,7 @@ export class DrawingObjects {
     // waiting for its author's +: a ghost of itself
     const obj = provisional ? ghostOf(this.kit, { typeId: s.typeId, widthM: s.widthM, shape, color: s.color, ok: true }) : pointObject(this.kit, s.typeId, s.widthM, shape);
     if (!obj.userData.feet) {
-      const feet = feetOf(obj);
+      const feet = obj.userData.drapes ? [] : feetOf(obj); // a soft area is laid on the ground where it stands, no skirt
       obj.userData.feet = feet;
       if (isPad(feet)) obj.add(padSkirt(obj, feet));
     }

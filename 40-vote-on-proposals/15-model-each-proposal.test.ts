@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_TYPES } from "./10-define-proposal-types";
-import { MODELS, ModelKit, WHITE_GHOST, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
+import { DRAPED, MODELS, ModelKit, WHITE_GHOST, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
 const files = readdirSync(dir).filter((f) => f.endsWith(".glb"));
@@ -118,5 +118,30 @@ describe("restyle, ghost-white (another person's placement under way)", () => {
       expect(m.depthWrite).toBe(false);
     }
     expect(new Set(mats).size).toBe(1); // one shared copy, whatever the type's colours were
+  });
+});
+
+describe("soft areas drape the ground (Eric, 2026-11-01: the meadow should be warped to fit, not cut the hill)", () => {
+  it("flags the soft, flat, ground-coloured areas and not the courts, pads, stages or paving", () => {
+    for (const id of ["lawn", "pollinator-meadow", "community-garden", "rain-garden", "picnic-area", "barbecue-area", "dog-run"]) expect(DRAPED.has(id), id).toBe(true);
+    for (const id of ["tennis-court", "basketball-court", "sand-volleyball-court", "mini-pitch", "skate-park", "performance-stage", "scenic-overlook", "add-pedestrian-plaza", "spray-shower", "add-bench"]) expect(DRAPED.has(id), id).toBe(false);
+    for (const id of DRAPED) expect(PROPOSAL_TYPES.some((t) => t.id === id), id).toBe(true);
+  });
+  it("builds a soft area's ground as a subdivided surface to drape, marked for 55, and a court's pad as before", () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    const meadow = pointObject(kit, "pollinator-meadow", 24, "circle");
+    expect(meadow.userData.drapes).toBe(true);
+    const ground = meshes(meadow).filter((m) => m.userData.drape);
+    expect(ground).toHaveLength(1);
+    const tris = ground[0]!.geometry.index!.count / 3;
+    expect(tris).toBeGreaterThan(500); // about 1 m cells over 452 m²
+    const court = pointObject(kit, "tennis-court", 30, "square");
+    expect(court.userData.drapes).toBeFalsy();
+    expect(meshes(court).some((m) => m.userData.drape)).toBe(false);
+    // a dog run's gravel and a rain garden's ground drape too; a picnic area has no ground of its own but its tables stand apart
+    expect(meshes(pointObject(kit, "dog-run", 12, "square")).filter((m) => m.userData.drape)).toHaveLength(1);
+    expect(meshes(pointObject(kit, "rain-garden", 6, "square")).filter((m) => m.userData.drape)).toHaveLength(1);
+    expect(pointObject(kit, "picnic-area", 12, "circle").userData.drapes).toBe(true);
   });
 });

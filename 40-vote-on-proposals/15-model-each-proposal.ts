@@ -7,6 +7,9 @@
 // built here (an elevator head house, a footbridge); a line type gets a lane strip draped
 // along its path. Models load on first use; until one
 // has loaded, and for any type without one, the parametric shape stands in, never an icon.
+// A soft area (a meadow, a lawn, a dog run's gravel: DRAPED) is no slab: its ground is a
+// surface cut into about 1 m cells that 30-draw-proposals drapes on the hill, and what stands
+// on it settles at its own feet; a court, a pad or a stage stays flat on its skirt.
 // Objects are built in metres about their own centre: x east, y up, z south.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, type Material, Mesh, MeshLambertMaterial,
@@ -15,6 +18,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
+import { drapeCellM, footprintGrid } from "@show-the-ground/54-shape-the-slabs";
 // the median of City Edit's five tree models by size (the map's trees are all five; 20-show-the-ground/models/trees)
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
 import { TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
@@ -88,6 +92,29 @@ export function matte(color: string | Color, opts: { side?: typeof DoubleSide } 
  *  only once it is placed"). */
 export const WHITE_GHOST = { tint: "#ffffff", opacity: 0.45 } as const;
 
+/** The soft, flat, ground-coloured areas (Eric, 2026-11-01: the meadow "should be warped to fit", not cut the hill):
+ *  their ground drapes the terrain and what stands on them settles at its own feet (30-draw-proposals/55). The courts,
+ *  pads, stages, decks and paving are not here: they stay flat on a skirt. A plaza's paving stays flat until Eric says
+ *  paving should follow the ground too. */
+export const DRAPED: ReadonlySet<string> = new Set(["lawn", "pollinator-meadow", "community-garden", "rain-garden", "picnic-area", "barbecue-area", "dog-run"]);
+
+/** How far a soft area's ground lies over the terrain (m): the lane strips' lift, over the streets' own lawns (4 cm)
+ *  and paths (6 cm), with the same polygon offset. */
+export const DRAPE_LIFT_M = 0.08;
+
+const SOFT = new Map<string, MeshLambertMaterial>();
+/** A soft area's ground: a flat footprint `widthM` across on about 1 m cells, `DRAPE_LIFT_M` up until it is draped
+ *  where it stands (marked `drape`; its geometry is its own). */
+export function softGround(widthM: number, shape: Shape, color: string): Mesh {
+  let mat = SOFT.get(color);
+  if (!mat) { mat = new MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); SOFT.set(color, mat); }
+  const m = new Mesh(footprintGrid(shape, widthM, drapeCellM(widthM)).translate(0, DRAPE_LIFT_M, 0), mat);
+  m.geometry.computeVertexNormals();
+  m.name = "soft-ground";
+  m.userData.drape = true;
+  return m;
+}
+
 /** Plain copies of the catalogue's materials, one per colour, map, side and look. */
 const COPIES = new Map<string, MeshLambertMaterial>();
 /** An object with its materials swapped for plain copies: translucent for a ghost (a placement to come, a drawing
@@ -103,10 +130,11 @@ export function restyle(obj: Object3D, look: { opacity?: number; tint?: string }
       const color = look.tint ? new Color(look.tint) : s.color?.clone() ?? new Color("#cccccc");
       const map = look.tint ? null : s.map ?? null;
       const vertexColors = !look.tint && src.vertexColors;
-      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}|${vertexColors}`;
+      const offset = src.polygonOffset;
+      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}|${vertexColors}|${offset}`;
       let c = COPIES.get(key);
       if (!c) {
-        c = new MeshLambertMaterial({ color, map, vertexColors, side: s.side, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+        c = new MeshLambertMaterial({ color, map, vertexColors, side: s.side, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, polygonOffset: offset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
         COPIES.set(key, c);
       }
       if (m.userData.ownMaterial) src.dispose(); // a strip's own material: the copy replaces it
@@ -211,7 +239,7 @@ function slab(w: number, d: number, h: number, color: string, shape: Shape): Mes
 }
 
 /** The paving under the arrangements, in the board's colours (cf. 20-show-the-ground/38-choose-the-palette.ts). */
-const PAVING = { plaza: "#ded9cf", skate: "#cbc5b9", lip: "#a9a397", play: "#cdb9a3", island: "#d2ccc1", lawn: "#a5b787", meadow: "#a3a86e", gravel: "#cfc2aa", sand: "#d9c6a0", wet: "#b9c4c9", granite: "#9d9a94", timber: "#b48f6a", line: "#f1efe8" };
+const PAVING = { plaza: "#ded9cf", skate: "#cbc5b9", lip: "#a9a397", play: "#cdb9a3", island: "#d2ccc1", lawn: "#a5b787", meadow: "#a3a86e", rain: "#7f9468", gravel: "#cfc2aa", sand: "#d9c6a0", wet: "#b9c4c9", granite: "#9d9a94", timber: "#b48f6a", line: "#f1efe8" };
 
 /** A rectangular slab, `l` along x and `w` across z, its top `h` up, with the same skirt as `slab`. */
 function slabRect(l: number, w: number, h: number, color: string, map?: Texture | null): Mesh {
@@ -428,8 +456,15 @@ function stripes(w: number, d: number, h: number): Group {
   return g;
 }
 
-/** What the person sees at a point proposal: a model, an arrangement, or a parametric shape (or nothing for create-your-own). */
+/** What the person sees at a point proposal: a model, an arrangement, or a parametric shape (or nothing for
+ *  create-your-own). A soft area's group is marked `drapes`: its direct children other than its ground stand apart. */
 export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
+  const g = pointShape(kit, typeId, widthM, shape);
+  if (DRAPED.has(typeId)) g.userData.drapes = true;
+  return g;
+}
+
+function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
   const t = TYPES_BY_ID.get(typeId);
   const s = Math.min(3, Math.max(0.5, widthM / (t?.defaultWidthM ?? widthM)));
   const model = (name: ModelName, scale = s, fallback?: () => Object3D): Object3D => {
@@ -569,10 +604,22 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
       for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) g.add(real("raised-bed", (i - (cols - 1) / 2) * 3.2, (j - (rows - 1) / 2) * 2.0, {}));
       return g;
     }
-    case "lawn": return group(slab(widthM, widthM, 0.04, PAVING.lawn, shape));
+    case "lawn": return group(softGround(widthM, shape, PAVING.lawn));
+    case "rain-garden": {
+      // a planted hollow: its ground, and tufts of grasses and sedges over it
+      const g = group(softGround(widthM, shape, PAVING.rain));
+      let seed = 23; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (let i = 0; i < Math.min(40, widthM * 4); i++) {
+        const x = (rnd() - 0.5) * widthM * 0.85, z = (rnd() - 0.5) * widthM * 0.85;
+        if (shape === "circle" && Math.hypot(x, z) > widthM * 0.45) continue;
+        const m = new Mesh(new SphereGeometry(0.22 + rnd() * 0.18, 6, 4), matte(["#6f8a5a", "#839a62", "#5f7a55", "#a3a86e"][i % 4]!));
+        m.scale.y = 0.7; m.position.set(x, 0.12, z); g.add(m);
+      }
+      return g;
+    }
     // nature and water
     case "pollinator-meadow": {
-      const g = group(slab(widthM, widthM, 0.05, PAVING.meadow, shape));
+      const g = group(softGround(widthM, shape, PAVING.meadow));
       let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
       for (let i = 0; i < Math.min(60, widthM * 4); i++) {
         const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * widthM * 0.46;
@@ -603,8 +650,8 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
     case "drinking-fountain": return group(model("drinking-fountain", 1));
     case "litter-and-recycling-bins": return group(real("trash-can", -0.45, 0), real("trash-can", 0.45, 0));
     case "dog-run": {
-      const g = group(slab(widthM, widthM, 0.04, PAVING.gravel, "square"), fence(widthM, widthM, 1.3, "#4c5054", 2.5, 1.2));
-      g.add(real("bench", -widthM * 0.3, -widthM * 0.3, { y: 0.04 }), real("drinking-fountain", widthM * 0.3, widthM * 0.3, { y: 0.04 }), real("trash-can", widthM * 0.42, -widthM * 0.42, { y: 0.04 }));
+      const g = group(softGround(widthM, "square", PAVING.gravel), fence(widthM, widthM, 1.3, "#4c5054", 2.5, 1.2));
+      g.add(real("bench", -widthM * 0.3, -widthM * 0.3), real("drinking-fountain", widthM * 0.3, widthM * 0.3), real("trash-can", widthM * 0.42, -widthM * 0.42));
       return g;
     }
     // transit and traffic
