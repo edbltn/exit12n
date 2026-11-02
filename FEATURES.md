@@ -2,8 +2,8 @@
 
 A living checklist. Each line: what was asked (and when), its state, and how to check it by hand or by script.
 States: done = built and verified; live = also on https://sphericalharmonics.org/exit12n/; in progress = a pane is on it;
-open = not started or waiting on a decision; staged = on the stage/2026-11-01 branch (draft PR #1) and the staging site
-https://sphericalharmonics.org/exit12n-staging/, live once Eric merges. Scripts live in check-it-works/ (`node check-it-works/<n>.mjs`, headless).
+open = not started or waiting on a decision; staged = landed on the 11/1 stage (PR #1, merged 11/2 and deployed to
+production by the Actions: run 41531075831, API revision exit12n-api-00006, smoke PASS), so every "staged" line is live. Scripts live in check-it-works/ (`node check-it-works/<n>.mjs`, headless).
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
