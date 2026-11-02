@@ -47,6 +47,10 @@ HERE = Path(__file__).resolve().parent
 log = logging.getLogger("exit12n.votes")
 COUNT_IDENTITY: Literal["device", "ip"] = "ip" if os.environ.get("VOTE_COUNT_IDENTITY", "device") == "ip" else "device"
 IDENTITY_SALT = os.environ.get("VOTE_IDENTITY_SALT", "exit12n-local")
+# Production (EXIT12N_ENV=prod, or any Postgres) never runs on the built-in salt: a silently different salt detaches
+# every browser from its drawings and lets everyone vote again, so the service refuses to start instead.
+if not os.environ.get("VOTE_IDENTITY_SALT") and (os.environ.get("EXIT12N_ENV") == "prod" or os.environ.get("EXIT12N_DATABASE_URL")):
+    raise SystemExit("exit12n votes: VOTE_IDENTITY_SALT is not set; a production service (EXIT12N_ENV=prod or EXIT12N_DATABASE_URL) refuses to start on the built-in salt")
 # Which pages may call the API from another origin (a comma-separated list); by default any localhost port.
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("EXIT12N_ALLOWED_ORIGINS", "").split(",") if o.strip()]
 LOCALHOST = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"

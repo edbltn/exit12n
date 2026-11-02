@@ -284,3 +284,26 @@ def test_a_failed_name_lookup_after_the_commit_still_answers_201(tmp_path, monke
     assert r.status_code == 201 and r.json()["votes"] == [{"voterId": r.json()["authorId"], "dir": 1}]
     assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
     assert len(c.get("/api/submissions").json()) == 1
+
+
+def _import_in_a_subprocess(env: dict) -> "subprocess.CompletedProcess":
+    """Import the API module in a fresh interpreter with exactly these variables on top of a clean environment."""
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
+            "PYTHONPATH": os.pathsep.join(os.path.join(root, d) for d in ("10-fetch-the-ground", "40-vote-on-proposals", "60-describe-hotspots"))}
+    return subprocess.run([sys.executable, "-c", "import serve_the_votes"], env={**base, **env}, capture_output=True, text=True, timeout=60)
+
+
+def test_production_refuses_to_start_without_an_identity_salt(tmp_path):
+    """A silently different salt detaches every browser from its drawings and lets everyone vote again, so a
+    production service (EXIT12N_ENV=prod, or any Postgres) must refuse to start without VOTE_IDENTITY_SALT."""
+    db = str(tmp_path / "votes.sqlite")
+    for env in ({"EXIT12N_ENV": "prod", "EXIT12N_DB_PATH": db}, {"EXIT12N_DATABASE_URL": "postgresql://nobody@127.0.0.1:1/none"}):
+        r = _import_in_a_subprocess(env)
+        assert r.returncode != 0, f"started without a salt under {env}"
+        assert "VOTE_IDENTITY_SALT" in r.stderr
+    ok = _import_in_a_subprocess({"EXIT12N_ENV": "prod", "EXIT12N_DB_PATH": db, "VOTE_IDENTITY_SALT": "a-real-salt"})
+    assert ok.returncode == 0, ok.stderr[-500:]
+    local = _import_in_a_subprocess({"EXIT12N_DB_PATH": db})
+    assert local.returncode == 0, local.stderr[-500:]  # local development keeps the built-in salt
