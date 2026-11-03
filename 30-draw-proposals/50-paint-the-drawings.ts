@@ -349,6 +349,7 @@ export class DrawingPainter {
       this.circle({ x: hx, y: hy, waypoint: r.index, subId: r.subId }, true, role, this.outwardDeg(r.subId, role === "end" ? (r.index === 0 ? "start" : "end") : null, wps));
       this.ground.canvas.classList.add("node-grabbing");
       this.clearTouchCue(); // a finger's drag: the cue in words follows the held node now
+      this.ground.requestRender(); // the held circle is a CSS2D element: it reaches the DOM on the next frame, so ask for one (a flaky check 22 run, 11/3)
       return;
     }
     this.ground.canvas.classList.remove("node-grabbing");
