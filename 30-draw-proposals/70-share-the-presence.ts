@@ -246,6 +246,9 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
       if (now - at > TICK.pulseWaitMs) { pulses.delete(id); continue; }
       if (subs.some((s) => s.id === id && s.votes.length > 0)) { pulses.delete(id); opts.pulseIn?.(id); }
     }
+    // a placement whose effect played but which the last re-read did not carry (the answering instance may have lost
+    // the `placed` from its queue and served its kept list): one more re-read, until the pulse is too old (reviewer, 11/3)
+    if (pulses.size) refreshSoon();
   }
   const offSubs = app.on("submissions", settlePulses);
   function playEffect(id: string, at: readonly number[], typeId: string, color: string): void {
