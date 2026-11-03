@@ -224,19 +224,22 @@ async def main(a: argparse.Namespace, placers: list[Placer]) -> None:
 
 
 def refusal(a: argparse.Namespace) -> str | None:
-    """Why this run may not go ahead: saving rows (--place) on production's API, where the workshop's drawings live."""
-    if a.place <= 0:
-        return None
+    """Why this run may not go ahead: production's API, where the workshop's drawings live and real people watch
+    (Eric, 2026-11-02: the ghost agents are stopped there). Presence alone needs --allow-production; --place never."""
     for u in (a.url, a.api or api_of(a.url)):
         host = urlparse(u).hostname or ""
         if host.startswith("exit12n-api-") and not host.startswith("exit12n-api-staging-"):
-            return f"--place on {host}, production's API: place on staging or a local stack only"
+            if a.place > 0:
+                return f"--place on {host}, production's API: place on staging or a local stack only"
+            if not getattr(a, "allow_production", False):
+                return f"{host} is production's API: real participants would see these ghosts; pass --allow-production to insist"
     return None
 
 
 def parse(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url", default="ws://127.0.0.1:5112/api/live")
+    p.add_argument("--allow-production", action="store_true", help="let a presence-only run talk to production's API (never with --place)")
     p.add_argument("--origin", default=None, help="Origin header (the live hub refuses foreign browser origins; none means 'not a browser')")
     p.add_argument("--agents", type=int, default=2, help=f"how many (at most {MAX_AGENTS}; past {len(AGENTS)} the kinds repeat under numbered names)")
     p.add_argument("--centre", default="-313,-471", help="local metres x,y (default: on the ramp, where the default view and ?view=ramp both look)")

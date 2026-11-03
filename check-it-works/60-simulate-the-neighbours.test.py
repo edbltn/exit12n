@@ -83,6 +83,8 @@ def test_placing_on_production_is_refused():
     staging = "wss://exit12n-api-staging-katze52zaq-uc.a.run.app/api/live"
     assert sim.refusal(sim.parse(["--url", prod, "--place", "2"])) is not None
     assert sim.refusal(sim.parse(["--url", staging, "--api", "https://exit12n-api-katze52zaq-uc.a.run.app/api", "--place", "1"])) is not None
-    assert sim.refusal(sim.parse(["--url", prod])) is None  # presence only: nothing saved
+    assert sim.refusal(sim.parse(["--url", prod])) is not None  # presence only is refused too: real people would see the ghosts
+    assert sim.refusal(sim.parse(["--url", prod, "--allow-production"])) is None  # unless told to
+    assert sim.refusal(sim.parse(["--url", prod, "--allow-production", "--place", "1"])) is not None  # --place never
     assert sim.refusal(sim.parse(["--url", staging, "--place", "2"])) is None
     assert sim.refusal(sim.parse(["--place", "2"])) is None  # the local default
