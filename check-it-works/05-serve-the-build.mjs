@@ -2,7 +2,7 @@
 // node check-it-works/05-serve-the-build.mjs --api http://127.0.0.1:<port>/api --tales http://localhost:<port>/ [--db <its votes.sqlite>] [--allow-shared]
 // Builds the production bundle (VITE_BASE_PATH, VITE_API_URL), serves dist/ as a static host would
 // (GitHub Pages: no compression, .gz files sent as they are), measures what the first paint and the
-// structures cost in bytes and time, then runs the headless checks (10, 20, 25, 30, 40) against the built bundle.
+// structures cost in bytes and time, then runs the headless checks (10, 12, 20, 22, 24, 25, 30, 32, 40, 70) against the built bundle.
 // By default it brings up its own votes API on a throwaway SQLite database (EXIT12N_DB_PATH in a temp directory) and
 // its own fake Tales room, on --api-port and --tales-port, and stops them and removes the database at the end: it
 // never writes to anyone's drawings, and passes on an empty database. With --api it uses that API (and --tales, the
