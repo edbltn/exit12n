@@ -141,7 +141,10 @@ export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
   const { lowest } = verticesOf(obj);
   const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const skirt = new Mesh(skirtBox, lowest?.material ?? new MeshLambertMaterial({ color: "#8f8a80" }));
+  // a Blender model's material reads vertex colours, which the box has none of (it drew black under the bandshell on a
+  // slope, 11/3): such a pad gets a plain matte skirt instead
+  const mat = lowest?.material as (Material & { vertexColors?: boolean }) | undefined;
+  const skirt = new Mesh(skirtBox, mat && !mat.vertexColors ? mat : new MeshLambertMaterial({ color: "#8f8a80" }));
   skirt.name = "skirt";
   skirt.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
   skirt.scale.set(Math.max(0.01, x1 - x0 - 0.02), 0.01, Math.max(0.01, y1 - y0 - 0.02));
