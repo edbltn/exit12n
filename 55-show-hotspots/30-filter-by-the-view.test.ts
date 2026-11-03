@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findHotspots } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import { filterTheView, isMineRow, keptView, rememberView, VIEW_KEY } from "./30-filter-by-the-view";
+import { filterThePair, filterTheView, isMineRow, keptPair, keptView, rememberPair, rememberView, VIEW_KEY } from "./30-filter-by-the-view";
 
 const me = { authorId: "me-author", voterId: "me-voter" };
 let n = 0;
@@ -76,5 +76,68 @@ describe("remembering the view", () => {
     expect(keptView()).toBe("others");
     delete (globalThis as { localStorage?: unknown }).localStorage;
     expect(keptView()).toBe("others"); // no storage at all (a private window)
+  });
+});
+
+describe("the toolbar's two switches, Mine and Others'", () => {
+  const crowd = [dot(0, "add-tree", "a", ["a", "b"]), dot(1, "add-tree", "b", ["b", "c"]), dot(2, "add-tree", "c", ["c"])];
+  const joined = dot(1.5, "add-tree", me.authorId, [me.voterId, "a"]);
+  const theirsIVoted = dot(1.2, "add-tree", "d", ["d", me.voterId]);
+  const lone = dot(60, "add-bench", me.authorId, [me.voterId]);
+  const all = [...crowd, joined, theirsIVoted, lone];
+  const result = run(all);
+  const ids = (rows: Submission[]) => rows.map((s) => s.id).sort();
+
+  it("both on is today's Others' view for others' drawings, and mine always in full (the lead, 2026-11-03)", () => {
+    const both = filterThePair({ mine: true, others: true }, all, me, result), others = filterTheView("others", all, me, result);
+    // the lone bench is mine and outside every emerging cluster: faint in the Others' view, full here
+    expect(others.lookOf(lone)).toBe("faint");
+    expect(both.lookOf(lone)).toBe("full");
+    expect(both.lookOf(joined)).toBe("full");
+    const theirs = all.filter((s) => s.authorId !== me.authorId);
+    expect(theirs.map((s) => both.lookOf(s))).toEqual(theirs.map((s) => others.lookOf(s)));
+    // the heat is found as before
+    expect(ids(both.heatRows)).toEqual(ids(others.heatRows));
+  });
+  it("only Mine is today's Mine view", () => {
+    const v = filterThePair({ mine: true, others: false }, all, me, result), mine = filterTheView("mine", all, me, result);
+    expect(all.map((s) => v.lookOf(s))).toEqual(all.map((s) => mine.lookOf(s)));
+    expect(ids(v.heatRows)).toEqual(ids(mine.heatRows));
+  });
+  it("only Others' hides my drawings and takes my votes out of the heat", () => {
+    const v = filterThePair({ mine: false, others: true }, all, me, result);
+    expect(v.lookOf(joined)).toBe("hidden");
+    expect(v.lookOf(lone)).toBe("hidden");
+    expect(v.lookOf(crowd[0]!)).toBe("full");
+    expect(v.heatRows.map((s) => s.id)).not.toContain(joined.id);
+    expect(v.heatRows.flatMap((s) => s.votes).some((x) => x.voterId === me.voterId)).toBe(false);
+    // their drawing I voted for stays, with their own + only
+    expect(v.heatRows.find((s) => s.id === theirsIVoted.id)?.votes).toEqual([{ voterId: "d", dir: 1 }]);
+  });
+  it("both off shows nothing and finds no heat", () => {
+    const v = filterThePair({ mine: false, others: false }, all, me, result);
+    expect(all.map((s) => v.lookOf(s)).every((l) => l === "hidden")).toBe(true);
+    expect(v.heatRows).toEqual([]);
+  });
+  it("keeps the pair under the old key, and reads the old single choice", () => {
+    const store = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    try {
+      expect(keptPair()).toEqual({ mine: true, others: true });
+      store.set(VIEW_KEY, "mine");
+      expect(keptPair()).toEqual({ mine: true, others: false });
+      store.set(VIEW_KEY, "others");
+      expect(keptPair()).toEqual({ mine: true, others: true });
+      rememberPair({ mine: false, others: true });
+      expect(JSON.parse(store.get(VIEW_KEY)!)).toEqual({ mine: false, others: true });
+      expect(keptPair()).toEqual({ mine: false, others: true });
+      rememberPair({ mine: false, others: false });
+      expect(keptPair()).toEqual({ mine: false, others: false });
+      store.set(VIEW_KEY, "{broken");
+      expect(keptPair()).toEqual({ mine: true, others: true });
+      store.set(VIEW_KEY, '{"mine":"yes","others":true}');
+      expect(keptPair()).toEqual({ mine: true, others: true });
+    } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
+    expect(keptPair()).toEqual({ mine: true, others: true });
   });
 });

@@ -34,6 +34,7 @@
 //
 // A line's grab points are its nodes: one every NODE_STEP_M along its path, and its waypoints
 // wherever they fall (nodeAt); a grab between them takes the nearest. A moved end snaps to the NODE_STEP_M grid.
+import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { TYPES_BY_ID, clampWidth, defaultTypeFor, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
@@ -74,6 +75,31 @@ export interface ToolDeps {
 export const styleOf = (t: ProposalType): Style => ({ typeId: t.id, widthM: t.defaultWidthM, shape: t.shape, color: t.color });
 
 export const OUTSIDE = "outside the editable area";
+
+/** Where the drawings this viewer hid (the View window's eye) are kept between visits: a JSON list of ids. */
+export const HIDDEN_KEY = "exit12n.hidden";
+/** The drawings this viewer hid for themself: one more filter on what is shown (object, footprint, heat), nothing
+ *  written to the store. Every change is announced as a change to the submissions, so the painter, the objects and the
+ *  hotspots refresh as they do for a withdrawal. */
+export interface ViewerHidden {
+  has(id: string): boolean;
+  hide(id: string): void;
+  show(id: string): void;
+  showAll(): void;
+  ids(): string[];
+  /** Forget the hidden ids not among these (the drawings deleted since): step 55 calls it once the store's list is in. */
+  keepOnly(ids: Iterable<string>): void;
+}
+/** What is kept under HIDDEN_KEY; anything else (nonsense, the wrong shape) is read as nothing hidden. */
+const HiddenIds = z.array(z.string()).catch([]);
+function keptHidden(): Set<string> {
+  let raw: unknown = [];
+  try { raw = JSON.parse(globalThis.localStorage?.getItem(HIDDEN_KEY) ?? "[]"); } catch { /* no storage, or nonsense kept */ }
+  return new Set(HiddenIds.parse(raw));
+}
+function rememberHidden(ids: ReadonlySet<string>): void {
+  try { if (ids.size) globalThis.localStorage?.setItem(HIDDEN_KEY, JSON.stringify([...ids])); else globalThis.localStorage?.removeItem(HIDDEN_KEY); } catch { /* a private window */ }
+}
 /** How long after a withdrawal its Undo still puts the + back. */
 export const UNDO_MS = 5000;
 /** The waits between tries of a save that failed: doubling from the first to the last. */
@@ -132,6 +158,23 @@ export class DrawingTool {
   /** The thing a placement under way moves: the drawing put down becomes its move-<kind>. */
   movingThing: Thing | null = null;
   showOthers = true;
+  /** The drawings this viewer hid (kept under HIDDEN_KEY): not shown unless selected, and out of the hotspots' input. */
+  private readonly hiddenIds = keptHidden();
+  readonly viewerHidden: ViewerHidden = {
+    has: (id) => this.hiddenIds.has(id),
+    hide: (id) => this.setHidden(() => this.hiddenIds.add(id)),
+    show: (id) => this.setHidden(() => this.hiddenIds.delete(id)),
+    showAll: () => this.setHidden(() => this.hiddenIds.clear()),
+    ids: () => [...this.hiddenIds],
+    keepOnly: (ids) => { const keep = new Set(ids); this.setHidden(() => { for (const id of [...this.hiddenIds]) if (!keep.has(id)) this.hiddenIds.delete(id); }); },
+  };
+  private setHidden(change: () => void): void {
+    const before = this.hiddenIds.size, had = [...this.hiddenIds].join();
+    change();
+    if (this.hiddenIds.size === before && [...this.hiddenIds].join() === had) return;
+    rememberHidden(this.hiddenIds);
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+  }
   /** How strongly each drawing shows, from the hotspot step's view and width fade: 0 hidden, under 1 fainter. */
   opacityOf: (s: Submission) => number = () => 1;
   /** The selection and a drawing being placed always show in full. */
@@ -198,7 +241,8 @@ export class DrawingTool {
    *  today", whatever votes its removal carries. */
   visibleChanges(): Submission[] { return this.shown().filter((s) => isChange(s) && (changeOf(s.typeId)!.action !== "remove" || removalLeadsOn(s) || s.id === this.selectedId)); }
   private shown(): Submission[] {
-    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId) && this.strength(s) > 0);
+    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId)
+      && (!this.hiddenIds.has(s.id) || s.id === this.selectedId) && this.strength(s) > 0);
   }
   isProvisional(s: Submission | null | undefined): boolean { return !!s && this.pending.has(s.id); }
   /** Put down, but its save failed so far (it stays on the map and is tried again). */
@@ -886,6 +930,17 @@ export class DrawingTool {
       if (d <= toleranceM && d < bd) { bd = d; best = s; }
     }
     return best;
+  }
+  /** Every drawing within the tolerance of a local point, the nearest edge first (hitTest's pick first), among those
+   *  shown and never a removal: what a click there could mean, listed when there are several (00, overlap-copy). */
+  allWithin(x: number, y: number, toleranceM: number): Submission[] {
+    const near: { s: Submission; d: number }[] = [];
+    for (const s of this.shown()) {
+      if (changeOf(s.typeId)?.action === "remove") continue;
+      const d = distanceTo(s, x, y);
+      if (d <= toleranceM) near.push({ s, d });
+    }
+    return near.sort((a, b) => a.d - b.d).map((n) => n.s);
   }
 
   /** Take the store's list as the truth (first load and every poll); returns whether anything changed. A drawing put

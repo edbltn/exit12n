@@ -5,13 +5,17 @@
 // opacity growing with that proposal's votes. Every cluster the finder carves gets a thin
 // outline in its family's hue and a label ("Add tree +5") at its top drawing, the only text
 // the hotspots put on the map; the outlines are vector lines draped on the ground, and the heat is
-// feathered and mipmapped, so neither steps nor shimmers. Under Votes in the Layers popover, Mine
-// shows only my drawings and votes and Others' others' where they agree (30-filter-by-the-view);
-// the drawing step reads each drawing's opacity here. In Select mode, hovering the ground lifts the cluster under
+// feathered and mipmapped, so neither steps nor shimmers. The toolbar's Mine and Others' switches (30-filter-by-the-view's
+// pair) choose whose drawings show: Mine my drawings and votes, Others' others' where they agree, both on others' as
+// Others' and mine in full; the drawing step reads each drawing's opacity here. In Select mode, hovering the ground lifts the cluster under
 // the pointer and the rail lists every drawing allocated to it, grouped by type with their
 // votes; a click keeps it selected until the next click. Hovering a drawing shows a small card
 // of the proposals in its cluster. A leaderboard row opens its top proposal and flies there; closing
 // it brings the list back; the list folds to one line. `pulseIn(id)` fades a new drawing's heat in over 600 ms.
+// It holds those switches (a placement of mine that lands while Mine is off turns Mine back on, and says so) and fills
+// the View window: the Proposals list (every drawing on the map by net votes, each with an eye that hides it for this
+// viewer through the drawing step's `viewerHidden`, which also keeps it out of the finder's input here; ids no longer in
+// the store are forgotten once its list is in) and the colour key (20-show-the-ground/74-key-the-colours).
 // The finder and the heat image run in a Web Worker (05-find-in-a-worker), so a placement costs the main
 // thread one image upload, not a tenth of a second of finding; the fade is the painter's (the heat before
 // and after, blended), not a recompute per step; one heat canvas is reused. It announces the selected
@@ -20,6 +24,7 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { familiesInUse, familyKey } from "@show-the-ground/74-key-the-colours";
 import { GROUND_CLICK, GROUND_HOVER, type GroundPoint } from "@draw-proposals/00-draw-proposals";
 import { fadeTheWider, hotspotAt, summarizeHotspot, type Hotspot, type HotspotOptions as FinderOptions, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -34,7 +39,11 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { HotspotFinder, answer, type Found } from "./05-find-in-a-worker";
 import { fadeIn, heatBounds } from "./10-paint-the-heat";
 import { labelsFor } from "./20-label-the-clusters";
-import { filterTheView, keptView, opacityOfLook, rememberView, type Look, type Me, type ViewFilter, type ViewMode } from "./30-filter-by-the-view";
+import { BOTH_ON, filterThePair, keptPair, opacityOfLook, rememberPair, type Look, type Me, type ViewFilter, type ViewMode, type ViewPair } from "./30-filter-by-the-view";
+import type { ViewerHidden } from "@draw-proposals/40-keep-the-drawing-state";
+import type { Submission as Drawing } from "@vote-on-proposals/20-describe-a-submission";
+
+
 
 export interface HotspotView {
   update(subs: Submission[]): Promise<void>;
@@ -54,7 +63,10 @@ export interface HotspotView {
   /** What the last recompute cost (the finder and the heat image, in the worker unless `worker` is false; `mainMs` what
    *  the main thread spent taking it in), how many there have been, and how many fade steps painted, for the checks. */
   stats: { findMs: number; imageMs: number; recomputes: number; mainMs: number; worker: boolean; fadeSteps: number };
-  /** The view chosen in the Layers popover: my drawings and votes, or others' (where they agree). */
+  /** The toolbar's switches: Mine (my drawings and votes) and Others' (everyone else's, where they agree). */
+  pair(): ViewPair;
+  setPair(pair: ViewPair): void;
+  /** The old single choice, for the checks: "mine" is only Mine on, "others" both on. */
   mode(): ViewMode;
   setMode(mode: ViewMode): void;
   /** How the drawing step shows a drawing in the current view. */
@@ -74,12 +86,46 @@ export interface HotspotOptions {
   me?: Me;
   /** Select a drawing the way a click on it does (opens its panel): a leaderboard row selects its cluster's top proposal. */
   selectDrawing?: (id: string | null) => void;
+  /** The drawings this viewer hid (the drawing step's set): out of the heat here, greyed in the Proposals list. */
+  hidden?: ViewerHidden;
+}
+
+/** A placement of mine that has just landed: the first drawing of mine in `next` with a + that `seen` did not hold (a
+ *  removal, made by a vote on a thing that is there, is not a placement). */
+export function landedOfMine(seen: ReadonlySet<string>, next: readonly Submission[], authorId: string): Submission | null {
+  return next.find((s) => !seen.has(s.id) && s.authorId === authorId && hasSupport(s) && changeOf(s.typeId)?.action !== "remove") ?? null;
+}
+
+/** The Proposals list's order: net votes, most first; ties newest first. */
+export function byVotes<T extends Pick<Drawing, "votes" | "createdAt">>(subs: readonly T[]): T[] {
+  const net = (s: T) => s.votes.reduce((n, v) => n + v.dir, 0);
+  return [...subs].sort((a, b) => net(b) - net(a) || b.createdAt - a.createdAt);
+}
+
+/** The eye: open (shown) or struck through (hidden for you), 16 px, in the text's colour. */
+const EYE = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/></svg>`;
+const EYE_SHUT = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".5"/><path d="M2 14 14 2" stroke="currentColor" stroke-width="1.3"/></svg>`;
+
+/** A row of the Proposals list: its swatch, name, author and net votes (a button that selects it and flies there), and
+ *  the eye that hides it for this viewer; a hidden one stays, greyed. Text is escaped here; both buttons have ids, so a
+ *  re-render keeps the keyboard's focus on them. */
+export function proposalRowHtml(o: { id: string; name: string; author: string; net: number; color: string; hidden: boolean; on: boolean }): string {
+  const name = escapeHtml(o.name), net = `${o.net > 0 ? "+" : ""}${o.net}`;
+  return `<div class="row proposal${o.hidden ? " hidden" : ""}${o.on ? " on" : ""}" id="proposal-row-${escapeHtml(o.id)}" data-id="${escapeHtml(o.id)}">`
+    + `<button type="button" class="open" title="Select it and fly there" id="proposal-open-${escapeHtml(o.id)}"><span class="swatch" style="background:${escapeHtml(o.color)}"></span><span class="name">${name}</span><span class="by">${escapeHtml(o.author)}</span><span class="n net">${net}</span></button>`
+    + `<button type="button" class="icon eye" aria-pressed="${o.hidden}" aria-label="${o.hidden ? "Show" : "Hide"} ${name} for you" title="${o.hidden ? "Hidden for you: show it again" : "Hide it for you"}" id="proposal-eye-${escapeHtml(o.id)}">${o.hidden ? EYE_SHUT : EYE}</button></div>`;
+}
+/** The list's head: how many, how many hidden, and Show all while any is. */
+export function proposalsHeadHtml(count: number, hidden: number): string {
+  return `<div class="proposals-head"><span class="muted">${count} on the map${hidden ? ` · ${hidden} hidden` : ""}</span>${hidden ? `<button type="button" class="textbtn" id="show-all-proposals">Show all</button>` : ""}</div>`;
 }
 
 /** Where the leaderboard's fold is kept between visits ("1" folded). */
 export const FOLD_KEY = "exit12n.hotspots.folded";
 
 const TOP_K = 10;
+/** Said while both switches are off. */
+const NOTHING_SHOWN = "Nothing shown: turn Mine or Others' on";
 const PULSE_MS = 600, PULSE_STEP_MS = 100;
 const labelOf = (typeId: string) => TYPES_BY_ID.get(typeId)?.label ?? typeId.replace(/-/g, " ");
 const familyLabelOf = (familyId: string) => FAMILIES_BY_ID.get(familyId)?.label ?? familyId;
@@ -156,8 +202,12 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   let allResult: HotspotResult | null = null, allStale = true;
   /** 50-find-hotspots' width fade over every drawing on the map, for the drawing step's paint. */
   let widthFade = new Map<string, number>();
-  let mode: ViewMode = keptView();
-  let filter: ViewFilter = filterTheView(mode, [], opts.me ?? null, null);
+  let pair: ViewPair = keptPair();
+  let filter: ViewFilter = filterThePair(pair, [], opts.me ?? null, null);
+  /** Whether the hidden ids were pruned against the store's list; the ids of the last list (null before the first). */
+  let pruned = false, seenIds: Set<string> | null = null;
+  /** Every drawing on the map, the hidden ones too (the Proposals list's rows). */
+  let listed: (Submission & { familyId: string })[] = [];
   const lookListeners: (() => void)[] = [];
   let folded = (() => { try { return localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } })();
   /** A leaderboard row was clicked: when the drawing's panel closes, the list comes back with this row on. */
@@ -166,6 +216,9 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   let hoveredId: string | null = null;
   let sort: "support" | "divisive" = "support";
   let pending: ReturnType<typeof setTimeout> | null = null;
+  /** The status line's text now (to clear "Nothing shown" only while it is what shows). */
+  let statusText = "";
+  app.on("status", (st) => { statusText = st.text; });
   /** The heat image of the last recompute (one canvas, reused), and the heat before a placement while it fades. */
   const heatImage = document.createElement("canvas"), fromImage = document.createElement("canvas");
   // their contexts once, on the CPU (they are written with putImageData and only drawn into the heat layer)
@@ -175,20 +228,40 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const labelled = new Set<string>();
   const view: HotspotView = { update, select, result: null, selected: null, describeSlot: () => card.querySelector<HTMLElement>("#describe-slot"), setSort, ranked, hovered, pulseIn,
     stats: { findMs: 0, imageMs: 0, recomputes: 0, mainMs: 0, worker: true, fadeSteps: 0 },
-    mode: () => mode,
-    setMode(m) { if (m === mode) return; mode = m; rememberView(m); setChoice(m); void recompute(); },
+    pair: () => ({ ...pair }),
+    setPair(p) {
+      if (p.mine === pair.mine && p.others === pair.others) return;
+      const wasNone = !pair.mine && !pair.others;
+      pair = { mine: p.mine, others: p.others }; rememberPair(pair); setSwitches(pair);
+      if (!pair.mine && !pair.others) app.status(NOTHING_SHOWN, "info");
+      else if (wasNone && statusText === NOTHING_SHOWN) app.clearStatus();
+      void recompute();
+    },
+    mode: () => (pair.mine && !pair.others ? "mine" : "others"),
+    setMode(m) { view.setPair(m === "mine" ? { mine: true, others: false } : BOTH_ON); },
     lookOf: (s) => (s.id === app.state.selectedSubmissionId ? "full" : filter.lookOf(s)),
     opacityOf: (s) => (s.id === app.state.selectedSubmissionId ? 1 : opacityOfLook(filter.lookOf(s)) * (widthFade.get(s.id) ?? 1)),
     onLooks: (l) => { lookListeners.push(l); },
     folded: () => folded,
     setFolded(on) { folded = on; try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* a private window */ } renderCard(); } };
-  // The Layers popover's choice: my drawings and votes, or others' where they agree.
-  const setChoice = ground.controls.addChoice("view", "Votes", [["mine", "Mine"], ["others", "Others'"]] as const, mode, (m) => view.setMode(m));
+  // The toolbar's switches (mirrored at the View window's head): my drawings and votes, others' where they agree.
+  const setSwitches = ground.controls.addViewSwitches(pair, (p) => view.setPair(p));
+  if (!pair.mine && !pair.others) app.status(NOTHING_SHOWN, "info");
 
   // every caller of a debounced update hears when the recompute that covers it is done
   let waiting: (() => void)[] = [];
   function update(next: Submission[]): Promise<void> {
-    allSubs = withFamilies(next) as typeof subs;
+    // the store's list is in (the API's, not the buffer kept while it did not answer): forget hidden ids it no longer holds
+    if (!pruned && opts.hidden && app.state.storeKind === "api") { pruned = true; opts.hidden.keepOnly(next.map((s) => s.id)); }
+    // a placement of mine lands while Mine is off: Mine comes back on, so it does not vanish when let go
+    const mine = seenIds && opts.me && !pair.mine ? landedOfMine(seenIds, next, opts.me.authorId) : null;
+    seenIds = new Set(next.map((s) => s.id));
+    if (mine) { view.setPair({ ...pair, mine: true }); app.status(`Mine switched on to show your new ${nameOf(mine)}`, "info"); }
+    listed = withFamilies(next) as typeof subs;
+    // a drawing this viewer hid is out of the finder's input: no heat, no cluster, no label
+    allSubs = opts.hidden ? listed.filter((s) => !opts.hidden!.has(s.id)) : listed;
+    renderProposals();
+    renderKey(next);
     allStale = true;
     if (pending) clearTimeout(pending);
     return new Promise((resolve) => {
@@ -277,10 +350,10 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
       const options = finderOptions();
       // Others': which clusters agree is scored over every drawing (votes only)
       if (allStale) { widthFade = fadeTheWider(allSubs); allResult = null; allStale = false; }
-      const all = allSubs, m = mode;
+      const all = allSubs, p = pair;
       let findMs = 0;
-      if (m === "others" && !allResult && all.length) { const r = await find(all, options, false); allResult = r.result; findMs += r.findMs; }
-      const viewFilter = filterTheView(m, all, opts.me ?? null, m === "others" ? allResult : null);
+      if (p.others && !allResult && all.length) { const r = await find(all, options, false); allResult = r.result; findMs += r.findMs; }
+      const viewFilter = filterThePair(p, all, opts.me ?? null, p.others ? allResult : null);
       const rows = viewFilter.heatRows as typeof subs;
       const found = await find(rows, options, true);
       const t0 = performance.now();
@@ -571,7 +644,57 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
       ${members.length > shown.length ? `<div class="muted">+${members.length - shown.length} more</div>` : ""}`;
   }
 
+  // ── the View window's Proposals list: every drawing on the map by net votes, each hideable for this viewer ──
+  const listSlot = ground.controls.viewSlots.proposals, keySlot = ground.controls.viewSlots.key;
+  /** A row was clicked: when the drawing's panel closes, the View window opens again where it was. */
+  let fromView: { id: string; scroll: number } | null = null;
+  const authorOf = (s: Submission) => (opts.me && s.authorId === opts.me.authorId ? "you" : s.authorName?.trim() || "someone");
+  function renderProposals() {
+    const hidden = opts.hidden;
+    const rows = byVotes(listed);
+    const nHidden = hidden ? rows.filter((s) => hidden.has(s.id)).length : 0;
+    renderKeepingFocus(listSlot, proposalsHeadHtml(rows.length, nHidden)
+      + (rows.length ? `<div class="rows list">${rows.map((s) => proposalRowHtml({ id: s.id, name: nameOf(s), author: authorOf(s), net: netVotes(s), color: typeColor(s.typeId),
+        hidden: !!hidden?.has(s.id), on: s.id === app.state.selectedSubmissionId })).join("")}</div>` : `<p class="empty">Nothing on the map yet.</p>`));
+    listSlot.querySelectorAll<HTMLElement>(".row.proposal[data-id]").forEach((r) => {
+      const id = r.dataset.id!;
+      r.querySelector(".open")!.addEventListener("click", () => openProposal(id));
+      r.querySelector(".eye")!.addEventListener("click", () => { if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); });
+    });
+    listSlot.querySelector("#show-all-proposals")?.addEventListener("click", () => hidden?.showAll());
+  }
+  /** A Proposals row: select the drawing (the View window closes, as for any selection) and fly to it. */
+  function openProposal(id: string) {
+    const s = listed.find((x) => x.id === id);
+    if (!s) return;
+    fromView = { id, scroll: listSlot.closest<HTMLElement>(".popover")?.scrollTop ?? 0 };
+    opts.selectDrawing?.(id);
+    let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
+    for (const [x, y] of s.coords) { w = Math.min(w, x); e = Math.max(e, x); so = Math.min(so, y); n = Math.max(n, y); }
+    const extent = Math.max(e - w, n - so) + s.widthM;
+    ground.rig.goTo({ x: (w + e) / 2, y: (so + n) / 2, headingDeg: ground.rig.target.headingDeg, distance: Math.min(600, Math.max(70, 2.4 * extent)) }, true);
+  }
+  // Closing the drawing's panel opens the View window again, its scroll kept; another selection lets it go.
+  app.on("submission-selected", (id) => {
+    if (!fromView) return;
+    if (id) { if (id !== fromView.id) fromView = null; return; }
+    const { scroll } = fromView;
+    fromView = null;
+    // a tick later: Escape deselects and then closes every menu in the same handler
+    setTimeout(() => {
+      if (app.state.selectedSubmissionId || app.state.menu) return;
+      app.setMenu("layers");
+      requestAnimationFrame(() => { const box = listSlot.closest<HTMLElement>(".popover"); if (box) box.scrollTop = scroll; });
+    }, 0);
+  });
+  app.on("submission-selected", () => renderProposals());
+  /** The colour key under Colours: the families on the map (74), rebuilt with the drawings. */
+  function renderKey(next: readonly Submission[]) {
+    keySlot.replaceChildren(familyKey(familiesInUse(next)));
+  }
+
   renderCard();
+  renderProposals();
   app.on("submissions", (next) => { void update([...next]); });
   return view;
 }
