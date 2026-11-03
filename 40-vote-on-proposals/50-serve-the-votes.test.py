@@ -337,3 +337,197 @@ def test_the_app_stops_the_presence_hub_at_shutdown(tmp_path, monkeypatch):
             assert hello["t"] == "hello"
             assert hub._started and hub._ticker is not None
     assert hub._started is False and hub._ticker is None, "the hub kept running after the app shut down"
+
+
+# ── the feed answered from one serialisation (load relief, 2026-11-03) ────────────────────────────────
+# At 100 open pages every event made every page re-read the whole list; the instance now keeps the last answer's
+# bytes and drops them on any write here, on any placed/changed it hears from another instance, while it cannot
+# hear them, and after FEED_MAX_AGE_S.
+import asyncio
+import time
+
+ROAD = {"kind": "road", "id": "way:5668966", "footprint": {"x": 50, "y": 0, "radiusM": 3.25, "path": [[0, 0], [100, 0]]}}
+
+
+def counting(api, monkeypatch, slow_s: float = 0.0, during=None) -> list:
+    """Count the store's list queries (one per serialisation of the feed); `during` runs inside the first one."""
+    store, calls = api.app.state.store, []
+    real = store.list_submissions
+
+    def counted():
+        calls.append(1)
+        rows = real()
+        if slow_s:
+            time.sleep(slow_s)
+        if during is not None and len(calls) == 1:
+            during()
+        return rows
+
+    monkeypatch.setattr(store, "list_submissions", counted)
+    return calls
+
+
+def a_varied_room(c) -> None:
+    """Every shape the feed carries: a named, turned, noted point with a non-ASCII label; a line with waypoints; a
+    removal and a move of what is there; a road closed along its way (a footprint with a path); a court (with a ring);
+    a fork; votes up and down."""
+    bodies = [
+        {**SUB, "label": "José’s reading garden — 2", "rotationDeg": 30.5, "note": "under the viaduct", "createdAt": 5},
+        {"id": "line-000001", "kind": "line", "typeId": "add-bike-lane", "widthM": 1.5, "color": "#00a650",
+         "coords": [[0, 0, 1], [1, 0.25, 1.5], [2, 0, 2]], "waypoints": [[0, 0, 1], [2, 0, 2]]},
+        REMOVE, MOVE,
+        {"id": "rm-road-001", "kind": "line", "typeId": "remove-road", "widthM": 6.5, "color": "#aa3377", "coords": [[0, 0, 3], [100, 0, 3]],
+         "waypoints": [[0, 0, 3], [100, 0, 3]], "label": "Close the road to cars", "existing": ROAD},
+        {"id": "rm-court-01", "kind": "point", "typeId": "remove-court", "widthM": 20, "shape": "square", "color": "#aa3377", "coords": [[14, 7.5, 2]], "existing": COURT},
+    ]
+    for b in bodies:
+        assert c.post("/api/submissions", json=b, headers=A).status_code == 201
+    assert c.post("/api/submissions", json={**SUB, "id": "fork-000001", "forkedFrom": SUB["id"], "widthM": 3}, headers=B).status_code == 201
+    assert c.post(f"/api/submissions/{SUB['id']}/vote", json={"dir": -1}, headers=B).status_code == 200
+    assert c.post("/api/submissions/line-000001/vote", json={"dir": 1}, headers=B).status_code == 200
+
+
+def test_two_reads_are_one_serialisation_with_the_same_bytes_as_before(tmp_path, monkeypatch):
+    """The cached answer is byte for byte what the route answered before the cache (FastAPI validating the rows
+    against list[SubmissionOut] and dumping them), so the client's zod schema and the checks read the same thing."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    c, api = make_client(tmp_path, monkeypatch)
+    a_varied_room(c)
+    before = FastAPI()
+    before.get("/api/submissions", response_model=list[api.SubmissionOut])(lambda: api.healthy(api.app.state.store.list_submissions()))
+    old = TestClient(before).get("/api/submissions")
+    calls = counting(api, monkeypatch)
+    first, second = c.get("/api/submissions"), c.get("/api/submissions")
+    assert len(calls) == 1, "the second read built the list again"
+    assert first.status_code == second.status_code == 200
+    assert first.content == second.content == old.content
+    assert first.headers["content-type"] == old.headers["content-type"] == "application/json"
+    assert len(first.json()) == 7 and "José’s".encode() in first.content
+
+
+def test_every_write_here_drops_the_feed(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    calls = counting(api, monkeypatch)
+    read = lambda: c.get("/api/submissions").json()  # noqa: E731
+    assert read() == [] and read() == [] and len(calls) == 1
+    assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
+    assert [s["id"] for s in read()] == [SUB["id"]] and len(calls) == 2
+    assert c.put(f"/api/submissions/{SUB['id']}", json={**SUB, "widthM": 4}, headers=A).status_code == 200
+    assert read()[0]["widthM"] == 4 and len(calls) == 3
+    assert c.post(f"/api/submissions/{SUB['id']}/vote", json={"dir": 1}, headers=B).status_code == 200
+    assert len(read()[0]["votes"]) == 2 and len(calls) == 4
+    assert c.delete(f"/api/submissions/{SUB['id']}", headers=A).status_code == 204
+    assert read() == [] and read() == [] and len(calls) == 5
+    # refused writes change nothing, and keep the feed
+    assert c.delete(f"/api/submissions/{SUB['id']}", headers=A).status_code == 404
+    assert c.post("/api/submissions", json={**SUB, "coords": [[1, 2]]}, headers=A).status_code == 422
+    assert read() == [] and len(calls) == 5
+
+
+def test_an_event_from_another_instance_drops_the_feed_and_a_ghost_does_not(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    hub = api.app.state.live
+    c.post("/api/submissions", json=SUB, headers=A)
+    calls = counting(api, monkeypatch)
+    c.get("/api/submissions"); c.get("/api/submissions")
+    assert len(calls) == 1
+    # another instance's write reaches this one as a NOTIFY the hub delivers
+    asyncio.run(hub._deliver({"t": "ghost", "who": "elsewhere", "name": "Bo", "x": 1, "y": 2, "typeId": "add-bench", "label": "", "turn": 0, "shape": "circle", "r": 1}))
+    c.get("/api/submissions")
+    assert len(calls) == 1, "a ghost is not a change to the drawings"
+    for msg in ({"t": "changed", "kind": "vote", "id": SUB["id"]}, {"t": "changed", "kind": "deleted", "id": "x"},
+                {"t": "placed", "id": "p1", "kind": "point", "typeId": "add-tree", "color": "#6f9b2c", "x": 1, "y": 2, "name": None}):
+        n = len(calls)
+        asyncio.run(hub._deliver(msg))
+        c.get("/api/submissions"); c.get("/api/submissions")
+        assert len(calls) == n + 1, msg
+
+
+def test_the_feed_is_kept_only_while_this_instance_hears_the_others(tmp_path, monkeypatch):
+    """Across instances the feed is only as fresh as the NOTIFYs this instance hears: before its listener is up (an
+    instance with no page open never starts one) and while it is down, every read goes to the store; going down or
+    coming back drops what was kept (events in the gap are lost)."""
+    import share_the_presence as live
+    c, api = make_client(tmp_path, monkeypatch)
+
+    class Bus:
+        async def start(self, deliver, state=None): self.state = state
+        async def send(self, msg): return None
+        async def stop(self): return None
+
+    hub = live.Hub(Bus(), changed=api.app.state.feed.drop)
+    monkeypatch.setattr(api.app.state, "live", hub)
+    calls = counting(api, monkeypatch)
+    twice = lambda: (c.get("/api/submissions"), c.get("/api/submissions"))  # noqa: E731
+    assert not hub.hears_the_others
+    twice()
+    assert len(calls) == 2, "kept before the listener was up"
+    asyncio.run(hub._bus_state(True))
+    assert hub.hears_the_others
+    twice()
+    assert len(calls) == 3
+    asyncio.run(hub._bus_state(False))
+    twice()
+    assert len(calls) == 5, "kept while the listener was down"
+    asyncio.run(hub._bus_state(True))
+    twice()
+    assert len(calls) == 6
+    assert live.Hub(live.LocalBus()).hears_the_others  # one process: nothing to miss
+
+
+def test_a_read_that_raced_a_write_does_not_keep_the_old_list(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+
+    def a_write_lands():  # what a write route does once its store call has committed
+        api.app.state.store.add_submission({**SUB, "id": "late-000001"}, "dev", "ip", 1)
+        api.app.state.feed.drop()
+
+    calls = counting(api, monkeypatch, during=a_write_lands)
+    assert c.get("/api/submissions").json() == []  # read before the write committed
+    assert [s["id"] for s in c.get("/api/submissions").json()] == ["late-000001"]
+    assert len(calls) == 2
+
+
+def test_the_feed_is_rebuilt_after_its_max_age(tmp_path, monkeypatch):
+    """A backstop for what no event announces: an announcement the sender's full queue dropped, a row changed by hand."""
+    c, api = make_client(tmp_path, monkeypatch)
+    now = [100.0]
+    monkeypatch.setattr(api.app.state.feed, "clock", lambda: now[0])
+    calls = counting(api, monkeypatch)
+    c.get("/api/submissions")
+    now[0] += api.FEED_MAX_AGE_S - 0.1
+    c.get("/api/submissions")
+    assert len(calls) == 1
+    now[0] += 0.2
+    c.get("/api/submissions")
+    assert len(calls) == 2
+
+
+def test_reads_that_miss_together_never_wait_on_one_another(tmp_path, monkeypatch):
+    """Each builds the list (as before the feed was kept). With a slow store and a write landing during every build
+    (so no build is kept), eight reads at once take about one build's time, not eight queued behind each other; the
+    next quiet reads are answered from one build."""
+    c, api = make_client(tmp_path, monkeypatch)
+    c.post("/api/submissions", json=SUB, headers=A)
+    store, feed, calls = api.app.state.store, api.app.state.feed, []
+    real, busy = store.list_submissions, [True]
+
+    def slow_and_written_to():
+        calls.append(1)
+        rows = real()
+        time.sleep(0.5)
+        if busy[0]:
+            feed.drop()  # a write committed meanwhile
+        return rows
+
+    monkeypatch.setattr(store, "list_submissions", slow_and_written_to)
+    t = time.perf_counter()
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda _: c.get("/api/submissions"), range(8)))
+    assert time.perf_counter() - t < 2.0, "the reads waited on one another"
+    assert all(r.status_code == 200 and r.content == got[0].content for r in got)
+    busy[0] = False
+    n = len(calls)
+    c.get("/api/submissions"); c.get("/api/submissions")
+    assert len(calls) == n + 1

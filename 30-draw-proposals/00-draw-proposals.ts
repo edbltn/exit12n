@@ -26,11 +26,13 @@ import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SurfaceRouter } from "./30-request-a-route";
-import { DrawingTool, OUTSIDE, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, plainName, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
+import type { History } from "./45-remember-the-actions";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
-import { DrawingChrome, shortcutsApplyTo, type PickItem } from "./60-show-the-drawing-chrome";
+import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type PickItem } from "./60-show-the-drawing-chrome";
+import { UndoButtons } from "./62-offer-undo-and-redo";
 import { ChangeObjects, loadWhatIsThere, pickStandingTree, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
@@ -120,6 +122,14 @@ export interface DrawTools {
   beginMoveExisting(): void;
   /** What loading the things cost and what it found, and how many objects of its own the step holds now (null until loaded). */
   thereStats(): (ThereStats & { courts: number; copies: number }) | null;
+  /** This viewer's actions, for Undo and Redo (45): the buttons, the keys and the checks run it. */
+  readonly history: History;
+  /** Put another step's action in the same history (the Mine and Others' switches): its undo and redo. */
+  remember(label: string, undo: () => void, redo: () => void): void;
+  /** The drawings on the map now (the checks: a placement undone is off it). */
+  visible(): Submission[];
+  /** How many store writes are on their way. */
+  writesInFlight(): number;
 }
 
 /** Select mode, the pointer over or a click on the ground: dispatched on the canvas with the spot in local metres and the
@@ -128,8 +138,6 @@ export interface GroundPoint { x: number; y: number; drawingId: string | null }
 export const GROUND_HOVER = "exit12n-ground-hover", GROUND_CLICK = "exit12n-ground-click";
 
 const DRAG_PX = 5;
-/** A drawing's name without the leading "Add" ("Bench", "Planter boxes"): the copy's status line and the pick list. */
-const plainName = (s: { typeId: string; label?: string | null }) => { const n = nameOf(s).replace(/^add (an? )?/i, ""); return n.charAt(0).toUpperCase() + n.slice(1); };
 /** A grab on a drawing counts within this many screen pixels of it. */
 const GRAB_PX = 8;
 /** Said when a drawing's first save failed: it is kept, and saved when the API answers. */
@@ -192,6 +200,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const pictures = new PresetPictures(objects.kit);
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
   chrome.onCopy = (s) => beginCopy(s);
+  const undoButtons = new UndoButtons(app, tool, act);
   changes = new ChangeObjects(ground, objects.kit);
   // the things already there load beside the structures (the same tree table, the play areas, the walk paths)
   const thereReady = loadWhatIsThere(ground).then((r) => { there = r.there; thereStats = r.stats; changes?.setThings(r.there); return r.there; });
@@ -386,7 +395,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       if (boxed && g.base) tool.restore(g.base);
       return;
     }
-    if (g.kind === "path") { const copy = copying; act(tool.endPath().then((s) => { if (s && copy) void finishCopy(s, copy); app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path"); }
+    if (g.kind === "path") { const copy = copying; act(tool.endPath(copy ? `place a copy of ${plainName(copy)}` : undefined).then((s) => { if (s && copy) void finishCopy(s, copy); app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path"); }
     else if (reshapes(g.kind)) act(tool.endReshape(), "Saving the line");
     else if (g.kind === "move") act(tool.endMove(), "Moving the shape");
     // the box's handles and a pinch preview quietly: one save of the whole shape (its turn with it); a handle pressed and
@@ -480,7 +489,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function place(p: Pick): void {
     if (!p.inRegion) { refuse(p); return; }
     const moving = tool.movingThing, copy = copying;
-    act(tool.placeDot(p).then(async (s) => {
+    act(tool.placeDot(p, copy ? `place a copy of ${plainName(copy)}` : undefined).then(async (s) => {
       app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : copy ? "Placed a copy, with your +" : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info");
       if (copy) await finishCopy(s, copy);
     }), "Placing the proposal");
@@ -723,6 +732,16 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
 
   // ── the keyboard ───────────────────────────────────────────────────────
   window.addEventListener("keydown", (ev) => {
+    // Cmd/Ctrl+Z undoes this viewer's last action, Cmd/Ctrl+Shift+Z (or Y) redoes it: on the page, the canvas or a button,
+    // never in a text field (there it undoes the typing); not while a gesture is under way
+    const undoKey = undoKeyOf(ev);
+    if (undoKey) {
+      if (!undoKeysApplyTo(ev.target as HTMLElement | null) || gesture || tool.busy()) return;
+      ev.preventDefault();
+      chrome?.closePickList(); // a replay changes what the list shows: close it first, as Escape does
+      undoButtons.run(undoKey);
+      return;
+    }
     // never in a text field or on a button: Backspace there edits text; Delete and Backspace take the + back, not the drawing
     if (!shortcutsApplyTo(ev.target as HTMLElement | null)) return;
     // Cmd/Ctrl+C remembers the selection, Cmd/Ctrl+V arms a copy of it (as the card's Copy does); never in a field
@@ -829,5 +848,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     selectThing: (t) => tool.selectExisting(t), selectedThing: () => tool.selectedThing,
     proposeRemoval: () => tool.proposeRemoval(), beginMoveExisting: () => tool.beginMoveExisting(),
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
+    history: tool.history, remember: (label, undo, redo) => tool.remember(label, undo, redo),
+    visible: () => tool.visible(), writesInFlight: () => tool.writesInFlight(),
   };
 }

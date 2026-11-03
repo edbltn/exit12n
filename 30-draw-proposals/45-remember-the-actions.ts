@@ -1,0 +1,92 @@
+// This viewer's own actions, remembered so they can be undone and redone (Eric, 2026-11-03: "an undo/redo button on
+// the bottom left that undoes your last action"). One stack for everything: a selection, a vote, a placement, a shape
+// change, a note, an eye, a switch. Each entry is built by the tool at the moment its action is applied, its inverse
+// captured from the state before; undo and redo run through the tool's own methods, so every write reaches the store
+// as an ordinary one and the app's events fire. While an entry replays, the history is `replaying` and the tool
+// records nothing. At most DEPTH entries; a new action clears what could be redone; nothing outlives the page.
+
+/** What an entry's undo or redo found: done, or the drawing it acts on is gone (someone else removed it). */
+export type Replayed = "done" | "gone";
+
+export interface Action {
+  /** What it did, in a few words: "place Bench", "vote for Bench", "select Planter boxes". */
+  label: string;
+  undo(): Promise<Replayed> | Replayed;
+  redo(): Promise<Replayed> | Replayed;
+}
+
+/** How many actions are remembered. */
+export const DEPTH = 50;
+/** Said when an entry's drawing has vanished since. */
+export const GONE = "Nothing to undo: that drawing is gone";
+
+/** What undo() or redo() did: replayed an entry, skipped one whose drawing is gone, or had nothing to do. */
+export type Outcome = { did: "done" | "gone"; label: string } | { did: "empty" };
+
+export class History {
+  private readonly done: Action[] = [];
+  private readonly undone: Action[] = [];
+  private readonly listeners = new Set<() => void>();
+  /** Undo or redo under way (its tool calls record nothing). */
+  replaying = false;
+  /** The replays, one after another (a second press waits for the first). */
+  private chain: Promise<unknown> = Promise.resolve();
+  private queued = 0;
+
+  /** Remember an action just applied (nothing while a replay runs): it tops the undo stack and clears the redo stack. */
+  record(a: Action): void {
+    if (this.replaying) return;
+    this.done.push(a);
+    if (this.done.length > DEPTH) this.done.splice(0, this.done.length - DEPTH);
+    this.undone.length = 0;
+    this.changed();
+  }
+  /** Forget an action that did not happen after all (its write was refused). */
+  drop(a: Action): void {
+    const i = this.done.lastIndexOf(a), j = this.undone.lastIndexOf(a);
+    if (i >= 0) this.done.splice(i, 1);
+    if (j >= 0) this.undone.splice(j, 1);
+    if (i >= 0 || j >= 0) this.changed();
+  }
+  /** The action Undo would undo, and the one Redo would redo. */
+  top(): Action | null { return this.done[this.done.length - 1] ?? null; }
+  next(): Action | null { return this.undone[this.undone.length - 1] ?? null; }
+  undoLabel(): string | null { return this.top()?.label ?? null; }
+  redoLabel(): string | null { return this.next()?.label ?? null; }
+  canUndo(): boolean { return this.done.length > 0; }
+  canRedo(): boolean { return this.undone.length > 0; }
+  /** A replay is under way or waiting. */
+  busy(): boolean { return this.queued > 0; }
+  /** Hear every change to the stacks (the buttons' titles and disabled state follow). */
+  onChange(cb: () => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
+
+  /** Run `fn` with `replaying` on for its synchronous part only: the tool's record sites all sit at the start of its
+   *  methods, before any await, so this keeps a replay from recording itself without blanking the page. */
+  silently<T>(fn: () => T): T {
+    this.replaying = true;
+    try { return fn(); } finally { this.replaying = false; }
+  }
+  undo(): Promise<Outcome> { return this.replay(this.done, this.undone, "undo"); }
+  redo(): Promise<Outcome> { return this.replay(this.undone, this.done, "redo"); }
+
+  /** Take the top of `from`, run its undo or redo, and put it on `to`; an entry whose drawing is gone is dropped; one
+   *  that throws goes back where it was (the error is passed on, so it can be tried again). */
+  private replay(from: Action[], to: Action[], how: "undo" | "redo"): Promise<Outcome> {
+    this.queued++;
+    this.changed();
+    const run = this.chain.then(async (): Promise<Outcome> => {
+      const a = from.pop();
+      if (!a) return { did: "empty" };
+      // the flag covers only the synchronous start of the replay (the tool records at the start of each of its methods;
+      // 40's rememberWrite covers the calls that come after a write with `silently`), so what this viewer does while a
+      // replay's write is in flight is still recorded (reviewer, 11/3)
+      let r: Replayed;
+      try { r = await this.silently(() => a[how]()); } catch (e) { from.push(a); throw e; }
+      if (r === "done") to.push(a);
+      return { did: r, label: a.label };
+    });
+    this.chain = run.catch(() => undefined);
+    return run.finally(() => { this.queued--; this.changed(); });
+  }
+  private changed(): void { for (const cb of this.listeners) cb(); }
+}

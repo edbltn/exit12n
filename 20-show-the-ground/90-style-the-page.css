@@ -495,3 +495,16 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .toolbar .view-switches .tool.switch:last-child { border-right: 0; }
   .popover:not(#layers) { top: calc(var(--float-gutter) + 2 * var(--control-height) + var(--space-2) + 1px); }
 }
+
+/* ── undo-redo (2026-11-03): ↶ Undo and ↷ Redo in the lower-left gutter, stacked on the scale (62-offer-undo-and-redo.ts
+   keeps the scale's height in --scale-height), on the zoom cluster's plate; above the bottom sheet under 900 px ── */
+.undo-redo { position: absolute; left: var(--float-gutter); bottom: calc(var(--float-gutter) + var(--scale-height, 24px) + var(--space-2)); z-index: var(--z-chrome); display: flex; }
+.undo-redo button { height: var(--map-control-cell); padding: 0 var(--space-2); border: 1px solid var(--hairline); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
+  color: inherit; font: inherit; font-size: var(--font-secondary); line-height: 1; cursor: pointer; white-space: nowrap; }
+.undo-redo button + button { border-left: 0; }
+.undo-redo button:hover:not(:disabled) { background: var(--hover-bg-strong); }
+.undo-redo button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 900px) {
+  .undo-redo { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter) + var(--scale-height, 24px) + var(--space-2)); }
+  .undo-redo button { height: var(--control-height); }
+}

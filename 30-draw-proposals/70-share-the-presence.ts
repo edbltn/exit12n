@@ -2,10 +2,12 @@
 // that shows everyone what the others are placing right now and tells this page the moment a drawing is
 // placed or a vote changes. Built the way performance-first online games do it: the server is the
 // authority and this page only renders; the placement under way travels as a small delta on a fixed
-// tick (at most 4 a second while it moves, a keep-alive every 5 s while it rests, nothing when nobody
+// tick (at most 2 a second while it moves, a keep-alive every 5 s while it rests, nothing when nobody
 // places); the page says which part of the board it sees (twice a second at most, only when that
 // changes) and hears only the ghosts there; the ghosts glide between ticks (75). While the socket is
-// open the 3 s poll backs off to 15 s and the drawings are re-read on each event instead; when it
+// open the 3 s poll backs off to 15 s and the drawings are re-read after the room's events instead, one re-read 2–3 s
+// after the first of a burst (the delay chosen once per page, so a hundred pages do not all ask at once; a placement's
+// effect plays on the event itself, without waiting for it); when it
 // drops, the poll comes back and the socket reconnects with a growing wait. While the room says it is degraded
 // (its instance cannot hear the others) the poll comes back too, and its resync re-reads the drawings once. A
 // peer's ghost not heard of for 8 s is dropped here (75); the server's sweep is the backstop. The toolbar's live
@@ -54,6 +56,8 @@ export interface PresenceOptions {
   url?: string;
   /** Open a socket to a URL; by default `new WebSocket(url)` (a test hands in a fake). */
   open?: (url: string) => SocketLike;
+  /** Where the page's re-read jitter comes from; by default Math.random (a test hands in a fixed one). */
+  random?: () => number;
 }
 
 /** What the checks read (window.exit12n.live). */
@@ -66,8 +70,9 @@ export interface LiveStats {
 }
 export interface Presence { stats: LiveStats; layer: GhostLayer; close(): void }
 
-/** The tick: the placement goes out at most this often, a resting one is resent this often, the view at most this often. */
-export const TICK = { ghostMs: 250, keepAliveMs: 5000, viewMs: 500, refreshDebounceMs: 100, silentMs: 45_000, pulseWaitMs: 8000 };
+/** The tick: the placement goes out at most this often, a resting one is resent this often, the view at most this often;
+ *  the drawings are re-read this long after the room's first event of a burst, plus up to `refreshJitterMs` chosen once per page. */
+export const TICK = { ghostMs: 500, keepAliveMs: 5000, viewMs: 500, refreshDebounceMs: 2000, refreshJitterMs: 1000, silentMs: 45_000, pulseWaitMs: 8000 };
 /** The poll while the socket is open, without it, and while the room says it is degraded (as if without it). */
 export const POLL = { open: 15_000, closed: 3000, degraded: 3000 };
 
@@ -142,6 +147,13 @@ export class GhostTicker {
   reset(): void { this.sent = null; this.sentAt = -Infinity; }
 }
 
+/** This page's wait between the room's first event of a burst and its re-read: 2 s plus up to 1 s, so the pages of a
+ *  room spread their reads and each reads at most once per wait (at 100 pages, at most 40–50 a second however busy the
+ *  room is; 57 a second failed in the stress test of 2026-11-03). */
+export function refreshDelayMs(rand: () => number = Math.random): number {
+  return TICK.refreshDebounceMs + rand() * TICK.refreshJitterMs;
+}
+
 /** The wait before reconnecting: 1, 2, 4 … 30 s, each ±20 %. */
 export function backoffMs(attempt: number, rand = Math.random): number {
   return Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5)) * (0.8 + 0.4 * rand());
@@ -212,13 +224,14 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
 
   // ── the drawings re-read on the room's events, and a placed drawing's heat ramped in once it is there ──
   const pulses = new Map<string, number>();
+  const refreshMs = refreshDelayMs(opts.random);
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   const refreshSoon = () => {
     if (refreshTimer) return;
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
       void (tools.refresh?.() ?? Promise.resolve()).then(settlePulses, (e: unknown) => app.report(e, "Refreshing the drawings"));
-    }, TICK.refreshDebounceMs);
+    }, refreshMs);
   };
   const effected = new Set<string>();
   function settlePulses(): void {
@@ -233,6 +246,9 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
       if (now - at > TICK.pulseWaitMs) { pulses.delete(id); continue; }
       if (subs.some((s) => s.id === id && s.votes.length > 0)) { pulses.delete(id); opts.pulseIn?.(id); }
     }
+    // a placement whose effect played but which the last re-read did not carry (the answering instance may have lost
+    // the `placed` from its queue and served its kept list): one more re-read, until the pulse is too old (reviewer, 11/3)
+    if (pulses.size) refreshSoon();
   }
   const offSubs = app.on("submissions", settlePulses);
   function playEffect(id: string, at: readonly number[], typeId: string, color: string): void {

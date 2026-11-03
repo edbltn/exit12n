@@ -56,6 +56,21 @@ export function shortcutsApplyTo(target: { tagName?: string; isContentEditable?:
   const tag = target.tagName?.toUpperCase();
   return (tag === "BODY" || tag === "CANVAS") && !target.isContentEditable;
 }
+/** Which of Undo and Redo a key press asks for: Cmd/Ctrl+Z undo, Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y redo; null for any
+ *  other key (Alt held is never one). */
+export function undoKeyOf(ev: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): "undo" | "redo" | null {
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return null;
+  const k = ev.key.toLowerCase();
+  if (k === "z") return ev.shiftKey ? "redo" : "undo";
+  if (k === "y" && !ev.shiftKey) return "redo";
+  return null;
+}
+/** Whether Undo and Redo's keys apply with the focus where it is: as the other shortcuts (the page or the canvas), and
+ *  also on a button (the card's +, the Undo button itself: Cmd/Ctrl+Z means nothing to a button), never in a text
+ *  field, where it undoes the typing, as it should. */
+export function undoKeysApplyTo(target: { tagName?: string; isContentEditable?: boolean } | null): boolean {
+  return shortcutsApplyTo(target) || (target?.tagName?.toUpperCase() === "BUTTON" && !target.isContentEditable);
+}
 /** What the notice says when my + is taken back, said before the store answers (from the drawing as it stands and my
  *  vote on it): Hidden when no + but mine is on it, else only mine goes. */
 export function withdrawWordsBefore(s: Pick<Submission, "votes">, myVote: -1 | 0 | 1): string {
@@ -238,7 +253,7 @@ export class DrawingChrome {
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
   /** One line beside the status line: the drawings not saved yet, and Undo for 5 s after a + is taken back. */
   private readonly notice = Object.assign(document.createElement("div"), { className: "plate status notice", id: "draw-notice" });
-  private undo: { words: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  private undo: { words: string; timer: ReturnType<typeof setTimeout>; entry?: unknown } | null = null;
   /** The notice as last rendered (it is redrawn only when its words change, so its buttons stay put under a click). */
   private noticeHtml = "";
   private search = "";
@@ -284,6 +299,11 @@ export class DrawingChrome {
       if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t)) app.setMenu(null);
     });
     window.matchMedia(NARROW).addEventListener("change", () => this.renderList());
+    // the notice's Undo is the history's undo of the withdrawal: once another action (or ↶) takes the top, it goes
+    tool.history.onChange(() => {
+      const u = this.undo;
+      if (u?.entry && tool.history.top() !== u.entry) { clearTimeout(u.timer); this.undo = null; this.renderNotice(); }
+    });
   }
   private icon(typeId: string, cls = "preset-icon"): string {
     return `<img class="${cls}" src="${this.pictures.url(typeId)}" width="20" height="20" alt="" aria-hidden="true">`;
@@ -363,7 +383,13 @@ export class DrawingChrome {
       this.renderNotice();
     }, () => {
       if (shown && this.undo === shown) { clearTimeout(shown.timer); this.undo = null; this.renderNotice(); }
-    }, () => this.tool.withdrawSelected());
+    }, () => {
+      const out = this.tool.withdrawSelected();
+      // the entry the withdrawal just put on the history (none while a replay runs)
+      const entry = this.tool.history.top();
+      if (shown) (shown as { entry?: unknown }).entry = entry;
+      return out;
+    });
   }
   private async undoWithdraw(): Promise<void> {
     if (this.undo) { clearTimeout(this.undo.timer); this.undo = null; }

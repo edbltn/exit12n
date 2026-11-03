@@ -2,7 +2,7 @@
 placing right now, and tells every open page when a drawing is placed or a submission or vote changes.
 
 Built the way performance-first online games do it: the server is the authority and only relays;
-presence travels as small JSON deltas (a ghost at most 4 times a second while someone is placing,
+presence travels as small JSON deltas (a ghost at most twice a second while someone is placing,
 nothing while idle); each page says which part of the board it sees and hears only the ghosts there
 (interest management); presence lives in memory only, never in the store. Across Cloud Run
 instances the events travel over Postgres LISTEN/NOTIFY (channel `exit12n_live`) when the store is
@@ -21,7 +21,8 @@ Server → client:  {t:"hello", who}                              the connection
                                                                 the gap are lost; placement effects are best-effort)
 
 A connection sending more than 10 messages a second, or one over 1 kB, is closed (1008); one that
-cannot keep up with what it is sent is closed too, so a slow page never holds up the others. Its reader
+cannot keep up with what it is sent is closed too, so a slow page never holds up the others. What goes to many
+pages is serialised once and the same text queued for each. Its reader
 and writer are supervised together, every send and the close frame have a deadline, and a page whose
 socket stalls is unregistered, its ghost with it, within a bounded time. What a route announces is
 queued (bounded) and sent to the other instances in the background with a deadline per send, so a
@@ -142,6 +143,11 @@ def gone(who: str) -> Msg:
     return {"t": "ghost", "who": who, "gone": True}
 
 
+def wire_text(msg: Msg) -> str:
+    """A message as the pages read it (compact JSON); dumped once however many pages it goes to."""
+    return json.dumps(msg, separators=(",", ":"))
+
+
 @dataclass(eq=False)
 class Conn:
     """One open page: its name, what it sees, the ghosts it has been shown, and its outgoing queue."""
@@ -162,12 +168,12 @@ class Conn:
         self.stamps.append(now)
         return len(self.stamps) <= MAX_PER_SECOND
 
-    def post(self, msg: Msg) -> None:
-        """Queue a message; a page that has fallen OUTBOX messages behind is closed instead."""
+    def post(self, msg: Msg | str) -> None:
+        """Queue a message (or its text, from `wire_text`); a page that has fallen OUTBOX messages behind is closed instead."""
         if self.closed:
             return
         try:
-            self.outbox.put_nowait(json.dumps(msg, separators=(",", ":")))
+            self.outbox.put_nowait(msg if isinstance(msg, str) else wire_text(msg))
         except asyncio.QueueFull:
             log.warning("live: %s cannot keep up, closing it", self.who)
             self.close()
@@ -315,8 +321,12 @@ class Hub:
     """Every open page on this instance and every ghost on the board (this instance's and the others')."""
 
     def __init__(self, bus: Bus, origin_ok: Callable[[str | None], bool] = lambda _o: True, ping_s: float = PING_S,
-                 sweep_s: float = SWEEP_S) -> None:
+                 sweep_s: float = SWEEP_S, changed: Callable[[], None] | None = None) -> None:
         self.bus = bus
+        # Called when the drawings may have changed elsewhere: another instance's placed or changed, and the listener
+        # going down or coming back (50 drops its kept feed). This instance's own writes are the routes' to say.
+        self.changed = changed or (lambda: None)
+        self._hearing = False
         self.origin_ok = origin_ok
         self.ping_s = ping_s
         self.sweep_s = sweep_s
@@ -349,8 +359,15 @@ class Hub:
             self.sweep(now)
             if now - last_ping >= self.ping_s - period / 2:
                 last_ping = now
+                ping = wire_text(self._ping())
                 for c in list(self.conns.values()):
-                    self._post(c, self._ping())
+                    self._post(c, ping)
+
+    @property
+    def hears_the_others(self) -> bool:
+        """Whether every placed and changed of the other instances reaches this one now: always with one process (SQLite);
+        with Postgres only while the listener is up, so never before a page has opened here and started it."""
+        return isinstance(self.bus, LocalBus) or self._hearing
 
     def _ping(self) -> Msg:
         return {"t": "ping", "degraded": True} if self.degraded else {"t": "ping"}
@@ -358,18 +375,23 @@ class Hub:
     async def _bus_state(self, up: bool) -> None:
         """The bus started or stopped hearing the other instances. Down: every page is told now (and on every ping)
         so it polls faster. Back: every page gets one resync and re-reads the drawings; what happened in the gap is lost
-        here, the placement effects of that gap with it (best-effort by design)."""
+        here, the placement effects of that gap with it (best-effort by design). Either way `changed` is called."""
+        if up != self._hearing:
+            self._hearing = up
+            self.changed()
         if up == (not self.degraded):
             return
         self.degraded = not up
         if up:
             log.info("live: hearing the other instances again; pages told to re-read")
+            resync = wire_text({"t": "resync"})
             for c in list(self.conns.values()):
-                self._post(c, {"t": "resync"})
+                self._post(c, resync)
         else:
             log.warning("live: not hearing the other instances; pages told to poll")
+            ping = wire_text(self._ping())
             for c in list(self.conns.values()):
-                self._post(c, self._ping())
+                self._post(c, ping)
 
     async def stop(self) -> None:
         """Shut down: the ticker, the announcement pump, the bus. Bounded; for the app's lifespan."""
@@ -445,21 +467,26 @@ class Hub:
                 self._post(conn, gone(who))
 
     # ── fan-out ────────────────────────────────────────────────────────
-    def _post(self, conn: Conn, msg: Msg) -> None:
+    def _post(self, conn: Conn, msg: Msg | str) -> None:
         self.stats["out"] += 1
         conn.post(msg)
 
     def _fan(self, msg: Msg, who: str, g: Ghost | None) -> None:
-        """A ghost (or its going) to every other page that sees it, or saw it until now (interest management)."""
+        """A ghost (or its going) to every other page that sees it, or saw it until now (interest management); each
+        text dumped once, when the first page needs it."""
+        text: str | None = None
+        going: str | None = None
         for c in self.conns.values():
             if c.who == who:
                 continue
             if g is not None and c.view is not None and c.view.holds(g.x, g.y, g.r):
                 c.shown.add(who)
-                self._post(c, msg)
+                text = text or wire_text(msg)
+                self._post(c, text)
             elif who in c.shown:
                 c.shown.discard(who)
-                self._post(c, gone(who))
+                going = going or wire_text(gone(who))
+                self._post(c, going)
 
     # ── the other instances: a bounded queue, drained in the background with a deadline per send ──
     def _send(self, msg: Msg) -> None:
@@ -513,14 +540,17 @@ class Hub:
                 self.ghosts[who] = g
                 self._fan(g.wire(), who, g)
         elif msg.get("t") in ("placed", "changed"):
+            self.changed()
+            text = wire_text(msg)
             for c in self.conns.values():
-                self._post(c, msg)
+                self._post(c, text)
 
     def publish_nowait(self, msg: Msg) -> None:
         """A placed drawing or a changed submission or vote: to every page here now, and queued for the other
         instances. Returns at once whatever Postgres is doing; for a route, through `announce`."""
+        text = wire_text(msg)
         for c in list(self.conns.values()):
-            self._post(c, msg)
+            self._post(c, text)
         self._send(msg)
 
     async def publish(self, msg: Msg) -> None:

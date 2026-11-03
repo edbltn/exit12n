@@ -13,6 +13,11 @@ and kept in the database with its votes, so one bad row never blanks the room. O
 committed the answer is 201: a failed name lookup or announcement is logged, and the same author sending the same
 drawing again (a retry whose first answer was lost) gets it back as saved rather than a conflict.
 
+GET /api/submissions answers the last list it built, as the same bytes (Feed): every open page re-reads it after
+every event, so at a workshop's scale most reads are of an unchanged list. It is dropped after a write here commits,
+on any placed or changed the presence hub hears from another instance, while the hub cannot hear them (and when that
+changes), and after FEED_MAX_AGE_S whatever happens, for what no event announces.
+
 Identity follows City Edit's split (server/vote_identity.py, borrowed as a
 pattern, see BORROWED.md): the browser sends its localStorage voter id in the
 X-Voter-Id header; the server stores only its sha256 (the STORAGE identity,
@@ -30,6 +35,7 @@ import logging
 import math
 import os
 import re
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -38,8 +44,8 @@ from typing import Annotated, Any, AsyncIterator, Awaitable, Callable, Literal
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_serializer, model_validator
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_serializer, model_validator
 
 from keep_the_votes import Exists, Missing, NotYours, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
@@ -228,7 +234,48 @@ def origin_ok(origin: str | None) -> bool:
     return origin in ALLOWED_ORIGINS if ALLOWED_ORIGINS else re.fullmatch(LOCALHOST, origin) is not None
 
 
-app.state.live = Hub(bus_for(os.environ.get("EXIT12N_DATABASE_URL")), origin_ok)
+FEED_MAX_AGE_S = 5.0
+
+
+class Feed:
+    """The last GET /api/submissions answer as bytes, kept while this instance hears every change (`hears`) and for at
+    most FEED_MAX_AGE_S. `drop` forgets it; a write calls it once its store call has committed. A list built while a
+    drop happened is answered but not kept (it may predate the write). Reads that miss together each build it, as they
+    did before: waiting on one another would queue them behind a slow store and fill the route threads."""
+
+    def __init__(self, hears: Callable[[], bool], max_age_s: float = FEED_MAX_AGE_S) -> None:
+        self.hears, self.max_age_s, self.clock = hears, max_age_s, time.monotonic
+        self._lock = threading.Lock()
+        self._body: bytes | None = None
+        self._at = 0.0
+        self._generation = 0
+
+    def drop(self) -> None:
+        with self._lock:
+            self._generation += 1
+            self._body = None
+
+    def _kept(self) -> tuple[bytes | None, int]:
+        with self._lock:
+            fresh = self._body is not None and self.clock() - self._at < self.max_age_s
+            return (self._body if fresh else None), self._generation
+
+    def get(self, build: Callable[[], bytes]) -> bytes:
+        if not self.hears():
+            return build()
+        body, generation = self._kept()
+        if body is not None:
+            return body
+        started = self.clock()
+        body = build()
+        with self._lock:
+            if generation == self._generation and self.hears():
+                self._body, self._at = body, started
+        return body
+
+
+app.state.feed = Feed(lambda: app.state.live.hears_the_others)
+app.state.live = Hub(bus_for(os.environ.get("EXIT12N_DATABASE_URL")), origin_ok, changed=lambda: app.state.feed.drop())
 app.include_router(live_router)
 
 
@@ -304,19 +351,37 @@ def check_change(sub: SubmissionIn) -> None:
 _left_out: set[str] = set()
 
 
-def healthy(rows: list[dict]) -> list[dict]:
-    """The rows the client's schema accepts. A row that fails (geometry from before the checks above) is left out,
-    logged once by id, and kept in the database with its votes: one bad row never blanks the feed for everyone."""
+def validated(rows: list[dict]) -> list[tuple[dict, SubmissionOut]]:
+    """The rows the client's schema accepts, each with its model. A row that fails (geometry from before the checks
+    above) is left out, logged once by id, and kept in the database with its votes: one bad row never blanks the feed."""
     out = []
     for r in rows:
         try:
-            SubmissionOut.model_validate(r)
-            out.append(r)
+            out.append((r, SubmissionOut.model_validate(r)))
         except ValidationError as e:
             if r.get("id") not in _left_out:
                 _left_out.add(r.get("id"))
                 log.warning("votes: submission %s left out of the feed, it fails the schema: %s", r.get("id"), str(e).splitlines()[0])
     return out
+
+
+def healthy(rows: list[dict]) -> list[dict]:
+    """The rows the client's schema accepts (see `validated`)."""
+    return [r for r, _ in validated(rows)]
+
+
+FEED = TypeAdapter(list[SubmissionOut])
+
+
+def feed_bytes(store: Store) -> bytes:
+    """The feed as FastAPI answered it with response_model=list[SubmissionOut] (pydantic's dump_json, by alias), from
+    one validation per row instead of two."""
+    return FEED.dump_json([m for _, m in validated(store.list_submissions())], by_alias=True)
+
+
+def changed_here(request: Request) -> None:
+    """A write here has committed: the kept feed is out of date."""
+    request.app.state.feed.drop()
 
 
 REPLAYED = ("kind", "typeId", "widthM", "shape", "color", "coords", "waypoints", "note", "rotationDeg", "label", "forkedFrom", "existing", "from")
@@ -349,8 +414,9 @@ def healthz(request: Request) -> dict:
 
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])
-def list_submissions(request: Request) -> list[dict]:
-    return healthy(store_of(request).list_submissions())
+def list_submissions(request: Request) -> Response:
+    store = store_of(request)
+    return Response(request.app.state.feed.get(lambda: feed_bytes(store)), media_type="application/json")
 
 
 @app.get("/api/me", response_model=MeOut)
@@ -377,6 +443,7 @@ def add_submission(sub: SubmissionIn, request: Request, x_voter_id: str | None =
         if saved is None or saved["authorId"] != device or not same_drawing(saved, row):
             raise HTTPException(409, "id exists") from None
         return saved  # already placed and announced
+    changed_here(request)
     announce(request, placed(saved, name_of(store, device)))
     return saved
 
@@ -391,6 +458,7 @@ def update_submission(sid: str, sub: SubmissionIn, request: Request, x_voter_id:
         raise HTTPException(404, "unknown submission") from None
     except NotYours:
         raise HTTPException(403, "not yours") from None
+    changed_here(request)
     announce(request, {"t": "changed", "kind": "submission", "id": sid})
     return saved
 
@@ -403,6 +471,7 @@ def delete_submission(sid: str, request: Request, x_voter_id: str | None = Heade
             raise HTTPException(404, "unknown submission")
     except NotYours:
         raise HTTPException(403, "not yours") from None
+    changed_here(request)
     announce(request, {"t": "changed", "kind": "deleted", "id": sid})
 
 
@@ -413,6 +482,7 @@ def vote(sid: str, v: VoteIn, request: Request, x_voter_id: str | None = Header(
         saved = store_of(request).cast_vote(sid, device, ip, v.dir, now_ms())
     except Missing:
         raise HTTPException(404, "unknown submission") from None
+    changed_here(request)
     announce(request, {"t": "changed", "kind": "vote", "id": sid})
     return saved
 

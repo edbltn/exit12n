@@ -13,7 +13,7 @@ const out = opt("--out", "shots/m4-ghost.png");
 mkdirSync(dirname(out), { recursive: true });
 const url = new URL(opt("--url", "http://localhost:5173/"));
 url.searchParams.set("view", "viaduct");
-// a ghost ticks 4 times a second; a closed socket is unregistered at once. The waits allow a loaded machine (the
+// a ghost ticks twice a second (11/3; was 4); a closed socket is unregistered at once. The waits allow a loaded machine (the
 // pointer's moves and the frames come slowly in software WebGL); the relay itself, A's first send to B hearing it, must
 // be quick.
 const HEAR_MS = 30_000, GONE_MS = 15_000, RELAY_MS = 5_000;
