@@ -90,6 +90,15 @@ try {
     const inHeat = (id) => (hotspots.result?.hotspots ?? []).some((h) => h.memberIds.includes(id) || h.allocatedIds.includes(id));
     return Object.entries(ids).every(([k, id]) => (k === hiddenKey ? !inHeat(id) : inHeat(id)));
   }, { ids, hiddenKey }, { timeout: 60_000 }).then(() => page.evaluate(() => window.exit12n.tools.modelsSettled())).then(() => page.waitForTimeout(300));
+  /** The objects have caught up: each seeded drawing's object stands (true) or is gone (false) as `want` says. They
+   *  follow the state on a later frame and a re-raised model loads asynchronously, so this polls up to 15 s. */
+  const untilObjects = (want) => page.waitForFunction(({ ids, want }) => {
+    const { tools, scene } = window.exit12n;
+    const subs = new Map(tools.submissions().map((s) => [s.id, s]));
+    const group = scene.getObjectByName("proposals");
+    const objectAt = (id) => { const s = subs.get(id); if (!s || !group) return false; const [x, y] = s.coords[0]; return group.children.some((o) => Math.hypot(o.position.x - x, o.position.z + y) < 0.5); };
+    return Object.entries(want).every(([k, v]) => objectAt(ids[k]) === v);
+  }, { ids, want }, { timeout: 15_000 }).catch(() => {});
   /** Click a selector; when it cannot, say what is there instead (the menu, what covers the target). */
   const click = (sel) => page.click(sel, { timeout: 10_000 }).catch(async (e) => {
     const why = await page.evaluate((sel) => { const b = document.querySelector(sel); const r = b?.getBoundingClientRect(); const at = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null;
@@ -133,6 +142,7 @@ try {
 
   await click("#layers #show-all-proposals");
   await settle(null);
+  await untilObjects({ top: true, mid: true, low: true });
   const back = await look();
   await shot(out);
   verdict("Show all", back.objects.mid && back.heat.mid && back.rows.mid?.hidden === false && (back.kept === null || (Array.isArray(back.kept) && back.kept.length === 0)) && !back.showAll,
@@ -143,11 +153,13 @@ try {
   await click("#view-mine");
   await page.waitForFunction(() => { const p = window.exit12n.hotspots.pair(); return !p.mine && !p.others; }, null, { timeout: 10_000 });
   await page.waitForTimeout(500);
+  await untilObjects({ top: false, mid: false, low: false });
   const off = await look();
   const offState = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), pressed: document.querySelector("#view-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", menu: window.exit12n.state.menu }));
   await shot(out.replace(/\.png$/, "-mine-off.png"));
   await click("#view-mine");
   await settle(null);
+  await untilObjects({ top: true, mid: true, low: true });
   const on = await look();
   verdict("Switches", Object.values(off.objects).every((v) => !v) && offState.pressed === "false" && /Nothing shown/.test(offState.status) && Object.values(on.objects).every(Boolean)
     && offState.menu === "layers" && (await page.evaluate(() => window.exit12n.hotspots.pair().mine)),

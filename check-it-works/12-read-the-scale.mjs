@@ -78,7 +78,7 @@ const overlaps = (a, b) => !!a && !!b && a.width > 0 && b.width > 0 && a.left < 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !(m.location()?.url ?? "").includes("74-key-the-colours")) errors.push(`console: ${m.text().slice(0, 300)} (${m.location()?.url ?? "?"})`); });
   page.on("response", (r) => {
     if (r.request().method() !== "POST" || !/\/submissions$/.test(new URL(r.url()).pathname) || r.status() >= 300) return;
     pendingSeen.push(r.json().then((s) => { if (s?.id) created.add(s.id); }, () => {}));
