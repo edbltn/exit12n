@@ -1,9 +1,11 @@
 """Load the live stack: N simulated participants on a running votes API, each one behaving as a page does, every
 request timed. Each agent opens the live channel under its own name, says what it sees (the default centre ± 600 m,
-so it hears everyone else's ghost, as pages all looking at the ramp would), sends its ghost 4 times a second round its
-circle (60-simulate-the-neighbours.py's names, circles and laps; with --ghosting K only the first K do, the rest look on
-as most of a workshop's pages do between placements), re-reads GET /submissions 100 ms after any placed or
-changed event it hears (the client's refreshSoon) and every 15 s (its open-socket poll). The first --placers of them
+so it hears everyone else's ghost, as pages all looking at the ramp would), sends its ghost --ghost-hz times a second
+(by default the client's, 1000 / TICK.ghostMs) round its circle (60-simulate-the-neighbours.py's names, circles and laps; with --ghosting
+K only the first K do, the rest look on as most of a workshop's pages do between placements), re-reads GET /submissions
+--refresh-s plus up to --refresh-jitter-s (drawn once per agent) after the first placed or changed event of a burst
+(2 + 0–1 s: the client's refreshSoon) and every 15 s (its open-socket poll). The shape before the load relief of
+2026-11-03 is --ghost-hz 4 --refresh-s 0.1 --refresh-jitter-s 0. The first --placers of them
 also POST a proposal once a lap (keeping at most --keep, the oldest DELETEd), PUT their newest 2 m along half a lap
 later, and POST a + on someone else's drawing once a lap.
 
@@ -43,7 +45,9 @@ import websockets
 
 HERE = Path(__file__).resolve().parent
 PASS_ROUTES = ("POST /submissions", "PUT /submissions/{id}", "POST /submissions/{id}/vote", "GET /submissions")
-REFRESH_DEBOUNCE_S = 0.1   # TICK.refreshDebounceMs in 30-draw-proposals/70-share-the-presence.ts
+# The page's numbers, TICK in 30-draw-proposals/70-share-the-presence.ts (the flags' defaults): refreshDebounceMs,
+# refreshJitterMs, and 1000 / ghostMs.
+REFRESH_S, REFRESH_JITTER_S, GHOST_HZ = 2.0, 1.0, 2.0
 POLL_S = 15.0              # POLL.open there
 VIEW_HALF_M = 600.0
 
@@ -120,6 +124,8 @@ class Slice:
         rows: deque[tuple[str, dict]] = deque()
         others: list[str] = []
         refresh_due: list[float] = []
+        refresh_s = cfg["refresh_s"] + random.uniform(0, cfg["refresh_jitter_s"])  # this page's delay, drawn once
+        ghost_s, last_ghost = 1.0 / cfg["ghost_hz"], 0.0
         tasks: set[asyncio.Task] = set()
 
         def spawn(coro: Any) -> None:  # a page's fetches never hold up its ghost tick
@@ -200,7 +206,7 @@ class Slice:
                             self.ws["relay_ms"].append((now - sent) * 1000)
                     elif k in ("placed", "changed", "resync"):
                         if not refresh_due:
-                            refresh_due.append(now + REFRESH_DEBOUNCE_S)
+                            refresh_due.append(now + refresh_s)
                     elif k == "hello":
                         who.append(m["who"])
                         self.mine.add(m["who"])
@@ -213,10 +219,12 @@ class Slice:
                     a = phase + 2 * math.pi * ((now - start) / period)
                     x, y = round(cx + radius * math.cos(a), 2), round(cy + radius * math.sin(a), 2)
                     turn = (math.degrees(a) + 90) % 360
-                    if ghosting:
+                    send_ghost = ghosting and now - last_ghost >= ghost_s - 0.02  # the loop ticks at 4 Hz; a ghost goes out at --ghost-hz
+                    if send_ghost:
+                        last_ghost = now
                         await ws.send(json.dumps({"t": "ghost", "x": x, "y": y, "typeId": ag.type_id, "label": None, "turn": round(turn, 1), "shape": ag.shape, "r": ag.r}))
                         self.ws["sent"] += 1
-                    if ghosting and who:
+                    if send_ghost and who:
                         self.sent_at[(who[0], x, y)] = now
                     if refresh_due and now >= refresh_due[0]:
                         refresh_due.clear()
@@ -330,6 +338,7 @@ def summarise(cfg: dict, results: list[dict], before: list[str], after: list[str
     missing = [r for r in PASS_ROUTES if r not in routes]
     ok = not over and failures == 0 and not ws["drops"] and not left
     return {"target": {"url": cfg["url"], "api": cfg["api"]}, "agents": cfg["agents"], "ghosting": cfg["ghosting"], "placers": cfg["placers"], "keep": cfg["keep"],
+            "page": {"ghost_hz": cfg["ghost_hz"], "refresh_s": cfg["refresh_s"], "refresh_jitter_s": cfg["refresh_jitter_s"]},
             "procs": cfg["procs"], "minutes": round(wall_s / 60, 2), "routes": routes, "reads_by_30s": buckets, "live": ws,
             "generator_lag_p95_ms": pct(lag, 95), "generator_lag_max_ms": round(max(lag), 1) if lag else None,
             "list_bytes": max((r["list_bytes"] for r in results), default=0),
@@ -340,7 +349,9 @@ def summarise(cfg: dict, results: list[dict], before: list[str], after: list[str
 
 def text_of(s: dict) -> str:
     v = s["verdict"]
+    pg = s["page"]
     lines = [f"Load: {'PASS' if v['pass'] else 'FAIL'} — {s['agents']} agents ({s['ghosting']} sending ghosts, {s['placers']} placing, keeping {s['keep']}) for {s['minutes']} min on {s['target']['api']}",
+             f"each page: ghosts {pg['ghost_hz']:g} a second, re-reads {pg['refresh_s']:g} s + up to {pg['refresh_jitter_s']:g} s after an event",
              f"{'route':34} {'n':>6} {'p50':>8} {'p95':>8} {'max':>8} {'fail':>5}"]
     for route, r in s["routes"].items():
         mark = " *" if route in PASS_ROUTES else ""
@@ -376,6 +387,9 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--placers", type=int, default=None, help="how many of them place (default: min(agents, 30))")
     p.add_argument("--ghosting", type=int, default=None, help="how many of them send a ghost (default: all; the placers are the first)")
     p.add_argument("--keep", type=int, default=2, help="each placer keeps at most this many of its own")
+    p.add_argument("--ghost-hz", type=float, default=GHOST_HZ, help="ghosts a second per ghosting agent, at most 4 (default: the client's, 1000 / TICK.ghostMs; before 2026-11-03: 4)")
+    p.add_argument("--refresh-s", type=float, default=REFRESH_S, help="seconds from an event to the re-read (default: TICK.refreshDebounceMs; before 2026-11-03: 0.1)")
+    p.add_argument("--refresh-jitter-s", type=float, default=REFRESH_JITTER_S, help="plus up to this, drawn once per agent (default: TICK.refreshJitterMs; before: 0)")
     p.add_argument("--minutes", type=float, default=5.0)
     p.add_argument("--ramp", type=float, default=10.0, help="seconds over which the agents join")
     p.add_argument("--period", type=float, default=90.0, help="seconds per lap for the first kind (60's --period)")
@@ -391,6 +405,9 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main() -> int:
     a = parse()
+    if not 0 < a.ghost_hz <= 4 or a.refresh_s < 0 or a.refresh_jitter_s < 0:
+        print("Load: --ghost-hz is over 0 and at most 4 (the loop's tick), --refresh-s and --refresh-jitter-s at least 0", flush=True)
+        return 2
     sim = load_sim()
     api = (a.api or sim.api_of(a.url)).rstrip("/")
     why = refusal(a.url, api, a.allow_shared)
@@ -404,7 +421,8 @@ def main() -> int:
     cfg = {"url": a.url, "origin": a.origin, "api": api, "agents": agents, "placers": min(agents, 30 if a.placers is None else a.placers),
            "ghosting": agents if a.ghosting is None else min(agents, a.ghosting),
            "keep": a.keep, "ramp_s": a.ramp, "period": a.period, "centre": a.centre, "radius": a.radius, "procs": procs,
-           "http_conns": a.http_conns, "p95_ms": a.p95_ms, "stop_at": time.time() + a.minutes * 60}
+           "http_conns": a.http_conns, "p95_ms": a.p95_ms, "stop_at": time.time() + a.minutes * 60,
+           "ghost_hz": a.ghost_hz, "refresh_s": a.refresh_s, "refresh_jitter_s": a.refresh_jitter_s}
     ctx = mp.get_context("spawn")
     stop, out = ctx.Event(), ctx.Queue()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
@@ -412,7 +430,7 @@ def main() -> int:
     cuts = [round(agents * k / procs) for k in range(procs + 1)]
     workers = [ctx.Process(target=worker, args=(cfg, cuts[k], cuts[k + 1], stop, out), daemon=False) for k in range(procs)]
     t0 = time.time()
-    print(f"Load: {agents} agents ({cfg['ghosting']} sending ghosts, {cfg['placers']} placing) in {procs} processes for {a.minutes} min on {api}; {len(before)} drawings before", flush=True)
+    print(f"Load: {agents} agents ({cfg['ghosting']} sending ghosts at {a.ghost_hz:g} Hz, {cfg['placers']} placing, re-reading {a.refresh_s:g} s + up to {a.refresh_jitter_s:g} s after an event) in {procs} processes for {a.minutes} min on {api}; {len(before)} drawings before", flush=True)
     for w in workers:
         w.start()
     results = []

@@ -159,7 +159,7 @@ Phase 3, workshop readiness (2026-10-27 to 11-03):
 
 Phase 3b, live presence, consensus heat and names (Eric, 2026-10-24 evening; three panes in parallel):
 - Lessons from RuneScape and other performance-first online games, applied: the server is the authority and
-  clients only render; presence travels as tiny deltas on a fixed tick (4 Hz while placing, nothing when idle),
+  clients only render; presence travels as tiny deltas on a fixed tick (2 Hz while placing since 11/3, 4 Hz before; nothing when idle),
   not per frame; other people's ghosts are 2D billboards from one sprite atlas, pooled, never 3D; interest
   management (only ghosts inside the viewport plus a margin are drawn or even sent); interpolation between
   ticks; no allocation per frame; everything degrades to the existing 3 s poll when the socket drops.

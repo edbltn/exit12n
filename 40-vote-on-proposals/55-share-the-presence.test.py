@@ -385,3 +385,82 @@ def test_a_lost_postgres_listener_degrades_the_pings_and_resyncs_when_it_is_back
             await two.stop()
 
     asyncio.run(run())
+
+
+@pytest.mark.skipif(not os.environ.get("EXIT12N_TEST_DATABASE_URL"), reason="needs EXIT12N_TEST_DATABASE_URL (a throwaway Postgres)")
+def test_another_instances_placed_or_changed_calls_the_changed_hook_and_a_ghost_does_not():
+    """Load relief: 50 keeps the feed and drops it through `changed`. Over a real NOTIFY, an instance hears the other's
+    placed and changed (not its ghosts), says it hears the others only once its listener is up, and never calls the
+    hook for what it publishes itself (its routes drop the feed)."""
+    import share_the_presence as live
+    dsn = os.environ["EXIT12N_TEST_DATABASE_URL"]
+
+    async def run():
+        heard_one, heard_two = [], []
+        one = live.Hub(live.PostgresBus(dsn), changed=lambda: heard_one.append(1))
+        two = live.Hub(live.PostgresBus(dsn), changed=lambda: heard_two.append(1))
+        assert not one.hears_the_others and not two.hears_the_others  # no page yet: no listener
+        a, b = live.Conn("a1", "Ann"), live.Conn("b2", "Bo")
+        await one.join(a)
+        await two.join(b)
+        async with asyncio.timeout(5):
+            while not (one.hears_the_others and two.hears_the_others):
+                await asyncio.sleep(0.05)
+        heard_one.clear(); heard_two.clear()  # the listeners coming up called it once each
+        await two.receive(b, json.dumps(VIEW), now=0)
+        await one.receive(a, json.dumps(GHOST), now=0)
+        await until(b, lambda m: m["t"] == "ghost")
+        assert heard_two == []
+        await one.publish({"t": "changed", "kind": "vote", "id": "s1"})
+        await until(b, lambda m: m["t"] == "changed")
+        await one.publish({"t": "placed", "id": "p1"})
+        await until(b, lambda m: m["t"] == "placed")
+        assert len(heard_two) == 2 and heard_one == []
+        await one.stop()
+        await two.stop()
+
+    asyncio.run(run())
+
+
+def test_a_relayed_message_is_serialised_once_for_every_page_with_the_same_wire_format():
+    """Load relief: a ghost, its going, an announcement and a ping are dumped once and the same text is queued for every
+    page (it was dumped once per recipient), byte for byte what each page got before."""
+    import share_the_presence as live
+
+    async def run():
+        hub = live.Hub(live.LocalBus())
+        pages = [live.Conn(f"p{i}", f"P{i}") for i in range(5)]
+        for c in pages:
+            await hub.join(c)
+            await hub.receive(c, json.dumps(VIEW), now=0)
+        for c in pages:
+            drain(c)
+        wire = lambda m: json.dumps(m, separators=(",", ":"))  # noqa: E731 - the format pages have always read
+
+        def one_text(conns, expected):
+            got = [c.outbox.get_nowait() for c in conns]
+            assert all(t is got[0] for t in got), "dumped once per page"
+            assert got[0] == wire(expected)
+            assert all(c.outbox.empty() for c in conns)
+
+        await hub.receive(pages[0], json.dumps(GHOST), now=1)
+        one_text(pages[1:], hub.ghosts["p0"].wire())
+        await hub.receive(pages[0], json.dumps({"t": "ghost", "gone": True}), now=1.1)
+        one_text(pages[1:], {"t": "ghost", "who": "p0", "gone": True})
+        msg = {"t": "placed", "id": "s1", "kind": "point", "typeId": "add-bench", "color": "#8a6d3b", "x": 1.5, "y": 2, "name": "José"}
+        hub.publish_nowait(msg)
+        one_text(pages, msg)
+        await hub._deliver({"t": "changed", "kind": "vote", "id": "s1"})
+        one_text(pages, {"t": "changed", "kind": "vote", "id": "s1"})
+        # a page that leaves the ghost's view hears its going; one that still sees it hears it move
+        await hub.receive(pages[1], json.dumps({**VIEW, "minX": 500, "maxX": 600}), now=2)
+        await hub.receive(pages[0], json.dumps(GHOST), now=2)
+        assert drain(pages[1]) == []  # out of page 1's view from the start: it never hears of it
+        for c in pages[2:]:
+            drain(c)
+        await hub.receive(pages[0], json.dumps({**GHOST, "x": 11}), now=2.5)
+        one_text(pages[2:], hub.ghosts["p0"].wire())
+        assert pages[1].outbox.empty()
+        await hub.stop()
+
+    asyncio.run(run())

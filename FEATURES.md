@@ -210,7 +210,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Live presence
 - Others' placements as paler 2D ghost sprites with the person's name and the proposal text; a placement effect that
-  bleeds into the heat; RuneScape-style budget: server authority, 4 Hz ticks, sprite atlas, interest management (10/24
+  bleeds into the heat; RuneScape-style budget: server authority, 2 Hz ticks (4 Hz until 11/3), sprite atlas, interest management (10/24
   evening). done (local; live after the API deploy). Verify: two browsers on the site; `window.exit12n.live` counters; the live pane's probe saw a ghost on the other page within 16 ms.
 - Others' ghosts are the object itself in translucent white over a white outline of its footprint, colour only once
   placed (11/1, Eric via the fix shepherd; replaces the coloured plates below); each ghost's object one merged mesh. staged.

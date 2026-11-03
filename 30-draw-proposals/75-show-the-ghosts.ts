@@ -29,7 +29,8 @@ export const LIMITS = { ghosts: 64, effects: 4, particles: 12 };
  *  plate stands clearM over its top), a plate's size in CSS pixels, the glide and fade times, the effect. */
 export const LOOK = {
   lightness: 0.55, plate: "#2b2b2b", opacity: 0.55, hoverM: 2, clearM: 0.5, plateW: 232, plateH: 52, stemPx: 7, dotPx: 9,
-  glideMs: 250, fadeMs: 160, effectMs: 700, particlePx: 11, ringPx: 64,
+  // glideMs: one tick of the live channel (70's TICK.ghostMs), so a ghost glides from tick to tick
+  glideMs: 500, fadeMs: 160, effectMs: 700, particlePx: 11, ringPx: 64,
   // a ghost not heard of for this long goes (its page resends every 5 s while it places; the server sweeps at 15 s)
   staleMs: 8000,
 };
