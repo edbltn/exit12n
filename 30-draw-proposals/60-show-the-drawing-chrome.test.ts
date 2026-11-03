@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shortcutsApplyTo, thingCardHtml, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
@@ -189,5 +189,27 @@ describe("the list of what lies under a click (overlap-copy, 2026-11-03)", () =>
   });
   it("escapes what people typed", () => {
     expect(pickListHtml([{ id: "a", colour: "#123456", type: "<b>x</b>", author: "<i>y</i>", net: 0 }])).not.toMatch(/<b>|<i>/);
+  });
+});
+
+describe("Undo and Redo's keys (undo-redo, 2026-11-03)", () => {
+  const key = (k: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
+  it("reads Cmd/Ctrl+Z as undo and Cmd/Ctrl+Shift+Z or Ctrl+Y as redo, nothing else", () => {
+    expect(undoKeyOf(key("z", { metaKey: true }))).toBe("undo");
+    expect(undoKeyOf(key("z", { ctrlKey: true }))).toBe("undo");
+    expect(undoKeyOf(key("Z", { metaKey: true, shiftKey: true }))).toBe("redo");
+    expect(undoKeyOf(key("y", { ctrlKey: true }))).toBe("redo");
+    expect(undoKeyOf(key("z"))).toBeNull();
+    expect(undoKeyOf(key("z", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(undoKeyOf(key("c", { metaKey: true }))).toBeNull();
+  });
+  it("apply on the page, the canvas or a button, never in a text field", () => {
+    expect(undoKeysApplyTo(null)).toBe(true);
+    expect(undoKeysApplyTo({ tagName: "BODY" })).toBe(true);
+    expect(undoKeysApplyTo({ tagName: "CANVAS" })).toBe(true);
+    expect(undoKeysApplyTo({ tagName: "BUTTON" })).toBe(true);
+    expect(undoKeysApplyTo({ tagName: "TEXTAREA" })).toBe(false);
+    expect(undoKeysApplyTo({ tagName: "INPUT" })).toBe(false);
+    expect(undoKeysApplyTo({ tagName: "DIV", isContentEditable: true })).toBe(false);
   });
 });

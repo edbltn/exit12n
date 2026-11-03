@@ -37,11 +37,12 @@
 import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { TYPES_BY_ID, clampWidth, defaultTypeFor, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { TYPES_BY_ID, clampWidth, defaultTypeFor, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, isChange, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
-import { asMove, moveOf, removalOf, type Thing } from "./65-pick-what-is-there";
+import { History, type Action, type Replayed } from "./45-remember-the-actions";
+import { asMove, moveOf, removalOf, thingName, type Thing } from "./65-pick-what-is-there";
 
 export type Mode = "select" | "place" | "path";
 export interface LatLon { lat: number; lon: number }
@@ -73,6 +74,30 @@ export interface ToolDeps {
 }
 
 export const styleOf = (t: ProposalType): Style => ({ typeId: t.id, widthM: t.defaultWidthM, shape: t.shape, color: t.color });
+/** A drawing's name without the leading "Add" ("Bench", "Planter boxes"): the history's labels, the copy's status line
+ *  and the pick list. */
+export const plainName = (s: { typeId: string; label?: string | null }): string => { const n = nameOf(s).replace(/^add (an? )?/i, ""); return n.charAt(0).toUpperCase() + n.slice(1); };
+/** The selection an action found or left: a drawing, a thing that is there, or nothing. */
+interface Sel { id: string | null; thing: Thing | null }
+/** What an edit of a drawing can change (the fields an undo puts back, where they differ). */
+const EDIT_FIELDS = ["typeId", "widthM", "shape", "color", "coords", "waypoints", "rotationDeg", "label", "note"] as const;
+const differs = (a: Submission, b: Submission, k: (typeof EDIT_FIELDS)[number]) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null);
+/** How the history names an edit, from the drawing before and after it: "move Bench", "resize Bench", "turn Bench". */
+export function editLabel(was: Submission, now: Submission): string {
+  const n = plainName(was), d = (k: (typeof EDIT_FIELDS)[number]) => differs(was, now, k);
+  if (d("typeId")) return `change ${n} to ${plainName(now)}`;
+  if (was.kind === "point" && d("coords")) return `move ${n}`;
+  if (d("waypoints") || d("coords")) return `reshape ${n}`;
+  if (d("shape")) return `make ${n} ${now.shape === "square" ? "square" : "round"}`;
+  if (d("widthM")) return was.kind === "line" ? `change the width of ${n}` : `resize ${n}`;
+  if (d("rotationDeg")) return `turn ${n}`;
+  if (d("label")) return `rename ${n}`;
+  if (d("note")) return `edit the note on ${n}`;
+  return `change ${n}`;
+}
+/** A vote's words in the history: "vote for Bench", "vote against Bench", "take your vote back from Bench". */
+export const voteLabel = (dir: 1 | -1 | 0, name: string): string => (dir === 1 ? `vote for ${name}` : dir === -1 ? `vote against ${name}` : `take your vote back from ${name}`);
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 export const OUTSIDE = "outside the editable area";
 
@@ -162,18 +187,23 @@ export class DrawingTool {
   private readonly hiddenIds = keptHidden();
   readonly viewerHidden: ViewerHidden = {
     has: (id) => this.hiddenIds.has(id),
-    hide: (id) => this.setHidden(() => this.hiddenIds.add(id)),
-    show: (id) => this.setHidden(() => this.hiddenIds.delete(id)),
-    showAll: () => this.setHidden(() => this.hiddenIds.clear()),
+    // the eye's hide and show are this viewer's actions: each one entry in the history
+    hide: (id) => this.setHidden(() => this.hiddenIds.add(id), { label: `hide ${this.nameOfId(id)}`, undo: () => this.viewerHidden.show(id), redo: () => this.viewerHidden.hide(id) }),
+    show: (id) => this.setHidden(() => this.hiddenIds.delete(id), { label: `show ${this.nameOfId(id)}`, undo: () => this.viewerHidden.hide(id), redo: () => this.viewerHidden.show(id) }),
+    showAll: () => {
+      const were = [...this.hiddenIds];
+      this.setHidden(() => this.hiddenIds.clear(), { label: "show all the hidden drawings", undo: () => { for (const id of were) this.viewerHidden.hide(id); }, redo: () => this.viewerHidden.showAll() });
+    },
     ids: () => [...this.hiddenIds],
     keepOnly: (ids) => { const keep = new Set(ids); this.setHidden(() => { for (const id of [...this.hiddenIds]) if (!keep.has(id)) this.hiddenIds.delete(id); }); },
   };
-  private setHidden(change: () => void): void {
+  private setHidden(change: () => void, act?: { label: string; undo: () => void; redo: () => void }): void {
     const before = this.hiddenIds.size, had = [...this.hiddenIds].join();
     change();
     if (this.hiddenIds.size === before && [...this.hiddenIds].join() === had) return;
     rememberHidden(this.hiddenIds);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+    if (act) this.remember(act.label, act.undo, act.redo);
   }
   /** How strongly each drawing shows, from the hotspot step's view and width fade: 0 hidden, under 1 fainter. */
   opacityOf: (s: Submission) => number = () => 1;
@@ -190,7 +220,7 @@ export class DrawingTool {
   private retryWait = RETRY_FIRST_MS;
   private retryingNow = false;
   /** The last + taken back (or the last unsaved drawing dropped), for Undo. */
-  private lastWithdrawn: { sub: Submission; at: number; wasUnsaved: boolean } | null = null;
+  private lastWithdrawn: { sub: Submission; at: number; wasUnsaved: boolean; entry?: Action | null } | null = null;
   /** Store writes on their way (a poll that lands meanwhile may carry the old version: 00's refresh waits). */
   private inflight = 0;
   /** The writes, one after another, so a later change never lands before an earlier one. */
@@ -215,6 +245,38 @@ export class DrawingTool {
   constructor(private readonly deps: ToolDeps) {
     this.pathRoutes = new Follower((p) => this.routePath(p), (e) => deps.onError(e, "Routing the path"));
     this.reshapeRoutes = new Follower((p) => this.routeReshape(p), (e) => deps.onError(e, "Routing the line"));
+  }
+
+  // ── undo and redo: this viewer's own actions, in one stack (45) ───────────
+  /** Every action of this viewer's that Undo can take back, each built here as it is applied, its inverse captured
+   *  from the state before; undo and redo run through the same methods (the history's `replaying` keeps them from
+   *  recording themselves). */
+  readonly history = new History();
+  private selNow(): Sel { return { id: this.selectedId, thing: this.selectedThing }; }
+  /** Put a remembered selection back: the thing, the drawing (none when it is gone), or nothing. */
+  private reselect(s: Sel): void { if (s.thing) this.selectExisting(s.thing); else this.select(s.id && this.subs.has(s.id) ? s.id : null); }
+  private nameOfId(id: string | null): string { const s = id ? this.subs.get(id) : undefined; return s ? plainName(s) : "the drawing"; }
+  /** Remember an action whose write `done` is on its way: forgotten if the write is refused; its undo and redo wait for
+   *  that write first, then get what it answered. Nothing while a replay runs. */
+  private rememberWrite<T>(done: Promise<T>, label: string, undo: (r: T) => Promise<Replayed> | Replayed, redo: (r: T) => Promise<Replayed> | Replayed): Action | null {
+    if (this.history.replaying) return null;
+    const a: Action = { label, undo: async () => undo(await done), redo: async () => redo(await done) };
+    this.history.record(a);
+    done.catch(() => this.history.drop(a));
+    return a;
+  }
+  /** Remember an action of another step's (the Mine and Others' switches): one entry in the same stack. */
+  remember(label: string, undo: () => void, redo: () => void): void {
+    this.history.record({ label, undo: () => { undo(); return "done"; }, redo: () => { redo(); return "done"; } });
+  }
+  /** A selection changed by this viewer (a click, the card's ×, Escape, a row of a list): one entry, its undo the
+   *  selection before. */
+  private rememberSelection(before: Sel): void {
+    const after = this.selNow();
+    if (this.history.replaying || (before.id === after.id && (before.thing?.id ?? null) === (after.thing?.id ?? null))) return;
+    const label = after.id ? `select ${this.nameOfId(after.id)}` : after.thing ? `select ${thingName(after.thing)}` : before.thing ? `deselect ${thingName(before.thing)}` : `deselect ${this.nameOfId(before.id)}`;
+    const back = (s: Sel): Replayed => { if (s.id && !this.subs.has(s.id)) return "gone"; this.reselect(s); return "done"; };
+    this.history.record({ label, undo: () => back(before), redo: () => back(after) });
   }
 
   selected(): Submission | null { return this.selectedId ? this.subs.get(this.selectedId) ?? null : null; }
@@ -317,8 +379,9 @@ export class DrawingTool {
     d.legs = [leg];
     this.deps.onChange({ paint: true, handles: true });
   }
-  /** Release: the line exists (two points), saved with its author's +. Null when nothing was routed. */
-  async endPath(): Promise<Submission | null> {
+  /** Release: the line exists (two points), saved with its author's +. Null when nothing was routed. `label` names it in
+   *  the history ("place a copy of Bus lane"); by default "draw Bus lane". */
+  async endPath(label?: string): Promise<Submission | null> {
     const d = this.draft;
     if (!d) return null;
     await this.pathRoutes.settled();
@@ -334,7 +397,7 @@ export class DrawingTool {
     const moving = this.movingThing;
     if (moving) { this.movingThing = null; sub = asMove(sub, moving, this.zAt(moving.x, moving.y)); }
     this.legCache.set(sub.id, [leg]);
-    return this.putDown(sub);
+    return this.putDown(sub, label ?? (moving ? lowerFirst(nameOf(sub)) : `draw ${plainName(sub)}`));
   }
   cancelDraft(): void { if (!this.draft) return; this.draft = null; this.deps.onChange({ paint: true, handles: true, chrome: true }); }
 
@@ -376,7 +439,7 @@ export class DrawingTool {
       kind = "bend"; waypoints.splice(leg + 1, 0, this.deps.toLatLon([node.x, node.y, node.z])); legs.splice(leg, 1, null, null); index = leg + 1; changed = [leg, leg + 1];
     }
     this.reshape = { subId, kind, base: sub, waypoints, legs, index, changed, moved: false, routedAt: null };
-    if (this.selectedId !== subId) this.select(subId);
+    if (this.selectedId !== subId) this.setSelection(subId);
     return kind;
   }
   /** Press an end's +: a new leg off that end, its far point following the drag. False when it is not mine to shape. */
@@ -389,7 +452,7 @@ export class DrawingTool {
     // the new point starts on the end itself, so a press let go without a drag adds nothing
     if (end === "end") { waypoints.push(waypoints[n - 1]!); legs.push(null); this.reshape = { subId, kind: "extend-end", base: sub, waypoints, legs, index: n, changed: [n - 1], moved: false, routedAt: null }; }
     else { waypoints.unshift(waypoints[0]!); legs.unshift(null); this.reshape = { subId, kind: "extend-start", base: sub, waypoints, legs, index: 0, changed: [0], moved: false, routedAt: null }; }
-    if (this.selectedId !== subId) this.select(subId);
+    if (this.selectedId !== subId) this.setSelection(subId);
     return true;
   }
   /** Drag: the grabbed point follows the cursor (a moved end on the NODE_STEP_M grid), and the legs either side of it
@@ -433,8 +496,10 @@ export class DrawingTool {
     let legs: Leg[];
     try { legs = await this.routeLegs(r.waypoints, r.legs, stale ? r.changed : r.legs.map((l, i) => (l ? -1 : i)).filter((i) => i >= 0)); } catch (e) { this.deps.onError(e, "Routing the line"); return restore(); }
     const next: Submission = { ...r.base, waypoints: r.waypoints.map((w) => this.deps.toXYZ(w)), coords: this.coordsOf(legs) };
+    const n = plainName(r.base);
+    const label = r.kind === "bend" ? `bend ${n}` : r.kind === "move" ? `move a bend of ${n}` : r.kind === "move-start" ? `move the start of ${n}` : r.kind === "move-end" ? `move the end of ${n}` : `extend ${n}`;
     let saved: Submission;
-    try { saved = await this.save(next); } catch (e) { restore(); throw e; }
+    try { saved = await this.save(next, label); } catch (e) { restore(); throw e; }
     this.legCache.set(saved.id, legs);
     return saved;
   }
@@ -449,7 +514,7 @@ export class DrawingTool {
     legs.splice(index - 1, 2, null);
     let routed: Leg[];
     try { routed = await this.routeLegs(kept.map((w) => this.deps.toLatLon(w)), legs, [index - 1]); } catch (e) { this.deps.onError(e, "Routing the line"); return null; }
-    const saved = await this.save({ ...sub, waypoints: kept, coords: this.coordsOf(routed) });
+    const saved = await this.save({ ...sub, waypoints: kept, coords: this.coordsOf(routed) }, `remove a bend from ${plainName(sub)}`);
     this.legCache.set(saved.id, routed);
     return saved;
   }
@@ -510,13 +575,13 @@ export class DrawingTool {
     const sub = this.subs.get(subId);
     if (!sub || sub.kind !== "point" || !this.shapeable(sub)) return false;
     this.move = { base: sub, moved: false };
-    if (this.selectedId !== subId) this.select(subId);
+    if (this.selectedId !== subId) this.setSelection(subId);
     return true;
   }
   /** Drop a move under way: the shape goes back where it was, unsaved. */
   cancelMove(): void { const m = this.move; if (!m) return; this.move = null; this.subs.set(m.base.id, m.base); this.deps.onChange({ paint: true, handles: true }); }
   /** Put a drawing back as it was before a quiet preview (a turn or a resize dropped with Escape). */
-  restore(sub: Submission): void { this.subs.set(sub.id, sub); this.select(sub.id); }
+  restore(sub: Submission): void { this.subs.set(sub.id, sub); this.setSelection(sub.id); }
   moveTo(p: LatLon): void {
     const m = this.move;
     if (!m || !this.inRegion(p)) return;
@@ -530,14 +595,14 @@ export class DrawingTool {
     this.move = null;
     const now = this.subs.get(m.base.id);
     if (!m.moved || !now) { this.subs.set(m.base.id, m.base); this.deps.onChange({ paint: true, handles: true }); return null; }
-    try { return await this.save(now); } catch (e) { this.subs.set(m.base.id, m.base); this.deps.onChange({ paint: true, handles: true }); throw e; }
+    try { return await this.save(now, true); } catch (e) { this.subs.set(m.base.id, m.base); this.deps.onChange({ paint: true, handles: true }); throw e; }
   }
   /** Turn the selected point (degrees clockwise from north, kept in [0, 360)); `quiet` previews without saving. */
   async setRotation(deg: number, quiet = false): Promise<void> {
     const sel = this.selected();
     if (!sel || sel.kind !== "point" || !this.shapeable(sel)) return;
     const next: Submission = { ...sel, rotationDeg: ((deg % 360) + 360) % 360 };
-    if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next);
+    if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next, true);
   }
   /** Name a create-your-own proposal (or any of mine): trimmed, at most 60 characters, empty clears it. */
   async setLabel(text: string): Promise<void> {
@@ -545,19 +610,36 @@ export class DrawingTool {
     if (!sel || !this.shapeable(sel)) return;
     const label = text.trim().slice(0, 60) || null;
     if ((sel.label ?? null) === label) return;
-    await this.save({ ...sel, label });
+    await this.save({ ...sel, label }, true);
   }
 
   // ── putting down, confirming, discarding and saving ────────────────────
   /** A new drawing goes down and is saved at once with its author's +: shown (as a ghost) and selected while the
    *  write is on its way (choosing something else meanwhile does not stop it). A save that fails keeps it on the map,
    *  not saved yet, and tries again (the promise resolves with the local copy); a 4xx drops it and rejects. */
-  private async putDown(sub: Submission): Promise<Submission> {
+  private async putDown(sub: Submission, label = `place ${plainName(sub)}`): Promise<Submission> {
+    const before = this.selNow();
     this.subs.set(sub.id, sub);
     this.pending.add(sub.id);
     this.mode = "select";
-    this.select(sub.id);
-    return this.confirm(sub);
+    this.setSelection(sub.id);
+    const done = this.confirm(sub);
+    // Undo hides it the way − does (my + taken back, the row kept; one not saved yet is dropped), Redo shows it again
+    let dropped: Submission | null = null;
+    this.rememberWrite(done, label, async (s) => {
+      const now = this.subs.get(s.id);
+      if (!now) return "gone";
+      dropped = this.pending.has(s.id) ? now : null;
+      await this.withdraw(now);
+      this.reselect(before);
+      return "done";
+    }, async (s) => {
+      if (dropped) { const d = dropped; dropped = null; await this.putDown(d); return "done"; }
+      if (!this.subs.has(s.id)) return "gone";
+      await this.showAgain(s.id);
+      return "done";
+    });
+    return done;
   }
   /** Drop a drawing whose first save failed or was withdrawn before it landed. */
   private discardPending(id: string): void {
@@ -626,29 +708,52 @@ export class DrawingTool {
   async withdrawSelected(): Promise<Submission | null> {
     const sel = this.selected();
     if (!sel || !this.editable(sel)) return null;
+    const before = this.selNow(), dropping = this.pending.has(sel.id), n = plainName(sel);
+    const othersFor = sel.votes.some((v) => v.dir === 1 && v.voterId !== this.deps.voterId);
+    const done = this.withdraw(sel);
+    const mark = this.lastWithdrawn;
+    const entry = this.rememberWrite(done, dropping ? `drop ${n}` : othersFor ? `take your + back from ${n}` : `remove ${n}`, async () => {
+      if (dropping) { if (!this.subs.has(sel.id)) await this.putDown(sel); }
+      else if (!this.subs.has(sel.id)) return "gone";
+      else await this.showAgain(sel.id);
+      this.reselect(before);
+      return "done";
+    }, async () => {
+      const now = this.subs.get(sel.id);
+      if (!now) return "gone";
+      await this.withdraw(now);
+      return "done";
+    });
+    if (mark && this.lastWithdrawn === mark) mark.entry = entry;
+    return done;
+  }
+  /** Take my + back from a drawing of mine (withdrawSelected's work, and Undo's of a placement): hidden with no + left,
+   *  dropped when not saved yet. */
+  private async withdraw(sel: Submission): Promise<Submission | null> {
     if (this.pending.has(sel.id)) {
-      this.lastWithdrawn = { sub: sel, at: Date.now(), wasUnsaved: true };
+      // the notice's Undo is for this viewer's own −, not an undo or redo replaying one
+      if (!this.history.replaying) this.lastWithdrawn = { sub: sel, at: Date.now(), wasUnsaved: true };
       this.discardPending(sel.id);
       return sel;
     }
     const without = { ...sel, votes: sel.votes.filter((v) => v.voterId !== this.deps.voterId) };
     this.subs.set(sel.id, without);
-    if (!hasSupport(without)) this.select(null);
+    if (!hasSupport(without) && this.selectedId === sel.id) this.setSelection(null);
     // Undo works from now (the notice shows before the store answers): its + is written after this withdrawal
     const mark = { sub: sel, at: Date.now(), wasUnsaved: false };
-    this.lastWithdrawn = mark;
+    if (!this.history.replaying) this.lastWithdrawn = mark;
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
     let saved: Submission;
     try { saved = await this.writing(() => this.deps.store.vote(sel.id, this.deps.voterId, 0)); } catch (e) {
       if (this.lastWithdrawn === mark) this.lastWithdrawn = null;
       if (this.subs.get(sel.id) === without) this.subs.set(sel.id, sel);
-      if (this.selectedId === null) this.select(sel.id);
+      if (this.selectedId === null) this.setSelection(sel.id);
       this.deps.onChange({ paint: true, chrome: true, submissions: true });
       throw e;
     }
     this.keep(saved);
-    if (this.lastWithdrawn === mark) this.lastWithdrawn = { ...mark, sub: saved };
-    if (!hasSupport(saved) && this.selectedId === sel.id) this.select(null);
+    if (this.lastWithdrawn === mark) this.lastWithdrawn = Object.assign(mark, { sub: saved });
+    if (!hasSupport(saved) && this.selectedId === sel.id) this.setSelection(null);
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
     return saved;
   }
@@ -657,16 +762,31 @@ export class DrawingTool {
     const w = this.lastWithdrawn;
     if (!w || Date.now() - w.at > UNDO_MS) return false;
     this.lastWithdrawn = null;
+    // the history's own undo, while the withdrawal is still the last action (the notice's Undo and ↶ are one)
+    if (w.entry !== undefined) {
+      if (!w.entry || this.history.top() !== w.entry) return false;
+      return (await this.history.undo()).did === "done";
+    }
     if (w.wasUnsaved) { await this.putDown(w.sub); return true; }
     await this.showAgain(w.sub.id);
     return true;
   }
   /** Cast my + on a drawing of mine again (a hidden one comes back on the map), and select it. */
   async showAgain(id: string): Promise<void> {
-    const saved = await this.writing(() => this.deps.store.vote(id, this.deps.voterId, 1));
-    this.keep(saved);
-    this.select(id);
-    this.deps.onChange({ paint: true, chrome: true, submissions: true });
+    const before = this.selNow();
+    const done = this.writing(() => this.deps.store.vote(id, this.deps.voterId, 1)).then((saved) => {
+      this.keep(saved);
+      this.setSelection(id);
+      this.deps.onChange({ paint: true, chrome: true, submissions: true });
+    });
+    this.rememberWrite(done, `show ${this.nameOfId(id)} again`, async () => {
+      const now = this.subs.get(id);
+      if (!now) return "gone";
+      await this.withdraw(now);
+      this.reselect(before);
+      return "done";
+    }, async () => { if (!this.subs.has(id)) return "gone"; await this.showAgain(id); return "done"; });
+    await done;
   }
   /** Swap the store under the tool (the votes API answered after a start without it): every drawing of mine kept in
    *  the old store with a + goes to the new one as my own, with my +, as a save to retry; the rest is dropped (the
@@ -690,16 +810,45 @@ export class DrawingTool {
   private keep(s: Submission): void { this.subs.set(s.id, s); this.stored.set(s.id, s); }
   /** Save a change to a drawing: mine in place, someone else's as a new drawing of mine (a fork); a change that leaves
    *  it as the store has it writes nothing. */
-  async save(sub: Submission): Promise<Submission> {
+  async save(sub: Submission, record?: string | true): Promise<Submission> {
     // a drawing still on its way to the store is shaped here, and saved once it lands
     if (this.pending.has(sub.id)) { this.subs.set(sub.id, sub); this.deps.onChange({ paint: true, handles: true, chrome: true }); return sub; }
     const was = this.stored.get(sub.id);
     if (was && sameDrawing(was, sub)) { this.subs.set(was.id, was); this.deps.onChange({ paint: true, handles: true, chrome: true }); return was; }
-    if (!this.mine(sub)) return this.fork(sub);
-    const saved = await this.writing(() => this.deps.store.update(sub));
-    this.keep(saved);
-    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
-    return saved;
+    // `record` (this viewer's own edit, by its words or `true` to word it from the change) puts one entry in the history
+    const label = record && was ? (record === true ? editLabel(was, sub) : record) : null;
+    const before = this.selNow();
+    if (!this.mine(sub)) {
+      const made = this.fork(sub);
+      // someone else's: Undo hides my version (my + taken back) and selects theirs; Redo shows mine again
+      if (label) this.rememberWrite(made, label, async (f) => {
+        const now = this.subs.get(f.id);
+        if (!now) return "gone";
+        await this.withdraw(now);
+        this.reselect(before);
+        return "done";
+      }, async (f) => { if (!this.subs.has(f.id)) return "gone"; await this.showAgain(f.id); return "done"; });
+      return made;
+    }
+    const done = this.writing(() => this.deps.store.update(sub)).then((saved) => {
+      this.keep(saved);
+      this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+      return saved;
+    });
+    if (label && was) this.rememberWrite(done, label, (saved) => this.repatch(saved.id, saved, was, before), (saved) => this.repatch(saved.id, was, saved, before));
+    return done;
+  }
+  /** Undo or redo an edit: the fields that differ between `from` and `to` set to `to`'s on the drawing as it stands,
+   *  saved as an ordinary change (a PUT), and the selection put back. */
+  private async repatch(id: string, from: Submission, to: Submission, sel: Sel): Promise<Replayed> {
+    const now = this.subs.get(id);
+    if (!now) return "gone";
+    const next: Record<string, unknown> = { ...now };
+    for (const k of EDIT_FIELDS) if (differs(from, to, k)) next[k] = to[k];
+    this.legCache.delete(id);
+    await this.save(next as unknown as Submission);
+    this.reselect(sel);
+    return "done";
   }
   /** Someone else's drawing, changed: theirs goes back as the store has it, and the change is saved as a new drawing
    *  of mine with my + (no note: theirs stays theirs), selected in its place. A change made while that fork is on its
@@ -728,19 +877,20 @@ export class DrawingTool {
   }
   /** Place the armed preset at a point, at the placement turn (refused in the fog of war): saved with my + and selected.
    *  With a thing being moved, the placement is its move: the thing's size at the point, from where it stands today. */
-  async placeDot(p: LatLon): Promise<Submission> {
+  async placeDot(p: LatLon, label?: string): Promise<Submission> {
     this.assertInRegion(p);
     const moving = this.movingThing;
     if (moving) {
       this.movingThing = null;
-      return this.putDown({ ...moveOf(moving, this.deps.toXYZ(p), this.zAt(moving.x, moving.y), this.deps.authorId), rotationDeg: this.placeTurnDeg });
+      const move: Submission = { ...moveOf(moving, this.deps.toXYZ(p), this.zAt(moving.x, moving.y), this.deps.authorId), rotationDeg: this.placeTurnDeg };
+      return this.putDown(move, lowerFirst(nameOf(move)));
     }
     const s = this.style;
     const sub: Submission = {
       id: newId(), kind: "point", typeId: s.typeId, widthM: s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg,
       coords: [this.deps.toXYZ(p)], authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
-    return this.putDown(sub);
+    return this.putDown(sub, label);
   }
 
   // ── what is there: a thing selected, its removal, its move ──────────────
@@ -748,9 +898,11 @@ export class DrawingTool {
   private zAt(x: number, y: number): number { return this.deps.toXYZ(this.deps.toLatLon([x, y, 0]))[2]; }
   /** Select a thing already on the board (or none): the drawing selection goes; its panel offers Remove and Move. */
   selectExisting(t: Thing | null): void {
+    const before = this.selNow();
     this.selectedId = null;
     this.selectedThing = t;
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
+    this.rememberSelection(before);
   }
   /** My − on the selected thing (voteOnThing), its removal made if there is none; the thing stays selected. Refused
    *  outside the editable area. (The checks' handle; the card's − does the same.) */
@@ -783,8 +935,13 @@ export class DrawingTool {
    *  Withdrawing leaves a removal with no votes hidden, never deleted. Nothing changes the selection. */
   async voteOnThing(t: Thing, dir: 1 | -1 | 0): Promise<Submission | null> {
     const before = this.thingVotes.get(t.id);
+    const was = this.thingVote(t), sel = this.selNow(), n = thingName(t);
     const run = (before ? before.catch(() => null) : Promise.resolve(null)).then(() => this.voteOnThingNow(t, dir));
     this.thingVotes.set(t.id, run);
+    if (was !== dir) {
+      const again = async (d: 1 | -1 | 0): Promise<Replayed> => { await this.voteOnThing(t, d); this.reselect(sel); return "done"; };
+      this.rememberWrite(run, dir === 1 ? `vote to keep ${n}` : dir === -1 ? `vote to remove ${n}` : `take your vote on ${n} back`, () => again(was), () => again(dir));
+    }
     try { return await run; } finally { if (this.thingVotes.get(t.id) === run) this.thingVotes.delete(t.id); }
   }
   private async voteOnThingNow(t: Thing, dir: 1 | -1 | 0): Promise<Submission | null> {
@@ -837,7 +994,14 @@ export class DrawingTool {
   }
 
   // ── selection, style, votes, notes ─────────────────────────────────────
+  /** Select a drawing (or none): this viewer's choice, one entry in the history when it changes the selection. */
   select(id: string | null): void {
+    const before = this.selNow();
+    this.setSelection(id);
+    this.rememberSelection(before);
+  }
+  /** Select without remembering it: the tool's own steps (a placement, a withdrawal, a grab, Show again). */
+  private setSelection(id: string | null): void {
     this.selectedId = id;
     this.selectedThing = null;
     const s = id ? this.subs.get(id) : undefined;
@@ -860,7 +1024,7 @@ export class DrawingTool {
     if (!this.shapeable(sel)) return;
     const st = this.style;
     const next: Submission = { ...sel, typeId: st.typeId, widthM: st.widthM, shape: sel.kind === "point" ? st.shape : undefined, color: st.color };
-    if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next);
+    if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next, true);
   }
   /** Pick a type from a menu: it restyles the selection (same kind, mine), or arms the tool of its kind. */
   pickType(t: ProposalType): Promise<void> {
@@ -880,6 +1044,21 @@ export class DrawingTool {
     const note = text.trim().slice(0, 500) || null;
     if ((sel.note ?? null) === note) return;
     if (this.isProvisional(sel)) { this.subs.set(sel.id, { ...sel, note }); return; }
+    const was = sel.note ?? null, before = this.selNow();
+    const done = this.noteOn(sel, note);
+    // one entry per edit that reached a save (the card saves once typing rests), its undo the note before
+    const again = async (text: string | null): Promise<Replayed> => {
+      const now = this.subs.get(sel.id);
+      if (!now) return "gone";
+      await this.noteOn(now, text);
+      this.reselect(before);
+      this.deps.onChange({ chrome: true });
+      return "done";
+    };
+    this.rememberWrite(done, `edit the note on ${plainName(sel)}`, () => again(was), () => again(note));
+    await done;
+  }
+  private async noteOn(sel: Submission, note: string | null): Promise<void> {
     this.keep(await this.writing(() => this.deps.store.update({ ...sel, note })));
     this.deps.onChange({ submissions: true });
   }
@@ -888,6 +1067,15 @@ export class DrawingTool {
     if (!id) return;
     // a drawing on its way to the store already carries its author's +
     if (this.isProvisional(sel)) return;
+    const was = sel ? this.myVoteOn(sel) : 0, before = this.selNow();
+    const done = this.voteOn(id, dir);
+    if (was !== dir) {
+      const again = async (d: 1 | -1 | 0): Promise<Replayed> => { if (!this.subs.has(id)) return "gone"; await this.voteOn(id, d); this.reselect(before); return "done"; };
+      this.rememberWrite(done, voteLabel(dir, this.nameOfId(id)), () => again(was), () => again(dir));
+    }
+    await done;
+  }
+  private async voteOn(id: string, dir: 1 | -1 | 0): Promise<void> {
     this.keep(await this.writing(() => this.deps.store.vote(id, this.deps.voterId, dir)));
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
   }
@@ -901,7 +1089,7 @@ export class DrawingTool {
     this.subs.delete(id);
     this.stored.delete(id);
     this.legCache.delete(id);
-    this.select(null);
+    this.setSelection(null);
     this.deps.onChange({ submissions: true });
   }
   setMode(m: Mode): void {
@@ -914,7 +1102,7 @@ export class DrawingTool {
     if (m !== "select") {
       const kind: Kind = m === "path" ? "line" : "point";
       if (TYPES_BY_ID.get(this.style.typeId)?.kind !== kind) this.style = styleOf(defaultTypeFor(kind));
-      this.select(null);
+      this.setSelection(null);
     } else this.deps.onChange({ handles: true, chrome: true });
   }
   setShowOthers(on: boolean): void { this.showOthers = on; this.deps.onChange({ paint: true, chrome: true }); }

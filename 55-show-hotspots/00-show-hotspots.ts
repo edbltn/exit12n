@@ -88,6 +88,8 @@ export interface HotspotOptions {
   selectDrawing?: (id: string | null) => void;
   /** The drawings this viewer hid (the drawing step's set): out of the heat here, greyed in the Proposals list. */
   hidden?: ViewerHidden;
+  /** Put a press of the Mine or Others' switch in the drawing step's history (undo-redo, 2026-11-03): its words, undo and redo. */
+  remember?: (label: string, undo: () => void, redo: () => void) => void;
 }
 
 /** A placement of mine that has just landed: the first drawing of mine in `next` with a + that `seen` did not hold (a
@@ -245,7 +247,13 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     folded: () => folded,
     setFolded(on) { folded = on; try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* a private window */ } renderCard(); } };
   // The toolbar's switches (mirrored at the View window's head): my drawings and votes, others' where they agree.
-  const setSwitches = ground.controls.addViewSwitches(pair, (p) => view.setPair(p));
+  // each press is one entry in this viewer's history (Undo puts the pair back)
+  const setSwitches = ground.controls.addViewSwitches(pair, (p) => {
+    const was = view.pair();
+    view.setPair(p);
+    const label = p.mine !== was.mine ? `turn Mine ${p.mine ? "on" : "off"}` : `turn Others' ${p.others ? "on" : "off"}`;
+    if (p.mine !== was.mine || p.others !== was.others) opts.remember?.(label, () => view.setPair(was), () => view.setPair(p));
+  });
   if (!pair.mine && !pair.others) app.status(NOTHING_SHOWN, "info");
 
   // every caller of a debounced update hears when the recompute that covers it is done

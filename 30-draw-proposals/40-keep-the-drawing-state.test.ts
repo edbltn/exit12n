@@ -1110,3 +1110,226 @@ describe("every drawing under a point, for the list a click opens where several 
     expect(t.allWithin(100, 100, 1)).toEqual([]);
   });
 });
+
+describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-11-03)", () => {
+  const oak: Thing = { kind: "tree", id: "tree:10.0:20.0", label: "tree", x: 10, y: 20, radiusM: 4, heightM: 12, species: "Quercus rubra" };
+  const row = async (store: { list(): Promise<Submission[]> }, id: string) => (await store.list()).find((s) => s.id === id);
+  async function bench(t: DrawingTool, x = 10, y = 20) {
+    t.setMode("place");
+    await t.setStyle({ typeId: "add-bench" });
+    return t.placeDot(at(x, y));
+  }
+
+  it("undoes a placement by hiding it (my + taken back, the row kept) and redoes it by showing it again, selected", async () => {
+    const { t, store } = tool();
+    const b = await bench(t);
+    expect(t.history.undoLabel()).toBe("place Bench");
+    await t.history.undo();
+    expect((await row(store, b.id))?.votes).toEqual([]);
+    expect(t.visible()).toEqual([]);
+    expect(t.selectedId).toBeNull();
+    expect(t.history.redoLabel()).toBe("place Bench");
+    await t.history.redo();
+    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect(t.selectedId).toBe(b.id);
+    expect(t.history.canRedo()).toBe(false);
+  });
+
+  it("puts the selection back, and forward", async () => {
+    const { t } = tool();
+    const a = await bench(t, 10, 20), b = await bench(t, 30, 20);
+    t.select(a.id);
+    expect(t.history.undoLabel()).toBe("select Bench");
+    await t.history.undo();
+    expect(t.selectedId).toBe(b.id);
+    await t.history.redo();
+    expect(t.selectedId).toBe(a.id);
+    t.select(null);
+    expect(t.history.undoLabel()).toBe("deselect Bench");
+    t.selectExisting(oak);
+    expect(t.history.undoLabel()).toBe("select Tree");
+    await t.history.undo();
+    expect(t.selectedThing).toBeNull();
+    expect(t.selectedId).toBeNull();
+    await t.history.undo();
+    expect(t.selectedId).toBe(a.id);
+  });
+
+  it("undoes a vote on someone else's drawing to the vote before, through the store", async () => {
+    const { t, store } = tool();
+    const them = await store.add(theirs());
+    t.absorb(await store.list());
+    t.select(them.id);
+    await t.vote(1);
+    expect(t.history.undoLabel()).toBe("vote for Tree");
+    await t.vote(-1);
+    await t.history.undo();
+    expect((await row(store, them.id))?.votes.find((v) => v.voterId === "me")?.dir).toBe(1);
+    await t.history.undo();
+    expect((await row(store, them.id))?.votes.some((v) => v.voterId === "me")).toBe(false);
+    await t.history.redo();
+    expect((await row(store, them.id))?.votes.find((v) => v.voterId === "me")?.dir).toBe(1);
+  });
+
+  it("undoes − on mine (the + back) and the 5 s Undo is the same entry", async () => {
+    const { t, store } = tool();
+    const b = await bench(t);
+    await t.withdrawSelected();
+    expect(t.history.undoLabel()).toBe("remove Bench");
+    expect(await t.undoWithdraw()).toBe(true);
+    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect(t.selectedId).toBe(b.id);
+    expect(t.history.redoLabel()).toBe("remove Bench");
+    // the notice's Undo does not undo something done after the withdrawal
+    await t.withdrawSelected();
+    t.selectExisting(oak);
+    expect(await t.undoWithdraw()).toBe(false);
+    expect(t.history.undoLabel()).toBe("select Tree");
+  });
+
+  it("undoes a move, a resize, a turn and a type change through the store, each one entry", async () => {
+    const { t, store } = tool();
+    const b = await bench(t);
+    expect(t.beginMove(b.id)).toBe(true);
+    t.moveTo(at(14, 20));
+    await t.endMove();
+    expect(t.history.undoLabel()).toBe("move Bench");
+    await t.setStyle({ widthM: 5 });
+    expect(t.history.undoLabel()).toBe("resize Bench");
+    await t.setRotation(40);
+    expect(t.history.undoLabel()).toBe("turn Bench");
+    await t.pickType(TYPES_BY_ID.get("add-planter-boxes")!);
+    expect(t.history.undoLabel()).toMatch(/^change Bench to Planter boxes$/);
+    await t.history.undo();
+    expect((await row(store, b.id))?.typeId).toBe("add-bench");
+    await t.history.undo();
+    expect((await row(store, b.id))?.rotationDeg ?? 0).toBe(0);
+    await t.history.undo();
+    expect((await row(store, b.id))?.widthM).toBe(b.widthM);
+    await t.history.undo();
+    expect((await row(store, b.id))?.coords[0]?.[0]).toBeCloseTo(10, 6);
+    await t.history.redo();
+    expect((await row(store, b.id))?.coords[0]?.[0]).toBeCloseTo(14, 6);
+    expect(t.history.redoLabel()).toBe("resize Bench");
+  });
+
+  it("previews (quiet) record nothing; the save they end in is one entry", async () => {
+    const { t } = tool();
+    await bench(t);
+    const n = t.history.undoLabel();
+    await t.setStyle({ widthM: 3 }, true);
+    await t.setRotation(20, true);
+    expect(t.history.undoLabel()).toBe(n);
+    await t.setStyle({ widthM: 3 });
+    expect(t.history.undoLabel()).toBe("resize Bench");
+  });
+
+  it("undoes a bend of a line, its waypoints back in the store", async () => {
+    const { t, store } = tool();
+    t.setMode("path");
+    t.beginPath(at(0, 0));
+    await t.pathTo(at(40, 0));
+    const line = (await t.endPath())!;
+    expect(t.history.undoLabel()).toMatch(/^draw /);
+    await t.bendLine(line.id, at(20, 0), at(20, 15));
+    expect(t.history.undoLabel()).toMatch(/^bend /);
+    await t.history.undo();
+    expect((await row(store, line.id))?.waypoints?.length).toBe(2);
+    await t.history.redo();
+    expect((await row(store, line.id))?.waypoints?.length).toBe(3);
+  });
+
+  it("undoes a note edit to the note before", async () => {
+    const { t, store } = tool();
+    const b = await bench(t);
+    await t.setNote("Shade");
+    await t.setNote("Shade at noon");
+    expect(t.history.undoLabel()).toBe("edit the note on Bench");
+    await t.history.undo();
+    expect((await row(store, b.id))?.note).toBe("Shade");
+    await t.history.undo();
+    expect((await row(store, b.id))?.note ?? null).toBeNull();
+  });
+
+  it("undoes a change to someone else's drawing by hiding my version and selecting theirs", async () => {
+    const { t, store } = tool();
+    const them = await store.add(theirs());
+    t.absorb(await store.list());
+    t.select(them.id);
+    await t.setStyle({ widthM: 4 });
+    const fork = t.selected()!;
+    expect(fork.forkedFrom).toBe(them.id);
+    expect(t.history.undoLabel()).toBe("resize Tree");
+    await t.history.undo();
+    expect(t.selectedId).toBe(them.id);
+    expect((await row(store, fork.id))?.votes).toEqual([]);
+    await t.history.redo();
+    expect((await row(store, fork.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect(t.selectedId).toBe(fork.id);
+  });
+
+  it("undoes a vote on a thing that is there, and the eye's hide", async () => {
+    const { t } = tool();
+    t.selectExisting(oak);
+    await t.voteOnThing(oak, -1);
+    expect(t.history.undoLabel()).toBe("vote to remove Tree");
+    await t.history.undo();
+    expect(t.thingVote(oak)).toBe(0);
+    await t.history.redo();
+    expect(t.thingVote(oak)).toBe(-1);
+    const b = await bench(t, 40, 40);
+    t.viewerHidden.hide(b.id);
+    expect(t.history.undoLabel()).toBe("hide Bench");
+    await t.history.undo();
+    expect(t.viewerHidden.has(b.id)).toBe(false);
+    await t.history.redo();
+    expect(t.viewerHidden.has(b.id)).toBe(true);
+    t.viewerHidden.keepOnly([]); // housekeeping, not an action
+    expect(t.history.undoLabel()).toBe("hide Bench");
+
+  });
+
+  it("skips an action on a drawing that has since vanished", async () => {
+    const { t, store } = tool();
+    const b = await bench(t);
+    t.beginMove(b.id); t.moveTo(at(12, 20)); await t.endMove();
+    await store.remove(b.id);
+    t.absorb(await store.list());
+    expect(await t.history.undo()).toEqual({ did: "gone", label: "move Bench" });
+    expect(t.history.canRedo()).toBe(false);
+  });
+
+  it("records nothing while it replays, and a new action clears the redo stack", async () => {
+    const { t } = tool();
+    const a = await bench(t, 10, 20);
+    await bench(t, 30, 20);
+    t.select(a.id);
+    await t.history.undo(); await t.history.undo();
+    expect(t.history.undoLabel()).toBe("place Bench");
+    expect(t.history.redoLabel()).toBe("place Bench");
+    t.select(a.id);
+    expect(t.history.canRedo()).toBe(false);
+  });
+
+  it("forgets an action whose write the store refused", async () => {
+    const { t, store } = tool();
+    const them = await store.add(theirs());
+    t.absorb(await store.list());
+    t.select(them.id);
+    const label = t.history.undoLabel();
+    store.vote = async () => { throw new HttpError("POST /vote", 403, "no"); };
+    await expect(t.vote(1)).rejects.toThrow(/403/);
+    expect(t.history.undoLabel()).toBe(label);
+  });
+
+  it("takes another step's action (the Mine and Others' switches) into the same stack", async () => {
+    const { t } = tool();
+    let mine = true;
+    mine = false;
+    t.remember("turn Mine off", () => { mine = true; }, () => { mine = false; });
+    await t.history.undo();
+    expect(mine).toBe(true);
+    await t.history.redo();
+    expect(mine).toBe(false);
+  });
+});
