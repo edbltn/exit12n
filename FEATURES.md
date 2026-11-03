@@ -327,8 +327,11 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   the switches, here-today votes); replays run through the same tool methods, so every change reaches the API once.
   done, deploy 2. Verify: `28-undo-and-redo.mjs`.
 - Load relief (from the stress test): re-reads coalesced to 2 s plus jitter, the list cached on the server until a
-  write or another instance's event, the ghost rate halved with each relayed message serialised once. in progress,
-  deploy 2. Verify: `65-load-the-live-stack.py --agents 100` on staging after deploy 2.
+  write or another instance's event, the ghost rate halved with each relayed message serialised once. done, deploy 2.
+  Staging after deploy 2, 100 participants (30 placing, 30 ghosting, 4 min): POST/PUT/vote p95 300/243/195 ms, 0
+  failures, 100 sockets with 0 drops, relay p95 132 ms (the morning's run: 15 s, 2,393 failed reads, 37 drops); only
+  GET /submissions stays over the 500 ms line (p95 784 ms, 5 timeouts of 4,784) at staging's 2 instances. Verify:
+  `65-load-the-live-stack.py --agents 100 --placers 30 --ghosting 30` on staging.
 - Deferred, logged: the terrain-shader rewrite for splotchy overlaps; top-voted-only rendering (would hide a
   participant's fresh placement). open.
 
