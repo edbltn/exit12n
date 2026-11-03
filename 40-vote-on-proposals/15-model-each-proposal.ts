@@ -62,6 +62,8 @@ export const MODELS = {
   swings: { sizeM: 6.2, along: "length" },
   "pickleball-net": { sizeM: 6.78, along: "length" },
   "volleyball-net": { sizeM: 9.6, along: "length" },
+  // the bandshell of 2026-11-03
+  "performance-stage": { sizeM: 10, along: "length" },
   // City Edit's tree, normalised to a crown 1 m across: a placed tree is scaled to the drawing's width
   "city-tree": { sizeM: 1, along: "length" },
 } as const satisfies Record<string, { sizeM: number; along: "length" | "height" }>;
@@ -582,12 +584,8 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
       return g;
     }
     // art and culture
-    case "performance-stage": {
-      const l = widthM, d = widthM * 0.6, h = 0.9, g = group(slabRect(l, d, h, "#5a5450"));
-      for (const x of [-l / 2 + 0.3, l / 2 - 0.3]) for (const z of [-d / 2 + 0.3, d / 2 - 0.3]) g.add(box(0.25, 4.5, 0.25, "#4c5054", x, h, z));
-      g.add(box(l + 0.6, 0.3, d + 0.6, "#8a8f93", 0, h + 4.5, 0), box(l + 0.6, 2.2, 0.1, "#8a8f93", 0, h + 2.6, -d / 2 - 0.25));
-      return g;
-    }
+    // a bandshell (35-model-the-furniture), scaled whole with the drawing so its shell keeps its proportions
+    case "performance-stage": return group(model("performance-stage"));
     case "amphitheater": {
       const g = group(), tiers = 4, step = widthM / 2 / (tiers + 1);
       for (let i = 1; i <= tiers; i++) {

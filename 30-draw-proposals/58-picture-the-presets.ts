@@ -13,7 +13,7 @@ import { footprint, laneStrip, pointObject, restyle, type ModelKit } from "@vote
 
 /** The pictures' size in pixels, and where they are kept between visits (bump the version when the objects change). */
 const SIZE = 64;
-const STORE_KEY = "exit12n.preset-pictures.v4";
+const STORE_KEY = "exit12n.preset-pictures.v5";
 /** The view: from the south-west, this high above the horizon (a line's strip from higher up, so it reads). */
 const VIEW = { headingDeg: 215, pitchDeg: 32, linePitchDeg: 55, fovDeg: 28 };
 
