@@ -3,7 +3,10 @@
 A living checklist. Each line: what was asked (and when), its state, and how to check it by hand or by script.
 States: done = built and verified; live = also on https://sphericalharmonics.org/exit12n/; in progress = a pane is on it;
 open = not started or waiting on a decision; staged = landed on the 11/1 stage (PR #1, merged 11/2 and deployed to
-production by the Actions: run 41531075831, API revision exit12n-api-00006, smoke PASS), so every "staged" line is live. Scripts live in check-it-works/ (`node check-it-works/<n>.mjs`, headless).
+production by the Actions: run 41531075831, API revision exit12n-api-00006, smoke PASS), so every "staged" line is live;
+the 11/3 round went live as deploy 1 (PR #3 → main 39cee0d, run 41673827335, API revision exit12n-api-00010, smoke PASS)
+with undo/redo and the load relief following as deploy 2 the same night. The 11/3 decisions, with their reasons, are in
+the lead's decisions log (decisions-2026-11-03.html, published as a private artifact). Scripts live in check-it-works/ (`node check-it-works/<n>.mjs`, headless).
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
@@ -279,6 +282,55 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   the reliability issues"): three read-only audits (front end, API and store, pipelines and deploy; 46 findings, 7 P0)
   and a fix shepherd landing packages on the branch; the reports and the plan are in the lead's state directory
   (audit/). See Reliability below.
+
+## The 11/3 round (before the 11/4 workshop)
+- The lighting never changes (11/3, "the lighting should never change"): the selection recede (the ground dimmed while a
+  drawing was selected, so a placement darkened the map) and the cyan wash over the easement while a tool was armed are
+  gone; arming only widens the easement's line for 0.75 s. live. Verify: `70-keep-the-light-constant.mjs` (0 changed
+  pixels outside the placed bench across arm, place, select).
+- A cuter performance stage (11/3; 10/29 "the models you made are a bit clunky", blenderai.org/models/claude): a Blender
+  bandshell (deck with steps, quarter-sphere shell banded warm inside, lip, speakers, festoons; 564 triangles) replaces
+  the slab and posts; scales whole with the width; preset pictures re-rendered (store key v5). live. Verify: place
+  "Performance stage" and look from the north.
+- Paths say how to bend and extend them (11/2 call: "needs a clearer hover state", "needs a visible '+'"): a 14 px ring
+  with "Drag to bend" / "Drag to bend, click to remove" / "Drag to extend" (with an outward tick on an end), "Bending" /
+  "Extending" while dragging, grab cursors, the same words for 1.5 s on a first touch; no "+" (Eric, 11/1). live.
+  Verify: `22-shape-a-path.mjs`.
+- Overlapping proposals (11/2 call): a Select click with two or more drawings under it opens a list at the pointer
+  (type, author, net votes, swatch; here-today things too); choosing a row selects. live. Verify: `24-pick-and-copy.mjs`.
+- Copy (11/2 call, "click copy, enter placement mode for duplicate"): Copy on any card arms placement with the same
+  type, width, shape, turn, colour; the next click places a new drawing of mine with its note and name (even when the
+  first save retries); Cmd/Ctrl+C and V outside text fields. live. Verify: `24-pick-and-copy.mjs`.
+- "− Remove" (11/2 call: "delete button missing ... isn't discoverable"; no Delete per Eric 11/1): on your own drawing
+  with no other +, the − reads "− Remove" and a hint under the Cast row says it takes the drawing off the map with
+  Undo for 5 s. live. Verify: `24-pick-and-copy.mjs`.
+- Mine and Others' on the toolbar, one View window (11/3 addendum: "surface the toggle for self and other to the main
+  menu ... an expandable view toggle window"): two switches, both on by default (both on = others' as the Others' view
+  did, my own in full; only Mine; only Others' with mine out of the heat; neither = an empty map, said in the status
+  line); View replaces Layers and holds every proposal by net votes with an eye that hides it for this viewer (kept in
+  exit12n.hidden, pruned, Show all), the Trees/Buildings/Bridges switches, and the family colour key; a placement of mine
+  while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
+- A scale bar and a standing figure (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a
+  quarter of the view ("50 m"), a 1.75 m person beside it up close, black with a 1 px white edge. live. Verify:
+  `12-read-the-scale.mjs`.
+- Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
+  on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
+- Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
+- Stress test (11/2 call: "~100 simulated agents"): `65-load-the-live-stack.py` (participants: sockets, ghosts,
+  re-reads, placements) and `26-feel-the-load.mjs` (a page's frame interval and click round trip); the simulator takes
+  120 agents, refuses production. Staging: 30 participants pass every line (p95 under 500 ms per route, frames 33 ms);
+  100 fail on Cloud Run's concurrency slots (event-driven re-reads, presence fan-out), not the database. done (report
+  in the lead's state directory). Server settings for the day: Eric's call (Needs Eric in the decisions log).
+- Undo and Redo (11/3, "an undo/redo button on the bottom left"): ↶ Undo and ↷ Redo above the scale bar, Cmd/Ctrl+Z and
+  Shift+Z (or Ctrl+Y) outside text fields; one stack, 50 deep, of this viewer's own actions (select/deselect, votes,
+  placements hidden not deleted, paths, moves, resizes, turns, widths, types, notes, names, reshapes, copies, the eye,
+  the switches, here-today votes); replays run through the same tool methods, so every change reaches the API once.
+  done, deploy 2. Verify: `28-undo-and-redo.mjs`.
+- Load relief (from the stress test): re-reads coalesced to 2 s plus jitter, the list cached on the server until a
+  write or another instance's event, the ghost rate halved with each relayed message serialised once. in progress,
+  deploy 2. Verify: `65-load-the-live-stack.py --agents 100` on staging after deploy 2.
+- Deferred, logged: the terrain-shader rewrite for splotchy overlaps; top-voted-only rendering (would hide a
+  participant's fresh placement). open.
 
 ## Reliability (the 11/1 audit's fixes)
 - Bad geometry refused, a poisoned row hidden instead of blanking everyone's feed, duplicate and torn writes settled,
