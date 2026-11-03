@@ -2,7 +2,7 @@
 // there), and a skirt hangs from that cut down to well below the lowest ground, so the model
 // reads as a game board standing in the sky rather than a floating sheet: dark slate with a
 // slight vertical gradient, lit a little by which way it faces, with a light rim along its top.
-import { BufferAttribute, BufferGeometry, type Color, DoubleSide, type IUniform, Mesh, ShaderMaterial, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, type Color, DoubleSide, Mesh, ShaderMaterial, Vector3 } from "three";
 import type { XY } from "./25-mark-the-region";
 import { palette, toSun } from "./38-choose-the-palette";
 import { rawColor } from "./40-drape-the-ortho";
@@ -61,7 +61,7 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uRim; uniform float uRimM; uniform float uRimAlpha; uniform float uBelow;
-uniform vec3 uSun; uniform float uRecede;
+uniform vec3 uSun;
 varying float vDrop; varying vec3 vNormalW;
 void main() {
   vec3 col = mix(uTop, uBottom, smoothstep(0.0, uBelow, vDrop));
@@ -70,18 +70,18 @@ void main() {
   float px = max(fwidth(vDrop), 1e-4);
   float rim = 1.0 - smoothstep(max(uRimM, px) - px, max(uRimM, px), vDrop);
   col = mix(col, uRim, rim * uRimAlpha);
-  gl_FragColor = vec4(mix(col, col * 0.55, uRecede), 1.0);
+  gl_FragColor = vec4(col, 1.0);
 }`;
 
-/** The skirt as one mesh (it casts and takes no shadow; the selection's recede dims it with the ground). */
-export function edgeTheBoard(rings: readonly XY[][], heightAt: (x: number, y: number) => number, lowestZ: number, recede: IUniform<number>): Mesh {
+/** The skirt as one mesh (it casts and takes no shadow, and nothing dims it: the light never changes, 2026-11-03). */
+export function edgeTheBoard(rings: readonly XY[][], heightAt: (x: number, y: number) => number, lowestZ: number): Mesh {
   const bottomZ = lowestZ - SKIRT.belowM;
   const mat = new ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, side: DoubleSide,
     uniforms: {
       uTop: { value: rawColor(SKIRT.top) }, uBottom: { value: rawColor(SKIRT.bottom) }, uRim: { value: rawColor(SKIRT.rim) },
       uRimM: { value: SKIRT.rimM }, uRimAlpha: { value: SKIRT.rimAlpha }, uBelow: { value: SKIRT.belowM },
-      uSun: { value: new Vector3(...toSun()) }, uRecede: recede,
+      uSun: { value: new Vector3(...toSun()) },
     },
   });
   const mesh = new Mesh(skirtGeometry(rings, heightAt, bottomZ), mat);
