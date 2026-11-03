@@ -1,7 +1,8 @@
 // The viewer's chrome around the scene, one menu at a time: a slim toolbar (the logo, the
-// tools later steps put in it, and a Layers button whose popover holds each layer's toggle,
-// the trees' remembered between visits, and the choices later steps add there, and the live dot the
-// presence channel of 30/70 keeps in step: Live, Catching up, Offline), the zoom cluster, the status
+// tools later steps put in it, the Mine and Others' switches, the live dot the presence channel of 30/70 keeps in
+// step (Live, Catching up, Offline), and a View button whose window holds the one place for show and hide: the
+// switches again, the Proposals list (55 fills it), What's there (each layer's toggle, the trees' remembered between
+// visits) and the Colours (55 places the key)), the zoom cluster, the status
 // line every step reports into (loading, errors), the rail's "Yours, hidden: N" line (my drawings
 // left with no +, with Show again; the drawing step fills it), the handle that folds the rail
 // into a bottom sheet on a narrow screen, and the toolbar's ⓘ with its About plate (the map's
@@ -46,18 +47,41 @@ export interface Chrome {
   setCounts(counts: Record<StructureLayer, number>): void;
   /** The frame-time readout (`?stats=1`) at the end of the status line; empty hides it. */
   setStats(text: string): void;
-  /** The toolbar's slot for a step's tool buttons (before the Layers button). */
+  /** The toolbar's slot for a step's tool buttons (before the View button). */
   tools: HTMLElement;
-  /** Add a switch of a later step's to the layers popover. */
+  /** Add a switch of a later step's to the View window's What's there group. */
   addToggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement;
-  /** Add a choice of a later step's to the layers popover, one of a few options (the hotspot step's Mine / Others' votes);
-   *  returns a setter that moves the choice without telling `onChange`. */
-  addChoice<T extends string>(name: string, legend: string, options: readonly (readonly [T, string])[], value: T, onChange: (value: T) => void): (value: T) => void;
-  /** The live dot before Layers: what the presence channel (30/70) is doing. Hidden until it first says. */
+  /** The Mine and Others' switches: two pressed/unpressed buttons on the toolbar, mirrored at the View window's head
+   *  (the hotspot step holds the pair); returns a setter that moves both copies without telling `onChange`. */
+  addViewSwitches(pair: ViewSwitches, onChange: (pair: ViewSwitches) => void): (pair: ViewSwitches) => void;
+  /** The View window's groups a later step fills: the Proposals list and the Colours key (both the hotspot step's). */
+  viewSlots: { proposals: HTMLElement; key: HTMLElement };
+  /** The live dot before View: what the presence channel (30/70) is doing. Hidden until it first says. */
   setLive(state: LiveState): void;
   /** The rail's "Yours, hidden: N (Bench, Tree)" line with Show again: my drawings left with no + (the drawing step
    *  sets it on every change; an empty list hides the line). `showAgain` casts my + back on one. */
   setYoursHidden(drawings: readonly { id: string; name: string }[], showAgain: (id: string) => void): void;
+}
+
+/** The toolbar's two switches: my drawings and votes, everyone else's. */
+export interface ViewSwitches { mine: boolean; others: boolean }
+/** The two switches' markup: `idPrefix` "view" on the toolbar, "view-panel" at the window's head. */
+export function viewSwitchesHtml(pair: ViewSwitches, idPrefix: string): string {
+  const button = (key: keyof ViewSwitches, label: string, title: string) =>
+    `<button type="button" class="tool switch" id="${idPrefix}-${key}" data-switch="${key}" aria-pressed="${pair[key]}" title="${title}">${label}</button>`;
+  return button("mine", "Mine", "Show your drawings and votes") + button("others", "Others'", "Show everyone else's drawings");
+}
+
+/** The View window's markup: its head (the title and the switches' slot), then Proposals, What's there and Colours,
+ *  each a group that folds. The ids are the checks' (and the CSS's): `#layers-list` the layers, `#layers-key` the key. */
+export function viewWindowHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[]): string {
+  const group = (id: string, title: string, body: string) =>
+    `<details class="view-group" id="view-${id}" open><summary class="eyebrow" id="view-${id}-title">${title}</summary>${body}</details>`;
+  return `<div class="view-head"><div class="eyebrow" id="layers-title">View</div><div class="view-switches" role="group" aria-label="Whose drawings show"></div></div>`
+    + group("proposals", "Proposals", `<div id="view-proposals-list"></div>`)
+    + group("there", "What's there", `<div role="group" id="layers-list" aria-labelledby="view-there-title">${layers.map((l) =>
+      `<label class="layer"><input type="checkbox" data-layer="${l.layer}" ${l.on ? "checked" : ""}> ${l.label} <span class="muted" data-count="${l.count}">…</span></label>`).join("")}</div>`)
+    + group("colours", "Colours", `<div id="layers-key"></div>`);
 }
 
 /** "Yours, hidden: 3 (Bench, Tree and 1 more)"; empty for none. */
@@ -113,16 +137,15 @@ function treesKeptOff(): boolean {
 /** The layers: trees, buildings, and the bridges (whose switch carries the piers and the site's outlines too). */
 const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], ["buildings", "Buildings", "buildings"], ["bridges", "Bridges", "bridges"]];
 
-/** The layers as a popover under the toolbar's Layers button: opened by it, closed by Escape, a click
- *  elsewhere, or any other menu opening (the app holds which one menu is open). */
-function layersPopover(app: App, hooks: ChromeHooks): HTMLElement {
+/** The View window under the toolbar's View button (a bottom sheet under 900 px): opened by it, closed by Escape, a
+ *  click elsewhere, or any other menu opening (the app holds which one menu is open). The DOM keeps the old ids
+ *  (`#layers-button`, `#layers`) so the styles and the checks that reach for them still do. */
+function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   const box = document.getElementById("layers")!;
   const button = document.getElementById("layers-button")!;
-  box.innerHTML = `
-    <div class="eyebrow" id="layers-title">Layers</div>
-    <div role="group" id="layers-list" aria-labelledby="layers-title">
-    ${LAYER_ROWS.map(([layer, label, count]) => `<label class="layer"><input type="checkbox" data-layer="${layer}" ${app.state.layers[layer] ? "checked" : ""}> ${label} <span class="muted" data-count="${count}">…</span></label>`).join("")}
-    </div>`;
+  button.textContent = "View";
+  box.setAttribute("aria-labelledby", "layers-title");
+  box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })));
   box.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => input.addEventListener("change", () => {
     const layer = input.dataset.layer as LayerName;
     if (layer === "trees") rememberTrees(input.checked);
@@ -134,12 +157,13 @@ function layersPopover(app: App, hooks: ChromeHooks): HTMLElement {
     box.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
     button.classList.toggle("active", open);
-    if (open) box.querySelector<HTMLInputElement>("input:not([disabled])")?.focus();
+    if (open) box.querySelector<HTMLElement>("button, input:not([disabled])")?.focus();
   });
   box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); app.setMenu(null); button.focus(); } });
   document.addEventListener("pointerdown", (e) => {
     const t = e.target as HTMLElement;
-    if (app.state.menu === "layers" && !box.contains(t) && !button.contains(t)) app.setMenu(null);
+    // the toolbar's Mine and Others' switches are part of the window, not elsewhere
+    if (app.state.menu === "layers" && !box.contains(t) && !button.contains(t) && !t.closest(".view-switches")) app.setMenu(null);
   });
   // The boxes follow the app, however a layer changed (a toggle, a URL flag).
   app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
@@ -180,7 +204,7 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
   return (text) => { stats = text; render(last); };
 }
 
-/** The live dot: a dot and a word before the Layers button, hidden until the presence channel first says how it is. */
+/** The live dot: a dot and a word before the View button, hidden until the presence channel first says how it is. */
 function liveDot(): (state: LiveState) => void {
   const chip = document.createElement("span");
   chip.className = "tool live";
@@ -230,7 +254,7 @@ function railFollowsTheMenu(app: App, rail: HTMLElement): void {
 }
 
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
-  const layers = layersPopover(app, hooks);
+  const layers = viewWindow(app, hooks);
   if (treesKeptOff()) void hooks.setLayer("trees", false);
   zoomCluster(hooks);
   const setStats = statusLine(app, chrome);
@@ -254,17 +278,28 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
       list.appendChild(row);
       return input;
     },
-    addChoice(name, legend, options, value, onChange) {
-      const group = document.createElement("div");
-      group.setAttribute("role", "radiogroup");
-      group.id = `${escapeHtml(name)}-choice`;
-      group.className = "layer-choice";
-      group.innerHTML = `<div class="eyebrow">${escapeHtml(legend)}</div>` + options.map(([v, label]) =>
-        `<label class="layer"><input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(v)}" ${v === value ? "checked" : ""}> ${escapeHtml(label)}</label>`).join("");
-      group.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => { if (input.checked) onChange(input.value as typeof value); }));
-      list.appendChild(group);
-      return (v) => { const input = group.querySelector<HTMLInputElement>(`input[value="${CSS.escape(v)}"]`); if (input) input.checked = true; };
+    addViewSwitches(pair, onChange) {
+      // on the toolbar before the live dot and View; mirrored at the window's head
+      const bar = document.createElement("span");
+      bar.className = "view-switches";
+      bar.setAttribute("role", "group");
+      bar.setAttribute("aria-label", "Whose drawings show");
+      bar.innerHTML = viewSwitchesHtml(pair, "view");
+      const before = document.getElementById("live") ?? document.getElementById("layers-button");
+      if (before?.parentElement) before.parentElement.insertBefore(bar, before); else document.getElementById("toolbar")?.appendChild(bar);
+      const head = layers.querySelector<HTMLElement>(".view-head .view-switches")!;
+      head.innerHTML = viewSwitchesHtml(pair, "view-panel");
+      let now = { ...pair };
+      const set = (p: ViewSwitches) => {
+        now = { ...p };
+        for (const b of [...bar.querySelectorAll<HTMLElement>("[data-switch]"), ...head.querySelectorAll<HTMLElement>("[data-switch]")])
+          b.setAttribute("aria-pressed", String(now[b.dataset.switch as keyof ViewSwitches]));
+      };
+      for (const b of [...bar.querySelectorAll<HTMLElement>("[data-switch]"), ...head.querySelectorAll<HTMLElement>("[data-switch]")])
+        b.addEventListener("click", () => { const key = b.dataset.switch as keyof ViewSwitches; set({ ...now, [key]: !now[key] }); onChange({ ...now }); });
+      return set;
     },
+    viewSlots: { proposals: layers.querySelector<HTMLElement>("#view-proposals-list")!, key: layers.querySelector<HTMLElement>("#layers-key")! },
     setCounts(counts) {
       layers.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
         const n = counts[el.dataset.count as StructureLayer];

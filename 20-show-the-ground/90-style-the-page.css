@@ -401,3 +401,97 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .name-chip .word { display: none; }
   .name-chip .initials { display: inline; font-weight: var(--weight-strong); }
 }
+
+/* ── scale-key (2026-11-03): the scale in the lower-left (72-show-the-scale.ts), black on nothing at the readouts'
+   size, above the bottom sheet under 900 px; and the colour key's rows (74-key-the-colours.ts) ── */
+.scale { position: absolute; left: var(--float-gutter); bottom: var(--float-gutter); z-index: var(--z-chrome); pointer-events: none;
+  display: flex; align-items: flex-end; gap: var(--space-2); color: #000; font-size: var(--font-caption); line-height: 1; }
+/* a 1 px white halo round the line, its label and the figure, so they read over dark canopy up close (the lead, 2026-11-03) */
+.scale { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); }
+.scale-figure { display: block; overflow: visible; }
+.scale-figure polyline { fill: none; stroke: #000; stroke-width: 1px; stroke-linejoin: round; }
+.scale-measure { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.scale-bar { box-sizing: border-box; height: 6px; border: 1px solid #000; border-top: 0; }
+@media (max-width: 900px) {
+  .scale { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
+}
+.colour-key-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.colour-key-list li { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-secondary); line-height: 1.4; }
+.colour-key-list .swatch { width: 12px; height: 12px; flex: none; }
+.colour-key-empty { margin: 0; font-size: var(--font-caption); }
+
+/* ── overlap-copy (2026-11-03): "− Remove" on mine and the hint under the Cast row, Copy in the card's header, and the
+   list a click opens where several proposals lie under it (60-show-the-drawing-chrome.ts) ── */
+.cast .down.wide { width: auto; padding: 0 10px; font-size: var(--font-secondary); font-weight: var(--weight-strong); white-space: nowrap; }
+.card .hint-under { margin-left: var(--label-column); padding-top: var(--space-1); }
+#draw-card .caption.hint-under { text-transform: none; letter-spacing: 0; }
+.card .head .copy { flex: none; }
+.pick-list { position: fixed; top: 0; left: 0; z-index: var(--z-dropdown); padding: var(--space-2) 0; min-width: 220px; max-width: min(340px, calc(100vw - 2 * var(--float-gutter))); font-size: var(--font-secondary); }
+.pick-list[hidden] { display: none; }
+.pick-list .eyebrow { padding: 0 var(--space-3) var(--space-1); }
+.pick-list .row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-compact); padding: 0 var(--space-3); border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.pick-list .row:hover, .pick-list .row:focus-visible { background: var(--hover-bg); outline: none; }
+.pick-list .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-list .row .who { opacity: .55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.pick-list .row .n { min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.pick-list .swatch.here { border-style: dashed; background: none; }
+@media (pointer: coarse) { .pick-list .row { min-height: var(--control-height); } }
+
+/* ── path-cues (2026-11-03): a path's node under the pointer says what a drag there does (50-paint-the-drawings.ts).
+   The circle grows to 14 px, a 2 px ring in the path's colour (--path) over white, filled with it while dragged; a plate
+   beside it in the readout's type ("Drag to bend", "Drag to extend", then "Bending", "Extending"), bordered in the path's
+   colour and nothing else; an end's circle carries a short tick pointing out of the path. None of it takes the pointer.
+   The canvas's cursor is grabbing while a node is dragged (a plain class: 00's inline grab over a node and its
+   not-allowed outside the drawable area win over it). ── */
+.waypoint-node { position: relative; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; pointer-events: none;
+  border: 2px solid var(--path, #fff); background: rgba(255, 255, 255, .9); }
+.waypoint-node.held { background: var(--path, #fff); border-color: #fff; }
+.node-tick { position: absolute; left: 50%; top: 50%; width: 7px; height: 2px; margin-top: -1px; background: var(--path, #fff);
+  transform-origin: 0 50%; pointer-events: none; }
+.node-cue { position: absolute; left: 50%; top: 50%; transform: translate(12px, -28px); white-space: nowrap; pointer-events: none;
+  font: 12px/1.4 system-ui, sans-serif; color: #111; background: rgba(255, 255, 255, .92); padding: 1px 6px; border: 1px solid var(--path, rgba(0, 0, 0, .25)); }
+#scene > canvas.node-grabbing { cursor: grabbing; }
+
+/* ── proposal-list (2026-11-03): the toolbar's Mine and Others' switches, and the View window (#layers, its old id):
+   Proposals by votes with an eye each, What's there, Colours; a bottom sheet under 900 px ── */
+.tool.switch[aria-pressed="false"] { color: var(--ink); opacity: .55; text-decoration: line-through; text-decoration-thickness: 1px; }
+.tool.switch[aria-pressed="true"] { color: var(--ink-strong); }
+.view-switches { display: flex; align-items: stretch; }
+#layers { width: 340px; max-height: calc(100vh - 2 * var(--float-gutter) - var(--control-height) - var(--space-2) - 16px); overflow: auto; box-sizing: border-box; line-height: 1.5; }
+#layers .view-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+#layers .view-head .eyebrow { margin: 0; }
+#layers .view-head .tool.switch { min-height: var(--control-compact); border: 1px solid var(--hairline); }
+#layers .view-head .tool.switch + .tool.switch { border-left: 0; }
+#layers .view-group + .view-group { margin-top: var(--space-4, 16px); }
+#layers .view-group > summary { cursor: pointer; list-style: none; margin-bottom: 6px; }
+#layers .view-group > summary::-webkit-details-marker { display: none; }
+#layers .view-group > summary::after { content: " ▾"; }
+#layers .view-group:not([open]) > summary::after { content: " ▸"; }
+#layers .proposals-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-compact); }
+#layers .proposals-head .textbtn { height: 26px; }
+#layers .rows.list { display: flex; flex-direction: column; }
+#layers .row.proposal { display: flex; align-items: center; gap: 4px; }
+#layers .row.proposal .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-compact); padding: 0 4px;
+  border: 0; background: none; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+#layers .row.proposal .open:hover, #layers .row.proposal.on .open { background: var(--hover-bg); }
+#layers .row.proposal .swatch { width: 10px; height: 10px; flex: none; }
+#layers .row.proposal .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-strong); }
+#layers .row.proposal .by { flex: none; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .55; }
+#layers .row.proposal .net { flex: none; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+#layers .row.proposal .eye { flex: none; width: var(--control-compact); height: var(--control-compact); display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink-strong); }
+#layers .row.proposal .eye:hover { background: var(--hover-bg); }
+#layers .row.proposal.hidden .open { opacity: .4; }
+#layers .row.proposal.hidden .eye { color: var(--ink); }
+#layers .empty { margin: 0; opacity: .55; }
+@media (max-width: 900px) {
+  #layers { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 60vh; border-left: 0; border-right: 0; border-bottom: 0; }
+  .view-switches .tool.switch { flex: none; }
+}
+/* phones: the switches take a second row of the toolbar, full width, so neither they nor the ⓘ and ? are cut off */
+@media (max-width: 480px) {
+  .toolbar { flex-wrap: wrap; }
+  .toolbar .view-switches { order: 10; flex-basis: 100%; border-top: 1px solid var(--hairline); }
+  .toolbar .view-switches .tool.switch { flex: 1; }
+  .toolbar .view-switches .tool.switch:last-child { border-right: 0; }
+  .popover:not(#layers) { top: calc(var(--float-gutter) + 2 * var(--control-height) + var(--space-2) + 1px); }
+}

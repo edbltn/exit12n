@@ -1032,3 +1032,81 @@ describe("removalLeadsOn", () => {
     expect(removalLeadsOn({ votes: [v("a", -1)] })).toBe(false);
   });
 });
+
+describe("hiding a drawing for this viewer (the View window's eye)", () => {
+  it("drops it from what is shown, keeps it in the submissions, announces it, and keeps the set under exit12n.hidden", async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+    try {
+      const { t, changes } = tool();
+      const a = await t.placeDot(at(10, 20)), b = await t.placeDot(at(40, 20));
+      t.select(null);
+      changes.length = 0;
+      t.viewerHidden.hide(b.id);
+      expect(t.visible().map((s) => s.id)).toEqual([a.id]);
+      expect(t.submissions().map((s) => s.id).sort()).toEqual([a.id, b.id].sort());
+      expect(t.hitTest(40, 20, 1)).toBeNull();
+      expect(changes.at(-1)).toMatchObject({ paint: true, submissions: true });
+      expect(JSON.parse(kept.get("exit12n.hidden")!)).toEqual([b.id]);
+      // hiding it again changes nothing and says nothing
+      changes.length = 0;
+      t.viewerHidden.hide(b.id);
+      expect(changes).toEqual([]);
+      // selected, it shows (a row of the list selects it); the next tool (a reload) still hides it
+      t.select(b.id);
+      expect(t.visible().map((s) => s.id).sort()).toEqual([a.id, b.id].sort());
+      expect(tool().t.viewerHidden.has(b.id)).toBe(true);
+      t.viewerHidden.showAll();
+      t.select(null);
+      expect(t.visible()).toHaveLength(2);
+      expect(kept.has("exit12n.hidden")).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("reads a kept set through zod: nonsense or the wrong shape is an empty set, stray non-strings are not kept", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+    try {
+      for (const [raw, want] of [["{broken", []], ['{"a":1}', []], ['["x", 3]', []], ['["x","y"]', ["x", "y"]]] as const) {
+        kept.set("exit12n.hidden", raw);
+        expect(tool().t.viewerHidden.ids()).toEqual(want);
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("keeps only the ids still in the store when told (keepOnly), saying so once", async () => {
+    const { t, changes } = tool();
+    const a = await t.placeDot(at(10, 20));
+    t.viewerHidden.hide(a.id); t.viewerHidden.hide("gone-1"); t.viewerHidden.hide("gone-2");
+    changes.length = 0;
+    t.viewerHidden.keepOnly([a.id, "other"]);
+    expect(t.viewerHidden.ids()).toEqual([a.id]);
+    expect(changes).toHaveLength(1);
+    t.viewerHidden.keepOnly([a.id]);
+    expect(changes).toHaveLength(1);
+  });
+  it("works with no storage at all (a private window)", async () => {
+    const { t } = tool();
+    const a = await t.placeDot(at(10, 20));
+    t.viewerHidden.hide(a.id);
+    t.select(null);
+    expect(t.visible()).toEqual([]);
+    t.viewerHidden.show(a.id);
+    expect(t.visible().map((s) => s.id)).toEqual([a.id]);
+  });
+});
+
+describe("every drawing under a point, for the list a click opens where several overlap (overlap-copy, 2026-11-03)", () => {
+  it("lists all within the tolerance, the nearest edge first (deepest inside first), never a removal, never a hidden one", () => {
+    const { t } = tool();
+    t.absorb([
+      theirs({ id: "big", widthM: 20, coords: [[0, 0, 0]] }),
+      theirs({ id: "small", widthM: 2, coords: [[0.5, 0, 0]] }),
+      theirs({ id: "far", widthM: 2, coords: [[30, 0, 0]] }),
+      theirs({ id: "rm", typeId: "remove-tree", widthM: 20, coords: [[0, 0, 0]], existing: { kind: "tree", id: "t-1", footprint: { x: 0, y: 0, radiusM: 10 } } }),
+      theirs({ id: "gone", widthM: 4, coords: [[0, 0, 0]], votes: [] }),
+    ]);
+    expect(t.allWithin(0.5, 0, 0.5).map((s) => s.id)).toEqual(["big", "small"]);
+    expect(t.allWithin(0.5, 0, 0.5)[0]?.id).toBe(t.hitTest(0.5, 0, 0.5)?.id);
+    expect(t.allWithin(30, 0, 0).map((s) => s.id)).toEqual(["far"]);
+    expect(t.allWithin(100, 100, 1)).toEqual([]);
+  });
+});

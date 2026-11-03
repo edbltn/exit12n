@@ -81,7 +81,7 @@ export interface Ground {
   onFrame(cb: () => void): () => void;
   /** Flash the easement's line and the board's rim near a local point for a moment (a placement or a drag refused there). */
   flashBoundary(x: number, y: number): void;
-  /** A tool is armed (the easement pulses once, then keeps a faint fill) or not. */
+  /** A tool is armed (the easement's line pulses once; the ground's light never changes) or not. */
   setArmed(on: boolean): void;
   /** Give a placed object's materials the tiers' look (greyed in the neighbourhood, full colour in the easement) and
    *  the palette's quieter saturation (the family hues stay). */
@@ -215,7 +215,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const terrain = terrainTileSets(app, grids, shared, boardAt);
   scene.add(terrain.group);
   // the skirt under the board's cut edge, down to 25 m below its lowest ground
-  terrain.group.add(edgeTheBoard(region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight)), shared.uRecede));
+  terrain.group.add(edgeTheBoard(region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight))));
   // the render loop's state (the rig asks for frames from here on)
   let structures: Structures | null = null;
   let streets: Streets | null = null;
@@ -359,8 +359,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     app.setLayer(layer, on);
     if (layer === "bridges") { app.setLayer("piers", on); app.setLayer("features", on); }
   }
-  // City Edit's selection recede: the ground dims while a drawing is selected.
-  app.on("submission-selected", (id) => { shared.uRecede.value = id ? 1 : 0; });
+  // No selection recede (City Edit dims the ground while a drawing is selected): removed 2026-11-03, Eric: "the
+  // lighting should never change. It should always remain the same."
 
   const chromeParts = layOutTheChrome(app, chrome, rail, {
     setLayer,
@@ -370,7 +370,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   explainTheCamera(app, container, params.get("tip") === "0");
   for (const l of ["trees", "buildings", "bridges"] as const) if (params.get(l) === "0") void setLayer(l, false);
 
-  // ── moments: the line and the rim flashed where a placement is refused, the easement pulsed when a tool is armed ──
+  // ── moments: the line and the rim flashed where a placement is refused, the easement's line pulsed when a tool is armed ──
   // Each eases a shared uniform over its own few frames, then stops asking for frames.
   function animate(set: (t: number) => void, ms: number): () => void {
     const start = performance.now();
@@ -398,8 +398,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     armed = on;
     stopArm();
     if (!on) { shared.uArmed.value = 0; requestRender(); return; }
-    // up to 0.16 and back down to a steady 0.05 over 1.2 s
-    stopArm = animate((t) => { shared.uArmed.value = 0.05 + 0.11 * Math.sin(Math.PI * Math.min(1, t * 1.6)) * (t < 0.625 ? 1 : 0); }, 1200);
+    // the line widens and back over 0.75 s (until 2026-11-03 the easement's fill tinted up to 0.16 and stayed at 0.05)
+    stopArm = animate((t) => { shared.uArmed.value = t < 0.625 ? Math.sin(Math.PI * t * 1.6) : 0; }, 1200);
   }
 
   async function raise(): Promise<Structures> {

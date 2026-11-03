@@ -23,15 +23,15 @@
 import { Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
-import { nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import type { Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SurfaceRouter } from "./30-request-a-route";
-import { DrawingTool, OUTSIDE, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
-import { DrawingChrome, shortcutsApplyTo } from "./60-show-the-drawing-chrome";
-import { ChangeObjects, loadWhatIsThere, pickStandingTree, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
+import { DrawingChrome, shortcutsApplyTo, type PickItem } from "./60-show-the-drawing-chrome";
+import { ChangeObjects, loadWhatIsThere, pickStandingTree, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
 
@@ -76,6 +76,8 @@ export interface DrawTools {
   /** How strongly each drawing shows (the hotspot step's Mine / Others' view and width fade). */
   setOpacity(f: (s: Submission) => number): void;
   submissions(): Submission[];
+  /** The drawings this viewer hid with the View window's eye (kept in this browser): not drawn, out of the heat. */
+  readonly viewerHidden: ViewerHidden;
   /** Every object asked for has its model (or failed): for the checks' screenshots. */
   modelsSettled(): Promise<void>;
   routeStats: { legs: number; totalMs: number };
@@ -126,6 +128,8 @@ export interface GroundPoint { x: number; y: number; drawingId: string | null }
 export const GROUND_HOVER = "exit12n-ground-hover", GROUND_CLICK = "exit12n-ground-click";
 
 const DRAG_PX = 5;
+/** A drawing's name without the leading "Add" ("Bench", "Planter boxes"): the copy's status line and the pick list. */
+const plainName = (s: { typeId: string; label?: string | null }) => { const n = nameOf(s).replace(/^add (an? )?/i, ""); return n.charAt(0).toUpperCase() + n.slice(1); };
 /** A grab on a drawing counts within this many screen pixels of it. */
 const GRAB_PX = 8;
 /** Said when a drawing's first save failed: it is kept, and saved when the API answers. */
@@ -145,7 +149,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let there: WhatIsThere | null = null, thereStats: ThereStats | null = null;
   /** Where the pointer last put the ghost (the placement to come). */
   let ghostAt: Pick | null = null;
+  /** A copy under way (the card's Copy, or Cmd/Ctrl+V): the type armed for it, and the note and name the copy gets. */
+  let copying: { typeId: string; note: string | null; label: string | null } | null = null;
+  /** The drawing Cmd/Ctrl+C remembered, for Cmd/Ctrl+V. */
+  let copiedId: string | null = null;
   const onChange = (c: Change) => {
+    // a copy under way ends when its placement is no longer armed (Escape, Select, another preset, or it was put down)
+    if (copying && (tool.mode === "select" || tool.style.typeId !== copying.typeId)) copying = null;
     if (c.paint) { painter?.paint(); objects?.render(); changes?.render(tool.visibleChanges()); }
     if (c.handles) { painter?.renderHandles(); objects?.render(); refreshGhost(); }
     if (c.chrome) {
@@ -181,6 +191,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
+  chrome.onCopy = (s) => beginCopy(s);
   changes = new ChangeObjects(ground, objects.kit);
   // the things already there load beside the structures (the same tree table, the play areas, the walk paths)
   const thereReady = loadWhatIsThere(ground).then((r) => { there = r.there; thereStats = r.stats; changes?.setThings(r.there); return r.there; });
@@ -375,7 +386,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       if (boxed && g.base) tool.restore(g.base);
       return;
     }
-    if (g.kind === "path") act(tool.endPath().then((s) => { app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path");
+    if (g.kind === "path") { const copy = copying; act(tool.endPath().then((s) => { if (s && copy) void finishCopy(s, copy); app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path"); }
     else if (reshapes(g.kind)) act(tool.endReshape(), "Saving the line");
     else if (g.kind === "move") act(tool.endMove(), "Moving the shape");
     // the box's handles and a pinch preview quietly: one save of the whole shape (its turn with it); a handle pressed and
@@ -468,8 +479,37 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
    *  fails keeps it on the map: said so, and tried again. */
   function place(p: Pick): void {
     if (!p.inRegion) { refuse(p); return; }
-    const moving = tool.movingThing;
-    act(tool.placeDot(p).then((s) => app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info")), "Placing the proposal");
+    const moving = tool.movingThing, copy = copying;
+    act(tool.placeDot(p).then(async (s) => {
+      app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : copy ? "Placed a copy, with your +" : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info");
+      if (copy) await finishCopy(s, copy);
+    }), "Placing the proposal");
+  }
+  /** Copy a drawing (mine or not): Place (a line: Draw path) armed with its type, shape, size, turn and colour, and its
+   *  note and name kept for the copy; the next click puts down a new drawing of mine, with my + (the ordinary placement).
+   *  Escape cancels. A change to what is there (a removal, a move) is not copied. */
+  function beginCopy(src: Submission): void {
+    const type = TYPES_BY_ID.get(src.typeId);
+    if (!type || changeOf(src.typeId)) return;
+    chrome?.closePickList();
+    tool.select(null);
+    tool.setMode(src.kind === "line" ? "path" : "place");
+    act(tool.pickType(type), "Copying the proposal");
+    act(tool.setStyle({ widthM: src.widthM, shape: src.shape, color: src.color }), "Copying the proposal");
+    if (src.kind === "point") { tool.placeTurnDeg = 0; tool.turnPlacement(src.rotationDeg ?? 0); }
+    copying = { typeId: src.typeId, note: src.note ?? null, label: src.label ?? null };
+    app.setMenu(null);
+    app.status(`Placing a copy of ${plainName(src)} · ${src.kind === "line" ? "press on the ground and drag to draw it" : "click the map to put it down"} · Escape cancels`, "info");
+    canvas.focus({ preventScroll: true });
+    refreshGhost();
+  }
+  /** The copy is down: it gets the original's note and name in one save of the drawing as it stands (whatever is
+   *  selected now). A copy whose first save is still retrying takes them on the map at once, and its retry carries them
+   *  (40's save keeps a change to a drawing not saved yet and sends it when it lands). */
+  async function finishCopy(s: Submission, copy: NonNullable<typeof copying>): Promise<void> {
+    const now = tool.subs.get(s.id);
+    if (!now || (!copy.note && !copy.label)) return;
+    await tool.save({ ...now, note: copy.note ?? now.note ?? null, label: copy.label ?? now.label ?? null });
   }
   /** The thing already there a client pixel points at (65's thingUnderPointer): none over a drawing, else a tree standing
    *  in front of the point (by the ray), else the thing on the ground there; no tree at all while the Trees layer is
@@ -564,12 +604,45 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if (tool.mode !== "select") return;
     if (!p) { tool.select(null); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
-    const hit = tool.hitTest(p.x, p.y, grabM(p));
+    // two or more drawings under the click: a list at the pointer of them (and of a thing that is there under it too);
+    // choosing one selects it as a click on it alone would
+    const under = drawingsUnder(clientX, clientY, p);
+    if (under.length >= 2) { openPickList(clientX, clientY, p, under); return; }
+    const hit = under[0] ?? null;
     // a thing already there (a tree in front, or the court or path on the ground): its panel, and no cluster selected
     const thing = thingUnder(clientX, clientY, p, hit);
     if (thing) { tool.selectExisting(thing); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
     tool.select(hit ? hit.id : null);
     canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: { x: p.x, y: p.y, drawingId: hit?.id ?? null } }));
+  }
+
+  /** Every drawing a click at a client pixel could mean: those whose objects the ray meets in front of the ground
+   *  point (55's allHits, the topmost first; a bridge or a pier hides what is behind it), then those whose footprint
+   *  holds the ground point (40's allWithin, the nearest edge first), each once. */
+  function drawingsUnder(clientX: number, clientY: number, p: Pick): Submission[] {
+    const groundM = ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y));
+    const out: Submission[] = [];
+    const shown = new Set(tool.visible().map((s) => s.id));
+    for (const h of objects?.allHits(clientX, clientY) ?? []) {
+      const s = h.id && h.distance < groundM - 0.5 && shown.has(h.id) ? tool.subs.get(h.id) : undefined;
+      if (s && !out.includes(s)) out.push(s);
+    }
+    for (const s of tool.allWithin(p.x, p.y, grabM(p))) if (!out.includes(s)) out.push(s);
+    return out;
+  }
+  /** The list at the pointer: each drawing (its type, author, net, a swatch in its colour), then a thing that is there
+   *  under the point ("Here today"); a row chosen selects it as a click on it alone does. */
+  function openPickList(clientX: number, clientY: number, p: Pick, under: Submission[]): void {
+    const thing = thingUnder(clientX, clientY, p, null);
+    const items: PickItem[] = under.map((s) => ({ id: s.id, colour: s.color, type: plainName(s), author: s.authorName ?? null, net: netVotes(s) }));
+    if (thing) items.push({ id: `existing:${thing.id}`, colour: null, type: thingName(thing), author: null, net: 0, hereToday: true });
+    setHover(null);
+    chrome?.openPickList({ x: clientX, y: clientY }, items, (id) => {
+      if (thing && id === `existing:${thing.id}`) { tool.selectExisting(thing); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
+      if (!tool.subs.has(id)) return;
+      tool.select(id);
+      canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: { x: p.x, y: p.y, drawingId: id } }));
+    });
   }
 
   // ── hover: the drawing under the pointer (lifted, outlined, and listed by the hotspot step's card) ──
@@ -616,7 +689,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
         setHoverLine(line?.id ?? null);
         setHover(line ? { id: line.id, x, y } : null);
         showNode(line, p);
-        canvas.style.cursor = line ? "move" : p?.inRegion ? "crosshair" : "not-allowed";
+        canvas.style.cursor = line ? "grab" : p?.inRegion ? "crosshair" : "not-allowed"; // a path node is grabbed (path-cues, 2026-11-03)
         painter?.setCursorKite(!line && p?.inRegion ? { x: Math.round(p.x), y: Math.round(p.y) } : null);
         return;
       }
@@ -631,7 +704,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       const grab = hit && p && tool.shapeable(hit) && (hit.kind === "line" || hit.id === tool.selectedId) ? grabbable(x, y, p) : null;
       const line = grab?.kind === "line" ? grab : null;
       showNode(line, p);
-      canvas.style.cursor = grab ? "move" : hit || thing ? "pointer" : "";
+      canvas.style.cursor = grab ? "grab" : hit || thing ? "pointer" : "";
       setHover(hit ? { id: hit.id, x, y } : null);
       setHoverThing(thing);
       canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_HOVER, { detail: p ? { x: p.x, y: p.y, drawingId: hit?.id ?? null } : null }));
@@ -652,7 +725,19 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   window.addEventListener("keydown", (ev) => {
     // never in a text field or on a button: Backspace there edits text; Delete and Backspace take the + back, not the drawing
     if (!shortcutsApplyTo(ev.target as HTMLElement | null)) return;
+    // Cmd/Ctrl+C remembers the selection, Cmd/Ctrl+V arms a copy of it (as the card's Copy does); never in a field
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && (ev.key === "c" || ev.key === "C")) {
+      const sel = tool.selected();
+      if (sel && !changeOf(sel.typeId)) { copiedId = sel.id; app.status(`Copied: ${ev.metaKey ? "⌘" : "Ctrl+"}V puts down another like it`, "info"); }
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && (ev.key === "v" || ev.key === "V")) {
+      const src = copiedId ? tool.subs.get(copiedId) : undefined;
+      if (src) { ev.preventDefault(); beginCopy(src); }
+      return;
+    }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === "Escape" && chrome?.pickListOpen) { chrome.closePickList(); return; }
     if (ev.key === "Escape") {
       if (gesture) { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); return; }
       // the preset (and the ghost) cleared, an unconfirmed drawing discarded
@@ -719,7 +804,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     setMode: (m) => tool.setMode(m), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),
     setRotation: (deg) => tool.setRotation(deg), setLabel: (text) => tool.setLabel(text),
-    routeStats: tool.routeStats, submissions: () => tool.submissions(), modelsSettled: () => objects!.kit.settled(),
+    routeStats: tool.routeStats, submissions: () => tool.submissions(), viewerHidden: tool.viewerHidden, modelsSettled: () => objects!.kit.settled(),
     async drawPath(from, to) {
       if (tool.mode !== "path") tool.setMode("path");
       tool.beginPath(from);

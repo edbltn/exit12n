@@ -44,9 +44,8 @@ export interface SurfaceUniforms {
   uRimM: IUniform<number>;
   uRimColor: IUniform<Color>;
   uRimAlpha: IUniform<number>;
-  /** Selection focus: 0 = normal, 1 = the ground recedes behind the selection (City Edit's recede). */
-  uRecede: IUniform<number>;
-  /** The easement's edge glow (its strength and colour) and the faint fill while a tool is armed (0..1). */
+  /** The easement's edge glow (its strength and colour), and the line's pulse when a tool is armed (0..1; the line only,
+   *  never the ground's fill: the light never changes, 2026-11-03). */
   uGlow: IUniform<number>;
   uGlowColor: IUniform<Color>;
   uArmed: IUniform<number>;
@@ -92,7 +91,6 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
     uHoodGrey: { value: S.hoodGrey }, uHoodLift: { value: S.hoodLift }, uHoodTone: { value: rawColor(S.hoodTone) },
     uLinePx: { value: 2 }, uLineColor: { value: rawColor(S.line) },
     uRimM: { value: 0.6 }, uRimColor: { value: rawColor(S.rim) }, uRimAlpha: { value: S.rimAlpha },
-    uRecede: { value: 0 },
     uGlow: { value: S.glowStrength }, uGlowColor: { value: rawColor(S.glow) }, uArmed: { value: 0 },
     uFlash: { value: 0 }, uFlashAt: { value: new Vector2() },
     uTexAsphalt: { value: null }, uTexConcrete: { value: null }, uTexGrass: { value: null }, uTexLitter: { value: null }, uSurfOn: { value: 0 },
@@ -106,7 +104,7 @@ uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uHeat; 
 uniform sampler2D uDist; uniform vec4 uDistBounds; uniform sampler2D uEdges; uniform int uHoodSegs; uniform int uEaseStart; uniform int uEaseSegs;
 uniform float uHoodGrey; uniform float uHoodLift; uniform vec3 uHoodTone; uniform float uLinePx; uniform vec3 uLineColor;
 uniform float uRimM; uniform vec3 uRimColor; uniform float uRimAlpha;
-uniform float uRecede; uniform float uGlow; uniform vec3 uGlowColor; uniform float uArmed;
+uniform float uGlow; uniform vec3 uGlowColor; uniform float uArmed;
 uniform float uFlash; uniform vec2 uFlashAt;
 vec3 blendLayer(vec3 col, sampler2D tex, vec2 uv) {
   vec4 t = texture2D(tex, uv);
@@ -165,15 +163,15 @@ vec3 shadeByTier(vec3 col, vec2 d) {
 vec3 applyStudyAreas(vec3 col, vec3 world, vec2 d) {
   vec2 p = localOf(world);
   col = shadeByTier(col, d);
-  // a soft glow feathered about 8 m in from the easement's outline (never under about 3 px), a faint fill while armed
-  float inside = 1.0 - smoothstep(-2.0, 2.0, d.r);
+  // a soft glow feathered about 8 m in from the easement's outline (never under about 3 px)
   float feather = max(3.5, 3.0 * fwidth(d.r));
   float glow = exp(-pow((d.r + 0.85 * feather) / feather, 2.0)) * uGlow;
-  col = mix(col, uGlowColor, clamp(glow + inside * uArmed, 0.0, 0.6));
+  col = mix(col, uGlowColor, clamp(glow, 0.0, 0.6));
   float flash = uFlash * (1.0 - smoothstep(150.0, 400.0, distance(p, uFlashAt)));
-  // the easement's line: solid, uLinePx wide on screen at any zoom (three times that, and whiter, while it flashes)
+  // the easement's line: solid, uLinePx wide on screen at any zoom (up to twice that as a tool is armed; three times
+  // that, and whiter, while it flashes)
   float px = max(fwidth(d.r), 1e-4);
-  float halfW = 0.5 * mix(uLinePx, 3.0 * uLinePx, flash);
+  float halfW = 0.5 * mix(uLinePx, 3.0 * uLinePx, max(flash, 0.5 * uArmed));
   float line = 1.0 - smoothstep(halfW - 0.5, halfW + 0.5, abs(d.r) / px);
   col = mix(col, mix(uLineColor, vec3(1.0), 0.5 * flash), line);
   // the board's rim: a light band uRimM wide (never under a pixel) just inside the edge
@@ -181,7 +179,7 @@ vec3 applyStudyAreas(vec3 col, vec3 world, vec2 d) {
   float rimW = max(mix(uRimM, 4.0 * uRimM, flash), pg);
   float rim = clamp(0.5 + (d.g + rimW) / pg, 0.0, 1.0);
   col = mix(col, uRimColor, rim * mix(uRimAlpha, 1.0, flash));
-  return mix(col, col * 0.55, uRecede);
+  return col;
 }
 `;
 

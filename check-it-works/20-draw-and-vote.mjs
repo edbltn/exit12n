@@ -208,8 +208,8 @@ try {
   };
   const screenAt = (x, y) => page.evaluate(([x, y]) => window.exit12n.screenOf(x, y), [x, y]);
   const lineNow = () => subNow(result.lineId);
-  const nodes = () => page.evaluate(() => [...document.querySelectorAll(".waypoint-node")].map((e) => e.style.background));
-  const filledNode = () => [...document.querySelectorAll(".waypoint-node")].some((e) => e.style.background !== "transparent");
+  const nodes = () => page.evaluate(() => [...document.querySelectorAll(".waypoint-node")].map((e) => (e.classList.contains("held") ? "filled" : "transparent")));
+  const filledNode = () => [...document.querySelectorAll(".waypoint-node")].some((e) => (e.classList.contains("held") ? "filled" : "transparent") !== "transparent");
   /** The pointer onto a line of mine near one of some local points, where a press would take it: the hover lands on it
    *  and its hollow circle shows (nothing standing in front). Each point projected, then nudged up or down (the rendered
    *  terrain's level of detail can sit a little off the heights the projection uses). */
@@ -253,7 +253,7 @@ try {
       await page.mouse.down();
       for (let i = 1; i <= 10; i++) await page.mouse.move(hs.x, hs.y - 6 * i);
       // the circles read in the same moment the filled one shows (the handles are rebuilt on every routed step)
-      const inHand = await page.waitForFunction(() => { const n = [...document.querySelectorAll(".waypoint-node")].map((e) => e.style.background); return n.some((b) => b !== "transparent") ? n : false; }, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null);
+      const inHand = await page.waitForFunction(() => { const n = [...document.querySelectorAll(".waypoint-node")].map((e) => (e.classList.contains("held") ? "filled" : "transparent")); return n.some((b) => b !== "transparent") ? n : false; }, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null);
       wp.inHand = !!inHand;
       wp.drag = inHand ?? await nodes();
       await shot(`${shots}/v11-waypoint-drag.png`);
@@ -320,7 +320,7 @@ try {
     if (!es) throw new Error("the pointer found no grip on the path's start");
     const start = await screenAt(s0[0], s0[1]);
     ends.hover = await page.evaluate(() => {
-      const n = [...document.querySelectorAll(".waypoint-node")].map((e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, bg: e.style.background }; });
+      const n = [...document.querySelectorAll(".waypoint-node")].map((e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, bg: (e.classList.contains("held") ? "filled" : "transparent") }; });
       return { nodes: n, pluses: document.querySelectorAll(".handle-add-start, .handle-add-end").length };
     });
     ends.onStartPx = ends.hover.nodes.length === 1 ? +Math.hypot(ends.hover.nodes[0].x - start.x, ends.hover.nodes[0].y - start.y).toFixed(1) : null;

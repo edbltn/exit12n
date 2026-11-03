@@ -141,7 +141,10 @@ export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
   const { lowest } = verticesOf(obj);
   const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const skirt = new Mesh(skirtBox, lowest?.material ?? new MeshLambertMaterial({ color: "#8f8a80" }));
+  // a Blender model's material reads vertex colours, which the box has none of (it drew black under the bandshell on a
+  // slope, 11/3): such a pad gets a plain matte skirt instead
+  const mat = lowest?.material as (Material & { vertexColors?: boolean }) | undefined;
+  const skirt = new Mesh(skirtBox, mat && !mat.vertexColors ? mat : new MeshLambertMaterial({ color: "#8f8a80" }));
   skirt.name = "skirt";
   skirt.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
   skirt.scale.set(Math.max(0.01, x1 - x0 - 0.02), 0.01, Math.max(0.01, y1 - y0 - 0.02));
@@ -431,6 +434,19 @@ export function pressPick(hits: readonly RayHit[], shown: (layer: Standing) => b
   return null;
 }
 
+/** Every drawing a press could mean, from a ray's hits: each drawing met (once, at its nearest hit) before a shown
+ *  bridge or pier stops the ray, nearest first; crowns and buildings never stop it (the list a click opens where several
+ *  overlap, 00; overlap-copy, 2026-11-03). */
+export function pressPicks(hits: readonly RayHit[], shown: (layer: Standing) => boolean): FirstHit[] {
+  const out: FirstHit[] = [];
+  for (const h of [...hits].sort((a, b) => a.distance - b.distance)) {
+    if (h.layer === "drawing") { if (h.id && !out.some((o) => o.id === h.id)) out.push({ id: h.id, distance: h.distance }); continue; }
+    if (!shown(h.layer) || SEE_THROUGH.has(h.layer)) continue;
+    break;
+  }
+  return out;
+}
+
 export class DrawingObjects {
   readonly group = new Group();
   readonly kit = new ModelKit();
@@ -472,6 +488,16 @@ export class DrawingObjects {
   /** The first thing a press at a client pixel meets, among the drawings' objects (not the ghosts) and the visible
    *  scanned trees, buildings, bridges and piers; null when it meets neither (it goes on to the ground). */
   firstHit(clientX: number, clientY: number): FirstHit | null {
+    const { hits, shown } = this.rayHits(clientX, clientY);
+    return pressPick(hits, shown);
+  }
+  /** Every drawing whose object a press at a client pixel meets, nearest first, up to a bridge or a pier (pressPicks). */
+  allHits(clientX: number, clientY: number): FirstHit[] {
+    const { hits, shown } = this.rayHits(clientX, clientY);
+    return pressPicks(hits, shown);
+  }
+  /** The ray through a client pixel, against the drawings' objects and the shown layers a press can stop at. */
+  private rayHits(clientX: number, clientY: number): { hits: RayHit[]; shown: (name: Standing) => boolean } {
     const r = this.ground.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.ground.camera);
     const owner = new Map<Object3D, Pick<RayHit, "id" | "layer">>();
@@ -482,7 +508,7 @@ export class DrawingObjects {
     const shown = (name: Standing) => !!structures?.visible && !!layerOf(name)?.visible;
     for (const name of STANDING) if (shown(name) && !SEE_THROUGH.has(name)) layerOf(name)!.traverseVisible((o) => { if ((o as Mesh).isMesh) owner.set(o, { id: null, layer: name }); });
     const hits = this.ray.intersectObjects([...owner.keys()], false).map((h): RayHit => ({ ...owner.get(h.object)!, distance: h.distance }));
-    return pressPick(hits, shown);
+    return { hits, shown };
   }
 
   /** Show the placement to come under the cursor (or nothing), on the next frame. */

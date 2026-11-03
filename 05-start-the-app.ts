@@ -15,6 +15,7 @@ import { ApiStore, untilItAnswers } from "@vote-on-proposals/40-store-through-th
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { NamedStore, People, keptName } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
+import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { describeHotspots, type Describer } from "@describe-hotspots/00-describe-hotspots";
@@ -97,13 +98,14 @@ async function main(app: App, debug: DebugHandle) {
   const named = opened.then(({ people }) => askYourName(app, people)).then((namePlate) => { debug.namePlate = namePlate; },
     (e: unknown) => app.report(e, "Asking your name"));
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
+  showTheScale(ground); // the scale bar and the standing figure (20/72)
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
   const { store, authorId, voterId, people, api, later } = await opened;
   debug.people = people;
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id) });
+  const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {

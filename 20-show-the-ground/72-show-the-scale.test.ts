@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { FIGURE_M, FIGURE_POINTS, figurePolyline, roundLength, scaleFor } from "./72-show-the-scale";
+
+describe("the scale bar's round length", () => {
+  it("is 1, 2 or 5 times a power of ten, the nearest on a log scale, at least 1 m", () => {
+    expect(roundLength(0.3)).toBe(1);
+    expect(roundLength(1.3)).toBe(1);
+    expect(roundLength(1.5)).toBe(2);
+    expect(roundLength(3.3)).toBe(5);
+    expect(roundLength(8)).toBe(10);
+    expect(roundLength(46)).toBe(50);
+    expect(roundLength(160)).toBe(200);
+    expect(roundLength(720)).toBe(1000);
+  });
+});
+
+describe("the bar and the figure at a view's scale", () => {
+  it("draws the round length nearest a quarter of the width, its px times m/px equal to the label", () => {
+    const s = scaleFor(0.5, 1280); // a quarter is 160 m
+    expect(s.label).toBe("200 m");
+    expect(s.barPx * 0.5).toBeCloseTo(200, 6);
+    expect(s.barPx).toBeGreaterThan(0.1 * 1280);
+    expect(s.barPx).toBeLessThan(0.5 * 1280);
+  });
+  it("shows the 1.75 m figure only from 6 px up", () => {
+    expect(scaleFor(0.5, 1280).figureShown).toBe(false); // 3.5 px
+    const close = scaleFor(0.05, 1280);
+    expect(close.figureShown).toBe(true);
+    expect(close.figurePx * 0.05).toBeCloseTo(FIGURE_M, 6);
+  });
+});
+
+describe("the standing figure", () => {
+  it("is one 12-point polyline from the feet (0) to the top of the head (1.75 m)", () => {
+    expect(FIGURE_POINTS).toHaveLength(12);
+    expect(Math.min(...FIGURE_POINTS.map((p) => p[1]))).toBe(0);
+    expect(Math.max(...FIGURE_POINTS.map((p) => p[1]))).toBe(FIGURE_M);
+    expect(figurePolyline().split(" ")).toHaveLength(12);
+  });
+});

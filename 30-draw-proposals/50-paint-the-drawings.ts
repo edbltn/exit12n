@@ -15,9 +15,13 @@
 // Edit's kites on every waypoint of a line that is selected, hovered with Draw path armed,
 // being reshaped or being pressed out (its press point and its live end), the one being
 // dragged highlighted (drag an end to move it, a bend to move it); a
-// hollow circle on the node of such a line under the pointer (where a bend can be grabbed or
-// made, every 0.5 m, and on its ends), filled while it is dragged; and, with Draw path armed
-// over open ground, a kite where a path would start with a short hint.
+// circle on the node of such a line under the pointer (where a bend can be grabbed or made, every 0.5 m, and on its
+// ends), grown to 14 px in the path's colour over white, with a plate beside it in words: "Drag to bend" on a node,
+// "Drag to extend" on an end (whose circle carries a short tick pointing out of the path), and while it is dragged the
+// circle filled and the plate saying "Bending" or "Extending"; the cursor `grabbing` while one is dragged (00 sets
+// `grab` over a node) (2026-11-02 call: there is no "+" on the ends, so the hover says how a path grows); on a touch screen, which
+// has no hover, the first touch on a node shows the same cue for 1.5 s; and, with Draw path armed over open ground, a
+// kite where a path would start with a short hint.
 // Changes to what's there (65-pick-what-is-there) paint apart from the drawings: a removal
 // hatches the thing's own footprint grey with a thin outline in the family's colour (the thing
 // stays drawn in place, never taken off the board); a move shows a faint footprint where the
@@ -25,6 +29,7 @@
 // pointer or selected wears the "here today" outline: dashed, white over dark grey, never a
 // proposal colour; the thing being moved shows its footprint under the cursor.
 import { Vector3 } from "three";
+import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
@@ -33,7 +38,7 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted } from "@show-the-ground/45-paint-the-overlay";
 import { changeOf, isChange, type ExistingFootprint, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Leg } from "./30-request-a-route";
-import { selectionBox, type DrawingTool } from "./40-keep-the-drawing-state";
+import { selectionBox, type DrawingTool, type ReshapeKind } from "./40-keep-the-drawing-state";
 import { HERE_TODAY, type Thing } from "./65-pick-what-is-there";
 import { selectionTip } from "./60-show-the-drawing-chrome";
 
@@ -70,6 +75,24 @@ export function handleSizes(kind: "corner" | "rotate", coarse: boolean): { faceP
   const px = kind === "corner" ? 12 : 16;
   return { facePx: px, hitPx: px };
 }
+/** What a press and drag on a path's node does: an end extends the path, a bend already there is moved (a click
+ *  removes it), any other node makes a bend. */
+export type NodeRole = "end" | "bend" | "node";
+export function nodeRole(waypoint: number | null | undefined, waypoints: number): NodeRole {
+  if (waypoint === 0 || waypoint === waypoints - 1) return "end";
+  return waypoint != null && waypoint > 0 ? "bend" : "node";
+}
+/** The words beside a path's node under the pointer, or (`held`) beside the one being dragged. */
+export function nodeCue(role: NodeRole, held = false): string {
+  if (held) return role === "end" ? "Extending" : "Bending";
+  return role === "end" ? "Drag to extend" : role === "bend" ? "Drag to bend, click to remove" : "Drag to bend";
+}
+/** A reshape's kind as the node it holds: moving or extending an end, or a bend made or moved. */
+export function heldRole(kind: ReshapeKind): NodeRole {
+  return kind === "bend" || kind === "move" ? "node" : "end";
+}
+/** How long the cue stays after a finger's first touch on a node (a touch screen has no hover). */
+export const TOUCH_CUE_MS = 1500;
 /** Whether the main pointer is a finger (a touch screen). */
 const coarsePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
@@ -92,7 +115,9 @@ export class DrawingPainter {
   private cursor: CSS2DObject | null = null;
   /** The hollow circle under the pointer, and where it stands (kept through a redraw of the handles). */
   private node: CSS2DObject | null = null;
-  private nodeSpot: { x: number; y: number } | null = null;
+  private nodeSpot: NodeSpot | null = null;
+  /** The cue a finger's touch on a node shows for a moment, and its timer. */
+  private touchCue: { obj: CSS2DObject; timer: ReturnType<typeof setTimeout> } | null = null;
   /** The drawing under the pointer (outlined faintly). */
   hoverId: string | null = null;
   /** A line of mine under the pointer while Draw path is armed: its kites show, so it reads as reshapeable. */
@@ -111,6 +136,9 @@ export class DrawingPainter {
     this.layers = [fine, ground.overlay.layer("drawings-wide", 4096)];
     this.holes = [null, fine.bounds];
     window.addEventListener("resize", () => { for (const m of this.materials.values()) m.resolution.set(...this.resolution()); });
+    // a touch screen has no hover: a finger's touch on a node of a path I may shape shows its cue for a moment. It only
+    // reads the touch, in the capture phase on the window (00 takes a press that grabs before the canvas hears it).
+    window.addEventListener("pointerdown", (ev) => { if (ev.pointerType === "touch" && ev.isPrimary && ev.target === ground.canvas) this.touchAt(ev.clientX, ev.clientY); }, true);
   }
 
   private world(x: number, y: number, up = 0.3): Vector3 { return new Vector3(x, this.ground.surfaceHeightAt(x, y) + up, -y); }
@@ -281,8 +309,14 @@ export class DrawingPainter {
     const el = document.createElement("div");
     el.className = `kite-anchor`;
     el.setAttribute("aria-hidden", "true");
-    el.innerHTML = `<div class="kite ${active ? "active" : ""}" style="color:${color}" title="${kind === "bend" ? "Drag to move this bend" : `Drag to move the ${kind} of the line`}"><span class="kite-glyph">◆</span><span class="kite-stem"></span></div>`;
-    if (subId) el.firstElementChild!.addEventListener("pointerdown", (ev) => this.onHandleDown(ev as PointerEvent, subId, kind, index));
+    el.innerHTML = `<div class="kite ${active ? "active" : ""}" style="color:${color}" title="${nodeCue(kind === "bend" ? "bend" : "end")}"><span class="kite-glyph">◆</span><span class="kite-stem"></span></div>`;
+    if (subId) {
+      const k = el.firstElementChild!;
+      k.addEventListener("pointerdown", (ev) => this.onHandleDown(ev as PointerEvent, subId, kind, index));
+      // over the kite the canvas has lost the pointer: the kite's waypoint shows the node's cue instead
+      k.addEventListener("pointerenter", (ev) => { if ((ev as PointerEvent).pointerType !== "touch") this.setNode({ x, y, waypoint: index }, subId); });
+      k.addEventListener("pointerleave", () => { if (this.nodeSpot?.subId === subId && this.nodeSpot.waypoint === index) this.setNode(null); });
+    }
     const obj = new CSS2DObject(el);
     obj.position.copy(this.world(x, y, 0.2));
     this.ground.scene.add(obj);
@@ -311,9 +345,14 @@ export class DrawingPainter {
       // the point in the hand (a bend, an end, or a new end off a +) is the filled circle
       const wps = r.waypoints.map(local), color = this.tool.subs.get(r.subId)?.color ?? "#ffffff";
       wps.forEach(([x, y], i) => { if (i !== r.index) this.kite(x, y, color, i === 0 ? "start" : i === wps.length - 1 ? "end" : "bend", null, i, false); });
-      this.circle(...wps[r.index]!, true);
+      const [hx, hy] = wps[r.index]!, role = heldRole(r.kind);
+      this.circle({ x: hx, y: hy, waypoint: r.index, subId: r.subId }, true, role, this.outwardDeg(r.subId, role === "end" ? (r.index === 0 ? "start" : "end") : null, wps));
+      this.ground.canvas.classList.add("node-grabbing");
+      this.clearTouchCue(); // a finger's drag: the cue in words follows the held node now
+      this.ground.requestRender(); // the held circle is a CSS2D element: it reaches the DOM on the next frame, so ask for one (a flaky check 22 run, 11/3)
       return;
     }
+    this.ground.canvas.classList.remove("node-grabbing");
     const sel = this.tool.selected();
     const box = this.boxed();
     if (box) {
@@ -327,7 +366,7 @@ export class DrawingPainter {
     }
     const hover = this.hoverLineId ? this.tool.subs.get(this.hoverLineId) : null;
     if (hover && hover.id !== sel?.id && hover.waypoints && this.tool.editable(hover)) this.lineKites(hover.id, hover.color, hover.waypoints.map((w) => [w[0], w[1]]), -1);
-    if (this.nodeSpot) this.node = this.circle(this.nodeSpot.x, this.nodeSpot.y, false);
+    if (this.nodeSpot) this.node = this.nodeCircle(this.nodeSpot);
   }
   /** The readout beside a box handle being dragged, or none. */
   setReadout(at: { x: number; y: number; text: string } | null): void {
@@ -346,25 +385,97 @@ export class DrawingPainter {
     this.ground.requestRender();
   }
 
-  /** A waypoint circle at a local point: hollow where a bend can be grabbed or made, filled while one is dragged. */
-  private circle(x: number, y: number, filled: boolean): CSS2DObject {
+  /** A path's node circle: 14 px, a 2 px ring in the path's colour over white where a press would take it, filled with
+   *  the colour while it is dragged; a plate beside it in words (`nodeCue`), and on an end a short tick pointing out of
+   *  the path (`tickDeg`, on screen). It never takes the pointer. */
+  private circle(at: NodeSpot, held: boolean, role: NodeRole, tickDeg: number | null): CSS2DObject {
+    const color = (at.subId ? this.tool.subs.get(at.subId)?.color : null) ?? "#ffffff";
     const el = document.createElement("div");
-    el.className = "waypoint-node";
+    el.className = `waypoint-node node-${role}${held ? " held" : ""}`;
     el.setAttribute("aria-hidden", "true");
-    // inline: a 12 px ring, white over a thin dark edge so it reads on pavement and grass alike; it never takes the pointer
-    el.style.cssText = `width:12px;height:12px;border-radius:50%;box-sizing:border-box;pointer-events:none;border:2px solid #fff;outline:1px solid rgba(0,0,0,.55);background:${filled ? "#fff" : "transparent"}`;
+    el.style.setProperty("--path", color);
+    if (tickDeg !== null) {
+      const tick = document.createElement("span");
+      tick.className = "node-tick";
+      tick.style.transform = `rotate(${tickDeg.toFixed(1)}deg) translateX(9px)`;
+      el.append(tick);
+    }
+    const cue = document.createElement("span");
+    cue.className = "node-cue";
+    cue.textContent = nodeCue(role, held);
+    el.append(cue);
     const obj = new CSS2DObject(el);
-    obj.position.copy(this.world(x, y, 0.2));
+    obj.position.copy(this.world(at.x, at.y, 0.2));
     this.ground.scene.add(obj);
     this.handles.push(obj);
     return obj;
   }
-  /** The hollow circle on the node under the pointer (on a line of mine to change), or none. */
-  setNode(at: { x: number; y: number } | null): void {
-    this.nodeSpot = at;
+  /** The circle and cue for a node under the pointer: which path it is on (the one named, else the shapeable line it lies
+   *  on), what a drag there does, and an end's outward tick. */
+  private nodeCircle(at: NodeSpot): CSS2DObject | null {
+    const sub = at.subId ? this.tool.subs.get(at.subId) : this.lineThrough(at.x, at.y);
+    if (!sub?.waypoints) return null;
+    at.subId = sub.id;
+    const n = sub.waypoints.length, role = nodeRole(at.waypoint, n);
+    const tick = role === "end" ? this.outwardDeg(sub.id, at.waypoint === 0 ? "start" : "end") : null;
+    return this.circle(at, false, role, tick);
+  }
+  /** The line I may shape that a node lies on (the hovered ones first): one of its waypoints (an end or a bend, which
+   *  can sit a little off the routed line), or a point of its line. */
+  private lineThrough(x: number, y: number): Submission | null {
+    const on = (s: Submission | undefined | null) => !!s && s.kind === "line" && !!s.waypoints && s.waypoints.length >= 2
+      && (s.waypoints.some((w) => Math.hypot(w[0] - x, w[1] - y) < 0.05) || distanceToPolyline(x, y, s.coords) < 0.05);
+    for (const id of [this.hoverLineId, this.hoverId, this.tool.selectedId]) { const s = id ? this.tool.subs.get(id) : null; if (on(s)) return s!; }
+    for (const s of this.tool.subs.values()) if (on(s) && this.tool.shapeable(s)) return s;
+    return null;
+  }
+  /** On screen, the direction out of a path at one of its ends (degrees clockwise from screen right): from a point
+   *  about 3 m in along it to the end. `wps` stands in for its waypoints while a reshape moves them. */
+  private outwardDeg(subId: string, end: "start" | "end" | null, wps?: [number, number][]): number | null {
+    const sub = this.tool.subs.get(subId);
+    if (!end || !sub) return null;
+    const pts: [number, number][] = (sub.coords.length >= 2 ? sub.coords : sub.waypoints ?? []).map((c) => [c[0]!, c[1]!]);
+    const ordered = end === "end" ? [...pts].reverse() : pts;
+    const tip = wps ? wps[end === "end" ? wps.length - 1 : 0]! : ordered[0];
+    if (!tip) return null;
+    const inner = ordered.find((p) => Math.hypot(p[0] - tip[0], p[1] - tip[1]) >= 3) ?? ordered[ordered.length - 1];
+    if (!inner) return null;
+    const a = this.ground.screenOf(...tip), b = this.ground.screenOf(...inner);
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 0.5) return null;
+    return (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI;
+  }
+  /** The circle and cue on the node under the pointer (on a line I may shape: `nodeAt`'s node, and the line if known),
+   *  or none (00 sets the cursor `grab` over it; `grabbing` is the canvas's `node-grabbing` class while one is dragged). */
+  setNode(at: { x: number; y: number; waypoint?: number | null } | null, subId?: string): void {
+    this.nodeSpot = at ? { x: at.x, y: at.y, waypoint: at.waypoint ?? null, subId: subId ?? null } : null;
     const n = this.node;
     if (n) { this.ground.scene.remove(n); n.element.remove(); this.handles.splice(this.handles.indexOf(n), 1); this.node = null; }
-    if (at) this.node = this.circle(at.x, at.y, false);
+    if (this.nodeSpot) this.node = this.nodeCircle(this.nodeSpot);
+    this.ground.requestRender();
+  }
+  /** A finger's touch: on a node of a path I may shape, its cue for `TOUCH_CUE_MS` (then gone; a drag replaces it). */
+  private touchAt(clientX: number, clientY: number): void {
+    const p = this.ground.pick(clientX, clientY);
+    if (!p) return;
+    const tol = Math.max(0.75, 24 * metresPerPixel(this.ground, p.x, p.y));
+    const hit = this.tool.hitTest(p.x, p.y, tol);
+    const node = hit && hit.kind === "line" ? this.tool.nodeAt(hit.id, p.x, p.y, tol) : null;
+    if (!hit || !node) return;
+    this.clearTouchCue();
+    const obj = this.nodeCircle({ x: node.x, y: node.y, waypoint: node.waypoint, subId: hit.id });
+    if (!obj) return;
+    obj.element.classList.add("touch-cue");
+    // kept apart from the handles: a redraw of the handles (the gesture starting) leaves it to its timer
+    this.handles.splice(this.handles.indexOf(obj), 1);
+    this.touchCue = { obj, timer: setTimeout(() => this.clearTouchCue(), TOUCH_CUE_MS) };
+    this.ground.requestRender();
+  }
+  private clearTouchCue(): void {
+    const t = this.touchCue;
+    if (!t) return;
+    clearTimeout(t.timer);
+    this.ground.scene.remove(t.obj); t.obj.element.remove();
+    this.touchCue = null;
     this.ground.requestRender();
   }
 
@@ -384,6 +495,9 @@ export class DrawingPainter {
     this.ground.requestRender();
   }
 }
+
+/** The node under the pointer: where, which waypoint it is (null between them), and the line, once known. */
+interface NodeSpot { x: number; y: number; waypoint: number | null; subId: string | null }
 
 // ── what an item paints, and where (for the dirty box), and the highlights' outlines ──────
 const f2 = (n: number) => n.toFixed(2);

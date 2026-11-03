@@ -7,9 +7,13 @@ when it stops (Ctrl-C, SIGTERM or --hours), so a run leaves the drawings as it f
 name stays in the people table, under a voter id fixed per agent, so a second run reuses it.
 
 Run:  .venv/bin/python check-it-works/60-simulate-the-neighbours.py [--url ws://127.0.0.1:5112/api/live]
-          [--agents 2] [--centre -313,-471] [--radius 18] [--period 90] [--hours 0] [--place 0] [--api URL]
---url wss://exit12n-api-katze52zaq-uc.a.run.app/api/live --origin https://sphericalharmonics.org  talks to the live site.
---api defaults to the --url's host over http(s) (…/api); --place 0 (the default) is presence only, nothing saved.
+          [--agents 2] [--centre -313,-471] [--radius 18] [--period 90] [--hours 0] [--place 0] [--placers K] [--api URL]
+--url wss://exit12n-api-staging-katze52zaq-uc.a.run.app/api/live --origin https://sphericalharmonics.org  talks to staging.
+--place against production's API (an exit12n-api- host that is not exit12n-api-staging-) is refused: the workshop's rows stay clean.
+--api defaults to the --url's host over http(s) (…/api); --place 0 (the default) is presence only, nothing saved;
+--placers K lets only the first K agents place (default: all of them).
+Up to MAX_AGENTS (120) agents for a stress run: past the six named ones each kind comes again as "<name> 2", "<name> 3", …,
+circling the first three agents' centres on smaller rings (their laps as short as the first six's).
 00-set-up/00-start-everything.sh runs three of these against its own API (EXIT12N_NEIGHBOURS=0 turns them off).
 The default centre lies between the default view's focus (the easement's centre) and ?view=ramp's, so both
 show the agents; every agent's whole circle stays inside the editable area (the .test.py checks it on region.json).
@@ -27,7 +31,7 @@ import urllib.request
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import websockets
 
@@ -48,6 +52,7 @@ AGENTS = [Agent("Wandering Heron", "add-tree", "circle", 2.5, "#6eb81e"),
           Agent("Quiet Moose", "add-planter-boxes", "square", 1.5, "#83db24"),
           Agent("Bouncing Hare", "basketball-court", "square", 10.0, "#af6745"),
           Agent("Steady Badger", "add-a-path", "circle", 1.0, "#9a9719", kind="line")]
+MAX_AGENTS = 120       # a stress run's company (check-it-works/65-load-the-live-stack.py)
 TICK_S = 0.25          # the channel's 4 Hz ceiling
 VIEW_HALF_M = 600.0    # what each agent says it sees (so it also receives ghosts, like a page would)
 PATH_M = 12.0          # a path agent's placement: two points this far apart along its circle
@@ -57,6 +62,12 @@ def api_of(ws_url: str) -> str:
     """The votes API beside a live channel: ws(s)://host/api/live → http(s)://host/api."""
     base = ws_url.replace("wss://", "https://", 1).replace("ws://", "http://", 1).split("?")[0]
     return base[: -len("/live")] if base.endswith("/live") else base.rstrip("/")
+
+
+def agent_of(i: int) -> Agent:
+    """Agent i: the six named ones, then each kind again under a numbered name ("Wandering Heron 2"), its own voter."""
+    base = AGENTS[i % len(AGENTS)]
+    return base if i < len(AGENTS) else Agent(f"{base.name} {i // len(AGENTS) + 1}", base.type_id, base.shape, base.r, base.color, base.kind)
 
 
 def voter_of(agent: Agent) -> str:
@@ -168,10 +179,27 @@ async def one_agent(url: str, origin: str | None, agent: Agent, placer: Placer |
             backoff = min(30.0, backoff * 2)
 
 
+LANES = 3        # the editable strip is about 50 m wide here: only the first three circles fit, the rest ring their centres
+RING_MIN_M = 4.0  # the smallest ring; the largest stays RING_MARGIN_M inside its lane's own circle
+RING_MARGIN_M = 3.0
+
+
 def circle_of(a: argparse.Namespace, i: int) -> tuple[float, float, float]:
-    """Agent i's circle (centre x, y and radius, local metres): each a little off the last, so their ghosts never sit on one another."""
+    """Agent i's circle (centre x, y and radius, local metres): the first three each a little off the last, so their
+    ghosts never sit on one another; every later one rings one of those three centres on a smaller circle of its own
+    (golden-ratio steps, so no two share a radius), all inside the editable area (the .test.py checks 120 of them)."""
     cx, cy = (float(v) for v in a.centre.split(","))
-    return cx + 12 * i, cy - 10 * i, a.radius + 4 * i
+    lane = i % LANES
+    lx, ly, lr = cx + 12 * lane, cy - 10 * lane, a.radius + 4 * lane
+    if i < LANES:
+        return lx, ly, lr
+    frac = (i // LANES * 0.6180339887) % 1.0
+    return lx, ly, round(RING_MIN_M + frac * max(0.0, lr - RING_MARGIN_M - RING_MIN_M), 2)
+
+
+def period_of(a: argparse.Namespace, i: int) -> float:
+    """Agent i's lap in seconds: the six kinds' laps, 30 % apart, again for every later six (so all of them place often)."""
+    return a.period * (1 + 0.3 * (i % len(AGENTS)))
 
 
 async def main(a: argparse.Namespace, placers: list[Placer]) -> None:
@@ -179,37 +207,55 @@ async def main(a: argparse.Namespace, placers: list[Placer]) -> None:
     stop_at = time.time() + (a.hours * 3600 if a.hours else 10 * 365 * 86400)
     api = a.api or api_of(a.url)
     tasks = []
-    for i in range(min(a.agents, len(AGENTS))):
-        agent = AGENTS[i]
-        placer = Placer(api, agent, a.place) if a.place > 0 else None
+    placers_max = a.agents if a.placers is None else a.placers
+    for i in range(min(a.agents, MAX_AGENTS)):
+        agent = agent_of(i)
+        placer = Placer(api, agent, a.place) if a.place > 0 and i < placers_max else None
         if placer:
             placers.append(placer)
         ax, ay, ar = circle_of(a, i)
-        tasks.append(one_agent(a.url, a.origin, agent, placer, ax, ay, ar, a.period * (1 + 0.3 * i), i * 2.1, stop_at))
+        tasks.append(one_agent(a.url, a.origin, agent, placer, ax, ay, ar, period_of(a, i), i * 2.1, stop_at))
     # SIGTERM ends a run as Ctrl-C does, so the rows are deleted either way
     me = asyncio.current_task()
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: me and me.cancel())
     print(f"{len(tasks)} agents circling around ({cx:.0f}, {cy:.0f}) m on {a.url}"
-          + (f", each placing once a lap and keeping {a.place} (API {api})" if a.place > 0 else ""), flush=True)
+          + (f", {len(placers)} of them placing once a lap and keeping {a.place} (API {api})" if a.place > 0 else ""), flush=True)
     await asyncio.gather(*tasks)
+
+
+def refusal(a: argparse.Namespace) -> str | None:
+    """Why this run may not go ahead: production's API, where the workshop's drawings live and real people watch
+    (Eric, 2026-11-02: the ghost agents are stopped there). Presence alone needs --allow-production; --place never."""
+    for u in (a.url, a.api or api_of(a.url)):
+        host = urlparse(u).hostname or ""
+        if host.startswith("exit12n-api-") and not host.startswith("exit12n-api-staging-"):
+            if a.place > 0:
+                return f"--place on {host}, production's API: place on staging or a local stack only"
+            if not getattr(a, "allow_production", False):
+                return f"{host} is production's API: real participants would see these ghosts; pass --allow-production to insist"
+    return None
 
 
 def parse(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url", default="ws://127.0.0.1:5112/api/live")
+    p.add_argument("--allow-production", action="store_true", help="let a presence-only run talk to production's API (never with --place)")
     p.add_argument("--origin", default=None, help="Origin header (the live hub refuses foreign browser origins; none means 'not a browser')")
-    p.add_argument("--agents", type=int, default=2, help=f"how many (at most {len(AGENTS)})")
+    p.add_argument("--agents", type=int, default=2, help=f"how many (at most {MAX_AGENTS}; past {len(AGENTS)} the kinds repeat under numbered names)")
     p.add_argument("--centre", default="-313,-471", help="local metres x,y (default: on the ramp, where the default view and ?view=ramp both look)")
     p.add_argument("--radius", type=float, default=18.0)
     p.add_argument("--period", type=float, default=90.0, help="seconds per lap")
     p.add_argument("--hours", type=float, default=0.0, help="stop after this many hours (0 = until Ctrl-C)")
     p.add_argument("--place", type=int, default=0, metavar="N", help="each agent saves a proposal once a lap and keeps at most N (0 = presence only)")
+    p.add_argument("--placers", type=int, default=None, metavar="K", help="with --place, only the first K agents place (default: all)")
     p.add_argument("--api", default=None, help="the votes API for --place (default: from --url)")
     return p.parse_args(argv)
 
 
 if __name__ == "__main__":
     args = parse()
+    if why := refusal(args):
+        raise SystemExit(f"refused: {why}")
     placers: list[Placer] = []
     try:
         asyncio.run(main(args, placers))

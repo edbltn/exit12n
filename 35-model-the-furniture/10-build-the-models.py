@@ -52,6 +52,9 @@ TEAL = "#3e6b73"
 BISTRO = "#6f7d6b"
 FRAME = "#6c7e84"
 LIGHT = "#f2ead6"
+WARM = "#d9b48a"
+WARM_LIGHT = "#e6c9a3"
+BULB = "#f1d69b"
 
 
 def srgb(hexstr: str) -> tuple[float, float, float, float]:
@@ -126,6 +129,14 @@ class Model:
         for i in range(n):
             j = (i + 1) % n
             self.add(v, [(i, j, n + j, n + i)], (side_colours or {}).get(i, colour), m)
+
+    def plate(self, outline, z0: float, z1: float, colour: str, top_colour: str | None = None) -> None:
+        """A convex outline in the x-y plane (counter-clockwise from above) extruded up from z0 to z1."""
+        n = len(outline)
+        v = [(x, y, z0) for x, y in outline] + [(x, y, z1) for x, y in outline]
+        self.add(v, [tuple(reversed(range(n)))], colour, Matrix())
+        self.add(v, [tuple(range(n, 2 * n))], top_colour or colour, Matrix())
+        self.add(v, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], colour, Matrix())
 
     def blob(self, radius: float, at, colour: str, squash=1.0, seed=0) -> None:
         """A lumpy low-poly ball (an icosphere, its points pushed in and out a little, smooth-shaded): a plant's mass."""
@@ -675,12 +686,83 @@ def volleyball_net() -> Model:
     return m
 
 
+def performance_stage() -> Model:
+    """A bandshell in the NYC parks way (Naumburg, Summer on the Hudson): a timber deck 10 m wide and 0.6 m up with a
+    bowed front and two steps, a quarter-sphere shell of pale concrete behind it whose warm inside is banded in nested
+    arches, a white lip round its mouth, two speaker boxes, and a string of festoon bulbs between two posts at the
+    front corners. It opens to +y."""
+    m = Model("performance-stage")
+    deck = 0.6
+    # the deck: straight at the back and sides, bowed at the front (an arc through (+-5, 2) and (0, 3.2))
+    rad, cy = 11.02, 3.2 - 11.02
+    a0 = math.asin(5 / rad)
+    front = [(rad * math.sin(a0 - 2 * a0 * k / 8), cy + rad * math.cos(a0 - 2 * a0 * k / 8)) for k in range(9)]
+    m.plate([(-5, -4), (5, -4)] + front, 0, deck, WOOD_DARK, top_colour=WOOD)
+    # two steps up at the front, 3 m wide: timber treads, dark risers
+    m.prism([(2.9, 0), (3.9, 0), (3.9, 0.2), (3.55, 0.2), (3.55, 0.4), (2.9, 0.4)], 3.0, WOOD_DARK, at=(0, 0, 0),
+            axis="x", side_colours={2: WOOD, 4: WOOD})
+    # the shell: a quarter sphere, its pole at the back on the deck, its mouth an arch at y = mouth, a little taller
+    # than round; rings of constant depth are the nested arches inside
+    ri, ro, tall, mouth = 4.0, 4.15, 1.15, 0.15
+    rings, around = 5, 10
+
+    def at(r, i, j):
+        b, a = (math.pi / 2) * j / rings, math.pi * i / around
+        return (r * math.sin(b) * math.cos(a), mouth - r * math.cos(b), deck + tall * r * math.sin(b) * math.sin(a))
+
+    for r, out in ((ro, True), (ri, False)):
+        pole = at(r, 0, 0)
+        for j in range(rings):
+            colour = CONCRETE if out else (WARM if j % 2 else WARM_LIGHT)
+            for i in range(around):
+                if j == 0:
+                    tri = [pole, at(r, i, 1), at(r, i + 1, 1)]
+                    m.add(tri, [(0, 1, 2) if out else (0, 2, 1)], colour, Matrix())
+                else:
+                    quad = [at(r, i, j), at(r, i, j + 1), at(r, i + 1, j + 1), at(r, i + 1, j)]
+                    m.add(quad, [(0, 3, 2, 1) if out else (0, 1, 2, 3)], colour, Matrix())
+    # the shell's foot on the deck (unseen; it closes the solid so its faces turn the right way)
+    for i in (0, around):
+        for j in range(rings):
+            m.add([at(ri, i, j), at(ro, i, j), at(ro, i, j + 1), at(ri, i, j + 1)], [(0, 1, 2, 3)], CONCRETE, Matrix())
+    # the lip: a thin white band round the mouth, flaring a little out and forward
+    lip_o, lip_y = 0.2, 0.14
+    arch = [at(1, i, rings) for i in range(around + 1)]                  # unit arch points (x, mouth, z)
+    for (x0, _, z0), (x1, _, z1) in zip(arch, arch[1:]):
+        def pt(r, x, z, dy):
+            return (r * x, mouth + dy, deck + r * (z - deck))
+        ring_pts = [pt(ri, x0, z0, 0), pt(ro, x0, z0, 0), pt(ro + lip_o, x0, z0, lip_y), pt(ri, x0, z0, lip_y),
+                    pt(ri, x1, z1, 0), pt(ro, x1, z1, 0), pt(ro + lip_o, x1, z1, lip_y), pt(ri, x1, z1, lip_y)]
+        m.add(ring_pts, [(1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], WHITE, Matrix())
+    for x in (1, -1):                                                    # the lip's two feet
+        m.add([(ri * x, mouth, deck), (ro * x, mouth, deck), ((ro + lip_o) * x, mouth + lip_y, deck), (ri * x, mouth + lip_y, deck)],
+              [(0, 1, 2, 3)], WHITE, Matrix())
+    # two speaker boxes either side of the mouth, angled in a little
+    for side in (-1, 1):
+        m.box((0.55, 0.45, 0.8), (side * 3.4, 1.2, deck + 0.4), DARK, rot(rz=-side * 12))
+        m.box((0.4, 0.02, 0.3), (side * 3.4, 1.2, deck + 0.52), METAL_MID,
+              Matrix.Translation((0, 0, 0)) @ rot(rz=-side * 12) @ Matrix.Translation((0, 0.235, 0)))
+    # festoon posts at the front corners, and a string of bulbs swagging between them
+    top = deck + 3.3
+    for side in (-1, 1):
+        m.box((0.12, 0.12, 3.4), (side * 4.75, 1.85, deck + 1.7), METAL)
+    wire = [(-4.75 + 9.5 * k / 10, 1.85, top - 0.75 * (1 - (2 * k / 10 - 1) ** 2)) for k in range(11)]
+    for a, b in zip(wire, wire[1:]):
+        m.rod(a, b, 0.012, 3, DARK)
+    for k in range(1, 10):
+        x, y, z = wire[k]
+        m.box((0.18, 0.18, 0.18), (x, y, z - 0.12), BULB, rot(rx=45, ry=35))
+    return m
+
+
 BUILDERS = [bench, seating_set, food_truck, planter, lamp, bus_shelter, bike_rack, bike_dock, ping_pong, quarter_pipe,
             skate_ledge, skate_rail, playground, picnic_table, market_stall, trash_can, bollard, parasol, cone, barrier,
             traffic_light,
             # the parkitecture of 2026-11-01
             ring_trek, fitness_rig, boulder, chess_table, raised_bed, grill, kiosk, repair_stand, drinking_fountain,
-            wayfinding_sign, comfort_station, swings, pickleball_net, volleyball_net]
+            wayfinding_sign, comfort_station, swings, pickleball_net, volleyball_net,
+            # the bandshell of 2026-11-03
+            performance_stage]
 
 
 # ── into Blender and out as glTF ─────────────────────────────────────────
