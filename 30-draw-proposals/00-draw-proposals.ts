@@ -738,6 +738,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (undoKey) {
       if (!undoKeysApplyTo(ev.target as HTMLElement | null) || gesture || tool.busy()) return;
       ev.preventDefault();
+      chrome?.closePickList(); // a replay changes what the list shows: close it first, as Escape does
       undoButtons.run(undoKey);
       return;
     }

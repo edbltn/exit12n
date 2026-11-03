@@ -260,7 +260,8 @@ export class DrawingTool {
    *  that write first, then get what it answered. Nothing while a replay runs. */
   private rememberWrite<T>(done: Promise<T>, label: string, undo: (r: T) => Promise<Replayed> | Replayed, redo: (r: T) => Promise<Replayed> | Replayed): Action | null {
     if (this.history.replaying) return null;
-    const a: Action = { label, undo: async () => undo(await done), redo: async () => redo(await done) };
+    // the tool call after the write runs under `silently`, so the replay records nothing of its own
+    const a: Action = { label, undo: async () => { const r = await done; return this.history.silently(() => undo(r)); }, redo: async () => { const r = await done; return this.history.silently(() => redo(r)); } };
     this.history.record(a);
     done.catch(() => this.history.drop(a));
     return a;

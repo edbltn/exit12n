@@ -60,6 +60,12 @@ export class History {
   /** Hear every change to the stacks (the buttons' titles and disabled state follow). */
   onChange(cb: () => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
 
+  /** Run `fn` with `replaying` on for its synchronous part only: the tool's record sites all sit at the start of its
+   *  methods, before any await, so this keeps a replay from recording itself without blanking the page. */
+  silently<T>(fn: () => T): T {
+    this.replaying = true;
+    try { return fn(); } finally { this.replaying = false; }
+  }
   undo(): Promise<Outcome> { return this.replay(this.done, this.undone, "undo"); }
   redo(): Promise<Outcome> { return this.replay(this.undone, this.done, "redo"); }
 
@@ -71,9 +77,11 @@ export class History {
     const run = this.chain.then(async (): Promise<Outcome> => {
       const a = from.pop();
       if (!a) return { did: "empty" };
-      this.replaying = true;
+      // the flag covers only the synchronous start of the replay (the tool records at the start of each of its methods;
+      // 40's rememberWrite covers the calls that come after a write with `silently`), so what this viewer does while a
+      // replay's write is in flight is still recorded (reviewer, 11/3)
       let r: Replayed;
-      try { r = await a[how](); } catch (e) { from.push(a); throw e; } finally { this.replaying = false; }
+      try { r = await this.silently(() => a[how]()); } catch (e) { from.push(a); throw e; }
       if (r === "done") to.push(a);
       return { did: r, label: a.label };
     });
