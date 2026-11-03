@@ -1,0 +1,258 @@
+// node check-it-works/28-undo-and-redo.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
+// Eric's ask of 2026-11-03: Undo and Redo in the lower-left corner, over the scale, that undo this viewer's last action.
+// Driven headlessly with the real pointer and keyboard where a hand would use them:
+//   Buttons: ↶ Undo and ↷ Redo stand in the lower-left gutter above the scale; Redo is disabled with nothing to redo,
+//     and Undo's title says what it will undo ("Undo: select Planter boxes").
+//   Selection: a planter and a bench of mine put down (the bench selected), a click on the planter selects it; Undo puts
+//     the selection back on the bench.
+//   Placement: Undo again hides the bench the way − does (my + taken back in the API's row, the row kept, off the map).
+//   Redo: the bench is back (my + in the API's row) and selected.
+//   Withdraw: − Remove on the bench's card takes my + back; Undo puts it back (the API's row); Ctrl+Shift+Z redoes the
+//     withdrawal and Ctrl+Z undoes it again, with the focus on the page.
+//   Resize: a corner of the bench's selection box dragged out (saved larger); Undo puts its old size back in the API.
+//   Move: the bench dragged 6 m (saved there); Undo puts it back where it was, in the API.
+//   Text field: Ctrl+Z with the focus in the note does nothing to the map (the selection, the rows and the history as they were).
+//   Switches: the toolbar's Mine pressed, then Undo ("Undo: turn Mine off"), puts it back.
+// Every row the run made is deleted in a `finally`. Refuses the shared API (:5112) unless --allow-shared.
+// Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/28-undo-and-redo.mjs --url … --api …
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const shots = opt("--shots", "shots/28-undo-and-redo");
+mkdirSync(shots, { recursive: true });
+const url = new URL(opt("--url", "http://localhost:5173/"));
+url.searchParams.set("view", "viaduct");
+url.searchParams.set("name", "Undo Checker");
+url.searchParams.set("tip", "0");
+let api = opt("--api", null);
+if (/:5112\b/.test(api ?? url.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
+const t0 = Date.now();
+
+const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const errors = [];
+const verdicts = new Map();
+const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
+const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
+async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
+
+const created = new Set();
+const pendingSeen = [];
+let me = null, page;
+try {
+  page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
+  page.on("response", (r) => {
+    if (r.request().method() !== "POST" || !/\/submissions$/.test(new URL(r.url()).pathname) || r.status() >= 300) return;
+    pendingSeen.push(r.json().then((s) => { if (s?.id) created.add(s.id); }, () => {}));
+  });
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  await page.goto(url.toString(), { waitUntil: "load" });
+  await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+  me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  if (/:5112\b/.test(api ?? "") && !args.includes("--allow-shared")) throw new Error(`the page calls the shared API (${api}): pass --url to your own stack`);
+
+  const need = (what, fn, arg, ms = 30_000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
+  async function frames(k = 2) {
+    for (let i = 0; i < k; i++) {
+      const n = await page.evaluate(() => { window.exit12n.requestRender(); return window.exit12n.frameStats.frames; });
+      await need("a frame drawn", (n) => window.exit12n.frameStats.frames > n, n, 60_000);
+    }
+  }
+  const screenAt = (x, y) => page.evaluate(([x, y]) => window.exit12n.screenOf(x, y), [x, y]);
+  /** A local point's pixel, asserted to be on the canvas (not under the rail, the toolbar or the buttons). */
+  async function onCanvas(x, y) {
+    const s = await screenAt(x, y);
+    const tag = await page.evaluate(([sx, sy]) => document.elementFromPoint(sx, sy)?.tagName ?? null, [s.x, s.y]);
+    if (tag !== "CANVAS") throw new Error(`(${x.toFixed(1)}, ${y.toFixed(1)}) is under ${tag} at ${s.x.toFixed(0)},${s.y.toFixed(0)}, not the canvas`);
+    return s;
+  }
+  const shot = (name) => page.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
+  const row = (id) => fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.find((s) => s.id === id) ?? null);
+  /** Wait until the API's row for `id` meets `pred` (over the row, or null when there is none). */
+  async function rowUntil(what, id, pred, ms = 15_000) {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      const r = await row(id);
+      if (pred(r)) return r;
+      if (Date.now() > deadline) throw new Error(`${what}: the API's row not within ${ms / 1000} s (${JSON.stringify(r && { votes: r.votes, widthM: r.widthM, coords: r.coords })})`);
+      await new Promise((res) => setTimeout(res, 250));
+    }
+  }
+  /** The id the API counts this page's votes under (not the device id): read off the bench's own + once it is down. */
+  let voter = null;
+  const myVote = (r) => r?.votes?.find((v) => v.voterId === voter)?.dir ?? 0;
+  const selectedId = () => page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
+  const buttons = () => page.evaluate(() => {
+    const at = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { title: e.title, disabled: e.disabled, text: e.textContent.trim(), left: b.left, top: b.top, bottom: b.bottom, right: b.right, shown: b.width > 0 && !e.closest("[hidden]") }; };
+    const scale = document.querySelector(".scale")?.getBoundingClientRect() ?? null;
+    return { undo: at("undo-action"), redo: at("redo-action"), scale: scale && { top: scale.top, left: scale.left } };
+  });
+  const press = async (which) => { await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000); await page.click(`#${which}-action`); };
+  const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 15_000 }).catch(() => {});
+
+  // a planter of mine, then a bench of mine 8 m east of it (the bench selected, as a placement leaves it), both
+  // either side of the view's focus, the camera 45 m away so the box's corners stand apart
+  const pair = await step("Setup", () => page.evaluate(async () => {
+    const { tools, grid, rig } = window.exit12n;
+    const { x: fx, y: fy } = rig.pose;
+    rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: 45 }, false);
+    tools.setMode("place");
+    // sized before each goes down, so the placement is the action on top (a resize after it would be one more)
+    await tools.setStyle({ typeId: "add-planter-boxes" });
+    await tools.setStyle({ widthM: 4 });
+    const a = await tools.placeDot(grid.local.toLatLon(fx - 4, fy));
+    tools.select(null);
+    const [x, y] = a.coords[0];
+    tools.setMode("place");
+    await tools.setStyle({ typeId: "add-bench" });
+    await tools.setStyle({ widthM: 4 });
+    const b = await tools.placeDot(grid.local.toLatLon(x + 8, y));
+    return { a: a.id, b: b.id, x, y, bx: b.coords[0][0], by: b.coords[0][1] };
+  }));
+  if (!pair) throw new Error("no drawings to work with");
+  voter = (await rowUntil("the bench's own +", pair.b, (r) => r?.votes?.length === 1)).votes[0].voterId;
+  await frames(3);
+
+  await step("Selection", async () => {
+    const s = await onCanvas(pair.x, pair.y);
+    await page.mouse.click(s.x, s.y);
+    await need("the planter selected by the click", (id) => window.exit12n.tools.selected()?.id === id, pair.a, 10_000);
+    await settle();
+    const before = await buttons();
+    await shot("buttons");
+    const placed = !!before.undo?.shown && !!before.redo?.shown && !!before.scale && before.undo.bottom <= before.scale.top + 1 && before.undo.left < 60;
+    say("Buttons", placed && before.undo.title === "Undo: select Planter boxes" && before.redo.disabled === true && !before.undo.disabled,
+      `lower left above the scale, Undo's title "${before.undo?.title}", Redo disabled`, JSON.stringify(before));
+    await press("undo");
+    await need("the selection back on the bench", (id) => window.exit12n.tools.selected()?.id === id, pair.b, 10_000);
+    say("Selection", true, "Undo put the selection back on the bench");
+  });
+
+  await step("Placement", async () => {
+    await settle();
+    const title = (await buttons()).undo?.title;
+    await press("undo");
+    const r = await rowUntil("my + taken back from the bench", pair.b, (r) => !!r && myVote(r) === 0);
+    await settle();
+    const onMap = await page.evaluate((id) => window.exit12n.tools.visible?.().some((s) => s.id === id) ?? null, pair.b);
+    const after = await buttons();
+    say("Placement", title === "Undo: place Bench" && onMap === false && !!r && r.votes.length === 0 && after.redo?.title === "Redo: place Bench",
+      `"${title}" hid the bench (row kept, no + of mine), Redo reads "${after.redo?.title}"`, JSON.stringify({ title, onMap, votes: r?.votes, redo: after.redo }));
+  });
+
+  await step("Redo", async () => {
+    await press("redo");
+    const r = await rowUntil("my + back on the bench", pair.b, (r) => myVote(r) === 1);
+    await need("the bench selected", (id) => window.exit12n.tools.selected()?.id === id, pair.b, 10_000);
+    say("Redo", !!r, "the bench is back with my + and selected");
+  });
+
+  await step("Withdraw", async () => {
+    await settle();
+    await need("the bench's − Remove", () => document.querySelector("#draw-card:not([hidden]) #cast-down")?.textContent?.trim() === "− Remove", null, 10_000);
+    await page.click("#draw-card #cast-down");
+    await rowUntil("the − took my + back", pair.b, (r) => myVote(r) === 0);
+    await settle();
+    await press("undo");
+    await rowUntil("Undo put my + back", pair.b, (r) => myVote(r) === 1);
+    await settle();
+    // the keyboard, with the focus on the page: Ctrl+Shift+Z redoes the withdrawal, Ctrl+Z undoes it again
+    await page.evaluate(() => { document.activeElement?.blur?.(); });
+    await page.keyboard.press("Control+Shift+Z");
+    await rowUntil("Ctrl+Shift+Z took my + back again", pair.b, (r) => myVote(r) === 0);
+    await settle();
+    await page.evaluate(() => { document.activeElement?.blur?.(); });
+    await page.keyboard.press("Control+z");
+    await rowUntil("Ctrl+Z put it back again", pair.b, (r) => myVote(r) === 1);
+    await settle();
+    say("Withdraw", true, "− Remove, Undo (the + back in the API), Ctrl+Shift+Z (taken back), Ctrl+Z (back)");
+  });
+
+  await step("Resize", async () => {
+    await page.evaluate((id) => { const t = window.exit12n.tools; if (t.selected()?.id !== id) t.select(id); }, pair.b);
+    await frames(2);
+    await need("the bench's box", () => document.querySelectorAll(".handle-corner").length === 4, null);
+    const w0 = (await row(pair.b)).widthM;
+    const bc = await screenAt(pair.bx, pair.by);
+    const seen = await page.evaluate(() => [...document.querySelectorAll(".handle-corner")].map((e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: e.contains(at) }; }));
+    const h = seen.find((c) => c.top);
+    if (!h) throw new Error("no corner the pointer meets first");
+    const to = { x: bc.x + (h.x - bc.x) * 1.6, y: bc.y + (h.y - bc.y) * 1.6 };
+    await page.mouse.move(h.x, h.y); await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(h.x + ((to.x - h.x) * i) / 8, h.y + ((to.y - h.y) * i) / 8);
+    await page.mouse.up();
+    const grown = await rowUntil("the corner's resize saved", pair.b, (r) => r.widthM > w0 + 0.1);
+    await settle();
+    const title = (await buttons()).undo?.title;
+    await press("undo");
+    const back = await rowUntil("Undo put the old size back", pair.b, (r) => Math.abs(r.widthM - w0) < 1e-6);
+    say("Resize", title === "Undo: resize Bench", `${w0} m → ${grown.widthM.toFixed(2)} m, "${title}" → ${back.widthM} m in the API`, JSON.stringify({ w0, grown: grown.widthM, title }));
+  });
+
+  await step("Move", async () => {
+    await settle();
+    await page.evaluate((id) => { const t = window.exit12n.tools; if (t.selected()?.id !== id) t.select(id); }, pair.b);
+    await frames(2);
+    const c0 = (await row(pair.b)).coords[0];
+    const from = await onCanvas(pair.bx, pair.by);
+    const to = await screenAt(pair.bx, pair.by - 6);
+    await page.mouse.move(from.x, from.y); await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 10, from.y + ((to.y - from.y) * i) / 10);
+    await page.mouse.up();
+    const moved = await rowUntil("the drag saved", pair.b, (r) => Math.hypot(r.coords[0][0] - c0[0], r.coords[0][1] - c0[1]) > 2);
+    await settle();
+    const title = (await buttons()).undo?.title;
+    await press("undo");
+    const back = await rowUntil("Undo put it back", pair.b, (r) => Math.hypot(r.coords[0][0] - c0[0], r.coords[0][1] - c0[1]) < 0.01);
+    const d = Math.hypot(moved.coords[0][0] - c0[0], moved.coords[0][1] - c0[1]);
+    say("Move", title === "Undo: move Bench" && !!back, `dragged ${d.toFixed(1)} m, "${title}" put it back in the API`, JSON.stringify({ title, d }));
+  });
+
+  await step("Text field", async () => {
+    await settle();
+    await page.evaluate((id) => { const t = window.exit12n.tools; if (t.selected()?.id !== id) t.select(id); }, pair.b);
+    await need("the note field", () => !!document.querySelector("#draw-card:not([hidden]) #note"), null, 10_000);
+    const before = { sel: await selectedId(), b: await buttons(), rows: JSON.stringify([await row(pair.a), await row(pair.b)]) };
+    await page.focus("#draw-card #note");
+    await page.keyboard.press("Control+z");
+    await new Promise((r) => setTimeout(r, 1500));
+    await settle();
+    const after = { sel: await selectedId(), b: await buttons(), rows: JSON.stringify([await row(pair.a), await row(pair.b)]), focus: await page.evaluate(() => document.activeElement?.id ?? null) };
+    const ok = before.sel === after.sel && before.rows === after.rows && before.b.undo?.title === after.b.undo?.title && before.b.redo?.title === after.b.redo?.title;
+    say("Text field", ok, `Ctrl+Z in the note left the selection, the rows and "${after.b.undo?.title}" as they were`, JSON.stringify({ before: { sel: before.sel, undo: before.b.undo?.title }, after: { sel: after.sel, undo: after.b.undo?.title, focus: after.focus } }));
+  });
+  await step("Switches", async () => {
+    await settle();
+    const pressed = () => page.evaluate(() => document.getElementById("view-mine")?.getAttribute("aria-pressed"));
+    const was = await pressed();
+    await page.click("#view-mine");
+    await need("Mine switched", (w) => document.getElementById("view-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
+    const title = (await buttons()).undo?.title;
+    await press("undo");
+    await need("Mine back as it was", (w) => document.getElementById("view-mine")?.getAttribute("aria-pressed") === w, was, 5_000);
+    say("Switches", title === `Undo: turn Mine ${was === "true" ? "off" : "on"}`, `"${title}" put Mine back (${was})`, JSON.stringify({ was, title }));
+  });
+  await shot("end");
+} catch (e) {
+  say("Run", false, "", firstLine(e));
+} finally {
+  await Promise.all(pendingSeen);
+  const cleaned = { deleted: 0, of: created.size, left: [] };
+  if (api) {
+    for (const id of created) {
+      if (!me) { cleaned.left.push(`${id} (no voter)`); continue; }
+      const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": me } }).then((r) => r.status, () => 0);
+      if (status === 204 || status === 404) cleaned.deleted++; else cleaned.left.push(`${id} (${status})`);
+    }
+  }
+  console.log("cleaned:", JSON.stringify(cleaned));
+  if (cleaned.left.length) say("Cleanup", false, "", `${cleaned.left.length} drawing(s) left: ${cleaned.left.join(", ")}`);
+  if (errors.length) console.log("page errors:\n  " + errors.join("\n  "));
+  await browser.close();
+  console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
+const all = ["Buttons", "Selection", "Placement", "Redo", "Withdraw", "Resize", "Move", "Text field", "Switches"];
+process.exit(all.every((n) => verdicts.get(n) === true) && ![...verdicts.values()].includes(false) && errors.length === 0 ? 0 : 1);
