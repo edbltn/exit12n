@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noticeFirst, noticeText, proposalCardHtml, shortcutsApplyTo, thingCardHtml, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shortcutsApplyTo, thingCardHtml, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
@@ -138,5 +138,56 @@ describe("the selection card on one grid: a label cell and a control cell per ro
     const html = thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "");
     expect(rows(html)).toEqual(["Cast"]);
     expect(html).toMatch(/<span class="net">0<\/span> · For&nbsp;keeping&nbsp;it:&nbsp;0 · Against&nbsp;keeping&nbsp;it:&nbsp;0/);
+  });
+});
+
+describe("the − on mine says what it does, and Copy is on every card (overlap-copy, 2026-11-03)", () => {
+  const bench: Submission = { id: "b1", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+    authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 };
+  const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  const down = (html: string) => /id="cast-down"[^>]*>([^<]*)</.exec(html)?.[1];
+  it("mine with only my +: the − reads − Remove, and the hint under the Cast row says it takes it off the map", () => {
+    const html = proposalCardHtml(bench, mineFacts);
+    expect(down(html)).toBe("− Remove");
+    expect(html).toMatch(/id="cast-down" aria-pressed="false"/);
+    expect(html).toMatch(/id="cast"[\s\S]*<div class="caption hint-under" id="remove-hint">Yours: − takes it off the map \(Undo for 5 s\)<\/div>/);
+  });
+  it("mine with someone else's + on it too: a bare −, no hint (− only takes my + back)", () => {
+    const html = proposalCardHtml({ ...bench, votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: 1 }] }, mineFacts);
+    expect(down(html)).toBe("−");
+    expect(html).not.toMatch(/remove-hint/);
+  });
+  it("someone else's, a hidden one of mine and one not saved yet: a bare −, no hint", () => {
+    expect(down(proposalCardHtml({ ...bench, authorId: "them" }, { ...mineFacts, mine: false, editable: false, myVote: 0 }))).toBe("−");
+    expect(down(proposalCardHtml({ ...bench, votes: [] }, { ...mineFacts, myVote: 0 }))).toBe("−");
+    expect(proposalCardHtml(bench, { ...mineFacts, provisional: true })).not.toMatch(/remove-hint|− Remove/);
+  });
+  it("a Copy button in the header of a drawing's card, mine or not; none on a removal, a here-today card or one not saved yet", () => {
+    const copy = /<button type="button" class="textbtn copy" id="copy"[^>]*>Copy<\/button>/;
+    expect(proposalCardHtml(bench, mineFacts)).toMatch(copy);
+    expect(proposalCardHtml({ ...bench, authorId: "them" }, { ...mineFacts, mine: false, editable: false, myVote: 0 })).toMatch(copy);
+    expect(proposalCardHtml({ ...bench, typeId: "remove-tree", existing: { kind: "tree", id: "t", footprint: { x: 0, y: 0, radiusM: 3 } } }, { ...mineFacts, shapeable: false })).not.toMatch(copy);
+    expect(proposalCardHtml(bench, { ...mineFacts, provisional: true })).not.toMatch(copy);
+    expect(thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "")).not.toMatch(copy);
+  });
+});
+
+describe("the list of what lies under a click (overlap-copy, 2026-11-03)", () => {
+  it("one row per proposal in the given order: a swatch in its colour, its type, its author, its net; a thing that is there labelled Here today", () => {
+    const html = pickListHtml([
+      { id: "a", colour: "#123456", type: "Bench", author: "Maya", net: 2 },
+      { id: "b", colour: "#abcdef", type: "Planter boxes", author: null, net: -1 },
+      { id: "existing:tree-1", colour: null, type: "Tree", author: null, net: 0, hereToday: true },
+    ]);
+    const rows = [...html.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
+    expect(rows).toEqual(["a", "b", "existing:tree-1"]);
+    expect(html).toMatch(/data-id="a"[^>]*>[\s\S]*?<span class="swatch" style="background:#123456"[\s\S]*?Bench[\s\S]*?Maya[\s\S]*?\+2/);
+    expect(html).toMatch(/data-id="b"[\s\S]*?Planter boxes[\s\S]*?−1/);
+    expect(html).toMatch(/data-id="existing:tree-1"[\s\S]*?Tree[\s\S]*?Here today/);
+    expect(html).toMatch(/role="menu"/);
+    expect(html.match(/role="menuitem"/g)).toHaveLength(3);
+  });
+  it("escapes what people typed", () => {
+    expect(pickListHtml([{ id: "a", colour: "#123456", type: "<b>x</b>", author: "<i>y</i>", net: 0 }])).not.toMatch(/<b>|<i>/);
   });
 });

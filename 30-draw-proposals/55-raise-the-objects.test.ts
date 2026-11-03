@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
-import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, settleHeight, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, pressPicks, settleHeight, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -123,6 +123,19 @@ describe("pressPick: what a press takes from a ray's hits", () => {
     const noBridges = (l: string) => l !== "bridges";
     expect(pressPick([hit("bridges", 30), hit("drawing", 45, "lane")], noBridges)).toEqual({ id: "lane", distance: 45 });
     expect(pressPick([hit("bridges", 30)], noBridges)).toBeNull();
+  });
+});
+
+describe("pressPicks: every drawing a press could mean, for the list where several overlap (overlap-copy, 2026-11-03)", () => {
+  const all = () => true;
+  const hit = (layer: RayHit["layer"], distance: number, id: string | null = null): RayHit => ({ layer, distance, id });
+  it("lists every drawing the ray meets, nearest first, each once, seeing through crowns and buildings", () => {
+    expect(pressPicks([hit("drawing", 50, "far"), hit("trees", 40), hit("drawing", 44, "near"), hit("drawing", 46, "near")], all)).toEqual([{ id: "near", distance: 44 }, { id: "far", distance: 50 }]);
+    expect(pressPicks([hit("trees", 40)], all)).toEqual([]);
+  });
+  it("stops at a nearer bridge or pier (shown): nothing behind it", () => {
+    expect(pressPicks([hit("drawing", 20, "on-deck"), hit("bridges", 30), hit("drawing", 45, "under")], all)).toEqual([{ id: "on-deck", distance: 20 }]);
+    expect(pressPicks([hit("bridges", 30), hit("drawing", 45, "under")], (l) => l !== "bridges")).toEqual([{ id: "under", distance: 45 }]);
   });
 });
 

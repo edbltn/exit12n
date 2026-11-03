@@ -91,8 +91,13 @@ export interface CardView {
   note: string;
   /** A row over the Cast row (hidden, "Show again"), or "". */
   hint: string;
-  /** The Cast row: − and +, then the net and the tally's parts ("1&nbsp;for · 0&nbsp;against"), right-aligned. */
-  cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
+  /** A caption under the Cast row, in its control column ("Yours: − takes it off the map"), or "". */
+  after?: string;
+  /** A Copy button in the header (a drawing's card: place another like it). */
+  copy?: boolean;
+  /** The Cast row: − and +, then the net and the tally's parts ("1&nbsp;for · 0&nbsp;against"), right-aligned. The −'s
+   *  visible words are `downText` ("− Remove" on mine when it would take it off the map), else "−". */
+  cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; downText?: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
   /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
   names: { forWord: string; supporters: string; againstWord: string; opponents: string };
 }
@@ -114,18 +119,18 @@ export function cardHtml(v: CardView): string {
     v.names.opponents ? `<div class="caption" id="opponents">${v.names.againstWord}: ${escapeHtml(v.names.opponents)}</div>` : "",
   ].join("");
   const cast = fieldRow("Cast", `<div class="cast">
-          <button type="button" class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
-            title="${c.downTitle}" aria-label="${c.downAria}">−</button><button type="button" class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
+          <button type="button" class="down${c.downText ? " wide" : ""}" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
+            title="${c.downTitle}" aria-label="${c.downAria}">${c.downText ?? "−"}</button><button type="button" class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
         </div><span class="tally"><span class="net">${c.net > 0 ? "+" : ""}${c.net}</span> · ${c.tally}</span>`, { cls: "cast-row", attrs: `id="cast"` });
   return `
       <div class="head">
         ${v.icon || `<span class="preset-icon" aria-hidden="true"></span>`}
         <div class="title"><div class="eyebrow">${v.eyebrow}</div>${v.name}${v.meta ? `<div class="meta">${v.meta}</div>` : ""}</div>
-        <button type="button" class="close" id="close" title="Close" aria-label="Close the selection">×</button>
+        ${v.copy ? `<button type="button" class="textbtn copy" id="copy" title="Place another like it: the next click on the map puts down a copy of yours (Escape cancels)">Copy</button>` : ""}<button type="button" class="close" id="close" title="Close" aria-label="Close the selection">×</button>
       </div><!-- /head -->
       ${v.fields ? `<div class="group">${v.fields}</div>` : ""}
       ${v.note ? `<div class="group">${v.note}</div>` : ""}
-      <div class="group">${v.hint}${cast}</div>
+      <div class="group">${v.hint}${cast}${v.after ?? ""}</div>
       ${people ? `<div class="people">${people}</div>` : ""}`;
 }
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
@@ -185,6 +190,8 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
   const change = changeOf(sel.typeId), removal = change?.action === "remove";
   const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius, ${sel.shape === "square" ? "square" : "circle"}`;
   const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
+  // on mine with no + but mine, − takes it off the map (hidden, Undo for 5 s): the button and a hint under it say so
+  const takesItOff = mine && !provisional && myVote === 1 && up === 1;
   const note = editable
     ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
     : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
@@ -195,11 +202,14 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}`,
     fields: f.shapeable && !change ? shapeFields(sel, f, icon) : "",
     note,
+    copy: !change && !provisional,
+    after: takesItOff ? `<div class="caption hint-under" id="remove-hint">Yours: − takes it off the map (Undo for 5 s)</div>` : "",
     hint: mine && !provisional && !up ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : "",
     cast: {
       downPressed: !mine && myVote === -1, downDisabled: mine && myVote !== 1 && !provisional,
       downTitle: mine ? (provisional ? "Drop it (it is not saved yet)" : "Take your + back (with no + left it is hidden, not deleted; Undo for 5 s)") : removal ? "Keep it" : "Vote against",
-      downAria: mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
+      downText: takesItOff ? "− Remove" : undefined,
+      downAria: takesItOff ? "Remove it: take your + back, and it comes off the map (Undo for 5 s)" : mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
       upPressed: myVote === 1, upTitle: removal ? "Remove it" : "Vote for", upAria: `${removal ? "Vote to remove it" : "Vote for"}, ${up} so far`,
       net: netVotes(sel),
       tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`,
@@ -208,10 +218,19 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
       : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
   });
 }
+/** One row of the list a click opens where several proposals lie under it: its swatch (in the proposal's colour; none
+ *  for a thing that is there), its type, its author, its net; a thing that is there says "Here today". */
+export interface PickItem { id: string; colour: string | null; type: string; author: string | null; net: number; hereToday?: boolean }
+/** The list at the pointer of everything under a click, in the order given (the nearest or topmost first). */
+export function pickListHtml(items: readonly PickItem[]): string {
+  const rows = items.map((it) => `<button type="button" class="row" role="menuitem" data-id="${escapeHtml(it.id)}">${it.colour ? `<span class="swatch" style="background:${escapeHtml(it.colour)}" aria-hidden="true"></span>` : `<span class="swatch here" aria-hidden="true"></span>`}<span class="name">${escapeHtml(it.type)}</span><span class="who">${it.hereToday ? "Here today" : escapeHtml(it.author ?? "")}</span><span class="n">${it.hereToday ? "" : `${it.net > 0 ? "+" : it.net < 0 ? "−" : ""}${Math.abs(it.net)}`}</span></button>`).join("");
+  return `<div class="eyebrow" id="pick-title">${items.length} here</div><div role="menu" aria-labelledby="pick-title">${rows}</div>`;
+}
+
 /** The usage tip a first selection says once per page view in the status line (the box and the line's handles), and
  *  that the card no longer carries. */
 export function selectionTip(kind: Submission["kind"]): string {
-  return kind === "line" ? "Drag the line to bend it, an end to move it" : "The box moves it; its corners size it and its knob turns it";
+  return kind === "line" ? "Drag the line to bend it; drag an end to extend it" : "The box moves it; its corners size it and its knob turns it";
 }
 
 export class DrawingChrome {
@@ -233,6 +252,11 @@ export class DrawingChrome {
   /** The selection's usage tip has been said in the status line (once per page view), and the status line now. */
   private tipSaid = false;
   private statusNow: { level: string; text: string } = { level: "info", text: "" };
+  /** The list a click opens where several proposals lie under it (00 fills it), and what choosing a row does. */
+  private readonly pickList = Object.assign(document.createElement("div"), { className: "plate pick-list", id: "pick-list" });
+  private onPickRow: ((id: string) => void) | null = null;
+  /** The card's Copy: 00 arms the placement of a copy of the drawing. */
+  onCopy: ((s: Submission) => void) | null = null;
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
@@ -242,6 +266,14 @@ export class DrawingChrome {
     this.presets.hidden = true;
     this.card.hidden = true;
     this.notice.hidden = true;
+    this.pickList.hidden = true;
+    this.pickList.setAttribute("role", "dialog");
+    this.pickList.setAttribute("aria-label", "Proposals here");
+    document.body.append(this.pickList);
+    // a press anywhere else, or the wheel, closes the list (the map under it has moved on)
+    document.addEventListener("pointerdown", (e) => { if (!this.pickList.hidden && !this.pickList.contains(e.target as Node)) this.closePickList(); }, { capture: true });
+    window.addEventListener("wheel", () => { if (!this.pickList.hidden) this.closePickList(); }, { capture: true, passive: true });
+    this.pickList.addEventListener("keydown", (e) => this.onPickKey(e));
     app.on("menu", () => this.renderPresets());
     app.on("status", (s) => { this.statusNow = s; });
     // a picture arrived: swap it in where City Edit's icon stood
@@ -262,6 +294,42 @@ export class DrawingChrome {
     this.renderPresets();
     this.renderCard();
     this.renderNotice();
+  }
+
+  // ── the list of what lies under a click, where several do ──────────────
+  get pickListOpen(): boolean { return !this.pickList.hidden; }
+  /** Open the list at a client pixel (kept on the screen), its rows in the order given; choosing one calls `onPick`
+   *  with its id and closes the list. The first row takes the focus, so the arrows, Enter and Escape work at once. */
+  openPickList(at: { x: number; y: number }, items: readonly PickItem[], onPick: (id: string) => void): void {
+    this.pickList.innerHTML = pickListHtml(items);
+    this.onPickRow = onPick;
+    this.pickList.hidden = false;
+    const w = this.pickList.offsetWidth, h = this.pickList.offsetHeight, m = 8;
+    this.pickList.style.left = `${Math.max(m, Math.min(at.x + 4, window.innerWidth - w - m))}px`;
+    this.pickList.style.top = `${Math.max(m, Math.min(at.y + 4, window.innerHeight - h - m))}px`;
+    this.pickList.querySelectorAll<HTMLButtonElement>("[data-id]").forEach((b) => b.addEventListener("click", () => {
+      const pick = this.onPickRow;
+      this.closePickList();
+      pick?.(b.dataset.id!);
+    }));
+    this.pickList.querySelector<HTMLButtonElement>("[data-id]")?.focus({ preventScroll: true });
+  }
+  closePickList(): void {
+    if (this.pickList.hidden) return;
+    const hadFocus = this.pickList.contains(document.activeElement);
+    this.pickList.hidden = true;
+    this.pickList.innerHTML = "";
+    this.onPickRow = null;
+    if (hadFocus) this.ground.canvas.focus({ preventScroll: true });
+  }
+  /** Up and Down walk the rows (round), Escape closes the list; Enter and Space press the row, as buttons do. */
+  private onPickKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.closePickList(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const rows = [...this.pickList.querySelectorAll<HTMLButtonElement>("[data-id]")];
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
   }
 
   // ── the notice: not saved yet, and Undo ────────────────────────────────
@@ -520,6 +588,7 @@ export class DrawingChrome {
     card.querySelector("#cast-up")?.addEventListener("click", () => (mine && myVote === 1 ? this.act(this.withdrawSelected(), "Taking your + back") : cast(myVote === 1 ? 0 : 1)));
     card.querySelector("#cast-down")?.addEventListener("click", () => (mine ? this.act(this.withdrawSelected(), "Taking your + back") : cast(myVote === -1 ? 0 : -1)));
     card.querySelector("#show-again")?.addEventListener("click", () => this.act(t.showAgain(sel.id), "Showing it again"));
+    card.querySelector("#copy")?.addEventListener("click", () => this.onCopy?.(sel));
     const note = card.querySelector<HTMLTextAreaElement>("#note");
     // the note grows with its words from 2 rows to 6 (CSS field-sizing where the browser has it)
     const grow = () => { if (!note || CSS.supports("field-sizing", "content")) return; note.rows = 2; while (note.rows < 6 && note.scrollHeight > note.clientHeight) note.rows++; };

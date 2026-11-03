@@ -1,0 +1,281 @@
+// node check-it-works/24-pick-and-copy.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
+// Drives three asks of the 2026-11-02 call headlessly, with the real pointer where a hand would use it:
+//   Remove: on a drawing of mine with only my + on it, the − reads "− Remove" and the hint under the Cast row says
+//     "Yours: − takes it off the map (Undo for 5 s)"; once someone else casts a +, the − is a bare − and the hint goes.
+//   Overlap: two drawings put down on the same spot, a click there opens a list at the pointer naming both (type,
+//     author, net votes, a swatch); choosing the second selects it, as a click on it alone would; Escape closes a list.
+//     A click on one drawing alone selects it at once, no list.
+//   Copy: the card's Copy arms placement with the same type, shape, size, turn and note and says "Placing a copy of
+//     <type>"; the next click on the map puts down a new drawing of mine with my +. Someone else's can be copied too.
+// Every row the run made is deleted in a `finally` (the page's own POSTs by its author; the other voter's by them).
+// Refuses the shared API (:5112) unless --allow-shared: it votes as a second voter.
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const shots = opt("--shots", "shots/24-pick-and-copy");
+mkdirSync(shots, { recursive: true });
+const url = new URL(opt("--url", "http://localhost:5173/"));
+url.searchParams.set("view", "viaduct");
+url.searchParams.set("name", "Pick Checker");
+let api = opt("--api", null);
+if (/:5112\b/.test(api ?? url.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
+const t0 = Date.now();
+
+const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const errors = [];
+const verdicts = new Map();
+const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
+const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
+async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
+
+const OTHER = "pick-and-copy-other-voter";
+const created = new Map(); // id -> "author" | "other"
+const pendingSeen = [];
+let me = null, page;
+try {
+  page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
+  page.on("response", (r) => {
+    if (r.request().method() !== "POST" || !/\/submissions$/.test(new URL(r.url()).pathname) || r.status() >= 300) return;
+    pendingSeen.push(r.json().then((s) => { if (s?.id) created.set(s.id, "author"); }, () => {}));
+  });
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  await page.goto(url.toString(), { waitUntil: "load" });
+  await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+  me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  if (/:5112\b/.test(api ?? "") && !args.includes("--allow-shared")) throw new Error(`the page calls the shared API (${api}): pass --url to your own stack`);
+
+  const need = (what, fn, arg, ms = 30_000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
+  async function frames(k = 2) {
+    for (let i = 0; i < k; i++) {
+      const n = await page.evaluate(() => { window.exit12n.requestRender(); return window.exit12n.frameStats.frames; });
+      await need("a frame drawn", (n) => window.exit12n.frameStats.frames > n, n, 60_000);
+    }
+  }
+  const screenAt = (x, y) => page.evaluate(([x, y]) => window.exit12n.screenOf(x, y), [x, y]);
+  /** The first of a few points around (x, y) whose pixel is on the canvas (clear of the rail, the toolbar and the notes). */
+  async function freeSpot(x, y) {
+    for (const [dx, dy] of [[0, 0], [0, 10], [10, 15], [-10, 15], [0, 20], [15, 25], [-15, 25], [0, 30], [0, 40]]) {
+      const s = await screenAt(x + dx, y + dy);
+      const tag = await page.evaluate(([sx, sy]) => document.elementFromPoint(sx, sy)?.tagName ?? null, [s.x, s.y]);
+      if (tag === "CANVAS" && s.y > 100 && s.y < 700) return { x: x + dx, y: y + dy, s };
+    }
+    throw new Error(`no point near (${x.toFixed(1)}, ${y.toFixed(1)}) is clear on the canvas`);
+  }
+  /** A local point's pixel, asserted to be on the canvas (not under the rail or the toolbar). */
+  async function onCanvas(x, y) {
+    const s = await screenAt(x, y);
+    const tag = await page.evaluate(([sx, sy]) => document.elementFromPoint(sx, sy)?.tagName ?? null, [s.x, s.y]);
+    if (tag !== "CANVAS") throw new Error(`(${x.toFixed(1)}, ${y.toFixed(1)}) is under ${tag} at ${s.x.toFixed(0)},${s.y.toFixed(0)}, not the canvas`);
+    return s;
+  }
+  const shot = (name) => page.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
+  const otherVote = (id, dir) => fetch(`${api}/submissions/${id}/vote`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": OTHER }, body: JSON.stringify({ dir }) }).then((r) => { if (!r.ok) throw new Error(`other's vote: ${r.status}`); });
+  const clearSelection = () => page.evaluate(() => { const t = window.exit12n.tools; t.select(null); t.setMode("select"); });
+
+  // two drawings of mine on one spot: a bench and a planter, the second a little east so both footprints hold the point
+  const spot = { lat: 40.8179, lon: -73.9606 };
+  const pair = await step("Setup", () => page.evaluate(async (spot) => {
+    const { tools, grid } = window.exit12n;
+    tools.setMode("place");
+    await tools.setStyle({ typeId: "add-bench" });
+    const a = await tools.placeDot(spot);
+    await tools.setStyle({ widthM: 4 });
+    await tools.setNote("Shade at noon");
+    await tools.setRotation(30);
+    tools.select(null);
+    tools.setMode("place");
+    await tools.setStyle({ typeId: "add-planter-boxes" });
+    const [x, y] = a.coords[0];
+    const b = await tools.placeDot(grid.local.toLatLon(x + 0.5, y));
+    await tools.setStyle({ widthM: 4 });
+    tools.select(null);
+    tools.setMode("select");
+    return { a: a.id, b: b.id, x, y };
+  }, spot));
+  if (!pair) throw new Error("no drawings to work with");
+  await page.evaluate(() => window.exit12n.rig && window.exit12n.requestRender());
+  await frames(3);
+
+  // ── Remove: the − on mine says what it does ──
+  await step("Remove", async () => {
+    await page.evaluate((id) => window.exit12n.tools.select(id), pair.a);
+    await need("the card's Cast row", () => !!document.querySelector("#draw-card:not([hidden]) #cast-down"), null);
+    const alone = await page.evaluate(() => ({ down: document.querySelector("#draw-card #cast-down")?.textContent?.trim(), hint: document.querySelector("#draw-card #remove-hint")?.textContent?.trim() ?? null }));
+    await page.locator("#draw-card").screenshot({ path: `${shots}/remove-card.png`, timeout: 60_000 }).catch((e) => console.log(`card shot skipped: ${firstLine(e)}`));
+    await otherVote(pair.a, 1);
+    await page.evaluate(() => window.exit12n.tools.refresh());
+    await need("the other's + read", (id) => window.exit12n.tools.submissions().find((s) => s.id === id)?.votes.length === 2, pair.a);
+    await need("the card redrawn", () => !document.querySelector("#draw-card #remove-hint"), null, 5_000).catch(() => {});
+    const shared = await page.evaluate(() => ({ down: document.querySelector("#draw-card #cast-down")?.textContent?.trim(), hint: document.querySelector("#draw-card #remove-hint")?.textContent?.trim() ?? null }));
+    await otherVote(pair.a, 0);
+    await page.evaluate(() => window.exit12n.tools.refresh());
+    const ok = alone.down === "− Remove" && alone.hint === "Yours: − takes it off the map (Undo for 5 s)" && shared.down === "−" && shared.hint === null;
+    say("Remove", ok, `alone: "${alone.down}" + "${alone.hint}"; with another +: "${shared.down}", no hint`, JSON.stringify({ alone, shared }));
+  });
+
+  // ── Overlap: a click on the two opens the list; the second chosen is selected ──
+  await step("Overlap", async () => {
+    await clearSelection();
+    await frames(2);
+    const s = await onCanvas(pair.x + 0.25, pair.y);
+    await page.mouse.move(s.x, s.y);
+    await page.mouse.click(s.x, s.y);
+    await need("the pick list", () => !!document.querySelector("#pick-list:not([hidden]) [data-id]"), null, 10_000);
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#pick-list [data-id]")].map((r) => ({ id: r.dataset.id, text: r.textContent.replace(/\s+/g, " ").trim(), swatch: !!r.querySelector(".swatch") })));
+    const list = await page.evaluate(() => { const r = document.querySelector("#pick-list").getBoundingClientRect(); return { x: r.left, y: r.top }; });
+    await shot("overlap-list");
+    const ids = rows.map((r) => r.id);
+    const both = ids.includes(pair.a) && ids.includes(pair.b);
+    // the drawings' rows name their author and net; a thing that is there under the point too says "Here today"
+    const drawn = rows.filter((r) => !r.id.startsWith("existing:"));
+    const named = drawn.every((r) => r.swatch && /Pick Checker/.test(r.text) && /[+−-]?\d/.test(r.text)) && rows.filter((r) => r.id.startsWith("existing:")).every((r) => /Here today/.test(r.text));
+    const near = Math.hypot(list.x - s.x, list.y - s.y) < 60;
+    const nothingYet = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
+    const second = rows[1]?.id;
+    await page.click(`#pick-list [data-id="${second}"]`);
+    await need("the second selected", (id) => window.exit12n.tools.selected()?.id === id, second, 5_000);
+    const closed = await page.evaluate(() => !document.querySelector("#pick-list:not([hidden])"));
+    const card = await page.evaluate(() => !document.querySelector("#draw-card").hidden);
+    // Escape closes a list without choosing
+    await clearSelection();
+    await page.mouse.click(s.x, s.y);
+    await need("the pick list again", () => !!document.querySelector("#pick-list:not([hidden]) [data-id]"), null, 10_000);
+    await page.keyboard.press("Escape");
+    await need("the list closed by Escape", () => !document.querySelector("#pick-list:not([hidden])"), null, 5_000);
+    const escNothing = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
+    const ok = drawn.length === 2 && both && named && near && nothingYet === null && closed && card && escNothing === null;
+    say("Overlap", ok, `${rows.length} rows at the pointer (${rows.map((r) => `"${r.text}"`).join(", ")}); the second chosen is selected; Escape closes`,
+      JSON.stringify({ rows, both, named, near, list, s, nothingYet, closed, card, escNothing }));
+  });
+
+  // ── One alone: a click on one drawing selects it at once ──
+  await step("Single", async () => {
+    await clearSelection();
+    const lone = await page.evaluate(async ([x, y]) => {
+      const { tools, grid } = window.exit12n;
+      tools.setMode("place");
+      await tools.setStyle({ typeId: "add-bench" });
+      const c = await tools.placeDot(grid.local.toLatLon(x - 12, y));
+      tools.select(null); tools.setMode("select");
+      return c;
+    }, [pair.x, pair.y]);
+    await frames(2);
+    const s = await onCanvas(lone.coords[0][0], lone.coords[0][1]);
+    await page.mouse.move(s.x, s.y);
+    await page.mouse.click(s.x, s.y);
+    await need("the lone drawing selected", (id) => window.exit12n.tools.selected()?.id === id, lone.id, 5_000);
+    const noList = await page.evaluate(() => !document.querySelector("#pick-list:not([hidden])"));
+    say("Single", noList, "selected at once, no list", "a list opened");
+  });
+
+  // ── Copy: mine, then someone else's ──
+  await step("Copy", async () => {
+    await clearSelection();
+    await page.evaluate((id) => window.exit12n.tools.select(id), pair.a);
+    await need("the card's Copy", () => !!document.querySelector("#draw-card:not([hidden]) #copy"), null);
+    const before = await page.evaluate(() => window.exit12n.tools.submissions().map((s) => s.id));
+    await page.click("#draw-card #copy");
+    const armed = await page.evaluate(() => ({ mode: window.exit12n.state ? null : null, status: document.querySelector("#status")?.textContent ?? "", tool: window.exit12n.tools.selected()?.id ?? null }));
+    await need("Placing a copy said", () => /Placing a copy of Bench/i.test(document.body.innerText), null, 5_000);
+    await shot("copy-armed");
+    const { s } = await freeSpot(pair.x + 10, pair.y + 4);
+    await page.mouse.move(s.x - 3, s.y); await page.mouse.move(s.x, s.y);
+    await frames(1);
+    await page.mouse.click(s.x, s.y);
+    await need("a new drawing saved", (before) => window.exit12n.tools.submissions().some((d) => !before.includes(d.id) && d.typeId === "add-bench"), before, 15_000);
+    const copy = await page.evaluate((before) => window.exit12n.tools.submissions().find((d) => !before.includes(d.id) && d.typeId === "add-bench"), before);
+    await need("its note saved", (id) => window.exit12n.tools.submissions().find((d) => d.id === id)?.note === "Shade at noon", copy.id, 10_000).catch(() => {});
+    const orig = await page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id), pair.a);
+    const now = await page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id), copy.id);
+    const stored = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.find((d) => d.id === copy.id));
+    const same = now.typeId === orig.typeId && now.widthM === orig.widthM && (now.shape ?? "circle") === (orig.shape ?? "circle") && (now.rotationDeg ?? 0) === (orig.rotationDeg ?? 0) && now.note === orig.note;
+    const mine = now.authorId === orig.authorId && now.votes.length === 1 && now.votes[0].dir === 1 && !!stored;
+    const moved = Math.hypot(now.coords[0][0] - orig.coords[0][0], now.coords[0][1] - orig.coords[0][1]) > 5;
+    say("Copy", same && mine && moved, `a ${now.typeId} of mine, ${now.widthM} m, ${now.rotationDeg}°, note "${now.note}", one + (mine), ${Math.hypot(now.coords[0][0] - orig.coords[0][0], now.coords[0][1] - orig.coords[0][1]).toFixed(1)} m away`,
+      JSON.stringify({ orig, now, stored: !!stored, armed }));
+  });
+
+  // ── Copy while the store does not answer: the copy is kept (not saved yet), and once its retry lands it carries the
+  //    original's note (the reviewer's P2, 2026-11-03) ──
+  await step("Copy offline", async () => {
+    await clearSelection();
+    await page.evaluate((id) => window.exit12n.tools.select(id), pair.a);
+    await need("the card's Copy", () => !!document.querySelector("#draw-card:not([hidden]) #copy"), null);
+    const before = await page.evaluate(() => window.exit12n.tools.submissions().map((s) => s.id));
+    await page.click("#draw-card #copy");
+    const { s } = await freeSpot(pair.x + 6, pair.y + 10);
+    // the copy's first POST fails as a dropped connection would; the next ones go through
+    let aborted = 0;
+    const fail = (route) => { if (route.request().method() === "POST" && aborted === 0) { aborted++; return route.abort("connectionreset"); } return route.continue(); };
+    await page.route(/\/submissions$/, fail);
+    await page.mouse.move(s.x - 3, s.y); await page.mouse.move(s.x, s.y);
+    await frames(1);
+    await page.mouse.click(s.x, s.y);
+    await need("the copy kept, not saved yet", () => window.exit12n.tools.unsaved().length === 1, null, 15_000);
+    const id = await page.evaluate(() => window.exit12n.tools.unsaved()[0].id);
+    await page.unroute(/\/submissions$/, fail);
+    await page.evaluate(() => window.exit12n.tools.retrySaves());
+    await need("the copy saved on retry", () => window.exit12n.tools.unsaved().length === 0, null, 30_000);
+    const deadline = Date.now() + 15_000;
+    let stored = null;
+    for (;;) {
+      stored = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.find((d) => !before.includes(d.id) && d.typeId === "add-bench" && Math.abs(d.coords[0][0] - (pair.x + 6)) < 30) ?? null);
+      if ((stored?.note ?? null) === "Shade at noon" || Date.now() > deadline) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (stored) created.set(stored.id, "author");
+    say("Copy offline", aborted === 1 && stored?.note === "Shade at noon" && stored?.widthM === 4 && stored?.rotationDeg === 30,
+      `first POST dropped, kept as not saved yet, saved on retry with note "${stored?.note}", 4 m at 30°`, JSON.stringify({ aborted, id, stored }));
+  });
+
+  await step("Copy someone else's", async () => {
+    await clearSelection();
+    const theirs = { id: `pick-copy-${Date.now().toString(36)}`, kind: "point", typeId: "add-planter-boxes", widthM: 3, shape: "square", color: "#2e7d32", rotationDeg: 45,
+      coords: [[pair.x - 6, pair.y + 6, 0]], note: "Theirs" };
+    const z = await page.evaluate(([x, y]) => window.exit12n.sampleHeight(x, y), [theirs.coords[0][0], theirs.coords[0][1]]);
+    theirs.coords[0][2] = typeof z === "number" && Number.isFinite(z) ? z : 0;
+    const r = await fetch(`${api}/submissions`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": OTHER, "X-Voter-Name": "Other Person" }, body: JSON.stringify(theirs) });
+    if (!r.ok) throw new Error(`their POST: ${r.status} ${await r.text()}`);
+    created.set(theirs.id, "other");
+    await page.evaluate(() => window.exit12n.tools.refresh());
+    await need("theirs read", (id) => window.exit12n.tools.submissions().some((d) => d.id === id), theirs.id);
+    const theirAuthor = await page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id)?.authorId, theirs.id);
+    await page.evaluate((id) => window.exit12n.tools.select(id), theirs.id);
+    await need("the card's Copy on theirs", () => !!document.querySelector("#draw-card:not([hidden]) #copy"), null);
+    const before = await page.evaluate(() => window.exit12n.tools.submissions().map((s) => s.id));
+    await page.click("#draw-card #copy");
+    const { s } = await freeSpot(pair.x - 10, pair.y + 4);
+    await page.mouse.move(s.x - 3, s.y); await page.mouse.move(s.x, s.y);
+    await frames(1);
+    await page.mouse.click(s.x, s.y);
+    await need("my copy saved", (before) => window.exit12n.tools.submissions().some((d) => !before.includes(d.id) && d.typeId === "add-planter-boxes"), before, 15_000);
+    const now = await page.evaluate((before) => window.exit12n.tools.submissions().find((d) => !before.includes(d.id) && d.typeId === "add-planter-boxes"), before);
+    const myAuthor = await page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id)?.authorId, pair.a);
+    const ok = now.authorId === myAuthor && now.authorId !== theirAuthor && now.widthM === 3 && now.shape === "square" && now.rotationDeg === 45 && !now.forkedFrom;
+    say("Copy someone else's", ok, `a planter box of mine, ${now.widthM} m square at ${now.rotationDeg}°`, JSON.stringify(now));
+  });
+} catch (e) {
+  say("Run", false, "", firstLine(e));
+} finally {
+  await Promise.all(pendingSeen);
+  const cleaned = { deleted: 0, of: created.size, left: [] };
+  if (api) {
+    for (const [id, who] of created) {
+      const voter = who === "other" ? OTHER : me;
+      if (!voter) { cleaned.left.push(`${id} (no voter)`); continue; }
+      const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": voter } }).then((r) => r.status, () => 0);
+      if (status === 204 || status === 404) cleaned.deleted++; else cleaned.left.push(`${id} (${status})`);
+    }
+  }
+  console.log("cleaned:", JSON.stringify(cleaned));
+  if (cleaned.left.length) say("Cleanup", false, "", `${cleaned.left.length} drawing(s) left: ${cleaned.left.join(", ")}`);
+  if (errors.length) console.log("page errors:\n  " + errors.join("\n  "));
+  await browser.close();
+  console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
+const all = ["Remove", "Overlap", "Single", "Copy", "Copy offline", "Copy someone else's"];
+process.exit(all.every((n) => verdicts.get(n) === true) && ![...verdicts.values()].includes(false) && errors.length === 0 ? 0 : 1);
