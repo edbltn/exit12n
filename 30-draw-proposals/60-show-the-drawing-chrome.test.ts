@@ -41,7 +41,7 @@ describe("the here-today card: the proposal card's path, for a thing that is the
   });
   it("counts the removal's votes as keep and remove: + is for keeping it (a − on the removal), − against", () => {
     const html = thingCardHtml(oak, removal([{ voterId: "them", dir: 1 }, { voterId: "me", dir: -1, name: "Amber Capybara" }, { voterId: "x", dir: -1 }]), 1, "");
-    expect(html).toMatch(/For&nbsp;keeping&nbsp;it:&nbsp;2 · Against&nbsp;keeping&nbsp;it:&nbsp;1/);
+    expect(html).toMatch(/For:&nbsp;2 · Against:&nbsp;1/);
     expect(html).toMatch(/<span class="net">\+1<\/span>/);
     expect(html).toMatch(/id="cast-up" aria-pressed="true"/);
     expect(html).toMatch(/id="cast-down" aria-pressed="false"/);
