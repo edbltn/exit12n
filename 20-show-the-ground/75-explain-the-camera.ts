@@ -16,7 +16,7 @@ export function cameraTipLines(touch: boolean, selected: boolean): { gestures: s
   const gestures = touch
     ? ["Drag to pan", "Two fingers twist to rotate", "Pinch to zoom"]
     : ["Drag to pan", "Right-drag or Shift-drag to rotate", "Scroll to zoom", "Double-click and hold to rotate"];
-  return { gestures: gestures.join(" · "), selection: selected ? (touch ? "The knob turns the selection" : "R or the knob rotates it") : null };
+  return { gestures: gestures.join(" · "), selection: selected ? (touch ? "The knob turns the selection" : "The box's knob turns it") : null };
 }
 
 /** The storage the choice lives in, or null where reaching it throws (a private window, blocked site data). */

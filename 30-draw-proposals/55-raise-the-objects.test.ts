@@ -5,7 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
-import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, pressPicks, settleHeight, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, objectSizeOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -409,5 +410,35 @@ describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the 
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(body.matrixWorld); const d = v.y - groundUnder(v); lo = Math.min(lo, d); hi = Math.max(hi, d); }
     expect(lo).toBeGreaterThan(-0.05);
     expect(hi).toBeLessThan(1.2); // the tallest flower's top: 0.75 + 0.34 m
+  });
+});
+
+const place = (typeId: string, shape: "square" | "circle", widthM: number): Submission =>
+  ({ id: "a", kind: "point", typeId, shape, widthM, rotationDeg: 30, coords: [[10, -5, 0]] } as unknown as Submission);
+const built = (feet: [number, number][]) => { const g = new Group(); g.userData.feet = feet; return g; };
+
+describe("the ground cut out under a placed object", () => {
+  it("cuts under a slab, a pad, a deck or a floor, never under furniture on legs, a tree, a soft area or create-your-own", () => {
+    for (const t of ["pickleball-court", "tennis-court", "skate-park", "performance-stage", "add-pedestrian-plaza", "cafe-kiosk"]) expect(solidFootprint(t), t).toBe(true);
+    for (const t of ["add-bench", "add-seating", "add-tree", "lawn", "pollinator-meadow", "rain-garden", "food-truck", "create-your-own", "add-bike-lane"]) expect(solidFootprint(t), t).toBe(false);
+  });
+  it("takes the base from the object's feet as built (a court's pad, not the drawing's square), where it stands and turned", () => {
+    const b = solidBaseOf(place("pickleball-court", "square", 18.3), built([[-9.15, -4.6], [-9.15, 4.6], [9.15, -4.6], [9.15, 4.6]]));
+    expect(b).toEqual({ x: 10, y: -5, rotationDeg: 30, box: [-9.15, -4.6, 9.15, 4.6], radiusM: null });
+    expect(solidBaseOf(place("add-pedestrian-plaza", "circle", 20), built([[-10, -10], [10, 10]]))?.radiusM).toBe(10);
+  });
+  it("has no base for a kind that is not solid, or before the object has feet", () => {
+    expect(solidBaseOf(place("add-bench", "square", 1.8), built([[-0.9, -0.3], [0.9, 0.3]]))).toBeNull();
+    expect(solidBaseOf(place("tennis-court", "square", 16), new Group())).toBeNull();
+  });
+});
+
+describe("a rectangle's object (Eric, 2026-11-04: sized to the smallest cross-length and centred on it)", () => {
+  const place = (over: Partial<Submission>): Submission => ({ id: "p", kind: "point", typeId: "add-bench", widthM: 4, shape: "square", color: "#000000", coords: [[0, 0, 0]], authorId: "a", votes: [], createdAt: 1, ...over });
+  it("takes the smaller of width and length; a square or a circle its width", () => {
+    expect(objectSizeOf(place({ lengthM: 8 }))).toBe(4);
+    expect(objectSizeOf(place({ widthM: 6, lengthM: 2.5 }))).toBe(2.5);
+    expect(objectSizeOf(place({}))).toBe(4);
+    expect(objectSizeOf(place({ shape: "circle", lengthM: 1 }))).toBe(4);
   });
 });

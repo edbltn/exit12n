@@ -121,6 +121,8 @@ class SubmissionIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
     rotationDeg: float | None = Field(default=None, ge=-360, le=360, allow_inf_nan=False)
     label: str | None = Field(default=None, max_length=60)
+    # a rectangle: a square's length along its turned Y axis (widthM its X extent); none is a square
+    lengthM: float | None = Field(default=None, gt=0, le=100, allow_inf_nan=False)
     # someone else's drawing this one was made from by changing it (a fork); set on its POST only
     forkedFrom: str | None = Field(default=None, min_length=8, max_length=64)
     # a change to what's there (remove-<kind>, move-<kind>): the thing it is about, and for a move where it stands today
@@ -165,6 +167,7 @@ class SubmissionOut(BaseModel):
     note: str | None
     rotationDeg: float | None = None
     label: str | None = None
+    lengthM: float | None = None
     # Someone besides the author has voted on it (by device, right under VOTE_COUNT_IDENTITY=ip too); the author may still change it.
     othersVoted: bool = False
     forkedFrom: str | None = None
@@ -384,7 +387,7 @@ def changed_here(request: Request) -> None:
     request.app.state.feed.drop()
 
 
-REPLAYED = ("kind", "typeId", "widthM", "shape", "color", "coords", "waypoints", "note", "rotationDeg", "label", "forkedFrom", "existing", "from")
+REPLAYED = ("kind", "typeId", "widthM", "lengthM", "shape", "color", "coords", "waypoints", "note", "rotationDeg", "label", "forkedFrom", "existing", "from")
 
 
 def same_drawing(saved: dict, sent: dict) -> bool:
@@ -517,7 +520,7 @@ def export_geojson(request: Request) -> dict:
         geometry = {"type": "Point", "coordinates": coords[0]} if s["kind"] == "point" else {"type": "LineString", "coordinates": coords}
         up = sum(1 for v in s["votes"] if v["dir"] == 1)
         down = sum(1 for v in s["votes"] if v["dir"] == -1)
-        props = {k: s.get(k) for k in ("id", "kind", "typeId", "widthM", "shape", "color", "note", "label", "rotationDeg", "authorId", "createdAt", "existing", "from")}
+        props = {k: s.get(k) for k in ("id", "kind", "typeId", "widthM", "lengthM", "shape", "color", "note", "label", "rotationDeg", "authorId", "createdAt", "existing", "from")}
         props.update({"up": up, "down": down, "net": up - down})
         features.append({"type": "Feature", "geometry": geometry, "properties": props})
     return {"type": "FeatureCollection", "features": features, "crs": {"type": "name", "properties": {"name": "EPSG:4326"}}}

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, extendSpots, removalLeadsOn, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -516,6 +516,69 @@ describe("the selection box: corners scale, the stem turns", () => {
     expect((await store.list())[0]!.widthM).toBeCloseTo(4.5, 6);
     t.resizePlacement(1000);
     expect(t.style.widthM).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("rectangles: a square's edges move one at a time (Eric, 2026-11-04)", () => {
+  const rect = (over: Partial<Submission> = {}) => theirs({ shape: "square", widthM: 4, lengthM: 8, coords: [[10, 10, 0]], ...over });
+  it("frames the rectangle: corners at ±width/2 across and ±length/2 along, a midpoint on each edge (N, E, S, W)", () => {
+    const box = selectionBox(rect());
+    expect(box.corners.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)])).toEqual([[8, 14], [12, 14], [12, 6], [8, 6]]);
+    expect(box.mids.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)])).toEqual([[10, 14], [12, 10], [10, 6], [8, 10]]);
+    expect(box.edge.map((v) => +v.toFixed(6))).toEqual([10, 14]);
+    expect(box.stem.map((v) => +v.toFixed(6))).toEqual([10, 15.5]);
+    // turned a quarter: its length lies east-west
+    const turned = selectionBox(rect({ rotationDeg: 90 }));
+    expect(turned.mids.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)])).toEqual([[14, 10], [10, 8], [6, 10], [10, 12]]);
+    // a square without a length is today's box
+    expect(selectionBox(theirs({ shape: "square", widthM: 4, coords: [[0, 0, 0]] })).mids.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)])).toEqual([[0, 2], [2, 0], [0, -2], [-2, 0]]);
+  });
+  it("an edge dragged moves that edge only: the opposite one stays, the centre follows", () => {
+    // the north edge (at y 14) to y 17: 11 m long, the south edge still at 6, the centre at 11.5
+    const n = edgeResized(rect(), 0, [10.4, 17]);
+    expect([n.widthM, +n.lengthM.toFixed(6), +n.centre[0].toFixed(6), +n.centre[1].toFixed(6)]).toEqual([4, 11, 10, 11.5]);
+    // the east edge (at x 12) in to x 11: 3 m wide, the west edge still at 8
+    const e = edgeResized(rect(), 1, [11, 3]);
+    expect([+e.widthM.toFixed(6), e.lengthM, +e.centre[0].toFixed(6), +e.centre[1].toFixed(6)]).toEqual([3, 8, 9.5, 10]);
+    // past the opposite edge: the smallest size, never inside out
+    const s = edgeResized(rect(), 2, [10, 30]);
+    expect(s.lengthM).toBeGreaterThan(0);
+    expect(s.lengthM).toBeLessThan(1);
+    // turned a quarter, the north edge faces east
+    const t = edgeResized(rect({ rotationDeg: 90 }), 0, [17, 10]);
+    expect([+t.lengthM.toFixed(6), +t.centre[0].toFixed(6), +t.centre[1].toFixed(6)]).toEqual([11, 11.5, 10]);
+  });
+  it("a corner scales width and length together", () => {
+    const e = scaledExtent(rect(), [12, 14], [14, 18]);
+    expect([+e.widthM.toFixed(6), +e.lengthM.toFixed(6)]).toEqual([8, 16]);
+  });
+  it("a press anywhere in the rectangle meets it (its edge is the footprint's)", () => {
+    expect(distanceTo(rect(), 10, 13.5)).toBeCloseTo(-0.5, 6);
+    expect(distanceTo(rect(), 11.5, 10)).toBeCloseTo(-0.5, 6);
+    expect(distanceTo(rect(), 10, 15)).toBeCloseTo(1, 6);
+  });
+  it("an edge drag is one \"resize\" in the history, though the centre moved", () => {
+    const was = rect({ typeId: "add-bench" }), now = { ...was, lengthM: 11, coords: [[10, 11.5, 0]] as Submission["coords"] };
+    expect(editLabel(was, now)).toBe("resize Bench");
+    expect(editLabel(was, { ...was, coords: [[12, 12, 0]] })).toBe("move Bench");
+  });
+  it("the selection's width and length set together, saved as one write, kept by a later width change", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    await t.setStyle({ typeId: "add-bench" });
+    const b = await t.placeDot(at(10, 10));
+    await t.setExtent({ widthM: 3, lengthM: 7, centre: [10, 12] }, true);
+    expect([t.selected()!.widthM, t.selected()!.lengthM]).toEqual([3, 7]);
+    expect((await store.list())[0]!.lengthM).toBeUndefined(); // a preview
+    await t.setExtent({ widthM: 3, lengthM: 7, centre: [10, 12] });
+    const saved = (await store.list()).find((s) => s.id === b.id)!;
+    expect([saved.widthM, saved.lengthM, saved.coords[0]![0], saved.coords[0]![1]]).toEqual([3, 7, 10, 12]);
+    expect(t.history.undoLabel()).toBe("resize Bench");
+    await t.setStyle({ widthM: 2 });
+    expect((await store.list()).find((s) => s.id === b.id)!.lengthM).toBe(7);
+    // made round, it has no length
+    await t.setStyle({ shape: "circle" });
+    expect((await store.list()).find((s) => s.id === b.id)!.lengthM).toBeUndefined();
   });
 });
 

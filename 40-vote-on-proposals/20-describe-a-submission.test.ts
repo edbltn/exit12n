@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXISTING_KINDS, MemoryStore, changeOf, hasSupport, isChange, netVotes, othersVoted, submissionSchema, type Submission } from "./20-describe-a-submission";
+import { EXISTING_KINDS, MemoryStore, changeOf, hasSupport, isChange, lengthOf, netVotes, othersVoted, submissionSchema, type Submission } from "./20-describe-a-submission";
 
 const sub = (id: string): Submission => ({ id, kind: "point", typeId: "add-tree", widthM: 1.5, shape: "circle", color: "#6f9b2c", coords: [[0, 0, 3]], authorId: "a", votes: [], createdAt: 1 });
 
@@ -47,6 +47,22 @@ describe("authors and others: saved with the author's +, always the author's, fo
     expect([parsed.othersVoted, parsed.forkedFrom]).toEqual([true, "orig-1"]);
     const bare = submissionSchema.parse({ ...api, forkedFrom: null });
     expect([bare.othersVoted, bare.forkedFrom]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("rectangles: a square with a length", () => {
+  it("parses lengthM (null or absent stays absent) and round-trips it", () => {
+    const api = { ...sub("s1"), shape: "square", waypoints: null, note: null, rotationDeg: null, label: null };
+    expect(submissionSchema.parse({ ...api, lengthM: 6.5 }).lengthM).toBe(6.5);
+    expect(submissionSchema.parse({ ...api, lengthM: null }).lengthM).toBeUndefined();
+    expect("lengthM" in submissionSchema.parse(api) && submissionSchema.parse(api).lengthM !== undefined).toBe(false);
+    const rect = submissionSchema.parse({ ...api, widthM: 4, lengthM: 8 });
+    expect(submissionSchema.parse(JSON.parse(JSON.stringify(rect)))).toEqual(rect);
+  });
+  it("a place's length: its lengthM on a square, else its width (a circle, a square without one)", () => {
+    expect(lengthOf({ ...sub("a"), shape: "square", widthM: 4, lengthM: 8 })).toBe(8);
+    expect(lengthOf({ ...sub("a"), shape: "square", widthM: 4 })).toBe(4);
+    expect(lengthOf({ ...sub("a"), shape: "circle", widthM: 3, lengthM: 8 })).toBe(3);
   });
 });
 

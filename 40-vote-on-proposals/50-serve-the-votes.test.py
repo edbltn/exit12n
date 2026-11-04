@@ -42,9 +42,26 @@ def test_submit_vote_and_ownership(tmp_path, monkeypatch):
     turned = c.put("/api/submissions/sub-000001", json={**edited, "rotationDeg": 45, "label": "Reading garden"}, headers=a).json()
     assert turned["rotationDeg"] == 45 and turned["label"] == "Reading garden"
     assert c.put("/api/submissions/sub-000001", json={**edited, "rotationDeg": 900}, headers=a).status_code == 422
+    # a rectangle: a square with its length (along its turned Y axis) carried by the PUT and read back; a bad one refused
+    long = c.put("/api/submissions/sub-000001", json={**edited, "shape": "square", "lengthM": 6.5}, headers=a).json()
+    assert long["lengthM"] == 6.5 and long["widthM"] == 4 and c.get("/api/submissions").json()[0]["lengthM"] == 6.5
+    assert c.put("/api/submissions/sub-000001", json={**edited, "lengthM": 0}, headers=a).status_code == 422
+    assert c.put("/api/submissions/sub-000001", json={**edited, "lengthM": 101}, headers=a).status_code == 422
+    assert c.put("/api/submissions/sub-000001", json=edited, headers=a).json()["lengthM"] is None
     assert c.delete("/api/submissions/sub-000001", headers=b).status_code == 403
     assert c.delete("/api/submissions/sub-000001", headers=a).status_code == 204
     assert c.get("/api/submissions").json() == []
+
+
+def test_a_rectangle_is_posted_with_its_length(tmp_path, monkeypatch):
+    c, _ = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    r = c.post("/api/submissions", json={**SUB, "shape": "square", "widthM": 4, "lengthM": 8}, headers=a)
+    assert r.status_code == 201 and r.json()["lengthM"] == 8
+    # its retry is the same drawing; another length under that id is not
+    assert c.post("/api/submissions", json={**SUB, "shape": "square", "widthM": 4, "lengthM": 8}, headers=a).status_code == 201
+    assert c.post("/api/submissions", json={**SUB, "shape": "square", "widthM": 4, "lengthM": 9}, headers=a).status_code == 409
+    assert c.get("/api/export.geojson").json()["features"][0]["properties"]["lengthM"] == 8
 
 
 def test_lines_round_trip(tmp_path, monkeypatch):

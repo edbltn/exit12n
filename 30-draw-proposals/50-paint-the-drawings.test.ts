@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { NODE_PX, handleSizes, heldRole, nodeCue, nodeMark, nodeRole } from "./50-paint-the-drawings";
+import { NODE_PX, handleSizes, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
+import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
 describe("the selection box's handles fit the pointer (F-13)", () => {
   it("on a touch screen: a 32 px corner and stem in a 44 px hit area (Apple's least target)", () => {
@@ -8,6 +9,15 @@ describe("the selection box's handles fit the pointer (F-13)", () => {
   it("with a mouse: the small corners (12 px) and stem (16 px) as before, hit where they are drawn", () => {
     expect(handleSizes("corner", false)).toEqual({ facePx: 12, hitPx: 12 });
     expect(handleSizes("rotate", false)).toEqual({ facePx: 16, hitPx: 16 });
+  });
+  it("a rectangle's edge midpoints are the corners' size: 32 px in 44 px on a touch screen, 12 px with a mouse", () => {
+    expect(handleSizes("edge", true)).toEqual({ facePx: 32, hitPx: 44 });
+    expect(handleSizes("edge", false)).toEqual({ facePx: 12, hitPx: 12 });
+  });
+  it("a rectangle's outline is its full footprint, width across and length along (Eric, 2026-11-04)", () => {
+    const rect: Submission = { id: "r", kind: "point", typeId: "add-bench", widthM: 4, lengthM: 8, shape: "square", color: "#000000", coords: [[10, 10, 0]], authorId: "a", votes: [], createdAt: 1 };
+    const [ring] = outlineOf(rect);
+    expect(ring!.pts.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)])).toEqual([[8, 14], [12, 14], [12, 6], [8, 6]]);
   });
   it("a selected path's end circles (path-ends, 2026-11-04): the node circle's 18 px with a mouse, 32 px in 44 px on a touch screen", () => {
     expect(NODE_PX).toBe(18);

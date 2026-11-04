@@ -32,7 +32,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, hasSupport, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
 import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
@@ -52,7 +52,7 @@ const keptOpen = (): string[] => {
 const rowId = (n: PresetNode) => (n.suggest ? `preset-suggest-${n.key.slice(2)}` : n.typeId ? `preset-${n.typeId}` : `group-${n.key.replace(/:/g, "-")}`);
 const swatch = (n: PresetNode) => (n.colour ? `<span class="swatch" style="background:${n.colour}" aria-hidden="true"></span>` : "");
 
-/** Whether the drawing shortcuts (Backspace, Delete, R, Escape) apply with the focus where it is: on the page itself
+/** Whether the drawing shortcuts (Backspace, Delete, Escape) apply with the focus where it is: on the page itself
  *  or the canvas, never in a text field, a button or anything editable (Backspace there edits text, as it should). */
 export function shortcutsApplyTo(target: { tagName?: string; isContentEditable?: boolean } | null): boolean {
   if (!target) return true;
@@ -208,8 +208,12 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
     const lim = WIDTH_LIMITS.line;
     return typeSwitcher(s, f, icon) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
   }
+  // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
+  const lim = WIDTH_LIMITS.point;
+  const metres = (id: string, label: string, v: number) => `<label class="qty" for="${id}">${label}&nbsp;<input id="${id}" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${+v.toFixed(1)}" aria-label="${label === "W" ? "Width" : "Length"} in metres">&nbsp;m</label>`;
+  const size = s.shape === "square" ? fieldRow("Size", `${metres("pop-w", "W", s.widthM)} · ${metres("pop-l", "L", lengthOf(s))}`) : "";
   return typeSwitcher(s, f, icon) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
-    { attrs: `role="radiogroup" aria-label="Shape"` });
+    { attrs: `role="radiogroup" aria-label="Shape"` }) + size;
 }
 /** The selection's card for a drawing (cardHtml): the eyebrow (what it is, not saved yet, hidden), its name, by whom and
  *  its size as one caption, the shaping rows when it may be shaped, the Note row (mine to edit; someone else's only when
@@ -219,7 +223,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
   const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up;
   // a change to what's there (a removal or a move) keeps the thing's type and size; a + on a removal is against keeping it
   const change = changeOf(sel.typeId), removal = change?.action === "remove";
-  const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius, ${sel.shape === "square" ? "square" : "circle"}`;
+  const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : sel.shape === "square" && Math.abs(lengthOf(sel) - sel.widthM) >= 0.05 ? `${nb(`${sel.widthM.toFixed(1)} × ${lengthOf(sel).toFixed(1)} m`)} rectangle` : `${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius, ${sel.shape === "square" ? "square" : "circle"}`;
   const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
   const note = editable
     ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
@@ -424,7 +428,7 @@ export class DrawingChrome {
     const t = this.tool;
     const armed = TYPES_BY_ID.get(t.style.typeId);
     const adding = t.mode === "place" || t.mode === "path";
-    const own = adding ? (t.style as { label?: string | null }).label?.trim() : "";
+    const own = adding ? t.style.label?.trim() : "";
     const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
     renderKeepingFocus(this.ground.controls.tools, `
@@ -464,7 +468,7 @@ export class DrawingChrome {
         <div class="eyebrow" id="preset-title">Add a proposal</div>
         <input id="preset-search" placeholder="Search objects and paths…" aria-label="Search the objects and paths" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
         <div id="preset-list" role="tree" aria-labelledby="preset-title"></div>
-        <div class="hint">An object: click the ground (R turns it). A path: press on the ground and drag.</div>`;
+        <div class="hint">An object: click the ground. A path: press on the ground and drag.</div>`;
       const input = this.presets.querySelector<HTMLInputElement>("#preset-search")!;
       input.addEventListener("input", () => { this.search = input.value; this.active = null; this.renderList(); });
       input.addEventListener("keydown", (e) => this.onSearchKey(e));
@@ -542,7 +546,7 @@ export class DrawingChrome {
     this.tool.style = suggestedStyle(kind, named);
     this.app.setMenu(null);
     this.renderTools();
-    this.app.status(kind === "line" ? `Press on the ground and drag to draw “${named}”; let go to finish` : `Click the ground to place “${named}” · R turns it`, "info");
+    this.app.status(kind === "line" ? `Press on the ground and drag to draw “${named}”; let go to finish` : `Click the ground to place “${named}”`, "info");
     this.ground.canvas.focus();
   }
   private choosePreset(typeId: string): void {
@@ -556,7 +560,7 @@ export class DrawingChrome {
     if (leaf?.parent) { this.open = pathTo(TREE, leaf.parent); try { localStorage.setItem(OPEN_KEY, JSON.stringify(this.open)); } catch { /* a private window */ } }
     // the menu steps aside so the ground is free to click; Add reopens it
     this.app.setMenu(null);
-    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : "Click the ground to place it · R turns it", "info");
+    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : "Click the ground to place it", "info");
     this.ground.canvas.focus();
   }
   /** The arrows walk the tree (or the matches), Right and Left open and close a group, Enter picks the type reached (or
@@ -687,6 +691,10 @@ export class DrawingChrome {
       if (widthTimer) clearTimeout(widthTimer);
       widthTimer = setTimeout(() => style({ widthM: +width.value }), 400);
     });
+    // a square's W and L: each saved when it changes (Enter or leaving the field), about its centre
+    const w = card.querySelector<HTMLInputElement>("#pop-w"), l = card.querySelector<HTMLInputElement>("#pop-l");
+    const extent = () => { if (w && l && +w.value > 0 && +l.value > 0) this.act(t.setExtent({ widthM: +w.value, lengthM: +l.value, centre: null }), "Sizing the drawing"); };
+    w?.addEventListener("change", extent); l?.addEventListener("change", extent);
     const name = card.querySelector<HTMLInputElement>("#pop-name");
     name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
     name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });

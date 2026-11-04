@@ -1,14 +1,14 @@
 // Step 30: drawing on the ground. Place a preset by clicking the ground (its ghost follows
-// the cursor first, turned with R, Shift+R, the wheel or a two-finger scroll over it and
-// resized with a pinch over it; on a touch screen a finger that moves pans the camera, one held still
+// the cursor first; the wheel, a pinch and a second finger are always the camera's, never the ghost's or the
+// selection's (Eric, 2026-11-04); on a touch screen a finger that moves pans the camera, one held still
 // for 150 ms takes it (it follows the finger and goes down on release, never on a cancelled touch), a
-// tap puts it down, and a second finger pinches it when it starts on it, else the camera); draw a path by pressing on the ground and dragging
+// tap puts it down); draw a path by pressing on the ground and dragging
 // (it follows the surface's shortest way, routed by the worker), its kites showing as it goes;
 // reshape a line by dragging it from the node under the pointer (a hollow circle every 0.5 m
 // along it, and on its bends and ends: a bend made or moved there, an end moved, its leg
 // re-routed) or a kite, and click a bend to
 // remove it; move a placed shape by dragging it, resize it by its selection box's corners and
-// turn it by its stem (or the wheel, a two-finger scroll, a pinch, R, or the popup). Every
+// turn it by its stem, and only so (no wheel, pinch or key turns or sizes it). Every
 // drawing is a Submission, saved with its author's + the moment it is put down. A refused point
 // flashes the boundary near it. My drawings answer a drag whoever has voted on them; someone
 // else's once it is selected, the change saved as a new drawing of mine with my + (a fork);
@@ -26,7 +26,7 @@ import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SurfaceRouter } from "./30-request-a-route";
-import { DrawingTool, OUTSIDE, plainName, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { History } from "./45-remember-the-actions";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
@@ -161,7 +161,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   /** Where the pointer last put the ghost (the placement to come). */
   let ghostAt: Pick | null = null;
   /** A copy under way (the card's Copy, or Cmd/Ctrl+V): the type armed for it, and the note and name the copy gets. */
-  let copying: { typeId: string; note: string | null; label: string | null } | null = null;
+  let copying: { typeId: string; note: string | null; label: string | null; lengthM?: number } | null = null;
   /** The drawing Cmd/Ctrl+C remembered, for Cmd/Ctrl+V. */
   let copiedId: string | null = null;
   const onChange = (c: Change) => {
@@ -211,25 +211,25 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // the existing courts' objects only near enough (the tiles paint the courts from afar)
   ground.onFrame(() => { if (changes?.setZoom(ground.rig.pose.distance)) ground.requestRender(); });
 
+  /** The box's readout while it is sized: "4.0 m" for a square, "4.0 × 6.5 m" for a rectangle (width × length). */
+  const extentWords = (w: number, l: number) => (Math.abs(w - l) < 0.05 ? `${w.toFixed(1)} m` : `${w.toFixed(1)} × ${l.toFixed(1)} m`);
   const grabM = (p: Pick) => Math.max(0.75, GRAB_PX * metresPerPixel(ground, p.x, p.y));
 
   // ── gestures that take the pointer from the camera: a path, a reshape, a move, a knob ──
   const canvas = ground.canvas;
   const container = canvas.parentElement ?? canvas;
-  // "ghost": a finger holding the placement to come (it goes down on release); "pinch": two fingers resizing and
-  // turning the ghost or the selected place
-  type GestureKind = "path" | "reshape" | "move" | "ghost" | "pinch" | HandleKind;
-  /** Two fingers on the ghost or the selection: where each is, how far apart and at what angle they began, and the
-   *  width and turn then. */
-  interface Pinch { at: Map<number, { x: number; y: number }>; sep: number; angle: number; widthM: number; turnDeg: number }
+  // "ghost": a finger holding the placement to come (it goes down on release)
+  type GestureKind = "path" | "reshape" | "move" | "ghost" | HandleKind;
   /** The gesture under way, the drawing as it was when it began (Escape puts it back), where it was pressed (and by
-   *  which pointer), whether it has moved further than a click would, the box corner grabbed, and a pinch. */
+   *  which pointer), whether it has moved further than a click would, the box corner grabbed, and the selection before
+   *  the press (a press that turns out a click puts it back first). */
   let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; pointerId: number; dragged: boolean;
-    corner: [number, number] | null; pinch: Pinch | null; press: { x: number; y: number; t: number } | null } | null = null;
-  function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null): void {
+    corner: [number, number] | null; side: number | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
+  let pressSel: string | null = null;
+  function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null, side: number | null = null): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
-    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, pinch: null, press: null };
+    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, side, press: null, selBefore: pressSel };
     setHover(null);
     setHoverThing(null);
     painter?.setCursorKite(null);
@@ -242,7 +242,6 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function onGestureMove(ev: PointerEvent): void {
     const g = gesture;
     if (!g) return;
-    if (g.pinch) { pinchTo(g.pinch, ev); return; }
     if (ev.pointerId !== g.pointerId) return;
     // a finger whose hold was called on a stalled frame, but whose own events say it moved first: it was a pan
     if (g.kind === "ghost" && g.press) {
@@ -266,7 +265,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (!p) return;
     app.setCursorTier(p.tier);
     // a drag that lands outside the drawable area stops there: the boundary near it flashes
-    if (!p.inRegion && kind !== "rotate" && kind !== "corner") { refuse(p); if (kind === "ghost") showGhost(p); return; }
+    if (!p.inRegion && kind !== "rotate" && kind !== "corner" && kind !== "edge") { refuse(p); if (kind === "ghost") showGhost(p); return; }
     canvas.style.cursor = "";
     if (kind === "ghost") showGhost(p);
     else if (kind === "path") act(tool.pathTo(p), "Routing the path");
@@ -280,61 +279,44 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
         const deg = snapTurn((Math.atan2(p.x - c[0], p.y - c[1]) * 180) / Math.PI, ev.shiftKey);
         act(tool.setRotation(deg, true), "Turning the shape");
         painter?.setReadout({ x: p.x, y: p.y, text: `${deg}°` });
+      } else if (kind === "corner" && g.corner && g.base.shape === "square") {
+        // a square's corner: width and length together (a rectangle keeps its proportions)
+        const e = scaledExtent(g.base, g.corner, [p.x, p.y]);
+        act(tool.setExtent({ ...e, centre: null }, true), "Resizing the shape");
+        painter?.setReadout({ x: p.x, y: p.y, text: extentWords(e.widthM, e.lengthM) });
       } else if (kind === "corner" && g.corner) {
         const w = scaledWidth(g.base, g.corner, [p.x, p.y]);
         act(tool.setStyle({ widthM: w }, true), "Resizing the shape");
         painter?.setReadout({ x: p.x, y: p.y, text: `${w.toFixed(1)} m` });
+      } else if (kind === "edge" && g.side !== null) {
+        // an edge's midpoint: that edge only moves (the opposite one stays), making the square a rectangle
+        const e = edgeResized(g.base, g.side, [p.x, p.y]);
+        act(tool.setExtent(e, true), "Resizing the shape");
+        painter?.setReadout({ x: p.x, y: p.y, text: extentWords(e.widthM, e.lengthM) });
       }
     }
   }
   function onGestureUp(ev: PointerEvent): void {
     const g = gesture;
-    // a pinch ends when either finger lifts; another pointer's lift is not this gesture's
-    if (g && !g.pinch && ev.pointerId !== g.pointerId) return;
+    // another pointer's lift is not this gesture's
+    if (g && ev.pointerId !== g.pointerId) return;
     // a cancelled touch (an edge swipe, a notification, a palm) puts nothing down
     if (g?.kind === "ghost" && ev.type === "pointercancel") { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); showGhost(null); return; }
     // a finger lifted from the ghost puts it down where it was (or is refused there)
     if (g?.kind === "ghost") { const p = ground.pick(ev.clientX, ev.clientY); endGesture(true); objects?.setGhost(null); changes?.setGhost(null); if (p) place(p); return; }
-    // a pinched ghost is resized, not put down: the next touch shows it again
-    if (g?.kind === "pinch" && !g.base) { endGesture(false); showGhost(null); return; }
     endGesture(false);
   }
-  /** A second finger while the first holds the ghost (both on it) or the selected place (or presses it): the two pinch
-   *  it. A second finger anywhere else, or while the first is still undecided, goes on to the camera with the first. */
-  function startPinch(ev: PointerEvent): boolean {
-    if (touch && ev.pointerId !== touch.pointerId) { disarmTouch(); return false; }
+  /** A second finger is the camera's, always (Eric, 2026-11-04: "scroll and pinch ... should move the camera
+   *  instead"): a first finger still undecided is let go; one holding the ghost drops it, and one pressing the selected
+   *  place lets go of the move; then the rig pans from the first finger and the second goes on to it (a pinch zooms). */
+  function secondFinger(ev: PointerEvent): void {
+    if (touch && ev.pointerId !== touch.pointerId) { disarmTouch(); return; }
     const g = gesture;
-    if (!g || g.pinch || ev.pointerType !== "touch" || (g.kind !== "ghost" && g.kind !== "move")) return false;
-    if (g.kind === "ghost" && !overGhost(ground.pick(ev.clientX, ev.clientY))) {
-      ghostToCamera({ pointerId: g.pointerId, clientX: g.last?.clientX ?? g.from.x, clientY: g.last?.clientY ?? g.from.y, timeStamp: ev.timeStamp });
-      return false;
-    }
-    ev.stopPropagation(); ev.preventDefault();
-    if (g.kind === "move") tool.cancelMove();
-    const first = { x: g.last?.clientX ?? g.from.x, y: g.last?.clientY ?? g.from.y }, second = { x: ev.clientX, y: ev.clientY };
-    const sel = g.kind === "move" ? tool.selected() : null;
-    g.pinch = { at: new Map([[g.pointerId, first], [ev.pointerId, second]]), sep: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
-      angle: Math.atan2(second.y - first.y, second.x - first.x), widthM: sel ? sel.widthM : tool.style.widthM, turnDeg: sel ? sel.rotationDeg ?? 0 : tool.placeTurnDeg };
-    g.kind = "pinch";
-    g.base = sel;
-    return true;
-  }
-  function pinchTo(pn: Pinch, ev: PointerEvent): void {
-    const at = pn.at.get(ev.pointerId);
-    if (!at || !gesture) return;
-    at.x = ev.clientX; at.y = ev.clientY;
-    gesture.dragged = true;
-    const [a, b] = [...pn.at.values()] as [{ x: number; y: number }, { x: number; y: number }];
-    const factor = Math.hypot(b.x - a.x, b.y - a.y) / pn.sep;
-    // fingers turning clockwise on the screen turn the shape clockwise on the map
-    const turn = pn.turnDeg + ((Math.atan2(b.y - a.y, b.x - a.x) - pn.angle) * 180) / Math.PI;
-    if (gesture?.base) {
-      act(tool.setRotation(turn, true), "Turning the shape");
-      act(tool.setStyle({ widthM: pn.widthM * factor }, true), "Resizing the shape");
-    } else {
-      tool.resizePlacement((pn.widthM * factor) / tool.style.widthM);
-      tool.turnPlacement(turn - tool.placeTurnDeg);
-    }
+    if (!g || ev.pointerType !== "touch" || ev.pointerId === g.pointerId || (g.kind !== "ghost" && g.kind !== "move")) return;
+    const first: PanStart = { pointerId: g.pointerId, clientX: g.last?.clientX ?? g.from.x, clientY: g.last?.clientY ?? g.from.y, timeStamp: ev.timeStamp };
+    if (g.kind === "ghost") { ghostToCamera(first); return; }
+    endGesture(true);
+    ground.rig.beginPan(first);
   }
   /** The finger holding the ghost goes to the camera instead (a pan after all, or a second finger off the ghost): the
    *  ghost is dropped, nothing is put down, and the rig pans from where the finger is. */
@@ -392,22 +374,30 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     app.setCursorTier(null);
     painter?.setReadout(null);
     if (!g) return;
-    const boxed = g.kind === "rotate" || g.kind === "corner" || (g.kind === "pinch" && !!g.base);
+    const boxed = g.kind === "rotate" || g.kind === "corner" || g.kind === "edge";
     if (cancel) {
       tool.cancelDraft(); tool.cancelReshape(); tool.cancelMove();
       if (boxed && g.base) tool.restore(g.base);
       return;
     }
     if (g.kind === "path") { const copy = copying; act(tool.endPath(copy ? `place a copy of ${plainName(copy)}` : undefined).then((s) => { if (s && copy) void finishCopy(s, copy); app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path"); }
+    // a press on a line's body or on the selected place let go without a drag is a click (it selects what is under
+    // it, another drawing first), not a reshape or a move; a press on a bend let go removes the bend
+    else if (!g.dragged && (g.kind === "move" || (g.kind === "reshape" && tool.reshaping()?.kind === "bend"))) {
+      tool.cancelReshape(); tool.cancelMove();
+      tool.reselectQuietly(g.selBefore);
+      onClick(g.from.x, g.from.y);
+    }
     else if (reshapes(g.kind)) act(tool.endReshape(), "Saving the line");
     else if (g.kind === "move") act(tool.endMove(), "Moving the shape");
-    // the box's handles and a pinch preview quietly: one save of the whole shape (its turn with it); a handle pressed and
+    // the box's handles preview quietly: one save of the whole shape (its turn with it); a handle pressed and
     // let go without a drag saves nothing
     else if (boxed && g.dragged) { const s = tool.selected(); if (s) act(tool.setStyle({ widthM: s.widthM }), "Shaping the shape"); }
   }
   // Before the camera rig hears it (capture on the scene's container): a press that starts a gesture is ours.
   container.addEventListener("pointerdown", (ev) => {
-    if (startPinch(ev)) return;
+    pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
+    secondFinger(ev);
     if (ev.target !== canvas || ev.button !== 0 || ev.shiftKey || !ev.isPrimary || gesture) return;
     if (tool.mode === "place" && ev.pointerType !== "mouse" && !app.state.menu) {
       // a finger: the camera has it until it is held still (then the ghost is in the hand, put down on release)
@@ -451,7 +441,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       take(ev, kind === "bend" ? "reshape" : kind, subId);
       return;
     }
-    take(ev, kind, subId, kind === "corner" ? selectionBox(s).corners[index] ?? null : null);
+    take(ev, kind, subId, kind === "corner" ? selectionBox(s).corners[index] ?? null : null, kind === "edge" ? index : null);
   }
   /** A line of mine to change within grabbing distance of a point (Draw path reshapes it rather than drawing over it). */
   function lineOfMineAt(p: Pick): Submission | null {
@@ -471,15 +461,6 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   /** The hollow circle on the node of a line I may shape under the pointer (none on anything else). */
   function showNode(line: Submission | null, p: Pick | null): void {
     painter?.setNode(line && p ? tool.nodeAt(line.id, p.x, p.y, grabM(p)) : null);
-  }
-  /** Whether a local point is over the placement to come (the ghost) or the selected place I may shape. */
-  function overGhost(p: Pick | null): boolean {
-    return !!p && !!ghostAt && tool.mode === "place" && Math.hypot(p.x - ghostAt.x, p.y - ghostAt.y) <= tool.style.widthM / 2 + grabM(p);
-  }
-  function overSelection(p: Pick | null): Submission | null {
-    const sel = tool.selected();
-    if (!p || !sel || sel.kind !== "point" || tool.mode !== "select" || !tool.shapeable(sel) || tool.isProvisional(sel)) return null;
-    return tool.hitTest(p.x, p.y, grabM(p))?.id === sel.id ? sel : null;
   }
   /** Refused here (outside the drawable area): the not-allowed cursor, the boundary flashed near the point, a word. */
   function refuse(p: Pick): void {
@@ -509,19 +490,19 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     act(tool.pickType(type), "Copying the proposal");
     act(tool.setStyle({ widthM: src.widthM, shape: src.shape, color: src.color }), "Copying the proposal");
     if (src.kind === "point") { tool.placeTurnDeg = 0; tool.turnPlacement(src.rotationDeg ?? 0); }
-    copying = { typeId: src.typeId, note: src.note ?? null, label: src.label ?? null };
+    copying = { typeId: src.typeId, note: src.note ?? null, label: src.label ?? null, ...(src.shape === "square" && src.lengthM ? { lengthM: src.lengthM } : {}) };
     app.setMenu(null);
     app.status(`Placing a copy of ${plainName(src)} · ${src.kind === "line" ? "press on the ground and drag to draw it" : "click the map to put it down"} · Escape cancels`, "info");
     canvas.focus({ preventScroll: true });
     refreshGhost();
   }
-  /** The copy is down: it gets the original's note and name in one save of the drawing as it stands (whatever is
-   *  selected now). A copy whose first save is still retrying takes them on the map at once, and its retry carries them
-   *  (40's save keeps a change to a drawing not saved yet and sends it when it lands). */
+  /** The copy is down: it gets the original's note, name and a rectangle's length in one save of the drawing as it
+   *  stands (whatever is selected now). A copy whose first save is still retrying takes them on the map at once, and its
+   *  retry carries them (40's save keeps a change to a drawing not saved yet and sends it when it lands). */
   async function finishCopy(s: Submission, copy: NonNullable<typeof copying>): Promise<void> {
     const now = tool.subs.get(s.id);
-    if (!now || (!copy.note && !copy.label)) return;
-    await tool.save({ ...now, note: copy.note ?? now.note ?? null, label: copy.label ?? now.label ?? null });
+    if (!now || (!copy.note && !copy.label && !copy.lengthM)) return;
+    await tool.save({ ...now, note: copy.note ?? now.note ?? null, label: copy.label ?? now.label ?? null, ...(copy.lengthM && now.shape === "square" ? { lengthM: copy.lengthM } : {}) });
   }
   /** The thing already there a client pixel points at (65's thingUnderPointer): none over a drawing, else a bridge's road
    *  by its deck or a tree standing in front of the point (by the ray), else the thing on the ground there; no tree at all
@@ -572,29 +553,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     showGhost(ghostAt);
   }
   app.on("menu", () => refreshGhost());
-  // Over the ghost or the selected place I may shape, the wheel (a two-finger scroll) turns it, 9° a mouse notch (0.09° a pixel), and a
-  // pinch (a trackpad sends it as ctrl and the wheel) resizes it; a change to the selection is saved once the wheel
-  // rests. Shift and the wheel turn them from anywhere; elsewhere the wheel and the pinch are the camera's.
-  let turnTimer: ReturnType<typeof setTimeout> | null = null;
-  container.addEventListener("wheel", (ev) => {
-    if (gesture) return;
-    const p = tool.mode === "select" || tool.mode === "place" ? ground.pick(ev.clientX, ev.clientY) : null;
-    const px = (Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX) * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
-    const deg = ev.shiftKey ? Math.sign(px) * 5 : px * 0.09, factor = Math.exp(-ev.deltaY * 0.01);
-    if (tool.mode === "place" && (ev.shiftKey || overGhost(p))) {
-      ev.preventDefault(); ev.stopPropagation();
-      if (ev.ctrlKey) tool.resizePlacement(factor); else tool.turnPlacement(deg);
-      return;
-    }
-    const sel = tool.selected();
-    const over = ev.shiftKey && sel?.kind === "point" && tool.shapeable(sel) && !tool.isProvisional(sel) ? sel : overSelection(p);
-    if (!over) return;
-    ev.preventDefault(); ev.stopPropagation();
-    if (ev.ctrlKey) act(tool.resizeSelection(factor, true), "Resizing the shape");
-    else act(tool.setRotation((over.rotationDeg ?? 0) + deg, true), "Turning the shape");
-    if (turnTimer) clearTimeout(turnTimer);
-    turnTimer = setTimeout(() => { turnTimer = null; const s = tool.selected(); if (s) act(tool.setStyle({ widthM: s.widthM }), "Shaping the shape"); }, 400);
-  }, { capture: true, passive: false });
+  // The wheel, a two-finger scroll and a trackpad pinch (ctrl and the wheel) are the camera's everywhere, over the
+  // ghost and the selection too: a drawing is turned and sized only by its selection box (Eric, 2026-11-04).
 
   // ── clicks: place, select ──────────────────────────────────────────────
   let down: { x: number; y: number; button: number } | null = null;
@@ -620,7 +580,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // (Eric, 2026-11-04: "just select the top one and make the others here appear in the modal"; the list at the
     // pointer, openPickList, is kept for a later look)
     const under = drawingsUnder(clientX, clientY, p);
-    const hit = under[0] ?? null;
+    // a click that also meets the drawing already selected takes another one there (Eric, 2026-11-04: "when I click to
+    // select another proposal, it deselects the one I'm on"); on the selection alone it stays
+    const hit = under.find((s) => s.id !== tool.selectedId) ?? under[0] ?? null;
     // a thing already there (a tree in front, or the court or path on the ground): its panel, and no cluster selected
     const thing = thingUnder(clientX, clientY, p, hit);
     if (thing) { tool.selectExisting(thing); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
@@ -768,11 +730,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       app.clearStatus();
       return;
     }
-    if ((ev.key === "r" || ev.key === "R") && tool.mode === "place") { tool.turnPlacement(ev.shiftKey ? -15 : 15); return; }
     const sel = tool.selected();
     // Delete and Backspace take my + back (hidden, never deleted; Undo in the notice for 5 s), the same as the card's "−"
     if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.editable(sel)) { ev.preventDefault(); act(chrome!.withdrawSelected(), "Taking your + back"); }
-    if ((ev.key === "r" || ev.key === "R") && sel?.kind === "point" && tool.shapeable(sel)) act(tool.setRotation((sel.rotationDeg ?? 0) + (ev.shiftKey ? -15 : 15)), "Turning the shape");
   });
 
   // ── load existing, then keep in step with the room ─────────────────────
@@ -780,14 +740,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   chrome.render();
   app.setSubmissions(tool.submissions());
   // Not absorbed while someone is mid-edit: a gesture, a field of the card or the popup (a refresh would put the
-  // stored note or width back under their cursor), a Shift-wheel turn waiting to be saved, a write still on its
+  // stored note or width back under their cursor), a write still on its
   // way (the list may carry the old version); and a list asked for before the tool's last change is stale.
   const editing = () => { const a = document.activeElement; return !!a && !!a.closest("#draw-card, #shape-popup") && a.matches("input, textarea, select"); };
   let retry: ReturnType<typeof setTimeout> | null = null;
   async function refresh(): Promise<void> {
     const asked = Date.now();
     const fresh = await store.list();
-    if (gesture || tool.busy() || editing() || turnTimer || tool.writesInFlight() > 0 || tool.lastChangeAt >= asked) {
+    if (gesture || tool.busy() || editing() || tool.writesInFlight() > 0 || tool.lastChangeAt >= asked) {
       retry ??= setTimeout(() => { retry = null; void refresh().catch((e: unknown) => app.report(e, "Refreshing the drawings")); }, 1000);
       return;
     }

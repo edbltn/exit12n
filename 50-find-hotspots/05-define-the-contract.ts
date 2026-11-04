@@ -30,9 +30,12 @@ export interface Submission {
   familyId?: string;
   /** Line width, or point diameter (circle) / side (square), in metres. Clamped to [0.05, 100]: one mistyped width must not set the grid for everyone. */
   widthM: number;
+  /** A rectangle: a square's length along its turned Y axis (widthM is then its X extent), clamped as widthM is.
+   *  Absent: a square. Ignored for circles and lines. */
+  lengthM?: number;
   /** Points only; defaults to "circle". Ignored for lines. */
   shape?: Shape;
-  /** Squares: how far the square is turned, degrees clockwise from north. */
+  /** Squares: how far the square (or rectangle) is turned, degrees clockwise from north. */
   rotationDeg?: number;
   color: string;
   /** Point: one coordinate (extra ones are ignored). Line: the densified surface path, ≥ 2 coordinates. */

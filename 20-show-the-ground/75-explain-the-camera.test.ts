@@ -16,7 +16,7 @@ describe("the camera's tip", () => {
     expect(selection).toBeNull();
   });
   it("adds how to turn the selection when there is one", () => {
-    expect(cameraTipLines(false, true).selection).toBe("R or the knob rotates it");
+    expect(cameraTipLines(false, true).selection).toBe("The box's knob turns it");
   });
   it("gives fingers their own gestures", () => {
     expect(cameraTipLines(true, false).gestures).toContain("Two fingers twist to rotate");

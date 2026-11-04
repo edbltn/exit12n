@@ -9,9 +9,9 @@
 // there makes a bend (the circle filled while it moves), a click on that bend removes it; the
 // path's start, hovered, shows its circle and no "+" (there is none since 2026-11-01), and dragged 10 m it moves (on the
 // 0.5 m grid) with only the first leg re-routed, the path still two-ended. The bench's selection
-// box: its stem turns it (5° steps, a readout in degrees), a corner resizes it (a readout in
-// metres), the wheel over it turns it (9° for 100 px), ctrl and the wheel (a trackpad's pinch) resize it, a
-// two-finger touch pinch resizes it, and the wheel elsewhere still zooms the camera. Votes: a
+// box: its stem turns it (5° steps, a readout in degrees), a corner resizes it (a readout in metres), an edge
+// midpoint dragged 3 m makes it a rectangle 3 m longer (a W × L readout; Undo puts it back); over it the wheel, ctrl and the wheel (a trackpad's pinch), a two-finger touch pinch and R move the camera
+// (or nothing) and never turn or size it (Eric, 2026-11-04), as the wheel elsewhere zooms the camera. Votes: a
 // second voter (another browser) dragging the bench makes a second drawing, theirs, with their
 // vote, forked from the first, which is unchanged; the author still moves the bench after
 // someone else voted on it.
@@ -366,7 +366,7 @@ try {
     await page.evaluate((id) => { const t = window.exit12n.tools; t.setMode("select"); t.select(id); }, result.benchId);
     await frame(result.benchId, 45);
     await need("the bench's box", () => document.querySelectorAll(".handle-corner").length === 4 && document.querySelectorAll(".handle-rotate").length === 1, null);
-    Object.assign(box, await page.evaluate(() => ({ corners: document.querySelectorAll(".handle-corner").length, stem: document.querySelectorAll(".handle-rotate").length, oldKnobs: document.querySelectorAll(".handle-turn, .handle-size").length })));
+    Object.assign(box, await page.evaluate(() => ({ corners: document.querySelectorAll(".handle-corner").length, edges: document.querySelectorAll(".handle-edge").length, stem: document.querySelectorAll(".handle-rotate").length, oldKnobs: document.querySelectorAll(".handle-turn, .handle-size").length })));
     await shot(`${shots}/v12-selection-box.png`);
     const [bcx, bcy] = (await benchNow()).coords[0];
     // the stem dragged to 60° from north, 4 m out
@@ -400,24 +400,56 @@ try {
       await page.mouse.up();
       box.scaled = +((await saved("the corner's resize saved", result.benchId, `s.widthM !== ${b0.widthM}`)).widthM / b0.widthM).toFixed(2);
     });
-    // the wheel over it turns it 9° a notch (0.09° a pixel); ctrl and the wheel (a trackpad pinch) resize it; both saved once it rests
-    await part("wheel", async () => {
+    // a midpoint (Eric, 2026-11-04: "the selection box has midpoints"): the north edge's dragged 3 m further out makes the
+    // bench a rectangle, about 3 m longer and as wide, the readout "W × L m"; one "resize" entry, and Undo puts it back
+    await part("midpoint", async () => {
+      await frames();
+      const b0 = await benchNow();
+      const a = ((b0.rotationDeg ?? 0) * Math.PI) / 180, l0 = b0.lengthM ?? b0.widthM, [cx, cy] = b0.coords[0];
+      const along = (d) => screenAt(cx + d * Math.sin(a), cy + d * Math.cos(a));
+      const from = await along(l0 / 2), to = await along(l0 / 2 + 3);
+      // the edge handle nearest the north edge's middle, and the pointer meets it first there
+      const h = await page.evaluate(([fx, fy]) => {
+        const all = [...document.querySelectorAll(".handle-edge")].map((e) => { const r = e.getBoundingClientRect(); return { e, x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        all.sort((p, q) => Math.hypot(p.x - fx, p.y - fy) - Math.hypot(q.x - fx, q.y - fy));
+        const n = all[0];
+        return n ? { x: n.x, y: n.y, off: Math.hypot(n.x - fx, n.y - fy), top: n.e.contains(document.elementFromPoint(n.x, n.y)) } : null;
+      }, [from.x, from.y]);
+      if (!h || h.off > 4 || !h.top) throw new Error(`no north midpoint the pointer meets (${JSON.stringify(h)})`);
+      await page.mouse.move(h.x, h.y); await page.mouse.down();
+      for (let i = 1; i <= 8; i++) await page.mouse.move(h.x + ((to.x - h.x) * i) / 8, h.y + ((to.y - h.y) * i) / 8);
+      box.edgeReadout = await readout();
+      await page.mouse.up();
+      const r = await saved("the midpoint's stretch saved", result.benchId, `(s.lengthM ?? s.widthM) > ${l0 + 1}`);
+      const row = await storedNow(result.benchId);
+      box.stretch = { lengthBy: +((row.lengthM ?? row.widthM) - l0).toFixed(2), widthKept: row.widthM === b0.widthM,
+        southKept: (() => { const s0 = [cx - (l0 / 2) * Math.sin(a), cy - (l0 / 2) * Math.cos(a)], c = row.coords[0], l = row.lengthM; return +Math.hypot(c[0] - (l / 2) * Math.sin(a) - s0[0], c[1] - (l / 2) * Math.cos(a) - s0[1]).toFixed(2); })(),
+        entry: await page.evaluate(() => window.exit12n.tools.history.undoLabel()), page: r.lengthM };
+      await shot(`${shots}/v12-midpoint.png`);
+      await page.evaluate(() => window.exit12n.tools.history.undo());
+      const back = await saved("Undo put the bench back", result.benchId, `!s.lengthM || Math.abs(s.lengthM - ${l0}) < 0.01`);
+      const backRow = await storedNow(result.benchId);
+      box.stretch.undone = (backRow.lengthM ?? backRow.widthM) === l0 && JSON.stringify(backRow.coords) === JSON.stringify(b0.coords) && !!back;
+    });
+    // over it the wheel, ctrl and the wheel (a trackpad pinch) and R are the camera's or nothing's: it zooms, and the bench
+    // stays as it is, nothing saved (Eric, 2026-11-04: rotation and size only through the selection box)
+    const overIt = async (name, how) => part(name, async () => {
       await frames();
       const bs = await screenAt(bcx, bcy);
       const b0 = await benchNow();
+      const dist0 = await page.evaluate(() => window.exit12n.rig.pose.distance);
       await page.mouse.move(bs.x, bs.y);
-      await page.mouse.wheel(0, 100);
-      box.wheelTurn = ((((await saved("the wheel's turn saved", result.benchId, `(s.rotationDeg ?? 0) !== ${b0.rotationDeg ?? 0}`)).rotationDeg - b0.rotationDeg) + 360) % 360);
+      await how();
+      box[`${name}Zoomed`] = name === "r-key" ? null : await until((d) => window.exit12n.rig.pose.distance !== d, dist0, 15_000);
+      await page.waitForTimeout(800); // longer than any save once a gesture rests
+      await frames();
+      box[`${name}Kept`] = JSON.stringify(await benchNow()) === JSON.stringify(b0);
     });
-    await part("ctrl-wheel", async () => {
-      const bs = await screenAt(bcx, bcy);
-      const b0 = await benchNow();
-      await page.mouse.move(bs.x, bs.y);
-      await page.keyboard.down("Control"); await page.mouse.wheel(0, -40); await page.keyboard.up("Control");
-      box.pinchScale = +((await saved("the ctrl-wheel's resize saved", result.benchId, `s.widthM !== ${b0.widthM}`)).widthM / b0.widthM).toFixed(2);
-      await shot(`${shots}/v12-pinch.png`);
-    });
-    // elsewhere the wheel is the camera's: it zooms, and the bench stays as it is
+    await overIt("wheel", () => page.mouse.wheel(0, 100));
+    await overIt("ctrl-wheel", async () => { await page.keyboard.down("Control"); await page.mouse.wheel(0, -40); await page.keyboard.up("Control"); });
+    await overIt("r-key", async () => { await page.keyboard.press("r"); await page.keyboard.press("Shift+R"); });
+    await shot(`${shots}/v12-wheel-over-it.png`);
+    // elsewhere the wheel is the camera's too: it zooms, and the bench stays as it is
     await part("camera", async () => {
       const b0 = await benchNow();
       const dist0 = await page.evaluate(() => window.exit12n.rig.pose.distance);
@@ -427,16 +459,16 @@ try {
       box.benchKept = JSON.stringify(await benchNow()) === JSON.stringify(b0);
     });
     console.log("box:", JSON.stringify(box));
-    const ok = box.corners === 4 && box.stem === 1 && box.oldKnobs === 0 && /^\d+°$/.test(box.turnReadout ?? "") && box.turned % 5 === 0 && Math.abs(box.turned - 60) <= 15
-      && /^\d+(\.\d)? m$/.test(box.sizeReadout ?? "") && box.scaled >= 1.2 && box.scaled <= 2.2 && Math.abs(box.wheelTurn - 9) < 0.01 && box.pinchScale > 1.3 && box.cameraZoomed && box.benchKept;
-    say("Selection box", ok, "four corners and a stem, no knobs; the stem turns it on 5° steps with a readout, a corner resizes it with a readout, the wheel turns it 9° for 100 px, ctrl and the wheel resize it, elsewhere the wheel zooms the camera",
+    const ok = box.corners === 4 && box.edges === 4 && box.stem === 1 && box.oldKnobs === 0 && /^\d+°$/.test(box.turnReadout ?? "") && box.turned % 5 === 0 && Math.abs(box.turned - 60) <= 15
+      && /^\d+(\.\d)? m$/.test(box.sizeReadout ?? "") && box.scaled >= 1.2 && box.scaled <= 2.2
+      && /^\d+\.\d × \d+\.\d m$/.test(box.edgeReadout ?? "") && Math.abs((box.stretch?.lengthBy ?? 0) - 3) <= 0.6 && box.stretch?.widthKept && (box.stretch?.southKept ?? 9) < 0.3
+      && /^resize /.test(box.stretch?.entry ?? "") && box.stretch?.undone
+      && box.wheelZoomed && box.wheelKept && box["ctrl-wheelZoomed"] && box["ctrl-wheelKept"] && box["r-keyKept"] && box.cameraZoomed && box.benchKept;
+    say("Selection box", ok, "four corners, four edge midpoints and a stem, no knobs; the north midpoint dragged 3 m stretches it about 3 m (W × L readout, its width and south edge kept, one resize entry, Undo puts it back); the stem turns it on 5° steps with a readout, a corner resizes it with a readout, over it the wheel and ctrl and the wheel zoom the camera and R does nothing (the bench unchanged), elsewhere the wheel zooms the camera",
       Object.keys(box.errors).length ? `stopped in ${JSON.stringify(box.errors)}` : "");
   });
-  // two fingers on the bench, spread apart: a touch pinch resizes it. Framed from heading 160 every run (the heading the
-  // Ends step used to leave): from there a scanned tree's crown stands nearer the camera than the bench's centre. Since
-  // the bench stands on the ground (c5b4869, no lift) the press meets the crown first and is refused, and the pinch zooms
-  // the camera instead: an app finding (fix-checks report), kept failing here on purpose until the press prefers the
-  // drawing it hits over a nearer crown.
+  // two fingers on the selected bench, spread apart: the camera zooms and the bench keeps its size (Eric, 2026-11-04: a
+  // pinch never sizes or turns a drawing). Framed from heading 160 every run.
   await step("Touch pinch", async () => {
     await page.evaluate((id) => { const t = window.exit12n.tools; t.setMode("select"); t.select(id); }, result.benchId);
     const [bcx, bcy] = (await benchNow()).coords[0];
@@ -454,10 +486,12 @@ try {
       for (const d of [8, 12, 16, 20]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(d) });
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     } finally { await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {}); }
-    const resized = await saved("the pinch's resize saved", result.benchId, `s.widthM !== ${b0.widthM}`).catch((e) => e);
-    const touchScale = resized instanceof Error ? 1 : +(resized.widthM / b0.widthM).toFixed(2);
-    say("Touch pinch", touchScale > 1.3, "two fingers spread on the bench resize it", resized instanceof Error
-      ? `the bench kept its size (${resized.message}); the camera ${(await page.evaluate(() => window.exit12n.rig.pose.distance)) !== dist0 ? "zoomed instead: the press did not take the bench" : "did not move"}` : `scaled ${touchScale}`);
+    const zoomed = await until((d) => window.exit12n.rig.pose.distance !== d, dist0, 15_000);
+    await page.waitForTimeout(800);
+    const now = await benchNow(), stored = await storedNow(result.benchId);
+    const kept = JSON.stringify(now) === JSON.stringify(b0) && stored?.widthM === b0.widthM && (stored?.rotationDeg ?? 0) === (b0.rotationDeg ?? 0);
+    say("Touch pinch", zoomed && kept, "two fingers spread on the bench zoom the camera; the bench keeps its size and turn",
+      `camera ${zoomed ? "zoomed" : "did not move"}; bench ${kept ? "kept" : `changed: ${JSON.stringify({ was: [b0.widthM, b0.rotationDeg], now: [now?.widthM, now?.rotationDeg], stored: [stored?.widthM, stored?.rotationDeg] })}`}`);
   });
 
   // ── votes: a second voter's drag makes a drawing of theirs; the author's stays, and stays the author's to change ──

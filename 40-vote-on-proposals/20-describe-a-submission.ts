@@ -31,7 +31,9 @@ export interface Submission {
   id: string;
   kind: Kind;
   typeId: string;
-  widthM: number;          // line width, or point diameter/side
+  widthM: number;          // line width, or point diameter/side (a rectangle's X extent, across its turned frame)
+  /** A rectangle: a square's length along its turned Y axis (absent, or equal to widthM, is a square; a circle ignores it). */
+  lengthM?: number;
   shape?: Shape;           // points only
   color: string;
   coords: XYZ[];           // point: one; line: the densified surface path, local metres (z = surface height)
@@ -85,6 +87,7 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   kind: z.enum(["point", "line"]),
   typeId: z.string(),
   widthM: z.number(),
+  lengthM: z.number().positive().nullish().transform((v) => v ?? undefined),
   shape: z.enum(["circle", "square"]).nullish().transform((v) => v ?? undefined),
   color: z.string(),
   coords: z.array(xyz).min(1),
@@ -109,6 +112,11 @@ export interface SubmissionStore {
   update(s: Submission): Promise<Submission>;
   remove(id: string): Promise<void>;
   vote(id: string, voterId: string, dir: 1 | -1 | 0): Promise<Submission>;
+}
+
+/** A place's extent along its turned Y axis: a square's lengthM (a rectangle), else its width (a circle, a square). */
+export function lengthOf(s: { widthM: number; lengthM?: number; shape?: Shape }): number {
+  return s.shape === "square" && s.lengthM ? s.lengthM : s.widthM;
 }
 
 export function netVotes(s: Submission): number {

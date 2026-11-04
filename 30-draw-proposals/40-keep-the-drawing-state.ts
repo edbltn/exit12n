@@ -9,8 +9,8 @@
 //   select, a line of mine ──grab a node──▶ bend there │ grab a bend──▶ move it │ grab an end──▶ move it ──release──▶ (save)
 //                          ──drag an end's + (beginExtend)──▶ a new leg off that end ──release──▶ (save)
 //                                       grab a bend and let go without moving──▶ (it is removed, the path re-routed)
-//   select, a point of mine ──drag──▶ move it ──release──▶ (save); turn and resize from the selection box, the wheel,
-//                                     the pinch or the popup
+//   select, a point of mine ──drag──▶ move it ──release──▶ (save); turn and resize from the selection box only
+//                                     (or the card's fields)
 //   select, a thing that is there (a tree, a court, a walk path, a road) ──click──▶ it selected (selectExisting: nothing
 //                            is made; its here-today card) ──+ / −──▶ (voteOnThing: my vote on its remove-<kind>, made on
 //                            the first vote; + is a − on the removal, keep it). The move of a thing (beginMoveExisting: place,
@@ -39,7 +39,7 @@ import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { TYPES_BY_ID, clampWidth, defaultTypeFor, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, hasSupport, isChange, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, hasSupport, isChange, lengthOf, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
 import { History, type Action, type Replayed } from "./45-remember-the-actions";
@@ -82,16 +82,17 @@ export const plainName = (s: { typeId: string; label?: string | null }): string 
 /** The selection an action found or left: a drawing, a thing that is there, or nothing. */
 interface Sel { id: string | null; thing: Thing | null }
 /** What an edit of a drawing can change (the fields an undo puts back, where they differ). */
-const EDIT_FIELDS = ["typeId", "widthM", "shape", "color", "coords", "waypoints", "rotationDeg", "label", "note"] as const;
+const EDIT_FIELDS = ["typeId", "widthM", "lengthM", "shape", "color", "coords", "waypoints", "rotationDeg", "label", "note"] as const;
 const differs = (a: Submission, b: Submission, k: (typeof EDIT_FIELDS)[number]) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null);
 /** How the history names an edit, from the drawing before and after it: "move Bench", "resize Bench", "turn Bench". */
 export function editLabel(was: Submission, now: Submission): string {
   const n = plainName(was), d = (k: (typeof EDIT_FIELDS)[number]) => differs(was, now, k);
   if (d("typeId")) return `change ${n} to ${plainName(now)}`;
-  if (was.kind === "point" && d("coords")) return `move ${n}`;
-  if (d("waypoints") || d("coords")) return `reshape ${n}`;
+  // an edge of a rectangle dragged moves its centre too: still a resize
+  if (was.kind === "point" && d("coords") && !d("widthM") && !d("lengthM")) return `move ${n}`;
+  if (d("waypoints") || (d("coords") && was.kind === "line")) return `reshape ${n}`;
   if (d("shape")) return `make ${n} ${now.shape === "square" ? "square" : "round"}`;
-  if (d("widthM")) return was.kind === "line" ? `change the width of ${n}` : `resize ${n}`;
+  if (d("widthM") || d("lengthM")) return was.kind === "line" ? `change the width of ${n}` : `resize ${n}`;
   if (d("rotationDeg")) return `turn ${n}`;
   if (d("label")) return `rename ${n}`;
   if (d("note")) return `edit the note on ${n}`;
@@ -212,7 +213,7 @@ export class DrawingTool {
   /** The selection and a drawing being placed always show in full. */
   strength(s: Submission): number { return s.id === this.selectedId || this.pending.has(s.id) ? 1 : this.opacityOf(s); }
   style: Style = styleOf(defaultTypeFor("point"));
-  /** The turn a new place gets (degrees clockwise from north): the ghost shows it, R and Shift and the wheel set it. */
+  /** The turn a new place gets (degrees clockwise from north): the ghost shows it; a copy takes its original's. */
   placeTurnDeg = 0;
   /** Drawings put down whose first save (with their author's +) is still on its way, or has failed and waits for a retry. */
   private readonly pending = new Set<string>();
@@ -996,6 +997,18 @@ export class DrawingTool {
     return this.setStyle({ widthM: sel.widthM * factor }, quiet);
   }
 
+  /** The selected place's width and length, and its centre (an edge of its box dragged: the opposite edge stays);
+   *  `quiet` previews without saving. A square only: a circle has no length. */
+  async setExtent(e: { widthM: number; lengthM: number; centre: [number, number] | null }, quiet = false): Promise<void> {
+    const sel = this.selected();
+    if (!sel || sel.kind !== "point" || sel.shape !== "square" || !this.shapeable(sel) || isChange(sel)) return;
+    const widthM = clampWidth("point", e.widthM), lengthM = clampWidth("point", e.lengthM);
+    const coords: XYZ[] = e.centre ? [this.deps.toXYZ(this.deps.toLatLon([e.centre[0], e.centre[1], 0]))] : sel.coords;
+    const next: Submission = { ...sel, widthM, lengthM, coords };
+    this.style.widthM = widthM;
+    if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next, true);
+  }
+
   // ── selection, style, votes, notes ─────────────────────────────────────
   /** Select a drawing (or none): this viewer's choice, one entry in the history when it changes the selection. */
   select(id: string | null): void {
@@ -1003,6 +1016,8 @@ export class DrawingTool {
     this.setSelection(id);
     this.rememberSelection(before);
   }
+  /** Put the selection back without remembering it (00: a press that grabbed a drawing turned out to be a click). */
+  reselectQuietly(id: string | null): void { if (this.selectedId !== id) this.setSelection(id && this.subs.has(id) ? id : null); }
   /** Select without remembering it: the tool's own steps (a placement, a withdrawal, a grab, Show again). */
   private setSelection(id: string | null): void {
     this.selectedId = id;
@@ -1027,6 +1042,8 @@ export class DrawingTool {
     if (!this.shapeable(sel)) return;
     const st = this.style;
     const next: Submission = { ...sel, typeId: st.typeId, widthM: st.widthM, shape: sel.kind === "point" ? st.shape : undefined, color: st.color };
+    // a rectangle's length is kept by a change of width (the card's W), and goes with its square shape
+    if (next.shape !== "square") delete next.lengthM;
     if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next, true);
   }
   /** Pick a type from a menu: it restyles the selection (same kind, mine), or arms the tool of its kind. */
@@ -1172,7 +1189,9 @@ export function distanceTo(s: Submission, x: number, y: number): number {
   const a = ((s.rotationDeg ?? 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
   // into the square's frame: turned clockwise by `a` (east = +x, north = +y)
   const u = dx * cos - dy * sin, v = dx * sin + dy * cos;
-  return Math.max(Math.abs(u), Math.abs(v)) - s.widthM / 2;
+  // a rectangle: its width across (u), its length along (v); inside, the nearer edge; outside, the distance to the box
+  const du = Math.abs(u) - s.widthM / 2, dv = Math.abs(v) - lengthOf(s) / 2;
+  return du <= 0 && dv <= 0 ? Math.max(du, dv) : Math.hypot(Math.max(du, 0), Math.max(dv, 0));
 }
 
 /** The node of a path nearest a local point: the point's place along the path (its nearest point there) snapped to
@@ -1225,21 +1244,44 @@ export function extendSpots(s: Submission, gapM: number): Record<"start" | "end"
   return { start: beyond(wps[0]!, path), end: beyond(wps[wps.length - 1]!, [...path].reverse()) };
 }
 
-/** A place's CAD-style selection box: its footprint's square (a circle's bounding one), turned with it, corners from
- *  its north-west clockwise; the middle of its north edge, and the stem's end beyond it where the turn handle sits. */
-export function selectionBox(s: Submission): { corners: [number, number][]; edge: [number, number]; stem: [number, number] } {
+/** A place's CAD-style selection box: its footprint's square or rectangle (a circle's bounding square), turned with
+ *  it, corners from its north-west clockwise; the middle of each edge (north, east, south, west: a square's edge
+ *  handles); the middle of its north edge, and the stem's end beyond it where the turn handle sits. */
+export function selectionBox(s: Submission): { corners: [number, number][]; mids: [number, number][]; edge: [number, number]; stem: [number, number] } {
   const [cx, cy] = s.coords[0]!;
-  const h = s.widthM / 2, a = ((s.rotationDeg ?? 0) * Math.PI) / 180;
-  // clockwise from north: north is (sin a, cos a), east is (cos a, -sin a)
-  const at = (u: number, v: number): [number, number] => [cx + u * Math.cos(a) + v * Math.sin(a), cy - u * Math.sin(a) + v * Math.cos(a)];
-  return { corners: [at(-h, h), at(h, h), at(h, -h), at(-h, -h)], edge: at(0, h), stem: at(0, h + Math.max(1.5, 0.25 * h)) };
+  const h = s.widthM / 2, l = lengthOf(s) / 2, a = ((s.rotationDeg ?? 0) * Math.PI) / 180;
+  const at = (u: number, v: number): [number, number] => frameAt(cx, cy, a, u, v);
+  return { corners: [at(-h, l), at(h, l), at(h, -l), at(-h, -l)], mids: [at(0, l), at(h, 0), at(0, -l), at(-h, 0)], edge: at(0, l), stem: at(0, l + Math.max(1.5, 0.25 * l)) };
+}
+/** A point (u across, v along) in a place's frame turned `a` radians clockwise from north, in local metres:
+ *  north is (sin a, cos a), east is (cos a, -sin a). */
+function frameAt(cx: number, cy: number, a: number, u: number, v: number): [number, number] {
+  return [cx + u * Math.cos(a) + v * Math.sin(a), cy - u * Math.sin(a) + v * Math.cos(a)];
 }
 
 /** A corner dragged from `grab` to `now`: the width scaled uniformly by how much further from the centre it is. */
 export function scaledWidth(s: Submission, grab: [number, number], now: [number, number]): number {
+  return scaledExtent(s, grab, now).widthM;
+}
+/** A corner dragged from `grab` to `now`: width and length scaled together by how much further from the centre it is. */
+export function scaledExtent(s: Submission, grab: [number, number], now: [number, number]): { widthM: number; lengthM: number } {
   const [cx, cy] = s.coords[0]!;
-  const from = Math.hypot(grab[0] - cx, grab[1] - cy) || 1e-6;
-  return clampWidth(s.kind, (s.widthM * Math.hypot(now[0] - cx, now[1] - cy)) / from);
+  const f = Math.hypot(now[0] - cx, now[1] - cy) / (Math.hypot(grab[0] - cx, grab[1] - cy) || 1e-6);
+  return { widthM: clampWidth(s.kind, s.widthM * f), lengthM: clampWidth(s.kind, lengthOf(s) * f) };
+}
+/** An edge of a square's box (0 north, 1 east, 2 south, 3 west, in its turned frame) dragged to `now`: that edge
+ *  only moves, the opposite one stays; the new width (east, west) or length (north, south) and the centre between. */
+export function edgeResized(s: Submission, side: number, now: [number, number]): { widthM: number; lengthM: number; centre: [number, number] } {
+  const [cx, cy] = s.coords[0]!;
+  const a = ((s.rotationDeg ?? 0) * Math.PI) / 180, dx = now[0] - cx, dy = now[1] - cy;
+  const u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a);
+  const w = s.widthM, l = lengthOf(s);
+  if (side === 0 || side === 2) {
+    const sign = side === 0 ? 1 : -1, len = clampWidth(s.kind, sign * v + l / 2);
+    return { widthM: w, lengthM: len, centre: frameAt(cx, cy, a, 0, sign * (len / 2 - l / 2)) };
+  }
+  const sign = side === 1 ? 1 : -1, wid = clampWidth(s.kind, sign * u + w / 2);
+  return { widthM: wid, lengthM: l, centre: frameAt(cx, cy, a, sign * (wid / 2 - w / 2), 0) };
 }
 
 /** A turn snapped to 5° (15° with `coarse`, Shift), in [0, 360). */
@@ -1250,6 +1292,6 @@ export function snapTurn(deg: number, coarse = false): number {
 
 /** Whether two versions of a drawing look and read the same (what a save would change; votes and names aside). */
 export function sameDrawing(a: Submission, b: Submission): boolean {
-  const shape = (s: Submission) => JSON.stringify([s.kind, s.typeId, s.widthM, s.shape ?? null, s.color, s.coords, s.waypoints ?? null, s.rotationDeg ?? 0, s.label ?? null, s.note ?? null]);
+  const shape = (s: Submission) => JSON.stringify([s.kind, s.typeId, s.widthM, s.lengthM ?? null, s.shape ?? null, s.color, s.coords, s.waypoints ?? null, s.rotationDeg ?? 0, s.label ?? null, s.note ?? null]);
   return shape(a) === shape(b);
 }
