@@ -143,7 +143,9 @@ try {
     await page.click("#draw-card #close");
     await need("the card closed and the Hotspots window back", () => document.getElementById("draw-card")?.hidden === true && document.getElementById("hotspot-card")?.hidden === false);
     await settled();
-    const l = await look();
+    // the window slides back into place over a few frames: read it once it stands under the toolbar (up to 5 s)
+    let l = await look();
+    for (let i = 0; i < 10 && !(l.hot.shown && placed(l.hot, l)); i++) { await new Promise((r) => setTimeout(r, 500)); l = await look(); }
     say("Close", l.hot.shown && placed(l.hot, l) && l.buttons.hotspots?.pressed === "true" && !l.buttons.drawing?.shown,
       "× closed the card, its button went, and the Hotspots window is maximised again", JSON.stringify(l));
   });
