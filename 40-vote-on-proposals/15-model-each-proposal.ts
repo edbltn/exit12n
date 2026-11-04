@@ -229,7 +229,7 @@ function post(r: number, h: number, color: string, x = 0, z = 0): Mesh {
   m.position.set(x, h / 2, z);
   return m;
 }
-function group(...parts: Object3D[]): Group { const g = new Group(); g.add(...parts); return g; }
+function group(...parts: Object3D[]): Group { const g = new Group(); if (parts.length) g.add(...parts); return g; } // add() with no argument logs an error in three.js (the amphitheater's empty group, 11/4)
 
 /** A slab of the shape's size, its top `h` above the ground, with a skirt down so a slope does not show under it. */
 function slab(w: number, d: number, h: number, color: string, shape: Shape): Mesh {
