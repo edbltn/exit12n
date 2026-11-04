@@ -92,6 +92,10 @@ export interface HotspotOptions {
   selectDrawing?: (id: string | null) => void;
   /** The drawings this viewer hid (the drawing step's set): out of the heat here, greyed in the Proposals list. */
   hidden?: ViewerHidden;
+  /** My drawings hidden for want of a + (the drawing step's), listed with the others so they can be shown again
+   *  (the rail's "Yours, hidden · Show again" line is gone; Eric, 2026-11-04). */
+  hiddenOfMine?: () => Submission[];
+  showAgain?: (id: string) => Promise<unknown>;
   /** Put a press of the Mine or Others' switch in the drawing step's history (undo-redo, 2026-11-03): its words, undo and redo. */
   remember?: (label: string, undo: () => void, redo: () => void) => void;
 }
@@ -656,15 +660,17 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const authorOf = (s: Submission) => (opts.me && s.authorId === opts.me.authorId ? "you" : s.authorName?.trim() || "someone");
   function renderProposals() {
     const hidden = opts.hidden;
-    const rows = byVotes(listed);
-    const nHidden = hidden ? rows.filter((s) => hidden.has(s.id)).length : 0;
+    const mineHidden = new Set((opts.hiddenOfMine?.() ?? []).map((s) => s.id));
+    const have = new Set(listed.map((s) => s.id));
+    const rows = byVotes([...listed, ...(opts.hiddenOfMine?.() ?? []).filter((s) => !have.has(s.id)) as typeof listed]);
+    const nHidden = rows.filter((s) => hidden?.has(s.id) || mineHidden.has(s.id)).length;
     renderKeepingFocus(listSlot, proposalsHeadHtml(rows.length, nHidden)
       + (rows.length ? `<div class="rows list">${rows.map((s) => proposalRowHtml({ id: s.id, name: nameOf(s), author: authorOf(s), net: netVotes(s), color: typeColor(s.typeId),
-        hidden: !!hidden?.has(s.id), on: s.id === app.state.selectedSubmissionId })).join("")}</div>` : `<p class="empty">Nothing on the map yet.</p>`));
+        hidden: !!hidden?.has(s.id) || mineHidden.has(s.id), on: s.id === app.state.selectedSubmissionId })).join("")}</div>` : `<p class="empty">Nothing on the map yet.</p>`));
     listSlot.querySelectorAll<HTMLElement>(".row.proposal[data-id]").forEach((r) => {
       const id = r.dataset.id!;
       r.querySelector(".open")!.addEventListener("click", () => openProposal(id));
-      r.querySelector(".eye")!.addEventListener("click", () => { if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); });
+      r.querySelector(".eye")!.addEventListener("click", () => { if (mineHidden.has(id)) { void opts.showAgain?.(id); return; } if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); });
     });
     listSlot.querySelector("#show-all-proposals")?.addEventListener("click", () => hidden?.showAll());
   }

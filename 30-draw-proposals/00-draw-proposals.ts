@@ -187,7 +187,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if (c.submissions) app.setSubmissions(tool.submissions());
     // the rail's "Yours, hidden: N" line (20/70): my drawings left with no +, each brought back with my +
-    if (c.submissions || c.chrome) ground.controls.setYoursHidden(tool.hiddenOfMine().map((s) => ({ id: s.id, name: nameOf(s) })), (id) => act(tool.showAgain(id), "Showing it again"));
+    // the rail's "Yours, hidden · Show again" line is gone (Eric, 2026-11-04): the View window's Proposals list carries them
     announcePlacing();
   };
   const tool = new DrawingTool({

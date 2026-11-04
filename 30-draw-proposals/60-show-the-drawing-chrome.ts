@@ -117,17 +117,17 @@ export interface CardView {
   cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
   /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
   names: { forWord: string; supporters: string; againstWord: string; opponents: string };
-  /** "Here too": the other proposals at this spot (the cluster's, and those whose footprints overlap), as markup, or "". */
+  /** "Other proposals": the other proposals at this spot (the cluster's, and those whose footprints overlap), as markup, or "". */
   others?: string;
 }
 /** One of the other proposals at a selected drawing's spot (Eric, 2026-11-04: the cluster's others belong in the
  *  proposal's card, not in a hotspots view). */
 export interface OtherHere { id: string; name: string; net: number; color: string }
-/** The "Here too" rows: each a button that selects that drawing; "" when there is none. */
+/** The "Other proposals" rows: each a button that selects that drawing; "" when there is none. */
 export function othersHereHtml(others: readonly OtherHere[]): string {
   if (!others.length) return "";
-  const rows = others.map((o) => `<button type="button" class="row other" data-id="${escapeHtml(o.id)}"><span class="swatch" style="background:${escapeHtml(o.color)}"></span><span class="name">${escapeHtml(o.name)}</span><span class="n net">${o.net > 0 ? "+" : ""}${o.net}</span></button>`).join("");
-  return fieldRow("Here too", `<div class="rows list others">${rows}</div>`, { cls: "others-row", attrs: `id="others-here"` });
+  const rows = others.map((o) => `<button type="button" class="row other" data-id="${escapeHtml(o.id)}" title="Select it"><span class="swatch" style="background:${escapeHtml(o.color)}"></span><span class="name">${escapeHtml(o.name)}</span><span class="n net">${o.net > 0 ? "+" : ""}${o.net}</span></button>`).join("");
+  return `<div class="group others-here" id="others-here"><div class="eyebrow">Other proposals</div><div class="rows list">${rows}</div></div>`;
 }
 const nb = (s: string) => s.replace(/ /g, "&nbsp;");
 /** Who voted one way, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more". */
@@ -186,7 +186,7 @@ export interface CardFacts {
   unsavedWhy?: string | null;
   /** The type switcher's tree shown, and which of its families is open. */
   typesShown?: boolean; popupOpen?: string | null;
-  /** The other proposals at this spot, for the "Here too" rows. */
+  /** The other proposals at this spot, for the "Other proposals" rows. */
   others?: readonly OtherHere[];
 }
 /** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then their
@@ -644,7 +644,7 @@ export class DrawingChrome {
       unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id) }, (id) => this.icon(id));
   }
   private bindCard(sel: Submission): void {
-    // "Here too": a row selects that proposal (the card then shows its own others)
+    // "Other proposals": a row selects that proposal (the card then shows its own others)
     this.card.querySelectorAll<HTMLButtonElement>("#others-here .row.other").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.id; if (id && this.tool.subs.has(id)) this.tool.select(id); }));
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
     card.querySelector("#close")!.addEventListener("click", () => t.select(null));

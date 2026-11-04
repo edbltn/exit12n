@@ -561,3 +561,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 /* ── lead (2026-11-04): the hover text at once, a small plate under the control (instantTips in 70) ── */
 .instant-tip { position: fixed; z-index: calc(var(--z-chrome) + 5); max-width: 36ch; padding: 4px 8px; font-size: var(--font-secondary); line-height: 1.4; pointer-events: none; white-space: normal; }
 .instant-tip[hidden] { display: none; }
+
+/* ── lead (2026-11-04): "Other proposals" on a drawing's card: the card's rows, as buttons (no browser button look) ── */
+.card .others-here .row.other { width: calc(100% + 8px); border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.card .others-here .row.other:hover { background: var(--hover-bg); }
+.card .others-here .swatch { width: 10px; height: 10px; flex: none; }
