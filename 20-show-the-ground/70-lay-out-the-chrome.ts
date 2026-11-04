@@ -425,6 +425,51 @@ function railFollowsTheMenu(app: App, rail: HTMLElement): void {
   app.on("menu", (menu) => { rail.classList.toggle("menu-open", !!menu); });
 }
 
+
+/** Where a tip plate stands for a control's box: under it, left-aligned, or above it when the bottom of the view is
+ *  nearer than `tipH` plus a margin (pure, for the test). */
+export function tipPlace(box: { left: number; right: number; top: number; bottom: number }, viewW: number, viewH: number, tipW: number, tipH: number): { left: number; top: number } {
+  const left = Math.max(8, Math.min(box.left, viewW - tipW - 8));
+  const top = box.bottom + 6 + tipH + 8 <= viewH ? box.bottom + 6 : box.top - 6 - tipH;
+  return { left, top };
+}
+
+/** Every control's hover text, at once (Eric, 2026-11-04: "make the buttons hover text fire immediately"). A browser
+ *  shows a `title` after about a second; this shows the same words in a small plate the moment the pointer enters a
+ *  control, and keeps the native tip from doubling it by holding the title in `data-title` while the pointer is there.
+ *  Touch has no hover, so a finger still gets the title on a long press. The words stay the control's `title` for
+ *  everyone reading the DOM (the checks, the tests). */
+function instantTips(): void {
+  const tip = document.createElement("div");
+  tip.className = "plate instant-tip";
+  tip.id = "instant-tip";
+  tip.setAttribute("role", "tooltip");
+  tip.hidden = true;
+  document.body.appendChild(tip);
+  let held: HTMLElement | null = null;
+  const hide = () => { if (held) { if (held.dataset.title !== undefined) { held.title = held.dataset.title; delete held.dataset.title; } held = null; } tip.hidden = true; };
+  const show = (el: HTMLElement) => {
+    const words = el.title || el.dataset.title || "";
+    if (!words) return;
+    hide();
+    held = el; el.dataset.title = words; el.title = "";
+    tip.textContent = words; tip.hidden = false;
+    const b = el.getBoundingClientRect(), r = tip.getBoundingClientRect();
+    const at = tipPlace(b, window.innerWidth, window.innerHeight, r.width, r.height);
+    tip.style.left = `${at.left}px`; tip.style.top = `${at.top}px`;
+  };
+  document.addEventListener("mouseover", (e) => {
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("button[title], [role=button][title], a[title], button[data-title], input[title], label[title]") ?? null;
+    if (!el) { if (held && !(e.target as HTMLElement | null)?.closest("#instant-tip")) hide(); return; }
+    if (el === held) return;
+    show(el);
+  });
+  document.addEventListener("mouseout", (e) => { if (held && e.target === held && !(held.contains(e.relatedTarget as Node | null))) hide(); });
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+  window.addEventListener("blur", hide);
+}
+
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
   const layers = viewWindow(app, hooks);
   if (treesKeptOff()) void hooks.setLayer("trees", false);
@@ -435,6 +480,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   creditTheSources(app, document.getElementById("toolbar")!);
   railSheet(rail);
   railFollowsTheMenu(app, rail);
+  instantTips();
   const setYoursHidden = yoursHiddenLine(rail);
   const windows = windowManager(rail, document.getElementById("toolbar")!);
   const list = layers.querySelector<HTMLElement>("#layers-list")!;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WindowStates, EYE, EYE_SHUT, YOURS_HIDDEN_CLASS, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
+import { tipPlace, WindowStates, EYE, EYE_SHUT, YOURS_HIDDEN_CLASS, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
 
 describe("the rail's 'Yours, hidden' line", () => {
   it("counts my hidden drawings and names the first two", () => {
@@ -92,5 +92,13 @@ describe("the windows (2026-11-04)", () => {
     expect(w.set("hotspots", true, { byUser: true, single: true }).sort()).toEqual(["drawing", "hotspots"]);
     expect(w.shown("drawing")).toBe(false);
     expect(w.get("drawing")!.present).toBe(true);
+  });
+});
+
+describe("the instant tip's place", () => {
+  it("stands under the control, left-aligned, and above it near the bottom of the view", () => {
+    expect(tipPlace({ left: 100, right: 140, top: 10, bottom: 54 }, 1280, 800, 120, 24)).toEqual({ left: 100, top: 60 });
+    expect(tipPlace({ left: 100, right: 140, top: 760, bottom: 790 }, 1280, 800, 120, 24)).toEqual({ left: 100, top: 730 });
+    expect(tipPlace({ left: 1230, right: 1270, top: 10, bottom: 54 }, 1280, 800, 120, 24).left).toBe(1152);
   });
 });
