@@ -47,7 +47,8 @@ import { asMove, moveOf, removalOf, thingName, type Thing } from "./65-pick-what
 
 export type Mode = "select" | "place" | "path";
 export interface LatLon { lat: number; lon: number }
-export interface Style { typeId: string; widthM: number; shape: Shape; color: string }
+/** `label`: the name a new drawing is saved with (a search's typed words, armed as create-your-own; 60's suggestions). */
+export interface Style { typeId: string; widthM: number; shape: Shape; color: string; label?: string | null }
 /** A path being pressed out: its press point and, once routed, its end and the leg between; and where the
  *  pointer is now (the live end's kite follows it before the route comes back). */
 export interface Draft { waypoints: LatLon[]; legs: (Leg | null)[]; cursor: LatLon | null }
@@ -392,7 +393,7 @@ export class DrawingTool {
     if (!leg || d.waypoints.length < 2) { this.deps.onChange({ paint: true, handles: true, chrome: true }); return null; }
     const s = this.style;
     let sub: Submission = {
-      id: newId(), kind: "line", typeId: s.typeId, widthM: s.widthM, color: s.color,
+      id: newId(), kind: "line", typeId: s.typeId, widthM: s.widthM, color: s.color, ...(s.label ? { label: s.label } : {}),
       coords: this.coordsOf([leg]), waypoints: d.waypoints.map((w) => this.deps.toXYZ(w)), authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
     // a walk path being moved: the drawn line is where it would go
@@ -889,7 +890,7 @@ export class DrawingTool {
     }
     const s = this.style;
     const sub: Submission = {
-      id: newId(), kind: "point", typeId: s.typeId, widthM: s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg,
+      id: newId(), kind: "point", typeId: s.typeId, widthM: s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg, ...(s.label ? { label: s.label } : {}),
       coords: [this.deps.toXYZ(p)], authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
     return this.putDown(sub, label);
