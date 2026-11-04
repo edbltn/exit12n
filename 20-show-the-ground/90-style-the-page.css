@@ -422,9 +422,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 /* ── overlap-copy (2026-11-03): "− Remove" on mine and the hint under the Cast row, Copy in the card's header, and the
    list a click opens where several proposals lie under it (60-show-the-drawing-chrome.ts) ── */
-.cast .down.wide { width: auto; padding: 0 10px; font-size: var(--font-secondary); font-weight: var(--weight-strong); white-space: nowrap; }
-.card .hint-under { margin-left: var(--label-column); padding-top: var(--space-1); }
-#draw-card .caption.hint-under { text-transform: none; letter-spacing: 0; }
 .card .head .copy { flex: none; }
 .pick-list { position: fixed; top: 0; left: 0; z-index: var(--z-dropdown); padding: var(--space-2) 0; min-width: 220px; max-width: min(340px, calc(100vw - 2 * var(--float-gutter))); font-size: var(--font-secondary); }
 .pick-list[hidden] { display: none; }
@@ -495,16 +492,63 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .toolbar .view-switches .tool.switch:last-child { border-right: 0; }
   .popover:not(#layers) { top: calc(var(--float-gutter) + 2 * var(--control-height) + var(--space-2) + 1px); }
 }
+/* ── topbar-bits (2026-11-04): ↶ Undo and ↷ Redo in the toolbar right after Select (#tool-history: 70 makes the slot,
+   62 fills it), two 32 px icon buttons on the toolbar's row (40 on a finger), dimmed while disabled; under 480 px they
+   start the toolbar's second row, before the Mine and Others' switches. Each switch carries a 14 px eye before its word
+   (70's EYE / EYE_SHUT, the Proposals rows' glyphs), open while on, shut while off, in the button's colour. The
+   lower-left .undo-redo block above no longer matches anything (62 no longer makes that plate). ── */
+.tool-history { display: flex; align-items: stretch; }
+.tool.icon { width: var(--control-compact); padding: 0; justify-content: center; flex: none; }
+.tool.icon .glyph { font-size: 16px; width: auto; line-height: 1; }
+.tool.icon:disabled { opacity: .45; cursor: default; }
+.tool.icon:disabled:hover { background: none; }
+.tool.switch .eye { display: inline-flex; flex: none; }
+.tool.switch .eye svg { width: 14px; height: 14px; }
+@media (max-width: 480px) {
+  .toolbar::after { content: ""; order: 9; flex-basis: 100%; height: 0; }
+  .toolbar .tool-history { order: 10; border-top: 1px solid var(--hairline); }
+  .toolbar .view-switches { order: 11; flex: 1 1 auto; }
+  .tool.icon .glyph { display: inline; }
+}
 
-/* ── undo-redo (2026-11-03): ↶ Undo and ↷ Redo in the lower-left gutter, stacked on the scale (62-offer-undo-and-redo.ts
-   keeps the scale's height in --scale-height), on the zoom cluster's plate; above the bottom sheet under 900 px ── */
-.undo-redo { position: absolute; left: var(--float-gutter); bottom: calc(var(--float-gutter) + var(--scale-height, 24px) + var(--space-2)); z-index: var(--z-chrome); display: flex; }
-.undo-redo button { height: var(--map-control-cell); padding: 0 var(--space-2); border: 1px solid var(--hairline); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
-  color: inherit; font: inherit; font-size: var(--font-secondary); line-height: 1; cursor: pointer; white-space: nowrap; }
-.undo-redo button + button { border-left: 0; }
-.undo-redo button:hover:not(:disabled) { background: var(--hover-bg-strong); }
-.undo-redo button:disabled { opacity: .45; cursor: default; }
+/* ── path-ends (2026-11-04): a path's node circle reads from the 800 m view (50-paint-the-drawings.ts): 18 px on screen at
+   any zoom, a 2.5 px ring in the path's colour over white at .95; a 4 px dot of the colour at its centre on a plain node,
+   an 8 px "×" of two 2 px strokes on a bend already there, a 10 px tick out of the path on an end. While a path is
+   selected the end circle stands on both its ends (.path-end, in a .path-end-hit area that takes the press); the plate
+   clears the bigger circle. ── */
+.waypoint-node { width: 18px; height: 18px; border-width: 2.5px; background: rgba(255, 255, 255, .95); }
+.waypoint-node.held .node-dot, .waypoint-node.held .node-x { display: none; }
+.node-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%;
+  background: var(--path, #fff); pointer-events: none; }
+.node-x { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; pointer-events: none; }
+.node-x::before, .node-x::after { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 2px; background: var(--path, #fff); }
+.node-x::before { transform: rotate(45deg); }
+.node-x::after { transform: rotate(-45deg); }
+.node-tick { width: 10px; }
+.node-cue { transform: translate(14px, -30px); }
+#labels .path-end-hit { pointer-events: auto; touch-action: none; }
+
+/* ── windows (2026-11-04): the rail's cards are windows (70's windows) pinned to the right edge below the toolbar, never
+   over it (--windows-top: the toolbar's bottom + 8 px, kept by 70 as the toolbar wraps); their buttons sit at the
+   toolbar's right end, pressed while the window is maximised. Wider than 900 px the toolbar spans the screen like a
+   menu bar and the windows stay while a menu is open; under it the bottom sheet stays as it was, one window at a time,
+   and goes when no window is shown. Under 480 px the buttons join the toolbar's second row. ── */
+.window-buttons { display: flex; align-items: stretch; margin-left: auto; order: 20; border-left: 1px solid var(--hairline); }
+.window-buttons .tool.window-button { display: block; line-height: var(--control-height); max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+.window-buttons .tool.window-button[hidden] { display: none; }
+.window-buttons .tool.window-button[aria-pressed="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); }
+.window-buttons .tool:last-child { border-right: 0; }
+.card .window-minimize { line-height: 1; }
+@media (min-width: 901px) {
+  #chrome { right: var(--float-gutter); }
+  .toolbar { flex: 1 1 100%; }
+  #rail { top: var(--windows-top, 64px); max-height: calc(100% - var(--windows-top, 64px) - 70px); }
+  #rail.menu-open { display: flex; }
+}
 @media (max-width: 900px) {
-  .undo-redo { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter) + var(--scale-height, 24px) + var(--space-2)); }
-  .undo-redo button { height: var(--control-height); }
+  #rail:not(:has(> .card:not([hidden]), > .yours-hidden:not([hidden]))) { display: none; }
+  .window-buttons .tool.window-button { flex: none; }
+}
+@media (max-width: 480px) {
+  .toolbar .window-buttons { order: 12; margin-left: 0; border-left: 0; border-top: 1px solid var(--hairline); }
 }

@@ -191,8 +191,8 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   for the emerging consensus"): Mine shows only my drawings and votes and a heat from them; Others' shows others'
   drawings in full only inside emerging clusters, the rest (and mine outside them) at 15 %, with the heat from inside;
   kept between visits. The simple rule (50-find-hotspots/48-score-the-consensus.ts, `CONSENSUS`): a cluster is emerging
-  consensus with at least max(2, 10 % of the map's voters) distinct voters and at most 35 % of its votes on other types.
-  staged. Verify: the Layers popover; check 30 seeds clusters: Others' shows the qualifying one and hides a lone vote;
+  consensus with at least max(1, 10 % of the map's voters) distinct voters (11/4: one vote is enough on a small map) and at most 35 % of its votes on other types; the hotspots are everyone's whatever the Mine/Others' switches say and show only while Others' is on (11/4).
+  staged. Verify: check 30 seeds clusters: Others' on shows them, a lone + among them; Mine off leaves them; Others' off hides them;
   `npx vitest run 50-find-hotspots/48`.
 - A wider version paints fainter (11/1, "if I vote for a wider version on an already voted proposal, the wider
   version shows up visibly fainter"): overlapping proposals of one type are ranked narrowest first and each wider step
@@ -301,9 +301,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Copy (11/2 call, "click copy, enter placement mode for duplicate"): Copy on any card arms placement with the same
   type, width, shape, turn, colour; the next click places a new drawing of mine with its note and name (even when the
   first save retries); Cmd/Ctrl+C and V outside text fields. live. Verify: `24-pick-and-copy.mjs`.
-- "− Remove" (11/2 call: "delete button missing ... isn't discoverable"; no Delete per Eric 11/1): on your own drawing
-  with no other +, the − reads "− Remove" and a hint under the Cast row says it takes the drawing off the map with
-  Undo for 5 s. live. Verify: `24-pick-and-copy.mjs`.
+- Cast is two votes (11/4, "the − should be explicitly a downvote"; replaces the 11/3 "− Remove"): + upvote (pressed by
+  default on what you placed), − downvote, on your own drawings too; pressing the other switches, pressing the pressed one
+  takes the vote back; no Remove, no hint. A drawing of yours with no + left is hidden (never deleted, Undo 5 s, Show
+  again). live. Verify: `24-pick-and-copy.mjs` "Votes on mine".
 - Mine and Others' on the toolbar, one View window (11/3 addendum: "surface the toggle for self and other to the main
   menu ... an expandable view toggle window"): two switches, both on by default (both on = others' as the Others' view
   did, my own in full; only Mine; only Others' with mine out of the heat; neither = an empty map, said in the status
@@ -334,6 +335,28 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   `65-load-the-live-stack.py --agents 100 --placers 30 --ghosting 30` on staging.
 - Deferred, logged: the terrain-shader rewrite for splotchy overlaps; top-voted-only rendering (would hide a
   participant's fresh placement). open.
+
+## The 11/4 round (workshop day)
+- Cast is two votes: see the line above (11/4). live.
+- Undo and Redo in the top bar after Select (11/4, "put undo and redo in the top menu"); the scale bar stays. live.
+  Verify: `28-undo-and-redo.mjs` Buttons.
+- Eyes on Mine and Others' (11/4): an open eye when on, shut when off, in the toolbar and the View window's head. live.
+  Verify: `32-list-the-proposals.mjs` Eyes.
+- Windows under the top bar (11/4, "like a windows menu bar"): the hotspots pane and the drawing's card are windows
+  pinned to the right edge 8 px under the toolbar, each with a button at the toolbar's right end and a ▁ in its head;
+  Hotspots stays maximised through Add, Select, View and the switches, minimises when a card opens and returns when it
+  closes; its remembered state survives a reload; one window at a time on the bottom sheet under 900 px. live. Verify:
+  `34-minimise-the-windows.mjs`.
+- A selected path shows a circle at each end to extend it (11/4); the hover circle is screen-sized (18 px) with a dot on
+  a node, an × on an existing bend ("Click to remove, drag to move") and a tick on an end; a selected here-today thing
+  wears the hover's vector outline, solid (11/4, "super blurry and pixely"). live. Verify: `22-shape-a-path.mjs`.
+- The Henry Hudson Parkway and the Exit 12N ramps are selectable like roads, in pieces of at most 200 m, as is every
+  road longer than that (11/4; built 11/2 as 8053867, never shipped): + keeps the piece open, − closes it to cars; ids
+  `way:<id>:<k>`. live. Verify: `36-pick-the-parkway.mjs`.
+- Hotspots follow Others' only and one vote is enough (11/4): see the consensus line above. live.
+- Not shipped, needs Eric (built 11/2 by the fix shepherd, never merged): the tally wording "2 keep · 1 remove"
+  (7f55c5e), the toolbar without the live dot and name chip (72852bd), the sign-on plate after the NYC Council form with
+  Author required (55ef5b0 + 62b560a). open.
 
 ## Reliability (the 11/1 audit's fixes)
 - Bad geometry refused, a poisoned row hidden instead of blanking everyone's feed, duplicate and torn writes settled,
