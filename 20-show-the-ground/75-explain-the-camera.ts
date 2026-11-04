@@ -66,6 +66,11 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
   help.setAttribute("aria-controls", "camera-tip");
   help.setAttribute("aria-expanded", "false");
   document.getElementById("toolbar")!.appendChild(help);
+  // a hairline after the ? parts the bar's tools from the windows' buttons at its right end (Eric, 11/4)
+  const divider = document.createElement("span");
+  divider.className = "toolbar-divider";
+  divider.setAttribute("aria-hidden", "true");
+  document.getElementById("toolbar")!.appendChild(divider);
 
   const render = () => {
     const { gestures, selection } = cameraTipLines(touch, !!app.state.selectedSubmissionId);
