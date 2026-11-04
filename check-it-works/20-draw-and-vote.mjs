@@ -218,7 +218,7 @@ try {
       const s = await screenAt(x, y);
       for (const dy of [0, -5, 5, -10, 10]) {
         await page.mouse.move(s.x - 2, s.y + dy); await page.mouse.move(s.x, s.y + dy);
-        if (await until((id) => window.exit12n.state.hover?.id === id && !!document.querySelector(".waypoint-node"), id, 8000)) return { x: s.x, y: s.y + dy };
+        if (await until((id) => window.exit12n.state.hover?.id === id && !!document.querySelector(".waypoint-node:not(.path-end)"), id, 8000)) return { x: s.x, y: s.y + dy };
       }
     }
     return null;
@@ -280,7 +280,7 @@ try {
         await page.mouse.move(p.x, p.y);
         await frames(1);
         const onBend = await page.evaluate(([p, at]) => {
-          const n = document.querySelector(".waypoint-node")?.getBoundingClientRect(), top = document.elementFromPoint(p.x, p.y);
+          const n = document.querySelector(".waypoint-node:not(.path-end)")?.getBoundingClientRect(), top = document.elementFromPoint(p.x, p.y);
           return !!n && Math.hypot(n.x + n.width / 2 - at.x, n.y + n.height / 2 - at.y) < 0.75 && top?.tagName === "CANVAS";
         }, [p, at]);
         if (onBend) { await page.mouse.click(p.x, p.y); clicked = "on the path"; break; }

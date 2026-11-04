@@ -1,7 +1,11 @@
 // node check-it-works/24-pick-and-copy.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
 // Drives three asks of the 2026-11-02 call headlessly, with the real pointer where a hand would use it:
-//   Remove: on a drawing of mine with only my + on it, the − reads "− Remove" and the hint under the Cast row says
-//     "Yours: − takes it off the map (Undo for 5 s)"; once someone else casts a +, the − is a bare − and the hint goes.
+//   Votes on mine (Eric, 2026-11-04: − is a downvote, + an upvote): on a fresh drawing of mine the + is pressed and the
+//     − reads "−", titled "Vote against" (no "Remove" anywhere, no hint row); − sets my vote to −1 in the API and, with
+//     no + left, hides it with the notice "Hidden: your + is gone." and Undo puts my +1 back and shows it; + pressed
+//     again takes my vote to 0 (hidden, the same notice); with someone else's + on it, − switches (− pressed, + not,
+//     still on the map) and − again takes my vote back.
+//   Votes on theirs: on someone else's drawing + casts +1, − then switches to −1, − again clears it.
 //   Overlap: two drawings put down on the same spot, a click there opens a list at the pointer naming both (type,
 //     author, net votes, a swatch); choosing the second selects it, as a click on it alone would; Escape closes a list.
 //     A click on one drawing alone selects it at once, no list.
@@ -100,22 +104,33 @@ try {
   await page.evaluate(() => window.exit12n.rig && window.exit12n.requestRender());
   await frames(3);
 
-  // ── Remove: the − on mine says what it does ──
-  await step("Remove", async () => {
-    await page.evaluate((id) => window.exit12n.tools.select(id), pair.a);
-    await need("the card's Cast row", () => !!document.querySelector("#draw-card:not([hidden]) #cast-down"), null);
-    const alone = await page.evaluate(() => ({ down: document.querySelector("#draw-card #cast-down")?.textContent?.trim(), hint: document.querySelector("#draw-card #remove-hint")?.textContent?.trim() ?? null }));
-    await page.locator("#draw-card").screenshot({ path: `${shots}/remove-card.png`, timeout: 60_000 }).catch((e) => console.log(`card shot skipped: ${firstLine(e)}`));
-    await otherVote(pair.a, 1);
-    await page.evaluate(() => window.exit12n.tools.refresh());
-    await need("the other's + read", (id) => window.exit12n.tools.submissions().find((s) => s.id === id)?.votes.length === 2, pair.a);
-    await need("the card redrawn", () => !document.querySelector("#draw-card #remove-hint"), null, 5_000).catch(() => {});
-    const shared = await page.evaluate(() => ({ down: document.querySelector("#draw-card #cast-down")?.textContent?.trim(), hint: document.querySelector("#draw-card #remove-hint")?.textContent?.trim() ?? null }));
-    await otherVote(pair.a, 0);
-    await page.evaluate(() => window.exit12n.tools.refresh());
-    const ok = alone.down === "− Remove" && alone.hint === "Yours: − takes it off the map (Undo for 5 s)" && shared.down === "−" && shared.hint === null;
-    say("Remove", ok, `alone: "${alone.down}" + "${alone.hint}"; with another +: "${shared.down}", no hint`, JSON.stringify({ alone, shared }));
+  // ── Votes on mine and on theirs: − is a downvote, + an upvote, each pressed again takes my vote back ──
+  const row = (id) => fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.find((s) => s.id === id) ?? null);
+  async function rowUntil(what, id, pred, ms = 15_000) {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      const r = await row(id);
+      if (pred(r)) return r;
+      if (Date.now() > deadline) throw new Error(`${what}: the API's row not within ${ms / 1000} s (${JSON.stringify(r?.votes)})`);
+      await new Promise((res) => setTimeout(res, 200));
+    }
+  }
+  // my counting id, from my own + on the bench
+  const voter = (await rowUntil("the bench's own +", pair.a, (r) => r?.votes?.length === 1)).votes[0].voterId;
+  const myVote = (r) => r?.votes?.find((v) => v.voterId === voter)?.dir ?? 0;
+  const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 15_000 }).catch(() => {});
+  /** The card's Cast row as a hand sees it: each button's words, title and pressed state; the old hint row's presence. */
+  const castNow = () => page.evaluate(() => {
+    const b = (id) => { const e = document.querySelector(`#draw-card:not([hidden]) #${id}`); return e ? { text: e.textContent.trim(), title: e.title, pressed: e.getAttribute("aria-pressed"), disabled: e.disabled } : null; };
+    return { down: b("cast-down"), up: b("cast-up"), hint: !!document.querySelector("#draw-card #remove-hint"), card: /Remove/.test(document.querySelector("#draw-card:not([hidden])")?.innerText ?? "") };
   });
+  const castIs = (want) => page.waitForFunction((w) => {
+    const d = document.querySelector("#draw-card:not([hidden]) #cast-down"), u = document.querySelector("#draw-card:not([hidden]) #cast-up");
+    return !!d && !!u && d.getAttribute("aria-pressed") === w.down && u.getAttribute("aria-pressed") === w.up;
+  }, want, { timeout: 10_000 }).then(() => true, () => false);
+  const noticeNow = () => page.evaluate(() => document.querySelector("#undo-words")?.textContent?.trim() ?? null);
+  const onMap = (id) => page.evaluate((id) => window.exit12n.tools.visible?.().some((s) => s.id === id) ?? null, id);
+  const selectCard = async (id) => { await page.evaluate((id) => window.exit12n.tools.select(id), id); await need("the card's Cast row", (id) => window.exit12n.tools.selected()?.id === id && !!document.querySelector("#draw-card:not([hidden]) #cast-down"), id); };
 
   // ── Overlap: a click on the two opens the list; the second chosen is selected ──
   await step("Overlap", async () => {
@@ -258,6 +273,90 @@ try {
     const ok = now.authorId === myAuthor && now.authorId !== theirAuthor && now.widthM === 3 && now.shape === "square" && now.rotationDeg === 45 && !now.forkedFrom;
     say("Copy someone else's", ok, `a planter box of mine, ${now.widthM} m square at ${now.rotationDeg}°`, JSON.stringify(now));
   });
+
+  await step("Votes on mine", async () => {
+    const log = {};
+    await selectCard(pair.a);
+    log.fresh = await castNow();
+    await page.locator("#draw-card").screenshot({ path: `${shots}/votes-on-mine.png`, timeout: 60_000 }).catch((e) => console.log(`card shot skipped: ${firstLine(e)}`));
+    const freshOk = log.fresh.up?.pressed === "true" && log.fresh.up.text === "+" && log.fresh.up.title === "Take your vote back"
+      && log.fresh.down?.pressed === "false" && log.fresh.down.text === "−" && log.fresh.down.title === "Vote against" && !log.fresh.down.disabled && !log.fresh.hint && !log.fresh.card;
+    // − alone on mine: my vote −1 in the API, hidden (no + left), the notice; Undo puts my + back and shows it
+    await page.click("#draw-card #cast-down");
+    log.notice1 = await noticeNow();
+    const r1 = await rowUntil("my − on mine", pair.a, (r) => myVote(r) === -1);
+    log.hidden1 = (await onMap(pair.a)) === false;
+    await page.click("#undo");
+    await rowUntil("Undo put my + back", pair.a, (r) => myVote(r) === 1);
+    await settle();
+    log.shownAgain = await onMap(pair.a);
+    log.afterUndo = (await castIs({ up: "true", down: "false" })) ? "+ pressed" : JSON.stringify(await castNow());
+    // + pressed again on mine: my vote 0, hidden, the notice; Undo again
+    await selectCard(pair.a);
+    await page.click("#draw-card #cast-up");
+    log.notice2 = await noticeNow();
+    await rowUntil("my + taken back", pair.a, (r) => myVote(r) === 0 && r.votes.length === 0);
+    log.hidden2 = (await onMap(pair.a)) === false;
+    await page.click("#undo");
+    await rowUntil("Undo put my + back again", pair.a, (r) => myVote(r) === 1);
+    await settle();
+    // with someone else's + on it, − on mine switches: − pressed, + unpressed, still on the map; − again takes it back
+    await otherVote(pair.a, 1);
+    await page.evaluate(() => window.exit12n.tools.refresh());
+    await need("the other's + read", (id) => window.exit12n.tools.submissions().find((s) => s.id === id)?.votes.length === 2, pair.a);
+    await selectCard(pair.a);
+    await page.click("#draw-card #cast-down");
+    await rowUntil("my − beside their +", pair.a, (r) => myVote(r) === -1);
+    log.switched = await castIs({ up: "false", down: "true" });
+    log.switchedState = await castNow();
+    log.notice3 = await noticeNow();
+    log.switchedOnMap = await onMap(pair.a);
+    await settle();
+    await page.click("#draw-card #cast-down");
+    await rowUntil("my − taken back", pair.a, (r) => myVote(r) === 0);
+    log.cleared = await castIs({ up: "false", down: "false" });
+    await settle();
+    await page.click("#draw-card #cast-up");
+    await rowUntil("my + again", pair.a, (r) => myVote(r) === 1);
+    await settle();
+    await otherVote(pair.a, 0);
+    await page.evaluate(() => window.exit12n.tools.refresh());
+    await need("their + gone", (id) => window.exit12n.tools.submissions().find((s) => s.id === id)?.votes.length === 1, pair.a);
+    await clearSelection();
+    const ok = freshOk && log.notice1 === "Hidden: your + is gone." && r1.votes.length === 1 && log.hidden1 && log.shownAgain === true && log.afterUndo === "+ pressed"
+      && log.notice2 === "Hidden: your + is gone." && log.hidden2 && log.switched && log.switchedState.down?.title === "Take your vote back" && log.switchedState.up?.title === "Vote for"
+      && log.switchedOnMap === true && log.cleared;
+    say("Votes on mine", ok, `fresh: + pressed, "−" titled "${log.fresh.down?.title}"; − → my −1, hidden, "${log.notice1}", Undo → +1 shown; + again → 0, hidden; with their +: − switches (still shown, "${log.notice3}"), − again → 0`, JSON.stringify(log));
+  });
+
+  await step("Votes on theirs", async () => {
+    const log = {};
+    const theirs = { id: `pick-vote-${Date.now().toString(36)}`, kind: "point", typeId: "add-bench", widthM: 2, color: "#2e7d32", coords: [[pair.x + 8, pair.y - 8, 0]] };
+    const z = await page.evaluate(([x, y]) => window.exit12n.sampleHeight(x, y), [theirs.coords[0][0], theirs.coords[0][1]]);
+    theirs.coords[0][2] = typeof z === "number" && Number.isFinite(z) ? z : 0;
+    const r = await fetch(`${api}/submissions`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": OTHER, "X-Voter-Name": "Other Person" }, body: JSON.stringify(theirs) });
+    if (!r.ok) throw new Error(`their POST: ${r.status} ${await r.text()}`);
+    created.set(theirs.id, "other");
+    await page.evaluate(() => window.exit12n.tools.refresh());
+    await need("theirs read", (id) => window.exit12n.tools.submissions().some((d) => d.id === id), theirs.id);
+    await selectCard(theirs.id);
+    log.fresh = await castNow();
+    await page.click("#draw-card #cast-up");
+    await rowUntil("my + on theirs", theirs.id, (r) => myVote(r) === 1);
+    log.up = await castIs({ up: "true", down: "false" });
+    await settle();
+    await page.click("#draw-card #cast-down");
+    await rowUntil("my + switched to −", theirs.id, (r) => myVote(r) === -1 && r.votes.length === 2);
+    log.down = await castIs({ up: "false", down: "true" });
+    await settle();
+    await page.click("#draw-card #cast-down");
+    await rowUntil("my − taken back", theirs.id, (r) => myVote(r) === 0 && r.votes.length === 1);
+    log.cleared = await castIs({ up: "false", down: "false" });
+    await clearSelection();
+    const ok = log.fresh.up?.pressed === "false" && log.fresh.up.title === "Vote for" && log.fresh.down?.pressed === "false" && log.fresh.down.text === "−" && log.fresh.down.title === "Vote against"
+      && log.up && log.down && log.cleared;
+    say("Votes on theirs", ok, "+ → +1 (+ pressed); − → −1 (switched, + unpressed); − again → 0", JSON.stringify(log));
+  });
 } catch (e) {
   say("Run", false, "", firstLine(e));
 } finally {
@@ -277,5 +376,5 @@ try {
   await browser.close();
   console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
-const all = ["Remove", "Overlap", "Single", "Copy", "Copy offline", "Copy someone else's"];
+const all = ["Votes on mine", "Votes on theirs", "Overlap", "Single", "Copy", "Copy offline", "Copy someone else's"];
 process.exit(all.every((n) => verdicts.get(n) === true) && ![...verdicts.values()].includes(false) && errors.length === 0 ? 0 : 1);

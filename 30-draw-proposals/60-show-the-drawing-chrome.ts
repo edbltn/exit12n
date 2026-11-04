@@ -12,9 +12,10 @@
 // size as a caption under the name (the usage tip is said once in the status line); its type from the same
 // tree and a place's shape or a line's width (a place's size and angle are the selection box's on
 // the map; a line's width a slider from 0.1 m), and the note, mine to edit; at the foot the same
-// Cast buttons on every drawing, mine or not (+ for, already pressed on what I placed; − against,
-// or on mine, taking my + back: with no + left the drawing is hidden, never deleted, and a notice
-// offers Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
+// Cast buttons on every drawing, mine or not (Eric, 2026-11-04: + is my upvote, already pressed on
+// what I placed, − my downvote; pressing the other one switches my vote, pressing the pressed one
+// takes it back; on mine, with no + left the drawing is hidden, never deleted, and a notice offers
+// Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
 // and who is for it by name (a change to someone else's is saved as my own version). A drawing
 // whose save failed says "not saved yet" in its card, and one notice beside the status line counts
 // them ("Offline: 2 drawings not saved yet") until they are saved. A thing that is there (65),
@@ -71,10 +72,12 @@ export function undoKeyOf(ev: { key: string; ctrlKey: boolean; metaKey: boolean;
 export function undoKeysApplyTo(target: { tagName?: string; isContentEditable?: boolean } | null): boolean {
   return shortcutsApplyTo(target) || (target?.tagName?.toUpperCase() === "BUTTON" && !target.isContentEditable);
 }
-/** What the notice says when my + is taken back, said before the store answers (from the drawing as it stands and my
- *  vote on it): Hidden when no + but mine is on it, else only mine goes. */
-export function withdrawWordsBefore(s: Pick<Submission, "votes">, myVote: -1 | 0 | 1): string {
-  return s.votes.filter((v) => v.dir === 1).length - (myVote === 1 ? 1 : 0) > 0 ? "Your + is taken back" : "Hidden";
+/** What the notice says when my + on mine is taken back (`dir` 0) or switched to my − (`dir` −1), said before the store
+ *  answers (from the drawing as it stands and my vote on it): Hidden when no + but mine is on it, else what becomes
+ *  of my +. */
+export function withdrawWordsBefore(s: Pick<Submission, "votes">, myVote: -1 | 0 | 1, dir: 0 | -1 = 0): string {
+  if (s.votes.filter((v) => v.dir === 1).length - (myVote === 1 ? 1 : 0) <= 0) return "Hidden: your + is gone";
+  return dir === -1 ? "Your + is now a −" : "Your + is taken back";
 }
 /** Show a notice, then wait for the write it announces: the notice is up before the store answers, and a refusal takes
  *  it down again (and is passed on). */
@@ -106,13 +109,10 @@ export interface CardView {
   note: string;
   /** A row over the Cast row (hidden, "Show again"), or "". */
   hint: string;
-  /** A caption under the Cast row, in its control column ("Yours: − takes it off the map"), or "". */
-  after?: string;
   /** A Copy button in the header (a drawing's card: place another like it). */
   copy?: boolean;
-  /** The Cast row: − and +, then the net and the tally's parts ("1&nbsp;for · 0&nbsp;against"), right-aligned. The −'s
-   *  visible words are `downText` ("− Remove" on mine when it would take it off the map), else "−". */
-  cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; downText?: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
+  /** The Cast row: − and +, then the net and the tally's parts ("1&nbsp;for · 0&nbsp;against"), right-aligned. */
+  cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
   /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
   names: { forWord: string; supporters: string; againstWord: string; opponents: string };
 }
@@ -134,8 +134,8 @@ export function cardHtml(v: CardView): string {
     v.names.opponents ? `<div class="caption" id="opponents">${v.names.againstWord}: ${escapeHtml(v.names.opponents)}</div>` : "",
   ].join("");
   const cast = fieldRow("Cast", `<div class="cast">
-          <button type="button" class="down${c.downText ? " wide" : ""}" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
-            title="${c.downTitle}" aria-label="${c.downAria}">${c.downText ?? "−"}</button><button type="button" class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
+          <button type="button" class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
+            title="${c.downTitle}" aria-label="${c.downAria}">−</button><button type="button" class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
         </div><span class="tally"><span class="net">${c.net > 0 ? "+" : ""}${c.net}</span> · ${c.tally}</span>`, { cls: "cast-row", attrs: `id="cast"` });
   return `
       <div class="head">
@@ -145,7 +145,7 @@ export function cardHtml(v: CardView): string {
       </div><!-- /head -->
       ${v.fields ? `<div class="group">${v.fields}</div>` : ""}
       ${v.note ? `<div class="group">${v.note}</div>` : ""}
-      <div class="group">${v.hint}${cast}${v.after ?? ""}</div>
+      <div class="group">${v.hint}${cast}</div>
       ${people ? `<div class="people">${people}</div>` : ""}`;
 }
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
@@ -205,8 +205,6 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
   const change = changeOf(sel.typeId), removal = change?.action === "remove";
   const size = sel.kind === "line" ? `${nb(`${polylineLength(sel.coords).toFixed(0)} m`)} long, ${nb(`${sel.widthM.toFixed(1)} m`)} wide` : `${nb(`${(sel.widthM / 2).toFixed(1)} m`)} radius, ${sel.shape === "square" ? "square" : "circle"}`;
   const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
-  // on mine with no + but mine, − takes it off the map (hidden, Undo for 5 s): the button and a hint under it say so
-  const takesItOff = mine && !provisional && myVote === 1 && up === 1;
   const note = editable
     ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
     : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
@@ -218,14 +216,15 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     fields: f.shapeable && !change ? shapeFields(sel, f, icon) : "",
     note,
     copy: !change && !provisional,
-    after: takesItOff ? `<div class="caption hint-under" id="remove-hint">Yours: − takes it off the map (Undo for 5 s)</div>` : "",
     hint: mine && !provisional && !up ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : "",
+    // + is my upvote and − my downvote on every drawing, mine too (Eric, 2026-11-04); the pressed one takes my vote back
+    // (on mine, with no + left it is hidden, Undo for 5 s); one of mine not saved yet is dropped by its −
     cast: {
-      downPressed: !mine && myVote === -1, downDisabled: mine && myVote !== 1 && !provisional,
-      downTitle: mine ? (provisional ? "Drop it (it is not saved yet)" : "Take your + back (with no + left it is hidden, not deleted; Undo for 5 s)") : removal ? "Keep it" : "Vote against",
-      downText: takesItOff ? "− Remove" : undefined,
-      downAria: takesItOff ? "Remove it: take your + back, and it comes off the map (Undo for 5 s)" : mine ? "Take your vote back" : `${removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
-      upPressed: myVote === 1, upTitle: removal ? "Remove it" : "Vote for", upAria: `${removal ? "Vote to remove it" : "Vote for"}, ${up} so far`,
+      downPressed: !provisional && myVote === -1, downDisabled: false,
+      downTitle: provisional ? "Drop it (it is not saved yet)" : myVote === -1 ? "Take your vote back" : removal ? "Keep it" : "Vote against",
+      downAria: `${provisional ? "Drop it, it is not saved yet" : myVote === -1 ? "Take your vote back" : removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
+      upPressed: myVote === 1, upTitle: myVote === 1 ? "Take your vote back" : removal ? "Remove it" : "Vote for",
+      upAria: `${myVote === 1 ? "Take your vote back" : removal ? "Vote to remove it" : "Vote for"}, ${up} so far`,
       net: netVotes(sel),
       tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`,
     },
@@ -277,9 +276,11 @@ export class DrawingChrome {
     private readonly pictures: PresetPictures) {
     document.body.append(this.presets);
     ground.rail.appendChild(this.card);
+    // the drawing's card is a window (70's windows), on top of the stack, there while something is selected; opening, it
+    // minimises the others (the hotspots) and closing brings them back
+    ground.controls.windows.register("drawing", "Drawing", this.card, { present: false, modal: true, order: 1 });
     (document.getElementById("chrome") ?? document.body).appendChild(this.notice);
     this.presets.hidden = true;
-    this.card.hidden = true;
     this.notice.hidden = true;
     this.pickList.hidden = true;
     this.pickList.setAttribute("role", "dialog");
@@ -369,13 +370,14 @@ export class DrawingChrome {
     this.notice.querySelector("#undo")?.addEventListener("click", () => this.act(this.undoWithdraw(), "Putting your + back"));
     this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the drawings"));
   }
-  /** Take my + back from the selection (the "−", the "+" pressed again, Backspace, Delete): the tool hides or drops
-   *  it at once, and the notice offers Undo for UNDO_MS from then, before the store answers (the tool writes the Undo's
-   *  + after the withdrawal); a refusal takes the notice down (the tool puts the drawing back). */
-  async withdrawSelected(): Promise<void> {
+  /** Take my + back from the selection of mine (`dir` 0: the "+" pressed again, Backspace, Delete) or switch it to my −
+   *  (`dir` −1: the "−" while my + is on it): the tool hides it at once when no + is left (or drops one not saved yet),
+   *  and the notice offers Undo for UNDO_MS from then, before the store answers (the tool writes the Undo's + after
+   *  the withdrawal); a refusal takes the notice down (the tool puts the drawing back). */
+  async withdrawSelected(dir: 0 | -1 = 0): Promise<void> {
     const sel = this.tool.selected();
     if (!sel || !this.tool.editable(sel)) return;
-    const words = this.tool.isProvisional(sel) ? "Dropped (it was not saved yet)" : withdrawWordsBefore(sel, this.tool.myVoteOn(sel));
+    const words = this.tool.isProvisional(sel) ? "Dropped (it was not saved yet)" : withdrawWordsBefore(sel, this.tool.myVoteOn(sel), dir);
     let shown: { words: string; timer: ReturnType<typeof setTimeout> } | null = null;
     await noticeFirst(words, (w) => {
       if (this.undo) clearTimeout(this.undo.timer);
@@ -384,7 +386,7 @@ export class DrawingChrome {
     }, () => {
       if (shown && this.undo === shown) { clearTimeout(shown.timer); this.undo = null; this.renderNotice(); }
     }, () => {
-      const out = this.tool.withdrawSelected();
+      const out = this.tool.withdrawSelected(dir);
       // the entry the withdrawal just put on the history (none while a replay runs)
       const entry = this.tool.history.top();
       if (shown) (shown as { entry?: unknown }).entry = entry;
@@ -570,7 +572,7 @@ export class DrawingChrome {
   // ── the selection's panel ──────────────────────────────────────────────
   private renderCard(): void {
     const sel = this.tool.selected(), thing = sel ? null : this.tool.selectedThing;
-    this.card.hidden = !sel && !thing;
+    this.ground.controls.windows.setPresent("drawing", !!(sel || thing), sel ? nameOf(sel) : thing ? thingName(thing) : undefined, sel?.id ?? (thing ? `thing:${thing.id}` : null));
     if (thing) { this.popupFor = null; this.typesShown = false; this.renderThingCard(thing); return; }
     if (!sel) {
       this.popupFor = null; this.typesShown = false;
@@ -607,12 +609,14 @@ export class DrawingChrome {
   private bindCard(sel: Submission): void {
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
     card.querySelector("#close")!.addEventListener("click", () => t.select(null));
-    // one path for every drawing: + toggles my +, − my −; on mine either takes my + back (withdrawSelected: hidden
-    // with no + left, never deleted, Undo in the notice)
+    // one path for every drawing: + is my upvote, − my downvote, the pressed one takes my vote back. On mine, a press
+    // that takes my + away (+ pressed again, or − while my + is on it) goes through withdrawSelected: hidden with no +
+    // left, never deleted, Undo in the notice; one not saved yet is dropped by either
     const cast = (dir: 1 | -1 | 0) => this.act(t.vote(dir), "Voting");
-    const mine = t.isMine(sel);
-    card.querySelector("#cast-up")?.addEventListener("click", () => (mine && myVote === 1 ? this.act(this.withdrawSelected(), "Taking your + back") : cast(myVote === 1 ? 0 : 1)));
-    card.querySelector("#cast-down")?.addEventListener("click", () => (mine ? this.act(this.withdrawSelected(), "Taking your + back") : cast(myVote === -1 ? 0 : -1)));
+    const mine = t.isMine(sel), provisional = t.isProvisional(sel);
+    const off = (dir: 0 | -1) => this.act(this.withdrawSelected(dir), dir === -1 ? "Voting against it" : "Taking your vote back");
+    card.querySelector("#cast-up")?.addEventListener("click", () => (mine && (myVote === 1 || provisional) ? off(0) : cast(myVote === 1 ? 0 : 1)));
+    card.querySelector("#cast-down")?.addEventListener("click", () => (mine && (myVote === 1 || provisional) ? off(provisional ? 0 : -1) : cast(myVote === -1 ? 0 : -1)));
     card.querySelector("#show-again")?.addEventListener("click", () => this.act(t.showAgain(sel.id), "Showing it again"));
     card.querySelector("#copy")?.addEventListener("click", () => this.onCopy?.(sel));
     const note = card.querySelector<HTMLTextAreaElement>("#note");

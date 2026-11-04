@@ -24,8 +24,9 @@
 // calls it when the browser comes back online and after every poll that answers) and when the store is swapped
 // (`setStore`: the memory store is a buffer, not a mode); it is dropped only on a 4xx or when its author withdraws it.
 // A saved drawing whose last + is taken back is hidden from the map (hasSupport), but kept: nothing in the tool
-// deletes from a tap (`withdrawSelected` takes the + back, `undoWithdraw` puts it back within UNDO_MS, `showAgain`
-// later); `removeSelected` stays for the admin path only.
+// deletes from a tap (`withdrawSelected` takes the + back, or with −1 turns it into my − (Eric, 2026-11-04: − is a
+// downvote, on mine too), `undoWithdraw` puts it back within UNDO_MS, `showAgain` later); `removeSelected` stays for
+// the admin path only.
 //
 // My drawings are always mine to change (`editable`), whoever has voted on them (`othersVoted` says so). Someone
 // else's drawing, once selected, can be shaped too (`shapeable`), but the change never touches theirs: it is saved as
@@ -701,19 +702,19 @@ export class DrawingTool {
       }
     } finally { this.retryingNow = false; }
   }
-  /** Take my + back from the selection: with no + left on it the drawing is hidden (kept in the store) and
-   *  unselected; with others still for it only my + goes. A drawing not saved yet is dropped here, with no store
-   *  call. Either way Undo (undoWithdraw) puts it back for UNDO_MS. Null when nothing of mine is selected. The map
-   *  shows it at once as it will stand (a slow answer left it selected and shown for seconds); a store that refuses
-   *  puts it back as it was, selected again if nothing else is. */
-  async withdrawSelected(): Promise<Submission | null> {
+  /** Take my + back from the selection (`dir` 0), or switch it to my − (`dir` −1, the card's − on mine: one vote
+   *  through the store, one entry whose undo puts the + back): with no + left on it the drawing is hidden (kept in
+   *  the store) and unselected; with others still for it only my vote changes. A drawing not saved yet is dropped
+   *  here, with no store call. Either way Undo (undoWithdraw) puts the + back for UNDO_MS. Null when nothing of mine
+   *  is selected. The map shows it at once as it will stand (a slow answer left it selected and shown for seconds); a
+   *  store that refuses puts it back as it was, selected again if nothing else is. */
+  async withdrawSelected(dir: 0 | -1 = 0): Promise<Submission | null> {
     const sel = this.selected();
     if (!sel || !this.editable(sel)) return null;
     const before = this.selNow(), dropping = this.pending.has(sel.id), n = plainName(sel);
-    const othersFor = sel.votes.some((v) => v.dir === 1 && v.voterId !== this.deps.voterId);
-    const done = this.withdraw(sel);
+    const done = this.withdraw(sel, dir);
     const mark = this.lastWithdrawn;
-    const entry = this.rememberWrite(done, dropping ? `drop ${n}` : othersFor ? `take your + back from ${n}` : `remove ${n}`, async () => {
+    const entry = this.rememberWrite(done, dropping ? `drop ${n}` : dir === -1 ? voteLabel(-1, n) : `take your + back from ${n}`, async () => {
       if (dropping) { if (!this.subs.has(sel.id)) await this.putDown(sel); }
       else if (!this.subs.has(sel.id)) return "gone";
       else await this.showAgain(sel.id);
@@ -722,22 +723,22 @@ export class DrawingTool {
     }, async () => {
       const now = this.subs.get(sel.id);
       if (!now) return "gone";
-      await this.withdraw(now);
+      await this.withdraw(now, dir);
       return "done";
     });
     if (mark && this.lastWithdrawn === mark) mark.entry = entry;
     return done;
   }
-  /** Take my + back from a drawing of mine (withdrawSelected's work, and Undo's of a placement): hidden with no + left,
-   *  dropped when not saved yet. */
-  private async withdraw(sel: Submission): Promise<Submission | null> {
+  /** Take my + back from a drawing of mine, or (`dir` −1) cast my − in its place (withdrawSelected's work, and Undo's
+   *  of a placement): hidden with no + left, dropped when not saved yet. */
+  private async withdraw(sel: Submission, dir: 0 | -1 = 0): Promise<Submission | null> {
     if (this.pending.has(sel.id)) {
       // the notice's Undo is for this viewer's own −, not an undo or redo replaying one
       if (!this.history.replaying) this.lastWithdrawn = { sub: sel, at: Date.now(), wasUnsaved: true };
       this.discardPending(sel.id);
       return sel;
     }
-    const without = { ...sel, votes: sel.votes.filter((v) => v.voterId !== this.deps.voterId) };
+    const without = { ...sel, votes: [...sel.votes.filter((v) => v.voterId !== this.deps.voterId), ...(dir === -1 ? [{ voterId: this.deps.voterId, dir: -1 as const }] : [])] };
     this.subs.set(sel.id, without);
     if (!hasSupport(without) && this.selectedId === sel.id) this.setSelection(null);
     // Undo works from now (the notice shows before the store answers): its + is written after this withdrawal
@@ -745,7 +746,7 @@ export class DrawingTool {
     if (!this.history.replaying) this.lastWithdrawn = mark;
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
     let saved: Submission;
-    try { saved = await this.writing(() => this.deps.store.vote(sel.id, this.deps.voterId, 0)); } catch (e) {
+    try { saved = await this.writing(() => this.deps.store.vote(sel.id, this.deps.voterId, dir)); } catch (e) {
       if (this.lastWithdrawn === mark) this.lastWithdrawn = null;
       if (this.subs.get(sel.id) === without) this.subs.set(sel.id, sel);
       if (this.selectedId === null) this.setSelection(sel.id);

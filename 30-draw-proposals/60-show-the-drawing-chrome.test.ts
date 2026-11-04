@@ -57,10 +57,12 @@ describe("the here-today card: the proposal card's path, for a thing that is the
 });
 
 describe("the Undo notice of a withdrawal shows before the store answers", () => {
-  it("says Hidden when no + but mine is on it, else that only my + goes", () => {
-    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }] }, 1)).toBe("Hidden");
-    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: -1 }] }, 1)).toBe("Hidden");
+  it("says Hidden when no + but mine is on it (taken back or switched to −), else what becomes of my +", () => {
+    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }] }, 1)).toBe("Hidden: your + is gone");
+    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }] }, 1, -1)).toBe("Hidden: your + is gone");
+    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: -1 }] }, 1)).toBe("Hidden: your + is gone");
     expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: 1 }] }, 1)).toBe("Your + is taken back");
+    expect(withdrawWordsBefore({ votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: 1 }] }, 1, -1)).toBe("Your + is now a −");
   });
   it("renders the notice first, then waits for the store; a refusal clears it and is passed on", async () => {
     const seen: string[] = [];
@@ -141,26 +143,39 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   });
 });
 
-describe("the − on mine says what it does, and Copy is on every card (overlap-copy, 2026-11-03)", () => {
+describe("− is a downvote and + an upvote on every drawing, mine too (cast-vote, 2026-11-04); Copy is on every card", () => {
   const bench: Submission = { id: "b1", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#888888", coords: [[0, 0, 0]],
     authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 };
   const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
   const down = (html: string) => /id="cast-down"[^>]*>([^<]*)</.exec(html)?.[1];
-  it("mine with only my +: the − reads − Remove, and the hint under the Cast row says it takes it off the map", () => {
+  const btn = (html: string, id: string) => { const m = new RegExp(`<button[^>]*id="${id}"[^>]*>([^<]*)<`).exec(html); return m && {
+    text: m[1], pressed: /aria-pressed="(\w+)"/.exec(m[0])?.[1], title: /title="([^"]*)"/.exec(m[0])?.[1], disabled: /\sdisabled[\s>]/.test(m[0]) }; };
+  it("mine, fresh (only my +): + pressed, titled Take your vote back; − a plain −, Vote against; no Remove, no hint row", () => {
     const html = proposalCardHtml(bench, mineFacts);
-    expect(down(html)).toBe("− Remove");
-    expect(html).toMatch(/id="cast-down" aria-pressed="false"/);
-    expect(html).toMatch(/id="cast"[\s\S]*<div class="caption hint-under" id="remove-hint">Yours: − takes it off the map \(Undo for 5 s\)<\/div>/);
-  });
-  it("mine with someone else's + on it too: a bare −, no hint (− only takes my + back)", () => {
-    const html = proposalCardHtml({ ...bench, votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: 1 }] }, mineFacts);
     expect(down(html)).toBe("−");
-    expect(html).not.toMatch(/remove-hint/);
+    expect(btn(html, "cast-up")).toEqual({ text: "+", pressed: "true", title: "Take your vote back", disabled: false });
+    expect(btn(html, "cast-down")).toEqual({ text: "−", pressed: "false", title: "Vote against", disabled: false });
+    expect(html).not.toMatch(/Remove|remove-hint|takes it off/);
   });
-  it("someone else's, a hidden one of mine and one not saved yet: a bare −, no hint", () => {
-    expect(down(proposalCardHtml({ ...bench, authorId: "them" }, { ...mineFacts, mine: false, editable: false, myVote: 0 }))).toBe("−");
-    expect(down(proposalCardHtml({ ...bench, votes: [] }, { ...mineFacts, myVote: 0 }))).toBe("−");
-    expect(proposalCardHtml(bench, { ...mineFacts, provisional: true })).not.toMatch(/remove-hint|− Remove/);
+  it("mine with my − on it: − pressed (Take your vote back), + unpressed (Vote for); the hidden row when no + is left", () => {
+    const html = proposalCardHtml({ ...bench, votes: [{ voterId: "me", dir: -1 }] }, { ...mineFacts, myVote: -1 });
+    expect(btn(html, "cast-down")).toEqual({ text: "−", pressed: "true", title: "Take your vote back", disabled: false });
+    expect(btn(html, "cast-up")).toEqual({ text: "+", pressed: "false", title: "Vote for", disabled: false });
+    expect(html).toMatch(/id="hidden-hint"/);
+    expect(html).toMatch(/<span class="net">-1<\/span> · 0&nbsp;for · 1&nbsp;against/);
+  });
+  it("someone else's: + Vote for, − Vote against, each Take your vote back when pressed; never Remove", () => {
+    const theirs = { ...bench, authorId: "them" }, f = { ...mineFacts, mine: false, editable: false };
+    expect(btn(proposalCardHtml(theirs, { ...f, myVote: 0 }), "cast-down")).toEqual({ text: "−", pressed: "false", title: "Vote against", disabled: false });
+    expect(btn(proposalCardHtml(theirs, { ...f, myVote: 0 }), "cast-up")).toMatchObject({ pressed: "false", title: "Vote for" });
+    expect(btn(proposalCardHtml(theirs, { ...f, myVote: -1 }), "cast-down")).toMatchObject({ pressed: "true", title: "Take your vote back" });
+    expect(btn(proposalCardHtml(theirs, { ...f, myVote: 1 }), "cast-up")).toMatchObject({ pressed: "true", title: "Take your vote back" });
+    expect(proposalCardHtml(theirs, { ...f, myVote: 0 })).not.toMatch(/Remove/);
+  });
+  it("one not saved yet: + pressed, − drops it (said in its title), no hint", () => {
+    const html = proposalCardHtml(bench, { ...mineFacts, provisional: true });
+    expect(btn(html, "cast-down")).toMatchObject({ text: "−", pressed: "false", title: "Drop it (it is not saved yet)" });
+    expect(html).not.toMatch(/remove-hint|Remove/);
   });
   it("a Copy button in the header of a drawing's card, mine or not; none on a removal, a here-today card or one not saved yet", () => {
     const copy = /<button type="button" class="textbtn copy" id="copy"[^>]*>Copy<\/button>/;
