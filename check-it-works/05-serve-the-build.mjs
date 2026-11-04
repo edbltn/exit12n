@@ -2,7 +2,7 @@
 // node check-it-works/05-serve-the-build.mjs --api http://127.0.0.1:<port>/api --tales http://localhost:<port>/ [--db <its votes.sqlite>] [--allow-shared]
 // Builds the production bundle (VITE_BASE_PATH, VITE_API_URL), serves dist/ as a static host would
 // (GitHub Pages: no compression, .gz files sent as they are), measures what the first paint and the
-// structures cost in bytes and time, then runs the headless checks (10, 12, 20, 22, 24, 25, 28, 30, 32, 34, 36, 40, 70) against the built bundle.
+// structures cost in bytes and time, then runs the headless checks (10, 12, 20, 22, 24, 25, 28, 30, 32, 34, 36, 70) against the built bundle.
 // By default it brings up its own votes API on a throwaway SQLite database (EXIT12N_DB_PATH in a temp directory) and
 // its own fake Tales room, on --api-port and --tales-port, and stops them and removes the database at the end: it
 // never writes to anyone's drawings, and passes on an empty database. With --api it uses that API (and --tales, the
@@ -132,7 +132,7 @@ try {
 
   // ── the checks against the build, one at a time, each pointed at this API (and 40 at its Tales room) ──
   const before = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "28-undo-and-redo.mjs", "30-find-hotspots.mjs", "32-list-the-proposals.mjs", "34-minimise-the-windows.mjs", "36-pick-the-parkway.mjs", "40-describe-in-tales.mjs", "70-keep-the-light-constant.mjs"]; // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
+  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "30-find-hotspots.mjs", "32-list-the-proposals.mjs", "34-minimise-the-windows.mjs", "36-pick-the-parkway.mjs", "70-keep-the-light-constant.mjs"] // 40 (the Tales room) is not run: the room is no longer offered (11/4); // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
   ok = budgetOk;
   for (const c of checks) {
     const outShot = `shots/build-${c.replace(/\.mjs$/, "")}.png`;

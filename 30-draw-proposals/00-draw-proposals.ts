@@ -31,7 +31,7 @@ import type { History } from "./45-remember-the-actions";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
-import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type PickItem } from "./60-show-the-drawing-chrome";
+import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type OtherHere, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
 import { ChangeObjects, loadWhatIsThere, pickStanding, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
@@ -77,6 +77,9 @@ export interface DrawTools {
   setShowOthers(on: boolean): void;
   /** How strongly each drawing shows (the hotspot step's Mine / Others' view and width fade). */
   setOpacity(f: (s: Submission) => number): void;
+  /** Who else is at a drawing's spot, for its card's "Here too" rows: the hotspot step's cluster mates (given here), plus
+   *  the drawings whose footprints overlap it (found here), each once. */
+  setOthersHere(clusterMates: (id: string) => OtherHere[]): void;
   submissions(): Submission[];
   /** The drawings this viewer hid with the View window's eye (kept in this browser): not drawn, out of the heat. */
   readonly viewerHidden: ViewerHidden;
@@ -184,7 +187,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if (c.submissions) app.setSubmissions(tool.submissions());
     // the rail's "Yours, hidden: N" line (20/70): my drawings left with no +, each brought back with my +
-    if (c.submissions || c.chrome) ground.controls.setYoursHidden(tool.hiddenOfMine().map((s) => ({ id: s.id, name: nameOf(s) })), (id) => act(tool.showAgain(id), "Showing it again"));
+    // the rail's "Yours, hidden · Show again" line is gone (Eric, 2026-11-04): the View window's Proposals list carries them
     announcePlacing();
   };
   const tool = new DrawingTool({
@@ -613,10 +616,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if (tool.mode !== "select") return;
     if (!p) { tool.select(null); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
-    // two or more drawings under the click: a list at the pointer of them (and of a thing that is there under it too);
-    // choosing one selects it as a click on it alone would
+    // two or more drawings under the click: the topmost is selected and its card lists the others as "Here too"
+    // (Eric, 2026-11-04: "just select the top one and make the others here appear in the modal"; the list at the
+    // pointer, openPickList, is kept for a later look)
     const under = drawingsUnder(clientX, clientY, p);
-    if (under.length >= 2) { openPickList(clientX, clientY, p, under); return; }
     const hit = under[0] ?? null;
     // a thing already there (a tree in front, or the court or path on the ground): its panel, and no cluster selected
     const thing = thingUnder(clientX, clientY, p, hit);
@@ -822,6 +825,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
     setMode: (m) => tool.setMode(m), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),
+    setOthersHere: (mates) => chrome?.setOthersHere((id) => { const s = tool.subs.get(id); const out = mates(id); const seen = new Set(out.map((o) => o.id)); if (s) for (const o of tool.allWithin(s.coords[0]![0], s.coords[0]![1], 0.5)) if (o.id !== id && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: nameOf(o), net: netVotes(o), color: o.color }); } return out; }),
     setRotation: (deg) => tool.setRotation(deg), setLabel: (text) => tool.setLabel(text),
     routeStats: tool.routeStats, submissions: () => tool.submissions(), viewerHidden: tool.viewerHidden, modelsSettled: () => objects!.kit.settled(),
     async drawPath(from, to) {

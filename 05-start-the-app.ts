@@ -18,7 +18,7 @@ import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
-import { describeHotspots, type Describer } from "@describe-hotspots/00-describe-hotspots";
+import type { Describer } from "@describe-hotspots/00-describe-hotspots";
 
 /** What the headless checks in check-it-works/ read and drive; filled in as the steps come up. */
 export interface DebugHandle {
@@ -105,9 +105,10 @@ async function main(app: App, debug: DebugHandle) {
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden,
+  const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
+  tools.setOthersHere((id) => hotspots.othersHere(id)); // the card's "Here too" rows (Eric, 11/4)
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {
     const live = sharePresence(app, ground, tools, { name: () => people.myName, pulseIn: (id) => hotspots.pulseIn(id) });
@@ -126,8 +127,9 @@ async function main(app: App, debug: DebugHandle) {
     app.status(tools.unsaved().length ? `The votes API answers: ${tools.unsaved().length} drawing(s) still to save` : "The votes API answers: your drawings are saved", "info");
   }).catch((e: unknown) => app.report(e, "Connecting to the votes API"));
   app.setSubmissions(tools.submissions());
-  const describer = describeHotspots(app, hotspots, { placeName: "Exit 12N, W 125th St & Riverside Dr", openWindow: !new URLSearchParams(location.search).has("nowindow") });
-  Object.assign(debug, { tools, hotspots, describer });
+  // The Tales description room is no longer offered (Eric, 2026-11-04: "people can just add a note when they create the
+  // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
+  Object.assign(debug, { tools, hotspots });
   // The structures come once the ground has shown, so the first paint neither waits for them nor shares the line with
   // them (the ground sets terrainLoaded before it announces "ground", so the wait cannot miss it; a ground that failed
   // to start is already in the status line).

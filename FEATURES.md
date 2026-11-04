@@ -337,6 +337,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   participant's fresh placement). open.
 
 ## The 11/4 round (workshop day)
+- The Tales "Add description" is gone from the hotspots view (11/4, "people can just add a note when they create the
+  proposal"): step 60 stays in the tree, unwired. deploy after the workshop.
+- Hover text fires at once (11/4): a small plate under any control the moment the pointer enters it, the control's own
+  title held back while it shows so the browser's late tip never doubles it. deploy after the workshop.
 - Cast is two votes: see the line above (11/4). live.
 - Undo and Redo in the top bar after Select (11/4, "put undo and redo in the top menu"); the scale bar stays. live.
   Verify: `28-undo-and-redo.mjs` Buttons.

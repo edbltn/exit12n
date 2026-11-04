@@ -1,5 +1,7 @@
 Tie a Tales description room to each hotspot, seeded with the hotspot's vote summary, so people can write up what the area needs.
 
+Since 2026-11-04 the room is no longer offered from the app (Eric: "people can just add a note when they create the proposal"); the step stays in the tree, unwired from `05-start-the-app.ts`, and `check-it-works/40-describe-in-tales.mjs` is left out of the build suite.
+
 ## Files
 
 - `00-describe-hotspots.ts`: Post the summary, open the signed room in a new tab, and show the description in the hotspot card as City Edit does ("Add description" / "Edit description"), following the hotspot the app says is selected; hidden when the API opens no rooms.

@@ -60,6 +60,8 @@ export interface HotspotView {
   ranked(): Hotspot[];
   /** The cluster lifted by the pointer (Select mode), if any. */
   hovered(): Hotspot | null;
+  /** The other drawings in the cluster that holds `id` (members and allocated), by net votes; [] outside any cluster. */
+  othersHere(id: string): { id: string; name: string; net: number; color: string }[];
   /** Fade a drawing's heat in from nothing over 600 ms (the placement effect); one that has not arrived yet fades in when it does. */
   pulseIn(id: string): void;
   /** What the last recompute cost (the finder and the heat image, in the worker unless `worker` is false; `mainMs` what
@@ -90,6 +92,10 @@ export interface HotspotOptions {
   selectDrawing?: (id: string | null) => void;
   /** The drawings this viewer hid (the drawing step's set): out of the heat here, greyed in the Proposals list. */
   hidden?: ViewerHidden;
+  /** My drawings hidden for want of a + (the drawing step's), listed with the others so they can be shown again
+   *  (the rail's "Yours, hidden · Show again" line is gone; Eric, 2026-11-04). */
+  hiddenOfMine?: () => Submission[];
+  showAgain?: (id: string) => Promise<unknown>;
   /** Put a press of the Mine or Others' switch in the drawing step's history (undo-redo, 2026-11-03): its words, undo and redo. */
   remember?: (label: string, undo: () => void, redo: () => void) => void;
 }
@@ -233,7 +239,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const ctxOf = (c: HTMLCanvasElement) => (c === heatImage ? heatCtx : fromCtx);
   let heatShown = false;
   const labelled = new Set<string>();
-  const view: HotspotView = { update, select, result: null, selected: null, describeSlot: () => card.querySelector<HTMLElement>("#describe-slot"), setSort, ranked, hovered, pulseIn,
+  const view: HotspotView = { update, select, result: null, selected: null, describeSlot: () => card.querySelector<HTMLElement>("#describe-slot"), setSort, ranked, hovered, pulseIn, othersHere,
     stats: { findMs: 0, imageMs: 0, recomputes: 0, mainMs: 0, worker: true, fadeSteps: 0 },
     pair: () => ({ ...pair }),
     setPair(p) {
@@ -288,6 +294,16 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     return [...hs].sort((a, b) => divisiveness(b) - divisiveness(a) || b.people - a.people || a.rank - b.rank);
   }
   function hovered(): Hotspot | null { return view.result?.hotspots.find((h) => h.id === hoveredId) ?? null; }
+  /** The other drawings in the cluster that holds a drawing, most backed first (the proposal's card lists them as
+   *  "Here too"; Eric, 2026-11-04). */
+  function othersHere(id: string): { id: string; name: string; net: number; color: string }[] {
+    const hs = view.result?.hotspots ?? [];
+    const h = hs.find((x) => x.memberIds.includes(id)) ?? hs.find((x) => x.allocatedIds.includes(id));
+    if (!h) return [];
+    const byId = new Map(subs.map((s) => [s.id, s]));
+    return h.allocatedIds.filter((x) => x !== id).map((x) => byId.get(x)).filter((s): s is (typeof subs)[number] => !!s)
+      .sort((a, b) => netVotes(b) - netVotes(a)).map((s) => ({ id: s.id, name: nameOf(s), net: netVotes(s), color: typeColor(s.typeId) }));
+  }
   function setSort(s: "support" | "divisive") { sort = s; renderCard(); }
 
   // ── pulseIn: a new drawing's heat fades in over PULSE_MS: the painter blends the heat before it into the heat with it ──
@@ -568,13 +584,13 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   function renderCard() {
     const res = view.result;
     const sel = view.selected;
-    // a cluster lifted on the map shows its votes; one picked from the list keeps the list, its row on
-    const lifted = hovered() ?? (sel && fromList?.id !== sel.hotspot.id ? sel.hotspot : null);
+    // the list, always (Eric, 2026-11-04: the one-cluster view with its "Back: All hotspots" is gone); a cluster lifted
+    // or picked on the map only has its row marked `on` and its outline thicker
+    void sel;
     const rows = ranked().slice(0, TOP_K);
     renderKeepingFocus(card, `
-      ${hotspotHeadHtml({ eyebrow: `Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}`, name: lifted ? `#${lifted.rank} ${escapeHtml(labelOf(lifted.typeId))}` : "Where the drawings agree", sort })}
-      ${lifted ? clusterHtml(lifted, lifted.id === sel?.hotspot.id ? sel.summary : summarize(lifted), lifted.id === sel?.hotspot.id)
-        : rows.length ? `<div class="rows list">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<p class="empty">${pair.others ? "Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes." : "Turn Others' on to see the hotspots"}</p>`}
+      ${hotspotHeadHtml({ eyebrow: `Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}`, name: "Where the drawings agree", sort })}
+      ${rows.length ? `<div class="rows list">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<p class="empty">${pair.others ? "Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes." : "Turn Others' on to see the hotspots"}</p>`}
       ${hotspotFootHtml(API_BASE)}`);
     card.querySelectorAll<HTMLElement>(".row[data-id]").forEach((r) => {
       const open = () => openFromList(r.dataset.id!);
@@ -583,7 +599,6 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     });
     card.querySelector("#sort-support")?.addEventListener("click", () => setSort("support"));
     card.querySelector("#sort-divisive")?.addEventListener("click", () => setSort("divisive"));
-    card.querySelector("#back-to-list")?.addEventListener("click", () => { hoveredId = null; select(null); });
     card.querySelector("#export-hotspots")?.addEventListener("click", () => {
       const data = ranked().map((h) => ({ ...summarize(h), typeId: h.typeId, center: toLonLat(h.center), representative: h.representative.coords.map(toLonLat), outline: h.outline.map((ring) => ring.map(([x, y]) => toLonLat([x, y, 0]))), allocatedIds: h.allocatedIds, divisiveness: +divisiveness(h).toFixed(2), notes: notesOf(h) }));
       const a = document.createElement("a");
@@ -609,17 +624,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
       <span class="n">${people(h.people)}</span></div>${h.id === selectedId && fromList?.id === h.id ? `<div id="describe-slot"></div>` : ""}`;
   }
   /** A lifted cluster: its family and tallies, every drawing allocated to it grouped by type with its votes, the notes, and (selected) the description. */
-  function clusterHtml(h: Hotspot, s: HotspotSummary, isSelected: boolean): string {
-    const byId = new Map(subs.map((x) => [x.id, x]));
-    const groups = s.types.map((t) => ({ t, drawings: h.allocatedIds.map((id) => byId.get(id)).filter((x): x is (typeof subs)[number] => !!x && x.typeId === t.typeId).sort((a, b) => netVotes(b) - netVotes(a)) }));
-    const notes = notesOf(h);
-    return `<div class="cluster"><div class="eyebrow">${escapeHtml(s.family)} · ${nb(`${s.submissionsHere} of ${s.submissionsInArea}`)} drawings ${s.kind === "point" ? "placed" : "drawn"}&nbsp;here${isSelected ? "" : " · click to keep"}</div>
-      ${clusterTalliesHtml(s, divisiveness(h) >= 0.3)}</div>
-      <div class="rows">${groups.map(({ t, drawings }) => `<div class="row still"><img src="${iconFor(t.typeId)}" width="16" height="16" alt=""><span class="name">${escapeHtml(labelOf(t.typeId))}</span><span class="n">${t.support}<span class="muted">&nbsp;for</span>${t.oppose ? ` ${t.oppose}<span class="muted">&nbsp;against</span>` : ""}</span></div>
-        ${drawings.map((d) => `<div class="row still sub"><span class="swatch" style="background:${typeColor(d.typeId)}"></span><span class="name">${escapeHtml(nameOf(d))}</span><span class="n net">${signed(netVotes(d))}</span></div>`).join("")}`).join("")}</div>
-      ${notes.length ? `<div class="notes"><div class="eyebrow">What people wrote</div>${notes.slice(0, 6).map((n) => `<div class="note">“${escapeHtml(n)}”</div>`).join("")}${notes.length > 6 ? `<div class="muted">+${notes.length - 6} more</div>` : ""}</div>` : ""}
-      ${isSelected ? `<div id="describe-slot"></div><div class="field"><span class="label">Back</span><div class="control"><button type="button" class="textbtn" id="back-to-list">All hotspots</button></div></div>` : ""}`;
-  }
+
 
   // ── the hover card: the proposals in the cluster of the drawing under the pointer ──
   const hoverCard = document.createElement("div");
@@ -655,15 +660,17 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const authorOf = (s: Submission) => (opts.me && s.authorId === opts.me.authorId ? "you" : s.authorName?.trim() || "someone");
   function renderProposals() {
     const hidden = opts.hidden;
-    const rows = byVotes(listed);
-    const nHidden = hidden ? rows.filter((s) => hidden.has(s.id)).length : 0;
+    const mineHidden = new Set((opts.hiddenOfMine?.() ?? []).map((s) => s.id));
+    const have = new Set(listed.map((s) => s.id));
+    const rows = byVotes([...listed, ...(opts.hiddenOfMine?.() ?? []).filter((s) => !have.has(s.id)) as typeof listed]);
+    const nHidden = rows.filter((s) => hidden?.has(s.id) || mineHidden.has(s.id)).length;
     renderKeepingFocus(listSlot, proposalsHeadHtml(rows.length, nHidden)
       + (rows.length ? `<div class="rows list">${rows.map((s) => proposalRowHtml({ id: s.id, name: nameOf(s), author: authorOf(s), net: netVotes(s), color: typeColor(s.typeId),
-        hidden: !!hidden?.has(s.id), on: s.id === app.state.selectedSubmissionId })).join("")}</div>` : `<p class="empty">Nothing on the map yet.</p>`));
+        hidden: !!hidden?.has(s.id) || mineHidden.has(s.id), on: s.id === app.state.selectedSubmissionId })).join("")}</div>` : `<p class="empty">Nothing on the map yet.</p>`));
     listSlot.querySelectorAll<HTMLElement>(".row.proposal[data-id]").forEach((r) => {
       const id = r.dataset.id!;
       r.querySelector(".open")!.addEventListener("click", () => openProposal(id));
-      r.querySelector(".eye")!.addEventListener("click", () => { if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); });
+      r.querySelector(".eye")!.addEventListener("click", () => { if (mineHidden.has(id)) { void opts.showAgain?.(id); return; } if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); });
     });
     listSlot.querySelector("#show-all-proposals")?.addEventListener("click", () => hidden?.showAll());
   }

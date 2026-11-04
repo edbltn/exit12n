@@ -37,15 +37,15 @@ describe("the here-today card: the proposal card's path, for a thing that is the
     expect(html).toMatch(/id="cast-down"[^>]*>−</);
     expect(html).toMatch(/id="cast-up"[^>]*>\+</);
     expect(html).not.toMatch(/existing-remove|existing-move|class="meta"|Quercus/);
-    expect(html).toMatch(/For&nbsp;keeping&nbsp;it:&nbsp;0 · Against&nbsp;keeping&nbsp;it:&nbsp;0/);
+    expect(html).toMatch(/For:&nbsp;0 · Against:&nbsp;0/);
   });
   it("counts the removal's votes as keep and remove: + is for keeping it (a − on the removal), − against", () => {
     const html = thingCardHtml(oak, removal([{ voterId: "them", dir: 1 }, { voterId: "me", dir: -1, name: "Amber Capybara" }, { voterId: "x", dir: -1 }]), 1, "");
-    expect(html).toMatch(/For&nbsp;keeping&nbsp;it:&nbsp;2 · Against&nbsp;keeping&nbsp;it:&nbsp;1/);
+    expect(html).toMatch(/For:&nbsp;2 · Against:&nbsp;1/);
     expect(html).toMatch(/<span class="net">\+1<\/span>/);
     expect(html).toMatch(/id="cast-up" aria-pressed="true"/);
     expect(html).toMatch(/id="cast-down" aria-pressed="false"/);
-    expect(html).toMatch(/id="supporters">For keeping it: Amber Capybara/);
+    expect(html).toMatch(/id="supporters">For: Amber Capybara/);
   });
   it("names a road by its street, and asks to keep it open or close it to cars", () => {
     const html = thingCardHtml(roadThing(1, [[0, 0], [50, 0]], "Claremont Avenue", null), null, 0, "");
@@ -139,7 +139,7 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   it("the here-today card takes the same grid: one Cast row, the tally after the net", () => {
     const html = thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "");
     expect(rows(html)).toEqual(["Cast"]);
-    expect(html).toMatch(/<span class="net">0<\/span> · For&nbsp;keeping&nbsp;it:&nbsp;0 · Against&nbsp;keeping&nbsp;it:&nbsp;0/);
+    expect(html).toMatch(/<span class="net">0<\/span> · For:&nbsp;0 · Against:&nbsp;0/);
   });
 });
 

@@ -1,20 +1,22 @@
 // The presets as one tree for the Add menu: Objects (the point presets) and Paths (the route
 // types), each by family in the family's colour (40-vote-on-proposals/12-group-the-types), the
-// types under them in the place menu's order, create-your-own last in Objects; a search that
-// flattens the tree to the matching types, each with its trail; and the keyboard's walk over it
+// types under them in the place menu's order (no create-your-own: since 2026-11-04 a search offers
+// what was typed instead); a search that flattens the tree to the matching types, each with its
+// trail, and ends with what was typed, in quotes, as an object and as a path, unless a preset is
+// exactly that; the small grey create-your-own those two arm; and the keyboard's walk over the tree
 // (up and down among siblings, Right opens a group and enters it, Left closes and goes back up),
 // keeping one group open at each level.
-import { CUSTOM_TYPE_ID, PLACE_PRESETS, typesOfKind, type ProposalType } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, PLACE_PRESETS, TYPES_BY_ID, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { FAMILIES, OTHER_FAMILY, familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 
-/** A row of the tree: a branch (level 1), a family (level 2) or a type (a leaf, `typeId` set). */
-export interface PresetNode { key: string; label: string; level: 1 | 2 | 3; parent: string | null; colour?: string; typeId?: string; children: PresetNode[] }
+/** A row of the tree: a branch (level 1), a family (level 2) or a type (a leaf, `typeId` set). A search's suggestion
+ *  is a leaf outside the tree: create-your-own as `suggest` (an object or a path) with the typed name as `named`. */
+export interface PresetNode { key: string; label: string; level: 1 | 2 | 3; parent: string | null; colour?: string; typeId?: string; suggest?: Kind; named?: string; children: PresetNode[] }
 
 function branch(id: "objects" | "paths", label: string, types: ProposalType[]): PresetNode {
   const key = `b:${id}`;
   const node: PresetNode = { key, label, level: 1, parent: null, children: [] };
-  const custom = types.find((t) => t.id === CUSTOM_TYPE_ID);
-  const rest = types.filter((t) => t !== custom);
+  const rest = types.filter((t) => t.id !== CUSTOM_TYPE_ID);
   for (const f of [...FAMILIES, OTHER_FAMILY]) {
     const mine = rest.filter((t) => (familyOf(t.id) === OTHER_FAMILY ? OTHER_FAMILY : familyOf(t.id)).id === f.id);
     if (!mine.length) continue;
@@ -22,7 +24,6 @@ function branch(id: "objects" | "paths", label: string, types: ProposalType[]): 
     node.children.push({ key: fk, label: f.label, level: 2, parent: key, colour: familyColor(f.id),
       children: mine.map((t) => ({ key: `t:${id}:${t.id}`, label: t.label, level: 3, parent: fk, typeId: t.id, children: [] })) });
   }
-  if (custom) node.children.push({ key: `t:${id}:${custom.id}`, label: custom.label, level: 2, parent: key, typeId: custom.id, children: [] });
   return node;
 }
 
@@ -47,9 +48,25 @@ export function pathTo(tree: PresetNode[], key: string): string[] {
   return out;
 }
 
-/** The types whose name holds the query (case aside), across both branches, with their trail ("Objects › Greening"). */
+/** The longest name a drawing keeps (the API's `label`). */
+export const NAME_MAX = 60;
+/** A suggestion's size: a 2 m radius circle for an object (widthM is the diameter), a 1.5 m wide path. */
+export const SUGGESTED_SIZE: Record<Kind, { widthM: number; shape: Shape }> = { point: { widthM: 4, shape: "circle" }, line: { widthM: 1.5, shape: "circle" } };
+
+/** What a suggestion arms: create-your-own of its kind, in the Other family's grey, small, named as typed. */
+export function suggestedStyle(kind: Kind, named: string): { typeId: string; widthM: number; shape: Shape; color: string; label: string } {
+  const { widthM, shape } = SUGGESTED_SIZE[kind];
+  return { typeId: CUSTOM_TYPE_ID, widthM, shape, color: TYPES_BY_ID.get(CUSTOM_TYPE_ID)?.color ?? familyColor(OTHER_FAMILY.id), label: named };
+}
+
+const bare = (label: string) => label.toLowerCase().replace(/^add (an? )?/, "").trim();
+
+/** The types whose name holds the query (case aside), across both branches, with their trail ("Objects › Greening");
+ *  then, unless one is exactly the query (case and a leading "Add" aside), the query itself in quotes as an object and
+ *  as a path (trimmed, at most 60 characters), alone when nothing matches. */
 export function searchPresets(tree: PresetNode[], query: string): { node: PresetNode; trail: string }[] {
-  const q = query.trim().toLowerCase();
+  const named = query.trim().slice(0, NAME_MAX);
+  const q = named.toLowerCase();
   if (!q) return [];
   const out: { node: PresetNode; trail: string }[] = [];
   const walk = (nodes: PresetNode[], trail: string[]) => {
@@ -59,6 +76,10 @@ export function searchPresets(tree: PresetNode[], query: string): { node: Preset
     }
   };
   walk(tree, []);
+  if (out.some((h) => h.node.label.toLowerCase() === q || bare(h.node.label) === bare(q))) return out;
+  for (const [kind, as] of [["point", "object"], ["line", "path"]] as const) {
+    out.push({ node: { key: `s:${as}`, label: `“${named}”`, level: 3, parent: null, typeId: CUSTOM_TYPE_ID, suggest: kind, named, children: [] }, trail: `Add as ${as}` });
+  }
   return out;
 }
 
