@@ -7,11 +7,13 @@
 // the hotspots put on the map; the outlines are vector lines draped on the ground, and the heat is
 // feathered and mipmapped, so neither steps nor shimmers. The toolbar's Mine and Others' switches (30-filter-by-the-view's
 // pair) choose whose drawings show: Mine my drawings and votes, Others' others' where they agree, both on others' as
-// Others' and mine in full; the drawing step reads each drawing's opacity here. In Select mode, hovering the ground lifts the cluster under
+// Others' and mine in full; the drawing step reads each drawing's opacity here. The hotspots are everyone's, mine
+// included, whatever the switches, and show only while Others' is on. In Select mode, hovering the ground lifts the cluster under
 // the pointer and the rail lists every drawing allocated to it, grouped by type with their
 // votes; a click keeps it selected until the next click. Hovering a drawing shows a small card
 // of the proposals in its cluster. A leaderboard row opens its top proposal and flies there; closing
-// it brings the list back; the list folds to one line. `pulseIn(id)` fades a new drawing's heat in over 600 ms.
+// it brings the list back; the list is a window (70's windows): the toolbar's Hotspots button or its ▁ minimises it
+// (kept between visits), a drawing's card minimises it while open, and the menus leave it be. `pulseIn(id)` fades a new drawing's heat in over 600 ms.
 // It holds those switches (a placement of mine that lands while Mine is off turns Mine back on, and says so) and fills
 // the View window: the Proposals list (every drawing on the map by net votes, each with an eye that hides it for this
 // viewer through the drawing step's `viewerHidden`, which also keeps it out of the finder's input here; ids no longer in
@@ -76,7 +78,7 @@ export interface HotspotView {
   opacityOf(s: Pick<Submission, "id" | "authorId" | "votes">): number;
   /** Told whenever the looks may have changed (a new view, new drawings or votes). */
   onLooks(listener: () => void): void;
-  /** The leaderboard is folded to its one-line header. */
+  /** The Hotspots window is minimised (its toolbar button unpressed); `setFolded` minimises or maximises it and keeps it. */
   folded(): boolean;
   setFolded(on: boolean): void;
 }
@@ -122,7 +124,7 @@ export function proposalsHeadHtml(count: number, hidden: number): string {
   return `<div class="proposals-head"><span class="muted">${count} on the map${hidden ? ` · ${hidden} hidden` : ""}</span>${hidden ? `<button type="button" class="textbtn" id="show-all-proposals">Show all</button>` : ""}</div>`;
 }
 
-/** Where the leaderboard's fold is kept between visits ("1" folded). */
+/** Where the Hotspots window's minimised state is kept between visits ("1" minimised; the key of the fold it replaced). */
 export const FOLD_KEY = "exit12n.hotspots.folded";
 
 const TOP_K = 10;
@@ -134,16 +136,13 @@ const familyLabelOf = (familyId: string) => FAMILIES_BY_ID.get(familyId)?.label 
 const summarize = (h: Hotspot) => summarizeHotspot(h, { labelOf, familyLabelOf });
 
 /** The hotspot card's head, on the selection card's system: a 28 px glyph, the eyebrow over the title, its tools as
- *  28 px icon buttons (sort by agreement, contested first, fold). Folded, only the eyebrow and the unfold button, with no
- *  hairline under them. `name` is markup, already escaped. */
-export function hotspotHeadHtml(o: { eyebrow: string; name: string; sort: "support" | "divisive"; folded: boolean }): string {
-  if (o.folded) return `<div class="head folded"><div class="title"><div class="eyebrow">${o.eyebrow}</div></div>`
-    + `<div class="tools"><button type="button" class="icon" id="hotspots-fold" title="Show the hotspots" aria-label="Show the hotspots" aria-expanded="false">▴</button></div></div>`;
+ *  28 px icon buttons (sort by agreement, contested first; 70's windows add the ▁ after them). `name` is markup, already
+ *  escaped. */
+export function hotspotHeadHtml(o: { eyebrow: string; name: string; sort: "support" | "divisive" }): string {
   return `<div class="head"><div class="glyphbox"><span class="badge">◆</span></div>`
     + `<div class="title"><div class="eyebrow">${o.eyebrow}</div><div class="name">${o.name}</div></div>`
     + `<div class="tools"><button type="button" class="icon" id="sort-support" title="Rank by agreement" aria-label="Rank by agreement" aria-pressed="${o.sort === "support"}">▲</button>`
-    + `<button type="button" class="icon" id="sort-divisive" title="Contested first" aria-label="Contested first" aria-pressed="${o.sort === "divisive"}">⚡</button>`
-    + `<button type="button" class="icon" id="hotspots-fold" title="Fold the hotspots to one line" aria-label="Fold the hotspots" aria-expanded="true">▾</button></div></div>`;
+    + `<button type="button" class="icon" id="sort-divisive" title="Contested first" aria-label="Contested first" aria-pressed="${o.sort === "divisive"}">⚡</button></div></div>`;
 }
 /** The card's foot on the grid: the label Export and two 32 px buttons (every drawing as GeoJSON, the ranked hotspots). */
 export function hotspotFootHtml(apiBase: string): string {
@@ -197,6 +196,13 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const card = document.createElement("div");
   card.className = "plate card"; card.id = "hotspot-card";
   ground.rail.appendChild(card);
+  // the Hotspots window: below the drawing's card in the stack, minimised as it was left last visit
+  const windows = ground.controls.windows;
+  const keptMinimized = (() => { try { return localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } })();
+  const keepMinimized = (on: boolean) => { try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* a private window */ } };
+  windows.register("hotspots", "Hotspots", card, { maximized: !keptMinimized, order: 2 });
+  // the person's own toggles are kept; the card's minimising it while open is not
+  windows.on((c) => { if (c.id === "hotspots" && c.byUser) keepMinimized(!c.maximized); });
 
   let subs: (Submission & { familyId: string })[] = [];
   /** Every drawing on the map (the finder's input before the view filters it) and the finder's result over all of them. */
@@ -211,7 +217,6 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   /** Every drawing on the map, the hidden ones too (the Proposals list's rows). */
   let listed: (Submission & { familyId: string })[] = [];
   const lookListeners: (() => void)[] = [];
-  let folded = (() => { try { return localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } })();
   /** A leaderboard row was clicked: when the drawing's panel closes, the list comes back with this row on. */
   let fromList: { id: string; scroll: number; open: boolean } | null = null, closing = false;
   let selectedId: string | null = null;
@@ -244,8 +249,8 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     lookOf: (s) => (s.id === app.state.selectedSubmissionId ? "full" : filter.lookOf(s)),
     opacityOf: (s) => (s.id === app.state.selectedSubmissionId ? 1 : opacityOfLook(filter.lookOf(s)) * (widthFade.get(s.id) ?? 1)),
     onLooks: (l) => { lookListeners.push(l); },
-    folded: () => folded,
-    setFolded(on) { folded = on; try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* a private window */ } renderCard(); } };
+    folded: () => !windows.isMaximized("hotspots"),
+    setFolded(on) { keepMinimized(on); if (on) windows.minimize("hotspots"); else windows.maximize("hotspots"); } };
   // The toolbar's switches (mirrored at the View window's head): my drawings and votes, others' where they agree.
   // each press is one entry in this viewer's history (Undo puts the pair back)
   const setSwitches = ground.controls.addViewSwitches(pair, (p) => {
@@ -356,14 +361,15 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   async function run() {
     try {
       const options = finderOptions();
-      // Others': which clusters agree is scored over every drawing (votes only)
+      // which clusters agree is scored over every drawing, whatever the switches (the lead, 2026-11-04)
       if (allStale) { widthFade = fadeTheWider(allSubs); allResult = null; allStale = false; }
       const all = allSubs, p = pair;
       let findMs = 0;
-      if (p.others && !allResult && all.length) { const r = await find(all, options, false); allResult = r.result; findMs += r.findMs; }
-      const viewFilter = filterThePair(p, all, opts.me ?? null, p.others ? allResult : null);
+      if (!allResult && all.length) { const r = await find(all, options, false); allResult = r.result; findMs += r.findMs; }
+      const viewFilter = filterThePair(p, all, opts.me ?? null, allResult);
       const rows = viewFilter.heatRows as typeof subs;
-      const found = await find(rows, options, true);
+      // Others' off hides the hotspots (heat, outlines, labels, the leaderboard's clusters); on again, they are as they were
+      const found: Found = viewFilter.showsHotspots ? await find(rows, options, true) : { type: "found", id: 0, result: null, findMs: 0, imageMs: 0 };
       const t0 = performance.now();
       filter = viewFilter;
       subs = rows;
@@ -529,10 +535,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     select(h?.id ?? null);
   });
 
-  // ── rail card: the hotspots, unless a drawing is selected or a menu is open (one card, one menu) ──
-  const railFree = () => !app.state.selectedSubmissionId && !app.state.menu;
-  app.on("submission-selected", () => { card.hidden = !railFree(); });
-  app.on("menu", () => { card.hidden = !railFree(); });
+  // ── the Hotspots window: its button and ▁ (70's windows) and the drawing's card minimise it; the menus leave it be ──
   /** A leaderboard row: select the cluster, open its top proposal's panel (the map click's own path), and fly there. */
   function openFromList(id: string) {
     const h = view.result?.hotspots.find((x) => x.id === id);
@@ -563,28 +566,21 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   });
 
   function renderCard() {
-    card.hidden = !railFree();
     const res = view.result;
     const sel = view.selected;
-    if (folded) {
-      renderKeepingFocus(card, hotspotHeadHtml({ eyebrow: `Hotspots · ${res?.hotspots.length ?? 0}`, name: "", sort, folded: true }));
-      card.querySelector("#hotspots-fold")!.addEventListener("click", () => view.setFolded(false));
-      return;
-    }
     // a cluster lifted on the map shows its votes; one picked from the list keeps the list, its row on
     const lifted = hovered() ?? (sel && fromList?.id !== sel.hotspot.id ? sel.hotspot : null);
     const rows = ranked().slice(0, TOP_K);
     renderKeepingFocus(card, `
-      ${hotspotHeadHtml({ eyebrow: `Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}`, name: lifted ? `#${lifted.rank} ${escapeHtml(labelOf(lifted.typeId))}` : "Where the drawings agree", sort, folded: false })}
+      ${hotspotHeadHtml({ eyebrow: `Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}`, name: lifted ? `#${lifted.rank} ${escapeHtml(labelOf(lifted.typeId))}` : "Where the drawings agree", sort })}
       ${lifted ? clusterHtml(lifted, lifted.id === sel?.hotspot.id ? sel.summary : summarize(lifted), lifted.id === sel?.hotspot.id)
-        : rows.length ? `<div class="rows list">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<p class="empty">Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes.</p>`}
+        : rows.length ? `<div class="rows list">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<p class="empty">${pair.others ? "Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes." : "Turn Others' on to see the hotspots"}</p>`}
       ${hotspotFootHtml(API_BASE)}`);
     card.querySelectorAll<HTMLElement>(".row[data-id]").forEach((r) => {
       const open = () => openFromList(r.dataset.id!);
       r.addEventListener("click", open);
       r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     });
-    card.querySelector("#hotspots-fold")?.addEventListener("click", () => view.setFolded(!folded));
     card.querySelector("#sort-support")?.addEventListener("click", () => setSort("support"));
     card.querySelector("#sort-divisive")?.addEventListener("click", () => setSort("divisive"));
     card.querySelector("#back-to-list")?.addEventListener("click", () => { hoveredId = null; select(null); });

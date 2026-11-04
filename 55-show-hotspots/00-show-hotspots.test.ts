@@ -27,16 +27,13 @@ describe("withFamilies", () => {
 });
 
 describe("the hotspot card on the selection card's system", () => {
-  it("has the card's head: a 28 px glyph, eyebrow over title, its tools as 28 px icon buttons; folded, no hairline under it", () => {
-    const open = hotspotHeadHtml({ eyebrow: "Hotspots · 3 from 9 drawings", name: "Where the drawings agree", sort: "support", folded: false });
+  it("has the card's head: a 28 px glyph, eyebrow over title, its two sorts as 28 px icon buttons (the windows add the ▁; no fold)", () => {
+    const open = hotspotHeadHtml({ eyebrow: "Hotspots · 3 from 9 drawings", name: "Where the drawings agree", sort: "support" });
     expect(open).toMatch(/^<div class="head">/);
     expect(open).toMatch(/<div class="title"><div class="eyebrow">Hotspots · 3 from 9 drawings<\/div><div class="name">Where the drawings agree<\/div><\/div>/);
-    expect(open.match(/<button type="button" class="icon"/g)?.length).toBe(3);
+    expect(open.match(/<button type="button" class="icon"/g)?.length).toBe(2);
     expect(open).toMatch(/id="sort-support"[^>]*aria-pressed="true"/);
-    const folded = hotspotHeadHtml({ eyebrow: "Hotspots · 3", name: "", sort: "support", folded: true });
-    expect(folded).toMatch(/^<div class="head folded">/);
-    expect(folded.match(/<button type="button" class="icon"/g)?.length).toBe(1);
-    expect(folded).toMatch(/id="hotspots-fold"[^>]*aria-expanded="false"/);
+    expect(open).not.toMatch(/hotspots-fold/);
   });
   it("puts Export on the grid: a label cell and two 32 px buttons", () => {
     const foot = hotspotFootHtml("/api");
