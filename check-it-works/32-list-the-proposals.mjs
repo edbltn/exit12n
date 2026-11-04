@@ -2,7 +2,8 @@
 // The View window: the toolbar's View button opens it with three groups (Proposals, What's there, Colours); its
 // Proposals list holds every drawing on the map by net votes, each with an eye that hides it for this viewer. Seeds
 // three places of its own (each saved with its author's +), lifts one to +2 and brings one to 0 as another voter through
-// the API, reloads, and checks, through the page itself (in the Mine-only view, where its own drawings make the heat):
+// the API, reloads, and checks, through the page itself (both switches on, so the hotspots show; one + is enough for a
+// hotspot, and the drawing at 0, my + and one −, is contested, so never in the heat):
 //   Window:    View opens the window, its groups in order.
 //   Order:     the three rows come in net order (+2, +1, 0) in the Proposals list.
 //   Hide:      the +1's eye hides it: its object leaves the scene, it leaves the heat (no cluster holds it), its row
@@ -11,6 +12,8 @@
 //   Show all:  the list head's "Show all" brings it back (object, heat, row) and empties the kept set.
 //   Switches:  the toolbar's Mine button, pressed with the window open, turns Mine off (the pair says so, the status
 //              line says nothing is shown, my objects go, the window stays open) and on again (they come back).
+//   Eyes:      each switch, on the toolbar and at the window's head, carries an eye before its word: open (no `shut`
+//              class) while it is pressed, shut while it is not, flipping with the switch.
 //   Mine back on: a place put down while Mine is off turns Mine back on and the status line says so.
 //   Trees:     What's there's Trees box still turns the trees' layer off and on.
 // Its rows go in a `finally` (the other voter's votes first). Refuses the shared API (:5112) unless --allow-shared.
@@ -48,10 +51,10 @@ try {
   await ready();
   me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
 
-  // three places of mine, far enough apart to be three clusters; Mine view, so my own drawings make the heat
+  // three places of mine, far enough apart to be three clusters; both switches on (the hotspots show only with Others' on)
   const ids = await page.evaluate(async () => {
     const { tools, hotspots } = window.exit12n;
-    hotspots.setMode("mine");
+    hotspots.setPair({ mine: true, others: true });
     const place = async (typeId, p) => { tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId }); return (await tools.placeDot(p)).id; };
     const top = await place("add-tree", { lat: 40.81765, lon: -73.961037 });
     const mid = await place("add-bench", { lat: 40.8186, lon: -73.9596 });
@@ -88,7 +91,8 @@ try {
     const subs = tools.submissions();
     if (!Object.values(ids).every((id) => subs.some((s) => s.id === id))) return false;
     const inHeat = (id) => (hotspots.result?.hotspots ?? []).some((h) => h.memberIds.includes(id) || h.allocatedIds.includes(id));
-    return Object.entries(ids).every(([k, id]) => (k === hiddenKey ? !inHeat(id) : inHeat(id)));
+    // the 0 (my + and one −) is contested: never in the heat
+    return Object.entries(ids).every(([k, id]) => (k === hiddenKey || k === "low" ? !inHeat(id) : inHeat(id)));
   }, { ids, hiddenKey }, { timeout: 60_000 }).then(() => page.evaluate(() => window.exit12n.tools.modelsSettled())).then(() => page.waitForTimeout(300));
   /** The objects have caught up: each seeded drawing's object stands (true) or is gone (false) as `want` says. They
    *  follow the state on a later frame and a re-raised model loads asynchronously, so this polls up to 15 s. */
@@ -128,7 +132,7 @@ try {
   await settle("mid");
   const hidden = await look();
   await shot(out.replace(/\.png$/, "-hidden.png"));
-  const hideOk = !hidden.objects.mid && hidden.objects.top && hidden.objects.low && !hidden.heat.mid && hidden.heat.top && hidden.heat.low
+  const hideOk = !hidden.objects.mid && hidden.objects.top && hidden.objects.low && !hidden.heat.mid && hidden.heat.top && !hidden.heat.low
     && hidden.rows.mid?.hidden === true && hidden.rows.mid?.eye === "true" && Array.isArray(hidden.kept) && hidden.kept.includes(ids.mid) && hidden.showAll;
   verdict("Hide", hideOk, `object ${hidden.objects.mid}, in heat ${hidden.heat.mid}, row ${JSON.stringify(hidden.rows.mid)}, kept ${JSON.stringify(hidden.kept)}, Show all ${hidden.showAll}; the others: objects ${hidden.objects.top}/${hidden.objects.low}, heat ${hidden.heat.top}/${hidden.heat.low}`);
 
@@ -148,19 +152,31 @@ try {
   verdict("Show all", back.objects.mid && back.heat.mid && back.rows.mid?.hidden === false && (back.kept === null || (Array.isArray(back.kept) && back.kept.length === 0)) && !back.showAll,
     `object ${back.objects.mid}, in heat ${back.heat.mid}, row ${JSON.stringify(back.rows.mid)}, kept ${JSON.stringify(back.kept)}`);
 
-  // the toolbar's Mine switch, pressed with the View window open (the window stays open: the switches are part of it)
+  // the toolbar's Mine switch, pressed with the View window open (the window stays open: the switches are part of it);
+  // from only Mine, so one press shows nothing
+  await page.evaluate(() => window.exit12n.hotspots.setPair({ mine: true, others: false }));
   await openView();
   await click("#view-mine");
   await page.waitForFunction(() => { const p = window.exit12n.hotspots.pair(); return !p.mine && !p.others; }, null, { timeout: 10_000 });
   await page.waitForTimeout(500);
   await untilObjects({ top: false, mid: false, low: false });
   const off = await look();
+  // the eyes of both copies of both switches: [pressed, has an eye, the eye shut]
+  const eyes = () => page.evaluate(() => Object.fromEntries(["view-mine", "view-others", "view-panel-mine", "view-panel-others"].map((id) => {
+    const b = document.getElementById(id), eye = b?.querySelector(".eye svg") ? b.querySelector(".eye") : null;
+    return [id, [b?.getAttribute("aria-pressed") ?? null, !!eye, !!eye?.classList.contains("shut")]];
+  })));
+  const offEyes = await eyes();
   const offState = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), pressed: document.querySelector("#view-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", menu: window.exit12n.state.menu }));
   await shot(out.replace(/\.png$/, "-mine-off.png"));
   await click("#view-mine");
-  await settle(null);
+  await page.waitForFunction(() => window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 }); // only Mine: no hotspots, my objects back
   await untilObjects({ top: true, mid: true, low: true });
   const on = await look();
+  const onEyes = await eyes();
+  const eyesFollow = (e) => Object.values(e).every(([pressed, has, shut]) => has && shut === (pressed === "false"));
+  verdict("Eyes", eyesFollow(offEyes) && eyesFollow(onEyes) && offEyes["view-mine"][2] && !onEyes["view-mine"][2] && offEyes["view-panel-mine"][2] && !onEyes["view-panel-mine"][2],
+    `Mine off: ${JSON.stringify(offEyes)}; on again: ${JSON.stringify(onEyes)}`);
   verdict("Switches", Object.values(off.objects).every((v) => !v) && offState.pressed === "false" && /Nothing shown/.test(offState.status) && Object.values(on.objects).every(Boolean)
     && offState.menu === "layers" && (await page.evaluate(() => window.exit12n.hotspots.pair().mine)),
     `Mine off: pair ${JSON.stringify(offState.pair)}, pressed ${offState.pressed}, status "${offState.status}", window ${offState.menu ?? "closed"}, objects ${JSON.stringify(off.objects)}; on again: objects ${JSON.stringify(on.objects)}`);
