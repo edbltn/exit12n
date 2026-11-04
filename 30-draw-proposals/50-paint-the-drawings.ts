@@ -42,13 +42,13 @@ import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type 
 import { CUT_LAYER, CUT_PX } from "@show-the-ground/40-drape-the-ortho";
 import { CUSTOM_TYPE_ID } from "@vote-on-proposals/10-define-proposal-types";
 import { onSolidBases, solidBases, type SolidBase } from "./55-raise-the-objects";
-import { changeOf, isChange, type ExistingFootprint, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, isChange, lengthOf, type ExistingFootprint, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Leg } from "./30-request-a-route";
 import { selectionBox, type DrawingTool, type ReshapeKind } from "./40-keep-the-drawing-state";
 import { HERE_TODAY, type Thing } from "./65-pick-what-is-there";
 import { selectionTip } from "./60-show-the-drawing-chrome";
 
-export type HandleKind = "corner" | "rotate" | "start" | "end" | "bend";
+export type HandleKind = "corner" | "edge" | "rotate" | "start" | "end" | "bend";
 
 
 /** Metres per screen pixel at a local point, so a tolerance or a gap stays a few pixels at any zoom. */
@@ -76,9 +76,9 @@ const HIGHLIGHT_LIFT_M = 0.35, HIGHLIGHT_STEP_M = 1;
 /** How big a handle is drawn (`facePx`) and how big an area takes a press on it (`hitPx`): on a touch screen
  *  (`coarse`) a 32 px face in a 44 px area, Apple's least target; with a mouse the selection box's small corners
  *  (12 px) and stem (16 px) and a selected path's end circles (18 px, the node circle's size), hit where they are drawn. */
-export function handleSizes(kind: "corner" | "rotate" | "end", coarse: boolean): { facePx: number; hitPx: number } {
+export function handleSizes(kind: "corner" | "edge" | "rotate" | "end", coarse: boolean): { facePx: number; hitPx: number } {
   if (coarse) return { facePx: 32, hitPx: 44 };
-  const px = kind === "corner" ? 12 : kind === "end" ? NODE_PX : 16;
+  const px = kind === "corner" || kind === "edge" ? 12 : kind === "end" ? NODE_PX : 16;
   return { facePx: px, hitPx: px };
 }
 /** What a press and drag on a path's node does: an end extends the path, a bend already there is moved (a click
@@ -415,6 +415,13 @@ export class DrawingPainter {
       const coarse = coarsePointer(), corner = handleSizes("corner", coarse), stem = handleSizes("rotate", coarse);
       const b = selectionBox(box), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
       b.corners.forEach(([x, y], i) => this.handle(x, y, "corner", box.id, selectionTip("point"), i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx));
+      // a square's edges each carry a midpoint: dragging one moves that edge only (a rectangle; Eric, 2026-11-04)
+      if (box.shape === "square") {
+        const edge = handleSizes("edge", coarse);
+        const edgeLook = (cursor: string) => `width:${edge.facePx}px;height:${edge.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
+        const turn = (((box.rotationDeg ?? 0) % 180) + 180) % 180, across = turn > 45 && turn < 135;
+        b.mids.forEach(([x, y], i) => this.handle(x, y, "edge", box.id, "Drag to stretch this side", i, edgeLook((i % 2 === 0) !== across ? "ns-resize" : "ew-resize"), edge.hitPx));
+      }
       this.handle(...b.stem, "rotate", box.id, "Drag to turn (Shift: 15° steps)", 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
@@ -612,7 +619,7 @@ interface NodeSpot { x: number; y: number; waypoint: number | null; subId: strin
 const f2 = (n: number) => n.toFixed(2);
 /** Everything about a drawing that its paint shows (its look in the view is added by the caller). */
 function submissionKey(s: Submission): string {
-  return `${s.kind}|${s.typeId}|${s.color}|${s.widthM}|${s.shape ?? ""}|${s.rotationDeg ?? 0}|${s.coords.map((c) => `${f2(c[0])},${f2(c[1])}`).join(";")}`;
+  return `${s.kind}|${s.typeId}|${s.color}|${s.widthM}|${s.lengthM ?? ""}|${s.shape ?? ""}|${s.rotationDeg ?? 0}|${s.coords.map((c) => `${f2(c[0])},${f2(c[1])}`).join(";")}`;
 }
 function thingKey(t: Thing): string {
   return `${t.id}|${f2(t.x)},${f2(t.y)}|${t.radiusM}|${t.ring?.length ?? 0}|${t.path?.length ?? 0}`;
@@ -648,7 +655,7 @@ export function paintBase(layer: OverlayLayer, b: SolidBase): void {
 }
 /** A drawing's paint: a line's stroke, a place's circle or turned square (half its width times √2 covers any turn). */
 function submissionBox(s: Submission): Bounds {
-  return coordsBox(s.kind === "line" ? s.coords : s.coords.slice(0, 1), (s.kind === "line" ? s.widthM / 2 : (s.widthM / 2) * Math.SQRT2) + 0.5);
+  return coordsBox(s.kind === "line" ? s.coords : s.coords.slice(0, 1), (s.kind === "line" ? s.widthM / 2 : Math.hypot(s.widthM, lengthOf(s)) / 2) + 0.5);
 }
 /** A footprint's box: its ring or path, or its circle, `radiusM` out. */
 function footprintBox(f: { x: number; y: number; radiusM: number; ring?: readonly (readonly number[])[]; path?: readonly (readonly number[])[] }): Bounds {
@@ -692,7 +699,7 @@ function footprintOutline(f: ExistingFootprint): { pts: [number, number][]; clos
 }
 /** A drawing's highlight lines: a line's stroke outline, a place's circle or turned square; a removal's footprint, a move's
  *  footprint where it would go. */
-function outlineOf(s: Submission): { pts: [number, number][]; closed: boolean }[] {
+export function outlineOf(s: Submission): { pts: [number, number][]; closed: boolean }[] {
   const ex = s.existing, change = changeOf(s.typeId);
   if (ex && change?.action === "remove") return footprintOutline(ex.footprint);
   if (ex && change?.action === "move" && s.kind === "point" && ex.footprint.ring) {
@@ -702,8 +709,8 @@ function outlineOf(s: Submission): { pts: [number, number][]; closed: boolean }[
   if (s.kind === "line") return [{ pts: strokeRing(s.coords, Math.max(0.25, s.widthM / 2)), closed: true }];
   const c = s.coords[0];
   if (!c) return [];
-  const r = s.widthM / 2;
-  if (s.shape === "square") return [{ pts: [[-r, r], [r, r], [r, -r], [-r, -r]].map(([x, y]) => turned(x!, y!, s.rotationDeg ?? 0, c[0], c[1])), closed: true }];
+  const r = s.widthM / 2, l = lengthOf(s) / 2;
+  if (s.shape === "square") return [{ pts: [[-r, l], [r, l], [r, -l], [-r, -l]].map(([x, y]) => turned(x!, y!, s.rotationDeg ?? 0, c[0], c[1])), closed: true }];
   return [{ pts: circleRing(c[0], c[1], r), closed: true }];
 }
 
@@ -720,12 +727,12 @@ function paintSubmission(layer: OverlayLayer, s: Submission, look: "plain" | "ho
   const c = s.coords[0];
   if (!c) return;
   const [cx, cy] = layer.toPx(c[0], c[1]);
-  const r = Math.max(2, (s.widthM / 2) * px);
+  const r = Math.max(2, (s.widthM / 2) * px), rl = Math.max(2, (lengthOf(s) / 2) * px);
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(((s.rotationDeg ?? 0) * Math.PI) / 180); // canvas y points south, so a positive turn is clockwise on the map
   ctx.beginPath();
-  if (s.shape === "square") ctx.rect(-r, -r, 2 * r, 2 * r); else ctx.arc(0, 0, r, 0, Math.PI * 2);
+  if (s.shape === "square") ctx.rect(-r, -rl, 2 * r, 2 * rl); else ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fillStyle = withAlpha(s.color, 0.35 * k); ctx.fill();
   ctx.lineWidth = Math.max(1.5, 0.12 * px); ctx.strokeStyle = withAlpha(s.color, 0.85 * k); ctx.stroke();
   if (outline) { ctx.lineWidth = look === "selected" ? 3 : 2; ctx.strokeStyle = outline; ctx.stroke(); }

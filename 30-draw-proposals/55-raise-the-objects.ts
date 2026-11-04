@@ -32,7 +32,7 @@ import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround } from "@vote-on-proposals/15-model-each-proposal";
-import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 
 /** A ghost's opacity, and its tint where the placement would be refused (City Edit's "against" red). */
@@ -615,7 +615,9 @@ export class DrawingObjects {
     const [x, y] = s.coords[0]!;
     const shape = s.shape ?? "circle";
     // waiting for its author's +: a ghost of itself
-    const obj = provisional ? ghostOf(this.kit, { typeId: s.typeId, widthM: s.widthM, shape, color: s.color, ok: true }) : pointObject(this.kit, s.typeId, s.widthM, shape);
+    // a rectangle's object is its smaller side's size, centred on it (the footprint painted is the whole rectangle)
+    const size = objectSizeOf(s);
+    const obj = provisional ? ghostOf(this.kit, { typeId: s.typeId, widthM: size, shape, color: s.color, ok: true }) : pointObject(this.kit, s.typeId, size, shape);
     if (!obj.userData.feet) {
       const feet = obj.userData.drapes ? [] : feetOf(obj); // a soft area is laid on the ground where it stands, no skirt
       obj.userData.feet = feet;
@@ -644,9 +646,13 @@ export class DrawingObjects {
   }
 }
 
+/** The size a place's object is built at: a rectangle's smaller side (Eric, 2026-11-04: "The 3D object will just be sized
+ *  to smallest cross-length and centered on it"), else its width. */
+export function objectSizeOf(s: Submission): number { return s.kind === "point" ? Math.min(s.widthM, lengthOf(s)) : s.widthM; }
+
 /** What an object shows: rebuilt when any of it changes. */
 function keyOf(s: Submission): string {
-  if (s.kind === "point") return `${s.typeId}|${s.widthM}|${s.shape}|${s.rotationDeg ?? 0}|${s.coords[0]!.join(",")}`;
+  if (s.kind === "point") return `${s.typeId}|${objectSizeOf(s)}|${s.shape}|${s.rotationDeg ?? 0}|${s.coords[0]!.join(",")}`;
   let h = 0;
   for (const c of s.coords) h = (h * 31 + c[0] * 7 + c[1] * 13 + c[2]) % 1e9;
   return `${s.typeId}|${s.widthM}|${s.color}|${s.coords.length}|${h.toFixed(3)}`;

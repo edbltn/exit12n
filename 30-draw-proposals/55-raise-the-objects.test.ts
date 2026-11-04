@@ -6,7 +6,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, objectSizeOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -430,5 +430,15 @@ describe("the ground cut out under a placed object", () => {
   it("has no base for a kind that is not solid, or before the object has feet", () => {
     expect(solidBaseOf(place("add-bench", "square", 1.8), built([[-0.9, -0.3], [0.9, 0.3]]))).toBeNull();
     expect(solidBaseOf(place("tennis-court", "square", 16), new Group())).toBeNull();
+  });
+});
+
+describe("a rectangle's object (Eric, 2026-11-04: sized to the smallest cross-length and centred on it)", () => {
+  const place = (over: Partial<Submission>): Submission => ({ id: "p", kind: "point", typeId: "add-bench", widthM: 4, shape: "square", color: "#000000", coords: [[0, 0, 0]], authorId: "a", votes: [], createdAt: 1, ...over });
+  it("takes the smaller of width and length; a square or a circle its width", () => {
+    expect(objectSizeOf(place({ lengthM: 8 }))).toBe(4);
+    expect(objectSizeOf(place({ widthM: 6, lengthM: 2.5 }))).toBe(2.5);
+    expect(objectSizeOf(place({}))).toBe(4);
+    expect(objectSizeOf(place({ shape: "circle", lengthM: 1 }))).toBe(4);
   });
 });

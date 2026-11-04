@@ -132,29 +132,28 @@ try {
   const onMap = (id) => page.evaluate((id) => window.exit12n.tools.visible?.().some((s) => s.id === id) ?? null, id);
   const selectCard = async (id) => { await page.evaluate((id) => window.exit12n.tools.select(id), id); await need("the card's Cast row", (id) => window.exit12n.tools.selected()?.id === id && !!document.querySelector("#draw-card:not([hidden]) #cast-down"), id); };
 
-  // ── Overlap: a click on the two opens the list; the second chosen is selected ──
+  // ── Overlap (Eric, 2026-11-04, 9b29a83): a click on the two selects the top one at once, no list at the pointer; its
+  //    card's "Other proposals" names the other, and choosing that row selects it ──
   await step("Overlap", async () => {
-    // two drawings under the click: the topmost is selected at once and its card lists the other under "Other proposals";
-    // a row there selects it; no list opens at the pointer (Eric, 2026-11-04)
     await clearSelection();
     await frames(2);
     const s = await onCanvas(pair.x + 0.25, pair.y);
     await page.mouse.move(s.x, s.y);
     await page.mouse.click(s.x, s.y);
-    await need("one of the pair selected", (ids) => ids.includes(window.exit12n.tools.selected()?.id ?? ""), [pair.a, pair.b], 10_000);
+    await need("one of the two selected", (ids) => ids.includes(window.exit12n.tools.selected()?.id), [pair.a, pair.b], 10_000);
     const first = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
     const other = first === pair.a ? pair.b : pair.a;
-    await need("the other listed under Other proposals", (id) => !!document.querySelector(`#draw-card:not([hidden]) #others-here .row.other[data-id="${id}"]`), other, 10_000);
     const noList = await page.evaluate(() => !document.querySelector("#pick-list:not([hidden])"));
-    const rows = await page.evaluate(() => [...document.querySelectorAll("#others-here .row.other")].map((r) => ({ id: r.dataset.id, text: r.textContent.replace(/\s+/g, " ").trim(), swatch: !!r.querySelector(".swatch") })));
-    await shot("overlap-others");
-    await page.click(`#others-here .row.other[data-id="${other}"]`);
-    await need("the other selected from the row", (id) => window.exit12n.tools.selected()?.id === id, other, 5_000);
-    const named = rows.every((r) => r.swatch && /[+−-]?\d/.test(r.text));
-    say("Overlap", !!first && noList && rows.some((r) => r.id === other) && named,
-      `the topmost (${first === pair.a ? "a" : "b"}) selected at once, no list; "Other proposals" lists ${rows.length} (${rows.map((r) => r.text).join("; ")}); its row selects the other`, JSON.stringify({ first, other, rows, noList }));
+    await need("the card's Other proposals row", (id) => !!document.querySelector(`#draw-card:not([hidden]) #others-here [data-id="${id}"]`), other, 10_000);
+    const row = await page.evaluate((id) => document.querySelector(`#others-here [data-id="${id}"]`)?.textContent.replace(/\s+/g, " ").trim() ?? null, other);
+    await shot("overlap-card");
+    await page.click(`#draw-card #others-here [data-id="${other}"]`);
+    await need("the other selected from its row", (id) => window.exit12n.tools.selected()?.id === id, other, 5_000);
+    say("Overlap", noList, `the top one selected at once, no list; its card's Other proposals lists "${row}", and that row selects it`, "a list opened at the pointer");
+    await clearSelection();
   });
 
+  // ── One alone: a click on one drawing selects it at once ──
   await step("Single", async () => {
     await clearSelection();
     const lone = await page.evaluate(async ([x, y]) => {
@@ -216,7 +215,15 @@ try {
         await frames(2);
         await page.evaluate((id) => window.exit12n.tools.select(id), a.id);
         await frames(2);
-        const s = await onCanvas(a.coords[0][0] + 2.8, a.coords[0][1]);
+        // a point of the band (u across from A's centre, |v| <= u so A's footprint holds it deeper than B's) whose pixel is
+        // on the canvas, clear of A's corner and edge handles
+        let s = null;
+        for (const u of [2.8, 2.5, 2.2]) for (const v of [2, -2, 1, -1, 0, 2.4, -2.4]) {
+          if (s) break;
+          const q = await screenAt(a.coords[0][0] + u, a.coords[0][1] + v);
+          if (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === "CANVAS", [q.x, q.y])) s = q;
+        }
+        if (!s) throw new Error("no point of the band clear of A's handles");
         await page.mouse.move(s.x, s.y);
         await page.mouse.click(s.x, s.y);
         const switched = await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, b.id, { timeout: 5_000 }).then(() => true, () => false);

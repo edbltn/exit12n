@@ -42,7 +42,7 @@ A voter's entries on one submission are summed, and the sign is their vote. The 
 
 ### 2. Stamp the footprints (`20-stamp-footprints.ts`)
 
-The grid covers the data's extent (or `bounds`) at `cellM`, coarsened if a side would pass `maxGridSide`. Row 0 is the south edge, and `index = row · width + col`. **One function for places and paths**, since both are an area someone selected: a dot stamps its disc or square, a path its line buffered by half its width (round joins, square ends), each path into a scratch layer by max first so its own joints count once. A dot smaller than a cell still stamps the cell it is in.
+The grid covers the data's extent (or `bounds`) at `cellM`, coarsened if a side would pass `maxGridSide`. Row 0 is the south edge, and `index = row · width + col`. **One function for places and paths**, since both are an area someone selected: a dot stamps its disc, square or rectangle (a square with a `lengthM` along its turned Y axis), a path its line buffered by half its width (round joins, square ends), each path into a scratch layer by max first so its own joints count once. A dot smaller than a cell still stamps the cell it is in.
 
 **Heat is demand, so every submission adds the same total heat however wide its brush is**: what a `heatReferenceWidthM` (2 m) brush would add. A dot's cells share `weight × (area of a 2 m circle) / cell²` by coverage; a path's cells get `weight × 2 m / width × coverage`. One person's 8 m path reads as one person over a wide strip, not four people.
 

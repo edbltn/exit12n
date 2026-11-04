@@ -92,10 +92,10 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   const fieldCount = (html: string) => (html.match(/<div class="field/g) ?? []).length;
   const head = (html: string) => /<div class="head">([\s\S]*?)<\/div>\s*<!-- \/head -->/.exec(html)?.[1] ?? "";
 
-  it("mine, a point: Type, Shape, Note and Cast rows; the byline and size as a caption in the header; no usage tip", () => {
+  it("mine, a point (a square): Type, Shape, Size, Note and Cast rows; the byline and size as a caption in the header; no usage tip", () => {
     const html = proposalCardHtml(bench, mineFacts);
-    expect(rows(html)).toEqual(["Type", "Shape", "Note", "Cast"]);
-    expect(fieldCount(html)).toBe(4);
+    expect(rows(html)).toEqual(["Type", "Shape", "Size", "Note", "Cast"]);
+    expect(fieldCount(html)).toBe(5);
     expect(head(html)).toMatch(/<div class="meta">By Shepherd · 0\.9&nbsp;m radius, square<\/div>/);
     expect(html).not.toMatch(/turns and sizes|drag the line|No note|style="margin-top/);
     expect(html).toMatch(/<textarea id="note" rows="2"/);
@@ -110,12 +110,12 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   });
   it("someone else's without a note: no Note row and nothing that says so; with one, a Note row holding the words", () => {
     const bare = proposalCardHtml(theirs, theirFacts);
-    expect(rows(bare)).toEqual(["Type", "Shape", "Cast"]);
+    expect(rows(bare)).toEqual(["Type", "Shape", "Size", "Cast"]);
     expect(bare).not.toMatch(/Note|No note/);
     expect(bare).toMatch(/<span class="net">\+1<\/span> · 2&nbsp;for · 1&nbsp;against/);
     expect(bare).toMatch(/id="supporters">For: Maya and Amber Capybara</);
     const noted = proposalCardHtml({ ...theirs, note: "Shade for the bus stop" }, theirFacts);
-    expect(rows(noted)).toEqual(["Type", "Shape", "Note", "Cast"]);
+    expect(rows(noted)).toEqual(["Type", "Shape", "Size", "Note", "Cast"]);
     expect(noted).toMatch(/<div class="control"><div class="description">Shade for the bus stop<\/div>/);
   });
   it("a removal: Here today · removal, no fields, the Cast row, the tally in the same style", () => {
@@ -132,7 +132,7 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   });
   it("hidden (mine, no + left): a Hidden row whose control is the Show again button, before the Cast row", () => {
     const html = proposalCardHtml({ ...bench, votes: [] }, { ...mineFacts, myVote: 0 });
-    expect(rows(html)).toEqual(["Type", "Shape", "Note", "Hidden", "Cast"]);
+    expect(rows(html)).toEqual(["Type", "Shape", "Size", "Note", "Hidden", "Cast"]);
     expect(html).toMatch(/id="hidden-hint"/);
     expect(html).toMatch(/<button type="button" class="textbtn" id="show-again">Show again<\/button>/);
   });
@@ -140,6 +140,24 @@ describe("the selection card on one grid: a label cell and a control cell per ro
     const html = thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "");
     expect(rows(html)).toEqual(["Cast"]);
     expect(html).toMatch(/<span class="net">0<\/span> · For:&nbsp;0 · Against:&nbsp;0/);
+  });
+});
+
+describe("a rectangle on the card (Eric, 2026-11-04): its width and length", () => {
+  const bench: Submission = { id: "b1", kind: "point", typeId: "add-bench", widthM: 4, lengthM: 6.5, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+    authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 };
+  const f = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  it("the caption reads W × L; the Size row has a W and an L field holding them, on the card's grid", () => {
+    const html = proposalCardHtml(bench, f);
+    expect(html).toMatch(/4\.0&nbsp;×&nbsp;6\.5&nbsp;m rectangle/);
+    expect(html).toMatch(/<div class="field[^"]*"><span class="label">Size<\/span><div class="control">/);
+    expect(html).toMatch(/id="pop-w"[^>]*value="4"/);
+    expect(html).toMatch(/id="pop-l"[^>]*value="6\.5"/);
+  });
+  it("a square shows its side in both fields; a circle has no Size row", () => {
+    const sq = proposalCardHtml({ ...bench, lengthM: undefined }, f);
+    expect(sq).toMatch(/id="pop-l"[^>]*value="4"/);
+    expect(proposalCardHtml({ ...bench, shape: "circle", lengthM: undefined }, f)).not.toMatch(/id="pop-w"/);
   });
 });
 

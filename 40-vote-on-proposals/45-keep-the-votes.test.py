@@ -48,6 +48,11 @@ def contract(store) -> None:
     # a placed shape turns, and a "create your own" proposal carries its name
     turned = store.update_submission("sub-000001", {**SUB, "rotationDeg": 32.5, "label": "Reading garden"}, 4001, "author-a")
     assert turned["rotationDeg"] == 32.5 and turned["label"] == "Reading garden"
+    # a square with a length along its turned Y axis is a rectangle (schema change 95); none is a square, kept as None
+    assert turned["lengthM"] is None
+    stretched = store.update_submission("sub-000001", {**SUB, "shape": "square", "lengthM": 6.5}, 4002, "author-a")
+    assert stretched["lengthM"] == 6.5 and stretched["widthM"] == 1.5 and store.get_submission("sub-000001")["lengthM"] == 6.5
+    assert store.update_submission("sub-000001", {**SUB, "lengthM": None}, 4003, "author-a")["lengthM"] is None
     store.delete_submission("sub-000001", "author-a")
     assert store.get_submission("sub-000001") is None
     line = store.get_submission("line-000001")

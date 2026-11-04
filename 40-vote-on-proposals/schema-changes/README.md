@@ -28,6 +28,9 @@ The drawing a fork was made from, when someone changed another person's drawing 
 ### 90-remember-what-is-there
 The thing a change proposal is about, and where it stands today for a move.
 
+### 95-add-a-length
+A rectangle's length along its turned Y axis (its width the X extent): a square with one is a rectangle, a square without one is still a square.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
@@ -38,3 +41,4 @@ The thing a change proposal is about, and where it stands today for a move.
 - `70-cache-resolved-types.sql`: Create the table of Clef's answers for create-your-own names, keyed by kind and normalised name.
 - `80-remember-the-fork.sql`: Add the drawing a fork was made from to each submission.
 - `90-remember-what-is-there.sql`: Add the existing thing and a move's from to each submission.
+- `95-add-a-length.sql`: Add a rectangle's length (along its turned Y axis) to each submission.

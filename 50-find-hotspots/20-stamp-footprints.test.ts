@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OPTIONS } from "./05-define-the-contract";
 import { weighSubmissions } from "./10-weigh-submissions";
-import { stampAll } from "./20-stamp-footprints";
+import { newFootprint, stampAll, stampFootprint } from "./20-stamp-footprints";
 import { ln, pt } from "./check-it-works/10-build-test-submissions";
 
 const box = { minX: -20, minY: -20, maxX: 40, maxY: 20 };
@@ -18,6 +18,16 @@ function cells(subs: Parameters<typeof weighSubmissions>[0]) {
     out.push([originX + ((i % width) + 0.5) * cellM, originY + (Math.floor(i / width) + 0.5) * cellM]);
   }
   return { out, st };
+}
+
+/** The area item 0 covers: its footprint stamped alone, each cell's coverage times the cell's area. */
+function coveredArea(items: ReturnType<typeof weighSubmissions>["items"]): number {
+  const st = stampAll(items, o);
+  const fp = newFootprint(st.frame.width * st.frame.height);
+  stampFootprint(fp, st.frame, items[0]!);
+  let sum = 0;
+  for (let k = 0; k < fp.n; k++) sum += fp.scratch[fp.cells[k]!]!;
+  return sum * st.frame.cellM * st.frame.cellM;
 }
 
 describe("stamp footprints", () => {
@@ -45,6 +55,21 @@ describe("stamp footprints", () => {
     for (let x = 0.5; x < 20; x++) for (const y of [-1.5, -0.5, 0.5, 1.5]) expect(out.some(([a, b]) => a === x && b === y)).toBe(true);
     // a path's heat is weight × reference width / width per covered cell: 2 m / 4 m
     expect(Math.max(...st.line)).toBeCloseTo(0.5, 5);
+  });
+
+  it("stamps a rectangle (a square with a length) as its whole footprint: a 4 × 8 covers 32 m², turned or not", () => {
+    const rect = { ...pt("r", 0.25, 0.25, { widthM: 4, shape: "square" }), lengthM: 8 };
+    const { out } = cells([rect]);
+    for (const [x, y] of out) { expect(Math.abs(x - 0.25)).toBeLessThan(2 + 0.5); expect(Math.abs(y - 0.25)).toBeLessThan(4 + 0.5); }
+    expect(out.some(([x, y]) => Math.abs(x) < 1 && Math.abs(y) > 3)).toBe(true); // along its length, north and south
+    expect(out.some(([x]) => Math.abs(x - 0.25) > 2.5)).toBe(false);
+    // its covered area: Σ cover × cell area = 32 m², unturned, a quarter turned (its length east-west), and at 30°
+    for (const rotationDeg of [0, 90, 30]) {
+      const { items } = weighSubmissions([{ ...rect, rotationDeg }], o);
+      expect(coveredArea(items), `${rotationDeg}°`).toBeCloseTo(32, 0);
+    }
+    const quarter = cells([{ ...rect, rotationDeg: 90 }]).out;
+    for (const [x, y] of quarter) { expect(Math.abs(x - 0.25)).toBeLessThan(4 + 0.5); expect(Math.abs(y - 0.25)).toBeLessThan(2 + 0.5); }
   });
 
   it("keeps coverage as CSR by cell: every entry once, items in order", () => {

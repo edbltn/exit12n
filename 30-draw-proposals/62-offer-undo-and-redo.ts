@@ -39,7 +39,7 @@ export class UndoButtons {
     this.plate.innerHTML = undoButtonsHtml();
     this.undoButton = this.plate.querySelector<HTMLButtonElement>("#undo-action")!;
     this.redoButton = this.plate.querySelector<HTMLButtonElement>("#redo-action")!;
-    // a click leaves the focus on the map, so the keys (Cmd/Ctrl+Z, R, Escape) go on working there
+    // a click leaves the focus on the map, so the keys (Cmd/Ctrl+Z, Escape) go on working there
     for (const b of [this.undoButton, this.redoButton]) b.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") e.preventDefault(); });
     this.undoButton.addEventListener("click", () => this.run("undo"));
     this.redoButton.addEventListener("click", () => this.run("redo"));

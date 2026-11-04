@@ -178,7 +178,7 @@ class SqlStore:
             "id": r["id"], "kind": r["kind"], "typeId": r["type_id"], "widthM": r["width_m"], "shape": r["shape"],
             "color": r["color"], "coords": json.loads(r["coords"]), "waypoints": json.loads(r["waypoints"]) if r["waypoints"] else None,
             "authorId": r["author_id"], "createdAt": r["created_at"], "votes": votes, "note": r["note"],
-            "rotationDeg": r["rotation_deg"], "label": r["label"],
+            "rotationDeg": r["rotation_deg"], "label": r["label"], "lengthM": r.get("length_m"),
             "othersVoted": bool(devices - {r["author_id"]}), "forkedFrom": r.get("forked_from"),
             # a change to what's there (schema change 90): the thing it is about, and for a move where it stands today
             "existing": json.loads(r["existing"]) if r.get("existing") else None,
@@ -231,10 +231,10 @@ class SqlStore:
         with self._tx(write=True) as cur:
             cur.execute(self._q(
                 "INSERT INTO submissions (id, kind, type_id, width_m, shape, color, coords, waypoints, author_id, created_at, updated_at, note,"
-                " rotation_deg, label, forked_from, existing, moved_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING"),
+                " rotation_deg, label, forked_from, existing, moved_from, length_m) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING"),
                 (sub["id"], sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
                  self._json_or_none(sub.get("waypoints")), author, sub.get("createdAt") or now, now, sub.get("note"),
-                 sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom"), self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from"))))
+                 sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom"), self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sub.get("lengthM")))
             if cur.rowcount != 1:
                 raise Exists(sub["id"])
             cur.execute(self._q("INSERT INTO votes VALUES (?,?,?,?,?)"), (sub["id"], author, ip, 1, now))
@@ -255,10 +255,10 @@ class SqlStore:
             if self._hold_own(cur, sid, actor) is None:
                 raise Missing(sid)
             cur.execute(self._q("UPDATE submissions SET kind=?, type_id=?, width_m=?, shape=?, color=?, coords=?, waypoints=?, updated_at=?, note=?,"
-                                " rotation_deg=?, label=?, existing=?, moved_from=? WHERE id=?"),
+                                " rotation_deg=?, label=?, existing=?, moved_from=?, length_m=? WHERE id=?"),
                         (sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
                          self._json_or_none(sub.get("waypoints")), now, sub.get("note"), sub.get("rotationDeg"), sub.get("label"),
-                         self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sid))
+                         self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sub.get("lengthM"), sid))
             got = self._get(cur, sid)
             if got is None:
                 raise Missing(sid)

@@ -1,4 +1,4 @@
-// Stamp every drawing's footprint onto one plan-view grid: a dot stamps its disc or (turned) square,
+// Stamp every drawing's footprint onto one plan-view grid: a dot stamps its disc or (turned) square or rectangle,
 // a path its buffered polyline (half its width each side). One function for both, since a
 // place and a path are both an area someone selected. Each stamp records, per cell, the
 // covered fraction and the heat the drawing leaves there.
@@ -112,30 +112,35 @@ export function stampFootprint(fp: Footprint, f: Frame, it: Item): void {
   const h = it.half;
   if (it.sub.kind === "point") {
     const square = it.sub.shape === "square";
-    // a turned square is covered by 4 × 4 samples per cell in its own frame (turned clockwise by `a`)
-    const a = square ? (((it.sub.rotationDeg ?? 0) % 90) + 90) % 90 : 0;
+    // a rectangle: half its length along its turned Y axis (a square's is its half-width)
+    const len = square ? it.sub.lengthM : undefined;
+    const hl = len !== undefined && Number.isFinite(len) ? Math.min(50, Math.max(0.025, len / 2)) : h;
+    // a turned square is covered by 4 × 4 samples per cell in its own frame (turned clockwise by `a`); a square repeats
+    // every 90°, a rectangle every 180°
+    const period = hl === h ? 90 : 180;
+    const a = square ? (((it.sub.rotationDeg ?? 0) % period) + period) % period : 0;
     const turned = a > 1e-6;
     const cos = Math.cos((a * Math.PI) / 180);
     const sin = Math.sin((a * Math.PI) / 180);
-    const reach = turned ? h * Math.SQRT2 : h;
-    const c0 = Math.max(0, Math.floor((it.x - reach - originX) / cellM));
-    const c1 = Math.min(width - 1, Math.floor((it.x + reach - originX) / cellM));
-    const r0 = Math.max(0, Math.floor((it.y - reach - originY) / cellM));
-    const r1 = Math.min(height - 1, Math.floor((it.y + reach - originY) / cellM));
+    const reachX = turned ? hyp(h, hl) : h, reachY = turned ? hyp(h, hl) : hl;
+    const c0 = Math.max(0, Math.floor((it.x - reachX - originX) / cellM));
+    const c1 = Math.min(width - 1, Math.floor((it.x + reachX - originX) / cellM));
+    const r0 = Math.max(0, Math.floor((it.y - reachY - originY) / cellM));
+    const r1 = Math.min(height - 1, Math.floor((it.y + reachY - originY) / cellM));
     for (let row = r0; row <= r1; row++) {
       const cy = originY + (row + 0.5) * cellM;
       for (let col = c0; col <= c1; col++) {
         const cx = originX + (col + 0.5) * cellM;
         let cov: number;
         if (!square) cov = cover1d(hyp(cx - it.x, cy - it.y), h, cellM);
-        else if (!turned) cov = cover1d(cx - it.x, h, cellM) * cover1d(cy - it.y, h, cellM);
+        else if (!turned) cov = cover1d(cx - it.x, h, cellM) * cover1d(cy - it.y, hl, cellM);
         else {
           let inside = 0;
           for (let sy = 0; sy < 4; sy++) {
             for (let sx = 0; sx < 4; sx++) {
               const dx = cx + ((sx + 0.5) / 4 - 0.5) * cellM - it.x;
               const dy = cy + ((sy + 0.5) / 4 - 0.5) * cellM - it.y;
-              if (Math.abs(dx * cos - dy * sin) <= h && Math.abs(dx * sin + dy * cos) <= h) inside++;
+              if (Math.abs(dx * cos - dy * sin) <= h && Math.abs(dx * sin + dy * cos) <= hl) inside++;
             }
           }
           cov = inside / 16;
