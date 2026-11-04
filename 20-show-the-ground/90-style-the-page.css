@@ -533,7 +533,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
    toolbar's right end, pressed while the window is maximised. Wider than 900 px the toolbar spans the screen like a
    menu bar and the windows stay while a menu is open; under it the bottom sheet stays as it was, one window at a time,
    and goes when no window is shown. Under 480 px the buttons join the toolbar's second row. ── */
-.window-buttons { display: flex; align-items: stretch; margin-left: auto; order: 20; border-left: 1px solid var(--hairline); }
+.window-buttons { display: flex; align-items: stretch; margin-left: auto; order: 20; } /* the hairline after the ? is the divider (11/4); none here */
 .window-buttons .tool.window-button { display: block; line-height: var(--control-height); max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
 .window-buttons .tool.window-button[hidden] { display: none; }
 .window-buttons .tool.window-button[aria-pressed="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); }
