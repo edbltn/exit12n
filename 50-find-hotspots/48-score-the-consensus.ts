@@ -3,11 +3,12 @@
 // its conflict is 1 − (votes for its dominant type ÷ all its votes), so a vote against
 // anything there, or a vote for another type, counts against. (A withdrawn vote leaves no row,
 // and a drawing whose last + was withdrawn never reaches the finder.) A cluster is emerging
-// consensus when activity ≥ max(2, 10 % of the map's voters) and conflict ≤ 0.35.
+// consensus when activity ≥ max(1, 10 % of the map's voters) and conflict ≤ 0.35: one vote is
+// enough on a small map (the lead, 2026-11-04), and the bar rises once more than ten people vote.
 
 /** The thresholds: at least `minVoters` voters, or `voterShare` of everyone voting on the map once
  *  that is more, and at most `maxConflict` of the cluster's votes off its dominant type. */
-export const CONSENSUS = { minVoters: 2, voterShare: 0.1, maxConflict: 0.35 } as const;
+export const CONSENSUS = { minVoters: 1, voterShare: 0.1, maxConflict: 0.35 } as const;
 
 export interface VotedRow {
   typeId: string;
@@ -29,7 +30,7 @@ export function votersOnTheMap(rows: readonly VotedRow[]): number {
   return who.size;
 }
 
-/** The activity a cluster needs: 2 on a near-empty map, 10 % of the map's voters once that is more. */
+/** The activity a cluster needs: 1 on a small map, 10 % of the map's voters once that is more. */
 export function activityFloor(mapVoters: number): number {
   return Math.max(CONSENSUS.minVoters, Math.ceil(CONSENSUS.voterShare * mapVoters - 1e-9));
 }

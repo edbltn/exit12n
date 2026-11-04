@@ -8,12 +8,14 @@ const row = (typeId: string, votes: Row["votes"]): Row => ({ typeId, votes });
 
 describe("emerging consensus", () => {
   it("keeps its thresholds in one constant", () => {
-    expect(CONSENSUS).toEqual({ minVoters: 2, voterShare: 0.1, maxConflict: 0.35 });
+    expect(CONSENSUS).toEqual({ minVoters: 1, voterShare: 0.1, maxConflict: 0.35 });
   });
 
-  it("asks for 2 voters on a near-empty map and 10% of the map's voters once it fills", () => {
-    expect(activityFloor(0)).toBe(2);
-    expect(activityFloor(5)).toBe(2);
+  it("asks for 1 voter on a small map and 10% of the map's voters once that is more (one vote is enough, the lead 2026-11-04)", () => {
+    expect(activityFloor(0)).toBe(1);
+    expect(activityFloor(5)).toBe(1);
+    expect(activityFloor(10)).toBe(1);
+    expect(activityFloor(11)).toBe(2);
     expect(activityFloor(20)).toBe(2);
     expect(activityFloor(21)).toBe(3);
     expect(activityFloor(100)).toBe(10);
@@ -28,8 +30,13 @@ describe("emerging consensus", () => {
     expect(s).toEqual({ activity: 3, conflict: 0, emerging: true });
   });
 
-  it("rejects a lone vote: activity 1 is under the floor", () => {
-    expect(scoreTheConsensus("add-tree", [row("add-tree", up("a"))], 1).emerging).toBe(false);
+  it("counts a lone author's + on a small map: one vote is enough", () => {
+    expect(scoreTheConsensus("add-tree", [row("add-tree", up("me"))], 1)).toEqual({ activity: 1, conflict: 0, emerging: true });
+    expect(scoreTheConsensus("add-tree", [row("add-tree", up("me"))], 2).emerging).toBe(true);
+  });
+
+  it("still asks more of a lone vote once more than ten people vote on the map", () => {
+    expect(scoreTheConsensus("add-tree", [row("add-tree", up("me"))], 11).emerging).toBe(false);
   });
 
   it("counts votes against and votes for another type as conflict", () => {
