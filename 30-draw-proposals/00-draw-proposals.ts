@@ -225,11 +225,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   /** The gesture under way, the drawing as it was when it began (Escape puts it back), where it was pressed (and by
    *  which pointer), whether it has moved further than a click would, the box corner grabbed, and a pinch. */
   let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; pointerId: number; dragged: boolean;
-    corner: [number, number] | null; pinch: Pinch | null; press: { x: number; y: number; t: number } | null } | null = null;
+    corner: [number, number] | null; pinch: Pinch | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
+  let pressSel: string | null = null;
   function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
-    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, pinch: null, press: null };
+    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, pinch: null, press: null, selBefore: pressSel };
     setHover(null);
     setHoverThing(null);
     painter?.setCursorKite(null);
@@ -399,6 +400,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (g.kind === "path") { const copy = copying; act(tool.endPath(copy ? `place a copy of ${plainName(copy)}` : undefined).then((s) => { if (s && copy) void finishCopy(s, copy); app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path"); }
+    // a press on a line's body or on the selected place let go without a drag is a click (it selects what is under
+    // it, another drawing first), not a reshape or a move; a press on a bend let go removes the bend
+    else if (!g.dragged && (g.kind === "move" || (g.kind === "reshape" && tool.reshaping()?.kind === "bend"))) {
+      tool.cancelReshape(); tool.cancelMove();
+      tool.reselectQuietly(g.selBefore);
+      onClick(g.from.x, g.from.y);
+    }
     else if (reshapes(g.kind)) act(tool.endReshape(), "Saving the line");
     else if (g.kind === "move") act(tool.endMove(), "Moving the shape");
     // the box's handles and a pinch preview quietly: one save of the whole shape (its turn with it); a handle pressed and
@@ -407,6 +415,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   }
   // Before the camera rig hears it (capture on the scene's container): a press that starts a gesture is ours.
   container.addEventListener("pointerdown", (ev) => {
+    pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
     if (startPinch(ev)) return;
     if (ev.target !== canvas || ev.button !== 0 || ev.shiftKey || !ev.isPrimary || gesture) return;
     if (tool.mode === "place" && ev.pointerType !== "mouse" && !app.state.menu) {
@@ -620,7 +629,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // (Eric, 2026-11-04: "just select the top one and make the others here appear in the modal"; the list at the
     // pointer, openPickList, is kept for a later look)
     const under = drawingsUnder(clientX, clientY, p);
-    const hit = under[0] ?? null;
+    // a click that also meets the drawing already selected takes another one there (Eric, 2026-11-04: "when I click to
+    // select another proposal, it deselects the one I'm on"); on the selection alone it stays
+    const hit = under.find((s) => s.id !== tool.selectedId) ?? under[0] ?? null;
     // a thing already there (a tree in front, or the court or path on the ground): its panel, and no cluster selected
     const thing = thingUnder(clientX, clientY, p, hit);
     if (thing) { tool.selectExisting(thing); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }

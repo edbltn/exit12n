@@ -72,7 +72,7 @@ try {
   /** A local point's pixel, asserted to be on the canvas (not under the rail or the toolbar). */
   async function onCanvas(x, y) {
     const s = await screenAt(x, y);
-    const tag = await page.evaluate(([sx, sy]) => document.elementFromPoint(sx, sy)?.tagName ?? null, [s.x, s.y]);
+    const tag = await page.evaluate(([sx, sy]) => { const e = document.elementFromPoint(sx, sy); return e ? (e.tagName === "CANVAS" ? "CANVAS" : `${e.tagName}${e.id ? "#" + e.id : ""}${e.className ? "." + String(e.className).split(" ").join(".") : ""}`) : null; }, [s.x, s.y]);
     if (tag !== "CANVAS") throw new Error(`(${x.toFixed(1)}, ${y.toFixed(1)}) is under ${tag} at ${s.x.toFixed(0)},${s.y.toFixed(0)}, not the canvas`);
     return s;
   }
@@ -172,6 +172,114 @@ try {
     await need("the lone drawing selected", (id) => window.exit12n.tools.selected()?.id === id, lone.id, 5_000);
     const noList = await page.evaluate(() => !document.querySelector("#pick-list:not([hidden])"));
     say("Single", noList, "selected at once, no list", "a list opened");
+  });
+
+  // ── Switch selection (Eric, 2026-11-04): with one selected, a click on another 15 m away selects it and deselects
+  //    the first at once (no list, no move, no Escape first); one "select" entry, its undo the first again. Twice: two
+  //    benches close up, and a path of mine (pressing a line of mine starts its reshape) to a bench seen from 400 m ──
+  await step("Switch selection", async () => {
+    const pose = await page.evaluate(() => ({ ...window.exit12n.rig.target }));
+    const cases = [];
+    const put = (x, y, kind) => page.evaluate(async ([x, y, kind]) => {
+      const { tools, grid } = window.exit12n;
+      let s;
+      if (kind === "path") { tools.setMode("path"); s = await tools.drawPath(grid.local.toLatLon(x, y - 6), grid.local.toLatLon(x, y + 6)); }
+      else { tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" }); s = await tools.placeDot(grid.local.toLatLon(x, y)); }
+      tools.select(null); tools.setMode("select");
+      return s;
+    }, [x, y, kind]);
+    try {
+      // overlapping (Eric's case): two 8 m planters 6 m apart, A selected, a click in the band both hold, nearer A's middle
+      // than B's edge: the press used to start a move of A (and swallow the click); it selects B
+      {
+        await clearSelection();
+        // a spot clear on the canvas while a drawing is selected (its card stands over part of the map)
+        await page.evaluate((id) => window.exit12n.tools.select(id), pair.a);
+        await frames(2);
+        let o = null;
+        for (const dy of [10, 0, 20, -10]) for (const dx of [10, 20, 0, -10, -20]) {
+          if (o) break;
+          const ps = [await screenAt(pair.x + dx, pair.y + dy), await screenAt(pair.x + dx + 6, pair.y + dy)];
+          const clear = await page.evaluate((ps) => ps.every((q) => document.elementFromPoint(q.x, q.y)?.tagName === "CANVAS" && q.y > 100 && q.y < 700), ps);
+          if (clear) o = { x: pair.x + dx, y: pair.y + dy };
+        }
+        if (!o) throw new Error("no spot clear of the card for the overlapping planters");
+        const ox = o.x, oy = o.y;
+        const two = await page.evaluate(async ([x, y]) => {
+          const { tools, grid } = window.exit12n;
+          const out = [];
+          for (const dx of [0, 6]) { tools.setMode("place"); await tools.setStyle({ typeId: "add-planter-boxes" }); await tools.setStyle({ widthM: 8 }); out.push(await tools.placeDot(grid.local.toLatLon(x + dx, y))); tools.select(null); }
+          tools.setMode("select");
+          return out;
+        }, [ox, oy]);
+        const [a, b] = two;
+        await frames(2);
+        await page.evaluate((id) => window.exit12n.tools.select(id), a.id);
+        await frames(2);
+        const s = await onCanvas(a.coords[0][0] + 2.8, a.coords[0][1]);
+        await page.mouse.move(s.x, s.y);
+        await page.mouse.click(s.x, s.y);
+        const switched = await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, b.id, { timeout: 5_000 }).then(() => true, () => false);
+        const log = await page.evaluate(([a, b]) => { const t = window.exit12n.tools; return { selected: t.selected()?.id ?? null, top: t.history?.undoLabel() ?? null,
+          aAt: JSON.stringify(t.submissions().find((s) => s.id === a)?.coords), bAt: JSON.stringify(t.submissions().find((s) => s.id === b)?.coords) }; }, [a.id, b.id]);
+        await shot("switch-selection-overlap");
+        let undone = null;
+        if (switched) { await page.evaluate(() => window.exit12n.tools.history.undo()); undone = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null); }
+        const still = log.aAt === JSON.stringify(a.coords) && log.bAt === JSON.stringify(b.coords);
+        for (const d of two) await fetch(`${api}/submissions/${d.id}`, { method: "DELETE", headers: { "X-Voter-Id": me } });
+        await page.evaluate(() => window.exit12n.tools.refresh());
+        cases.push({ name: "overlapping planters", ok: switched && /^select /.test(log.top ?? "") && undone === a.id && still, log: { selected: log.selected, top: log.top, still, undone, a: a.id, b: b.id } });
+      }
+      for (const [name, aKind, dy, far] of [["bench to bench", "bench", -15, false], ["path to bench, from 400 m", "path", -40, true]]) {
+        await clearSelection();
+        const ax = pair.x - 12, ay = pair.y + dy;
+        const a = await put(ax, ay, aKind);
+        if (far) {
+          await page.evaluate(([x, y]) => window.exit12n.rig.goTo({ x, y, headingDeg: 238, distance: 400 }, false), [ax, ay]);
+          await page.waitForTimeout(500);
+          await frames(2);
+        }
+        // B 15 m (or 25 m) from A, where its pixel is on the canvas while A is selected (clear of A's handles from afar)
+        await page.evaluate((id) => window.exit12n.tools.select(id), a.id);
+        await frames(2);
+        let bAt = null;
+        for (const [dx, dy2] of [[15, 0], [-15, 0], [0, 15], [0, -15], [11, 11], [-11, -11], [25, 0], [-25, 0], [0, 25], [0, -25]]) {
+          const sp = await screenAt(ax + dx, ay + dy2);
+          const tag = await page.evaluate(([sx, sy]) => document.elementFromPoint(sx, sy)?.tagName ?? null, [sp.x, sp.y]);
+          if (tag === "CANVAS" && sp.y > 100 && sp.y < 700) { bAt = [ax + dx, ay + dy2]; break; }
+        }
+        await clearSelection();
+        if (!bAt) throw new Error(`${name}: no spot 15 or 25 m from A is clear on the canvas`);
+        const b = await put(bAt[0], bAt[1], "bench");
+        await frames(2);
+        const sa = await onCanvas(a.coords[0][0], a.coords[0][1]);
+        await page.mouse.move(sa.x, sa.y);
+        await page.mouse.click(sa.x, sa.y);
+        await need(`${name}: A selected by a click`, (id) => window.exit12n.tools.selected()?.id === id, a.id, 5_000);
+        await frames(2);
+        const sb = await onCanvas(b.coords[0][0], b.coords[0][1]);
+        await page.mouse.move(sb.x, sb.y);
+        await page.mouse.click(sb.x, sb.y);
+        const switched = await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, b.id, { timeout: 5_000 }).then(() => true, () => false);
+        const log = await page.evaluate(([a, b]) => {
+          const t = window.exit12n.tools;
+          return { selected: t.selected()?.id ?? null, list: !!document.querySelector("#pick-list:not([hidden])"), top: t.history?.undoLabel() ?? null,
+            aAt: JSON.stringify(t.submissions().find((s) => s.id === a)?.coords), bAt: t.submissions().find((s) => s.id === b)?.coords[0] };
+        }, [a.id, b.id]);
+        await shot(`switch-selection-${aKind}`);
+        // its undo puts A back as the selection
+        let undone = null;
+        if (switched) { await page.evaluate(() => window.exit12n.tools.history.undo()); undone = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null); }
+        const still = log.aAt === JSON.stringify(a.coords) && !!log.bAt && Math.hypot(log.bAt[0] - b.coords[0][0], log.bAt[1] - b.coords[0][1]) < 0.01;
+        cases.push({ name, ok: switched && !log.list && /^select /.test(log.top ?? "") && undone === a.id && still, log: { ...log, aAt: undefined, still, undone, a: a.id, b: b.id } });
+      }
+    } finally {
+      await page.evaluate((p) => window.exit12n.rig.goTo(p, false), pose);
+      await page.waitForTimeout(500);
+    }
+    const ok = cases.length === 3 && cases.every((c) => c.ok);
+    say("Switch selection", ok, cases.map((c) => `${c.name}: B selected, A not, no list, "${c.log.top}", Undo selects A again, neither moved`).join("; "), JSON.stringify(cases));
+    await clearSelection();
   });
 
   // ── Copy: mine, then someone else's ──
@@ -363,5 +471,5 @@ try {
   await browser.close();
   console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
-const all = ["Votes on mine", "Votes on theirs", "Overlap", "Single", "Copy", "Copy offline", "Copy someone else's"];
+const all = ["Votes on mine", "Votes on theirs", "Overlap", "Single", "Switch selection", "Copy", "Copy offline", "Copy someone else's"];
 process.exit(all.every((n) => verdicts.get(n) === true) && ![...verdicts.values()].includes(false) && errors.length === 0 ? 0 : 1);

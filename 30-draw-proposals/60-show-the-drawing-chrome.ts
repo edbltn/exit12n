@@ -424,7 +424,7 @@ export class DrawingChrome {
     const t = this.tool;
     const armed = TYPES_BY_ID.get(t.style.typeId);
     const adding = t.mode === "place" || t.mode === "path";
-    const own = adding ? (t.style as { label?: string | null }).label?.trim() : "";
+    const own = adding ? t.style.label?.trim() : "";
     const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
     renderKeepingFocus(this.ground.controls.tools, `

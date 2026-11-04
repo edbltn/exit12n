@@ -1003,6 +1003,8 @@ export class DrawingTool {
     this.setSelection(id);
     this.rememberSelection(before);
   }
+  /** Put the selection back without remembering it (00: a press that grabbed a drawing turned out to be a click). */
+  reselectQuietly(id: string | null): void { if (this.selectedId !== id) this.setSelection(id && this.subs.has(id) ? id : null); }
   /** Select without remembering it: the tool's own steps (a placement, a withdrawal, a grab, Show again). */
   private setSelection(id: string | null): void {
     this.selectedId = id;
