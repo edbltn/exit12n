@@ -337,6 +337,15 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   participant's fresh placement). open.
 
 ## The 11/4 round (workshop day)
+- The afternoon of 11/4 (Eric's asks 15:30 to 17:45, deploys 3 and 5): one divider after the ?; no "Add description"
+  (step 60 unwired); hover text at once; the one-cluster hotspots view gone; a click where proposals overlap selects
+  the top one and the card lists the rest under "Other proposals"; "For"/"Against" on here-today cards; no "Yours,
+  hidden · Show again" line (hidden drawings of yours sit in the Proposals list with their eye); the search offers
+  “what you typed” · Add as object / Add as path instead of Create your own (grey, 2 m or 1.5 m, named); a click on
+  another proposal switches the selection; the wheel and a pinch move only the camera (R gone); every placed object
+  stands whole and opaque with the ground cut out under its base and no footprint colour (check 72); squares can be
+  rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
+  24, 27, 72 and 20's box steps.
 - The Tales "Add description" is gone from the hotspots view (11/4, "people can just add a note when they create the
   proposal"): step 60 stays in the tree, unwired. deploy after the workshop.
 - Hover text fires at once (11/4): a small plate under any control the moment the pointer enters it, the control's own
