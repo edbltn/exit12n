@@ -4,9 +4,11 @@
 // (59-group-the-presets: Objects and Paths, their families with a swatch of the family's
 // colour, the types with their pictures). Wide, the tree is three columns and hovering a group
 // shows what it holds in the next; under 900 px it is a sheet whose groups open in place at a
-// tap. Searching flattens it to the matching types; the arrows walk it (Right opens, Left
-// closes), Enter picks, Escape or a click elsewhere closes it, and the last group used opens
-// next time. An Object arms Place, a Path arms Draw path. The selection has one panel in the
+// tap. Searching flattens it to the matching types, then (unless one is exactly what was typed)
+// offers the typed words in quotes · Add as object and · Add as path: a small grey create-your-own
+// named as typed; the arrows walk it (Right opens, Left closes), Enter picks, Escape or a click
+// elsewhere closes it, and the last group used opens next time. An Object arms Place, a Path arms
+// Draw path. The selection has one panel in the
 // rail, on one grid (a 56 px label column, 32 px controls, three type sizes, rows 8 px apart and
 // groups 12): its picture and name (a name field for create-your-own of mine), by whom and its
 // size as a caption under the name (the usage tip is said once in the status line); its type from the same
@@ -35,7 +37,7 @@ import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
 import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
-import { findNode, pathTo, presetTree, searchPresets, stepPresets, type PresetKey, type PresetNode } from "./59-group-the-presets";
+import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
 
 const NARROW = "(max-width: 900px)";
@@ -47,7 +49,7 @@ const OPEN_KEY = "exit12n.add-menu.open";
 const keptOpen = (): string[] => {
   try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null") as unknown; return Array.isArray(v) && v.every((k) => typeof k === "string" && findNode(TREE, k)) ? v as string[] : ["b:objects"]; } catch { return ["b:objects"]; }
 };
-const rowId = (n: PresetNode) => (n.typeId ? `preset-${n.typeId}` : `group-${n.key.replace(/:/g, "-")}`);
+const rowId = (n: PresetNode) => (n.suggest ? `preset-suggest-${n.key.slice(2)}` : n.typeId ? `preset-${n.typeId}` : `group-${n.key.replace(/:/g, "-")}`);
 const swatch = (n: PresetNode) => (n.colour ? `<span class="swatch" style="background:${n.colour}" aria-hidden="true"></span>` : "");
 
 /** Whether the drawing shortcuts (Backspace, Delete, R, Escape) apply with the focus where it is: on the page itself
@@ -115,6 +117,17 @@ export interface CardView {
   cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
   /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
   names: { forWord: string; supporters: string; againstWord: string; opponents: string };
+  /** "Here too": the other proposals at this spot (the cluster's, and those whose footprints overlap), as markup, or "". */
+  others?: string;
+}
+/** One of the other proposals at a selected drawing's spot (Eric, 2026-11-04: the cluster's others belong in the
+ *  proposal's card, not in a hotspots view). */
+export interface OtherHere { id: string; name: string; net: number; color: string }
+/** The "Here too" rows: each a button that selects that drawing; "" when there is none. */
+export function othersHereHtml(others: readonly OtherHere[]): string {
+  if (!others.length) return "";
+  const rows = others.map((o) => `<button type="button" class="row other" data-id="${escapeHtml(o.id)}"><span class="swatch" style="background:${escapeHtml(o.color)}"></span><span class="name">${escapeHtml(o.name)}</span><span class="n net">${o.net > 0 ? "+" : ""}${o.net}</span></button>`).join("");
+  return fieldRow("Here too", `<div class="rows list others">${rows}</div>`, { cls: "others-row", attrs: `id="others-here"` });
 }
 const nb = (s: string) => s.replace(/ /g, "&nbsp;");
 /** Who voted one way, by name (35-name-the-voter.ts fills the names in): "Amber Capybara, Maya and 2 more". */
@@ -132,6 +145,7 @@ export function cardHtml(v: CardView): string {
   const people = [
     v.names.supporters ? `<div class="caption" id="supporters">${v.names.forWord}: ${escapeHtml(v.names.supporters)}</div>` : "",
     v.names.opponents ? `<div class="caption" id="opponents">${v.names.againstWord}: ${escapeHtml(v.names.opponents)}</div>` : "",
+    v.others ?? "",
   ].join("");
   const cast = fieldRow("Cast", `<div class="cast">
           <button type="button" class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
@@ -159,9 +173,9 @@ export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 |
     cast: {
       downPressed: myVote === -1, downDisabled: false, downTitle: road ? "Close it to cars" : "Remove it", downAria: `${road ? "Vote to close it to cars" : "Vote to remove it"}, ${remove} so far`,
       upPressed: myVote === 1, upTitle: road ? "Keep it open" : "Keep it", upAria: `${road ? "Vote to keep it open" : "Vote to keep it"}, ${keep} so far`,
-      net: keep - remove, tally: `${nb(`For keeping it: ${keep}`)} · ${nb(`Against keeping it: ${remove}`)}`,
+      net: keep - remove, tally: `${nb(`For: ${keep}`)} · ${nb(`Against: ${remove}`)}`, // "For"/"Against", not "keeping it" (Eric, 11/4)
     },
-    names: { forWord: "For keeping it", supporters: namedVoters(votes, -1), againstWord: "Against keeping it", opponents: namedVoters(votes, 1) },
+    names: { forWord: "For", supporters: namedVoters(votes, -1), againstWord: "Against", opponents: namedVoters(votes, 1) },
   });
 }
 
@@ -172,6 +186,8 @@ export interface CardFacts {
   unsavedWhy?: string | null;
   /** The type switcher's tree shown, and which of its families is open. */
   typesShown?: boolean; popupOpen?: string | null;
+  /** The other proposals at this spot, for the "Here too" rows. */
+  others?: readonly OtherHere[];
 }
 /** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then their
  *  types; a tap opens a family), the selection's own family open at first. */
@@ -228,6 +244,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
       net: netVotes(sel),
       tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`,
     },
+    others: othersHereHtml(f.others ?? []),
     names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
       : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
   });
@@ -258,6 +275,8 @@ export class DrawingChrome {
   private search = "";
   /** The row the arrow keys have reached in the Add menu (a group's or a type's key), and the groups open in it. */
   private active: string | null = null;
+  /** The search's rows as last shown (its matches, then the suggestions), for the arrows and Enter. */
+  private hits: PresetNode[] = [];
   private open: string[] = keptOpen();
   private popupFor: string | null = null;
   /** The panel's type switcher: shown or not, and which of its families is open. */
@@ -405,12 +424,13 @@ export class DrawingChrome {
     const t = this.tool;
     const armed = TYPES_BY_ID.get(t.style.typeId);
     const adding = t.mode === "place" || t.mode === "path";
-    const named = adding && armed && (t.mode === "place" ? armed.kind === "point" : armed.kind === "line");
+    const own = adding ? (t.style as { label?: string | null }).label?.trim() : "";
+    const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
     renderKeepingFocus(this.ground.controls.tools, `
       <button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
         title="Add a proposal: an object to place or a path to draw">
-        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
+        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
       <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`);
     const tools = this.ground.controls.tools;
@@ -452,9 +472,9 @@ export class DrawingChrome {
     this.renderList();
   }
   private typeRow(n: PresetNode, counts: Map<string, number>, trail = ""): string {
-    const id = n.typeId!;
-    return `<div class="row type ${id === this.tool.style.typeId ? "active" : ""} ${n.key === this.active ? "cursor" : ""}" role="treeitem" aria-level="${n.level}" id="${rowId(n)}" data-key="${n.key}" data-type="${id}" aria-selected="${id === this.tool.style.typeId}">
-      ${this.icon(id)}<span class="name">${escapeHtml(n.label)}${trail ? `<span class="trail">${escapeHtml(trail)}</span>` : ""}</span><span class="n">${counts.get(id) ?? ""}</span></div>`;
+    const id = n.typeId!, on = !n.suggest && id === this.tool.style.typeId;
+    return `<div class="row type ${n.suggest ? "suggest" : ""} ${on ? "active" : ""} ${n.key === this.active ? "cursor" : ""}" role="treeitem" aria-level="${n.level}" id="${rowId(n)}" data-key="${n.key}" data-type="${id}" aria-selected="${on}">
+      ${this.icon(id)}<span class="name">${escapeHtml(n.label)}${trail ? `<span class="trail">${escapeHtml(trail)}</span>` : ""}</span><span class="n">${n.suggest ? "" : counts.get(id) ?? ""}</span></div>`;
   }
   private groupRow(n: PresetNode): string {
     const open = this.open.includes(n.key);
@@ -473,6 +493,7 @@ export class DrawingChrome {
     for (const s of this.tool.subs.values()) counts.set(s.typeId, (counts.get(s.typeId) ?? 0) + 1);
     const narrow = window.matchMedia(NARROW).matches;
     const hits = searchPresets(TREE, this.search);
+    this.hits = hits.map((h) => h.node);
     list.className = this.search.trim() ? "found" : narrow ? "sheet" : "columns";
     if (this.search.trim()) {
       list.innerHTML = hits.length ? hits.map((h) => this.typeRow(h.node, counts, h.trail)).join("") : `<div class="empty muted">Nothing matches.</div>`;
@@ -489,18 +510,13 @@ export class DrawingChrome {
     }
     list.querySelectorAll<HTMLElement>(".row").forEach((r) => {
       const key = r.dataset.key!;
-      if (r.dataset.type) { r.addEventListener("click", () => this.choosePreset(r.dataset.type!)); return; }
+      if (r.dataset.type) { r.addEventListener("click", () => this.chooseRow(key)); return; }
       // a hover shows what a group holds (columns); a tap or a click opens it, and on the sheet a second one closes it
       r.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !narrow) this.openGroup(key); });
       r.addEventListener("click", () => this.openGroup(key, narrow && this.open.includes(key)));
     });
-    // a type in a branch's own column (create-your-own) closes the family beside it on hover
-    list.querySelectorAll<HTMLElement>(".col .row.type").forEach((r) => r.addEventListener("pointerenter", (e) => {
-      const n = findNode(TREE, r.dataset.key!);
-      if (e.pointerType === "mouse" && n?.level === 2 && this.open.length > 1) { this.open = pathTo(TREE, n.parent!); this.renderList(); }
-    }));
     const input = this.presets.querySelector<HTMLInputElement>("#preset-search");
-    const activeNode = this.active ? findNode(TREE, this.active) : null;
+    const activeNode = this.active ? this.nodeOf(this.active) : null;
     input?.setAttribute("aria-activedescendant", activeNode ? rowId(activeNode) : "");
     if (activeNode) document.getElementById(rowId(activeNode))?.scrollIntoView({ block: "nearest" });
   }
@@ -509,6 +525,25 @@ export class DrawingChrome {
     if (next.join() === this.open.join()) return;
     this.open = next;
     this.renderList();
+  }
+  /** A row's node: a type in the tree, or one of the search's suggestions. */
+  private nodeOf(key: string): PresetNode | null {
+    return findNode(TREE, key) ?? (this.search.trim() ? this.hits.find((n) => n.key === key) ?? null : null);
+  }
+  private chooseRow(key: string): void {
+    const n = this.nodeOf(key);
+    if (n?.suggest && n.named) this.chooseSuggestion(n.suggest, n.named);
+    else if (n?.typeId) this.choosePreset(n.typeId);
+  }
+  /** What was typed, as an object (Place) or a path (Draw path): create-your-own, grey and small, named as typed. */
+  private chooseSuggestion(kind: "point" | "line", named: string): void {
+    // a new drawing, not a restyle of the selection: the mode (which lets the selection go), then the style
+    this.tool.setMode(kind === "line" ? "path" : "place");
+    this.tool.style = suggestedStyle(kind, named);
+    this.app.setMenu(null);
+    this.renderTools();
+    this.app.status(kind === "line" ? `Press on the ground and drag to draw “${named}”; let go to finish` : `Click the ground to place “${named}” · R turns it`, "info");
+    this.ground.canvas.focus();
   }
   private choosePreset(typeId: string): void {
     const t = TYPES_BY_ID.get(typeId);
@@ -535,7 +570,7 @@ export class DrawingChrome {
       return;
     }
     if (searching) {
-      const ids = searchPresets(TREE, this.search).map((h) => h.node.key);
+      const ids = this.hits.map((n) => n.key);
       const at = this.active ? ids.indexOf(this.active) : -1;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -543,8 +578,7 @@ export class DrawingChrome {
         this.renderList();
       } else if (e.key === "Enter") {
         e.preventDefault();
-        const n = findNode(TREE, this.active ?? ids[0] ?? "");
-        if (n?.typeId) this.choosePreset(n.typeId);
+        this.chooseRow(this.active ?? ids[0] ?? "");
       }
       return;
     }
@@ -601,12 +635,17 @@ export class DrawingChrome {
     card.querySelector("#cast-up")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === 1 ? 0 : 1), "Voting"));
     card.querySelector("#cast-down")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === -1 ? 0 : -1), "Voting"));
   }
+  /** The other proposals at a drawing's spot (the hotspot step's clusters and the footprint overlaps; set by 00). */
+  private othersHere: (id: string) => OtherHere[] = () => [];
+  setOthersHere(fn: (id: string) => OtherHere[]): void { this.othersHere = fn; if (this.tool.selected()) this.renderCard(); }
   private cardHtml(sel: Submission): string {
     const t = this.tool;
     return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
-      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen }, (id) => this.icon(id));
+      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id) }, (id) => this.icon(id));
   }
   private bindCard(sel: Submission): void {
+    // "Here too": a row selects that proposal (the card then shows its own others)
+    this.card.querySelectorAll<HTMLButtonElement>("#others-here .row.other").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.id; if (id && this.tool.subs.has(id)) this.tool.select(id); }));
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
     card.querySelector("#close")!.addEventListener("click", () => t.select(null));
     // one path for every drawing: + is my upvote, − my downvote, the pressed one takes my vote back. On mine, a press

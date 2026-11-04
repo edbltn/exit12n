@@ -555,6 +555,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 /* ── lead (2026-11-04): the hairline after the ? in the toolbar, before the windows' buttons ── */
 .toolbar-divider { width: 1px; flex: none; align-self: stretch; margin: 0 var(--space-2); background: var(--hairline); }
+.toolbar > .tool.help { border-right: 0; } /* the ? keeps no border of its own: the divider after it is the one line */
 @media (max-width: 480px) { .toolbar-divider { display: none; } }
 
 /* ── lead (2026-11-04): the hover text at once, a small plate under the control (instantTips in 70) ── */

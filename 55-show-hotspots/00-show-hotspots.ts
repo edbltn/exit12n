@@ -60,6 +60,8 @@ export interface HotspotView {
   ranked(): Hotspot[];
   /** The cluster lifted by the pointer (Select mode), if any. */
   hovered(): Hotspot | null;
+  /** The other drawings in the cluster that holds `id` (members and allocated), by net votes; [] outside any cluster. */
+  othersHere(id: string): { id: string; name: string; net: number; color: string }[];
   /** Fade a drawing's heat in from nothing over 600 ms (the placement effect); one that has not arrived yet fades in when it does. */
   pulseIn(id: string): void;
   /** What the last recompute cost (the finder and the heat image, in the worker unless `worker` is false; `mainMs` what
@@ -233,7 +235,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const ctxOf = (c: HTMLCanvasElement) => (c === heatImage ? heatCtx : fromCtx);
   let heatShown = false;
   const labelled = new Set<string>();
-  const view: HotspotView = { update, select, result: null, selected: null, describeSlot: () => card.querySelector<HTMLElement>("#describe-slot"), setSort, ranked, hovered, pulseIn,
+  const view: HotspotView = { update, select, result: null, selected: null, describeSlot: () => card.querySelector<HTMLElement>("#describe-slot"), setSort, ranked, hovered, pulseIn, othersHere,
     stats: { findMs: 0, imageMs: 0, recomputes: 0, mainMs: 0, worker: true, fadeSteps: 0 },
     pair: () => ({ ...pair }),
     setPair(p) {
@@ -288,6 +290,16 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     return [...hs].sort((a, b) => divisiveness(b) - divisiveness(a) || b.people - a.people || a.rank - b.rank);
   }
   function hovered(): Hotspot | null { return view.result?.hotspots.find((h) => h.id === hoveredId) ?? null; }
+  /** The other drawings in the cluster that holds a drawing, most backed first (the proposal's card lists them as
+   *  "Here too"; Eric, 2026-11-04). */
+  function othersHere(id: string): { id: string; name: string; net: number; color: string }[] {
+    const hs = view.result?.hotspots ?? [];
+    const h = hs.find((x) => x.memberIds.includes(id)) ?? hs.find((x) => x.allocatedIds.includes(id));
+    if (!h) return [];
+    const byId = new Map(subs.map((s) => [s.id, s]));
+    return h.allocatedIds.filter((x) => x !== id).map((x) => byId.get(x)).filter((s): s is (typeof subs)[number] => !!s)
+      .sort((a, b) => netVotes(b) - netVotes(a)).map((s) => ({ id: s.id, name: nameOf(s), net: netVotes(s), color: typeColor(s.typeId) }));
+  }
   function setSort(s: "support" | "divisive") { sort = s; renderCard(); }
 
   // ── pulseIn: a new drawing's heat fades in over PULSE_MS: the painter blends the heat before it into the heat with it ──

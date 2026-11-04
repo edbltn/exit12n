@@ -108,6 +108,7 @@ async function main(app: App, debug: DebugHandle) {
   const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden,
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
+  tools.setOthersHere((id) => hotspots.othersHere(id)); // the card's "Here too" rows (Eric, 11/4)
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {
     const live = sharePresence(app, ground, tools, { name: () => people.myName, pulseIn: (id) => hotspots.pulseIn(id) });
