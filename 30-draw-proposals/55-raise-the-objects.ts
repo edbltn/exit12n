@@ -14,9 +14,10 @@
 // drawing under the pointer stay where they stand: the overlay's outline and the selection
 // box mark them (Eric: hovering "should not" pop an object off the ground). The selection
 // carries the only drawing label: its name and net votes. Ghosts, translucent at 55 % and
-// at full colour, are the same objects standing on the ground over their footprint until
-// they are placed: the placement to come under the cursor (red where it is refused),
-// a drawing waiting for its author's +, and the path being pressed out. Another person's
+// at full colour, are the same objects standing on the ground (no slab of their colour under
+// them, 2026-11-04) until they are placed: the placement to come under the cursor (red where
+// it is refused), a drawing waiting for its author's +, and the path being pressed out. A
+// placed drawing stands opaque and whole even where the view shows it faint. Another person's
 // placement under way (75's live ghosts) stands as the same object in translucent white, no
 // colour of its type's until it is placed, from a pool of them kept per look.
 // Objects are rebuilt only when what they show changes, and when a model arrives.
@@ -152,15 +153,16 @@ export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
   return skirt;
 }
 
-/** A point drawing's object as a ghost: its model or shape over a footprint of its size, translucent (or all red),
- *  standing on the ground. */
+/** A point drawing's object as a ghost: its model or shape, translucent (or all red), standing on the ground; no slab of
+ *  its type's colour under it (Eric, 2026-11-04: "clean it from all the assets"), but for an object with no body of its
+ *  own (create-your-own), whose footprint is all there is to see. */
 function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
   const body = pointObject(kit, g.typeId, g.widthM, g.shape);
   const soft = !!body.userData.drapes;
   const feet = soft ? [] : feetOf(body);
   if (isPad(feet)) body.add(padSkirt(body, feet));
   // a soft area's footprint is its draped ground (one of the type's colour where it has none of its own)
-  if (!soft) body.add(footprint(g.widthM, g.shape, g.color));
+  if (!soft && !body.children.length) body.add(footprint(g.widthM, g.shape, g.color));
   else if (!body.children.some((c) => c.userData.drape)) body.add(softGround(g.widthM, g.shape, g.color));
   restyle(body, g.ok ? { opacity: GHOST.opacity } : { opacity: GHOST.opacity, tint: GHOST.refused });
   const obj = new Group();
@@ -447,6 +449,37 @@ export function pressPicks(hits: readonly RayHit[], shown: (layer: Standing) => 
   return out;
 }
 
+/** The kinds whose object stands on a filled base: a slab or pad (the courts, the skate park, the plazas, the curb and
+ *  crossing slabs, the overlook and the launch), a deck (the bandshell, the amphitheater's tiers) or a building's floor
+ *  (the kiosk, the comfort station, the elevator). The ground under such a base is cut out (40-drape-the-ortho's
+ *  cut mask), so the map never draws through it. Not furniture on legs or wheels, a tree, a soft area (15's DRAPED,
+ *  which is the ground itself), a line's strip, or create-your-own (no object). */
+const SOLID: ReadonlySet<string> = new Set([
+  "tennis-court", "basketball-court", "pickleball-court", "handball-court", "sand-volleyball-court", "mini-pitch", "bocce-court", "skate-park",
+  "add-pedestrian-plaza", "street-redesign", "add-curb-extension", "add-raised-crosswalk", "add-pedestrian-refuge-island",
+  "add-curb-cut", "fix-curb-cut", "add-tactile-paving", "add-accessible-parking-space", "scenic-overlook", "kayak-launch",
+  "performance-stage", "amphitheater", "cafe-kiosk", "comfort-station", "add-subway-elevator", "fix-broken-elevator",
+]);
+/** Whether a kind's object stands on a filled base whose ground is cut out under it (SOLID). */
+export function solidFootprint(typeId: string): boolean { return SOLID.has(typeId); }
+
+/** A placed solid object's base, for the cut mask: where it stands and its turn (clockwise from north), the box of its
+ *  feet in its own frame (west, south, east, north offsets, m) and, for a round drawing, the radius it is cut to. */
+export interface SolidBase { x: number; y: number; rotationDeg: number; box: [number, number, number, number]; radiusM: number | null }
+/** The bases of the placed solid objects shown now, by drawing id (never a ghost's), and who to tell when they change
+ *  (30-draw-proposals/50's painter repaints the cut mask). */
+export const solidBases = new Map<string, SolidBase>();
+const solidListeners = new Set<() => void>();
+export function onSolidBases(fn: () => void): () => void { solidListeners.add(fn); return () => solidListeners.delete(fn); }
+/** The base of a built point object, if its kind is solid and it has feet. */
+export function solidBaseOf(s: Submission, obj: Object3D): SolidBase | null {
+  const feet = obj.userData.feet as [number, number][] | undefined;
+  if (s.kind !== "point" || !solidFootprint(s.typeId) || !feet?.length) return null;
+  const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
+  return { x: s.coords[0]![0], y: s.coords[0]![1], rotationDeg: s.rotationDeg ?? 0, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+    radiusM: s.shape === "circle" ? s.widthM / 2 : null };
+}
+
 export class DrawingObjects {
   readonly group = new Group();
   readonly kit = new ModelKit();
@@ -550,8 +583,9 @@ export class DrawingObjects {
     this.renderDraft();
     const shown = new Map(this.tool.visible().map((s) => [s.id, s]));
     for (const [id, b] of this.built) if (!shown.has(id)) { this.group.remove(b.obj); dispose(b.obj); this.built.delete(id); }
+    const basesBefore = JSON.stringify([...solidBases]);
     for (const s of shown.values()) {
-      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "") + (this.tool.strength(s) < 1 ? "|faint" : "");
+      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "");
       let b = this.built.get(s.id);
       if (!b || b.key !== key) {
         if (b) { this.group.remove(b.obj); dispose(b.obj); }
@@ -560,12 +594,19 @@ export class DrawingObjects {
         this.group.add(b.obj);
       }
     }
+    // the cut mask's bases: every solid object placed and shown, selected or not, faint or not (a ghost cuts nothing)
+    solidBases.clear();
+    for (const [id, b] of this.built) { const base = b.key.endsWith("|provisional") ? null : solidBaseOf(shown.get(id)!, b.obj); if (base) solidBases.set(id, base); }
+    if (JSON.stringify([...solidBases]) !== basesBefore) for (const fn of solidListeners) fn();
     this.renderLabel();
     this.ground.requestRender();
   }
 
   private build(s: Submission): Object3D {
-    const provisional = this.tool.isProvisional(s) || this.tool.strength(s) < 1; // faint in this view, or a wider one over a narrower: a ghost
+    // only a drawing waiting for its author's + is a ghost of itself; one that is faint in this view (others' beyond the
+    // hotspots, a wider one over a narrower) stands as its whole, opaque object, as a selected one does (Eric, 2026-11-04:
+    // a ghost let the map show through its body and stood on a slab of its type's colour)
+    const provisional = this.tool.isProvisional(s);
     if (s.kind === "line") {
       const g = provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
       if (!provisional) this.ground.shadeByTier(shadowless(g));

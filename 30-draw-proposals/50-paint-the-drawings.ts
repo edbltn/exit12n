@@ -39,6 +39,9 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted } from "@show-the-ground/45-paint-the-overlay";
+import { CUT_LAYER, CUT_PX } from "@show-the-ground/40-drape-the-ortho";
+import { CUSTOM_TYPE_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { onSolidBases, solidBases, type SolidBase } from "./55-raise-the-objects";
 import { changeOf, isChange, type ExistingFootprint, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Leg } from "./30-request-a-route";
 import { selectionBox, type DrawingTool, type ReshapeKind } from "./40-keep-the-drawing-state";
@@ -121,6 +124,9 @@ export class DrawingPainter {
   private readonly materials = new Map<string, LineMaterial>();
   private readonly handles: CSS2DObject[] = [];
   private paintQueued = false;
+  /** The cut mask (40-drape-the-ortho's uCut) and the bases it holds now, by drawing id. */
+  private readonly cut: OverlayLayer;
+  private cutPainted = new Map<string, Painted>();
   private cursor: CSS2DObject | null = null;
   /** The hollow circle under the pointer, and where it stands (kept through a redraw of the handles). */
   private node: CSS2DObject | null = null;
@@ -146,6 +152,8 @@ export class DrawingPainter {
     const fine = ground.overlay.layer("drawings", 4096, ground.grid.localBounds());
     this.layers = [fine, ground.overlay.layer("drawings-wide", 4096)];
     this.holes = [null, fine.bounds];
+    this.cut = ground.overlay.layer(CUT_LAYER, CUT_PX, ground.grid.localBounds());
+    onSolidBases(() => this.paint()); // a solid object built, moved, resized, turned or gone (55)
     window.addEventListener("resize", () => { for (const m of this.materials.values()) m.resolution.set(...this.resolution()); });
     // a touch screen has no hover: a finger's touch on a node of a path I may shape shows its cue for a moment. It only
     // reads the touch, in the capture phase on the window (00 takes a press that grabs before the canvas hears it).
@@ -186,7 +194,31 @@ export class DrawingPainter {
       this.repaints.set(layer.name, (this.repaints.get(layer.name) ?? 0) + 1);
       layer.commit();
     });
+    this.paintCut();
     this.highlight();
+  }
+
+  /** The cut mask: every placed solid object's base (55's solidBases) in opaque white, shrunk CUT_INSET_M, repainted
+   *  only over the dirty box, as the drawings are. */
+  private paintCut(): void {
+    const next = new Map<string, Painted>([...solidBases].map(([id, b]) => [id, { key: baseKey(b), box: baseBox(b) }]));
+    const dirty = dirtyBox(this.cutPainted, next);
+    this.cutPainted = next;
+    const layer = this.cut;
+    if (!needsRepaint(layer.bounds, null, dirty, 0)) return;
+    const pad = 2 / layer.pxPerM, box: Bounds = [dirty![0] - pad, dirty![1] - pad, dirty![2] + pad, dirty![3] + pad];
+    const [ax, ay] = layer.toPx(box[0], box[3]), [bx, by] = layer.toPx(box[2], box[1]);
+    const x0 = Math.max(0, Math.floor(ax)), y0 = Math.max(0, Math.floor(ay));
+    const x1 = Math.min(layer.canvas.width, Math.ceil(bx)), y1 = Math.min(layer.canvas.height, Math.ceil(by));
+    if (x1 <= x0 || y1 <= y0) return;
+    const ctx = layer.ctx;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+    ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
+    for (const [id, b] of solidBases) { const bb = next.get(id)!.box; if (bb[2] >= box[0] && bb[0] <= box[2] && bb[3] >= box[1] && bb[1] <= box[3]) paintBase(layer, b); }
+    ctx.restore();
+    this.repaints.set(layer.name, (this.repaints.get(layer.name) ?? 0) + 1);
+    layer.commit();
   }
 
   /** What the layers should hold, in paint order, each with a key that changes when its paint would ("<id>|..."). */
@@ -194,6 +226,9 @@ export class DrawingPainter {
     const out: Item[] = [];
     const k3 = (n: number) => n.toFixed(3);
     for (const s of this.tool.visible()) {
+      // a placed thing paints nothing on the ground under its object (Eric, 2026-11-04: "remove the object boundary
+      // colors entirely"): only a line's strip, and a create-your-own still unnamed, which has no object to show
+      if (s.kind === "point" && s.typeId !== CUSTOM_TYPE_ID) continue;
       const k = this.tool.strength(s);
       out.push({ key: `d:${s.id}|${submissionKey(s)}|${k3(k)}`, box: submissionBox(s), paint: (layer) => paintSubmission(layer, s, "plain", k) });
     }
@@ -587,6 +622,29 @@ function coordsBox(pts: readonly (readonly number[])[], margin: number): Bounds 
   let b: Bounds = [Infinity, Infinity, -Infinity, -Infinity];
   for (const p of pts) b = [Math.min(b[0], p[0]!), Math.min(b[1], p[1]!), Math.max(b[2], p[0]!), Math.max(b[3], p[1]!)];
   return [b[0] - margin, b[1] - margin, b[2] + margin, b[3] + margin];
+}
+/** How far inside a solid object's base the ground is cut (m): the base's own edge, and its skirt, stay over the ground. */
+export const CUT_INSET_M = 0.1;
+function baseKey(b: SolidBase): string { return `${f2(b.x)},${f2(b.y)}|${b.rotationDeg}|${b.box.map(f2).join(",")}|${b.radiusM ?? ""}`; }
+/** A base's box in local metres (its feet's box turned any way fits in the circle through its farthest corner). */
+function baseBox(b: SolidBase): Bounds {
+  const r = Math.max(...[[b.box[0], b.box[1]], [b.box[0], b.box[3]], [b.box[2], b.box[1]], [b.box[2], b.box[3]]].map(([x, y]) => Math.hypot(x!, y!)));
+  return [b.x - r - 0.5, b.y - r - 0.5, b.x + r + 0.5, b.y + r + 0.5];
+}
+/** A solid object's base in the cut mask: its feet's box, turned with it (a round drawing's also clipped to its circle),
+ *  CUT_INSET_M in from every edge, opaque. */
+export function paintBase(layer: OverlayLayer, b: SolidBase): void {
+  const ctx = layer.ctx, px = layer.pxPerM, [cx, cy] = layer.toPx(b.x, b.y), [w, s, e, n] = b.box, i = CUT_INSET_M;
+  if (e - w <= 2 * i || n - s <= 2 * i) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((b.rotationDeg * Math.PI) / 180); // canvas y points south, so a positive turn is clockwise on the map
+  ctx.scale(px, px);
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.rect(w + i, -(n - i), e - w - 2 * i, n - s - 2 * i);
+  if (b.radiusM != null) { ctx.clip(); ctx.beginPath(); ctx.arc(0, 0, Math.max(0, b.radiusM - i), 0, Math.PI * 2); }
+  ctx.fill();
+  ctx.restore();
 }
 /** A drawing's paint: a line's stroke, a place's circle or turned square (half its width times √2 covers any turn). */
 function submissionBox(s: Submission): Bounds {

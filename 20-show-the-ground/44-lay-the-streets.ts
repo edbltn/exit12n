@@ -100,7 +100,7 @@ void main() {
   vec2 p = localOf(vWorld);
   vec2 d = tierDistances(p);
   float cover = boardCover(d);
-  if (cover <= 0.0) discard;
+  if (cover <= 0.0 || underSolid(vWorld)) discard; // under a placed object's base the streets draw nothing (40's cut)
   int k = int(vCode + 0.5);
   vec3 ortho = orthoAt(p);
   vec3 col;
@@ -164,7 +164,7 @@ void main() {
   vec3 col; float alpha;
   ${lineKindGlsl}
   a *= alpha * cover;
-  if (a <= 0.003) discard;
+  if (a <= 0.003 || underSolid(vWorld)) discard;
   col = applyStudyAreas(col, vWorld, d);
   gl_FragColor = vec4(col, a);
 }`;

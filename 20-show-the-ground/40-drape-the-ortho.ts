@@ -25,6 +25,10 @@ export interface SurfaceUniforms {
   uDraw: IUniform<Texture | null>;
   uDrawWide: IUniform<Texture | null>;
   uFeat: IUniform<Texture | null>;
+  /** The cut mask (30-draw-proposals' painter): where a placed solid object's base or pad stands, the terrain and the
+   *  streets draw nothing, so the map never shows through it. Over the inner grid (uCutBounds). */
+  uCut: IUniform<Texture | null>;
+  uCutBounds: IUniform<Vector4>;
   /** Red: signed metres to the easement's outline; green: signed metres to the neighbourhood's (negative inside). */
   uDist: IUniform<Texture | null>;
   uDistBounds: IUniform<Vector4>;
@@ -69,6 +73,9 @@ export interface SurfaceUniforms {
  *  (as they do the ortho's own texels), so #00c4d4 must arrive as 0, 0.77, 0.83. */
 export function rawColor(hex: string): Color { return new Color().setStyle(hex, LinearSRGBColorSpace); }
 
+/** The cut mask's layer: its name (the painter asks the overlay for the same) and its side, over the inner grid. */
+export const CUT_LAYER = "cut", CUT_PX = 4096;
+
 /** The ortho's share of the look: a 15 % multiply over the surfaces. */
 export const DETAIL = 0.15;
 
@@ -84,6 +91,7 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
     uDraw: { value: overlay.layer("drawings", 4096, fineBounds).texture },
     uDrawWide: { value: overlay.layer("drawings-wide", 4096).texture },
     uFeat: { value: overlay.layer("features", 4096).texture },
+    uCut: { value: overlay.layer(CUT_LAYER, CUT_PX, fineBounds).texture }, uCutBounds: { value: new Vector4(...fineBounds) },
     uDist: { value: region.distanceTexture(distBounds) },
     uDistBounds: { value: new Vector4(...distBounds) },
     uEdges: { value: edges.texture }, uHoodSegs: { value: edges.hoodCount }, uEaseStart: { value: edges.easementStart }, uEaseSegs: { value: edges.easementCount },
@@ -101,6 +109,7 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
 /** GLSL: declarations for the shared uniforms and the study areas' shading. */
 export const SURFACE_PARS = /* glsl */ `
 uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uHeat; uniform sampler2D uDraw; uniform sampler2D uDrawWide; uniform sampler2D uFeat;
+uniform sampler2D uCut; uniform vec4 uCutBounds;
 uniform sampler2D uDist; uniform vec4 uDistBounds; uniform sampler2D uEdges; uniform int uHoodSegs; uniform int uEaseStart; uniform int uEaseSegs;
 uniform float uHoodGrey; uniform float uHoodLift; uniform vec3 uHoodTone; uniform float uLinePx; uniform vec3 uLineColor;
 uniform float uRimM; uniform vec3 uRimColor; uniform float uRimAlpha;
@@ -124,6 +133,13 @@ vec3 applyOverlay(vec3 col, vec3 world) {
   if (fine.x >= 0.0 && fine.y >= 0.0 && fine.x <= 1.0 && fine.y <= 1.0) col = blendLayer(col, uDraw, fine);
   else col = blendLayer(col, uDrawWide, uv);
   return col;
+}
+// Whether the ground here lies under a placed solid object's base or pad (the cut mask over the inner grid; its paint
+// is the base shrunk 0.1 m, so the half-cover contour stays inside the object): the terrain and the streets discard it.
+bool underSolid(vec3 world) {
+  vec2 uv = (localOf(world) - uCutBounds.xy) / (uCutBounds.zw - uCutBounds.xy);
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
+  return texture2D(uCut, uv).a > 0.5;
 }
 // The exact signed distance (negative inside, even-odd) to count of the outline segments from start.
 float exactSigned(vec2 p, int start, int count) {
@@ -293,7 +309,7 @@ void main() {
   vec2 p = localOf(vWorld);
   vec2 d = tierDistances(p);
   float cover = boardCover(d);
-  if (cover <= 0.0) discard;
+  if (cover <= 0.0 || underSolid(vWorld)) discard; // off the board, or under a placed object's base: nothing
   vec3 ortho = texture2D(uOrtho, vUv).rgb;
   vec3 base = liven(ortho);
   // off the streets the ground is lawn where the ortho says so and leaf litter elsewhere, the ortho a detail over it;
