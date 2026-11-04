@@ -16,9 +16,12 @@
 // being reshaped or being pressed out (its press point and its live end), the one being
 // dragged highlighted (drag an end to move it, a bend to move it); a
 // circle on the node of such a line under the pointer (where a bend can be grabbed or made, every 0.5 m, and on its
-// ends), grown to 14 px in the path's colour over white, with a plate beside it in words: "Drag to bend" on a node,
-// "Drag to extend" on an end (whose circle carries a short tick pointing out of the path), and while it is dragged the
-// circle filled and the plate saying "Bending" or "Extending"; the cursor `grabbing` while one is dragged (00 sets
+// ends), an 18 px ring in the path's colour over white whatever the zoom (2026-11-04: it reads from the 800 m view),
+// with a plate beside it in words: "Drag to bend" on a node (a dot of the colour at its centre), "Click to remove, drag to
+// move" on a bend already there (an "×" in it), "Drag to extend" on an end (whose circle carries a 10 px tick pointing
+// out of the path), and while it is dragged the circle filled and the plate saying "Bending" or "Extending"; while a path
+// I may shape is selected the same end circle stands on both its ends without a hover (path-ends, 2026-11-04: Eric
+// "so I can add new waypoints on either extremity"; a drag on one is the end drag, no "+"); the cursor `grabbing` while one is dragged (00 sets
 // `grab` over a node) (2026-11-02 call: there is no "+" on the ends, so the hover says how a path grows); on a touch screen, which
 // has no hover, the first touch on a node shows the same cue for 1.5 s; and, with Draw path armed over open ground, a
 // kite where a path would start with a short hint.
@@ -26,8 +29,8 @@
 // hatches the thing's own footprint grey with a thin outline in the family's colour (the thing
 // stays drawn in place, never taken off the board); a move shows a faint footprint where the
 // thing would go, a dashed line from where it stands, and that spot outlined. A thing under the
-// pointer or selected wears the "here today" outline: dashed, white over dark grey, never a
-// proposal colour; the thing being moved shows its footprint under the cursor.
+// pointer wears the "here today" outline, dashed, white over dark grey, never a proposal colour, and a selected one
+// the same two lines solid (2026-11-04: draped vector lines, no longer painted blurry into the layer); the thing being moved shows its footprint under the cursor.
 import { Vector3 } from "three";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
@@ -60,19 +63,19 @@ export function withAlpha(hex: string, a: number): string {
 interface Item extends Painted { paint(layer: OverlayLayer): void }
 /** A highlight's line: closed or open, in local metres; its colour, width (screen px) and dash (metres, 0 solid). Opaque, so
  *  it shares the hotspot outlines' shader program and a first hover compiles nothing. */
-interface Stroke { pts: [number, number][]; closed: boolean; color: string; widthPx: number; dashM: number }
+interface Stroke { pts: [number, number][]; closed: boolean; color: string; widthPx: number; dashM: number; over?: boolean }
 
 /** Screen pixels of slack around a dirty box (a stroke's half width, the antialiasing). */
 const DIRTY_PAD_PX = 8;
 /** How high the highlights stand over the ground, and how often they touch it. */
 const HIGHLIGHT_LIFT_M = 0.35, HIGHLIGHT_STEP_M = 1;
 
-/** How big a selection box handle is drawn (`facePx`) and how big an area takes a press on it (`hitPx`): on a touch
- *  screen (`coarse`) a 32 px face in a 44 px area, Apple's least target; with a mouse the small corners (12 px) and
- *  stem (16 px), hit where they are drawn. */
-export function handleSizes(kind: "corner" | "rotate", coarse: boolean): { facePx: number; hitPx: number } {
+/** How big a handle is drawn (`facePx`) and how big an area takes a press on it (`hitPx`): on a touch screen
+ *  (`coarse`) a 32 px face in a 44 px area, Apple's least target; with a mouse the selection box's small corners
+ *  (12 px) and stem (16 px) and a selected path's end circles (18 px, the node circle's size), hit where they are drawn. */
+export function handleSizes(kind: "corner" | "rotate" | "end", coarse: boolean): { facePx: number; hitPx: number } {
   if (coarse) return { facePx: 32, hitPx: 44 };
-  const px = kind === "corner" ? 12 : 16;
+  const px = kind === "corner" ? 12 : kind === "end" ? NODE_PX : 16;
   return { facePx: px, hitPx: px };
 }
 /** What a press and drag on a path's node does: an end extends the path, a bend already there is moved (a click
@@ -85,7 +88,13 @@ export function nodeRole(waypoint: number | null | undefined, waypoints: number)
 /** The words beside a path's node under the pointer, or (`held`) beside the one being dragged. */
 export function nodeCue(role: NodeRole, held = false): string {
   if (held) return role === "end" ? "Extending" : "Bending";
-  return role === "end" ? "Drag to extend" : role === "bend" ? "Drag to bend, click to remove" : "Drag to bend";
+  return role === "end" ? "Drag to extend" : role === "bend" ? "Click to remove, drag to move" : "Drag to bend";
+}
+/** The node circle's size on screen (px, at any zoom: a CSS2D element; 20-show-the-ground/90-style-the-page.css). */
+export const NODE_PX = 18;
+/** What a node circle carries inside: a dot on a plain node, an "×" on a bend already there, an end's tick (outside). */
+export function nodeMark(role: NodeRole): "dot" | "x" | "tick" {
+  return role === "end" ? "tick" : role === "bend" ? "x" : "dot";
 }
 /** A reshape's kind as the node it holds: moving or extending an end, or a bend made or moved. */
 export function heldRole(kind: ReshapeKind): NodeRole {
@@ -128,6 +137,8 @@ export class DrawingPainter {
   ghostThing: { thing: Thing; x: number; y: number } | null = null;
   /** The readout beside a box handle being dragged ("2.4 m", "35°"), and where it stands. */
   private readout: CSS2DObject | null = null;
+  /** The selected path's standing end circles, their ticks kept pointing out of the path as the view turns. */
+  private ends: { tick: HTMLElement; subId: string; end: "start" | "end"; offPx: number; deg: number | null }[] = [];
 
   constructor(private readonly ground: Ground, private readonly tool: DrawingTool,
     private readonly onHandleDown: (ev: PointerEvent, subId: string, kind: HandleKind, index: number) => void) {
@@ -139,6 +150,7 @@ export class DrawingPainter {
     // a touch screen has no hover: a finger's touch on a node of a path I may shape shows its cue for a moment. It only
     // reads the touch, in the capture phase on the window (00 takes a press that grabs before the canvas hears it).
     window.addEventListener("pointerdown", (ev) => { if (ev.pointerType === "touch" && ev.isPrimary && ev.target === ground.canvas) this.touchAt(ev.clientX, ev.clientY); }, true);
+    ground.onFrame(() => { for (const e of this.ends) this.aimTick(e); });
   }
 
   private world(x: number, y: number, up = 0.3): Vector3 { return new Vector3(x, this.ground.surfaceHeightAt(x, y) + up, -y); }
@@ -191,8 +203,6 @@ export class DrawingPainter {
       out.push({ key: `c:${s.id}|${submissionKey(s)}|${JSON.stringify(s.existing ?? null)}|${s.from?.join(",") ?? ""}|${k3(k)}`, box: changeBox(s),
         paint: (layer) => { layer.ctx.globalAlpha = k; paintChange(layer, s, "plain"); layer.ctx.globalAlpha = 1; } });
     }
-    const thing = this.tool.selectedThing;
-    if (thing) out.push({ key: `t:${thing.id}|${thingKey(thing)}`, box: footprintBox(thing), paint: (layer) => paintThing(layer, thing, true) });
     const g = this.ghostThing;
     if (g) {
       const color = this.tool.style.color, at: Thing = { ...g.thing, x: g.x, y: g.y, ...(g.thing.ring ? { ring: g.thing.ring.map(([rx, ry]) => [rx - g.thing.x + g.x, ry - g.thing.y + g.y] as [number, number]) } : {}) };
@@ -208,7 +218,7 @@ export class DrawingPainter {
 
   // ── highlights: thin lines draped over the footprints, not painted into the layers ──
   private resolution(): [number, number] { return [this.ground.canvas.clientWidth || 1, this.ground.canvas.clientHeight || 1]; }
-  /** The selection's outline, the hovered drawing's, the selection box, and the "here today" outline of the thing under the pointer. */
+  /** The selection's outline, the hovered drawing's, the selection box, and the "here today" outlines of the thing selected and the thing under the pointer. */
   private strokes(): Stroke[] {
     const out: Stroke[] = [];
     const sel = this.tool.selected();
@@ -221,14 +231,19 @@ export class DrawingPainter {
       const b = selectionBox(box);
       out.push({ pts: b.corners, closed: true, color: box.color, widthPx: 1.5, dashM: 0 }, { pts: [b.edge, b.stem], closed: false, color: box.color, widthPx: 1.5, dashM: 0 });
     }
-    const t = this.hoverThing && this.hoverThing.id !== this.tool.selectedThing?.id ? this.hoverThing : null;
-    if (t) for (const r of footprintOutline(t)) out.push({ ...r, color: HERE_TODAY.dark, widthPx: 3, dashM: 1.2 }, { ...r, color: HERE_TODAY.light, widthPx: 1.5, dashM: 1.2 });
+    // a thing already there: hovered, dashed white over dark grey; selected, the same two lines solid (and only those
+    // when it is hovered too)
+    const here = (t: Thing, dashM: number) => { for (const r of footprintOutline(t)) out.push({ ...r, color: HERE_TODAY.dark, widthPx: 3, dashM }, { ...r, color: HERE_TODAY.light, widthPx: 1.5, dashM, over: true }); };
+    const picked = this.tool.selectedThing;
+    if (picked) here(picked, 0);
+    const t = this.hoverThing && this.hoverThing.id !== picked?.id ? this.hoverThing : null;
+    if (t) here(t, 1.2);
     return out;
   }
   /** Rebuild the highlight lines when what they show changed (a hover change costs a few small lines, no upload). */
   private highlight(): void {
     const strokes = this.strokes();
-    const key = strokes.map((s) => `${s.color}${s.widthPx}${s.dashM}${s.closed}${s.pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(";")}`).join("|");
+    const key = strokes.map((s) => `${s.color}${s.widthPx}${s.dashM}${s.over ? 1 : 0}${s.closed}${s.pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(";")}`).join("|");
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     for (const l of this.highlightLines) { this.ground.scene.remove(l); l.geometry.dispose(); }
@@ -247,16 +262,19 @@ export class DrawingPainter {
       }
       const geometry = new LineGeometry();
       geometry.setPositions(pos);
-      const look = `${s.color}|${s.widthPx}|${s.dashM}`;
+      const look = `${s.color}|${s.widthPx}|${s.dashM}|${s.over ? 1 : 0}`;
       let material = this.materials.get(look);
       if (!material) {
-        material = new LineMaterial({ color: s.color, linewidth: s.widthPx, worldUnits: false, ...(s.dashM ? { dashed: true, dashSize: s.dashM, gapSize: s.dashM * 0.7 } : {}) });
+        // a line drawn over another on the same points (the here-today white over its grey) is pulled toward the camera,
+        // else the two fight for depth and the white shows in specks (2026-11-04, the solid selected outline)
+        material = new LineMaterial({ color: s.color, linewidth: s.widthPx, worldUnits: false, ...(s.dashM ? { dashed: true, dashSize: s.dashM, gapSize: s.dashM * 0.7 } : {}),
+          ...(s.over ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 } : {}) });
         material.resolution.set(...this.resolution());
         this.materials.set(look, material);
       }
       const line = new Line2(geometry, material);
       if (s.dashM) line.computeLineDistances();
-      line.renderOrder = 3;
+      line.renderOrder = s.over ? 3.5 : 3;
       line.name = "drawing-highlight";
       this.ground.scene.add(line);
       this.highlightLines.push(line);
@@ -326,11 +344,13 @@ export class DrawingPainter {
     wps.forEach(([x, y], i) => this.kite(x, y, color, i === 0 ? "start" : i === wps.length - 1 ? "end" : "bend", subId, i, i === active));
   }
 
-  /** The handles: the selection's (when it is mine to change), a reshape's or a path's kites while the gesture is
-   *  under way, a hovered line's kites with Draw path armed, the hollow circle on the node under the pointer. */
+  /** The handles: the selection's (when it is mine to change: a selected path's end circles too), a reshape's or a
+   *  path's kites while the gesture is under way, a hovered line's kites with Draw path armed, the hollow circle on the
+   *  node under the pointer. */
   renderHandles(): void {
     for (const h of this.handles) { this.ground.scene.remove(h); h.element.remove(); }
     this.handles.length = 0;
+    this.ends = [];
     this.node = null;
     const local = (p: { lat: number; lon: number }): [number, number] => { const [x, y] = this.ground.grid.local.toLocal(p.lat, p.lon); return [x, y]; };
     const draft = this.tool.draft;
@@ -363,6 +383,9 @@ export class DrawingPainter {
       this.handle(...b.stem, "rotate", box.id, "Drag to turn (Shift: 15° steps)", 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
+      const last = sel.waypoints.length - 1;
+      this.endCircle(sel, "start", 0);
+      this.endCircle(sel, "end", last);
     }
     const hover = this.hoverLineId ? this.tool.subs.get(this.hoverLineId) : null;
     if (hover && hover.id !== sel?.id && hover.waypoints && this.tool.editable(hover)) this.lineKites(hover.id, hover.color, hover.waypoints.map((w) => [w[0], w[1]]), -1);
@@ -385,21 +408,35 @@ export class DrawingPainter {
     this.ground.requestRender();
   }
 
-  /** A path's node circle: 14 px, a 2 px ring in the path's colour over white where a press would take it, filled with
-   *  the colour while it is dragged; a plate beside it in words (`nodeCue`), and on an end a short tick pointing out of
-   *  the path (`tickDeg`, on screen). It never takes the pointer. */
-  private circle(at: NodeSpot, held: boolean, role: NodeRole, tickDeg: number | null): CSS2DObject {
-    const color = (at.subId ? this.tool.subs.get(at.subId)?.color : null) ?? "#ffffff";
+  /** A node circle's face: `NODE_PX` on screen (or `facePx`), a 2.5 px ring in the path's colour over white, filled
+   *  with the colour while it is dragged; a dot at its centre on a plain node, an "×" on a bend, and on an end a tick
+   *  pointing out of the path (`tickDeg`, on screen; returned to be turned later). */
+  private face(color: string, held: boolean, role: NodeRole, tickDeg: number | null, facePx = NODE_PX): { el: HTMLElement; tick: HTMLElement | null } {
     const el = document.createElement("div");
     el.className = `waypoint-node node-${role}${held ? " held" : ""}`;
     el.setAttribute("aria-hidden", "true");
     el.style.setProperty("--path", color);
-    if (tickDeg !== null) {
-      const tick = document.createElement("span");
+    if (facePx !== NODE_PX) el.style.width = el.style.height = `${facePx}px`;
+    const mark = nodeMark(role);
+    let tick: HTMLElement | null = null;
+    if (mark === "tick") {
+      tick = document.createElement("span");
       tick.className = "node-tick";
-      tick.style.transform = `rotate(${tickDeg.toFixed(1)}deg) translateX(9px)`;
+      if (tickDeg === null) tick.style.display = "none";
+      else tick.style.transform = tickTransform(tickDeg, facePx);
       el.append(tick);
+    } else {
+      const m = document.createElement("span");
+      m.className = mark === "x" ? "node-x" : "node-dot";
+      el.append(m);
     }
+    return { el, tick };
+  }
+  /** A path's node circle where a press would take it (`face`), with a plate beside it in words (`nodeCue`). It never
+   *  takes the pointer. */
+  private circle(at: NodeSpot, held: boolean, role: NodeRole, tickDeg: number | null): CSS2DObject {
+    const color = (at.subId ? this.tool.subs.get(at.subId)?.color : null) ?? "#ffffff";
+    const { el } = this.face(color, held, role, tickDeg);
     const cue = document.createElement("span");
     cue.className = "node-cue";
     cue.textContent = nodeCue(role, held);
@@ -409,6 +446,38 @@ export class DrawingPainter {
     this.ground.scene.add(obj);
     this.handles.push(obj);
     return obj;
+  }
+  /** One end's circle on the selected path, standing without a hover: the node circle's face with its tick, in a hit
+   *  area (`handleSizes`) that takes a press as the end's handle (00's `startHandleDrag`: the end drag, which extends
+   *  the path); hovered, the node circle and its "Drag to extend" plate show over it as on the canvas. */
+  private endCircle(sub: Submission, end: "start" | "end", index: number): void {
+    const w = sub.waypoints![index]!, [x, y] = [w[0], w[1]];
+    const size = handleSizes("end", coarsePointer());
+    const { el: face, tick } = this.face(sub.color, false, "end", this.outwardDeg(sub.id, end), size.facePx);
+    face.classList.add("path-end");
+    const el = document.createElement("div");
+    el.className = `handle handle-${end} path-end-hit`;
+    el.style.cssText = `width:${size.hitPx}px;height:${size.hitPx}px;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;cursor:grab`;
+    el.title = nodeCue("end");
+    el.setAttribute("aria-hidden", "true");
+    el.append(face);
+    el.addEventListener("pointerdown", (ev) => this.onHandleDown(ev, sub.id, end, index));
+    el.addEventListener("pointerenter", (ev) => { if (ev.pointerType !== "touch") this.setNode({ x, y, waypoint: index }, sub.id); });
+    el.addEventListener("pointerleave", () => { if (this.nodeSpot?.subId === sub.id && this.nodeSpot.waypoint === index) this.setNode(null); });
+    const obj = new CSS2DObject(el);
+    obj.position.copy(this.world(x, y, 0.2));
+    this.ground.scene.add(obj);
+    this.handles.push(obj);
+    if (tick) this.ends.push({ tick, subId: sub.id, end, offPx: size.facePx, deg: null });
+  }
+  /** Keep a standing end circle's tick pointing out of the path on screen (the view turns under it). */
+  private aimTick(e: { tick: HTMLElement; subId: string; end: "start" | "end"; offPx: number; deg: number | null }): void {
+    const deg = this.outwardDeg(e.subId, e.end);
+    if (deg === null) { e.tick.style.display = "none"; e.deg = null; return; }
+    if (e.deg !== null && Math.abs(deg - e.deg) < 0.5) return;
+    e.deg = deg;
+    e.tick.style.display = "";
+    e.tick.style.transform = tickTransform(deg, e.offPx);
   }
   /** The circle and cue for a node under the pointer: which path it is on (the one named, else the shapeable line it lies
    *  on), what a drag there does, and an end's outward tick. */
@@ -494,6 +563,11 @@ export class DrawingPainter {
     this.cursor.position.copy(this.world(at.x, at.y, 0.2));
     this.ground.requestRender();
   }
+}
+
+/** An end's tick: turned to point out of the path (degrees on screen), its foot on the ring of a `facePx` circle. */
+function tickTransform(deg: number, facePx: number): string {
+  return `rotate(${deg.toFixed(1)}deg) translateX(${(facePx / 2 - 1).toFixed(1)}px)`;
 }
 
 /** The node under the pointer: where, which waypoint it is (null between them), and the line, once known. */
@@ -677,20 +751,6 @@ function paintChange(layer: OverlayLayer, s: Submission, look: "plain" | "hover"
 function turned(x: number, y: number, deg: number, cx: number, cy: number): [number, number] {
   const a = (deg * Math.PI) / 180, c = Math.cos(a), si = Math.sin(a);
   return [cx + x * c + y * si, cy - x * si + y * c];
-}
-/** A thing's "here today" outline: dashed, white over dark grey (never a proposal colour); the selected thing a little
- *  stronger, with a faint wash. */
-function paintThing(layer: OverlayLayer, t: Thing, selected: boolean): void {
-  const ctx = layer.ctx;
-  const f: ExistingFootprint = { x: t.x, y: t.y, radiusM: t.radiusM, ...(t.ring ? { ring: t.ring } : {}), ...(t.path ? { path: t.path } : {}) };
-  const widthPx = Math.max(2, 2 * t.radiusM * layer.pxPerM);
-  ctx.save();
-  ctx.lineCap = "butt"; ctx.lineJoin = "round";
-  const how = traceFootprint(layer, f);
-  if (selected) coverFootprint(ctx, how, widthPx, "rgba(255,255,255,0.14)");
-  edgeFootprint(ctx, how, widthPx, selected ? 4 : 3, HERE_TODAY.dark, [7, 5]);
-  edgeFootprint(ctx, how, widthPx, selected ? 2 : 1.5, HERE_TODAY.light, [7, 5]);
-  ctx.restore();
 }
 /** The thing being moved, under the cursor: its footprint there, faint, in the move type's colour. */
 function paintGhostThing(layer: OverlayLayer, t: Thing, x: number, y: number, color: string): void {

@@ -1,5 +1,6 @@
 // The viewer's chrome around the scene, one menu at a time: a slim toolbar (the logo, the
-// tools later steps put in it, the Mine and Others' switches, the live dot the presence channel of 30/70 keeps in
+// tools later steps put in it, the slot after them for Undo and Redo, the Mine and Others' switches with their eyes,
+// the live dot the presence channel of 30/70 keeps in
 // step (Live, Catching up, Offline), and a View button whose window holds the one place for show and hide: the
 // switches again, the Proposals list (55 fills it), What's there (each layer's toggle, the trees' remembered between
 // visits) and the Colours (55 places the key)), the zoom cluster, the status
@@ -7,7 +8,9 @@
 // left with no +, with Show again; the drawing step fills it), the handle that folds the rail
 // into a bottom sheet on a narrow screen, and the toolbar's ⓘ with its About plate (the map's
 // sources, 85-credit-the-sources.ts). Also the HTML escaping and the focus-keeping render every
-// step's chrome uses.
+// step's chrome uses. And the windows (2026-11-04): the cards in the rail (the hotspots, the drawing's card) are windows
+// pinned to the right edge below the toolbar, never over it, each minimised and maximised by its button at the
+// toolbar's right end or its ▁; a modal one (the drawing's card) minimises the others while it is open.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
 import type { StructureLayer } from "./55-raise-the-structures";
 import { creditTheSources } from "./85-credit-the-sources";
@@ -49,6 +52,11 @@ export interface Chrome {
   setStats(text: string): void;
   /** The toolbar's slot for a step's tool buttons (before the View button). */
   tools: HTMLElement;
+  /** The windows: the rail's cards as windows below the toolbar, with their buttons at its right end. */
+  windows: Windows;
+  /** The toolbar's slot for Undo and Redo, right after the tools (after Select) and before Mine (topbar-bits,
+   *  2026-11-04; the drawing step fills it). */
+  history: HTMLElement;
   /** Add a switch of a later step's to the View window's What's there group. */
   addToggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement;
   /** The Mine and Others' switches: two pressed/unpressed buttons on the toolbar, mirrored at the View window's head
@@ -65,10 +73,18 @@ export interface Chrome {
 
 /** The toolbar's two switches: my drawings and votes, everyone else's. */
 export interface ViewSwitches { mine: boolean; others: boolean }
+/** The eye: open (shown) or struck through (hidden), 16 px, in the text's colour; the Proposals rows' eye and, at 14 px
+ *  by the CSS, the switches'. */
+export const EYE = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/></svg>`;
+export const EYE_SHUT = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".5"/><path d="M2 14 14 2" stroke="currentColor" stroke-width="1.3"/></svg>`;
+/** A switch's eye before its word: open while it is on, shut while it is off (topbar-bits, 2026-11-04). */
+export function switchEyeHtml(on: boolean): string {
+  return `<span class="eye${on ? "" : " shut"}" aria-hidden="true">${on ? EYE : EYE_SHUT}</span>`;
+}
 /** The two switches' markup: `idPrefix` "view" on the toolbar, "view-panel" at the window's head. */
 export function viewSwitchesHtml(pair: ViewSwitches, idPrefix: string): string {
   const button = (key: keyof ViewSwitches, label: string, title: string) =>
-    `<button type="button" class="tool switch" id="${idPrefix}-${key}" data-switch="${key}" aria-pressed="${pair[key]}" title="${title}">${label}</button>`;
+    `<button type="button" class="tool switch" id="${idPrefix}-${key}" data-switch="${key}" aria-pressed="${pair[key]}" title="${title}">${switchEyeHtml(pair[key])}${label}</button>`;
   return button("mine", "Mine", "Show your drawings and votes") + button("others", "Others'", "Show everyone else's drawings");
 }
 
@@ -230,6 +246,162 @@ function liveDot(): (state: LiveState) => void {
   };
 }
 
+/** The toolbar's slot for Undo and Redo, right after the tools (Select is their last) and so before the switches. */
+function historySlot(): HTMLElement {
+  const slot = document.createElement("span");
+  slot.className = "tool-history";
+  slot.id = "tool-history";
+  const tools = document.getElementById("tools");
+  if (tools?.parentElement) tools.after(slot); else document.getElementById("toolbar")?.appendChild(slot);
+  return slot;
+}
+
+// ── windows (2026-11-04, Eric: "kind of like a windows menu bar where I minimize and maximize windows") ──────────
+/** One window's state: maximised or minimised, present (a window that comes and goes with what it shows: the drawing's
+ *  card with a selection), modal (its opening minimises the others), and marked to come back when the modal closes. */
+export interface WindowState { id: string; maximized: boolean; present: boolean; modal: boolean; restore: boolean; key: string | null }
+/** A window maximised or minimised: by its toolbar button or its ▁ (`byUser`), or by the app (a modal opening or closing). */
+export interface WindowChange { id: string; maximized: boolean; byUser: boolean }
+
+/** The windows' rules, apart from the DOM: each change returns the ids whose maximised state changed. A modal arriving (or
+ *  opening on something new) is maximised and minimises every other maximised window, marking it to come back; leaving,
+ *  it maximises the marked ones again. A window the person toggles loses its mark (their choice stands). `single` (under
+ *  900 px, the bottom sheet) keeps one window maximised at a time. */
+export class WindowStates {
+  readonly list: WindowState[] = [];
+  get(id: string): WindowState | undefined { return this.list.find((w) => w.id === id); }
+  add(id: string, o: { maximized?: boolean; present?: boolean; modal?: boolean } = {}): void {
+    if (this.get(id)) return;
+    this.list.push({ id, maximized: o.maximized ?? true, present: o.present ?? true, modal: o.modal ?? false, restore: false, key: null });
+  }
+  /** Shown: present and maximised. */
+  shown(id: string): boolean { const w = this.get(id); return !!w && w.present && w.maximized; }
+  set(id: string, maximized: boolean, o: { byUser: boolean; single: boolean }): string[] {
+    const w = this.get(id);
+    if (!w) return [];
+    const changed: string[] = [];
+    if (o.byUser) w.restore = false;
+    if (w.maximized !== maximized) { w.maximized = maximized; changed.push(id); }
+    if (maximized && o.single) for (const other of this.list) if (other !== w && other.present && other.maximized) { other.maximized = false; changed.push(other.id); }
+    return changed;
+  }
+  setPresent(id: string, present: boolean, key: string | null = null): string[] {
+    const w = this.get(id);
+    if (!w) return [];
+    const arriving = present && (!w.present || (key !== null && key !== w.key));
+    const leaving = !present && w.present;
+    w.present = present;
+    w.key = present ? key : null;
+    const changed: string[] = [];
+    if (arriving) {
+      if (!w.maximized) { w.maximized = true; changed.push(id); }
+      if (w.modal) for (const other of this.list) if (other !== w && other.maximized) { other.maximized = false; other.restore = true; changed.push(other.id); }
+    }
+    if (leaving && w.modal) for (const other of this.list) if (other !== w && other.restore) { other.restore = false; if (!other.maximized) { other.maximized = true; changed.push(other.id); } }
+    return changed;
+  }
+}
+
+/** Where the window stack starts: 8 px under the toolbar's bottom edge. */
+export const WINDOWS_GAP = 8;
+/** The bottom sheet's width: one window at a time there. */
+const NARROW_WINDOWS = "(max-width: 900px)";
+
+/** The windows pinned to the right edge below the toolbar, and their buttons at the toolbar's right end. */
+export interface Windows {
+  /** Make `element` (a card in the rail) a window: a pressed/unpressed button named `label` on the toolbar, a ▁ in its
+   *  head (`.head`, put back after every render), its place in the stack (`order`, top first). */
+  register(id: string, label: string, element: HTMLElement, opts?: { maximized?: boolean; present?: boolean; modal?: boolean; order?: number }): void;
+  /** A window that comes and goes (its button shows only while present), its button's label, and what it shows now
+   *  (`key`: a modal opening on a new key minimises the others again). */
+  setPresent(id: string, present: boolean, label?: string, key?: string | null): void;
+  maximize(id: string): void;
+  minimize(id: string): void;
+  isMaximized(id: string): boolean;
+  on(listener: (change: WindowChange) => void): void;
+}
+
+/** The toolbar's window buttons' group and the windows' DOM: each window's `hidden`, its button, its ▁, the stack's top. */
+function windowManager(rail: HTMLElement, toolbar: HTMLElement): Windows {
+  const states = new WindowStates();
+  const bar = document.createElement("span");
+  bar.className = "window-buttons";
+  bar.id = "window-buttons";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Windows");
+  toolbar.appendChild(bar);
+  const parts = new Map<string, { element: HTMLElement; button: HTMLButtonElement; label: string }>();
+  const listeners: ((c: WindowChange) => void)[] = [];
+  const single = () => window.matchMedia(NARROW_WINDOWS).matches;
+  const paint = () => {
+    for (const w of states.list) {
+      const p = parts.get(w.id)!;
+      p.element.hidden = !(w.present && w.maximized);
+      p.button.hidden = !w.present;
+      p.button.setAttribute("aria-pressed", String(w.maximized));
+      p.button.textContent = p.label;
+      p.button.title = `${w.maximized ? "Minimise" : "Show"} ${p.label}`;
+    }
+  };
+  const apply = (changed: string[], byUser: boolean) => {
+    paint();
+    for (const id of changed) { const maximized = states.get(id)!.maximized; for (const l of listeners) l({ id, maximized, byUser }); }
+  };
+  const set = (id: string, maximized: boolean, byUser: boolean) => apply(states.set(id, maximized, { byUser, single: single() }), byUser);
+  /** The ▁ in a window's head: before its × where it has one, else at the end of its tools, else at the head's end. */
+  const fit = (id: string) => {
+    const p = parts.get(id)!;
+    const head = p.element.querySelector<HTMLElement>(":scope > .head");
+    if (!head || head.querySelector(".window-minimize")) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "window-minimize";
+    b.id = `window-minimize-${id}`;
+    b.textContent = "▁";
+    b.title = `Minimise ${p.label} (its button on the toolbar brings it back)`;
+    b.setAttribute("aria-label", `Minimise ${p.label}`);
+    b.addEventListener("click", () => { set(id, false, true); parts.get(id)!.button.focus(); });
+    const close = head.querySelector(":scope > .close"), tools = head.querySelector(":scope > .tools");
+    if (close) { b.classList.add("close"); close.before(b); } else if (tools) { b.classList.add("icon"); tools.appendChild(b); } else { b.classList.add("close"); head.appendChild(b); }
+  };
+  // the stack starts right under the toolbar, however it wraps
+  const top = () => document.documentElement.style.setProperty("--windows-top", `${Math.round(toolbar.getBoundingClientRect().bottom + WINDOWS_GAP)}px`);
+  new ResizeObserver(top).observe(toolbar);
+  window.addEventListener("resize", top);
+  top();
+  return {
+    register(id, label, element, opts = {}) {
+      if (parts.has(id)) return;
+      states.add(id, opts);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tool window-button";
+      button.id = `window-button-${id}`;
+      if (element.id) button.setAttribute("aria-controls", element.id);
+      button.addEventListener("click", () => set(id, !states.get(id)!.maximized, true));
+      // a modal window's button after the others' (Hotspots first, the drawing's beside it)
+      if (opts.modal) button.style.order = "1";
+      bar.appendChild(button);
+      if (opts.order !== undefined) element.style.order = String(opts.order);
+      if (element.parentElement !== rail) rail.appendChild(element);
+      parts.set(id, { element, button, label });
+      new MutationObserver(() => fit(id)).observe(element, { childList: true });
+      fit(id);
+      paint();
+    },
+    setPresent(id, present, label, key = null) {
+      const p = parts.get(id);
+      if (!p) return;
+      if (label !== undefined) p.label = label;
+      apply(states.setPresent(id, present, key), false);
+    },
+    maximize: (id) => set(id, true, false),
+    minimize: (id) => set(id, false, false),
+    isMaximized: (id) => !!states.get(id)?.maximized,
+    on: (l) => { listeners.push(l); },
+  };
+}
+
 /** On a narrow screen the rail is a bottom sheet; its handle folds it down to its first line. */
 function railSheet(rail: HTMLElement): void {
   const handle = document.createElement("button");
@@ -248,7 +420,7 @@ function railSheet(rail: HTMLElement): void {
   new ResizeObserver(() => document.documentElement.style.setProperty("--sheet-height", `${rail.offsetHeight}px`)).observe(rail);
 }
 
-/** The rail holds one card at a time and hides while a menu is open (one menu at a time). */
+/** Under 900 px the bottom sheet hides while a menu is open (one menu at a time); wider, the windows stay (the CSS). */
 function railFollowsTheMenu(app: App, rail: HTMLElement): void {
   app.on("menu", (menu) => { rail.classList.toggle("menu-open", !!menu); });
 }
@@ -259,16 +431,20 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   zoomCluster(hooks);
   const setStats = statusLine(app, chrome);
   const setLive = liveDot();
+  const history = historySlot();
   creditTheSources(app, document.getElementById("toolbar")!);
   railSheet(rail);
   railFollowsTheMenu(app, rail);
   const setYoursHidden = yoursHiddenLine(rail);
+  const windows = windowManager(rail, document.getElementById("toolbar")!);
   const list = layers.querySelector<HTMLElement>("#layers-list")!;
   return {
     setStats,
     setLive,
     setYoursHidden,
     tools: document.getElementById("tools")!,
+    windows,
+    history,
     addToggle(id, label, checked, onChange) {
       const row = document.createElement("label");
       row.className = "layer";
@@ -292,8 +468,12 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
       let now = { ...pair };
       const set = (p: ViewSwitches) => {
         now = { ...p };
-        for (const b of [...bar.querySelectorAll<HTMLElement>("[data-switch]"), ...head.querySelectorAll<HTMLElement>("[data-switch]")])
-          b.setAttribute("aria-pressed", String(now[b.dataset.switch as keyof ViewSwitches]));
+        for (const b of [...bar.querySelectorAll<HTMLElement>("[data-switch]"), ...head.querySelectorAll<HTMLElement>("[data-switch]")]) {
+          const on = now[b.dataset.switch as keyof ViewSwitches];
+          b.setAttribute("aria-pressed", String(on));
+          const eye = b.querySelector(".eye");
+          if (eye && eye.classList.contains("shut") === on) eye.outerHTML = switchEyeHtml(on);
+        }
       };
       for (const b of [...bar.querySelectorAll<HTMLElement>("[data-switch]"), ...head.querySelectorAll<HTMLElement>("[data-switch]")])
         b.addEventListener("click", () => { const key = b.dataset.switch as keyof ViewSwitches; set({ ...now, [key]: !now[key] }); onChange({ ...now }); });

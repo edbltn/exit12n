@@ -1175,16 +1175,48 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     const { t, store } = tool();
     const b = await bench(t);
     await t.withdrawSelected();
-    expect(t.history.undoLabel()).toBe("remove Bench");
+    expect(t.history.undoLabel()).toBe("take your + back from Bench");
     expect(await t.undoWithdraw()).toBe(true);
     expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
     expect(t.selectedId).toBe(b.id);
-    expect(t.history.redoLabel()).toBe("remove Bench");
+    expect(t.history.redoLabel()).toBe("take your + back from Bench");
     // the notice's Undo does not undo something done after the withdrawal
     await t.withdrawSelected();
     t.selectExisting(oak);
     expect(await t.undoWithdraw()).toBe(false);
     expect(t.history.undoLabel()).toBe("select Tree");
+  });
+
+  it("− on mine is a downvote (cast-vote, 2026-11-04): my vote −1 in the store, hidden with no + left, one entry whose undo puts the + back", async () => {
+    const { t, store } = tool();
+    const b = await bench(t);
+    const out = await t.withdrawSelected(-1);
+    expect(out?.votes).toEqual([{ voterId: "me", dir: -1 }]);
+    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: -1 }]);
+    expect(t.selectedId).toBeNull();
+    expect(t.visible()).toEqual([]);
+    expect(t.hiddenOfMine().map((s) => s.id)).toEqual([b.id]);
+    expect(t.history.undoLabel()).toBe("vote against Bench");
+    await t.history.undo();
+    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect(t.selectedId).toBe(b.id);
+    await t.history.redo();
+    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: -1 }]);
+    expect(t.history.undoLabel()).toBe("vote against Bench");
+  });
+  it("− on mine beside someone else's +: my vote −1, still on the map and selected; the notice's Undo puts the + back", async () => {
+    const { t, store } = tool();
+    const b = await bench(t);
+    await store.vote(b.id, "them", 1);
+    t.absorb(await store.list());
+    t.select(b.id);
+    await t.withdrawSelected(-1);
+    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "them", dir: 1 }, { voterId: "me", dir: -1 }]);
+    expect(t.selectedId).toBe(b.id);
+    expect(t.visible().map((s) => s.id)).toEqual([b.id]);
+    expect(t.myVoteOn(t.selected()!)).toBe(-1);
+    expect(await t.undoWithdraw()).toBe(true);
+    expect((await row(store, b.id))?.votes.find((v) => v.voterId === "me")?.dir).toBe(1);
   });
 
   it("undoes a move, a resize, a turn and a type change through the store, each one entry", async () => {

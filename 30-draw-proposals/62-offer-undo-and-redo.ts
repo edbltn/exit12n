@@ -1,5 +1,6 @@
-// Undo and Redo (Eric, 2026-11-03): two small buttons in the lower-left corner, stacked over the scale in the same
-// gutter, on the zoom cluster's plate. Each says in its title what it will undo or redo ("Undo: vote for Bench",
+// Undo and Redo (Eric, 2026-11-03): two 32 px icon buttons, ↶ and ↷, in the toolbar right after Select and before Mine
+// (since 2026-11-04, "Put undo and redo in the top menu"; 20/70 makes the slot, `#tool-history`; under 480 px they go
+// with the switches on the toolbar's second row). Each says in its title what it will undo or redo ("Undo: vote for Bench",
 // "Redo: move Bench") and is disabled while there is nothing to. They run this viewer's history (45, kept by the
 // tool), as Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z (or Y) do on the map (00's keyboard, by 60's undoKeyOf); the status line
 // says what was undone, or that the drawing it acted on is gone.
@@ -17,18 +18,22 @@ export function undoneWords(how: "undo" | "redo", out: Outcome): string {
   if (out.did === "gone") return GONE;
   return `${how === "undo" ? "Undone" : "Redone"}: ${out.label}`;
 }
-/** The two buttons' markup (the ids are the checks' and the CSS's). */
+/** The two buttons' markup: toolbar icon buttons named by their labels (their titles say more once rendered); the ids
+ *  are the checks' and the CSS's. */
 export function undoButtonsHtml(): string {
-  return `<button type="button" id="undo-action" aria-keyshortcuts="Control+Z Meta+Z"><span aria-hidden="true">↶</span> Undo</button>`
-    + `<button type="button" id="redo-action" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"><span aria-hidden="true">↷</span> Redo</button>`;
+  return `<button type="button" class="tool icon" id="undo-action" aria-keyshortcuts="Control+Z Meta+Z" aria-label="Undo"><span class="glyph" aria-hidden="true">↶</span></button>`
+    + `<button type="button" class="tool icon" id="redo-action" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" aria-label="Redo"><span class="glyph" aria-hidden="true">↷</span></button>`;
 }
 
 export class UndoButtons {
-  private readonly plate = Object.assign(document.createElement("div"), { className: "undo-redo", id: "undo-redo" });
+  private readonly plate: HTMLElement;
   private readonly undoButton: HTMLButtonElement;
   private readonly redoButton: HTMLButtonElement;
 
-  constructor(private readonly app: App, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void) {
+  /** `slot`: the toolbar's (20/70's `history`, found by its id when not given). */
+  constructor(private readonly app: App, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
+    slot: HTMLElement | null = document.getElementById("tool-history")) {
+    this.plate = slot ?? document.getElementById("toolbar")?.appendChild(document.createElement("span")) ?? document.body.appendChild(document.createElement("span"));
     this.plate.setAttribute("role", "group");
     this.plate.setAttribute("aria-label", "Undo and redo");
     this.plate.innerHTML = undoButtonsHtml();
@@ -38,8 +43,6 @@ export class UndoButtons {
     for (const b of [this.undoButton, this.redoButton]) b.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") e.preventDefault(); });
     this.undoButton.addEventListener("click", () => this.run("undo"));
     this.redoButton.addEventListener("click", () => this.run("redo"));
-    (document.getElementById("zoom")?.parentElement ?? document.body).appendChild(this.plate);
-    this.followTheScale();
     tool.history.onChange(() => this.render());
     this.render();
   }
@@ -59,19 +62,5 @@ export class UndoButtons {
     this.redoButton.title = undoTitle("Redo", h.redoLabel());
     this.undoButton.setAttribute("aria-label", this.undoButton.title);
     this.redoButton.setAttribute("aria-label", this.redoButton.title);
-  }
-
-  /** Stand on the scale (72), however tall its figure grows up close: its height is kept in `--scale-height`. */
-  private followTheScale(): void {
-    const observer = new ResizeObserver((entries) => {
-      for (const e of entries) this.plate.style.setProperty("--scale-height", `${Math.ceil((e.target as HTMLElement).offsetHeight)}px`);
-    });
-    let tries = 0;
-    const watch = () => {
-      const scale = document.getElementById("scale");
-      if (scale) observer.observe(scale);
-      else if (tries++ < 40) setTimeout(watch, 250);
-    };
-    watch();
   }
 }

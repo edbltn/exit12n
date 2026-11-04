@@ -80,7 +80,7 @@ BODY_LIMIT = 2 * 1024 * 1024  # bytes: a line of MAX_COORDS coordinates is about
 EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path", "road")
 # derived ids until the pipeline carries census and OSM ids: a tree by its table coordinates (0.1 m), an area by a hash of its ring, a walk path or a road by its OSM way
 EXISTING_ID = {"tree": r"^tree:-?\d+(\.\d)?:-?\d+(\.\d)?$", "court": r"^area:court:[0-9a-f]{8}$", "playground": r"^area:playground:[0-9a-f]{8}$",
-               "plaza": r"^area:plaza:[0-9a-f]{8}$", "path": r"^way:\d{1,12}$", "road": r"^way:\d{1,12}$"}
+               "plaza": r"^area:plaza:[0-9a-f]{8}$", "path": r"^way:\d{1,12}$", "road": r"^way:\d{1,12}(:\d{1,4})?$"}
 # the kinds whose change is a line along the thing (an OSM way); a road is closed to cars (remove-road), never moved
 LINE_KINDS = ("path", "road")
 

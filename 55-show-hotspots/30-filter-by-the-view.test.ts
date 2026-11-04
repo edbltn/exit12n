@@ -13,8 +13,9 @@ const dot = (x: number, typeId: string, authorId: string, voters: string[], agai
 const run = (subs: Submission[]) => findHotspots(subs, { cellM: 1, bounds: { minX: -20, minY: -20, maxX: 120, maxY: 20 } });
 
 describe("the two views", () => {
-  // a crowd of three agreeing on trees at x≈0; a lone bench at x=60; a contested spot at x=100; my own bench at x=30
-  const crowd = [dot(0, "add-tree", "a", ["a", "b"]), dot(1, "add-tree", "b", ["b", "c"]), dot(2, "add-tree", "c", ["c"])];
+  // a crowd of five agreeing on trees at x≈0; a lone bench at x=60; a contested spot at x=100; my own bench at x=30
+  // (twelve voters on the map, so a cluster needs two: 10 % of them, 48-score-the-consensus)
+  const crowd = [dot(0, "add-tree", "a", ["a", "b"]), dot(1, "add-tree", "b", ["b", "c"]), dot(2, "add-tree", "c", ["c", "m", "n"])];
   const lone = dot(60, "add-bench", "d", ["d"]);
   const fight = [dot(100, "add-tree", "e", ["e", "f"], ["g", "h"]), dot(101, "add-bench", "g", ["g", "h"])];
   const mine = dot(30, "add-bench", me.authorId, [me.voterId]);
@@ -37,7 +38,7 @@ describe("the two views", () => {
     expect(v.lookOf(lone)).toBe(v.outside);
     for (const s of fight) expect(v.lookOf(s)).toBe(v.outside);
     expect(v.lookOf(mine)).toBe("faint");
-    // two voters (k and I) on the planter are enough while the map has ten voters: it is emerging, and mine
+    // two voters (k and I) on the planter are enough while the map has twelve voters: it is emerging, and mine
     expect(v.lookOf(votedByMe)).toBe("full");
     expect(v.heatRows.map((s) => s.id).sort()).toEqual([...crowd, votedByMe].map((s) => s.id).sort());
   });
@@ -84,40 +85,55 @@ describe("the toolbar's two switches, Mine and Others'", () => {
   const joined = dot(1.5, "add-tree", me.authorId, [me.voterId, "a"]);
   const theirsIVoted = dot(1.2, "add-tree", "d", ["d", me.voterId]);
   const lone = dot(60, "add-bench", me.authorId, [me.voterId]);
-  const all = [...crowd, joined, theirsIVoted, lone];
+  const fight = [dot(100, "add-tree", "e", ["e"], ["g", "h"]), dot(101, "add-bench", "g", ["g", "h"])];
+  const all = [...crowd, joined, theirsIVoted, lone, ...fight];
   const result = run(all);
   const ids = (rows: Submission[]) => rows.map((s) => s.id).sort();
+  const PAIRS = [{ mine: true, others: true }, { mine: true, others: false }, { mine: false, others: true }, { mine: false, others: false }];
 
-  it("both on is today's Others' view for others' drawings, and mine always in full (the lead, 2026-11-03)", () => {
+  // the lead, 2026-11-04: the hotspots are everyone's, mine included, whatever the switches say; the switches only
+  // choose which drawings show, and Others' off hides the hotspots
+  it("finds the heat from everyone's drawings inside the emerging clusters, mine and my votes included, whatever the pair", () => {
+    const full = ids(filterTheView("others", all, me, result).heatRows);
+    // my lone bench (one +, mine) is a hotspot now that one vote is enough; the contested spot is not
+    expect(full).toContain(lone.id);
+    expect(full).toContain(joined.id);
+    expect(full).not.toContain(fight[0]!.id);
+    for (const p of PAIRS) expect(ids(filterThePair(p, all, me, result).heatRows)).toEqual(full);
+    // my votes stay in the rows
+    for (const p of PAIRS) expect(filterThePair(p, all, me, result).heatRows.find((s) => s.id === theirsIVoted.id)?.votes).toEqual(theirsIVoted.votes);
+  });
+  it("shows the hotspots only while Others' is on", () => {
+    expect(PAIRS.map((p) => filterThePair(p, all, me, result).showsHotspots)).toEqual([true, false, true, false]);
+  });
+  it("both on: others' drawings as in the Others' view, mine always in full", () => {
     const both = filterThePair({ mine: true, others: true }, all, me, result), others = filterTheView("others", all, me, result);
-    // the lone bench is mine and outside every emerging cluster: faint in the Others' view, full here
-    expect(others.lookOf(lone)).toBe("faint");
     expect(both.lookOf(lone)).toBe("full");
     expect(both.lookOf(joined)).toBe("full");
     const theirs = all.filter((s) => s.authorId !== me.authorId);
     expect(theirs.map((s) => both.lookOf(s))).toEqual(theirs.map((s) => others.lookOf(s)));
-    // the heat is found as before
-    expect(ids(both.heatRows)).toEqual(ids(others.heatRows));
+    expect(both.lookOf(fight[1]!)).toBe("faint");
   });
-  it("only Mine is today's Mine view", () => {
-    const v = filterThePair({ mine: true, others: false }, all, me, result), mine = filterTheView("mine", all, me, result);
-    expect(all.map((s) => v.lookOf(s))).toEqual(all.map((s) => mine.lookOf(s)));
-    expect(ids(v.heatRows)).toEqual(ids(mine.heatRows));
+  it("only Mine shows only the drawings I made or voted on, in full", () => {
+    const v = filterThePair({ mine: true, others: false }, all, me, result);
+    expect(all.map((s) => v.lookOf(s))).toEqual(all.map((s) => (isMineRow(s, me) ? "full" : "hidden")));
   });
-  it("only Others' hides my drawings and takes my votes out of the heat", () => {
-    const v = filterThePair({ mine: false, others: true }, all, me, result);
+  it("only Others' hides the drawings I made and leaves the others' looks as they were", () => {
+    const v = filterThePair({ mine: false, others: true }, all, me, result), both = filterThePair({ mine: true, others: true }, all, me, result);
     expect(v.lookOf(joined)).toBe("hidden");
     expect(v.lookOf(lone)).toBe("hidden");
-    expect(v.lookOf(crowd[0]!)).toBe("full");
-    expect(v.heatRows.map((s) => s.id)).not.toContain(joined.id);
-    expect(v.heatRows.flatMap((s) => s.votes).some((x) => x.voterId === me.voterId)).toBe(false);
-    // their drawing I voted for stays, with their own + only
-    expect(v.heatRows.find((s) => s.id === theirsIVoted.id)?.votes).toEqual([{ voterId: "d", dir: 1 }]);
+    const theirs = all.filter((s) => s.authorId !== me.authorId);
+    expect(theirs.map((s) => v.lookOf(s))).toEqual(theirs.map((s) => both.lookOf(s)));
   });
-  it("both off shows nothing and finds no heat", () => {
+  it("both off shows no drawing", () => {
     const v = filterThePair({ mine: false, others: false }, all, me, result);
     expect(all.map((s) => v.lookOf(s)).every((l) => l === "hidden")).toBe(true);
-    expect(v.heatRows).toEqual([]);
+  });
+  it("a lone drawing of mine with my one + is a hotspot of its own", () => {
+    const solo = [dot(5, "add-bench", me.authorId, [me.voterId])];
+    const v = filterThePair({ mine: false, others: true }, solo, me, run(solo));
+    expect(ids(v.heatRows)).toEqual([solo[0]!.id]);
+    expect(run(v.heatRows)?.hotspots.length).toBe(1);
   });
   it("keeps the pair under the old key, and reads the old single choice", () => {
     const store = new Map<string, string>();

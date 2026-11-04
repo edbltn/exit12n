@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { YOURS_HIDDEN_CLASS, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
+import { WindowStates, EYE, EYE_SHUT, YOURS_HIDDEN_CLASS, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
 
 describe("the rail's 'Yours, hidden' line", () => {
   it("counts my hidden drawings and names the first two", () => {
@@ -31,7 +31,66 @@ describe("the View window", () => {
   });
   it("draws the switches as two pressed or unpressed buttons", () => {
     const html = viewSwitchesHtml({ mine: false, others: true }, "view");
-    expect(html).toMatch(/id="view-mine" data-switch="mine" aria-pressed="false"[^>]*>Mine</);
-    expect(html).toMatch(/id="view-others" data-switch="others" aria-pressed="true"[^>]*>Others'</);
+    expect(html).toMatch(/id="view-mine" data-switch="mine" aria-pressed="false"[^>]*>.*Mine<\/button>/);
+    expect(html).toMatch(/id="view-others" data-switch="others" aria-pressed="true"[^>]*>.*Others'<\/button>/);
+  });
+  it("puts an eye before each switch's word: open while it is on, shut while it is off (topbar-bits, 2026-11-04)", () => {
+    const html = viewSwitchesHtml({ mine: false, others: true }, "view");
+    const [mine = "", others = ""] = html.split("</button>");
+    expect(mine).toContain(switchEyeHtml(false));
+    expect(mine.indexOf('class="eye shut"')).toBeLessThan(mine.indexOf("Mine"));
+    expect(others).toContain(switchEyeHtml(true));
+    expect(others.indexOf('class="eye"')).toBeLessThan(others.indexOf("Others'"));
+    expect(switchEyeHtml(true)).toBe(`<span class="eye" aria-hidden="true">${EYE}</span>`);
+    expect(switchEyeHtml(false)).toBe(`<span class="eye shut" aria-hidden="true">${EYE_SHUT}</span>`);
+  });
+  it("draws the eyes the Proposals rows use: an open eye, and a struck one", () => {
+    expect(EYE).toMatch(/^<svg [^>]*aria-hidden="true">.*<circle /);
+    expect(EYE_SHUT).toMatch(/<path d="M2 14 14 2"/);
+    for (const g of [EYE, EYE_SHUT]) expect(g).toContain('stroke="currentColor"');
+  });
+});
+
+describe("the windows (2026-11-04)", () => {
+  const fresh = () => {
+    const w = new WindowStates();
+    w.add("hotspots");
+    w.add("drawing", { present: false, modal: true });
+    return w;
+  };
+  it("opens a modal maximised over the hotspots and brings them back when it closes", () => {
+    const w = fresh();
+    expect(w.shown("hotspots")).toBe(true);
+    expect(w.shown("drawing")).toBe(false);
+    expect(w.setPresent("drawing", true, "a").sort()).toEqual(["hotspots"]);
+    expect(w.shown("drawing")).toBe(true);
+    expect(w.shown("hotspots")).toBe(false);
+    expect(w.setPresent("drawing", false)).toEqual(["hotspots"]);
+    expect(w.shown("hotspots")).toBe(true);
+  });
+  it("leaves the hotspots minimised after the card when the person had minimised them", () => {
+    const w = fresh();
+    w.set("hotspots", false, { byUser: true, single: false });
+    expect(w.setPresent("drawing", true, "a")).toEqual([]);
+    expect(w.setPresent("drawing", false)).toEqual([]);
+    expect(w.shown("hotspots")).toBe(false);
+  });
+  it("keeps the person's toggle during the card: maximised then, it stays; and a new selection minimises it again", () => {
+    const w = fresh();
+    w.setPresent("drawing", true, "a");
+    w.set("hotspots", true, { byUser: true, single: false });
+    expect(w.shown("hotspots") && w.shown("drawing")).toBe(true);
+    expect(w.setPresent("drawing", true, "a")).toEqual([]); // a re-render of the same selection changes nothing
+    expect(w.setPresent("drawing", true, "b")).toEqual(["hotspots"]);
+    w.set("drawing", false, { byUser: true, single: false });
+    expect(w.setPresent("drawing", true, "c")).toEqual(["drawing"]); // a new selection opens its card again
+    expect(w.setPresent("drawing", false)).toEqual(["hotspots"]);
+  });
+  it("keeps one window maximised at a time on the bottom sheet", () => {
+    const w = fresh();
+    w.setPresent("drawing", true, "a");
+    expect(w.set("hotspots", true, { byUser: true, single: true }).sort()).toEqual(["drawing", "hotspots"]);
+    expect(w.shown("drawing")).toBe(false);
+    expect(w.get("drawing")!.present).toBe(true);
   });
 });

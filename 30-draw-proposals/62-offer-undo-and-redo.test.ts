@@ -16,12 +16,13 @@ describe("the Undo and Redo buttons", () => {
     expect(GONE).toBe("Nothing to undo: that drawing is gone");
     expect(undoneWords("redo", { did: "empty" })).toBe("Nothing to redo");
   });
-  it("are two buttons with the ids the checks and the styles use, and their keys", () => {
+  it("are two toolbar icon buttons with the ids the checks and the styles use, their names and their keys (topbar-bits, 2026-11-04)", () => {
     const html = undoButtonsHtml();
     expect(html).toContain(`id="undo-action"`);
     expect(html).toContain(`id="redo-action"`);
-    expect(html).toMatch(/↶<\/span> Undo/);
-    expect(html).toMatch(/↷<\/span> Redo/);
+    expect(html.match(/class="tool icon"/g)).toHaveLength(2);
+    expect(html).toMatch(/aria-label="Undo"><span class="glyph" aria-hidden="true">↶<\/span><\/button>/);
+    expect(html).toMatch(/aria-label="Redo"><span class="glyph" aria-hidden="true">↷<\/span><\/button>/);
     expect(html).toContain(`aria-keyshortcuts="Control+Z Meta+Z"`);
   });
 });

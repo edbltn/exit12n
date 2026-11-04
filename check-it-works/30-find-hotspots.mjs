@@ -3,7 +3,8 @@
 // two corridors of pressed-out paths, jittered), casts votes as five other
 // voters through the API, reloads, and checks the ranked hotspots (the cluster
 // and the corridor everyone backs rank above the ones only one person backs),
-// the drawn averages and the summary. Every row it seeded (seen in the page's
+// the drawn averages and the summary. First (Views) one drawing of mine with my one + must be a hotspot, Mine off
+// must leave the hotspots as they were, and Others' off must hide them. Every row it seeded (seen in the page's
 // own POSTs) goes in a `finally`, its voters' votes first, so a timeout leaves none.
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
@@ -49,6 +50,43 @@ try {
     }
   };
   const shot = (path) => page.screenshot({ path, timeout: 60_000 }).then(() => console.log(`screenshot: ${path}`), (e) => console.log(`screenshot ${path} skipped: ${String(e.message).split("\n")[0]}`));
+
+  // One vote is enough, and the switches never change the hotspots (the lead, 2026-11-04): one drawing of mine with my
+  // one + is a hotspot with both switches on; Mine off leaves the hotspots as they were; Others' off shows none (the
+  // card says to turn it on); both on again shows them as before. The drawing goes before the seeding below.
+  const viewOk = await (async () => {
+    const solo = await page.evaluate(async () => {
+      const { tools, hotspots } = window.exit12n;
+      hotspots.setPair({ mine: true, others: true });
+      tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" });
+      const id = (await tools.placeDot({ lat: 40.8172, lon: -73.9614 })).id;
+      await tools.vote(1); tools.select(null);
+      return id;
+    });
+    const inAHotspot = (id) => (window.exit12n.hotspots.result?.hotspots ?? []).some((h) => h.allocatedIds.includes(id));
+    const seen = await page.waitForFunction(inAHotspot, solo, { timeout: 30_000 }).then(() => true, () => false);
+    const count = () => page.evaluate(() => window.exit12n.hotspots.result?.hotspots.length ?? 0);
+    // press a switch, then wait for a recompute begun after it (update resolves once the one covering it is done)
+    const press = async (sel) => {
+      await page.click(`#${sel}`);
+      await page.evaluate(() => window.exit12n.hotspots.update(window.exit12n.tools.submissions()));
+    };
+    const both = await count();
+    await press("view-mine"); // Mine off: only Others'
+    const mineOff = { count: await count(), solo: await page.evaluate(inAHotspot, solo) };
+    await press("view-others"); // Others' off too: nothing
+    await press("view-mine"); // Mine on: only Mine
+    const othersOff = await page.evaluate(() => ({ count: window.exit12n.hotspots.result?.hotspots.length ?? 0, labels: document.querySelectorAll("#hotspot-card .row[data-id]").length, card: document.querySelector("#hotspot-card")?.innerText ?? "" }));
+    await press("view-others"); // both on again
+    const back = { count: await count(), solo: await page.evaluate(inAHotspot, solo) };
+    const pass = seen && both >= 1 && mineOff.count === both && mineOff.solo && othersOff.count === 0 && othersOff.labels === 0 && /Turn Others' on/.test(othersOff.card) && back.count === both && back.solo;
+    console.log(`${pass ? "Views: PASS" : "Views: FAIL"} (my lone drawing with one + a hotspot: ${seen}; hotspots both on ${both}, Mine off ${mineOff.count} (mine in one: ${mineOff.solo}), Others' off ${othersOff.count} with ${othersOff.labels} rows and the card ${JSON.stringify(othersOff.card.replace(/\s+/g, " ").slice(0, 80))}, both on again ${back.count})`);
+    // the lone drawing goes now (only my vote on it), so the ranking below is as it was
+    const gone = await fetch(`${api}/submissions/${solo}`, { method: "DELETE", headers: { "X-Voter-Id": me } }).then((r) => r.status);
+    if (gone === 204 || gone === 404) created.delete(solo);
+    await page.evaluate(() => window.exit12n.tools.refresh?.());
+    return pass;
+  })();
 
   const groups = await page.evaluate(async () => {
     const { tools } = window.exit12n;
@@ -115,7 +153,7 @@ try {
   const ranks = { clusterA: rankOf("clusterA"), clusterB: rankOf("clusterB"), corridorA: rankOf("corridorA"), corridorB: rankOf("corridorB") };
   const orderOk = Object.values(ranks).every(Number.isFinite) && ranks.clusterA < ranks.clusterB && ranks.corridorA < ranks.corridorB && ranks.clusterA < ranks.corridorB && ranks.corridorA < ranks.clusterB;
   console.log(orderOk ? `Ranking: PASS (the backed cluster and corridor above the ones one person backs: ${JSON.stringify(ranks)})` : `Ranking: FAIL (${JSON.stringify(ranks)}; want clusterA and corridorA each above clusterB and corridorB)`);
-  ok = shapeOk && orderOk;
+  ok = viewOk && shapeOk && orderOk;
 } catch (e) {
   console.log(`M5 checks: FAIL (stopped: ${String(e?.message ?? e).split("\n")[0]})`);
 } finally {

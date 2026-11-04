@@ -165,6 +165,22 @@ def test_a_road_is_closed_to_cars_by_a_remove_road_along_its_line(tmp_path, monk
     assert c.post("/api/submissions", json={**body, "id": "rm-road-003", "kind": "point", "coords": [[50, 0, 3]], "waypoints": None}, headers=a).status_code == 400  # a road's change is a line
     assert c.post("/api/submissions", json={**body, "id": "mv-road-001", "typeId": "move-road", "from": [50, 0, 3]}, headers=a).status_code == 400  # a road is closed, never moved
 
+def test_a_piece_of_a_long_road_is_closed_by_its_own_id(tmp_path, monkeypatch):
+    """A way longer than 200 m is cut into pieces (30-draw-proposals/65's SEGMENT_M), each a road of its own: way:<id>:<k>
+    (the Henry Hudson Parkway, 2026-11-02). Only a road is cut: a walk path's piece, or a piece that is not a number, is refused."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    road = {"kind": "road", "id": "way:22941409:5", "footprint": {"x": 50, "y": 0, "radiusM": 4.875, "path": [[0, 0], [100, 0]]}}
+    body = {"id": "rm-seg-001", "kind": "line", "typeId": "remove-road", "widthM": 9.75, "color": "#aa3377", "coords": [[0, 0, 3], [100, 0, 3]],
+            "waypoints": [[0, 0, 3], [100, 0, 3]], "label": "Close it to cars", "existing": road}
+    r = c.post("/api/submissions", json=body, headers=a)
+    assert r.status_code == 201, r.text
+    assert r.json()["existing"]["id"] == "way:22941409:5"
+    assert c.post("/api/submissions", json={**body, "id": "rm-seg-002", "existing": {**road, "id": "way:1:x"}}, headers=a).status_code == 400
+    path = {**road, "kind": "path", "id": "way:1:0"}
+    assert c.post("/api/submissions", json={**body, "id": "rm-seg-003", "typeId": "remove-path", "existing": path}, headers=a).status_code == 400
+
+
 def raw_post(c, body: str, who=A):
     """POST a body as text: JSON syntax (NaN, Infinity, 1e400) that json= would never produce."""
     return c.post("/api/submissions", content=body, headers={**who, **JSON})

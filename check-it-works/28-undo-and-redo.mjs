@@ -1,14 +1,16 @@
 // node check-it-works/28-undo-and-redo.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
-// Eric's ask of 2026-11-03: Undo and Redo in the lower-left corner, over the scale, that undo this viewer's last action.
+// Eric's ask of 2026-11-03: Undo and Redo that undo this viewer's last action; since 2026-11-04 in the top bar.
 // Driven headlessly with the real pointer and keyboard where a hand would use them:
-//   Buttons: ↶ Undo and ↷ Redo stand in the lower-left gutter above the scale; Redo is disabled with nothing to redo,
+//   Buttons: ↶ Undo and ↷ Redo stand in the toolbar (#toolbar) right after Select and before Mine, 32 px icon buttons
+//     on the toolbar's row; Redo is disabled with nothing to redo,
 //     and Undo's title says what it will undo ("Undo: select Planter boxes").
 //   Selection: a planter and a bench of mine put down (the bench selected), a click on the planter selects it; Undo puts
 //     the selection back on the bench.
 //   Placement: Undo again hides the bench the way − does (my + taken back in the API's row, the row kept, off the map).
 //   Redo: the bench is back (my + in the API's row) and selected.
-//   Withdraw: − Remove on the bench's card takes my + back; Undo puts it back (the API's row); Ctrl+Shift+Z redoes the
-//     withdrawal and Ctrl+Z undoes it again, with the focus on the page.
+//   Switch: − on the bench's card (mine, titled "Vote against") switches my + to −1 in one entry ("Undo: vote against
+//     Bench"); one Undo puts the + back (the API's row); Ctrl+Shift+Z redoes the − and Ctrl+Z undoes it again, with the
+//     focus on the page.
 //   Resize: a corner of the bench's selection box dragged out (saved larger); Undo puts its old size back in the API.
 //   Move: the bench dragged 6 m (saved there); Undo puts it back where it was, in the API.
 //   Text field: Ctrl+Z with the focus in the note does nothing to the map (the selection, the rows and the history as they were).
@@ -86,9 +88,9 @@ try {
   const myVote = (r) => r?.votes?.find((v) => v.voterId === voter)?.dir ?? 0;
   const selectedId = () => page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
   const buttons = () => page.evaluate(() => {
-    const at = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { title: e.title, disabled: e.disabled, text: e.textContent.trim(), left: b.left, top: b.top, bottom: b.bottom, right: b.right, shown: b.width > 0 && !e.closest("[hidden]") }; };
-    const scale = document.querySelector(".scale")?.getBoundingClientRect() ?? null;
-    return { undo: at("undo-action"), redo: at("redo-action"), scale: scale && { top: scale.top, left: scale.left } };
+    const at = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { title: e.title, disabled: e.disabled, text: e.textContent.trim(), left: b.left, top: b.top, bottom: b.bottom, right: b.right, width: b.width, shown: b.width > 0 && !e.closest("[hidden]"), inToolbar: !!e.closest("#toolbar") }; };
+    const edge = (id) => { const b = document.getElementById(id)?.getBoundingClientRect(); return b ? { left: b.left, right: b.right, top: b.top, bottom: b.bottom } : null; };
+    return { undo: at("undo-action"), redo: at("redo-action"), select: edge("tool-select"), mine: edge("view-mine") };
   });
   const press = async (which) => { await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000); await page.click(`#${which}-action`); };
   const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 15_000 }).catch(() => {});
@@ -123,9 +125,13 @@ try {
     await settle();
     const before = await buttons();
     await shot("buttons");
-    const placed = !!before.undo?.shown && !!before.redo?.shown && !!before.scale && before.undo.bottom <= before.scale.top + 1 && before.undo.left < 60;
+    const { undo: u, redo: r, select: sel, mine } = before;
+    // in the toolbar, after Select and before Mine on the same row, each 32 px wide (40 on a coarse pointer)
+    const placed = !!u?.shown && !!r?.shown && u.inToolbar && r.inToolbar && !!sel && !!mine
+      && u.left >= sel.right - 1 && r.left >= u.right - 1 && mine.left >= r.right - 1
+      && Math.abs(u.top - sel.top) < 2 && Math.abs(r.top - sel.top) < 2 && [u.width, r.width].every((w) => w >= 31 && w <= 41);
     say("Buttons", placed && before.undo.title === "Undo: select Planter boxes" && before.redo.disabled === true && !before.undo.disabled,
-      `lower left above the scale, Undo's title "${before.undo?.title}", Redo disabled`, JSON.stringify(before));
+      `in the toolbar between Select and Mine, ${Math.round(u.width)} px, Undo's title "${before.undo?.title}", Redo disabled`, JSON.stringify(before));
     await press("undo");
     await need("the selection back on the bench", (id) => window.exit12n.tools.selected()?.id === id, pair.b, 10_000);
     say("Selection", true, "Undo put the selection back on the bench");
@@ -150,25 +156,27 @@ try {
     say("Redo", !!r, "the bench is back with my + and selected");
   });
 
-  await step("Withdraw", async () => {
+  await step("Switch", async () => {
     await settle();
-    await need("the bench's − Remove", () => document.querySelector("#draw-card:not([hidden]) #cast-down")?.textContent?.trim() === "− Remove", null, 10_000);
+    await need("the bench's − titled Vote against", () => { const d = document.querySelector("#draw-card:not([hidden]) #cast-down"); return d?.textContent?.trim() === "−" && d.title === "Vote against"; }, null, 10_000);
     await page.click("#draw-card #cast-down");
-    await rowUntil("the − took my + back", pair.b, (r) => myVote(r) === 0);
+    // − on mine is a downvote: my + becomes −1 in one entry (hidden: no + left), and one Undo puts the + back
+    await rowUntil("the − switched my + to −", pair.b, (r) => myVote(r) === -1 && r.votes.length === 1);
     await settle();
+    const title = (await buttons()).undo?.title;
     await press("undo");
-    await rowUntil("Undo put my + back", pair.b, (r) => myVote(r) === 1);
+    await rowUntil("one Undo put my + back", pair.b, (r) => myVote(r) === 1);
     await settle();
-    // the keyboard, with the focus on the page: Ctrl+Shift+Z redoes the withdrawal, Ctrl+Z undoes it again
+    // the keyboard, with the focus on the page: Ctrl+Shift+Z redoes the −, Ctrl+Z undoes it again
     await page.evaluate(() => { document.activeElement?.blur?.(); });
     await page.keyboard.press("Control+Shift+Z");
-    await rowUntil("Ctrl+Shift+Z took my + back again", pair.b, (r) => myVote(r) === 0);
+    await rowUntil("Ctrl+Shift+Z cast the − again", pair.b, (r) => myVote(r) === -1);
     await settle();
     await page.evaluate(() => { document.activeElement?.blur?.(); });
     await page.keyboard.press("Control+z");
-    await rowUntil("Ctrl+Z put it back again", pair.b, (r) => myVote(r) === 1);
+    await rowUntil("Ctrl+Z put the + back again", pair.b, (r) => myVote(r) === 1);
     await settle();
-    say("Withdraw", true, "− Remove, Undo (the + back in the API), Ctrl+Shift+Z (taken back), Ctrl+Z (back)");
+    say("Switch", title === "Undo: vote against Bench", `− (my vote −1, "${title}"), one Undo (+1 in the API), Ctrl+Shift+Z (−1), Ctrl+Z (+1)`, `undo title "${title}"`);
   });
 
   await step("Resize", async () => {
@@ -254,5 +262,5 @@ try {
   await browser.close();
   console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
-const all = ["Buttons", "Selection", "Placement", "Redo", "Withdraw", "Resize", "Move", "Text field", "Switches"];
+const all = ["Buttons", "Selection", "Placement", "Redo", "Switch", "Resize", "Move", "Text field", "Switches"];
 process.exit(all.every((n) => verdicts.get(n) === true) && ![...verdicts.values()].includes(false) && errors.length === 0 ? 0 : 1);

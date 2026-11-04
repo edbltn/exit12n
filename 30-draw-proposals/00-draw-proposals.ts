@@ -33,7 +33,7 @@ import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
-import { ChangeObjects, loadWhatIsThere, pickStandingTree, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
+import { ChangeObjects, loadWhatIsThere, pickStanding, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
 
@@ -520,13 +520,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (!now || (!copy.note && !copy.label)) return;
     await tool.save({ ...now, note: copy.note ?? now.note ?? null, label: copy.label ?? now.label ?? null });
   }
-  /** The thing already there a client pixel points at (65's thingUnderPointer): none over a drawing, else a tree standing
-   *  in front of the point (by the ray), else the thing on the ground there; no tree at all while the Trees layer is
-   *  off. Null before the things have loaded. */
+  /** The thing already there a client pixel points at (65's thingUnderPointer): none over a drawing, else a bridge's road
+   *  by its deck or a tree standing in front of the point (by the ray), else the thing on the ground there; no tree at all
+   *  while the Trees layer is off. Null before the things have loaded. */
   function thingUnder(clientX: number, clientY: number, p: Pick, hit: Submission | null): Thing | null {
     if (!there) return null;
     const treesShown = app.state.layers.trees;
-    return thingUnderPointer({ there, standing: hit || !treesShown ? null : pickStandingTree(ground, there, clientX, clientY, treesShown),
+    return thingUnderPointer({ there, standing: hit ? null : pickStanding(ground, there, clientX, clientY, treesShown),
       groundM: ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y)), drawingUnder: !!hit, treesShown, x: p.x, y: p.y, toleranceM: grabM(p), inRegion: p.inRegion });
   }
 
