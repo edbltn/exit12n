@@ -134,40 +134,27 @@ try {
 
   // ── Overlap: a click on the two opens the list; the second chosen is selected ──
   await step("Overlap", async () => {
+    // two drawings under the click: the topmost is selected at once and its card lists the other under "Other proposals";
+    // a row there selects it; no list opens at the pointer (Eric, 2026-11-04)
     await clearSelection();
     await frames(2);
     const s = await onCanvas(pair.x + 0.25, pair.y);
     await page.mouse.move(s.x, s.y);
     await page.mouse.click(s.x, s.y);
-    await need("the pick list", () => !!document.querySelector("#pick-list:not([hidden]) [data-id]"), null, 10_000);
-    const rows = await page.evaluate(() => [...document.querySelectorAll("#pick-list [data-id]")].map((r) => ({ id: r.dataset.id, text: r.textContent.replace(/\s+/g, " ").trim(), swatch: !!r.querySelector(".swatch") })));
-    const list = await page.evaluate(() => { const r = document.querySelector("#pick-list").getBoundingClientRect(); return { x: r.left, y: r.top }; });
-    await shot("overlap-list");
-    const ids = rows.map((r) => r.id);
-    const both = ids.includes(pair.a) && ids.includes(pair.b);
-    // the drawings' rows name their author and net; a thing that is there under the point too says "Here today"
-    const drawn = rows.filter((r) => !r.id.startsWith("existing:"));
-    const named = drawn.every((r) => r.swatch && /Pick Checker/.test(r.text) && /[+−-]?\d/.test(r.text)) && rows.filter((r) => r.id.startsWith("existing:")).every((r) => /Here today/.test(r.text));
-    const near = Math.hypot(list.x - s.x, list.y - s.y) < 60;
-    const nothingYet = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
-    const second = rows[1]?.id;
-    await page.click(`#pick-list [data-id="${second}"]`);
-    await need("the second selected", (id) => window.exit12n.tools.selected()?.id === id, second, 5_000);
-    const closed = await page.evaluate(() => !document.querySelector("#pick-list:not([hidden])"));
-    const card = await page.evaluate(() => !document.querySelector("#draw-card").hidden);
-    // Escape closes a list without choosing
-    await clearSelection();
-    await page.mouse.click(s.x, s.y);
-    await need("the pick list again", () => !!document.querySelector("#pick-list:not([hidden]) [data-id]"), null, 10_000);
-    await page.keyboard.press("Escape");
-    await need("the list closed by Escape", () => !document.querySelector("#pick-list:not([hidden])"), null, 5_000);
-    const escNothing = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
-    const ok = drawn.length === 2 && both && named && near && nothingYet === null && closed && card && escNothing === null;
-    say("Overlap", ok, `${rows.length} rows at the pointer (${rows.map((r) => `"${r.text}"`).join(", ")}); the second chosen is selected; Escape closes`,
-      JSON.stringify({ rows, both, named, near, list, s, nothingYet, closed, card, escNothing }));
+    await need("one of the pair selected", (ids) => ids.includes(window.exit12n.tools.selected()?.id ?? ""), [pair.a, pair.b], 10_000);
+    const first = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
+    const other = first === pair.a ? pair.b : pair.a;
+    await need("the other listed under Other proposals", (id) => !!document.querySelector(`#draw-card:not([hidden]) #others-here .row.other[data-id="${id}"]`), other, 10_000);
+    const noList = await page.evaluate(() => !document.querySelector("#pick-list:not([hidden])"));
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#others-here .row.other")].map((r) => ({ id: r.dataset.id, text: r.textContent.replace(/\s+/g, " ").trim(), swatch: !!r.querySelector(".swatch") })));
+    await shot("overlap-others");
+    await page.click(`#others-here .row.other[data-id="${other}"]`);
+    await need("the other selected from the row", (id) => window.exit12n.tools.selected()?.id === id, other, 5_000);
+    const named = rows.every((r) => r.swatch && /[+−-]?\d/.test(r.text));
+    say("Overlap", !!first && noList && rows.some((r) => r.id === other) && named,
+      `the topmost (${first === pair.a ? "a" : "b"}) selected at once, no list; "Other proposals" lists ${rows.length} (${rows.map((r) => r.text).join("; ")}); its row selects the other`, JSON.stringify({ first, other, rows, noList }));
   });
 
-  // ── One alone: a click on one drawing selects it at once ──
   await step("Single", async () => {
     await clearSelection();
     const lone = await page.evaluate(async ([x, y]) => {
