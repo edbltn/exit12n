@@ -3,7 +3,8 @@ Postgres when EXIT12N_DATABASE_URL is set. Pages on other origins may call it wh
 EXIT12N_ALLOWED_ORIGINS lists them (default: any localhost port); /healthz answers the host, and
 /api/health answers the same where the host keeps /healthz for itself (Cloud Run does). Every
 saved drawing, edit and vote is announced on the live socket (55-share-the-presence.py, /api/live),
-so open pages refetch at once and see the placement's effect.
+so open pages refetch at once and see the placement's effect. In front of every route, 49-hold-back-a-flood.py's
+origin lock (only through the proxy, when EXIT12N_ORIGIN_SECRET is set) and per-address and global rate limits (429).
 
 What comes in is checked before anything is written: every coordinate is a finite metre within the board (a NaN,
 an Infinity, a 1e400 or a string is 422 and nothing is saved), a point is one coordinate and a line at least two,
@@ -47,6 +48,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_serializer, model_validator
 
+from hold_back_a_flood import PROXIED, HoldBack, Limits, OriginLock, client_ip
 from keep_the_votes import Exists, Missing, NotYours, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
 
@@ -225,9 +227,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.state.store = open_store(COUNT_IDENTITY)
-app.add_middleware(BoundBody)  # inside CORS, so a 413 carries the CORS headers a page needs to read it
+app.state.limits = Limits.from_env()
+# Outermost last: the origin lock (49-hold-back-a-flood.py) before anything, then CORS, then the rate limits and the
+# body bound inside it, so a 429 or a 413 carries the CORS headers a page needs to read it.
+app.add_middleware(BoundBody)
+app.add_middleware(HoldBack)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_origin_regex=None if ALLOWED_ORIGINS else LOCALHOST,
-                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Voter-Name"])
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Voter-Name"],
+                   expose_headers=["Retry-After"])
+app.add_middleware(OriginLock)
 
 
 def origin_ok(origin: str | None) -> bool:
@@ -309,7 +317,7 @@ app.include_router(resolve_router)
 def identity(request: Request, voter: str | None) -> tuple[str, str]:
     if not voter or len(voter) < 8 or len(voter) > 128:
         raise HTTPException(400, "X-Voter-Id header required")
-    ip = request.client.host if request.client else "0.0.0.0"
+    ip = client_ip(request.scope)  # behind the proxy, the address it forwards (49-hold-back-a-flood.py)
     return hash_id(voter), hash_id("ip:" + ip)
 
 
@@ -410,10 +418,11 @@ def name_of(store: Store, device: str) -> str | None:
 @app.get("/healthz")
 @app.get("/api/health")
 def healthz(request: Request) -> dict:
-    """For the host's health check: the store answers (and whether Tales rooms open here)."""
+    """For the host's health check: the store answers (and whether Tales rooms open here, and whether this request
+    came through the shield with the secret the API holds: the deploy asks that before it locks the API)."""
     store = store_of(request)
     store.ping()
-    return {"ok": True, "store": store.kind, "tales": tales_enabled()}
+    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED))}
 
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])

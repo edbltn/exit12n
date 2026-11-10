@@ -14,6 +14,15 @@
 # in Secret Manager and the service reads it from there. A missing salt secret is made only for a service
 # Cloud Run confirms does not exist; an existing service's salt is copied into the secret as it is, and any
 # other answer from Cloud Run stops the script (audit A-02).
+#
+# The shield (50-shield-the-api): provisioning also makes the origin secret (exit12n-origin-secret, staging
+# exit12n-staging-origin-secret), which the Cloudflare Worker sends and the API's origin lock checks. With
+# EXIT12N_SHIELD_URL set (the Worker's address, which the client is then built against) it is mounted as
+# EXIT12N_ORIGIN_SECRET with EXIT12N_ORIGIN_LOCK=off: the API recognises the Worker and counts the addresses it
+# forwards, but refuses nobody. EXIT12N_ORIGIN_LOCK=on then locks it, and only with EXIT12N_SHIELD_URL (a locked API
+# behind a client that still calls run.app would refuse every page), only once /api/health through the Worker
+# says "proxied": true (the Worker carries the secret the running API holds), and if the same question fails after
+# the deploy, the traffic goes back to the revision that served before.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/70-deploy-the-prototype"
@@ -37,6 +46,13 @@ SERVICE="${SERVICE:-$DEFAULT_SERVICE}"
 DB_USER="$DB"
 SECRET="$NAME-database-url"
 SALT_SECRET="$NAME-identity-salt"
+ORIGIN_SECRET="$NAME-origin-secret"
+LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
+SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
+case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
+if [ "$LOCK" = on ] && [ -z "$SHIELD_URL" ]; then
+  echo "EXIT12N_ORIGIN_LOCK=on needs EXIT12N_SHIELD_URL: the pages must call the Worker before the API refuses direct calls" >&2; exit 2
+fi
 
 PROJECT="${EXIT12N_GCP_PROJECT:-google-mpf-ywspom2sxeey}"
 REGION=us-central1
@@ -101,15 +117,44 @@ print(salt[0]["value"], end="")')" || { echo "Refusing to make a new salt for th
     unset salt out
   fi
 
+  echo "== origin secret $ORIGIN_SECRET (the shield's; mounted only with EXIT12N_ORIGIN_LOCK=on)"
+  if ! gcloud secrets describe "$ORIGIN_SECRET" "${G[@]}" >/dev/null 2>&1; then
+    openssl rand -hex 32 | tr -d '\n' | gcloud secrets create "$ORIGIN_SECRET" --data-file=- --replication-policy=automatic \
+      --labels app=exit12n "${G[@]}" >/dev/null
+  fi
+
   local runner
   runner="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
-  for s in "$SECRET" "$SALT_SECRET"; do
+  for s in "$SECRET" "$SALT_SECRET" "$ORIGIN_SECRET"; do
     gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" \
       --role roles/secretmanager.secretAccessor "${G[@]}" >/dev/null
   done
 }
 
+# Ask a URL up to six times, 5 s apart; print its body.
+ask() {
+  local out
+  for _ in 1 2 3 4 5 6; do
+    if out="$(curl -fsS "$1")"; then printf '%s' "$out"; return 0; fi
+    sleep 5
+  done
+  return 1
+}
+# Whether a health answer came through the shield with the secret the API holds.
+proxied() { python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("proxied") is True else 1)'; }
+
 deploy() {
+  if [ "$LOCK" = on ]; then
+    echo "== before locking: does the shield carry the secret the running API holds?"
+    ask "$SHIELD_URL/api/health" | proxied || {
+      echo "$SHIELD_URL/api/health does not say \"proxied\": true. Deploy once with EXIT12N_SHIELD_URL set and the lock off" >&2
+      echo "(that mounts the secret), and check the Worker's ORIGIN_SECRET equals $ORIGIN_SECRET. Not locking." >&2
+      exit 1
+    }
+  fi
+  local previous
+  previous="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.latestReadyRevisionName)' 2>/dev/null || true)"
+
   echo "== staging the API's files"
   STAGE="$(mktemp -d)"
   trap 'rm -rf "$STAGE"' EXIT
@@ -131,6 +176,11 @@ deploy() {
     env="$env,CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
     secrets="$secrets,CLOUDFLARE_API_TOKEN=exit12n-cloudflare-token:latest"
   fi
+  if [ -n "$SHIELD_URL" ]; then
+    secrets="$secrets,EXIT12N_ORIGIN_SECRET=$ORIGIN_SECRET:latest"
+    env="$env,EXIT12N_ORIGIN_LOCK=$LOCK"
+    echo "== shield $SHIELD_URL, origin lock $LOCK"
+  fi
 
   echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
   # Tales is off: TALES_BASE_URL is not set, so the API opens no rooms and says so. --set-env-vars and
@@ -144,11 +194,18 @@ deploy() {
   URL="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)')"
   echo "== $URL"
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$URL" >> "$GITHUB_OUTPUT"
-  for i in 1 2 3 4 5 6; do
-    if out="$(curl -fsS "$URL/api/health")"; then echo "health: $out"; return 0; fi
-    sleep 5
-  done
-  echo "health: no answer from $URL/api/health" >&2; exit 1
+  local out
+  out="$(ask "$URL/api/health")" || { echo "health: no answer from $URL/api/health" >&2; exit 1; }
+  echo "health: $out"
+  [ -n "$SHIELD_URL" ] || return 0
+  # Through the Worker: it reaches this revision with a secret the API accepts.
+  if ask "$SHIELD_URL/api/health" | proxied; then echo "through the shield: proxied"; return 0; fi
+  echo "through the shield: $SHIELD_URL/api/health does not say \"proxied\": true" >&2
+  if [ "$LOCK" = on ] && [ -n "$previous" ]; then
+    echo "== the lock would refuse the pages: traffic back to $previous" >&2
+    gcloud run services update-traffic "$SERVICE" --region "$REGION" "${G[@]}" --to-revisions "$previous=100" >&2
+  fi
+  exit 1
 }
 
 [ "$MODE" = deploy ] || provision

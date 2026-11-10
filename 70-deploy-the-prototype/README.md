@@ -70,11 +70,24 @@ Sign-in with City Edit (`40-vote-on-proposals/47-sign-in-with-city-edit.py`, `48
 
 The callback is the API's own host, not the site's: the round trip starts and ends there (its state cookie is first-party on the API's host), then the API sends the browser back to the page. Locally it is Vite's port, since Vite proxies `/api`. Then add to the service (the deploy script's `--set-env-vars` and `--set-secrets`, the lead's step): `AUTH0_DOMAIN=sphericalharmonics.us.auth0.com`, `AUTH0_CLIENT_ID=<the application's client id>`, `AUTH0_REDIRECT_URI=https://exit12n-api-katze52zaq-uc.a.run.app/api/auth/callback`, the client secret from Secret Manager as `AUTH0_CLIENT_SECRET` (a secret named `exit12n-auth0-client-secret`), and a random `EXIT12N_SESSION_SECRET` (`openssl rand -hex 32`, kept across redeploys like the identity salt) that signs the ticket and the state cookie. Leave `AUTH0_LOGOUT_RETURN_URL` unset so signing out of Exit 12N does not sign anyone out of Google (as City Edit does). Check: `curl -s https://exit12n-api-katze52zaq-uc.a.run.app/api/auth/session` answers `{"enabled": true, ...}` once all four are there, and the plate then shows "Sign in with City Edit".
 
+## How it works
+
+The scripts run in number order (listed under Files below); the shield is a step with a folder of its own.
+
+### 50-shield-the-api
+
+Shield the votes API from a flood: a Cloudflare Worker in front of Cloud Run that limits each address and adds the secret the API's origin lock asks for, so the public run.app address stops answering anyone else.
+
+## The shield
+
+The API limits each address on its own (`40-vote-on-proposals/49-hold-back-a-flood.py`). In front of it, a Cloudflare Worker (`50-shield-the-api/`) can limit at the edge and, with the origin lock on, become the only way in. Two repository variables per environment switch it, and both are unset today, so nothing changes until Eric sets them: `EXIT12N_SHIELD_URL_<ENV>` builds the client against the Worker's address and mounts the origin secret (`exit12n-origin-secret`, staging `exit12n-staging-origin-secret`, made by provisioning) with the lock off, so the API counts the addresses the Worker forwards; `EXIT12N_ORIGIN_LOCK_<ENV>=on` then makes the API refuse direct calls. The deploy script refuses the lock without the address or before the Worker is seen carrying the secret, and rolls the traffic back if the check after a locking deploy fails. The order, and how to undo each step, is in `50-shield-the-api/README.md`.
+
 ## Files
 
 - `10-build-the-client.sh`: Build the bundle for `/exit12n/` (or `/exit12n-staging/`) against that environment's API, and check the payload: every data file in it tracked in git, no file over 100 MB, `dist/` under 22 MiB and its data under 18 MiB; writes and diffs the data manifest.
 - `20-deploy-the-api.sh`: Make the environment's database, its user, the DSN secret and the identity-salt secret when missing (`--provision-only` stops there), stage the API's files with the Dockerfile, deploy the service from that source (`--deploy-only`, the Actions' way, skips the making), print its URL and ask `/api/health`. The salt that hashes voter and ip ids lives in the secret `exit12n-identity-salt` (staging: `exit12n-staging-identity-salt`) and the service reads it from there; a new one is made only when Cloud Run confirms the service does not exist, and any other failure to read the service stops the script, so a redeploy can never change who owns which drawing (audit A-02).
 - `30-publish-the-site.sh`: Let the Map Tiles key answer the site (laptop only), copy `dist/` into the site repo's `exit12n/` (or `exit12n-staging/`), commit only that folder and push; `--wait` waits until GitHub Pages serves the new bundle.
 - `40-smoke-the-live-site.mjs`: Open the live page headlessly (`--url` for staging), wait for the terrain and the structures, ask the page's API for its health and open its live channel from inside the page, and screenshot the ramp.
+- `50-shield-the-api/`: Shield the votes API from a flood: a Cloudflare Worker that limits each address and adds the secret the API's origin lock asks for, its local check, and the steps to switch it on and off (its own README).
 
 Also here: `Dockerfile` (the API's image: Python 3.12 slim, `requirements.txt` through uv, the numbered-module import hook, uvicorn trusting Cloud Run's forwarded client address, its WebSockets on the `websockets` library); `.gcloudignore` (what never goes to Cloud Build); `requirements.in`, `requirements.txt` (the API's own dependencies, compiled with `uv pip compile` against `00-set-up/requirements.txt`).

@@ -1428,3 +1428,13 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     expect(mine).toBe(false);
   });
 });
+
+import { permanentFailure } from "./40-keep-the-drawing-state";
+
+describe("a failed save that is never retried", () => {
+  it("is a 4xx refusal, but not a 429: a rate limit means try later, so the drawing is kept", () => {
+    expect(permanentFailure(new HttpError("POST /submissions", 409, "id exists"))).toBe(true);
+    expect(permanentFailure(new HttpError("POST /submissions", 429, "too many requests"))).toBe(false);
+    expect(permanentFailure(new HttpError("POST /submissions", 503, ""))).toBe(false);
+  });
+});
