@@ -1,0 +1,277 @@
+import json
+import logging
+import threading
+import time
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import decide_cheaply as dc
+import keep_the_votes
+
+ORIGIN = {"Origin": "http://localhost:5311"}
+ACTIONS = [
+    {"id": "vote-up", "label": "Vote for the open proposal", "description": "Say you like it: a plus.", "keywords": ["i like this", "yes", "plus", "vote for it", "love it"]},
+    {"id": "vote-down", "label": "Vote against the open proposal", "description": "Say you do not want it: a minus.", "keywords": ["i dont like this", "no", "minus", "vote against"]},
+    {"id": "toggle-trees", "label": "Turn the trees off or on", "description": "Show or hide the trees.", "keywords": ["trees", "hide the trees"]},
+    {"id": "go:17", "label": "Go to Basketball court", "description": "Fly to the proposal Basketball court.", "keywords": ["basketball court"]},
+    {"id": "go:18", "label": "Go to Tennis court", "description": "Fly to the proposal Tennis court.", "keywords": ["tennis court"]},
+]
+
+
+class FakeModel(dc.DecisionModel):
+    """Answers like Workers AI would, and counts the requests."""
+
+    def __init__(self, choice: str | None = "vote-up", p: float = 0.8, yes: float = 0.9, fail: bool = False, tokens: int = 1000) -> None:
+        super().__init__(token="test-token", account="acct", model="@cf/cloudflare/clef-flash")
+        self.choice, self.p, self.yes, self.fail, self.tokens, self.calls = choice, p, yes, fail, tokens, 0
+        self.bodies: list[dict] = []
+
+    def _call(self, method, url, body=None):
+        self.calls += 1
+        self.bodies.append(body)
+        assert url.endswith("/accounts/acct/ai/run/@cf/cloudflare/clef-flash")
+        if self.fail:
+            raise dc.urllib.error.URLError("down")
+        (qid, q), = body["questions"].items()
+        if q["type"] == "noul":
+            ans = {"type": "noul", "noul": self.yes}
+        else:
+            ans = {"type": "choice", "choice": self.choice, "probabilities": {self.choice: self.p}}
+        return {"result": {"answers": {qid: ans}, "usage": {"input_tokens": self.tokens}}}
+
+
+@pytest.fixture
+def store(tmp_path):
+    return keep_the_votes.SqliteStore(tmp_path / "t.sqlite")
+
+
+def client_with(store, model, **limits):
+    app = FastAPI()
+    app.state.store = store
+    app.state.decider = dc.Decider(store, model, **limits)
+    app.include_router(dc.router)
+    return TestClient(app)
+
+
+def ask(c, question, kind="action", choices=ACTIONS, headers=ORIGIN, **extra):
+    return c.post("/api/decide", json={"app": "exit12n", "question": question, "kind": kind, "choices": choices, **extra}, headers=headers)
+
+
+def test_a_clear_utterance_is_answered_locally_without_the_model(store):
+    model = FakeModel()
+    c = client_with(store, model)
+    r = ask(c, "show me the basketball court")
+    assert r.status_code == 200
+    assert r.json() == {"action": "go:17", "confidence": r.json()["confidence"], "by": "local", "cached": False}
+    assert r.json()["confidence"] >= 0.6
+    assert ask(c, "Basket ball court please").json()["action"] == "go:17"  # a misheard split word still matches
+    assert ask(c, "I don't like this").json()["action"] == "vote-down"  # the negated phrase is not a plus
+    assert ask(c, "hide the trees").json()["action"] == "toggle-trees"
+    assert model.calls == 0
+
+
+def test_an_unsure_utterance_asks_the_model_once_then_the_cache_answers(store):
+    model = FakeModel("vote-up", p=0.83)
+    c = client_with(store, model)
+    first = ask(c, "this one gets my support honestly").json()
+    assert first == {"action": "vote-up", "confidence": 0.83, "by": "model", "cached": False}
+    again = ask(c, "  This one gets my SUPPORT, honestly!").json()
+    assert again == {"action": "vote-up", "confidence": 0.83, "by": "model", "cached": True}
+    assert model.calls == 1
+    # the cache is in the store, not only in this process
+    fresh = client_with(store, model)
+    assert ask(fresh, "this one gets my support honestly").json()["cached"] is True
+    assert model.calls == 1
+    # other choices (a new proposal on the map) are another question
+    assert ask(c, "this one gets my support honestly", choices=ACTIONS[:4]).json()["cached"] is False
+    assert model.calls == 2
+
+
+def test_the_model_saying_none_is_a_null_answer(store):
+    c = client_with(store, FakeModel("none", p=0.9))
+    r = ask(c, "what time does the bus come").json()
+    assert r["action"] is None and r["by"] == "model"
+    weak = client_with(store, FakeModel("vote-up", p=0.1))
+    assert ask(weak, "hmm maybe something else entirely").json()["action"] is None
+
+
+def test_without_a_credential_or_when_the_model_fails_the_fallback_answers(store, monkeypatch):
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    bare = dc.DecisionModel()
+    assert not bare.configured
+    c = client_with(store, bare)
+    assert ask(c, "show me the tennis court").json()["by"] == "local"
+    r = ask(c, "this one gets my support honestly").json()
+    assert r["by"] == "fallback" and r["cached"] is False
+    down = FakeModel(fail=True)
+    c = client_with(store, down)
+    r = ask(c, "the tree thing maybe").json()
+    assert r == {"action": "toggle-trees", "confidence": r["confidence"], "by": "fallback", "cached": False}  # the local guess
+    assert ask(c, "zzz qqq").json()["action"] is None
+    assert ask(c, "zzz qqq").json()["cached"] is False  # a fallback is never cached
+
+
+def test_yes_or_no(store):
+    model = FakeModel(yes=0.2)
+    c = client_with(store, model)
+    assert ask(c, "yes please", kind="yesno", choices=[]).json() == {"answer": True, "confidence": 0.95, "by": "local", "cached": False}
+    assert ask(c, "nope", kind="yesno", choices=[]).json()["answer"] is False
+    r = ask(c, "I suppose that could work", kind="yesno", choices=[]).json()
+    assert (r["answer"], r["by"]) == (False, "model") and model.calls == 1
+    assert model.bodies[0]["questions"]["answer"]["type"] == "noul"
+
+
+def test_choice_kind_and_the_question_reaches_the_model(store):
+    model = FakeModel("b", p=0.7)
+    c = client_with(store, model)
+    choices = [{"id": "a", "label": "Benches"}, {"id": "b", "label": "Trees", "description": "Shade trees along the path"}]
+    assert ask(c, "Which is it: benches", kind="choice", choices=choices).json() == {"choice": "a", "confidence": ask(c, "Which is it: benches", kind="choice", choices=choices).json()["confidence"], "by": "local", "cached": False}
+    r = ask(c, "something leafy for shade", kind="choice", choices=choices, context="A park path").json()
+    assert r["choice"] == "b"
+    body = model.bodies[-1]
+    assert "A park path" in body["state"] and "something leafy for shade" in body["state"]
+    assert set(body["questions"]["choice"]["criteria"]) == {"a", "b", "none"}
+
+
+def test_the_daily_ceiling_stops_the_model_and_survives_a_restart(store):
+    model = FakeModel("vote-up", tokens=1_000_000)  # $0.038 a call at clef-flash's price
+    c = client_with(store, model, daily_usd=0.05)
+    assert ask(c, "this one gets my support").json()["by"] == "model"
+    assert ask(c, "count me in on this one").json()["by"] == "model"  # spent 0.076: over from here on
+    r = ask(c, "this is grand stuff").json()
+    assert r["by"] == "fallback" and model.calls == 2
+    again = client_with(store, model, daily_usd=0.05)
+    assert ask(again, "another thing entirely").json()["by"] == "fallback"
+    assert model.calls == 2
+    assert dc.spent_today(store) == pytest.approx(0.076, abs=1e-6)
+
+
+def test_per_client_and_global_limits(store):
+    model = FakeModel("vote-up")
+    c = client_with(store, model, per_client_per_min=3, model_per_min=2)
+    codes = [ask(c, f"show me the tennis court {i}").status_code for i in range(4)]
+    assert codes == [200, 200, 200, 429]
+    other = {**ORIGIN, "X-Forwarded-For": "10.0.0.9"}
+    c2 = client_with(store, model, per_client_per_min=100, model_per_min=2)
+    bys = [ask(c2, f"unsure thing number {i}", headers=other).json()["by"] for i in range(4)]
+    assert bys == ["model", "model", "fallback", "fallback"] and model.calls == 2
+
+
+def test_callers_are_allowed_by_origin_or_by_the_shared_secret(store, monkeypatch):
+    c = client_with(store, FakeModel())
+    assert ask(c, "yes", headers={}).status_code == 403
+    assert ask(c, "yes", headers={"Origin": "https://evil.example"}).status_code == 403
+    assert ask(c, "yes", headers=ORIGIN).status_code == 200
+    monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret-for-servers")
+    assert ask(c, "yes", headers={"X-Decide-Key": "s3cret-for-servers"}).status_code == 200
+    assert ask(c, "yes", headers={"X-Decide-Key": "wrong"}).status_code == 403
+    monkeypatch.setattr(dc, "ALLOWED_ORIGINS", ["https://sphericalharmonics.org"])
+    assert ask(c, "yes", headers={"Origin": "https://sphericalharmonics.org"}).status_code == 200
+    assert ask(c, "yes", headers=ORIGIN).status_code == 403
+
+
+def test_what_comes_in_is_checked(store):
+    c = client_with(store, FakeModel())
+    assert ask(c, "").status_code == 422
+    assert ask(c, "x" * 501).status_code == 422
+    assert ask(c, "yes", choices=[{"id": f"c{i}", "label": "x"} for i in range(255)]).status_code == 422
+    assert ask(c, "yes", choices=[]).status_code == 422  # a choice needs choices
+    assert c.post("/api/decide", json={"app": "Bad App!", "question": "yes", "kind": "action", "choices": ACTIONS}, headers=ORIGIN).status_code == 422
+    assert ask(c, "yes", choices=[ACTIONS[0], ACTIONS[0]]).status_code == 422  # ids are unique
+
+
+def test_one_structured_log_line_per_decision(store, caplog):
+    c = client_with(store, FakeModel("vote-up", tokens=2000))
+    with caplog.at_level(logging.INFO, logger="exit12n.decide"):
+        ask(c, "show me the tennis court")
+        ask(c, "this one gets my support")
+    lines = [json.loads(r.getMessage()) for r in caplog.records if r.name == "exit12n.decide"]
+    assert [l["by"] for l in lines] == ["local", "model"]
+    assert lines[0]["usd"] == 0 and lines[1]["usd"] == pytest.approx(2000 * 0.038 / 1e6)
+    assert all({"app", "kind", "by", "cached", "ms", "usd", "tokens", "choices"} <= set(l) for l in lines)
+    assert all("support" not in json.dumps(l) for l in lines)  # what people said is not logged
+
+
+class StallingModel(FakeModel):
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = threading.Event()
+
+    def _call(self, method, url, body=None):
+        self.calls += 1
+        self.release.wait(8)
+        raise dc.urllib.error.URLError("timed out")
+
+
+def test_a_stalled_model_answers_from_the_fallback_within_the_deadline(store):
+    model = StallingModel()
+    c = client_with(store, model)
+    try:
+        t = time.monotonic()
+        r = ask(c, "something unsure here").json()
+        assert r["by"] == "fallback"
+        assert time.monotonic() - t < model.deadline_s + 1.0
+    finally:
+        model.release.set()
+
+
+def test_the_breaker_opens_after_failures(store, monkeypatch):
+    down = FakeModel(fail=True)
+    c = client_with(store, down)
+    for i in range(down.breaker_failures + 3):
+        assert ask(c, f"unsure thing {i}").json()["by"] == "fallback"
+    assert down.calls == down.breaker_failures
+    down.fail = False
+    later = time.monotonic() + down.cooldown_s + 1
+    monkeypatch.setattr(down, "now", lambda: later)
+    assert ask(c, "unsure thing again").json()["by"] == "model"
+
+
+class MultiModel(FakeModel):
+    """Answers every question of a Clef request, like City Edit's multi-question steps."""
+
+    def _call(self, method, url, body=None):
+        self.calls += 1
+        self.bodies.append(body)
+        answers = {qid: ({"type": "noul", "noul": 0.7} if q["type"] == "noul" else
+                         {"type": "choice", "choice": next(iter(q["criteria"])), "probabilities": {next(iter(q["criteria"])): 0.6}})
+                   for qid, q in body["questions"].items()}
+        return {"result": {"answers": answers, "usage": {"input_tokens": 500}}}
+
+
+QUESTIONS = {"kind": {"type": "choice", "instructions": "Which?", "criteria": {"point": "A spot", "route": "A route"}},
+             "street": {"type": "noul", "instructions": "A street change?", "criteria": {"true": "yes", "false": "no"}}}
+
+
+def test_servers_can_send_whole_clef_requests_through_the_same_gate(store, monkeypatch):
+    monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret-for-servers")
+    model = MultiModel()
+    c = client_with(store, model)
+    body = {"app": "city-edit", "state": "WHAT THE PERSON SAID:\nbenches on 109th", "questions": QUESTIONS, "model": "clef-flash"}
+    # browsers may not: the shared secret only
+    assert c.post("/api/decide/questions", json=body, headers=ORIGIN).status_code == 403
+    key = {"X-Decide-Key": "s3cret-for-servers"}
+    r = c.post("/api/decide/questions", json=body, headers=key)
+    assert r.status_code == 200
+    assert r.json()["answers"]["kind"]["choice"] == "point" and r.json()["by"] == "model" and r.json()["cached"] is False
+    assert r.json()["input_tokens"] == 500
+    again = c.post("/api/decide/questions", json=body, headers=key).json()
+    assert again["cached"] is True and again["answers"] == r.json()["answers"] and model.calls == 1
+    # Clef's own limits are checked before anything is sent
+    too_many = {f"q{i}": QUESTIONS["street"] for i in range(65)}
+    assert c.post("/api/decide/questions", json={**body, "questions": too_many}, headers=key).status_code == 422
+    assert c.post("/api/decide/questions", json={**body, "model": "gpt-9"}, headers=key).status_code == 422
+
+
+def test_whole_requests_fail_quietly_and_count_against_the_ceiling(store, monkeypatch):
+    monkeypatch.setattr(dc, "SHARED_SECRET", "k")
+    model = MultiModel(tokens=1_000_000)
+    model.usd_for = lambda tokens: tokens * 0.038 / 1e6
+    c = client_with(store, model, daily_usd=0.01)
+    body = {"app": "city-edit", "state": "x", "questions": QUESTIONS, "model": "clef-flash"}
+    dc.charge(store, 0.02)
+    r = c.post("/api/decide/questions", json=body, headers={"X-Decide-Key": "k"}).json()
+    assert r == {"answers": {}, "ok": False, "error": "ceiling", "by": "fallback", "cached": False, "input_tokens": 0}
+    assert model.calls == 0

@@ -7,9 +7,11 @@ one choice question (which of the types of that kind, each with its description,
 one yes/no (is this a route along a street rather than a spot). Clef's answers are cached in the store
 (`resolved_types`, schema change 70) under a hash of the Unicode-normalised name, the note, the kind and
 the taxonomy's version, so a name costs one request ever; a name with no letters or digits is not cached.
-Clef is bounded so a slow provider never holds the API's request threads: at most CLEF_CONCURRENCY calls
-in flight on their own threads, a CLEF_DEADLINE_S budget per name, and a breaker that serves the fallback
-for CLEF_COOLDOWN_S after CLEF_BREAKER_FAILURES failures in a row; when no slot is free, the fallback answers.
+Clef is bounded so a slow provider never holds the API's request threads: the shared decision model of
+51-decide-cheaply.py (whose budget started here) runs it with at most CLEF_CONCURRENCY calls in flight on their
+own threads, a CLEF_DEADLINE_S budget per name, and a breaker that serves the fallback for CLEF_COOLDOWN_S after
+CLEF_BREAKER_FAILURES failures in a row; when no slot is free, the fallback answers. Through that module's gate it
+also keeps to the day's spend ceiling and the instance's model rate, and writes one decision log line per name.
 Without a token, or when Clef fails or says none, a local fallback answers at once: the name's words
 against each type's label, description and synonyms, then each family's keywords
 (proposal-families.json). Nothing here blocks the app: the fallback always answers, and the token
@@ -17,18 +19,13 @@ never leaves the server.
 """
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import logging
-import os
 import re
-import threading
 import time
 import unicodedata
-import urllib.error
-import urllib.request
-from concurrent.futures import Future, ThreadPoolExecutor
+import urllib.error  # noqa: F401 - the tests raise its URLError through this module
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -36,6 +33,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
+
+from decide_cheaply import Decider, Decision, DecisionModel, log_line, Answer
 
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
@@ -166,122 +165,23 @@ def first_of(family: str, kind: str, tax: Taxonomy) -> TypeInfo | None:
     return next((t for t in members if t.kind == kind), members[0] if members else None)
 
 
-# ── Clef (Cloudflare Workers AI), borrowed from City Edit's decision client ──
-@dataclass
-class Decision:
-    answers: dict = field(default_factory=dict)
-    ok: bool = True
-    error: str = ""
-    input_tokens: int = 0
+# ── Clef (Cloudflare Workers AI), on the shared decision model of 51-decide-cheaply.py ──
+class Clef(DecisionModel):
+    """The shared model class (its threads, deadline and breaker, carried over from this file) on Clef itself, with
+    this resolver's budget; the breaker reads this module's `clock`, so tests can move it."""
 
-    def choice(self, qid: str) -> str | None:
-        a = self.answers.get(qid)
-        return a.get("choice") if a else None
-
-    def prob(self, qid: str, option: str) -> float | None:
-        a = self.answers.get(qid)
-        return (a.get("probabilities") or {}).get(option) if a else None
-
-    def yes(self, qid: str) -> float | None:
-        a = self.answers.get(qid)
-        return a.get("noul") if a else None
-
-
-class Clef:
-    """One forward pass scores every option of every question. Never raises: a failure is a Decision with ok=False."""
+    concurrency = CLEF_CONCURRENCY
+    deadline_s = CLEF_DEADLINE_S
+    breaker_failures = CLEF_BREAKER_FAILURES
+    cooldown_s = CLEF_COOLDOWN_S
+    label = "RESOLVE"
 
     def __init__(self, token: str | None = None, account: str | None = None, timeout_s: float = CLEF_DEADLINE_S) -> None:
-        self.token = token if token is not None else os.environ.get("CLOUDFLARE_API_TOKEN") or None
-        self.account = account if account is not None else os.environ.get("CLOUDFLARE_ACCOUNT_ID") or None
-        self.timeout_s = timeout_s
-        self._slots = threading.BoundedSemaphore(CLEF_CONCURRENCY)
-        self._pool: ThreadPoolExecutor | None = None
-        self._lock = threading.Lock()
-        self._failures = 0
-        self._open_until = 0.0
+        super().__init__(token=token, account=account, model=MODEL)
+        self.deadline_s = timeout_s
 
-    @property
-    def configured(self) -> bool:
-        return bool(self.token)
-
-    def _call(self, method: str, url: str, body: dict | None = None) -> dict:
-        data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(url, data=data, method=method, headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
-            return json.loads(r.read())
-
-    def decide(self, state: str, questions: dict) -> Decision:
-        if not self.configured:
-            return Decision(ok=False, error="decision model not configured")
-        try:
-            if not self.account:
-                rows = self._call("GET", f"{API}/accounts").get("result") or []
-                self.account = rows[0]["id"] if rows else None
-            res = self._call("POST", f"{API}/accounts/{self.account}/ai/run/{MODEL}", {"state": state, "questions": questions}).get("result") or {}
-        except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
-            logger.warning(f"[RESOLVE] clef failed: {e}")
-            return Decision(ok=False, error=str(e))
-        try:
-            answers = res.get("answers") or {}
-            for qid, q in questions.items():
-                a = answers.get(qid)
-                if not isinstance(a, dict) or (q["type"] == "choice" and a.get("choice") not in q["criteria"]):
-                    return Decision(ok=False, error=f"{qid}: no valid answer")
-            return Decision(answers=answers, input_tokens=(res.get("usage") or {}).get("input_tokens", 0))
-        except (AttributeError, TypeError) as e:
-            logger.warning(f"[RESOLVE] clef answered in a shape it should not: {e}")
-            return Decision(ok=False, error=str(e))
-
-    # ── the budget: bounded threads, a deadline and a breaker ──
-    def _record(self, ok: bool) -> None:
-        with self._lock:
-            if ok:
-                self._failures = 0
-                return
-            self._failures += 1
-            if self._failures >= CLEF_BREAKER_FAILURES:
-                self._open_until = clock() + CLEF_COOLDOWN_S
-                logger.warning(f"[RESOLVE] clef breaker open for {CLEF_COOLDOWN_S:.0f}s after {self._failures} failures")
-
-    def _start(self, state: str, questions: dict) -> Future | None:
-        """Start a decision on Clef's own threads, or None when the breaker is open or every slot is busy."""
-        with self._lock:
-            if clock() < self._open_until:
-                return None
-            if self._pool is None:
-                self._pool = ThreadPoolExecutor(CLEF_CONCURRENCY, thread_name_prefix="clef")
-        if not self._slots.acquire(blocking=False):
-            return None
-        try:
-            fut = self._pool.submit(self.decide, state, questions)
-        except RuntimeError:
-            self._slots.release()
-            return None
-        fut.timed_out = False  # type: ignore[attr-defined]
-
-        def done(f: Future) -> None:
-            self._slots.release()  # the slot is held until the call really ends, so stalls stay bounded
-            if not getattr(f, "timed_out", False):
-                self._record(not f.exception() and f.result().ok)
-
-        fut.add_done_callback(done)
-        return fut
-
-    async def decide_within_budget(self, state: str, questions: dict) -> Decision:
-        """decide(), but never longer than the deadline and never more than CLEF_CONCURRENCY at once."""
-        fut = self._start(state, questions)
-        if fut is None:
-            return Decision(ok=False, error="clef busy or cooling")
-        try:
-            return await asyncio.wait_for(asyncio.wrap_future(fut), CLEF_DEADLINE_S)
-        except asyncio.TimeoutError:
-            fut.timed_out = True  # type: ignore[attr-defined]
-            self._record(False)
-            logger.warning(f"[RESOLVE] clef over its {CLEF_DEADLINE_S}s budget")
-            return Decision(ok=False, error="deadline")
-        except Exception as e:  # decide() never raises; this keeps the promise if it ever does
-            logger.warning(f"[RESOLVE] clef raised: {e!r}")
-            return Decision(ok=False, error=str(e))
+    def now(self) -> float:
+        return clock()
 
 
 def clef_questions(kind: str, tax: Taxonomy = TAXONOMY) -> dict:
@@ -320,8 +220,10 @@ def read_decision(d: Decision, tax: Taxonomy = TAXONOMY) -> Resolution | None:
         return None
 
 
-async def ask_clef(clef: Clef, label: str, note: str, kind: str, tax: Taxonomy = TAXONOMY) -> Resolution | None:
-    return read_decision(await clef.decide_within_budget(clef_state(label, note), clef_questions(kind, tax)), tax)
+async def ask_clef(gate: Decider, label: str, note: str, kind: str, tax: Taxonomy = TAXONOMY) -> tuple[Resolution | None, Decision]:
+    """Clef through the shared gate: its budget, the day's ceiling and the instance's rate, its spend counted."""
+    d = await gate.ask_model(clef_state(label, note), clef_questions(kind, tax))
+    return read_decision(d, tax), d
 
 
 # ── the cache (schema change 70) ─────────────────────────────────────────
@@ -385,27 +287,36 @@ class ResolveOut(BaseModel):
     route: bool
 
 
-async def resolve(store: Any, clef: Clef, label: str, note: str, kind: str) -> Resolution:
+async def resolve(store: Any, clef: Clef, label: str, note: str, kind: str, gate: Decider | None = None) -> tuple[Resolution, Answer]:
     """Cache, then Clef within its budget (cached when it answers), else the fallback (not cached: it is
-    instant and a token may come later). Without a token this is the fallback alone, as before."""
+    instant and a token may come later). Without a token this is the fallback alone, as before. The second value
+    is what the decision log line reports."""
     if clef.configured:
         key = cache_key(label, note, kind)
         if key:
             hit = await run_in_threadpool(cached, store, key)
             if hit:
-                return hit
-        r = await ask_clef(clef, label, note, kind)
+                return hit, Answer(hit.typeId, hit.confidence, "model", cached=True)
+        r, d = await ask_clef(gate or Decider(store, clef), label, note, kind)
         if r:
             if key:
                 await run_in_threadpool(remember, store, key, r)
-            return r
-    return fallback(label, note, kind)
+            return r, Answer(r.typeId, r.confidence, "model", tokens=d.input_tokens, usd=d.usd)
+    r = fallback(label, note, kind)
+    return r, Answer(r.typeId, r.confidence, "fallback")
 
 
 @router.post("/resolve-type", response_model=ResolveOut)
 async def resolve_type(body: ResolveIn, request: Request) -> dict:
     """Async, so a resolution waiting on Clef holds no request thread: /api/health and the votes never queue behind it."""
-    clef = getattr(request.app.state, "clef", None)
+    state = request.app.state
+    clef = getattr(state, "clef", None)
     if clef is None:
-        clef = request.app.state.clef = Clef()
-    return (await resolve(request.app.state.store, clef, body.label, body.note, body.kind)).__dict__
+        clef = state.clef = Clef()
+    gate = getattr(state, "type_gate", None)
+    if gate is None or gate.model is not clef:
+        gate = state.type_gate = Decider(state.store, clef)
+    started = time.perf_counter()
+    r, a = await resolve(state.store, clef, body.label, body.note, body.kind, gate)
+    log_line("exit12n-types", body.kind, a, (time.perf_counter() - started) * 1000, 2)
+    return r.__dict__
