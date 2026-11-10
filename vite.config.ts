@@ -23,6 +23,7 @@ export const storyAliases = {
   "@find-hotspots": here("./50-find-hotspots"),
   "@show-hotspots": here("./55-show-hotspots"),
   "@describe-hotspots": here("./60-describe-hotspots"),
+  "@speak-to-the-map": here("./65-speak-to-the-map"),
 };
 
 const base = process.env.VITE_BASE_PATH ?? "/";

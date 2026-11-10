@@ -20,6 +20,8 @@ import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots"
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
 import type { Describer } from "@describe-hotspots/00-describe-hotspots";
+import { speakToTheMapHere } from "@speak-to-the-map/00-speak-to-the-map";
+import type { Voice } from "@speak-to-the-map/40-show-the-microphone";
 
 /** What the headless checks in check-it-works/ read and drive; filled in as the steps come up. */
 export interface DebugHandle {
@@ -48,6 +50,8 @@ export interface DebugHandle {
   describer?: Describer;
   /** The proposals' visits (30/86): the address bar, the top proposals, the flights. */
   visits?: Visits;
+  /** The microphone (step 65), absent without speech recognition; `voice.hear(text)` acts on a line as if heard. */
+  voice?: Voice;
   structures?: Structures;
   /** Rebuild the structures after step 15 rescans (it disposes the old meshes). */
   reloadStructures?(): Promise<StructureStats>;
@@ -135,6 +139,7 @@ async function main(app: App, debug: DebugHandle) {
   // The Tales description room is no longer offered (Eric, 2026-11-04: "people can just add a note when they create the
   // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
   Object.assign(debug, { tools, hotspots });
+  debug.voice = speakToTheMapHere(app, ground, tools, hotspots) ?? undefined; // the microphone (step 65)
   // The structures come once the ground has shown, so the first paint neither waits for them nor shares the line with
   // them (the ground sets terrainLoaded before it announces "ground", so the wait cannot miss it; a ground that failed
   // to start is already in the status line).

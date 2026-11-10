@@ -1,0 +1,109 @@
+// The microphone: one button and one line of feedback, mounted by one call (`speakToTheMap`) into whatever slot the
+// chrome gives it. Tap, speak, see what was heard, and the map does one thing from the closed list (10); a vote or a new
+// proposal waits for one tap on Confirm (30). The browser's own speech recognition does the listening (the Web Speech
+// API); this page never touches the audio and stores none. Without speech recognition there is no button at all.
+import "./45-style-the-microphone.css";
+import { askForADecision } from "./20-ask-for-a-decision";
+import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
+
+/** The part of the Web Speech API this uses (Chrome and Safari still name it webkitSpeechRecognition). */
+export interface Recognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  continuous: boolean;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type RecognitionClass = new () => Recognition;
+
+export function recognitionClass(w: Window = window): RecognitionClass | null {
+  const ww = w as unknown as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
+  return ww.SpeechRecognition ?? ww.webkitSpeechRecognition ?? null;
+}
+
+/** What the headless check and the debug handle drive. */
+export interface Voice {
+  element: HTMLElement;
+  /** Act on a line as if it had been heard (the check injects lines; no microphone). */
+  hear(text: string): Promise<Outcome>;
+  confirm(): Promise<boolean>;
+  view(): VoiceView;
+}
+
+/** How long a "said" line stays before it clears. */
+const LINE_MS = 5000;
+
+const MIC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11h-2z"/></svg>`;
+
+function plainLine(error: string): string {
+  if (error === "no-speech") return "Didn't catch that";
+  if (error === "not-allowed" || error === "service-not-allowed") return "The microphone is off for this page";
+  if (error === "network") return "Speech needs a connection";
+  if (error === "audio-capture") return "No microphone found";
+  return "";
+}
+
+/** Mount the microphone in `host`; null (and nothing added) when this browser has no speech recognition. */
+export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null } = {}): Voice | null {
+  const Rec = opts.Recognition === undefined ? recognitionClass() : opts.Recognition;
+  if (!Rec) return null;
+  const root = document.createElement("div");
+  root.className = "voice";
+  root.innerHTML = `<button type="button" class="voice-mic" id="voice-mic" aria-label="Speak a command" aria-pressed="false">${MIC}</button>`
+    + `<p class="voice-line" id="voice-line" aria-live="polite" hidden><span class="voice-words"></span>`
+    + `<button type="button" class="voice-confirm" id="voice-confirm" hidden>Confirm</button>`
+    + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>×</button></p>`;
+  host.append(root);
+  const mic = root.querySelector<HTMLButtonElement>(".voice-mic")!;
+  const line = root.querySelector<HTMLElement>(".voice-line")!;
+  const words = root.querySelector<HTMLElement>(".voice-words")!;
+  const confirm = root.querySelector<HTMLButtonElement>(".voice-confirm")!;
+  const cancel = root.querySelector<HTMLButtonElement>(".voice-cancel")!;
+  let clearTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const show = (v: VoiceView) => {
+    if (clearTimer) clearTimeout(clearTimer);
+    clearTimer = null;
+    root.dataset.state = v.state;
+    mic.setAttribute("aria-pressed", String(v.state === "listening"));
+    words.textContent = v.line;
+    line.hidden = !v.line;
+    confirm.hidden = cancel.hidden = v.state !== "confirm";
+    if (v.state === "said") clearTimer = setTimeout(() => flow.idle(), LINE_MS);
+  };
+  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), show });
+
+  let rec: Recognition | null = null;
+  let gotFinal = false;
+  mic.addEventListener("click", () => {
+    if (rec) { rec.stop(); return; } // a second tap ends the listening; what was heard so far is decided
+    gotFinal = false;
+    const r = new Rec();
+    r.lang = navigator.language || "en-US";
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    r.continuous = false;
+    r.onresult = (e) => {
+      let interim = "", final = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i]!;
+        if (res.isFinal) final += res[0]!.transcript; else interim += res[0]!.transcript;
+      }
+      if (final.trim()) { gotFinal = true; void flow.heard(final); } else if (interim.trim()) flow.listening(interim.trim());
+    };
+    r.onerror = (e) => { const said = plainLine(e.error); if (said) flow.failed(said); else flow.idle(); };
+    r.onend = () => { rec = null; if (!gotFinal && flow.view.state === "listening") flow.idle(); };
+    rec = r;
+    flow.listening();
+    try { r.start(); } catch (e) { rec = null; console.warn("Starting speech recognition", e); flow.failed("The microphone could not start"); }
+  });
+  confirm.addEventListener("click", () => { void flow.confirm(); });
+  cancel.addEventListener("click", () => flow.cancel());
+
+  return { element: root, hear: (text) => flow.heard(text), confirm: () => flow.confirm(), view: () => flow.view };
+}

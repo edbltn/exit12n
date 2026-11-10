@@ -40,6 +40,9 @@ Paint the heat in the colour of the placed objects (each cell its dominant propo
 ### 60-describe-hotspots
 Open a Tales description room tied to a hotspot, pre-filled with the hotspot's vote summary (locally; the public prototype has no Tales).
 
+### 65-speak-to-the-map
+Let a visitor tap a microphone and say what the map should do (go to a proposal or place, open the top proposals, vote, hide the trees or buildings, add a proposal here, go back), decided by the shared, cheap decision endpoint, with one tap to confirm anything that writes.
+
 ### 70-deploy-the-prototype
 Put the prototype on the web for the workshop: the votes API on Cloud Run with its rows in Postgres, the client at https://sphericalharmonics.org/exit12n/, and a smoke check of the live page.
 

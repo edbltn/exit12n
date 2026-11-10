@@ -1,0 +1,112 @@
+// What a spoken line may make the map do: a closed list of actions, each one choice for the shared decision endpoint
+// (POST /api/decide, 40-vote-on-proposals/51-decide-cheaply.py), and the answer read back into one action. Proposals are
+// offered by name (the most voted of each name), places by the camera's named views, proposal types by what people
+// call them (proposal-families.json's synonyms). A vote or a new proposal writes, so it is said back for a tap first.
+import families from "@vote-on-proposals/proposal-families.json";
+import { PLACE_PRESETS, CUSTOM_TYPE_ID, nameOf } from "@vote-on-proposals/10-define-proposal-types";
+import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
+
+/** One option for POST /api/decide. */
+export interface DecideChoice { id: string; label: string; description?: string; keywords?: string[] }
+
+export type LayerSwitch = "trees" | "buildings" | "both";
+export type VoiceAction =
+  | { kind: "go-proposal"; id: string; name: string }
+  | { kind: "go-place"; view: string; name: string }
+  | { kind: "top" }
+  | { kind: "first-view" }
+  | { kind: "vote"; dir: 1 | -1 }
+  | { kind: "layer"; layer: LayerSwitch; on: boolean }
+  | { kind: "add"; typeId: string; name: string };
+
+/** The places a visitor may ask for, by the camera views 20-show-the-ground names. */
+export const PLACES: { view: string; name: string; keywords: string[] }[] = [
+  { view: "ramp", name: "the ramp", keywords: ["the ramp", "off ramp", "exit ramp", "exit 12", "exit twelve", "the exit"] },
+  { view: "viaduct", name: "the viaduct", keywords: ["viaduct", "riverside drive viaduct", "under the bridge", "the overpass"] },
+  { view: "park", name: "Riverside Park", keywords: ["riverside park", "the park"] },
+  { view: "campus", name: "Columbia", keywords: ["columbia", "the campus", "manhattanville", "the university"] },
+  { view: "overview", name: "the whole map", keywords: ["the whole map", "zoom out", "overview", "everything", "the whole area"] },
+];
+
+/** How many proposal names are offered (most voted first): with the types and the fixed actions, well inside the 254 choices the endpoint takes. */
+export const MAX_PROPOSALS = 60;
+
+const FIXED: (DecideChoice & { action: VoiceAction })[] = [
+  { id: "top", label: "Open the top proposals", description: "Show the list of the most voted proposals.", keywords: ["top proposals", "most popular", "best ideas", "most voted", "the list", "what are people voting for", "top ten", "the ranking"], action: { kind: "top" } },
+  { id: "first-view", label: "Go back to the first view", description: "Return the camera to where the map opened, at the north end of the ramp.", keywords: ["go back", "start over", "first view", "reset the view", "back to the start", "where i started", "home view", "reset"], action: { kind: "first-view" } },
+  { id: "vote-up", label: "Vote for the open proposal", description: "Say yes to the proposal on screen: a plus.", keywords: ["i like this", "i like it", "i love this", "love it", "vote for it", "vote yes", "upvote", "plus one", "thumbs up", "yes", "support this", "good idea", "great idea", "i want this", "vote for this"], action: { kind: "vote", dir: 1 } },
+  { id: "vote-down", label: "Vote against the open proposal", description: "Say no to the proposal on screen: a minus.", keywords: ["i dont like this", "i dont like it", "i hate this", "vote against", "vote no", "downvote", "minus one", "thumbs down", "no", "bad idea", "terrible idea", "i dont want this", "against it"], action: { kind: "vote", dir: -1 } },
+  { id: "hide-trees", label: "Hide the trees", description: "Turn the trees off.", keywords: ["hide the trees", "trees off", "turn off the trees", "turn the trees off", "no trees", "without trees", "get rid of the trees"], action: { kind: "layer", layer: "trees", on: false } },
+  { id: "show-trees", label: "Show the trees", description: "Turn the trees back on.", keywords: ["show the trees", "trees on", "turn on the trees", "turn the trees on", "bring back the trees", "trees back"], action: { kind: "layer", layer: "trees", on: true } },
+  { id: "hide-buildings", label: "Hide the buildings", description: "Turn the buildings off.", keywords: ["hide the buildings", "buildings off", "turn off the buildings", "turn the buildings off", "no buildings", "without buildings", "get rid of the buildings"], action: { kind: "layer", layer: "buildings", on: false } },
+  { id: "show-buildings", label: "Show the buildings", description: "Turn the buildings back on.", keywords: ["show the buildings", "buildings on", "turn on the buildings", "turn the buildings on", "bring back the buildings", "buildings back"], action: { kind: "layer", layer: "buildings", on: true } },
+  { id: "hide-both", label: "Hide the trees and buildings", description: "Turn both the trees and the buildings off, to see the ground.", keywords: ["hide the trees and buildings", "hide the trees and the buildings", "hide the buildings and trees", "just the ground", "bare ground", "hide everything"], action: { kind: "layer", layer: "both", on: false } },
+  { id: "show-both", label: "Show the trees and buildings", description: "Turn both the trees and the buildings back on.", keywords: ["show the trees and buildings", "show the trees and the buildings", "show the buildings and trees", "bring everything back", "show everything"], action: { kind: "layer", layer: "both", on: true } },
+];
+
+const SYNONYMS: ReadonlyMap<string, string[]> = new Map(
+  (families as unknown as { families: { types: Record<string, string[]> }[] }).families.flatMap((f) => Object.entries(f.types)),
+);
+
+/** A type's or a proposal's name as people say it: "Add bench" is "bench". */
+export function spoken(name: string): string {
+  return name.replace(/^add\s+/i, "").trim();
+}
+
+/** Every proposal's net votes. */
+function score(s: Submission): number {
+  return s.votes.reduce((n, v) => n + v.dir, 0);
+}
+
+export interface ActionList {
+  choices: DecideChoice[];
+  /** The action a choice id stands for (undefined for an id not on the list). */
+  actionOf(id: string): VoiceAction | undefined;
+}
+
+/** The choices for one utterance: the fixed actions, the places, the proposals by name (the most voted of each, up to
+ *  MAX_PROPOSALS names) and every placeable type. Stable for the same drawings, so the endpoint's cache keeps working. */
+export function listTheActions(submissions: readonly Submission[]): ActionList {
+  const byId = new Map<string, VoiceAction>();
+  const choices: DecideChoice[] = [];
+  const add = (c: DecideChoice, a: VoiceAction) => { choices.push(c); byId.set(c.id, a); };
+  for (const { action, ...c } of FIXED) add(c, action);
+  for (const p of PLACES) add({ id: `place:${p.view}`, label: `Show me ${p.name}`, description: `Fly the camera to ${p.name}.`, keywords: p.keywords }, { kind: "go-place", view: p.view, name: p.name });
+  const best = new Map<string, Submission>();
+  for (const s of [...submissions].sort((a, b) => score(b) - score(a) || a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
+    const name = spoken(nameOf(s)).toLowerCase();
+    if (name && !best.has(name)) best.set(name, s);
+  }
+  for (const s of [...best.values()].slice(0, MAX_PROPOSALS)) {
+    const name = spoken(nameOf(s));
+    const syn = (SYNONYMS.get(s.typeId) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, 12);
+    add({ id: `go:${s.id}`, label: `Show me ${name}`, description: `Find the existing proposal ${name} already on the map and fly there (show me, where is, take me to).`, keywords: [name, ...syn] },
+      { kind: "go-proposal", id: s.id, name });
+  }
+  for (const t of PLACE_PRESETS) {
+    if (t.id === CUSTOM_TYPE_ID) continue;
+    const name = spoken(t.label);
+    const syn = (SYNONYMS.get(t.id) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, 10);
+    add({ id: `add:${t.id}`, label: `Put a new ${name} here`, description: `Create a new proposal for one more ${name} at this spot (add, put, build, I want one here): ${t.description}`.slice(0, 300), keywords: [`add ${name}`, `put ${name}`, `new ${name}`, `${name} here`, ...syn.map((w) => `${w} here`)] },
+      { kind: "add", typeId: t.id, name });
+  }
+  return { choices, actionOf: (id) => byId.get(id) };
+}
+
+/** Whether an action writes (a vote, a new proposal): those are said back and wait for a tap. */
+export function writes(a: VoiceAction): boolean {
+  return a.kind === "vote" || a.kind === "add";
+}
+
+/** The one line said back for an action (`openName` is the proposal on screen, for a vote). */
+export function sayBack(a: VoiceAction, openName: string | null): string {
+  switch (a.kind) {
+    case "go-proposal": return `Going to ${a.name}`;
+    case "go-place": return `Going to ${a.name}`;
+    case "top": return "Top proposals";
+    case "first-view": return "Back to the first view";
+    case "layer": return `${a.on ? "Showing" : "Hiding"} the ${a.layer === "both" ? "trees and buildings" : a.layer}`;
+    case "vote": return openName ? `Vote ${a.dir > 0 ? "+" : "−"} on ${openName}?` : "Open a proposal first, then vote";
+    case "add": return `Put a new ${a.name} here?`;
+  }
+}

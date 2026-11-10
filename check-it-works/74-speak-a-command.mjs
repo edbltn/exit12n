@@ -1,0 +1,180 @@
+// node check-it-works/74-speak-a-command.mjs --url http://localhost:<your vite or build>/ --api http://127.0.0.1:<your api>/api [--out shots/m74-voice.png] [--allow-shared]
+// Voice (step 65) on a phone (iPhone 13 emulation), with no microphone: a stand-in SpeechRecognition is put on the page
+// before it loads, so the microphone button shows and each spoken line is handed to the page as the browser would hand
+// a final transcript. Each line must do its one action: trees and buildings off and on, a named place, the top
+// proposals, a proposal by name, back to the first view; a vote and a new proposal only after the one tap on Confirm,
+// nothing for a line it should not act on; and the line heard is shown. A browser without speech recognition gets no
+// button. Whatever the check draws it deletes again. Refuses the shared stack unless --allow-shared.
+import { chromium, devices } from "playwright";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const out = opt("--out", "shots/m74-voice.png");
+mkdirSync(dirname(out), { recursive: true });
+const url = new URL(opt("--url", "http://localhost:5173/"));
+url.searchParams.set("tip", "0");
+let api = opt("--api", null);
+const verdicts = [];
+const say = (name, ok, detail) => { verdicts.push(ok); console.log(`${name}: ${ok ? "PASS" : "FAIL"} (${detail})`); };
+
+// A stand-in for the Web Speech API: started instances wait for window.__speak(text) to hand them a final transcript.
+const FAKE_RECOGNITION = () => {
+  class FakeRecognition {
+    constructor() { this.lang = ""; this.interimResults = false; this.maxAlternatives = 1; this.continuous = false; this.onresult = null; this.onerror = null; this.onend = null; }
+    start() { window.__listening = this; window.__starts = (window.__starts ?? 0) + 1; }
+    stop() { this.onend?.(); window.__listening = null; }
+    abort() { this.stop(); }
+  }
+  window.SpeechRecognition = FakeRecognition;
+  window.webkitSpeechRecognition = FakeRecognition;
+  window.__speak = (text) => {
+    const r = window.__listening;
+    if (!r) return false;
+    const alt = { transcript: text };
+    const result = Object.assign([alt], { isFinal: true });
+    r.onresult?.({ resultIndex: 0, results: [result] });
+    r.stop();
+    return true;
+  };
+};
+const NO_RECOGNITION = () => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined }); };
+
+const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const made = [];
+let me = null;
+try {
+  const errors = [];
+  async function open(init) {
+    const ctx = await browser.newContext({ ...devices["iPhone 13"] });
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+    page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
+    await page.addInitScript(init);
+    await page.addInitScript(() => { try { localStorage.setItem("exit12n.name", "Voice check"); } catch { /* storage off */ } });
+    await page.goto(url.toString(), { waitUntil: "load" });
+    await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+    const skip = page.locator("#name-skip");
+    if (await skip.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false)) await skip.click();
+    return { ctx, page };
+  }
+
+  // ── without speech recognition: no button ──
+  const bare = await open(NO_RECOGNITION);
+  const bareCount = await bare.page.locator("#voice-mic").count();
+  say("No recognition, no button", bareCount === 0 && (await bare.page.evaluate(() => window.exit12n.voice === undefined)), `${bareCount} microphone buttons`);
+  await bare.ctx.close();
+
+  // ── with it ──
+  const { page } = await open(FAKE_RECOGNITION);
+  if ((!api || new URL(api).port === "5112" || url.port === "5173") && !args.includes("--allow-shared")) throw new Error(`refusing the shared stack (${url.host}, API ${api}): pass your own --url/--api, or --allow-shared`);
+  me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  const mic = page.locator("#voice-mic");
+  await mic.waitFor({ state: "visible", timeout: 10_000 });
+  const box = await mic.boundingBox();
+  say("The microphone", !!box && box.width >= 44 && box.height >= 44, `visible, ${box?.width}×${box?.height} px`);
+  const first = await page.evaluate(() => window.exit12n.rig.state());
+
+  /** Tap the microphone, speak a line, and wait until the page has decided it. */
+  async function speak(text) {
+    await mic.click();
+    await page.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
+    const decided = page.waitForResponse((r) => r.url().endsWith("/decide"), { timeout: 15_000 });
+    await page.evaluate((t) => window.__speak(t), text);
+    const res = await decided;
+    await page.waitForFunction(() => ["said", "confirm"].includes(window.exit12n.voice.view().state), null, { timeout: 15_000 });
+    return { decided: await res.json(), view: await page.evaluate(() => window.exit12n.voice.view()), line: await page.locator("#voice-line").innerText() };
+  }
+  const layers = () => page.evaluate(() => ({ ...window.exit12n.state.layers }));
+  const settle = () => page.waitForTimeout(2500);
+
+  let r = await speak("hide the trees");
+  let l = await layers();
+  say("Hide the trees", l.trees === false && l.buildings === true && r.line.includes("Hiding the trees"), `trees ${l.trees}, buildings ${l.buildings}; by ${r.decided.by}; line "${r.line}"`);
+  r = await speak("turn off the buildings");
+  l = await layers();
+  say("Hide the buildings", l.buildings === false, `buildings ${l.buildings}; by ${r.decided.by}`);
+  r = await speak("show the trees and buildings");
+  l = await layers();
+  say("Both back", l.trees === true && l.buildings === true, `trees ${l.trees}, buildings ${l.buildings}; by ${r.decided.by}`);
+
+  r = await speak("show me the viaduct");
+  await settle();
+  let cam = await page.evaluate(() => window.exit12n.rig.state());
+  say("A named place", Math.hypot(cam.focus[0] - 150, cam.focus[1] - 170) < 40, `focus ${cam.focus.slice(0, 2)}, the viaduct view at 150,170; by ${r.decided.by}`);
+
+  r = await speak("show me the top proposals");
+  const folded = await page.evaluate(() => window.exit12n.hotspots.folded());
+  say("Top proposals", folded === false, `the list's window ${folded ? "closed" : "open"}; by ${r.decided.by}`);
+
+  r = await speak("go back to the first view");
+  await settle();
+  cam = await page.evaluate(() => window.exit12n.rig.state());
+  say("First view", Math.hypot(cam.focus[0] - first.focus[0], cam.focus[1] - first.focus[1]) < 25 && Math.abs(cam.distance - first.distance) < first.distance * 0.1,
+    `focus ${cam.focus.slice(0, 2)} distance ${cam.distance}, opened at ${first.focus.slice(0, 2)} ${first.distance}; by ${r.decided.by}`);
+
+  // a proposal to go to: a basketball court put down by the check (deleted at the end)
+  const court = await page.evaluate(async () => {
+    const { tools, grid, rig } = window.exit12n;
+    const [x, y] = rig.state().focus;
+    tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "basketball-court" });
+    const s = await tools.placeDot(grid.local.toLatLon(x + 30, y + 30));
+    tools.select(null); tools.setMode("select");
+    return s.id;
+  });
+  made.push(court);
+  r = await speak("show me the basketball court");
+  const selected = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
+  say("A proposal by name", selected === court && r.line.includes("Basketball court"), `selected ${selected}, line "${r.line}"; by ${r.decided.by}`);
+
+  // a vote waits for the tap: my + is on my own court; "I don't like this" turns it to a − only on Confirm
+  const net = () => page.evaluate((id) => window.exit12n.tools.submissions().find((s) => s.id === id).votes.reduce((n, v) => n + v.dir, 0), court);
+  const before = await net();
+  r = await speak("I don't like this");
+  const waiting = await net();
+  const confirmShown = await page.locator("#voice-confirm").isVisible();
+  await page.locator("#voice-confirm").click();
+  await page.waitForFunction(([id, n]) => window.exit12n.tools.submissions().find((s) => s.id === id).votes.reduce((a, v) => a + v.dir, 0) !== n, [court, before], { timeout: 15_000 }).catch(() => {});
+  const after = await net();
+  say("A vote, only on Confirm", r.view.state === "confirm" && confirmShown && waiting === before && after === before - 2,
+    `"${r.line}"; net ${before} before, ${waiting} while asking, ${after} after Confirm; by ${r.decided.by}`);
+
+  // a new proposal waits for the tap too
+  const count = () => page.evaluate(() => window.exit12n.tools.submissions().length);
+  const n0 = await count();
+  r = await speak("put a bench here");
+  const nAsking = await count();
+  await page.locator("#voice-confirm").click();
+  await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});
+  const bench = await page.evaluate(() => window.exit12n.tools.selected());
+  if (bench) made.push(bench.id);
+  say("A new proposal, only on Confirm", r.view.state === "confirm" && nAsking === n0 && (await count()) === n0 + 1 && bench?.typeId === "add-bench",
+    `"${r.line}"; ${n0} drawings, ${nAsking} while asking, ${await count()} after Confirm, the new one ${bench?.typeId}; by ${r.decided.by}`);
+
+  // a line to leave alone (the camera first at rest)
+  await settle();
+  const camBefore = await page.evaluate(() => window.exit12n.rig.state());
+  const layersBefore = await layers();
+  r = await speak("what's the weather like");
+  await settle();
+  const camAfter = await page.evaluate(() => window.exit12n.rig.state());
+  say("Nothing for an off-topic line", r.line.includes("not sure") && JSON.stringify(await layers()) === JSON.stringify(layersBefore)
+    && Math.hypot(camAfter.focus[0] - camBefore.focus[0], camAfter.focus[1] - camBefore.focus[1]) < 1, `"${r.line}"; the endpoint: ${r.decided.action} at ${r.decided.confidence}, by ${r.decided.by}`);
+
+  await page.screenshot({ path: out });
+  console.log(`shot: ${out}`);
+  say("No page errors", errors.length === 0, errors.length ? errors.slice(0, 3).join(" | ") : "none");
+} catch (e) {
+  say("Voice", false, `stopped: ${String(e?.message ?? e).slice(0, 300)}`);
+} finally {
+  for (const id of made) {
+    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": me ?? "" } }).then((r) => r.status, () => 0);
+    if (status >= 300) console.log(`cleanup: DELETE ${id} answered ${status}`);
+  }
+  await browser.close();
+}
+const ok = verdicts.length > 0 && verdicts.every(Boolean);
+console.log(ok ? "Speak a command: PASS" : "Speak a command: FAIL");
+process.exit(ok ? 0 : 1);

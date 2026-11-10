@@ -1,0 +1,357 @@
+{
+ "about": "The proposals on production on 2026-11-10 (id, kind, type, name, net votes), without authors or voters: the drawings 70-measure-the-decisions.py offers as go-to choices.",
+ "proposals": [
+  {
+   "id": "abdc2b33-69fd-485d-9322-f36232caee1d",
+   "kind": "point",
+   "typeId": "food-truck",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793815429038
+  },
+  {
+   "id": "7ca531b5-2d3c-47a9-ad02-3891e605b096",
+   "kind": "point",
+   "typeId": "food-truck",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793815468994
+  },
+  {
+   "id": "05aa7570-81ed-4406-a7a2-bddf3cc74361",
+   "kind": "line",
+   "typeId": "add-bike-lane",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793816609185
+  },
+  {
+   "id": "9182b5cc-de67-4210-8c3d-80d47b1b40c6",
+   "kind": "line",
+   "typeId": "add-bike-lane",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793816917233
+  },
+  {
+   "id": "5454b523-c9ba-4eab-a3d6-dfc1157c3383",
+   "kind": "point",
+   "typeId": "remove-tree",
+   "label": "Remove tree",
+   "net": 0,
+   "createdAt": 1793816944265
+  },
+  {
+   "id": "9a0481e3-52a6-4645-8946-2cd58b346b3b",
+   "kind": "point",
+   "typeId": "add-planter-boxes",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793828890775
+  },
+  {
+   "id": "7c766ddd-8c38-4889-96ca-ebc352234890",
+   "kind": "point",
+   "typeId": "food-truck",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793831416699
+  },
+  {
+   "id": "3f01da76-ee1b-4519-833f-fcccb8f64a33",
+   "kind": "point",
+   "typeId": "food-truck",
+   "label": null,
+   "net": -1,
+   "createdAt": 1793831448128
+  },
+  {
+   "id": "6a536daa-df0e-40a8-b6d1-94a6831b05b2",
+   "kind": "point",
+   "typeId": "pollinator-meadow",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793831633023
+  },
+  {
+   "id": "f9275f1f-d729-4152-a451-89fe30c79d4c",
+   "kind": "point",
+   "typeId": "community-garden",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793831928960
+  },
+  {
+   "id": "5bcd4ddd-4864-4f2f-91ec-70fc68542fa1",
+   "kind": "point",
+   "typeId": "add-bus-shelter",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793831966305
+  },
+  {
+   "id": "6d0feed9-acdb-4a9e-8f1c-d133beee90b9",
+   "kind": "point",
+   "typeId": "performance-stage",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832045013
+  },
+  {
+   "id": "239d7d89-5be6-4f03-9494-146b8b83863f",
+   "kind": "line",
+   "typeId": "remove-road",
+   "label": "Close it to cars",
+   "net": 2,
+   "createdAt": 1793832128362
+  },
+  {
+   "id": "fd2286ce-efdd-4984-952b-a2159fbdf34c",
+   "kind": "line",
+   "typeId": "remove-road",
+   "label": "Close it to cars",
+   "net": 2,
+   "createdAt": 1793832134895
+  },
+  {
+   "id": "1765cbb8-62d7-40f5-b600-d593ecfb5043",
+   "kind": "line",
+   "typeId": "remove-road",
+   "label": "Close it to cars",
+   "net": 2,
+   "createdAt": 1793832139316
+  },
+  {
+   "id": "16da6f40-b575-494f-b800-bd5d1d83831a",
+   "kind": "point",
+   "typeId": "add-bike-parking",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832176144
+  },
+  {
+   "id": "acb2f7e8-05f5-4930-9e38-6cc116c19da6",
+   "kind": "point",
+   "typeId": "add-seating",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832182990
+  },
+  {
+   "id": "fa20e560-4c0a-43ef-9cb3-49aa5b003ad7",
+   "kind": "point",
+   "typeId": "add-bench",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832237814
+  },
+  {
+   "id": "f4405ae2-f4a5-4e26-a890-be22a81fbac4",
+   "kind": "point",
+   "typeId": "barbecue-area",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832296695
+  },
+  {
+   "id": "677c21af-b192-4f6b-9a20-39b4ecab8602",
+   "kind": "point",
+   "typeId": "fitness-station",
+   "label": null,
+   "net": 2,
+   "createdAt": 1793832384117
+  },
+  {
+   "id": "ed0aa781-4a57-41f8-b740-d8ba934113ed",
+   "kind": "point",
+   "typeId": "basketball-court",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832410475
+  },
+  {
+   "id": "1c978c18-b135-4e26-999d-f6d7c8e3a368",
+   "kind": "point",
+   "typeId": "tennis-court",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793832515266
+  },
+  {
+   "id": "874bdac4-bc3c-424a-8d5b-8f2f53139aa5",
+   "kind": "point",
+   "typeId": "tennis-court",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832549290
+  },
+  {
+   "id": "fcfde320-a983-4be8-9513-81f0db65d307",
+   "kind": "point",
+   "typeId": "tennis-court",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832579054
+  },
+  {
+   "id": "028ef097-e3e5-41ba-b9be-5caa6e76b8c4",
+   "kind": "line",
+   "typeId": "add-bike-lane",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832671091
+  },
+  {
+   "id": "3e88a30e-80e1-45c6-b75d-3e6049f147df",
+   "kind": "point",
+   "typeId": "add-pedestrian-bridge",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832791532
+  },
+  {
+   "id": "019f5c39-f893-4584-8837-e53dbcd39151",
+   "kind": "point",
+   "typeId": "add-pedestrian-bridge",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832807080
+  },
+  {
+   "id": "b0edba2b-eeea-4af3-9c2e-ea27d8aa7c98",
+   "kind": "point",
+   "typeId": "add-pedestrian-bridge",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832810014
+  },
+  {
+   "id": "5d2520c7-1155-4139-8d39-2205a5719d96",
+   "kind": "point",
+   "typeId": "add-pedestrian-bridge",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793832862050
+  },
+  {
+   "id": "b89e31b9-f521-4c10-b807-48f1e537106a",
+   "kind": "line",
+   "typeId": "create-your-own",
+   "label": "Hiking trail",
+   "net": 1,
+   "createdAt": 1793832900598
+  },
+  {
+   "id": "b3b2fdbf-f874-42c6-b32e-0ee2a96434d1",
+   "kind": "point",
+   "typeId": "fitness-station",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793911596422
+  },
+  {
+   "id": "4abd313a-4a05-450e-9ebd-bac3e290b049",
+   "kind": "line",
+   "typeId": "add-bike-lane",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793935212229
+  },
+  {
+   "id": "cc80dd0c-1971-4097-a1c0-4a0810fc666a",
+   "kind": "line",
+   "typeId": "add-crosswalk",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793990784724
+  },
+  {
+   "id": "6557ec97-a29b-4820-a2c6-6644df663a4d",
+   "kind": "point",
+   "typeId": "lawn",
+   "label": null,
+   "net": -1,
+   "createdAt": 1793991309380
+  },
+  {
+   "id": "83a341ea-4a91-4aa3-a079-96cc86386eb4",
+   "kind": "line",
+   "typeId": "boardwalk",
+   "label": null,
+   "net": 2,
+   "createdAt": 1793991346848
+  },
+  {
+   "id": "dc065d17-7784-424c-8495-d584cdfff61e",
+   "kind": "line",
+   "typeId": "boardwalk",
+   "label": null,
+   "net": 1,
+   "createdAt": 1793991369915
+  },
+  {
+   "id": "b00edccc-96ad-490b-af86-8aa4f5b7e6c7",
+   "kind": "point",
+   "typeId": "food-truck",
+   "label": null,
+   "net": 0,
+   "createdAt": 1793996574575
+  },
+  {
+   "id": "6e4cb3e5-089a-47fe-9f6b-98251e34ae6a",
+   "kind": "line",
+   "typeId": "boardwalk",
+   "label": null,
+   "net": 1,
+   "createdAt": 1794016067957
+  },
+  {
+   "id": "c5353e18-6ad3-47ba-894f-3113b006a5bf",
+   "kind": "point",
+   "typeId": "performance-stage",
+   "label": null,
+   "net": 1,
+   "createdAt": 1794016147507
+  },
+  {
+   "id": "a63a5b433d9e4cc1a196a18bcad30852",
+   "kind": "point",
+   "typeId": "add-seating",
+   "label": null,
+   "net": 1,
+   "createdAt": 1794016810989
+  },
+  {
+   "id": "a3c86ad96cb442bfa3650ab8713704b1",
+   "kind": "point",
+   "typeId": "create-your-own",
+   "label": "Basketball hoop",
+   "net": 1,
+   "createdAt": 1794016810990
+  },
+  {
+   "id": "d4ffae753fab49ca877afa3d98db1ab0",
+   "kind": "line",
+   "typeId": "create-your-own",
+   "label": "Amtrak gravel storage lane",
+   "net": 1,
+   "createdAt": 1794016810991
+  },
+  {
+   "id": "ef6fbee6-7181-4ed0-8ab4-9c4c48299214",
+   "kind": "line",
+   "typeId": "add-stairs",
+   "label": null,
+   "net": 1,
+   "createdAt": 1794018952075
+  },
+  {
+   "id": "38e917ca-7529-433b-9110-df175f4fffd2",
+   "kind": "line",
+   "typeId": "create-your-own",
+   "label": "Hiking trail",
+   "net": 1,
+   "createdAt": 1794236043930
+  }
+ ]
+}

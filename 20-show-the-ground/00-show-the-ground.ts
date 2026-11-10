@@ -84,6 +84,8 @@ export interface Ground {
   flashBoundary(x: number, y: number): void;
   /** A tool is armed (the easement's line pulses once; the ground's light never changes) or not. */
   setArmed(on: boolean): void;
+  /** Go to a named view (default, overview, top, ramp, viaduct, park, campus), as `?view=` does at start. */
+  setView(name: string, animate?: boolean): void;
   /** Give a placed object's materials the tiers' look (greyed in the neighbourhood, full colour in the easement) and
    *  the palette's quieter saturation (the family hues stay). */
   shadeByTier(root: Object3D): void;
@@ -430,7 +432,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     },
     sampleHeight: async (lat, lon) => { const [x, y] = grid.local.toLocal(lat, lon); return grids.heightAtLocal(x, y); },
     onFrame: (cb) => { frameHooks.add(cb); return () => frameHooks.delete(cb); },
-    flashBoundary, setArmed,
+    flashBoundary, setArmed, setView,
     shadeByTier: (root) => shadeByTier(root, shared, palette.objects.saturation),
     streets: () => streets,
     groundText,

@@ -1,0 +1,1550 @@
+{
+ "about": "The choices 65-speak-to-the-map/10-list-the-actions.ts builds for proposals-for-the-eval.json (written by its test).",
+ "choices": [
+  {
+   "id": "top",
+   "label": "Open the top proposals",
+   "description": "Show the list of the most voted proposals.",
+   "keywords": [
+    "top proposals",
+    "most popular",
+    "best ideas",
+    "most voted",
+    "the list",
+    "what are people voting for",
+    "top ten",
+    "the ranking"
+   ]
+  },
+  {
+   "id": "first-view",
+   "label": "Go back to the first view",
+   "description": "Return the camera to where the map opened, at the north end of the ramp.",
+   "keywords": [
+    "go back",
+    "start over",
+    "first view",
+    "reset the view",
+    "back to the start",
+    "where i started",
+    "home view",
+    "reset"
+   ]
+  },
+  {
+   "id": "vote-up",
+   "label": "Vote for the open proposal",
+   "description": "Say yes to the proposal on screen: a plus.",
+   "keywords": [
+    "i like this",
+    "i like it",
+    "i love this",
+    "love it",
+    "vote for it",
+    "vote yes",
+    "upvote",
+    "plus one",
+    "thumbs up",
+    "yes",
+    "support this",
+    "good idea",
+    "great idea",
+    "i want this",
+    "vote for this"
+   ]
+  },
+  {
+   "id": "vote-down",
+   "label": "Vote against the open proposal",
+   "description": "Say no to the proposal on screen: a minus.",
+   "keywords": [
+    "i dont like this",
+    "i dont like it",
+    "i hate this",
+    "vote against",
+    "vote no",
+    "downvote",
+    "minus one",
+    "thumbs down",
+    "no",
+    "bad idea",
+    "terrible idea",
+    "i dont want this",
+    "against it"
+   ]
+  },
+  {
+   "id": "hide-trees",
+   "label": "Hide the trees",
+   "description": "Turn the trees off.",
+   "keywords": [
+    "hide the trees",
+    "trees off",
+    "turn off the trees",
+    "turn the trees off",
+    "no trees",
+    "without trees",
+    "get rid of the trees"
+   ]
+  },
+  {
+   "id": "show-trees",
+   "label": "Show the trees",
+   "description": "Turn the trees back on.",
+   "keywords": [
+    "show the trees",
+    "trees on",
+    "turn on the trees",
+    "turn the trees on",
+    "bring back the trees",
+    "trees back"
+   ]
+  },
+  {
+   "id": "hide-buildings",
+   "label": "Hide the buildings",
+   "description": "Turn the buildings off.",
+   "keywords": [
+    "hide the buildings",
+    "buildings off",
+    "turn off the buildings",
+    "turn the buildings off",
+    "no buildings",
+    "without buildings",
+    "get rid of the buildings"
+   ]
+  },
+  {
+   "id": "show-buildings",
+   "label": "Show the buildings",
+   "description": "Turn the buildings back on.",
+   "keywords": [
+    "show the buildings",
+    "buildings on",
+    "turn on the buildings",
+    "turn the buildings on",
+    "bring back the buildings",
+    "buildings back"
+   ]
+  },
+  {
+   "id": "hide-both",
+   "label": "Hide the trees and buildings",
+   "description": "Turn both the trees and the buildings off, to see the ground.",
+   "keywords": [
+    "hide the trees and buildings",
+    "hide the trees and the buildings",
+    "hide the buildings and trees",
+    "just the ground",
+    "bare ground",
+    "hide everything"
+   ]
+  },
+  {
+   "id": "show-both",
+   "label": "Show the trees and buildings",
+   "description": "Turn both the trees and the buildings back on.",
+   "keywords": [
+    "show the trees and buildings",
+    "show the trees and the buildings",
+    "show the buildings and trees",
+    "bring everything back",
+    "show everything"
+   ]
+  },
+  {
+   "id": "place:ramp",
+   "label": "Show me the ramp",
+   "description": "Fly the camera to the ramp.",
+   "keywords": [
+    "the ramp",
+    "off ramp",
+    "exit ramp",
+    "exit 12",
+    "exit twelve",
+    "the exit"
+   ]
+  },
+  {
+   "id": "place:viaduct",
+   "label": "Show me the viaduct",
+   "description": "Fly the camera to the viaduct.",
+   "keywords": [
+    "viaduct",
+    "riverside drive viaduct",
+    "under the bridge",
+    "the overpass"
+   ]
+  },
+  {
+   "id": "place:park",
+   "label": "Show me Riverside Park",
+   "description": "Fly the camera to Riverside Park.",
+   "keywords": [
+    "riverside park",
+    "the park"
+   ]
+  },
+  {
+   "id": "place:campus",
+   "label": "Show me Columbia",
+   "description": "Fly the camera to Columbia.",
+   "keywords": [
+    "columbia",
+    "the campus",
+    "manhattanville",
+    "the university"
+   ]
+  },
+  {
+   "id": "place:overview",
+   "label": "Show me the whole map",
+   "description": "Fly the camera to the whole map.",
+   "keywords": [
+    "the whole map",
+    "zoom out",
+    "overview",
+    "everything",
+    "the whole area"
+   ]
+  },
+  {
+   "id": "go:239d7d89-5be6-4f03-9494-146b8b83863f",
+   "label": "Show me Close it to cars",
+   "description": "Find the existing proposal Close it to cars already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Close it to cars"
+   ]
+  },
+  {
+   "id": "go:677c21af-b192-4f6b-9a20-39b4ecab8602",
+   "label": "Show me Fitness station",
+   "description": "Find the existing proposal Fitness station already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Fitness station",
+    "fitness equipment",
+    "outdoor gym",
+    "exercise equipment",
+    "pull up bars",
+    "pullup bars",
+    "calisthenics",
+    "workout",
+    "parallel bars",
+    "exercise stations"
+   ]
+  },
+  {
+   "id": "go:83a341ea-4a91-4aa3-a079-96cc86386eb4",
+   "label": "Show me Boardwalk",
+   "description": "Find the existing proposal Boardwalk already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Boardwalk",
+    "timber walkway",
+    "wooden path",
+    "decking"
+   ]
+  },
+  {
+   "id": "go:6a536daa-df0e-40a8-b6d1-94a6831b05b2",
+   "label": "Show me Pollinator meadow",
+   "description": "Find the existing proposal Pollinator meadow already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Pollinator meadow",
+    "meadow",
+    "wildflowers",
+    "wildflower",
+    "pollinator garden",
+    "bird garden",
+    "butterfly garden",
+    "native plants",
+    "habitat",
+    "prairie"
+   ]
+  },
+  {
+   "id": "go:f9275f1f-d729-4152-a451-89fe30c79d4c",
+   "label": "Show me Community garden",
+   "description": "Find the existing proposal Community garden already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Community garden",
+    "raised beds",
+    "raised bed",
+    "garden plots",
+    "allotment",
+    "vegetable garden",
+    "greenthumb",
+    "urban farm"
+   ]
+  },
+  {
+   "id": "go:5bcd4ddd-4864-4f2f-91ec-70fc68542fa1",
+   "label": "Show me bus shelter",
+   "description": "Find the existing proposal bus shelter already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "bus shelter",
+    "bus stop",
+    "shelter",
+    "transit stop",
+    "bus bench"
+   ]
+  },
+  {
+   "id": "go:6d0feed9-acdb-4a9e-8f1c-d133beee90b9",
+   "label": "Show me Performance stage",
+   "description": "Find the existing proposal Performance stage already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Performance stage",
+    "stage",
+    "bandshell",
+    "band shell",
+    "performance space",
+    "concert stage",
+    "bandstand",
+    "outdoor theater"
+   ]
+  },
+  {
+   "id": "go:16da6f40-b575-494f-b800-bd5d1d83831a",
+   "label": "Show me bike parking",
+   "description": "Find the existing proposal bike parking already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "bike parking",
+    "bike rack",
+    "bike racks",
+    "bike corral",
+    "bike locker",
+    "scooter parking"
+   ]
+  },
+  {
+   "id": "go:acb2f7e8-05f5-4930-9e38-6cc116c19da6",
+   "label": "Show me seating",
+   "description": "Find the existing proposal seating already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "seating",
+    "chairs",
+    "tables",
+    "cafe tables",
+    "lounge chairs",
+    "movable chairs",
+    "umbrellas",
+    "hammock"
+   ]
+  },
+  {
+   "id": "go:fa20e560-4c0a-43ef-9cb3-49aa5b003ad7",
+   "label": "Show me bench",
+   "description": "Find the existing proposal bench already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "bench",
+    "benches",
+    "park bench"
+   ]
+  },
+  {
+   "id": "go:f4405ae2-f4a5-4e26-a890-be22a81fbac4",
+   "label": "Show me Barbecue area",
+   "description": "Find the existing proposal Barbecue area already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Barbecue area",
+    "barbecue",
+    "barbeque",
+    "bbq",
+    "grill",
+    "grills",
+    "cookout",
+    "grilling"
+   ]
+  },
+  {
+   "id": "go:ed0aa781-4a57-41f8-b740-d8ba934113ed",
+   "label": "Show me Basketball court",
+   "description": "Find the existing proposal Basketball court already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Basketball court",
+    "basketball",
+    "hoops"
+   ]
+  },
+  {
+   "id": "go:874bdac4-bc3c-424a-8d5b-8f2f53139aa5",
+   "label": "Show me Tennis court",
+   "description": "Find the existing proposal Tennis court already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Tennis court",
+    "tennis"
+   ]
+  },
+  {
+   "id": "go:028ef097-e3e5-41ba-b9be-5caa6e76b8c4",
+   "label": "Show me bike lane",
+   "description": "Find the existing proposal bike lane already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "bike lane",
+    "bike route",
+    "cycle lane",
+    "greenway"
+   ]
+  },
+  {
+   "id": "go:3e88a30e-80e1-45c6-b75d-3e6049f147df",
+   "label": "Show me pedestrian bridge",
+   "description": "Find the existing proposal pedestrian bridge already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "pedestrian bridge",
+    "footbridge",
+    "overpass",
+    "skybridge"
+   ]
+  },
+  {
+   "id": "go:b89e31b9-f521-4c10-b807-48f1e537106a",
+   "label": "Show me Hiking trail",
+   "description": "Find the existing proposal Hiking trail already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Hiking trail"
+   ]
+  },
+  {
+   "id": "go:cc80dd0c-1971-4097-a1c0-4a0810fc666a",
+   "label": "Show me crosswalk",
+   "description": "Find the existing proposal crosswalk already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "crosswalk",
+    "zebra",
+    "crossing"
+   ]
+  },
+  {
+   "id": "go:a3c86ad96cb442bfa3650ab8713704b1",
+   "label": "Show me Basketball hoop",
+   "description": "Find the existing proposal Basketball hoop already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Basketball hoop"
+   ]
+  },
+  {
+   "id": "go:d4ffae753fab49ca877afa3d98db1ab0",
+   "label": "Show me Amtrak gravel storage lane",
+   "description": "Find the existing proposal Amtrak gravel storage lane already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Amtrak gravel storage lane"
+   ]
+  },
+  {
+   "id": "go:ef6fbee6-7181-4ed0-8ab4-9c4c48299214",
+   "label": "Show me stairs",
+   "description": "Find the existing proposal stairs already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "stairs",
+    "steps",
+    "staircase",
+    "stairway",
+    "stair"
+   ]
+  },
+  {
+   "id": "go:abdc2b33-69fd-485d-9322-f36232caee1d",
+   "label": "Show me Food truck",
+   "description": "Find the existing proposal Food truck already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Food truck",
+    "food cart",
+    "taco truck",
+    "ice cream truck",
+    "street food"
+   ]
+  },
+  {
+   "id": "go:5454b523-c9ba-4eab-a3d6-dfc1157c3383",
+   "label": "Show me Remove tree",
+   "description": "Find the existing proposal Remove tree already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Remove tree"
+   ]
+  },
+  {
+   "id": "go:9a0481e3-52a6-4645-8946-2cd58b346b3b",
+   "label": "Show me planter boxes",
+   "description": "Find the existing proposal planter boxes already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "planter boxes",
+    "planter",
+    "planters",
+    "flower box",
+    "flower bed",
+    "garden",
+    "hedge",
+    "shrubs",
+    "reading garden"
+   ]
+  },
+  {
+   "id": "go:6557ec97-a29b-4820-a2c6-6644df663a4d",
+   "label": "Show me Lawn",
+   "description": "Find the existing proposal Lawn already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Lawn",
+    "open lawn",
+    "grass",
+    "great lawn",
+    "green space",
+    "turf"
+   ]
+  },
+  {
+   "id": "add:add-tree",
+   "label": "Put a new tree here",
+   "description": "Create a new proposal for one more tree at this spot (add, put, build, I want one here): Plant a street tree",
+   "keywords": [
+    "add tree",
+    "put tree",
+    "new tree",
+    "tree here",
+    "shade tree here",
+    "street tree here",
+    "trees here",
+    "orchard here",
+    "fruit tree here"
+   ]
+  },
+  {
+   "id": "add:add-bench",
+   "label": "Put a new bench here",
+   "description": "Create a new proposal for one more bench at this spot (add, put, build, I want one here): A public bench to sit on",
+   "keywords": [
+    "add bench",
+    "put bench",
+    "new bench",
+    "bench here",
+    "benches here",
+    "park bench here"
+   ]
+  },
+  {
+   "id": "add:add-seating",
+   "label": "Put a new seating here",
+   "description": "Create a new proposal for one more seating at this spot (add, put, build, I want one here): Movable tables and chairs.",
+   "keywords": [
+    "add seating",
+    "put seating",
+    "new seating",
+    "seating here",
+    "chairs here",
+    "tables here",
+    "cafe tables here",
+    "lounge chairs here",
+    "movable chairs here",
+    "umbrellas here",
+    "hammock here"
+   ]
+  },
+  {
+   "id": "add:food-truck",
+   "label": "Put a new Food truck here",
+   "description": "Create a new proposal for one more Food truck at this spot (add, put, build, I want one here): A food truck or a food cart parked here.",
+   "keywords": [
+    "add Food truck",
+    "put Food truck",
+    "new Food truck",
+    "Food truck here",
+    "food cart here",
+    "taco truck here",
+    "ice cream truck here",
+    "street food here"
+   ]
+  },
+  {
+   "id": "add:ping-pong-table",
+   "label": "Put a new Ping-pong table here",
+   "description": "Create a new proposal for one more Ping-pong table at this spot (add, put, build, I want one here): An outdoor table-tennis table.",
+   "keywords": [
+    "add Ping-pong table",
+    "put Ping-pong table",
+    "new Ping-pong table",
+    "Ping-pong table here",
+    "ping pong here",
+    "table tennis here"
+   ]
+  },
+  {
+   "id": "add:skate-park",
+   "label": "Put a new Skate park here",
+   "description": "Create a new proposal for one more Skate park at this spot (add, put, build, I want one here): A skate park or skate spot.",
+   "keywords": [
+    "add Skate park",
+    "put Skate park",
+    "new Skate park",
+    "Skate park here",
+    "skatepark here",
+    "skate spot here",
+    "bmx here",
+    "pump track here",
+    "roller rink here"
+   ]
+  },
+  {
+   "id": "add:add-planter-boxes",
+   "label": "Put a new planter boxes here",
+   "description": "Create a new proposal for one more planter boxes at this spot (add, put, build, I want one here): Planters on the sidewalk or street",
+   "keywords": [
+    "add planter boxes",
+    "put planter boxes",
+    "new planter boxes",
+    "planter boxes here",
+    "planter here",
+    "planters here",
+    "flower box here",
+    "flower bed here",
+    "garden here",
+    "hedge here",
+    "shrubs here",
+    "reading garden here"
+   ]
+  },
+  {
+   "id": "add:add-intersection-lighting",
+   "label": "Put a new intersection lighting here",
+   "description": "Create a new proposal for one more intersection lighting at this spot (add, put, build, I want one here): Street or pedestrian lighting where it is too dark",
+   "keywords": [
+    "add intersection lighting",
+    "put intersection lighting",
+    "new intersection lighting",
+    "intersection lighting here",
+    "street light here",
+    "streetlight here",
+    "lighting here",
+    "lamp post here",
+    "lights here",
+    "light at night here",
+    "dark corner here"
+   ]
+  },
+  {
+   "id": "add:add-bus-shelter",
+   "label": "Put a new bus shelter here",
+   "description": "Create a new proposal for one more bus shelter at this spot (add, put, build, I want one here): A shelter at a bus stop",
+   "keywords": [
+    "add bus shelter",
+    "put bus shelter",
+    "new bus shelter",
+    "bus shelter here",
+    "bus stop here",
+    "shelter here",
+    "transit stop here",
+    "bus bench here"
+   ]
+  },
+  {
+   "id": "add:playground",
+   "label": "Put a new Playground here",
+   "description": "Create a new proposal for one more Playground at this spot (add, put, build, I want one here): Swings, slides and climbing things for children.",
+   "keywords": [
+    "add Playground",
+    "put Playground",
+    "new Playground",
+    "Playground here",
+    "play area here",
+    "swings here",
+    "slide here",
+    "jungle gym here",
+    "play structure here"
+   ]
+  },
+  {
+   "id": "add:tennis-court",
+   "label": "Put a new Tennis court here",
+   "description": "Create a new proposal for one more Tennis court at this spot (add, put, build, I want one here): A tennis court.",
+   "keywords": [
+    "add Tennis court",
+    "put Tennis court",
+    "new Tennis court",
+    "Tennis court here",
+    "tennis here"
+   ]
+  },
+  {
+   "id": "add:basketball-court",
+   "label": "Put a new Basketball court here",
+   "description": "Create a new proposal for one more Basketball court at this spot (add, put, build, I want one here): A basketball court.",
+   "keywords": [
+    "add Basketball court",
+    "put Basketball court",
+    "new Basketball court",
+    "Basketball court here",
+    "basketball here",
+    "hoops here"
+   ]
+  },
+  {
+   "id": "add:market-stalls",
+   "label": "Put a new Market stalls here",
+   "description": "Create a new proposal for one more Market stalls at this spot (add, put, build, I want one here): A weekly market, a farmers' market or a row of stalls.",
+   "keywords": [
+    "add Market stalls",
+    "put Market stalls",
+    "new Market stalls",
+    "Market stalls here",
+    "market here",
+    "farmers market here",
+    "greenmarket here",
+    "flea market here",
+    "stall here",
+    "vendor here",
+    "pop-up shop here"
+   ]
+  },
+  {
+   "id": "add:public-art",
+   "label": "Put a new Public art here",
+   "description": "Create a new proposal for one more Public art at this spot (add, put, build, I want one here): A mural, a sculpture or an art installation.",
+   "keywords": [
+    "add Public art",
+    "put Public art",
+    "new Public art",
+    "Public art here",
+    "mural here",
+    "sculpture here",
+    "statue here",
+    "art installation here",
+    "outdoor movies here",
+    "memorial here",
+    "monument here",
+    "history plaque here",
+    "light art here"
+   ]
+  },
+  {
+   "id": "add:rain-garden",
+   "label": "Put a new Rain garden here",
+   "description": "Create a new proposal for one more Rain garden at this spot (add, put, build, I want one here): A planted hollow that soaks up rain from the street, with wild plants for birds and bees.",
+   "keywords": [
+    "add Rain garden",
+    "put Rain garden",
+    "new Rain garden",
+    "Rain garden here",
+    "bioswale here",
+    "swale here",
+    "wetland here",
+    "pond here",
+    "stormwater garden here"
+   ]
+  },
+  {
+   "id": "add:pickleball-court",
+   "label": "Put a new Pickleball court here",
+   "description": "Create a new proposal for one more Pickleball court at this spot (add, put, build, I want one here): A pickleball court with its net: 20 × 44 ft lines on a 30 × 60 ft surface.",
+   "keywords": [
+    "add Pickleball court",
+    "put Pickleball court",
+    "new Pickleball court",
+    "Pickleball court here",
+    "pickleball here",
+    "pickle ball here",
+    "pickle ball court here"
+   ]
+  },
+  {
+   "id": "add:sand-volleyball-court",
+   "label": "Put a new Sand volleyball court here",
+   "description": "Create a new proposal for one more Sand volleyball court at this spot (add, put, build, I want one here): A sand volleyball court: an 8 × 16 m court in a 12 × 20 m sand pit, with its net.",
+   "keywords": [
+    "add Sand volleyball court",
+    "put Sand volleyball court",
+    "new Sand volleyball court",
+    "Sand volleyball court here",
+    "volleyball here",
+    "beach volleyball here",
+    "sand volleyball here",
+    "volleyball court here",
+    "sand pit here",
+    "sand court here",
+    "volleyball pit here"
+   ]
+  },
+  {
+   "id": "add:ring-trek",
+   "label": "Put a new Ring trek here",
+   "description": "Create a new proposal for one more Ring trek at this spot (add, put, build, I want one here): Overhead rings to swing along hand over hand (monkey rings, monkey bars).",
+   "keywords": [
+    "add Ring trek",
+    "put Ring trek",
+    "new Ring trek",
+    "Ring trek here",
+    "monkey bars here",
+    "monkey rings here",
+    "overhead rings here",
+    "overhead ladder here",
+    "rings here"
+   ]
+  },
+  {
+   "id": "add:handball-court",
+   "label": "Put a new Handball court here",
+   "description": "Create a new proposal for one more Handball court at this spot (add, put, build, I want one here): A one-wall handball court: a 20 ft wall and a 34 ft floor.",
+   "keywords": [
+    "add Handball court",
+    "put Handball court",
+    "new Handball court",
+    "Handball court here",
+    "handball here",
+    "handball wall here",
+    "wall ball here",
+    "wallball here",
+    "one wall here"
+   ]
+  },
+  {
+   "id": "add:bocce-court",
+   "label": "Put a new Bocce court here",
+   "description": "Create a new proposal for one more Bocce court at this spot (add, put, build, I want one here): A bocce court: a long gravel lane in a timber frame.",
+   "keywords": [
+    "add Bocce court",
+    "put Bocce court",
+    "new Bocce court",
+    "Bocce court here",
+    "bocce here",
+    "bocce ball here",
+    "boules here",
+    "petanque here"
+   ]
+  },
+  {
+   "id": "add:mini-pitch",
+   "label": "Put a new Mini pitch here",
+   "description": "Create a new proposal for one more Mini pitch at this spot (add, put, build, I want one here): A small-sided turf pitch for soccer and other field games.",
+   "keywords": [
+    "add Mini pitch",
+    "put Mini pitch",
+    "new Mini pitch",
+    "Mini pitch here",
+    "soccer field here",
+    "soccer pitch here",
+    "futsal here",
+    "turf field here",
+    "football pitch here",
+    "cricket here",
+    "ball field here"
+   ]
+  },
+  {
+   "id": "add:fitness-station",
+   "label": "Put a new Fitness station here",
+   "description": "Create a new proposal for one more Fitness station at this spot (add, put, build, I want one here): Outdoor fitness equipment: pull-up and parallel bars, a sit-up bench.",
+   "keywords": [
+    "add Fitness station",
+    "put Fitness station",
+    "new Fitness station",
+    "Fitness station here",
+    "fitness equipment here",
+    "outdoor gym here",
+    "exercise equipment here",
+    "pull up bars here",
+    "pullup bars here",
+    "calisthenics here",
+    "workout here",
+    "parallel bars here",
+    "exercise stations here"
+   ]
+  },
+  {
+   "id": "add:swings",
+   "label": "Put a new Swings here",
+   "description": "Create a new proposal for one more Swings at this spot (add, put, build, I want one here): A swing set.",
+   "keywords": [
+    "add Swings",
+    "put Swings",
+    "new Swings",
+    "Swings here",
+    "swing set here",
+    "swing here",
+    "adult swings here"
+   ]
+  },
+  {
+   "id": "add:climbing-boulder",
+   "label": "Put a new Climbing boulder here",
+   "description": "Create a new proposal for one more Climbing boulder at this spot (add, put, build, I want one here): A climbing boulder on a soft surface.",
+   "keywords": [
+    "add Climbing boulder",
+    "put Climbing boulder",
+    "new Climbing boulder",
+    "Climbing boulder here",
+    "boulder here",
+    "climbing wall here",
+    "bouldering here",
+    "climbing rocks here"
+   ]
+  },
+  {
+   "id": "add:chess-tables",
+   "label": "Put a new Chess tables here",
+   "description": "Create a new proposal for one more Chess tables at this spot (add, put, build, I want one here): Game tables with stools, for chess, checkers and dominoes.",
+   "keywords": [
+    "add Chess tables",
+    "put Chess tables",
+    "new Chess tables",
+    "Chess tables here",
+    "chess table here",
+    "chess here",
+    "checkers here",
+    "game tables here",
+    "game table here",
+    "dominoes here"
+   ]
+  },
+  {
+   "id": "add:spray-shower",
+   "label": "Put a new Spray shower here",
+   "description": "Create a new proposal for one more Spray shower at this spot (add, put, build, I want one here): A spray shower or splash pad for hot days.",
+   "keywords": [
+    "add Spray shower",
+    "put Spray shower",
+    "new Spray shower",
+    "Spray shower here",
+    "splash pad here",
+    "sprinkler here",
+    "sprinklers here",
+    "water play here",
+    "spray here"
+   ]
+  },
+  {
+   "id": "add:picnic-area",
+   "label": "Put a new Picnic area here",
+   "description": "Create a new proposal for one more Picnic area at this spot (add, put, build, I want one here): Picnic tables with a bin.",
+   "keywords": [
+    "add Picnic area",
+    "put Picnic area",
+    "new Picnic area",
+    "Picnic area here",
+    "picnic tables here",
+    "picnic table here",
+    "picnic here"
+   ]
+  },
+  {
+   "id": "add:pergola",
+   "label": "Put a new Pergola here",
+   "description": "Create a new proposal for one more Pergola at this spot (add, put, build, I want one here): A pergola: posts and slatted beams for shade, with a bench under it.",
+   "keywords": [
+    "add Pergola",
+    "put Pergola",
+    "new Pergola",
+    "Pergola here",
+    "arbor here",
+    "trellis here",
+    "gazebo here"
+   ]
+  },
+  {
+   "id": "add:shade-sail",
+   "label": "Put a new Shade sail here",
+   "description": "Create a new proposal for one more Shade sail at this spot (add, put, build, I want one here): A shade sail on three posts.",
+   "keywords": [
+    "add Shade sail",
+    "put Shade sail",
+    "new Shade sail",
+    "Shade sail here",
+    "shade structure here",
+    "canopy here",
+    "shade here",
+    "sun shade here"
+   ]
+  },
+  {
+   "id": "add:scenic-overlook",
+   "label": "Put a new Scenic overlook here",
+   "description": "Create a new proposal for one more Scenic overlook at this spot (add, put, build, I want one here): A deck with a railing to look out from, over the park and the river.",
+   "keywords": [
+    "add Scenic overlook",
+    "put Scenic overlook",
+    "new Scenic overlook",
+    "Scenic overlook here",
+    "overlook here",
+    "lookout here",
+    "viewing platform here",
+    "belvedere here",
+    "viewpoint here",
+    "view of the river here",
+    "observation deck here"
+   ]
+  },
+  {
+   "id": "add:performance-stage",
+   "label": "Put a new Performance stage here",
+   "description": "Create a new proposal for one more Performance stage at this spot (add, put, build, I want one here): A stage or bandshell for music and performances.",
+   "keywords": [
+    "add Performance stage",
+    "put Performance stage",
+    "new Performance stage",
+    "Performance stage here",
+    "stage here",
+    "bandshell here",
+    "band shell here",
+    "performance space here",
+    "concert stage here",
+    "bandstand here",
+    "outdoor theater here"
+   ]
+  },
+  {
+   "id": "add:amphitheater",
+   "label": "Put a new Amphitheater here",
+   "description": "Create a new proposal for one more Amphitheater at this spot (add, put, build, I want one here): Steps in a half ring to sit on, facing a stage or the view.",
+   "keywords": [
+    "add Amphitheater",
+    "put Amphitheater",
+    "new Amphitheater",
+    "Amphitheater here",
+    "amphitheatre here",
+    "steps to sit on here",
+    "seating steps here",
+    "bleachers here",
+    "tiered seating here"
+   ]
+  },
+  {
+   "id": "add:community-garden",
+   "label": "Put a new Community garden here",
+   "description": "Create a new proposal for one more Community garden at this spot (add, put, build, I want one here): A community garden of raised beds behind a low fence.",
+   "keywords": [
+    "add Community garden",
+    "put Community garden",
+    "new Community garden",
+    "Community garden here",
+    "raised beds here",
+    "raised bed here",
+    "garden plots here",
+    "allotment here",
+    "vegetable garden here",
+    "greenthumb here",
+    "urban farm here"
+   ]
+  },
+  {
+   "id": "add:lawn",
+   "label": "Put a new Lawn here",
+   "description": "Create a new proposal for one more Lawn at this spot (add, put, build, I want one here): An open lawn.",
+   "keywords": [
+    "add Lawn",
+    "put Lawn",
+    "new Lawn",
+    "Lawn here",
+    "open lawn here",
+    "grass here",
+    "great lawn here",
+    "green space here",
+    "turf here"
+   ]
+  },
+  {
+   "id": "add:pollinator-meadow",
+   "label": "Put a new Pollinator meadow here",
+   "description": "Create a new proposal for one more Pollinator meadow at this spot (add, put, build, I want one here): A meadow of wildflowers and grasses for bees, butterflies and birds.",
+   "keywords": [
+    "add Pollinator meadow",
+    "put Pollinator meadow",
+    "new Pollinator meadow",
+    "Pollinator meadow here",
+    "meadow here",
+    "wildflowers here",
+    "wildflower here",
+    "pollinator garden here",
+    "bird garden here",
+    "butterfly garden here",
+    "native plants here",
+    "habitat here",
+    "prairie here"
+   ]
+  },
+  {
+   "id": "add:kayak-launch",
+   "label": "Put a new Kayak launch here",
+   "description": "Create a new proposal for one more Kayak launch at this spot (add, put, build, I want one here): A floating dock and ramp for kayaks and canoes.",
+   "keywords": [
+    "add Kayak launch",
+    "put Kayak launch",
+    "new Kayak launch",
+    "Kayak launch here",
+    "kayak here",
+    "kayaks here",
+    "canoe here",
+    "canoes here",
+    "boat launch here",
+    "kayaking here",
+    "boathouse here",
+    "water access here",
+    "fishing pier here",
+    "dock here"
+   ]
+  },
+  {
+   "id": "add:barbecue-area",
+   "label": "Put a new Barbecue area here",
+   "description": "Create a new proposal for one more Barbecue area at this spot (add, put, build, I want one here): Pedestal grills and a picnic table, as in NYC Parks' barbecuing areas.",
+   "keywords": [
+    "add Barbecue area",
+    "put Barbecue area",
+    "new Barbecue area",
+    "Barbecue area here",
+    "barbecue here",
+    "barbeque here",
+    "bbq here",
+    "grill here",
+    "grills here",
+    "cookout here",
+    "grilling here"
+   ]
+  },
+  {
+   "id": "add:cafe-kiosk",
+   "label": "Put a new Cafe kiosk here",
+   "description": "Create a new proposal for one more Cafe kiosk at this spot (add, put, build, I want one here): A small cafe kiosk with a hatch and an awning.",
+   "keywords": [
+    "add Cafe kiosk",
+    "put Cafe kiosk",
+    "new Cafe kiosk",
+    "Cafe kiosk here",
+    "cafe here",
+    "kiosk here",
+    "coffee kiosk here",
+    "coffee stand here",
+    "snack bar here",
+    "concession here",
+    "concession stand here"
+   ]
+  },
+  {
+   "id": "add:bike-repair-stand",
+   "label": "Put a new Bike repair stand here",
+   "description": "Create a new proposal for one more Bike repair stand at this spot (add, put, build, I want one here): A fix-it stand with tools and a pump.",
+   "keywords": [
+    "add Bike repair stand",
+    "put Bike repair stand",
+    "new Bike repair stand",
+    "Bike repair stand here",
+    "bike repair here",
+    "repair stand here",
+    "fix it station here",
+    "fixit station here",
+    "bike pump here",
+    "air pump here",
+    "repair station here"
+   ]
+  },
+  {
+   "id": "add:wayfinding-sign",
+   "label": "Put a new Wayfinding sign here",
+   "description": "Create a new proposal for one more Wayfinding sign at this spot (add, put, build, I want one here): A park sign with a map and directions.",
+   "keywords": [
+    "add Wayfinding sign",
+    "put Wayfinding sign",
+    "new Wayfinding sign",
+    "Wayfinding sign here",
+    "wayfinding here",
+    "sign here",
+    "signs here",
+    "signage here",
+    "map sign here",
+    "signpost here",
+    "directions here"
+   ]
+  },
+  {
+   "id": "add:comfort-station",
+   "label": "Put a new Comfort station here",
+   "description": "Create a new proposal for one more Comfort station at this spot (add, put, build, I want one here): A public restroom (NYC Parks' comfort station).",
+   "keywords": [
+    "add Comfort station",
+    "put Comfort station",
+    "new Comfort station",
+    "Comfort station here",
+    "restroom here",
+    "restrooms here",
+    "bathroom here",
+    "bathrooms here",
+    "toilet here",
+    "toilets here",
+    "public toilet here",
+    "public restroom here"
+   ]
+  },
+  {
+   "id": "add:drinking-fountain",
+   "label": "Put a new Drinking fountain here",
+   "description": "Create a new proposal for one more Drinking fountain at this spot (add, put, build, I want one here): A drinking fountain with a bottle filler.",
+   "keywords": [
+    "add Drinking fountain",
+    "put Drinking fountain",
+    "new Drinking fountain",
+    "Drinking fountain here",
+    "water fountain here",
+    "fountain here",
+    "bottle filler here",
+    "hydration station here",
+    "water bottle refill here"
+   ]
+  },
+  {
+   "id": "add:litter-and-recycling-bins",
+   "label": "Put a new Litter and recycling bins here",
+   "description": "Create a new proposal for one more Litter and recycling bins at this spot (add, put, build, I want one here): A pair of litter and recycling baskets.",
+   "keywords": [
+    "add Litter and recycling bins",
+    "put Litter and recycling bins",
+    "new Litter and recycling bins",
+    "Litter and recycling bins here",
+    "trash can here",
+    "trash cans here",
+    "garbage can here",
+    "litter basket here",
+    "recycling here",
+    "bins here",
+    "trash here",
+    "garbage here",
+    "waste here"
+   ]
+  },
+  {
+   "id": "add:dog-run",
+   "label": "Put a new Dog run here",
+   "description": "Create a new proposal for one more Dog run at this spot (add, put, build, I want one here): A fenced dog run.",
+   "keywords": [
+    "add Dog run",
+    "put Dog run",
+    "new Dog run",
+    "Dog run here",
+    "dog park here",
+    "dogs here",
+    "dog here",
+    "off leash here"
+   ]
+  },
+  {
+   "id": "add:granite-blocks",
+   "label": "Put a new Granite blocks here",
+   "description": "Create a new proposal for one more Granite blocks at this spot (add, put, build, I want one here): Granite blocks and bollards closing a street to cars, as in NYC's plazas.",
+   "keywords": [
+    "add Granite blocks",
+    "put Granite blocks",
+    "new Granite blocks",
+    "Granite blocks here",
+    "granite block here",
+    "bollards here",
+    "car barrier here",
+    "close to cars here",
+    "block cars here",
+    "jersey barrier here",
+    "no cars here"
+   ]
+  },
+  {
+   "id": "add:fix-dangerous-intersection",
+   "label": "Put a new Fix dangerous intersection here",
+   "description": "Create a new proposal for one more Fix dangerous intersection at this spot (add, put, build, I want one here): An intersection where crossing, turning or speeding makes it dangerous; make it safer",
+   "keywords": [
+    "add Fix dangerous intersection",
+    "put Fix dangerous intersection",
+    "new Fix dangerous intersection",
+    "Fix dangerous intersection here",
+    "dangerous intersection here",
+    "dangerous crossing here",
+    "safer intersection here"
+   ]
+  },
+  {
+   "id": "add:add-pedestrian-signal",
+   "label": "Put a new pedestrian signal here",
+   "description": "Create a new proposal for one more pedestrian signal at this spot (add, put, build, I want one here): A walk signal for people crossing where there is none",
+   "keywords": [
+    "add pedestrian signal",
+    "put pedestrian signal",
+    "new pedestrian signal",
+    "pedestrian signal here",
+    "walk signal here",
+    "leading pedestrian interval here"
+   ]
+  },
+  {
+   "id": "add:fix-signal-timing",
+   "label": "Put a new Fix signal timing here",
+   "description": "Create a new proposal for one more Fix signal timing at this spot (add, put, build, I want one here): Change how a traffic light's phases are timed",
+   "keywords": [
+    "add Fix signal timing",
+    "put Fix signal timing",
+    "new Fix signal timing",
+    "Fix signal timing here",
+    "signal timing here",
+    "light timing here",
+    "green wave here"
+   ]
+  },
+  {
+   "id": "add:daylight-this-corner",
+   "label": "Put a new Daylight this corner here",
+   "description": "Create a new proposal for one more Daylight this corner at this spot (add, put, build, I want one here): Remove parking at a corner so drivers and walkers can see each other",
+   "keywords": [
+    "add Daylight this corner",
+    "put Daylight this corner",
+    "new Daylight this corner",
+    "Daylight this corner here",
+    "daylighting here",
+    "daylight here",
+    "clear corner here"
+   ]
+  },
+  {
+   "id": "add:add-curb-extension",
+   "label": "Put a new curb extension here",
+   "description": "Create a new proposal for one more curb extension at this spot (add, put, build, I want one here): Extend the sidewalk into the parking lane at a corner to shorten the crossing",
+   "keywords": [
+    "add curb extension",
+    "put curb extension",
+    "new curb extension",
+    "curb extension here",
+    "bulb out here",
+    "neckdown here"
+   ]
+  },
+  {
+   "id": "add:add-raised-crosswalk",
+   "label": "Put a new raised crosswalk here",
+   "description": "Create a new proposal for one more raised crosswalk at this spot (add, put, build, I want one here): A crosswalk raised to sidewalk height so cars slow down",
+   "keywords": [
+    "add raised crosswalk",
+    "put raised crosswalk",
+    "new raised crosswalk",
+    "raised crosswalk here",
+    "raised crossing here",
+    "speed table crossing here"
+   ]
+  },
+  {
+   "id": "add:add-pedestrian-refuge-island",
+   "label": "Put a new pedestrian refuge island here",
+   "description": "Create a new proposal for one more pedestrian refuge island at this spot (add, put, build, I want one here): A median island where people crossing a wide street can wait",
+   "keywords": [
+    "add pedestrian refuge island",
+    "put pedestrian refuge island",
+    "new pedestrian refuge island",
+    "pedestrian refuge island here",
+    "refuge here",
+    "median island here",
+    "pedestrian island here"
+   ]
+  },
+  {
+   "id": "add:ban-turn-on-red",
+   "label": "Put a new Ban turn on red here",
+   "description": "Create a new proposal for one more Ban turn on red at this spot (add, put, build, I want one here): Stop drivers turning on a red light",
+   "keywords": [
+    "add Ban turn on red",
+    "put Ban turn on red",
+    "new Ban turn on red",
+    "Ban turn on red here",
+    "no turn on red here",
+    "turn ban here"
+   ]
+  },
+  {
+   "id": "add:add-pedestrian-plaza",
+   "label": "Put a new pedestrian plaza here",
+   "description": "Create a new proposal for one more pedestrian plaza at this spot (add, put, build, I want one here): Turn street space into a car-free plaza",
+   "keywords": [
+    "add pedestrian plaza",
+    "put pedestrian plaza",
+    "new pedestrian plaza",
+    "pedestrian plaza here",
+    "plaza here",
+    "public square here",
+    "piazza here",
+    "gathering space here",
+    "open street here"
+   ]
+  },
+  {
+   "id": "add:street-redesign",
+   "label": "Put a new Street redesign here",
+   "description": "Create a new proposal for one more Street redesign at this spot (add, put, build, I want one here): A broad redesign of a street or corridor",
+   "keywords": [
+    "add Street redesign",
+    "put Street redesign",
+    "new Street redesign",
+    "Street redesign here",
+    "complete street here",
+    "road redesign here",
+    "close the ramp here",
+    "remove the ramp here"
+   ]
+  },
+  {
+   "id": "add:add-bike-parking",
+   "label": "Put a new bike parking here",
+   "description": "Create a new proposal for one more bike parking at this spot (add, put, build, I want one here): Bike racks or bike parking",
+   "keywords": [
+    "add bike parking",
+    "put bike parking",
+    "new bike parking",
+    "bike parking here",
+    "bike rack here",
+    "bike racks here",
+    "bike corral here",
+    "bike locker here",
+    "scooter parking here"
+   ]
+  },
+  {
+   "id": "add:add-citibike-station",
+   "label": "Put a new Citibike station here",
+   "description": "Create a new proposal for one more Citibike station at this spot (add, put, build, I want one here): A bike-share dock",
+   "keywords": [
+    "add Citibike station",
+    "put Citibike station",
+    "new Citibike station",
+    "Citibike station here",
+    "citibike here",
+    "bike share here",
+    "bikeshare here",
+    "bike dock here"
+   ]
+  },
+  {
+   "id": "add:add-pedestrian-bridge",
+   "label": "Put a new pedestrian bridge here",
+   "description": "Create a new proposal for one more pedestrian bridge at this spot (add, put, build, I want one here): A bridge for people walking over a road, rail or water",
+   "keywords": [
+    "add pedestrian bridge",
+    "put pedestrian bridge",
+    "new pedestrian bridge",
+    "pedestrian bridge here",
+    "footbridge here",
+    "overpass here",
+    "skybridge here"
+   ]
+  },
+  {
+   "id": "add:fix-curb-cut",
+   "label": "Put a new Fix curb cut here",
+   "description": "Create a new proposal for one more Fix curb cut at this spot (add, put, build, I want one here): Repair a broken or missing curb ramp",
+   "keywords": [
+    "add Fix curb cut",
+    "put Fix curb cut",
+    "new Fix curb cut",
+    "Fix curb cut here",
+    "broken curb ramp here",
+    "fix ramp here"
+   ]
+  },
+  {
+   "id": "add:add-curb-cut",
+   "label": "Put a new curb cut here",
+   "description": "Create a new proposal for one more curb cut at this spot (add, put, build, I want one here): A new curb ramp at a crossing",
+   "keywords": [
+    "add curb cut",
+    "put curb cut",
+    "new curb cut",
+    "curb cut here",
+    "curb ramp here",
+    "pram ramp here"
+   ]
+  },
+  {
+   "id": "add:add-tactile-paving",
+   "label": "Put a new tactile paving here",
+   "description": "Create a new proposal for one more tactile paving at this spot (add, put, build, I want one here): Textured paving at a crossing for blind people",
+   "keywords": [
+    "add tactile paving",
+    "put tactile paving",
+    "new tactile paving",
+    "tactile paving here",
+    "tactile here",
+    "warning strip here",
+    "detectable warning here"
+   ]
+  },
+  {
+   "id": "add:add-audible-pedestrian-signal",
+   "label": "Put a new audible pedestrian signal here",
+   "description": "Create a new proposal for one more audible pedestrian signal at this spot (add, put, build, I want one here): A walk signal that makes sound for blind people",
+   "keywords": [
+    "add audible pedestrian signal",
+    "put audible pedestrian signal",
+    "new audible pedestrian signal",
+    "audible pedestrian signal here",
+    "audible signal here",
+    "accessible pedestrian signal here",
+    "talking signal here",
+    "aps here"
+   ]
+  },
+  {
+   "id": "add:extend-crossing-time",
+   "label": "Put a new Extend crossing time here",
+   "description": "Create a new proposal for one more Extend crossing time at this spot (add, put, build, I want one here): More time to cross on the walk signal",
+   "keywords": [
+    "add Extend crossing time",
+    "put Extend crossing time",
+    "new Extend crossing time",
+    "Extend crossing time here",
+    "more crossing time here",
+    "longer walk signal here"
+   ]
+  },
+  {
+   "id": "add:add-subway-elevator",
+   "label": "Put a new subway elevator here",
+   "description": "Create a new proposal for one more subway elevator at this spot (add, put, build, I want one here): An elevator at a subway station",
+   "keywords": [
+    "add subway elevator",
+    "put subway elevator",
+    "new subway elevator",
+    "subway elevator here",
+    "elevator here",
+    "lift here"
+   ]
+  },
+  {
+   "id": "add:fix-broken-elevator",
+   "label": "Put a new Fix broken elevator here",
+   "description": "Create a new proposal for one more Fix broken elevator at this spot (add, put, build, I want one here): Repair an out-of-service elevator",
+   "keywords": [
+    "add Fix broken elevator",
+    "put Fix broken elevator",
+    "new Fix broken elevator",
+    "Fix broken elevator here",
+    "broken elevator here",
+    "elevator out here"
+   ]
+  },
+  {
+   "id": "add:add-accessible-parking-space",
+   "label": "Put a new accessible parking space here",
+   "description": "Create a new proposal for one more accessible parking space at this spot (add, put, build, I want one here): A parking space for people with disabilities",
+   "keywords": [
+    "add accessible parking space",
+    "put accessible parking space",
+    "new accessible parking space",
+    "accessible parking space here",
+    "disabled parking here",
+    "accessible parking here",
+    "handicap parking here"
+   ]
+  },
+  {
+   "id": "add:clear-sidewalk-obstruction",
+   "label": "Put a new Clear sidewalk obstruction here",
+   "description": "Create a new proposal for one more Clear sidewalk obstruction at this spot (add, put, build, I want one here): Remove something blocking the sidewalk",
+   "keywords": [
+    "add Clear sidewalk obstruction",
+    "put Clear sidewalk obstruction",
+    "new Clear sidewalk obstruction",
+    "Clear sidewalk obstruction here",
+    "obstruction here",
+    "blocked sidewalk here",
+    "scaffolding here",
+    "clutter here"
+   ]
+  }
+ ]
+}
