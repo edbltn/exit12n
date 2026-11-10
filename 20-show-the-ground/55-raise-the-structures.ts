@@ -18,7 +18,7 @@ import {
 } from "./15-read-the-data-files";
 import type { GroundGrids } from "./20-load-the-ground";
 import type { Overlay } from "./45-paint-the-overlay";
-import { canopyOf, isConifer, modelledTrees, treeMeshes, treeVariant, treesFromTable, type TreeChunks, type TreeLevels } from "./56-raise-the-trees";
+import { TREE_LOD, canopyOf, isConifer, modelledTrees, treeMeshes, treeVariant, treesFromTable, type TreeChunks, type TreeLevels } from "./56-raise-the-trees";
 import { buildingsMesh, lod2FromWeb, type Lod2 } from "./57-raise-the-buildings";
 import { deckMeshes } from "./58-raise-the-decks";
 import { pierMesh } from "./59-raise-the-piers";
@@ -46,7 +46,7 @@ export interface Structures {
   /** Fetch the site and the scan again and rebuild every layer, disposing the old meshes. */
   reload(): Promise<void>;
   /** Show what the zoom distance and the camera call for (trees and their chunks' detail, labels); true when anything changed. */
-  setZoom(distanceM: number, camera?: Vector3): boolean;
+  setZoom(distanceM: number, camera?: Vector3, treeLod?: typeof TREE_LOD): boolean;
 }
 
 /** City Edit's five tree models, the originals (1.05 MB) and their medium decimations (0.23 MB; ./models/trees, see
@@ -176,9 +176,9 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     for (const l of layers.features.children) l.visible = labels;
     return true;
   }
-  function setZoom(distanceM: number, camera?: Vector3): boolean {
+  function setZoom(distanceM: number, camera?: Vector3, treeLod = TREE_LOD): boolean {
     zoomM = distanceM;
-    const changed = (shown.trees === 2 || zoomM < TREES_FULL_M) && !!camera && !!chunks?.update(camera);
+    const changed = (shown.trees === 2 || zoomM < TREES_FULL_M) && !!camera && !!chunks?.update(camera, treeLod);
     if (!applyZoom(false) && !changed) return false;
     Object.assign(out.stats, countTriangles(group)); // what draws now, with the chunks at their levels
     return true;

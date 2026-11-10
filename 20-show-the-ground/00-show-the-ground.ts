@@ -18,7 +18,7 @@ import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { edgeTheBoard } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
-import { FIRST_VIEW } from "./36-open-at-the-ramp";
+import { FIRST_VIEW, FIRST_VIEW_DETAIL, FirstViewDetail } from "./36-open-at-the-ramp";
 import { palette, toSun } from "./38-choose-the-palette";
 import { orthoStandIn, shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
@@ -243,6 +243,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const distanceParam = Number(params.get("distance"));
   const first = views[params.get("view") ?? "start"] ?? views.start!;
   rig.goTo(distanceParam > 0 ? { ...first, distance: MathUtils.clamp(distanceParam, RIG.minDistanceM, RIG.maxDistanceM) } : first, false);
+  // lighter while the camera still sits on the first view it opened on (36); full for good once it moves away
+  const firstDetail = new FirstViewDetail(first === views.start && !(distanceParam > 0));
 
   // ── picking ────────────────────────────────────────────────────────────
   const raycaster = new Raycaster();
@@ -294,8 +296,9 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     const stillMoving = rig.update(dt);
     setMoving(stillMoving || rig.interacting);
     aimTheSun(focusPoint.set(rig.pose.x, rig.focusZ, -rig.pose.y), rig.pose.distance);
-    frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight).verticesInView;
-    structures?.setZoom(rig.pose.distance, camera.position);
+    const light = firstDetail.light(rig.pose);
+    frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight, light ? FIRST_VIEW_DETAIL.terrain : undefined).verticesInView;
+    structures?.setZoom(rig.pose.distance, camera.position, light ? FIRST_VIEW_DETAIL.trees : undefined);
     frameHooks.forEach((cb) => cb());
     if (groundText.update(camera, rig.pose, rig.pose.distance, { width: container.clientWidth, height: container.clientHeight })) requestRender();
     renderer.render(scene, camera);

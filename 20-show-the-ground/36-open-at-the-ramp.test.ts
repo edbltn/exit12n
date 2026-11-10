@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { FIRST_VIEW, POSTER_AT } from "./36-open-at-the-ramp";
+import { FIRST_VIEW, FIRST_VIEW_DETAIL, POSTER_AT, atFirstView, FirstViewDetail } from "./36-open-at-the-ramp";
 import { pitchDegFor, placeCamera } from "./35-rig-the-camera";
 
 type XY = [number, number];
@@ -61,5 +61,28 @@ describe("the first view", () => {
     const poster = onPhone(POSTER_AT as XY), far = onPhone(along(300));
     expect(Math.abs(poster.x)).toBeLessThan(1); expect(poster.y).toBeGreaterThan(-1); expect(poster.y).toBeLessThan(-0.3);
     expect(Math.abs(far.x)).toBeLessThan(1); expect(far.y).toBeGreaterThan(poster.y + 0.5);
+  });
+});
+
+describe("the first view's lighter detail", () => {
+  it("knows the camera is on the first view, and not once it has moved, turned or zoomed away", () => {
+    expect(atFirstView(FIRST_VIEW)).toBe(true);
+    expect(atFirstView({ ...FIRST_VIEW, x: FIRST_VIEW.x + 0.5, headingDeg: FIRST_VIEW.headingDeg + 0.3 })).toBe(true);
+    expect(atFirstView({ ...FIRST_VIEW, x: FIRST_VIEW.x + 5 })).toBe(false);
+    expect(atFirstView({ ...FIRST_VIEW, headingDeg: FIRST_VIEW.headingDeg + 5 })).toBe(false);
+    expect(atFirstView({ ...FIRST_VIEW, distance: FIRST_VIEW.distance * 0.9 })).toBe(false);
+    expect(atFirstView({ ...FIRST_VIEW, headingDeg: 360 + FIRST_VIEW.headingDeg })).toBe(true);
+  });
+  it("is light from the start, and full for good as soon as the camera moves away (Home does not bring it back)", () => {
+    const d = new FirstViewDetail(true);
+    expect(d.light(FIRST_VIEW)).toBe(true);
+    expect(d.light({ ...FIRST_VIEW, x: FIRST_VIEW.x + 20 })).toBe(false);
+    expect(d.light(FIRST_VIEW)).toBe(false);
+    // a page that opens elsewhere (`?view=`, a link to a proposal) is full from the start
+    expect(new FirstViewDetail(false).light(FIRST_VIEW)).toBe(false);
+  });
+  it("is lighter than the full detail: a smaller terrain budget, no tree originals", () => {
+    expect(FIRST_VIEW_DETAIL.terrain.budget).toBeLessThanOrEqual(200_000);
+    expect(FIRST_VIEW_DETAIL.trees.fullM).toBe(0);
   });
 });

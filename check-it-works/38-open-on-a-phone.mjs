@@ -4,6 +4,8 @@
 // headlessly on an emulated iPhone 13 (Chromium, touch) and a Pixel 7, with real taps:
 //   First view: no proposal in the address, the camera opens looking down the off-ramp from its north end (heading
 //     34° ± 4, pitch 20° to 35°, the focus within 10 m of the first view); no name plate, no camera tip.
+//   Detail: on the first view the terrain keeps under 200 k vertices and no tree original draws; once the camera moves
+//     away the full detail is back.
 //   Bar: the top bar holds the name and at most three controls and never says "Live"; every control in it and in the
 //     dock is at least 44 px both ways; the dock sits in the lower half; nothing covers the middle of the map.
 //   Tap: a tap on a proposal (seeded by this check) opens its card with − and + and the count between them.
@@ -203,6 +205,23 @@ try {
     say("Gone", ok, `"${GONE}", the first view, the address cleaned`, JSON.stringify(f));
   });
 
+  await step("Detail", async () => {
+    // (on the page the Gone step opened, on a fresh first view) on the first view the terrain keeps under the first view's budget and no tree original draws; once the camera
+    // moves away, the full detail is back (follow-up of 2026-11-10: the first view's cost)
+    const look = () => page.evaluate(async () => {
+      const d = window.exit12n;
+      for (let i = 0; i < 3; i++) { d.requestRender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+      let originals = 0;
+      d.structures.group.traverseVisible((o) => { if (o.isMesh && o.name === "tree-full") originals++; });
+      return { verts: d.frameStats.verticesInView, tris: d.frameStats.triangles, originals };
+    });
+    const at = await look();
+    await page.evaluate(() => window.exit12n.rig.panBy(40, 0));
+    await need(page, "the camera to settle after the move", () => !window.exit12n.state.moving, null, 30_000);
+    const away = await look();
+    const ok = at.verts <= 200_000 && at.originals === 0 && away.verts > at.verts && away.originals > 0;
+    say("Detail", ok, `first view ${Math.round(at.verts / 1000)} k terrain vertices, ${(at.tris / 1e6).toFixed(2)} M triangles, no tree originals; moved away ${Math.round(away.verts / 1000)} k, ${away.originals} tree originals`, JSON.stringify({ at, away }));
+  });
   // ── a Pixel 7, and reduced motion ──
   await step("Pixel", async () => {
     const p2 = await phone("Pixel 7");
@@ -233,7 +252,7 @@ try {
 }
 const real = errors.filter((e) => !/WebGL|GPU stall|swiftshader/i.test(e));
 if (real.length) console.log(`page errors:\n  ${real.join("\n  ")}`);
-const ok = [...verdicts.values()].every(Boolean) && verdicts.size >= 12 && !real.length;
+const ok = [...verdicts.values()].every(Boolean) && verdicts.size >= 13 && !real.length;
 console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 console.log(ok ? "Open on a phone: PASS" : "Open on a phone: FAIL");
 process.exit(ok ? 0 : 1);
