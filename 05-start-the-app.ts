@@ -139,7 +139,7 @@ async function main(app: App, debug: DebugHandle) {
   // The Tales description room is no longer offered (Eric, 2026-11-04: "people can just add a note when they create the
   // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
   Object.assign(debug, { tools, hotspots });
-  debug.voice = speakToTheMapHere(app, ground, tools, hotspots) ?? undefined; // the microphone (step 65)
+  debug.voice = speakToTheMapHere(app, ground, tools, debug.visits) ?? undefined; // the microphone (step 65)
   // The structures come once the ground has shown, so the first paint neither waits for them nor shares the line with
   // them (the ground sets terrainLoaded before it announces "ground", so the wait cannot miss it; a ground that failed
   // to start is already in the status line).

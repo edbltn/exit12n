@@ -115,8 +115,10 @@ try {
   say("A named place", Math.hypot(cam.focus[0] - 150, cam.focus[1] - 170) < 40, `focus ${cam.focus.slice(0, 2)}, the viaduct view at 150,170; by ${r.decided.by}`);
 
   r = await speak("show me the top proposals");
-  const folded = await page.evaluate(() => window.exit12n.hotspots.folded());
-  say("Top proposals", folded === false, `the list's window ${folded ? "closed" : "open"}; by ${r.decided.by}`);
+  const listed = await page.evaluate(() => window.exit12n.state.menu);
+  const listShown = await page.locator("#top-list").isVisible().catch(() => false);
+  say("Top proposals", listed === "top" && listShown, `menu ${listed}, the list ${listShown ? "shown" : "not shown"}; by ${r.decided.by}`);
+  await page.evaluate(() => window.exit12n.state && document.getElementById("top-list-close")?.click());
 
   r = await speak("go back to the first view");
   await settle();
@@ -135,6 +137,9 @@ try {
   });
   made.push(court);
   r = await speak("show me the basketball court");
+  // the flight the top list's rows take, then the card: the proposal is selected when it lands
+  await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, court, { timeout: 20_000 }).catch(() => {});
+  await settle();
   const selected = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
   say("A proposal by name", selected === court && r.line.includes("Basketball court"), `selected ${selected}, line "${r.line}"; by ${r.decided.by}`);
 
