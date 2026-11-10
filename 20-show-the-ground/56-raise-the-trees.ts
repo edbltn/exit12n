@@ -9,7 +9,7 @@
 // The models keep their shape; their canopies are quieted toward sage and their trunks toward a
 // warm grey-brown (38-choose-the-palette), and the far crowns follow.
 // Every trunk is closed and its foot sunk TRUNK_SINK_M into the ground, so a slope never shows under it.
-import { Box3, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, type Material, type Mesh, MeshLambertMaterial, Object3D, Vector3 } from "three";
+import { Box3, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, type Material, Matrix4, type Mesh, MeshLambertMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { z } from "zod";
 import type { TreeRow, treesTableSchema } from "./15-read-the-data-files";
@@ -184,6 +184,11 @@ export type TreeLevel = "full" | "medium" | "crowns";
  *  mediumM, crowns beyond; a chunk changes level only once it is `hysteresis` past the line, so it does not flicker. */
 export const TREE_LOD = { fullM: 100, mediumM: 300, hysteresis: 0.1 }; // Eric 2026-10-24: lower fidelity sooner
 
+/** A modelled tree as it stands: its foot, its height, its crown's radius and the crown's lowest point (local metres,
+ *  heights in world metres). */
+export interface PlacedTree { x: number; y: number; baseZ: number; h: number; crownR: number; crownBottomZ: number }
+const NOTHING = new Matrix4().makeScale(0, 0, 0);
+
 /** One chunk of trees: a group per level (an instanced mesh per variant, or the crowns), its box, its level now. */
 export interface TreeChunk { group: Group; levels: Record<TreeLevel, Group>; box: Box3; level: TreeLevel; trees: number }
 
@@ -202,6 +207,8 @@ export function levelFor(distanceM: number, now: TreeLevel, lod = TREE_LOD): Tre
  *  sides of a face drawn as City Edit draws them; they cast no shadow. */
 export class TreeChunks extends Group {
   readonly chunks: TreeChunk[] = [];
+  /** Every instanced mesh with the trees its instances are, in order, and the matrices of those left out. */
+  private readonly instances: { mesh: InstancedMesh; trees: PlacedTree[]; kept: Map<number, Matrix4> }[] = [];
   constructor(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number,
     levels: TreeLevels, canopy: Color = BARE_CROWN, readonly chunkM = 150) {
     super();
@@ -248,6 +255,7 @@ export class TreeChunks extends Group {
           mesh.instanceMatrix.needsUpdate = true;
           if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
           mesh.computeBoundingSphere();
+          this.instances.push({ mesh, trees: mine, kept: new Map() });
           levelsOf[level].add(mesh);
         }
       }
@@ -262,6 +270,7 @@ export class TreeChunks extends Group {
       crowns.instanceMatrix.needsUpdate = true;
       if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
       crowns.computeBoundingSphere();
+      this.instances.push({ mesh: crowns, trees, kept: new Map() });
       levelsOf.crowns.name = "crowns";
       levelsOf.crowns.add(crowns);
       const group = new Group();
@@ -273,6 +282,26 @@ export class TreeChunks extends Group {
       this.chunks.push({ group, levels: levelsOf, box, level: "crowns", trees: trees.length });
       this.add(group);
     }
+  }
+
+  /** Leave out the trees `drop` picks, at every level (their instances drawn as nothing; the first view's roadbed, 36),
+   *  or put every tree back (null). Returns how many trees are left out. */
+  leaveOut(drop: ((t: PlacedTree) => boolean) | null): number {
+    const out = new Set<PlacedTree>();
+    for (const e of this.instances) {
+      for (const [i, m] of e.kept) e.mesh.setMatrixAt(i, m);
+      e.kept.clear();
+      if (drop) e.trees.forEach((t, i) => {
+        if (!drop(t)) return;
+        const m = new Matrix4();
+        e.mesh.getMatrixAt(i, m);
+        e.kept.set(i, m);
+        e.mesh.setMatrixAt(i, NOTHING);
+        out.add(t);
+      });
+      e.mesh.instanceMatrix.needsUpdate = true;
+    }
+    return out.size;
   }
 
   /** Show each chunk at the level its distance from the camera calls for; true when any chunk changed. */

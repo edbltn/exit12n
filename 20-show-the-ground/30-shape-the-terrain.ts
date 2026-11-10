@@ -193,11 +193,12 @@ export class TerrainLod {
   private readonly result: LodResult = { verticesInView: 0, trianglesInView: 0 };
   constructor(readonly sets: TileSet[], readonly opts: LodOptions) {}
 
-  update(camera: PerspectiveCamera, viewportHeightPx: number): LodResult {
+  /** Choose each tile's stride for the view (`opts`: another budget for this frame, the first view's lighter one). */
+  update(camera: PerspectiveCamera, viewportHeightPx: number, opts: LodOptions = this.opts): LodResult {
     const pxAt1m = viewportHeightPx / (2 * Math.tan((camera.fov * Math.PI) / 360));
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // Coarsen until the view fits the budget; the last pass draws every tile at its coarsest stride.
-    let target = this.opts.targetPx;
+    let target = opts.targetPx;
     for (let pass = 0; pass < 5; pass++, target = pass < 4 ? target * 1.6 : Infinity) {
       let vertices = 0, triangles = 0;
       for (const set of this.sets) for (const t of set.tiles) {
@@ -209,7 +210,7 @@ export class TerrainLod {
         triangles += t.indexFor[s]!.count / 3;
       }
       this.result.verticesInView = vertices; this.result.trianglesInView = triangles;
-      if (vertices <= this.opts.budget) break;
+      if (vertices <= opts.budget) break;
     }
     return this.result;
   }

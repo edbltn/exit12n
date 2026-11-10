@@ -465,10 +465,19 @@ export function tipPlace(box: { left: number; right: number; top: number; bottom
   return { left, top };
 }
 
+/** Where a pointer can hover: the instant tips show only there (`(hover: hover) and (pointer: fine)`). */
+export const CAN_HOVER = "(hover: hover) and (pointer: fine)";
+/** Whether a pointer entering a control shows its tip: a mouse, on a device that can hover. A phone's tap sends
+ *  compatibility mouse events after it, which left "Show or hide the trees and buildings" over the dock's hint line
+ *  (the shepherd, 2026-11-10); a pointer event's type and the media query tell them apart. */
+export function tipsFor(pointerType: string, canHover: boolean): boolean {
+  return pointerType === "mouse" && canHover;
+}
+
 /** Every control's hover text, at once (Eric, 2026-11-04: "make the buttons hover text fire immediately"). A browser
  *  shows a `title` after about a second; this shows the same words in a small plate the moment the pointer enters a
  *  control, and keeps the native tip from doubling it by holding the title in `data-title` while the pointer is there.
- *  Touch has no hover, so a finger still gets the title on a long press. The words stay the control's `title` for
+ *  Touch has no hover: a finger never gets the plate (`tipsFor`), and gets the title on a long press. The words stay the control's `title` for
  *  everyone reading the DOM (the checks, the tests). */
 function instantTips(): void {
   const tip = document.createElement("div");
@@ -489,13 +498,15 @@ function instantTips(): void {
     const at = tipPlace(b, window.innerWidth, window.innerHeight, r.width, r.height);
     tip.style.left = `${at.left}px`; tip.style.top = `${at.top}px`;
   };
-  document.addEventListener("mouseover", (e) => {
+  const canHover = window.matchMedia(CAN_HOVER);
+  document.addEventListener("pointerover", (e) => {
+    if (!tipsFor(e.pointerType, canHover.matches)) return;
     const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("button[title], [role=button][title], a[title], button[data-title], input[title], label[title]") ?? null;
     if (!el) { if (held && !(e.target as HTMLElement | null)?.closest("#instant-tip")) hide(); return; }
     if (el === held) return;
     show(el);
   });
-  document.addEventListener("mouseout", (e) => { if (held && e.target === held && !(held.contains(e.relatedTarget as Node | null))) hide(); });
+  document.addEventListener("pointerout", (e) => { if (held && e.target === held && !(held.contains(e.relatedTarget as Node | null))) hide(); });
   document.addEventListener("pointerdown", hide, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
   window.addEventListener("blur", hide);

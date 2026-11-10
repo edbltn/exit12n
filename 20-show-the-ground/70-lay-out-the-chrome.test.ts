@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tipPlace, WindowStates, EYE, EYE_SHUT, LIVE_WORDS, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, liveShows, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
+import { tipPlace, tipsFor, WindowStates, EYE, EYE_SHUT, LIVE_WORDS, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, liveShows, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
 
 describe("the rail's 'Yours, hidden' line", () => {
   it("counts my hidden drawings and names the first two", () => {
@@ -126,5 +126,14 @@ describe("the trees and buildings switch on the map", () => {
     expect(keptLayer(store(null), "trees")).toBe(true);
     expect(keptLayer({ getItem: () => { throw new Error("blocked"); } } as unknown as Storage, "trees")).toBe(true);
     expect(keptLayer(null, "trees")).toBe(true);
+  });
+});
+
+describe("the instant tips (follow-up of 2026-11-10: none after a tap)", () => {
+  it("show for a mouse on a device that can hover, never for a finger or a pen, nor where nothing hovers", () => {
+    expect(tipsFor("mouse", true)).toBe(true);
+    expect(tipsFor("touch", true)).toBe(false);
+    expect(tipsFor("pen", true)).toBe(false);
+    expect(tipsFor("mouse", false)).toBe(false); // a phone's compatibility mouse events after a tap
   });
 });

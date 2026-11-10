@@ -121,7 +121,10 @@ try {
   const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 15_000 }).catch(() => {});
   /** The card's Cast row as a hand sees it: each button's words, title and pressed state; the old hint row's presence. */
   const castNow = () => page.evaluate(() => {
-    const b = (id) => { const e = document.querySelector(`#draw-card:not([hidden]) #${id}`); return e ? { text: e.textContent.trim(), title: e.title, pressed: e.getAttribute("aria-pressed"), disabled: e.disabled } : null; };
+    // the words a hand sees: the title, or, while the pointer rests on the button, the instant tip's copy of it in
+    // data-title (20/70's instantTips empties the title then; read alone, it flaked to "" after a click re-rendered the
+    // card under the parked mouse, 2026-11-10)
+    const b = (id) => { const e = document.querySelector(`#draw-card:not([hidden]) #${id}`); return e ? { text: e.textContent.trim(), title: e.title || e.dataset.title || "", tipHeld: !e.title && !!e.dataset.title, pressed: e.getAttribute("aria-pressed"), disabled: e.disabled } : null; };
     return { down: b("cast-down"), up: b("cast-up"), hint: !!document.querySelector("#draw-card #remove-hint"), card: /Remove/.test(document.querySelector("#draw-card:not([hidden])")?.innerText ?? "") };
   });
   const castIs = (want) => page.waitForFunction((w) => {
@@ -325,15 +328,18 @@ try {
     const before = await page.evaluate(() => window.exit12n.tools.submissions().map((s) => s.id));
     await page.click("#draw-card #copy");
     const { s } = await freeSpot(pair.x + 6, pair.y + 10);
-    // the copy's first POST fails as a dropped connection would; the next ones go through
-    let aborted = 0;
-    const fail = (route) => { if (route.request().method() === "POST" && aborted === 0) { aborted++; return route.abort("connectionreset"); } return route.continue(); };
+    // the copy's POSTs fail as a dropped connection would until the check has seen it kept as not saved yet; then they go
+    // through. (Only the first failed until 2026-11-10: the tool's own retry 1 s later, or the 3 s poll's, saved it
+    // before a check polling once a frame, about once a second in swiftshader, could see it unsaved.)
+    let aborted = 0, seen = false;
+    const fail = (route) => { if (route.request().method() === "POST" && !seen) { aborted++; return route.abort("connectionreset"); } return route.continue(); };
     await page.route(/\/submissions$/, fail);
     await page.mouse.move(s.x - 3, s.y); await page.mouse.move(s.x, s.y);
     await frames(1);
     await page.mouse.click(s.x, s.y);
     await need("the copy kept, not saved yet", () => window.exit12n.tools.unsaved().length === 1, null, 15_000);
     const id = await page.evaluate(() => window.exit12n.tools.unsaved()[0].id);
+    seen = true;
     await page.unroute(/\/submissions$/, fail);
     await page.evaluate(() => window.exit12n.tools.retrySaves());
     await need("the copy saved on retry", () => window.exit12n.tools.unsaved().length === 0, null, 30_000);
@@ -345,8 +351,8 @@ try {
       await new Promise((r) => setTimeout(r, 500));
     }
     if (stored) created.set(stored.id, "author");
-    say("Copy offline", aborted === 1 && stored?.note === "Shade at noon" && stored?.widthM === 4 && stored?.rotationDeg === 30,
-      `first POST dropped, kept as not saved yet, saved on retry with note "${stored?.note}", 4 m at 30°`, JSON.stringify({ aborted, id, stored }));
+    say("Copy offline", aborted >= 1 && stored?.note === "Shade at noon" && stored?.widthM === 4 && stored?.rotationDeg === 30,
+      `${aborted} POST(s) dropped, kept as not saved yet, saved on retry with note "${stored?.note}", 4 m at 30°`, JSON.stringify({ aborted, id, stored }));
   });
 
   await step("Copy someone else's", async () => {
