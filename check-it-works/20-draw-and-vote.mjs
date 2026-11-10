@@ -235,10 +235,10 @@ try {
     }
     return null;
   }
-  // the name plate (first visit) out of the way; others' drawings (earlier runs may have drawn on the same spot) hidden
-  // while the pointer works, so it meets this run's path
+  // the name plate is no longer asked on a first visit (2026-11-10): a bundle from before puts it away here; others'
+  // drawings (earlier runs may have drawn on the same spot) hidden while the pointer works, so it meets this run's path
   const skip = page.locator("#name-plate button", { hasText: "Skip" });
-  if (await skip.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false)) await skip.click();
+  if (await skip.waitFor({ state: "visible", timeout: 1_000 }).then(() => true, () => false)) await skip.click();
   await page.evaluate(() => { window.exit12n.tools.select(null); window.exit12n.tools.setShowOthers(false); });
 
   await step("Waypoints", async () => {
@@ -508,8 +508,8 @@ try {
       await page2.goto(url.toString(), { waitUntil: "load" });
       await page2.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
       second = await page2.evaluate(() => localStorage.getItem("exit12n.deviceId"));
-      const skip2 = page2.locator("#name-plate button", { hasText: "Skip" });
-      if (await skip2.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false)) await skip2.click();
+      const skip2 = page2.locator("#name-plate button", { hasText: "Skip" }); // a bundle from before 2026-11-10 only
+      if (await skip2.waitFor({ state: "visible", timeout: 1_000 }).then(() => true, () => false)) await skip2.click();
       Object.assign(votes, await page2.evaluate(async (id) => {
         const { tools, grid } = window.exit12n;
         await tools.refresh();

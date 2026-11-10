@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Exit 12N: edit the street in 3D</title>
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,11 +15,13 @@
       <div class="plate toolbar" id="toolbar">
         <div class="logo"><b>EXIT 12N</b></div>
         <div id="tools" role="toolbar" aria-label="Tools"></div>
-        <button type="button" class="tool" id="layers-button" aria-haspopup="true" aria-expanded="false" aria-controls="layers">View</button>
+        <button type="button" class="tool" id="layers-button" aria-haspopup="true" aria-expanded="false" aria-controls="layers">More</button>
       </div>
     </div>
     <div id="rail"></div>
-    <div id="layers" class="plate popover" hidden></div>
+    <div id="layers" class="plate popover" hidden><div id="more-actions" role="group" aria-label="More"></div></div>
+    <div id="top-list" class="plate popover" hidden></div>
+    <div id="dock"></div>
     <div id="zoom"></div>
     <script type="module" src="/05-start-the-app.ts"></script>
   </body>

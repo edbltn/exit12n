@@ -294,9 +294,12 @@ export class DrawingTool {
   forkedFrom(s: Submission): string | null { return s.forkedFrom ?? null; }
   /** Mine to change in place (move, turn, resize, reshape, rename, note or delete): mine, whoever voted. */
   editable(s: Submission): boolean { return this.mine(s); }
-  /** Mine to shape by hand: mine, or someone else's once selected (the change is saved as a fork of mine). A removal is
-   *  never shaped: it sits where the thing is (a move's new spot can still be dragged). */
-  shapeable(s: Submission): boolean { return (this.mine(s) || s.id === this.selectedId) && changeOf(s.typeId)?.action !== "remove"; }
+  /** Whether someone else's drawing, selected, may be shaped (saved as a fork of mine): on a desk; a phone only votes
+   *  on it (00 sets this; mobile-minimal, 2026-11-10). */
+  forksOthers: () => boolean = () => true;
+  /** Mine to shape by hand: mine, or someone else's once selected where forksOthers (the change is saved as a fork of
+   *  mine). A removal is never shaped: it sits where the thing is (a move's new spot can still be dragged). */
+  shapeable(s: Submission): boolean { return (this.mine(s) || (s.id === this.selectedId && this.forksOthers())) && changeOf(s.typeId)?.action !== "remove"; }
   myVoteOn(s: Submission): -1 | 0 | 1 { return s.votes.find((v) => v.voterId === this.deps.voterId)?.dir ?? 0; }
   /** The drawings shown: those someone is for (and the provisional one, and the selection), everyone's, or with
    *  "Others'" off only mine and the selection. */

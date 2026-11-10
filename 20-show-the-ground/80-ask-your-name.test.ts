@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { firstVisit, initials } from "./80-ask-your-name";
 
 describe("firstVisit", () => {
-  it("asks only when nothing names this browser", () => {
-    expect(firstVisit({ urlName: null, kept: null, signedIn: false })).toBe("ask");
+  it("never asks: nothing stands between a first visit and its first vote; the anonymous default name stands", () => {
+    expect(firstVisit({ urlName: null, kept: null, signedIn: false })).toBe("anonymous");
     expect(firstVisit({ urlName: null, kept: "Maya", signedIn: false })).toBe("keep");
     expect(firstVisit({ urlName: null, kept: null, signedIn: true })).toBe("keep");
   });
   it("takes ?name= silently, unless it is blank", () => {
     expect(firstVisit({ urlName: "Check", kept: "Maya", signedIn: false })).toBe("url");
-    expect(firstVisit({ urlName: " ​", kept: null, signedIn: false })).toBe("ask");
+    expect(firstVisit({ urlName: " ​", kept: null, signedIn: false })).toBe("anonymous");
   });
 });
 

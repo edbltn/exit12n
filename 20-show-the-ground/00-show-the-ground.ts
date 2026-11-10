@@ -18,6 +18,7 @@ import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { edgeTheBoard } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
+import { FIRST_VIEW } from "./36-open-at-the-ramp";
 import { palette, toSun } from "./38-choose-the-palette";
 import { orthoStandIn, shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
@@ -128,7 +129,8 @@ function terrainTileSets(app: App, grids: GroundGrids, shared: SurfaceUniforms, 
 }
 
 /** The named views (`?view=`): a focus, a heading (the bearing from the focus to the camera) and a zoom
- *  distance; the pitch follows the distance. */
+ *  distance; the pitch follows the distance. `start` (36, the ramp from the poster) is the one a visitor opens on and
+ *  Home goes back to; `default` is the overview that was the first view until 2026-11-10. */
 function cameraViews(region: Region, grid: GroundGrid): Record<string, Pose> {
   const [cx, cy] = region.centre();
   const at = (lat: number, lon: number): [number, number] => { const [x, y] = grid.local.toLocal(lat, lon); return [x, y]; };
@@ -141,6 +143,7 @@ function cameraViews(region: Region, grid: GroundGrid): Record<string, Pose> {
   // and 110 m before.
   const [px, py] = at(40.8012, -73.9727), back = 200, h = (207 * Math.PI) / 180;
   return {
+    start: { ...FIRST_VIEW },
     default: view([cx, cy], 238, 800),
     overview: view([cx, cy], 205, 1900),
     top: view([cx, cy], 0, 1500),
@@ -235,10 +238,10 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     pitchOverrideDeg: pitchParam && Number.isFinite(Number(pitchParam)) ? MathUtils.clamp(Number(pitchParam), 5, 89.5) : null,
     onWake: () => requestRender(),
   });
-  const setView = (name: string, animate = true) => rig.goTo(views[name] ?? views.default!, animate);
+  const setView = (name: string, animate = true) => rig.goTo(views[name] ?? views.start!, animate);
   // `?distance=` brings the named view nearer or further (25 m to 4 km), for a shot at a given zoom
   const distanceParam = Number(params.get("distance"));
-  const first = views[params.get("view") ?? "default"] ?? views.default!;
+  const first = views[params.get("view") ?? "start"] ?? views.start!;
   rig.goTo(distanceParam > 0 ? { ...first, distance: MathUtils.clamp(distanceParam, RIG.minDistanceM, RIG.maxDistanceM) } : first, false);
 
   // ── picking ────────────────────────────────────────────────────────────
@@ -364,7 +367,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
 
   const chromeParts = layOutTheChrome(app, chrome, rail, {
     setLayer,
-    zoom: (dir) => { if (dir === "home") setView("default"); else rig.zoomBy(dir === "in" ? 0.7 : 1 / 0.7); },
+    zoom: (dir) => { if (dir === "home") setView("start"); else rig.zoomBy(dir === "in" ? 0.7 : 1 / 0.7); },
   });
   // how to move the view, said on every load (`?tip=0` keeps it away, for the checks' shots)
   explainTheCamera(app, container, params.get("tip") === "0");

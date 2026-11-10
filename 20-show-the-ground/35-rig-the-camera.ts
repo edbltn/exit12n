@@ -3,11 +3,13 @@
 // top-down from 2 km out, coming down from about 800 m, clearly oblique by 250 m and
 // low near the ground. Wheel and pinch zoom about the ground point under the cursor, left-drag pans,
 // right- or Shift-drag turns, so does a double-click held and dragged (and two fingers twisting); the
-// arrows, WASD, Q and E steer, a plain double-click recentres.
+// arrows, WASD, Q and E steer, a plain double-click recentres. A flight (37) moves it by the clock instead, until it
+// lands or a hand (a press, the wheel, a key) or another move stops it.
 // Every change is damped toward its target, and `update` says whether the view still
 // moves, so the scene renders only while it does.
 import { MathUtils, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 import type { Bounds } from "./25-mark-the-region";
+import { flightPose } from "./37-fly-the-camera";
 
 /** The rig's tuning, in one place. The pitch runs through `pitchCurve`'s [distance m, pitch °] knots on a
  *  monotone cubic in ln d, level before the first knot and after the last. */
@@ -174,6 +176,8 @@ export class CameraRig {
   interacting = false;
   readonly config: RigConfig;
   private anchor: { point: Vector3; ndc: Vector2 } | null = null;
+  /** The flight under way (37): from where, to where, when it began and how long it takes, and who hears it end. */
+  private flight: { from: Pose; to: Pose; start: number; ms: number; done: (landed: boolean) => void } | null = null;
   private readonly steering = new Set<Steer>();
   private readonly scratch = new PerspectiveCamera();
 
@@ -191,6 +195,7 @@ export class CameraRig {
 
   /** Go to a pose (animated with the same damping unless `animate` is false). */
   goTo(view: Pose, animate = true): void {
+    this.stopFlight();
     this.anchor = null;
     Object.assign(this.target, view);
     this.clampTarget();
@@ -200,6 +205,7 @@ export class CameraRig {
 
   /** Zoom by a factor (< 1 nearer); about a world point held under a screen point when given, else about the focus. */
   zoomBy(factor: number, about?: { point: Vector3; ndc: Vector2 }): void {
+    this.stopFlight();
     this.target.distance *= factor;
     this.anchor = about ? { point: about.point.clone(), ndc: about.ndc.clone() } : null;
     this.clampTarget();
@@ -208,14 +214,16 @@ export class CameraRig {
 
   /** Hold a world point under a screen point while the distance and heading move (a pinch). */
   holdUnder(point: Vector3, ndc: Vector2): void {
+    this.stopFlight();
     this.anchor = { point: point.clone(), ndc: ndc.clone() };
     this.wake();
   }
-  setDistance(d: number): void { this.target.distance = d; this.clampTarget(); this.wake(); }
-  setHeading(deg: number): void { this.target.headingDeg = deg; this.clampTarget(); this.wake(); }
+  setDistance(d: number): void { this.stopFlight(); this.target.distance = d; this.clampTarget(); this.wake(); }
+  setHeading(deg: number): void { this.stopFlight(); this.target.headingDeg = deg; this.clampTarget(); this.wake(); }
 
   /** Move the focus target by local metres (east, north). */
   panBy(dx: number, dy: number): void {
+    this.stopFlight();
     this.anchor = null;
     this.target.x += dx; this.target.y += dy;
     this.clampTarget();
@@ -242,11 +250,12 @@ export class CameraRig {
     return groundUnder(this.scratch, ndc, zT, out);
   }
 
-  turnBy(deg: number): void { this.target.headingDeg += deg; this.clampTarget(); this.wake(); }
-  recentre(x: number, y: number): void { this.anchor = null; this.target.x = x; this.target.y = y; this.clampTarget(); this.wake(); }
+  turnBy(deg: number): void { this.stopFlight(); this.target.headingDeg += deg; this.clampTarget(); this.wake(); }
+  recentre(x: number, y: number): void { this.stopFlight(); this.anchor = null; this.target.x = x; this.target.y = y; this.clampTarget(); this.wake(); }
 
   steer(s: Steer, on: boolean): void {
     if (on === this.steering.has(s)) return;
+    if (on) this.stopFlight();
     if (on) this.steering.add(s); else this.steering.delete(s);
     this.wake();
   }
@@ -254,8 +263,32 @@ export class CameraRig {
   /** Render once more (a hand let go: the view goes back to full resolution). */
   nudge(): void { this.wake(); }
 
+  /** Fly to a pose over `ms` (37's curve; none: straight there): resolves true when it lands, false when a hand or
+   *  another move stops it first (the view stays where the flight had got to). */
+  fly(to: Pose, ms: number): Promise<boolean> {
+    this.stopFlight();
+    const goal = { ...to };
+    if (ms <= 0) { this.goTo(goal, false); return Promise.resolve(true); }
+    this.anchor = null;
+    return new Promise<boolean>((done) => {
+      this.flight = { from: { ...this.pose }, to: goal, start: performance.now(), ms, done };
+      this.wake();
+    });
+  }
+  /** Stop the flight under way where it has got to (nothing when none is). */
+  stopFlight(): void {
+    const f = this.flight;
+    if (!f) return;
+    this.flight = null;
+    Object.assign(this.target, this.pose);
+    this.clampTarget();
+    f.done(false);
+  }
+  get flying(): boolean { return this.flight !== null; }
+
   /** One frame: damp toward the targets, place the camera; returns whether the view still moves. */
   update(dtSec: number): boolean {
+    if (this.flight) return this.flyFrame();
     const c = this.config, dt = MathUtils.clamp(dtSec, 0, 1), k = dampFactor(c.damping, dt);
     const p = this.pose, t = this.target;
     if (this.steering.size) {
@@ -295,6 +328,20 @@ export class CameraRig {
     this.clearTheGround();
     this.moving = !settled;
     return this.moving;
+  }
+
+  /** A frame of the flight: the pose by the clock, the focus height following, landed at the end. */
+  private flyFrame(): boolean {
+    const f = this.flight!, t = Math.min(1, (performance.now() - f.start) / f.ms);
+    Object.assign(this.pose, flightPose(f.from, f.to, t));
+    this.clampPose();
+    Object.assign(this.target, this.pose);
+    this.focusZ = this.opts.heightAt(this.pose.x, this.pose.y);
+    placeCamera(this.camera, this.pose, this.focusZ, this.pitchDeg, this.config);
+    this.clearTheGround();
+    if (t >= 1) { this.flight = null; this.clampTarget(); f.done(true); }
+    this.moving = true; // one more frame after landing settles it
+    return true;
   }
 
   private wake(): void { this.moving = true; this.opts.onWake?.(); }
@@ -372,6 +419,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   };
 
   element.addEventListener("pointerdown", (ev) => {
+    rig.stopFlight(); // a touch stops a flight where it is
     if (!rig.enabled || (ev.pointerType === "mouse" && ev.button !== 0 && ev.button !== 2)) return;
     element.setPointerCapture(ev.pointerId);
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -427,6 +475,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   element.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
   element.addEventListener("wheel", (ev) => {
+    rig.stopFlight();
     if (!rig.enabled) return;
     ev.preventDefault();
     const px = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);

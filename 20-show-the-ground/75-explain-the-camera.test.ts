@@ -22,10 +22,11 @@ describe("the camera's tip", () => {
     expect(cameraTipLines(true, false).gestures).toContain("Two fingers twist to rotate");
     expect(cameraTipLines(true, false).gestures).not.toContain("Right-drag");
   });
-  it("opens on every load until dismissed for good, never under ?tip=0", () => {
+  it("opens on every load on a desk until dismissed for good, never under ?tip=0, never by itself on a phone", () => {
     expect(tipOnLoad(false, false)).toBe(true);
     expect(tipOnLoad(false, true)).toBe(false);
     expect(tipOnLoad(true, false)).toBe(false);
+    expect(tipOnLoad(false, false, true)).toBe(false);
   });
   it("keeps the box's state: ticked stays dismissed across loads, unticked clears it", () => {
     const s = memoryStorage();

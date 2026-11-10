@@ -82,16 +82,15 @@ export function creditTheSources(app: App, toolbar: HTMLElement): AboutPlate {
   plate.innerHTML = aboutPlateHtml();
   document.body.appendChild(plate);
 
+  // a row of the More window (index.html's #more-actions); the toolbar only when there is none
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "tool help about";
+  button.className = "more-row about";
   button.id = ABOUT_BUTTON_ID;
-  button.textContent = "ⓘ";
-  button.title = "About this map";
-  button.setAttribute("aria-label", "About this map");
+  button.textContent = "About this map";
   button.setAttribute("aria-controls", ABOUT_PLATE_ID);
   button.setAttribute("aria-expanded", "false");
-  toolbar.appendChild(button);
+  (document.getElementById("more-actions") ?? toolbar).appendChild(button);
 
   function show(open: boolean): void {
     const hadFocus = plate.contains(document.activeElement);
