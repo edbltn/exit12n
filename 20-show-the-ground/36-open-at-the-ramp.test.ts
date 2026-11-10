@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { FIRST_VIEW, FIRST_VIEW_DETAIL, POSTER_AT, atFirstView, FirstViewDetail } from "./36-open-at-the-ramp";
+import { FIRST_VIEW, FIRST_VIEW_DETAIL, POSTER_AT, ROADBED, atFirstView, crownInTheWay, offRampOf, roadbedSamples, FirstViewDetail } from "./36-open-at-the-ramp";
 import { pitchDegFor, placeCamera } from "./35-rig-the-camera";
 
 type XY = [number, number];
@@ -84,5 +84,34 @@ describe("the first view's lighter detail", () => {
   it("is lighter than the full detail: a smaller terrain budget, no tree originals", () => {
     expect(FIRST_VIEW_DETAIL.terrain.budget).toBeLessThanOrEqual(200_000);
     expect(FIRST_VIEW_DETAIL.trees.fullM).toBe(0);
+  });
+});
+
+describe("the roadbed seen through the trees on the first view", () => {
+  it("finds the off-ramp among the region's ramps: the one that passes the poster", () => {
+    const other: XY[] = [[500, 500], [600, 600]];
+    expect(offRampOf([other, ramp])).toBe(ramp);
+    expect(offRampOf([other])).toBeNull();
+  });
+  it("samples the roadbed ahead of the poster: along the centreline and at its edges, every few metres", () => {
+    const pts = roadbedSamples(ramp, POSTER_AT as XY, { aheadM: 200, stepM: 10, halfWidthM: 6 });
+    expect(pts.length).toBe(21 * 3);
+    // the first row stands at the poster's nearest point on the ramp, the last 200 m down it, all on the ramp
+    for (const [x, y] of pts) expect(distanceToRamp([x, y])).toBeLessThan(6.5);
+    const mid = pts.filter((_, i) => i % 3 === 1);
+    expect(Math.hypot(mid[0]![0] - POSTER_AT[0], mid[0]![1] - POSTER_AT[1])).toBeLessThan(10);
+    expect(Math.hypot(mid[20]![0] - along(200)[0], mid[20]![1] - along(200)[1])).toBeLessThan(3);
+    expect(ROADBED.halfWidthM).toBeGreaterThanOrEqual(5);
+  });
+  it("puts a crown in the way when the line from the camera to a roadbed point passes through it, and not otherwise", () => {
+    const camera: [number, number, number] = [0, 0, 50], target: [number, number, number] = [0, 100, 0];
+    // a crown on the sight line, half way, at the line's height there
+    expect(crownInTheWay(camera, [target], { x: 0, y: 50, midZ: 25, rXY: 4, rZ: 4 })).toBe(true);
+    // the same crown 10 m to the side: clear
+    expect(crownInTheWay(camera, [target], { x: 10, y: 50, midZ: 25, rXY: 4, rZ: 4 })).toBe(false);
+    // a crown beyond the target: never in the way
+    expect(crownInTheWay(camera, [target], { x: 0, y: 130, midZ: -15, rXY: 4, rZ: 4 })).toBe(false);
+    // a low crown under the line: clear
+    expect(crownInTheWay(camera, [target], { x: 0, y: 50, midZ: 5, rXY: 4, rZ: 4 })).toBe(false);
   });
 });

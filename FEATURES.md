@@ -381,6 +381,12 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   Follow-up (11/10 evening): the view to the horizon cost the ground 4.7 s on an emulated phone (2.1 s before); until
   the camera first moves it now draws a lighter terrain and the trees' medium models (1.8 M triangles, not 3.4 M), and
   the ground shows at 2.1 s again; full detail returns at the first move. done. Verify: check 38's Detail.
+  Follow-up 2 (11/10): the ramp readable on the first view with the trees on: the crowns between the camera and the
+  off-ramp's roadbed (its centreline and 6 m either side) are left out until the first move (61 of them); along the
+  ramp's centreline the roadbed shows on 31 of 31 samples, against 3 of 31 before; the trees either side stay.
+  done. Verify: check 38's Roadbed. And no tooltip after a tap: the instant tips show only for a mouse that can
+  hover (a tap on the trees switch left "Show or hide the trees and buildings" over the hint line). done. Verify:
+  check 38's Tips.
 - Two tiers (11/10): on screen the map, the name, More, and the dock along the bottom (Top proposals, the trees and
   buildings, Add on a phone, a slot for a microphone); under More the rest (Hotspots, the start view, How to move the
   view, Your name, About this map, Export, Mine and Others', Proposals, What's there, Colours). The bar never says

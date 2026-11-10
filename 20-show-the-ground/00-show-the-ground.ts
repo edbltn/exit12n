@@ -18,7 +18,7 @@ import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { edgeTheBoard } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
-import { FIRST_VIEW, FIRST_VIEW_DETAIL, FirstViewDetail } from "./36-open-at-the-ramp";
+import { FIRST_VIEW, FIRST_VIEW_DETAIL, FirstViewDetail, POSTER_AT, crownInTheWay, offRampOf, roadbedSamples } from "./36-open-at-the-ramp";
 import { palette, toSun } from "./38-choose-the-palette";
 import { orthoStandIn, shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
@@ -223,6 +223,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   let structures: Structures | null = null;
   let streets: Streets | null = null;
   let queued = false, lastFrame = 0, continuing = false, moving = false;
+  /** Whether the crowns between the camera and the off-ramp's roadbed are left out now (the first view, 36). */
+  let roadbedClear = false;
   // the names on the ground: the streets' once laid, the places' once the site is in, and other steps' through `set`
   const groundText = letterTheGround({ heightAt: (x, y) => grids.heightAtLocal(x, y), onBoard: (x, y) => region.contains(x, y), requestRender });
   scene.add(groundText.group);
@@ -297,6 +299,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     setMoving(stillMoving || rig.interacting);
     aimTheSun(focusPoint.set(rig.pose.x, rig.focusZ, -rig.pose.y), rig.pose.distance);
     const light = firstDetail.light(rig.pose);
+    // the crowns left out over the roadbed come back with the full detail, at the first move (36)
+    if (!light && roadbedClear) { roadbedClear = false; structures?.leaveOutTrees(null); }
     frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight, light ? FIRST_VIEW_DETAIL.terrain : undefined).verticesInView;
     structures?.setZoom(rig.pose.distance, camera.position, light ? FIRST_VIEW_DETAIL.trees : undefined);
     frameHooks.forEach((cb) => cb());
@@ -415,6 +419,19 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     const raised = await raiseStructures(app, grids, overlay, region.landmarks, () => { if (structures) shadeByTier(structures.group, shared); requestRender(); },
       (x, y) => region.contains(x, y));
     structures = raised;
+    // still on the first view: leave out the crowns that stand between the camera and the off-ramp's roadbed, so the
+    // ramp reads as a strip up the screen with the park either side (the shepherd, 2026-11-10)
+    const ramp = offRampOf(region.ramp);
+    if (ramp && firstDetail.light(rig.pose)) {
+      const eye = [camera.position.x, -camera.position.z, camera.position.y] as const;
+      const targets = roadbedSamples(ramp, POSTER_AT).map(([x, y]) => [x, y, grids.heightAtLocal(x, y)] as const);
+      // only trees in the box the sight lines span are worth asking
+      const xs = [eye[0], ...targets.map((t) => t[0])], ys = [eye[1], ...targets.map((t) => t[1])];
+      const [w, e, s, n] = [Math.min(...xs) - 20, Math.max(...xs) + 20, Math.min(...ys) - 20, Math.max(...ys) + 20];
+      raised.stats.treesLeftOut = raised.leaveOutTrees((t) => t.x >= w && t.x <= e && t.y >= s && t.y <= n
+        && crownInTheWay(eye, targets, { x: t.x, y: t.y, midZ: (t.crownBottomZ + t.baseZ + t.h) / 2, rXY: 1.15 * t.crownR, rZ: (t.baseZ + t.h - t.crownBottomZ) / 2 }));
+      roadbedClear = true;
+    }
     shadeByTier(raised.group, shared);
     scene.add(raised.group);
     chromeParts.setCounts(raised.counts);
