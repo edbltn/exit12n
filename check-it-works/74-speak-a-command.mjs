@@ -88,7 +88,16 @@ try {
     return { decided: await res.json(), view: await page.evaluate(() => window.exit12n.voice.view()), line: await page.locator("#voice-line").innerText() };
   }
   const layers = () => page.evaluate(() => ({ ...window.exit12n.state.layers }));
-  const settle = () => page.waitForTimeout(2500);
+  /** Wait until the camera has stopped moving (its easing is slow in software WebGL), at most 20 s. */
+  const settle = async () => {
+    let last = null;
+    for (let i = 0; i < 40; i++) {
+      const f = await page.evaluate(() => window.exit12n.rig.state().focus);
+      if (last && Math.hypot(f[0] - last[0], f[1] - last[1]) < 0.05) return;
+      last = f;
+      await page.waitForTimeout(500);
+    }
+  };
 
   let r = await speak("hide the trees");
   let l = await layers();
@@ -161,7 +170,7 @@ try {
   await settle();
   const camAfter = await page.evaluate(() => window.exit12n.rig.state());
   say("Nothing for an off-topic line", r.line.includes("not sure") && JSON.stringify(await layers()) === JSON.stringify(layersBefore)
-    && Math.hypot(camAfter.focus[0] - camBefore.focus[0], camAfter.focus[1] - camBefore.focus[1]) < 1, `"${r.line}"; the endpoint: ${r.decided.action} at ${r.decided.confidence}, by ${r.decided.by}`);
+    && Math.hypot(camAfter.focus[0] - camBefore.focus[0], camAfter.focus[1] - camBefore.focus[1]) < 1, `"${r.line}"; the endpoint: ${r.decided.action} at ${r.decided.confidence}, by ${r.decided.by}; focus ${camBefore.focus.slice(0, 2)} then ${camAfter.focus.slice(0, 2)}; layers ${JSON.stringify(layersBefore)} then ${JSON.stringify(await layers())}`);
 
   await page.screenshot({ path: out });
   console.log(`shot: ${out}`);

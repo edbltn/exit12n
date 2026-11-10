@@ -209,136 +209,11 @@
    ]
   },
   {
-   "id": "go:239d7d89-5be6-4f03-9494-146b8b83863f",
-   "label": "Show me Close it to cars",
-   "description": "Find the existing proposal Close it to cars already on the map and fly there (show me, where is, take me to).",
+   "id": "go:d4ffae753fab49ca877afa3d98db1ab0",
+   "label": "Show me Amtrak gravel storage lane",
+   "description": "Find the existing proposal Amtrak gravel storage lane already on the map and fly there (show me, where is, take me to).",
    "keywords": [
-    "Close it to cars"
-   ]
-  },
-  {
-   "id": "go:677c21af-b192-4f6b-9a20-39b4ecab8602",
-   "label": "Show me Fitness station",
-   "description": "Find the existing proposal Fitness station already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "Fitness station",
-    "fitness equipment",
-    "outdoor gym",
-    "exercise equipment",
-    "pull up bars",
-    "pullup bars",
-    "calisthenics",
-    "workout",
-    "parallel bars",
-    "exercise stations"
-   ]
-  },
-  {
-   "id": "go:83a341ea-4a91-4aa3-a079-96cc86386eb4",
-   "label": "Show me Boardwalk",
-   "description": "Find the existing proposal Boardwalk already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "Boardwalk",
-    "timber walkway",
-    "wooden path",
-    "decking"
-   ]
-  },
-  {
-   "id": "go:6a536daa-df0e-40a8-b6d1-94a6831b05b2",
-   "label": "Show me Pollinator meadow",
-   "description": "Find the existing proposal Pollinator meadow already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "Pollinator meadow",
-    "meadow",
-    "wildflowers",
-    "wildflower",
-    "pollinator garden",
-    "bird garden",
-    "butterfly garden",
-    "native plants",
-    "habitat",
-    "prairie"
-   ]
-  },
-  {
-   "id": "go:f9275f1f-d729-4152-a451-89fe30c79d4c",
-   "label": "Show me Community garden",
-   "description": "Find the existing proposal Community garden already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "Community garden",
-    "raised beds",
-    "raised bed",
-    "garden plots",
-    "allotment",
-    "vegetable garden",
-    "greenthumb",
-    "urban farm"
-   ]
-  },
-  {
-   "id": "go:5bcd4ddd-4864-4f2f-91ec-70fc68542fa1",
-   "label": "Show me bus shelter",
-   "description": "Find the existing proposal bus shelter already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "bus shelter",
-    "bus stop",
-    "shelter",
-    "transit stop",
-    "bus bench"
-   ]
-  },
-  {
-   "id": "go:6d0feed9-acdb-4a9e-8f1c-d133beee90b9",
-   "label": "Show me Performance stage",
-   "description": "Find the existing proposal Performance stage already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "Performance stage",
-    "stage",
-    "bandshell",
-    "band shell",
-    "performance space",
-    "concert stage",
-    "bandstand",
-    "outdoor theater"
-   ]
-  },
-  {
-   "id": "go:16da6f40-b575-494f-b800-bd5d1d83831a",
-   "label": "Show me bike parking",
-   "description": "Find the existing proposal bike parking already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "bike parking",
-    "bike rack",
-    "bike racks",
-    "bike corral",
-    "bike locker",
-    "scooter parking"
-   ]
-  },
-  {
-   "id": "go:acb2f7e8-05f5-4930-9e38-6cc116c19da6",
-   "label": "Show me seating",
-   "description": "Find the existing proposal seating already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "seating",
-    "chairs",
-    "tables",
-    "cafe tables",
-    "lounge chairs",
-    "movable chairs",
-    "umbrellas",
-    "hammock"
-   ]
-  },
-  {
-   "id": "go:fa20e560-4c0a-43ef-9cb3-49aa5b003ad7",
-   "label": "Show me bench",
-   "description": "Find the existing proposal bench already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "bench",
-    "benches",
-    "park bench"
+    "Amtrak gravel storage lane"
    ]
   },
   {
@@ -367,12 +242,21 @@
    ]
   },
   {
-   "id": "go:874bdac4-bc3c-424a-8d5b-8f2f53139aa5",
-   "label": "Show me Tennis court",
-   "description": "Find the existing proposal Tennis court already on the map and fly there (show me, where is, take me to).",
+   "id": "go:a3c86ad96cb442bfa3650ab8713704b1",
+   "label": "Show me Basketball hoop",
+   "description": "Find the existing proposal Basketball hoop already on the map and fly there (show me, where is, take me to).",
    "keywords": [
-    "Tennis court",
-    "tennis"
+    "Basketball hoop"
+   ]
+  },
+  {
+   "id": "go:fa20e560-4c0a-43ef-9cb3-49aa5b003ad7",
+   "label": "Show me bench",
+   "description": "Find the existing proposal bench already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "bench",
+    "benches",
+    "park bench"
    ]
   },
   {
@@ -387,22 +271,62 @@
    ]
   },
   {
-   "id": "go:3e88a30e-80e1-45c6-b75d-3e6049f147df",
-   "label": "Show me pedestrian bridge",
-   "description": "Find the existing proposal pedestrian bridge already on the map and fly there (show me, where is, take me to).",
+   "id": "go:16da6f40-b575-494f-b800-bd5d1d83831a",
+   "label": "Show me bike parking",
+   "description": "Find the existing proposal bike parking already on the map and fly there (show me, where is, take me to).",
    "keywords": [
-    "pedestrian bridge",
-    "footbridge",
-    "overpass",
-    "skybridge"
+    "bike parking",
+    "bike rack",
+    "bike racks",
+    "bike corral",
+    "bike locker",
+    "scooter parking"
    ]
   },
   {
-   "id": "go:b89e31b9-f521-4c10-b807-48f1e537106a",
-   "label": "Show me Hiking trail",
-   "description": "Find the existing proposal Hiking trail already on the map and fly there (show me, where is, take me to).",
+   "id": "go:83a341ea-4a91-4aa3-a079-96cc86386eb4",
+   "label": "Show me Boardwalk",
+   "description": "Find the existing proposal Boardwalk already on the map and fly there (show me, where is, take me to).",
    "keywords": [
-    "Hiking trail"
+    "Boardwalk",
+    "timber walkway",
+    "wooden path",
+    "decking"
+   ]
+  },
+  {
+   "id": "go:5bcd4ddd-4864-4f2f-91ec-70fc68542fa1",
+   "label": "Show me bus shelter",
+   "description": "Find the existing proposal bus shelter already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "bus shelter",
+    "bus stop",
+    "shelter",
+    "transit stop",
+    "bus bench"
+   ]
+  },
+  {
+   "id": "go:239d7d89-5be6-4f03-9494-146b8b83863f",
+   "label": "Show me Close it to cars",
+   "description": "Find the existing proposal Close it to cars already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Close it to cars"
+   ]
+  },
+  {
+   "id": "go:f9275f1f-d729-4152-a451-89fe30c79d4c",
+   "label": "Show me Community garden",
+   "description": "Find the existing proposal Community garden already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Community garden",
+    "raised beds",
+    "raised bed",
+    "garden plots",
+    "allotment",
+    "vegetable garden",
+    "greenthumb",
+    "urban farm"
    ]
   },
   {
@@ -416,31 +340,20 @@
    ]
   },
   {
-   "id": "go:a3c86ad96cb442bfa3650ab8713704b1",
-   "label": "Show me Basketball hoop",
-   "description": "Find the existing proposal Basketball hoop already on the map and fly there (show me, where is, take me to).",
+   "id": "go:677c21af-b192-4f6b-9a20-39b4ecab8602",
+   "label": "Show me Fitness station",
+   "description": "Find the existing proposal Fitness station already on the map and fly there (show me, where is, take me to).",
    "keywords": [
-    "Basketball hoop"
-   ]
-  },
-  {
-   "id": "go:d4ffae753fab49ca877afa3d98db1ab0",
-   "label": "Show me Amtrak gravel storage lane",
-   "description": "Find the existing proposal Amtrak gravel storage lane already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "Amtrak gravel storage lane"
-   ]
-  },
-  {
-   "id": "go:ef6fbee6-7181-4ed0-8ab4-9c4c48299214",
-   "label": "Show me stairs",
-   "description": "Find the existing proposal stairs already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "stairs",
-    "steps",
-    "staircase",
-    "stairway",
-    "stair"
+    "Fitness station",
+    "fitness equipment",
+    "outdoor gym",
+    "exercise equipment",
+    "pull up bars",
+    "pullup bars",
+    "calisthenics",
+    "workout",
+    "parallel bars",
+    "exercise stations"
    ]
   },
   {
@@ -456,11 +369,50 @@
    ]
   },
   {
-   "id": "go:5454b523-c9ba-4eab-a3d6-dfc1157c3383",
-   "label": "Show me Remove tree",
-   "description": "Find the existing proposal Remove tree already on the map and fly there (show me, where is, take me to).",
+   "id": "go:b89e31b9-f521-4c10-b807-48f1e537106a",
+   "label": "Show me Hiking trail",
+   "description": "Find the existing proposal Hiking trail already on the map and fly there (show me, where is, take me to).",
    "keywords": [
-    "Remove tree"
+    "Hiking trail"
+   ]
+  },
+  {
+   "id": "go:6557ec97-a29b-4820-a2c6-6644df663a4d",
+   "label": "Show me Lawn",
+   "description": "Find the existing proposal Lawn already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Lawn",
+    "open lawn",
+    "grass",
+    "great lawn",
+    "green space",
+    "turf"
+   ]
+  },
+  {
+   "id": "go:3e88a30e-80e1-45c6-b75d-3e6049f147df",
+   "label": "Show me pedestrian bridge",
+   "description": "Find the existing proposal pedestrian bridge already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "pedestrian bridge",
+    "footbridge",
+    "overpass",
+    "skybridge"
+   ]
+  },
+  {
+   "id": "go:6d0feed9-acdb-4a9e-8f1c-d133beee90b9",
+   "label": "Show me Performance stage",
+   "description": "Find the existing proposal Performance stage already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Performance stage",
+    "stage",
+    "bandshell",
+    "band shell",
+    "performance space",
+    "concert stage",
+    "bandstand",
+    "outdoor theater"
    ]
   },
   {
@@ -480,16 +432,64 @@
    ]
   },
   {
-   "id": "go:6557ec97-a29b-4820-a2c6-6644df663a4d",
-   "label": "Show me Lawn",
-   "description": "Find the existing proposal Lawn already on the map and fly there (show me, where is, take me to).",
+   "id": "go:6a536daa-df0e-40a8-b6d1-94a6831b05b2",
+   "label": "Show me Pollinator meadow",
+   "description": "Find the existing proposal Pollinator meadow already on the map and fly there (show me, where is, take me to).",
    "keywords": [
-    "Lawn",
-    "open lawn",
-    "grass",
-    "great lawn",
-    "green space",
-    "turf"
+    "Pollinator meadow",
+    "meadow",
+    "wildflowers",
+    "wildflower",
+    "pollinator garden",
+    "bird garden",
+    "butterfly garden",
+    "native plants",
+    "habitat",
+    "prairie"
+   ]
+  },
+  {
+   "id": "go:5454b523-c9ba-4eab-a3d6-dfc1157c3383",
+   "label": "Show me Remove tree",
+   "description": "Find the existing proposal Remove tree already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Remove tree"
+   ]
+  },
+  {
+   "id": "go:acb2f7e8-05f5-4930-9e38-6cc116c19da6",
+   "label": "Show me seating",
+   "description": "Find the existing proposal seating already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "seating",
+    "chairs",
+    "tables",
+    "cafe tables",
+    "lounge chairs",
+    "movable chairs",
+    "umbrellas",
+    "hammock"
+   ]
+  },
+  {
+   "id": "go:ef6fbee6-7181-4ed0-8ab4-9c4c48299214",
+   "label": "Show me stairs",
+   "description": "Find the existing proposal stairs already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "stairs",
+    "steps",
+    "staircase",
+    "stairway",
+    "stair"
+   ]
+  },
+  {
+   "id": "go:874bdac4-bc3c-424a-8d5b-8f2f53139aa5",
+   "label": "Show me Tennis court",
+   "description": "Find the existing proposal Tennis court already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Tennis court",
+    "tennis"
    ]
   },
   {

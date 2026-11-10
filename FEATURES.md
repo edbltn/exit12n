@@ -444,7 +444,7 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   isolated stack; on a phone, tap the microphone and say "hide the trees".
 - "Unify this with City Edit so that we have a single managed decision model endpoint ... not too much cloud costs"
   (11/10): `POST /api/decide` in the votes API (40/51-decide-cheaply.py), cheap path first (exact cache, local match,
-  Clef-flash only when unsure), with a persistent cache, a $0.10 daily ceiling (under Workers AI's free Neurons), rate
+  Clef-flash only when unsure), with a persistent cache, a $0.08 daily ceiling ($0.03 more for the type resolver; together under Workers AI's free Neurons), rate
   limits, a deadline, a breaker and one log line per decision; `POST /api/decide/questions` for City Edit's
   multi-question requests (not yet pointed at it: the shepherd's notes city-edit-migration.md). The type resolver runs
   on it unchanged. Measured: 95.0% on 179 labelled lines and 90.0% on 60 held-out lines, against 88.8% and 91.7% for

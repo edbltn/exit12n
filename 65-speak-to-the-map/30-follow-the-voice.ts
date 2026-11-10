@@ -15,7 +15,8 @@ export interface VoiceActions {
   goToPlace(view: string): void;
   openTop(): void;
   firstView(): void;
-  vote(dir: 1 | -1): Promise<void>;
+  /** Vote on the proposal `id` (the one that was open when the vote was said back). */
+  vote(dir: 1 | -1, id: string): Promise<void>;
   setLayer(layer: Exclude<LayerSwitch, "both">, on: boolean): void | Promise<void>;
   /** Arm the type and put it down at the middle of the view, as the Add menu and a tap would. */
   startAdding(typeId: string): Promise<void>;
@@ -36,6 +37,8 @@ export type Outcome =
 export class VoiceFlow {
   private pending: VoiceAction | null = null;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Each line heard takes the next number; an answer that comes back after a newer line was heard is dropped. */
+  private latest = 0;
   view: VoiceView = { state: "idle", heard: "", line: "" };
 
   constructor(private readonly deps: {
@@ -66,10 +69,12 @@ export class VoiceFlow {
 
   async heard(text: string): Promise<Outcome> {
     const said = text.trim();
+    const mine = ++this.latest;
     this.cancel(false);
     this.set({ state: "thinking", heard: said, line: `“${said}”` });
     const list = listTheActions(this.deps.actions.submissions());
     const d = await this.deps.decide(said, list.choices);
+    if (mine !== this.latest) return { did: "not-understood", action: null, by: d.by }; // a newer line was heard meanwhile
     const action = d.action ? list.actionOf(d.action) ?? null : null;
     if (!action || d.confidence < MIN_ACT_CONFIDENCE) {
       this.set({ state: "said", line: `“${said}”: not sure what to do with that` });
@@ -81,7 +86,7 @@ export class VoiceFlow {
       return { did: "needs-open", action, by: d.by };
     }
     if (writes(action)) {
-      this.pending = action;
+      this.pending = action.kind === "vote" ? { ...action, id: open!.id } : action; // the vote stays with the proposal it named
       this.pendingTimer = setTimeout(() => this.cancel(), CONFIRM_MS);
       this.set({ state: "confirm", line: sayBack(action, open?.name ?? null) });
       return { did: "asked", action, by: d.by };
@@ -96,7 +101,13 @@ export class VoiceFlow {
     const a = this.pending;
     if (!a) return false;
     this.cancel(false);
-    await this.run(a);
+    try {
+      await this.run(a);
+    } catch (e) {
+      console.warn("Voice", e);
+      this.set({ state: "said", line: a.kind === "vote" ? "The vote did not go through" : "It could not be placed here" });
+      return false;
+    }
     this.set({ state: "said", line: a.kind === "vote" ? "Voted" : "Placed: adjust it on the map" });
     return true;
   }
@@ -116,7 +127,7 @@ export class VoiceFlow {
       case "go-place": act.goToPlace(a.view); return;
       case "top": act.openTop(); return;
       case "first-view": act.firstView(); return;
-      case "vote": await act.vote(a.dir); return;
+      case "vote": if (a.id) await act.vote(a.dir, a.id); return;
       case "add": await act.startAdding(a.typeId); return;
       case "layer":
         if (a.layer !== "buildings") await act.setLayer("trees", a.on);

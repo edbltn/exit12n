@@ -16,7 +16,7 @@ describe("listTheActions", () => {
   it("offers the fixed actions, the places, each proposal name once (its most voted) and every placeable type", () => {
     const ids = list.choices.map((c) => c.id);
     for (const id of ["top", "first-view", "vote-up", "vote-down", "hide-trees", "show-trees", "hide-buildings", "show-buildings", "hide-both", "show-both", "place:ramp", "add:add-bench", "add:basketball-court"]) expect(ids).toContain(id);
-    expect(ids.filter((i) => i.startsWith("go:"))).toEqual(["go:p2", "go:p3", "go:p4"]);
+    expect(ids.filter((i) => i.startsWith("go:"))).toEqual(["go:p3", "go:p4", "go:p2"]) // by name: Basketball court, Close it to cars, Food truck;
     expect(list.actionOf("go:p2")).toEqual({ kind: "go-proposal", id: "p2", name: "Food truck" });
     expect(list.actionOf("add:add-bench")).toEqual({ kind: "add", typeId: "add-bench", name: "bench" });
     expect(list.actionOf("add:create-your-own")).toBeUndefined();

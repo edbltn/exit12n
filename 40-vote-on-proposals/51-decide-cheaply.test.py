@@ -275,3 +275,34 @@ def test_whole_requests_fail_quietly_and_count_against_the_ceiling(store, monkey
     r = c.post("/api/decide/questions", json=body, headers={"X-Decide-Key": "k"}).json()
     assert r == {"answers": {}, "ok": False, "error": "ceiling", "by": "fallback", "cached": False, "input_tokens": 0}
     assert model.calls == 0
+
+
+def test_a_failed_call_still_counts_and_one_never_sent_does_not(store):
+    c = client_with(store, FakeModel(fail=True))
+    ask(c, "unsure thing that fails")
+    kept = dc.spent_today(store)
+    assert kept > 0  # it may have been billed: the reservation stays
+    bare = client_with(store, dc.DecisionModel(token=""))
+    ask(bare, "unsure thing never sent")
+    assert dc.spent_today(store) == kept
+
+
+def test_the_client_limit_is_by_address_whatever_the_app_says(store):
+    c = client_with(store, FakeModel(), per_client_per_min=2)
+    codes = [c.post("/api/decide", json={"app": f"app{i}", "question": "show me the tennis court", "kind": "action", "choices": ACTIONS}, headers=ORIGIN).status_code for i in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_the_type_resolver_spends_from_its_own_bucket(store):
+    import resolve_the_type as rt
+
+    class TypeClef(rt.Clef):
+        def _call(self, method, url, body=None):
+            return {"result": {"answers": {"type": {"type": "choice", "choice": "add-tree", "probabilities": {"add-tree": 0.9}},
+                                           "route": {"type": "noul", "noul": 0.1}}, "usage": {"input_tokens": 1000}}}
+
+    app = FastAPI()
+    app.state.store, app.state.clef = store, TypeClef(token="t", account="acct")
+    app.include_router(rt.router)
+    assert TestClient(app).post("/api/resolve-type", json={"label": "Shade please"}).json()["by"] == "clef"
+    assert dc.spent_today(store) == 0 and dc.spent_today(store, "types") == pytest.approx(1000 * 0.24 / 1e6)

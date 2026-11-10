@@ -34,7 +34,7 @@ from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from decide_cheaply import Decider, Decision, DecisionModel, log_line, Answer
+from decide_cheaply import TYPES_DAILY_USD, Answer, Decider, Decision, DecisionModel, log_line
 
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
@@ -297,7 +297,7 @@ async def resolve(store: Any, clef: Clef, label: str, note: str, kind: str, gate
             hit = await run_in_threadpool(cached, store, key)
             if hit:
                 return hit, Answer(hit.typeId, hit.confidence, "model", cached=True)
-        r, d = await ask_clef(gate or Decider(store, clef), label, note, kind)
+        r, d = await ask_clef(gate or Decider(store, clef, daily_usd=TYPES_DAILY_USD, bucket="types"), label, note, kind)
         if r:
             if key:
                 await run_in_threadpool(remember, store, key, r)
@@ -315,7 +315,7 @@ async def resolve_type(body: ResolveIn, request: Request) -> dict:
         clef = state.clef = Clef()
     gate = getattr(state, "type_gate", None)
     if gate is None or gate.model is not clef:
-        gate = state.type_gate = Decider(state.store, clef)
+        gate = state.type_gate = Decider(state.store, clef, daily_usd=TYPES_DAILY_USD, bucket="types")
     started = time.perf_counter()
     r, a = await resolve(state.store, clef, body.label, body.note, body.kind, gate)
     log_line("exit12n-types", body.kind, a, (time.perf_counter() - started) * 1000, 2)

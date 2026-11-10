@@ -15,7 +15,7 @@ export type VoiceAction =
   | { kind: "go-place"; view: string; name: string }
   | { kind: "top" }
   | { kind: "first-view" }
-  | { kind: "vote"; dir: 1 | -1 }
+  | { kind: "vote"; dir: 1 | -1; id?: string }
   | { kind: "layer"; layer: LayerSwitch; on: boolean }
   | { kind: "add"; typeId: string; name: string };
 
@@ -77,7 +77,9 @@ export function listTheActions(submissions: readonly Submission[]): ActionList {
     const name = spoken(nameOf(s)).toLowerCase();
     if (name && !best.has(name)) best.set(name, s);
   }
-  for (const s of [...best.values()].slice(0, MAX_PROPOSALS)) {
+  // the most voted names, offered in name order: a vote that reorders them leaves the list (and the endpoint's cache key) as it was
+  const offered = [...best.values()].slice(0, MAX_PROPOSALS).sort((a, b) => spoken(nameOf(a)).localeCompare(spoken(nameOf(b))) || a.id.localeCompare(b.id));
+  for (const s of offered) {
     const name = spoken(nameOf(s));
     const syn = (SYNONYMS.get(s.typeId) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, 12);
     add({ id: `go:${s.id}`, label: `Show me ${name}`, description: `Find the existing proposal ${name} already on the map and fly there (show me, where is, take me to).`, keywords: [name, ...syn] },

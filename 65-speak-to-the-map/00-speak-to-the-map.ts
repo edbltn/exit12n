@@ -28,7 +28,10 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, hotspot
     goToPlace: (view) => ground.setView(view),
     openTop: () => hotspots.setFolded(false),
     firstView: () => ground.setView("default"),
-    vote: (dir) => tools.vote(dir),
+    vote: async (dir, id) => {
+      if (tools.selected()?.id !== id) tools.select(id); // the proposal the vote was said back for, whatever is open now
+      await tools.vote(dir);
+    },
     setLayer: (layer, on) => app.setLayer(layer, on),
     startAdding: async (typeId) => {
       // the type armed as the Add menu arms it, and put down where the view is centred, as a tap there would
@@ -36,8 +39,7 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, hotspot
       tools.setMode("place");
       await tools.setStyle({ typeId });
       const [x, y] = ground.rig.state().focus;
-      await tools.placeDot(ground.grid.local.toLatLon(x, y));
-      tools.setMode("select");
+      try { await tools.placeDot(ground.grid.local.toLatLon(x, y)); } finally { tools.setMode("select"); }
     },
   };
 }

@@ -15,8 +15,8 @@ say `cached: true`.
 
 The model is bounded the way 52-resolve-the-type.py bounded Clef (that resolver now runs on this class): a few calls
 in flight on their own threads, a deadline per call, a breaker that rests the model after failures in a row; and,
-new here, a hard daily ceiling in dollars (DECIDE_DAILY_USD, kept per UTC day in `decision_spend` so every instance
-shares it) past which only the fallback answers, a per-client request limit (429) and a per-instance limit on model
+new here, a hard daily ceiling in dollars (DECIDE_DAILY_USD, $0.08; the type resolver has its own,
+DECIDE_TYPES_DAILY_USD, $0.03; kept per UTC day in `decision_spend` so every instance shares it, reserved before each call) past which only the fallback answers, a per-client request limit (429) and a per-instance limit on model
 calls a minute (past it, the fallback answers). Without CLOUDFLARE_API_TOKEN the fallback always answers: the local
 match's best guess when it has one, else null.
 
@@ -63,7 +63,9 @@ API = "https://api.cloudflare.com/client/v4"
 USD_PER_M_INPUT = {"@cf/cloudflare/clef": 0.24, "@cf/cloudflare/clef-flash": 0.038, "@cf/cloudflare/clef-omni": 0.15}
 DEFAULT_MODEL = os.environ.get("DECIDE_MODEL", "@cf/cloudflare/clef-flash")
 # 10,000 Neurons a day are free on Workers AI ($0.11 at $0.011 per 1,000); stay under it by default.
-DAILY_USD = float(os.environ.get("DECIDE_DAILY_USD", "0.10"))
+# The voice endpoint's and the type resolver's ceilings together stay under it ($0.08 + $0.03).
+DAILY_USD = float(os.environ.get("DECIDE_DAILY_USD", "0.08"))
+TYPES_DAILY_USD = float(os.environ.get("DECIDE_TYPES_DAILY_USD", "0.03"))
 PER_CLIENT_PER_MIN = int(os.environ.get("DECIDE_PER_CLIENT_PER_MIN", "30"))
 MODEL_PER_MIN = int(os.environ.get("DECIDE_MODEL_PER_MIN", "60"))
 SHARED_SECRET = os.environ.get("DECIDE_SHARED_SECRET", "")
@@ -357,19 +359,24 @@ def today() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
-def spent_today(store: Any) -> float:
+def day_key(bucket: str = "") -> str:
+    """Today's row in decision_spend: the endpoint's, or another gate's (the type resolver's is "types")."""
+    return f"{today()}:{bucket}" if bucket else today()
+
+
+def spent_today(store: Any, bucket: str = "") -> float:
     with store._tx() as cur:
-        cur.execute(store._q("SELECT usd FROM decision_spend WHERE day = ?"), (today(),))
+        cur.execute(store._q("SELECT usd FROM decision_spend WHERE day = ?"), (day_key(bucket),))
         r = cur.fetchone()
     return float(dict(r)["usd"]) if r else 0.0
 
 
-def charge(store: Any, usd: float, calls: int = 1) -> float:
+def charge(store: Any, usd: float, calls: int = 1, bucket: str = "") -> float:
     """Add to today's spend and return the new total (one statement, so instances sharing a database add up)."""
     with store._tx(write=True) as cur:
         cur.execute(store._q("INSERT INTO decision_spend (day, usd, calls) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE"
                              " SET usd = decision_spend.usd + excluded.usd, calls = decision_spend.calls + excluded.calls RETURNING usd"),
-                    (today(), usd, calls))
+                    (day_key(bucket), usd, calls))
         r = cur.fetchone()
     return float(dict(r)["usd"])
 
@@ -476,7 +483,8 @@ class Window:
             if len(q) >= self.limit:
                 return False
             q.append(now)
-            if len(self.seen) > 10_000:  # forget the quiet keys
+            if len(self.seen) > 10_000 and now - getattr(self, "_swept", 0.0) > 10.0:  # forget the quiet keys, at most every 10 s
+                self._swept = now
                 for k in [k for k, v in self.seen.items() if not v or now - v[-1] > 60.0]:
                     del self.seen[k]
             return True
@@ -486,8 +494,9 @@ class Decider:
     """The pipeline with its store, its model and its limits; one per API process (app.state.decider)."""
 
     def __init__(self, store: Any, model: DecisionModel | None = None, daily_usd: float | None = None,
-                 per_client_per_min: int | None = None, model_per_min: int | None = None) -> None:
+                 per_client_per_min: int | None = None, model_per_min: int | None = None, bucket: str = "") -> None:
         self.store = store
+        self.bucket = bucket
         self.model = model if model is not None else DecisionModel()
         self.daily_usd = DAILY_USD if daily_usd is None else daily_usd
         self.clients = Window(PER_CLIENT_PER_MIN if per_client_per_min is None else per_client_per_min)
@@ -522,15 +531,21 @@ class Decider:
         model = model or self.model
         if not model.configured:
             return Decision(ok=False, error="decision model not configured")
-        estimate = model.usd_for(len(json.dumps(state) + json.dumps(questions)) // 3)
-        if await run_in_threadpool(spent_today, self.store) + estimate > self.daily_usd:
-            logger.warning("[DECIDE] the day's ceiling is reached: the fallback answers until 00:00 UTC")
-            return Decision(ok=False, error="ceiling")
         if not self.model_calls.allow("all"):
             return Decision(ok=False, error="rate")
+        # The estimate is reserved before the call in one statement, so instances calling at once cannot all slip
+        # under the ceiling; a call that may have been billed (a deadline, a malformed answer) keeps it, one that was
+        # never sent gives it back, and an answer replaces it with what the model counted.
+        estimate = model.usd_for(len(json.dumps(state) + json.dumps(questions)) // 3)
+        if await run_in_threadpool(charge, self.store, estimate, 1, self.bucket) > self.daily_usd:
+            await run_in_threadpool(charge, self.store, -estimate, -1, self.bucket)
+            logger.warning(f"[DECIDE] the day's ceiling ({self.bucket or 'decide'}) is reached: the fallback answers until 00:00 UTC")
+            return Decision(ok=False, error="ceiling")
         d = await model.decide_within_budget(state, questions)
         if d.ok:
-            await run_in_threadpool(charge, self.store, d.usd)
+            await run_in_threadpool(charge, self.store, d.usd - estimate, 0, self.bucket)
+        elif d.error in ("model busy or cooling", "decision model not configured"):
+            await run_in_threadpool(charge, self.store, -estimate, -1, self.bucket)
         return d
 
     async def decide(self, app: str, kind: Kind, question: str, choices: list[Choice], context: str = "", hint: str = "") -> Answer:
@@ -546,7 +561,7 @@ class Decider:
                 return Answer(yn, 0.95, "local")
             local = None
         else:
-            local = match_locally(question, choices)
+            local = await run_in_threadpool(match_locally, question, choices)  # off the event loop
             if local.sure:
                 return Answer(local.best.id, local.confidence, "local")  # type: ignore[union-attr]
         d = await self.ask_model(model_state(app, question, context), model_questions(kind, hint, choices))
@@ -593,8 +608,14 @@ class DecideIn(BaseModel):
         return self
 
 
+def holds_the_secret(key: str | None) -> bool:
+    return bool(SHARED_SECRET and key and hmac.compare_digest(key.encode(), SHARED_SECRET.encode()))
+
+
 def caller_allowed(origin: str | None, key: str | None) -> bool:
-    if SHARED_SECRET and key and hmac.compare_digest(key.encode(), SHARED_SECRET.encode()):
+    """A server with the secret, or a page whose Origin the API allows (the same EXIT12N_ALLOWED_ORIGINS and localhost
+    rule as 50-serve-the-votes.py's CORS and origin_ok; that module imports this one, so it cannot be imported here)."""
+    if holds_the_secret(key):
         return True
     if origin is None:
         return False
@@ -618,7 +639,7 @@ async def decide_route(body: DecideIn, request: Request) -> dict:
     if not caller_allowed(request.headers.get("origin"), request.headers.get("x-decide-key")):
         raise HTTPException(403, "this caller is not allowed to ask for decisions")
     d = decider_of(request)
-    client = f"{body.app}:{request.client.host if request.client else '?'}"
+    client = request.client.host if request.client else "?"  # by address: `app` is the caller's to choose
     if not d.allow_client(client):
         raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
     started = time.perf_counter()
@@ -657,11 +678,10 @@ class QuestionsIn(BaseModel):
 async def decide_questions_route(body: QuestionsIn, request: Request) -> dict:
     """The model's answers to a whole request, through the same cache, ceiling, limits, breaker and log line; a
     refused or failed call is ok=False with empty answers, which the caller treats as no decision. Servers only."""
-    key_header = request.headers.get("x-decide-key")
-    if not (SHARED_SECRET and key_header and hmac.compare_digest(key_header.encode(), SHARED_SECRET.encode())):
+    if not holds_the_secret(request.headers.get("x-decide-key")):
         raise HTTPException(403, "whole requests are for servers holding the shared secret")
     d = decider_of(request)
-    if not d.allow_client(f"{body.app}:server"):
+    if not d.allow_client(f"server:{body.app}"):
         raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
     started = time.perf_counter()
     model = d.model_for(MODEL_IDS[body.model])
