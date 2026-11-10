@@ -131,6 +131,11 @@ deploy() {
     env="$env,CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
     secrets="$secrets,CLOUDFLARE_API_TOKEN=exit12n-cloudflare-token:latest"
   fi
+  # The decision endpoint's server-to-server secret (other apps' servers send it in X-Decide-Key), only when its
+  # Secret Manager secret is named; without it /api/decide takes browsers by Origin and /api/decide/questions no one.
+  if [ -n "${DECIDE_SECRET_NAME:-}" ]; then
+    secrets="$secrets,DECIDE_SHARED_SECRET=$DECIDE_SECRET_NAME:latest"
+  fi
 
   echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
   # Tales is off: TALES_BASE_URL is not set, so the API opens no rooms and says so. --set-env-vars and
