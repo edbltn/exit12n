@@ -6,6 +6,10 @@ One page that every prompt includes. The renders show what neighbours voted for 
 
 {LOOK}
 
+Chosen on 2026-11-10 by making view 3 both ways in two new chats, from the same frame and plan. The photographic edit held the frame's geometry more tightly: its before drifted a median 0.9 px from the Street View frame, against 1.9 px for the drawing, with three times the matched features. The drawing still holds well inside what the zoning sketch needs. Both kept every tree and the slope, and both arranged the court, amphitheatre and stage as planned. The drawing reads as a proposal put to the city, not a photograph of a decided future, which is what a community board should see. Its style is fixed in words, so every view gets the same palette, light and season. The before is drawn in the same style, so each pair differs only by what the votes change.
+
+Format: each pair is a board, "Today" on the left and "As voted" on the right, at 3:2, under a plain caption strip set in Helvetica (the view's title, what the votes ask for there, and the source line). The image model never sets text.
+
 ## New York parkitecture
 
 Build only from the vocabulary of NYC Parks and of Riverside Park itself.

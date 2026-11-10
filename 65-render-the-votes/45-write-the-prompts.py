@@ -81,6 +81,7 @@ def style_text(look: str) -> str:
     t = t.replace("{LOOK}", LOOKS[look]["look"])
     t = re.sub(r"^# .*\n+", "", t)
     t = re.sub(r"^One page that every prompt includes\. ", "", t)
+    t = re.sub(r"\n(Chosen on|Format:)[^\n]*\n", "\n", t)       # why the look was chosen is for people, not the model
     return t.strip()
 
 

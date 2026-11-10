@@ -164,8 +164,8 @@ The plan:
 
 - The roadbed of piece 3 goes.
 - Along the rail (right) side, Amtrak keeps a 4 m lane of compacted gravel for its stockpiles, behind a 2.4 m black chain-link fence with a double gate. It is reached from the piece-4 service road at St Clair Place.
-- Beside it is the greenway, asphalt with a dashed yellow centre line, then a 2.4 m hex-paver walk with timber benches.
-- The rest of the old roadbed, against the wooded slope on the left, becomes a planted swale and meadow that takes the paving's runoff. The slope's own trees come down to meet it.
+- The greenway runs along the slope (left) side, where it was drawn: asphalt with a dashed yellow centre line, with a 2.4 m hex-paver walk and timber benches on its right.
+- The rest of the old roadbed, between the walk and Amtrak's fence, becomes a planted swale and native meadow that takes the paving's runoff. The slope's trees stay where they are on the left.
 - Black Type B lamp posts at about 25 m light the path.
 
 Keep:

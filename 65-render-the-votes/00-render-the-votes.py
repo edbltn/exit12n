@@ -47,7 +47,7 @@ def main(argv=None) -> int:
         if name == "sketch":
             p.add_argument("view"); p.add_argument("base"); p.add_argument("outdir")
         if name == "prompts":
-            p.add_argument("outdir"); p.add_argument("--look", choices=sorted(LOOKS), default="photo")
+            p.add_argument("outdir"); p.add_argument("--look", choices=sorted(LOOKS), default="drawing")
         if name == "check":
             p.add_argument("view"); p.add_argument("picture"); p.add_argument("out")
     p = sp.add_parser("fit"); p.add_argument("pano"); p.add_argument("frames", nargs="+"); p.add_argument("--save", action="store_true")
