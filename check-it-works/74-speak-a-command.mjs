@@ -3,7 +3,8 @@
 // before it loads, so the microphone button shows and each spoken line is handed to the page as the browser would hand
 // a final transcript. Each line must do its one action: trees and buildings off and on, a named place, the top
 // proposals, a proposal by name, back to the first view; a vote and a new proposal only after the one tap on Confirm,
-// nothing for a line it should not act on; and the line heard is shown. A browser without speech recognition gets no
+// nothing for a line it should not act on; and the line heard is shown. The vote and the new proposal run at desk size
+// (1440×900): on a phone the dock, and the microphone in it, steps aside while a proposal's card is up. A browser without speech recognition gets no
 // button. Whatever the check draws it deletes again. Refuses the shared stack unless --allow-shared.
 import { chromium, devices } from "playwright";
 import { mkdirSync } from "node:fs";
@@ -42,12 +43,12 @@ const FAKE_RECOGNITION = () => {
 const NO_RECOGNITION = () => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined }); };
 
 const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
-const made = [];
+const made = []; // [id, the voter id that owns it]
 let me = null;
 try {
   const errors = [];
-  async function open(init) {
-    const ctx = await browser.newContext({ ...devices["iPhone 13"] });
+  async function open(init, device = devices["iPhone 13"]) {
+    const ctx = await browser.newContext({ ...device });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
     page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
@@ -68,10 +69,10 @@ try {
   await bare.ctx.close();
 
   // ── with it ──
-  const { page } = await open(FAKE_RECOGNITION);
+  let { page } = await open(FAKE_RECOGNITION);
   if ((!api || new URL(api).port === "5112" || url.port === "5173") && !args.includes("--allow-shared")) throw new Error(`refusing the shared stack (${url.host}, API ${api}): pass your own --url/--api, or --allow-shared`);
   me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
-  const mic = page.locator("#voice-mic");
+  let mic = page.locator("#voice-mic");
   await mic.waitFor({ state: "visible", timeout: 10_000 });
   const box = await mic.boundingBox();
   say("The microphone", !!box && box.width >= 44 && box.height >= 44, `visible, ${box?.width}×${box?.height} px`);
@@ -135,7 +136,7 @@ try {
     tools.select(null); tools.setMode("select");
     return s.id;
   });
-  made.push(court);
+  made.push([court, me]);
   r = await speak("show me the basketball court");
   // the flight the top list's rows take, then the card: the proposal is selected when it lands
   await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, court, { timeout: 20_000 }).catch(() => {});
@@ -143,7 +144,17 @@ try {
   const selected = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
   say("A proposal by name", selected === court && r.line.includes("Basketball court"), `selected ${selected}, line "${r.line}"; by ${r.decided.by}`);
 
-  // a vote waits for the tap: my + is on my own court; "I don't like this" turns it to a − only on Confirm
+  // at desk size from here (a phone hides the dock under the card): a second person, the same court
+  await page.context().close();
+  ({ page } = await open(FAKE_RECOGNITION, { viewport: { width: 1440, height: 900 } }));
+  me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  mic = page.locator("#voice-mic");
+  await mic.waitFor({ state: "visible", timeout: 10_000 });
+  await page.waitForFunction((id) => window.exit12n.tools.submissions().some((s) => s.id === id), court, { timeout: 20_000 });
+  r = await speak("show me the basketball court");
+  await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, court, { timeout: 20_000 }).catch(() => {});
+  await settle();
+  // a vote waits for the tap: the court has its author's +; this person's "I don't like this" adds a − only on Confirm
   const net = () => page.evaluate((id) => window.exit12n.tools.submissions().find((s) => s.id === id).votes.reduce((n, v) => n + v.dir, 0), court);
   const before = await net();
   r = await speak("I don't like this");
@@ -152,7 +163,7 @@ try {
   await page.locator("#voice-confirm").click();
   await page.waitForFunction(([id, n]) => window.exit12n.tools.submissions().find((s) => s.id === id).votes.reduce((a, v) => a + v.dir, 0) !== n, [court, before], { timeout: 15_000 }).catch(() => {});
   const after = await net();
-  say("A vote, only on Confirm", r.view.state === "confirm" && confirmShown && waiting === before && after === before - 2,
+  say("A vote, only on Confirm", r.view.state === "confirm" && confirmShown && waiting === before && after === before - 1,
     `"${r.line}"; net ${before} before, ${waiting} while asking, ${after} after Confirm; by ${r.decided.by}`);
 
   // a new proposal waits for the tap too
@@ -163,7 +174,7 @@ try {
   await page.locator("#voice-confirm").click();
   await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});
   const bench = await page.evaluate(() => window.exit12n.tools.selected());
-  if (bench) made.push(bench.id);
+  if (bench) made.push([bench.id, me]);
   say("A new proposal, only on Confirm", r.view.state === "confirm" && nAsking === n0 && (await count()) === n0 + 1 && bench?.typeId === "add-bench",
     `"${r.line}"; ${n0} drawings, ${nAsking} while asking, ${await count()} after Confirm, the new one ${bench?.typeId}; by ${r.decided.by}`);
 
@@ -183,8 +194,8 @@ try {
 } catch (e) {
   say("Voice", false, `stopped: ${String(e?.message ?? e).slice(0, 300)}`);
 } finally {
-  for (const id of made) {
-    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": me ?? "" } }).then((r) => r.status, () => 0);
+  for (const [id, owner] of made) {
+    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": owner ?? "" } }).then((r) => r.status, () => 0);
     if (status >= 300) console.log(`cleanup: DELETE ${id} answered ${status}`);
   }
   await browser.close();
