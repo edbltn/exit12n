@@ -1,8 +1,10 @@
 // node check-it-works/34-minimise-the-windows.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
 // Eric's ask of 2026-11-04: the hotspots pane is a window the top bar minimises and maximises, like a taskbar, the
 // windows pinned to the right edge below the bar, never over it. Driven headlessly with the real pointer:
-//   Below: at 1280, 900 and 640 px the Hotspots window's box lies below the toolbar's box and touches the right edge
-//     (within the 10 px gutter); its toolbar button (#window-button-hotspots) is pressed while it is maximised.
+//   Below: at 1280 px the Hotspots window's box lies below the toolbar's box and touches the right edge (within the 10 px
+//     gutter); its toolbar button (#window-button-hotspots) is pressed while it is maximised. At 900 and 640 px (a phone's
+//     tier since 2026-11-10) it is the bottom sheet on the bottom edge, below the bar, its button gone from the bar and
+//     the More window's Hotspots row (#more-hotspots) there to open it.
 //   Toggle: the button minimises it (hidden, unpressed) and maximises it again; its own ▁ in its head minimises it too.
 //   Menus: the View window and the Add menu opening leave it maximised (the one-menu rule no longer touches it).
 //   Card: a bench of mine put down (selected, as a placement leaves it) minimises it and opens the drawing's card below
@@ -77,7 +79,10 @@ try {
       await page.setViewportSize({ width, height: 800 });
       await settled();
       const l = await look();
-      const good = l.hot.shown && placed(l.hot, l) && l.buttons.hotspots?.shown && l.buttons.hotspots.inToolbar && l.buttons.hotspots.pressed === "true";
+      const phone = width <= 900, row = await page.evaluate(() => !!document.getElementById("more-hotspots"));
+      const good = phone
+        ? l.hot.shown && l.hot.box.top >= l.toolbar.bottom - 0.5 && Math.abs(800 - l.hot.box.bottom) <= 40 && l.buttons.hotspots?.shown === false && row
+        : l.hot.shown && placed(l.hot, l) && l.buttons.hotspots?.shown && l.buttons.hotspots.inToolbar && l.buttons.hotspots.pressed === "true";
       ok &&= good;
       seen.push(`${width}: top ${l.hot.box?.top.toFixed(0)} ≥ toolbar ${l.toolbar?.bottom.toFixed(0)}, right ${l.hot.box?.right.toFixed(0)}/${width}${good ? "" : ` ${JSON.stringify(l)}`}`);
       await shot(`below-${width}`);
