@@ -40,6 +40,9 @@ Paint the heat in the colour of the placed objects (each cell its dominant propo
 ### 60-describe-hotspots
 Open a Tales description room tied to a hotspot, pre-filled with the hotspot's vote summary (locally; the public prototype has no Tales).
 
+### 65-render-the-votes
+Render what the votes ask for: tally the live votes, plan each view as a landscape architect would, project a zoning sketch of the voted zones into a Street View frame through the survey data, and check the before and after pictures an image model makes from them against the site.
+
 ### 70-deploy-the-prototype
 Put the prototype on the web for the workshop: the votes API on Cloud Run with its rows in Postgres, the client at https://sphericalharmonics.org/exit12n/, and a smoke check of the live page.
 

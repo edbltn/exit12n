@@ -1,0 +1,117 @@
+{
+ "FxzxmQc-nXwip3tgqTBz6Q": {
+  "lat": 40.8122972,
+  "lon": -73.9657919,
+  "note": "ramp y-596"
+ },
+ "rX24D209IOjqWgD7FEd8sg": {
+  "lat": 40.8126118,
+  "lon": -73.9655247,
+  "note": "ramp y-561"
+ },
+ "fZznVylfK10R8HXl7jOTLQ": {
+  "lat": 40.8128165,
+  "lon": -73.9653481,
+  "note": "ramp y-538"
+ },
+ "ljgReboujWxM2npnQrYBdw": {
+  "lat": 40.8130158,
+  "lon": -73.9651725,
+  "note": "ramp y-516",
+  "dx": 2.0,
+  "dy": -1.25,
+  "eye": 2.25,
+  "fit": "2026-11-10 from v1+v2: road-edge score 72 -> 120"
+ },
+ "9K2acYdpPviUyWUyAz2RLQ": {
+  "lat": 40.8133095,
+  "lon": -73.9649126,
+  "note": "ramp y-484"
+ },
+ "XG0f8HYGO8ivUyxoGUWU4g": {
+  "lat": 40.8137107,
+  "lon": -73.9645781,
+  "note": "ramp y-439",
+  "dx": 2.5,
+  "dy": 1.5,
+  "eye": 2.5,
+  "fit": "2026-11-10 from v3: road-edge score 44 -> 87"
+ },
+ "Z0PIURItWtjXQEORV9yeXg": {
+  "lat": 40.8140196,
+  "lon": -73.9643385,
+  "note": "ramp y-404"
+ },
+ "OJ6k1IyBbWOZoLXmC3jOWg": {
+  "lat": 40.8100952,
+  "lon": -73.9675317,
+  "note": "parkway NB y-841"
+ },
+ "4ugeg58vOLdAiyjqICzUPg": {
+  "lat": 40.8097609,
+  "lon": -73.9677397,
+  "note": "parkway y-878"
+ },
+ "_Yi3KQOn9_LUuuieni-F0g": {
+  "lat": 40.8177755,
+  "lon": -73.9613043,
+  "note": "St Clair Pl"
+ },
+ "W6ggbVLrB8SiAUHZmR3AUw": {
+  "lat": 40.8115395,
+  "lon": -73.9664134,
+  "note": "ramp y-680",
+  "dx": 2.75,
+  "dy": 1.0,
+  "eye": 2.5,
+  "fit": "2026-11-10 from v5: road-edge score 33 -> 88"
+ },
+ "zheMFYkThsY6CQcqRoYbBw": {
+  "lat": 40.8119349,
+  "lon": -73.966063,
+  "note": "ramp y-636"
+ },
+ "qdLcPfeoDJjI5efeJRr23g": {
+  "lat": 40.81723,
+  "lon": -73.9617504,
+  "note": "ramp north y-47",
+  "dx": 2.0,
+  "dy": -1.0,
+  "eye": 2.0,
+  "fit": "2026-11-10 from v4: road-edge score 68 -> 88"
+ },
+ "QTX9KnycRRsO_5UXXeBxQg": {
+  "lat": 40.8175946,
+  "lon": -73.9611903,
+  "note": "ramp mouth St Clair"
+ },
+ "2CZu_ZiPHtK4m4A4e1bayw": {
+  "lat": 40.8112544,
+  "lon": -73.9667952,
+  "note": "parkway y-712"
+ },
+ "-EQQ__SR4QyHIkKHrdfZPA": {
+  "lat": 40.8148651,
+  "lon": -73.9637414,
+  "note": "ramp y-313 (piece 2)"
+ },
+ "eepXs4KiQsDT3VyLR_I7Ow": {
+  "lat": 40.8155233,
+  "lon": -73.9632888,
+  "note": "ramp y-240 (piece 3)"
+ },
+ "NYxBNHCxZutT6vZN03qNqA": {
+  "lat": 40.8160694,
+  "lon": -73.962884,
+  "note": "ramp y-172 (piece 3)",
+  "dx": 0.75,
+  "dy": -1.25,
+  "eye": 2.5,
+  "fit": "2026-11-10 from v6: road-edge score 64 -> 110"
+ },
+ "ChNZaFpjOCYp8OnqwVjjLw": {
+  "lat": 40.8166858,
+  "lon": -73.9623357,
+  "note": "ramp y-107 (piece 4)"
+ }
+}

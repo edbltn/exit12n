@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 if [ -f .env ]; then CALLER_ENV="$(export -p)"; set -a; . ./.env; set +a; eval "$CALLER_ENV"; fi
-export PYTHONPATH="$ROOT/10-fetch-the-ground:$ROOT/15-scan-the-structures:$ROOT/40-vote-on-proposals:$ROOT/60-describe-hotspots${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT/10-fetch-the-ground:$ROOT/15-scan-the-structures:$ROOT/40-vote-on-proposals:$ROOT/60-describe-hotspots:$ROOT/65-render-the-votes${PYTHONPATH:+:$PYTHONPATH}"
 PY="$ROOT/.venv/bin/python"
 [ -x "$PY" ] || { echo "No .venv: run  uv venv --python 3.12 && uv pip install -r 00-set-up/requirements.txt"; exit 1; }
 "$ROOT/00-set-up/10-install-the-hook.sh" "$PY" >/dev/null

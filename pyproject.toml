@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 # Numbered story folders hold the Python modules (rule 8: the importable
 # module drops the number). This mapping is the one place that records it.
 [tool.pytest.ini_options]
-pythonpath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"]
-testpaths = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots", "check-it-works"]
+pythonpath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots", "65-render-the-votes"]
+testpaths = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots", "65-render-the-votes", "check-it-works"]
 python_files = ["test_*.py", "*.test.py"]
 addopts = "--import-mode=importlib"
