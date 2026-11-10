@@ -4,6 +4,11 @@
 // headlessly on an emulated iPhone 13 (Chromium, touch) and a Pixel 7, with real taps:
 //   First view: no proposal in the address, the camera opens looking down the off-ramp from its north end (heading
 //     34° ± 4, pitch 20° to 35°, the focus within 10 m of the first view); no name plate, no camera tip.
+//   Detail: on the first view the terrain keeps under 200 k vertices and no tree original draws; once the camera moves
+//     away the full detail is back.
+//   Tips: a finger's tap on the trees-and-buildings switch leaves no tip on screen, and nothing over the hint line.
+//   Roadbed: on the first view with the trees on, the off-ramp's centreline, projected and sampled every 10 m, shows
+//     the same colour as with the trees off on most samples (the crowns in the way are left out until the first move).
 //   Bar: the top bar holds the name and at most three controls and never says "Live"; every control in it and in the
 //     dock is at least 44 px both ways; the dock sits in the lower half; nothing covers the middle of the map.
 //   Tap: a tap on a proposal (seeded by this check) opens its card with − and + and the count between them.
@@ -92,6 +97,29 @@ try {
     const b = await barFacts(page);
     const ok = !/\bLive\b/.test(b.barText) && b.barControls <= 3 && !b.small.length && b.dockLow && b.middle;
     say("Bar", ok, `"${b.barText}", ${b.barControls} controls, all ≥ 44 px, the dock in the lower half, the middle clear`, JSON.stringify(b));
+  });
+
+  await step("Tips", async () => {
+    const facts = () => page.evaluate(() => {
+      const tip = document.getElementById("instant-tip"), hint = document.getElementById("first-hint");
+      const tipShown = !!tip && !tip.hidden && tip.getBoundingClientRect().width > 0;
+      const h = hint?.getBoundingClientRect();
+      // anything drawn over the hint line: a plate, the tip, a popover (the dock's own row sits below it)
+      const over = h && h.width ? [...document.querySelectorAll(".plate, #instant-tip, .popover")].filter((el) => {
+        const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return !el.hidden && s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.left < h.right && r.right > h.left && r.top < h.bottom && r.bottom > h.top;
+      }).map((el) => el.id || el.className) : [];
+      return { tipShown, hint: !!h?.width, over };
+    });
+    await tapAt(page, "#trees-buildings");
+    await page.waitForTimeout(700);
+    const afterOff = await facts();
+    await tapAt(page, "#trees-buildings");
+    await page.waitForTimeout(700);
+    const afterOn = await facts();
+    await shot(page, "1b-after-taps");
+    const ok = !afterOff.tipShown && !afterOn.tipShown && afterOff.hint && !afterOff.over.length && !afterOn.over.length;
+    say("Tips", ok, "two taps on the trees switch: no tip, nothing over the hint line", JSON.stringify({ afterOff, afterOn }));
   });
 
   // ── two proposals of the check's own: a court in view of the first view, and a path down the ramp ──
@@ -203,6 +231,66 @@ try {
     say("Gone", ok, `"${GONE}", the first view, the address cleaned`, JSON.stringify(f));
   });
 
+  await step("Roadbed", async () => {
+    await page.evaluate(() => window.exit12n.tools.modelsSettled());
+    await page.waitForTimeout(1500);
+    // the off-ramp's centreline (the region's ramp that passes the poster), from the poster down it every 10 m, on screen
+    const pts = await page.evaluate(() => {
+      const d = window.exit12n, poster = [-60, -47];
+      const ramp = d.region.ramp.find((l) => l.some(([x, y]) => Math.hypot(x - poster[0], y - poster[1]) < 30));
+      const line = ramp[0][1] > ramp[ramp.length - 1][1] ? ramp : [...ramp].reverse();
+      let i0 = 0; line.forEach((p, i) => { if (Math.hypot(p[0] - poster[0], p[1] - poster[1]) < Math.hypot(line[i0][0] - poster[0], line[i0][1] - poster[1])) i0 = i; });
+      const out = []; let walked = 0, next = 0;
+      for (let i = i0; i < line.length - 1; i++) {
+        const [ax, ay] = line[i], [bx, by] = line[i + 1], len = Math.hypot(bx - ax, by - ay);
+        while (next <= walked + len) { const k = next - walked; out.push([ax + ((bx - ax) * k) / len, ay + ((by - ay) * k) / len]); next += 10; }
+        walked += len;
+      }
+      const top = document.getElementById("toolbar").getBoundingClientRect().bottom + 6;
+      const dock = Math.min(...[...document.querySelectorAll("#dock button, #first-hint")].map((e) => e.getBoundingClientRect().top).filter((v) => v > 0)) - 6;
+      return out.map(([x, y]) => d.screenOf(x, y)).filter((p) => p.x > 4 && p.x < innerWidth - 4 && p.y > top && p.y < dock).map((p) => [Math.round(p.x), Math.round(p.y)]);
+    });
+    /** The colours at the points, from a screenshot decoded in the page (CSS pixels). */
+    const colours = async () => {
+      const png = (await page.screenshot({ scale: "css" })).toString("base64");
+      return page.evaluate(async ({ png, pts }) => {
+        const img = new Image(); img.src = `data:image/png;base64,${png}`; await img.decode();
+        const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+        const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+        return pts.map(([x, y]) => [...g.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+      }, { png, pts });
+    };
+    const render = () => page.evaluate(async () => { const d = window.exit12n; for (let i = 0; i < 3; i++) { d.requestRender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } });
+    await render();
+    const withTrees = await colours();
+    await shot(page, "6b-roadbed");
+    await page.evaluate(() => { window.exit12n.structures.group.getObjectByName("trees").visible = false; });
+    await render();
+    const bare = await colours();
+    await page.evaluate(() => { window.exit12n.structures.group.getObjectByName("trees").visible = window.exit12n.state.layers.trees; });
+    await render();
+    const same = withTrees.filter((c, i) => Math.hypot(c[0] - bare[i][0], c[1] - bare[i][1], c[2] - bare[i][2]) < 40).length;
+    const share = pts.length ? same / pts.length : 0;
+    const out = await page.evaluate(() => window.exit12n.structures.stats.treesLeftOut ?? 0);
+    say("Roadbed", pts.length >= 12 && share >= 0.6, `${same} of ${pts.length} samples along the ramp show the roadbed with the trees on (${Math.round(share * 100)} %), ${out} crowns left out`, JSON.stringify({ share, n: pts.length, out }));
+  });
+  await step("Detail", async () => {
+    // (on the page the Gone step opened, on a fresh first view) on the first view the terrain keeps under the first view's budget and no tree original draws; once the camera
+    // moves away, the full detail is back (follow-up of 2026-11-10: the first view's cost)
+    const look = () => page.evaluate(async () => {
+      const d = window.exit12n;
+      for (let i = 0; i < 3; i++) { d.requestRender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+      let originals = 0;
+      d.structures.group.traverseVisible((o) => { if (o.isMesh && o.name === "tree-full") originals++; });
+      return { verts: d.frameStats.verticesInView, tris: d.frameStats.triangles, originals };
+    });
+    const at = await look();
+    await page.evaluate(() => window.exit12n.rig.panBy(40, 0));
+    await need(page, "the camera to settle after the move", () => !window.exit12n.state.moving, null, 30_000);
+    const away = await look();
+    const ok = at.verts <= 200_000 && at.originals === 0 && away.verts > at.verts && away.originals > 0;
+    say("Detail", ok, `first view ${Math.round(at.verts / 1000)} k terrain vertices, ${(at.tris / 1e6).toFixed(2)} M triangles, no tree originals; moved away ${Math.round(away.verts / 1000)} k, ${away.originals} tree originals`, JSON.stringify({ at, away }));
+  });
   // ── a Pixel 7, and reduced motion ──
   await step("Pixel", async () => {
     const p2 = await phone("Pixel 7");
@@ -233,7 +321,7 @@ try {
 }
 const real = errors.filter((e) => !/WebGL|GPU stall|swiftshader/i.test(e));
 if (real.length) console.log(`page errors:\n  ${real.join("\n  ")}`);
-const ok = [...verdicts.values()].every(Boolean) && verdicts.size >= 12 && !real.length;
+const ok = [...verdicts.values()].every(Boolean) && verdicts.size >= 15 && !real.length;
 console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 console.log(ok ? "Open on a phone: PASS" : "Open on a phone: FAIL");
 process.exit(ok ? 0 : 1);
