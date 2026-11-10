@@ -378,6 +378,9 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
 - First view (11/10): no proposal in the address, the camera opens where the poster hangs, looking down the off-ramp
   (heading 34°, 100 m out, tilted about 27°; `FIRST_VIEW` in 20-show-the-ground/36-open-at-the-ramp.ts, one line);
   Home goes back there; `?view=default` is still the old overview. done. Verify: check 38's First view.
+  Follow-up (11/10 evening): the view to the horizon cost the ground 4.7 s on an emulated phone (2.1 s before); until
+  the camera first moves it now draws a lighter terrain and the trees' medium models (1.8 M triangles, not 3.4 M), and
+  the ground shows at 2.1 s again; full detail returns at the first move. done. Verify: check 38's Detail.
 - Two tiers (11/10): on screen the map, the name, More, and the dock along the bottom (Top proposals, the trees and
   buildings, Add on a phone, a slot for a microphone); under More the rest (Hotspots, the start view, How to move the
   view, Your name, About this map, Export, Mine and Others', Proposals, What's there, Colours). The bar never says
