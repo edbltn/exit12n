@@ -36,6 +36,12 @@ describe("a proposal's link", () => {
     expect(findLinked("", subs)).toBeNull();
     expect(linkedKey("not hex at all")).toBeNull();
   });
+  it("finds a drawing whose id is base 36 (newId where crypto.randomUUID is missing)", () => {
+    const odd = [{ id: "k3j9xqz8p1mfh2t0" }, ...subs];
+    const value = linkParam(odd[0]!, "Bench", odd);
+    expect(value).toBe("k3j9xqz8-bench");
+    expect(findLinked(value, odd)?.id).toBe("k3j9xqz8p1mfh2t0");
+  });
   it("puts it in the address and takes it out, keeping everything else", () => {
     expect(urlWith("https://sphericalharmonics.org/exit12n/", "fcfde320-tennis-court")).toBe("https://sphericalharmonics.org/exit12n/?p=fcfde320-tennis-court");
     expect(urlWith("https://x.org/exit12n/?view=ramp&p=old#h", "new-one")).toBe("https://x.org/exit12n/?view=ramp&p=new-one#h");

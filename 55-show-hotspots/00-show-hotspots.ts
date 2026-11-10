@@ -25,7 +25,7 @@
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { familiesInUse, familyKey } from "@show-the-ground/74-key-the-colours";
 import { GROUND_CLICK, GROUND_HOVER, type GroundPoint } from "@draw-proposals/00-draw-proposals";
 import { fadeTheWider, hotspotAt, summarizeHotspot, type Hotspot, type HotspotOptions as FinderOptions, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
@@ -207,7 +207,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const keptMinimized = (() => { try { return localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } })();
   const keepMinimized = (on: boolean) => { try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* a private window */ } };
   // a phone opens on the map: the window waits, minimised, for the More window's Hotspots row (mobile-minimal, 11/10)
-  const phone = window.matchMedia("(max-width: 900px)").matches;
+  const phone = window.matchMedia(PHONE).matches;
   windows.register("hotspots", "Hotspots", card, { maximized: !keptMinimized && !phone, order: 2 });
   ground.controls.addMoreRow("more-hotspots", "Hotspots: where the drawings agree", () => { keepMinimized(false); windows.maximize("hotspots"); }, 1);
   const exportRow = ground.controls.addMoreRow("more-export", "Export every drawing (GeoJSON)", () => {

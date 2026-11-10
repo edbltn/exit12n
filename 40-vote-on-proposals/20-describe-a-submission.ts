@@ -119,7 +119,7 @@ export function lengthOf(s: { widthM: number; lengthM?: number; shape?: Shape })
   return s.shape === "square" && s.lengthM ? s.lengthM : s.widthM;
 }
 
-export function netVotes(s: Submission): number {
+export function netVotes(s: { readonly votes: readonly { readonly dir: number }[] }): number {
   return s.votes.reduce((n, v) => n + v.dir, 0);
 }
 

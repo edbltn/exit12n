@@ -6,7 +6,7 @@
 // not, and unticking the box there clears the choice. A touch screen gets the finger gestures instead of the mouse's;
 // on a phone it never opens by itself (pinch and drag are what phones already do; mobile-minimal, 2026-11-10).
 import type { App } from "./05-keep-the-app-state";
-import { escapeHtml } from "./70-lay-out-the-chrome";
+import { PHONE, escapeHtml } from "./70-lay-out-the-chrome";
 
 /** Where "Don't show this again" is kept. */
 export const TIP_KEY = "exit12n.camera-tip.dismissed";
@@ -91,7 +91,7 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
   help.addEventListener("click", () => { app.setMenu(null); if (tip.hidden) open(); else close(); });
   app.on("submission-selected", () => { if (!tip.hidden) render(); });
   // once the ground shows, so it sits over the map rather than the loading screen
-  const phone = window.matchMedia("(max-width: 900px)").matches;
+  const phone = window.matchMedia(PHONE).matches;
   const off = app.on("phase", (phase) => { if (phase === "ground") { off(); if (tipOnLoad(false, tipDismissed(storage), phone)) open(); } });
   return { open, close, element: tip };
 }

@@ -23,6 +23,7 @@
 import { Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
+import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SurfaceRouter } from "./30-request-a-route";
@@ -201,7 +202,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     onChange, onError: (e, what) => app.report(e, what),
   });
   // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10)
-  tool.forksOthers = () => !window.matchMedia("(max-width: 900px)").matches;
+  tool.forksOthers = () => !window.matchMedia(PHONE).matches;
   painter = new DrawingPainter(ground, tool, startHandleDrag);
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);

@@ -333,8 +333,10 @@ export class WindowStates {
 
 /** Where the window stack starts: 8 px under the toolbar's bottom edge. */
 export const WINDOWS_GAP = 8;
-/** The bottom sheet's width: one window at a time there. */
-const NARROW_WINDOWS = "(max-width: 900px)";
+/** A phone's width (the bottom sheet, one window at a time, the dock's Add; mobile-minimal's second tier): every step's
+ *  test for "on a phone" reads it from here. */
+export const PHONE = "(max-width: 900px)";
+const NARROW_WINDOWS = PHONE;
 
 /** The windows pinned to the right edge below the toolbar, and their buttons at the toolbar's right end. */
 export interface Windows {

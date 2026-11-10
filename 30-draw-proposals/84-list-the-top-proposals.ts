@@ -2,11 +2,11 @@
 // a short ranked list a tap away (86 opens it, flies to the row tapped and opens its card), and the order the card's
 // Next and Previous step through. Pure.
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
+import { netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
 
 export const TOP_N = 10;
 
 interface Ranked { id: string; createdAt: number; votes: readonly { dir: number }[] }
-const net = (s: Ranked) => s.votes.reduce((n, v) => n + v.dir, 0);
 
 /** The top `n` drawings someone is for (a drawing whose last + was taken back is off the map, and off this list). */
 export function topProposals<T extends Ranked>(subs: readonly T[], n = TOP_N): T[] {

@@ -58,27 +58,44 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
   /** True while the selection changes because of the address (it is not pushed back onto it). */
   let fromAddress = false;
   const current = () => new URLSearchParams(location.search).get(LINK_PARAM);
+  /** The selection the address last carried: a save's id swap (provisional to saved), a fork, or a rename of the same
+   *  proposal replaces the entry rather than adding one, so Back never lands on an id that no longer exists. */
+  let carried: string | null = null;
   app.on("submission-selected", (id) => {
-    if (fromAddress) return;
+    if (fromAddress) { carried = id; return; }
     const s = id ? byId(id) : null; // a thing that is there (`existing:…`) has no link of its own
     const value = s ? linkParam(s, nameOf(s), tools.submissions()) : null;
+    const same = !!id && (id === carried || (carried !== null && !byId(carried)));
+    carried = id;
     if (value === current()) return;
-    history.pushState({ p: value }, "", urlWith(location.href, value));
+    if (same) history.replaceState({ p: value }, "", urlWith(location.href, value));
+    else history.pushState({ p: value }, "", urlWith(location.href, value));
+  });
+  // a rename of the selection changes its slug: the address follows in place
+  app.on("submissions", () => {
+    const id = app.state.selectedSubmissionId, s = id ? byId(id) : null;
+    if (!s || fromAddress) return;
+    const value = linkParam(s, nameOf(s), tools.submissions());
+    if (current() && value !== current()) history.replaceState({ p: value }, "", urlWith(location.href, value));
   });
   function selectQuietly(id: string | null): void {
     fromAddress = true;
     try { tools.select(id); } finally { fromAddress = false; }
   }
 
+  /** The latest visit: an earlier one whose flight a newer one stopped selects nothing. */
+  let latest = 0;
   async function visit(id: string, o: { pushed: boolean } = { pushed: true }): Promise<void> {
     const s = byId(id);
     if (!s) return;
+    const mine = ++latest;
     app.setMenu(null);
     const rig = ground.rig;
     const pose = framePose(s, { heightAt: (x, y) => ground.surfaceHeightAt(x, y), topAt, fromHeadingDeg: rig.pose.headingDeg });
     const ms = flightMs(rig.pose, pose, motionReduced());
     const t0 = performance.now();
     const landed = await rig.fly(pose, ms);
+    if (mine !== latest) return; // superseded (a hand stopping it still opens the card it was flying to)
     lastFlight = { landed, ms: Math.round(performance.now() - t0), plannedMs: ms };
     if (o.pushed) tools.select(id); else selectQuietly(id);
   }
@@ -101,8 +118,11 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
     if (!value) { selectQuietly(null); return; }
     const s = findLinked(value, tools.submissions());
     if (!s) {
-      // the API may not have answered yet (the drawings are in a memory buffer): try once more when they arrive
-      if (retryWhenLoaded && app.state.storeKind === "memory") { const off = app.on("submissions", () => { off(); void followTheAddress(false); }); return; }
+      // the API may not have answered yet (the drawings are in a memory buffer): try once more when its list arrives
+      if (retryWhenLoaded && app.state.storeKind === "memory") {
+        const off = app.on("submissions", () => { if (app.state.storeKind !== "api") return; off(); void followTheAddress(false); });
+        return;
+      }
       history.replaceState(null, "", urlWith(location.href, null));
       selectQuietly(null);
       sayGone();

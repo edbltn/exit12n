@@ -25,13 +25,14 @@ export function linkParam(s: { id: string }, name: string, all: readonly { id: s
   return slug ? `${mine.slice(0, n)}-${slug}` : mine.slice(0, n);
 }
 
-/** The id part of a link's value (hex, dashes dropped), or null when it has none. A whole id with its dashes is all
+/** The id part of a link's value (lower-case letters and digits, dashes dropped: a UUID's hex, or the base-36 id
+ *  newId makes where crypto.randomUUID is missing), or null when it has none. A whole UUID with its dashes is all
  *  key; otherwise the key is the first dash-separated part. */
 export function linkedKey(value: string): string | null {
   const v = value.trim().toLowerCase();
   const whole = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:-|$)/.exec(v);
   if (whole) return bare(whole[1]!);
-  const first = /^([0-9a-f]+)(?:-|$)/.exec(v);
+  const first = /^([0-9a-z]+)(?:-|$)/.exec(v);
   return first && first[1]!.length >= SHORT_ID ? first[1]! : null;
 }
 

@@ -666,3 +666,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 }
 .more-row.name-chip .word { display: inline; }
 @media (max-width: 900px) { .card .window-minimize { display: none; } }
+.more-row.name-chip { max-width: none; }
+/* on a phone the drawing's card closes by its ×; the Hotspots sheet keeps its ▁, its only way back to the map */
+@media (max-width: 900px) { .card .window-minimize { display: inline-flex; } #draw-card .window-minimize { display: none; } }

@@ -33,7 +33,7 @@
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
-import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
@@ -44,7 +44,7 @@ import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyl
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
 import { countWords } from "./84-list-the-top-proposals";
 
-const NARROW = "(max-width: 900px)";
+const NARROW = PHONE;
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
 const shortLabel = (label: string) => { const s = label.replace(/^add (an? )?/i, ""); return s.charAt(0).toUpperCase() + s.slice(1); };
 const TREE = presetTree();
@@ -383,10 +383,11 @@ export class DrawingChrome {
   /** A finger drawn across the card, sideways and far enough, steps to the next proposal (leftwards) or back. */
   private swipeSteps(): void {
     let from: { x: number; y: number; id: number } | null = null;
-    this.card.addEventListener("pointerdown", (e) => { from = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+    // a swipe that starts on a control is that control's (a slide off + must not vote and step at once)
+    this.card.addEventListener("pointerdown", (e) => { from = e.pointerType === "mouse" || (e.target as HTMLElement).closest("button, input, textarea, a, .type-tree") ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });
     this.card.addEventListener("pointerup", (e) => {
       const f = from; from = null;
-      if (!f || f.id !== e.pointerId || !this.onStep || (e.target as HTMLElement).closest("input, textarea, .type-tree")) return;
+      if (!f || f.id !== e.pointerId || !this.onStep) return;
       const dx = e.clientX - f.x, dy = e.clientY - f.y;
       if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) this.onStep(dx < 0 ? 1 : -1);
     });
@@ -678,8 +679,9 @@ export class DrawingChrome {
     const world = new Vector3(c[0], this.ground.surfaceHeightAt(c[0], c[1]), -c[1]);
     const v = world.clone().project(this.ground.camera);
     // the card covers about the lower third: anything above that is in view
-    if (v.y > -0.2 && Math.abs(v.x) < 0.9) return;
-    this.ground.rig.holdUnder(world, new Vector2(v.x, 0.5));
+    if (v.z < 1 && v.y > -0.2 && Math.abs(v.x) < 0.9) return;
+    // brought into the open part, and in from the sides (a point behind the camera projects mirrored: to the middle)
+    this.ground.rig.holdUnder(world, new Vector2(v.z < 1 ? Math.max(-0.6, Math.min(0.6, v.x)) : 0, 0.5));
   }
 
   // ── the selection's panel ──────────────────────────────────────────────
