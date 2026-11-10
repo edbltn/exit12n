@@ -26,7 +26,7 @@
   --heat-gradient: linear-gradient(90deg, rgb(92,118,250), rgb(74,84,190) 18%, rgb(96,56,120) 25%, rgb(196,96,56) 51%, rgb(232,154,54) 74%, rgb(250,214,120) 89%, rgb(252,240,203));
   --z-map: 1; --z-overlay: 100; --z-chrome: 600; --z-dropdown: 700; --z-modal: 1000;
 }
-@media (pointer: coarse) { :root { --control-compact: 40px; } }
+@media (pointer: coarse) { :root { --control-compact: 44px; } }
 
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main);
   -webkit-user-select: none; user-select: none; }
@@ -566,3 +566,103 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .card .others-here .row.other { width: calc(100% + 8px); border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 .card .others-here .row.other:hover { background: var(--hover-bg); }
 .card .others-here .swatch { width: 10px; height: 10px; flex: none; }
+
+/* ── mobile-minimal (2026-11-10): a map with almost nothing on it. A quiet top bar (the name, the desk's tools, More),
+   the dock along the bottom in the thumb's reach (Top proposals; the trees-and-buildings switch; the microphone's slot;
+   Add on a phone), the card led by its vote (a big − and + with the count between them), everything else under More
+   or Details. Phones keep clear of the notch and the home indicator (env(safe-area-inset-*)) and every target is at
+   least 44 px. ── */
+#more-actions { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--space-3)) var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--hairline); }
+#more-actions:empty { display: none; }
+.more-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-compact); padding: 0 var(--space-3); border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: var(--ink-strong); }
+.more-row:hover, .more-row:focus-visible { background: var(--hover-bg); outline: none; }
+.more-row .word { opacity: .7; }
+#more-hotspots { order: 1; } #more-home { order: 2; } #help-button { order: 3; } #name-chip { order: 4; } #about-button { order: 5; } #more-export { order: 6; }
+.sheet-handle { display: none !important; }
+.toolbar .logo { flex: none; }
+#layers-button { margin-left: auto; }
+
+/* the card: the vote first */
+#draw-card .what { margin-top: 2px; font-size: var(--font-secondary); opacity: .72; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#draw-card #unsaved { color: var(--notice-alert); }
+.card .vote { display: flex; align-items: center; justify-content: center; gap: var(--space-4); margin-top: var(--space-3); }
+.card .vote button { width: 64px; height: 52px; padding: 0; border: 1px solid var(--hairline); background: none; font-size: 26px; line-height: 1; font-weight: var(--weight-heavy); cursor: pointer; }
+.card .vote .down { color: var(--color-end); } .card .vote .up { color: var(--color-start); }
+.card .vote .down:hover { background: var(--color-end-wash); } .card .vote .up:hover { background: var(--color-start-wash); }
+.card .vote .down[aria-pressed="true"] { background: var(--color-end); border-color: var(--color-end); color: var(--paper); }
+.card .vote .up[aria-pressed="true"] { background: var(--color-start); border-color: var(--color-start); color: var(--paper); }
+.card .vote button:disabled { opacity: .3; cursor: default; }
+.card .vote .count { min-width: 3ch; text-align: center; font-size: 24px; font-weight: var(--weight-heavy); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.card .card-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.card .card-actions .textbtn { flex: 1; }
+.card .card-actions .step { flex: none; width: var(--control-compact); padding: 0; font-size: var(--font-title); }
+.card-details[hidden] { display: none; }
+#draw-card .card-details > .group:first-child { gap: 2px; }
+#draw-card .card-details .tally { font-size: var(--font-caption); opacity: .7; font-variant-numeric: tabular-nums; }
+
+/* the dock: along the lower edge, in the middle on a desk */
+#dock { position: absolute; left: 50%; bottom: var(--float-gutter); transform: translateX(-50%); z-index: var(--z-chrome); display: flex; align-items: flex-end; gap: var(--space-2); pointer-events: none; }
+#dock > * { pointer-events: auto; }
+.dock-start, .dock-end { display: flex; align-items: stretch; gap: var(--space-2); }
+.dock-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-height); min-width: var(--control-height); padding: 0 14px; box-sizing: border-box;
+  background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); color: var(--ink-strong); cursor: pointer; font-size: var(--font-secondary); white-space: nowrap; }
+.dock-button:hover, .dock-button.active { background: var(--plate-tint); }
+.dock-button.icon { padding: 0; width: var(--control-height); }
+#trees-buildings .strike { display: none; }
+#trees-buildings[aria-pressed="false"] .strike { display: inline; }
+#trees-buildings[aria-pressed="false"] { color: var(--ink); }
+.voice-slot { display: inline-flex; }
+.voice-slot:empty, .dock-add:empty { display: none; }
+.first-hint { display: none; }
+
+/* the top proposals */
+#top-list { top: auto; left: 50%; bottom: calc(var(--float-gutter) + var(--control-height) + var(--space-2)); transform: translateX(-50%); width: 340px; max-width: calc(100vw - 2 * var(--float-gutter)); max-height: 60vh; overflow: auto; box-sizing: border-box; }
+#top-list .plate-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: var(--space-2); margin-bottom: var(--space-1); border-bottom: 1px solid var(--hairline); }
+#top-list h2 { margin: 0; font-size: var(--font-title); color: var(--ink-strong); }
+#top-list .empty { margin: var(--space-2) 0 0; opacity: .7; }
+.top-rows { list-style: none; margin: 0 calc(-1 * var(--space-3)); padding: 0; }
+.top-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-compact); padding: 0 var(--space-3); border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: var(--ink); }
+.top-row:hover, .top-row:focus-visible, .top-row[aria-current="true"] { background: var(--hover-bg-strong); outline: none; }
+.top-row .rank { width: 2.5ch; opacity: .55; font-variant-numeric: tabular-nums; }
+.top-row .swatch { width: 10px; height: 10px; }
+.top-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-strong); }
+.top-row .count { font-weight: var(--weight-strong); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  /* the top bar: the name and More; nothing under the notch */
+  #chrome { top: calc(env(safe-area-inset-top) + var(--float-gutter)); left: calc(env(safe-area-inset-left) + var(--float-gutter)); right: calc(env(safe-area-inset-right) + var(--float-gutter)); }
+  .toolbar .logo { display: flex; flex: 1; border-right: 0; }
+  .toolbar > .tool { flex: none; }
+  #layers-button { min-width: var(--control-height); padding: 0 16px; }
+  #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
+  .popover { top: calc(env(safe-area-inset-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
+  #zoom, .scale { display: none; }
+  /* the dock: across the bottom, over the home indicator's margin */
+  #dock { left: 0; right: 0; bottom: 0; transform: none; justify-content: space-between; flex-wrap: wrap; row-gap: var(--space-1);
+    padding: 0 calc(env(safe-area-inset-right) + var(--float-gutter)) calc(env(safe-area-inset-bottom) + var(--float-gutter)) calc(env(safe-area-inset-left) + var(--float-gutter)); }
+  .dock-button { min-height: 48px; font-size: var(--font-body); }
+  .dock-button.icon { width: 48px; }
+  .dock-add #tools { display: flex; }
+  .dock-add .tool.add { width: auto; min-height: 48px; padding: 0 18px; gap: 6px; background: var(--ink-strong); color: var(--paper); border: 1px solid var(--ink-strong); font-size: var(--font-body); font-weight: var(--weight-strong); }
+  .dock-add .tool.add .glyph { display: inline; }
+  .dock-add .tool.add .caret { display: none; }
+  .dock-add .tool.add.active { background: var(--ink); }
+  .first-hint { display: block; flex-basis: 100%; order: -1; text-align: center; font-size: var(--font-secondary); color: var(--ink-strong);
+    text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); pointer-events: none; }
+  /* the dock steps aside while a sheet is up: the card, a hotspots window, the list, a menu */
+  body:has(#rail > .card:not([hidden])) #dock, body:has(#top-list:not([hidden])) #dock, body:has(#layers:not([hidden])) #dock, body:has(#presets:not([hidden])) #dock { display: none; }
+  #top-list { left: 0; right: 0; bottom: 0; width: auto; max-width: none; transform: none; max-height: 65vh; padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-3)); border-left: 0; border-right: 0; border-bottom: 0; }
+  .top-row { min-height: var(--control-height); }
+  /* the card as a small sheet: its head no longer sticks under a handle */
+  #rail { max-height: 70vh; padding-bottom: calc(env(safe-area-inset-bottom) + var(--float-gutter)); padding-left: calc(env(safe-area-inset-left) + var(--float-gutter)); padding-right: calc(env(safe-area-inset-right) + var(--float-gutter)); }
+  #rail .card { margin-top: var(--float-gutter); }
+  #rail #draw-card .head { top: 0; }
+  .card .head .close { width: var(--control-height); height: var(--control-height); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0; }
+  .card .vote { gap: var(--space-5); }
+  .card .vote button { width: 76px; height: 56px; font-size: 30px; }
+  .card .vote .count { font-size: 28px; }
+  .card .card-actions .textbtn { height: var(--control-height); }
+  .card .card-actions .step { width: var(--control-height); }
+}
+.more-row.name-chip .word { display: inline; }
+@media (max-width: 900px) { .card .window-minimize { display: none; } }

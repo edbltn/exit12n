@@ -2,9 +2,9 @@
 // camera's gestures (and, with a drawing selected, how to turn it) and stays until it is closed,
 // for people who are new to maps on a computer. Its × closes it for this page view; ticking
 // "Don't show this again" keeps it closed on every later load in this browser (localStorage,
-// wrapped for private windows). The toolbar's ? opens or closes it at any time, ticked or not,
-// and unticking the box there clears the choice. A touch screen gets the finger gestures
-// instead of the mouse's.
+// wrapped for private windows). The More window's "How to move the view" opens or closes it at any time, ticked or
+// not, and unticking the box there clears the choice. A touch screen gets the finger gestures instead of the mouse's;
+// on a phone it never opens by itself (pinch and drag are what phones already do; mobile-minimal, 2026-11-10).
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 
@@ -31,9 +31,10 @@ export function tipDismissed(storage: Storage | null): boolean {
 export function keepTipDismissed(storage: Storage | null, on: boolean): void {
   try { if (on) storage?.setItem(TIP_KEY, "1"); else storage?.removeItem(TIP_KEY); } catch { /* a private window */ }
 }
-/** Whether the tip opens by itself once the ground shows: always, unless the checks keep it away or it was dismissed for good. */
-export function tipOnLoad(suppressed: boolean, dismissed: boolean): boolean {
-  return !suppressed && !dismissed;
+/** Whether the tip opens by itself once the ground shows: on a desk, unless the checks keep it away or it was dismissed
+ *  for good; on a phone, never. */
+export function tipOnLoad(suppressed: boolean, dismissed: boolean, phone = false): boolean {
+  return !suppressed && !dismissed && !phone;
 }
 
 export interface CameraTip {
@@ -56,21 +57,15 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
   tip.hidden = true;
   document.body.appendChild(tip);
 
+  // a row of the More window (index.html's #more-actions)
   const help = document.createElement("button");
   help.type = "button";
-  help.className = "tool help";
+  help.className = "more-row";
   help.id = "help-button";
-  help.textContent = "?";
-  help.title = "How to move the view";
-  help.setAttribute("aria-label", "How to move the view");
+  help.textContent = "How to move the view";
   help.setAttribute("aria-controls", "camera-tip");
   help.setAttribute("aria-expanded", "false");
-  document.getElementById("toolbar")!.appendChild(help);
-  // a hairline after the ? parts the bar's tools from the windows' buttons at its right end (Eric, 11/4)
-  const divider = document.createElement("span");
-  divider.className = "toolbar-divider";
-  divider.setAttribute("aria-hidden", "true");
-  document.getElementById("toolbar")!.appendChild(divider);
+  (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(help);
 
   const render = () => {
     const { gestures, selection } = cameraTipLines(touch, !!app.state.selectedSubmissionId);
@@ -93,9 +88,10 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
     tip.hidden = true;
     help.setAttribute("aria-expanded", "false");
   }
-  help.addEventListener("click", () => (tip.hidden ? open() : close()));
+  help.addEventListener("click", () => { app.setMenu(null); if (tip.hidden) open(); else close(); });
   app.on("submission-selected", () => { if (!tip.hidden) render(); });
   // once the ground shows, so it sits over the map rather than the loading screen
-  const off = app.on("phase", (phase) => { if (phase === "ground") { off(); if (tipOnLoad(false, tipDismissed(storage))) open(); } });
+  const phone = window.matchMedia("(max-width: 900px)").matches;
+  const off = app.on("phase", (phase) => { if (phase === "ground") { off(); if (tipOnLoad(false, tipDismissed(storage), phone)) open(); } });
   return { open, close, element: tip };
 }

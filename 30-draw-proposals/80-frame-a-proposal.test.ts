@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { framePose, type Framed } from "./80-frame-a-proposal";
+import { pitchDegFor } from "@show-the-ground/35-rig-the-camera";
+
+const flat = () => 10;
+const angleDiff = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+/** Whether the camera looks along a bearing either way (a heading and its opposite frame the same axis). */
+const alongAxis = (heading: number, axis: number) => Math.min(angleDiff(heading, axis), angleDiff(heading, axis + 180));
+const point = (o: Partial<Framed> = {}): Framed => ({ kind: "point", coords: [[0, 0, 10]], widthM: 6, ...o });
+
+describe("framing a proposal", () => {
+  it("looks along a path", () => {
+    // a path running north-east (bearing 45°)
+    const path: Framed = { kind: "line", coords: [[0, 0, 10], [50, 50, 10], [100, 100, 10]], widthM: 3 };
+    const pose = framePose(path, { heightAt: flat });
+    expect(alongAxis(pose.headingDeg, 45)).toBeLessThan(12);
+    expect(Math.hypot(pose.x - 50, pose.y - 50)).toBeLessThan(5); // centred on its middle
+  });
+  it("faces the long side of a court", () => {
+    // 15 m wide, 28 m long, turned 30° clockwise from north: the long side runs at 30°, so the camera looks across it
+    const court = point({ shape: "square", widthM: 15, lengthM: 28, rotationDeg: 30 });
+    expect(alongAxis(framePose(court, { heightAt: flat }).headingDeg, 120)).toBeLessThan(12);
+    // the same court with its width the longer side: the camera looks along the turned north instead
+    const wide = point({ shape: "square", widthM: 28, lengthM: 15, rotationDeg: 30 });
+    expect(alongAxis(framePose(wide, { heightAt: flat }).headingDeg, 30)).toBeLessThan(12);
+  });
+  it("looks along a path even on a slope, from its lower end", () => {
+    // a path running south-west down a slope that falls to the west: along it, from the lower (south-west) end's side
+    const slope = (x: number) => 10 + 0.3 * x;
+    const path: Framed = { kind: "line", coords: [[0, 0, 10], [-40, -63, 10]], widthM: 2.3 };
+    const pose = framePose(path, { heightAt: slope, fromHeadingDeg: 240 });
+    expect(alongAxis(pose.headingDeg, 212.4)).toBeLessThan(8);
+  });
+  it("stands on the downhill side of a slope", () => {
+    // the ground rises to the east: the camera stands west of it, looking uphill at the slope
+    const slope = (x: number) => 10 + 0.3 * x;
+    const pose = framePose(point(), { heightAt: slope });
+    expect(angleDiff(pose.headingDeg, 270)).toBeLessThan(50);
+    // and of the court's two long sides, it takes the lower one
+    const court = point({ shape: "square", widthM: 15, lengthM: 28, rotationDeg: 0 });
+    expect(angleDiff(framePose(court, { heightAt: slope }).headingDeg, 270)).toBeLessThan(12);
+  });
+  it("never stands inside a building or under a deck", () => {
+    // a tall block over everything west of x = -20: the court's west side is out, so it looks from the east
+    const block = (x: number) => (x < -20 ? 400 : null);
+    const court = point({ shape: "square", widthM: 15, lengthM: 28, rotationDeg: 0 });
+    const pose = framePose(court, { heightAt: flat, topAt: block });
+    expect(angleDiff(pose.headingDeg, 90)).toBeLessThan(12);
+    // a deck 15 m over the ground east and west: never under it, whatever the side
+    const deck = (x: number) => (Math.abs(x) > 30 ? 25 : null);
+    const p2 = framePose(court, { heightAt: flat, topAt: deck });
+    const pitch = (pitchDegFor(p2.distance) * Math.PI) / 180, h = (p2.headingDeg * Math.PI) / 180;
+    const camX = p2.x + p2.distance * Math.cos(pitch) * Math.sin(h), camZ = 10 + p2.distance * Math.sin(pitch);
+    expect(Math.abs(camX) <= 30 || camZ > 25 + 3).toBe(true);
+  });
+  it("keeps the turn short when nothing else decides", () => {
+    const pose = framePose(point({ shape: "circle" }), { heightAt: flat, fromHeadingDeg: 200 });
+    expect(angleDiff(pose.headingDeg, 200)).toBeLessThan(25);
+  });
+  it("frames a bigger thing from further away, within bounds", () => {
+    const small = framePose(point({ widthM: 4 }), { heightAt: flat }).distance;
+    const big = framePose(point({ widthM: 60 }), { heightAt: flat }).distance;
+    const long = framePose({ kind: "line", coords: [[0, 0, 0], [600, 0, 0]], widthM: 3 }, { heightAt: flat }).distance;
+    expect(small).toBeGreaterThanOrEqual(60); expect(big).toBeGreaterThan(small); expect(long).toBeLessThanOrEqual(500);
+  });
+});

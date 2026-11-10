@@ -1,0 +1,35 @@
+// The top proposals: the ten most voted on the map, by their count (net votes; ties by more votes, then the newest),
+// a short ranked list a tap away (86 opens it, flies to the row tapped and opens its card), and the order the card's
+// Next and Previous step through. Pure.
+import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
+
+export const TOP_N = 10;
+
+interface Ranked { id: string; createdAt: number; votes: readonly { dir: number }[] }
+const net = (s: Ranked) => s.votes.reduce((n, v) => n + v.dir, 0);
+
+/** The top `n` drawings someone is for (a drawing whose last + was taken back is off the map, and off this list). */
+export function topProposals<T extends Ranked>(subs: readonly T[], n = TOP_N): T[] {
+  return subs.filter((s) => s.votes.some((v) => v.dir === 1))
+    .sort((a, b) => net(b) - net(a) || b.votes.length - a.votes.length || b.createdAt - a.createdAt)
+    .slice(0, n);
+}
+
+/** The id one step on (`dir` 1) or back (−1) from `current` in `ids`, round; from outside the list, its first or last. */
+export function stepThrough(ids: readonly string[], current: string | null, dir: 1 | -1): string | null {
+  if (!ids.length) return null;
+  const at = current === null ? -1 : ids.indexOf(current);
+  if (at < 0) return dir === 1 ? ids[0]! : ids[ids.length - 1]!;
+  return ids[(at + dir + ids.length) % ids.length]!;
+}
+
+/** A count as the card and the list show it: "+3", "0", "−1". */
+export const countWords = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+
+/** The list's rows: rank, a swatch in the proposal's colour, its name and count; the one open now is marked. */
+export function topListHtml(rows: readonly { id: string; name: string; net: number; color: string }[], current: string | null): string {
+  if (!rows.length) return `<p class="empty">Nothing proposed yet. Add the first.</p>`;
+  return `<ol class="top-rows">${rows.map((r, i) => `<li><button type="button" class="top-row" id="top-row-${i + 1}" data-id="${escapeHtml(r.id)}"${r.id === current ? ` aria-current="true"` : ""}>`
+    + `<span class="rank">${i + 1}.</span><span class="swatch" style="background:${escapeHtml(r.color)}" aria-hidden="true"></span>`
+    + `<span class="name">${escapeHtml(r.name)}</span><span class="count">${countWords(r.net)}</span></button></li>`).join("")}</ol>`;
+}

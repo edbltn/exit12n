@@ -206,7 +206,15 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   const windows = ground.controls.windows;
   const keptMinimized = (() => { try { return localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } })();
   const keepMinimized = (on: boolean) => { try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* a private window */ } };
-  windows.register("hotspots", "Hotspots", card, { maximized: !keptMinimized, order: 2 });
+  // a phone opens on the map: the window waits, minimised, for the More window's Hotspots row (mobile-minimal, 11/10)
+  const phone = window.matchMedia("(max-width: 900px)").matches;
+  windows.register("hotspots", "Hotspots", card, { maximized: !keptMinimized && !phone, order: 2 });
+  ground.controls.addMoreRow("more-hotspots", "Hotspots: where the drawings agree", () => { keepMinimized(false); windows.maximize("hotspots"); }, 1);
+  const exportRow = ground.controls.addMoreRow("more-export", "Export every drawing (GeoJSON)", () => {
+    const a = document.createElement("a");
+    a.href = `${API_BASE}/export.geojson`; a.download = "exit12n-drawings.geojson"; a.click();
+  }, 6);
+  exportRow.title = "Every drawing with its votes, lon/lat, for QGIS";
   // the person's own toggles are kept; the card's minimising it while open is not
   windows.on((c) => { if (c.id === "hotspots" && c.byUser) keepMinimized(!c.maximized); });
 

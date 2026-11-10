@@ -234,13 +234,15 @@ try {
   });
   await step("Switches", async () => {
     await settle();
-    const pressed = () => page.evaluate(() => document.getElementById("view-mine")?.getAttribute("aria-pressed"));
+    // the switches are in the More window since 2026-11-10 (`#view-panel-mine`; the toolbar's copy went)
+    const pressed = () => page.evaluate(() => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed"));
     const was = await pressed();
-    await page.click("#view-mine");
-    await need("Mine switched", (w) => document.getElementById("view-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
+    await page.click("#layers-button");
+    await page.click("#view-panel-mine");
+    await need("Mine switched", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
     const title = (await buttons()).undo?.title;
     await press("undo");
-    await need("Mine back as it was", (w) => document.getElementById("view-mine")?.getAttribute("aria-pressed") === w, was, 5_000);
+    await need("Mine back as it was", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") === w, was, 5_000);
     say("Switches", title === `Undo: turn Mine ${was === "true" ? "off" : "on"}`, `"${title}" put Mine back (${was})`, JSON.stringify({ was, title }));
   });
   await shot("end");

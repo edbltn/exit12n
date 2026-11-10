@@ -1,20 +1,19 @@
-// Ask what to call this person, once: on a first visit a plate over the middle of the map
-// asks "What should we call you?" with the field already holding an anonymous default in
-// Google Docs' manner ("Amber Capybara", 40-vote-on-proposals/35-name-the-voter.ts).
-// Continue keeps what is in the field, Skip (or Escape) keeps the default; either way it is
-// one click, and the map loads behind it meanwhile. The name chip at the right end of the
-// toolbar shows the name and opens the plate again to change it. When the votes API has
+// What to call this person: an anonymous default in Google Docs' manner ("Amber Capybara",
+// 40-vote-on-proposals/35-name-the-voter.ts) from the first visit, never asked for (mobile-minimal, 2026-11-10:
+// nothing stands between a first visit and its first vote; the API needs no name). The More window's "Your name" row
+// shows the name and opens the plate, "What should we call you?", to change it; Continue keeps what is in the field,
+// Cancel (or Escape) keeps the name it had. When the votes API has
 // sign-in configured, the plate also offers "Sign in with City Edit", and a signed-in
 // person goes by their account's name. `?name=` sets the name silently (the checks use it).
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { NAME_MAX, anonymousName, cleanName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
-/** What the first visit does: take `?name=`, go by the kept (or signed-in) name, or ask. */
-export function firstVisit(opts: { urlName: string | null; kept: string | null; signedIn: boolean }): "url" | "keep" | "ask" {
+/** What the first visit does: take `?name=`, go by the kept (or signed-in) name, or by the anonymous default. */
+export function firstVisit(opts: { urlName: string | null; kept: string | null; signedIn: boolean }): "url" | "keep" | "anonymous" {
   if (opts.urlName !== null && cleanName(opts.urlName)) return "url";
   if (opts.signedIn || opts.kept) return "keep";
-  return "ask";
+  return "anonymous";
 }
 
 /** Initials for the chip on a phone ("Amber Capybara" → "AC"). */
@@ -53,16 +52,16 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
   plate.hidden = true;
   document.body.appendChild(plate);
 
+  // a row of the More window (index.html's #more-actions): "Your name: Amber Capybara"
   const chip = document.createElement("button");
   chip.type = "button";
-  chip.className = "tool name-chip";
+  chip.className = "more-row name-chip";
   chip.id = "name-chip";
   chip.setAttribute("aria-haspopup", "dialog");
-  document.getElementById("toolbar")!.appendChild(chip);
+  (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(chip);
   const showChip = () => {
-    chip.innerHTML = `<span class="word">${escapeHtml(people.myName)}</span><span class="initials" aria-hidden="true">${escapeHtml(initials(people.myName))}</span>`;
-    chip.title = `You are ${people.myName}${people.signedIn ? " (signed in with City Edit)" : ""}: click to change`;
-    chip.setAttribute("aria-label", chip.title);
+    chip.innerHTML = `Your name: <span class="word">${escapeHtml(people.myName)}</span>`;
+    chip.title = `You are ${people.myName}${people.signedIn ? " (signed in with City Edit)" : ""}: change it`;
   };
 
   let firstTime = true, returnFocus: HTMLElement | null = null;
@@ -122,6 +121,7 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
   showChip();
   if (visit === "url") void save(urlName!, true);
   else if (visit === "keep") { if (!people.signedIn) void save(people.myName, true); firstTime = false; }
-  else open();
+  // the anonymous default: kept quietly, so votes carry it; the plate waits for the More window's row
+  else { void save(people.myName, true); firstTime = false; }
   return { open, chip };
 }

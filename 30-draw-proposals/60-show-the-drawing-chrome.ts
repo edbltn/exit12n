@@ -26,6 +26,9 @@
 // removal, 40's voteOnThing), "For keeping it: n · Against keeping it: m", and who is for and
 // against by name; nothing else (Eric, 2026-11-01: Remove and Move were redundant with − and +; a
 // move-<kind> is still in the data, made by no button of this card).
+// Since 2026-11-10 (mobile-minimal) the card leads with what a visitor needs: the name, one line of what it is, the
+// vote (a big − and + with the count between them), Share, Details and ‹ › through the top proposals (86 sets them;
+// a swipe across the card steps too); everything else above sits behind Details, closed on a phone.
 // It renders from the tool's state and calls the tool.
 import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
@@ -39,6 +42,7 @@ import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-stat
 import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
+import { countWords } from "./84-list-the-top-proposals";
 
 const NARROW = "(max-width: 900px)";
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
@@ -96,13 +100,17 @@ export function noticeText(storeKind: "api" | "memory", unsaved: number): string
 }
 
 /** What a card in the rail shows. The proposal card and the here-today card are this one shape, drawn by cardHtml
- *  (every string is markup, already escaped). */
+ *  (every string is markup, already escaped): first what a visitor needs (the name, one line of what it is, the vote
+ *  with the count between − and +, Share, Details and the steps through the top proposals), then, behind Details,
+ *  everything else (mobile-minimal, 2026-11-10). */
 export interface CardView {
   /** The 28 px picture, or "" (an empty square keeps the title's edge). */
   icon: string;
   eyebrow: string;
   /** The name: a line, or the create-your-own name field. */
   name: string;
+  /** One line of what it is, under the name (the author's note, else the type's description), or "". */
+  line: string;
   /** The caption under the name: by whom and the size ("By Maya · 0.9 m radius, square"), or "". */
   meta: string;
   /** The shaping rows (type, shape or width; 60's `fieldRow`), or "". */
@@ -119,7 +127,13 @@ export interface CardView {
   names: { forWord: string; supporters: string; againstWord: string; opponents: string };
   /** "Other proposals": the other proposals at this spot (the cluster's, and those whose footprints overlap), as markup, or "". */
   others?: string;
+  /** The card's own actions: Share (a drawing with a link), Previous and Next (through the top proposals), and whether
+   *  Details is open. */
+  nav?: CardNav;
 }
+/** Which of the card's actions show, and whether Details is open (closed on a phone at first, open on a desk). */
+export interface CardNav { share: boolean; steps: boolean; detailsOpen: boolean }
+const NO_NAV: CardNav = { share: false, steps: false, detailsOpen: true };
 /** One of the other proposals at a selected drawing's spot (Eric, 2026-11-04: the cluster's others belong in the
  *  proposal's card, not in a hotspots view). */
 export interface OtherHere { id: string; name: string; net: number; color: string }
@@ -138,38 +152,54 @@ export function fieldRow(label: string, control: string, opts: { forId?: string;
   const cell = opts.forId ? `<label class="label" for="${opts.forId}">${label}</label>` : `<span class="label">${label}</span>`;
   return `<div class="field${opts.cls ? ` ${opts.cls}` : ""}"${opts.attrs ? ` ${opts.attrs}` : ""}>${cell}<div class="control">${control}</div></div>`;
 }
-/** A card: the head (picture, eyebrow, name, the by-whom-and-size caption, ×), then its groups 12 px apart: the
- *  shaping rows, the note, the Cast row (with the hidden row over it), who is for and against. */
+/** A card: the head (picture, name, its one line, ×), the hidden row on a hidden one of mine, the vote (a big − and +
+ *  with the count between them; my vote shows pressed, filled in its colour), the actions (‹, Share, Details, ›), then
+ *  Details: the eyebrow, the by-whom-and-size caption, the tally, the shaping rows, the note, Copy, who is for and
+ *  against, and the other proposals here. */
 export function cardHtml(v: CardView): string {
-  const c = v.cast;
+  const c = v.cast, nav = v.nav ?? NO_NAV;
   const people = [
     v.names.supporters ? `<div class="caption" id="supporters">${v.names.forWord}: ${escapeHtml(v.names.supporters)}</div>` : "",
     v.names.opponents ? `<div class="caption" id="opponents">${v.names.againstWord}: ${escapeHtml(v.names.opponents)}</div>` : "",
     v.others ?? "",
   ].join("");
-  const cast = fieldRow("Cast", `<div class="cast">
-          <button type="button" class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""}
-            title="${c.downTitle}" aria-label="${c.downAria}">−</button><button type="button" class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
-        </div><span class="tally"><span class="net">${c.net > 0 ? "+" : ""}${c.net}</span> · ${c.tally}</span>`, { cls: "cast-row", attrs: `id="cast"` });
+  const vote = `<div class="vote" id="cast" role="group" aria-label="Your vote">
+        <button type="button" class="down" id="cast-down" aria-pressed="${c.downPressed}" ${c.downDisabled ? "disabled" : ""} title="${c.downTitle}" aria-label="${c.downAria}">−</button>
+        <span class="count" id="cast-count" aria-live="polite" title="${c.tally.replace(/&nbsp;/g, " ")}">${countWords(c.net)}</span>
+        <button type="button" class="up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">+</button>
+      </div>`;
+  const actions = `<div class="card-actions">`
+    + (nav.steps ? `<button type="button" class="textbtn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">‹</button>` : "")
+    + (nav.share ? `<button type="button" class="textbtn" id="share" title="Share a link to it">Share</button>` : "")
+    + `<button type="button" class="textbtn" id="card-details-button" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">Details</button>`
+    + (nav.steps ? `<button type="button" class="textbtn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">›</button>` : "")
+    + `</div>`;
   return `
       <div class="head">
         ${v.icon || `<span class="preset-icon" aria-hidden="true"></span>`}
-        <div class="title"><div class="eyebrow">${v.eyebrow}</div>${v.name}${v.meta ? `<div class="meta">${v.meta}</div>` : ""}</div>
-        ${v.copy ? `<button type="button" class="textbtn copy" id="copy" title="Place another like it: the next click on the map puts down a copy of yours (Escape cancels)">Copy</button>` : ""}<button type="button" class="close" id="close" title="Close" aria-label="Close the selection">×</button>
+        <div class="title">${v.name}${v.line ? `<div class="what">${v.line}</div>` : ""}</div>
+        <button type="button" class="close" id="close" title="Close" aria-label="Close the selection">×</button>
       </div><!-- /head -->
+      ${v.hint ? `<div class="group">${v.hint}</div>` : ""}
+      ${vote}
+      ${actions}
+      <div class="card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>
+      <div class="group"><div class="eyebrow">${v.eyebrow}</div>${v.meta ? `<div class="meta">${v.meta}</div>` : ""}<div class="tally">${c.tally}</div></div>
       ${v.fields ? `<div class="group">${v.fields}</div>` : ""}
       ${v.note ? `<div class="group">${v.note}</div>` : ""}
-      <div class="group">${v.hint}${cast}</div>
-      ${people ? `<div class="people">${people}</div>` : ""}`;
+      ${v.copy ? `<div class="group"><button type="button" class="textbtn copy" id="copy" title="Place another like it: the next click on the map puts down a copy of yours (Escape cancels)">Copy</button></div>` : ""}
+      ${people ? `<div class="people">${people}</div>` : ""}
+      </div>`;
 }
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
  *  (−) and remove (+); my vote as the card shows it, `myVote`: +1 keep, −1 remove), the tally and who is for and against. */
-export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 | 0 | 1, icon: string): string {
+export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 | 0 | 1, icon: string, nav: CardNav = NO_NAV): string {
   const votes = removal?.votes ?? [];
   const keep = votes.filter((v) => v.dir === -1).length, remove = votes.length - keep;
   const road = t.kind === "road";
   return cardHtml({
     icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t, { part: false }))}</div>`, meta: escapeHtml(pieceOf(t) ?? ""), fields: "", note: "", hint: "",
+    line: road ? "Here today: + keeps it open, − closes it to cars" : "Here today: + keeps it, − removes it", nav: { ...nav, share: false },
     cast: {
       downPressed: myVote === -1, downDisabled: false, downTitle: road ? "Close it to cars" : "Remove it", downAria: `${road ? "Vote to close it to cars" : "Vote to remove it"}, ${remove} so far`,
       upPressed: myVote === 1, upTitle: road ? "Keep it open" : "Keep it", upAria: `${road ? "Vote to keep it open" : "Vote to keep it"}, ${keep} so far`,
@@ -218,7 +248,17 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
 /** The selection's card for a drawing (cardHtml): the eyebrow (what it is, not saved yet, hidden), its name, by whom and
  *  its size as one caption, the shaping rows when it may be shaped, the Note row (mine to edit; someone else's only when
  *  there is one), the Hidden row with Show again on a hidden one of mine, the Cast row and who is for and against. */
-export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: string) => string = () => ""): string {
+/** The card's one line: the author's note (its first line), else what the type is; a change to what's there says what
+ *  it would do. Plain text (the caller escapes it). */
+export function oneLineOf(sel: Pick<Submission, "typeId" | "note" | "authorName">): string {
+  const note = sel.note?.trim().split("\n")[0]?.trim();
+  if (note) return note.length > 90 ? `${note.slice(0, 89)}…` : note;
+  const change = changeOf(sel.typeId);
+  if (change) return change.action === "remove" ? (change.kind === "road" ? "Proposed: close this road to cars" : "Proposed: remove what is here today") : "Proposed: move what is here today";
+  if (sel.typeId === CUSTOM_TYPE_ID) return sel.authorName ? `Proposed by ${sel.authorName}` : "Someone's own idea";
+  return TYPES_BY_ID.get(sel.typeId)?.description.replace(/\.$/, "") ?? "";
+}
+export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: string) => string = () => "", nav: CardNav = NO_NAV): string {
   const { mine, editable, myVote, provisional, unsaved } = f;
   const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up;
   // a change to what's there (a removal or a move) keeps the thing's type and size; a + on a removal is against keeping it
@@ -230,7 +270,10 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
   return cardHtml({
     icon: icon(sel.typeId),
-    eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${unsaved ? ` · <span id="unsaved" title="${escapeHtml(f.unsavedWhy ?? "")}">not saved yet</span>` : !provisional && !up ? " · hidden (no +)" : ""}`,
+    eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!unsaved && !provisional && !up ? " · hidden (no +)" : ""}`,
+    // a drawing whose save failed says so where it shows, under its name
+    line: `${unsaved ? `<span id="unsaved" title="${escapeHtml(f.unsavedWhy ?? "")}">not saved yet</span> · ` : ""}${escapeHtml(oneLineOf(sel))}`,
+    nav: { ...nav, share: nav.share && !provisional },
     name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
     meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}`,
     fields: f.shapeable && !change ? shapeFields(sel, f, icon) : "",
@@ -286,6 +329,8 @@ export class DrawingChrome {
   /** The panel's type switcher: shown or not, and which of its families is open. */
   private typesShown = false;
   private popupOpen: string | null = null;
+  /** The selection the card's Details state belongs to. */
+  private navFor: string | null = null;
   /** The selection's usage tip has been said in the status line (once per page view), and the status line now. */
   private tipSaid = false;
   private statusNow: { level: string; text: string } = { level: "info", text: "" };
@@ -294,6 +339,11 @@ export class DrawingChrome {
   private onPickRow: ((id: string) => void) | null = null;
   /** The card's Copy: 00 arms the placement of a copy of the drawing. */
   onCopy: ((s: Submission) => void) | null = null;
+  /** The card's Share, and its Previous and Next (a swipe across it too): the proposals' visits (86) set them. */
+  onShare: ((s: Submission) => void) | null = null;
+  onStep: ((dir: 1 | -1) => void) | null = null;
+  /** Details open or closed by its button for the selection shown; null: as the screen has it (closed on a phone). */
+  private detailsOpen: boolean | null = null;
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
@@ -309,6 +359,7 @@ export class DrawingChrome {
     this.pickList.setAttribute("role", "dialog");
     this.pickList.setAttribute("aria-label", "Proposals here");
     document.body.append(this.pickList);
+    this.swipeSteps();
     // a press anywhere else, or the wheel, closes the list (the map under it has moved on)
     document.addEventListener("pointerdown", (e) => { if (!this.pickList.hidden && !this.pickList.contains(e.target as Node)) this.closePickList(); }, { capture: true });
     window.addEventListener("wheel", () => { if (!this.pickList.hidden) this.closePickList(); }, { capture: true, passive: true });
@@ -328,6 +379,29 @@ export class DrawingChrome {
       const u = this.undo;
       if (u?.entry && tool.history.top() !== u.entry) { clearTimeout(u.timer); this.undo = null; this.renderNotice(); }
     });
+  }
+  /** A finger drawn across the card, sideways and far enough, steps to the next proposal (leftwards) or back. */
+  private swipeSteps(): void {
+    let from: { x: number; y: number; id: number } | null = null;
+    this.card.addEventListener("pointerdown", (e) => { from = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+    this.card.addEventListener("pointerup", (e) => {
+      const f = from; from = null;
+      if (!f || f.id !== e.pointerId || !this.onStep || (e.target as HTMLElement).closest("input, textarea, .type-tree")) return;
+      const dx = e.clientX - f.x, dy = e.clientY - f.y;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) this.onStep(dx < 0 ? 1 : -1);
+    });
+    this.card.addEventListener("pointercancel", () => { from = null; });
+  }
+  /** The card's actions as they show now. */
+  private nav(): CardNav {
+    return { share: !!this.onShare, steps: !!this.onStep, detailsOpen: this.detailsOpen ?? !window.matchMedia(NARROW).matches };
+  }
+  /** Details, Share, Previous and Next: the same on a drawing's card and a thing's. */
+  private bindNav(sel: Submission | null): void {
+    this.card.querySelector("#card-details-button")?.addEventListener("click", () => { this.detailsOpen = !this.nav().detailsOpen; this.renderCard(); });
+    if (sel) this.card.querySelector("#share")?.addEventListener("click", () => this.onShare?.(sel));
+    this.card.querySelector("#card-prev")?.addEventListener("click", () => this.onStep?.(-1));
+    this.card.querySelector("#card-next")?.addEventListener("click", () => this.onStep?.(1));
   }
   private icon(typeId: string, cls = "preset-icon"): string {
     return `<img class="${cls}" src="${this.pictures.url(typeId)}" width="20" height="20" alt="" aria-hidden="true">`;
@@ -599,11 +673,12 @@ export class DrawingChrome {
   /** On a narrow screen the popup and the sheet cover the lower half: a new selection there glides up into the
    *  upper part of the view (the camera keeps it a quarter of the way down while it settles). */
   private keepInView(sel: Submission): void {
-    if (!window.matchMedia(NARROW).matches) return;
+    if (!window.matchMedia(NARROW).matches || this.ground.rig.flying) return;
     const c = sel.kind === "point" ? sel.coords[0]! : sel.coords[Math.floor(sel.coords.length / 2)]!;
     const world = new Vector3(c[0], this.ground.surfaceHeightAt(c[0], c[1]), -c[1]);
     const v = world.clone().project(this.ground.camera);
-    if (v.y > 0.1) return; // already in the upper part
+    // the card covers about the lower third: anything above that is in view
+    if (v.y > -0.2 && Math.abs(v.x) < 0.9) return;
     this.ground.rig.holdUnder(world, new Vector2(v.x, 0.5));
   }
 
@@ -611,6 +686,8 @@ export class DrawingChrome {
   private renderCard(): void {
     const sel = this.tool.selected(), thing = sel ? null : this.tool.selectedThing;
     this.ground.controls.windows.setPresent("drawing", !!(sel || thing), sel ? nameOf(sel) : thing ? thingName(thing) : undefined, sel?.id ?? (thing ? `thing:${thing.id}` : null));
+    const showing = sel?.id ?? (thing ? `thing:${thing.id}` : null);
+    if (showing !== this.navFor) { this.navFor = showing; this.detailsOpen = null; }
     if (thing) { this.popupFor = null; this.typesShown = false; this.renderThingCard(thing); return; }
     if (!sel) {
       this.popupFor = null; this.typesShown = false;
@@ -627,12 +704,14 @@ export class DrawingChrome {
     if (fresh) this.keepInView(sel);
     // the usage tip, once: on the first selection I may shape (not a removal or a move, which keep the thing's size),
     // never over an error in the status line
-    if (fresh && !this.tipSaid && this.tool.shapeable(sel) && !changeOf(sel.typeId) && this.statusNow.level !== "error") { this.tipSaid = true; this.app.status(selectionTip(sel.kind), "info"); }
+    // (not on a phone: a visitor there votes; the box's handles are the desk's)
+    if (fresh && !this.tipSaid && this.tool.shapeable(sel) && !changeOf(sel.typeId) && this.statusNow.level !== "error" && !window.matchMedia(NARROW).matches) { this.tipSaid = true; this.app.status(selectionTip(sel.kind), "info"); }
   }
   /** A thing that is there, selected: the here-today card, by the same cardHtml, its buttons bound to the tool. */
   private renderThingCard(thing: Thing): void {
     const t = this.tool, mine = t.thingVote(thing);
-    renderKeepingFocus(this.card, thingCardHtml(thing, t.removalFor(thing), mine, this.icon(`remove-${thing.kind}`)));
+    renderKeepingFocus(this.card, thingCardHtml(thing, t.removalFor(thing), mine, this.icon(`remove-${thing.kind}`), this.nav()));
+    this.bindNav(null);
     const card = this.card;
     card.querySelector("#close")!.addEventListener("click", () => t.selectExisting(null));
     // + keeps it and − removes it, each pressed again takes my vote back (a removal with no votes left hides)
@@ -645,9 +724,10 @@ export class DrawingChrome {
   private cardHtml(sel: Submission): string {
     const t = this.tool;
     return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
-      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id) }, (id) => this.icon(id));
+      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id) }, (id) => this.icon(id), this.nav());
   }
   private bindCard(sel: Submission): void {
+    this.bindNav(sel);
     // "Other proposals": a row selects that proposal (the card then shows its own others)
     this.card.querySelectorAll<HTMLButtonElement>("#others-here .row.other").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.id; if (id && this.tool.subs.has(id)) this.tool.select(id); }));
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);

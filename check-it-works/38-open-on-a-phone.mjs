@@ -1,0 +1,239 @@
+// node check-it-works/38-open-on-a-phone.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
+// Eric's ask of 2026-11-10: someone scans the poster at the north end of the ramp and opens the page on a phone; it is
+// a map with almost nothing on it, looking down the ramp, where a tap on a proposal shows a big − and +. Driven
+// headlessly on an emulated iPhone 13 (Chromium, touch) and a Pixel 7, with real taps:
+//   First view: no proposal in the address, the camera opens looking down the off-ramp from its north end (heading
+//     34° ± 4, pitch 20° to 35°, the focus within 10 m of the first view); no name plate, no camera tip.
+//   Bar: the top bar holds the name and at most three controls and never says "Live"; every control in it and in the
+//     dock is at least 44 px both ways; the dock sits in the lower half; nothing covers the middle of the map.
+//   Tap: a tap on a proposal (seeded by this check) opens its card with − and + and the count between them.
+//   Vote: + raises the count by one and shows pressed; pressed again takes it back.
+//   Address: the address carries the proposal (?p=<short id>-<slug>); reloading it reopens the card.
+//   List: Top proposals opens the ranked list without covering the map before; a row flies there (planned under
+//     2.5 s, landed, the focus on the proposal, looking along the path) and opens its card; Next steps on; Back and
+//     Forward move between them.
+//   Share: the card's Share hands the phone's share sheet the proposal's address.
+//   Trees: the map's switch hides the trees and the buildings, a reload keeps them hidden, and it shows them again.
+//   Gone: an address naming a proposal that no longer exists opens the first view with one quiet line saying so.
+//   Pixel: the same bar on a Pixel 7.  Reduced motion: under prefers-reduced-motion the flight takes no time.
+// The proposals it seeds go to the page's own API (or --api) under a voter of its own, and are deleted in a `finally`.
+// Refuses the shared API (:5112) unless --allow-shared. Run it under the machine-wide lock:
+//   lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/38-open-on-a-phone.mjs --url … --api …
+import { chromium, devices } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const shots = opt("--shots", opt("--out", "shots/38-open-on-a-phone.png").replace(/\.png$/, ""));
+mkdirSync(shots, { recursive: true });
+const base = new URL(opt("--url", "http://localhost:5173/"));
+let api = opt("--api", null);
+if (/:5112\b/.test(api ?? base.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
+const FIRST = { x: -86, y: -86, heading: 34 }; // 20-show-the-ground/36-open-at-the-ramp.ts
+const GONE = "That proposal is no longer on the map";
+const t0 = Date.now();
+
+const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const errors = [];
+const verdicts = new Map();
+const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
+const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
+async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
+const angleDiff = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+
+const author = `check38-${Math.random().toString(36).slice(2)}-author`;
+const seeded = [];
+let page;
+
+/** A phone context: the device, its touch, the share sheet stubbed so the check can read what it was handed. */
+async function phone(device, extra = {}) {
+  const context = await browser.newContext({ ...devices[device], ...extra });
+  await context.addInitScript(() => { navigator.share = (d) => { window.__shared = d; return Promise.resolve(); }; });
+  const p = await context.newPage();
+  p.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
+  p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  p.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  return p;
+}
+const ready = (p) => p.waitForFunction(() => window.exit12n?.state?.phase === "ready" && !!window.exit12n.visits, null, { timeout: 240_000 });
+const open = async (p, query = "") => { await p.goto(new URL(query, base).toString(), { waitUntil: "load" }); await ready(p); };
+const need = (p, what, fn, arg, ms = 15_000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
+const shot = (p, name) => p.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
+const tapAt = async (p, sel) => { const b = await p.locator(sel).boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+
+/** The bar, the dock and the middle of the map, as a visitor's thumb meets them. */
+async function barFacts(p) {
+  return p.evaluate(() => {
+    const shown = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+    const controls = (root) => [...(root?.querySelectorAll("button, a, input") ?? [])].filter(shown);
+    const bar = document.getElementById("toolbar"), dock = document.getElementById("dock");
+    const small = [...controls(bar), ...controls(dock)].map((c) => ({ id: c.id || c.textContent.trim().slice(0, 20), r: c.getBoundingClientRect() })).filter((c) => c.r.width < 44 || c.r.height < 44).map((c) => `${c.id} ${Math.round(c.r.width)}×${Math.round(c.r.height)}`);
+    const dockControls = controls(dock), mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    return { barText: bar.innerText.replace(/\s+/g, " ").trim(), barControls: controls(bar).length, small,
+      dockLow: dockControls.length > 0 && dockControls.every((c) => c.getBoundingClientRect().top > innerHeight / 2),
+      middle: mid?.tagName === "CANVAS" || !!mid?.closest("#labels"), midWas: mid ? `${mid.tagName}#${mid.id}` : "nothing" };
+  });
+}
+
+try {
+  // ── first view, the bar ──
+  page = await phone("iPhone 13");
+  await open(page, "?");
+  if (/:5112\b/.test(api ?? "") && !args.includes("--allow-shared")) throw new Error(`the page calls the shared API (${api}): pass --url to your own stack`);
+  await page.waitForTimeout(1500);
+  await shot(page, "1-first-view");
+  await step("First view", async () => {
+    const f = await page.evaluate(() => ({ cam: window.exit12n.state.camera, plate: !document.getElementById("name-plate")?.hidden, tip: !!document.getElementById("camera-tip") && !document.getElementById("camera-tip").hidden }));
+    const off = Math.hypot(f.cam.focus[0] - FIRST.x, f.cam.focus[1] - FIRST.y);
+    const ok = angleDiff(f.cam.heading, FIRST.heading) <= 4 && f.cam.pitch >= 20 && f.cam.pitch <= 35 && off <= 10 && !f.plate && !f.tip;
+    say("First view", ok, `heading ${f.cam.heading}°, pitch ${f.cam.pitch}°, focus ${off.toFixed(1)} m from the first view, no name plate, no tip`, JSON.stringify(f));
+  });
+  await step("Bar", async () => {
+    const b = await barFacts(page);
+    const ok = !/\bLive\b/.test(b.barText) && b.barControls <= 3 && !b.small.length && b.dockLow && b.middle;
+    say("Bar", ok, `"${b.barText}", ${b.barControls} controls, all ≥ 44 px, the dock in the lower half, the middle clear`, JSON.stringify(b));
+  });
+
+  // ── two proposals of the check's own: a court in view of the first view, and a path down the ramp ──
+  await page.evaluate(async ({ author }) => {
+    const r = (v) => Math.round(v * 100) / 100;
+    const z = async (x, y) => { const { lat, lon } = window.exit12n.grid.local.toLatLon(x, y); return r(await window.exit12n.sampleHeight(lat, lon)); };
+    window.__seed = { court: { id: crypto.randomUUID(), kind: "point", typeId: "tennis-court", widthM: 11, lengthM: 24, shape: "square", rotationDeg: 34, color: "#447eaf", coords: [[-98, -104, await z(-98, -104)]] } };
+    const a = [-150, -175], b = [-190, -238], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    window.__seed.path = { id: crypto.randomUUID(), kind: "line", typeId: "add-bike-lane", widthM: 2.3, color: "#2e9e5b",
+      coords: [[...a, await z(...a)], [...mid, await z(...mid)], [...b, await z(...b)]], waypoints: [[...a, await z(...a)], [...b, await z(...b)]] };
+    void author;
+  }, { author });
+  const seed = await page.evaluate(() => window.__seed);
+  const post = (path, voter, body) => fetch(`${api}${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error(`POST ${path} ${r.status}`); return r.json(); });
+  for (const [k, s] of Object.entries(seed)) { await post("/submissions", author, s); seeded.push(s.id); for (let i = 0; i < (k === "court" ? 9 : 8); i++) await post(`/submissions/${s.id}/vote`, `${author}-up-${k}-${i}`, { dir: 1 }); }
+  await page.evaluate(() => window.exit12n.tools.refresh());
+  await need(page, "the seeded proposals on the map", (ids) => ids.every((id) => window.exit12n.tools.visible().some((s) => s.id === id)), seeded);
+  await page.evaluate(() => window.exit12n.tools.modelsSettled());
+
+  // ── tap, vote, the address ──
+  const countOf = () => page.evaluate(() => document.getElementById("cast-count")?.textContent ?? null);
+  await step("Tap", async () => {
+    const at = await page.evaluate(({ x, y }) => window.exit12n.screenOf(x, y), { x: seed.court.coords[0][0], y: seed.court.coords[0][1] });
+    await page.touchscreen.tap(at.x, at.y);
+    await need(page, "the court's card", (id) => window.exit12n.state.selectedSubmissionId === id && !document.getElementById("draw-card").hidden, seed.court.id);
+    await page.waitForTimeout(800);
+    await shot(page, "2-card");
+    const c = await page.evaluate(() => ({ down: !!document.querySelector("#draw-card #cast-down"), up: !!document.querySelector("#draw-card #cast-up"), count: document.getElementById("cast-count")?.textContent, name: document.querySelector("#draw-card .name")?.textContent }));
+    say("Tap", c.down && c.up && c.count === "+10", `"${c.name}": − ${c.count} +`, JSON.stringify(c));
+  });
+  await step("Vote", async () => {
+    await tapAt(page, "#cast-up");
+    await need(page, "the count to rise", () => document.getElementById("cast-count")?.textContent === "+11" && document.getElementById("cast-up")?.getAttribute("aria-pressed") === "true");
+    const up = await countOf();
+    await tapAt(page, "#cast-up");
+    await need(page, "my vote taken back", () => document.getElementById("cast-count")?.textContent === "+10" && document.getElementById("cast-up")?.getAttribute("aria-pressed") === "false");
+    say("Vote", true, `+10 → ${up} (pressed) → ${await countOf()}`);
+  });
+  await step("Address", async () => {
+    const href = page.url(), p = new URL(href).searchParams.get("p") ?? "";
+    const short = seed.court.id.replace(/-/g, "").slice(0, 8);
+    if (!p.startsWith(short) || !p.includes("tennis-court")) throw new Error(`the address says p=${p}`);
+    await page.reload({ waitUntil: "load" }); await ready(page);
+    await need(page, "the card to reopen after the reload", (id) => window.exit12n.state.selectedSubmissionId === id && !document.getElementById("draw-card").hidden, seed.court.id, 30_000);
+    say("Address", true, `?p=${p}, reopened after a reload`);
+  });
+  await page.evaluate(() => window.exit12n.tools.select(null));
+
+  // ── the top proposals, the flight, the steps, Back and Forward ──
+  await step("List", async () => {
+    const closedCovers = await page.evaluate(() => { const b = document.getElementById("top-list"); return !b.hidden || b.getBoundingClientRect().height > 0; });
+    await tapAt(page, "#top-button");
+    await need(page, "the list", () => !document.getElementById("top-list").hidden && document.querySelectorAll("#top-list .top-row").length >= 2);
+    await shot(page, "3-list");
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#top-list .top-row")].map((b) => ({ id: b.dataset.id, count: b.querySelector(".count").textContent })));
+    if (rows[0]?.id !== seed.court.id || rows[1]?.id !== seed.path.id) throw new Error(`the list starts ${JSON.stringify(rows.slice(0, 3))}`);
+    await tapAt(page, "#top-row-2");
+    await need(page, "the flight to land and the card to open", (id) => window.exit12n.state.selectedSubmissionId === id && !!window.exit12n.visits.lastFlight, seed.path.id, 30_000);
+    await page.waitForTimeout(600);
+    await shot(page, "4-flown");
+    const f = await page.evaluate(() => ({ flight: window.exit12n.visits.lastFlight, cam: window.exit12n.state.camera, url: location.href }));
+    const [a, b] = [seed.path.waypoints[0], seed.path.waypoints[1]], mid = seed.path.coords[1];
+    const along = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI;
+    const onIt = Math.hypot(f.cam.focus[0] - mid[0], f.cam.focus[1] - mid[1]);
+    const looks = Math.min(angleDiff(f.cam.heading, along), angleDiff(f.cam.heading, along + 180));
+    const ok = !closedCovers && f.flight.landed && f.flight.plannedMs > 0 && f.flight.plannedMs <= 2500 && onIt < 3 && looks < 15;
+    say("List", ok, `closed it covered nothing; row 2 flew ${f.flight.plannedMs} ms planned (${f.flight.ms} ms headless), landed on it (${onIt.toFixed(1)} m), looking along it (${looks.toFixed(0)}° off)`, JSON.stringify({ closedCovers, ...f, onIt, looks }));
+  });
+  await step("Steps", async () => {
+    await tapAt(page, "#card-prev");
+    await need(page, "Previous to reach the court", (id) => window.exit12n.state.selectedSubmissionId === id, seed.court.id, 30_000);
+    await page.goBack();
+    await need(page, "Back to the path", (id) => window.exit12n.state.selectedSubmissionId === id, seed.path.id, 30_000);
+    await page.goForward();
+    await need(page, "Forward to the court", (id) => window.exit12n.state.selectedSubmissionId === id, seed.court.id, 30_000);
+    say("Steps", true, "‹ to the court, Back to the path, Forward to the court");
+  });
+  await step("Share", async () => {
+    await tapAt(page, "#share");
+    await need(page, "the share sheet", () => !!window.__shared?.url);
+    const shared = await page.evaluate(() => window.__shared);
+    const p = new URL(shared.url).searchParams.get("p") ?? "";
+    say("Share", p.startsWith(seed.court.id.replace(/-/g, "").slice(0, 8)), `handed ${shared.url.replace(/^https?:\/\/[^/]+/, "")}`, JSON.stringify(shared));
+  });
+  await page.evaluate(() => window.exit12n.tools.select(null));
+
+  // ── trees and buildings ──
+  await step("Trees", async () => {
+    const layers = () => page.evaluate(() => { const s = window.exit12n.structures?.group; return { state: { ...window.exit12n.state.layers }, trees: s?.getObjectByName("trees")?.visible, buildings: s?.getObjectByName("buildings")?.visible }; });
+    await tapAt(page, "#trees-buildings");
+    await need(page, "both hidden", () => !window.exit12n.state.layers.trees && !window.exit12n.state.layers.buildings);
+    const off = await layers();
+    await shot(page, "5-no-trees");
+    await page.goto(new URL("?", base).toString(), { waitUntil: "load" }); await ready(page);
+    const kept = await layers();
+    await tapAt(page, "#trees-buildings");
+    await need(page, "both shown again", () => window.exit12n.state.layers.trees && window.exit12n.state.layers.buildings);
+    const ok = off.trees === false && off.buildings === false && kept.state.trees === false && kept.state.buildings === false;
+    say("Trees", ok, "one tap hid the trees and the buildings, a reload kept them hidden, a tap brought them back", JSON.stringify({ off, kept }));
+  });
+
+  // ── a link to a proposal that is gone ──
+  await step("Gone", async () => {
+    await open(page, "?p=deadbeef-a-gone-proposal");
+    await need(page, "the quiet line", (w) => document.getElementById("status")?.textContent?.includes(w), GONE, 20_000);
+    const f = await page.evaluate(() => ({ sel: window.exit12n.state.selectedSubmissionId, cam: window.exit12n.state.camera, url: location.search }));
+    await shot(page, "6-gone");
+    const ok = f.sel === null && Math.hypot(f.cam.focus[0] - FIRST.x, f.cam.focus[1] - FIRST.y) <= 10 && !f.url.includes("p=");
+    say("Gone", ok, `"${GONE}", the first view, the address cleaned`, JSON.stringify(f));
+  });
+
+  // ── a Pixel 7, and reduced motion ──
+  await step("Pixel", async () => {
+    const p2 = await phone("Pixel 7");
+    try {
+      await open(p2, "?");
+      const b = await barFacts(p2);
+      await shot(p2, "7-pixel");
+      say("Pixel", !/\bLive\b/.test(b.barText) && b.barControls <= 3 && !b.small.length && b.dockLow && b.middle, `"${b.barText}", ${b.barControls} controls, all ≥ 44 px`, JSON.stringify(b));
+    } finally { await p2.context().close(); }
+  });
+  await step("Reduced motion", async () => {
+    const p3 = await phone("iPhone 13", { reducedMotion: "reduce" });
+    try {
+      await open(p3, "?");
+      await p3.evaluate((id) => window.exit12n.visits.visit(id), seed.path.id);
+      const f = await p3.evaluate(() => window.exit12n.visits.lastFlight);
+      say("Reduced motion", f?.plannedMs === 0 && f.landed, "the flight took no time", JSON.stringify(f));
+    } finally { await p3.context().close(); }
+  });
+} catch (e) {
+  say("Run", false, "", firstLine(e));
+} finally {
+  for (const id of seeded) {
+    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": author } }).then((r) => r.status, () => 0);
+    if (status !== 204) console.log(`cleanup: DELETE ${id} answered ${status}`);
+  }
+  await browser.close();
+}
+const real = errors.filter((e) => !/WebGL|GPU stall|swiftshader/i.test(e));
+if (real.length) console.log(`page errors:\n  ${real.join("\n  ")}`);
+const ok = [...verdicts.values()].every(Boolean) && verdicts.size >= 12 && !real.length;
+console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+console.log(ok ? "Open on a phone: PASS" : "Open on a phone: FAIL");
+process.exit(ok ? 0 : 1);

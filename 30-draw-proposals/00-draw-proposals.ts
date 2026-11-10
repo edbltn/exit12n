@@ -133,6 +133,8 @@ export interface DrawTools {
   visible(): Submission[];
   /** How many store writes are on their way. */
   writesInFlight(): number;
+  /** The card's Share and its Previous and Next (86 sets them; the card shows them once set). */
+  setCardActions(a: { share: (s: Submission) => void; step: (dir: 1 | -1) => void }): void;
 }
 
 /** Select mode, the pointer over or a click on the ground: dispatched on the canvas with the spot in local metres and the
@@ -198,6 +200,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     inRegion: (x, y) => region.contains(x, y),
     onChange, onError: (e, what) => app.report(e, what),
   });
+  // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10)
+  tool.forksOthers = () => !window.matchMedia("(max-width: 900px)").matches;
   painter = new DrawingPainter(ground, tool, startHandleDrag);
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);
@@ -814,5 +818,6 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
     history: tool.history, remember: (label, undo, redo) => tool.remember(label, undo, redo),
     visible: () => tool.visible(), writesInFlight: () => tool.writesInFlight(),
+    setCardActions(a) { chrome!.onShare = a.share; chrome!.onStep = a.step; chrome!.render(); },
   };
 }
