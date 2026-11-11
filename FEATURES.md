@@ -371,6 +371,41 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   (7f55c5e), the toolbar without the live dot and name chip (72852bd), the sign-on plate after the NYC Council form with
   Author required (55ef5b0 + 62b560a). open.
 
+## The 11/10 round: a lay person's map on a phone
+Eric, 11/10: "it feels a lot like a power tool when you open it on mobile … this is one for lay people", and the poster
+with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026-11-10`. Verify all of it with
+`node check-it-works/38-open-on-a-phone.mjs --url … --api …` (an emulated iPhone 13 and Pixel 7, real taps).
+- First view (11/10): no proposal in the address, the camera opens where the poster hangs, looking down the off-ramp
+  (heading 34°, 100 m out, tilted about 27°; `FIRST_VIEW` in 20-show-the-ground/36-open-at-the-ramp.ts, one line);
+  Home goes back there; `?view=default` is still the old overview. done. Verify: check 38's First view.
+  Follow-up (11/10 evening): the view to the horizon cost the ground 4.7 s on an emulated phone (2.1 s before); until
+  the camera first moves it now draws a lighter terrain and the trees' medium models (1.8 M triangles, not 3.4 M), and
+  the ground shows at 2.1 s again; full detail returns at the first move. done. Verify: check 38's Detail.
+  Follow-up 2 (11/10): the ramp readable on the first view with the trees on: the crowns between the camera and the
+  off-ramp's roadbed (its centreline and 6 m either side) are left out until the first move (61 of them); along the
+  ramp's centreline the roadbed shows on 31 of 31 samples, against 3 of 31 before; the trees either side stay.
+  done. Verify: check 38's Roadbed. And no tooltip after a tap: the instant tips show only for a mouse that can
+  hover (a tap on the trees switch left "Show or hide the trees and buildings" over the hint line). done. Verify:
+  check 38's Tips.
+- Two tiers (11/10): on screen the map, the name, More, and the dock along the bottom (Top proposals, the trees and
+  buildings, Add on a phone, a slot for a microphone); under More the rest (Hotspots, the start view, How to move the
+  view, Your name, About this map, Export, Mine and Others', Proposals, What's there, Colours). The bar never says
+  "Live" (only "Offline", on a desk). No name plate and, on a phone, no camera tip opens by itself; nobody is asked
+  for a name before voting. 82 words of chrome on a phone's first open before, 12 after. done. Verify: check 38's Bar
+  and Pixel; the shots in the shepherd's shots-mobile folder.
+- The card is the vote (11/10): name, one line of what it is, a big − and + with the count between them (my vote
+  filled), Share, Details, ‹ ›; type, shape, size, note, Copy, names and other proposals behind Details (closed on a
+  phone); on a phone someone else's proposal is voted on, not reshaped. done. Verify: check 38's Tap and Vote.
+- Shareable proposals (11/10): `?p=<short id>-<slug>` (the id decides); opening it flies there and opens the card;
+  Back and Forward move between proposals; Share uses the phone's share sheet or copies; a gone proposal's link opens
+  the first view with "That proposal is no longer on the map". done. Verify: check 38's Address, Steps, Share, Gone.
+- Top proposals (11/10): the ten most voted with their counts, one tap from the dock; a row flies there in under
+  2.5 s (eased, rising over a long hop, along a path, facing a court's long side, from the downhill side, never from
+  inside a building or under a deck; stopped by any touch; none under reduced motion) and opens the card; the card's
+  ‹ › and a swipe step through the same list. done. Verify: check 38's List and Reduced motion.
+- Trees and buildings (11/10): one switch on the map hides and shows both, kept per device; separate toggles under
+  More. done. Verify: check 38's Trees.
+
 ## Reliability (the 11/1 audit's fixes)
 - Bad geometry refused, a poisoned row hidden instead of blanking everyone's feed, duplicate and torn writes settled,
   waypoints bounded, the owner check inside the write (A-01, A-03 to A-08). staged. Verify: pytest 40-vote-on-proposals;

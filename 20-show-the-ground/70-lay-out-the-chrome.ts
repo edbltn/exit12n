@@ -1,16 +1,18 @@
-// The viewer's chrome around the scene, one menu at a time: a slim toolbar (the logo, the
-// tools later steps put in it, the slot after them for Undo and Redo, the Mine and Others' switches with their eyes,
-// the live dot the presence channel of 30/70 keeps in
-// step (Live, Catching up, Offline), and a View button whose window holds the one place for show and hide: the
-// switches again, the Proposals list (55 fills it), What's there (each layer's toggle, the trees' remembered between
-// visits) and the Colours (55 places the key)), the zoom cluster, the status
-// line every step reports into (loading, errors), the rail's "Yours, hidden: N" line (my drawings
-// left with no +, with Show again; the drawing step fills it), the handle that folds the rail
-// into a bottom sheet on a narrow screen, and the toolbar's ⓘ with its About plate (the map's
-// sources, 85-credit-the-sources.ts). Also the HTML escaping and the focus-keeping render every
-// step's chrome uses. And the windows (2026-11-04): the cards in the rail (the hotspots, the drawing's card) are windows
-// pinned to the right edge below the toolbar, never over it, each minimised and maximised by its button at the
-// toolbar's right end or its ▁; a modal one (the drawing's card) minimises the others while it is open.
+// The viewer's chrome around the scene, one menu at a time, in two tiers (mobile-minimal, 2026-11-10): what every
+// visitor needs is on screen, everything else is one tap away behind More. A quiet top bar: the name, the tools later
+// steps put in it on a desk (Add, Select, then the slot for Undo and Redo; on a phone Add moves down to the dock and
+// the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and More,
+// whose window holds the rest: its rows (Hotspots, the start view, Your name, How to move the view, About this map,
+// Export; each step adds its own), whose drawings show (the Mine and Others' switches), the Proposals list (55 fills
+// it), What's there (each layer's toggle, kept between visits) and the Colours (55 places the key). The dock along the
+// bottom, in the thumb's reach: the top proposals (86 fills it), the one switch for the trees and buildings, a slot for
+// a microphone, and on a phone Add. The zoom cluster (a desk's), the status line every step reports into (loading,
+// errors), the rail's "Yours, hidden: N" line (my drawings left with no +, with Show again; the drawing step fills
+// it), and the About plate (the map's sources, 85-credit-the-sources.ts). Also the HTML escaping and the
+// focus-keeping render every step's chrome uses. And the windows (2026-11-04): the cards in the rail (the hotspots,
+// the drawing's card) are windows pinned to the right edge below the toolbar, never over it, each minimised and
+// maximised by its button at the toolbar's right end or its ▁; a modal one (the drawing's card) minimises the others
+// while it is open. Under 900 px the rail is a bottom sheet and the windows' buttons go.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
 import type { StructureLayer } from "./55-raise-the-structures";
 import { creditTheSources } from "./85-credit-the-sources";
@@ -64,8 +66,13 @@ export interface Chrome {
   addViewSwitches(pair: ViewSwitches, onChange: (pair: ViewSwitches) => void): (pair: ViewSwitches) => void;
   /** The View window's groups a later step fills: the Proposals list and the Colours key (both the hotspot step's). */
   viewSlots: { proposals: HTMLElement; key: HTMLElement };
-  /** The live dot before View: what the presence channel (30/70) is doing. Hidden until it first says. */
+  /** The dot before More: shown only while the presence channel (30/70) is down, and never on a phone. */
   setLive(state: LiveState): void;
+  /** A row of the More window (a step's own: the Hotspots, Export); `order` places it among the others. */
+  addMoreRow(id: string, label: string, onClick: () => void, order?: number): HTMLButtonElement;
+  /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
+   *  microphone's slot, Add on a phone). */
+  dock: { start: HTMLElement; end: HTMLElement };
   /** The rail's "Yours, hidden: N (Bench, Tree)" line with Show again: my drawings left with no + (the drawing step
    *  sets it on every change; an empty list hides the line). `showAgain` casts my + back on one. */
   setYoursHidden(drawings: readonly { id: string; name: string }[], showAgain: (id: string) => void): void;
@@ -88,13 +95,16 @@ export function viewSwitchesHtml(pair: ViewSwitches, idPrefix: string): string {
   return button("mine", "Mine", "Show your drawings and votes") + button("others", "Others'", "Show everyone else's drawings");
 }
 
-/** The View window's markup: its head (the title and the switches' slot), then Proposals, What's there and Colours,
- *  each a group that folds. The ids are the checks' (and the CSS's): `#layers-list` the layers, `#layers-key` the key. */
-export function viewWindowHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[]): string {
-  const group = (id: string, title: string, body: string) =>
-    `<details class="view-group" id="view-${id}" open><summary class="eyebrow" id="view-${id}-title">${title}</summary>${body}</details>`;
-  return `<div class="view-head"><div class="eyebrow" id="layers-title">View</div><div class="view-switches" role="group" aria-label="Whose drawings show"></div></div>`
-    + group("proposals", "Proposals", `<div id="view-proposals-list"></div>`)
+/** The More window's markup (the View window it was, at its old ids): its head (the title and the switches' slot), the
+ *  rows' slot (index.html's #more-actions goes there), then Proposals, What's there and Colours, each a group that
+ *  folds (Proposals folded on a phone: it is long). The ids are the checks' (and the CSS's): `#layers-list` the layers,
+ *  `#layers-key` the key. */
+export function viewWindowHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[], proposalsOpen = true): string {
+  const group = (id: string, title: string, body: string, open = true) =>
+    `<details class="view-group" id="view-${id}"${open ? " open" : ""}><summary class="eyebrow" id="view-${id}-title">${title}</summary>${body}</details>`;
+  return `<div class="view-head"><div class="eyebrow" id="layers-title">More</div><div class="view-switches" role="group" aria-label="Whose drawings show"></div></div>`
+    + `<div id="more-actions-slot"></div>`
+    + group("proposals", "Proposals", `<div id="view-proposals-list"></div>`, proposalsOpen)
     + group("there", "What's there", `<div role="group" id="layers-list" aria-labelledby="view-there-title">${layers.map((l) =>
       `<label class="layer"><input type="checkbox" data-layer="${l.layer}" ${l.on ? "checked" : ""}> ${l.label} <span class="muted" data-count="${l.count}">…</span></label>`).join("")}</div>`)
     + group("colours", "Colours", `<div id="layers-key"></div>`);
@@ -133,21 +143,36 @@ function yoursHiddenLine(rail: HTMLElement): Chrome["setYoursHidden"] {
 
 /** The live channel as the toolbar tells it: open, open but the room cannot hear the other instances, or closed. */
 export type LiveState = "live" | "degraded" | "offline";
+/** Its words: only "Offline" is ever shown (the bar does not say Live; mobile-minimal, 2026-11-10). */
 export const LIVE_WORDS: Record<LiveState, { word: string; title: string }> = {
-  live: { word: "Live", title: "You see what the others place as they place it" },
+  live: { word: "", title: "You see what the others place as they place it" },
   degraded: { word: "Catching up", title: "The room cannot hear every instance right now; the drawings are re-read every 3 s" },
   offline: { word: "Offline", title: "The live channel is closed; the drawings are re-read every 3 s and it reconnects by itself" },
 };
 
-/** Where the trees' toggle is kept between visits ("0" off, "1" on; on when nothing is kept). */
-export const TREES_KEY = "exit12n.layers.trees";
-
-/** Keep the trees' toggle for the next visit (nothing happens where storage is blocked). */
-function rememberTrees(on: boolean): void {
-  try { localStorage.setItem(TREES_KEY, on ? "1" : "0"); } catch { /* a private window */ }
+/** Whether the channel's dot shows: only while it is closed, and never on a phone. */
+export function liveShows(state: LiveState, phone: boolean): boolean {
+  return state === "offline" && !phone;
 }
-function treesKeptOff(): boolean {
-  try { return localStorage.getItem(TREES_KEY) === "0"; } catch { return false; }
+
+/** Where the trees' and the buildings' toggles are kept between visits ("0" off, "1" on; on when nothing is kept). */
+export const TREES_KEY = "exit12n.layers.trees";
+export const BUILDINGS_KEY = "exit12n.layers.buildings";
+const KEPT_KEYS: Partial<Record<LayerName, string>> = { trees: TREES_KEY, buildings: BUILDINGS_KEY };
+const storageOrNull = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
+
+/** Keep a layer's toggle for the next visit (the trees and the buildings; nothing happens where storage is blocked). */
+function rememberLayer(layer: LayerName, on: boolean): void {
+  const key = KEPT_KEYS[layer];
+  try { if (key) storageOrNull()?.setItem(key, on ? "1" : "0"); } catch { /* a private window */ }
+}
+/** Whether a layer shows as this browser kept it: off only when kept off. */
+export function keptLayer(storage: Storage | null, layer: "trees" | "buildings"): boolean {
+  try { return storage?.getItem(KEPT_KEYS[layer]!) !== "0"; } catch { return true; }
+}
+/** The map's switch: both hide while both show; otherwise both show. */
+export function bothLayersNext(on: { trees: boolean; buildings: boolean }): boolean {
+  return !(on.trees && on.buildings);
 }
 
 /** The layers: trees, buildings, and the bridges (whose switch carries the piers and the site's outlines too). */
@@ -159,12 +184,16 @@ const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], 
 function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   const box = document.getElementById("layers")!;
   const button = document.getElementById("layers-button")!;
-  button.textContent = "View";
+  button.textContent = "More";
   box.setAttribute("aria-labelledby", "layers-title");
-  box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })));
+  button.setAttribute("aria-label", "More");
+  // the rows other steps have put in (index.html's #more-actions) stay, under the head
+  const rows = box.querySelector<HTMLElement>("#more-actions") ?? Object.assign(document.createElement("div"), { id: "more-actions" });
+  box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })), !window.matchMedia(NARROW_WINDOWS).matches);
+  box.querySelector("#more-actions-slot")!.replaceWith(rows);
   box.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => input.addEventListener("change", () => {
     const layer = input.dataset.layer as LayerName;
-    if (layer === "trees") rememberTrees(input.checked);
+    rememberLayer(layer, input.checked);
     hooks.setLayer(layer, input.checked).catch((e: unknown) => { input.checked = app.state.layers[layer]; app.report(e, `Layer ${layer}`); });
   }));
   button.addEventListener("click", () => app.setMenu(app.state.menu === "layers" ? null : "layers"));
@@ -220,7 +249,7 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
   return (text) => { stats = text; render(last); };
 }
 
-/** The live dot: a dot and a word before the View button, hidden until the presence channel first says how it is. */
+/** The live dot: a dot and a word before More, shown only while the presence channel is down (never on a phone). */
 function liveDot(): (state: LiveState) => void {
   const chip = document.createElement("span");
   chip.className = "tool live";
@@ -239,7 +268,7 @@ function liveDot(): (state: LiveState) => void {
   if (layersButton?.parentElement) layersButton.parentElement.insertBefore(chip, layersButton);
   else document.getElementById("toolbar")?.appendChild(chip);
   return (state) => {
-    chip.hidden = false;
+    chip.hidden = !liveShows(state, window.matchMedia(NARROW_WINDOWS).matches);
     chip.dataset.state = state;
     word.textContent = LIVE_WORDS[state].word;
     chip.title = LIVE_WORDS[state].title;
@@ -304,8 +333,10 @@ export class WindowStates {
 
 /** Where the window stack starts: 8 px under the toolbar's bottom edge. */
 export const WINDOWS_GAP = 8;
-/** The bottom sheet's width: one window at a time there. */
-const NARROW_WINDOWS = "(max-width: 900px)";
+/** A phone's width (the bottom sheet, one window at a time, the dock's Add; mobile-minimal's second tier): every step's
+ *  test for "on a phone" reads it from here. */
+export const PHONE = "(max-width: 900px)";
+const NARROW_WINDOWS = PHONE;
 
 /** The windows pinned to the right edge below the toolbar, and their buttons at the toolbar's right end. */
 export interface Windows {
@@ -434,10 +465,19 @@ export function tipPlace(box: { left: number; right: number; top: number; bottom
   return { left, top };
 }
 
+/** Where a pointer can hover: the instant tips show only there (`(hover: hover) and (pointer: fine)`). */
+export const CAN_HOVER = "(hover: hover) and (pointer: fine)";
+/** Whether a pointer entering a control shows its tip: a mouse, on a device that can hover. A phone's tap sends
+ *  compatibility mouse events after it, which left "Show or hide the trees and buildings" over the dock's hint line
+ *  (the shepherd, 2026-11-10); a pointer event's type and the media query tell them apart. */
+export function tipsFor(pointerType: string, canHover: boolean): boolean {
+  return pointerType === "mouse" && canHover;
+}
+
 /** Every control's hover text, at once (Eric, 2026-11-04: "make the buttons hover text fire immediately"). A browser
  *  shows a `title` after about a second; this shows the same words in a small plate the moment the pointer enters a
  *  control, and keeps the native tip from doubling it by holding the title in `data-title` while the pointer is there.
- *  Touch has no hover, so a finger still gets the title on a long press. The words stay the control's `title` for
+ *  Touch has no hover: a finger never gets the plate (`tipsFor`), and gets the title on a long press. The words stay the control's `title` for
  *  everyone reading the DOM (the checks, the tests). */
 function instantTips(): void {
   const tip = document.createElement("div");
@@ -458,25 +498,95 @@ function instantTips(): void {
     const at = tipPlace(b, window.innerWidth, window.innerHeight, r.width, r.height);
     tip.style.left = `${at.left}px`; tip.style.top = `${at.top}px`;
   };
-  document.addEventListener("mouseover", (e) => {
+  const canHover = window.matchMedia(CAN_HOVER);
+  document.addEventListener("pointerover", (e) => {
+    if (!tipsFor(e.pointerType, canHover.matches)) return;
     const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("button[title], [role=button][title], a[title], button[data-title], input[title], label[title]") ?? null;
     if (!el) { if (held && !(e.target as HTMLElement | null)?.closest("#instant-tip")) hide(); return; }
     if (el === held) return;
     show(el);
   });
-  document.addEventListener("mouseout", (e) => { if (held && e.target === held && !(held.contains(e.relatedTarget as Node | null))) hide(); });
+  document.addEventListener("pointerout", (e) => { if (held && e.target === held && !(held.contains(e.relatedTarget as Node | null))) hide(); });
   document.addEventListener("pointerdown", hide, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
   window.addEventListener("blur", hide);
 }
 
+/** A row of the More window: a full-width button; any row closes the window as it acts. */
+function moreRow(app: App, id: string, label: string, onClick: () => void, order = 0): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "more-row"; b.id = id; b.textContent = label;
+  b.style.order = String(order);
+  b.addEventListener("click", () => { app.setMenu(null); onClick(); });
+  (document.getElementById("more-actions") ?? document.getElementById("layers")!).appendChild(b);
+  return b;
+}
+
+/** The trees-and-buildings switch: a tree before a block, struck through while they are hidden. */
+const TREES_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="7" cy="8" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 12.5V19" stroke="currentColor" stroke-width="1.4"/><path d="M12 19V7h6v12M14 10h2M14 13h2M14 16h2" fill="none" stroke="currentColor" stroke-width="1.4"/><path class="strike" d="M3 20 20 3" stroke="currentColor" stroke-width="1.6"/></svg>`;
+
+/** The dock along the bottom (a phone's thumb reach; a desk's lower edge): the top proposals at its start, then the
+ *  trees-and-buildings switch, the microphone's slot (#voice-slot, empty until a later step fills it) and, on a phone,
+ *  Add (the toolbar's tools move here under 900 px and back above it); and, until the first selection on this device,
+ *  one line over it on a phone saying how to vote. */
+function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; end: HTMLElement } {
+  const dock = document.getElementById("dock") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "dock" }));
+  dock.setAttribute("role", "toolbar");
+  dock.setAttribute("aria-label", "On the map");
+  const start = Object.assign(document.createElement("div"), { className: "dock-start", id: "dock-start" });
+  const end = Object.assign(document.createElement("div"), { className: "dock-end", id: "dock-end" });
+  dock.append(start, end);
+  // the one switch for the trees and the buildings (separate toggles stay under More, What's there)
+  const both = document.createElement("button");
+  both.type = "button"; both.className = "dock-button icon"; both.id = "trees-buildings";
+  both.title = "Show or hide the trees and buildings";
+  both.setAttribute("aria-label", "Trees and buildings");
+  both.innerHTML = TREES_GLYPH;
+  const paint = () => both.setAttribute("aria-pressed", String(app.state.layers.trees && app.state.layers.buildings));
+  both.addEventListener("click", () => {
+    const on = bothLayersNext(app.state.layers);
+    for (const layer of ["trees", "buildings"] as const) { rememberLayer(layer, on); void hooks.setLayer(layer, on).catch((e: unknown) => app.report(e, `Layer ${layer}`)); }
+  });
+  app.on("layer", ({ layer }) => { if (layer === "trees" || layer === "buildings") paint(); });
+  paint();
+  const voice = Object.assign(document.createElement("span"), { className: "voice-slot", id: "voice-slot" });
+  const add = Object.assign(document.createElement("span"), { className: "dock-add", id: "dock-add" });
+  end.append(both, voice, add);
+  // Add goes down to the dock on a phone and back to the bar on a desk
+  const tools = document.getElementById("tools"), logo = document.querySelector("#toolbar .logo");
+  const place = () => {
+    if (!tools) return;
+    if (window.matchMedia(NARROW_WINDOWS).matches) { if (tools.parentElement !== add) add.appendChild(tools); }
+    else if (tools.parentElement === add) logo?.after(tools);
+  };
+  window.matchMedia(NARROW_WINDOWS).addEventListener("change", place);
+  place();
+  // how to vote, said once on a phone until this device's first selection
+  const HINT_KEY = "exit12n.hint.selected";
+  const said = (() => { try { return storageOrNull()?.getItem(HINT_KEY) === "1"; } catch { return false; } })();
+  if (!said) {
+    const hint = Object.assign(document.createElement("div"), { className: "first-hint", id: "first-hint", textContent: "Tap a proposal to vote + or −" });
+    dock.prepend(hint);
+    const off = app.on("submission-selected", (id) => {
+      if (!id) return;
+      off(); hint.remove();
+      try { storageOrNull()?.setItem(HINT_KEY, "1"); } catch { /* a private window */ }
+    });
+  }
+  return { start, end };
+}
+
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
   const layers = viewWindow(app, hooks);
-  if (treesKeptOff()) void hooks.setLayer("trees", false);
+  const kept = storageOrNull();
+  for (const layer of ["trees", "buildings"] as const) if (!keptLayer(kept, layer)) void hooks.setLayer(layer, false);
   zoomCluster(hooks);
+  moreRow(app, "more-home", "Back to the start view", () => hooks.zoom("home"), 2);
+  // the history's slot goes after the tools while they are still in the bar (the dock takes them on a phone)
+  const history = historySlot();
+  const dock = dockTheControls(app, hooks);
   const setStats = statusLine(app, chrome);
   const setLive = liveDot();
-  const history = historySlot();
   creditTheSources(app, document.getElementById("toolbar")!);
   railSheet(rail);
   railFollowsTheMenu(app, rail);
@@ -487,6 +597,8 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   return {
     setStats,
     setLive,
+    addMoreRow: (id, label, onClick, order) => moreRow(app, id, label, onClick, order),
+    dock,
     setYoursHidden,
     tools: document.getElementById("tools")!,
     windows,
@@ -501,27 +613,20 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
       return input;
     },
     addViewSwitches(pair, onChange) {
-      // on the toolbar before the live dot and View; mirrored at the window's head
-      const bar = document.createElement("span");
-      bar.className = "view-switches";
-      bar.setAttribute("role", "group");
-      bar.setAttribute("aria-label", "Whose drawings show");
-      bar.innerHTML = viewSwitchesHtml(pair, "view");
-      const before = document.getElementById("live") ?? document.getElementById("layers-button");
-      if (before?.parentElement) before.parentElement.insertBefore(bar, before); else document.getElementById("toolbar")?.appendChild(bar);
+      // at the More window's head only (on the toolbar until 2026-11-10; its `#view-*` ids went with it)
       const head = layers.querySelector<HTMLElement>(".view-head .view-switches")!;
       head.innerHTML = viewSwitchesHtml(pair, "view-panel");
       let now = { ...pair };
       const set = (p: ViewSwitches) => {
         now = { ...p };
-        for (const b of [...bar.querySelectorAll<HTMLElement>("[data-switch]"), ...head.querySelectorAll<HTMLElement>("[data-switch]")]) {
+        for (const b of head.querySelectorAll<HTMLElement>("[data-switch]")) {
           const on = now[b.dataset.switch as keyof ViewSwitches];
           b.setAttribute("aria-pressed", String(on));
           const eye = b.querySelector(".eye");
           if (eye && eye.classList.contains("shut") === on) eye.outerHTML = switchEyeHtml(on);
         }
       };
-      for (const b of [...bar.querySelectorAll<HTMLElement>("[data-switch]"), ...head.querySelectorAll<HTMLElement>("[data-switch]")])
+      for (const b of head.querySelectorAll<HTMLElement>("[data-switch]"))
         b.addEventListener("click", () => { const key = b.dataset.switch as keyof ViewSwitches; set({ ...now, [key]: !now[key] }); onChange({ ...now }); });
       return set;
     },

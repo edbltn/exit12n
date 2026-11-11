@@ -18,6 +18,7 @@ import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
+import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
 import type { Describer } from "@describe-hotspots/00-describe-hotspots";
 
 /** What the headless checks in check-it-works/ read and drive; filled in as the steps come up. */
@@ -45,6 +46,8 @@ export interface DebugHandle {
   /** The live channel's counters (step 30/70): connected, ghosts, sent, received. */
   live?: LiveStats;
   describer?: Describer;
+  /** The proposals' visits (30/86): the address bar, the top proposals, the flights. */
+  visits?: Visits;
   structures?: Structures;
   /** Rebuild the structures after step 15 rescans (it disposes the old meshes). */
   reloadStructures?(): Promise<StructureStats>;
@@ -109,6 +112,8 @@ async function main(app: App, debug: DebugHandle) {
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
   tools.setOthersHere((id) => hotspots.othersHere(id)); // the card's "Here too" rows (Eric, 11/4)
+  // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)
+  debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null });
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {
     const live = sharePresence(app, ground, tools, { name: () => people.myName, pulseIn: (id) => hotspots.pulseIn(id) });

@@ -107,8 +107,8 @@ try {
     tools.setShowOthers(false);
     return l;
   });
-  const skip = page.locator("#name-plate button", { hasText: "Skip" });
-  if (await skip.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false)) await skip.click();
+  const skip = page.locator("#name-plate button", { hasText: "Skip" }); // no longer asked on a first visit (2026-11-10): a bundle from before only
+  if (await skip.waitFor({ state: "visible", timeout: 1_000 }).then(() => true, () => false)) await skip.click();
   await need("the path saved", (id) => window.exit12n.tools.submissions().some((d) => d.id === id && !window.exit12n.tools.isProvisional?.(d)), line.id);
 
   await step("Bend cue", async () => {
@@ -293,7 +293,7 @@ try {
       await tp.goto(url.toString(), { waitUntil: "load" });
       await tp.waitForFunction((id) => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded && window.exit12n.tools.submissions().some((d) => d.id === id), line.id, { timeout: 180_000 });
       const skipT = tp.locator("#name-plate button", { hasText: "Skip" });
-      if (await skipT.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false)) await skipT.click();
+      if (await skipT.waitFor({ state: "visible", timeout: 1_000 }).then(() => true, () => false)) await skipT.click();
       const mid = (await tp.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id), line.id)).coords;
       const m = mid[Math.floor(mid.length / 2)];
       let seen = null;

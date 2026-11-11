@@ -1,7 +1,8 @@
 // node check-it-works/28-undo-and-redo.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
 // Eric's ask of 2026-11-03: Undo and Redo that undo this viewer's last action; since 2026-11-04 in the top bar.
 // Driven headlessly with the real pointer and keyboard where a hand would use them:
-//   Buttons: ↶ Undo and ↷ Redo stand in the toolbar (#toolbar) right after Select and before Mine, 32 px icon buttons
+//   Buttons: ↶ Undo and ↷ Redo stand in the toolbar (#toolbar) right after Select and before More (Mine went under More
+//     on 2026-11-10), 32 px icon buttons
 //     on the toolbar's row; Redo is disabled with nothing to redo,
 //     and Undo's title says what it will undo ("Undo: select Planter boxes").
 //   Selection: a planter and a bench of mine put down (the bench selected), a click on the planter selects it; Undo puts
@@ -90,7 +91,7 @@ try {
   const buttons = () => page.evaluate(() => {
     const at = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { title: e.title, disabled: e.disabled, text: e.textContent.trim(), left: b.left, top: b.top, bottom: b.bottom, right: b.right, width: b.width, shown: b.width > 0 && !e.closest("[hidden]"), inToolbar: !!e.closest("#toolbar") }; };
     const edge = (id) => { const b = document.getElementById(id)?.getBoundingClientRect(); return b ? { left: b.left, right: b.right, top: b.top, bottom: b.bottom } : null; };
-    return { undo: at("undo-action"), redo: at("redo-action"), select: edge("tool-select"), mine: edge("view-mine") };
+    return { undo: at("undo-action"), redo: at("redo-action"), select: edge("tool-select"), mine: edge("layers-button") };
   });
   const press = async (which) => { await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000); await page.click(`#${which}-action`); };
   const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 15_000 }).catch(() => {});
@@ -126,12 +127,12 @@ try {
     const before = await buttons();
     await shot("buttons");
     const { undo: u, redo: r, select: sel, mine } = before;
-    // in the toolbar, after Select and before Mine on the same row, each 32 px wide (40 on a coarse pointer)
+    // in the toolbar, after Select and before More (`mine` here: the switches went under it) on the same row, each 32 px wide (40 on a coarse pointer)
     const placed = !!u?.shown && !!r?.shown && u.inToolbar && r.inToolbar && !!sel && !!mine
       && u.left >= sel.right - 1 && r.left >= u.right - 1 && mine.left >= r.right - 1
       && Math.abs(u.top - sel.top) < 2 && Math.abs(r.top - sel.top) < 2 && [u.width, r.width].every((w) => w >= 31 && w <= 41);
     say("Buttons", placed && before.undo.title === "Undo: select Planter boxes" && before.redo.disabled === true && !before.undo.disabled,
-      `in the toolbar between Select and Mine, ${Math.round(u.width)} px, Undo's title "${before.undo?.title}", Redo disabled`, JSON.stringify(before));
+      `in the toolbar between Select and More, ${Math.round(u.width)} px, Undo's title "${before.undo?.title}", Redo disabled`, JSON.stringify(before));
     await press("undo");
     await need("the selection back on the bench", (id) => window.exit12n.tools.selected()?.id === id, pair.b, 10_000);
     say("Selection", true, "Undo put the selection back on the bench");
@@ -234,13 +235,15 @@ try {
   });
   await step("Switches", async () => {
     await settle();
-    const pressed = () => page.evaluate(() => document.getElementById("view-mine")?.getAttribute("aria-pressed"));
+    // the switches are in the More window since 2026-11-10 (`#view-panel-mine`; the toolbar's copy went)
+    const pressed = () => page.evaluate(() => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed"));
     const was = await pressed();
-    await page.click("#view-mine");
-    await need("Mine switched", (w) => document.getElementById("view-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
+    await page.click("#layers-button");
+    await page.click("#view-panel-mine");
+    await need("Mine switched", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
     const title = (await buttons()).undo?.title;
     await press("undo");
-    await need("Mine back as it was", (w) => document.getElementById("view-mine")?.getAttribute("aria-pressed") === w, was, 5_000);
+    await need("Mine back as it was", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") === w, was, 5_000);
     say("Switches", title === `Undo: turn Mine ${was === "true" ? "off" : "on"}`, `"${title}" put Mine back (${was})`, JSON.stringify({ was, title }));
   });
   await shot("end");

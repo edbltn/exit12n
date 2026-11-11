@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tipPlace, WindowStates, EYE, EYE_SHUT, YOURS_HIDDEN_CLASS, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
+import { tipPlace, tipsFor, WindowStates, EYE, EYE_SHUT, LIVE_WORDS, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, liveShows, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
 
 describe("the rail's 'Yours, hidden' line", () => {
   it("counts my hidden drawings and names the first two", () => {
@@ -21,7 +21,7 @@ describe("the View window", () => {
   it("has its head, then Proposals, What's there and Colours, in that order, the layers and the key at their old ids", () => {
     const html = viewWindowHtml([{ layer: "trees", label: "Trees", count: "trees", on: false }, { layer: "buildings", label: "Buildings", count: "buildings", on: true }]);
     const at = (s: string) => html.indexOf(s);
-    expect(at('id="layers-title">View<')).toBeGreaterThan(-1);
+    expect(at('id="layers-title">More<')).toBeGreaterThan(-1);
     expect(at('id="view-proposals"')).toBeLessThan(at('id="view-there"'));
     expect(at('id="view-there"')).toBeLessThan(at('id="view-colours"'));
     expect(html).toContain('<div role="group" id="layers-list"');
@@ -100,5 +100,40 @@ describe("the instant tip's place", () => {
     expect(tipPlace({ left: 100, right: 140, top: 10, bottom: 54 }, 1280, 800, 120, 24)).toEqual({ left: 100, top: 60 });
     expect(tipPlace({ left: 100, right: 140, top: 760, bottom: 790 }, 1280, 800, 120, 24)).toEqual({ left: 100, top: 730 });
     expect(tipPlace({ left: 1230, right: 1270, top: 10, bottom: 54 }, 1280, 800, 120, 24).left).toBe(1152);
+  });
+});
+
+describe("the quieter top bar (mobile-minimal, 2026-11-10)", () => {
+  it("never says Live: the channel's dot shows only when it is down, and never on a phone", () => {
+    expect(Object.values(LIVE_WORDS).map((w) => w.word)).not.toContain("Live");
+    expect(liveShows("live", false)).toBe(false);
+    expect(liveShows("degraded", false)).toBe(false);
+    expect(liveShows("offline", false)).toBe(true);
+    expect(liveShows("offline", true)).toBe(false);
+  });
+});
+
+describe("the trees and buildings switch on the map", () => {
+  it("hides both while both show, and shows both otherwise", () => {
+    expect(bothLayersNext({ trees: true, buildings: true })).toBe(false);
+    expect(bothLayersNext({ trees: false, buildings: true })).toBe(true);
+    expect(bothLayersNext({ trees: false, buildings: false })).toBe(true);
+  });
+  it("is kept per device: off only when this browser kept it off; a storage that throws keeps it on", () => {
+    const store = (v: string | null) => ({ getItem: () => v }) as unknown as Storage;
+    expect(keptLayer(store("0"), "buildings")).toBe(false);
+    expect(keptLayer(store("1"), "trees")).toBe(true);
+    expect(keptLayer(store(null), "trees")).toBe(true);
+    expect(keptLayer({ getItem: () => { throw new Error("blocked"); } } as unknown as Storage, "trees")).toBe(true);
+    expect(keptLayer(null, "trees")).toBe(true);
+  });
+});
+
+describe("the instant tips (follow-up of 2026-11-10: none after a tap)", () => {
+  it("show for a mouse on a device that can hover, never for a finger or a pen, nor where nothing hovers", () => {
+    expect(tipsFor("mouse", true)).toBe(true);
+    expect(tipsFor("touch", true)).toBe(false);
+    expect(tipsFor("pen", true)).toBe(false);
+    expect(tipsFor("mouse", false)).toBe(false); // a phone's compatibility mouse events after a tap
   });
 });

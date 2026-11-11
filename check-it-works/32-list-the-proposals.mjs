@@ -152,41 +152,41 @@ try {
   verdict("Show all", back.objects.mid && back.heat.mid && back.rows.mid?.hidden === false && (back.kept === null || (Array.isArray(back.kept) && back.kept.length === 0)) && !back.showAll,
     `object ${back.objects.mid}, in heat ${back.heat.mid}, row ${JSON.stringify(back.rows.mid)}, kept ${JSON.stringify(back.kept)}`);
 
-  // the toolbar's Mine switch, pressed with the View window open (the window stays open: the switches are part of it);
-  // from only Mine, so one press shows nothing
+  // the Mine switch at the More window's head (the toolbar's copy went on 2026-11-10), pressed with the window open (it
+  // stays open: the switches are part of it); from only Mine, so one press shows nothing
   await page.evaluate(() => window.exit12n.hotspots.setPair({ mine: true, others: false }));
   await openView();
-  await click("#view-mine");
+  await click("#view-panel-mine");
   await page.waitForFunction(() => { const p = window.exit12n.hotspots.pair(); return !p.mine && !p.others; }, null, { timeout: 10_000 });
   await page.waitForTimeout(500);
   await untilObjects({ top: false, mid: false, low: false });
   const off = await look();
-  // the eyes of both copies of both switches: [pressed, has an eye, the eye shut]
-  const eyes = () => page.evaluate(() => Object.fromEntries(["view-mine", "view-others", "view-panel-mine", "view-panel-others"].map((id) => {
+  // the eyes of both switches: [pressed, has an eye, the eye shut]
+  const eyes = () => page.evaluate(() => Object.fromEntries(["view-panel-mine", "view-panel-others"].map((id) => {
     const b = document.getElementById(id), eye = b?.querySelector(".eye svg") ? b.querySelector(".eye") : null;
     return [id, [b?.getAttribute("aria-pressed") ?? null, !!eye, !!eye?.classList.contains("shut")]];
   })));
   const offEyes = await eyes();
-  const offState = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), pressed: document.querySelector("#view-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", menu: window.exit12n.state.menu }));
+  const offState = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", menu: window.exit12n.state.menu }));
   await shot(out.replace(/\.png$/, "-mine-off.png"));
-  await click("#view-mine");
+  await click("#view-panel-mine");
   await page.waitForFunction(() => window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 }); // only Mine: no hotspots, my objects back
   await untilObjects({ top: true, mid: true, low: true });
   const on = await look();
   const onEyes = await eyes();
   const eyesFollow = (e) => Object.values(e).every(([pressed, has, shut]) => has && shut === (pressed === "false"));
-  verdict("Eyes", eyesFollow(offEyes) && eyesFollow(onEyes) && offEyes["view-mine"][2] && !onEyes["view-mine"][2] && offEyes["view-panel-mine"][2] && !onEyes["view-panel-mine"][2],
+  verdict("Eyes", eyesFollow(offEyes) && eyesFollow(onEyes) && offEyes["view-panel-mine"][2] && !onEyes["view-panel-mine"][2],
     `Mine off: ${JSON.stringify(offEyes)}; on again: ${JSON.stringify(onEyes)}`);
   verdict("Switches", Object.values(off.objects).every((v) => !v) && offState.pressed === "false" && /Nothing shown/.test(offState.status) && Object.values(on.objects).every(Boolean)
     && offState.menu === "layers" && (await page.evaluate(() => window.exit12n.hotspots.pair().mine)),
     `Mine off: pair ${JSON.stringify(offState.pair)}, pressed ${offState.pressed}, status "${offState.status}", window ${offState.menu ?? "closed"}, objects ${JSON.stringify(off.objects)}; on again: objects ${JSON.stringify(on.objects)}`);
 
   // a placement of mine that lands while Mine is off turns Mine back on and says so
-  await click("#view-mine");
+  await click("#view-panel-mine");
   await page.waitForFunction(() => !window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 });
   await page.evaluate(async () => { const { tools } = window.exit12n; tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" }); await tools.placeDot({ lat: 40.8178, lon: -73.9615 }); tools.select(null); });
   const back2 = await page.waitForFunction(() => window.exit12n.hotspots.pair().mine && /Mine switched on/.test(document.querySelector("#status")?.innerText ?? ""), null, { timeout: 20_000 }).then(() => true, () => false);
-  const landed = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), status: document.querySelector("#status")?.innerText ?? "", pressed: document.querySelector("#view-mine").getAttribute("aria-pressed") }));
+  const landed = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), status: document.querySelector("#status")?.innerText ?? "", pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed") }));
   verdict("Mine back on", back2 && landed.pressed === "true", `pair ${JSON.stringify(landed.pair)}, pressed ${landed.pressed}, status "${landed.status}"`);
 
   // What's there: the Trees box
