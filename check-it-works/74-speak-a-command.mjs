@@ -89,12 +89,21 @@ try {
     return { decided: await res.json(), view: await page.evaluate(() => window.exit12n.voice.view()), line: await page.locator("#voice-line").innerText() };
   }
   const layers = () => page.evaluate(() => ({ ...window.exit12n.state.layers }));
-  /** Wait until the camera has stopped moving (its easing is slow in software WebGL), at most 20 s. */
-  const settle = async () => {
-    let last = null;
-    for (let i = 0; i < 40; i++) {
-      const f = await page.evaluate(() => window.exit12n.rig.state().focus);
-      if (last && Math.hypot(f[0] - last[0], f[1] - last[1]) < 0.05) return;
+  /** Wait until the camera has stopped moving (its easing is slow in software WebGL), at most 20 s: still over three
+   *  samples a second apart. With `to` (a focus [x, y]), first until it is within `near` metres of it, since under load
+   *  the move's first frame can come later than one sample (seen after PR 9: two samples at the start, read as still). */
+  const settle = async (to = null, near = 20) => {
+    const until = Date.now() + 20_000;
+    const focus = () => page.evaluate(() => window.exit12n.rig.state().focus);
+    if (to) while (Date.now() < until) {
+      const f = await focus();
+      if (Math.hypot(f[0] - to[0], f[1] - to[1]) < near) break;
+      await page.waitForTimeout(250);
+    }
+    let last = null, still = 0;
+    while (Date.now() < until && still < 2) {
+      const f = await focus();
+      still = last && Math.hypot(f[0] - last[0], f[1] - last[1]) < 0.05 ? still + 1 : 0;
       last = f;
       await page.waitForTimeout(500);
     }
@@ -111,7 +120,7 @@ try {
   say("Both back", l.trees === true && l.buildings === true, `trees ${l.trees}, buildings ${l.buildings}; by ${r.decided.by}`);
 
   r = await speak("show me the viaduct");
-  await settle();
+  await settle([150, 170]);
   let cam = await page.evaluate(() => window.exit12n.rig.state());
   say("A named place", Math.hypot(cam.focus[0] - 150, cam.focus[1] - 170) < 40, `focus ${cam.focus.slice(0, 2)}, the viaduct view at 150,170; by ${r.decided.by}`);
 
@@ -122,7 +131,7 @@ try {
   await page.evaluate(() => window.exit12n.state && document.getElementById("top-list-close")?.click());
 
   r = await speak("go back to the first view");
-  await settle();
+  await settle(first.focus);
   cam = await page.evaluate(() => window.exit12n.rig.state());
   say("First view", Math.hypot(cam.focus[0] - first.focus[0], cam.focus[1] - first.focus[1]) < 25 && Math.abs(cam.distance - first.distance) < first.distance * 0.1,
     `focus ${cam.focus.slice(0, 2)} distance ${cam.distance}, opened at ${first.focus.slice(0, 2)} ${first.distance}; by ${r.decided.by}`);
