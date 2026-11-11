@@ -20,12 +20,14 @@ drawing every 2 s. Without the proxy the address counted is the last X-Forwarded
 end appends, not uvicorn's pick (it trusts every hop, so it takes the first entry, which the caller writes). A socket
 on this machine (127.0.0.1, ::1, nothing forwarded) is never limited, so local checks are not;
 EXIT12N_RATE_LIMITS=off turns every rule off and =everyone limits this machine too (for measuring). When the table
-of addresses fills, the per-address counts counted longest ago go; the counts across everyone are never pruned.
+of addresses fills, the per-address counts counted longest ago go; the counts across everyone are never pruned. Each
+refusal is logged with the address counted and the X-Forwarded-For chain as it arrived.
 """
 from __future__ import annotations
 
 import hmac
 import json
+import logging
 import math
 import os
 import threading
@@ -45,6 +47,7 @@ FORWARDED_FOR = b"x-forwarded-for"
 OPEN_PATHS = ("/api/health", "/healthz")
 PROXIED = "exit12n.proxied"  # the scope key the lock sets when the secret matched
 LOOPBACK = ("127.0.0.1", "::1")
+log = logging.getLogger("exit12n.holdback")
 
 
 def origin_secrets() -> tuple[str, ...]:
@@ -267,6 +270,8 @@ class HoldBack:
         over = limits.check(scope.get("method", "GET"), scope.get("path", ""), kind, address, local) if limits else None
         if over is None:
             return await self.app(scope, receive, send)
+        # one line per refusal, at WARNING (the level that reaches Cloud Run's logs): who was counted and the chain as it came
+        log.warning("429 %s: counted %s; forwarded %s", over.rule, address, (header(scope, FORWARDED_FOR) or "none")[:200])
         if kind == "websocket":
             await receive()
         await refuse(scope, send, 429, f"too many requests ({over.rule}); try again in {over.retry_after_s} s",

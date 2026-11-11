@@ -253,3 +253,19 @@ def test_with_the_lock_off_the_secret_is_recognised_but_not_required(tmp_path, m
     assert c.get("/api/health").json()["proxied"] is False
     for unproven in ({**A, "X-Exit12n-Origin": "guess", "X-Exit12n-Client-Ip": "203.0.113.9"}, {**A, "X-Exit12n-Client-Ip": "203.0.113.9"}):
         assert c.get("/api/me", headers=unproven).json()["countingId"] != api.hash_id("ip:203.0.113.9")
+
+
+def test_a_refusal_is_logged_with_the_address_counted_and_the_forwarded_chain(tmp_path, monkeypatch, caplog):
+    """A 429 leaves one log line naming the rule, the address counted and the X-Forwarded-For chain as it arrived, so
+    the position of a real client's address in Cloud Run's chain can be read from the logs."""
+    api = make_api(tmp_path, monkeypatch)
+    hb = sys.modules["hold_back_a_flood"]
+    api.app.state.limits = hb.Limits((hb.Rule("writes from one address", 1, 60.0, "ip", hb.WRITES),))
+    c = TestClient(api.app)
+    xff = {**A, "X-Forwarded-For": "10.0.0.1, 198.51.100.7"}
+    with caplog.at_level("INFO", logger="exit12n.holdback"):
+        assert c.post("/api/submissions", json=SUB, headers=xff).status_code == 201
+        assert not [r for r in caplog.records if r.name == "exit12n.holdback"]
+        assert c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=xff).status_code == 429
+    lines = [r.getMessage() for r in caplog.records if r.name == "exit12n.holdback"]
+    assert lines == ["429 writes from one address: counted 198.51.100.7; forwarded 10.0.0.1, 198.51.100.7"]
