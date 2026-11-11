@@ -79,15 +79,33 @@ jobs:
 
       # The database, its user and both secrets are an owner's one-time step (20-deploy-the-api.sh without
       # --deploy-only); here the service is only built and deployed, reading the salt from its secret.
+      # The shield (70-deploy-the-prototype/50-shield-the-api), per environment and off while unset:
+      # EXIT12N_SHIELD_URL_<ENV> builds the client against the Cloudflare Worker instead of run.app, and
+      # EXIT12N_ORIGIN_LOCK_<ENV>=on then makes the API refuse anything that did not come through it.
+      - name: Pick the API's public address
+        id: shield
+        env:
+          SHIELD_PRODUCTION: ${{ vars.EXIT12N_SHIELD_URL_PRODUCTION }}
+          SHIELD_STAGING: ${{ vars.EXIT12N_SHIELD_URL_STAGING }}
+          LOCK_PRODUCTION: ${{ vars.EXIT12N_ORIGIN_LOCK_PRODUCTION }}
+          LOCK_STAGING: ${{ vars.EXIT12N_ORIGIN_LOCK_STAGING }}
+        run: |
+          if [ "$ENVIRONMENT" = production ]; then url="$SHIELD_PRODUCTION" lock="$LOCK_PRODUCTION"; else url="$SHIELD_STAGING" lock="$LOCK_STAGING"; fi
+          echo "shield '${url:-none}', origin lock '${lock:-off}'"
+          echo "url=${url%/}" >> "$GITHUB_OUTPUT"
+          echo "lock=${lock:-off}" >> "$GITHUB_OUTPUT"
+
       - name: Deploy the API
         id: api
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          EXIT12N_SHIELD_URL: ${{ steps.shield.outputs.url }}
+          EXIT12N_ORIGIN_LOCK: ${{ steps.shield.outputs.lock }}
         run: 70-deploy-the-prototype/20-deploy-the-api.sh --env "$ENVIRONMENT" --deploy-only
 
       - name: Build the client
         env:
-          EXIT12N_API_URL: ${{ steps.api.outputs.api_url }}/api
+          EXIT12N_API_URL: ${{ steps.shield.outputs.url || steps.api.outputs.api_url }}/api
         run: 70-deploy-the-prototype/10-build-the-client.sh --env "$ENVIRONMENT"
 
       - name: Publish on the site

@@ -112,3 +112,14 @@ describe("untilItAnswers keeps asking with backoff, capped, until the call answe
     await expect(p).resolves.toBe(2);
   });
 });
+
+import { worthRetrying } from "./40-store-through-the-api";
+
+describe("what is worth another go", () => {
+  it("retries a 429 (the shield's or the API's rate limit: busy, not refused) and a 5xx, never another 4xx", () => {
+    expect(worthRetrying(new HttpError("POST /submissions", 429, "too many requests"))).toBe(true);
+    expect(worthRetrying(new HttpError("POST /submissions", 503, ""))).toBe(true);
+    expect(worthRetrying(new HttpError("POST /submissions", 400, ""))).toBe(false);
+    expect(worthRetrying(new HttpError("POST /submissions", 403, ""))).toBe(false);
+  });
+});
