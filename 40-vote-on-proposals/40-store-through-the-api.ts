@@ -50,9 +50,10 @@ export async function callTheApi<T>(base: string, voterId: string, method: strin
   return parseAs(schema, await r.json(), what);
 }
 
-/** Whether a failed call is worth another go: no answer, a dropped connection, or a 5xx; never a 4xx or a bad reply. */
+/** Whether a failed call is worth another go: no answer, a dropped connection, a 5xx or a 429 (a rate limit, the API's
+ *  or the shield's: busy, not refused); never another 4xx or a bad reply. */
 export function worthRetrying(e: unknown): boolean {
-  if (e instanceof HttpError) return e.status >= 500;
+  if (e instanceof HttpError) return e.status >= 500 || e.status === 429;
   return e instanceof NoAnswerError || e instanceof TypeError; // fetch rejects with a TypeError when the network fails
 }
 

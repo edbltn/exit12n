@@ -1,0 +1,49 @@
+// The Worker in front of the votes API (10-pass-on-the-request.ts). Deploy: see README.md beside it.
+// `--env staging` forwards to exit12n-api-staging, `--env production` to exit12n-api; the secret is set per
+// environment with `wrangler secret put ORIGIN_SECRET --env <env>` and must equal the API's EXIT12N_ORIGIN_SECRET.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The top level is for `wrangler dev` only (origin on this machine), under a name of its own, so a deploy without
+  // --env makes a harmless extra Worker instead of overwriting production's.
+  "name": "exit12n-api-shield-dev",
+  "main": "10-pass-on-the-request.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": {
+    "ORIGIN": "http://127.0.0.1:8321",
+    "ALLOWED_ORIGINS": "https://sphericalharmonics.org,http://localhost:5321"
+  },
+  // Per Cloudflare location, eventually consistent; period is 10 or 60 s
+  // (developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). A workshop of 100 pages behind one
+  // venue address read about 20 times a second and wrote about 3 times on staging (11/4): these leave three times that; the API keeps exact limits behind them.
+  "ratelimits": [
+    { "name": "PER_ADDRESS", "namespace_id": "12001", "simple": { "limit": 600, "period": 10 } },
+    { "name": "WRITES_PER_ADDRESS", "namespace_id": "12002", "simple": { "limit": 120, "period": 10 } }
+  ],
+  "env": {
+    "staging": {
+      "name": "exit12n-api-shield-staging",
+      "vars": {
+        "ORIGIN": "https://exit12n-api-staging-katze52zaq-uc.a.run.app",
+        "ALLOWED_ORIGINS": "https://sphericalharmonics.org"
+      },
+      "ratelimits": [
+        { "name": "PER_ADDRESS", "namespace_id": "12011", "simple": { "limit": 600, "period": 10 } },
+        { "name": "WRITES_PER_ADDRESS", "namespace_id": "12012", "simple": { "limit": 120, "period": 10 } }
+      ]
+    },
+    "production": {
+      "name": "exit12n-api-shield",
+      "vars": {
+        "ORIGIN": "https://exit12n-api-katze52zaq-uc.a.run.app",
+        "ALLOWED_ORIGINS": "https://sphericalharmonics.org"
+      },
+      "ratelimits": [
+        { "name": "PER_ADDRESS", "namespace_id": "12021", "simple": { "limit": 600, "period": 10 } },
+        { "name": "WRITES_PER_ADDRESS", "namespace_id": "12022", "simple": { "limit": 120, "period": 10 } }
+      ]
+    }
+  }
+}

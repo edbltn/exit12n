@@ -132,8 +132,8 @@ function rememberHidden(ids: ReadonlySet<string>): void {
 export const UNDO_MS = 5000;
 /** The waits between tries of a save that failed: doubling from the first to the last. */
 export const RETRY_FIRST_MS = 1000, RETRY_MAX_MS = 30000;
-/** A failed save the store will never take (a 4xx: refused, not lost); anything else is tried again. */
-export const permanentFailure = (e: unknown): boolean => e instanceof HttpError && e.status >= 400 && e.status < 500;
+/** A failed save the store will never take (a 4xx but 429: refused, not lost); anything else is tried again. */
+export const permanentFailure = (e: unknown): boolean => e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 429; // a 429 is a rate limit: later
 
 /** How far apart a line's nodes (where a bend can be grabbed or made) sit along its path, in metres. */
 export const NODE_STEP_M = 0.5;
