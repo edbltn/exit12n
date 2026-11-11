@@ -49,6 +49,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
+from hold_back_a_flood import limit_address
+
 logger = logging.getLogger(__name__)
 decisions_log = logging.getLogger("exit12n.decide")
 if not decisions_log.handlers:  # one line per decision on stdout, whatever the root logger's level (Cloud Run reads stdout)
@@ -639,7 +641,9 @@ async def decide_route(body: DecideIn, request: Request) -> dict:
     if not caller_allowed(request.headers.get("origin"), request.headers.get("x-decide-key")):
         raise HTTPException(403, "this caller is not allowed to ask for decisions")
     d = decider_of(request)
-    client = request.client.host if request.client else "?"  # by address: `app` is the caller's to choose
+    # by address, the one the API's rate limits count (49): the proxy's word, else the X-Forwarded-For entry Cloud Run
+    # appends, never the first one, which the caller writes; and never `app`, which is the caller's to choose
+    client = limit_address(request.scope)[0]
     if not d.allow_client(client):
         raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
     started = time.perf_counter()

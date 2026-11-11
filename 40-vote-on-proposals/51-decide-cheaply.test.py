@@ -293,6 +293,18 @@ def test_the_client_limit_is_by_address_whatever_the_app_says(store):
     assert codes == [200, 200, 429]
 
 
+def test_the_client_limit_counts_the_address_the_rate_limits_count(store):
+    # Cloud Run appends the caller's real address last; the first X-Forwarded-For entry is the caller's to write
+    # (49-hold-back-a-flood.py). Rotating it must not buy a fresh allowance.
+    c = client_with(store, FakeModel(), per_client_per_min=2)
+    codes = [c.post("/api/decide", json={"app": "exit12n", "question": "show me the tennis court", "kind": "action", "choices": ACTIONS},
+                    headers={**ORIGIN, "X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7"}).status_code for i in range(3)]
+    assert codes == [200, 200, 429]
+    other = c.post("/api/decide", json={"app": "exit12n", "question": "show me the tennis court", "kind": "action", "choices": ACTIONS},
+                   headers={**ORIGIN, "X-Forwarded-For": "203.0.113.8"})
+    assert other.status_code == 200
+
+
 def test_the_type_resolver_spends_from_its_own_bucket(store):
     import resolve_the_type as rt
 
