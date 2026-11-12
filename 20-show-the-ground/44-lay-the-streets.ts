@@ -71,8 +71,9 @@ void main() {
 }`;
 
 const G = palette.ground;
-/** A tiling texture's mean brightness (measured from the 512 px files): a surface is its palette colour times the
- *  texture over its mean, `grain` of the way. */
+/** A tiling texture's mean brightness (measured from the 512 px files; both are grey, so it is each channel's mean
+ *  too, and the hex tiling blends about it): a surface is its palette colour times the texture over its mean, `grain`
+ *  of the way. */
 const MEAN = { asphalt: 0.471, concrete: 0.723 } as const;
 
 // classes (15-scan-the-structures/70-lay-the-streets.py): 0 roadbed, 1 median, 2 sidewalk, 3 footway, 4 lawn, 5 water, 6 curb,
@@ -99,7 +100,7 @@ float grainOf(vec3 tex, float mean, float amount) { return mix(1.0, dot(tex, vec
 // the concrete's grain: under the sidewalks, plazas and curbs, and (finer) under the play surfaces' paint; called only
 // where it shows, since a hex-tiled sample is up to four fetches
 float concreteGrain(vec2 p, vec2 dpdx, vec2 dpdy, float metres, float amount) {
-  return grainOf(tiled(uTexConcrete, p, dpdx, dpdy, metres), ${MEAN.concrete}, amount);
+  return grainOf(tiled(uTexConcrete, vec3(${MEAN.concrete}), p, dpdx, dpdy, metres), ${MEAN.concrete}, amount);
 }
 void main() {
   vec2 p = localOf(vWorld);
@@ -110,7 +111,7 @@ void main() {
   int k = int(vCode + 0.5);
   vec3 ortho = orthoAt(p);
   vec3 col;
-  if (k == 0) col = ${glsl(G.asphalt)} * grainOf(tiled(uTexAsphalt, p, dpdx, dpdy, 6.0), ${MEAN.asphalt}, ${G.asphaltGrain});
+  if (k == 0) col = ${glsl(G.asphalt)} * grainOf(tiled(uTexAsphalt, vec3(${MEAN.asphalt}), p, dpdx, dpdy, 6.0), ${MEAN.asphalt}, ${G.asphaltGrain});
   else if (k == 1 || k == 4) col = grassAt(p, dpdx, dpdy);
   else if (k == 2) col = ${glsl(G.sidewalk)} * concreteGrain(p, dpdx, dpdy, 3.0, 0.6) * (1.0 - ${G.sidewalkJoints} * joints(p));
   else if (k == 3) col = ${glsl(G.footway)} * concreteGrain(p, dpdx, dpdy, 2.0, 0.35);

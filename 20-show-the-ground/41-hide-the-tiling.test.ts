@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { HEX_ALONE, HEX_INDEX_BIAS, HEX_LEAN, HEX_PER_TILE, HEX_SHARPNESS, HEX_TILING_GLSL, hexBlend, hexCentre, hexGrid, hexHash } from "./41-hide-the-tiling";
+import { HEX_DROP, HEX_INDEX_BIAS, HEX_LEAN, HEX_PER_TILE, HEX_SHARPNESS, HEX_TILING_GLSL, hexBlend, hexCentre, hexFetches, hexGrid, hexHash } from "./41-hide-the-tiling";
 
 describe("hexGrid", () => {
   const spots: [number, number][] = [];
@@ -79,15 +79,15 @@ describe("hexBlend", () => {
     expect(sd(blended) / sd(raw)).toBeLessThan(1.25);
   });
 
-  it("leaves no visible step on screen where the one-fetch shortcut starts (worst-case colours, the grass's gain)", () => {
+  it("leaves no visible step on screen where a hexagon is left out (worst-case colours, the grass's gain)", () => {
     // the largest gain from a raw texel to the screen: the grass's blue over its mean (0.19, 40-drape-the-ortho),
     // lawnGrain 0.8 of the way, times the lawn's blue (#a5b787: 0x87 / 255)
     const gain = (1 / 0.19) * 0.8 * (0x87 / 255);
     const c = [[0.05, 0.05, 0.05], [1, 1, 1], [1, 1, 1]] as const;
     // across a hexagon's edge: two hexagons, the third at zero
     let prev = hexBlend([0.5, 0.5, 0], c, [0.5, 0.5, 0.5])[0], worst = 0;
-    for (let i = 1; i <= 5000; i++) {
-      const a = 0.5 + (0.5 * i) / 5000;
+    for (let i = 1; i <= 100_000; i++) { // fine enough that the smooth blend moves far less than a level a step
+      const a = 0.5 + (0.5 * i) / 100_000;
       const v = hexBlend([a, 1 - a, 0], c, [0.5, 0.5, 0.5])[0];
       worst = Math.max(worst, Math.abs(v - prev)); prev = v;
     }
@@ -98,6 +98,34 @@ describe("hexBlend", () => {
     const c = [[0.3, 0.4, 0.5], [0.9, 0.9, 0.9], [0.1, 0.1, 0.1]] as const;
     const out = hexBlend([0.98, 0.01, 0.01], c, [0.5, 0.5, 0.5]);
     out.forEach((v, i) => expect(v).toBeCloseTo(c[0][i]!, 2));
+  });
+});
+
+describe("the cost", () => {
+  const ws: [number, number, number][] = [];
+  for (let i = 0; i < 300; i++) for (let j = 0; j < 300; j++) ws.push(hexGrid([i / 97.3, j / 101.7]).w);
+
+  it("fetches 1.5 hexagons or fewer on average, one on more than half the ground (check 12 timed out at about three)", () => {
+    const n = ws.map(hexFetches);
+    expect(n.reduce((a, b) => a + b, 0) / n.length).toBeLessThan(1.5);
+    expect(n.filter((k) => k === 1).length / n.length).toBeGreaterThan(0.5);
+  });
+
+  it("stays continuous on screen across real hexagons, corners included (worst-case colours, the grass's gain)", () => {
+    const gain = (1 / 0.19) * 0.8 * (0x87 / 255);
+    // each hexagon black or white by its hash: the largest contrast a texel can have
+    const colourOf = (v: [number, number]) => { const g = hexHash(v[0], v[1])[0] < 0.5 ? 0.02 : 0.98; return [g, g, g] as const; };
+    const at = (st: [number, number]) => { const { w, v } = hexGrid(st); return hexBlend(w, [colourOf(v[0]!), colourOf(v[1]!), colourOf(v[2]!)], [0.5, 0.5, 0.5])[0]; };
+    const step = 2e-5; // tiles: a pixel's footprint at the closest zoom is ~3e-3, so this is far finer than a pixel
+    let worst = 0;
+    for (const [x0, y0, dx, dy] of [[0.013, 0.37, 1, 0], [0.2, 0.011, 0.6, 0.8], [3.1, -2.2, -0.31, 0.95]] as const) {
+      let prev = at([x0, y0]);
+      for (let i = 1; i < 150_000; i++) {
+        const v = at([x0 + dx * i * step, y0 + dy * i * step]);
+        worst = Math.max(worst, Math.abs(v - prev)); prev = v;
+      }
+    }
+    expect(worst * gain).toBeLessThan(1 / 255);
   });
 });
 
@@ -118,7 +146,9 @@ describe("the shaders", () => {
       expect(g).toContain(c);
       expect(mirror).toContain(c); // and the mirror uses it too
     }
-    for (const x of [HEX_PER_TILE, HEX_SHARPNESS, HEX_LEAN, HEX_ALONE]) expect(g).toContain(x.toFixed(8));
+    for (const x of [HEX_PER_TILE, HEX_LEAN, HEX_DROP]) expect(g).toContain(x.toFixed(8));
+    expect(g).toContain(`w^${HEX_SHARPNESS}, by squaring`);
+    expect(g.split("sharp *= sharp;").length - 1).toBe(Math.log2(HEX_SHARPNESS));
     expect(g).toContain(`uvec2(v + ${HEX_INDEX_BIAS})`);
     // the shift amounts of lowbias32, in order
     expect(g).toMatch(/n \^= n >> 16u; n \*= 0x7feb352du; n \^= n >> 15u; n \*= 0x846ca68bu; n \^= n >> 16u;/);

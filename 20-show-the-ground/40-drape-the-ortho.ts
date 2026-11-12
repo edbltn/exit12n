@@ -209,11 +209,13 @@ uniform sampler2D uDetailFine; uniform vec4 uDetailFineBox; uniform sampler2D uD
 // Both hex-tiled (41-hide-the-tiling): \`dpdx\` and \`dpdy\` are p's gradients, taken at the top of main.
 ${HEX_TILING_GLSL}
 vec3 grassAt(vec2 p, vec2 dpdx, vec2 dpdy) {
-  vec3 grain = clamp(tiled(uTexGrass, p, dpdx, dpdy, 2.5) / vec3(0.378, 0.426, 0.19), 0.4, 1.8);
+  const vec3 MEAN = vec3(0.378, 0.426, 0.19);
+  vec3 grain = clamp(tiled(uTexGrass, MEAN, p, dpdx, dpdy, 2.5) / MEAN, 0.4, 1.8);
   return ${glslColour(palette.ground.lawn)} * mix(vec3(1.0), grain, ${palette.ground.lawnGrain});
 }
 vec3 litterAt(vec2 p, vec2 dpdx, vec2 dpdy) {
-  vec3 grain = clamp(tiled(uTexLitter, p, dpdx, dpdy, 3.5) / vec3(0.406, 0.353, 0.294), 0.4, 1.8);
+  const vec3 MEAN = vec3(0.406, 0.353, 0.294);
+  vec3 grain = clamp(tiled(uTexLitter, MEAN, p, dpdx, dpdy, 3.5) / MEAN, 0.4, 1.8);
   return ${glslColour(palette.ground.litter)} * mix(vec3(1.0), grain, ${palette.ground.litterGrain});
 }
 // The hillshade from the palette's sun: flat ground keeps its colour, slopes turned toward the sun lighten a little

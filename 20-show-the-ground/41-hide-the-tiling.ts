@@ -1,22 +1,29 @@
 // Hide the tiling textures' repetition: hex-tiling (Mikkelsen 2022, "Practical Real-Time Hex-Tiling", JCGT 11(3)).
 // The plane is cut into a triangle grid whose vertices are hexagon centres; each hexagon samples the texture turned by
 // its own random angle and moved by its own random offset, and every point blends the three hexagons around it by its
-// barycentric weights, sharpened (power 7, leaning toward the brighter sample as Mikkelsen does) so most of the ground
-// shows one sample. The blend is variance-preserving about the texture's mean (its 1×1 mip), so where hexagons meet the
-// grain keeps its contrast instead of washing to grey and the shaders' grain-over-mean still sees the same mean.
+// barycentric weights, sharpened (power 16, where Mikkelsen's demo uses 7: the transitions are half as wide and the
+// fetches fewer, and on these grainy photos the narrower blend does not show; leaning toward the brighter sample as he
+// does). The blend is
+// variance-preserving about the texture's mean (the caller's constant, the same one its grain-over-mean grading divides
+// by), so where hexagons meet the grain keeps its contrast instead of washing to grey.
 // The gradients are the caller's, taken before any branch and turned with each hexagon, so textureGrad picks the same
-// mip a plain fetch would and no seam shows at a hexagon's edge. Cost: one fetch well inside a hexagon, three and a
-// 1×1-mip fetch where hexagons blend.
+// mip a plain fetch would and no seam shows at a hexagon's edge. Cost: a hexagon whose sharpened weight is under
+// HEX_DROP of the whole is not fetched, so 61 % of the ground takes one fetch, 33 % two and 5 % three (1.44 on
+// average; 3.07 in 2026-11-12's first version, power 7 with a fetch of the mean and three wherever any blend showed,
+// which made the software renderer the checks use time out).
 // All four textures are top-down photos with no direction (asphalt, concrete, grass, leaf litter): full turns.
 // The TypeScript below mirrors the GLSL for the tests.
 
 /** Hexagon centres per texture tile along a row: 2 puts a hexagon every half tile, so each shows a fresh crop. */
 export const HEX_PER_TILE = 2;
-/** The weights' sharpening (Mikkelsen's g_exp) and how much the brighter sample leans (his g_fallOffContrast). */
-export const HEX_SHARPNESS = 7, HEX_LEAN = 0.6;
-/** Where one hexagon holds this share of the sharpened weight the others are skipped (one fetch, not four): the step
- *  where the shortcut ends stays under one 8-bit level on screen even through the grass's blue gain (the test). */
-export const HEX_ALONE = 0.9995;
+/** The weights' sharpening (Mikkelsen's g_exp; a power of two, so the GLSL squares instead of calling pow) and how much
+ *  the brighter sample leans (his g_fallOffContrast). */
+export const HEX_SHARPNESS = 16, HEX_LEAN = 0.6;
+const SQUARINGS = Math.log2(HEX_SHARPNESS);
+if (!Number.isInteger(SQUARINGS)) throw new Error(`HEX_SHARPNESS must be a power of two, not ${HEX_SHARPNESS}`);
+/** A hexagon holding less than this share of the sharpened weight is left out (not fetched): at most two are, so the
+ *  step where one drops stays under one 8-bit level on screen even through the grass's blue gain (the tests). */
+export const HEX_DROP = 0.00025;
 /** Added to a hexagon's index before the hash, so the GLSL's uint() never sees a negative int (the board's local
  *  metres run negative west and south of the ramp). */
 export const HEX_INDEX_BIAS = 1 << 20;
@@ -56,11 +63,19 @@ export function hexHash(ix: number, iy: number): [number, number, number] {
   return [(a >>> 8) / 16777216, (b >>> 8) / 16777216, (c >>> 8) / 16777216];
 }
 
-/** The blend of three hexagons' samples `c` at barycentric weights `w` about the texture's mean `mean`. */
+/** How many hexagons a sample at weights `w` fetches (1 to 3). */
+export function hexFetches(w: V3): number {
+  return kept(w).filter((x) => x > 0).length;
+}
+function kept(w: V3): number[] {
+  const sharp = w.map((wi) => Math.max(wi, 0) ** HEX_SHARPNESS), sum = sharp[0]! + sharp[1]! + sharp[2]!;
+  return sharp.map((x) => (x >= HEX_DROP * sum ? x : 0));
+}
+
+/** The blend of three hexagons' samples `c` at barycentric weights `w` about the texture's mean `mean` (a left-out
+ *  hexagon's sample is never read: its weight is zero). */
 export function hexBlend(w: V3, c: readonly [V3, V3, V3], mean: V3): [number, number, number] {
-  const sharp = w.map((wi) => Math.max(wi, 0) ** HEX_SHARPNESS);
-  const top = Math.max(...sharp);
-  if (top > HEX_ALONE * (sharp[0]! + sharp[1]! + sharp[2]!)) return [...c[sharp.indexOf(top)]!] as [number, number, number];
+  const sharp = kept(w);
   const lum = c.map((ci) => 1 + HEX_LEAN * (ci[0] * LUMA[0] + ci[1] * LUMA[1] + ci[2] * LUMA[2] - 1));
   const W = sharp.map((x, i) => lum[i]! * x);
   const sum = W[0]! + W[1]! + W[2]!;
@@ -74,9 +89,9 @@ export function hexBlend(w: V3, c: readonly [V3, V3, V3], mean: V3): [number, nu
 
 const f = (x: number) => x.toFixed(8);
 
-/** GLSL (ES 3.00, which three's ShaderMaterial compiles to): `hexTexture(tex, st, dSTdx, dSTdy)` and
- *  `tiled(tex, p, dpdx, dpdy, metres)`, a texture tiled every `metres` over local metres `p`, its gradients `dpdx`
- *  and `dpdy` (take them with dFdx/dFdy at the top of main, before any branch or discard). */
+/** GLSL (ES 3.00, which three's ShaderMaterial compiles to): `hexTexture(tex, mean, st, dSTdx, dSTdy)` and
+ *  `tiled(tex, mean, p, dpdx, dpdy, metres)`, a texture tiled every `metres` over local metres `p`, `mean` its mean
+ *  colour, its gradients `dpdx` and `dpdy` (take them with dFdx/dFdy at the top of main, before any branch or discard). */
 export const HEX_TILING_GLSL = /* glsl */ `
 uint hexMix(uint n) { n ^= n >> 16u; n *= 0x7feb352du; n ^= n >> 15u; n *= 0x846ca68bu; n ^= n >> 16u; return n; }
 vec3 hexHash(ivec2 v) {
@@ -91,7 +106,7 @@ vec3 hexTap(sampler2D tex, vec2 st, vec2 dx, vec2 dy, ivec2 v) {
   vec2 centre = vec2(float(v.x), 0.5 * float(v.x) + 0.8660254 * float(v.y)) / ${f(HEX_PER_TILE)}; // as hexCentre: it turns about it
   return textureGrad(tex, r * (st - centre) + centre + h.xy, r * dx, r * dy).rgb;
 }
-vec3 hexTexture(sampler2D tex, vec2 st, vec2 dx, vec2 dy) {
+vec3 hexTexture(sampler2D tex, vec3 mean, vec2 st, vec2 dx, vec2 dy) {
   vec2 g = st * ${f(HEX_PER_TILE)};
   vec2 sk = vec2(g.x, -0.57735027 * g.x + 1.15470054 * g.y);
   ivec2 b = ivec2(floor(sk));
@@ -100,19 +115,21 @@ vec3 hexTexture(sampler2D tex, vec2 st, vec2 dx, vec2 dy) {
   vec3 w = max(vec3(-t.z * s2, s - t.y * s2, s - t.x * s2), 0.0);
   int si = int(s);
   ivec2 v1 = b + ivec2(si, si), v2 = b + ivec2(si, 1 - si), v3 = b + ivec2(1 - si, si);
-  vec3 sharp = pow(w, vec3(${f(HEX_SHARPNESS)}));
-  // well inside a hexagon the others weigh nothing: one fetch
-  float top = max(sharp.x, max(sharp.y, sharp.z));
-  if (top > ${f(HEX_ALONE)} * (sharp.x + sharp.y + sharp.z)) return hexTap(tex, st, dx, dy, sharp.x == top ? v1 : sharp.y == top ? v2 : v3);
-  vec3 c1 = hexTap(tex, st, dx, dy, v1), c2 = hexTap(tex, st, dx, dy, v2), c3 = hexTap(tex, st, dx, dy, v3);
-  vec3 mean = textureLod(tex, vec2(0.5), 16.0).rgb; // the 1×1 mip
+  vec3 sharp = w; // w^${HEX_SHARPNESS}, by squaring
+  ${"sharp *= sharp; ".repeat(SQUARINGS).trim()}
+  // a hexagon that weighs next to nothing is left out, unfetched (its weight zero, its sample never read)
+  sharp *= step(vec3(${f(HEX_DROP)} * (sharp.x + sharp.y + sharp.z)), sharp);
+  vec3 c1 = mean, c2 = mean, c3 = mean;
+  if (sharp.x > 0.0) c1 = hexTap(tex, st, dx, dy, v1);
+  if (sharp.y > 0.0) c2 = hexTap(tex, st, dx, dy, v2);
+  if (sharp.z > 0.0) c3 = hexTap(tex, st, dx, dy, v3);
   const vec3 LUMA = vec3(${LUMA.join(", ")});
   vec3 W = mix(vec3(1.0), vec3(dot(c1, LUMA), dot(c2, LUMA), dot(c3, LUMA)), ${f(HEX_LEAN)}) * sharp;
   W /= W.x + W.y + W.z;
   vec3 d = W.x * (c1 - mean) + W.y * (c2 - mean) + W.z * (c3 - mean);
   return mean + d * inversesqrt(dot(W, W)); // unclamped, as hexBlend
 }
-vec3 tiled(sampler2D tex, vec2 p, vec2 dpdx, vec2 dpdy, float metres) {
-  return hexTexture(tex, p / metres, dpdx / metres, dpdy / metres);
+vec3 tiled(sampler2D tex, vec3 mean, vec2 p, vec2 dpdx, vec2 dpdy, float metres) {
+  return hexTexture(tex, mean, p / metres, dpdx / metres, dpdy / metres);
 }
 `;
