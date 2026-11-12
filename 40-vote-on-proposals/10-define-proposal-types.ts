@@ -2,6 +2,7 @@
 // BORROWED.md), Exit 12N's own presets from the 2026-10-23 meeting (the placeable
 // things a city-builder would offer, and "create your own"), and per-type drawing
 // defaults. Standards and sources for the numbers are tabulated in this folder's README.md.
+import { AREA, type AreaType } from "@show-the-ground/12-know-the-area";
 import hierarchy from "./nyc-proposal-types.json";
 import families from "./proposal-families.json";
 import { CHANGES_FAMILY_ID, familyOf, typeColor } from "./12-group-the-types";
@@ -133,6 +134,7 @@ export const TYPE_DEFAULTS: Record<string, Defaults> = {
   "remove-plaza": { widthM: 20, shape: "circle" }, "move-plaza": { widthM: 20, shape: "circle" },
   "remove-path": { widthM: 2.5, shape: "circle" }, "move-path": { widthM: 2.5, shape: "circle" },
   "remove-road": { widthM: 6.5, shape: "circle" },
+  "remove-building": { widthM: 10, shape: "circle" },
 };
 
 /** Exit 12N's own presets, beyond City Edit's list (proposal-families.json, so the type resolver reads them too):
@@ -145,17 +147,22 @@ const FALLBACK: Record<Kind, Defaults> = {
   point: { widthM: 3.0, shape: "circle" },
 };
 
-interface CityEditVoteType { id: string; label: string; kind: "point" | "route"; description: string }
+interface CityEditVoteType { id: string; label: string; kind: "point" | "route"; description: string; /** an area's own type: its id as written, not the label's slug */ slug?: string }
+
+/** The types only the page's area offers (its file's `types`): none on Exit 12N's page. */
+export const AREA_TYPES: readonly AreaType[] = AREA?.types ?? [];
+const AREA_DEFAULTS = new Map<string, Defaults>(AREA_TYPES.map((t) => [t.id, { widthM: t.widthM, shape: t.shape }]));
 
 function voteTypes(): CityEditVoteType[] {
   const root = (hierarchy as { root: { children?: { vote_types: CityEditVoteType[] }[]; vote_types?: CityEditVoteType[] } }).root;
-  return [...(root.children ?? []).flatMap((g) => g.vote_types), ...(root.vote_types ?? []), ...EXIT12N_PRESETS];
+  const own = AREA_TYPES.map((t): CityEditVoteType => ({ id: `r-${t.id}`, label: t.label, kind: "point", description: t.description, slug: t.id }));
+  return [...(root.children ?? []).flatMap((g) => g.vote_types), ...(root.vote_types ?? []), ...EXIT12N_PRESETS, ...own];
 }
 
 export const PROPOSAL_TYPES: ProposalType[] = voteTypes().map((v) => {
   const kind: Kind = v.kind === "route" ? "line" : "point";
-  const id = slug(v.label);
-  const d = TYPE_DEFAULTS[id] ?? FALLBACK[kind];
+  const id = v.slug ?? slug(v.label);
+  const d = TYPE_DEFAULTS[id] ?? AREA_DEFAULTS.get(id) ?? FALLBACK[kind];
   return { id, cityEditId: v.id, label: v.label, description: v.description, kind, defaultWidthM: d.widthM, shape: d.shape ?? "circle", color: typeColor(id) };
 });
 
@@ -181,7 +188,23 @@ const PLACE_FIRST = ["add-tree", "add-bench", "add-seating", "food-truck", "ping
 export function placeable(t: ProposalType): boolean {
   return t.kind === "point" && familyOf(t.id).id !== CHANGES_FAMILY_ID;
 }
-export const PLACE_PRESETS: ProposalType[] = [
+/** The place menu an area allows (its file's `placeable`): exactly the types listed, in that order. A listed id that is no
+ *  placeable type is an error that names it, so a typo is caught when the page opens, not as a missing row. */
+export function placeMenuOf(ids: readonly string[]): ProposalType[] {
+  return ids.map((id) => {
+    const t = TYPES_BY_ID.get(id);
+    if (!t || !placeable(t)) throw new Error(`the area's menu lists "${id}", which is not a placeable type`);
+    return t;
+  });
+}
+
+/** Whether a type is put on the nearest tree when one stands close (an area's `snapToTree`: "This tree is not doing well"). */
+export const snapsToTree = (typeId: string): boolean => AREA_TYPES.some((t) => t.id === typeId && t.snapToTree);
+
+/** Whether the page's area limits what can be placed to a list of its own: then there are no paths, and no types of one's own. */
+export const MENU_IS_LIMITED: boolean = !!AREA?.placeable;
+
+export const PLACE_PRESETS: ProposalType[] = AREA?.placeable ? placeMenuOf(AREA.placeable) : [
   ...PLACE_FIRST.map((id) => TYPES_BY_ID.get(id)!).filter(Boolean),
   ...typesOfKind("point").filter((t) => placeable(t) && !PLACE_FIRST.includes(t.id) && t.id !== CUSTOM_TYPE_ID),
   TYPES_BY_ID.get(CUSTOM_TYPE_ID)!,
@@ -201,6 +224,7 @@ export function nameOf(s: { typeId: string; label?: string | null }): string {
 
 /** The pre-selected type when switching to a drawing kind. */
 export function defaultTypeFor(kind: Kind): ProposalType {
+  if (MENU_IS_LIMITED && kind === "point") return PLACE_PRESETS[0]!; // an area's menu has no add-tree unless it lists it
   return TYPES_BY_ID.get(kind === "line" ? "add-bike-lane" : "add-tree") ?? typesOfKind(kind)[0]!;
 }
 
@@ -216,11 +240,11 @@ const ICON_RULES: [RegExp, string][] = [
   [/sidewalk/, "walkways"],
   [/accessib|curb cut|tactile|elevator|parking space/, "accessibility"],
   [/greenway|bioswale|garden|green/, "parks"],
-  [/fountain|water|rain garden/, "waterfront"],
+  [/fountain|water|rain garden|ponding/, "waterfront"],
   [/playground|court|public art|market|pitch|ring trek|fitness|swings|boulder|chess|picnic|pergola|shade|overlook|stage|amphitheater|kiosk|barbecue|dog run|granite|stairs|boardwalk|jogging/, "public-space"],
   [/garden|lawn|meadow/, "parks"],
   [/fountain|kayak|spray/, "waterfront"],
-  [/comfort station|bins|sign|repair/, "community"],
+  [/comfort station|bins|sign|repair|bathroom/, "community"],
   [/bench|restroom|plaza|redesign|de-pave|public|seating|ping-pong|skate|food truck/, "public-space"],
   [/path/, "walkways"],
   [/bridge/, "walkways"],

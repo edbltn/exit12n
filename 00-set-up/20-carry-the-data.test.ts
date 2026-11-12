@@ -23,6 +23,21 @@ describe("missingRequiredFiles", () => {
   });
 });
 
+describe("an area's build", () => {
+  it("wants the area's own folders and nothing of Exit 12N's", () => {
+    const missing = missingRequiredFiles(() => false, "riverside-85-120");
+    expect(missing).toContain("10-fetch-the-ground/data/riverside-85-120/heights.json");
+    expect(missing).toContain("15-scan-the-structures/data/riverside-85-120/scan.json");
+    expect(missing).toContain("10-fetch-the-ground/data/riverside-85-120/in-the-park.json");
+    expect(missing).not.toContain("10-fetch-the-ground/data/riverside-85-120/site-features.geojson");
+    expect(missing.filter((f) => !f.includes("/riverside-85-120/"))).toEqual([]);
+  });
+  it("leaves Exit 12N's list as it was when no area is named", () => {
+    const missing = missingRequiredFiles(() => false, "");
+    expect(missing).toContain("10-fetch-the-ground/data/heights.json");
+  });
+});
+
 describe.skipIf(!HAS_DATA)("a build into an absolute --outDir", () => {
   it("puts the data and Draco under that folder, and nothing in the project", async () => {
     const { build } = await import("vite");

@@ -26,6 +26,9 @@ export const storyAliases = {
 };
 
 const base = process.env.VITE_BASE_PATH ?? "/";
+// The area the page is built for (10-fetch-the-ground/05-pick-the-area.py): EXIT12N_AREA names it for both the pipelines
+// and the viewer, which reads it as VITE_AREA (20-show-the-ground/12-know-the-area.ts). Unset, the page is Exit 12N's.
+if (process.env.EXIT12N_AREA && !process.env.VITE_AREA) process.env.VITE_AREA = process.env.EXIT12N_AREA;
 
 export default defineConfig({
   base: base.endsWith("/") ? base : `${base}/`,

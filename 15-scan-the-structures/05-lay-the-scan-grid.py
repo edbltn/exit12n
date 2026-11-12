@@ -1,5 +1,5 @@
 """Lay the scan grid: the 0.5 m raster in local metres (row 0 the NORTH row) over the scan box,
-lat 40.7920 to 40.8260, lon -73.9790 to -73.9450 (the study area's land and a margin), and what every
+lat 40.7920 to 40.8260, lon -73.9790 to -73.9450 (the study area's land and a margin; an area's file has its own), and what every
 part of the scan shares: the log, polygons in local metres, the median of a raster inside a polygon.
 Everything is in the project's local frame (measure_in_local_metres, shared with 10-fetch-the-ground);
 heights are absolute NAVD88 metres.
@@ -16,9 +16,12 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from measure_in_local_metres import ORIGIN, Frame
+from pick_the_area import current_area
 
 CELL = 0.5
-BOX = {"south": 40.7920, "north": 40.8260, "west": -73.9790, "east": -73.9450}
+AREA = current_area()
+#: the scan box: Exit 12N's, or the area's own (its file's `scanBox`: the board's box and a little more)
+BOX = AREA.definition["scanBox"] if AREA else {"south": 40.7920, "north": 40.8260, "west": -73.9790, "east": -73.9450}
 USER_AGENT = "exit12n-scan/0.1 (local dev; structures scan)"
 
 _log_file: TextIO | None = None

@@ -23,14 +23,14 @@
 // and a line from where it stands; the existing courts themselves stand as that same court object,
 // so an existing court and a proposed one look alike apart from the "Here today" affordance. 40 holds the state, 50 paints, 00
 // wires the pointer; this file knows the things, the picking and the few objects of its own.
-import { Group, InstancedMesh, Matrix4, type Mesh, type Object3D, Raycaster, Vector2, Vector3 } from "three";
+import { Box3, Group, InstancedMesh, Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Raycaster, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { GROUND_DATA_URL, SCAN_DATA_URL, fetchBinary, fetchOptionalJson, scanSummarySchema, siteSchema, treesTableSchema } from "@show-the-ground/15-read-the-data-files";
 import { distanceToPolyline, insideRings } from "@show-the-ground/25-mark-the-region";
 import { treeForm, treeSize, treesFromTable } from "@show-the-ground/56-raise-the-trees";
 import { typeColor } from "@vote-on-proposals/12-group-the-types";
-import { type CourtKind, type ModelKit, courtObject, pointObject, restyle } from "@vote-on-proposals/15-model-each-proposal";
+import { COURTS, type CourtKind, type ModelKit, courtKindOfSport, courtObject, pointObject, restyle } from "@vote-on-proposals/15-model-each-proposal";
 import { newId, type Existing, type ExistingKind, type Submission, type XY, type XYZ } from "@vote-on-proposals/20-describe-a-submission";
 import { z } from "zod";
 
@@ -54,12 +54,21 @@ export interface Thing {
   part?: { k: number; of: number };
   /** A road on a bridge (OpenStreetMap's bridge ways): a press on its deck takes it. */
   bridge?: boolean;
+  /** A park area's facility or building (66): its sport or use, the park it stands in, its surface and year, and where it was found. */
+  sport?: string;
+  use?: string;
+  place?: string;
+  surface?: string;
+  builtYear?: number;
+  sources?: { source: string; ref: string; detail?: string | null }[];
 }
 
 /** The play areas' kinds (15-scan-the-structures/data/play-areas.json) as the things they are. */
 const AREA_KINDS: Record<string, { kind: ExistingKind; label: string }> = {
   tennis: { kind: "court", label: "tennis court" }, basketball: { kind: "court", label: "basketball court" }, pitch: { kind: "court", label: "sports pitch" },
   playground: { kind: "playground", label: "playground" }, plaza: { kind: "plaza", label: "plaza" },
+  // a park area's facilities and buildings (66)
+  court: { kind: "court", label: "court" }, building: { kind: "building", label: "building" },
 };
 /** A walk path's width (15-scan-the-structures/70-lay-the-streets.py draws footways 2.5 m wide). */
 export const PATH_WIDTH_M = 2.5;
@@ -233,7 +242,7 @@ export interface ThereStats { ms: number; fetchMs: number; trees: number; census
  *  census trees beyond the scan's box (site.json), the play areas (play-areas.json), the walk paths and the roads
  *  (streets.json). A
  *  file that is missing leaves its things out. */
-export async function loadWhatIsThere(ground: Ground): Promise<{ there: WhatIsThere; stats: ThereStats }> {
+export async function loadWhatIsThere(ground: Ground, park: Promise<Thing[]> = Promise.resolve([])): Promise<{ there: WhatIsThere; stats: ThereStats }> {
   const t0 = performance.now();
   const on = (x: number, y: number) => ground.region.contains(x, y);
   const h = (x: number, y: number) => ground.surfaceHeightAt(x, y);
@@ -246,7 +255,9 @@ export async function loadWhatIsThere(ground: Ground): Promise<{ there: WhatIsTh
     fetchOptionalJson(SCAN_DATA_URL + "scan.json", scanSummarySchema),
   ]);
   const fetched = performance.now();
-  const things: Thing[] = [];
+  const parkThings = await park;
+  const things: Thing[] = [...parkThings];
+  const hasFacilities = parkThings.some((t) => t.kind === "court");
   let scanned = 0;
   if (table) {
     const raw = await fetchBinary(SCAN_DATA_URL + table.file);
@@ -273,6 +284,8 @@ export async function loadWhatIsThere(ground: Ground): Promise<{ there: WhatIsTh
   for (const a of areas?.areas ?? []) {
     const ring = a.rings[0];
     if (!ring || ring.length < 3) continue;
+    // a park area's own list of facilities (66) replaces OpenStreetMap's tennis, basketball and pitch polygons: it is the same sightings, cross-checked
+    if (hasFacilities && (a.kind === "tennis" || a.kind === "basketball" || a.kind === "pitch")) continue;
     const t = areaThing(a.kind, ring);
     if (!on(t.x, t.y)) continue;
     things.push(t); nAreas++;
@@ -310,23 +323,46 @@ export function pickStanding(ground: Ground, there: WhatIsThere, clientX: number
   const meshes: Object3D[] = [], decks = new Set<Object3D>();
   if (trees?.visible) trees.traverseVisible((o) => { if ((o as Mesh).isMesh) meshes.push(o); });
   if (bridges?.visible) bridges.traverseVisible((o) => { if ((o as Mesh).isMesh) { meshes.push(o); decks.add(o); } });
-  if (!meshes.length) return null;
+  const parkBuildings = structures.getObjectByName("buildings")?.visible === false ? [] : there.things.filter((t) => t.kind === "building" && t.ring);
+  if (!meshes.length && !parkBuildings.length) return null;
   const r = ground.canvas.getBoundingClientRect();
   ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, ground.camera);
+  // a park building stands in front of the ground behind it: the ray against its footprint's box (ten or so of them, so no mesh is cast against)
+  const building = parkBuildings.length ? buildingInFront(ground, parkBuildings) : null;
+  let found: { thing: Thing; distance: number } | null = null;
   for (const hit of ray.intersectObjects(meshes, false)) {
     if (decks.has(hit.object)) {
       // the deck hides what is behind it: the road on the bridge there, else the ground decides as before
       const thing = there.at(hit.point.x, -hit.point.z, DECK_PICK_M, (t) => !!t.bridge);
-      return thing ? { thing, distance: hit.distance } : null;
+      // a park building in front of the deck still takes the pointer; one behind it does not (the deck hides it, as it hides the ground)
+      return building && building.distance < hit.distance ? building : thing ? { thing, distance: hit.distance } : null;
     }
     if (!(hit.object instanceof InstancedMesh) || hit.instanceId === undefined) continue;
     hit.object.getMatrixAt(hit.instanceId, m4);
     pos.setFromMatrixPosition(m4);
     const thing = there.nearest(pos.x, -pos.z, 1.0);
-    if (thing?.kind === "tree") return { thing, distance: hit.distance };
+    if (thing?.kind === "tree") { found = { thing, distance: hit.distance }; break; }
   }
-  return null;
+  return building && (!found || building.distance < found.distance) ? building : found;
+}
+
+const box3 = new Box3(), hitAt = new Vector3();
+/** The park building the current ray meets first (its footprint's bounding box from the ground to its roof, at least 3 m
+ *  tall), with how far along the ray; null when it meets none. The ray is the one `pickStanding` set. */
+function buildingInFront(ground: Ground, buildings: readonly Thing[]): { thing: Thing; distance: number } | null {
+  let best: { thing: Thing; distance: number } | null = null;
+  for (const t of buildings) {
+    const xs = t.ring!.map((p) => p[0]), ys = t.ring!.map((p) => p[1]);
+    const z0 = ground.surfaceHeightAt(t.x, t.y);
+    box3.min.set(Math.min(...xs), z0, -Math.max(...ys));
+    box3.max.set(Math.max(...xs), z0 + Math.max(3, t.heightM ?? 0), -Math.min(...ys));
+    if (ray.ray.intersectBox(box3, hitAt)) {
+      const d = ray.ray.origin.distanceTo(hitAt);
+      if (!best || d < best.distance) best = { thing: t, distance: d };
+    }
+  }
+  return best;
 }
 
 /** The thing already there a pointer takes, from what is under it: no thing over a drawing (a crown in front never
@@ -338,7 +374,7 @@ export function pickStanding(ground: Ground, there: WhatIsThere, clientX: number
 export function thingUnderPointer(o: { there: WhatIsThere; standing: { thing: Thing; distance: number } | null; groundM: number; drawingUnder: boolean;
   treesShown: boolean; x: number; y: number; toleranceM: number; inRegion: boolean }): Thing | null {
   if (o.drawingUnder) return null;
-  const s = o.standing, standing = s && (s.thing.kind === "tree" ? o.treesShown : !!s.thing.bridge) ? s : null;
+  const s = o.standing, standing = s && (s.thing.kind === "tree" ? o.treesShown : s.thing.kind === "building" || !!s.thing.bridge) ? s : null;
   if (standing && standing.distance < o.groundM - 0.5) {
     if (standing.thing.kind !== "tree") return standing.thing;
     const ground = o.inRegion ? o.there.at(o.x, o.y, 0) : null;
@@ -406,7 +442,7 @@ export function tagText(t: Pick<Thing, "label">, removing: boolean): string { re
 
 // ── the few objects of this step: a move's faint copy, the move's ghost, the "Here today" tag, existing courts ──
 /** The court kind (15-model-each-proposal's `CourtKind`) an existing court of play-areas.json is drawn as. */
-export function courtKindOf(t: Thing): CourtKind { return t.label.startsWith("tennis") ? "tennis" : t.label.startsWith("basketball") ? "basketball" : "pitch"; }
+export function courtKindOf(t: Thing): CourtKind { return t.sport ? courtKindOfSport(t.sport) : t.label.startsWith("tennis") ? "tennis" : t.label.startsWith("basketball") ? "basketball" : "pitch"; }
 const GHOST = { opacity: 0.45, refused: "#dc343b" };
 /** The look of an existing court whose removal is proposed: faded, so the hatch under it shows through. */
 const REMOVED = { opacity: 0.55 };
@@ -418,6 +454,9 @@ export class ChangeObjects {
   readonly group = new Group();
   /** The existing courts' objects, shown only near enough (setZoom). */
   private readonly courtsGroup = new Group();
+  /** A park area's facilities as flat colour on the ground, at every zoom (66): the court objects hide beyond COURTS_HIDDEN_M. */
+  private readonly marksGroup = new Group();
+  private readonly marks = new Map<string, Mesh>();
   private readonly built = new Map<string, { key: string; obj: Object3D }>();
   private ghostObj: { key: string; obj: Object3D } | null = null;
   private tag: CSS2DObject | null = null;
@@ -430,7 +469,8 @@ export class ChangeObjects {
   constructor(private readonly ground: Ground, private readonly kit: ModelKit) {
     this.group.name = "changes";
     this.courtsGroup.name = "existing-courts";
-    this.group.add(this.courtsGroup);
+    this.marksGroup.name = "existing-facility-marks";
+    this.group.add(this.courtsGroup, this.marksGroup);
     ground.scene.add(this.group);
   }
   /** Show the existing courts' objects only when the camera is nearer than COURTS_HIDDEN_M; true when that changed. */
@@ -464,6 +504,7 @@ export class ChangeObjects {
     if ([...removed].some((id) => !this.removed.has(id)) || [...this.removed].some((id) => !removed.has(id))) {
       this.removed = removed;
       for (const c of this.courts.values()) if (c.removed !== removed.has(c.thing.id)) this.placeCourt(c.thing, removed.has(c.thing.id));
+      for (const [id, m] of this.marks) m.visible = !removed.has(id);
     }
     const shown = new Map(changes.filter((s) => s.kind === "point" && s.existing && s.typeId.startsWith("move-")).map((s) => [s.id, s]));
     for (const [id, b] of this.built) if (!shown.has(id)) { this.group.remove(b.obj); this.built.delete(id); }
@@ -521,7 +562,28 @@ export class ChangeObjects {
     for (const c of this.courts.values()) this.courtsGroup.remove(c.obj);
     this.courts.clear();
     for (const t of there.things) if (t.kind === "court" && t.ring) this.placeCourt(t, this.removed.has(t.id));
+    this.markTheFacilities(there);
     this.ground.requestRender();
+  }
+  /** Each facility of a park area (a thing with a sport) as its surface colour laid flat on the ring, so every court, field and
+   *  track shows from above and from the street whatever the street tiles painted; the court object stands on it up close. */
+  private markTheFacilities(there: WhatIsThere): void {
+    for (const m of this.marks.values()) { this.marksGroup.remove(m); m.geometry.dispose(); (m.material as Material).dispose(); }
+    this.marks.clear();
+    for (const t of there.things) {
+      if (t.kind !== "court" || !t.sport || !t.ring) continue;
+      const shape = new Shape(t.ring.map(([x, y]) => new Vector2(x, y)));
+      // its own material: the shared ones of `matte` are cached by colour, and a depth bias set on one would move every pad of that colour
+      const mat = new MeshLambertMaterial({ color: COURTS[courtKindOf(t)].surface, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const mesh = new Mesh(new ShapeGeometry(shape), mat);
+      mesh.rotation.x = -Math.PI / 2; // the ring is (x east, y north); the scene has north at −z
+      const z = t.ring.reduce((m, [x, y]) => m + this.ground.surfaceHeightAt(x, y), 0) / t.ring.length;
+      mesh.position.y = z + 0.04;
+      mesh.visible = !this.removed.has(t.id); // a facility whose removal is proposed shows as the faded court object over its hatch, not as flat colour
+      this.ground.shadeByTier(mesh);
+      this.marks.set(t.id, mesh);
+      this.marksGroup.add(mesh);
+    }
   }
   private placeCourt(t: Thing, removed: boolean): void {
     const had = this.courts.get(t.id);

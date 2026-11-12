@@ -3,6 +3,7 @@
 // keeps a small typed debug handle on `window.exit12n` for the headless checks. Every
 // step lives in its numbered folder.
 import type { Scene } from "three";
+import { AREA } from "@show-the-ground/12-know-the-area";
 import { showTheGround, type FrameStats } from "@show-the-ground/00-show-the-ground";
 import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
@@ -91,6 +92,7 @@ async function openTheStore(app: App): Promise<Opened> {
 const CONNECTING = "Connecting to the votes API…";
 
 async function main(app: App, debug: DebugHandle) {
+  if (AREA) { document.title = AREA.name; document.body.dataset.area = AREA.key; const logo = document.querySelector("#toolbar .logo b"); if (logo) logo.textContent = AREA.shortName ?? AREA.name; } // an area's page says where it is, and takes the larger controls (12-know-the-area)
   const el = (id: string) => { const e = document.getElementById(id); if (!e) throw new Error(`index.html has no #${id}`); return e; };
   // The store and the name plate come up while the ground loads behind them; a slow API is said after 1.5 s.
   let shown = "";
