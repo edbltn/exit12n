@@ -13,6 +13,7 @@
 // tier shading alone is patched into the structures' and the objects' materials too.
 import { Color, DataTexture, LinearSRGBColorSpace, RGBAFormat, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
 import { glslColour, palette, toSun } from "./38-choose-the-palette";
+import { HEX_TILING_GLSL } from "./41-hide-the-tiling";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
 import { EDGE_ROW, MAX_EDGES, edgeSegments, type Region } from "./25-mark-the-region";
 
@@ -205,12 +206,14 @@ uniform sampler2D uTexAsphalt; uniform sampler2D uTexConcrete; uniform sampler2D
 uniform sampler2D uDetailFine; uniform vec4 uDetailFineBox; uniform sampler2D uDetailWide; uniform vec4 uDetailWideBox;
 // The lawn and the leaf litter in the palette's colours, the tiling textures over their own means (measured from the
 // 512 px files) as grain.
-vec3 grassAt(vec2 p) {
-  vec3 grain = clamp(texture2D(uTexGrass, p / 2.5).rgb / vec3(0.378, 0.426, 0.19), 0.4, 1.8);
+// Both hex-tiled (41-hide-the-tiling): \`dpdx\` and \`dpdy\` are p's gradients, taken at the top of main.
+${HEX_TILING_GLSL}
+vec3 grassAt(vec2 p, vec2 dpdx, vec2 dpdy) {
+  vec3 grain = clamp(tiled(uTexGrass, p, dpdx, dpdy, 2.5) / vec3(0.378, 0.426, 0.19), 0.4, 1.8);
   return ${glslColour(palette.ground.lawn)} * mix(vec3(1.0), grain, ${palette.ground.lawnGrain});
 }
-vec3 litterAt(vec2 p) {
-  vec3 grain = clamp(texture2D(uTexLitter, p / 3.5).rgb / vec3(0.406, 0.353, 0.294), 0.4, 1.8);
+vec3 litterAt(vec2 p, vec2 dpdx, vec2 dpdy) {
+  vec3 grain = clamp(tiled(uTexLitter, p, dpdx, dpdy, 3.5) / vec3(0.406, 0.353, 0.294), 0.4, 1.8);
   return ${glslColour(palette.ground.litter)} * mix(vec3(1.0), grain, ${palette.ground.litterGrain});
 }
 // The hillshade from the palette's sun: flat ground keeps its colour, slopes turned toward the sun lighten a little
@@ -307,6 +310,7 @@ vec3 liven(vec3 col) {
 }
 void main() {
   vec2 p = localOf(vWorld);
+  vec2 dpdx = dFdx(p), dpdy = dFdy(p); // before the discard and any branch: the hex tiling's gradients
   vec2 d = tierDistances(p);
   float cover = boardCover(d);
   if (cover <= 0.0 || underSolid(vWorld)) discard; // off the board, or under a placed object's base: nothing
@@ -317,7 +321,9 @@ void main() {
   vec3 col = summerGrass(base, uGreen);
   if (uSurfOn > 0.0) {
     float lawn = smoothstep(0.15, 0.6, lawnOf(rgb2hsl(base)));
-    col = mix(col, mix(litterAt(p), grassAt(p), lawn) * detailOf(ortho), uSurfOn);
+    // only the texture that shows is fetched (a hex-tiled sample is up to four fetches)
+    vec3 ground = lawn <= 0.0 ? litterAt(p, dpdx, dpdy) : lawn >= 1.0 ? grassAt(p, dpdx, dpdy) : mix(litterAt(p, dpdx, dpdy), grassAt(p, dpdx, dpdy), lawn);
+    col = mix(col, ground * detailOf(ortho), uSurfOn);
   }
   col *= hillshadeBy(vNormalW, uShade) * mix(1.0, getShadowMask(), ${palette.light.groundShadow}); // the objects' shadows: soft
   col = applyOverlay(col, vWorld);
