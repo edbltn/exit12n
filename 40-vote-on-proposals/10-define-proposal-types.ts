@@ -199,6 +199,8 @@ export function placeMenuOf(ids: readonly string[]): ProposalType[] {
 }
 
 /** Whether a type is put on the nearest tree when one stands close (an area's `snapToTree`: "This tree is not doing well"). */
+/** Whether a type is one of the area's report pins (a post with a head, not a model of a thing). */
+export const isReportPin = (typeId: string): boolean => AREA_TYPES.some((t) => t.id === typeId && t.pin);
 export const snapsToTree = (typeId: string): boolean => AREA_TYPES.some((t) => t.id === typeId && t.snapToTree);
 
 /** Whether the page's area limits what can be placed to a list of its own: then there are no paths, and no types of one's own. */

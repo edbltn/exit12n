@@ -24,7 +24,7 @@ import { Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
-import { TYPES_BY_ID, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SurfaceRouter } from "./30-request-a-route";
 import { DrawingTool, OUTSIDE, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
@@ -480,6 +480,16 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     app.status(`Outside the study area: ${OUTSIDE}`, "info");
   }
   /** A type that reports on a tree (an area's `snapToTree`) goes on the nearest tree within a few metres of the point; any other, or no tree near, as it was. */
+  /** A report pin (an area's `pin` types: bathroom wanted, bathroom problem, ponding) tapped on a park building goes on the
+   *  building: the ray meets its footprint's box in front of the ground, so the pin is put at the building's middle, not on the
+   *  ground behind it. Any other type, or a tap not on a building, as it was. */
+  function onTheBuilding(p: Pick, clientX: number | null, clientY: number | null): Pick {
+    if (clientX === null || clientY === null || !isReportPin(tool.style.typeId) || !there) return p;
+    const hit = pickStanding(ground, there, clientX, clientY, false);
+    if (!hit || hit.thing.kind !== "building" || hit.distance >= ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y)) - 0.5) return p;
+    const b = hit.thing, ll = grids.inner.local.toLatLon(b.x, b.y);
+    return { ...p, lat: ll.lat, lon: ll.lon, x: b.x, y: b.y, z: grids.heightAtLocal(b.x, b.y) };
+  }
   function onTheTree(p: Pick): Pick {
     if (!snapsToTree(tool.style.typeId) || !there) return p;
     const tree = there.at(p.x, p.y, SNAP_TO_TREE_M, (t) => t.kind === "tree");
@@ -508,12 +518,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   }
   /** Put the armed preset down at a point, as the ghost showed it (refused outside the drawable area). A save that
    *  fails keeps it on the map: said so, and tried again. */
-  function place(at: Pick): void {
+  function place(at: Pick, clientX: number | null = null, clientY: number | null = null): void {
     if (!at.inRegion) { refuse(at); return; }
-    const p = onTheTree(at), onTree = p !== at;
+    const onBuilding = onTheBuilding(at, clientX, clientY), p = onTheTree(onBuilding), onTree = p !== onBuilding;
     const moving = tool.movingThing, copy = copying;
     act(tool.placeDot(p, copy ? `place a copy of ${plainName(copy)}` : undefined).then(async (s) => {
-      app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : copy ? "Placed a copy, with your +" : onTree ? "Placed on the nearest tree, with your +" : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info");
+      app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : copy ? "Placed a copy, with your +" : onTree ? "Placed on the nearest tree, with your +" : onBuilding !== at ? "Placed on the building, with your +" : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info");
       if (copy) await finishCopy(s, copy);
     }), "Placing the proposal");
   }
@@ -610,7 +620,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (tool.mode === "place") {
       if (!p) return;
       showGhost(null);
-      place(p);
+      place(p, clientX, clientY);
       return;
     }
     if (tool.mode !== "select") return;
