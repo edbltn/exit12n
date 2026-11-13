@@ -16,6 +16,7 @@ import { BufferAttribute, BufferGeometry, Group, type IUniform, Mesh, ShaderMate
 import { SCAN_DATA_URL, fetchBinary, fetchOptionalJson, surfaceMeshSchema, type SurfaceMesh } from "./15-read-the-data-files";
 import { glslColour as glsl, palette } from "./38-choose-the-palette";
 import { GROUND_SHADING, type SurfaceUniforms } from "./40-drape-the-ortho";
+import { tilingDefines } from "./41-hide-the-tiling";
 
 /** One tile's geometry from the delta-coded buffers: positions in the world frame (x east, y up, z south), the
  *  class (or the markings' class · 2 + side) per vertex, uint16 indices. */
@@ -178,7 +179,7 @@ function streetMaterial(shared: SurfaceUniforms, lines: boolean): ShaderMaterial
   Object.assign(uniforms, shared);
   const mat = new ShaderMaterial({
     uniforms, vertexShader: lines ? LINES_VERT : VERT, fragmentShader: lines ? LINES_FRAG : GROUND_FRAG, lights: !lines,
-    transparent: lines, depthWrite: !lines, alphaToCoverage: !lines,
+    transparent: lines, depthWrite: !lines, alphaToCoverage: !lines, defines: lines ? {} : tilingDefines(),
     // the surfaces stand a few centimetres over the terrain; the offset settles what the centimetres cannot far off
     polygonOffset: true, polygonOffsetFactor: lines ? -3 : -1, polygonOffsetUnits: lines ? -6 : -2,
   });

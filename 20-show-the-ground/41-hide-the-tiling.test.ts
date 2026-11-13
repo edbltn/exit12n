@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { HEX_DROP, HEX_INDEX_BIAS, HEX_LEAN, HEX_PER_TILE, HEX_SHARPNESS, HEX_TILING_GLSL, hexBlend, hexCentre, hexFetches, hexGrid, hexHash } from "./41-hide-the-tiling";
+import { HEX_DROP, HEX_INDEX_BIAS, HEX_LEAN, HEX_PER_TILE, HEX_SHARPNESS, HEX_TILING_GLSL, chooseTiling, hexBlend, hexCentre, hexFetches, hexGrid, hexHash, isSoftwareRenderer, tiling, tilingDefines } from "./41-hide-the-tiling";
 
 describe("hexGrid", () => {
   const spots: [number, number][] = [];
@@ -160,6 +160,42 @@ describe("the shaders", () => {
 
   it("take the gradients before the per-hex turn (textureGrad), never an implicit-derivative fetch inside a hex", () => {
     expect(HEX_TILING_GLSL).toMatch(/textureGrad\(/);
-    expect(HEX_TILING_GLSL).not.toMatch(/texture2D\(|texture\(/);
+    // the hexagons' own code; the plain fallback for a software renderer (in tiled()'s #else) is a plain fetch on purpose
+    expect(HEX_TILING_GLSL.slice(0, HEX_TILING_GLSL.indexOf("vec3 tiled("))).not.toMatch(/texture2D\(|texture\(/);
+  });
+});
+
+describe("the software renderer's fallback", () => {
+  it("knows a software rasterizer by its renderer string, and a GPU by its", () => {
+    for (const r of ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)", "Google SwiftShader",
+      "llvmpipe (LLVM 15.0.7, 256 bits)", "ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0)", "Software Rasterizer"]) expect(isSoftwareRenderer(r)).toBe(true);
+    for (const r of ["ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)", "Apple GPU", "Mali-G78", "Adreno (TM) 740",
+      "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)", "WebKit WebGL", ""]) expect(isSoftwareRenderer(r)).toBe(false);
+    expect(isSoftwareRenderer(null)).toBe(false); // a masked renderer string: assume a GPU
+  });
+
+  it("hex-tiles on a GPU, tiles plainly on a software renderer, and ?tiling= overrides either way", () => {
+    const gpu = "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max)", sw = "Google SwiftShader";
+    expect(chooseTiling(gpu, null)).toBe("hex");
+    expect(chooseTiling(sw, null)).toBe("plain");
+    expect(chooseTiling(sw, "hex")).toBe("hex");
+    expect(chooseTiling(gpu, "plain")).toBe("plain");
+    expect(chooseTiling(gpu, "nonsense")).toBe("hex");
+  });
+
+  it("gives the ground's materials the hex define only while hex tiling is chosen", () => {
+    const was = tiling.mode;
+    try {
+      tiling.mode = "hex"; expect(tilingDefines()).toEqual({ EXIT12N_HEX_TILING: "" });
+      tiling.mode = "plain"; expect(tilingDefines()).toEqual({});
+    } finally { tiling.mode = was; }
+  });
+
+  it("falls back to the plain tiled fetch (main's look and cost) without the define, and both ground materials take it", () => {
+    expect(HEX_TILING_GLSL).toMatch(/#ifdef EXIT12N_HEX_TILING\s+return hexTexture\(tex, mean, p \/ metres, dpdx \/ metres, dpdy \/ metres\);\s+#else\s+return texture2D\(tex, p \/ metres\)\.rgb;/);
+    const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+    expect(read("./40-drape-the-ortho.ts")).toMatch(/new ShaderMaterial\(\{[^}]*defines: tilingDefines\(\)/);
+    expect(read("./44-lay-the-streets.ts")).toMatch(/defines: lines \? \{\} : tilingDefines\(\)/);
+    expect(read("./00-show-the-ground.ts")).toMatch(/tiling\.mode = chooseTiling\(/);
   });
 });
