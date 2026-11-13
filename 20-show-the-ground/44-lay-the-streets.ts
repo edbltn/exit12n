@@ -16,6 +16,7 @@ import { BufferAttribute, BufferGeometry, Group, type IUniform, Mesh, ShaderMate
 import { SCAN_DATA_URL, fetchBinary, fetchOptionalJson, surfaceMeshSchema, type SurfaceMesh } from "./15-read-the-data-files";
 import { glslColour as glsl, palette } from "./38-choose-the-palette";
 import { GROUND_SHADING, type SurfaceUniforms } from "./40-drape-the-ortho";
+import { tilingDefines } from "./41-hide-the-tiling";
 
 /** One tile's geometry from the delta-coded buffers: positions in the world frame (x east, y up, z south), the
  *  class (or the markings' class · 2 + side) per vertex, uint16 indices. */
@@ -71,8 +72,9 @@ void main() {
 }`;
 
 const G = palette.ground;
-/** A tiling texture's mean brightness (measured from the 512 px files): a surface is its palette colour times the
- *  texture over its mean, `grain` of the way. */
+/** A tiling texture's mean brightness (measured from the 512 px files; both are grey, so it is each channel's mean
+ *  too, and the hex tiling blends about it): a surface is its palette colour times the texture over its mean, `grain`
+ *  of the way. */
 const MEAN = { asphalt: 0.471, concrete: 0.723 } as const;
 
 // classes (15-scan-the-structures/70-lay-the-streets.py): 0 roadbed, 1 median, 2 sidewalk, 3 footway, 4 lawn, 5 water, 6 curb,
@@ -96,34 +98,37 @@ float joints(vec2 p) {
   return max(l.x, l.y) * (1.0 - smoothstep(0.03, 0.12, max(aa.x, aa.y)));
 }
 float grainOf(vec3 tex, float mean, float amount) { return mix(1.0, dot(tex, vec3(0.333)) / mean, amount); }
+// the concrete's grain: under the sidewalks, plazas and curbs, and (finer) under the play surfaces' paint; called only
+// where it shows, since a hex-tiled sample is up to four fetches
+float concreteGrain(vec2 p, vec2 dpdx, vec2 dpdy, float metres, float amount) {
+  return grainOf(tiled(uTexConcrete, vec3(${MEAN.concrete}), p, dpdx, dpdy, metres), ${MEAN.concrete}, amount);
+}
 void main() {
   vec2 p = localOf(vWorld);
+  vec2 dpdx = dFdx(p), dpdy = dFdy(p); // before the discard and the branches: the hex tiling's gradients (41)
   vec2 d = tierDistances(p);
   float cover = boardCover(d);
   if (cover <= 0.0 || underSolid(vWorld)) discard; // under a placed object's base the streets draw nothing (40's cut)
   int k = int(vCode + 0.5);
   vec3 ortho = orthoAt(p);
   vec3 col;
-  // the concrete's grain: under the sidewalks, plazas and curbs, and (finer) under the play surfaces' paint
-  float concrete = grainOf(texture2D(uTexConcrete, p / 3.0).rgb, ${MEAN.concrete}, 0.6);
-  float grain = grainOf(texture2D(uTexConcrete, p / 2.0).rgb, ${MEAN.concrete}, 0.35);
-  if (k == 0) col = ${glsl(G.asphalt)} * grainOf(texture2D(uTexAsphalt, p / 6.0).rgb, ${MEAN.asphalt}, ${G.asphaltGrain});
-  else if (k == 1 || k == 4) col = grassAt(p);
-  else if (k == 2) col = ${glsl(G.sidewalk)} * concrete * (1.0 - ${G.sidewalkJoints} * joints(p));
-  else if (k == 3) col = ${glsl(G.footway)} * grain;
+  if (k == 0) col = ${glsl(G.asphalt)} * grainOf(tiled(uTexAsphalt, vec3(${MEAN.asphalt}), p, dpdx, dpdy, 6.0), ${MEAN.asphalt}, ${G.asphaltGrain});
+  else if (k == 1 || k == 4) col = grassAt(p, dpdx, dpdy);
+  else if (k == 2) col = ${glsl(G.sidewalk)} * concreteGrain(p, dpdx, dpdy, 3.0, 0.6) * (1.0 - ${G.sidewalkJoints} * joints(p));
+  else if (k == 3) col = ${glsl(G.footway)} * concreteGrain(p, dpdx, dpdy, 2.0, 0.35);
   else if (k == 5) {
     // the river: pale blue-grey, a little of the ortho's ripple, a faint sheen of the sky's horizon at a glancing look
     vec3 view = normalize(cameraPosition - vWorld);
     col = ${glsl(G.water)} * mix(1.0, clamp(dot(ortho, vec3(0.333)) / 0.3, 0.6, 1.4), 0.12);
     col = mix(col, ${glsl(G.waterSheen)}, 0.25 * pow(1.0 - clamp(view.y, 0.0, 1.0), 3.0));
   }
-  else if (k == 7) col = ${glsl(G.courts.tennis)} * grain;
-  else if (k == 8) col = ${glsl(G.courts.basketball)} * grain;
+  else if (k == 7) col = ${glsl(G.courts.tennis)} * concreteGrain(p, dpdx, dpdy, 2.0, 0.35);
+  else if (k == 8) col = ${glsl(G.courts.basketball)} * concreteGrain(p, dpdx, dpdy, 2.0, 0.35);
   // pitches: a mown green in 5 m stripes along the grid
-  else if (k == 9) col = grassAt(p) * (${glsl(G.pitch)} / ${glsl(G.lawn)}) * (1.0 + 0.04 * sign(sin(dot(p, AVENUE) * 0.628)));
-  else if (k == 10) col = ${glsl(G.playground)} * grain;
-  else if (k == 11) col = ${glsl(G.plaza)} * concrete;
-  else col = ${glsl(G.curb)} * grainOf(texture2D(uTexConcrete, p / 1.5).rgb, ${MEAN.concrete}, 0.5);
+  else if (k == 9) col = grassAt(p, dpdx, dpdy) * (${glsl(G.pitch)} / ${glsl(G.lawn)}) * (1.0 + 0.04 * sign(sin(dot(p, AVENUE) * 0.628)));
+  else if (k == 10) col = ${glsl(G.playground)} * concreteGrain(p, dpdx, dpdy, 2.0, 0.35);
+  else if (k == 11) col = ${glsl(G.plaza)} * concreteGrain(p, dpdx, dpdy, 3.0, 0.6);
+  else col = ${glsl(G.curb)} * concreteGrain(p, dpdx, dpdy, 1.5, 0.5);
   if (k != 5) col *= detailOf(ortho);
   float light = k == 5 ? 1.0 : hillshade(vNormalW);
   col *= light * mix(1.0, getShadowMask(), ${palette.light.groundShadow});
@@ -174,7 +179,7 @@ function streetMaterial(shared: SurfaceUniforms, lines: boolean): ShaderMaterial
   Object.assign(uniforms, shared);
   const mat = new ShaderMaterial({
     uniforms, vertexShader: lines ? LINES_VERT : VERT, fragmentShader: lines ? LINES_FRAG : GROUND_FRAG, lights: !lines,
-    transparent: lines, depthWrite: !lines, alphaToCoverage: !lines,
+    transparent: lines, depthWrite: !lines, alphaToCoverage: !lines, defines: lines ? {} : tilingDefines(),
     // the surfaces stand a few centimetres over the terrain; the offset settles what the centimetres cannot far off
     polygonOffset: true, polygonOffsetFactor: lines ? -3 : -1, polygonOffsetUnits: lines ? -6 : -2,
   });
