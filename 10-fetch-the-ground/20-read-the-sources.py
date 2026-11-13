@@ -255,6 +255,20 @@ def load_pieces_copy() -> dict:
     return json.loads(PIECES_COPY.read_text())
 
 
+def fetch_park_pieces(client: httpx.Client, park_id: str) -> tuple[dict, dict[str, str]]:
+    """The one park a park area is cut from (NYC Parks Properties), live where Socrata answers, else the bundled copy."""
+    copy = load_pieces_copy()
+    try:
+        r = client.get(PARKS, params={"$where": f"gispropnum='{park_id}'", "$select": "gispropnum,signname,multipolygon", "$limit": 5}, timeout=180)
+        r.raise_for_status()
+        parks = [{"id": f["properties"]["gispropnum"], "name": f["properties"]["signname"], "polygons": _polygons(f["geometry"])} for f in r.json()["features"]]
+        assert parks, f"no property {park_id}"
+        return {"parks": parks}, {"parks": "live"}
+    except Exception as e:  # the area must not depend on a public endpoint being up
+        print(f"region park {park_id} unavailable live ({e}); using the copy of {copy['fetched']}", flush=True)
+        return {"parks": [p for p in copy["parks"] if p["id"] == park_id]}, {"parks": f"copy {copy['fetched']}"}
+
+
 def fetch_study_area_pieces(client: httpx.Client) -> tuple[dict, dict[str, str]]:
     """The NTAs, parks, state line and landmarks, live where the sources answer, else the bundled copy (per piece)."""
     copy = load_pieces_copy()

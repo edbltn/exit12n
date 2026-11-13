@@ -8,6 +8,7 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import { copyTheData } from "./00-set-up/20-carry-the-data";
+import { nameThePage } from "./00-set-up/30-name-the-page";
 
 // What a build carries and refuses to ship without (00-set-up/20-carry-the-data.ts).
 export { missingRequiredFiles, webDataFiles } from "./00-set-up/20-carry-the-data";
@@ -26,13 +27,16 @@ export const storyAliases = {
 };
 
 const base = process.env.VITE_BASE_PATH ?? "/";
+// The area the page is built for (10-fetch-the-ground/05-pick-the-area.py): EXIT12N_AREA names it for both the pipelines
+// and the viewer, which reads it as VITE_AREA (20-show-the-ground/12-know-the-area.ts). Unset, the page is Exit 12N's.
+if (process.env.EXIT12N_AREA && !process.env.VITE_AREA) process.env.VITE_AREA = process.env.EXIT12N_AREA;
 
 export default defineConfig({
   base: base.endsWith("/") ? base : `${base}/`,
   // Nothing from .env crosses into the browser bundle but VITE_ variables.
   envPrefix: ["VITE_"],
   resolve: { alias: storyAliases },
-  plugins: [copyTheData()],
+  plugins: [copyTheData(), nameThePage()],
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 900,

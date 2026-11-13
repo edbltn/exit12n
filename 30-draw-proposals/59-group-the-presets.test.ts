@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOM_TYPE_ID, placeable, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, placeMenuOf, placeable, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
 import { OTHER_FAMILY, familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle } from "./59-group-the-presets";
 
@@ -83,5 +83,19 @@ describe("stepPresets", () => {
   it("keeps one group open at each level", () => {
     const s = stepPresets(tree, "b:paths", ["b:objects", "f:objects:greening"], "ArrowRight");
     expect(s.open).toEqual(["b:paths"]);
+  });
+});
+
+describe("a limited menu (an area that lists what can be placed)", () => {
+  const some = placeMenuOf(["add-bench", "drinking-fountain", "litter-and-recycling-bins"]);
+  const limited = presetTree(true, some);
+  it("has Objects only, no Paths", () => {
+    expect(limited.map((n) => n.label)).toEqual(["Objects"]);
+    expect(limited[0]!.children.flatMap(leaves).sort()).toEqual(["add-bench", "drinking-fountain", "litter-and-recycling-bins"]);
+  });
+  it("offers no type of one's own from the search: a name that matches nothing finds nothing", () => {
+    expect(searchPresets(limited, "basketball", true)).toEqual([]);
+    expect(searchPresets(limited, "bench", true).map((h) => h.node.typeId)).toEqual(["add-bench"]);
+    expect(searchPresets(tree, "basketball zzz").some((h) => h.node.suggest)).toBe(true); // Exit 12N's still does
   });
 });

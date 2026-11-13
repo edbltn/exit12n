@@ -287,3 +287,13 @@ describe("pickStanding: what the ray meets first, a bridge's deck or a tree", ()
     expect(pickStanding(ground as never, there, px, py, false)).toBeNull();
   });
 });
+
+describe("a park building stands in front of the ground behind it", () => {
+  it("takes the pointer over the ground when it is the thing the ray met first, and a tree behind it does not", () => {
+    const b = { kind: "building" as const, id: "area:building:aaaaaaaa", label: "comfort station", x: 5, y: 5, radiusM: 4, ring: [[0, 0], [10, 0], [10, 10], [0, 10]] as [number, number][] };
+    const there = new WhatIsThere([b]);
+    const taken = thingUnderPointer({ there, standing: { thing: b, distance: 20 }, groundM: 40, drawingUnder: false, treesShown: false, x: 50, y: 50, toleranceM: 1, inRegion: true });
+    expect(taken?.id).toBe(b.id);
+    expect(thingUnderPointer({ there, standing: { thing: b, distance: 60 }, groundM: 40, drawingUnder: false, treesShown: false, x: 50, y: 50, toleranceM: 1, inRegion: true })).toBeNull();
+  });
+});

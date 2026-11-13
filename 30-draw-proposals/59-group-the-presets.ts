@@ -6,7 +6,7 @@
 // exactly that; the small grey create-your-own those two arm; and the keyboard's walk over the tree
 // (up and down among siblings, Right opens a group and enters it, Left closes and goes back up),
 // keeping one group open at each level.
-import { CUSTOM_TYPE_ID, PLACE_PRESETS, TYPES_BY_ID, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, PLACE_PRESETS, TYPES_BY_ID, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { FAMILIES, OTHER_FAMILY, familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 
 /** A row of the tree: a branch (level 1), a family (level 2) or a type (a leaf, `typeId` set). A search's suggestion
@@ -28,8 +28,9 @@ function branch(id: "objects" | "paths", label: string, types: ProposalType[]): 
 }
 
 /** Objects and Paths, each by family. */
-export function presetTree(): PresetNode[] {
-  return [branch("objects", "Objects", PLACE_PRESETS), branch("paths", "Paths", typesOfKind("line"))];
+export function presetTree(limited: boolean = MENU_IS_LIMITED, objects: ProposalType[] = PLACE_PRESETS): PresetNode[] {
+  // an area that lists what can be placed has objects only: no paths
+  return limited ? [branch("objects", "Objects", objects)] : [branch("objects", "Objects", objects), branch("paths", "Paths", typesOfKind("line"))];
 }
 
 export function findNode(tree: PresetNode[], key: string): PresetNode | null {
@@ -64,7 +65,7 @@ const bare = (label: string) => label.toLowerCase().replace(/^add (an? )?/, "").
 /** The types whose name holds the query (case aside), across both branches, with their trail ("Objects › Greening");
  *  then, unless one is exactly the query (case and a leading "Add" aside), the query itself in quotes as an object and
  *  as a path (trimmed, at most 60 characters), alone when nothing matches. */
-export function searchPresets(tree: PresetNode[], query: string): { node: PresetNode; trail: string }[] {
+export function searchPresets(tree: PresetNode[], query: string, limited: boolean = MENU_IS_LIMITED): { node: PresetNode; trail: string }[] {
   const named = query.trim().slice(0, NAME_MAX);
   const q = named.toLowerCase();
   if (!q) return [];
@@ -76,7 +77,7 @@ export function searchPresets(tree: PresetNode[], query: string): { node: Preset
     }
   };
   walk(tree, []);
-  if (out.some((h) => h.node.label.toLowerCase() === q || bare(h.node.label) === bare(q))) return out;
+  if (limited || out.some((h) => h.node.label.toLowerCase() === q || bare(h.node.label) === bare(q))) return out; // a limited menu offers no types of one's own
   for (const [kind, as] of [["point", "object"], ["line", "path"]] as const) {
     out.push({ node: { key: `s:${as}`, label: `“${named}”`, level: 3, parent: null, typeId: CUSTOM_TYPE_ID, suggest: kind, named, children: [] }, trail: `Add as ${as}` });
   }

@@ -2,7 +2,7 @@
 LOD2 model, bridge decks, elevated stations, piers and seawalls from the planimetrics.
 
 Everything is written in the project's local frame: metres east (x) and north (y) of the origin
-(40.81765, -73.961037), the flat-earth frame of `local_xy` in 10-fetch-the-ground; heights are absolute
+(Exit 12N's 40.81765, -73.961037, or the area's when EXIT12N_AREA is set), the flat-earth frame of `local_xy` in 10-fetch-the-ground; heights are absolute
 NAVD88 metres, the datum of the USGS 3DEP grid in 10-fetch-the-ground/data/heights.f32.
 
 The story, one module each: 05 lay the scan grid, 10 read the LiDAR, 15 read the city's data, 20 model
@@ -49,8 +49,9 @@ import httpx
 sys.path.insert(1, str(Path(__file__).resolve().parent.parent / "10-fetch-the-ground"))
 
 from find_the_crowns import tree_rows  # noqa: E402
-from lay_the_scan_grid import BOX, USER_AGENT, Grid, log, open_log, rings_of  # noqa: E402
+from lay_the_scan_grid import AREA, BOX, USER_AGENT, Grid, log, open_log, rings_of  # noqa: E402
 from measure_in_local_metres import FRAME_CRS, ORIGIN, US_FT_M, Frame  # noqa: E402
+from pick_the_area import data_folder  # noqa: E402
 from model_the_buildings import GML_MEMBER, GML_ZIP, build_buildings, fetch_gml_member, missing_buildings, parse_buildings  # noqa: E402
 from model_the_ground_and_canopy import make_chm, make_dtm, write_chm  # noqa: E402
 from paint_the_surfaces import paint_surfaces  # noqa: E402
@@ -63,8 +64,8 @@ from write_the_structures import (  # noqa: E402
 )
 
 HERE = Path(__file__).resolve().parent
-DATA = HERE / "data"
-GROUND = HERE.parent / "10-fetch-the-ground" / "data"
+DATA = data_folder(HERE, AREA)
+GROUND = data_folder(HERE.parent / "10-fetch-the-ground", AREA)
 ORIGIN_JSON = {"lat": ORIGIN[0], "lon": ORIGIN[1]}
 
 
@@ -84,7 +85,9 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
 
 def lidar_tiles(frame: Frame, g: Grid, out: Path, scratch: Path, connections: int) -> tuple[dict, list[str]]:
     """Every tile over the box rasterised (the cached ones skipped); returns the tiles' facts and their names."""
-    tiles = tiles_for_box(frame, **BOX)
+    # a park area's board is a long strip on a slant: only the tiles it touches (region.json, step 10), not its whole box
+    board = json.loads((GROUND / "region.json").read_text())["neighbourhood"]["outlines"] if AREA else None
+    tiles = tiles_for_box(frame, **BOX, board=board)
     log(f"lidar tiles intersecting the box: {len(tiles)}: {' '.join(tiles)}")
     facts_now = json.loads((out / "tiles" / "facts.json").read_text()) if (out / "tiles" / "facts.json").exists() else {}
     done = {t for t in tiles if (out / "tiles" / f"{t}.npz").exists() and facts_now.get(t, {}).get("frame") == "->".join(FRAME_CRS)}

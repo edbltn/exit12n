@@ -21,7 +21,7 @@ import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { drapeCellM, footprintGrid } from "@show-the-ground/54-shape-the-slabs";
 // the median of City Edit's five tree models by size (the map's trees are all five; 20-show-the-ground/models/trees)
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
-import { TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
+import { AREA_TYPES, TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
 
 /** The models (./models/*.glb, built in metres by 35-model-the-furniture), each with the real size it stands for:
  *  its longest side, or its height. */
@@ -316,7 +316,7 @@ function fence(l: number, w: number, h: number, color: string, step = 2.5, gap =
 /** The courts, each with its lines (the court proper) and the envelope it is paved on (the surface a real one needs),
  *  in metres: the pad's long side is the drawing's width, so the square footprint is the outline and the stamp and
  *  the model paves the true rectangle inside it. Sources in parkitecture-research.md. */
-export type CourtKind = "tennis" | "basketball" | "pickleball" | "handball" | "volleyball" | "pitch" | "bocce";
+export type CourtKind = "tennis" | "basketball" | "pickleball" | "handball" | "volleyball" | "pitch" | "bocce" | "diamond" | "track";
 export const COURTS: Record<CourtKind, { lines: [number, number]; pad: [number, number]; surface: string }> = {
   tennis: { lines: [23.77, 10.97], pad: [30, 15], surface: "#447eaf" },        // ITF court; a club pad (36.6 × 18.3 for tournaments)
   basketball: { lines: [25.6, 15.2], pad: [28, 16.5], surface: "#af6745" },    // an 84 × 50 ft court
@@ -325,7 +325,21 @@ export const COURTS: Record<CourtKind, { lines: [number, number]; pad: [number, 
   volleyball: { lines: [16, 8], pad: [20, 12], surface: PAVING.sand },          // an 8 × 16 m court in a 12 × 20 m pit
   pitch: { lines: [24, 15], pad: [25, 16], surface: "#98b27c" },                // a small-sided (futsal-sized) turf pitch
   bocce: { lines: [18.29, 3.66], pad: [18.29, 3.66], surface: "#d2c7b4" },      // a 12 × 60 ft park court of crushed shell
+  // the facilities a park area already has (30-draw-proposals/66-find-the-park-things.ts): they take their size from the outline, these only say the surface
+  diamond: { lines: [27.4, 27.4], pad: [30, 30], surface: "#c9a679" },           // a softball or baseball infield: a 60 ft base path
+  track: { lines: [90, 40], pad: [100, 50], surface: "#b5654a" },                // a running track's red surface
 };
+
+/** The court object a sport stands as: its own where the model has one, a pitch for the field sports, a diamond for the
+ *  ball fields, a track; the rest (ping-pong, rings) as a small pitch. */
+export function courtKindOfSport(sport: string): CourtKind {
+  switch (sport) {
+    case "tennis": case "basketball": case "pickleball": case "handball": case "volleyball": return sport;
+    case "softball": case "baseball": return "diamond";
+    case "track": return "track";
+    default: return "pitch";
+  }
+}
 
 /** A court of `kind` on a pad `padL` × `padW` (long side along x), lines scaled to the kind's proportion of the pad,
  *  with its net, hoops, wall or goals: the thing both a court proposal and an existing court on the board stand as. */
@@ -665,8 +679,21 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     case "add-subway-elevator": case "fix-broken-elevator": return elevator(widthM);
     case "add-accessible-parking-space": return group(slab(widthM, widthM * 2, 0.03, "#1e88e5", "square"), post(0.04, 2.2, "#c8c8c8", widthM / 2, -widthM));
     case "create-your-own": return new Group();
-    default: return group(slab(Math.min(widthM, 3), Math.min(widthM, 3), 0.15, t?.color ?? "#9e9e9e", shape));
+    default:
+      // an area's report pins (its file's `pin` types): a post with a head in the type's colour, tall enough to find from the air
+      if (AREA_TYPES.some((a) => a.id === typeId && a.pin)) return reportPin(t?.color ?? "#c2185b");
+      return group(slab(Math.min(widthM, 3), Math.min(widthM, 3), 0.15, t?.color ?? "#9e9e9e", shape));
   }
+}
+
+/** A report pin: a thin post 9 m tall with a ball 2.2 m across on it and a flat foot, so it reads from the air above the
+ *  park's crowns (they stand 10 to 20 m) and stands where it was put. */
+export function reportPin(color: string): Group {
+  const head = new Mesh(new SphereGeometry(1.1, 14, 10), matte(color));
+  head.position.y = 9 + 0.4;
+  const foot = new Mesh(new CylinderGeometry(0.8, 0.8, 0.08, 12), matte(color));
+  foot.position.y = 0.04;
+  return group(post(0.1, 9, "#59606a"), head, foot);
 }
 
 /** A skate park: a concrete slab with a low lip round its edge, a row of quarter pipes at each end facing across it,

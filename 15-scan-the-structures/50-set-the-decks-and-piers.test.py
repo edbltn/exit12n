@@ -18,3 +18,12 @@ def test_deck_height_falls_back_to_the_surface_model():
     z, source = deck_heights(ring, [(5, 5, 12.0)], dsm_median=18.3)
     assert source == "dsm-median"
     assert np.allclose(z, 18.0)
+
+
+def test_a_deck_with_no_height_is_left_out_so_the_file_is_json():
+    from set_the_decks_and_piers import drop_unheighted
+    ok = {"kind": "bridge", "zSource": "elevation-points", "z": [8.8, 8.8]}
+    nan = {"kind": "bridge", "zSource": "none", "z": [float("nan"), float("nan")]}
+    half = {"kind": "bridge", "zSource": "dsm-median", "z": [3.0, float("nan")]}
+    kept, dropped = drop_unheighted([ok, nan, half])
+    assert kept == [ok] and dropped == 2

@@ -32,6 +32,10 @@ opentelemetry-api==1.45.1
     # via
     #   -c 00-set-up/requirements.txt
     #   fastapi
+pillow==13.0.0
+    # via
+    #   -c 00-set-up/requirements.txt
+    #   -r 70-deploy-the-prototype/requirements.in
 psycopg==3.3.6
     # via
     #   -c 00-set-up/requirements.txt

@@ -24,7 +24,7 @@ import { Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
-import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SurfaceRouter } from "./30-request-a-route";
 import { DrawingTool, OUTSIDE, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
@@ -34,6 +34,7 @@ import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type OtherHere, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
+import { loadParkThings } from "./66-find-the-park-things";
 import { ChangeObjects, loadWhatIsThere, pickStanding, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
@@ -146,6 +147,10 @@ export const GROUND_HOVER = "exit12n-ground-hover", GROUND_CLICK = "exit12n-grou
 const DRAG_PX = 5;
 /** A grab on a drawing counts within this many screen pixels of it. */
 const GRAB_PX = 8;
+/** How far from a tap a tree still takes a report on it (m). */
+const SNAP_TO_TREE_M = 10;
+/** The worst position error (m) "Put it where I'm standing" will place from; worse, and the map is for tapping. */
+const MAX_FIX_ERROR_M = 50;
 /** Said when a drawing's first save failed: it is kept, and saved when the API answers. */
 const NOT_SAVED_YET = "Not saved yet: the votes API did not answer. It stays on the map and is saved when it does";
 
@@ -208,10 +213,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const pictures = new PresetPictures(objects.kit);
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
   chrome.onCopy = (s) => beginCopy(s);
+  chrome.onHere = () => placeWhereIStand();
   const undoButtons = new UndoButtons(app, tool, act);
   changes = new ChangeObjects(ground, objects.kit);
   // the things already there load beside the structures (the same tree table, the play areas, the walk paths)
-  const thereReady = loadWhatIsThere(ground).then((r) => { there = r.there; thereStats = r.stats; changes?.setThings(r.there); return r.there; });
+  const thereReady = loadWhatIsThere(ground, loadParkThings(ground)).then((r) => { there = r.there; thereStats = r.stats; changes?.setThings(r.there); return r.there; });
   thereReady.catch((e: unknown) => app.report(e, "What is there"));
   // the existing courts' objects only near enough (the tiles paint the courts from afar)
   ground.onFrame(() => { if (changes?.setZoom(ground.rig.pose.distance)) ground.requestRender(); });
@@ -473,13 +479,51 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     ground.flashBoundary(p.x, p.y);
     app.status(`Outside the study area: ${OUTSIDE}`, "info");
   }
+  /** A type that reports on a tree (an area's `snapToTree`) goes on the nearest tree within a few metres of the point; any other, or no tree near, as it was. */
+  /** A report pin (an area's `pin` types: bathroom wanted, bathroom problem, ponding) tapped on a park building goes on the
+   *  building: the ray meets its footprint's box in front of the ground, so the pin is put at the building's middle, not on the
+   *  ground behind it. Any other type, or a tap not on a building, as it was. */
+  function onTheBuilding(p: Pick, clientX: number | null, clientY: number | null): Pick {
+    if (clientX === null || clientY === null || !isReportPin(tool.style.typeId) || !there) return p;
+    const hit = pickStanding(ground, there, clientX, clientY, false);
+    if (!hit || hit.thing.kind !== "building" || hit.distance >= ground.camera.position.distanceTo(new Vector3(p.x, p.z, -p.y)) - 0.5) return p;
+    const b = hit.thing, ll = grids.inner.local.toLatLon(b.x, b.y);
+    return { ...p, lat: ll.lat, lon: ll.lon, x: b.x, y: b.y, z: grids.heightAtLocal(b.x, b.y) };
+  }
+  function onTheTree(p: Pick): Pick {
+    if (!snapsToTree(tool.style.typeId) || !there) return p;
+    const tree = there.at(p.x, p.y, SNAP_TO_TREE_M, (t) => t.kind === "tree");
+    // by the trunk (a tap under a wide crown finds the tree, not necessarily a near one), and only onto a tree that stands on the board
+    if (!tree || Math.hypot(tree.x - p.x, tree.y - p.y) > SNAP_TO_TREE_M || region.tierAt(tree.x, tree.y) > 1) return p;
+    const ll = grids.inner.local.toLatLon(tree.x, tree.y);
+    return { ...p, lat: ll.lat, lon: ll.lon, x: tree.x, y: tree.y, z: grids.heightAtLocal(tree.x, tree.y) };
+  }
+  /** "Put it where I'm standing": the armed type at the phone's position (the browser's location, which needs this page to
+   *  be https or localhost). Off, denied or unavailable, or standing outside the board: said in words, and the map is for tapping. */
+  let locating = false;
+  function placeWhereIStand(): void {
+    if (!navigator.geolocation) { app.status("This browser cannot tell where you are: tap the map instead", "info"); return; }
+    if (locating) return; // a second tap while the first is still finding the position places nothing twice
+    locating = true;
+    app.status("Finding where you are…", "busy");
+    navigator.geolocation.getCurrentPosition((pos) => {
+      locating = false;
+      if (pos.coords.accuracy > MAX_FIX_ERROR_M) { app.status(`Your phone cannot tell where you are to better than ${Math.round(pos.coords.accuracy)} m: tap the map where you are instead`, "info"); return; }
+      const [x, y, z] = grids.toLocal(pos.coords.latitude, pos.coords.longitude);
+      const tier = region.tierAt(x, y);
+      if (tier > 1) { app.status("You are outside the park board: tap the map to place it inside", "info"); return; }
+      place({ lat: pos.coords.latitude, lon: pos.coords.longitude, x, y, z, tier, inRegion: true });
+    }, (err) => { locating = false; app.status(err.code === err.PERMISSION_DENIED ? "Location is off for this page: tap the map where you are instead" : "Could not find where you are: tap the map instead", "info"); },
+    { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 });
+  }
   /** Put the armed preset down at a point, as the ghost showed it (refused outside the drawable area). A save that
    *  fails keeps it on the map: said so, and tried again. */
-  function place(p: Pick): void {
-    if (!p.inRegion) { refuse(p); return; }
+  function place(at: Pick, clientX: number | null = null, clientY: number | null = null): void {
+    if (!at.inRegion) { refuse(at); return; }
+    const onBuilding = onTheBuilding(at, clientX, clientY), p = onTheTree(onBuilding), onTree = p !== onBuilding;
     const moving = tool.movingThing, copy = copying;
     act(tool.placeDot(p, copy ? `place a copy of ${plainName(copy)}` : undefined).then(async (s) => {
-      app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : copy ? "Placed a copy, with your +" : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info");
+      app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : moving ? `Proposed: move the ${moving.label} here, with your +` : copy ? "Placed a copy, with your +" : onTree ? "Placed on the nearest tree, with your +" : onBuilding !== at ? "Placed on the building, with your +" : "Placed, with your +", tool.isUnsaved(s) ? "error" : "info");
       if (copy) await finishCopy(s, copy);
     }), "Placing the proposal");
   }
@@ -576,7 +620,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (tool.mode === "place") {
       if (!p) return;
       showGhost(null);
-      place(p);
+      place(p, clientX, clientY);
       return;
     }
     if (tool.mode !== "select") return;

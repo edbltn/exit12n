@@ -141,6 +141,15 @@ def NAMES(method: str, path: str, kind: Kind) -> bool:
     return kind == "http" and method == "POST" and path.rstrip("/") == "/api/resolve-type"
 
 
+def PHOTO_UPLOADS(method: str, path: str, kind: Kind) -> bool:
+    """A park area's photo for a drawing (42-keep-the-photos.py): decoded and written again, so dearer than any other write."""
+    return kind == "http" and method == "PUT" and path.startswith("/api/submissions/") and path.rstrip("/").endswith("/photo")
+
+
+def PHOTO_READS(method: str, path: str, kind: Kind) -> bool:
+    return kind == "http" and method == "GET" and path.startswith("/api/submissions/") and path.rstrip("/").endswith("/photo")
+
+
 def SOCKETS(method: str, path: str, kind: Kind) -> bool:
     return kind == "websocket"
 
@@ -161,9 +170,13 @@ DEFAULT_RULES: tuple[Rule, ...] = (
     Rule("new drawings from one address", 300, 600.0, "ip", NEW_DRAWINGS),
     Rule("names from one address", 60, 600.0, "ip", NAMES),
     Rule("live sockets from one address", 300, 60.0, "ip", SOCKETS),
+    Rule("photo uploads from one address", 20, 600.0, "ip", PHOTO_UPLOADS),
+    Rule("photo reads from one address", 300, 60.0, "ip", PHOTO_READS),
     Rule("writes from everyone", 3000, 60.0, "all", WRITES),
     Rule("new drawings from everyone", 3000, 600.0, "all", NEW_DRAWINGS),
     Rule("names from everyone", 600, 3600.0, "all", NAMES),
+    Rule("photo uploads from everyone", 300, 3600.0, "all", PHOTO_UPLOADS),
+    Rule("photo reads from everyone", 6000, 60.0, "all", PHOTO_READS),
 )
 
 

@@ -269,3 +269,11 @@ def test_a_refusal_is_logged_with_the_address_counted_and_the_forwarded_chain(tm
         assert c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=xff).status_code == 429
     lines = [r.getMessage() for r in caplog.records if r.name == "exit12n.holdback"]
     assert lines == ["429 writes from one address: counted 198.51.100.7; forwarded 10.0.0.1, 198.51.100.7"]
+
+
+def test_photos_have_limits_of_their_own():
+    from hold_back_a_flood import DEFAULT_RULES, PHOTO_READS, PHOTO_UPLOADS
+    assert PHOTO_UPLOADS("PUT", "/api/submissions/abc12345/photo", "http") and not PHOTO_UPLOADS("PUT", "/api/submissions/abc12345", "http")
+    assert not PHOTO_UPLOADS("GET", "/api/submissions/abc12345/photo", "http") and PHOTO_READS("GET", "/api/submissions/abc12345/photo", "http")
+    up = next(r for r in DEFAULT_RULES if r.name == "photo uploads from one address")
+    assert up.limit <= 30 and up.window_s >= 600     # a handful of photos a person takes on a walk, not a stream

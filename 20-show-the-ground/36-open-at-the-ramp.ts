@@ -33,9 +33,10 @@ export function atFirstView(p: Pose, v: Pose = FIRST_VIEW): boolean {
 
 /** Light while the camera has not left the first view since the page opened on it; full for good after. */
 export class FirstViewDetail {
-  constructor(private on: boolean) {}
+  /** `view`: the first view this page opens on (an area has its own; Exit 12N's is FIRST_VIEW). */
+  constructor(private on: boolean, private view: Pose = FIRST_VIEW) {}
   light(p: Pose): boolean {
-    if (this.on && !atFirstView(p)) this.on = false;
+    if (this.on && !atFirstView(p, this.view)) this.on = false;
     return this.on;
   }
 }

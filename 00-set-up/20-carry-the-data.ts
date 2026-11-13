@@ -11,13 +11,18 @@ import type { Plugin } from "vite";
 const here = (p: string) => fileURLToPath(new URL(`../${p.replace(/^\.\//, "")}`, import.meta.url));
 
 /** The site's digitisation is optional: the build writes an empty one when there is none. */
-const OPTIONAL_DATA = new Set(["10-fetch-the-ground/data/site-features.geojson"]);
+const isOptional = (f: string) => /^10-fetch-the-ground\/data(\/[^/]+)?\/site-features\.geojson$/.test(f);
 
-/** Every data file the viewer fetches, by folder, present or not: what a build must carry. */
-function listWebDataFiles(exists: (f: string) => boolean = (f) => existsSync(here(`./${f}`))): string[] {
-  const ground = "10-fetch-the-ground/data", scan = "15-scan-the-structures/data";
+/** The area the build is for (EXIT12N_AREA, 10-fetch-the-ground/05-pick-the-area.py), "" for Exit 12N. */
+const areaOfTheBuild = () => (process.env.EXIT12N_AREA ?? "").trim();
+
+/** Every data file the viewer fetches, by folder, present or not: what a build must carry (an area's are in a folder of its key). */
+function listWebDataFiles(exists: (f: string) => boolean = (f) => existsSync(here(`./${f}`)), area: string = areaOfTheBuild()): string[] {
+  const under = area ? `/${area}` : "";
+  const ground = `10-fetch-the-ground/data${under}`, scan = `15-scan-the-structures/data${under}`;
   // streets.json carries the walk paths people can propose to move or remove (30-draw-proposals/65-pick-what-is-there.ts)
   const files: string[] = [`${ground}/region.json`, `${ground}/site.json`, `${ground}/site-features.geojson`, `${ground}/streets.json`];
+  if (area) files.push(`${ground}/in-the-park.json`); // the park area's facilities and buildings (10-fetch-the-ground/57-find-what-is-in-the-park.py)
   // the inner grid and the neighbourhood's: the context grid stays on disk for the pipelines, the viewer no longer loads it
   for (const meta of ["heights.json", "heights-middle.json"]) {
     files.push(`${ground}/${meta}`);
@@ -37,8 +42,8 @@ export function webDataFiles(): string[] {
 }
 
 /** The required data files `exists` says are absent: a build without any of them would ship a board missing that layer. */
-export function missingRequiredFiles(exists: (f: string) => boolean = (f) => existsSync(here(`./${f}`))): string[] {
-  return listWebDataFiles(exists).filter((f) => !OPTIONAL_DATA.has(f) && !exists(f));
+export function missingRequiredFiles(exists: (f: string) => boolean = (f) => existsSync(here(`./${f}`)), area: string = areaOfTheBuild()): string[] {
+  return listWebDataFiles(exists, area).filter((f) => !isOptional(f) && !exists(f));
 }
 
 /** Copy the data and the Draco decoder into the build (they are fetched by URL, not imported). */
@@ -62,7 +67,7 @@ export function copyTheData(): Plugin {
       }
       // The site's digitisation is optional; a static host answers a missing file with a 404 the
       // console reports, so the build always carries one (empty when there is none).
-      const digitised = join(dest, "10-fetch-the-ground/data/site-features.geojson");
+      const digitised = join(dest, `10-fetch-the-ground/data${areaOfTheBuild() ? `/${areaOfTheBuild()}` : ""}/site-features.geojson`);
       if (!existsSync(digitised)) {
         mkdirSync(dirname(digitised), { recursive: true });
         writeFileSync(digitised, JSON.stringify({ type: "FeatureCollection", features: [] }));
