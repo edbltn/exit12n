@@ -26,7 +26,8 @@ try {
   page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  // the 415 is the check "A non-photo is refused": the browser logs a refused request as a console error
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("status of 415")) errors.push(`console: ${m.text().slice(0, 300)}`); });
   page.on("request", (r) => { const m = r.url().match(/^(.*\/api)\/submissions$/); if (m && !api) api = m[1]; });
   const t0 = Date.now();
   await page.goto(url.toString(), { waitUntil: "load" });
