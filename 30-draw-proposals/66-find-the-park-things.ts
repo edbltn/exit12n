@@ -5,6 +5,7 @@
 // it stands as the court object and takes the same votes as any court; a building is a thing of its own kind, removed
 // by a vote, never moved. Exit 12N has no such file and none of this runs.
 import { z } from "zod";
+import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { GROUND_DATA_URL, fetchOptionalJson } from "@show-the-ground/15-read-the-data-files";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { courtKindOfSport } from "@vote-on-proposals/15-model-each-proposal";
@@ -62,8 +63,9 @@ export function thingsFromTheParkFile(file: InTheParkFile, onBoard: (x: number, 
   return out;
 }
 
-/** The park's things from its file; none when there is no file (Exit 12N, or an area not yet run through step 10). */
+/** The park's things from its file; none when there is no file (an area not yet run through step 10). */
 export async function loadParkThings(ground: Ground): Promise<Thing[]> {
+  if (!AREA_KEY) return []; // Exit 12N has no such file and its build does not carry one: no request at all
   const file = await fetchOptionalJson(GROUND_DATA_URL + "in-the-park.json", inTheParkSchema);
   return file ? thingsFromTheParkFile(file, (x, y) => ground.region.contains(x, y)) : [];
 }

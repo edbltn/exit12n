@@ -57,3 +57,16 @@ describe("the file", () => {
     expect(() => inTheParkSchema.parse({ ...file, facilities: [{ id: 1 }] })).toThrow();
   });
 });
+
+describe("Exit 12N (no area) asks for no area-only file", () => {
+  it("loadParkThings makes no request at all when no area is set, and finds nothing", async () => {
+    const { vi } = await import("vitest");
+    const { loadParkThings } = await import("./66-find-the-park-things");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => { asked.push(String(url)); return Promise.resolve(new Response("", { status: 404 })); });
+    try {
+      expect(await loadParkThings({ region: { contains: () => true } } as never)).toEqual([]);
+      expect(asked).toEqual([]); // in-the-park.json is an area's file: Exit 12N's build neither carries nor asks for it
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
