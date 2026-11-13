@@ -574,7 +574,8 @@ export class ChangeObjects {
       if (t.kind !== "court" || !t.sport || !t.ring) continue;
       const shape = new Shape(t.ring.map(([x, y]) => new Vector2(x, y)));
       // its own material: the shared ones of `matte` are cached by colour, and a depth bias set on one would move every pad of that colour
-      const mat = new MeshLambertMaterial({ color: COURTS[courtKindOf(t)].surface, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      // translucent, so the ground's own grain (the hex-tiled textures of 41-hide-the-tiling, which paint the street tiles' courts and lawns) shows through the colour
+      const mat = new MeshLambertMaterial({ color: COURTS[courtKindOf(t)].surface, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const mesh = new Mesh(new ShapeGeometry(shape), mat);
       mesh.rotation.x = -Math.PI / 2; // the ring is (x east, y north); the scene has north at −z
       const z = t.ring.reduce((m, [x, y]) => m + this.ground.surfaceHeightAt(x, y), 0) / t.ring.length;

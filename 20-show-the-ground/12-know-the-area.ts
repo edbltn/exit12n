@@ -5,7 +5,7 @@
 // a few lines), so what it says is there from the first line that runs.
 import { z } from "zod";
 
-/** The area's key (`riverside-85-120`), or "" for Exit 12N. */
+/** The area's key (the name of its file in 10-fetch-the-ground/areas), or "" for Exit 12N. */
 export const AREA_KEY: string = ((import.meta.env.VITE_AREA as string | undefined) ?? "").trim();
 
 /** A step's data folder as a URL under the base path: `<step>/data/` for Exit 12N, `<step>/data/<key>/` for an area. */
