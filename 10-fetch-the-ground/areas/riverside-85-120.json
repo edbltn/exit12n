@@ -2,6 +2,7 @@
   "key": "riverside-85-120",
   "name": "Riverside Park, W 85th to W 120th St",
   "shortName": "Riverside Park",
+  "description": "Place benches, fountains and reports in Riverside Park from W 85th to W 120th St, and vote on what others place.",
   "about": "The second area of the prototype: Riverside Park between W 85th St and W 120th St, from Riverside Drive to the Hudson, for the points Harrison raised. The origin is the middle of the park; the cuts are the two streets' own lines (OpenStreetMap ways named West 85th Street and West 120th Street, read 2026-11-12) extended west across the park.",
   "origin": {
     "lat": 40.8008,

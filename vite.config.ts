@@ -8,6 +8,7 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import { copyTheData } from "./00-set-up/20-carry-the-data";
+import { nameThePage } from "./00-set-up/30-name-the-page";
 
 // What a build carries and refuses to ship without (00-set-up/20-carry-the-data.ts).
 export { missingRequiredFiles, webDataFiles } from "./00-set-up/20-carry-the-data";
@@ -35,7 +36,7 @@ export default defineConfig({
   // Nothing from .env crosses into the browser bundle but VITE_ variables.
   envPrefix: ["VITE_"],
   resolve: { alias: storyAliases },
-  plugins: [copyTheData()],
+  plugins: [copyTheData(), nameThePage()],
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 900,
