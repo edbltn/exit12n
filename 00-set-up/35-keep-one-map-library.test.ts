@@ -22,6 +22,17 @@ describe("one library draws every area's map", () => {
     }
   });
 
+  it("both areas take 41-hide-the-tiling's choice the same way: it is made from the renderer and the page's ?tiling= alone", async () => {
+    const t = await import("../20-show-the-ground/41-hide-the-tiling");
+    expect(t.chooseTiling.length).toBe(2); // (renderer, override): no third input an area could be passed through
+    for (const r of ["ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", "Google SwiftShader", "llvmpipe (LLVM 15.0.7, 256 bits)", null]) {
+      for (const o of [null, "hex", "plain"]) expect(t.chooseTiling(r, o)).toBe(t.chooseTiling(r, o)); // a pure function of its two inputs
+    }
+    expect(t.chooseTiling("Google SwiftShader", null)).toBe("plain");
+    expect(t.chooseTiling("Google SwiftShader", "hex")).toBe("hex");
+    expect(t.chooseTiling("ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", null)).toBe("hex");
+  });
+
   describe("and it would notice a fork", () => {
     const tree = (files: Record<string, string>) => {
       const root = mkdtempSync(join(tmpdir(), "forks-"));
