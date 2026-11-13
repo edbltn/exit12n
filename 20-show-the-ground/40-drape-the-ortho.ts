@@ -13,7 +13,7 @@
 // tier shading alone is patched into the structures' and the objects' materials too.
 import { Color, DataTexture, LinearSRGBColorSpace, RGBAFormat, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
 import { glslColour, palette, toSun } from "./38-choose-the-palette";
-import { HEX_TILING_GLSL } from "./41-hide-the-tiling";
+import { HEX_TILING_GLSL, tilingDefines } from "./41-hide-the-tiling";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
 import { EDGE_ROW, MAX_EDGES, edgeSegments, type Region } from "./25-mark-the-region";
 
@@ -362,7 +362,7 @@ export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.
     uGreen: { value: green },
     uShade: { value: shade },
   });
-  const mat = new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true, alphaToCoverage: true }) as ShaderMaterial & { ready: Promise<Texture | null> };
+  const mat = new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true, alphaToCoverage: true, defines: tilingDefines() }) as ShaderMaterial & { ready: Promise<Texture | null> };
   // the ortho is the ground's photo: when it does not come (a 404, a dropped connection) the ground is still the
   // ground, so this resolves to null over the stand-in rather than failing the start-up
   mat.ready = new Promise<Texture | null>((resolve) => {

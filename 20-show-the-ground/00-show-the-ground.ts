@@ -21,6 +21,7 @@ import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
 import { FIRST_VIEW, FIRST_VIEW_DETAIL, FirstViewDetail, POSTER_AT, crownInTheWay, offRampOf, roadbedSamples } from "./36-open-at-the-ramp";
 import { palette, toSun } from "./38-choose-the-palette";
 import { orthoStandIn, shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
+import { chooseTiling, rendererOf, tiling } from "./41-hide-the-tiling";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
 import { layTheStreets, type Streets } from "./44-lay-the-streets";
 import { Overlay } from "./45-paint-the-overlay";
@@ -170,6 +171,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
 
   // ── renderer, scene, camera ────────────────────────────────────────────
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  // hex tiling on a GPU, plain on a software renderer (41-hide-the-tiling), before any ground material is made
+  tiling.mode = chooseTiling(rendererOf(renderer.getContext()), params.get("tiling"));
   // Full resolution at rest (at most 1.5 device pixels a CSS pixel), three quarters of it while the camera moves.
   const restRatio = Math.min(1.5, window.devicePixelRatio || 1), movingRatio = 0.75 * restRatio;
   renderer.setPixelRatio(restRatio);

@@ -12,6 +12,10 @@
 // average; 3.07 in 2026-11-12's first version, power 7 with a fetch of the mean and three wherever any blend showed,
 // which made the software renderer the checks use time out).
 // All four textures are top-down photos with no direction (asphalt, concrete, grass, leaf litter): full turns.
+// On a software rasterizer (SwiftShader, llvmpipe: a blocklisted GPU, a VM, the headless checks) the ground tiles
+// plainly instead, as before 2026-11-12: there the anisotropic filter on textureGrad costs about four times the
+// implicit fetch, which put check 12's frames 15-20 % over main's and made its click time out. `?tiling=hex` or
+// `?tiling=plain` overrides the choice.
 // The TypeScript below mirrors the GLSL for the tests.
 
 /** Hexagon centres per texture tile along a row: 2 puts a hexagon every half tile, so each shows a fresh crop. */
@@ -27,6 +31,34 @@ export const HEX_DROP = 0.00025;
 /** Added to a hexagon's index before the hash, so the GLSL's uint() never sees a negative int (the board's local
  *  metres run negative west and south of the ramp). */
 export const HEX_INDEX_BIAS = 1 << 20;
+
+/** Which tiling the ground's shaders are built with: set once from the renderer before the ground's materials are made
+ *  (00-show-the-ground), read by the terrain's and the streets' materials through `tilingDefines()`. */
+export const tiling: { mode: "hex" | "plain" } = { mode: "hex" };
+
+/** Whether a WebGL renderer string (UNMASKED_RENDERER_WEBGL) names a software rasterizer. A masked or missing string
+ *  is taken for a GPU. */
+export function isSoftwareRenderer(renderer: string | null): boolean {
+  return !!renderer && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer);
+}
+
+/** Hex tiling on a GPU, plain tiling on a software renderer; `override` (the `?tiling=` parameter) wins when it is
+ *  "hex" or "plain". */
+export function chooseTiling(renderer: string | null, override: string | null): "hex" | "plain" {
+  if (override === "hex" || override === "plain") return override;
+  return isSoftwareRenderer(renderer) ? "plain" : "hex";
+}
+
+/** The defines a ground material compiles with: EXIT12N_HEX_TILING while hex tiling is chosen. */
+export function tilingDefines(): Record<string, string> {
+  return tiling.mode === "hex" ? { EXIT12N_HEX_TILING: "" } : {};
+}
+
+/** The renderer string of a WebGL context, or null where the browser masks it. */
+export function rendererOf(gl: WebGLRenderingContext | WebGL2RenderingContext): string | null {
+  const ext = gl.getExtension("WEBGL_debug_renderer_info");
+  return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : null;
+}
 
 const LUMA = [0.299, 0.587, 0.114] as const;
 type V3 = readonly [number, number, number];
@@ -89,7 +121,8 @@ export function hexBlend(w: V3, c: readonly [V3, V3, V3], mean: V3): [number, nu
 
 const f = (x: number) => x.toFixed(8);
 
-/** GLSL (ES 3.00, which three's ShaderMaterial compiles to): `hexTexture(tex, mean, st, dSTdx, dSTdy)` and
+/** GLSL (ES 3.00, which three's ShaderMaterial compiles to; the material's defines from `tilingDefines()`):
+ *  `hexTexture(tex, mean, st, dSTdx, dSTdy)` and
  *  `tiled(tex, mean, p, dpdx, dpdy, metres)`, a texture tiled every `metres` over local metres `p`, `mean` its mean
  *  colour, its gradients `dpdx` and `dpdy` (take them with dFdx/dFdy at the top of main, before any branch or discard). */
 export const HEX_TILING_GLSL = /* glsl */ `
@@ -130,6 +163,10 @@ vec3 hexTexture(sampler2D tex, vec3 mean, vec2 st, vec2 dx, vec2 dy) {
   return mean + d * inversesqrt(dot(W, W)); // unclamped, as hexBlend
 }
 vec3 tiled(sampler2D tex, vec3 mean, vec2 p, vec2 dpdx, vec2 dpdy, float metres) {
+#ifdef EXIT12N_HEX_TILING
   return hexTexture(tex, mean, p / metres, dpdx / metres, dpdy / metres);
+#else
+  return texture2D(tex, p / metres).rgb; // plain tiling (a software renderer): the look and cost from before the hexagons
+#endif
 }
 `;
