@@ -46,6 +46,7 @@ import { countWords } from "./84-list-the-top-proposals";
 import { sourcesLine } from "./66-find-the-park-things";
 import { PhotoClient, photoRowHtml, takesPhoto } from "./88-attach-a-photo";
 import { AREA } from "@show-the-ground/12-know-the-area";
+import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 
 const NARROW = PHONE;
@@ -540,7 +541,7 @@ export class DrawingChrome {
         <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
       <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>
-      ${MENU_IS_LIMITED && t.mode === "place" ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
+      ${t.mode === "place" ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
     const tools = this.ground.controls.tools;
     tools.querySelector("#tool-add")!.addEventListener("click", () => this.openPresets(this.app.state.menu !== "presets"));
     tools.querySelector("#tool-select")!.addEventListener("click", () => this.chooseTool("select"));
@@ -573,7 +574,7 @@ export class DrawingChrome {
         <div class="eyebrow" id="preset-title">Add a proposal</div>
         <input id="preset-search" placeholder="${MENU_IS_LIMITED ? "Search what to add…" : "Search objects and paths…"}" aria-label="${MENU_IS_LIMITED ? "Search what to add" : "Search the objects and paths"}" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
         <div id="preset-list" role="tree" aria-labelledby="preset-title"></div>
-        <div class="hint">${MENU_IS_LIMITED ? "Choose one, then tap the map where it goes." : "An object: click the ground. A path: press on the ground and drag."}</div>`;
+        <div class="hint">${MENU_IS_LIMITED ? "Choose one, then tap the map where it goes." : `An object: ${clickOrTap()} the ground. A path: press on the ground and drag.`}</div>`;
       const input = this.presets.querySelector<HTMLInputElement>("#preset-search")!;
       input.addEventListener("input", () => { this.search = input.value; this.active = null; this.renderList(); });
       input.addEventListener("keydown", (e) => this.onSearchKey(e));
@@ -615,7 +616,7 @@ export class DrawingChrome {
       list.innerHTML = `
         <div class="col" role="group" data-col="1">${this.rowsOf(TREE, counts)}</div>
         <div class="col" role="group" data-col="2">${branch ? this.rowsOf(branch.children, counts) : ""}</div>
-        <div class="col" role="group" data-col="3">${family ? this.rowsOf(family.children, counts) : `<div class="empty muted">Hover a family to see its types.</div>`}</div>`;
+        <div class="col" role="group" data-col="3">${family ? this.rowsOf(family.children, counts) : `<div class="empty muted">${forTheHand({ touch: "Tap", mouse: "Hover" })} a family to see its types.</div>`}</div>`;
     }
     list.querySelectorAll<HTMLElement>(".row").forEach((r) => {
       const key = r.dataset.key!;
@@ -651,7 +652,7 @@ export class DrawingChrome {
     this.tool.style = suggestedStyle(kind, named);
     this.app.setMenu(null);
     this.renderTools();
-    this.app.status(kind === "line" ? `Press on the ground and drag to draw “${named}”; let go to finish` : `Click the ground to place “${named}”`, "info");
+    this.app.status(kind === "line" ? `Press on the ground and drag to draw “${named}”; let go to finish` : `${clickOrTap(undefined, true)} the ground to place “${named}”`, "info");
     this.ground.canvas.focus();
   }
   private choosePreset(typeId: string): void {
@@ -665,7 +666,7 @@ export class DrawingChrome {
     if (leaf?.parent) { this.open = pathTo(TREE, leaf.parent); try { localStorage.setItem(OPEN_KEY, JSON.stringify(this.open)); } catch { /* a private window */ } }
     // the menu steps aside so the ground is free to click; Add reopens it
     this.app.setMenu(null);
-    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : `${MENU_IS_LIMITED ? "Tap the map" : "Click the ground"} to place it${helpFor(typeId) ? `. ${helpFor(typeId)}` : ""}`, "info");
+    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : `${MENU_IS_LIMITED ? "Tap the map" : `${clickOrTap(undefined, true)} the ground`} to place it${helpFor(typeId) ? `. ${helpFor(typeId)}` : ""}`, "info");
     this.ground.canvas.focus();
   }
   /** The arrows walk the tree (or the matches), Right and Left open and close a group, Enter picks the type reached (or

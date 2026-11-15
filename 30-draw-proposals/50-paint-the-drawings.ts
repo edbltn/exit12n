@@ -33,6 +33,7 @@
 // the same two lines solid (2026-11-04: draped vector lines, no longer painted blurry into the layer); the thing being moved shows its footprint under the cursor.
 import { Vector3 } from "three";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
+import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
@@ -91,7 +92,7 @@ export function nodeRole(waypoint: number | null | undefined, waypoints: number)
 /** The words beside a path's node under the pointer, or (`held`) beside the one being dragged. */
 export function nodeCue(role: NodeRole, held = false): string {
   if (held) return role === "end" ? "Extending" : "Bending";
-  return role === "end" ? "Drag to extend" : role === "bend" ? "Click to remove, drag to move" : "Drag to bend";
+  return role === "end" ? "Drag to extend" : role === "bend" ? `${clickOrTap(undefined, true)} to remove, drag to move` : "Drag to bend";
 }
 /** The node circle's size on screen (px, at any zoom: a CSS2D element; 20-show-the-ground/90-style-the-page.css). */
 export const NODE_PX = 18;
@@ -422,7 +423,7 @@ export class DrawingPainter {
         const turn = (((box.rotationDeg ?? 0) % 180) + 180) % 180, across = turn > 45 && turn < 135;
         b.mids.forEach(([x, y], i) => this.handle(x, y, "edge", box.id, "Drag to stretch this side", i, edgeLook((i % 2 === 0) !== across ? "ns-resize" : "ew-resize"), edge.hitPx));
       }
-      this.handle(...b.stem, "rotate", box.id, "Drag to turn (Shift: 15° steps)", 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
+      this.handle(...b.stem, "rotate", box.id, forTheHand({ touch: "Drag to turn", mouse: "Drag to turn (Shift: 15° steps)" }), 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
       const last = sel.waypoints.length - 1;

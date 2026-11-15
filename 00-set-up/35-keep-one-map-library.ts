@@ -68,3 +68,40 @@ export function areaForks(root: string, keys: string[] = areaKeys(root)): string
   }
   return found;
 }
+
+/** The interface's folders: what a visitor presses, reads and is told. */
+export const INTERFACE_FOLDERS = ["20-show-the-ground", "30-draw-proposals", "40-vote-on-proposals", "55-show-hotspots"];
+
+/** The only interface files that may read the area. Each takes something an area's file says: its name (the page's
+ *  title and logo, the name a place is called by), its views, its vote types and their help. None of them decides how
+ *  a control looks or what a gesture does: those are the same for every area. */
+export const INTERFACE_MAY_READ_THE_AREA = new Set([
+  "05-start-the-app.ts", // the page's title and logo
+  "20-show-the-ground/12-know-the-area.ts", // the area's file
+  "20-show-the-ground/15-read-the-data-files.ts", // where the data folders are
+  "20-show-the-ground/00-show-the-ground.ts", // the area's named views
+  "30-draw-proposals/60-show-the-drawing-chrome.ts", // a type's one-line help
+  "30-draw-proposals/66-find-the-park-things.ts", // the area's report pins
+  "30-draw-proposals/86-visit-the-proposals.ts", // what the place is called in a shared link
+  "40-vote-on-proposals/10-define-proposal-types.ts", // the area's vote types
+  "40-vote-on-proposals/12-group-the-types.ts", // and the families they group under
+]);
+
+/** Every way the interface has forked for an area, as sentences: a stylesheet rule keyed to the area (`data-area`) or a
+ *  file outside the list that reads the area. None when one interface serves every area. */
+export function interfaceForks(root: string): string[] {
+  const found: string[] = [];
+  const files = [
+    ...INTERFACE_FOLDERS.filter((d) => existsSync(join(root, d))).flatMap((d) => walk(join(root, d))),
+    ...["05-start-the-app.ts", "index.html"].map((f) => join(root, f)).filter((f) => existsSync(f)),
+  ].filter((f) => /\.(ts|css|html)$/.test(f) && !isTest(f));
+  for (const f of files) {
+    const rel = relative(root, f);
+    const text = readFileSync(f, "utf8");
+    if (/\.css$/.test(f) && /\[data-area/.test(text)) found.push(`${rel}: a rule keyed to the area (size controls by the device's pointer, not by the area)`);
+    if (/\.ts$/.test(f) && !INTERFACE_MAY_READ_THE_AREA.has(rel) && /12-know-the-area|\bAREA(_KEY)?\b/.test(text)) {
+      found.push(`${rel}: reads the area, and is not one of the files that may (${INTERFACE_MAY_READ_THE_AREA.size} listed in 35-keep-one-map-library.ts)`);
+    }
+  }
+  return found;
+}

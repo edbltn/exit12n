@@ -670,17 +670,18 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 /* on a phone the drawing's card closes by its ×; the Hotspots sheet keeps its ▁, its only way back to the map */
 @media (max-width: 900px) { .card .window-minimize { display: inline-flex; } #draw-card .window-minimize { display: none; } }
 
-/* An area's page is used on a walk, by people over 65 and by teenagers, on a phone (Harrison, RPC:SH 29:26): larger
-   controls and words, and "Put it where I'm standing" as wide as the screen. Exit 12N's page has no data-area. */
-body[data-area] { --control-height: 52px; --control-compact: 48px; --font-secondary: 16px; --font-caption: 14px; }
-body[data-area] .tool.here { font-weight: var(--weight-strong); background: var(--accent); color: #1b1b1b; justify-content: center; }
-body[data-area] .tool.here:hover { background: color-mix(in srgb, var(--accent) 88%, white); }
-body[data-area] .caption.help { margin: 6px 0; line-height: 1.45; }
-body[data-area] .photo-img { display: block; max-width: 100%; max-height: 260px; margin: 4px 0 8px; }
-body[data-area] .photo-add .textbtn { display: inline-block; min-height: var(--control-compact); line-height: var(--control-compact); cursor: pointer; }
+/* On a phone the page is used on a walk, by people over 65 and by teenagers (Harrison, RPC:SH 29:26): larger controls and
+   words, and "Put it where I'm standing" as wide as the screen. The same for every area: it follows the device's
+   pointer, not the area (2026-11-15: one interface for both sites). */
+@media (pointer: coarse) { body { --control-height: 52px; --control-compact: 48px; --font-secondary: 16px; --font-caption: 14px; } }
+.tool.here { font-weight: var(--weight-strong); background: var(--accent); color: #1b1b1b; justify-content: center; }
+.tool.here:hover { background: color-mix(in srgb, var(--accent) 88%, white); }
+.caption.help { margin: 6px 0; line-height: 1.45; }
+.photo-img { display: block; max-width: 100%; max-height: 260px; margin: 4px 0 8px; }
+.photo-add .textbtn { display: inline-block; min-height: var(--control-compact); line-height: var(--control-compact); cursor: pointer; }
 @media (max-width: 900px) {
-  body[data-area] .toolbar { flex-wrap: wrap; }
-  body[data-area] #tools { flex-wrap: wrap; }
-  body[data-area] .tool.here { flex: 1 1 100%; border-right: 0; min-height: 56px; }
+  .toolbar { flex-wrap: wrap; }
+  #tools { flex-wrap: wrap; }
+  .tool.here { flex: 1 1 100%; border-right: 0; min-height: 56px; }
 }
-body[data-area] #thing-source, body[data-area] #thing-type { white-space: normal; overflow-wrap: anywhere; }
+#thing-source, #thing-type { white-space: normal; overflow-wrap: anywhere; }
