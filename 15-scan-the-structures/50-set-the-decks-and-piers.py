@@ -93,6 +93,13 @@ def _deck(f: dict, frame: Frame, g: Grid, dtm: np.ndarray, dsm: np.ndarray, ep: 
                       "_clearance": under})
 
 
+def drop_unheighted(decks: list[dict]) -> tuple[list[dict], int]:
+    """The decks that have a height, and how many had none (no elevation point inside or beside them and no first-return
+    surface over them: a deck whose height is NaN cannot be raised, and NaN is not JSON, so decks.json would not parse)."""
+    kept = [d for d in decks if d["zSource"] != "none" and all(math.isfinite(v) for v in d["z"])]
+    return kept, len(decks) - len(kept)
+
+
 def deck_sanity(decks: list[dict], portals: list[dict], frame: Frame) -> list[dict]:
     """The Riverside Drive viaduct, the IRT 125th St station and the Amtrak portal at the ramp, as measured."""
     sanity_decks: list[dict] = []
@@ -138,6 +145,9 @@ def scan_decks(client: httpx.Client, frame: Frame, g: Grid, dtm: np.ndarray, dsm
     structures = socrata(client, DATASETS["transport"], where_box) + socrata(client, DATASETS["railroad"], f"{where_box} AND feat_code=2140")
     for f in structures:
         _deck(f, frame, g, dtm, dsm, ep, decks, portals)
+    decks, unheighted = drop_unheighted(decks)
+    if unheighted:
+        log(f"decks: {unheighted} deck(s) with no measured height left out")
     sanity_decks = deck_sanity(decks, portals, frame)
     for s in sanity_decks:
         log("decks:", json.dumps(s))

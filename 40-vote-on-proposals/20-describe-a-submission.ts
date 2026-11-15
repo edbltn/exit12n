@@ -15,8 +15,9 @@ export interface Vote {
 
 /** The kinds of things already on the board that a proposal can be about (30-draw-proposals/65-pick-what-is-there.ts
  *  finds them): the scanned and census trees, the courts (tennis, basketball, pitches), playgrounds, plazas, the
- *  walk paths (OpenStreetMap's footways) and the roads (its driveable ways, which are closed to cars, never moved). */
-export const EXISTING_KINDS = ["tree", "court", "playground", "plaza", "path", "road"] as const;
+ *  walk paths (OpenStreetMap's footways) and the roads (its driveable ways, which are closed to cars, never moved), and
+ *  the buildings inside a park area (its comfort stations, Parks buildings and monuments: removed, never moved). */
+export const EXISTING_KINDS = ["tree", "court", "playground", "plaza", "path", "road", "building"] as const;
 export type ExistingKind = (typeof EXISTING_KINDS)[number];
 export type XY = [number, number];
 
@@ -65,7 +66,7 @@ export interface Submission {
 export function changeOf(typeId: string): { action: "remove" | "move"; kind: ExistingKind } | null {
   const m = /^(remove|move)-([a-z]+)$/.exec(typeId);
   if (!m || !(EXISTING_KINDS as readonly string[]).includes(m[2]!)) return null;
-  if (m[1] === "move" && m[2] === "road") return null; // a road is closed to cars (remove-road), never moved
+  if (m[1] === "move" && (m[2] === "road" || m[2] === "building")) return null; // a road is closed to cars (remove-road), a building removed: neither is moved
   return { action: m[1] as "remove" | "move", kind: m[2] as ExistingKind };
 }
 /** Whether a drawing is a change to what's there (by its type: the `existing` block must then be with it). */

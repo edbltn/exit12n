@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
-import { CUSTOM_TYPE_ID, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind } from "./10-define-proposal-types";
+import { CUSTOM_TYPE_ID, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
 
 describe("proposal types", () => {
   it("carries every City Edit NYC type and Exit 12N's own presets, each with a kind and a default", () => {
@@ -82,5 +82,19 @@ describe("proposal types", () => {
   });
   it("finds a bundled City Edit icon for every type", () => {
     for (const t of PROPOSAL_TYPES) expect(iconFor(t.id)).toMatch(/icons\/[a-z-]+\.svg/);
+  });
+});
+
+describe("an area's own place menu", () => {
+  it("is exactly the listed types, in the listed order", () => {
+    expect(placeMenuOf(["add-bench", "drinking-fountain", "add-planter-boxes"]).map((t) => t.id)).toEqual(["add-bench", "drinking-fountain", "add-planter-boxes"]);
+  });
+  it("refuses a type that is not placeable (a typo, a path, a change to what is there)", () => {
+    expect(() => placeMenuOf(["add-bench", "add-benc"])).toThrow(/"add-benc"/);
+    expect(() => placeMenuOf(["add-bike-lane"])).toThrow(/add-bike-lane/);
+    expect(() => placeMenuOf(["remove-tree"])).toThrow(/remove-tree/);
+  });
+  it("is not limited on Exit 12N's page", () => {
+    expect(MENU_IS_LIMITED).toBe(false);
   });
 });

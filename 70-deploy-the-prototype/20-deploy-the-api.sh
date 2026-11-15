@@ -2,7 +2,7 @@
 # Deploy the votes API to Cloud Run with its rows in Postgres, for one environment. The same code runs on a
 # laptop and in the Actions (.github/workflows/deploy.yml):
 #
-#   20-deploy-the-api.sh [--env production|staging] [--service NAME] [--provision-only | --deploy-only]
+#   20-deploy-the-api.sh [--env production|staging|riverside] [--service NAME] [--provision-only | --deploy-only]
 #
 # By default it provisions, then deploys. Provisioning (an owner's step, idempotent) makes the database, its
 # user, the DSN secret and the identity-salt secret when missing and lets the runtime account read them.
@@ -27,20 +27,23 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/70-deploy-the-prototype"
 
-ENVIRONMENT=production SERVICE="" MODE=all
+ENVIRONMENT=production SERVICE="" MODE=all AREA=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENVIRONMENT="$2"; shift 2 ;;
     --service) SERVICE="$2"; shift 2 ;;
     --deploy-only) MODE=deploy; shift ;;
     --provision-only) MODE=provision; shift ;;
-    *) echo "usage: $0 [--env production|staging] [--service NAME] [--provision-only | --deploy-only]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--env production|staging|riverside] [--service NAME] [--provision-only | --deploy-only]" >&2; exit 2 ;;
   esac
 done
 case "$ENVIRONMENT" in
   production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api ;;
   staging) NAME=exit12n-staging DB=exit12n_staging APP_ENV=staging MAX=2 DEFAULT_SERVICE=exit12n-api-staging ;;
-  *) echo "--env is production or staging, not '$ENVIRONMENT'" >&2; exit 2 ;;
+  # the Riverside Park prototype: its own service, database, user and secrets; EXIT12N_AREA turns on its photos (kept in its
+  # Postgres) and its data folder; at most 2 instances
+  riverside) NAME=exit12n-riverside DB=exit12n_riverside APP_ENV=prod MAX=2 DEFAULT_SERVICE=exit12n-api-riverside AREA=riverside-85-120 ;;
+  *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 SERVICE="${SERVICE:-$DEFAULT_SERVICE}"
 DB_USER="$DB"
@@ -59,7 +62,7 @@ REGION=us-central1
 INSTANCE=desire-path-votes-prod   # the existing Cloud SQL Postgres; each environment gets a database of its own on it
 # The instance has a private IP only, so the service reaches it through the VPC connector City Edit uses.
 CONNECTOR=redis-connector
-SITE_ORIGIN=https://sphericalharmonics.org   # production's /exit12n/ and staging's /exit12n-staging/ share it
+SITE_ORIGIN=https://sphericalharmonics.org   # production's /exit12n/, staging's /exit12n-staging/ and /riverside/ share it (CORS allows this origin only)
 G=(--project "$PROJECT" --quiet)
 echo "== $ENVIRONMENT: service $SERVICE, database $DB, secrets $SECRET and $SALT_SECRET ($MODE)"
 
@@ -171,6 +174,12 @@ deploy() {
 
   # Clef (the type resolver's model) only when its account is named; without it the API's local fallback answers.
   local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV"
+  if [ -n "$AREA" ]; then
+    # the area's origin for the GeoJSON export: the image holds no data folders, so _origin() reads these (50-serve-the-votes.py)
+    local origin
+    origin="$(python3 -c 'import json, sys; o = json.load(open(sys.argv[1]))["origin"]; print("EXIT12N_CENTER_LAT=%s,EXIT12N_CENTER_LON=%s" % (o["lat"], o["lon"]))' "$ROOT/10-fetch-the-ground/areas/$AREA.json")"
+    env="$env,EXIT12N_AREA=$AREA,$origin"
+  fi
   local secrets="EXIT12N_DATABASE_URL=$SECRET:latest,VOTE_IDENTITY_SALT=$SALT_SECRET:latest"
   if [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
     env="$env,CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"

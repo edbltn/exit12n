@@ -30,6 +30,7 @@ Run:  .venv/bin/python -m uvicorn serve_the_votes:app --app-dir 40-vote-on-propo
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -45,6 +46,7 @@ from typing import Annotated, Any, AsyncIterator, Awaitable, Callable, Literal
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_serializer, model_validator
 
@@ -79,10 +81,11 @@ MAX_COORDS = 20_000  # a line's densified surface path (a 3 km walk at 0.5 m is 
 MAX_WAYPOINTS = 2_000  # a line's clicked dots and bends: a handful in practice
 BODY_LIMIT = 2 * 1024 * 1024  # bytes: a line of MAX_COORDS coordinates is about 0.6 MB
 
-EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path", "road")
+EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path", "road", "building")
 # derived ids until the pipeline carries census and OSM ids: a tree by its table coordinates (0.1 m), an area by a hash of its ring, a walk path or a road by its OSM way
 EXISTING_ID = {"tree": r"^tree:-?\d+(\.\d)?:-?\d+(\.\d)?$", "court": r"^area:court:[0-9a-f]{8}$", "playground": r"^area:playground:[0-9a-f]{8}$",
-               "plaza": r"^area:plaza:[0-9a-f]{8}$", "path": r"^way:\d{1,12}$", "road": r"^way:\d{1,12}(:\d{1,4})?$"}
+               "plaza": r"^area:plaza:[0-9a-f]{8}$", "path": r"^way:\d{1,12}$", "road": r"^way:\d{1,12}(:\d{1,4})?$",
+               "building": r"^area:building:[0-9a-f]{8}$"}
 # the kinds whose change is a line along the thing (an OSM way); a road is closed to cars (remove-road), never moved
 LINE_KINDS = ("path", "road")
 
@@ -104,7 +107,7 @@ class Footprint(BaseModel):
 
 
 class Existing(BaseModel):
-    kind: Literal["tree", "court", "playground", "plaza", "path", "road"]
+    kind: Literal["tree", "court", "playground", "plaza", "path", "road", "building"]
     id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z]+:[A-Za-z0-9:.\-]+$")
     footprint: Footprint
 
@@ -327,7 +330,7 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
-CHANGE = re.compile(r"^(?:(remove)-(tree|court|playground|plaza|path|road)|(move)-(tree|court|playground|plaza|path))$")
+CHANGE = re.compile(r"^(?:(remove)-(tree|court|playground|plaza|path|road|building)|(move)-(tree|court|playground|plaza|path))$")
 
 
 def check_change(sub: SubmissionIn) -> None:
@@ -344,7 +347,7 @@ def check_change(sub: SubmissionIn) -> None:
         raise HTTPException(400, f"{sub.typeId} needs the thing it is about (existing)")
     if ex.kind != kind:
         raise HTTPException(400, f"{sub.typeId} is about a {kind}, not a {ex.kind}")
-    if not re.match(EXISTING_ID[kind], ex.id):
+    if not re.fullmatch(EXISTING_ID[kind], ex.id):
         raise HTTPException(400, f"not the id of a {kind}: {ex.id}")
     if (sub.kind == "line") != (kind in LINE_KINDS):
         raise HTTPException(400, "a change to a walk path or a road is a line; to anything else, a point")
@@ -485,6 +488,8 @@ def delete_submission(sid: str, request: Request, x_voter_id: str | None = Heade
             raise HTTPException(404, "unknown submission")
     except NotYours:
         raise HTTPException(403, "not yours") from None
+    if os.environ.get("EXIT12N_AREA"):  # a park area keeps photos with its drawings; Exit 12N has none, and needs no Pillow
+        photos().delete(sid)
     changed_here(request)
     announce(request, {"t": "changed", "kind": "deleted", "id": sid})
 
@@ -501,13 +506,77 @@ def vote(sid: str, v: VoteIn, request: Request, x_voter_id: str | None = Header(
     return saved
 
 
+# ── photos: one a drawing (a ponding report's), local, cleaned of all metadata (42-keep-the-photos.py) ──
+PHOTO_DECODES = asyncio.Semaphore(2)
+
+
+def photos():
+    """The shelf, opened when a photo route is called: the rest of the API needs neither the module nor Pillow."""
+    from keep_the_photos import shelf_from_environment  # noqa: PLC0415
+    return shelf_from_environment()
+
+
+def photos_here() -> None:
+    """Photos are a park area's: on Exit 12N (no EXIT12N_AREA) these routes answer 404, as if they were not there."""
+    if not os.environ.get("EXIT12N_AREA"):
+        raise HTTPException(404, "not found")
+
+
+@app.get("/api/photos")
+def which_have_photos() -> dict:
+    """The ids of the drawings that have a photo, so the page asks for no photo that is not there."""
+    photos_here()
+    return {"ids": photos().ids()}
+
+
+@app.put("/api/submissions/{sid}/photo", status_code=204)
+async def put_photo(sid: str, request: Request, x_voter_id: str | None = Header(default=None)) -> None:
+    """Keep the photo in the body (a JPEG, PNG or WebP of at most 1.5 MB) as the drawing's one; its author only."""
+    photos_here()
+    from keep_the_photos import ID, MAX_UPLOAD_BYTES, NotAPicture  # noqa: PLC0415
+    device, _ = identity(request, x_voter_id)
+    author = store_of(request).author_of(sid)
+    if author is None or not ID.fullmatch(sid):
+        raise HTTPException(404, "unknown submission")
+    if author != device:
+        raise HTTPException(403, "not yours")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "photo too big")
+    body = bytearray()
+    async for chunk in request.stream():  # counted as it arrives: a body that outruns its header is cut off, not held
+        body += chunk
+        if len(body) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "photo too big")
+    try:
+        async with PHOTO_DECODES:  # two decodes at a time at most; each runs on a worker thread, so the event loop (every socket) is never held
+            await run_in_threadpool(photos().save, sid, bytes(body))
+    except NotAPicture as e:
+        raise HTTPException(415, f"a JPEG, PNG or WebP photo, please ({e})") from None
+    changed_here(request)
+    announce(request, {"t": "changed", "kind": "photo", "id": sid})
+
+
+@app.get("/api/submissions/{sid}/photo")
+def get_photo(sid: str, request: Request) -> Response:
+    photos_here()
+    data = photos().read(sid)
+    if data is None:
+        raise HTTPException(404, "no photo")
+    etag = '"' + hashlib.sha1(data).hexdigest()[:20] + '"'
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff"}  # a changed photo is a new ETag (and the page's ?v=)
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(data, media_type="image/jpeg", headers=headers)
+
+
 # ── export: the workshop's spatial data as GeoJSON (WGS84) ───────────────
 M_PER_DEG_LAT = 111_320.0
 
 
 def _origin() -> tuple[float, float]:
-    """The local-metre origin: from the fetched grid's metadata, else the environment."""
-    meta = HERE.parent / "10-fetch-the-ground" / "data" / "heights.json"
+    """The local-metre origin: from the fetched grid's metadata (the area's own, when EXIT12N_AREA names one), else the environment."""
+    meta = HERE.parent / "10-fetch-the-ground" / "data" / os.environ.get("EXIT12N_AREA", "").strip() / "heights.json"
     try:
         o = json.loads(meta.read_text())["origin"]
         return float(o["lat"]), float(o["lon"])

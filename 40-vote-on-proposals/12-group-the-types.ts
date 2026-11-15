@@ -7,6 +7,7 @@
 // synonyms and keywords, Exit 12N's presets) is proposal-families.json, read here and by
 // 52-resolve-the-type.py.
 import { z } from "zod";
+import { AREA } from "@show-the-ground/12-know-the-area";
 import data from "./proposal-families.json";
 
 export interface Family {
@@ -28,11 +29,15 @@ export const OTHER_FAMILY: Family = { id: "other", label: "Other", hue: 0, typeI
  *  never placed from the Add menu (the place menu leaves this family out). */
 export const CHANGES_FAMILY_ID = "changes";
 
-export const FAMILIES: Family[] = (data.families as unknown as FamilyData[]).map((f) => ({ id: f.id, label: f.label, hue: f.hue, typeIds: Object.keys(f.types) }));
+/** The page's area's own families first (its file's `families`, for the types only it offers: they are what the area is
+ *  for, so the menu leads with them), then Exit 12N's list. */
+const FAMILY_DATA: FamilyData[] = [...((AREA?.families ?? []) as unknown as FamilyData[]), ...(data.families as unknown as FamilyData[])];
+
+export const FAMILIES: Family[] = FAMILY_DATA.map((f) => ({ id: f.id, label: f.label, hue: f.hue, typeIds: Object.keys(f.types) }));
 export const FAMILIES_BY_ID: ReadonlyMap<string, Family> = new Map([...FAMILIES, OTHER_FAMILY].map((f) => [f.id, f]));
 const FAMILY_OF_TYPE = new Map<string, Family>(FAMILIES.flatMap((f) => f.typeIds.map((t) => [t, f] as const)));
 /** Types pinned to an exact colour (the courts, to match the courts drawn on the map). */
-const PINNED = new Map<string, string>((data.families as unknown as FamilyData[]).flatMap((f) => Object.entries(f.colours ?? {})));
+const PINNED = new Map<string, string>(FAMILY_DATA.flatMap((f) => Object.entries(f.colours ?? {})));
 
 /** The family a type belongs to (Other for an unknown id or the unresolved create-your-own). */
 export function familyOf(typeId: string): Family {

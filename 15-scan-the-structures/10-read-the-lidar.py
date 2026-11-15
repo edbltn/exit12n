@@ -20,7 +20,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from lay_the_scan_grid import Grid, log
-from measure_in_local_metres import FRAME_CRS, US_FT_M, Frame
+from measure_in_local_metres import FRAME_CRS, US_FT_M, Frame, point_in_ring
 
 FTP_HOST = "ftp.gis.ny.gov"
 FTP_DIR = "/elevation/LIDAR/NYC_2021/"
@@ -30,18 +30,28 @@ NOISE = (7, 18)
 NODATA16 = -32768
 
 
-def tiles_for_box(frame: Frame, south: float, north: float, west: float, east: float) -> list[str]:
-    """Names of the 2500 ft LiDAR tiles that intersect the lat/lon box (sampled densely on both shapes)."""
+def tiles_for_box(frame: Frame, south: float, north: float, west: float, east: float, board: list | None = None) -> list[str]:
+    """Names of the 2500 ft LiDAR tiles that intersect the lat/lon box (sampled densely on both shapes). With `board`
+    (rings in local metres, even-odd), only the tiles that also hold some of the board: a long board on a slant fills
+    little of its box, and every tile is half a gigabyte."""
     t = np.linspace(0, 1, 60)
     lon = np.r_[west + (east - west) * t, np.full(60, east), east - (east - west) * t, np.full(60, west)]
     lat = np.r_[np.full(60, south), south + (north - south) * t, np.full(60, north), north - (north - south) * t]
     X, Y = frame.to_2263(lon, lat)
+    n = 26 if board is None else 51  # a denser sample when the board's outline decides, so a tile it only grazes is not missed
     out = []
     for x0 in range(int(X.min() // TILE_FT * TILE_FT), int(X.max()) + 1, TILE_FT):
         for y0 in range(int(Y.min() // TILE_FT * TILE_FT), int(Y.max()) + 1, TILE_FT):
-            gx, gy = np.meshgrid(np.linspace(x0, x0 + TILE_FT, 26), np.linspace(y0, y0 + TILE_FT, 26))
+            gx, gy = np.meshgrid(np.linspace(x0, x0 + TILE_FT, n), np.linspace(y0, y0 + TILE_FT, n))
             glon, glat = frame.ft_to_lonlat(gx.ravel(), gy.ravel())
-            if ((glon >= west) & (glon <= east) & (glat >= south) & (glat <= north)).any():
+            wanted = (glon >= west) & (glon <= east) & (glat >= south) & (glat <= north)
+            if board is not None and wanted.any():
+                bx, by = frame.from_lonlat(glon[wanted], glat[wanted])
+                inside = np.zeros(len(bx), bool)
+                for ring in board:
+                    inside ^= point_in_ring(bx, by, ring)
+                wanted = inside
+            if wanted.any():
                 out.append(f"{x0 // 1000}{y0 // 1000}")
     return out
 

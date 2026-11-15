@@ -9,6 +9,7 @@ import { Raycaster, Vector3, type Object3D } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { Structures } from "@show-the-ground/55-raise-the-structures";
+import { AREA } from "@show-the-ground/12-know-the-area";
 import { flightMs, motionReduced } from "@show-the-ground/37-fly-the-camera";
 import { renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
@@ -20,6 +21,9 @@ import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-propo
 import { stepThrough, topListHtml, topProposals } from "./84-list-the-top-proposals";
 
 /** Said when a link names a proposal that is no longer on the map (cleared after a while). */
+/** Where the link points: the area's name, else Exit 12N. */
+const PLACE_NAME = AREA?.name ?? "Exit 12N";
+
 export const GONE_WORDS = "That proposal is no longer on the map";
 const GONE_MS = 10_000;
 
@@ -176,7 +180,7 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
       if (!url) return;
       const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void> };
       if (typeof nav.share === "function") {
-        nav.share({ title: `${nameOf(s)} · Exit 12N`, text: `Vote on “${nameOf(s)}” at Exit 12N`, url }).catch((e: unknown) => {
+        nav.share({ title: `${nameOf(s)} · ${PLACE_NAME}`, text: `Vote on “${nameOf(s)}” at ${PLACE_NAME}`, url }).catch((e: unknown) => {
           if ((e as { name?: string })?.name !== "AbortError") app.report(e, "Sharing");
         });
         return;

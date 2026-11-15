@@ -1,0 +1,144 @@
+{
+  "key": "riverside-85-120",
+  "name": "Riverside Park, W 85th to W 120th St",
+  "shortName": "Riverside Park",
+  "description": "Place benches, fountains and reports in Riverside Park from W 85th to W 120th St, and vote on what others place.",
+  "about": "The second area of the prototype: Riverside Park between W 85th St and W 120th St, from Riverside Drive to the Hudson, for the points Harrison raised. The origin is the middle of the park; the cuts are the two streets' own lines (OpenStreetMap ways named West 85th Street and West 120th Street, read 2026-11-12) extended west across the park.",
+  "origin": {
+    "lat": 40.8008,
+    "lon": -73.9736
+  },
+  "park": {
+    "id": "M071",
+    "marginM": 150,
+    "cuts": {
+      "south": {
+        "name": "W 85th St",
+        "from": [
+          -73.9755093,
+          40.7870011
+        ],
+        "to": [
+          -73.9808538,
+          40.7892552
+        ]
+      },
+      "north": {
+        "name": "W 120th St",
+        "from": [
+          -73.9621587,
+          40.8105801
+        ],
+        "to": [
+          -73.9639549,
+          40.8113373
+        ]
+      }
+    }
+  },
+  "scanBox": {
+    "south": 40.7875,
+    "north": 40.8141,
+    "west": -73.9852,
+    "east": -73.9619
+  },
+  "views": {
+    "start": {
+      "x": 293,
+      "y": 472,
+      "headingDeg": 209,
+      "distance": 650
+    },
+    "pilot": {
+      "x": 293,
+      "y": 472,
+      "headingDeg": 209,
+      "distance": 650
+    },
+    "whole": {
+      "x": 0,
+      "y": 0,
+      "headingDeg": 209,
+      "distance": 2300
+    }
+  },
+  "placeable": [
+    "ponding-after-rain",
+    "tree-wanted",
+    "tree-not-doing-well",
+    "bathroom-wanted",
+    "bathroom-problem",
+    "drinking-fountain",
+    "add-bench",
+    "litter-and-recycling-bins",
+    "add-planter-boxes",
+    "wayfinding-sign"
+  ],
+  "types": [
+    {
+      "id": "ponding-after-rain",
+      "label": "Ponding after rain",
+      "description": "Water that stands here after a storm; add a photo to help build the case",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true,
+      "photo": true
+    },
+    {
+      "id": "tree-wanted",
+      "label": "Tree wanted here",
+      "description": "A place you would like a tree",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true
+    },
+    {
+      "id": "tree-not-doing-well",
+      "label": "This tree is not doing well",
+      "description": "A tree that looks sick, dry or damaged",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true,
+      "snapToTree": true
+    },
+    {
+      "id": "bathroom-wanted",
+      "label": "Bathroom wanted near here",
+      "description": "Somewhere you would like a bathroom",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true
+    },
+    {
+      "id": "bathroom-problem",
+      "label": "Bathroom problem here",
+      "description": "A bathroom that is closed, dirty or broken",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true
+    }
+  ],
+  "families": [
+    {
+      "id": "reports",
+      "label": "Reports",
+      "hue": 330,
+      "keywords": [],
+      "types": {
+        "ponding-after-rain": [],
+        "bathroom-problem": [],
+        "bathroom-wanted": [],
+        "tree-not-doing-well": [],
+        "tree-wanted": []
+      }
+    }
+  ],
+  "help": {
+    "tree": "Old trees' root zones and storm drains limit where trees can go. The landscape architect decides, not the conservancy."
+  }
+}

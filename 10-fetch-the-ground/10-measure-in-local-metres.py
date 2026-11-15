@@ -1,7 +1,7 @@
 """Measure in local metres: the geometry both pipelines share (10-fetch-the-ground and
 15-scan-the-structures import it as `measure_in_local_metres`).
 
-The project's frame is flat: metres east (x) and north (y) of the origin (40.81765, -73.961037),
+The project's frame is flat: metres east (x) and north (y) of the origin (Exit 12N's 40.81765, -73.961037, or the area's when EXIT12N_AREA is set),
 x = (lon - lon0)·111320·cos(lat0), y = (lat - lat0)·111320, the same numbers as the viewer's
 20-show-the-ground/10-measure-in-metres.ts. Here are that frame, lat/lon boxes, the state-plane
 projection the city's data comes in (EPSG:6539 feet to WGS 84, through pyproj), and the plane
@@ -17,10 +17,13 @@ from typing import Callable, Sequence
 import numpy as np
 from numpy.typing import ArrayLike
 
+from pick_the_area import current_area, origin_of
+
 M_PER_DEG_LAT = 111_320.0
 FEET = 0.3048            # the international foot (NYC footprints' height_roof)
 US_FT_M = 1200 / 3937    # the US survey foot, used by EPSG:2263 and by NAVD88 heights in feet
-ORIGIN = (40.81765, -73.961037)
+#: the origin of the area the run works on (EXIT12N_AREA, 05-pick-the-area.py): Exit 12N's (40.81765, -73.961037) when none is set
+ORIGIN = origin_of(current_area())
 
 LatLon = tuple[float, float]
 XY = tuple[float, float]

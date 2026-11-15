@@ -4,10 +4,11 @@
 // file that does not match fails loudly with its name and the field. Binaries are fetched
 // from their `.gz` sibling and inflated in the browser when the server did not do it.
 import { z } from "zod";
+import { dataUrl } from "./12-know-the-area";
 
-/** Where the data folders are served: under the app's base path, in dev and in a build. */
-export const GROUND_DATA_URL = `${import.meta.env.BASE_URL}10-fetch-the-ground/data/`;
-export const SCAN_DATA_URL = `${import.meta.env.BASE_URL}15-scan-the-structures/data/`;
+/** Where the data folders are served: under the app's base path, in dev and in a build (an area's own files are in a folder of its key). */
+export const GROUND_DATA_URL = dataUrl("10-fetch-the-ground");
+export const SCAN_DATA_URL = dataUrl("15-scan-the-structures");
 
 const xy = z.tuple([z.number(), z.number()]);
 const latLon = z.object({ lat: z.number(), lon: z.number() });
@@ -182,6 +183,7 @@ export async function fetchJson<T>(url: string, schema: z.ZodType<T, z.ZodTypeDe
 export async function fetchOptionalJson<T>(url: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T | null> {
   try { return await fetchJson(url, schema); } catch (e) { if (e instanceof MissingFile) return null; throw e; }
 }
+
 
 /** Gzip's magic number: the bytes still need inflating when the server sent the `.gz` file as it is. */
 export function isGzip(bytes: Uint8Array): boolean {

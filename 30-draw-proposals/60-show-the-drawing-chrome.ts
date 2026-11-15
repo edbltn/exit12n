@@ -34,7 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
@@ -43,6 +43,10 @@ import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
 import { countWords } from "./84-list-the-top-proposals";
+import { sourcesLine } from "./66-find-the-park-things";
+import { PhotoClient, photoRowHtml, takesPhoto } from "./88-attach-a-photo";
+import { AREA } from "@show-the-ground/12-know-the-area";
+import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 
 const NARROW = PHONE;
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
@@ -193,12 +197,23 @@ export function cardHtml(v: CardView): string {
 }
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
  *  (−) and remove (+); my vote as the card shows it, `myVote`: +1 keep, −1 remove), the tally and who is for and against. */
+/** A park facility's or building's caption: where it stands and what it is paved or built of. */
+function parkMeta(t: Thing): string {
+  const bits = t.kind === "building" ? [t.use, t.builtYear ? `built ${t.builtYear}` : null, t.heightM ? `${t.heightM.toFixed(0)} m tall` : null] : [t.place, t.surface?.toLowerCase()];
+  return bits.filter(Boolean).join(" · ");
+}
+/** The card's Type and Source rows for a thing the park's file found (66): what it is, and which sources show it. */
+function parkFields(t: Thing): string {
+  if (!t.sources) return "";
+  const type = t.kind === "building" ? t.use ?? "Building" : t.label[0]!.toUpperCase() + t.label.slice(1);
+  return fieldRow("Type", `<span class="grow" id="thing-type">${escapeHtml(type)}</span>`) + fieldRow("From", `<span class="grow" id="thing-source">${escapeHtml(sourcesLine(t))}</span>`);
+}
 export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 | 0 | 1, icon: string, nav: CardNav = NO_NAV): string {
   const votes = removal?.votes ?? [];
   const keep = votes.filter((v) => v.dir === -1).length, remove = votes.length - keep;
   const road = t.kind === "road";
   return cardHtml({
-    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t, { part: false }))}</div>`, meta: escapeHtml(pieceOf(t) ?? ""), fields: "", note: "", hint: "",
+    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t, { part: false }))}</div>`, meta: escapeHtml(pieceOf(t) ?? parkMeta(t)), fields: parkFields(t), note: "", hint: "",
     line: road ? "Here today: + keeps it open, − closes it to cars" : "Here today: + keeps it, − removes it", nav: { ...nav, share: false },
     cast: {
       downPressed: myVote === -1, downDisabled: false, downTitle: road ? "Close it to cars" : "Remove it", downAria: `${road ? "Vote to close it to cars" : "Vote to remove it"}, ${remove} so far`,
@@ -218,6 +233,12 @@ export interface CardFacts {
   typesShown?: boolean; popupOpen?: string | null;
   /** The other proposals at this spot, for the "Other proposals" rows. */
   others?: readonly OtherHere[];
+  /** A type that takes a photo (a ponding report): its photo's address if it has one, whether I may add one, and one on its way. */
+  photo?: { url: string | null; canAdd: boolean; busy: boolean };
+}
+/** One line of help an area gives a type (its file's `help`): the tree reports carry the caveat about where trees can go. */
+export function helpFor(typeId: string): string | null {
+  return /^tree-/.test(typeId) ? AREA?.help?.tree ?? null : null;
 }
 /** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then their
  *  types; a tap opens a family), the selection's own family open at first. */
@@ -276,10 +297,10 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     nav: { ...nav, share: nav.share && !provisional },
     name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
     meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}`,
-    fields: f.shapeable && !change ? shapeFields(sel, f, icon) : "",
+    fields: (f.shapeable && !change ? shapeFields(sel, f, icon) : "") + (f.photo ? photoRowHtml(f.photo) : ""),
     note,
     copy: !change && !provisional,
-    hint: mine && !provisional && !up ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : "",
+    hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !up ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
     // + is my upvote and − my downvote on every drawing, mine too (Eric, 2026-11-04); the pressed one takes my vote back
     // (on mine, with no + left it is hidden, Undo for 5 s); one of mine not saved yet is dropped by its −
     cast: {
@@ -339,11 +360,16 @@ export class DrawingChrome {
   private onPickRow: ((id: string) => void) | null = null;
   /** The card's Copy: 00 arms the placement of a copy of the drawing. */
   onCopy: ((s: Submission) => void) | null = null;
+  /** "Put it where I'm standing" (an area with its own menu): place the armed type at the phone's position (00 sets it). */
+  onHere: (() => void) | null = null;
   /** The card's Share, and its Previous and Next (a swipe across it too): the proposals' visits (86) set them. */
   onShare: ((s: Submission) => void) | null = null;
   onStep: ((dir: 1 | -1) => void) | null = null;
   /** Details open or closed by its button for the selection shown; null: as the screen has it (closed on a phone). */
   private detailsOpen: boolean | null = null;
+  /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
+  private readonly photos = new PhotoClient(() => identifyTheVoter().id);
+  private photoBusy: string | null = null;
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
@@ -360,6 +386,8 @@ export class DrawingChrome {
     this.pickList.setAttribute("aria-label", "Proposals here");
     document.body.append(this.pickList);
     this.swipeSteps();
+    // the photos the API holds, once, for the ponding reports on the map (only a page whose area has a type that takes one asks)
+    if (takesPhoto("ponding-after-rain")) this.photos.refresh().then(() => { if (this.tool.selected()) this.renderCard(); }, (e: unknown) => app.report(e, "Photos"));
     // a press anywhere else, or the wheel, closes the list (the map under it has moved on)
     document.addEventListener("pointerdown", (e) => { if (!this.pickList.hidden && !this.pickList.contains(e.target as Node)) this.closePickList(); }, { capture: true });
     window.addEventListener("wheel", () => { if (!this.pickList.hidden) this.closePickList(); }, { capture: true, passive: true });
@@ -508,13 +536,15 @@ export class DrawingChrome {
     const open = this.app.state.menu === "presets";
     renderKeepingFocus(this.ground.controls.tools, `
       <button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
-        title="Add a proposal: an object to place or a path to draw">
+        title="${MENU_IS_LIMITED ? "Add something to the map" : "Add a proposal: an object to place or a path to draw"}">
         <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
       <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
-        <span class="glyph" aria-hidden="true">↖</span> Select</button>`);
+        <span class="glyph" aria-hidden="true">↖</span> Select</button>
+      ${MENU_IS_LIMITED && t.mode === "place" ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
     const tools = this.ground.controls.tools;
     tools.querySelector("#tool-add")!.addEventListener("click", () => this.openPresets(this.app.state.menu !== "presets"));
     tools.querySelector("#tool-select")!.addEventListener("click", () => this.chooseTool("select"));
+    tools.querySelector("#tool-here")?.addEventListener("click", () => this.onHere?.());
   }
   private chooseTool(mode: Mode): void {
     this.tool.setMode(mode);
@@ -541,9 +571,9 @@ export class DrawingChrome {
       this.presets.classList.add("add-menu");
       this.presets.innerHTML = `
         <div class="eyebrow" id="preset-title">Add a proposal</div>
-        <input id="preset-search" placeholder="Search objects and paths…" aria-label="Search the objects and paths" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
+        <input id="preset-search" placeholder="${MENU_IS_LIMITED ? "Search what to add…" : "Search objects and paths…"}" aria-label="${MENU_IS_LIMITED ? "Search what to add" : "Search the objects and paths"}" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
         <div id="preset-list" role="tree" aria-labelledby="preset-title"></div>
-        <div class="hint">An object: click the ground. A path: press on the ground and drag.</div>`;
+        <div class="hint">${MENU_IS_LIMITED ? "Choose one, then tap the map where it goes." : "An object: click the ground. A path: press on the ground and drag."}</div>`;
       const input = this.presets.querySelector<HTMLInputElement>("#preset-search")!;
       input.addEventListener("input", () => { this.search = input.value; this.active = null; this.renderList(); });
       input.addEventListener("keydown", (e) => this.onSearchKey(e));
@@ -635,7 +665,7 @@ export class DrawingChrome {
     if (leaf?.parent) { this.open = pathTo(TREE, leaf.parent); try { localStorage.setItem(OPEN_KEY, JSON.stringify(this.open)); } catch { /* a private window */ } }
     // the menu steps aside so the ground is free to click; Add reopens it
     this.app.setMenu(null);
-    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : "Click the ground to place it", "info");
+    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : `${MENU_IS_LIMITED ? "Tap the map" : "Click the ground"} to place it${helpFor(typeId) ? `. ${helpFor(typeId)}` : ""}`, "info");
     this.ground.canvas.focus();
   }
   /** The arrows walk the tree (or the matches), Right and Left open and close a group, Enter picks the type reached (or
@@ -726,7 +756,9 @@ export class DrawingChrome {
   private cardHtml(sel: Submission): string {
     const t = this.tool;
     return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
-      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id) }, (id) => this.icon(id), this.nav());
+      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
+      photo: takesPhoto(sel.typeId) ? { url: this.photos.urlOf(sel.id), canAdd: t.isMine(sel) && !t.isProvisional(sel) && !t.isUnsaved(sel), busy: this.photoBusy === sel.id } : undefined },
+    (id) => this.icon(id), this.nav());
   }
   private bindCard(sel: Submission): void {
     this.bindNav(sel);
@@ -751,6 +783,13 @@ export class DrawingChrome {
     let noteTimer: ReturnType<typeof setTimeout> | null = null;
     note?.addEventListener("input", () => { if (noteTimer) clearTimeout(noteTimer); noteTimer = setTimeout(() => this.act(t.setNote(note.value), "Saving the note"), 600); });
     note?.addEventListener("change", () => { if (noteTimer) clearTimeout(noteTimer); this.act(t.setNote(note.value), "Saving the note"); });
+    // a ponding report's photo: made plain and small here, sent to this page's own API, shown on the card
+    card.querySelector<HTMLInputElement>("#photo-file")?.addEventListener("change", (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      this.photoBusy = sel.id; this.renderCard();
+      this.act(this.photos.put(sel.id, file).finally(() => { this.photoBusy = null; this.renderCard(); }), "Adding the photo");
+    });
     if (!t.shapeable(sel)) return;
     card.querySelector("#pop-type")?.addEventListener("click", () => { this.typesShown = !this.typesShown; this.renderCard(); });
     card.querySelector("#pop-types .row.type.active")?.scrollIntoView({ block: "nearest" });

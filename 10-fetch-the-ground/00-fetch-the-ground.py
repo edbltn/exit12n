@@ -51,26 +51,33 @@ import httpx
 import numpy as np
 
 from clean_the_bare_earth import clean_dem
+from draw_the_park_area import build_park_area
 from draw_the_study_areas import build_study_area
 from fetch_the_surfaces import fetch_streets, fetch_surfaces, write_planimetrics, write_streets
+from find_what_is_in_the_park import find_what_is_in_the_park
 from gather_the_site import build_site
-from measure_in_local_metres import Box, box_around, box_of
+from measure_in_local_metres import ORIGIN, Box, box_around, box_of, lon_lat_of, point_in_polygons
+from pick_the_area import current_area, data_folder
 from read_the_sources import (
-    ORTHO_MAX_PX, USER_AGENT, fetch_footprints, fetch_ortho, fetch_osm_site, fetch_ramp, fetch_study_area_pieces, fetch_trees, ortho_px_for, read_dem,
+    ORTHO_MAX_PX, USER_AGENT, fetch_footprints, fetch_ortho, fetch_osm_site, fetch_park_pieces, fetch_ramp, fetch_study_area_pieces, fetch_trees,
+    ortho_px_for, overpass, read_dem,
 )
 from write_the_ground import grid_meta, pack_existing, write_heights, write_meta, write_region, write_site, write_web_ortho
 
 HERE = Path(__file__).resolve().parent
-DATA = HERE / "data"
+#: the area this run works on (EXIT12N_AREA, 05-pick-the-area.py), or None for Exit 12N; its files go in data/<key>/
+AREA = current_area()
+DATA = data_folder(HERE, AREA)
 
 
 def arguments(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    p.add_argument("--center-lat", type=float, default=float(os.environ.get("EXIT12N_CENTER_LAT", 40.81765)))
-    p.add_argument("--center-lon", type=float, default=float(os.environ.get("EXIT12N_CENTER_LON", -73.961037)))
+    p.add_argument("--center-lat", type=float, default=float(os.environ.get("EXIT12N_CENTER_LAT", ORIGIN[0])))
+    p.add_argument("--center-lon", type=float, default=float(os.environ.get("EXIT12N_CENTER_LON", ORIGIN[1])))
     p.add_argument("--margin-m", type=float, default=float(os.environ.get("EXIT12N_EASEMENT_MARGIN_M", 3)),
                    help="the easement: this margin round the off-ramp's footprint")
-    p.add_argument("--inner-margin-m", type=float, default=290, help="the 1 m grid reaches this far beyond the ramps (the easement plus a margin)")
+    p.add_argument("--inner-margin-m", type=float, default=60 if AREA else 290,
+                   help="the 1 m grid reaches this far beyond the ramps (the easement plus a margin); in a park area, beyond the park")
     p.add_argument("--middle-margin-m", type=float, default=40, help="the 2 m grid's margin around the neighbourhood's bounding box")
     p.add_argument("--context-half-m", type=float, default=float(os.environ.get("EXIT12N_CONTEXT_HALF_M", 3500)))
     p.add_argument("--cell-m", type=float, default=1.0)
@@ -80,6 +87,8 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--out", type=Path, default=DATA)
     p.add_argument("--pack-only", action="store_true", help="write the web copies (int16 heights, .gz, web orthos) of an existing data folder")
     p.add_argument("--surfaces-only", action="store_true", help="fetch only the street surfaces (planimetrics.json, streets.json) over the existing middle grid")
+    p.add_argument("--in-the-park-only", action="store_true",
+                   help="in a park area: find only what is already in the park (in-the-park.json: its sports facilities and buildings), over the existing region.json")
     p.add_argument("--region-only", action="store_true", help="rebuild only region.json from planimetrics.json, streets.json and easement.geojson")
     return p.parse_args(argv)
 
@@ -117,17 +126,50 @@ def write_grid(out: Path, stem: str, ortho_file: str, role: str, arr: np.ndarray
     return write_meta(out / f"{stem}.json", meta)
 
 
+def read_study_area_sources(client: httpx.Client) -> tuple[dict, str, dict, dict]:
+    """What the study areas are drawn from: the ramps (none in a park area) and the pieces, each with where it was read."""
+    if AREA:
+        pieces, used = fetch_park_pieces(client, AREA.definition["park"]["id"])
+        return {}, "none (a park area has no ramp)", pieces, used
+    ramp, ramp_source = fetch_ramp(client)
+    pieces, used = fetch_study_area_pieces(client)
+    return ramp, ramp_source, pieces, used
+
+
+def draw_study_areas(ramp: dict, pieces: dict, origin: tuple[float, float], margin_m: float, planimetrics: list[dict], streets: dict | None,
+                     rough: bool = False) -> dict:
+    """Exit 12N's easement and neighbourhood, or the park area's park and board (47-draw-the-park-area.py)."""
+    if AREA:
+        return build_park_area(AREA, pieces, planimetrics)
+    return build_study_area(ramp, pieces, origin, margin_m, planimetrics, streets, **({"research": None, "rough": True} if rough else {}))
+
+
 def study_areas(client: httpx.Client, origin: tuple[float, float], margin_m: float, planimetrics: list[dict], streets: dict,
                 ramp: tuple[dict, str] | None = None, pieces: tuple[dict, dict] | None = None) -> dict:
     """region.json's content: the easement (the research's, else the off-ramp's footprint) and the neighbourhood."""
-    ways, ramp_source = ramp or fetch_ramp(client)
-    found, used = pieces or fetch_study_area_pieces(client)
-    region = build_study_area(ways, found, origin, margin_m, planimetrics, streets)
+    if ramp is None or pieces is None:
+        ways, ramp_source, found, used = read_study_area_sources(client)
+    else:
+        (ways, ramp_source), (found, used) = ramp, pieces
+    region = draw_study_areas(ways, found, origin, margin_m, planimetrics, streets)
     region["sources"].update({"ramp": ramp_source, "read": used})
     e, hood = region["easement"], region["neighbourhood"]
     print(f"region easement {e['kind']}: {len(e['outlines'])} outline(s), {e['areaM2']:.0f} m² ({e['source']}); neighbourhood {hood['areaKm2']} km², "
           f"{len(hood['outlines'])} outline(s), bbox {hood['bboxLonLat']}; pieces {used}", flush=True)
     return region
+
+
+def write_in_the_park(out: Path, origin: tuple[float, float], client: httpx.Client, footprints: list[dict]) -> None:
+    """A park area's sports facilities and buildings, cross-checked across sources, over the board (in-the-park.json)."""
+    region = json.loads((out / "region.json").read_text())
+    box = Box(*region["neighbourhood"]["bboxLonLat"])
+    park, board = region["easement"]["outlines"], region["neighbourhood"]["outlines"]
+    found = find_what_is_in_the_park(box, origin, park, lambda x, y: True, lambda x, y: point_in_polygons((x, y), board), client, footprints, overpass,
+                                     cache=out / "osm-in-the-park.json")
+    (out / "in-the-park.json").write_text(json.dumps(found, separators=(",", ":")))
+    r = found["report"]
+    print(f"in the park: {len(found['facilities'])} facilities {json.dumps(r['sightings'])} from parks/planimetrics/osm, {len(found['buildings'])} buildings; "
+          f"sources {found['answered']}", flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -145,6 +187,13 @@ def main(argv: list[str] | None = None) -> int:
         write_streets(a.out / "streets.json", streets)
         print(f"wrote {a.out / 'planimetrics.json'}: {surfaces['counts']}; streets.json: {len(streets['ways'])} ways")
         return 0
+    if a.in_the_park_only:
+        if not AREA:
+            raise SystemExit("--in-the-park-only needs EXIT12N_AREA (Exit 12N has no park area)")
+        with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
+            region = json.loads((a.out / "region.json").read_text())
+            write_in_the_park(a.out, origin, client, fetch_footprints(Box(*region["neighbourhood"]["bboxLonLat"]), client))
+        return 0
     if a.region_only:
         with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
             region = study_areas(client, origin, a.margin_m, json.loads((a.out / "planimetrics.json").read_text())["polygons"],
@@ -153,12 +202,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     a.out.mkdir(parents=True, exist_ok=True)
     with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
-        ramp, ramp_source = fetch_ramp(client)
-        pieces, used = fetch_study_area_pieces(client)
+        ramp, ramp_source, pieces, used = read_study_area_sources(client)
         # the neighbourhood's box first (the grids and the surfaces are fetched over it), the easement from them after
-        hood = build_study_area(ramp, pieces, origin, a.margin_m, [], research=None, rough=True)["neighbourhood"]
+        rough = draw_study_areas(ramp, pieces, origin, a.margin_m, [], None, rough=True)
+        hood = rough["neighbourhood"]
 
-        inner = box_of([pt for pts in ramp.values() for pt in pts]).expanded(a.inner_margin_m)
+        inner = (box_of([lon_lat_of(x, y, origin)[::-1] for ring in rough["easement"]["outlines"] for x, y in ring]) if AREA
+                 else box_of([pt for pts in ramp.values() for pt in pts])).expanded(a.inner_margin_m)
         middle = Box(*hood["bboxLonLat"]).expanded(a.middle_margin_m)
         footprints = fetch_footprints(middle, client)
         print(f"site {len(footprints)} building footprints over the neighbourhood", flush=True)
@@ -176,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
         region = study_areas(client, origin, a.margin_m, surfaces["polygons"], streets, ramp=(ramp, ramp_source), pieces=(pieces, used))
 
     write_region(a.out / "region.json", region)
+    if AREA:
+        with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
+            write_in_the_park(a.out, origin, client, footprints)
     meta = write_grid(a.out, "heights", "ortho.jpg", "inner", arr, actual, jpg, origin,
                       regionFile="region.json", coarserFiles=["heights-middle.json"])  # the context is not the viewer's
     write_grid(a.out, "heights-middle", "ortho-middle.jpg", "middle", marr, mactual, mjpg, origin)

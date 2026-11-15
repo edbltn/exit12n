@@ -13,6 +13,7 @@ import {
 } from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
+import { AREA, type Area } from "./12-know-the-area";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
@@ -21,6 +22,7 @@ import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
 import { FIRST_VIEW, FIRST_VIEW_DETAIL, FirstViewDetail, POSTER_AT, crownInTheWay, offRampOf, roadbedSamples } from "./36-open-at-the-ramp";
 import { palette, toSun } from "./38-choose-the-palette";
 import { orthoStandIn, shadeByTier, surfaceUniforms, terrainMaterial, type SurfaceUniforms } from "./40-drape-the-ortho";
+import { chooseTiling, rendererOf, tiling } from "./41-hide-the-tiling";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
 import { layTheStreets, type Streets } from "./44-lay-the-streets";
 import { Overlay } from "./45-paint-the-overlay";
@@ -133,7 +135,7 @@ function terrainTileSets(app: App, grids: GroundGrids, shared: SurfaceUniforms, 
 /** The named views (`?view=`): a focus, a heading (the bearing from the focus to the camera) and a zoom
  *  distance; the pitch follows the distance. `start` (36, the ramp from the poster) is the one a visitor opens on and
  *  Home goes back to; `default` is the overview that was the first view until 2026-11-10. */
-function cameraViews(region: Region, grid: GroundGrid): Record<string, Pose> {
+function cameraViews(region: Region, grid: GroundGrid, area: Area | null): Record<string, Pose> {
   const [cx, cy] = region.centre();
   const at = (lat: number, lon: number): [number, number] => { const [x, y] = grid.local.toLocal(lat, lon); return [x, y]; };
   const view = ([x, y]: [number, number], headingDeg: number, distance: number): Pose => ({ x, y, headingDeg, distance });
@@ -154,6 +156,8 @@ function cameraViews(region: Region, grid: GroundGrid): Record<string, Pose> {
     park: view([px + back * Math.sin(h), py + back * Math.cos(h)], 207, 200),
     // both Columbia campuses from over the river: Morningside on the right, Manhattanville on the left
     campus: view(campus, 258, 1250),
+    // an area names its own views, its `start` the first one (12, 10-fetch-the-ground/areas)
+    ...(area?.views ?? {}),
   };
 }
 
@@ -172,6 +176,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
 
   // ── renderer, scene, camera ────────────────────────────────────────────
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  // hex tiling on a GPU, plain on a software renderer (41-hide-the-tiling), before any ground material is made
+  tiling.mode = chooseTiling(rendererOf(renderer.getContext()), params.get("tiling"));
   // Full resolution at rest (at most 1.5 device pixels a CSS pixel), three quarters of it while the camera moves.
   const restRatio = Math.min(1.5, window.devicePixelRatio || 1), movingRatio = 0.75 * restRatio;
   renderer.setPixelRatio(restRatio);
@@ -232,7 +238,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   scene.add(groundText.group);
 
   // ── the camera rig and the views ───────────────────────────────────────
-  const views = cameraViews(region, grid);
+  const views = cameraViews(region, grid, AREA);
   const pitchParam = params.get("pitch");
   const rig = new CameraRig(camera, {
     heightAt: (x, y) => grids.heightAtLocal(x, y),
@@ -248,7 +254,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const first = views[params.get("view") ?? "start"] ?? views.start!;
   rig.goTo(distanceParam > 0 ? { ...first, distance: MathUtils.clamp(distanceParam, RIG.minDistanceM, RIG.maxDistanceM) } : first, false);
   // lighter while the camera still sits on the first view it opened on (36); full for good once it moves away
-  const firstDetail = new FirstViewDetail(first === views.start && !(distanceParam > 0));
+  const firstDetail = new FirstViewDetail(first === views.start && !(distanceParam > 0), views.start);
 
   // ── picking ────────────────────────────────────────────────────────────
   const raycaster = new Raycaster();

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Publish dist/ (10-build-the-client.sh) on the site:
 #
-#   30-publish-the-site.sh [--env production|staging] [--wait]
+#   30-publish-the-site.sh [--env production|staging|riverside] [--wait]
 #
-# production → https://sphericalharmonics.org/exit12n/, staging → /exit12n-staging/. Copies dist/ into that
+# production → https://sphericalharmonics.org/exit12n/, staging → /exit12n-staging/, riverside → /riverside/. Copies dist/ into that
 # folder of the GitHub Pages repo, commits only that folder and pushes. The repo is the laptop's checkout
 # (~/Documents/actogon/sphericalharmonics, or EXIT12N_SITE_REPO: the Actions point it at a fresh clone). That
 # checkout holds other people's uncommitted work, so nothing outside the folder is staged, committed or
@@ -19,13 +19,14 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENVIRONMENT="$2"; shift 2 ;;
     --wait) WAIT=1; shift ;;
-    *) echo "usage: $0 [--env production|staging] [--wait]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--env production|staging|riverside] [--wait]" >&2; exit 2 ;;
   esac
 done
 case "$ENVIRONMENT" in
   production) FOLDER=exit12n ;;
   staging) FOLDER=exit12n-staging ;;
-  *) echo "--env is production or staging, not '$ENVIRONMENT'" >&2; exit 2 ;;
+  riverside) FOLDER=riverside ;;
+  *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 
 [ -f "$ROOT/dist/index.html" ] || { echo "No dist/: run 10-build-the-client.sh first"; exit 1; }
@@ -69,7 +70,7 @@ else
 
 Built from exit12n $SOURCE by exit12n/70-deploy-the-prototype ($(du -sh "$FOLDER" | cut -f1) in $(find "$FOLDER" -type f | wc -l | tr -d ' ') files).
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$FOLDER"
+${EXIT12N_COMMIT_TRAILER:-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>}" -- "$FOLDER"
   pushed=""
   for i in 1 2 3; do
     if git push -q origin main; then pushed=1; break; fi

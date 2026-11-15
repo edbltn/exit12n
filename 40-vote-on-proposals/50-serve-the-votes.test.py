@@ -564,3 +564,108 @@ def test_reads_that_miss_together_never_wait_on_one_another(tmp_path, monkeypatc
     n = len(calls)
     c.get("/api/submissions"); c.get("/api/submissions")
     assert len(calls) == n + 1
+
+
+def test_the_export_origin_is_the_areas_when_one_is_named(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    ground = tmp_path / "10-fetch-the-ground" / "data"
+    (ground / "somewhere").mkdir(parents=True)
+    (ground / "heights.json").write_text('{"origin": {"lat": 40.81765, "lon": -73.961037}}')
+    (ground / "somewhere" / "heights.json").write_text('{"origin": {"lat": 40.8008, "lon": -73.9736}}')
+    monkeypatch.setattr(api, "HERE", tmp_path / "40-vote-on-proposals")
+    monkeypatch.delenv("EXIT12N_AREA", raising=False)
+    assert api._origin() == (40.81765, -73.961037)
+    monkeypatch.setenv("EXIT12N_AREA", "somewhere")
+    assert api._origin() == (40.8008, -73.9736)
+
+
+def _jpeg(size=(120, 80)) -> bytes:
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", size, (10, 90, 160)).save(out, "JPEG")
+    return out.getvalue()
+
+
+def test_a_drawings_author_keeps_one_photo_and_only_the_author(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_AREA", "riverside-85-120")
+    monkeypatch.setenv("EXIT12N_PHOTO_DIR", str(tmp_path / "photos"))
+    c, api = make_client(tmp_path, monkeypatch)
+    a, b = {"X-Voter-Id": "voter-aaaaaaaa"}, {"X-Voter-Id": "voter-bbbbbbbb"}
+    sid = c.post("/api/submissions", json=SUB, headers=a).json()["id"]
+    assert c.get("/api/photos").json() == {"ids": []}
+    assert c.get(f"/api/submissions/{sid}/photo").status_code == 404
+    assert c.put(f"/api/submissions/{sid}/photo", content=_jpeg(), headers=b).status_code == 403
+    assert c.put("/api/submissions/nobody-here/photo", content=_jpeg(), headers=a).status_code == 404
+    assert c.put(f"/api/submissions/{sid}/photo", content=_jpeg(), headers=a).status_code == 204
+    assert c.get("/api/photos").json() == {"ids": [sid]}
+    got = c.get(f"/api/submissions/{sid}/photo")
+    assert got.status_code == 200 and got.headers["content-type"] == "image/jpeg" and got.content[:2] == b"\xff\xd8"
+
+
+def test_a_photo_that_is_not_a_photo_or_too_big_is_refused_and_nothing_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_AREA", "riverside-85-120")
+    monkeypatch.setenv("EXIT12N_PHOTO_DIR", str(tmp_path / "photos"))
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    sid = c.post("/api/submissions", json=SUB, headers=a).json()["id"]
+    assert c.put(f"/api/submissions/{sid}/photo", content=b"<svg onload=alert(1)/>", headers=a).status_code == 415
+    assert c.put(f"/api/submissions/{sid}/photo", content=b"\xff\xd8" + b"0" * 1_600_000, headers=a).status_code == 413
+    assert c.get("/api/photos").json() == {"ids": []}
+
+
+def test_photo_routes_are_a_park_areas_and_absent_on_exit12n(tmp_path, monkeypatch):
+    monkeypatch.delenv("EXIT12N_AREA", raising=False)
+    monkeypatch.setenv("EXIT12N_PHOTO_DIR", str(tmp_path / "photos"))
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    sid = c.post("/api/submissions", json=SUB, headers=a).json()["id"]
+    assert c.get("/api/photos").status_code == 404
+    assert c.put(f"/api/submissions/{sid}/photo", content=_jpeg(), headers=a).status_code == 404
+    assert c.get(f"/api/submissions/{sid}/photo").status_code == 404
+
+
+def test_a_body_that_outruns_its_cap_is_refused_and_an_odd_id_is_not_a_crash(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_AREA", "riverside-85-120")
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    sid = c.post("/api/submissions", json=SUB, headers=a).json()["id"]
+    assert c.put(f"/api/submissions/{sid}/photo", content=b"\xff\xd8" + b"0" * 1_600_000, headers=a).status_code == 413
+    short = {**SUB, "id": "sub-0001"}
+    c.post("/api/submissions", json=short, headers=a)
+    assert c.put("/api/submissions/sub-0001/photo", content=_jpeg(), headers=a).status_code in (204, 404)
+
+
+def test_a_park_building_can_be_proposed_for_removal_and_never_moved(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    existing = {"kind": "building", "id": "area:building:0a1b2c3d", "footprint": {"x": 5.0, "y": 5.0, "radiusM": 4.0}}
+    removal = {"id": "sub-bld-0001", "kind": "point", "typeId": "remove-building", "widthM": 8, "shape": "circle", "color": "#888888", "coords": [[5.0, 5.0, 3.0]], "existing": existing}
+    assert c.post("/api/submissions", json=removal, headers=a).status_code == 201
+    assert c.post("/api/submissions", json={**removal, "id": "sub-bld-0002", "existing": {**existing, "id": "area:court:0a1b2c3d"}}, headers=a).status_code == 400   # a court's id on a building's removal
+    assert c.post("/api/submissions", json={**removal, "id": "sub-bld-0003", "typeId": "move-building", "from": [5.0, 5.0, 3.0]}, headers=a).status_code == 400  # never moved
+    assert c.post("/api/submissions", json={**removal, "id": "sub-bld-0004", "coords": [[500.0, 5.0, 3.0]]}, headers=a).status_code == 400          # sits on the building
+
+
+def test_a_photo_is_served_with_an_etag_and_answers_304_to_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_AREA", "riverside-85-120")
+    monkeypatch.setenv("EXIT12N_PHOTO_DIR", str(tmp_path / "photos"))
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    sid = c.post("/api/submissions", json=SUB, headers=a).json()["id"]
+    assert c.put(f"/api/submissions/{sid}/photo", content=_jpeg(), headers=a).status_code == 204
+    first = c.get(f"/api/submissions/{sid}/photo")
+    etag = first.headers["etag"]
+    assert first.headers["cache-control"].startswith("private") and etag
+    assert c.get(f"/api/submissions/{sid}/photo", headers={"If-None-Match": etag}).status_code == 304
+    assert c.put(f"/api/submissions/{sid}/photo", content=_jpeg((200, 100)), headers=a).status_code == 204
+    assert c.get(f"/api/submissions/{sid}/photo").headers["etag"] != etag      # a changed photo is a new one
+
+
+def test_a_drawing_id_with_a_trailing_newline_is_no_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_AREA", "riverside-85-120")
+    monkeypatch.setenv("EXIT12N_PHOTO_DIR", str(tmp_path / "photos"))
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    sid = c.post("/api/submissions", json=SUB, headers=a).json()["id"]
+    assert c.put(f"/api/submissions/{sid}%0A/photo", content=_jpeg(), headers=a).status_code in (404, 422)
