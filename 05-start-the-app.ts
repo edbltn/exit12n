@@ -4,7 +4,7 @@
 // step lives in its numbered folder.
 import type { Scene } from "three";
 import { AREA } from "@show-the-ground/12-know-the-area";
-import { showTheGround, type FrameStats } from "@show-the-ground/00-show-the-ground";
+import { showTheGround, type FrameStats, type PerformanceSnapshot } from "@show-the-ground/00-show-the-ground";
 import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
 import type { Region } from "@show-the-ground/25-mark-the-region";
@@ -36,6 +36,7 @@ export interface DebugHandle {
   frameStats?: FrameStats;
   /** Draw a frame (the scene renders on demand; a probe calls this to keep it drawing). */
   requestRender?(): void;
+  performanceSnapshot?(): PerformanceSnapshot;
   /** The scene, for probes that look at what stands in it (the ghosts, the trees). */
   scene?: Scene;
   /** The camera rig, for probes and shots that frame a spot (`rig.goTo({ x, y, headingDeg, distance }, false)`). */
@@ -60,7 +61,11 @@ export interface DebugHandle {
 }
 
 declare global {
-  interface Window { exit12n?: DebugHandle }
+  interface Window {
+    exit12n?: DebugHandle;
+    /** Query-gated data for check 78; absent without `?perf=1`. */
+    __x12perf?: { snapshot(): PerformanceSnapshot; requestRender(): void; frameStats: FrameStats };
+  }
 }
 
 /** The API's word on who this browser is: the author id (a hash of the voter id) and the id its votes count under. */
@@ -112,7 +117,8 @@ async function main(app: App, debug: DebugHandle) {
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
   standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N"); // the dock's locate button, and the opening view (39)
   showTheScale(ground); // the scale bar and the standing figure (20/72)
-  Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
+  Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, performanceSnapshot: ground.performanceSnapshot, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
+  if (new URLSearchParams(location.search).get("perf") === "1") window.__x12perf = { snapshot: ground.performanceSnapshot, requestRender: ground.requestRender, frameStats: ground.frameStats };
   const { store, authorId, voterId, people, api, later } = await opened;
   debug.people = people;
   await named;

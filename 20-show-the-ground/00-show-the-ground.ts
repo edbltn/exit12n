@@ -31,6 +31,7 @@ import { letterTheGround, type GroundText } from "./62-letter-the-ground";
 import { raiseStructures, type Structures } from "./55-raise-the-structures";
 import { layOutTheChrome, type Chrome } from "./70-lay-out-the-chrome";
 import { explainTheCamera } from "./75-explain-the-camera";
+import { pixelRatios } from "./77-mobile-render";
 
 /** A point on the visible surface. tier: 0 = the easement, 1 = the neighbourhood, 2 = outside;
  *  inRegion (tier < 2) is where drawing and voting are allowed. */
@@ -50,6 +51,14 @@ export interface FrameStats {
   pixelRatio: number;
 }
 
+export interface PerformanceSnapshot {
+  calls: number;
+  triangles: number;
+  textures: number;
+  textureBytes: number;
+  textureMipmappedBytes: number;
+}
+
 export interface Ground {
   /** The 1 m inner grid around the easement: hotspots and the checks work on it. */
   grid: GroundGrid;
@@ -67,6 +76,8 @@ export interface Ground {
   /** Draw a frame soon (many requests in one frame draw once). */
   requestRender(): void;
   frameStats: FrameStats;
+  /** Query-only data for the phone-performance check; it changes no visible state. */
+  performanceSnapshot(): PerformanceSnapshot;
   /** The right-hand rail later steps append their cards to. */
   rail: HTMLElement;
   /** The top chrome row (the toolbar and the status line). */
@@ -180,8 +191,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   // hex tiling on a GPU, plain on a software renderer (41-hide-the-tiling), before any ground material is made
   tiling.mode = chooseTiling(rendererOf(renderer.getContext()), params.get("tiling"));
-  // Full resolution at rest (at most 1.5 device pixels a CSS pixel), three quarters of it while the camera moves.
-  const restRatio = Math.min(1.5, window.devicePixelRatio || 1), movingRatio = 0.75 * restRatio;
+  // A phone cannot show the extra pixels beyond 1.25× at this map's detail; desks keep the 1.5× cap.
+  const { rest: restRatio, moving: movingRatio } = pixelRatios(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches);
   renderer.setPixelRatio(restRatio);
   renderer.setSize(container.clientWidth, container.clientHeight);
   container.appendChild(renderer.domElement);
@@ -286,6 +297,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   let firstRender: () => void = () => {};
   const rendered = new Promise<void>((resolve) => { firstRender = resolve; });
   const frameStats: FrameStats = { frames: 0, ms: 0, cpuMs: 0, calls: 0, triangles: 0, verticesInView: 0, pixelRatio: restRatio };
+  const performanceSnapshot = (): PerformanceSnapshot => textureMemory(scene, renderer.info.render.calls, renderer.info.render.triangles, renderer.info.memory.textures);
   const showStats = params.get("stats") === "1";
   function requestRender(): void {
     if (queued) return;
@@ -452,7 +464,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   }
 
   return {
-    grid, grids, region, overlay, scene, camera, canvas: renderer.domElement, rig, start: { ...views.start! }, requestRender, frameStats, rail, chrome, pick, surfaceHeightAt,
+    grid, grids, region, overlay, scene, camera, canvas: renderer.domElement, rig, start: { ...views.start! }, requestRender, frameStats, performanceSnapshot, rail, chrome, pick, surfaceHeightAt,
     controls: chromeParts,
     screenOf(x, y) {
       const v = new Vector3(x, surfaceHeightAt(x, y), -y).project(camera), r = renderer.domElement.getBoundingClientRect();
@@ -466,6 +478,34 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     groundText,
     raiseStructures: raise,
   };
+}
+
+type ProbeTexture = { isTexture?: boolean; image?: { width?: number; height?: number; data?: { byteLength: number } }; generateMipmaps?: boolean };
+
+/** A conservative CPU-side allocation estimate for live Three textures: browser images are RGBA, typed arrays exact. */
+function textureMemory(scene: Scene, calls: number, triangles: number, rendererTextures: number): PerformanceSnapshot {
+  const textures = new Set<ProbeTexture>();
+  const see = (value: unknown) => {
+    if (value && typeof value === "object" && (value as ProbeTexture).isTexture) textures.add(value as ProbeTexture);
+  };
+  see(scene.background);
+  scene.traverse((object) => {
+    const material = (object as unknown as { material?: unknown }).material;
+    for (const m of Array.isArray(material) ? material : [material]) {
+      if (!m || typeof m !== "object") continue;
+      for (const value of Object.values(m)) see(value);
+      for (const uniform of Object.values((m as { uniforms?: Record<string, { value?: unknown }> }).uniforms ?? {})) see(uniform?.value);
+    }
+  });
+  let textureBytes = 0, textureMipmappedBytes = 0;
+  for (const texture of textures) {
+    const image = texture.image;
+    const pixels = Math.max(1, (image?.width ?? 1) * (image?.height ?? 1));
+    const bytes = image?.data?.byteLength ?? pixels * 4;
+    textureBytes += bytes;
+    textureMipmappedBytes += texture.generateMipmaps === false ? bytes : Math.round(bytes * 1.33);
+  }
+  return { calls, triangles, textures: Math.max(rendererTextures, textures.size), textureBytes, textureMipmappedBytes };
 }
 
 /** The background: a vertical gradient from `top` to `horizon` (drawn behind everything, filling the view). */
