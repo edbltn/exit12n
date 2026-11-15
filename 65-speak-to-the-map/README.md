@@ -22,6 +22,8 @@ The decision model behind both is Clef-flash on Workers AI, inside the account's
 
 and after them: local steps 84% / 83%, Clef-flash 91% / 86% (61 / 579 ms), Clef 91% / 90% (129 / 1,240 ms). Clef is at most a line or two ahead per area, within the noise of 30 lines, at twice the latency and six times the Neurons, and a walk can take three levels; Llama sent commands such as "turn off the trees" to a place; Granite never named one.
 
+Every surveyed facility is sayable since 2026-11-15 (the shepherd found "where kids ride skateboards up near the hundred and tenth" answered nothing): the place facilities stand in ("Skate Park And Basketball Courts") and each facility's own name ("Hudson Beach") are places of their own; Exit 12N takes Riverside's survey of the park north of W 96th St (in-the-park.json, carried into its metres), OpenStreetMap's courts beyond it and the playgrounds, gardens and dog runs no map names, each by its nearest street; a street said without "street" ("the hundred and tenth") counts. The off-ramp's ends: the bare-earth heights cannot say which is the top (south end 3.77 m, north end 3.91 m, the high point 13.6 m mid-ramp on its embankment), so the way traffic runs does: start, bottom and foot are the south end, where the northbound exit leaves the parkway; end and top are the north end at St Clair Place. On the held-out set with 19 new lines for these (80 in all; "where people take their dogs" is now tuned, the named dog runs taking the unnamed ones' words): local steps 91% / 89%, Clef-flash 95% / 92% (60 / 606 ms).
+
 On a phone the microphone floats on the right under the top bar, because the dock steps aside under a card. Where the browser has no speech recognition (Chrome on an iPhone, Firefox), or the microphone is refused (Safari with Siri off), the same button opens a line to type in.
 
 ## Files
@@ -39,5 +41,5 @@ On a phone the microphone floats on the right under the top bar, because the doc
 - `choices-for-the-eval.json`: The choices the page sends for `proposals-for-the-eval.json`, written by `10-list-the-actions.test.ts`.
 - `proposals-for-the-eval.json`: Production's proposals of 2026-11-10 (id, type, name, net votes; no people), the evaluation's go-to choices.
 - `utterances.json`: 179 labelled lines: commands, misheard words and lines that should do nothing.
-- `places-held-out.json`: 61 spoken place descriptions, two areas, each with the places that count as right.
+- `places-held-out.json`: 80 spoken place descriptions, two areas, each with the places that count as right.
 - `utterances-held-out.json`: 60 more labelled lines, measured once after the wording was settled.

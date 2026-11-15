@@ -140,3 +140,48 @@ def test_a_tennis_court_near_a_street_is_the_one_there():
     t = tennis[0]
     got, leaf = resolve(index, f"the tennis courts at {round(t['streetAt'])}th street")
     assert leaf and "tennis" in leaf["label"].lower() and abs(leaf["streetAt"] - t["streetAt"]) <= 1.5
+
+
+# ── every facility sayable by name (brief B2, 2026-11-15: "where kids ride skateboards up near the hundred and tenth" found nothing) ──
+@pytest.mark.parametrize("key", ["riverside-85-120", ""])
+def test_the_skate_park_is_sayable(key):
+    index = bvi.build(key, ROOT)
+    for said in ["the skate park", "skatepark", "where the kids skateboard"]:
+        got, leaf = resolve(index, said)
+        assert leaf is not None and "skate" in leaf["label"].lower(), (key, said, leaf)
+
+
+def test_every_facility_place_and_name_is_a_place():
+    index = bvi.build("riverside-85-120", ROOT)
+    labels = {x["label"] for x in leaves(index)}
+    park = json.loads((ROOT / "10-fetch-the-ground/data/riverside-85-120/in-the-park.json").read_text())
+    for f in park["facilities"]:
+        for name in (f.get("place"), f.get("name")):
+            if name and name != "Riverside Park":
+                assert any(bvi.plain(name) in bvi.plain(lab) for lab in labels), name
+
+
+def test_exit12n_has_the_parks_courts():
+    index = bvi.build("", ROOT)
+    kinds = {x["label"].split(" near ")[0].lower() for x in leaves(index) if x["kind"] == "sport"}
+    for sport in ["basketball courts", "tennis courts", "pickleball courts", "handball courts"]:
+        assert any(k.startswith(sport[:-1]) for k in kinds), (sport, sorted(kinds))
+
+
+def test_a_street_said_without_the_word_street():
+    assert "a hundred and tenth" in bvi.street_names(110)
+    assert "ninety sixth" in bvi.street_names(96)
+
+
+def test_unnamed_playgrounds_are_places():
+    # Exit 12N's board holds the streets' playgrounds no map names; Riverside's in-park playgrounds all have names
+    index = bvi.build("", ROOT)
+    assert sum(1 for x in leaves(index) if x["kind"] == "playground" and x["label"].startswith("Playground near")) >= 3
+
+
+@pytest.mark.parametrize("said,end", [("the bottom of the off-ramp", "South end of the ramp"), ("the foot of the ramp", "South end of the ramp"),
+                                      ("the start of the off ramp", "South end of the ramp"), ("the top of the ramp", "North end of the ramp"),
+                                      ("the end of the off-ramp", "North end of the ramp"), ("the middle of the ramp", "The middle of the ramp")])
+def test_the_ramps_ends_by_name(said, end):
+    got, leaf = resolve(bvi.build("", ROOT), said)
+    assert got.sure and leaf["label"] == end, (said, leaf and leaf["label"])
