@@ -442,6 +442,25 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   the auditor's probes a to d in the 11/2 frontend-saves report (one unreproduced double withdrawal after an Undo under
   load is the open eye).
 
+## Voice and the shared decision endpoint (11/10)
+- Voice input with a decision model, "best practices for optimizing user interfaces", and "how people optimized
+  decision models to be 99% more efficient" (11/10, dictated): a microphone on the map (step 65) for lay people. Tap,
+  speak, see the words heard; the map does one thing from a closed list: go to a proposal by name or a named place,
+  open the top proposals, back to the first view, hide or show the trees, the buildings or both, vote on the open
+  proposal, put a new proposal of a type where the view is centred. A vote or a new proposal is said back and waits for
+  one Confirm tap; nothing is written from speech alone; an unsure line does nothing. No audio is stored; without the
+  browser's speech recognition there is no button. done (branch voice-input-2026-11-10). Verify: check 74 on an
+  isolated stack; on a phone, tap the microphone and say "hide the trees".
+- "Unify this with City Edit so that we have a single managed decision model endpoint ... not too much cloud costs"
+  (11/10): `POST /api/decide` in the votes API (40/51-decide-cheaply.py), cheap path first (exact cache, local match,
+  Clef-flash only when unsure), with a persistent cache, a $0.08 daily ceiling ($0.03 more for the type resolver; together under Workers AI's free Neurons), rate
+  limits, a deadline, a breaker and one log line per decision; `POST /api/decide/questions` for City Edit's
+  multi-question requests (not yet pointed at it: the shepherd's notes city-edit-migration.md). The type resolver runs
+  on it unchanged. Measured: 95.0% on 179 labelled lines and 90.0% on 60 held-out lines, against 88.8% and 91.7% for
+  always asking Clef, at $0.05 to $0.10 per 1,000 decisions against $1.60, 62% to 80% answered without a model in
+  about a millisecond. done. Verify: `.venv/bin/python 65-speak-to-the-map/70-measure-the-decisions.py` (with the
+  token for the model rows). Production has no Workers AI credential yet, so it answers from the local match.
+
 ## Open decisions for Eric
 - Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in
   the 11/1 parkitecture report); until then the square is the outline and the stamp, the model paves the true rectangle.

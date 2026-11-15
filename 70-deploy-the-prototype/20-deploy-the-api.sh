@@ -171,6 +171,8 @@ deploy() {
   cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9][0-9]-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
   cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotspots/tales_link.py" "$ROOT/60-describe-hotspots/place_summary.py" \
     "$STAGE/60-describe-hotspots/"
+  # the voice indexes /api/decide/place walks (53-walk-the-voice-index.py), every area's, as 65-speak-to-the-map/50 wrote them
+  (cd "$ROOT" && find 65-speak-to-the-map/data -name voice-index.json -print0 | xargs -0 -I{} sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$STAGE" {})
 
   # Clef (the type resolver's model) only when its account is named; without it the API's local fallback answers.
   local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV"
@@ -181,9 +183,27 @@ deploy() {
     env="$env,EXIT12N_AREA=$AREA,$origin"
   fi
   local secrets="EXIT12N_DATABASE_URL=$SECRET:latest,VOTE_IDENTITY_SALT=$SALT_SECRET:latest"
-  if [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
-    env="$env,CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
-    secrets="$secrets,CLOUDFLARE_API_TOKEN=exit12n-cloudflare-token:latest"
+  # Clef on Workers AI for /api/decide, /api/decide/place and the type resolver, inside the free daily Neurons and each
+  # gate's own ceiling (51-decide-cheaply.py): the token City Edit's account issued (the secret cloudflare-ai-token-prod,
+  # which the runtime account already reads) and that account's id, which the token cannot list for itself.
+  # CLOUDFLARE_TOKEN_SECRET=none deploys without the model (the local match and fallbacks answer), and so does a secret
+  # this project does not have: a missing secret would fail the whole deploy, a missing model only costs accuracy.
+  # Every environment that mounts it draws on the one account's free 10,000 Neurons a day, each under its own ceilings.
+  local token_secret="${CLOUDFLARE_TOKEN_SECRET:-cloudflare-ai-token-prod}"
+  # Only a secret that is surely absent is skipped: the Actions' deployer may not read Secret Manager at all (it needs
+  # no such role to mount one: the runtime account reads it), so a refusal to describe it is not an absence.
+  if [ "$token_secret" != none ] && gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null | grep -q NOT_FOUND; then
+    echo "== no secret $token_secret in $PROJECT: deploying without the decision model" >&2
+    token_secret=none
+  fi
+  if [ "$token_secret" != none ]; then
+    env="$env,CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-72c0d5861c8ad3227948c8b8d4fac369}"
+    secrets="$secrets,CLOUDFLARE_API_TOKEN=$token_secret:latest"
+  fi
+  # The decision endpoint's server-to-server secret (other apps' servers send it in X-Decide-Key), only when its
+  # Secret Manager secret is named; without it /api/decide takes browsers by Origin and /api/decide/questions no one.
+  if [ -n "${DECIDE_SECRET_NAME:-}" ]; then
+    secrets="$secrets,DECIDE_SHARED_SECRET=$DECIDE_SECRET_NAME:latest"
   fi
   if [ -n "$SHIELD_URL" ]; then
     secrets="$secrets,EXIT12N_ORIGIN_SECRET=$ORIGIN_SECRET:latest"

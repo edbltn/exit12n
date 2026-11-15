@@ -8,6 +8,8 @@ RUN uv pip install --system --no-cache -r requirements.txt
 COPY 00-set-up/05-find-numbered-modules.py 00-set-up/
 COPY 40-vote-on-proposals 40-vote-on-proposals
 COPY 60-describe-hotspots 60-describe-hotspots
+# the voice indexes POST /api/decide/place walks (65-speak-to-the-map/data/[<area>/]voice-index.json)
+COPY 65-speak-to-the-map 65-speak-to-the-map
 # The numbered-module import hook, as 00-start-everything.sh installs it in the venv: `import serve_the_votes`
 # finds 40-vote-on-proposals/50-serve-the-votes.py.
 RUN echo "import runpy; runpy.run_path('/app/00-set-up/05-find-numbered-modules.py')" \

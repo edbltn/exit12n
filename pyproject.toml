@@ -8,6 +8,6 @@ requires-python = ">=3.12"
 # module drops the number). This mapping is the one place that records it.
 [tool.pytest.ini_options]
 pythonpath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"]
-testpaths = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots", "check-it-works"]
+testpaths = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots", "65-speak-to-the-map", "check-it-works"]
 python_files = ["test_*.py", "*.test.py"]
 addopts = "--import-mode=importlib"

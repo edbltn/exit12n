@@ -31,6 +31,9 @@ The thing a change proposal is about, and where it stands today for a move.
 ### 95-add-a-length
 A rectangle's length along its turned Y axis (its width the X extent): a square with one is a rectangle, a square without one is still a square.
 
+### 97 Cache decisions
+What the shared decision endpoint learned from the model, and what the model cost each day, so a question costs one request ever and the day's ceiling holds across instances.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
@@ -42,3 +45,4 @@ A rectangle's length along its turned Y axis (its width the X extent): a square 
 - `80-remember-the-fork.sql`: Add the drawing a fork was made from to each submission.
 - `90-remember-what-is-there.sql`: Add the existing thing and a move's from to each submission.
 - `95-add-a-length.sql`: Add a rectangle's length (along its turned Y axis) to each submission.
+- `97-cache-decisions.sql`: Create the decision endpoint's cache of model answers and its spend per UTC day.

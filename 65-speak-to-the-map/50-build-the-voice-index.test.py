@@ -1,0 +1,142 @@
+"""The voice index of each area: built from the area's own data, every spoken example resolves locally to one tile in
+the right place, and every level fits one model question."""
+import json
+import math
+from pathlib import Path
+
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "65-speak-to-the-map"), str(ROOT / "40-vote-on-proposals")]
+
+import build_the_voice_index as bvi  # noqa: E402
+import decide_cheaply as dc  # noqa: E402
+
+
+@pytest.fixture(scope="module", params=["", "riverside-85-120"])
+def built(request):
+    return request.param, bvi.build(request.param, ROOT)
+
+
+def leaves(index):
+    return bvi.all_leaves(index["root"])
+
+
+def resolve(index, said):
+    """The flat local match the endpoint tries first (53-walk-the-voice-index.py)."""
+    ls = leaves(index)
+    got = dc.match_locally(said, [bvi.as_choice(x) for x in ls])
+    return got, next((x for x in ls if got.best and x["id"] == got.best.id), None)
+
+
+def test_every_level_fits_one_question_and_every_leaf_has_a_tile(built):
+    _, index = built
+    assert index["tileM"] == bvi.TILE_M
+
+    def walk(node, depth):
+        kids = node.get("children") or node.get("places") or []
+        assert 0 < len(kids) <= bvi.MAX_OPTIONS, node["label"]
+        assert len({k["id"] for k in kids}) == len(kids)
+        for k in kids:
+            if "children" in k or "places" in k:
+                walk(k, depth + 1)
+            else:
+                assert k["tile"] == bvi.tile_of(k["x"], k["y"])
+                assert k["label"] and k["kind"]
+    walk(index["root"], 0)
+    ids = [x["id"] for x in leaves(index)]
+    assert len(set(ids)) == len(ids)
+    assert len(ids) >= 80
+
+
+def test_the_levels_are_street_bands_then_streets_then_places(built):
+    _, index = built
+    bands = index["root"]["children"]
+    assert all(b["kind"] == "band" for b in bands)
+    streets = [s for b in bands for s in b["children"]]
+    assert all(s["kind"] == "street" and "places" in s for s in streets)
+    # the bands run in street order, south to north
+    lows = [b["streets"][0] for b in bands]
+    assert lows == sorted(lows)
+
+
+def test_the_build_is_the_file_on_disk(built):
+    key, index = built
+    on_disk = json.loads(bvi.index_path(key, ROOT).read_text())
+    assert on_disk == json.loads(json.dumps(index)), "run 65-speak-to-the-map/50-build-the-voice-index.py"
+
+
+def street_y(index, n):
+    return next(x for x in leaves(index) if x["kind"] == "street" and x.get("street") == n)["y"]
+
+
+RIVERSIDE = [
+    ("the bench by the 96th Street steps", "steps", 96),
+    ("near the Soldiers' and Sailors' Monument", "landmark", 89),
+    ("take me to the soldiers and sailors monument", "landmark", 89),
+    ("ninety sixth street", "street", 96),
+    ("the 116th street entrance", None, 116),
+    ("the hippo playground", None, 91),
+    ("west 103rd street", "street", 103),
+]
+# Exit 12N's grid bends in Manhattanville (W 125th St runs north-west to the river), so its places are checked by name
+# and by distance from the poster at the ramp's north end (36-open-at-the-ramp.ts's POSTER_AT, beside St Clair Place).
+POSTER = (-60, -47)
+EXIT12N = [
+    ("St. Clair entrance", "Saint Clair Place", 200),
+    ("saint clair place", "Saint Clair Place", 200),
+    ("the Saint Clair stairs", "Saint Clair Stairs", 150),
+    ("north end of the ramp", "North end of the ramp", 60),
+    ("the south end of the ramp", "South end of the ramp", None),
+    ("Sakura Park", "Sakura Park", None),
+    ("west 125th street", "W 125th St", 400),
+    ("grant's tomb", "General Grant National Memorial", None),
+]
+
+
+@pytest.mark.parametrize("said,kind,near_street", RIVERSIDE)
+def test_riverside_examples_resolve_locally(said, kind, near_street):
+    index = bvi.build("riverside-85-120", ROOT)
+    got, leaf = resolve(index, said)
+    assert got.sure, (said, got)
+    assert kind is None or leaf["kind"] == kind, leaf
+    assert abs(leaf["streetAt"] - near_street) <= 1.5, leaf
+
+
+@pytest.mark.parametrize("said,label,within_m", EXIT12N)
+def test_exit12n_examples_resolve_locally(said, label, within_m):
+    index = bvi.build("", ROOT)
+    got, leaf = resolve(index, said)
+    assert got.sure, (said, got)
+    assert leaf["label"] == label, leaf
+    if within_m is not None:
+        assert math.hypot(leaf["x"] - POSTER[0], leaf["y"] - POSTER[1]) <= within_m, leaf
+
+
+def test_the_ramp_ends_are_its_ends():
+    index = bvi.build("", ROOT)
+    north = resolve(index, "north end of the ramp")[1]
+    south = resolve(index, "south end of the ramp")[1]
+    assert north["streetAt"] > south["streetAt"]
+    assert math.hypot(north["x"] - south["x"], north["y"] - south["y"]) > 100
+
+
+def test_spoken_numbers():
+    assert bvi.ordinal_words(96) == "ninety sixth"
+    assert bvi.ordinal_words(116) == "one hundred sixteenth"
+    assert bvi.ordinal_words(120) == "one hundred twentieth"
+    assert bvi.ordinal_words(101) == "one hundred first"
+    assert bvi.ordinal_words(85) == "eighty fifth"
+    assert "a hundred and sixteenth street" in bvi.street_names(116)
+    assert "116 street" in bvi.street_names(116)
+
+
+def test_a_tennis_court_near_a_street_is_the_one_there():
+    index = bvi.build("riverside-85-120", ROOT)
+    tennis = [x for x in leaves(index) if "tennis" in x["label"].lower()]
+    assert tennis
+    t = tennis[0]
+    got, leaf = resolve(index, f"the tennis courts at {round(t['streetAt'])}th street")
+    assert leaf and "tennis" in leaf["label"].lower() and abs(leaf["streetAt"] - t["streetAt"]) <= 1.5

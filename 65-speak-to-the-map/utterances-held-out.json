@@ -1,0 +1,245 @@
+{
+ "about": "A second labelled set, written by hand on 2026-11-10 after the first set had been used to adjust the action wording and before this set was measured: a held-out check that the numbers are not fitted to utterances.json.",
+ "utterances": [
+  {
+   "text": "can you show me where the basketball court is",
+   "expect": "go=Basketball court"
+  },
+  {
+   "text": "fly to the tennis court",
+   "expect": "go=Tennis court"
+  },
+  {
+   "text": "I want to see the food truck",
+   "expect": "go=Food truck"
+  },
+  {
+   "text": "open the boardwalk proposal",
+   "expect": "go=Boardwalk"
+  },
+  {
+   "text": "show the meadow",
+   "expect": "go=Pollinator meadow"
+  },
+  {
+   "text": "where did someone put the garden",
+   "expect": "go=Community garden"
+  },
+  {
+   "text": "bring me to the bus shelter",
+   "expect": "go=bus shelter"
+  },
+  {
+   "text": "the performance stage",
+   "expect": "go=Performance stage"
+  },
+  {
+   "text": "look at the bike lane",
+   "expect": "go=bike lane"
+  },
+  {
+   "text": "show me that pedestrian bridge",
+   "expect": "go=pedestrian bridge"
+  },
+  {
+   "text": "where is the trail",
+   "expect": "go=Hiking trail"
+  },
+  {
+   "text": "show me the crossing",
+   "expect": "go=crosswalk"
+  },
+  {
+   "text": "the hoop",
+   "expect": "go=Basketball hoop"
+  },
+  {
+   "text": "take me to the staircase",
+   "expect": "go=stairs"
+  },
+  {
+   "text": "show me the ramp from above",
+   "expect": "place:ramp"
+  },
+  {
+   "text": "let me see riverside park",
+   "expect": "place:park"
+  },
+  {
+   "text": "fly over to columbia",
+   "expect": "place:campus"
+  },
+  {
+   "text": "zoom all the way out",
+   "expect": "place:overview"
+  },
+  {
+   "text": "show me the viaduct please",
+   "expect": "place:viaduct"
+  },
+  {
+   "text": "list the top ideas",
+   "expect": "top"
+  },
+  {
+   "text": "what's most popular here",
+   "expect": "top"
+  },
+  {
+   "text": "show me the leaderboard",
+   "expect": "top"
+  },
+  {
+   "text": "back to the beginning",
+   "expect": "first-view"
+  },
+  {
+   "text": "reset the camera",
+   "expect": "first-view"
+  },
+  {
+   "text": "take me back",
+   "expect": "first-view"
+  },
+  {
+   "text": "yeah I like that",
+   "expect": "vote-up"
+  },
+  {
+   "text": "love this idea",
+   "expect": "vote-up"
+  },
+  {
+   "text": "vote yes on this",
+   "expect": "vote-up"
+  },
+  {
+   "text": "this is awesome",
+   "expect": "vote-up"
+  },
+  {
+   "text": "nah I don't like it",
+   "expect": "vote-down"
+  },
+  {
+   "text": "vote this down",
+   "expect": "vote-down"
+  },
+  {
+   "text": "this is a bad idea",
+   "expect": "vote-down"
+  },
+  {
+   "text": "no thanks",
+   "expect": "vote-down"
+  },
+  {
+   "text": "can you hide the trees",
+   "expect": "hide-trees"
+  },
+  {
+   "text": "trees are in the way",
+   "expect": "hide-trees"
+  },
+  {
+   "text": "put the trees back",
+   "expect": "show-trees"
+  },
+  {
+   "text": "hide all the buildings",
+   "expect": "hide-buildings"
+  },
+  {
+   "text": "bring the buildings back",
+   "expect": "show-buildings"
+  },
+  {
+   "text": "remove trees and buildings from the view",
+   "expect": "hide-both"
+  },
+  {
+   "text": "I'd like a bench right here",
+   "expect": "add:add-bench"
+  },
+  {
+   "text": "put a tree right there",
+   "expect": "add:add-tree"
+  },
+  {
+   "text": "add a playground here please",
+   "expect": "add:playground"
+  },
+  {
+   "text": "let's put a food truck here",
+   "expect": "add:food-truck"
+  },
+  {
+   "text": "add a dog run",
+   "expect": "add:dog-run"
+  },
+  {
+   "text": "we need a drinking fountain here",
+   "expect": "add:drinking-fountain"
+  },
+  {
+   "text": "put a picnic area here",
+   "expect": "add:picnic-area"
+  },
+  {
+   "text": "add a basketball court",
+   "expect": "add:basketball-court"
+  },
+  {
+   "text": "put a bike rack here",
+   "expect": "add:add-bike-parking"
+  },
+  {
+   "text": "can we get a bathroom here",
+   "expect": "add:comfort-station"
+  },
+  {
+   "text": "add a skate park",
+   "expect": "add:skate-park"
+  },
+  {
+   "text": "what does this button do",
+   "expect": null
+  },
+  {
+   "text": "it's cold today",
+   "expect": null
+  },
+  {
+   "text": "hmm",
+   "expect": null
+  },
+  {
+   "text": "where am I",
+   "expect": null
+  },
+  {
+   "text": "I'm bored",
+   "expect": null
+  },
+  {
+   "text": "tell me a joke",
+   "expect": null
+  },
+  {
+   "text": "is anyone else here",
+   "expect": null
+  },
+  {
+   "text": "okay",
+   "expect": null
+  },
+  {
+   "text": "goodbye",
+   "expect": null
+  },
+  {
+   "text": "who are you",
+   "expect": null
+  }
+ ]
+}

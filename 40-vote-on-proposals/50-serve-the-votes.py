@@ -313,8 +313,13 @@ from know_the_people import router as people_router, row_of  # noqa: E402
 
 app.include_router(people_router)
 from resolve_the_type import router as resolve_router  # noqa: E402
+from decide_cheaply import router as decide_router  # noqa: E402
 
 app.include_router(resolve_router)
+app.include_router(decide_router)  # POST /api/decide, the shared decision endpoint (51-decide-cheaply.py)
+from walk_the_voice_index import router as place_router  # noqa: E402
+
+app.include_router(place_router)  # POST /api/decide/place, a spoken description to a place in the voice index (53)
 
 
 def identity(request: Request, voter: str | None) -> tuple[str, str]:
