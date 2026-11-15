@@ -190,7 +190,9 @@ deploy() {
   # this project does not have: a missing secret would fail the whole deploy, a missing model only costs accuracy.
   # Every environment that mounts it draws on the one account's free 10,000 Neurons a day, each under its own ceilings.
   local token_secret="${CLOUDFLARE_TOKEN_SECRET:-cloudflare-ai-token-prod}"
-  if [ "$token_secret" != none ] && ! gcloud secrets describe "$token_secret" "${G[@]}" >/dev/null 2>&1; then
+  # Only a secret that is surely absent is skipped: the Actions' deployer may not read Secret Manager at all (it needs
+  # no such role to mount one: the runtime account reads it), so a refusal to describe it is not an absence.
+  if [ "$token_secret" != none ] && gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null | grep -q NOT_FOUND; then
     echo "== no secret $token_secret in $PROJECT: deploying without the decision model" >&2
     token_secret=none
   fi
