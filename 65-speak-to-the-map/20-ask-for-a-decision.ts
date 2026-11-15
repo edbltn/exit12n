@@ -47,7 +47,7 @@ export interface FoundPlace {
   node: Spot | null;
   by: Decided["by"];
   /** named: its whole name was said; street: by the cross street said; nearest: a shared name, the one nearest the camera; walk: the model. */
-  how?: "named" | "street" | "nearest" | "walk";
+  how?: "named" | "street" | "nearest" | "walk" | null;
   confidence: number;
 }
 
@@ -58,7 +58,7 @@ const foundSchema = z.object({
   place: spotSchema.nullable(),
   node: spotSchema.nullable(),
   by: z.enum(["cache", "local", "model", "fallback"]),
-  how: z.enum(["named", "street", "nearest", "walk"]).optional(),
+  how: z.enum(["named", "street", "nearest", "walk"]).nullable().optional(),
   confidence: z.number(),
 });
 const NOTHING: FoundPlace = { status: "none", place: null, node: null, by: "offline", confidence: 0 };
@@ -66,8 +66,9 @@ const NOTHING: FoundPlace = { status: "none", place: null, node: null, by: "offl
 /** Which place in the area's voice index the words describe; `near` is the camera's focus (local metres), which tells
  *  apart places that share a name. Any failure is "none": the action alone then decides. */
 export async function askForAPlace(question: string, area: string, near: readonly [number, number] | null,
-  opts: { base?: string; fetchImpl?: typeof fetch } = {}): Promise<FoundPlace> {
-  const body = JSON.stringify({ app: "exit12n", area, question: question.slice(0, 500), ...(near ? { near: [Math.round(near[0]), Math.round(near[1])] } : {}) });
+  opts: { base?: string; fetchImpl?: typeof fetch; walk?: boolean } = {}): Promise<FoundPlace> {
+  const body = JSON.stringify({ app: "exit12n", area, question: question.slice(0, 500), walk: opts.walk ?? true,
+    ...(near ? { near: [Math.round(near[0]), Math.round(near[1])] } : {}) });
   try {
     const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body };
     const url = `${opts.base ?? API_BASE}/decide/place`;

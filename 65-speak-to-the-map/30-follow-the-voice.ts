@@ -67,8 +67,9 @@ export class VoiceFlow {
   constructor(private readonly deps: {
     actions: VoiceActions;
     decide(question: string, choices: readonly DecideChoice[]): Promise<Decided>;
-    /** The place the words describe, in the area's voice index; absent, no place is looked up. */
-    findPlace?(question: string, near: [number, number] | null): Promise<FoundPlace>;
+    /** The place the words describe, in the area's voice index; `walk` false: the free local steps only. Absent, no
+     *  place is looked up. */
+    findPlace?(question: string, near: [number, number] | null, walk: boolean): Promise<FoundPlace>;
     show(v: VoiceView): void;
   }) {}
 
@@ -99,18 +100,27 @@ export class VoiceFlow {
     this.set({ state: "thinking", heard: said, line: `“${said}”` });
     const acts = this.deps.actions;
     const list = listTheActions(acts.submissions(), placesFor(acts.areaViews ?? null));
-    const lookUp = acts.goToSpot && this.deps.findPlace ? this.deps.findPlace(said, acts.focus?.() ?? null) : null;
-    const [d, found] = await Promise.all([this.deps.decide(said, list.choices), lookUp ?? Promise.resolve(null)]);
+    // the place's free local steps alongside the action; the model's walk only afterwards, and only when a place is wanted
+    // (nothing else understood, a move, or a new proposal), so a vote or a layer never waits for it or spends on it
+    const near = acts.focus?.() ?? null;
+    const find = acts.goToSpot ? this.deps.findPlace : undefined;
+    const [d, quick] = await Promise.all([this.deps.decide(said, list.choices), find ? find(said, near, false) : Promise.resolve(null)]);
     if (mine !== this.latest) return { did: "not-understood", action: null, by: d.by }; // a newer line was heard meanwhile
     let action = d.action ? list.actionOf(d.action) ?? null : null;
     if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
+    let found = quick;
+    const wantsPlace = !action || action.kind === "add" || ((action.kind === "go-place" || action.kind === "go-proposal") && d.by !== "local");
+    if (find && found?.status === "none" && wantsPlace) {
+      found = await find(said, near, true);
+      if (mine !== this.latest) return { did: "not-understood", action: null, by: d.by };
+    }
     const target = found ? targetOf(found) : null;
     if (target && (!action || placeWins(action, d, found!))) {
       acts.goToSpot!(target.at[0], target.at[1], target.distance);
       this.set({ state: "said", line: `Going to ${target.spot.label}` });
       return { did: "done", action: { kind: "go-place", view: target.spot.id, name: target.spot.label }, by: found!.by, place: target.spot.id };
     }
-    if (action?.kind === "add" && target) {
+    if (action?.kind === "add" && target && found?.status === "place") { // a new proposal goes on one place, never an area's middle
       // a new proposal at a named place: show the place first, then wait for the tap
       acts.goToSpot!(target.at[0], target.at[1], target.distance);
       this.pending = action;

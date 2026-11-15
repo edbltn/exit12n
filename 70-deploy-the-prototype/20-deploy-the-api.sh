@@ -186,8 +186,14 @@ deploy() {
   # Clef on Workers AI for /api/decide, /api/decide/place and the type resolver, inside the free daily Neurons and each
   # gate's own ceiling (51-decide-cheaply.py): the token City Edit's account issued (the secret cloudflare-ai-token-prod,
   # which the runtime account already reads) and that account's id, which the token cannot list for itself.
-  # CLOUDFLARE_TOKEN_SECRET=none deploys without the model (the local match and fallbacks answer).
+  # CLOUDFLARE_TOKEN_SECRET=none deploys without the model (the local match and fallbacks answer), and so does a secret
+  # this project does not have: a missing secret would fail the whole deploy, a missing model only costs accuracy.
+  # Every environment that mounts it draws on the one account's free 10,000 Neurons a day, each under its own ceilings.
   local token_secret="${CLOUDFLARE_TOKEN_SECRET:-cloudflare-ai-token-prod}"
+  if [ "$token_secret" != none ] && ! gcloud secrets describe "$token_secret" "${G[@]}" >/dev/null 2>&1; then
+    echo "== no secret $token_secret in $PROJECT: deploying without the decision model" >&2
+    token_secret=none
+  fi
   if [ "$token_secret" != none ]; then
     env="$env,CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-72c0d5861c8ad3227948c8b8d4fac369}"
     secrets="$secrets,CLOUDFLARE_API_TOKEN=$token_secret:latest"

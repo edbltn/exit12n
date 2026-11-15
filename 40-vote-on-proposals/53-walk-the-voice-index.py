@@ -76,10 +76,10 @@ def node_choice(n: dict) -> Choice:
     return Choice(n["id"], n["label"], n.get("description", ""), list(n.get("aka") or []))
 
 
-def summary(n: dict) -> dict:
+def summary(n: dict, tm: float = 20.0) -> dict:
+    """A node or place for the answer; a place carries its tile and the tile's centre (`tm`: the index's tileM)."""
     out = {k: n[k] for k in ("id", "label", "kind", "x", "y") if k in n}
     if "tile" in n:
-        tm = 20.0
         ix, iy = (int(v) for v in n["tile"][1:].split("_"))
         out.update(tile=n["tile"], centre=[(ix + 0.5) * tm, (iy + 0.5) * tm], streetAt=n.get("streetAt"))
     return out
@@ -87,14 +87,25 @@ def summary(n: dict) -> dict:
 
 # ── the local steps ──────────────────────────────────────────────────────
 ORDINAL = re.compile(r"\b(\d{2,3})(?:st|nd|rd|th)?\b")
+UNITS = {"feet", "foot", "ft", "meters", "metres", "meter", "metre", "m", "yards", "yard", "steps", "paces", "minutes", "percent"}
 
 
 def street_said(question: str, streets: dict[int, dict], street_choices: list[Choice]) -> int | None:
-    """A cross street the words name: its number in figures ("110th", "103"), else one of its spoken names."""
-    for m in ORDINAL.finditer(key_text(question)):
-        n = int(m.group(1))
-        if n in streets:
-            return n
+    """A cross street the words name: a number said as a street ("110th", "103 street"), else the last bare number that
+    is not a distance ("100 feet north of the 96th street steps" is 96th), else one of its spoken names."""
+    words = key_text(question).split()
+    marked, bare = [], []
+    for i, w in enumerate(words):
+        m = ORDINAL.fullmatch(w)
+        if not m or int(m.group(1)) not in streets:
+            continue
+        after = words[i + 1] if i + 1 < len(words) else ""
+        if w != m.group(1) or after in ("street", "st"):
+            marked.append(int(m.group(1)))
+        elif after not in UNITS:
+            bare.append(int(m.group(1)))
+    if marked or bare:
+        return (marked or bare)[0] if marked else bare[-1]
     got = match_locally(question, street_choices)
     if got.best is not None and got.score >= 4.0:  # a whole spoken name ("ninety sixth street")
         return int(got.best.id.removeprefix("s"))
@@ -154,10 +165,12 @@ async def walk(decider, app: str, area: str, question: str) -> tuple[list[dict],
     last: Answer | None = None
     while kids(node):
         options = kids(node)
-        a = await decider.decide(app, "choice", question, [node_choice(k) for k in options], context=node["label"],
+        # the context names the level, so these answers never share the endpoint's cache keys with /api/decide's
+        a = await decider.decide(app, "choice", question, [node_choice(k) for k in options], context=f"voice index level: {node['label']}",
                                  hint=LEVEL_HINTS.get(node["kind"], LEVEL_HINTS["street"]))
         last = a if last is None or a.by == "model" else last
-        if a.value is None or a.confidence < MIN_LEVEL_CONFIDENCE:
+        # a fallback (no model, past the ceiling, the breaker open) is a word-overlap guess: never walked down
+        if a.value is None or a.by == "fallback" or a.confidence < MIN_LEVEL_CONFIDENCE:
             break
         node = next((k for k in options if k["id"] == a.value), None)
         if node is None:
@@ -172,6 +185,8 @@ class PlaceIn(BaseModel):
     area: str = Field(default="", pattern=r"^([a-z0-9][a-z0-9-]{0,63})?$")
     question: str = Field(min_length=1, max_length=500)
     near: list[float] | None = Field(default=None, min_length=2, max_length=2)
+    #: false: the free local steps only (the page asks this alongside /api/decide, and walks only when a place is wanted)
+    walk: bool = True
 
 
 @router.post("/decide/place")
@@ -186,18 +201,21 @@ async def place_route(body: PlaceIn, request: Request) -> dict:
     if not d.allow_client(limit_address(request.scope)[0]):
         raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
     started = time.perf_counter()
+    tm = float(index_of(body.area).get("tileM", 20.0))
     found = await run_in_threadpool(find_locally, body.area, body.question, body.near)
     if found is not None:
         leaf, conf, how = found
         a = Answer(leaf["id"], conf, "local")
         log_line(body.app, "place", a, (time.perf_counter() - started) * 1000, 0)
-        return {"status": "place", "place": summary(leaf), "node": None, "by": "local", "how": how, "confidence": conf, "path": [summary(leaf)]}
-    path, a = await walk(d, f"{body.app}-place"[:40], body.area, body.question)
+        return {"status": "place", "place": summary(leaf, tm), "node": None, "by": "local", "how": how, "confidence": conf, "path": [summary(leaf, tm)]}
+    if not body.walk:
+        return {"status": "none", "place": None, "node": None, "by": "local", "how": None, "confidence": 0.0, "path": []}
+    path, a = await walk(d, body.app, body.area, body.question)
     a = a or Answer(None, 0.0, "fallback")
-    log_line(body.app, "place", a, (time.perf_counter() - started) * 1000, len(path))
-    out = {"by": a.by, "how": "walk", "confidence": a.confidence, "path": [summary(n) for n in path]}
+    log_line(body.app, "place", a, (time.perf_counter() - started) * 1000, 0)
+    out = {"by": a.by, "how": "walk", "confidence": a.confidence, "path": [summary(n, tm) for n in path]}
     if path and "tile" in path[-1]:
-        return {**out, "status": "place", "place": summary(path[-1]), "node": summary(path[-2]) if len(path) > 1 else None}
+        return {**out, "status": "place", "place": summary(path[-1], tm), "node": summary(path[-2], tm) if len(path) > 1 else None}
     if path:
-        return {**out, "status": "partial", "place": None, "node": summary(path[-1])}
+        return {**out, "status": "partial", "place": None, "node": summary(path[-1], tm)}
     return {**out, "status": "none", "place": None, "node": None}

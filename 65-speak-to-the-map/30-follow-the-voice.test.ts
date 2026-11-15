@@ -132,6 +132,7 @@ describe("VoiceFlow with the voice index", () => {
   function withPlace(answer: Partial<Decided>, found: Partial<FoundPlace>, open: { id: string; name: string } | null = null) {
     const did: string[] = [];
     const views: VoiceView[] = [];
+    const walks: boolean[] = [];
     const flow = new VoiceFlow({
       actions: {
         submissions: () => [{ id: "p3", kind: "point", typeId: "add-bench", widthM: 2, coords: [[0, 0, 0]], authorId: "a", createdAt: 1, votes: [], note: null, color: "#888" } as Submission],
@@ -143,10 +144,10 @@ describe("VoiceFlow with the voice index", () => {
         focus: () => [0, 0],
       },
       decide: async () => ({ action: null, confidence: 0.9, by: "local", cached: false, ...answer }),
-      findPlace: async () => ({ status: "none", place: null, node: null, by: "local", confidence: 0, ...found }),
+      findPlace: async (_q, _near, walk) => { walks.push(walk); return { status: "none", place: null, node: null, by: "local", confidence: 0, ...(walk || found.by !== "model" ? found : {}) }; },
       show: (v) => views.push(v),
     });
-    return { flow, did, views };
+    return { flow, did, views, walks };
   }
 
   it("flies to the tile of a place said alone", async () => {
@@ -179,6 +180,19 @@ describe("VoiceFlow with the voice index", () => {
     await v.flow.heard("i like the bench by the steps");
     await v.flow.confirm();
     expect(v.did).toEqual(["vote 1 p3"]);
+  });
+
+  it("asks the model's walk only when a place is wanted, and never puts a new proposal at an area's middle", async () => {
+    const layer = withPlace({ action: "hide-trees" }, { status: "partial", node: band, by: "model", confidence: 0.7 });
+    await layer.flow.heard("hide the trees");
+    expect(layer.walks).toEqual([false]);
+    const vague = withPlace({ action: null }, { status: "partial", node: band, by: "model", confidence: 0.7 });
+    await vague.flow.heard("down around the nineties");
+    expect(vague.walks).toEqual([false, true]);
+    const add = withPlace({ action: "add:add-bench" }, { status: "partial", node: band, by: "model", confidence: 0.7 });
+    await add.flow.heard("put a bench somewhere in the nineties");
+    expect(add.did).toEqual([]);
+    expect(add.views.at(-1)?.line).toBe("Put a new bench here?");
   });
 
   it("a place named outright beats a named view; a view beats a place found only by being nearest", async () => {

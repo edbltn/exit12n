@@ -121,3 +121,22 @@ def test_every_level_offered_to_the_model_fits(store):
     m = LevelModel({"band": "W 115th St"})
     place(client(store, m), "a vague place nobody names", area="")
     assert all(1 < len(level) <= 254 for level in m.levels)
+
+
+def test_a_distance_is_not_a_street(store):
+    out = place(client(store, LevelModel()), "a spot 100 feet north of the 96th street steps").json()
+    assert out["status"] == "place" and abs(out["place"]["streetAt"] - 96) <= 1.5, out
+
+
+def test_the_local_steps_alone_never_ask_the_model(store):
+    m = LevelModel({"band": "W 85th St to W 89th St", "street": "Around W 89th St", "place": "Soldiers"})
+    out = client(store, m).post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "that big round marble thing", "walk": False},
+                                headers=ORIGIN).json()
+    assert out["status"] == "none" and m.calls == 0
+
+
+def test_a_fallback_guess_is_never_walked(store):
+    # past the ceiling (or with no model) the gate answers with the local guess; the walk must not follow it
+    c = client(store, LevelModel(fail=True))
+    out = place(c, "the tennis and the playground and the field down the river path").json()
+    assert out["status"] in ("none", "place") and (out["status"] == "none" or out["by"] == "local"), out

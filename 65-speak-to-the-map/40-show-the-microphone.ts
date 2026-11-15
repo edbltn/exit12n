@@ -52,7 +52,7 @@ function plainLine(error: string): string {
 }
 
 /** The errors after which typing stands in for speech for the rest of the visit. */
-const NO_SPEECH = new Set(["not-allowed", "service-not-allowed", "network", "audio-capture", "language-not-supported"]);
+const NO_SPEECH = new Set(["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"]); // not "network": a blip passes
 
 /** Mount the microphone in `host`: speech where the browser has it, a line to type in where it does not. */
 export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null } = {}): Voice {
@@ -89,7 +89,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     confirm.hidden = cancel.hidden = v.state !== "confirm";
     if (v.state === "said") clearTimer = setTimeout(() => flow.idle(), LINE_MS);
   };
-  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), findPlace: (q, near) => askForAPlace(q, AREA_KEY, near), show });
+  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), findPlace: (q, near, walk) => askForAPlace(q, AREA_KEY, near, { walk }), show });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
