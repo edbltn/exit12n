@@ -23,9 +23,10 @@ const say = (name, ok, detail) => { verdicts.push(ok); console.log(`${name}: ${o
 
 /** Per area: lines and the place each must reach (by the index's id), and a new proposal said with a place. */
 const LINES = {
-  exit12n: [["St. Clair entrance", "saint-clair-place"], ["north end of the ramp", "north-end-of-the-ramp"], ["grant's tomb", "general-grant-national-memorial"]],
+  exit12n: [["St. Clair entrance", "saint-clair-place"], ["north end of the ramp", "north-end-of-the-ramp"], ["grant's tomb", "general-grant-national-memorial"],
+    ["the bottom of the off-ramp", "south-end-of-the-ramp"], ["the skate park", "skate-park-and-basketball-courts"]],
   "riverside-85-120": [["the bench by the 96th Street steps", "stairs-at-w-96th-st"], ["near the Soldiers' and Sailors' Monument", "soldiers-and-sailors-monument"],
-    ["the hippo playground", "hippo-playground"]],
+    ["the hippo playground", "hippo-playground"], ["where kids ride skateboards up near the hundred and tenth", "skate-park-and-basketball-courts"]],
 };
 const ADD = { exit12n: ["put a bench at the north end of the ramp", "north-end-of-the-ramp"], "riverside-85-120": ["put a bench by the 96th street steps", "stairs-at-w-96th-st"] };
 const TYPED = { exit12n: ["the saint clair stairs", "saint-clair-stairs"], "riverside-85-120": ["the dinosaur playground", "dinosaur-playground"] };

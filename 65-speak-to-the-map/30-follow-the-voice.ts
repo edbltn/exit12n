@@ -30,6 +30,9 @@ export interface VoiceActions {
   areaViews?: readonly string[] | null;
 }
 
+/** Words that ask for something new; without one, a type's name that is also a place's ("the skate park") is the place. */
+export const ADDING = /\b(add|put|new|build|place|plant|install|want|need|more|another|could use|should have|wish)\b/i;
+
 /** How far the camera stands from what it flies to: a place's tile, a street, a band of five streets. */
 export const SPOT_DISTANCE = { place: 140, street: 320, band: 700 } as const;
 /** A place found below this confidence is not flown to. */
@@ -108,6 +111,8 @@ export class VoiceFlow {
     if (mine !== this.latest) return { did: "not-understood", action: null, by: d.by }; // a newer line was heard meanwhile
     let action = d.action ? list.actionOf(d.action) ?? null : null;
     if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
+    // "the skate park" names the one already there, not a new one: a new proposal needs a word for adding
+    if (action?.kind === "add" && quick?.how === "named" && !ADDING.test(said)) action = null;
     let found = quick;
     const wantsPlace = !action || action.kind === "add" || ((action.kind === "go-place" || action.kind === "go-proposal") && d.by !== "local");
     if (find && found?.status === "none" && wantsPlace) {

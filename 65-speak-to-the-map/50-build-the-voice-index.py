@@ -108,11 +108,11 @@ def street_names(n: int) -> list[str]:
     "a hundred and sixteenth street" and "one sixteenth street"."""
     o = f"{n}{suffix(n)}"
     words = ordinal_words(n)
-    out = [f"west {o} street", f"{o} street", f"{n} street", f"{o} st", f"west {o}", f"w {o}", f"{words} street", f"west {words} street"]
+    out = [f"west {o} street", f"{o} street", f"{n} street", f"{o} st", f"west {o}", f"w {o}", f"{words} street", f"west {words} street", words]
     if n > 100:
         rest = words.removeprefix("one hundred ")
         out += [f"a hundred and {rest} street", f"a hundred {rest} street", f"hundred and {rest} street", f"one {rest} street",
-                f"one hundred and {rest} street"]
+                f"one hundred and {rest} street", f"a hundred and {rest}", f"hundred and {rest}"]
     return out
 
 
@@ -232,6 +232,11 @@ def name_variants(label: str) -> list[str]:
     m = re.fullmatch(r"(.*?)\s*\((.+)\)\s*(.*)", label)
     if m:  # "Claremount (Dolphin) Playground": without the brackets' words, and with only them
         out += [f"{m.group(1)} {m.group(3)}".strip(), f"{m.group(2)} {m.group(3)}".strip()]
+    before = re.split(r"\s\d", label, maxsplit=1)[0]
+    if before != label and len(before.split()) >= 2:  # "Over the Tracks 119th Street Tennis Courts" is "over the tracks"
+        out.append(before)
+    if re.search(r"\s(South|North|East|West)$", label):  # "Terrace Promenade South" is "the terrace promenade"
+        out.append(re.sub(r"\s(South|North|East|West)$", "", label))
     tail = re.search(r"\b(dog run|playground|garden|lawn|meadow|commons|plaza|field house|tot lot)$", label, re.I)
     if tail and plain(tail.group(1)) != plain(label):  # "West 87th Street Dog Run" is "the dog run"
         out.append(f"the {tail.group(1).lower()}")
@@ -285,6 +290,47 @@ class Places:
                 "description": f"{what or kind} near {short_street(n)}"[:300], **extra}
         self.items.append(item)
         return item
+
+
+#: what people call each sport's place, beyond its label
+SPORT_WORDS = {"basketball": ["basketball", "hoops", "the basketball courts"], "tennis": ["tennis", "the tennis courts"],
+               "pickleball": ["pickleball", "the pickleball courts"], "handball": ["handball", "the handball courts"],
+               "volleyball": ["volleyball", "beach volleyball"], "soccer": ["soccer", "the soccer field"],
+               "softball": ["softball", "the softball field"], "baseball": ["baseball", "the baseball field"],
+               "pingpong": ["ping pong", "table tennis"], "rings": ["the rings"], "skate": ["skate park", "skateboarding"]}
+
+
+def spoken_extras(name: str) -> list[str]:
+    """Words for what a facility's name says it holds ("Skate Park And Basketball Courts" is where kids skateboard)."""
+    out = []
+    if re.search(r"skate", name, re.I):
+        out += ["skate park", "skatepark", "the skate park", "skateboard park", "skateboarding", "skateboards", "skateboard",
+                "where the kids skateboard", "skaters", "skating"]
+    if re.search(r"basketball", name, re.I):
+        out += ["basketball courts", "hoops"]
+    if re.search(r"dog run", name, re.I):
+        out += ["dog park", "where people take their dogs", "where the dogs run"]
+    if re.search(r"beach", name, re.I):
+        out += ["the beach", "beach volleyball"]
+    return out
+
+
+def park_things(origin: tuple[float, float], root: Path) -> tuple[list[dict], list[dict]]:
+    """Every area's surveyed park facilities and buildings (in-the-park.json), each with `at` in metres about `origin`."""
+    sys.path.insert(0, str(root / "10-fetch-the-ground"))
+    from measure_in_local_metres import local_xy, lon_lat_of
+    facilities, buildings = [], []
+    for path in sorted((root / "10-fetch-the-ground" / "data").glob("*/in-the-park.json")):
+        d = read(path)
+        o = (float(d["origin"]["lat"]), float(d["origin"]["lon"]))
+
+        def here(ring) -> tuple[float, float]:
+            x, y = centroid(ring)
+            lon, lat = lon_lat_of(x, y, o)
+            return local_xy(lat, lon, origin)
+        facilities += [{**f, "at": here(f["ring"])} for f in d.get("facilities", [])]
+        buildings += [{**b, "at": here(b["ring"])} for b in d.get("buildings", [])]
+    return facilities, buildings
 
 
 def read(path: Path):
@@ -423,7 +469,7 @@ def build(key: str, root: Path = ROOT) -> dict:
         label = clean_label(f["name"])
         x, y = centroid(f["ring"])
         if once(label, x, y):
-            places.add(label, "landmark" if kind == "park" else kind, x, y, name_variants(label)[1:], what=kind)
+            places.add(label, "landmark" if kind == "park" else kind, x, y, name_variants(label)[1:] + spoken_extras(label), what=kind)
     for b in site["bridges"]:
         name = b.get("name")
         if not name or name in AVENUES or numbered(name) is not None or re.match(r"(West|East) \d", name) or length(b["pts"]) > LONG_M * 2:
@@ -445,40 +491,101 @@ def build(key: str, root: Path = ROOT) -> dict:
                  else max(ramp, key=lambda p: grid.street_at(*p)))
         south = min(ramp, key=lambda p: grid.street_at(*p))
         mx, my = centroid(ramp)
-        places.add("North end of the ramp", "ramp", *north, ["north end of the ramp", "top of the ramp", "the north end", "where the ramp starts",
-                                                             "the poster", "north end of the off ramp"], what="the off-ramp's north end, at St Clair Place")
-        places.add("South end of the ramp", "ramp", *south, ["south end of the ramp", "bottom of the ramp", "the south end", "the gore",
-                                                             "where the ramp leaves the highway", "south end of the off ramp"], what="the off-ramp's south end, at the parkway")
-        places.add("The middle of the ramp", "ramp", *nearest_on(ramp, mx, my), ["the ramp", "middle of the ramp", "the off ramp", "exit 12", "the exit ramp"],
-                   what="the off-ramp")
+        # Which end is the top: the bare-earth heights cannot say (the south end 3.77 m, the north end 3.91 m, the high
+        # point 13.6 m mid-ramp on its embankment), so the way traffic runs does: the northbound exit leaves the parkway at
+        # its south end (its start, bottom, foot) and comes off at St Clair Place at its north end (its end, top).
+        def ends(*what: str) -> list[str]:
+            return [f"{w} of the {r}" for w in what for r in ("ramp", "off ramp", "exit ramp")]
+        places.add("North end of the ramp", "ramp", *north, ["north end of the ramp", "the north end", "the poster", "north end of the off ramp",
+                                                             *ends("top", "end", "far end", "upper end"), "where the ramp ends", "where the ramp meets st clair",
+                                                             "the ramp at st clair"], what="the off-ramp's north end and top, at St Clair Place")
+        places.add("South end of the ramp", "ramp", *south, ["south end of the ramp", "the south end", "the gore", "south end of the off ramp",
+                                                             *ends("bottom", "foot", "start", "beginning", "lower end"), "where the ramp starts",
+                                                             "where the ramp leaves the highway", "where it leaves the parkway"],
+                   what="the off-ramp's south end and bottom, where it leaves the parkway")
+        places.add("The middle of the ramp", "ramp", *nearest_on(ramp, mx, my), ["the ramp", "middle of the ramp", "the off ramp", "exit 12", "the exit ramp",
+                                                                                 "halfway along the ramp"], what="the off-ramp's middle")
 
-    # a park area's courts, fields and buildings (in-the-park.json)
-    park_file = data("10-fetch-the-ground", key, "in-the-park.json", root)
-    if key and park_file.is_file():
-        park = read(park_file)
-        groups: dict[tuple[str, int], list] = defaultdict(list)
-        for f in park["facilities"]:
-            x, y = centroid(f["ring"])
-            groups[(f["label"], round(grid.street_at(x, y)))].append((x, y, f.get("name")))
-        for (label, n), pts in sorted(groups.items()):
-            x, y = centroid([(p[0], p[1]) for p in pts])
-            many = label if label.endswith("s") else label + "s"
+    # the park's courts, fields, named facilities and buildings (every area's in-the-park.json, carried into this area's
+    # metres: Exit 12N's board holds Riverside Park north of W 96th St, whose facilities the Riverside area surveyed)
+    origin = (float(site["origin"]["lat"]), float(site["origin"]["lon"]))
+    facilities, buildings = park_things(origin, root)
+    near = places.nearest_street if places.lines else (lambda x, y: round(grid.street_at(x, y)))
+    groups: dict[tuple[str, int], list] = defaultdict(list)
+    by_place: dict[str, list] = defaultdict(list)
+    by_name: dict[str, list] = defaultdict(list)
+    for f in facilities:
+        if not places.inside(*f["at"]):
+            continue
+        groups[(f["label"], near(*f["at"]))].append(f)
+        if f.get("place") and f["place"] != "Riverside Park":
+            by_place[f["place"]].append(f)
+        if f.get("name"):
+            by_name[f["name"]].append(f)
+    # a place the facilities stand in ("Skate Park And Basketball Courts") and a facility's own name, each one place
+    for name, fs in sorted({**by_place, **by_name}.items()):
+        x, y = centroid([f["at"] for f in fs])
+        sports = sorted({f["label"] for f in fs})
+        places.add(name, "sport", x, y, name_variants(name)[1:] + spoken_extras(name), what=", ".join(s.lower() for s in sports))
+    for (label, n), fs in sorted(groups.items()):
+        x, y = centroid([f["at"] for f in fs])
+        many = label if label.endswith("s") else label + "s"
+        o = f"{n}{suffix(n)}"
+        sport = SPORT_WORDS.get(fs[0]["sport"], [])
+        aka = [label, many, f"{many} at {o} street", f"{label} at {o} street", f"{o} street {many}", f"{many} near {o} street",
+               f"{many} by {o}", *sport, *[f"{w} at {o}" for w in sport[:1]]]  # a facility's own name is its own place, above
+        places.add(f"{many if len(fs) > 1 else label} near {short_street(n)}", "sport", x, y, aka, what=label.lower())
+    for b in buildings:
+        x, y = b["at"]
+        if not places.inside(x, y):
+            continue
+        if b.get("name"):
+            kind = "landmark" if (b.get("use") or "").lower() in ("monument", "memorial") else "building"
+            if once(b["name"], x, y):
+                places.add(b["name"], kind, x, y, name_variants(b["name"])[1:], what=(b.get("use") or kind).lower())
+        elif (b.get("use") or "").lower() == "comfort station":
+            n = near(x, y)
             o = f"{n}{suffix(n)}"
-            aka = [label, many, f"{many} at {o} street", f"{label} at {o} street", f"{o} street {many}", f"{many} near {o} street",
-                   f"{many} by {o}", *[p[2] for p in pts if p[2]]]
-            places.add(f"{many if len(pts) > 1 else label} near {short_street(n)}", "sport", x, y, aka, what=label.lower())
-        for b in park["buildings"]:
-            x, y = centroid(b["ring"])
-            if b.get("name"):
-                kind = "landmark" if (b.get("use") or "").lower() in ("monument", "memorial") else "building"
-                if once(b["name"], x, y):
-                    places.add(b["name"], kind, x, y, name_variants(b["name"])[1:], what=(b.get("use") or kind).lower())
-            elif (b.get("use") or "").lower() == "comfort station":
-                n = round(grid.street_at(x, y))
+            places.add(f"Bathroom near {short_street(n)}", "bathroom", x, y,
+                       ["bathroom", "bathrooms", "restroom", "comfort station", "toilets", f"bathroom at {o} street", f"restroom at {o} street",
+                        f"{o} street bathroom"], what="bathroom (comfort station)")
+
+    # what the map shows but names nowhere: playgrounds, gardens, dog runs (by the street they are nearest), and, beyond
+    # the surveyed park, OpenStreetMap's courts (15-scan-the-structures' play areas)
+    def unnamed(kind_word: str, kind: str, x: float, y: float, extra: list[str]) -> None:
+        if any(p["kind"] in (kind, "sport") and math.hypot(p["x"] - x, p["y"] - y) < 60 for p in places.items):
+            return  # a named one (or a surveyed court) is already here
+        n = near(x, y)
+        o = f"{n}{suffix(n)}"
+        w = kind_word.lower()
+        places.add(f"{kind_word} near {short_street(n)}", kind, x, y,
+                   [w, f"the {w}", f"{w} at {o} street", f"{w} near {o}", f"{o} street {w}", f"{w} by {o}", *extra], what=w)
+
+    for f in site["features"]:
+        if f.get("name") or not f.get("ring") or extent(f["ring"]) > HUGE_M:
+            continue
+        x, y = centroid(f["ring"])
+        if f["kind"] == "playground":
+            unnamed("Playground", "playground", x, y, ["kids playground", "swings", "the slide", "where the kids play"])
+        elif f["kind"] == "dog_park":
+            unnamed("Dog run", "dog run", x, y, ["dog park", "where the dogs run", "where people take their dogs"])
+        elif f["kind"] == "garden":
+            unnamed("Garden", "garden", x, y, ["community garden", "the flowers"])
+    play_file = data("15-scan-the-structures", key, "play-areas.json", root)
+    if play_file.is_file():
+        for a in read(play_file)["areas"]:
+            label = {"basketball": "Basketball court", "tennis": "Tennis court"}.get(a["kind"])
+            ring = a["rings"][0] if a.get("rings") else None
+            if not label or not ring:
+                continue
+            x, y = centroid(ring)
+            if places.inside(x, y) and not any(p["kind"] == "sport" and math.hypot(p["x"] - x, p["y"] - y) < 80 for p in places.items):
+                n = near(x, y)
                 o = f"{n}{suffix(n)}"
-                places.add(f"Bathroom near {short_street(n)}", "bathroom", x, y,
-                           ["bathroom", "bathrooms", "restroom", "comfort station", "toilets", f"bathroom at {o} street", f"restroom at {o} street",
-                            f"{o} street bathroom"], what="bathroom (comfort station)")
+                sport = SPORT_WORDS.get(a["kind"], [])
+                places.add(f"{label} near {short_street(n)}", "sport", x, y,
+                           [label, label + "s", f"{label}s at {o} street", f"{label}s near {o} street", f"{o} street {label}s", *sport],
+                           what=label.lower())
 
     return tree(key, region, places, lo, hi)
 

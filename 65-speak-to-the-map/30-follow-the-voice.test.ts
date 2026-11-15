@@ -195,6 +195,15 @@ describe("VoiceFlow with the voice index", () => {
     expect(add.views.at(-1)?.line).toBe("Put a new bench here?");
   });
 
+  it("a type's name said with no word for adding is the place that already has one", async () => {
+    const park = { ...stairs, label: "Skate Park And Basketball Courts" };
+    const go = withPlace({ action: "add:skate-park", by: "local" }, { status: "place", place: park, by: "local", how: "named", confidence: 0.9 });
+    expect((await go.flow.heard("the skate park")).did).toBe("done");
+    expect(go.did).toEqual([`spot -110,-450 ${SPOT_DISTANCE.place}`]);
+    const add = withPlace({ action: "add:add-bench", by: "local" }, { status: "place", place: stairs, by: "local", how: "named", confidence: 0.9 });
+    expect((await add.flow.heard("put a bench by the 96th street steps")).did).toBe("asked");
+  });
+
   it("a place named outright beats a named view; a view beats a place found only by being nearest", async () => {
     const a = withPlace({ action: "place:ramp" }, { status: "place", place: { ...stairs, label: "North end of the ramp" }, by: "local", how: "named", confidence: 0.9 });
     await a.flow.heard("north end of the ramp");
