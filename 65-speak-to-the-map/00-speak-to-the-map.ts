@@ -7,6 +7,7 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { DrawTools } from "@draw-proposals/00-draw-proposals";
 import type { Visits } from "@draw-proposals/86-visit-the-proposals";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
+import { AREA } from "@show-the-ground/12-know-the-area";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
 
@@ -24,22 +25,38 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
       await tools.vote(dir);
     },
     setLayer: (layer, on) => app.setLayer(layer, on),
-    startAdding: async (typeId) => {
-      // the type armed as the Add menu arms it, and put down where the view is centred, as a tap there would
+    // a place from the voice index: the camera keeps its heading and comes to the place's tile
+    goToSpot: (x, y, distance) => ground.rig.goTo({ x, y, headingDeg: ground.rig.state().heading, distance }, true),
+    focus: () => { const [x, y] = ground.rig.state().focus; return [x, y]; },
+    areaViews: AREA ? Object.keys(AREA.views) : null,
+    startAdding: async (typeId, at) => {
+      // the type armed as the Add menu arms it, and put down at the place said (else where the view is centred), as a tap there would
       tools.select(null);
       tools.setMode("place");
       await tools.setStyle({ typeId });
-      const [x, y] = ground.rig.state().focus;
+      const [x, y] = at ?? ground.rig.state().focus;
       try { await tools.placeDot(ground.grid.local.toLatLon(x, y)); } finally { tools.setMode("select"); }
     },
   };
 }
 
-/** Mount the microphone in `#voice-slot` when the chrome has one, else floating at the bottom right. */
-export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits): Voice | null {
+/** Where a phone's layout starts (20-show-the-ground/90-style-the-page.css's narrow block): there the dock, and the
+ *  voice slot in it, steps aside under a card, so the microphone floats on its own instead. */
+export const PHONE_QUERY = "(max-width: 900px)";
+
+/** Mount the microphone in `#voice-slot` at desk size, floating on a phone (or when the chrome has no slot), and move
+ *  it between the two as the window changes. Typed words stand in where the browser has no speech recognition. */
+export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits): Voice {
   const slot = document.getElementById("voice-slot");
-  const host = slot ?? document.body;
-  const voice = speakToTheMap(host, voiceActions(app, ground, tools, visits));
-  if (voice && !slot) voice.element.classList.add("floating");
+  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits));
+  const phone = window.matchMedia?.(PHONE_QUERY);
+  const place = () => {
+    const float = !slot || !!phone?.matches;
+    voice.element.classList.toggle("floating", float);
+    const host = float ? document.body : slot!;
+    if (voice.element.parentElement !== host) host.append(voice.element);
+  };
+  place();
+  phone?.addEventListener?.("change", place);
   return voice;
 }

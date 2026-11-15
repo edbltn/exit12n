@@ -1,8 +1,10 @@
 // What happens after a line is heard, without the DOM: the line is shown, decided, and either done at once (a move, a
 // list, a layer) or said back with one tap to confirm (a vote, a new proposal). Nothing is ever written from speech
 // alone, and a line the endpoint is not sure of is said to be not understood and does nothing.
-import { listTheActions, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
-import type { Decided } from "./20-ask-for-a-decision";
+// Each line is also looked up in the area's voice index (POST /api/decide/place) at the same time: a place it names
+// (the bench by the 96th Street steps) is where the camera goes, or where a new proposal said with it is put.
+import { listTheActions, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
+import type { Decided, FoundPlace, Spot } from "./20-ask-for-a-decision";
 import type { DecideChoice } from "./10-list-the-actions";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
@@ -18,8 +20,28 @@ export interface VoiceActions {
   /** Vote on the proposal `id` (the one that was open when the vote was said back). */
   vote(dir: 1 | -1, id: string): Promise<void>;
   setLayer(layer: Exclude<LayerSwitch, "both">, on: boolean): void | Promise<void>;
-  /** Arm the type and put it down at the middle of the view, as the Add menu and a tap would. */
-  startAdding(typeId: string): Promise<void>;
+  /** Arm the type and put it down at `at` (local metres), else the middle of the view, as the Add menu and a tap would. */
+  startAdding(typeId: string, at?: [number, number]): Promise<void>;
+  /** Fly the camera to a point (local metres) at a distance, keeping its heading. Without it, places are not looked up. */
+  goToSpot?(x: number, y: number, distance: number): void;
+  /** Where the camera looks now (local metres), to tell apart places that share a name. */
+  focus?(): [number, number];
+  /** The area's named views, or null for Exit 12N (whose views are the places of 10's PLACES). */
+  areaViews?: readonly string[] | null;
+}
+
+/** How far the camera stands from what it flies to: a place's tile, a street, a band of five streets. */
+export const SPOT_DISTANCE = { place: 140, street: 320, band: 700 } as const;
+/** A place found below this confidence is not flown to. */
+export const MIN_PLACE_CONFIDENCE = 0.3;
+
+type Target = { spot: Spot; at: [number, number]; distance: number };
+
+function targetOf(f: FoundPlace): Target | null {
+  if (f.confidence < MIN_PLACE_CONFIDENCE) return null;
+  if (f.status === "place" && f.place) return { spot: f.place, at: f.place.centre ?? [f.place.x, f.place.y], distance: SPOT_DISTANCE.place };
+  if (f.status === "partial" && f.node) return { spot: f.node, at: [f.node.x, f.node.y], distance: f.node.kind === "band" ? SPOT_DISTANCE.band : SPOT_DISTANCE.street };
+  return null;
 }
 
 export type VoiceState = "idle" | "listening" | "thinking" | "said" | "confirm";
@@ -31,11 +53,12 @@ export const MIN_ACT_CONFIDENCE = 0.3;
 export const CONFIRM_MS = 10_000;
 
 export type Outcome =
-  | { did: "done" | "asked"; action: VoiceAction; by: Decided["by"] }
+  | { did: "done" | "asked"; action: VoiceAction; by: Decided["by"]; place?: string }
   | { did: "not-understood" | "needs-open"; action: VoiceAction | null; by: Decided["by"] };
 
 export class VoiceFlow {
   private pending: VoiceAction | null = null;
+  private pendingAt: [number, number] | undefined = undefined;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   /** Each line heard takes the next number; an answer that comes back after a newer line was heard is dropped. */
   private latest = 0;
@@ -44,6 +67,8 @@ export class VoiceFlow {
   constructor(private readonly deps: {
     actions: VoiceActions;
     decide(question: string, choices: readonly DecideChoice[]): Promise<Decided>;
+    /** The place the words describe, in the area's voice index; absent, no place is looked up. */
+    findPlace?(question: string, near: [number, number] | null): Promise<FoundPlace>;
     show(v: VoiceView): void;
   }) {}
 
@@ -72,11 +97,29 @@ export class VoiceFlow {
     const mine = ++this.latest;
     this.cancel(false);
     this.set({ state: "thinking", heard: said, line: `“${said}”` });
-    const list = listTheActions(this.deps.actions.submissions());
-    const d = await this.deps.decide(said, list.choices);
+    const acts = this.deps.actions;
+    const list = listTheActions(acts.submissions(), placesFor(acts.areaViews ?? null));
+    const lookUp = acts.goToSpot && this.deps.findPlace ? this.deps.findPlace(said, acts.focus?.() ?? null) : null;
+    const [d, found] = await Promise.all([this.deps.decide(said, list.choices), lookUp ?? Promise.resolve(null)]);
     if (mine !== this.latest) return { did: "not-understood", action: null, by: d.by }; // a newer line was heard meanwhile
-    const action = d.action ? list.actionOf(d.action) ?? null : null;
-    if (!action || d.confidence < MIN_ACT_CONFIDENCE) {
+    let action = d.action ? list.actionOf(d.action) ?? null : null;
+    if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
+    const target = found ? targetOf(found) : null;
+    if (target && (!action || placeWins(action, d, found!))) {
+      acts.goToSpot!(target.at[0], target.at[1], target.distance);
+      this.set({ state: "said", line: `Going to ${target.spot.label}` });
+      return { did: "done", action: { kind: "go-place", view: target.spot.id, name: target.spot.label }, by: found!.by, place: target.spot.id };
+    }
+    if (action?.kind === "add" && target) {
+      // a new proposal at a named place: show the place first, then wait for the tap
+      acts.goToSpot!(target.at[0], target.at[1], target.distance);
+      this.pending = action;
+      this.pendingAt = target.at;
+      this.pendingTimer = setTimeout(() => this.cancel(), CONFIRM_MS);
+      this.set({ state: "confirm", line: `Put a new ${action.name} at ${target.spot.label}?` });
+      return { did: "asked", action, by: d.by, place: target.spot.id };
+    }
+    if (!action) {
       this.set({ state: "said", line: `“${said}”: not sure what to do with that` });
       return { did: "not-understood", action: null, by: d.by };
     }
@@ -99,10 +142,12 @@ export class VoiceFlow {
   /** The one tap that lets a vote or a new proposal through. */
   async confirm(): Promise<boolean> {
     const a = this.pending;
+    const at = this.pendingAt;
     if (!a) return false;
     this.cancel(false);
     try {
-      await this.run(a);
+      if (a.kind === "add" && at) await this.deps.actions.startAdding(a.typeId, at);
+      else await this.run(a);
     } catch (e) {
       console.warn("Voice", e);
       this.set({ state: "said", line: a.kind === "vote" ? "The vote did not go through" : "It could not be placed here" });
@@ -117,6 +162,7 @@ export class VoiceFlow {
     this.pendingTimer = null;
     const had = this.pending;
     this.pending = null;
+    this.pendingAt = undefined;
     if (show && had) this.set({ state: "idle", heard: "", line: "" });
   }
 
@@ -135,4 +181,15 @@ export class VoiceFlow {
         return;
     }
   }
+}
+
+/** Whether a found place goes before the action decided for the same words: a move to a named view or a proposal the
+ *  words did not name outright (the model's pick) gives way to a whole place found;
+ *  a vote, a list, a layer or a new proposal never does (a new proposal is put at the place instead). */
+function placeWins(action: VoiceAction, d: Decided, found: FoundPlace): boolean {
+  // a view the words named stands, unless they named a place outright ("north end of the ramp" is not "the ramp")
+  if (action.kind === "go-place") return found.status === "place" && (d.by !== "local" || found.how === "named");
+  // a proposal's name is a type ("bench"); a place named outright is one spot ("the bench by the 96th Street steps")
+  if (action.kind === "go-proposal") return found.status === "place" && (found.how === "named" || (found.by === "local" && d.by !== "local"));
+  return false;
 }

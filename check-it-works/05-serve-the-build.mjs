@@ -132,7 +132,7 @@ try {
 
   // ── the checks against the build, one at a time, each pointed at this API (and 40 at its Tales room) ──
   const before = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "30-find-hotspots.mjs", "32-list-the-proposals.mjs", "34-minimise-the-windows.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs"] // 38 and 74 (11/10) on an emulated phone; 40 (the Tales room) is not run: the room is no longer offered (11/4); // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
+  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "30-find-hotspots.mjs", "32-list-the-proposals.mjs", "34-minimise-the-windows.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs"] // 38 and 74 (11/10) on an emulated phone; 40 (the Tales room) is not run: the room is no longer offered (11/4); // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
   ok = budgetOk;
   for (const c of checks) {
     const outShot = `shots/build-${c.replace(/\.mjs$/, "")}.png`;

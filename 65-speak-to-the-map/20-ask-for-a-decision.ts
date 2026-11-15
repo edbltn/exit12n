@@ -37,3 +37,45 @@ export async function askForADecision(question: string, choices: readonly Decide
     return { action: null, confidence: 0, by: "offline", cached: false };
   }
 }
+
+/** A place in the area's voice index (POST /api/decide/place): its tile's centre is where the camera goes. */
+export interface Spot { id: string; label: string; kind: string; x: number; y: number; tile?: string; centre?: [number, number] }
+export interface FoundPlace {
+  /** place: one place (a tile); partial: only an area (a band of streets or one street); none: nothing named. */
+  status: "place" | "partial" | "none";
+  place: Spot | null;
+  node: Spot | null;
+  by: Decided["by"];
+  /** named: its whole name was said; street: by the cross street said; nearest: a shared name, the one nearest the camera; walk: the model. */
+  how?: "named" | "street" | "nearest" | "walk";
+  confidence: number;
+}
+
+const spotSchema = z.object({ id: z.string(), label: z.string(), kind: z.string(), x: z.number(), y: z.number(),
+  tile: z.string().optional(), centre: z.tuple([z.number(), z.number()]).optional() });
+const foundSchema = z.object({
+  status: z.enum(["place", "partial", "none"]),
+  place: spotSchema.nullable(),
+  node: spotSchema.nullable(),
+  by: z.enum(["cache", "local", "model", "fallback"]),
+  how: z.enum(["named", "street", "nearest", "walk"]).optional(),
+  confidence: z.number(),
+});
+const NOTHING: FoundPlace = { status: "none", place: null, node: null, by: "offline", confidence: 0 };
+
+/** Which place in the area's voice index the words describe; `near` is the camera's focus (local metres), which tells
+ *  apart places that share a name. Any failure is "none": the action alone then decides. */
+export async function askForAPlace(question: string, area: string, near: readonly [number, number] | null,
+  opts: { base?: string; fetchImpl?: typeof fetch } = {}): Promise<FoundPlace> {
+  const body = JSON.stringify({ app: "exit12n", area, question: question.slice(0, 500), ...(near ? { near: [Math.round(near[0]), Math.round(near[1])] } : {}) });
+  try {
+    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body };
+    const url = `${opts.base ?? API_BASE}/decide/place`;
+    const r = opts.fetchImpl ? await opts.fetchImpl(url, init) : await fetchWithin(url, init, "Finding the place", DECIDE_TIMEOUT_MS + 2000);
+    if (!r.ok) return NOTHING;
+    return foundSchema.parse(await r.json());
+  } catch (e) {
+    console.warn("Finding the place", e);
+    return NOTHING;
+  }
+}

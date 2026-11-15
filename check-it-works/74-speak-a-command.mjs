@@ -4,8 +4,8 @@
 // a final transcript. Each line must do its one action: trees and buildings off and on, a named place, the top
 // proposals, a proposal by name, back to the first view; a vote and a new proposal only after the one tap on Confirm,
 // nothing for a line it should not act on; and the line heard is shown. The vote and the new proposal run at desk size
-// (1440×900): on a phone the dock, and the microphone in it, steps aside while a proposal's card is up. A browser without speech recognition gets no
-// button. Whatever the check draws it deletes again. Refuses the shared stack unless --allow-shared.
+// (1440×900): on a phone the dock, and the microphone in it, steps aside while a proposal's card is up. A browser without speech recognition: the
+// button opens a line to type in instead. Whatever the check draws it deletes again. Refuses the shared stack unless --allow-shared.
 import { chromium, devices } from "playwright";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -62,10 +62,11 @@ try {
     return { ctx, page };
   }
 
-  // ── without speech recognition: no button ──
+  // ── without speech recognition: the button opens a line to type in (2026-11-15; check 76 types a place in it) ──
   const bare = await open(NO_RECOGNITION);
-  const bareCount = await bare.page.locator("#voice-mic").count();
-  say("No recognition, no button", bareCount === 0 && (await bare.page.evaluate(() => window.exit12n.voice === undefined)), `${bareCount} microphone buttons`);
+  await bare.page.locator("#voice-mic").click();
+  const typeShown = await bare.page.locator("#voice-input").isVisible().catch(() => false);
+  say("No recognition, a line to type in", typeShown, `the field ${typeShown ? "shown" : "absent"}`);
   await bare.ctx.close();
 
   // ── with it ──
@@ -85,8 +86,9 @@ try {
     const decided = page.waitForResponse((r) => r.url().endsWith("/decide"), { timeout: 15_000 });
     await page.evaluate((t) => window.__speak(t), text);
     const res = await decided;
-    await page.waitForFunction(() => ["said", "confirm"].includes(window.exit12n.voice.view().state), null, { timeout: 15_000 });
-    return { decided: await res.json(), view: await page.evaluate(() => window.exit12n.voice.view()), line: await page.locator("#voice-line").innerText() };
+    // the view as the line was decided, read in the same poll (a "said" line fades after 5 s, sooner than a slow frame)
+    const view = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v : null; }, null, { timeout: 15_000 })).jsonValue();
+    return { decided: await res.json(), view, line: view.line };
   }
   const layers = () => page.evaluate(() => ({ ...window.exit12n.state.layers }));
   /** Wait until the camera has stopped moving (its easing is slow in software WebGL), at most 20 s: still over three

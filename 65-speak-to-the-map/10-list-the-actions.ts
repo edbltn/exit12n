@@ -19,7 +19,8 @@ export type VoiceAction =
   | { kind: "layer"; layer: LayerSwitch; on: boolean }
   | { kind: "add"; typeId: string; name: string };
 
-/** The places a visitor may ask for, by the camera views 20-show-the-ground names. */
+/** The places a visitor may ask for by the camera's named views, for Exit 12N (20-show-the-ground names them); an area
+ *  offers only its whole map, and every other place comes from its voice index (50-build-the-voice-index.py). */
 export const PLACES: { view: string; name: string; keywords: string[] }[] = [
   { view: "ramp", name: "the ramp", keywords: ["the ramp", "off ramp", "exit ramp", "exit 12", "exit twelve", "the exit"] },
   { view: "viaduct", name: "the viaduct", keywords: ["viaduct", "riverside drive viaduct", "under the bridge", "the overpass"] },
@@ -66,12 +67,18 @@ export interface ActionList {
 
 /** The choices for one utterance: the fixed actions, the places, the proposals by name (the most voted of each, up to
  *  MAX_PROPOSALS names) and every placeable type. Stable for the same drawings, so the endpoint's cache keeps working. */
-export function listTheActions(submissions: readonly Submission[]): ActionList {
+/** An area's places: its whole map (the `whole` view), when it names one. */
+export function placesFor(areaViews: readonly string[] | null): typeof PLACES {
+  if (!areaViews) return PLACES;
+  return areaViews.includes("whole") ? [{ view: "whole", name: "the whole map", keywords: ["the whole map", "zoom out", "overview", "the whole park", "everything"] }] : [];
+}
+
+export function listTheActions(submissions: readonly Submission[], places: typeof PLACES = PLACES): ActionList {
   const byId = new Map<string, VoiceAction>();
   const choices: DecideChoice[] = [];
   const add = (c: DecideChoice, a: VoiceAction) => { choices.push(c); byId.set(c.id, a); };
   for (const { action, ...c } of FIXED) add(c, action);
-  for (const p of PLACES) add({ id: `place:${p.view}`, label: `Show me ${p.name}`, description: `Fly the camera to ${p.name}.`, keywords: p.keywords }, { kind: "go-place", view: p.view, name: p.name });
+  for (const p of places) add({ id: `place:${p.view}`, label: `Show me ${p.name}`, description: `Fly the camera to ${p.name}.`, keywords: p.keywords }, { kind: "go-place", view: p.view, name: p.name });
   const best = new Map<string, Submission>();
   for (const s of [...submissions].sort((a, b) => score(b) - score(a) || a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
     const name = spoken(nameOf(s)).toLowerCase();

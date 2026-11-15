@@ -1,7 +1,16 @@
 /* The microphone and its one line (40-show-the-microphone.ts), in the page's own tokens (20-show-the-ground/90-style-the-page.css).
    It sits in the chrome's #voice-slot when there is one; otherwise it floats at the bottom right, clear of the home indicator. */
 .voice { display: flex; align-items: center; gap: var(--space-2); pointer-events: auto; }
-.voice.floating { position: fixed; right: calc(var(--float-gutter) + env(safe-area-inset-right)); bottom: calc(var(--float-gutter) + 56px + env(safe-area-inset-bottom)); z-index: var(--z-chrome); flex-direction: row-reverse; }
+/* floating (on a phone, where the dock steps aside under a card): on the right under the top bar, so a card's sheet never
+   covers it; the line opens to its left */
+.voice.floating { position: fixed; right: calc(var(--float-gutter) + env(safe-area-inset-right));
+  top: calc(env(safe-area-inset-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); z-index: var(--z-chrome); flex-direction: row-reverse; }
+.voice.floating .voice-mic { width: 48px; height: 48px; }
+.voice-type { display: flex; gap: var(--space-1); margin: 0; }
+.voice-type[hidden] { display: none; }
+.voice-type input { width: min(62vw, 300px); min-height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: 0;
+  background: var(--paper); color: var(--ink-strong); font: inherit; font-size: 16px; } /* 16px: Safari zooms the page into a smaller field */
+.voice-type button { min-height: var(--control-compact); padding: 0 var(--space-3); border: 0; background: var(--accent); color: var(--paper); font: inherit; font-weight: var(--weight-strong); cursor: pointer; }
 .voice-mic { width: var(--control-height); height: var(--control-height); flex: none; display: grid; place-items: center; padding: 0; border-radius: 50%;
   border: 1px solid var(--plate-line); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); color: var(--ink); cursor: pointer; }
 .voice-mic:hover { color: var(--ink-strong); }

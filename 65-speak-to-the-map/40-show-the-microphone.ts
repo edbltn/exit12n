@@ -1,9 +1,12 @@
 // The microphone: one button and one line of feedback, mounted by one call (`speakToTheMap`) into whatever slot the
 // chrome gives it. Tap, speak, see what was heard, and the map does one thing from the closed list (10); a vote or a new
 // proposal waits for one tap on Confirm (30). The browser's own speech recognition does the listening (the Web Speech
-// API); this page never touches the audio and stores none. Without speech recognition there is no button at all.
+// API); this page never touches the audio and stores none. Where the browser has no speech recognition (Chrome on an
+// iPhone, Firefox) or the microphone is refused (Safari with Siri off says service-not-allowed), the same button opens
+// a line to type in instead, and the typed words go the same way.
 import "./45-style-the-microphone.css";
-import { askForADecision } from "./20-ask-for-a-decision";
+import { AREA_KEY } from "@show-the-ground/12-know-the-area";
+import { askForADecision, askForAPlace } from "./20-ask-for-a-decision";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
 
 /** The part of the Web Speech API this uses (Chrome and Safari still name it webkitSpeechRecognition). */
@@ -48,22 +51,32 @@ function plainLine(error: string): string {
   return "";
 }
 
-/** Mount the microphone in `host`; null (and nothing added) when this browser has no speech recognition. */
-export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null } = {}): Voice | null {
+/** The errors after which typing stands in for speech for the rest of the visit. */
+const NO_SPEECH = new Set(["not-allowed", "service-not-allowed", "network", "audio-capture", "language-not-supported"]);
+
+/** Mount the microphone in `host`: speech where the browser has it, a line to type in where it does not. */
+export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null } = {}): Voice {
   const Rec = opts.Recognition === undefined ? recognitionClass() : opts.Recognition;
-  if (!Rec) return null;
+  let typing = !Rec;
   const root = document.createElement("div");
   root.className = "voice";
-  root.innerHTML = `<button type="button" class="voice-mic" id="voice-mic" aria-label="Speak a command" aria-pressed="false">${MIC}</button>`
+  root.innerHTML = `<button type="button" class="voice-mic" id="voice-mic" aria-pressed="false">${MIC}</button>`
     + `<p class="voice-line" id="voice-line" aria-live="polite" hidden><span class="voice-words"></span>`
     + `<button type="button" class="voice-confirm" id="voice-confirm" hidden>Confirm</button>`
-    + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>×</button></p>`;
+    + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>×</button></p>`
+    + `<form class="voice-type" id="voice-type" hidden><input type="text" id="voice-input" enterkeyhint="go" autocomplete="off" autocapitalize="off"`
+    + ` aria-label="Type a command" placeholder="Where to? e.g. the 96th St steps" maxlength="200"><button type="submit">Go</button></form>`;
   host.append(root);
   const mic = root.querySelector<HTMLButtonElement>(".voice-mic")!;
   const line = root.querySelector<HTMLElement>(".voice-line")!;
   const words = root.querySelector<HTMLElement>(".voice-words")!;
   const confirm = root.querySelector<HTMLButtonElement>(".voice-confirm")!;
   const cancel = root.querySelector<HTMLButtonElement>(".voice-cancel")!;
+  const form = root.querySelector<HTMLFormElement>(".voice-type")!;
+  const input = root.querySelector<HTMLInputElement>("#voice-input")!;
+  const label = () => mic.setAttribute("aria-label", typing ? "Type a command" : "Speak a command");
+  label();
+  const openTyping = () => { form.hidden = false; line.hidden = true; input.focus(); };
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
   const show = (v: VoiceView) => {
@@ -76,11 +89,20 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     confirm.hidden = cancel.hidden = v.state !== "confirm";
     if (v.state === "said") clearTimer = setTimeout(() => flow.idle(), LINE_MS);
   };
-  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), show });
+  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), findPlace: (q, near) => askForAPlace(q, AREA_KEY, near), show });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    form.hidden = true;
+    input.value = "";
+    input.blur();
+    if (text) void flow.heard(text);
+  });
 
   let rec: Recognition | null = null;
   let gotFinal = false;
   mic.addEventListener("click", () => {
+    if (typing || !Rec) { if (form.hidden) openTyping(); else form.hidden = true; return; }
     if (rec) { rec.stop(); return; } // a second tap ends the listening; what was heard so far is decided
     gotFinal = false;
     const r = new Rec();
@@ -96,11 +118,14 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       }
       if (final.trim()) { gotFinal = true; void flow.heard(final); } else if (interim.trim()) flow.listening(interim.trim());
     };
-    r.onerror = (e) => { const said = plainLine(e.error); if (said) flow.failed(said); else flow.idle(); };
+    r.onerror = (e) => {
+      if (NO_SPEECH.has(e.error)) { typing = true; label(); flow.idle(); openTyping(); return; } // type instead, from now on
+      const said = plainLine(e.error); if (said) flow.failed(said); else flow.idle();
+    };
     r.onend = () => { rec = null; if (!gotFinal && flow.view.state === "listening") flow.idle(); };
     rec = r;
     flow.listening();
-    try { r.start(); } catch (e) { rec = null; console.warn("Starting speech recognition", e); flow.failed("The microphone could not start"); }
+    try { r.start(); } catch (e) { rec = null; console.warn("Starting speech recognition", e); typing = true; label(); flow.idle(); openTyping(); }
   });
   confirm.addEventListener("click", () => { void flow.confirm(); });
   cancel.addEventListener("click", () => flow.cancel());

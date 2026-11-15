@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import type { Decided } from "./20-ask-for-a-decision";
-import { VoiceFlow, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
+import type { Decided, FoundPlace } from "./20-ask-for-a-decision";
+import { SPOT_DISTANCE, VoiceFlow, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
 
 function setUp(answer: Partial<Decided>, open: { id: string; name: string } | null = null) {
   const did: string[] = [];
@@ -123,5 +123,85 @@ describe("VoiceFlow, when things overlap or fail", () => {
     await flow.heard("put a bench here");
     expect(await flow.confirm()).toBe(false);
     expect(views.at(-1)).toMatchObject({ state: "said", line: "It could not be placed here" });
+  });
+});
+
+describe("VoiceFlow with the voice index", () => {
+  const stairs = { id: "stairs-at-w-96th-st", label: "Stairs at W 96th St", kind: "steps", x: -120, y: -460, tile: "t-6_-23", centre: [-110, -450] as [number, number] };
+  const band = { id: "b95", label: "W 95th St to W 99th St", kind: "band", x: -100, y: -400 };
+  function withPlace(answer: Partial<Decided>, found: Partial<FoundPlace>, open: { id: string; name: string } | null = null) {
+    const did: string[] = [];
+    const views: VoiceView[] = [];
+    const flow = new VoiceFlow({
+      actions: {
+        submissions: () => [{ id: "p3", kind: "point", typeId: "add-bench", widthM: 2, coords: [[0, 0, 0]], authorId: "a", createdAt: 1, votes: [], note: null, color: "#888" } as Submission],
+        openProposal: () => open, goToProposal: (id) => { did.push(`go ${id}`); }, goToPlace: (v) => { did.push(`place ${v}`); },
+        openTop: () => { did.push("top"); }, firstView: () => { did.push("first"); }, vote: async (d, id) => { did.push(`vote ${d} ${id}`); },
+        setLayer: (l, on) => { did.push(`${l} ${on}`); },
+        startAdding: async (t, at) => { did.push(`add ${t}${at ? ` at ${at.join(",")}` : ""}`); },
+        goToSpot: (x, y, d) => { did.push(`spot ${x},${y} ${d}`); },
+        focus: () => [0, 0],
+      },
+      decide: async () => ({ action: null, confidence: 0.9, by: "local", cached: false, ...answer }),
+      findPlace: async () => ({ status: "none", place: null, node: null, by: "local", confidence: 0, ...found }),
+      show: (v) => views.push(v),
+    });
+    return { flow, did, views };
+  }
+
+  it("flies to the tile of a place said alone", async () => {
+    const { flow, did, views } = withPlace({ action: null }, { status: "place", place: stairs, confidence: 0.9 });
+    expect((await flow.heard("the bench by the 96th street steps")).did).toBe("done");
+    expect(did).toEqual([`spot -110,-450 ${SPOT_DISTANCE.place}`]);
+    expect(views.at(-1)?.line).toBe("Going to Stairs at W 96th St");
+  });
+
+  it("flies wider to an area when only the area was found", async () => {
+    const { flow, did } = withPlace({ action: null }, { status: "partial", node: band, by: "model", confidence: 0.7 });
+    await flow.heard("somewhere down around the nineties");
+    expect(did).toEqual([`spot -100,-400 ${SPOT_DISTANCE.band}`]);
+  });
+
+  it("puts a new proposal at the place it names, after the tap", async () => {
+    const { flow, did, views } = withPlace({ action: "add:add-bench" }, { status: "place", place: stairs, confidence: 0.9 });
+    expect((await flow.heard("put a bench by the 96th street steps")).did).toBe("asked");
+    expect(did).toEqual([`spot -110,-450 ${SPOT_DISTANCE.place}`]); // it shows where, before the tap
+    expect(views.at(-1)?.line).toBe("Put a new bench at Stairs at W 96th St?");
+    expect(await flow.confirm()).toBe(true);
+    expect(did.at(-1)).toBe("add add-bench at -110,-450");
+  });
+
+  it("a layer or the list beats a place, and a vote stays with the open proposal", async () => {
+    const a = withPlace({ action: "hide-trees" }, { status: "place", place: stairs, confidence: 0.9 });
+    await a.flow.heard("hide the trees");
+    expect(a.did).toEqual(["trees false"]);
+    const v = withPlace({ action: "vote-up" }, { status: "place", place: stairs, confidence: 0.9 }, { id: "p3", name: "Bench" });
+    await v.flow.heard("i like the bench by the steps");
+    await v.flow.confirm();
+    expect(v.did).toEqual(["vote 1 p3"]);
+  });
+
+  it("a place named outright beats a named view; a view beats a place found only by being nearest", async () => {
+    const a = withPlace({ action: "place:ramp" }, { status: "place", place: { ...stairs, label: "North end of the ramp" }, by: "local", how: "named", confidence: 0.9 });
+    await a.flow.heard("north end of the ramp");
+    expect(a.did).toEqual([`spot -110,-450 ${SPOT_DISTANCE.place}`]);
+    const b = withPlace({ action: "place:ramp" }, { status: "place", place: stairs, by: "local", how: "nearest", confidence: 0.6 });
+    await b.flow.heard("the ramp");
+    expect(b.did).toEqual(["place ramp"]);
+  });
+
+  it("a place named outright beats a proposal the model guessed, not one the words named", async () => {
+    const a = withPlace({ action: "go:p3", by: "model", confidence: 0.6 }, { status: "place", place: stairs, by: "local", confidence: 0.9 });
+    await a.flow.heard("the 96th street steps");
+    expect(a.did).toEqual([`spot -110,-450 ${SPOT_DISTANCE.place}`]);
+    const b = withPlace({ action: "go:p3", by: "local", confidence: 0.9 }, { status: "partial", node: band, by: "model", confidence: 0.6 });
+    await b.flow.heard("show me the bench");
+    expect(b.did).toEqual(["go p3"]);
+    const c = withPlace({ action: "go:p3", by: "local", confidence: 0.9 }, { status: "place", place: stairs, by: "local", how: "nearest", confidence: 0.6 });
+    await c.flow.heard("show me the bench");
+    expect(c.did).toEqual(["go p3"]);
+    const d = withPlace({ action: "go:p3", by: "local", confidence: 0.9 }, { status: "place", place: stairs, by: "local", how: "named", confidence: 0.9 });
+    await d.flow.heard("the bench by the 96th street steps");
+    expect(d.did).toEqual([`spot -110,-450 ${SPOT_DISTANCE.place}`]);
   });
 });
