@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { areaForks, areaKeys } from "./35-keep-one-map-library";
+import { areaForks, areaKeys, interfaceForks } from "./35-keep-one-map-library";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -11,6 +11,10 @@ describe("one library draws every area's map", () => {
   it("the tree has no area-specific copy of any map, ground or texture module", () => {
     expect(areaKeys(ROOT)).toContain("riverside-85-120");
     expect(areaForks(ROOT)).toEqual([]);
+  });
+
+  it("the interface (camera, controls, panels, cards, top bar, instructions) is one: no stylesheet rule keyed to an area, and only the listed files read the area", () => {
+    expect(interfaceForks(ROOT)).toEqual([]);
   });
 
   it("the ground, texture and shader modules never read the area setting, so both areas build them from the same source", () => {
@@ -53,6 +57,17 @@ describe("one library draws every area's map", () => {
       const found = areaForks(r);
       expect(found.some((f) => /44-lay-the-streets\.ts: names the area riverside-85-120/.test(f))).toBe(true);
       expect(found.some((f) => /41-hide-the-tiling\.ts: reads the area setting/.test(f))).toBe(true);
+    });
+    it("an interface rule keyed to the area, or a control that reads it", () => {
+      const r = tree({
+        "20-show-the-ground/90-style-the-page.css": "body[data-area] .tool { height: 52px; }\n",
+        "30-draw-proposals/70-offer-a-shortcut.ts": "import { AREA } from \"@show-the-ground/12-know-the-area\";\nif (AREA) hide();\n",
+        "05-start-the-app.ts": "import { AREA } from \"@show-the-ground/12-know-the-area\";\n",
+      });
+      const found = interfaceForks(r);
+      expect(found.some((f) => /90-style-the-page\.css: a rule keyed to the area/.test(f))).toBe(true);
+      expect(found.some((f) => /70-offer-a-shortcut\.ts: reads the area/.test(f))).toBe(true);
+      expect(found.some((f) => /05-start-the-app/.test(f))).toBe(false); // the page's title and logo: listed
     });
     it("a clean tree is clean, and the files that may read the area do", () => {
       const r = tree({ "20-show-the-ground/40-drape-the-ortho.ts": big, "20-show-the-ground/12-know-the-area.ts": "export const AREA_KEY = import.meta.env.VITE_AREA;\n" });

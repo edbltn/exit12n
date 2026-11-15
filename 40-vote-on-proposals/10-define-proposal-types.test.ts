@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
 import { CUSTOM_TYPE_ID, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
@@ -96,5 +96,45 @@ describe("an area's own place menu", () => {
   });
   it("is not limited on Exit 12N's page", () => {
     expect(MENU_IS_LIMITED).toBe(false);
+  });
+});
+
+// Each area keeps its own vote types (Eric, 2026-11-15: "keep the available vote types separate per site"), while the
+// interface that offers them is one: the types come from the area's file alone, so the module is built here once for
+// Exit 12N's page (no area) and once for Riverside's, each from a fresh import.
+describe("vote types stay separate per area", () => {
+  type Types = typeof import("./10-define-proposal-types");
+  async function typesFor(area: string): Promise<Types> {
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", area);
+    try { return await import("./10-define-proposal-types"); } finally { vi.unstubAllEnvs(); }
+  }
+  const riversideOnly = ["ponding-after-rain", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem"];
+
+  it("Exit 12N offers none of Riverside's own types, and no area's limit on its menu", async () => {
+    const x = await typesFor("");
+    expect(x.AREA_TYPES).toEqual([]);
+    expect(x.MENU_IS_LIMITED).toBe(false);
+    for (const id of riversideOnly) expect(x.TYPES_BY_ID.has(id), id).toBe(false);
+    expect(x.PLACE_PRESETS.some((t) => riversideOnly.includes(t.id))).toBe(false);
+    expect(x.typesOfKind("line").length).toBeGreaterThan(0); // paths are Exit 12N's
+  });
+
+  it("Riverside offers exactly its own list on the Add menu, its own types among them, and no paths", async () => {
+    const r = await typesFor("riverside-85-120");
+    expect(r.MENU_IS_LIMITED).toBe(true);
+    expect(r.AREA_TYPES.map((t) => t.id)).toEqual(riversideOnly);
+    for (const id of riversideOnly) expect(r.TYPES_BY_ID.get(id)?.kind, id).toBe("point");
+    expect(r.PLACE_PRESETS.map((t) => t.id)).toEqual(["ponding-after-rain", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem", "drinking-fountain", "add-bench", "litter-and-recycling-bins", "add-planter-boxes", "wayfinding-sign"]);
+    expect(r.PLACE_PRESETS.some((t) => t.id === r.CUSTOM_TYPE_ID)).toBe(false); // no create-your-own
+    expect(r.defaultTypeFor("point").id).toBe("ponding-after-rain");
+  });
+
+  it("the two builds do not leak into each other", async () => {
+    const r = await typesFor("riverside-85-120");
+    const x = await typesFor("");
+    expect(r.PLACE_PRESETS.length).toBe(10);
+    expect(x.PLACE_PRESETS.length).toBeGreaterThan(10);
+    expect(x.PROPOSAL_TYPES.length).toBe(r.PROPOSAL_TYPES.length - riversideOnly.length);
   });
 });

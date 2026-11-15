@@ -17,6 +17,7 @@ import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { NamedStore, People, keptName } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
+import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
@@ -102,7 +103,10 @@ async function main(app: App, debug: DebugHandle) {
   void opened.finally(() => { clearTimeout(slow); if (shown === CONNECTING) app.clearStatus(); });
   const named = opened.then(({ people }) => askYourName(app, people)).then((namePlate) => { debug.namePlate = namePlate; },
     (e: unknown) => app.report(e, "Asking your name"));
+  // the browser's question about the visitor's position goes up now, while the ground loads (39)
+  const whereYouAre = askWhereYouAre();
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
+  standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N"); // the dock's locate button, and the opening view (39)
   showTheScale(ground); // the scale bar and the standing figure (20/72)
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
   const { store, authorId, voterId, people, api, later } = await opened;
