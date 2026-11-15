@@ -37,6 +37,11 @@ export const RIG = {
   pressSlopPx: 5,
   /** A finger held this long (ms) within the slop takes the armed object's ghost; one that moves sooner pans. */
   touchHoldMs: 150,
+  /** Two fingers turn the map only once they have turned this far (degrees): a pinch that is a zoom drifts a few
+   *  degrees as hands do, and the map should not turn with it. Past it the map follows the fingers one to one. */
+  pinchTurnSlopDeg: 8,
+  /** A finger's press that moves no further than this (px) is still a tap: a fingertip wanders more than a mouse. */
+  touchTapSlopPx: 10,
 };
 export type RigConfig = typeof RIG;
 
@@ -368,6 +373,9 @@ export class CameraRig {
   }
 }
 
+/** An angle in radians as the turn from 0 by the short way, in (-π, π]. */
+function wrapRad(r: number): number { return r - 2 * Math.PI * Math.round(r / (2 * Math.PI)); }
+
 function wrap180(deg: number): number { return MathUtils.euclideanModulo(deg + 180, 360) - 180; }
 
 export interface SteerOptions {
@@ -394,18 +402,20 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   let gesture:
     | { kind: "pan"; grab: Vector3 }
     | { kind: "turn"; lastX: number; double?: boolean }
-    | { kind: "pinch"; grab: Vector3; sep: number; angle: number; distance: number; heading: number }
+    | { kind: "pinch"; grab: Vector3; sep: number; angle: number; distance: number; heading: number; turning: boolean }
     | null = null;
   const ndc = new Vector2();
   /** The last click (a press let go where it went down), and whether a double press has turned the view since
    *  (then its dblclick does not recentre). */
   let lastClick: Press | null = null, pressedAt: Press | null = null, doubleTurned = false;
+  /** A finger's pan holds until the finger has left the tap's slop (a tap wanders; the camera should not wander with it). */
+  let panStarted = true;
 
   const two = () => { const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sep: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) }; };
-  const begin = (ev: { button: number; shiftKey: boolean; timeStamp: number }) => {
+  const begin = (ev: { button: number; shiftKey: boolean; timeStamp: number; pointerType?: string }) => {
     if (pointers.size >= 2) {
       const g = two(), grab = groundAt(g.mx, g.my);
-      gesture = grab ? { kind: "pinch", grab, sep: Math.max(1, g.sep), angle: g.angle, distance: rig.target.distance, heading: rig.target.headingDeg } : null;
+      gesture = grab ? { kind: "pinch", grab, sep: Math.max(1, g.sep), angle: g.angle, distance: rig.target.distance, heading: rig.target.headingDeg, turning: false } : null;
       return;
     }
     const [only] = [...pointers.values()];
@@ -416,6 +426,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     // the hand grabs the ground at the focus height, so the focus slides along that level
     const grab = rig.grabAt(ndcOf(only.x, only.y, ndc), new Vector3());
     gesture = grab ? { kind: "pan", grab } : null;
+    panStarted = ev.pointerType !== "touch" || !pressedAt;
   };
 
   element.addEventListener("pointerdown", (ev) => {
@@ -439,6 +450,10 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     if (!p || !gesture) return;
     if (!rig.enabled) { release(); return; }
     p.x = ev.clientX; p.y = ev.clientY;
+    if (gesture.kind === "pan" && !panStarted && pressedAt) {
+      if (Math.hypot(p.x - pressedAt.x, p.y - pressedAt.y) <= rig.config.touchTapSlopPx) return;
+      panStarted = true; // the ground the finger first touched is still the one it holds: the view catches up, eased by the damping
+    }
     // a hand on the view (lighter frames) only once it moves it: a click does not change the resolution
     rig.interacting = true;
     if (gesture.kind === "pan") rig.dragTo(gesture.grab, ndcOf(p.x, p.y, ndc));
@@ -448,8 +463,15 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     }
     else if (pointers.size >= 2) {
       const g = two();
-      rig.setDistance(gesture.distance * gesture.sep / Math.max(1, g.sep));
-      rig.setHeading(gesture.heading - MathUtils.radToDeg(g.angle - gesture.angle));
+      const want = gesture.distance * gesture.sep / Math.max(1, g.sep);
+      rig.setDistance(want);
+      // at a zoom limit the camera stops but the fingers go on: measure the way back from here, not from where the
+      // fingers would have taken it, or closing them again does nothing until they are back where the limit was
+      if (rig.target.distance !== want) { gesture.distance = rig.target.distance; gesture.sep = Math.max(1, g.sep); }
+      // the turn starts once the fingers have turned past the slop, then follows them
+      const turned = wrapRad(g.angle - gesture.angle), slop = MathUtils.degToRad(rig.config.pinchTurnSlopDeg);
+      if (!gesture.turning && Math.abs(turned) > slop) { gesture.turning = true; gesture.angle += Math.sign(turned) * slop; }
+      if (gesture.turning) rig.setHeading(gesture.heading - MathUtils.radToDeg(wrapRad(g.angle - gesture.angle)));
       rig.holdUnder(gesture.grab, ndcOf(g.mx, g.my, ndc));
     }
   });

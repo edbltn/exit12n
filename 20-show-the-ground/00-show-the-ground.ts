@@ -62,6 +62,8 @@ export interface Ground {
   canvas: HTMLCanvasElement;
   /** The camera rig (focus, heading, zoom; the pitch follows the zoom). */
   rig: CameraRig;
+  /** The view the page opens on and Home goes back to (the area's own `start`; 36 for Exit 12N). */
+  start: Pose;
   /** Draw a frame soon (many requests in one frame draw once). */
   requestRender(): void;
   frameStats: FrameStats;
@@ -448,7 +450,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   }
 
   return {
-    grid, grids, region, overlay, scene, camera, canvas: renderer.domElement, rig, requestRender, frameStats, rail, chrome, pick, surfaceHeightAt,
+    grid, grids, region, overlay, scene, camera, canvas: renderer.domElement, rig, start: { ...views.start! }, requestRender, frameStats, rail, chrome, pick, surfaceHeightAt,
     controls: chromeParts,
     screenOf(x, y) {
       const v = new Vector3(x, surfaceHeightAt(x, y), -y).project(camera), r = renderer.domElement.getBoundingClientRect();

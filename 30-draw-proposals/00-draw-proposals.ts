@@ -38,6 +38,7 @@ import { loadParkThings } from "./66-find-the-park-things";
 import { ChangeObjects, loadWhatIsThere, pickStanding, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
+import { clickOrTap, onATouchScreen } from "@show-the-ground/76-word-it-for-the-hand";
 
 export type { Mode };
 
@@ -262,7 +263,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     g.last = ev;
     // a press that has not left the click's few pixels is still a click (on a bend: it removes it)
-    if (!g.dragged && Math.hypot(ev.clientX - g.from.x, ev.clientY - g.from.y) <= DRAG_PX) return;
+    if (!g.dragged && Math.hypot(ev.clientX - g.from.x, ev.clientY - g.from.y) <= (ev.pointerType === "touch" ? RIG.touchTapSlopPx : DRAG_PX)) return;
     g.dragged = true;
     if (g.framed) return; // one pick a frame: a drag sends far more moves than frames
     g.framed = true;
@@ -541,7 +542,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (src.kind === "point") { tool.placeTurnDeg = 0; tool.turnPlacement(src.rotationDeg ?? 0); }
     copying = { typeId: src.typeId, note: src.note ?? null, label: src.label ?? null, ...(src.shape === "square" && src.lengthM ? { lengthM: src.lengthM } : {}) };
     app.setMenu(null);
-    app.status(`Placing a copy of ${plainName(src)} · ${src.kind === "line" ? "press on the ground and drag to draw it" : "click the map to put it down"} · Escape cancels`, "info");
+    app.status(`Placing a copy of ${plainName(src)} · ${src.kind === "line" ? "press on the ground and drag to draw it" : `${clickOrTap()} the map to put it down`}${onATouchScreen() ? "" : " · Escape cancels"}`, "info");
     canvas.focus({ preventScroll: true });
     refreshGhost();
   }
@@ -610,7 +611,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   canvas.addEventListener("pointerdown", (ev) => { down = { x: ev.clientX, y: ev.clientY, button: ev.button }; });
   canvas.addEventListener("pointerup", (ev) => {
     const d = down; down = null;
-    if (!d || d.button !== 0 || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > DRAG_PX) return;
+    if (!d || d.button !== 0 || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > (ev.pointerType === "touch" ? RIG.touchTapSlopPx : DRAG_PX)) return;
     onClick(ev.clientX, ev.clientY);
   });
   // A double-click recentres the camera, only with the select tool.
