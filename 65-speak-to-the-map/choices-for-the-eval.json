@@ -502,13 +502,25 @@
    "keywords": [
     "add tree",
     "put tree",
-    "new tree",
+    "place tree",
     "tree here",
+    "add shade tree",
+    "put shade tree",
+    "place shade tree",
     "shade tree here",
+    "add street tree",
+    "put street tree",
+    "place street tree",
     "street tree here",
+    "add trees",
+    "put trees",
+    "place trees",
     "trees here",
+    "add orchard",
+    "put orchard",
+    "place orchard",
     "orchard here",
-    "fruit tree here"
+    "new tree"
    ]
   },
   {
@@ -518,10 +530,17 @@
    "keywords": [
     "add bench",
     "put bench",
-    "new bench",
+    "place bench",
     "bench here",
+    "add benches",
+    "put benches",
+    "place benches",
     "benches here",
-    "park bench here"
+    "add park bench",
+    "put park bench",
+    "place park bench",
+    "park bench here",
+    "new bench"
    ]
   },
   {
@@ -531,15 +550,25 @@
    "keywords": [
     "add seating",
     "put seating",
-    "new seating",
+    "place seating",
     "seating here",
+    "add chairs",
+    "put chairs",
+    "place chairs",
     "chairs here",
+    "add tables",
+    "put tables",
+    "place tables",
     "tables here",
+    "add cafe tables",
+    "put cafe tables",
+    "place cafe tables",
     "cafe tables here",
+    "add lounge chairs",
+    "put lounge chairs",
+    "place lounge chairs",
     "lounge chairs here",
-    "movable chairs here",
-    "umbrellas here",
-    "hammock here"
+    "new seating"
    ]
   },
   {
@@ -549,12 +578,25 @@
    "keywords": [
     "add Food truck",
     "put Food truck",
-    "new Food truck",
+    "place Food truck",
     "Food truck here",
+    "add food cart",
+    "put food cart",
+    "place food cart",
     "food cart here",
+    "add taco truck",
+    "put taco truck",
+    "place taco truck",
     "taco truck here",
+    "add ice cream truck",
+    "put ice cream truck",
+    "place ice cream truck",
     "ice cream truck here",
-    "street food here"
+    "add street food",
+    "put street food",
+    "place street food",
+    "street food here",
+    "new Food truck"
    ]
   },
   {
@@ -564,10 +606,17 @@
    "keywords": [
     "add Ping-pong table",
     "put Ping-pong table",
-    "new Ping-pong table",
+    "place Ping-pong table",
     "Ping-pong table here",
+    "add ping pong",
+    "put ping pong",
+    "place ping pong",
     "ping pong here",
-    "table tennis here"
+    "add table tennis",
+    "put table tennis",
+    "place table tennis",
+    "table tennis here",
+    "new Ping-pong table"
    ]
   },
   {
@@ -577,13 +626,25 @@
    "keywords": [
     "add Skate park",
     "put Skate park",
-    "new Skate park",
+    "place Skate park",
     "Skate park here",
+    "add skatepark",
+    "put skatepark",
+    "place skatepark",
     "skatepark here",
+    "add skate spot",
+    "put skate spot",
+    "place skate spot",
     "skate spot here",
+    "add bmx",
+    "put bmx",
+    "place bmx",
     "bmx here",
+    "add pump track",
+    "put pump track",
+    "place pump track",
     "pump track here",
-    "roller rink here"
+    "new Skate park"
    ]
   },
   {
@@ -593,16 +654,25 @@
    "keywords": [
     "add planter boxes",
     "put planter boxes",
-    "new planter boxes",
+    "place planter boxes",
     "planter boxes here",
+    "add planter",
+    "put planter",
+    "place planter",
     "planter here",
+    "add planters",
+    "put planters",
+    "place planters",
     "planters here",
+    "add flower box",
+    "put flower box",
+    "place flower box",
     "flower box here",
+    "add flower bed",
+    "put flower bed",
+    "place flower bed",
     "flower bed here",
-    "garden here",
-    "hedge here",
-    "shrubs here",
-    "reading garden here"
+    "new planter boxes"
    ]
   },
   {
@@ -612,15 +682,25 @@
    "keywords": [
     "add intersection lighting",
     "put intersection lighting",
-    "new intersection lighting",
+    "place intersection lighting",
     "intersection lighting here",
+    "add street light",
+    "put street light",
+    "place street light",
     "street light here",
+    "add streetlight",
+    "put streetlight",
+    "place streetlight",
     "streetlight here",
+    "add lighting",
+    "put lighting",
+    "place lighting",
     "lighting here",
+    "add lamp post",
+    "put lamp post",
+    "place lamp post",
     "lamp post here",
-    "lights here",
-    "light at night here",
-    "dark corner here"
+    "new intersection lighting"
    ]
   },
   {
@@ -630,12 +710,25 @@
    "keywords": [
     "add bus shelter",
     "put bus shelter",
-    "new bus shelter",
+    "place bus shelter",
     "bus shelter here",
+    "add bus stop",
+    "put bus stop",
+    "place bus stop",
     "bus stop here",
+    "add shelter",
+    "put shelter",
+    "place shelter",
     "shelter here",
+    "add transit stop",
+    "put transit stop",
+    "place transit stop",
     "transit stop here",
-    "bus bench here"
+    "add bus bench",
+    "put bus bench",
+    "place bus bench",
+    "bus bench here",
+    "new bus shelter"
    ]
   },
   {
@@ -645,13 +738,25 @@
    "keywords": [
     "add Playground",
     "put Playground",
-    "new Playground",
+    "place Playground",
     "Playground here",
+    "add play area",
+    "put play area",
+    "place play area",
     "play area here",
+    "add swings",
+    "put swings",
+    "place swings",
     "swings here",
+    "add slide",
+    "put slide",
+    "place slide",
     "slide here",
+    "add jungle gym",
+    "put jungle gym",
+    "place jungle gym",
     "jungle gym here",
-    "play structure here"
+    "new Playground"
    ]
   },
   {
@@ -661,9 +766,41 @@
    "keywords": [
     "add Tennis court",
     "put Tennis court",
-    "new Tennis court",
+    "place Tennis court",
     "Tennis court here",
-    "tennis here"
+    "add tennis",
+    "put tennis",
+    "place tennis",
+    "tennis here",
+    "new Tennis court"
+   ]
+  },
+  {
+   "id": "add:clay-tennis-court",
+   "label": "Put a new Clay Tennis Court here",
+   "description": "Create a new proposal for one more Clay Tennis Court at this spot (add, put, build, I want one here): A tennis court with a red clay surface.",
+   "keywords": [
+    "add Clay Tennis Court",
+    "put Clay Tennis Court",
+    "place Clay Tennis Court",
+    "Clay Tennis Court here",
+    "add clay court",
+    "put clay court",
+    "place clay court",
+    "clay court here",
+    "add clay courts",
+    "put clay courts",
+    "place clay courts",
+    "clay courts here",
+    "add clay tennis",
+    "put clay tennis",
+    "place clay tennis",
+    "clay tennis here",
+    "add clay tennis courts",
+    "put clay tennis courts",
+    "place clay tennis courts",
+    "clay tennis courts here",
+    "new Clay Tennis Court"
    ]
   },
   {
@@ -673,10 +810,17 @@
    "keywords": [
     "add Basketball court",
     "put Basketball court",
-    "new Basketball court",
+    "place Basketball court",
     "Basketball court here",
+    "add basketball",
+    "put basketball",
+    "place basketball",
     "basketball here",
-    "hoops here"
+    "add hoops",
+    "put hoops",
+    "place hoops",
+    "hoops here",
+    "new Basketball court"
    ]
   },
   {
@@ -686,15 +830,25 @@
    "keywords": [
     "add Market stalls",
     "put Market stalls",
-    "new Market stalls",
+    "place Market stalls",
     "Market stalls here",
+    "add market",
+    "put market",
+    "place market",
     "market here",
+    "add farmers market",
+    "put farmers market",
+    "place farmers market",
     "farmers market here",
+    "add greenmarket",
+    "put greenmarket",
+    "place greenmarket",
     "greenmarket here",
+    "add flea market",
+    "put flea market",
+    "place flea market",
     "flea market here",
-    "stall here",
-    "vendor here",
-    "pop-up shop here"
+    "new Market stalls"
    ]
   },
   {
@@ -704,17 +858,25 @@
    "keywords": [
     "add Public art",
     "put Public art",
-    "new Public art",
+    "place Public art",
     "Public art here",
+    "add mural",
+    "put mural",
+    "place mural",
     "mural here",
+    "add sculpture",
+    "put sculpture",
+    "place sculpture",
     "sculpture here",
+    "add statue",
+    "put statue",
+    "place statue",
     "statue here",
+    "add art installation",
+    "put art installation",
+    "place art installation",
     "art installation here",
-    "outdoor movies here",
-    "memorial here",
-    "monument here",
-    "history plaque here",
-    "light art here"
+    "new Public art"
    ]
   },
   {
@@ -724,13 +886,25 @@
    "keywords": [
     "add Rain garden",
     "put Rain garden",
-    "new Rain garden",
+    "place Rain garden",
     "Rain garden here",
+    "add bioswale",
+    "put bioswale",
+    "place bioswale",
     "bioswale here",
+    "add swale",
+    "put swale",
+    "place swale",
     "swale here",
+    "add wetland",
+    "put wetland",
+    "place wetland",
     "wetland here",
+    "add pond",
+    "put pond",
+    "place pond",
     "pond here",
-    "stormwater garden here"
+    "new Rain garden"
    ]
   },
   {
@@ -740,11 +914,21 @@
    "keywords": [
     "add Pickleball court",
     "put Pickleball court",
-    "new Pickleball court",
+    "place Pickleball court",
     "Pickleball court here",
+    "add pickleball",
+    "put pickleball",
+    "place pickleball",
     "pickleball here",
+    "add pickle ball",
+    "put pickle ball",
+    "place pickle ball",
     "pickle ball here",
-    "pickle ball court here"
+    "add pickle ball court",
+    "put pickle ball court",
+    "place pickle ball court",
+    "pickle ball court here",
+    "new Pickleball court"
    ]
   },
   {
@@ -754,15 +938,25 @@
    "keywords": [
     "add Sand volleyball court",
     "put Sand volleyball court",
-    "new Sand volleyball court",
+    "place Sand volleyball court",
     "Sand volleyball court here",
+    "add volleyball",
+    "put volleyball",
+    "place volleyball",
     "volleyball here",
+    "add beach volleyball",
+    "put beach volleyball",
+    "place beach volleyball",
     "beach volleyball here",
+    "add sand volleyball",
+    "put sand volleyball",
+    "place sand volleyball",
     "sand volleyball here",
+    "add volleyball court",
+    "put volleyball court",
+    "place volleyball court",
     "volleyball court here",
-    "sand pit here",
-    "sand court here",
-    "volleyball pit here"
+    "new Sand volleyball court"
    ]
   },
   {
@@ -772,13 +966,25 @@
    "keywords": [
     "add Ring trek",
     "put Ring trek",
-    "new Ring trek",
+    "place Ring trek",
     "Ring trek here",
+    "add monkey bars",
+    "put monkey bars",
+    "place monkey bars",
     "monkey bars here",
+    "add monkey rings",
+    "put monkey rings",
+    "place monkey rings",
     "monkey rings here",
+    "add overhead rings",
+    "put overhead rings",
+    "place overhead rings",
     "overhead rings here",
+    "add overhead ladder",
+    "put overhead ladder",
+    "place overhead ladder",
     "overhead ladder here",
-    "rings here"
+    "new Ring trek"
    ]
   },
   {
@@ -788,13 +994,25 @@
    "keywords": [
     "add Handball court",
     "put Handball court",
-    "new Handball court",
+    "place Handball court",
     "Handball court here",
+    "add handball",
+    "put handball",
+    "place handball",
     "handball here",
+    "add handball wall",
+    "put handball wall",
+    "place handball wall",
     "handball wall here",
+    "add wall ball",
+    "put wall ball",
+    "place wall ball",
     "wall ball here",
+    "add wallball",
+    "put wallball",
+    "place wallball",
     "wallball here",
-    "one wall here"
+    "new Handball court"
    ]
   },
   {
@@ -804,12 +1022,25 @@
    "keywords": [
     "add Bocce court",
     "put Bocce court",
-    "new Bocce court",
+    "place Bocce court",
     "Bocce court here",
+    "add bocce",
+    "put bocce",
+    "place bocce",
     "bocce here",
+    "add bocce ball",
+    "put bocce ball",
+    "place bocce ball",
     "bocce ball here",
+    "add boules",
+    "put boules",
+    "place boules",
     "boules here",
-    "petanque here"
+    "add petanque",
+    "put petanque",
+    "place petanque",
+    "petanque here",
+    "new Bocce court"
    ]
   },
   {
@@ -819,15 +1050,25 @@
    "keywords": [
     "add Mini pitch",
     "put Mini pitch",
-    "new Mini pitch",
+    "place Mini pitch",
     "Mini pitch here",
+    "add soccer field",
+    "put soccer field",
+    "place soccer field",
     "soccer field here",
+    "add soccer pitch",
+    "put soccer pitch",
+    "place soccer pitch",
     "soccer pitch here",
+    "add futsal",
+    "put futsal",
+    "place futsal",
     "futsal here",
+    "add turf field",
+    "put turf field",
+    "place turf field",
     "turf field here",
-    "football pitch here",
-    "cricket here",
-    "ball field here"
+    "new Mini pitch"
    ]
   },
   {
@@ -837,17 +1078,25 @@
    "keywords": [
     "add Fitness station",
     "put Fitness station",
-    "new Fitness station",
+    "place Fitness station",
     "Fitness station here",
+    "add fitness equipment",
+    "put fitness equipment",
+    "place fitness equipment",
     "fitness equipment here",
+    "add outdoor gym",
+    "put outdoor gym",
+    "place outdoor gym",
     "outdoor gym here",
+    "add exercise equipment",
+    "put exercise equipment",
+    "place exercise equipment",
     "exercise equipment here",
+    "add pull up bars",
+    "put pull up bars",
+    "place pull up bars",
     "pull up bars here",
-    "pullup bars here",
-    "calisthenics here",
-    "workout here",
-    "parallel bars here",
-    "exercise stations here"
+    "new Fitness station"
    ]
   },
   {
@@ -857,11 +1106,21 @@
    "keywords": [
     "add Swings",
     "put Swings",
-    "new Swings",
+    "place Swings",
     "Swings here",
+    "add swing set",
+    "put swing set",
+    "place swing set",
     "swing set here",
+    "add swing",
+    "put swing",
+    "place swing",
     "swing here",
-    "adult swings here"
+    "add adult swings",
+    "put adult swings",
+    "place adult swings",
+    "adult swings here",
+    "new Swings"
    ]
   },
   {
@@ -871,12 +1130,25 @@
    "keywords": [
     "add Climbing boulder",
     "put Climbing boulder",
-    "new Climbing boulder",
+    "place Climbing boulder",
     "Climbing boulder here",
+    "add boulder",
+    "put boulder",
+    "place boulder",
     "boulder here",
+    "add climbing wall",
+    "put climbing wall",
+    "place climbing wall",
     "climbing wall here",
+    "add bouldering",
+    "put bouldering",
+    "place bouldering",
     "bouldering here",
-    "climbing rocks here"
+    "add climbing rocks",
+    "put climbing rocks",
+    "place climbing rocks",
+    "climbing rocks here",
+    "new Climbing boulder"
    ]
   },
   {
@@ -886,14 +1158,25 @@
    "keywords": [
     "add Chess tables",
     "put Chess tables",
-    "new Chess tables",
+    "place Chess tables",
     "Chess tables here",
+    "add chess table",
+    "put chess table",
+    "place chess table",
     "chess table here",
+    "add chess",
+    "put chess",
+    "place chess",
     "chess here",
+    "add checkers",
+    "put checkers",
+    "place checkers",
     "checkers here",
+    "add game tables",
+    "put game tables",
+    "place game tables",
     "game tables here",
-    "game table here",
-    "dominoes here"
+    "new Chess tables"
    ]
   },
   {
@@ -903,13 +1186,25 @@
    "keywords": [
     "add Spray shower",
     "put Spray shower",
-    "new Spray shower",
+    "place Spray shower",
     "Spray shower here",
+    "add splash pad",
+    "put splash pad",
+    "place splash pad",
     "splash pad here",
+    "add sprinkler",
+    "put sprinkler",
+    "place sprinkler",
     "sprinkler here",
+    "add sprinklers",
+    "put sprinklers",
+    "place sprinklers",
     "sprinklers here",
+    "add water play",
+    "put water play",
+    "place water play",
     "water play here",
-    "spray here"
+    "new Spray shower"
    ]
   },
   {
@@ -919,11 +1214,21 @@
    "keywords": [
     "add Picnic area",
     "put Picnic area",
-    "new Picnic area",
+    "place Picnic area",
     "Picnic area here",
+    "add picnic tables",
+    "put picnic tables",
+    "place picnic tables",
     "picnic tables here",
+    "add picnic table",
+    "put picnic table",
+    "place picnic table",
     "picnic table here",
-    "picnic here"
+    "add picnic",
+    "put picnic",
+    "place picnic",
+    "picnic here",
+    "new Picnic area"
    ]
   },
   {
@@ -933,11 +1238,21 @@
    "keywords": [
     "add Pergola",
     "put Pergola",
-    "new Pergola",
+    "place Pergola",
     "Pergola here",
+    "add arbor",
+    "put arbor",
+    "place arbor",
     "arbor here",
+    "add trellis",
+    "put trellis",
+    "place trellis",
     "trellis here",
-    "gazebo here"
+    "add gazebo",
+    "put gazebo",
+    "place gazebo",
+    "gazebo here",
+    "new Pergola"
    ]
   },
   {
@@ -947,12 +1262,25 @@
    "keywords": [
     "add Shade sail",
     "put Shade sail",
-    "new Shade sail",
+    "place Shade sail",
     "Shade sail here",
+    "add shade structure",
+    "put shade structure",
+    "place shade structure",
     "shade structure here",
+    "add canopy",
+    "put canopy",
+    "place canopy",
     "canopy here",
+    "add shade",
+    "put shade",
+    "place shade",
     "shade here",
-    "sun shade here"
+    "add sun shade",
+    "put sun shade",
+    "place sun shade",
+    "sun shade here",
+    "new Shade sail"
    ]
   },
   {
@@ -962,15 +1290,25 @@
    "keywords": [
     "add Scenic overlook",
     "put Scenic overlook",
-    "new Scenic overlook",
+    "place Scenic overlook",
     "Scenic overlook here",
+    "add overlook",
+    "put overlook",
+    "place overlook",
     "overlook here",
+    "add lookout",
+    "put lookout",
+    "place lookout",
     "lookout here",
+    "add viewing platform",
+    "put viewing platform",
+    "place viewing platform",
     "viewing platform here",
+    "add belvedere",
+    "put belvedere",
+    "place belvedere",
     "belvedere here",
-    "viewpoint here",
-    "view of the river here",
-    "observation deck here"
+    "new Scenic overlook"
    ]
   },
   {
@@ -980,15 +1318,25 @@
    "keywords": [
     "add Performance stage",
     "put Performance stage",
-    "new Performance stage",
+    "place Performance stage",
     "Performance stage here",
+    "add stage",
+    "put stage",
+    "place stage",
     "stage here",
+    "add bandshell",
+    "put bandshell",
+    "place bandshell",
     "bandshell here",
+    "add band shell",
+    "put band shell",
+    "place band shell",
     "band shell here",
+    "add performance space",
+    "put performance space",
+    "place performance space",
     "performance space here",
-    "concert stage here",
-    "bandstand here",
-    "outdoor theater here"
+    "new Performance stage"
    ]
   },
   {
@@ -998,13 +1346,25 @@
    "keywords": [
     "add Amphitheater",
     "put Amphitheater",
-    "new Amphitheater",
+    "place Amphitheater",
     "Amphitheater here",
+    "add amphitheatre",
+    "put amphitheatre",
+    "place amphitheatre",
     "amphitheatre here",
+    "add steps to sit on",
+    "put steps to sit on",
+    "place steps to sit on",
     "steps to sit on here",
+    "add seating steps",
+    "put seating steps",
+    "place seating steps",
     "seating steps here",
+    "add bleachers",
+    "put bleachers",
+    "place bleachers",
     "bleachers here",
-    "tiered seating here"
+    "new Amphitheater"
    ]
   },
   {
@@ -1014,15 +1374,25 @@
    "keywords": [
     "add Community garden",
     "put Community garden",
-    "new Community garden",
+    "place Community garden",
     "Community garden here",
+    "add raised beds",
+    "put raised beds",
+    "place raised beds",
     "raised beds here",
+    "add raised bed",
+    "put raised bed",
+    "place raised bed",
     "raised bed here",
+    "add garden plots",
+    "put garden plots",
+    "place garden plots",
     "garden plots here",
+    "add allotment",
+    "put allotment",
+    "place allotment",
     "allotment here",
-    "vegetable garden here",
-    "greenthumb here",
-    "urban farm here"
+    "new Community garden"
    ]
   },
   {
@@ -1032,13 +1402,25 @@
    "keywords": [
     "add Lawn",
     "put Lawn",
-    "new Lawn",
+    "place Lawn",
     "Lawn here",
+    "add open lawn",
+    "put open lawn",
+    "place open lawn",
     "open lawn here",
+    "add grass",
+    "put grass",
+    "place grass",
     "grass here",
+    "add great lawn",
+    "put great lawn",
+    "place great lawn",
     "great lawn here",
+    "add green space",
+    "put green space",
+    "place green space",
     "green space here",
-    "turf here"
+    "new Lawn"
    ]
   },
   {
@@ -1048,17 +1430,25 @@
    "keywords": [
     "add Pollinator meadow",
     "put Pollinator meadow",
-    "new Pollinator meadow",
+    "place Pollinator meadow",
     "Pollinator meadow here",
+    "add meadow",
+    "put meadow",
+    "place meadow",
     "meadow here",
+    "add wildflowers",
+    "put wildflowers",
+    "place wildflowers",
     "wildflowers here",
+    "add wildflower",
+    "put wildflower",
+    "place wildflower",
     "wildflower here",
+    "add pollinator garden",
+    "put pollinator garden",
+    "place pollinator garden",
     "pollinator garden here",
-    "bird garden here",
-    "butterfly garden here",
-    "native plants here",
-    "habitat here",
-    "prairie here"
+    "new Pollinator meadow"
    ]
   },
   {
@@ -1068,18 +1458,25 @@
    "keywords": [
     "add Kayak launch",
     "put Kayak launch",
-    "new Kayak launch",
+    "place Kayak launch",
     "Kayak launch here",
+    "add kayak",
+    "put kayak",
+    "place kayak",
     "kayak here",
+    "add kayaks",
+    "put kayaks",
+    "place kayaks",
     "kayaks here",
+    "add canoe",
+    "put canoe",
+    "place canoe",
     "canoe here",
+    "add canoes",
+    "put canoes",
+    "place canoes",
     "canoes here",
-    "boat launch here",
-    "kayaking here",
-    "boathouse here",
-    "water access here",
-    "fishing pier here",
-    "dock here"
+    "new Kayak launch"
    ]
   },
   {
@@ -1089,15 +1486,25 @@
    "keywords": [
     "add Barbecue area",
     "put Barbecue area",
-    "new Barbecue area",
+    "place Barbecue area",
     "Barbecue area here",
+    "add barbecue",
+    "put barbecue",
+    "place barbecue",
     "barbecue here",
+    "add barbeque",
+    "put barbeque",
+    "place barbeque",
     "barbeque here",
+    "add bbq",
+    "put bbq",
+    "place bbq",
     "bbq here",
+    "add grill",
+    "put grill",
+    "place grill",
     "grill here",
-    "grills here",
-    "cookout here",
-    "grilling here"
+    "new Barbecue area"
    ]
   },
   {
@@ -1107,15 +1514,25 @@
    "keywords": [
     "add Cafe kiosk",
     "put Cafe kiosk",
-    "new Cafe kiosk",
+    "place Cafe kiosk",
     "Cafe kiosk here",
+    "add cafe",
+    "put cafe",
+    "place cafe",
     "cafe here",
+    "add kiosk",
+    "put kiosk",
+    "place kiosk",
     "kiosk here",
+    "add coffee kiosk",
+    "put coffee kiosk",
+    "place coffee kiosk",
     "coffee kiosk here",
+    "add coffee stand",
+    "put coffee stand",
+    "place coffee stand",
     "coffee stand here",
-    "snack bar here",
-    "concession here",
-    "concession stand here"
+    "new Cafe kiosk"
    ]
   },
   {
@@ -1125,15 +1542,25 @@
    "keywords": [
     "add Bike repair stand",
     "put Bike repair stand",
-    "new Bike repair stand",
+    "place Bike repair stand",
     "Bike repair stand here",
+    "add bike repair",
+    "put bike repair",
+    "place bike repair",
     "bike repair here",
+    "add repair stand",
+    "put repair stand",
+    "place repair stand",
     "repair stand here",
+    "add fix it station",
+    "put fix it station",
+    "place fix it station",
     "fix it station here",
+    "add fixit station",
+    "put fixit station",
+    "place fixit station",
     "fixit station here",
-    "bike pump here",
-    "air pump here",
-    "repair station here"
+    "new Bike repair stand"
    ]
   },
   {
@@ -1143,15 +1570,25 @@
    "keywords": [
     "add Wayfinding sign",
     "put Wayfinding sign",
-    "new Wayfinding sign",
+    "place Wayfinding sign",
     "Wayfinding sign here",
+    "add wayfinding",
+    "put wayfinding",
+    "place wayfinding",
     "wayfinding here",
+    "add sign",
+    "put sign",
+    "place sign",
     "sign here",
+    "add signs",
+    "put signs",
+    "place signs",
     "signs here",
+    "add signage",
+    "put signage",
+    "place signage",
     "signage here",
-    "map sign here",
-    "signpost here",
-    "directions here"
+    "new Wayfinding sign"
    ]
   },
   {
@@ -1161,16 +1598,25 @@
    "keywords": [
     "add Comfort station",
     "put Comfort station",
-    "new Comfort station",
+    "place Comfort station",
     "Comfort station here",
+    "add restroom",
+    "put restroom",
+    "place restroom",
     "restroom here",
+    "add restrooms",
+    "put restrooms",
+    "place restrooms",
     "restrooms here",
+    "add bathroom",
+    "put bathroom",
+    "place bathroom",
     "bathroom here",
+    "add bathrooms",
+    "put bathrooms",
+    "place bathrooms",
     "bathrooms here",
-    "toilet here",
-    "toilets here",
-    "public toilet here",
-    "public restroom here"
+    "new Comfort station"
    ]
   },
   {
@@ -1180,13 +1626,25 @@
    "keywords": [
     "add Drinking fountain",
     "put Drinking fountain",
-    "new Drinking fountain",
+    "place Drinking fountain",
     "Drinking fountain here",
+    "add water fountain",
+    "put water fountain",
+    "place water fountain",
     "water fountain here",
+    "add fountain",
+    "put fountain",
+    "place fountain",
     "fountain here",
+    "add bottle filler",
+    "put bottle filler",
+    "place bottle filler",
     "bottle filler here",
+    "add hydration station",
+    "put hydration station",
+    "place hydration station",
     "hydration station here",
-    "water bottle refill here"
+    "new Drinking fountain"
    ]
   },
   {
@@ -1196,17 +1654,25 @@
    "keywords": [
     "add Litter and recycling bins",
     "put Litter and recycling bins",
-    "new Litter and recycling bins",
+    "place Litter and recycling bins",
     "Litter and recycling bins here",
+    "add trash can",
+    "put trash can",
+    "place trash can",
     "trash can here",
+    "add trash cans",
+    "put trash cans",
+    "place trash cans",
     "trash cans here",
+    "add garbage can",
+    "put garbage can",
+    "place garbage can",
     "garbage can here",
+    "add litter basket",
+    "put litter basket",
+    "place litter basket",
     "litter basket here",
-    "recycling here",
-    "bins here",
-    "trash here",
-    "garbage here",
-    "waste here"
+    "new Litter and recycling bins"
    ]
   },
   {
@@ -1216,12 +1682,25 @@
    "keywords": [
     "add Dog run",
     "put Dog run",
-    "new Dog run",
+    "place Dog run",
     "Dog run here",
+    "add dog park",
+    "put dog park",
+    "place dog park",
     "dog park here",
+    "add dogs",
+    "put dogs",
+    "place dogs",
     "dogs here",
+    "add dog",
+    "put dog",
+    "place dog",
     "dog here",
-    "off leash here"
+    "add off leash",
+    "put off leash",
+    "place off leash",
+    "off leash here",
+    "new Dog run"
    ]
   },
   {
@@ -1231,15 +1710,25 @@
    "keywords": [
     "add Granite blocks",
     "put Granite blocks",
-    "new Granite blocks",
+    "place Granite blocks",
     "Granite blocks here",
+    "add granite block",
+    "put granite block",
+    "place granite block",
     "granite block here",
+    "add bollards",
+    "put bollards",
+    "place bollards",
     "bollards here",
+    "add car barrier",
+    "put car barrier",
+    "place car barrier",
     "car barrier here",
+    "add close to cars",
+    "put close to cars",
+    "place close to cars",
     "close to cars here",
-    "block cars here",
-    "jersey barrier here",
-    "no cars here"
+    "new Granite blocks"
    ]
   },
   {
@@ -1249,11 +1738,21 @@
    "keywords": [
     "add Fix dangerous intersection",
     "put Fix dangerous intersection",
-    "new Fix dangerous intersection",
+    "place Fix dangerous intersection",
     "Fix dangerous intersection here",
+    "add dangerous intersection",
+    "put dangerous intersection",
+    "place dangerous intersection",
     "dangerous intersection here",
+    "add dangerous crossing",
+    "put dangerous crossing",
+    "place dangerous crossing",
     "dangerous crossing here",
-    "safer intersection here"
+    "add safer intersection",
+    "put safer intersection",
+    "place safer intersection",
+    "safer intersection here",
+    "new Fix dangerous intersection"
    ]
   },
   {
@@ -1263,10 +1762,17 @@
    "keywords": [
     "add pedestrian signal",
     "put pedestrian signal",
-    "new pedestrian signal",
+    "place pedestrian signal",
     "pedestrian signal here",
+    "add walk signal",
+    "put walk signal",
+    "place walk signal",
     "walk signal here",
-    "leading pedestrian interval here"
+    "add leading pedestrian interval",
+    "put leading pedestrian interval",
+    "place leading pedestrian interval",
+    "leading pedestrian interval here",
+    "new pedestrian signal"
    ]
   },
   {
@@ -1276,11 +1782,21 @@
    "keywords": [
     "add Fix signal timing",
     "put Fix signal timing",
-    "new Fix signal timing",
+    "place Fix signal timing",
     "Fix signal timing here",
+    "add signal timing",
+    "put signal timing",
+    "place signal timing",
     "signal timing here",
+    "add light timing",
+    "put light timing",
+    "place light timing",
     "light timing here",
-    "green wave here"
+    "add green wave",
+    "put green wave",
+    "place green wave",
+    "green wave here",
+    "new Fix signal timing"
    ]
   },
   {
@@ -1290,11 +1806,21 @@
    "keywords": [
     "add Daylight this corner",
     "put Daylight this corner",
-    "new Daylight this corner",
+    "place Daylight this corner",
     "Daylight this corner here",
+    "add daylighting",
+    "put daylighting",
+    "place daylighting",
     "daylighting here",
+    "add daylight",
+    "put daylight",
+    "place daylight",
     "daylight here",
-    "clear corner here"
+    "add clear corner",
+    "put clear corner",
+    "place clear corner",
+    "clear corner here",
+    "new Daylight this corner"
    ]
   },
   {
@@ -1304,10 +1830,17 @@
    "keywords": [
     "add curb extension",
     "put curb extension",
-    "new curb extension",
+    "place curb extension",
     "curb extension here",
+    "add bulb out",
+    "put bulb out",
+    "place bulb out",
     "bulb out here",
-    "neckdown here"
+    "add neckdown",
+    "put neckdown",
+    "place neckdown",
+    "neckdown here",
+    "new curb extension"
    ]
   },
   {
@@ -1317,10 +1850,17 @@
    "keywords": [
     "add raised crosswalk",
     "put raised crosswalk",
-    "new raised crosswalk",
+    "place raised crosswalk",
     "raised crosswalk here",
+    "add raised crossing",
+    "put raised crossing",
+    "place raised crossing",
     "raised crossing here",
-    "speed table crossing here"
+    "add speed table crossing",
+    "put speed table crossing",
+    "place speed table crossing",
+    "speed table crossing here",
+    "new raised crosswalk"
    ]
   },
   {
@@ -1330,11 +1870,21 @@
    "keywords": [
     "add pedestrian refuge island",
     "put pedestrian refuge island",
-    "new pedestrian refuge island",
+    "place pedestrian refuge island",
     "pedestrian refuge island here",
+    "add refuge",
+    "put refuge",
+    "place refuge",
     "refuge here",
+    "add median island",
+    "put median island",
+    "place median island",
     "median island here",
-    "pedestrian island here"
+    "add pedestrian island",
+    "put pedestrian island",
+    "place pedestrian island",
+    "pedestrian island here",
+    "new pedestrian refuge island"
    ]
   },
   {
@@ -1344,10 +1894,17 @@
    "keywords": [
     "add Ban turn on red",
     "put Ban turn on red",
-    "new Ban turn on red",
+    "place Ban turn on red",
     "Ban turn on red here",
+    "add no turn on red",
+    "put no turn on red",
+    "place no turn on red",
     "no turn on red here",
-    "turn ban here"
+    "add turn ban",
+    "put turn ban",
+    "place turn ban",
+    "turn ban here",
+    "new Ban turn on red"
    ]
   },
   {
@@ -1357,13 +1914,25 @@
    "keywords": [
     "add pedestrian plaza",
     "put pedestrian plaza",
-    "new pedestrian plaza",
+    "place pedestrian plaza",
     "pedestrian plaza here",
+    "add plaza",
+    "put plaza",
+    "place plaza",
     "plaza here",
+    "add public square",
+    "put public square",
+    "place public square",
     "public square here",
+    "add piazza",
+    "put piazza",
+    "place piazza",
     "piazza here",
+    "add gathering space",
+    "put gathering space",
+    "place gathering space",
     "gathering space here",
-    "open street here"
+    "new pedestrian plaza"
    ]
   },
   {
@@ -1373,12 +1942,25 @@
    "keywords": [
     "add Street redesign",
     "put Street redesign",
-    "new Street redesign",
+    "place Street redesign",
     "Street redesign here",
+    "add complete street",
+    "put complete street",
+    "place complete street",
     "complete street here",
+    "add road redesign",
+    "put road redesign",
+    "place road redesign",
     "road redesign here",
+    "add close the ramp",
+    "put close the ramp",
+    "place close the ramp",
     "close the ramp here",
-    "remove the ramp here"
+    "add remove the ramp",
+    "put remove the ramp",
+    "place remove the ramp",
+    "remove the ramp here",
+    "new Street redesign"
    ]
   },
   {
@@ -1388,13 +1970,25 @@
    "keywords": [
     "add bike parking",
     "put bike parking",
-    "new bike parking",
+    "place bike parking",
     "bike parking here",
+    "add bike rack",
+    "put bike rack",
+    "place bike rack",
     "bike rack here",
+    "add bike racks",
+    "put bike racks",
+    "place bike racks",
     "bike racks here",
+    "add bike corral",
+    "put bike corral",
+    "place bike corral",
     "bike corral here",
+    "add bike locker",
+    "put bike locker",
+    "place bike locker",
     "bike locker here",
-    "scooter parking here"
+    "new bike parking"
    ]
   },
   {
@@ -1404,12 +1998,25 @@
    "keywords": [
     "add Citibike station",
     "put Citibike station",
-    "new Citibike station",
+    "place Citibike station",
     "Citibike station here",
+    "add citibike",
+    "put citibike",
+    "place citibike",
     "citibike here",
+    "add bike share",
+    "put bike share",
+    "place bike share",
     "bike share here",
+    "add bikeshare",
+    "put bikeshare",
+    "place bikeshare",
     "bikeshare here",
-    "bike dock here"
+    "add bike dock",
+    "put bike dock",
+    "place bike dock",
+    "bike dock here",
+    "new Citibike station"
    ]
   },
   {
@@ -1419,11 +2026,21 @@
    "keywords": [
     "add pedestrian bridge",
     "put pedestrian bridge",
-    "new pedestrian bridge",
+    "place pedestrian bridge",
     "pedestrian bridge here",
+    "add footbridge",
+    "put footbridge",
+    "place footbridge",
     "footbridge here",
+    "add overpass",
+    "put overpass",
+    "place overpass",
     "overpass here",
-    "skybridge here"
+    "add skybridge",
+    "put skybridge",
+    "place skybridge",
+    "skybridge here",
+    "new pedestrian bridge"
    ]
   },
   {
@@ -1433,10 +2050,17 @@
    "keywords": [
     "add Fix curb cut",
     "put Fix curb cut",
-    "new Fix curb cut",
+    "place Fix curb cut",
     "Fix curb cut here",
+    "add broken curb ramp",
+    "put broken curb ramp",
+    "place broken curb ramp",
     "broken curb ramp here",
-    "fix ramp here"
+    "add fix ramp",
+    "put fix ramp",
+    "place fix ramp",
+    "fix ramp here",
+    "new Fix curb cut"
    ]
   },
   {
@@ -1446,10 +2070,17 @@
    "keywords": [
     "add curb cut",
     "put curb cut",
-    "new curb cut",
+    "place curb cut",
     "curb cut here",
+    "add curb ramp",
+    "put curb ramp",
+    "place curb ramp",
     "curb ramp here",
-    "pram ramp here"
+    "add pram ramp",
+    "put pram ramp",
+    "place pram ramp",
+    "pram ramp here",
+    "new curb cut"
    ]
   },
   {
@@ -1459,11 +2090,21 @@
    "keywords": [
     "add tactile paving",
     "put tactile paving",
-    "new tactile paving",
+    "place tactile paving",
     "tactile paving here",
+    "add tactile",
+    "put tactile",
+    "place tactile",
     "tactile here",
+    "add warning strip",
+    "put warning strip",
+    "place warning strip",
     "warning strip here",
-    "detectable warning here"
+    "add detectable warning",
+    "put detectable warning",
+    "place detectable warning",
+    "detectable warning here",
+    "new tactile paving"
    ]
   },
   {
@@ -1473,12 +2114,25 @@
    "keywords": [
     "add audible pedestrian signal",
     "put audible pedestrian signal",
-    "new audible pedestrian signal",
+    "place audible pedestrian signal",
     "audible pedestrian signal here",
+    "add audible signal",
+    "put audible signal",
+    "place audible signal",
     "audible signal here",
+    "add accessible pedestrian signal",
+    "put accessible pedestrian signal",
+    "place accessible pedestrian signal",
     "accessible pedestrian signal here",
+    "add talking signal",
+    "put talking signal",
+    "place talking signal",
     "talking signal here",
-    "aps here"
+    "add aps",
+    "put aps",
+    "place aps",
+    "aps here",
+    "new audible pedestrian signal"
    ]
   },
   {
@@ -1488,10 +2142,17 @@
    "keywords": [
     "add Extend crossing time",
     "put Extend crossing time",
-    "new Extend crossing time",
+    "place Extend crossing time",
     "Extend crossing time here",
+    "add more crossing time",
+    "put more crossing time",
+    "place more crossing time",
     "more crossing time here",
-    "longer walk signal here"
+    "add longer walk signal",
+    "put longer walk signal",
+    "place longer walk signal",
+    "longer walk signal here",
+    "new Extend crossing time"
    ]
   },
   {
@@ -1501,10 +2162,17 @@
    "keywords": [
     "add subway elevator",
     "put subway elevator",
-    "new subway elevator",
+    "place subway elevator",
     "subway elevator here",
+    "add elevator",
+    "put elevator",
+    "place elevator",
     "elevator here",
-    "lift here"
+    "add lift",
+    "put lift",
+    "place lift",
+    "lift here",
+    "new subway elevator"
    ]
   },
   {
@@ -1514,10 +2182,17 @@
    "keywords": [
     "add Fix broken elevator",
     "put Fix broken elevator",
-    "new Fix broken elevator",
+    "place Fix broken elevator",
     "Fix broken elevator here",
+    "add broken elevator",
+    "put broken elevator",
+    "place broken elevator",
     "broken elevator here",
-    "elevator out here"
+    "add elevator out",
+    "put elevator out",
+    "place elevator out",
+    "elevator out here",
+    "new Fix broken elevator"
    ]
   },
   {
@@ -1527,11 +2202,21 @@
    "keywords": [
     "add accessible parking space",
     "put accessible parking space",
-    "new accessible parking space",
+    "place accessible parking space",
     "accessible parking space here",
+    "add disabled parking",
+    "put disabled parking",
+    "place disabled parking",
     "disabled parking here",
+    "add accessible parking",
+    "put accessible parking",
+    "place accessible parking",
     "accessible parking here",
-    "handicap parking here"
+    "add handicap parking",
+    "put handicap parking",
+    "place handicap parking",
+    "handicap parking here",
+    "new accessible parking space"
    ]
   },
   {
@@ -1541,12 +2226,25 @@
    "keywords": [
     "add Clear sidewalk obstruction",
     "put Clear sidewalk obstruction",
-    "new Clear sidewalk obstruction",
+    "place Clear sidewalk obstruction",
     "Clear sidewalk obstruction here",
+    "add obstruction",
+    "put obstruction",
+    "place obstruction",
     "obstruction here",
+    "add blocked sidewalk",
+    "put blocked sidewalk",
+    "place blocked sidewalk",
     "blocked sidewalk here",
+    "add scaffolding",
+    "put scaffolding",
+    "place scaffolding",
     "scaffolding here",
-    "clutter here"
+    "add clutter",
+    "put clutter",
+    "place clutter",
+    "clutter here",
+    "new Clear sidewalk obstruction"
    ]
   }
  ]

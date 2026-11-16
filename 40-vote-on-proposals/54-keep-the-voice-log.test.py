@@ -26,7 +26,7 @@ def record(**over) -> dict:
         "place": {"status": "place", "id": "stairs-at-w-96th-st", "label": "Stairs at W 96th St", "how": "named", "by": "local", "confidence": 0.95,
                   "score": 7.0, "runnersUp": [{"id": "w-96th-st", "label": "W 96th St", "score": 4.0}], "ms": 150.0, "serverMs": 9.0, "walked": False, "walkMs": None},
         "outcome": {"did": "done", "kind": "go-place", "target": "stairs-at-w-96th-st", "name": "Stairs at W 96th St", "at": [-110, -470],
-                    "line": "Going to Stairs at W 96th St", "confirm": None},
+                    "line": "Going to Stairs at W 96th St", "confirm": None, "source": None, "noted": False},
         "error": None,
         "ms": {"listen": 2100.0, "decide": 142.0, "place": 150.0, "walk": None, "act": 2.0, "total": 2400.0},
         "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)", "viewport": {"w": 393, "h": 852, "dpr": 3}, "standalone": False, "locationOn": True,
@@ -76,6 +76,18 @@ def read(c: TestClient, **params) -> list[dict]:
 
 
 # ── the record ───────────────────────────────────────────────────────────
+def test_where_a_new_proposal_came_from_and_whether_it_has_a_note_are_kept_and_never_the_coordinates(store):
+    c = client(store, Clock(1_794_840_000_500))
+    sent = record(id="turn-src-aaaaaaaaaaaaa", outcome={"did": "asked", "kind": "add", "target": "drinking-fountain", "name": "Drinking fountain", "at": None, "line": "Put a new Drinking fountain here?",
+                                                    "confirm": "pending", "source": "gps", "noted": True})
+    assert post(c, sent).status_code == 204
+    got = next(r for r in read(c) if r["id"] == sent["id"])
+    assert got["outcome"]["source"] == "gps" and got["outcome"]["noted"] is True and got["outcome"]["at"] is None
+    bad = record(id="turn-src2-aaaaaaaaaaaa", outcome={**sent["outcome"], "source": "49.1234,-73.9876"})
+    assert post(c, bad).status_code == 422  # only the five named sources
+    assert post(c, record(id="turn-ref-aaaaaaaaaaaaa", outcome={**sent["outcome"], "did": "refused", "line": "Location is off for this page: tap the map where you are instead", "confirm": None, "source": None})).status_code == 204
+
+
 def test_a_record_is_kept_whole_with_the_servers_time_and_build(store):
     c = client(store, Clock(1_794_840_000_500))
     assert post(c, record()).status_code == 204

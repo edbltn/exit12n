@@ -32,6 +32,7 @@ import { raiseStructures, type Structures } from "./55-raise-the-structures";
 import { layOutTheChrome, type Chrome } from "./70-lay-out-the-chrome";
 import { explainTheCamera } from "./75-explain-the-camera";
 import { pixelRatios } from "./77-mobile-render";
+import { holdTheMapBack, LOADING_LINE, MAP_WAIT_MS, sayWhatIsMissing, type Curtain } from "./46-reveal-the-map";
 
 /** A point on the visible surface. tier: 0 = the easement, 1 = the neighbourhood, 2 = outside;
  *  inRegion (tier < 2) is where drawing and voting are allowed. */
@@ -108,7 +109,7 @@ export interface Ground {
   streets(): Streets | null;
   /** The names laid on the ground (62-letter-the-ground): `set` and `remove` a label of a step's own. */
   groundText: GroundText;
-  /** Raise the structures (after the ground has shown); resolves once they stand. */
+  /** Raise the structures; resolves once they stand (they are raised while the map is held back, so it shows finished). */
   raiseStructures(): Promise<Structures>;
 }
 
@@ -176,7 +177,15 @@ function cameraViews(region: Region, grid: GroundGrid, area: Area | null): Recor
 
 export async function showTheGround(app: App, container: HTMLElement, chrome: HTMLElement, rail: HTMLElement): Promise<Ground> {
   const params = new URLSearchParams(location.search);
-  app.status("Loading the ground…", "busy");
+  // the controls are laid out first so the status line is there; everything but the name and that line stays hidden until the map shows
+  let zoomLater: (dir: "in" | "out" | "home") => void = () => {};
+  const chromeParts = layOutTheChrome(app, chrome, rail, { setLayer, zoom: (dir) => zoomLater(dir) }); // (setLayer is hoisted: the chrome sets the kept layer choices as it is laid out)
+  let lastSaid = "";
+  app.on("status", (s) => { lastSaid = s.text; });
+  const curtain: Curtain = holdTheMapBack(app);
+  // a start-up that fails shows the page's controls (the error is in the status line) rather than leave them behind the curtain
+  app.on("phase", (p) => { if (p === "failed") curtain.show(); });
+  app.status(LOADING_LINE, "busy");
   const grids = await GroundGrids.load();
   const grid = grids.inner;
   const region = await Region.load(grid);
@@ -294,8 +303,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   // ── rendering on demand ────────────────────────────────────────────────
   const frameHooks = new Set<() => void>();
   const focusPoint = new Vector3();
-  let firstRender: () => void = () => {};
-  const rendered = new Promise<void>((resolve) => { firstRender = resolve; });
+  /** Whether the last frame still had something changing (the camera, a tree chunk's level, a name's fade). */
+  let frameBusy = true;
   const frameStats: FrameStats = { frames: 0, ms: 0, cpuMs: 0, calls: 0, triangles: 0, verticesInView: 0, pixelRatio: restRatio };
   const performanceSnapshot = (): PerformanceSnapshot => textureMemory(scene, renderer.info.render.calls, renderer.info.render.triangles, renderer.info.memory.textures);
   const showStats = params.get("stats") === "1";
@@ -324,9 +333,11 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     // the crowns left out over the roadbed come back with the full detail, at the first move (36)
     if (!light && roadbedClear) { roadbedClear = false; structures?.leaveOutTrees(null); }
     frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight, light ? FIRST_VIEW_DETAIL.terrain : undefined).verticesInView;
-    structures?.setZoom(rig.pose.distance, camera.position, light ? FIRST_VIEW_DETAIL.trees : undefined);
+    const zoomed = structures?.setZoom(rig.pose.distance, camera.position, light ? FIRST_VIEW_DETAIL.trees : undefined) ?? false;
     frameHooks.forEach((cb) => cb());
-    if (groundText.update(camera, rig.pose, rig.pose.distance, { width: container.clientWidth, height: container.clientHeight })) requestRender();
+    const fading = groundText.update(camera, rig.pose, rig.pose.distance, { width: container.clientWidth, height: container.clientHeight });
+    if (fading) requestRender();
+    frameBusy = stillMoving || zoomed || fading;
     renderer.render(scene, camera);
     labels.render(scene, camera);
     app.state.camera = rig.state();
@@ -335,7 +346,6 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     frameStats.triangles = renderer.info.render.triangles;
     frameStats.cpuMs = performance.now() - t0;
     if (showStats) chromeParts.setStats(`${(frameStats.ms || frameStats.cpuMs).toFixed(1)} ms · ${frameStats.calls} calls · ${Math.round(frameStats.triangles / 1000)}k tris`);
-    if (frameStats.frames === 2) firstRender();
     continuing = stillMoving || frameStats.frames < 2;
     lastFrame = now;
     if (continuing) requestRender();
@@ -355,8 +365,10 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   scene.addEventListener("childremoved", requestRender);
   for (const s of terrain.sets) void s.mat.ready.then(requestRender);
   // The orthos never reject: a photo that does not load resolves to null over a lawn-coloured stand-in (said once in
-  // the status line). The ground is up at its first render with the orthos in or given up, never more than
-  // ORTHO_WAIT_MS after that render; only the heights (before any of this) can fail the start-up.
+  // the status line). The map is not shown until everything of its own has its final look (the orthos, the tiling textures, the
+  // streets, the structures, the names on the ground), so these all load at once, behind the curtain (46-reveal-the-map), the
+  // canvas drawing hidden meanwhile so its shaders are compiled and its textures uploaded. It waits for nothing else: the
+  // proposals and the controls that need the votes API join when they are in.
   const orthos = Promise.all(terrain.sets.map((m) => m.mat.ready));
   void orthos.then((ts) => {
     if (ts.every(Boolean)) return;
@@ -369,21 +381,43 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     shared.uDetailFine.value = fine ?? wide ?? orthoStandIn(); shared.uDetailFineBox.value.set(...terrain.sets[0]!.bounds);
     shared.uDetailWide.value = wide ?? fine ?? orthoStandIn(); shared.uDetailWideBox.value.set(...(terrain.sets[1] ?? terrain.sets[0]!).bounds);
   });
-  const ORTHO_WAIT_MS = 10_000;
-  void rendered.then(() => Promise.race([orthos, new Promise((r) => setTimeout(r, ORTHO_WAIT_MS))])).then(() => {
+  /** The next frame drawn, or a half second on (a tab in the background draws none, and the map must still show). */
+  const nextFrame = () => new Promise<void>((resolve) => { const t = setTimeout(resolve, 500); requestRender(); requestAnimationFrame(() => { clearTimeout(t); resolve(); }); });
+  /** Draw hidden frames until nothing is changing any more and no name is still having its glyphs made (two quiet frames in a
+   *  row), or `ms` have passed: the first picture the visitor sees is then the last. */
+  async function drawUntilFinished(ms: number): Promise<void> {
+    const until = performance.now() + ms;
+    let quiet = 0;
+    while (quiet < 2 && performance.now() < until) {
+      await nextFrame();
+      quiet = frameBusy || groundText.pending() > 0 ? 0 : quiet + 1;
+    }
+  }
+  let raising: Promise<Structures> | null = null;
+  const raiseOnce = (): Promise<Structures> => (raising ??= raise());
+  void (async () => {
+    const textured = textureTheSurfaces(shared);
+    const laid = layTheStreets(shared).then((l) => {
+      streets = l;
+      if (l) terrain.group.add(l.group);
+      app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
+    });
+    const named = groundText.loadStreets();
+    const missing = await curtain.waitFor({
+      "The ground's aerial photo": orthos, "The ground's textures": textured, "The streets": laid, "The street names": named, "The trees, buildings and bridges": raiseOnce(),
+    }, MAP_WAIT_MS);
+    for (const name of missing.failed) app.report(new Error(`${name} did not load`), "The map");
+    try { await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 3000))]); } catch { /* the hidden frames compile what is left */ }
+    await drawUntilFinished(3000);
+    curtain.show(); // the map and the controls, once
     app.state.terrainLoaded = true;
     app.setPhase("ground");
-    // the textures and the streets come after the first paint, like the structures; the streets show once the textures
-    // have had their go (each failure is reported once, and a failed texture does not throw the streets away)
-    const textured = textureTheSurfaces(shared).then(requestRender, (e: unknown) => app.report(e, "The ground's textures"));
-    Promise.all([layTheStreets(shared), textured]).then(([laid]) => {
-      streets = laid;
-      if (laid) terrain.group.add(laid.group);
-      app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
-      requestRender();
-      return groundText.loadStreets().catch((e: unknown) => app.report(e, "The street names"));
-    }, (e: unknown) => app.report(e, "The streets"));
-  }, (e: unknown) => app.report(e, "The ground"));
+    requestRender();
+    const note = sayWhatIsMissing(missing);
+    if (note) app.status(note, "info"); else app.clearStatus();
+    // what was late comes in later: the line that said so goes, but only that line, and only when nothing failed
+    if (missing.late.length) void Promise.allSettled([orthos, textured, laid, named, raiseOnce()]).then(() => { requestRender(); if (!missing.failed.length && lastSaid === note) app.clearStatus(); });
+  })().catch((e: unknown) => { curtain.show(); app.report(e, "The ground"); });
 
   // ── layers: the app holds which are on; the structures and the shading follow ──
   // The bridges' one switch carries the piers and the site's outlines too.
@@ -394,10 +428,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   // No selection recede (City Edit dims the ground while a drawing is selected): removed 2026-11-03, Eric: "the
   // lighting should never change. It should always remain the same."
 
-  const chromeParts = layOutTheChrome(app, chrome, rail, {
-    setLayer,
-    zoom: (dir) => { if (dir === "home") setView("start"); else rig.zoomBy(dir === "in" ? 0.7 : 1 / 0.7); },
-  });
+  zoomLater = (dir) => { if (dir === "home") setView("start"); else rig.zoomBy(dir === "in" ? 0.7 : 1 / 0.7); };
   // how to move the view, said on every load (`?tip=0` keeps it away, for the checks' shots)
   explainTheCamera(app, container, params.get("tip") === "0");
   for (const l of ["trees", "buildings", "bridges"] as const) if (params.get(l) === "0") void setLayer(l, false);
@@ -435,7 +466,6 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   }
 
   async function raise(): Promise<Structures> {
-    app.status("Loading the trees, buildings and bridges…", "busy");
     // every (re)build takes the tiers' look: a Columbia building in the neighbourhood greys, a tree on the ramp does not
     // nothing off the board is raised; every (re)build takes the tiers' look
     const raised = await raiseStructures(app, grids, overlay, region.landmarks, () => { if (structures) shadeByTier(structures.group, shared); requestRender(); },
@@ -459,7 +489,6 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     chromeParts.setCounts(raised.counts);
     groundText.setPlaces(namedPlaces(raised.site.features, region.landmarks));
     app.state.structuresLoaded = true;
-    app.clearStatus();
     return raised;
   }
 
@@ -476,7 +505,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     shadeByTier: (root) => shadeByTier(root, shared, palette.objects.saturation),
     streets: () => streets,
     groundText,
-    raiseStructures: raise,
+    raiseStructures: raiseOnce,
   };
 }
 

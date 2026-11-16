@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
-import { CUSTOM_TYPE_ID, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { areaOf } from "@show-the-ground/12-know-the-area";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
 
 describe("proposal types", () => {
   it("carries every City Edit NYC type and Exit 12N's own presets, each with a kind and a default", () => {
@@ -65,9 +66,9 @@ describe("proposal types", () => {
     expect(ids.some((id) => id.startsWith("remove-") || id.startsWith("move-"))).toBe(false); // the change types are made by selecting a thing, never placed
     expect(TYPES_BY_ID.get("skate-park")).toMatchObject({ kind: "point", shape: "square" });
     expect(TYPES_BY_ID.get("add-a-path")).toMatchObject({ kind: "line" });
-    for (const id of ["playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden"]) expect(ids.slice(0, 15)).toContain(id);
+    for (const id of ["playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden"]) expect(ids.slice(0, 16)).toContain(id);
     // Eric's three (2026-11-01) come right after the family presets, before City Edit's street types
-    for (const id of ["pickleball-court", "sand-volleyball-court", "ring-trek"]) expect(ids.slice(15, 18)).toContain(id);
+    for (const id of ["pickleball-court", "sand-volleyball-court", "ring-trek"]) expect(ids.slice(16, 19)).toContain(id);
   });
   it("names a drawing by its own name when it was made with create-your-own", () => {
     expect(nameOf({ typeId: CUSTOM_TYPE_ID, label: "Reading garden" })).toBe("Reading garden");
@@ -125,7 +126,7 @@ describe("vote types stay separate per area", () => {
     expect(r.MENU_IS_LIMITED).toBe(true);
     expect(r.AREA_TYPES.map((t) => t.id)).toEqual(riversideOnly);
     for (const id of riversideOnly) expect(r.TYPES_BY_ID.get(id)?.kind, id).toBe("point");
-    expect(r.PLACE_PRESETS.map((t) => t.id)).toEqual(["ponding-after-rain", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem", "drinking-fountain", "add-bench", "litter-and-recycling-bins", "add-planter-boxes", "wayfinding-sign"]);
+    expect(r.PLACE_PRESETS.map((t) => t.id)).toEqual(["ponding-after-rain", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem", "drinking-fountain", "add-bench", "add-bike-parking", "litter-and-recycling-bins", "add-planter-boxes", "wayfinding-sign"]);
     expect(r.PLACE_PRESETS.some((t) => t.id === r.CUSTOM_TYPE_ID)).toBe(false); // no create-your-own
     expect(r.defaultTypeFor("point").id).toBe("ponding-after-rain");
   });
@@ -133,8 +134,72 @@ describe("vote types stay separate per area", () => {
   it("the two builds do not leak into each other", async () => {
     const r = await typesFor("riverside-85-120");
     const x = await typesFor("");
-    expect(r.PLACE_PRESETS.length).toBe(10);
-    expect(x.PLACE_PRESETS.length).toBeGreaterThan(10);
+    expect(r.PLACE_PRESETS.length).toBe(11);
+    expect(x.PLACE_PRESETS.length).toBeGreaterThan(11);
     expect(x.PROPOSAL_TYPES.length).toBe(r.PROPOSAL_TYPES.length - riversideOnly.length);
+  });
+});
+
+describe("fixed-size objects (Eric, 2026-11-16: a drinking fountain is not 40 m wide)", () => {
+  // the rule is an area's own (its file's `fixedSizes`): Riverside has it, Exit 12N does not
+  const riverside = fixedSizesOf(areaOf("riverside-85-120"));
+  const exit12n = fixedSizesOf(null);
+  it("are point types with a size of their own, a few metres at most, each a real type", () => {
+    for (const id of FIXED_SIZE_TYPES) {
+      const t = TYPES_BY_ID.get(id);
+      expect(t, id).toBeDefined();
+      expect(t!.kind, id).toBe("point");
+      expect(t!.defaultWidthM, id).toBeLessThanOrEqual(5);
+    }
+    for (const id of ["drinking-fountain", "add-bench", "litter-and-recycling-bins", "wayfinding-sign", "add-bike-parking", "bike-repair-stand", "add-tree"]) expect(riverside.isFixedSize(id), id).toBe(true);
+  });
+  it("leave out everything that stands for an area or is sized by its author", () => {
+    for (const id of ["tennis-court", "basketball-court", "playground", "lawn", "dog-run", "performance-stage", "picnic-area", "pergola", "skate-park", "community-garden", CUSTOM_TYPE_ID, "add-seating", "food-truck"]) expect(riverside.isFixedSize(id), id).toBe(false);
+  });
+  it("read back at the type's own size, whatever a stored row says", () => {
+    const row = { kind: "point" as const, typeId: "drinking-fountain", widthM: 40, lengthM: 12 };
+    expect(riverside.atItsOwnSize(row)).toEqual({ kind: "point", typeId: "drinking-fountain", widthM: 1.5, lengthM: null });
+    const fine = { kind: "point" as const, typeId: "drinking-fountain", widthM: 1.5, lengthM: null };
+    expect(riverside.atItsOwnSize(fine)).toBe(fine);
+    const court = { kind: "point" as const, typeId: "tennis-court", widthM: 40, lengthM: null };
+    expect(riverside.atItsOwnSize(court)).toBe(court); // a court is sized by hand
+    const line = { kind: "line" as const, typeId: "add-bike-lane", widthM: 9, lengthM: null };
+    expect(riverside.atItsOwnSize(line)).toBe(line);
+    // a list read through it (the second thing `map` hands on is an index, not an area)
+    expect([row, fine].map(riverside.atItsOwnSize).map((r) => r.widthM)).toEqual([1.5, 1.5]);
+  });
+  it("are Riverside's rule alone: on Exit 12N nothing is fixed and no stored size changes on a read (the review of 2026-11-16)", () => {
+    for (const id of FIXED_SIZE_TYPES) expect(exit12n.isFixedSize(id), id).toBe(false);
+    // the two proposals live on Exit 12N that the rule would have shrunk, to 1.0 m and to 1.8 m
+    const parking = { kind: "point" as const, typeId: "add-bike-parking", widthM: 10.6, lengthM: null };
+    const bench = { kind: "point" as const, typeId: "add-bench", widthM: 7.6, lengthM: null };
+    expect(exit12n.atItsOwnSize(parking)).toBe(parking);
+    expect(exit12n.atItsOwnSize(bench)).toBe(bench);
+    expect([parking, bench].map(exit12n.atItsOwnSize).map((r) => r.widthM)).toEqual([10.6, 7.6]);
+    // this test run is Exit 12N's page (no VITE_AREA): the page's own rule is the same
+    expect(isFixedSize("add-bike-parking")).toBe(false);
+    expect(atItsOwnSize(parking)).toBe(parking);
+  });
+  it("is said by the area's file, not by where the page is served from", () => {
+    expect(areaOf("riverside-85-120")!.fixedSizes).toBe(true);
+    expect(fixedSizesOf({ fixedSizes: false }).isFixedSize("add-bench")).toBe(false);
+    // an area's own report pins have no size to change, with or without the rule
+    const pins = { types: [{ id: "ponding-after-rain", label: "Ponding", description: "", kind: "point" as const, widthM: 2, shape: "circle" as const, pin: true }] };
+    expect(fixedSizesOf(pins).isFixedSize("ponding-after-rain")).toBe(true);
+    expect(fixedSizesOf(pins).isFixedSize("add-bench")).toBe(false);
+  });
+});
+
+describe("Clay Tennis Court (Eric, 2026-11-16: all tennis courts render blue, including the clay ones)", () => {
+  it("is a type named exactly so, beside Tennis Court in the Add list, in a clay colour and not the hard courts' blue", () => {
+    const t = TYPES_BY_ID.get("clay-tennis-court");
+    expect(t?.label).toBe("Clay Tennis Court");
+    expect(t?.kind).toBe("point");
+    const ids = PLACE_PRESETS.map((p) => p.id);
+    expect(ids.indexOf("clay-tennis-court")).toBe(ids.indexOf("tennis-court") + 1);
+    expect(TYPES_BY_ID.get("tennis-court")!.color).toBe("#447eaf"); // the hard courts stay blue
+    expect(t!.color).not.toBe("#447eaf");
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(t!.color.slice(i, i + 2), 16));
+    expect(r!).toBeGreaterThan(b! + 40); // red-brown, not blue
   });
 });

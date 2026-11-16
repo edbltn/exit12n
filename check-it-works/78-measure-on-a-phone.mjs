@@ -44,6 +44,7 @@ let context;
 try {
   context = await browser.newContext({ ...device, hasTouch: true });
   const page = await context.newPage();
+  await page.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); // not a first visit: the name plate's question (20/80) is check 42's
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await cdp.send("Network.enable");

@@ -326,6 +326,37 @@ def test_the_type_resolver_spends_from_its_own_bucket(store):
     assert dc.spent_today(store) == 0 and dc.spent_today(store, "types") == pytest.approx(1000 * 0.24 / 1e6)
 
 
+# ── every type the Add menu offers can be added by voice by its plain names ──────────────────────────────────────────────
+# (Eric, 2026-11-16: "Add a bike rack" was decided as nothing at all: Riverside's Add list had no bike rack.) The choices
+# the page sends for each area's own Add list are written by 65-speak-to-the-map/10-list-the-actions.test.ts; the page asks
+# the endpoint about the thing alone ("add a bike rack"), the place being the voice index's to find.
+BY_AREA = json.loads((__import__("pathlib").Path(__file__).resolve().parents[1] / "65-speak-to-the-map" / "choices-by-area.json").read_text())
+ADD_LINES = ["add a {n}", "Add a {n}", "put a {n}", "place a {n}"]
+
+
+def add_cases():
+    """Each type of each area's Add list by its own name and the synonyms the page gives the endpoint verbs for (the first
+    four; the rest go on to the model, as ever)."""
+    for area in ("exit12n", "riverside-85-120"):
+        types = BY_AREA[area]["types"]
+        for t in types:
+            for n in t["names"]:
+                if any(n.lower() in (m.lower() for m in o["names"]) for o in types if o is not t):
+                    continue  # a name two types share ("swings": the playground's and its own) is a question for the model
+                yield pytest.param(area, t["id"], n, id=f"{area}:{t['id']}:{n}")
+
+
+@pytest.mark.parametrize("area,type_id,name", list(add_cases()))
+def test_each_type_in_an_add_list_is_added_by_its_plain_names(area, type_id, name):
+    choices = [dc.Choice(c["id"], c["label"], c.get("description", ""), list(c.get("keywords") or [])) for c in BY_AREA[area]["choices"]]
+    for line in ADD_LINES:
+        # a name that already says "here" or "wanted" is a report's own words, said whole
+        said = line.format(n=name.lower() if name.lower() == name else name)
+        got = dc.match_locally(said, choices)
+        assert got.sure and got.best.id == f"add:{type_id}", f"{said!r}: {got.best.id if got.best else None} score {got.score} lead {got.lead}"
+        assert got.confidence >= 0.3
+
+
 def test_another_apps_server_gets_the_answer_in_the_shape_it_always_had(store, monkeypatch):
     """Review 2: the endpoint is shared. A caller that comes with the secret (a server) gets no `ms`; this app's page does."""
     monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret")

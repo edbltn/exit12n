@@ -87,6 +87,7 @@ describe("shaping a placed dot", () => {
   it("moves, turns and resizes the selection, previewing quietly and saving once", async () => {
     const { t, store } = tool();
     t.setMode("place");
+    await t.setStyle({ typeId: "food-truck" }); // a fountain, a bench or a tree is never resized (fixed-size types)
     const dot = await t.placeDot(at(10, 10));
     await t.vote(1);
     t.beginMove(dot.id);
@@ -504,18 +505,57 @@ describe("the selection box: corners scale, the stem turns", () => {
   it("turns and resizes the placement to come and the selection by the wheel's and the pinch's amounts", async () => {
     const { t, store } = tool();
     t.setMode("place");
-    t.resizePlacement(2);
-    expect(t.style.widthM).toBeCloseTo(3, 6); // the tree's 1.5 m, doubled
+    await t.setStyle({ typeId: "playground" });
+    t.resizePlacement(0.5);
+    expect(t.style.widthM).toBeCloseTo(7.5, 6); // the playground's 15 m, halved
     t.turnPlacement(20);
     const dot = await t.placeDot(at(10, 10));
-    expect([dot.widthM, dot.rotationDeg]).toEqual([3, 20]);
+    expect([dot.widthM, dot.rotationDeg]).toEqual([7.5, 20]);
     await t.resizeSelection(1.5, true);
-    expect(t.selected()!.widthM).toBeCloseTo(4.5, 6);
-    expect((await store.list())[0]!.widthM).toBe(3); // a preview until the gesture rests
+    expect(t.selected()!.widthM).toBeCloseTo(11.25, 6);
+    expect((await store.list())[0]!.widthM).toBe(7.5); // a preview until the gesture rests
     await t.resizeSelection(1);
-    expect((await store.list())[0]!.widthM).toBeCloseTo(4.5, 6);
+    expect((await store.list())[0]!.widthM).toBeCloseTo(11.25, 6);
     t.resizePlacement(1000);
     expect(t.style.widthM).toBeLessThanOrEqual(100);
+  });
+
+  it("where the area has fixed sizes (Riverside), never resizes a fixed-size object, placed or selected: a fountain is 1.5 m whatever is asked (Eric, 2026-11-16)", async () => {
+    // the tool as Riverside's page loads it (the types read the area's file when they are first imported)
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", "riverside-85-120");
+    const [{ DrawingTool: RiversideTool }, { TYPES_BY_ID }] = await (async () => { try { return await Promise.all([import("./40-keep-the-drawing-state"), import("@vote-on-proposals/10-define-proposal-types")]); } finally { vi.unstubAllEnvs(); } })();
+    const store = new MemoryStore();
+    const t = new RiversideTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
+    t.setMode("place");
+    await t.setStyle({ typeId: "drinking-fountain" });
+    t.resizePlacement(30);
+    await t.setStyle({ widthM: 40 });
+    expect(t.style.widthM).toBe(1.5);
+    const f = await t.placeDot(at(10, 10));
+    expect(f.widthM).toBe(1.5);
+    expect(t.sizeable(f)).toBe(false);
+    await t.resizeSelection(20);
+    await t.setStyle({ widthM: 40 });
+    await t.setExtent({ widthM: 30, lengthM: 30, centre: null });
+    expect((await store.list())[0]!.widthM).toBe(1.5);
+    // and a copy of one stored at 40 m is a 1.5 m one
+    t.setMode("place");
+    await t.pickType(TYPES_BY_ID.get("drinking-fountain")!);
+    await t.setStyle({ widthM: 40, shape: "circle", color: "#24ca21" });
+    expect((await t.placeDot(at(20, 20))).widthM).toBe(1.5);
+  });
+
+  it("where the area has none (Exit 12N), the same fountain is sized by hand, as before (the review of 2026-11-16)", async () => {
+    const { t, store } = tool(); // this test run is Exit 12N's page: no area
+    t.setMode("place");
+    await t.setStyle({ typeId: "drinking-fountain" });
+    await t.setStyle({ widthM: 4 });
+    expect(t.style.widthM).toBe(4);
+    const f = await t.placeDot(at(10, 10));
+    expect(f.widthM).toBe(4);
+    expect(t.sizeable(f)).toBe(true);
+    expect((await store.list())[0]!.widthM).toBe(4);
   });
 });
 
@@ -565,7 +605,7 @@ describe("rectangles: a square's edges move one at a time (Eric, 2026-11-04)", (
   it("the selection's width and length set together, saved as one write, kept by a later width change", async () => {
     const { t, store } = tool();
     t.setMode("place");
-    await t.setStyle({ typeId: "add-bench" });
+    await t.setStyle({ typeId: "food-truck" });
     const b = await t.placeDot(at(10, 10));
     await t.setExtent({ widthM: 3, lengthM: 7, centre: [10, 12] }, true);
     expect([t.selected()!.widthM, t.selected()!.lengthM]).toEqual([3, 7]);
@@ -573,7 +613,7 @@ describe("rectangles: a square's edges move one at a time (Eric, 2026-11-04)", (
     await t.setExtent({ widthM: 3, lengthM: 7, centre: [10, 12] });
     const saved = (await store.list()).find((s) => s.id === b.id)!;
     expect([saved.widthM, saved.lengthM, saved.coords[0]![0], saved.coords[0]![1]]).toEqual([3, 7, 10, 12]);
-    expect(t.history.undoLabel()).toBe("resize Bench");
+    expect(t.history.undoLabel()).toBe("resize Food truck");
     await t.setStyle({ widthM: 2 });
     expect((await store.list()).find((s) => s.id === b.id)!.lengthM).toBe(7);
     // made round, it has no length
@@ -1182,6 +1222,12 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     await t.setStyle({ typeId: "add-bench" });
     return t.placeDot(at(x, y));
   }
+  /** A food truck: a thing that is sized by hand (a bench is a fixed-size object, 2026-11-16). */
+  async function truck(t: DrawingTool, x = 10, y = 20) {
+    t.setMode("place");
+    await t.setStyle({ typeId: "food-truck" });
+    return t.placeDot(at(x, y));
+  }
 
   it("undoes a placement by hiding it (my + taken back, the row kept) and redoes it by showing it again, selected", async () => {
     const { t, store } = tool();
@@ -1284,19 +1330,19 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
 
   it("undoes a move, a resize, a turn and a type change through the store, each one entry", async () => {
     const { t, store } = tool();
-    const b = await bench(t);
+    const b = await truck(t);
     expect(t.beginMove(b.id)).toBe(true);
     t.moveTo(at(14, 20));
     await t.endMove();
-    expect(t.history.undoLabel()).toBe("move Bench");
+    expect(t.history.undoLabel()).toBe("move Food truck");
     await t.setStyle({ widthM: 5 });
-    expect(t.history.undoLabel()).toBe("resize Bench");
+    expect(t.history.undoLabel()).toBe("resize Food truck");
     await t.setRotation(40);
-    expect(t.history.undoLabel()).toBe("turn Bench");
+    expect(t.history.undoLabel()).toBe("turn Food truck");
     await t.pickType(TYPES_BY_ID.get("add-planter-boxes")!);
-    expect(t.history.undoLabel()).toMatch(/^change Bench to Planter boxes$/);
+    expect(t.history.undoLabel()).toMatch(/^change Food truck to Planter boxes$/);
     await t.history.undo();
-    expect((await row(store, b.id))?.typeId).toBe("add-bench");
+    expect((await row(store, b.id))?.typeId).toBe("food-truck");
     await t.history.undo();
     expect((await row(store, b.id))?.rotationDeg ?? 0).toBe(0);
     await t.history.undo();
@@ -1305,18 +1351,18 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     expect((await row(store, b.id))?.coords[0]?.[0]).toBeCloseTo(10, 6);
     await t.history.redo();
     expect((await row(store, b.id))?.coords[0]?.[0]).toBeCloseTo(14, 6);
-    expect(t.history.redoLabel()).toBe("resize Bench");
+    expect(t.history.redoLabel()).toBe("resize Food truck");
   });
 
   it("previews (quiet) record nothing; the save they end in is one entry", async () => {
     const { t } = tool();
-    await bench(t);
+    await truck(t);
     const n = t.history.undoLabel();
     await t.setStyle({ widthM: 3 }, true);
     await t.setRotation(20, true);
     expect(t.history.undoLabel()).toBe(n);
     await t.setStyle({ widthM: 3 });
-    expect(t.history.undoLabel()).toBe("resize Bench");
+    expect(t.history.undoLabel()).toBe("resize Food truck");
   });
 
   it("undoes a bend of a line, its waypoints back in the store", async () => {
@@ -1348,13 +1394,13 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
 
   it("undoes a change to someone else's drawing by hiding my version and selecting theirs", async () => {
     const { t, store } = tool();
-    const them = await store.add(theirs());
+    const them = await store.add(theirs({ typeId: "food-truck", shape: "square", widthM: 7 }));
     t.absorb(await store.list());
     t.select(them.id);
     await t.setStyle({ widthM: 4 });
     const fork = t.selected()!;
     expect(fork.forkedFrom).toBe(them.id);
-    expect(t.history.undoLabel()).toBe("resize Tree");
+    expect(t.history.undoLabel()).toBe("resize Food truck");
     await t.history.undo();
     expect(t.selectedId).toBe(them.id);
     expect((await row(store, fork.id))?.votes).toEqual([]);

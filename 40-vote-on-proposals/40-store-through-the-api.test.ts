@@ -123,3 +123,31 @@ describe("what is worth another go", () => {
     expect(worthRetrying(new HttpError("POST /submissions", 403, ""))).toBe(false);
   });
 });
+
+// The review of 2026-11-16: Riverside's fixed sizes were applied to every read, on Exit 12N too, where two live proposals
+// would have shrunk and an owner's next edit would have saved the smaller size.
+describe("a read never changes a stored size where the area has no fixed sizes", () => {
+  const stored = (typeId: string, widthM: number) => ({ id: `s-${typeId}`, kind: "point", typeId, widthM, lengthM: null, shape: "square", color: "#336699", coords: [[10, 20, 0]], authorId: "a1", votes: [], createdAt: 1 });
+  type Store = typeof import("./40-store-through-the-api");
+  async function storeFor(area: string): Promise<Store> {
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", area);
+    try { return await import("./40-store-through-the-api"); } finally { vi.unstubAllEnvs(); }
+  }
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+
+  it("Exit 12N: a 10.6 m bike parking and a 7.6 m bench are read as they are stored, and so is an edit's answer", async () => {
+    const { ApiStore: Exit12n } = await storeFor("");
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, [stored("add-bike-parking", 10.6), stored("add-bench", 7.6)])));
+    expect((await new Exit12n("v1", "/api").list()).map((s) => s.widthM)).toEqual([10.6, 7.6]);
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, stored("add-bike-parking", 10.6))));
+    const saved = await new Exit12n("v1", "/api").update({ ...stored("add-bike-parking", 10.6), note: "edited" } as never);
+    expect(saved.widthM).toBe(10.6);
+  });
+
+  it("Riverside: the same rows come back at the type's own size (Eric's 40 m drinking fountain is a 1.5 m one)", async () => {
+    const { ApiStore: Riverside } = await storeFor("riverside-85-120");
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, [stored("add-bike-parking", 10.6), stored("drinking-fountain", 40)])));
+    expect((await new Riverside("v1", "/api").list()).map((s) => s.widthM)).toEqual([1, 1.5]);
+  });
+});

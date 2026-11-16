@@ -38,7 +38,7 @@
 import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { TYPES_BY_ID, clampWidth, defaultTypeFor, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { TYPES_BY_ID, clampWidth, defaultTypeFor, isFixedSize, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, isChange, lengthOf, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
@@ -299,6 +299,8 @@ export class DrawingTool {
   forksOthers: () => boolean = () => true;
   /** Mine to shape by hand: mine, or someone else's once selected where forksOthers (the change is saved as a fork of
    *  mine). A removal is never shaped: it sits where the thing is (a move's new spot can still be dragged). */
+  /** Whether the selection's size may be changed by hand (its box, its card's size fields): not a fixed-size object. */
+  sizeable(s: Submission): boolean { return this.shapeable(s) && !isFixedSize(s.typeId); }
   shapeable(s: Submission): boolean { return (this.mine(s) || (s.id === this.selectedId && this.forksOthers())) && changeOf(s.typeId)?.action !== "remove"; }
   myVoteOn(s: Submission): -1 | 0 | 1 { return s.votes.find((v) => v.voterId === this.deps.voterId)?.dir ?? 0; }
   /** The drawings shown: those someone is for (and the provisional one, and the selection), everyone's, or with
@@ -894,7 +896,7 @@ export class DrawingTool {
     }
     const s = this.style;
     const sub: Submission = {
-      id: newId(), kind: "point", typeId: s.typeId, widthM: s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg, ...(s.label ? { label: s.label } : {}),
+      id: newId(), kind: "point", typeId: s.typeId, widthM: isFixedSize(s.typeId) ? TYPES_BY_ID.get(s.typeId)?.defaultWidthM ?? s.widthM : s.widthM, shape: s.shape, color: s.color, rotationDeg: this.placeTurnDeg, ...(s.label ? { label: s.label } : {}),
       coords: [this.deps.toXYZ(p)], authorId: this.deps.authorId, votes: [], createdAt: Date.now(), note: null,
     };
     return this.putDown(sub, label);
@@ -990,13 +992,14 @@ export class DrawingTool {
   }
   /** Resize the placement to come (the ghost with it) by a factor, within the point limits: the pinch over the ghost. */
   resizePlacement(factor: number): void {
+    if (isFixedSize(this.style.typeId)) return;
     this.style.widthM = clampWidth("point", this.style.widthM * factor);
     this.deps.onChange({ handles: true, chrome: true });
   }
   /** Resize the selected place by a factor (the pinch over it); `quiet` previews without saving. */
   resizeSelection(factor: number, quiet = false): Promise<void> {
     const sel = this.selected();
-    if (!sel || sel.kind !== "point") return Promise.resolve();
+    if (!sel || sel.kind !== "point" || isFixedSize(sel.typeId)) return Promise.resolve();
     return this.setStyle({ widthM: sel.widthM * factor }, quiet);
   }
 
@@ -1004,7 +1007,7 @@ export class DrawingTool {
    *  `quiet` previews without saving. A square only: a circle has no length. */
   async setExtent(e: { widthM: number; lengthM: number; centre: [number, number] | null }, quiet = false): Promise<void> {
     const sel = this.selected();
-    if (!sel || sel.kind !== "point" || sel.shape !== "square" || !this.shapeable(sel) || isChange(sel)) return;
+    if (!sel || sel.kind !== "point" || sel.shape !== "square" || !this.sizeable(sel) || isChange(sel)) return;
     const widthM = clampWidth("point", e.widthM), lengthM = clampWidth("point", e.lengthM);
     const coords: XYZ[] = e.centre ? [this.deps.toXYZ(this.deps.toLatLon([e.centre[0], e.centre[1], 0]))] : sel.coords;
     const next: Submission = { ...sel, widthM, lengthM, coords };
@@ -1038,7 +1041,7 @@ export class DrawingTool {
       const t = TYPES_BY_ID.get(s.typeId);
       if (t && (!sel || t.kind === sel.kind)) this.style = styleOf(t);
     }
-    if (s.widthM !== undefined) this.style.widthM = clampWidth(this.kind(), s.widthM);
+    if (s.widthM !== undefined && !(this.kind() === "point" && isFixedSize(this.style.typeId))) this.style.widthM = clampWidth(this.kind(), s.widthM);
     if (s.shape) this.style.shape = s.shape;
     if (s.color) this.style.color = s.color;
     if (!sel) { if (!quiet) this.deps.onChange({ chrome: true }); return; }

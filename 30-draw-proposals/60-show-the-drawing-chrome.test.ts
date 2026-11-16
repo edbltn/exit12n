@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -80,7 +80,7 @@ describe("the Undo notice of a withdrawal shows before the store answers", () =>
 
 describe("the selection card on one grid: a label cell and a control cell per row, the meta in the header, one tally style", () => {
   const vote = (voterId: string, dir: 1 | -1, name?: string) => ({ voterId, dir, ...(name ? { name } : {}) });
-  const bench: Submission = { id: "b1", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+  const bench: Submission = { id: "b1", kind: "point", typeId: "food-truck", widthM: 7, shape: "square", color: "#888888", coords: [[0, 0, 0]],
     authorId: "me", authorName: "Shepherd", votes: [vote("me", 1, "Shepherd")], createdAt: 1 };
   const path: Submission = { ...bench, id: "p1", kind: "line", typeId: "add-path", widthM: 2.5, shape: undefined, coords: [[0, 0, 0], [182, 0, 0]] };
   const theirs: Submission = { ...bench, id: "t1", authorId: "them", authorName: "Maya", votes: [vote("them", 1, "Maya"), vote("x", 1, "Amber Capybara"), vote("y", -1)] };
@@ -98,7 +98,7 @@ describe("the selection card on one grid: a label cell and a control cell per ro
     const html = proposalCardHtml(bench, mineFacts);
     expect(rows(html)).toEqual(["Type", "Shape", "Size", "Note"]);
     expect(fieldCount(html)).toBe(4);
-    expect(details(html)).toMatch(/<div class="meta">By Shepherd · 0\.9&nbsp;m radius, square<\/div>/);
+    expect(details(html)).toMatch(/<div class="meta">By Shepherd · 3.5&nbsp;m radius, square<\/div>/);
     expect(html).not.toMatch(/turns and sizes|drag the line|No note|style="margin-top/);
     expect(html).toMatch(/<textarea id="note" rows="2"/);
     expect(html).toMatch(/<div class="tally">1&nbsp;for · 0&nbsp;against<\/div>/);
@@ -119,9 +119,10 @@ describe("the selection card on one grid: a label cell and a control cell per ro
     expect(bare).toMatch(/id="supporters">For: Maya and Amber Capybara</);
     const noted = proposalCardHtml({ ...theirs, note: "Shade for the bus stop" }, theirFacts);
     expect(rows(noted)).toEqual(["Type", "Shape", "Size", "Note"]);
-    // the author's words are the card's one line; without them, the type's description
-    expect(head(noted)).toMatch(/<div class="what">Shade for the bus stop<\/div>/);
-    expect(head(bare)).toMatch(/<div class="what">A public bench to sit on<\/div>/);
+    // the note shows only behind Details (Eric, 2026-11-16), never as the card's one line: that is the type's description either way
+    expect(head(noted)).not.toMatch(/Shade for the bus stop/);
+    expect(head(noted)).toMatch(/<div class="what">A food truck or a food cart parked here<\/div>/);
+    expect(head(bare)).toMatch(/<div class="what">A food truck or a food cart parked here<\/div>/);
     expect(noted).toMatch(/<div class="control"><div class="description">Shade for the bus stop<\/div>/);
   });
   it("a removal: Here today · removal, no fields, the Cast row, the tally in the same style", () => {
@@ -165,7 +166,7 @@ describe("the selection card on one grid: a label cell and a control cell per ro
 });
 
 describe("a rectangle on the card (Eric, 2026-11-04): its width and length", () => {
-  const bench: Submission = { id: "b1", kind: "point", typeId: "add-bench", widthM: 4, lengthM: 6.5, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+  const bench: Submission = { id: "b1", kind: "point", typeId: "food-truck", widthM: 4, lengthM: 6.5, shape: "square", color: "#888888", coords: [[0, 0, 0]],
     authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 };
   const f = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
   it("the caption reads W × L; the Size row has a W and an L field holding them, on the card's grid", () => {
@@ -183,7 +184,7 @@ describe("a rectangle on the card (Eric, 2026-11-04): its width and length", () 
 });
 
 describe("− is a downvote and + an upvote on every drawing, mine too (cast-vote, 2026-11-04); Copy is on every card", () => {
-  const bench: Submission = { id: "b1", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+  const bench: Submission = { id: "b1", kind: "point", typeId: "food-truck", widthM: 7, shape: "square", color: "#888888", coords: [[0, 0, 0]],
     authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 };
   const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
   const down = (html: string) => /id="cast-down"[^>]*>([^<]*)</.exec(html)?.[1];
@@ -266,5 +267,32 @@ describe("Undo and Redo's keys (undo-redo, 2026-11-03)", () => {
     expect(undoKeysApplyTo({ tagName: "TEXTAREA" })).toBe(false);
     expect(undoKeysApplyTo({ tagName: "INPUT" })).toBe(false);
     expect(undoKeysApplyTo({ tagName: "DIV", isContentEditable: true })).toBe(false);
+  });
+});
+
+describe("a fixed-size object on the card (Eric, 2026-11-16)", () => {
+  const fountain: Submission = { id: "f1", kind: "point", typeId: "drinking-fountain", widthM: 1.5, shape: "circle", color: "#24ca21", coords: [[0, 0, 0]], authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1, name: "Shepherd" }], createdAt: 1, note: "A low one, for kids, by the shade" } as Submission;
+  const facts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  it("where the area has fixed sizes (Riverside), has no Shape and no Size rows behind Details, only its type and the note", async () => {
+    // the card as Riverside's page draws it (the types read the area's file when they are first imported)
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", "riverside-85-120");
+    const riverside = await (async () => { try { return await import("./60-show-the-drawing-chrome"); } finally { vi.unstubAllEnvs(); } })();
+    const html = riverside.proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true });
+    expect(html).not.toMatch(/id="pop-w"|id="pop-circle"|Size<\/span>|Shape<\/span>/);
+    expect(html).toMatch(/id="note"[^>]*>A low one, for kids, by the shade</);
+  });
+  it("where the area has none (Exit 12N), the same fountain keeps its Shape row, and its Size row as a square, as before (the review of 2026-11-16)", () => {
+    const html = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true }); // this test run is Exit 12N's page
+    expect(html).toMatch(/id="pop-circle"/);
+    expect(html).toMatch(/id="note"[^>]*>A low one, for kids, by the shade</);
+    const square = proposalCardHtml({ ...fountain, shape: "square" }, facts, () => "", { share: false, steps: false, detailsOpen: true });
+    expect(square).toMatch(/id="pop-w"/);
+  });
+  it("shows the spoken note only behind Details, never as the card's one line", () => {
+    const closed = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: false });
+    expect(/<div class="what">([^<]*)</.exec(closed)?.[1]).not.toMatch(/for kids/); // the card's one line is the type's description
+    const open = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true });
+    expect(open).toMatch(/for kids/);
   });
 });

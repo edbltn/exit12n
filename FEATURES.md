@@ -393,6 +393,13 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   "Live" (only "Offline", on a desk). No name plate and, on a phone, no camera tip opens by itself; nobody is asked
   for a name before voting. 82 words of chrome on a phone's first open before, 12 after. done. Verify: check 38's Bar
   and Pixel; the shots in the shepherd's shots-mobile folder.
+- Eric's iPhone test of Riverside (11/16): a double tap on the location button turns the map to the phone's heading
+  (a compass, until the next tap or a hand's turn); a double tap or a pinch on a control no longer zooms the page,
+  nor does a voice turn; "Showing where you are" is gone, a small standing figure marks the spot instead, pulsing
+  once on the tap, and the view over the visitor stands 300 m out, not 150; the microphone is in the top bar beside
+  More, now a small hamburger; a first visit is asked its name once (so the 11/10 line above no longer holds for the
+  name plate). done. Verify: check 42 (every part), 41's Button and Inside, 38's First view. Not verified on a real
+  iPhone: Safari's own double-tap zoom, its compass readings and its permission dialog.
 - The card is the vote (11/10): name, one line of what it is, a big − and + with the count between them (my vote
   filled), Share, Details, ‹ ›; type, shape, size, note, Copy, names and other proposals behind Details (closed on a
   phone); on a phone someone else's proposal is voted on, not reshaped. done. Verify: check 38's Tap and Vote.

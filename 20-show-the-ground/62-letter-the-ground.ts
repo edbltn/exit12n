@@ -50,6 +50,8 @@ export interface GroundText {
   setPlaces(places: readonly NamedPlace[]): void;
   /** Load the streets' names (step 15's street-names.json; none when it is missing). */
   loadStreets(): Promise<number>;
+  /** How many names are still having their glyphs made (the map is not finished while any is). */
+  pending(): number;
   /** Fit the labels to the view; true while a fade is still on its way (the scene should draw again). */
   update(camera: Camera, focus: { x: number; y: number }, distanceM: number, viewport: { width: number; height: number }): boolean;
   /** How many labels show now, by kind (for the checks). */
@@ -288,6 +290,7 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
     return { kind, text, x, y, angle, sizeM, colour, halfLenM, z, grade, roll, rank, nameId: -1, band: b, alpha: 0, target: 0, flipped: false, mesh: null, laidAngle: NaN };
   }
 
+  let pendingSyncs = 0;
   function meshOf(l: Label): TroikaText {
     if (l.mesh) return l.mesh;
     const t = newText();
@@ -299,7 +302,8 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
     t.matrixAutoUpdate = false;
     t.frustumCulled = true;
     t.visible = false;
-    t.sync(requestRender);
+    pendingSyncs++;
+    t.sync(() => { pendingSyncs--; requestRender(); });
     group.add(t);
     return (l.mesh = t);
   }
@@ -397,6 +401,7 @@ function makeLettering({ heightAt, onBoard, requestRender }: LetterOptions): Gro
       }
       requestRender();
     },
+    pending: () => pendingSyncs,
     async loadStreets() {
       const file = await fetchOptionalJson(SCAN_DATA_URL + "street-names.json", streetNamesSchema);
       if (!file) return 0;

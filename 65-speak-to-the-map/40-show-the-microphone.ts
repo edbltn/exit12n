@@ -1,14 +1,23 @@
-// The microphone: one button and one line of feedback, mounted by one call (`speakToTheMap`) into whatever slot the
-// chrome gives it. Tap, speak, see what was heard, and the map does one thing from the closed list (10); a vote or a new
-// proposal waits for one tap on Confirm (30). The browser's own speech recognition does the listening (the Web Speech
-// API); this page never touches the audio and stores none. Where the browser has no speech recognition (Chrome on an
-// iPhone, Firefox) or the microphone is refused (Safari with Siri off says service-not-allowed), the same button opens
-// a line to type in instead, and the typed words go the same way.
+// The microphone: a circle in whatever slot the chrome gives it (the top bar's right end), mounted by one call
+// (`speakToTheMap`). Tap it and it glides down to the bottom of the screen and listens: that is voice mode (Eric,
+// 2026-11-16). A second circle of the same size stands beside it, with an arrow. What is heard shows in full over the
+// map, like subtitles: no box, as many lines as it needs, above the circles. A tap on the voice circle mutes the
+// microphone and stays in voice mode; another tap unmutes it. If the recognizer ends by itself (a pause), it is started
+// again and the words go on from where they were. Nothing is acted on until the arrow is tapped: then the circle
+// glides back up to the bar and everything heard in this voice mode goes, as one line, to the flow (30), which does
+// one thing from the closed list (10) or asks for one tap on Confirm. The arrow with nothing heard just leaves.
+// What the flow says back (a question, a failure) shows where `says` names, under the bar; so does the line to type
+// in. The browser's own speech recognition does the listening (the Web Speech API); this page never touches the audio
+// and stores none. Where the browser has no speech recognition (Chrome on an iPhone, Firefox) or the microphone is
+// refused (Safari with Siri off says service-not-allowed), the same button opens a line to type in instead, and the
+// typed words go the same way.
 import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
+import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
 import { askForADecision, askForAPlace } from "./20-ask-for-a-decision";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
 import { NOTICE, TOLD_KEY, type Turn, type TurnLog } from "./35-record-each-turn";
+import { endTheListening, heardIn, joinWords, type HeardResult } from "./38-gather-the-words";
 
 /** The part of the Web Speech API this uses (Chrome and Safari still name it webkitSpeechRecognition). */
 export interface Recognition {
@@ -16,7 +25,7 @@ export interface Recognition {
   interimResults: boolean;
   maxAlternatives: number;
   continuous: boolean;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string; confidence?: number }> & { isFinal: boolean }> }) => void) | null;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<HeardResult> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
@@ -37,6 +46,8 @@ export interface Voice {
   hear(text: string): Promise<Outcome>;
   confirm(): Promise<boolean>;
   view(): VoiceView;
+  /** Voice mode: whether the page is in it, whether the microphone is muted, and the words heard in it so far. */
+  mode(): { on: boolean; muted: boolean; words: string };
 }
 
 /** How long a "said" line stays before it clears. */
@@ -44,7 +55,17 @@ const LINE_MS = 5000;
 /** How long the sentence about the voice log stays, the first time the microphone is tapped on a device. */
 const NOTICE_MS = 12_000;
 
-const MIC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11h-2z"/></svg>`;
+/** How long the circle's glide takes, down to the bottom and back up to the bar (none when the motion is reduced). */
+const GLIDE_MS = 200;
+/** A listening that ends this soon with nothing heard, three times running, is not a pause: the microphone is muted. */
+const QUICK_END_MS = 400;
+/** Voice mode's circles (px across) and one line of its words (px high), as the stylesheet draws them (45). */
+const CIRCLE_PX = 60, LINE_PX = 26;
+
+/** The microphone, struck through while it is muted. */
+const MIC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11h-2z"/><path class="slash" d="M4 3l16 18" stroke="currentColor" stroke-width="2" fill="none"/></svg>`;
+/** An arrow, up: send what was said. */
+const ARROW = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 19V6M6 12l6-6 6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function plainLine(error: string): string {
   if (error === "no-speech") return "Didn't catch that";
@@ -62,8 +83,9 @@ function safeStorage(): Storage | null {
 const NO_SPEECH = new Set(["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"]); // not "network": a blip passes
 
 /** Mount the microphone in `host`: speech where the browser has it, a line to type in where it does not. `turns` is the
- *  voice log (35): with it every line heard, typed or failed is recorded, and the first tap on a device says so. */
-export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null; turns?: TurnLog; storage?: Pick<Storage, "getItem" | "setItem"> | null } = {}): Voice {
+ *  voice log (35): with it every line sent, typed or failed is recorded, and the first tap on a device says so.
+ *  `says`: where the flow's own words go (a question with Confirm, a failure, the line to type in) when not beside the button. */
+export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null; turns?: TurnLog; storage?: Pick<Storage, "getItem" | "setItem"> | null; says?: HTMLElement | null } = {}): Voice {
   const Rec = opts.Recognition === undefined ? recognitionClass() : opts.Recognition;
   let typing = !Rec;
   const root = document.createElement("div");
@@ -76,6 +98,16 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     + ` aria-label="Type a command" placeholder="Where to? e.g. the 96th St steps" maxlength="200"><button type="submit">Go</button></form>`
     + `<p class="voice-note" id="voice-note" hidden></p>`;
   host.append(root);
+  // voice mode's stage, over the page: the subtitles, then the two circles side by side (the voice circle comes to
+  // `.voice-mic-place` while the mode lasts). Above the bottom bar, which does not move.
+  const stage = document.createElement("div");
+  stage.className = "voice-stage"; stage.id = "voice-stage"; stage.hidden = true;
+  stage.innerHTML = `<p class="voice-subtitles" id="voice-subtitles" aria-live="polite"></p>`
+    + `<div class="voice-circles"><span class="voice-mic-place"></span><button type="button" class="voice-send" id="voice-send" aria-label="Send what you said">${ARROW}</button></div>`;
+  document.body.append(stage);
+  const subtitles = stage.querySelector<HTMLElement>(".voice-subtitles")!;
+  const micPlace = stage.querySelector<HTMLElement>(".voice-mic-place")!;
+  const arrow = stage.querySelector<HTMLButtonElement>(".voice-send")!;
   const turns = opts.turns;
   const note = root.querySelector<HTMLElement>(".voice-note")!;
   note.textContent = NOTICE;
@@ -98,18 +130,41 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   const cancel = root.querySelector<HTMLButtonElement>(".voice-cancel")!;
   const form = root.querySelector<HTMLFormElement>(".voice-type")!;
   const input = root.querySelector<HTMLInputElement>("#voice-input")!;
-  const label = () => mic.setAttribute("aria-label", typing ? "Type a command" : "Speak a command");
-  label();
+  const says = opts.says ?? root;
+  if (says !== root) says.append(line, form, note);
   const openTyping = () => { form.hidden = false; line.hidden = true; input.focus(); };
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // ── voice mode: from the tap on the circle to the arrow ──
+  let inVoice = false, muted = false, sending = false;
+  /** The words of the listenings that have ended, and of the one under way. */
+  let committed = "", session = "";
+  let confidence: number | null = null, lastError = "", quickEnds = 0;
+  /** This voice mode's record (35): it ends with what the map did with the line, or with why there was none. */
+  let turn: Turn | null = null;
+  let rec: Recognition | null = null;
+  const heardSoFar = () => joinWords(committed, session);
+
+  const paint = () => {
+    root.dataset.mode = inVoice ? "voice" : "rest";
+    mic.dataset.muted = String(inVoice && muted);
+    mic.setAttribute("aria-pressed", String(inVoice && !muted));
+    mic.setAttribute("aria-label", typing ? "Type a command" : !inVoice ? "Speak a command" : muted ? "Turn the microphone back on" : "Mute the microphone");
+    const said = heardSoFar();
+    subtitles.textContent = said || (muted ? "The microphone is muted" : "Listening…");
+    subtitles.dataset.waiting = String(!said);
+  };
+  paint();
+
+  /** The flow's own words, under the bar: a question with Confirm, a failure, what it did. While it listens the words
+   *  are the subtitles', and while it thinks there is nothing to say yet. */
   const show = (v: VoiceView) => {
     if (clearTimer) clearTimeout(clearTimer);
     clearTimer = null;
     root.dataset.state = v.state;
-    mic.setAttribute("aria-pressed", String(v.state === "listening"));
-    words.textContent = v.line;
-    line.hidden = !v.line;
+    const text = v.state === "listening" || v.state === "thinking" ? "" : v.line;
+    words.textContent = text;
+    line.hidden = !text;
     confirm.hidden = cancel.hidden = v.state !== "confirm";
     if (v.state === "said") clearTimer = setTimeout(() => flow.idle(), LINE_MS);
   };
@@ -123,53 +178,174 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (text) void flow.heard(text, turns?.begin("typed") ?? null);
   });
 
-  let rec: Recognition | null = null;
-  let gotFinal = false;
-  mic.addEventListener("click", () => {
-    tellOnce();
-    if (typing || !Rec) { if (form.hidden) openTyping(); else form.hidden = true; return; }
-    if (rec) { rec.stop(); return; } // a second tap ends the listening; what was heard so far is decided
-    gotFinal = false;
+  const reduced = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
+  /** The circle has just been put somewhere else: draw it from where it was to where it is, in a fifth of a second. */
+  const glide = (from: DOMRect) => {
+    const to = mic.getBoundingClientRect();
+    if (reduced() || typeof mic.animate !== "function" || !from.width || !to.width) return;
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    // on its way it looks as it does in voice mode (the bar's thin ring cannot be seen over the map), until it lands
+    mic.classList.add("gliding");
+    flight?.cancel(); // one flight at a time: a way back that starts before the way down has landed takes over from it
+    const mine = flight = mic.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: "ease-out" });
+    const landed = () => { if (flight === mine) { flight = null; mic.classList.remove("gliding"); } };
+    mine.finished.then(landed, landed);
+  };
+  let flight: Animation | null = null;
+  /** The circles stand just above whatever is at the bottom of the screen: the bottom bar and, on a phone, the line
+   *  above it (the hint, "Put it where I'm standing"), or a sheet that is up (a card, the menu). Nothing moves for
+   *  them, and they and the words above them cover no control. Kept up to date while the mode lasts. */
+  const standTheStage = () => {
+    let top = window.innerHeight;
+    const see = (el: Element | null, lift = 0) => {
+      if (!el) return;
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      if (r.height > 0 && s.display !== "none" && s.visibility !== "hidden") top = Math.min(top, r.top - lift);
+    };
+    const phone = (() => { try { return window.matchMedia(PHONE).matches; } catch { return false; } })();
+    const dock = document.getElementById("dock");
+    see(dock, phone && dock ? dock.getBoundingClientRect().height + 8 : 0);
+    // (on a phone these are the one sheet; on a desk they are windows beside the map, and the circles keep clear of the bar alone)
+    if (phone) for (const sheet of document.querySelectorAll(SHEETS)) see(sheet);
+    // Between the top bar and whatever is at the bottom there must be room for the circles and a line of words. Where a
+    // tall sheet leaves less (a card with Details open on a small phone, a phone on its side), the circles stand at the
+    // bottom edge instead, over the sheet's foot: they cover it for as long as he speaks, but never the top bar.
+    const bar = document.getElementById("toolbar")?.getBoundingClientRect().bottom ?? 0;
+    const room = top - 12 - bar - 8, need = CIRCLE_PX + 12 + LINE_PX;
+    const fits = top < window.innerHeight && room >= need;
+    const bottom = fits ? `${Math.round(window.innerHeight - top + 12)}px` : "";
+    if (stage.style.bottom !== bottom) stage.style.bottom = bottom;
+    // the words take what room is left above the circles, and keep the latest lines in view
+    const words = `${Math.max(LINE_PX, Math.round((fits ? room : window.innerHeight - bar - 8 - 16) - CIRCLE_PX - 12))}px`;
+    if (stage.style.getPropertyValue("--words-room") !== words) stage.style.setProperty("--words-room", words);
+  };
+  let standing: ReturnType<typeof setInterval> | null = null;
+
+  /** Start a listening: its words are added to the ones this voice mode already has. Throws when it cannot start. */
+  const listen = () => {
+    if (!Rec || rec || !inVoice || muted) return;
     const r = new Rec();
     r.lang = navigator.language || "en-US";
     r.interimResults = true;
     r.maxAlternatives = 1;
-    r.continuous = false;
-    // this listening's record (35): it ends with what the map did, or here with why nothing was heard
-    const turn: Turn | null = turns?.begin("speech", r.lang) ?? null;
+    r.continuous = true; // through a pause, where the browser can; where it ends anyway, `onend` starts the next
+    const began = performance.now();
+    let any = false;
     r.onresult = (e) => {
-      let interim = "", final = "", confidence: number | null = null;
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i]!;
-        if (res.isFinal) { final += res[0]!.transcript; confidence = res[0]!.confidence ?? confidence; } else interim += res[0]!.transcript;
-      }
-      if (final.trim()) { gotFinal = true; turn?.final(final, confidence); void flow.heard(final, turn); }
-      else if (interim.trim()) { turn?.interim(interim.trim()); flow.listening(interim.trim()); }
+      if (rec !== r) return;
+      const got = heardIn(e.results);
+      session = got.text;
+      any ||= !!got.text;
+      if (got.confidence !== null) confidence = got.confidence;
+      const said = heardSoFar();
+      // the record keeps the words that were still changing; the settled ones are its final line, at the arrow
+      const changing = e.results.length > 0 && !e.results[e.results.length - 1]!.isFinal;
+      if (said && changing) turn?.interim(said);
+      if (said) flow.listening(said);
+      paint();
     };
     r.onerror = (e) => {
-      if (NO_SPEECH.has(e.error)) { // type instead, from now on
-        typing = true; label(); flow.idle(); openTyping();
-        void turn?.end({ did: "error", action: null, line: "A line to type in opened instead", error: e.error });
-        return;
-      }
-      const said = plainLine(e.error); if (said) flow.failed(said); else flow.idle();
-      void turn?.end({ did: "error", action: null, line: said, error: e.error || "recognition error" });
+      if (rec !== r) return;
+      lastError = e.error || "recognition error";
+      if (!NO_SPEECH.has(e.error)) return; // a silence or a blip: the end that follows decides
+      // the microphone is not to be had: out of voice mode, and a line to type in from now on
+      rec = null;
+      try { r.abort(); } catch { /* already gone */ }
+      const t = turn;
+      turn = null; typing = true;
+      leave(); flow.idle(); openTyping();
+      void t?.end({ did: "error", action: null, line: "A line to type in opened instead", error: e.error });
     };
     r.onend = () => {
+      if (rec !== r) return;
       rec = null;
-      if (gotFinal) return;
-      if (flow.view.state === "listening") flow.idle();
-      void turn?.end({ did: "error", action: null, line: "", error: "ended without words" }); // nothing if an error already ended it
+      committed = heardSoFar(); session = "";
+      if (sending) { send(); return; }
+      if (!inVoice || muted) { paint(); return; }
+      // it ended by itself (a pause, the phone's own limit): voice mode stays and it listens again. An ending that
+      // keeps coming at once with nothing heard (no connection, a phone that will not start unless tapped) mutes
+      // the microphone instead, and a tap on the circle starts it again.
+      quickEnds = !any && performance.now() - began < QUICK_END_MS ? quickEnds + 1 : 0;
+      if (lastError === "network" || quickEnds >= 3) muted = true;
+      else { try { listen(); } catch { muted = true; } }
+      paint();
     };
     rec = r;
+    try { r.start(); } catch (e) { rec = null; throw e; }
+  };
+
+  const enter = () => {
+    inVoice = true; muted = false; sending = false; committed = ""; session = ""; confidence = null; lastError = ""; quickEnds = 0;
+    turn = turns?.begin("speech", navigator.language || "en-US") ?? null;
+    const from = mic.getBoundingClientRect();
+    standTheStage();
+    if (standing === null) standing = setInterval(standTheStage, 250);
+    stage.hidden = false;
+    micPlace.append(mic);
+    stage.prepend(note); // the first-use sentence, when it is showing, reads where the subtitles do
     flow.listening();
-    try { r.start(); } catch (e) {
-      rec = null; console.warn("Starting speech recognition", e); typing = true; label(); flow.idle(); openTyping();
-      void turn?.end({ did: "error", action: null, line: "A line to type in opened instead", error: "could not start" });
+    paint();
+    glide(from);
+    // The listening is started from the tap itself, while the circle is still on its way down: a phone starts its
+    // microphone only from a tap, and 200 ms later is no longer one.
+    try { listen(); } catch (e) {
+      console.warn("Starting speech recognition", e);
+      const t = turn;
+      turn = null; typing = true;
+      leave(); flow.idle(); openTyping();
+      void t?.end({ did: "error", action: null, line: "A line to type in opened instead", error: "could not start" });
     }
+  };
+  const leave = () => {
+    if (!inVoice) return;
+    inVoice = false; muted = false; sending = false;
+    if (standing !== null) { clearInterval(standing); standing = null; }
+    const from = mic.getBoundingClientRect();
+    root.prepend(mic);
+    stage.hidden = true;
+    says.append(note);
+    paint();
+    glide(from);
+  };
+  /** The arrow: the recognizer hands over its last words, the circle goes back up, and the whole line is acted on. */
+  const send = () => {
+    if (!inVoice) return;
+    if (rec) {
+      if (sending) return;
+      sending = true;
+      const r = rec;
+      // its own end sends the line (`onend`, above); one that does not end in time is aborted and its end run for it
+      endTheListening(r, () => rec !== r, () => r.onend?.());
+      return;
+    }
+    const said = committed.trim(), t = turn;
+    turn = null;
+    leave();
+    if (!said) { // nothing heard: voice mode just ends, and its record says why there was no line
+      flow.idle();
+      void t?.end({ did: "error", action: null, line: "", error: lastError || "ended without words" });
+      return;
+    }
+    t?.final(said, confidence);
+    void flow.heard(said, t);
+  };
+  arrow.addEventListener("click", send);
+
+  mic.addEventListener("click", () => {
+    if (inVoice) { // mute and unmute; the mode stays, and so do the words
+      if (sending) return;
+      muted = !muted;
+      if (muted) { const r = rec; if (r) endTheListening(r, () => rec !== r, () => r.onend?.()); } // muted is not listening: one that will not stop is aborted
+      else { quickEnds = 0; lastError = ""; try { listen(); } catch { muted = true; } }
+      paint();
+      return;
+    }
+    tellOnce();
+    if (typing || !Rec) { if (form.hidden) openTyping(); else form.hidden = true; return; }
+    enter();
   });
   confirm.addEventListener("click", () => { void flow.confirm(); });
   cancel.addEventListener("click", () => flow.cancel());
 
-  return { element: root, hear: (text) => flow.heard(text), confirm: () => flow.confirm(), view: () => flow.view };
+  return { element: root, hear: (text) => flow.heard(text), confirm: () => flow.confirm(), view: () => flow.view, mode: () => ({ on: inVoice, muted, words: heardSoFar() }) };
 }

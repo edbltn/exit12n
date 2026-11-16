@@ -1,12 +1,13 @@
 // The viewer's chrome around the scene, one menu at a time, in two tiers (mobile-minimal, 2026-11-10): what every
 // visitor needs is on screen, everything else is one tap away behind More. A quiet top bar: the name, the tools later
 // steps put in it on a desk (Add, Select, then the slot for Undo and Redo; on a phone Add moves down to the dock and
-// the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and More,
+// the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and at its
+// right end (`endTheBar`, since 2026-11-16) the microphone's slot and More, a small three-line button,
 // whose window holds the rest: its rows (Hotspots, the start view, Your name, How to move the view, About this map,
 // Export; each step adds its own), whose drawings show (the Mine and Others' switches), the Proposals list (55 fills
 // it), What's there (each layer's toggle, kept between visits) and the Colours (55 places the key). The dock along the
-// bottom, in the thumb's reach: the top proposals (86 fills it), the one switch for the trees and buildings, a slot for
-// a microphone, and on a phone Add. The zoom cluster (a desk's), the status line every step reports into (loading,
+// bottom, in the thumb's reach: the top proposals (86 fills it), the one switch for the trees and buildings, the
+// location button (39 puts it in), and on a phone Add. The zoom cluster (a desk's), the status line every step reports into (loading,
 // errors), the rail's "Yours, hidden: N" line (my drawings left with no +, with Show again; the drawing step fills
 // it), and the About plate (the map's sources, 85-credit-the-sources.ts). Also the HTML escaping and the
 // focus-keeping render every step's chrome uses. And the windows (2026-11-04): the cards in the rail (the hotspots,
@@ -71,7 +72,7 @@ export interface Chrome {
   /** A row of the More window (a step's own: the Hotspots, Export); `order` places it among the others. */
   addMoreRow(id: string, label: string, onClick: () => void, order?: number): HTMLButtonElement;
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
-   *  microphone's slot, Add on a phone). */
+   *  location button, Add on a phone). */
   dock: { start: HTMLElement; end: HTMLElement };
   /** The rail's "Yours, hidden: N (Bench, Tree)" line with Show again: my drawings left with no + (the drawing step
    *  sets it on every change; an empty list hides the line). `showAgain` casts my + back on one. */
@@ -183,10 +184,8 @@ const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], 
  *  (`#layers-button`, `#layers`) so the styles and the checks that reach for them still do. */
 function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   const box = document.getElementById("layers")!;
-  const button = document.getElementById("layers-button")!;
-  button.textContent = "More";
+  const button = document.getElementById("layers-button")!; // `endTheBar` has drawn it: three lines, named "More" for a screen reader
   box.setAttribute("aria-labelledby", "layers-title");
-  button.setAttribute("aria-label", "More");
   // the rows other steps have put in (index.html's #more-actions) stay, under the head
   const rows = box.querySelector<HTMLElement>("#more-actions") ?? Object.assign(document.createElement("div"), { id: "more-actions" });
   box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })), !window.matchMedia(NARROW_WINDOWS).matches);
@@ -213,6 +212,68 @@ function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   // The boxes follow the app, however a layer changed (a toggle, a URL flag).
   app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
   return box;
+}
+
+/** Three lines: More, as a small hamburger. */
+const MORE_GLYPH = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
+
+/** The top bar's right end, all of it in this one place (Eric, 2026-11-16): the microphone's slot (`#voice-slot`, step
+ *  65 fills it) and More, drawn as a small hamburger and named "More" for a screen reader, the two in `#bar-end`; and,
+ *  as the chrome's row under the bar, `#voice-says` for what the microphone says while it is used, so that never
+ *  covers the bar's buttons. Made here, not in index.html: the page's markup can be an older copy than this script
+ *  (the loader swaps the script first), and the bar must come out the same either way. */
+function endTheBar(): void {
+  const more = document.getElementById("layers-button")!, bar = document.getElementById("toolbar");
+  if (!document.getElementById("bar-end")) {
+    const end = Object.assign(document.createElement("span"), { className: "bar-end", id: "bar-end" });
+    more.before(end);
+    end.append(Object.assign(document.createElement("span"), { className: "voice-slot", id: "voice-slot" }), more);
+  }
+  more.innerHTML = MORE_GLYPH;
+  more.setAttribute("aria-label", "More");
+  more.title = "More";
+  if (!document.getElementById("voice-says")) bar?.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
+}
+
+/** Every panel that comes up as the phone's one sheet (the stylesheet's "one sheet" rule names the same seven). */
+export const SHEETS = "#rail, #layers, #top-list, #presets, #name-plate, #camera-tip, #about-plate";
+
+/** How much of the bottom of the page the on-screen keyboard covers (px): what the visual viewport has lost, less what
+ *  the browser has already panned the page up by. A loss under a toolbar's worth is not a keyboard, and neither is a
+ *  zoomed view (its viewport is smaller for another reason). */
+export function keyboardInset(layoutHeight: number, visibleHeight: number, offsetTop: number, scale = 1): number {
+  if (Math.abs(scale - 1) > 0.01 || layoutHeight - visibleHeight <= 80) return 0;
+  return Math.max(0, Math.round(layoutHeight - visibleHeight - offsetTop));
+}
+/** Keep `--keyboard` at the keyboard's height while the field being typed in is in a sheet (your name, Add's search, a
+ *  note), so that sheet stands on the keyboard and not under it (the stylesheet's sheets sit at `bottom:
+ *  var(--keyboard)`, and `html[data-keyboard]` lets a card scroll whole while it is up). A field elsewhere (the line
+ *  to type a command in, under the top bar) lifts nothing. */
+function followTheKeyboard(): void {
+  const view = window.visualViewport;
+  if (!view) return;
+  let last = -1;
+  const set = (): void => {
+    const typing = document.activeElement instanceof HTMLElement && !!document.activeElement.closest(SHEETS);
+    const now = typing ? keyboardInset(window.innerHeight, view.height, view.offsetTop, view.scale) : 0;
+    if (now === last) return;
+    last = now;
+    const root = document.documentElement;
+    root.style.setProperty("--keyboard", `${now}px`);
+    if (now) root.dataset.keyboard = "up"; else delete root.dataset.keyboard;
+  };
+  view.addEventListener("resize", set);
+  view.addEventListener("scroll", set);
+  document.addEventListener("focusin", set);
+  document.addEventListener("focusout", () => setTimeout(set, 0));
+  set();
+}
+
+/** The viewport's scale is capped at 1 (index.html says so too; an older copy of it may not): Safari on a phone then
+ *  does not zoom into a field that takes the focus. The stylesheet's touch-action rules refuse the rest. */
+function capTheZoom(): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta && !/maximum-scale/.test(meta.content)) meta.content = `${meta.content}, maximum-scale=1.0`;
 }
 
 function zoomCluster(hooks: ChromeHooks): void {
@@ -264,8 +325,8 @@ function liveDot(): (state: LiveState) => void {
   const word = document.createElement("span");
   word.className = "word";
   chip.append(glyph, word);
-  const layersButton = document.getElementById("layers-button");
-  if (layersButton?.parentElement) layersButton.parentElement.insertBefore(chip, layersButton);
+  const barEnd = document.getElementById("bar-end");
+  if (barEnd?.parentElement) barEnd.parentElement.insertBefore(chip, barEnd);
   else document.getElementById("toolbar")?.appendChild(chip);
   return (state) => {
     chip.hidden = !liveShows(state, window.matchMedia(NARROW_WINDOWS).matches);
@@ -526,8 +587,8 @@ function moreRow(app: App, id: string, label: string, onClick: () => void, order
 const TREES_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="7" cy="8" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 12.5V19" stroke="currentColor" stroke-width="1.4"/><path d="M12 19V7h6v12M14 10h2M14 13h2M14 16h2" fill="none" stroke="currentColor" stroke-width="1.4"/><path class="strike" d="M3 20 20 3" stroke="currentColor" stroke-width="1.6"/></svg>`;
 
 /** The dock along the bottom (a phone's thumb reach; a desk's lower edge): the top proposals at its start, then the
- *  trees-and-buildings switch, the microphone's slot (#voice-slot, empty until a later step fills it) and, on a phone,
- *  Add (the toolbar's tools move here under 900 px and back above it); and, until the first selection on this device,
+ *  trees-and-buildings switch, the location button (39 puts it before Add) and, on a phone, Add (the toolbar's tools
+ *  move here under 900 px and back above it; the microphone was here until 2026-11-16 and is in the top bar now); and, until the first selection on this device,
  *  one line over it on a phone saying how to vote. */
 function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; end: HTMLElement } {
   const dock = document.getElementById("dock") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "dock" }));
@@ -549,9 +610,8 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
   });
   app.on("layer", ({ layer }) => { if (layer === "trees" || layer === "buildings") paint(); });
   paint();
-  const voice = Object.assign(document.createElement("span"), { className: "voice-slot", id: "voice-slot" });
   const add = Object.assign(document.createElement("span"), { className: "dock-add", id: "dock-add" });
-  end.append(both, voice, add);
+  end.append(both, add);
   // Add goes down to the dock on a phone and back to the bar on a desk
   const tools = document.getElementById("tools"), logo = document.querySelector("#toolbar .logo");
   const place = () => {
@@ -577,6 +637,9 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
 }
 
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
+  capTheZoom();
+  followTheKeyboard();
+  endTheBar();
   const layers = viewWindow(app, hooks);
   const kept = storageOrNull();
   for (const layer of ["trees", "buildings"] as const) if (!keptLayer(kept, layer)) void hooks.setLayer(layer, false);

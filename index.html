@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- maximum-scale=1: Safari on a phone does not zoom the page into a field that takes the focus (it still ignores
+         the limit for a pinch, which the stylesheet's touch-action rules refuse instead). 70-lay-out-the-chrome.ts
+         sets it again, for a copy of this page older than the script it loads. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
     <title>Exit 12N: edit the street in 3D</title>
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

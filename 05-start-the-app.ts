@@ -3,7 +3,8 @@
 // keeps a small typed debug handle on `window.exit12n` for the headless checks. Every
 // step lives in its numbered folder.
 import type { Scene } from "three";
-import { AREA } from "@show-the-ground/12-know-the-area";
+import { AREA, AREA_KEY } from "@show-the-ground/12-know-the-area";
+import { startTheDownloads } from "@show-the-ground/17-start-the-downloads";
 import { showTheGround, type FrameStats, type PerformanceSnapshot } from "@show-the-ground/00-show-the-ground";
 import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
@@ -15,7 +16,7 @@ import { MemoryStore, type SubmissionStore } from "@vote-on-proposals/20-describ
 import { ApiStore, untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { NamedStore, People, keptName } from "@vote-on-proposals/35-name-the-voter";
-import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
+import { askYourName, asksYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
@@ -113,13 +114,22 @@ const CONNECTING = "Connecting to the votes API…";
 async function main(app: App, debug: DebugHandle) {
   if (AREA) { document.title = AREA.name; document.body.dataset.area = AREA.key; const logo = document.querySelector("#toolbar .logo b"); if (logo) logo.textContent = AREA.shortName ?? AREA.name; } // an area's page says where it is, and takes the larger controls (12-know-the-area)
   const el = (id: string) => { const e = document.getElementById(id); if (!e) throw new Error(`index.html has no #${id}`); return e; };
-  // The store and the name plate come up while the ground loads behind them; a slow API is said after 1.5 s.
-  let shown = "";
-  app.on("status", (s) => { shown = s.text; });
+  // The store and the name plate come up while the ground loads behind them; a slow API is said after 1.5 s. The map does
+  // not wait for the API (20/46: it scales to zero, and its first answer after a quiet spell takes seconds): it shows when
+  // its own parts are in, and the proposals, the tools, Add and the microphone join when the API has answered (who this
+  // is, the sign-in session, the proposals: three answers, one after another). Until they are in (`joined`, below) the
+  // line goes on saying so, also after the ground has cleared the line to show the map.
+  let shown = "", connecting: "quiet" | "slow" | "over" = "quiet";
+  app.on("status", (s) => {
+    shown = s.text;
+    if (connecting === "slow" && !s.text && app.state.terrainLoaded) queueMicrotask(() => { if (connecting === "slow" && !shown) app.status(CONNECTING, "busy"); });
+  });
+  startTheDownloads(); // everything the first look needs, at once, before any step asks (20/17)
   const opened = openTheStore(app);
-  const slow = setTimeout(() => app.status(CONNECTING, "busy"), 1500);
-  void opened.finally(() => { clearTimeout(slow); if (shown === CONNECTING) app.clearStatus(); });
-  const named = opened.then(({ people }) => askYourName(app, people)).then((namePlate) => { debug.namePlate = namePlate; },
+  const slow = setTimeout(() => { connecting = "slow"; app.status(CONNECTING, "busy"); }, 1500);
+  const joined = () => { clearTimeout(slow); connecting = "over"; if (shown === CONNECTING) app.clearStatus(); };
+  app.on("phase", (p) => { if (p === "failed") joined(); }); // a start that failed says so itself: the line about the API must not come up over it
+  const named = opened.then(({ people }) => askYourName(app, people, { asks: asksYourName(AREA), key: AREA_KEY })).then((namePlate) => { debug.namePlate = namePlate; },
     (e: unknown) => app.report(e, "Asking your name"));
   // the browser's question about the visitor's position goes up now, while the ground loads (39)
   const whereYouAre = askWhereYouAre();
@@ -167,6 +177,7 @@ async function main(app: App, debug: DebugHandle) {
   // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
   Object.assign(debug, { tools, hotspots });
   debug.voice = speakToTheMapHere(app, ground, tools, debug.visits, () => locationOn) ?? undefined; // the microphone (step 65)
+  joined(); // the controls are in: the line about the API goes
   debug.tryARoute = async () => {
     const [x, y] = ground.rig.state().focus;
     const leg = await new SurfaceRouter(ground.grids.list.slice(0, 2)).route(ground.grid.local.toLatLon(x, y), ground.grid.local.toLatLon(x + 25, y + 25));

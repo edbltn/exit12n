@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, sayWhere, standingFrom, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
+import { DOUBLE_TAP_MS, MAGNETIC_DECLINATION_DEG, STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, compassHeading, headingStep, mapHeadingFor, sayWhere, standingFrom, tapIs, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
 
 const START = { x: -86, y: -86, headingDeg: 34, distance: 100 };
 const RIVERSIDE_START = { x: 293, y: 472, headingDeg: 209, distance: 650 };
@@ -70,5 +70,70 @@ describe("asking the browser", () => {
   it("a browser with no geolocation, or one that throws, is unavailable", async () => {
     expect(await askWhereYouAre(undefined)).toEqual({ error: "unavailable" });
     expect(await askWhereYouAre({ getCurrentPosition: () => { throw new Error("blocked"); } })).toEqual({ error: "unavailable" });
+  });
+});
+
+describe("how far out the view over the visitor stands (Eric, 2026-11-16: it zoomed in a bit too far)", () => {
+  it("shows them with a block or so of park around them: 300 m out, twice what it was", () => {
+    expect(STAND_DISTANCE_M).toBe(300);
+  });
+});
+
+describe("the compass: which way the phone faces", () => {
+  it("on an iPhone is webkitCompassHeading, the top of the phone clockwise from magnetic north", () => {
+    expect(compassHeading({ webkitCompassHeading: 75, webkitCompassAccuracy: 10, alpha: 200, absolute: false }, 0)).toBe(75);
+    expect(compassHeading({ webkitCompassHeading: 0, webkitCompassAccuracy: 15, alpha: null }, 0)).toBe(0); // north is a heading, not a missing one
+  });
+  it("is nothing while the iPhone's compass has no reading (accuracy below zero)", () => {
+    expect(compassHeading({ webkitCompassHeading: 0, webkitCompassAccuracy: -1, alpha: 10 }, 0)).toBeNull();
+  });
+  it("elsewhere is 360 minus alpha of an absolute reading (alpha turns anticlockwise)", () => {
+    expect(compassHeading({ alpha: 90, absolute: true }, 0)).toBe(270);
+    expect(compassHeading({ alpha: 0, absolute: true }, 0)).toBe(0);
+  });
+  it("is nothing from a reading that is not tied to north, or from a device with no sensor (alpha null)", () => {
+    expect(compassHeading({ alpha: 90, absolute: false }, 0)).toBeNull();
+    expect(compassHeading({ alpha: null, absolute: true }, 0)).toBeNull();
+    expect(compassHeading({}, 0)).toBeNull();
+  });
+  it("follows the screen when the phone is held on its side: what is up on the screen, not the phone's top", () => {
+    expect(compassHeading({ webkitCompassHeading: 350, webkitCompassAccuracy: 5 }, 90)).toBe(80);
+    expect(compassHeading({ alpha: 90, absolute: true }, 270)).toBe(180);
+  });
+});
+
+describe("the compass: the map's heading for it", () => {
+  it("puts what is ahead of the phone up: the camera stands behind the visitor, so its bearing from the focus is the opposite way", () => {
+    // facing true north: the camera south of the focus (bearing 180), looking north
+    expect(mapHeadingFor(-MAGNETIC_DECLINATION_DEG, MAGNETIC_DECLINATION_DEG)).toBeCloseTo(180, 9);
+    expect(mapHeadingFor(90, 0)).toBeCloseTo(270, 9);
+    expect(mapHeadingFor(270, 0)).toBeCloseTo(90, 9);
+  });
+  it("corrects magnetic north to true north for New York (about 12.5° west in 2026)", () => {
+    expect(MAGNETIC_DECLINATION_DEG).toBeLessThan(-12);
+    expect(MAGNETIC_DECLINATION_DEG).toBeGreaterThan(-13);
+    expect(mapHeadingFor(0, MAGNETIC_DECLINATION_DEG)).toBeCloseTo(180 + MAGNETIC_DECLINATION_DEG, 9);
+  });
+});
+
+describe("the compass: a steady hand", () => {
+  it("lets a reading through only once it has moved past the jitter, the short way round", () => {
+    expect(headingStep(null, 40)).toBe(40);
+    expect(headingStep(40, 40.3)).toBeNull();
+    expect(headingStep(40, 41.2)).toBe(41.2);
+    expect(headingStep(359.8, 0.1)).toBeNull(); // 0.3° across north, not 359.7°
+    expect(headingStep(359, 2)).toBe(2);
+  });
+});
+
+describe("the location button: one tap or two", () => {
+  it("a tap acts at once; a second tap soon after it is the double tap that turns the compass on", () => {
+    expect(tapIs(null, 1000)).toBe("first");
+    expect(tapIs(1000, 1000 + DOUBLE_TAP_MS)).toBe("second");
+    expect(tapIs(1000, 1001 + DOUBLE_TAP_MS)).toBe("first");
+  });
+  it("waits for nothing: the window is only how soon a second tap must come", () => {
+    expect(DOUBLE_TAP_MS).toBeGreaterThanOrEqual(300);
+    expect(DOUBLE_TAP_MS).toBeLessThanOrEqual(500);
   });
 });

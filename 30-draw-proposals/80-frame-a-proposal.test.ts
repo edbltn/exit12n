@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { framePose, type Framed } from "./80-frame-a-proposal";
-import { pitchDegFor } from "@show-the-ground/35-rig-the-camera";
+import { RIG, pitchDegFor } from "@show-the-ground/35-rig-the-camera";
 
 const flat = () => 10;
 const angleDiff = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
@@ -62,5 +62,23 @@ describe("framing a proposal", () => {
     const big = framePose(point({ widthM: 60 }), { heightAt: flat }).distance;
     const long = framePose({ kind: "line", coords: [[0, 0, 0], [600, 0, 0]], widthM: 3 }, { heightAt: flat }).distance;
     expect(small).toBeGreaterThanOrEqual(60); expect(big).toBeGreaterThan(small); expect(long).toBeLessThanOrEqual(500);
+  });
+
+  // Eric, 2026-11-16 (note 3): a fountain is 1.6 m across now, and the view fitted to its size stood inside the tree crowns
+  // with the ground label across the screen; going to a small object stands back to show where it is, the pin marking it
+  it("stands back far enough from a small object to show where it is, as it did when it was 40 m across", () => {
+    const fountain = framePose(point({ widthM: 1.6, shape: "circle" }), { heightAt: flat }).distance;
+    const was = framePose(point({ widthM: 40, shape: "circle" }), { heightAt: flat }).distance; // what release 10 did for his fountain
+    expect(fountain).toBeGreaterThanOrEqual(130);
+    expect(fountain).toBeGreaterThanOrEqual(0.85 * was);
+    expect(framePose(point({ widthM: 0.3 }), { heightAt: flat }).distance).toBeGreaterThanOrEqual(130);
+    expect(framePose(point({ widthM: 1.5 }), { heightAt: flat }).distance).toBe(framePose(point({ widthM: 1.8 }), { heightAt: flat }).distance); // every small object the same
+  });
+  it("leaves the hotspot's ground label (3 m letters, Red Hat Mono) under 60 % of a phone's width at that distance", () => {
+    const d = framePose(point({ widthM: 1.6 }), { heightAt: flat }).distance;
+    const text = "Drinking fountain +1";
+    const labelM = text.length * 3 * 0.6; // 0.6 em a letter
+    const pxPerM = 659 / (2 * d * Math.tan((RIG.fovDeg * Math.PI) / 360));
+    expect(labelM * pxPerM / 393).toBeLessThan(0.6);
   });
 });

@@ -3,11 +3,15 @@
 // alone, and a line the endpoint is not sure of is said to be not understood and does nothing.
 // Each line is also looked up in the area's voice index (POST /api/decide/place) at the same time: a place it names
 // (the bench by the 96th Street steps) is where the camera goes, or where a new proposal said with it is put.
-import { listTheActions, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
+import { listTheActions, namesOf, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
 import type { Decided, FoundPlace, Spot } from "./20-ask-for-a-decision";
+import { ADDING, noteOf, splitTheLine } from "./22-split-the-line";
+import { sayHere, type Here } from "./24-find-where-here-is";
 import type { DecideChoice } from "./10-list-the-actions";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import type { Input, Turn } from "./35-record-each-turn";
+import type { Input, Source, Turn } from "./35-record-each-turn";
+
+export { ADDING };
 
 /** What the map does for voice; 05-start-the-app.ts fills it from the steps. */
 export interface VoiceActions {
@@ -21,8 +25,13 @@ export interface VoiceActions {
   /** Vote on the proposal `id` (the one that was open when the vote was said back). */
   vote(dir: 1 | -1, id: string): Promise<void>;
   setLayer(layer: Exclude<LayerSwitch, "both">, on: boolean): void | Promise<void>;
-  /** Arm the type and put it down at `at` (local metres), else the middle of the view, as the Add menu and a tap would. */
-  startAdding(typeId: string, at?: [number, number]): Promise<void>;
+  /** Arm the type and put it down at `at` (local metres), else the middle of the view, as the Add menu and a tap would;
+   *  `note` is what was said beyond the type's name, kept as the new proposal's note. */
+  startAdding(typeId: string, at?: [number, number], note?: string | null): Promise<void>;
+  /** Where he stands, read from the phone's position (never kept); absent, "here" is not available. */
+  whereIAm?(): Promise<Here>;
+  /** A point beside a place (local metres), a few metres off what stands there on ground that can hold it; null when there is none. */
+  besideThe?(centre: [number, number]): Promise<[number, number] | null>;
   /** Fly the camera to a point (local metres) at a distance, keeping its heading. Without it, places are not looked up. */
   goToSpot?(x: number, y: number, distance: number): void;
   /** Where the camera looks now (local metres), to tell apart places that share a name. */
@@ -30,9 +39,6 @@ export interface VoiceActions {
   /** The area's named views, or null for Exit 12N (whose views are the places of 10's PLACES). */
   areaViews?: readonly string[] | null;
 }
-
-/** Words that ask for something new; without one, a type's name that is also a place's ("the skate park") is the place. */
-export const ADDING = /\b(add|put|new|build|place|plant|install|want|need|more|another|could use|should have|wish)\b/i;
 
 /** How far the camera stands from what it flies to: a place's tile, a street, a band of five streets. */
 export const SPOT_DISTANCE = { place: 140, street: 320, band: 700 } as const;
@@ -58,11 +64,14 @@ export const CONFIRM_MS = 10_000;
 
 export type Outcome =
   | { did: "done" | "asked"; action: VoiceAction; by: Decided["by"]; place?: string }
-  | { did: "not-understood" | "needs-open"; action: VoiceAction | null; by: Decided["by"] };
+  | { did: "not-understood" | "needs-open" | "refused"; action: VoiceAction | null; by: Decided["by"] };
+
+/** What waits for the one tap: a vote or a new proposal, where it goes (none: the middle of the view), what was said
+ *  beyond its type (its note), where that place came from (for the voice log) and what is said once it is down. */
+interface Pending { action: VoiceAction; at?: [number, number]; note: string | null; source: Source | null; after: string | null }
 
 export class VoiceFlow {
-  private pending: VoiceAction | null = null;
-  private pendingAt: [number, number] | undefined = undefined;
+  private pending: Pending | null = null;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   /** The record of the turn that is waiting for its tap (35): the tap, the cancel or the lapse settles it. */
   private pendingTurn: Turn | null = null;
@@ -84,6 +93,12 @@ export class VoiceFlow {
   private set(v: Partial<VoiceView>): void {
     this.view = { ...this.view, ...v };
     this.deps.show(this.view);
+  }
+
+  /** A line carried out with its result in plain sight says nothing about it: the map went there, the thing stands
+   *  there, the layer changed. Only what failed, what did nothing visible and what needs him gets a line (`set`). */
+  private done(): void {
+    this.set({ state: "idle", heard: "", line: "" });
   }
 
   listening(interim = ""): void {
@@ -111,34 +126,55 @@ export class VoiceFlow {
     const asked = o.did === "asked";
     if (asked) this.pendingTurn = turn;
     // a line a newer one overtook did nothing and showed nothing of its own
-    void turn?.end({ did: got.superseded ? "superseded" : o.did, action: got.recorded ?? o.action, line: got.superseded ? "" : this.view.line, at: got.at ?? null });
+    void turn?.end({ did: got.superseded ? "superseded" : o.did, action: got.recorded ?? o.action, line: got.superseded ? "" : this.view.line, at: got.at ?? null,
+      source: got.source ?? null, noted: got.noted ?? false });
     return o;
   }
 
-  private async decideAndAct(said: string, turn: Turn | null): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; recorded?: VoiceAction }> {
+  private async decideAndAct(said: string, turn: Turn | null): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; recorded?: VoiceAction; source?: Source; noted?: boolean }> {
     const mine = ++this.latest;
     this.cancel(false);
     this.set({ state: "thinking", heard: said, line: `“${said}”` });
     const acts = this.deps.actions;
     const list = listTheActions(acts.submissions(), placesFor(acts.areaViews ?? null));
+    // a line that asks for something new holds a thing and, often, a place ("add a bike rack to the tennis courts on the
+    // north end", "place a fountain here"): the endpoint is asked about the thing, the voice index about the place
+    const split = splitTheLine(said);
+    const thingText = split.where ? split.thing : said;
+    const placeText = split.where === "place" ? split.place! : said;
     // the place's free local steps alongside the action; the model's walk only afterwards, and only when a place is wanted
     // (nothing else understood, a move, or a new proposal), so a vote or a layer never waits for it or spends on it
     const near = acts.focus?.() ?? null;
-    const find = acts.goToSpot ? this.deps.findPlace : undefined;
+    const find = acts.goToSpot && split.where !== "here" ? this.deps.findPlace : undefined;
     const timed = async <T>(p: Promise<T>): Promise<[T, number]> => { const t = performance.now(); const v = await p; return [v, performance.now() - t]; };
-    const [[d, decideMs], looked] = await Promise.all([timed(this.deps.decide(said, list.choices)), find ? timed(find(said, near, false)) : Promise.resolve(null)]);
-    const quick = looked ? looked[0] : null;
-    turn?.decided(d, decideMs);
-    if (looked) turn?.placed(looked[0], looked[1], false);
-    if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true }; // a newer line was heard meanwhile
+    // where he stands is asked only once the line has turned out to add something there (below): the words that split a
+    // line ("want", "need", "more" with "here") sit in questions too, and "show me what people want here" must not raise
+    // the browser's question about his position (the review of 2026-11-16). It costs "here" a short wait after the decision.
+    const standing = (): Promise<Here> | null => (acts.whereIAm ? acts.whereIAm().catch((): Here => ({ kind: "off", why: "unavailable" })) : null);
+    const looking = async (): Promise<FoundPlace | null> => {
+      if (!find) return null;
+      const f = await find(placeText, near, false);
+      // the place words found nothing: the whole line may still be a name ("the bench by the 96th Street steps")
+      return f.status === "none" && placeText !== said ? await find(said, near, false) : f;
+    };
+    let [[d, decideMs], looked] = await Promise.all([timed(this.deps.decide(thingText, list.choices)), find ? timed(looking()) : Promise.resolve(null)]);
     let action = d.action ? list.actionOf(d.action) ?? null : null;
     if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
+    if (split.where && action?.kind !== "add") { // the thing alone was not an addition: the whole line may be something else
+      const [again, againMs] = await timed(this.deps.decide(said, list.choices));
+      const other = again.action ? list.actionOf(again.action) ?? null : null;
+      if (other && again.confidence >= MIN_ACT_CONFIDENCE) { d = again; decideMs = againMs; action = other; }
+    }
+    const quick: FoundPlace | null = looked ? looked[0] : null;
+    turn?.decided(d, decideMs);
+    if (looked && quick) turn?.placed(quick, looked[1], false);
+    if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true }; // a newer line was heard meanwhile
     // "the skate park" names the one already there, not a new one: a new proposal needs a word for adding
     if (action?.kind === "add" && quick?.how === "named" && !ADDING.test(said)) action = null;
     let found = quick;
     const wantsPlace = !action || action.kind === "add" || ((action.kind === "go-place" || action.kind === "go-proposal") && d.by !== "local");
     if (find && found?.status === "none" && wantsPlace) {
-      const [walked, walkMs] = await timed(find(said, near, true));
+      const [walked, walkMs] = await timed(find(placeText, near, true));
       found = walked;
       turn?.placed(walked, walkMs, true);
       if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
@@ -146,17 +182,34 @@ export class VoiceFlow {
     const target = found ? targetOf(found) : null;
     if (target && (!action || placeWins(action, d, found!))) {
       acts.goToSpot!(target.at[0], target.at[1], target.distance);
-      this.set({ state: "said", line: `Going to ${target.spot.label}` });
+      this.done(); // the camera is there: nothing to say about it
       return { outcome: { did: "done", action: { kind: "go-place", view: target.spot.id, name: target.spot.label }, by: found!.by, place: target.spot.id }, at: target.at };
     }
-    if (action?.kind === "add" && target && found?.status === "place") { // a new proposal goes on one place, never an area's middle
-      // a new proposal at a named place: show the place first, then wait for the tap
-      acts.goToSpot!(target.at[0], target.at[1], target.distance);
-      this.pending = action;
-      this.pendingAt = target.at;
-      this.pendingTimer = setTimeout(() => this.cancel(true, "lapsed"), CONFIRM_MS);
-      this.set({ state: "confirm", line: `Put a new ${action.name} at ${target.spot.label}?` });
-      return { outcome: { did: "asked", action, by: d.by, place: target.spot.id }, at: target.at };
+    if (action?.kind === "add") {
+      const note = noteOf(said, namesOf(action.typeId));
+      if (split.where === "here") return this.askToAddHere(action, d, note, await standing(), mine);
+      if (split.where === "place" && !(target && found?.status === "place")) {
+        // a place was said and the index has none like it ("by the moon", "in a shady spot"): say so, and offer the middle of the view
+        this.arm({ action, note, source: "view", after: null });
+        this.set({ state: "confirm", line: `Could not find “${split.place}”. Put a new ${action.name} in the middle of the view?` });
+        return { outcome: { did: "asked", action, by: d.by }, source: "view", noted: !!note };
+      }
+      if (target && found?.status === "place") { // a new proposal goes on one place, never an area's middle
+        // at a named place (or beside it): show the place first, then wait for the tap
+        acts.goToSpot!(target.at[0], target.at[1], target.distance);
+        let at = target.at, source: Source = "place";
+        if (split.beside && acts.besideThe) {
+          const spot = found.place!;
+          const off = await acts.besideThe([spot.x, spot.y]);
+          if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
+          if (off) { at = off; source = "beside"; }
+        }
+        this.arm({ action, at, note, source, after: null });
+        // asked to go beside and no ground there can hold it: it is put on the place, and the line says so
+        const wanted = split.beside && !!acts.besideThe && source !== "beside";
+        this.set({ state: "confirm", line: wanted ? `No clear ground beside ${target.spot.label}. Put a new ${action.name} on it?` : `Put a new ${action.name} ${source === "beside" ? "beside" : "at"} ${target.spot.label}?` });
+        return { outcome: { did: "asked", action, by: d.by, place: target.spot.id }, at, source, noted: !!note };
+      }
     }
     if (!action) {
       this.set({ state: "said", line: `“${said}”: not sure what to do with that` });
@@ -168,27 +221,48 @@ export class VoiceFlow {
       return { outcome: { did: "needs-open", action, by: d.by } };
     }
     if (writes(action)) {
-      this.pending = action.kind === "vote" ? { ...action, id: open!.id } : action; // the vote stays with the proposal it named
-      this.pendingTimer = setTimeout(() => this.cancel(true, "lapsed"), CONFIRM_MS);
+      const note = action.kind === "add" ? noteOf(said, namesOf(action.typeId)) : null;
+      this.arm({ action: action.kind === "vote" ? { ...action, id: open!.id } : action, note, source: action.kind === "add" ? "view" : null, after: null }); // the vote stays with the proposal it named
       this.set({ state: "confirm", line: sayBack(action, open?.name ?? null) });
       // the record names the proposal the vote is on; a new proposal "here" has no place in it (the middle of the view
       // may be where the visitor stands, and the log keeps no position)
-      return { outcome: { did: "asked", action, by: d.by }, recorded: this.pending };
+      return { outcome: { did: "asked", action, by: d.by }, recorded: this.pending!.action, source: this.pending!.source ?? undefined, noted: !!note };
     }
     await this.run(action);
-    this.set({ state: "said", line: sayBack(action, null) });
+    this.done();
     return { outcome: { did: "done", action, by: d.by } };
+  }
+
+  /** "Here" said with a thing to add: the camera goes to where he stands (or, just outside the map, to its edge) and the
+   *  new proposal waits for the one tap. Where he cannot be placed, the line says why and nothing waits. */
+  private async askToAddHere(action: Extract<VoiceAction, { kind: "add" }>, d: Decided, note: string | null, here: Here | null, mine: number): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; source?: Source; noted?: boolean }> {
+    if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
+    const h: Here = here ?? { kind: "off", why: "unavailable" };
+    if (h.kind === "off" || h.kind === "far") {
+      this.set({ state: "said", line: sayHere(h)! });
+      return { outcome: { did: "refused", action, by: d.by } };
+    }
+    this.deps.actions.goToSpot?.(h.at[0], h.at[1], SPOT_DISTANCE.place);
+    const after = sayHere(h);
+    this.arm({ action, at: h.at, note, source: h.kind, after });
+    this.set({ state: "confirm", line: h.kind === "edge" ? `You are just outside the map. Put a new ${action.name} at its edge?` : `Put a new ${action.name} here?` });
+    return { outcome: { did: "asked", action, by: d.by }, source: h.kind, noted: !!note }; // the record keeps where it came from, never where
+  }
+
+  private arm(p: Pending): void {
+    this.pending = p;
+    this.pendingTimer = setTimeout(() => this.cancel(true, "lapsed"), CONFIRM_MS);
   }
 
   /** The one tap that lets a vote or a new proposal through. */
   async confirm(): Promise<boolean> {
-    const a = this.pending;
-    const at = this.pendingAt;
+    const p = this.pending;
     const turn = this.pendingTurn;
-    if (!a) return false;
+    if (!p) return false;
+    const a = p.action;
     this.cancel(false, null);
     try {
-      if (a.kind === "add" && at) await this.deps.actions.startAdding(a.typeId, at);
+      if (a.kind === "add") await this.deps.actions.startAdding(a.typeId, p.at, p.note);
       else await this.run(a);
     } catch (e) {
       console.warn("Voice", e);
@@ -196,7 +270,8 @@ export class VoiceFlow {
       void turn?.confirm("failed", this.view.line);
       return false;
     }
-    this.set({ state: "said", line: a.kind === "vote" ? "Voted" : "Placed: adjust it on the map" });
+    // it is down, and the card or the object shows it: only what he could not see (the edge it was put at) is said
+    if (p.after) this.set({ state: "said", line: p.after }); else this.done();
     void turn?.confirm("confirmed", this.view.line);
     return true;
   }
@@ -208,7 +283,6 @@ export class VoiceFlow {
     const had = this.pending;
     const turn = this.pendingTurn;
     this.pending = null;
-    this.pendingAt = undefined;
     this.pendingTurn = null;
     if (had && how) void turn?.confirm(how);
     if (show && had) this.set({ state: "idle", heard: "", line: "" });

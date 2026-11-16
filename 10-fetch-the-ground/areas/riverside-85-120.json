@@ -70,10 +70,13 @@
     "bathroom-problem",
     "drinking-fountain",
     "add-bench",
+    "add-bike-parking",
     "litter-and-recycling-bins",
     "add-planter-boxes",
     "wayfinding-sign"
   ],
+  "fixedSizes": true,
+  "askName": true,
   "types": [
     {
       "id": "ponding-after-rain",

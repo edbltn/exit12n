@@ -1,0 +1,79 @@
+// Read a line that asks for something new into its parts, without the DOM: the thing ("add a bike rack"), where it is
+// wanted ("here", or a place: "to the tennis courts on the north end") and how close to it ("near", "by", "next to":
+// beside it, not on it), and the note, the words that said more than the type's name ("a drinking fountain with a
+// bottle filler"). The decision endpoint is asked about the thing alone, the voice index about the place alone, so a place
+// phrase after the object cannot defeat the one or be mistaken for the other.
+
+/** Words that ask for something new; without one, a type's name that is also a place's ("the skate park") is the place. */
+export const ADDING = /\b(add|put|new|build|place|plant|install|want|need|more|another|could use|should have|wish|i(?:'|’)?d like|would like)\b/i;
+
+/** Politeness after the place is not part of its name ("by the river please" is by the river). */
+const POLITE = /[\s,]+(?:please|thanks|thank you)[\s.!]*$/i;
+
+export interface Split {
+  /** The line without its place: what the decision endpoint is asked. The whole line when there is none. */
+  thing: string;
+  /** "here": where he stands; "place": the words in `place`; null: no place said. */
+  where: "here" | "place" | null;
+  /** The words naming the place, as said ("the tennis courts on the north end"). */
+  place: string | null;
+  /** The joining word says beside ("near", "by", "next to", "to") rather than on or at the place. */
+  beside: boolean;
+}
+
+/** Where he stands, said: "here", "right here", "where I'm at / standing / am / stand", "at my location", "near me" and their kin. */
+const HERE = new RegExp(
+  "(?:\\b(?:at|near|by|next to|beside|close to|around)\\s+)?(?:" + [
+    "\\bwhere\\s+i(?:\\s*(?:'|’)?\\s*m|\\s+am|\\s+stand)(?:\\s+(?:at|standing|right now|now|sitting|located|here))?",
+    "\\b(?:right|over|just)\\s+here",
+    "\\bmy\\s+(?:current\\s+)?(?:location|position|spot)",
+    "\\b(?:at|near|by|next to|beside|close to|around)\\s+me",
+    "\\bhere",
+  ].join("|") + ")\\b", "i");
+
+/** What joins a thing to its place, longest first; `beside` says the thing goes next to the place, not on it. */
+const JOINS: { re: string; beside: boolean }[] = [
+  { re: "next to", beside: true }, { re: "in front of", beside: true }, { re: "close to", beside: true }, { re: "adjacent to", beside: true },
+  { re: "across from", beside: true }, { re: "alongside", beside: true }, { re: "beside", beside: true }, { re: "behind", beside: true },
+  { re: "outside", beside: true }, { re: "opposite", beside: true }, { re: "around", beside: true }, { re: "near", beside: true }, { re: "by", beside: true },
+  { re: "inside", beside: false }, { re: "within", beside: false }, { re: "at", beside: false }, { re: "in", beside: false }, { re: "on", beside: false },
+  { re: "to", beside: true },
+];
+const JOIN = new RegExp(`\\b(${JOINS.map((j) => j.re).join("|")})\\s+(?=(?:the|a|an|my|this|that|our|these|those|\\d|w\\s|e\\s|west|east|saint|st\\.?\\s|[A-Z]))`, "g");
+// "to" and "in" and "on" also join the words of a thing ("a place to sit"): they split only before a place's own opening
+const NEEDS_DETERMINER = new Set(["to"]);
+
+const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/^[\s,.;:]+|[\s,.;:]+$/g, "");
+
+export function splitTheLine(said: string): Split {
+  const whole: Split = { thing: said, where: null, place: null, beside: false };
+  if (!ADDING.test(said)) return whole;
+  const h = HERE.exec(said);
+  if (h) return { thing: tidy(said.slice(0, h.index) + " " + said.slice(h.index + h[0].length)), where: "here", place: null, beside: false };
+  JOIN.lastIndex = 0;
+  for (let m = JOIN.exec(said); m; m = JOIN.exec(said)) {
+    const word = m[1]!.toLowerCase();
+    const after = said.slice(m.index + m[0].length);
+    if (NEEDS_DETERMINER.has(word) && !/^(?:the|a|an|my|this|that|our|these|those|\d|w\s|e\s|west|east|saint|st\.?\s)/i.test(after) && !/^[A-Z]/.test(after)) continue;
+    const thing = tidy(said.slice(0, m.index));
+    const place = tidy(after.replace(POLITE, ""));
+    if (!thing || !place) continue;
+    return { thing, where: "place", place, beside: JOINS.find((j) => j.re === word)!.beside };
+  }
+  return whole;
+}
+
+// what comes before the thing: "add", "put", "place" ... or "I want", "we need", "could you add", "I'd like" ... and "please"
+const COMMAND = /^(?:(?:please|can you|could you|would you|i(?:'|’)d like to|i would like to|i want to|let(?:'|’)s|we should|we could)\s+)*(?:(?:add|put|place|build|install|plant|create|make)\s+|(?:i|we)\s+(?:want|need|would like|(?:'|’)d like|wish for|could use|should have)\s+|(?:i|we)(?:'|’)d like\s+|(?:there should be|we need|i need|i want|want|need|get)\s+)?/i;
+const ARTICLES = /^(?:(?:a|an|the|another|new|one more|one|some|more)\s+)+/i;
+const normal = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** The note a line leaves: what was said beyond the type's own name, as heard, without the command ("add", "place",
+ *  "put") and without the place ("here", "by the tennis courts"). Null when the line said nothing more than the type. */
+export function noteOf(said: string, names: readonly string[]): string | null {
+  const described = tidy(splitTheLine(said).thing).replace(COMMAND, "").replace(/[\s,]+please$/i, "");
+  const plain = normal(described).replace(ARTICLES, "");
+  const plural = (w: string) => w.replace(/(?:es|s)$/, "");
+  if (!plain || names.some((n) => normal(n) === plain || plural(normal(n)) === plural(plain))) return null;
+  return (described.charAt(0).toUpperCase() + described.slice(1)).slice(0, 500);
+}

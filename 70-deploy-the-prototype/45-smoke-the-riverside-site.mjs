@@ -22,7 +22,7 @@ const made = []; // every submission this run made
 let api = null, me = null, page = null;
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.layers.trees", "0"); localStorage.setItem("exit12n.camera-tip.dismissed", "1"); } catch { /* */ } });
+  await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.layers.trees", "0"); localStorage.setItem("exit12n.camera-tip.dismissed", "1"); localStorage.setItem("exit12n.name.asked", "1"); } catch { /* */ } }); // not a first visit: the name plate's question (20/80) is check 42's
   page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));

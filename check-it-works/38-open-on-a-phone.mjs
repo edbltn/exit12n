@@ -3,7 +3,7 @@
 // a map with almost nothing on it, looking down the ramp, where a tap on a proposal shows a big − and +. Driven
 // headlessly on an emulated iPhone 13 (Chromium, touch) and a Pixel 7, with real taps:
 //   First view: no proposal in the address, the camera opens looking down the off-ramp from its north end (heading
-//     34° ± 4, pitch 20° to 35°, the focus within 10 m of the first view); no name plate, no camera tip.
+//     34° ± 4, pitch 20° to 35°, the focus within 10 m of the first view); no camera tip; the name plate asks once (2026-11-16) and Skip puts it away.
 //   Detail: on the first view the terrain keeps under 200 k vertices and no tree original draws; once the camera moves
 //     away the full detail is back.
 //   Tips: a finger's tap on the trees-and-buildings switch leaves no tip on screen, and nothing over the hint line.
@@ -25,7 +25,7 @@
 // Refuses the shared API (:5112) unless --allow-shared. Run it under the machine-wide lock:
 //   lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/38-open-on-a-phone.mjs --url … --api …
 import { chromium, devices } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -38,7 +38,9 @@ const FIRST = { x: -86, y: -86, heading: 34 }; // 20-show-the-ground/36-open-at-
 const GONE = "That proposal is no longer on the map";
 const t0 = Date.now();
 
-const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const gl = opt("--gl", "swiftshader"); // metal: this Mac's GPU, still headless (as 74)
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
+const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
 const errors = [];
 const verdicts = new Map();
 const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
@@ -51,9 +53,11 @@ const seeded = [];
 let page;
 
 /** A phone context: the device, its touch, the share sheet stubbed so the check can read what it was handed. */
-async function phone(device, extra = {}) {
+async function phone(device, extra = {}, asked = true) {
   const context = await browser.newContext({ ...devices[device], ...extra });
   await context.addInitScript(() => { navigator.share = (d) => { window.__shared = d; return Promise.resolve(); }; });
+  // a first visit is asked its name (80); only the first page here is one, the others have answered
+  if (asked) await context.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
   const p = await context.newPage();
   p.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -82,7 +86,7 @@ async function barFacts(p) {
 
 try {
   // ── first view, the bar ──
-  page = await phone("iPhone 13");
+  page = await phone("iPhone 13", {}, false);
   await open(page, "?");
   if (/:5112\b/.test(api ?? "") && !args.includes("--allow-shared")) throw new Error(`the page calls the shared API (${api}): pass --url to your own stack`);
   await page.waitForTimeout(1500);
@@ -90,8 +94,15 @@ try {
   await step("First view", async () => {
     const f = await page.evaluate(() => ({ cam: window.exit12n.state.camera, plate: !document.getElementById("name-plate")?.hidden, tip: !!document.getElementById("camera-tip") && !document.getElementById("camera-tip").hidden }));
     const off = Math.hypot(f.cam.focus[0] - FIRST.x, f.cam.focus[1] - FIRST.y);
-    const ok = angleDiff(f.cam.heading, FIRST.heading) <= 4 && f.cam.pitch >= 20 && f.cam.pitch <= 35 && off <= 10 && !f.plate && !f.tip;
-    say("First view", ok, `heading ${f.cam.heading}°, pitch ${f.cam.pitch}°, focus ${off.toFixed(1)} m from the first view, no name plate, no tip`, JSON.stringify(f));
+    // where the area asks (its file's `askName`: Riverside), a first visit is asked its name once and Skip puts the plate
+    // away for good; where it does not (Exit 12N), nobody is asked
+    const area = await page.evaluate(() => document.body.dataset.area ?? "");
+    const asks = !!area && JSON.parse(readFileSync(new URL(`../10-fetch-the-ground/areas/${area}.json`, import.meta.url), "utf8")).askName === true;
+    if (f.plate) await tapAt(page, "#name-skip");
+    await page.waitForTimeout(400);
+    const gone = await page.evaluate(() => !!document.getElementById("name-plate")?.hidden);
+    const ok = angleDiff(f.cam.heading, FIRST.heading) <= 4 && f.cam.pitch >= 20 && f.cam.pitch <= 35 && off <= 10 && f.plate === asks && gone && !f.tip;
+    say("First view", ok, `heading ${f.cam.heading}°, pitch ${f.cam.pitch}°, focus ${off.toFixed(1)} m from the first view, ${asks ? "the name plate asked once and Skip put it away" : "no name question (this area does not ask)"}, no tip`, JSON.stringify({ ...f, asks, gone }));
   });
   await step("Bar", async () => {
     const b = await barFacts(page);

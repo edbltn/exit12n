@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { NODE_PX, handleSizes, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
+import { NODE_PX, handleSizes, squaresFor, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
-describe("the selection box's handles fit the pointer (F-13)", () => {
-  it("on a touch screen: a 32 px corner and stem in a 44 px hit area (Apple's least target)", () => {
-    for (const kind of ["corner", "rotate"] as const) expect(handleSizes(kind, true)).toEqual({ facePx: 32, hitPx: 44 });
+describe("the selection box's squares are a fingertip's, not the object's (Eric, 2026-11-16: far too big)", () => {
+  it("on a touch screen: a 20 px square in a 40 px area, where it was 32 px in 44 px on each of nine handles", () => {
+    for (const kind of ["corner", "rotate", "edge"] as const) expect(handleSizes(kind, true)).toEqual({ facePx: 20, hitPx: 40 });
   });
-  it("with a mouse: the small corners (12 px) and stem (16 px) as before, hit where they are drawn", () => {
-    expect(handleSizes("corner", false)).toEqual({ facePx: 12, hitPx: 12 });
-    expect(handleSizes("rotate", false)).toEqual({ facePx: 16, hitPx: 16 });
+  it("with a mouse: 10 px corners and sides and a 12 px stem, hit where they are drawn", () => {
+    expect(handleSizes("corner", false)).toEqual({ facePx: 10, hitPx: 10 });
+    expect(handleSizes("edge", false)).toEqual({ facePx: 10, hitPx: 10 });
+    expect(handleSizes("rotate", false)).toEqual({ facePx: 12, hitPx: 12 });
   });
-  it("a rectangle's edge midpoints are the corners' size: 32 px in 44 px on a touch screen, 12 px with a mouse", () => {
-    expect(handleSizes("edge", true)).toEqual({ facePx: 32, hitPx: 44 });
-    expect(handleSizes("edge", false)).toEqual({ facePx: 12, hitPx: 12 });
+  it("a finger gets the corners and the stem, never the side squares; a small box gets one corner and no stem", () => {
+    const box = (side: number) => [{ x: 0, y: 0 }, { x: side, y: 0 }, { x: side, y: side }, { x: 0, y: side }];
+    expect(squaresFor(false, box(30))).toEqual({ corners: [0, 1, 2, 3], sides: true, stem: true });
+    expect(squaresFor(true, box(200))).toEqual({ corners: [0, 1, 2, 3], sides: false, stem: true });
+    expect(squaresFor(true, box(40))).toEqual({ corners: [2], sides: false, stem: false }); // the lower right
+    expect(squaresFor(true, box(40)).corners).toHaveLength(1);
   });
   it("a rectangle's outline is its full footprint, width across and length along (Eric, 2026-11-04)", () => {
     const rect: Submission = { id: "r", kind: "point", typeId: "add-bench", widthM: 4, lengthM: 8, shape: "square", color: "#000000", coords: [[10, 10, 0]], authorId: "a", votes: [], createdAt: 1 };

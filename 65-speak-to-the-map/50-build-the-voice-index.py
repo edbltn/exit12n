@@ -534,6 +534,8 @@ def build(key: str, root: Path = ROOT) -> dict:
         many = label if label.endswith("s") else label + "s"
         o = f"{n}{suffix(n)}"
         sport = SPORT_WORDS.get(fs[0]["sport"], [])
+        if fs[0]["sport"] == "tennis" and all((f.get("surface") or "").lower() == "clay" for f in fs):  # NYC Parks: "Tennis, Clay"
+            sport = [*sport, "the clay courts", "clay courts", "clay tennis court", "clay tennis courts", "the clay tennis courts"]
         aka = [label, many, f"{many} at {o} street", f"{label} at {o} street", f"{o} street {many}", f"{many} near {o} street",
                f"{many} by {o}", *sport, *[f"{w} at {o}" for w in sport[:1]]]  # a facility's own name is its own place, above
         places.add(f"{many if len(fs) > 1 else label} near {short_street(n)}", "sport", x, y, aka, what=label.lower())

@@ -35,6 +35,7 @@ import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type OtherHere, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
 import { loadParkThings } from "./66-find-the-park-things";
+import { Pins } from "./57-pin-the-small-things";
 import { ChangeObjects, loadWhatIsThere, pickStanding, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
@@ -132,6 +133,10 @@ export interface DrawTools {
   beginMoveExisting(): void;
   /** What loading the things cost and what it found, and how many objects of its own the step holds now (null until loaded). */
   thereStats(): (ThereStats & { courts: number; copies: number }) | null;
+  /** What stands on the map for a drawing (the checks): its meshes, the size of its box in metres, or null when nothing stands. */
+  drawn(id: string): { meshes: number; vertices: number; sizeM: [number, number, number] } | null;
+  /** The drawings with a pin over them now (57), for the checks. */
+  pinned(): { id: string; typeId: string }[];
   /** This viewer's actions, for Undo and Redo (45): the buttons, the keys and the checks run it. */
   readonly history: History;
   /** Put another step's action in the same history (the Mine and Others' switches): its undo and redo. */
@@ -175,11 +180,29 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let ghostAt: Pick | null = null;
   /** A copy under way (the card's Copy, or Cmd/Ctrl+V): the type armed for it, and the note and name the copy gets. */
   let copying: { typeId: string; note: string | null; label: string | null; lengthM?: number } | null = null;
+  /** The one line a copy under way shows (Eric, 2026-11-16: nothing else, and nothing else moves), or null. */
+  let copyText: string | null = null;
+  /** While a copy is placed: the chrome shows that line and looks as it did before the Copy; the phone's dock, hidden under the
+   *  card the copy was tapped on, stays hidden (a `data-copying` on the page, read by 90-style-the-page.css). */
+  function syncCopyChrome(): void {
+    const line = copying ? copyText : null;
+    if (line === (chrome?.copyLine ?? null)) return;
+    chrome?.setCopyLine(line);
+    if (line) document.body.dataset.copying = copyFromCard ? "from-card" : "on"; else delete document.body.dataset.copying;
+  }
+  let copyFromCard = false;
+  /** Leave copy mode without placing: the same as Escape. */
+  function cancelCopy(): void {
+    tool.select(null); app.setMenu(null); if (tool.mode !== "select") tool.setMode("select");
+    showGhost(null); painter?.setCursorKite(null); setHoverLine(null);
+    app.clearStatus();
+  }
   /** The drawing Cmd/Ctrl+C remembered, for Cmd/Ctrl+V. */
   let copiedId: string | null = null;
   const onChange = (c: Change) => {
     // a copy under way ends when its placement is no longer armed (Escape, Select, another preset, or it was put down)
     if (copying && (tool.mode === "select" || tool.style.typeId !== copying.typeId)) copying = null;
+    syncCopyChrome();
     if (c.paint) { painter?.paint(); objects?.render(); changes?.render(tool.visibleChanges()); }
     if (c.handles) { painter?.renderHandles(); objects?.render(); refreshGhost(); }
     if (c.chrome) {
@@ -216,8 +239,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   painter = new DrawingPainter(ground, tool, startHandleDrag);
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);
+  // a drawing too small to see from where the camera stands gets a pin (57); a tap on it selects the drawing
+  objects.pins = new Pins(ground, (id) => pictures.url(id), (id) => { if (tool.mode === "select") tool.select(id); });
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
   chrome.onCopy = (s) => beginCopy(s);
+  chrome.onCancelCopy = () => cancelCopy();
   chrome.onHere = () => placeWhereIStand();
   const undoButtons = new UndoButtons(app, tool, act);
   changes = new ChangeObjects(ground, objects.kit);
@@ -539,6 +565,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const type = TYPES_BY_ID.get(src.typeId);
     if (!type || changeOf(src.typeId)) return;
     chrome?.closePickList();
+    copyFromCard = tool.selectedId !== null; // the card the copy was tapped on hides the phone's dock; it stays hidden
     tool.select(null);
     tool.setMode(src.kind === "line" ? "path" : "place");
     act(tool.pickType(type), "Copying the proposal");
@@ -546,7 +573,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (src.kind === "point") { tool.placeTurnDeg = 0; tool.turnPlacement(src.rotationDeg ?? 0); }
     copying = { typeId: src.typeId, note: src.note ?? null, label: src.label ?? null, ...(src.shape === "square" && src.lengthM ? { lengthM: src.lengthM } : {}) };
     app.setMenu(null);
-    app.status(`Placing a copy of ${plainName(src)} · ${src.kind === "line" ? "press on the ground and drag to draw it" : `${clickOrTap()} the map to put it down`}${onATouchScreen() ? "" : " · Escape cancels"}`, "info");
+    // one line and nothing else: the object's own name, and how to put it down (the notice carries it, with its Cancel)
+    copyText = `Placing a copy of ${plainName(src)}. ${src.kind === "line" ? "Press on the map and drag to draw it." : `${onATouchScreen() ? "Tap" : "Click"} on the map to put it down.`}`;
+    syncCopyChrome();
     canvas.focus({ preventScroll: true });
     refreshGhost();
   }
@@ -779,9 +808,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (ev.key === "Escape") {
       if (gesture) { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); return; }
       // the preset (and the ghost) cleared, an unconfirmed drawing discarded
-      tool.select(null); app.setMenu(null); if (tool.mode !== "select") tool.setMode("select");
-      showGhost(null); painter?.setCursorKite(null); setHoverLine(null);
-      app.clearStatus();
+      cancelCopy();
       return;
     }
     const sel = tool.selected();
@@ -866,6 +893,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     selectThing: (t) => tool.selectExisting(t), selectedThing: () => tool.selectedThing,
     proposeRemoval: () => tool.proposeRemoval(), beginMoveExisting: () => tool.beginMoveExisting(),
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
+    drawn: (id) => objects?.stats(id) ?? null,
+    pinned: () => objects?.pins?.shown?.() ?? [],
     history: tool.history, remember: (label, undo, redo) => tool.remember(label, undo, redo),
     visible: () => tool.visible(), writesInFlight: () => tool.writesInFlight(),
     setCardActions(a) { chrome!.onShare = a.share; chrome!.onStep = a.step; chrome!.render(); },
