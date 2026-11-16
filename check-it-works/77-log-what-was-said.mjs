@@ -104,7 +104,8 @@ try {
     await page.locator("#voice-mic").tap();
     await page.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
   }
-  const decided = () => page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v.line : null; }, null, { timeout: 30_000 }).then((h) => h.jsonValue());
+  // a line carried out in plain sight says nothing (2026-11-16): the state is idle again and the line empty
+  const decided = () => page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm", "idle"].includes(v.state) ? { line: v.line } : null; }, null, { timeout: 30_000 }).then((h) => h.jsonValue()).then((v) => v.line);
 
   // ── the first tap says what is kept, once ──
   await tap();
@@ -117,7 +118,7 @@ try {
   // ── one the index resolves ──
   await page.evaluate((t) => window.__speak(t, 0.93), lines.named[0]);
   const first = await decided();
-  say("A line the index resolves", /^Going to /.test(first) && await posted(1) && posts[0] === 204, `"${lines.named[0]}" → "${first}"; the log answered ${posts[0]}`);
+  say("A line the index resolves, said without a narration", first === "" && await posted(1) && posts[0] === 204, `"${lines.named[0]}" → "${first}"; the log answered ${posts[0]}`);
 
   // ── one that goes beyond the index, to the model ──
   await tap();

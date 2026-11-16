@@ -34,7 +34,7 @@ export const MAX_PROPOSALS = 60;
 
 const FIXED: (DecideChoice & { action: VoiceAction })[] = [
   { id: "top", label: "Open the top proposals", description: "Show the list of the most voted proposals.", keywords: ["top proposals", "most popular", "best ideas", "most voted", "the list", "what are people voting for", "top ten", "the ranking"], action: { kind: "top" } },
-  { id: "first-view", label: "Go back to the first view", description: "Return the camera to where the map opened, at the north end of the ramp.", keywords: ["go back", "start over", "first view", "reset the view", "back to the start", "where i started", "home view", "reset"], action: { kind: "first-view" } },
+  { id: "first-view", label: "Go back to the first view", description: "Return the camera to where the map opened, at the north end of the ramp.", keywords: ["go back", "start over", "first view", "reset the view", "back to the start", "where i started", "home view", "reset", "back to the beginning", "take me home", "start again"], action: { kind: "first-view" } },
   { id: "vote-up", label: "Vote for the open proposal", description: "Say yes to the proposal on screen: a plus.", keywords: ["i like this", "i like it", "i love this", "love it", "vote for it", "vote yes", "upvote", "plus one", "thumbs up", "yes", "support this", "good idea", "great idea", "i want this", "vote for this"], action: { kind: "vote", dir: 1 } },
   { id: "vote-down", label: "Vote against the open proposal", description: "Say no to the proposal on screen: a minus.", keywords: ["i dont like this", "i dont like it", "i hate this", "vote against", "vote no", "downvote", "minus one", "thumbs down", "no", "bad idea", "terrible idea", "i dont want this", "against it"], action: { kind: "vote", dir: -1 } },
   { id: "hide-trees", label: "Hide the trees", description: "Turn the trees off.", keywords: ["hide the trees", "trees off", "turn off the trees", "turn the trees off", "no trees", "without trees", "get rid of the trees"], action: { kind: "layer", layer: "trees", on: false } },
@@ -54,6 +54,21 @@ export function spoken(name: string): string {
   return name.replace(/^add\s+/i, "").trim();
 }
 
+/** How many of a type's synonyms the free local match knows by name (three verbs and "here" each, with the type's own name, which also has "new": 21 of the endpoint's 24 keywords). */
+export const ADDABLE_SYNONYMS = 4;
+
+/** Every name a type goes by (its label, "Add bench" as "bench", and its synonyms), for telling a line that says only the
+ *  type from one that says more (the note, 22). */
+export function namesOf(typeId: string): string[] {
+  const t = PLACE_PRESETS.find((p) => p.id === typeId);
+  return [...new Set([spoken(t?.label ?? typeId.replace(/-/g, " ")), ...(SYNONYMS.get(typeId) ?? [])])];
+}
+
+/** The names the free local match knows a type by: its own, then its first synonyms. */
+export function addableNames(typeId: string, name: string): string[] {
+  return [name, ...(SYNONYMS.get(typeId) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, ADDABLE_SYNONYMS)];
+}
+
 /** Every proposal's net votes. */
 function score(s: Submission): number {
   return s.votes.reduce((n, v) => n + v.dir, 0);
@@ -70,7 +85,7 @@ export interface ActionList {
 /** An area's places: its whole map (the `whole` view), when it names one. */
 export function placesFor(areaViews: readonly string[] | null): typeof PLACES {
   if (!areaViews) return PLACES;
-  return areaViews.includes("whole") ? [{ view: "whole", name: "the whole map", keywords: ["the whole map", "zoom out", "overview", "the whole park", "everything"] }] : [];
+  return areaViews.includes("whole") ? [{ view: "whole", name: "the whole map", keywords: ["the whole map", "zoom out", "overview", "the whole park", "everything", "the full map", "the entire park", "zoom all the way out"] }] : [];
 }
 
 export function listTheActions(submissions: readonly Submission[], places: typeof PLACES = PLACES): ActionList {
@@ -95,8 +110,10 @@ export function listTheActions(submissions: readonly Submission[], places: typeo
   for (const t of PLACE_PRESETS) {
     if (t.id === CUSTOM_TYPE_ID) continue;
     const name = spoken(t.label);
-    const syn = (SYNONYMS.get(t.id) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, 10);
-    add({ id: `add:${t.id}`, label: `Put a new ${name} here`, description: `Create a new proposal for one more ${name} at this spot (add, put, build, I want one here): ${t.description}`.slice(0, 300), keywords: [`add ${name}`, `put ${name}`, `new ${name}`, `${name} here`, ...syn.map((w) => `${w} here`)] },
+    // a type's own name and its first four synonyms are addable with the verbs people use ("add a bike rack", "put a trash
+    // can", "place a fountain"): the endpoint takes 24 keywords at most. The rest of the names go to the model, as ever.
+    add({ id: `add:${t.id}`, label: `Put a new ${name} here`, description: `Create a new proposal for one more ${name} at this spot (add, put, build, I want one here): ${t.description}`.slice(0, 300),
+      keywords: [...addableNames(t.id, name).flatMap((w) => [`add ${w}`, `put ${w}`, `place ${w}`, `${w} here`]), `new ${name}`] },
       { kind: "add", typeId: t.id, name });
   }
   return { choices, actionOf: (id) => byId.get(id) };

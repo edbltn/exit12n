@@ -4,7 +4,6 @@
 #   80-ship-a-fix.sh --env riverside [--dry-run] [--no-site-copy]
 #
 # It builds the page, runs the quick gate, publishes, and prints how long each stage took. What it does, in order:
-#   0. takes the publish lock for the environment (07-take-the-publish-lock.sh), so nobody else publishes meanwhile;
 #   1. refuses a tree with changes, a commit that is on no pushed branch, and a commit that does not contain what is
 #      live now (the page's, the API's and the site copy's build each name a commit: all must be ancestors of HEAD);
 #   2. builds the page (10-build-the-client.sh; the type check runs beside the other gates);
@@ -14,10 +13,12 @@
 #      fetches and checks it), asked at its own address until /api/health names this build and this bundle; and, in one
 #      hold of the machine's headless lock, the voice checks 74, 76 and 77 on a scratch API and 79, the load a phone
 #      will make through the loader, the builds service and a signed pointer (check-it-works/06-pass-the-quick-gate.mjs);
-#   4. only if every one passed: traffic to the new API revision, then the signed pointer flipped;
+#   4. only if every one passed: takes the environment's publish lock (07-take-the-publish-lock.sh), looks again at what
+#      is live and stops if someone published while the gate ran; then traffic to the new API revision and the signed
+#      pointer flipped. The lock is held for the flip and the site copy, never while the gate runs or waits its turn;
 #   5. afterwards, not counted: the ordinary publish of the same build to the site (30-publish-the-site.sh), so the
 #      copy a phone falls back to is never an older build. --no-site-copy leaves that out.
-# --dry-run does everything but 0, 4 and 5 (it does leave a new API revision, with no traffic, when the API changed).
+# --dry-run does everything but 4 and 5 (it does leave a new API revision, with no traffic, when the API changed).
 #
 # It stops, and names 20-deploy-the-api.sh, when the fix needs a new image (requirements, the Dockerfile, the start
 # script) or a schema change that is more than additive: those go by the full path first. The full suite
@@ -50,20 +51,20 @@ note() { TIMES="$TIMES$(printf '  %-34s %6s s' "$1" "$2")"$'\n'; }
 stop() { echo; echo "STOPPED: $1" >&2; echo "(logs: $RUN)" >&2; exit 1; }
 
 # ── 1. what may be shipped ───────────────────────────────────────────────
-# the publish lock first, before looking at what is live: nobody else publishes this environment meanwhile
-if [ -z "$DRY" ]; then . "$HERE/07-take-the-publish-lock.sh"; take_the_publish_lock "$ENVIRONMENT"; T0="$(now)"; fi
 t="$(now)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "the tree has changes that are not committed: a release is made from a commit (git status)"
 HEAD_SHA="$(git rev-parse HEAD)"
 [ -n "$(git branch -r --contains "$HEAD_SHA" 2>/dev/null)" ] || stop "$(git rev-parse --short HEAD) is on no pushed branch: git push first, so main can be made the record of what is live"
 BUILD="$("$HERE/05-name-the-build.sh")"
 export FAST_LANE_TOKEN="$(gcloud auth print-access-token)"
-gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format=json > "$RUN/service.json" &
-node "$HERE/75-keep-the-releases.mjs" current --env "$ENVIRONMENT" > "$RUN/pointer.json" &
-( curl -fsS -m 10 "$SITE/$FOLDER/build.json?t=$RANDOM$RANDOM" > "$RUN/site.json" 2>/dev/null || echo null > "$RUN/site.json" ) &
-wait
-API_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["status"]["url"])' "$RUN/service.json")"
-python3 - "$RUN/service.json" > "$RUN/service.txt" <<'PY'
+# What is live: the pointer's release and page, the API's build, bundle and serving revision, the site copy's build.
+read_what_is_live() {
+  gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format=json > "$RUN/service.json" &
+  node "$HERE/75-keep-the-releases.mjs" current --env "$ENVIRONMENT" > "$RUN/pointer.json" &
+  ( curl -fsS -m 10 "$SITE/$FOLDER/build.json?t=$RANDOM$RANDOM" > "$RUN/site.json" 2>/dev/null || echo null > "$RUN/site.json" ) &
+  wait
+  API_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["status"]["url"])' "$RUN/service.json")"
+  python3 - "$RUN/service.json" > "$RUN/service.txt" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
 serving = max(s["status"].get("traffic", []), key=lambda t: t.get("percent", 0), default={}).get("revisionName", "")
@@ -71,12 +72,15 @@ c = s["spec"]["template"]["spec"]["containers"][0]
 env = {e["name"]: e.get("value", "") for e in c.get("env", [])}
 print(serving or "-", c["image"], env.get("EXIT12N_IMAGE_KEY") or "-")
 PY
-read -r SERVING IMAGE IMAGE_KEY < "$RUN/service.txt"
-HEALTH="$(curl -fsS -m 20 "$API_URL/api/health" || echo null)"
-LIVE_API_BUILD="$(field "$HEALTH" 'v.get("build")')" LIVE_BUNDLE="$(field "$HEALTH" 'v.get("bundle")')"
-POINTER="$(cat "$RUN/pointer.json")"
-LIVE_SEQ="$(field "$POINTER" 'v and v["seq"]')" LIVE_PAGE="$(field "$POINTER" 'v and v["client"]["build"]')"
-SITE_BUILD="$(field "$(cat "$RUN/site.json")" 'v and v.get("build")')"
+  read -r SERVING IMAGE IMAGE_KEY < "$RUN/service.txt"
+  HEALTH="$(curl -fsS -m 20 "$API_URL/api/health" || echo null)"
+  LIVE_API_BUILD="$(field "$HEALTH" 'v.get("build")')" LIVE_BUNDLE="$(field "$HEALTH" 'v.get("bundle")')"
+  POINTER="$(cat "$RUN/pointer.json")"
+  LIVE_SEQ="$(field "$POINTER" 'v and v["seq"]')" LIVE_PAGE="$(field "$POINTER" 'v and v["client"]["build"]')"
+  SITE_BUILD="$(field "$(cat "$RUN/site.json")" 'v and v.get("build")')"
+}
+read_what_is_live
+WAS_LIVE="$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING"
 echo "== shipping $BUILD to $ENVIRONMENT"
 echo "   live now: release ${LIVE_SEQ:-none}, page ${LIVE_PAGE:-(the site copy)}, API ${LIVE_API_BUILD:-?} on $SERVING, site copy ${SITE_BUILD:-?}"
 # Everything that is live must be in what is about to go out: a build's name ends in its commit.
@@ -138,13 +142,18 @@ api_revision() {
     "https://storage.googleapis.com/upload/storage/v1/b/$BUNDLES/o?uploadType=media&name=api/$sha.tgz&ifGenerationMatch=0")"
   case "$code" in 200|412) ;; *) echo "uploading the bundle answered $code: $(head -c 300 "$RUN/upload.json")"; return 1 ;; esac
   # the same image, no build: only what the revision names changes
-  if ! gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" --quiet --no-traffic --tag candidate \
+  if ! gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" --quiet --no-traffic --tag "$TAG" \
     --update-env-vars "EXIT12N_BUNDLE_URL=gs://$BUNDLES/api/$sha.tgz,EXIT12N_BUNDLE_SHA256=$sha,EXIT12N_BUILD=$BUILD" > "$RUN/api-deploy.log" 2>&1; then
     tail -12 "$RUN/api-deploy.log"; echo "the new revision did not come up (a bundle that cannot be fetched or checked fails its start): traffic stays on $SERVING"; return 1
   fi
-  local rev; rev="$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format='value(status.latestCreatedRevisionName)')" || return 1
+  echo tagged > "$RUN/api.tagged"
+  # the revision this run's own tag points at (another worker's candidate may be the newest one)
+  local rev; rev="$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format=json | python3 -c '
+import json, sys
+print(next((t["revisionName"] for t in json.load(sys.stdin)["status"].get("traffic", []) if t.get("tag") == sys.argv[1]), ""))' "$TAG")" || return 1
+  [ -n "$rev" ] || { echo "no revision carries the tag $TAG after the deploy"; return 1; }
   # asked at its own address before it gets any traffic: it must be this build, running this bundle
-  local tagged="https://candidate---${API_URL#https://}" got=""
+  local tagged="https://$TAG---${API_URL#https://}" got=""
   for _ in $(seq 1 30); do
     got="$(curl -fsS -m 10 "$tagged/api/health" 2>/dev/null || true)"
     if [ "$(field "$got" 'v.get("build")')" = "$BUILD" ] && [ "$(field "$got" 'v.get("bundle")')" = "$sha" ]; then
@@ -154,8 +163,11 @@ api_revision() {
   done
   echo "$rev at $tagged did not say build $BUILD with bundle $sha within a minute (it said: ${got:-nothing}): no traffic goes to it"; return 1
 }
+TAG="c-$(git rev-parse --short=7 HEAD)"   # this run's own address for its candidate revision
 job api api_revision
 wait
+# the candidate's tag has done its work (traffic goes by the revision's name); taken off afterwards, in the background
+untag() { [ ! -f "$RUN/api.tagged" ] || ( gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --remove-tags "$TAG" > "$RUN/untag.log" 2>&1 & ); }
 
 failed=""
 for j in types vitest pytest tree headless api; do
@@ -176,6 +188,7 @@ tail -1 "$RUN/api.log" 2>/dev/null | sed 's/^/   API: /' || true
 if [ -n "$failed" ]; then
   for j in $failed; do echo; echo "---- $j ----"; tail -25 "$RUN/$j.log"; done
   echo; printf '%s' "$TIMES"
+  untag
   stop "the quick gate failed:$failed. Nothing was published; whatever was uploaded or deployed has no traffic and no pointer"
 fi
 
@@ -185,9 +198,20 @@ if [ "$API_STATE" = new ]; then API_REV="$(cat "$RUN/api.rev")" API_BUILD="$BUIL
 else API_REV="$SERVING" API_BUILD="$LIVE_API_BUILD" API_BUNDLE="$LIVE_BUNDLE"; fi
 if [ -n "$DRY" ]; then
   printf '%s' "$TIMES"; note "total, to the gate's end" "$(since "$T0")"
+  untag
   echo "== dry run: nothing was published (the page build is staged, the API revision ${API_REV} has no traffic). Logs: $RUN"
   exit 0
 fi
+# The publish lock, held from here to the end and no longer: with it, a second look at what is live. If someone
+# published while the gate ran, what was tested is not what would go out on top of theirs: stop, so it is merged first.
+t="$(now)"
+. "$HERE/07-take-the-publish-lock.sh"; take_the_publish_lock "$ENVIRONMENT"
+read_what_is_live
+if [ "$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING" != "$WAS_LIVE" ]; then
+  untag
+  stop "someone published while the gate ran (live is now release ${LIVE_SEQ:-none}, page ${LIVE_PAGE:-?}, API ${LIVE_API_BUILD:-?}): git fetch, merge the branch that holds it, and run this again. Nothing was published"
+fi
+note "the publish lock and a second look" "$(since "$t")"
 t="$(now)"
 if [ "$API_STATE" = new ]; then
   gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$API_REV=100" > "$RUN/traffic.log" 2>&1 || { cat "$RUN/traffic.log"; stop "moving traffic to $API_REV failed; the pointer was not flipped"; }
@@ -205,12 +229,17 @@ fi
 SEQ="$(field "$(cat "$RUN/flip.json")" 'v["seq"]')"
 note "sign and flip the pointer" "$(since "$t")"
 PUBLISHED="$(since "$T0")"
+untag
 SERVED="$(curl -fsS -m 10 "$BUILDS/$ENVIRONMENT/current.json" | python3 -c 'import json,sys; print(json.loads(json.load(sys.stdin)["payload"])["seq"])' 2>/dev/null || echo "?")"
 echo
 echo "== PUBLISHED release $SEQ of $ENVIRONMENT: page $BUILD, API $API_BUILD on $API_REV (the builds service now answers release $SERVED)"
 printf '%s' "$TIMES"
 printf '  %-34s %6s s\n' "TOTAL, command to published" "$PUBLISHED"
-echo "   An open page takes it within about 10 s, at a moment when nothing is in progress."
+if [ "$(field "$(cat "$RUN/candidate.json")" 'v.get("samePage")')" = True ]; then
+  echo "   The page's files are the same as the release before: an open page does not reload, it shows one line within about 10 s."
+else
+  echo "   An open page takes it within about 10 s, at a moment when nothing is in progress."
+fi
 echo "   Undo: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to ${LIVE_SEQ:-$SEQ}"
 echo "   Logs: $RUN"
 

@@ -75,3 +75,23 @@ describe("the distance fields", () => {
     expect(e.texture.image.width).toBe(256);
   });
 });
+
+describe("Region.nearestInside", () => {
+  it("leaves a point already on the board where it is, at no distance", () => {
+    expect(region.nearestInside(0, 250)).toEqual({ x: 0, y: 250, outsideM: 0 });
+  });
+  it("brings a point just off the board to its nearest edge, a little inside, and says how far out it was", () => {
+    const a = region.nearestInside(-80, 0)!; // 30 m west of the L's west edge (x = -50)
+    expect(a.outsideM).toBeCloseTo(30, 1);
+    expect(region.contains(a.x, a.y)).toBe(true);
+    expect(a.x).toBeGreaterThan(-50); expect(a.x).toBeLessThan(-45); expect(a.y).toBeCloseTo(0, 1);
+    const b = region.nearestInside(120, 400)!; // above the arm's top (y = 300) and east of it
+    expect(region.contains(b.x, b.y)).toBe(true);
+    expect(b.outsideM).toBeGreaterThan(100);
+  });
+  it("takes the notch's nearest edge, not the far side", () => {
+    const n = region.nearestInside(150, 150)!; // in the L's notch: 50 from the arm's east edge (x = 50), 100 from the foot's top (y = 50)
+    expect(n.outsideM).toBeCloseTo(100, 0);
+    expect(region.contains(n.x, n.y)).toBe(true);
+  });
+});

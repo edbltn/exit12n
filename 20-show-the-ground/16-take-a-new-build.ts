@@ -6,10 +6,17 @@
 // never reloads twice for one release: if the build after the reload is still not the one it went for, it says so with
 // both names and stops.
 import { readThePointer, readTheSiteCopy, type Boot, type LoaderDeps } from "../03-load-the-build";
-import { BOOT, BUILD_ID, buildLine } from "./13-know-the-build";
+import { BOOT, BUILD_ID, buildLine, levelWith } from "./13-know-the-build";
 
 /** The newest release there is: what tells it apart, the page build it names, and how to say it. */
-export interface Latest { key: string; clientBuild: string; label: string }
+export interface Latest {
+  key: string;
+  clientBuild: string;
+  label: string;
+  /** One hash over the page's files, when the release says it: the same hash is the same page, whatever its name. */
+  content?: string;
+  seq?: number | null;
+}
 
 const TRIED_KEY = "exit12n.update.tried";
 type Session = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -23,7 +30,9 @@ export class NewBuilds {
 
   constructor(private readonly deps: {
     /** What this page runs: its page build, and the release that named it (null: the site's copy loaded). */
-    running: { clientBuild: string; key: string | null; label: string };
+    running: { clientBuild: string; key: string | null; label: string; content?: string };
+    /** A later release names this same page: the page is level with it now (its name and number are shown and logged). */
+    level?(latest: Latest): void;
     /** The newest release, verified; null or a rejection when there is no word. */
     latest(): Promise<Latest | null>;
     /** Whether the page can be reloaded now without losing anything or interrupting anyone. */
@@ -54,12 +63,14 @@ export class NewBuilds {
     try { latest = await this.deps.latest(); } catch { return "nothing"; }
     if (!latest) return "nothing";
     const { running } = this.deps;
-    if (latest.clientBuild === running.clientBuild) {
+    const samePage = latest.content && running.content ? latest.content === running.content : latest.clientBuild === running.clientBuild;
+    if (samePage) {
       this.pending = null;
       if (latest.key === this.lastKey) return "same";
       // the same page, another release: the API changed (or the page loaded from the site's copy of this very build)
       const first = this.lastKey === null;
       this.lastKey = latest.key;
+      this.deps.level?.(latest);
       if (first) return "same";
       this.deps.say(`Updated: build ${latest.label}`);
       return "said";
@@ -94,7 +105,7 @@ export class NewBuilds {
  *  accepted here) where the environment has one, else the site's build.json. */
 export function latestFor(boot: Boot, deps: LoaderDeps): () => Promise<Latest | null> {
   if (boot.config.pointer) {
-    return async () => { const p = await readThePointer(boot.config, deps, 6000); return { key: `r${p.seq}`, clientBuild: p.client.build, label: `${p.client.build}, release ${p.seq}` }; };
+    return async () => { const p = await readThePointer(boot.config, deps, 6000); return { key: `r${p.seq}`, clientBuild: p.client.build, label: `${p.client.build}, release ${p.seq}`, content: p.client.content, seq: p.seq }; };
   }
   return async () => { const b = await readTheSiteCopy(deps, 6000); return { key: b.build, clientBuild: b.build, label: b.build }; };
 }
@@ -149,7 +160,8 @@ export function takeNewBuilds(page: {
   for (const ev of ["pointerup", "pointercancel", "touchend", "touchcancel"]) window.addEventListener(ev, () => { down = false; lastTouch = Date.now(); }, { capture: true, passive: true });
   window.addEventListener("keydown", () => { lastTouch = Date.now(); }, { capture: true, passive: true });
   const builds = new NewBuilds({
-    running: { clientBuild: BUILD_ID, key: boot.pointer ? `r${boot.pointer.seq}` : boot.config.pointer ? null : BUILD_ID, label: buildLine() },
+    running: { clientBuild: BUILD_ID, key: boot.pointer ? `r${boot.pointer.seq}` : boot.config.pointer ? null : BUILD_ID, label: buildLine(), content: boot.info.content },
+    level: (latest) => { levelWith(latest.clientBuild, latest.seq ?? null); const shown = document.getElementById("build-id"); if (shown) shown.textContent = `build ${buildLine()}`; },
     latest: latestFor(boot, deps),
     // off screen is the best moment of all; on screen, a few seconds after the last touch or key
     safe: () => page.atRest() && !typingSomewhere() && !down && (document.hidden || Date.now() - lastTouch > 3000),

@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { splitTheLine, noteOf } from "./22-split-the-line";
+
+describe("splitting a line into the thing and the place", () => {
+  it("takes \"here\" and its near forms as where he stands, and leaves the thing", () => {
+    const here = (said: string) => { const s = splitTheLine(said); return [s.thing, s.where]; };
+    expect(here("Place a water fountain here")).toEqual(["Place a water fountain", "here"]);
+    expect(here("Add a water fountain where I'm at")).toEqual(["Add a water fountain", "here"]);
+    expect(here("add a water fountain where I’m at")).toEqual(["add a water fountain", "here"]);
+    expect(here("Add a bench where I am standing")).toEqual(["Add a bench", "here"]);
+    expect(here("put a bench where I'm standing")).toEqual(["put a bench", "here"]);
+    expect(here("Put a bench where I stand")).toEqual(["Put a bench", "here"]);
+    expect(here("add a bench right here")).toEqual(["add a bench", "here"]);
+    expect(here("add a bench at my location")).toEqual(["add a bench", "here"]);
+    expect(here("put a bench near me")).toEqual(["put a bench", "here"]);
+    expect(here("here, add a trash can")).toEqual(["add a trash can", "here"]);
+  });
+
+  it("splits a thing and a place at the word that joins them", () => {
+    const s = splitTheLine("Add a bike rack to the tennis courts on the north end");
+    expect(s).toMatchObject({ thing: "Add a bike rack", where: "place", place: "the tennis courts on the north end", beside: true });
+    expect(splitTheLine("Add a bike rack near the tennis courts on the north end")).toMatchObject({ thing: "Add a bike rack", place: "the tennis courts on the north end", beside: true });
+    expect(splitTheLine("add a bench by the hippo playground")).toMatchObject({ thing: "add a bench", place: "the hippo playground", beside: true });
+    expect(splitTheLine("put a bench next to the 96th street steps")).toMatchObject({ thing: "put a bench", place: "the 96th street steps", beside: true });
+    expect(splitTheLine("put a bench in front of the monument")).toMatchObject({ thing: "put a bench", place: "the monument", beside: true });
+    expect(splitTheLine("add a bench at the north end of the ramp")).toMatchObject({ thing: "add a bench", place: "the north end of the ramp", beside: false });
+    expect(splitTheLine("put a bench on 110th street")).toMatchObject({ thing: "put a bench", place: "110th street", beside: false });
+  });
+
+  it("splits only a line that asks for something new, and leaves any other line whole", () => {
+    for (const said of ["show me the tennis courts near 96th", "the bench by the 96th Street steps", "hide the trees", "I like it here", "go to the north end of the ramp"]) {
+      expect(splitTheLine(said), said).toMatchObject({ thing: said, where: null, place: null });
+    }
+  });
+
+  it("does not take a preposition inside the thing for the place", () => {
+    expect(splitTheLine("add a bike rack")).toMatchObject({ thing: "add a bike rack", where: null });
+    expect(splitTheLine("add a place to sit by the river")).toMatchObject({ thing: "add a place to sit", place: "the river" });
+  });
+});
+
+describe("the spoken description becomes the note", () => {
+  const SYN = ["drinking fountain", "water fountain", "fountain", "bottle filler"];
+  it("leaves the note empty for the type's own name, with or without the command and the place", () => {
+    for (const said of ["add a water fountain", "Add a drinking fountain", "place a fountain here", "Put a new water fountain where I'm at", "add a bottle filler", "add one more fountain", "Add a water fountain by the tennis courts"]) {
+      expect(noteOf(said, SYN), said).toBeNull();
+    }
+  });
+  it("leaves it empty for the other ways of asking too, and for a plural", () => {
+    for (const said of ["I want a water fountain here", "we need a drinking fountain", "could you add a fountain please", "add water fountains", "I'd like a fountain by the tennis courts", "please put a bottle filler here"]) {
+      expect(noteOf(said, SYN), said).toBeNull();
+    }
+  });
+  it("keeps what was said beyond the type, as heard, without the command and place words", () => {
+    expect(noteOf("add a drinking fountain with a bottle filler", SYN)).toBe("A drinking fountain with a bottle filler");
+    expect(noteOf("Place a drinking fountain with a bottle filler here", SYN)).toBe("A drinking fountain with a bottle filler");
+    expect(noteOf("Add a drinking fountain with a dog bowl by the tennis courts on the north end", SYN)).toBe("A drinking fountain with a dog bowl");
+    expect(noteOf("put a low water fountain for kids where I'm standing", SYN)).toBe("A low water fountain for kids");
+  });
+  it("caps the note at 500 characters", () => {
+    expect(noteOf(`add a drinking fountain with ${"a very long description ".repeat(40)}`, SYN)!.length).toBeLessThanOrEqual(500);
+  });
+});

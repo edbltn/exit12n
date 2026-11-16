@@ -96,13 +96,17 @@ class Placed(Part):
 
 class Outcome(Part):
     """What the app did: the action taken and where, or the line it showed instead."""
-    did: Literal["done", "asked", "not-understood", "needs-open", "error", "superseded"]
+    did: Literal["done", "asked", "not-understood", "needs-open", "refused", "error", "superseded"]
     kind: str | None = Field(default=None, max_length=20)  # go-place, go-proposal, add, vote, layer, top, first-view
     target: str | None = Field(default=None, max_length=120)  # the place, proposal, type or layer
     name: str | None = Field(default=None, max_length=120)
     at: tuple[int, int] | None = None  # where on the map (local metres), never where the visitor is
     line: str = Field(max_length=200)  # the line shown
     confirm: Literal["pending", "confirmed", "cancelled", "lapsed", "failed"] | None = None
+    #: where a new proposal's place came from, never the coordinates (2026-11-16): gps, the map's edge, the view's middle,
+    #: a place the voice index found, or beside that place; and whether the words beyond the type became its note
+    source: Literal["gps", "edge", "view", "place", "beside"] | None = None
+    noted: bool = False
 
 
 class Timings(Part):
@@ -146,7 +150,7 @@ BEYOND = ("model", "cache", "fallback")  # the local match was not sure, so the 
 
 
 def went_wrong(r: Record) -> bool:
-    return bool(r.error) or r.outcome.did in ("not-understood", "needs-open", "error") or r.outcome.confirm == "failed"
+    return bool(r.error) or r.outcome.did in ("not-understood", "needs-open", "refused", "error") or r.outcome.confirm == "failed"
 
 
 def beyond_index(r: Record) -> bool:

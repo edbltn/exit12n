@@ -103,6 +103,8 @@ describe("a build's description", () => {
   it("is refused when a path leaves the build, or the entry or a stylesheet has no integrity", () => {
     const good = info("b");
     expect(checkedInfo(good)).toEqual(good);
+    expect(checkedInfo({ ...good, content: "c".repeat(64), somethingLater: 1 })).toMatchObject({ content: "c".repeat(64), somethingLater: 1 }); // handed on to the app
+    expect(() => checkedInfo({ ...good, content: "not a hash" })).toThrow(/content/);
     expect(() => checkedInfo({ ...good, entry: "../evil.js" })).toThrow();
     expect(() => checkedInfo({ ...good, entry: "https://evil.example/x.js" })).toThrow();
     expect(() => checkedInfo({ ...good, entry: "//evil.example/x.js" })).toThrow();

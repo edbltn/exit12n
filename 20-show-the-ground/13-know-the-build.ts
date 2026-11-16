@@ -9,15 +9,24 @@ import type { Boot } from "../03-load-the-build";
 /** What the loader chose; undefined in the dev server, in a test and in a worker. */
 export const BOOT: Boot | undefined = (globalThis as { __exit12nBoot?: Boot }).__exit12nBoot;
 
-export const BUILD_ID: string = ((import.meta.env.VITE_BUILD_ID as string | undefined) ?? "").trim() || "dev";
+/** This build's name. The script itself does not carry it (so two commits with the same page make the same script, and a
+ *  release that changed only the API does not reload anyone): the loader says it. */
+export const BUILD_ID: string = BOOT?.info.build ?? "dev";
 
 /** Where this build's files are, ending in a slash: every data file and worker is fetched from under it. */
 export const BUILD_ROOT: string = BOOT?.root ?? import.meta.env.BASE_URL;
 
-/** The fast lane's release that named this build (its sequence number), or null when the site's own copy loaded. */
-export const RELEASE: number | null = BOOT?.pointer?.seq ?? null;
+/** The release this page is level with: the one that named its build, then each later one whose page is the same,
+ *  file for file (16-take-a-new-build.ts moves it on). `seq` is null when the site's own copy loaded. */
+const level: { build: string; seq: number | null } = { build: BUILD_ID, seq: BOOT?.pointer?.seq ?? null };
+
+/** A later release names a page that is this one, file for file: the page is level with it without reloading. */
+export function levelWith(build: string, seq: number | null): void {
+  level.build = build;
+  level.seq = seq;
+}
 
 /** The build as a person reads it: "20261116T143210Z-abc1234", with "release 12" when the fast lane named it. */
 export function buildLine(): string {
-  return `${BUILD_ID}${RELEASE === null ? "" : `, release ${RELEASE}`}`;
+  return `${level.build}${level.seq === null ? "" : `, release ${level.seq}`}`;
 }

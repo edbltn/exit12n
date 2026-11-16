@@ -13,6 +13,9 @@ import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
 import { TurnLog, deviceOf, sendToTheApi, type Context } from "./35-record-each-turn";
+import { askWhereYouAre } from "@show-the-ground/39-find-where-you-stand";
+import { hereFrom, type Here } from "./24-find-where-here-is";
+import { besideThe, type Obstacle } from "./26-put-it-beside";
 
 export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits: Visits): VoiceActions {
   return {
@@ -32,13 +35,31 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
     goToSpot: (x, y, distance) => ground.rig.goTo({ x, y, headingDeg: ground.rig.state().heading, distance }, true),
     focus: () => { const [x, y] = ground.rig.state().focus; return [x, y]; },
     areaViews: AREA ? Object.keys(AREA.views) : null,
-    startAdding: async (typeId, at) => {
+    startAdding: async (typeId, at, note) => {
       // the type armed as the Add menu arms it, and put down at the place said (else where the view is centred), as a tap there would
       tools.select(null);
       tools.setMode("place");
       await tools.setStyle({ typeId });
       const [x, y] = at ?? ground.rig.state().focus;
-      try { await tools.placeDot(ground.grid.local.toLatLon(x, y)); } finally { tools.setMode("select"); }
+      try {
+        await tools.placeDot(ground.grid.local.toLatLon(x, y));
+        // what was said beyond the type's name is the note; the card shows it behind Details, the map never does
+        if (note) await tools.setNote(note).catch((e: unknown) => console.warn("Keeping the spoken note", e)); // it is placed whether or not the note saved
+      } finally { tools.setMode("select"); }
+    },
+    // where he stands, read when "here" is said: the phone's position (no older than 5 s), never kept
+    whereIAm: async (): Promise<Here> => hereFrom(await askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }), {
+      toLocal: (lat, lon) => ground.grids.toLocal(lat, lon),
+      contains: (x, y) => ground.region.contains(x, y),
+      nearestInside: (x, y) => ground.region.nearestInside(x, y),
+    }),
+    // a few metres off the edge of what stands at a place, on ground the map holds, leaning toward where the camera was
+    besideThe: async (centre) => {
+      const there = await tools.whatIsThere().catch(() => null);
+      const obstacles: Obstacle[] = (there?.things ?? []).filter((t) => t.kind !== "tree" && t.kind !== "road" && t.kind !== "path")
+        .map((t) => ({ x: t.x, y: t.y, radiusM: t.radiusM, ...(t.ring ? { ring: t.ring } : {}) }));
+      const [fx, fy] = ground.rig.state().focus;
+      return besideThe(centre, obstacles, (x, y) => ground.region.contains(x, y), [fx, fy]);
     },
   };
 }

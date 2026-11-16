@@ -89,6 +89,31 @@ export class Region {
   /** Drawing and voting are allowed in the easement and the neighbourhood. */
   contains(x: number, y: number): boolean { return this.tierAt(x, y) < 2; }
 
+  /** The nearest point on the board to a point: itself when it is on it, else the closest point of the board's edge
+   *  moved a little inside (so that a placement there is not refused), with how far outside the point was. Null when the
+   *  board has no outline. */
+  nearestInside(x: number, y: number): { x: number; y: number; outsideM: number } | null {
+    if (this.contains(x, y)) return { x, y, outsideM: 0 };
+    let best: { qx: number; qy: number; d: number } | null = null;
+    for (const ring of this.outlines) {
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, ay] = ring[i]!, [bx, by] = ring[(i + 1) % ring.length]!;
+        const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+        const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+        const qx = ax + t * dx, qy = ay + t * dy, d = Math.hypot(x - qx, y - qy);
+        if (!best || d < best.d) best = { qx, qy, d };
+      }
+    }
+    if (!best) return null;
+    // on from the point through the edge: that is the way in; a metre, two, then four, until the board holds it
+    const ux = best.d > 0 ? (best.qx - x) / best.d : 0, uy = best.d > 0 ? (best.qy - y) / best.d : 0;
+    for (const inset of [1.5, 3, 6, 12, 0]) {
+      const px = best.qx + ux * inset, py = best.qy + uy * inset;
+      if (this.contains(px, py)) return { x: px, y: py, outsideM: best.d };
+    }
+    return null;
+  }
+
   /** Bounding box of the easement (of the ramps' lines when it has no outline), local metres. */
   easementBounds(): Bounds { return boundsOf(this.easement.length ? this.easement : this.ramp); }
   /** Bounding box of everything drawable (the neighbourhood, which holds the easement), local metres. */

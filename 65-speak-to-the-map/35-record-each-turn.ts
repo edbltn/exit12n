@@ -25,7 +25,10 @@ export const CAPS = { heard: 500, interim: 200, interims: 5, line: 200, ua: 300,
   bodyBytes: 8192, queue: 40 } as const;
 
 export type Confirmed = "pending" | "confirmed" | "cancelled" | "lapsed" | "failed";
-export type Did = "done" | "asked" | "not-understood" | "needs-open" | "error" | "superseded";
+export type Did = "done" | "asked" | "not-understood" | "needs-open" | "refused" | "error" | "superseded";
+/** Where a new proposal's place came from (never the coordinates): gps, the edge of the map (he stood just outside it), the
+ *  middle of the view, a place the voice index found, or beside that place. */
+export type Source = "gps" | "edge" | "view" | "place" | "beside";
 export type Input = "speech" | "typed" | "injected";
 
 /** Who and where a record ran: the same for every turn of a page load. */
@@ -55,7 +58,11 @@ export interface TurnRecord extends Context {
   decide: { action: string | null; confidence: number; by: Decided["by"]; cached: boolean; ms: number | null; serverMs: number | null; error: string | null } | null;
   place: { status: FoundPlace["status"]; id: string | null; label: string | null; how: NonNullable<FoundPlace["how"]> | null; by: FoundPlace["by"]; confidence: number;
     score: number | null; runnersUp: { id: string; label: string; score: number }[]; ms: number | null; serverMs: number | null; walked: boolean; walkMs: number | null } | null;
-  outcome: { did: Did; kind: string | null; target: string | null; name: string | null; at: [number, number] | null; line: string; confirm: Confirmed | null };
+  outcome: { did: Did; kind: string | null; target: string | null; name: string | null; at: [number, number] | null; line: string; confirm: Confirmed | null;
+    /** A new proposal's place came from (added 2026-11-16); null for anything else. */
+    source: Source | null;
+    /** Whether the words said more than the type, and the rest became its note (the words themselves are in `heard`). */
+    noted: boolean };
   error: string | null;
   ms: { listen: number | null; decide: number | null; place: number | null; walk: number | null; act: number | null; total: number | null };
 }
@@ -91,7 +98,7 @@ export class Turn {
       id, clientAt: log.now(), ...log.context(), input,
       recognizer: input === "speech" ? { lang: cut(lang ?? "", 35), final: "", interim: [], confidence: null, error: null } : null,
       heard: "", decide: null, place: null,
-      outcome: { did: "error", kind: null, target: null, name: null, at: null, line: "", confirm: null },
+      outcome: { did: "error", kind: null, target: null, name: null, at: null, line: "", confirm: null, source: null, noted: false },
       error: null, ms: { listen: null, decide: null, place: null, walk: null, act: null, total: null },
     };
     this.r.ua = cut(this.r.ua, CAPS.ua);
@@ -140,14 +147,14 @@ export class Turn {
   }
 
   /** The turn is over: what the map did (or the line it showed instead). Sent once; a later call changes nothing. */
-  end(o: { did: Did; action: VoiceAction | null; line: string; at?: readonly [number, number] | null; error?: string | null }): Promise<void> {
+  end(o: { did: Did; action: VoiceAction | null; line: string; at?: readonly [number, number] | null; error?: string | null; source?: Source | null; noted?: boolean }): Promise<void> {
     if (this.ended) return Promise.resolve();
     this.ended = true;
     const now = this.log.clock();
     const a = o.action;
     this.r.outcome = { did: o.did, kind: a?.kind ?? null, target: a ? (targetOf(a) === null ? null : cut(targetOf(a)!, CAPS.target)) : null,
       name: a && "name" in a ? cut(a.name, CAPS.name) : null, at: o.at ? [whole(o.at[0]), whole(o.at[1])] : null, line: cut(o.line, CAPS.line),
-      confirm: o.did === "asked" ? "pending" : null };
+      confirm: o.did === "asked" ? "pending" : null, source: o.source ?? null, noted: o.noted ?? false };
     const why = o.error ?? (this.r.decide?.error ? `decide: ${this.r.decide.error}` : null);
     this.r.error = why ? cut(why, CAPS.error) : null;
     if (this.r.recognizer && o.did === "error" && o.error) this.r.recognizer.error = cut(o.error, 40);
@@ -160,7 +167,7 @@ export class Turn {
   confirm(how: Exclude<Confirmed, "pending">, line?: string): Promise<void> {
     if (!this.ended || this.r.outcome.confirm !== "pending") return Promise.resolve();
     this.r.outcome.confirm = how;
-    if (line) this.r.outcome.line = cut(line, CAPS.line);
+    if (line !== undefined) this.r.outcome.line = cut(line, CAPS.line);
     return this.log.keep(this.r);
   }
 }

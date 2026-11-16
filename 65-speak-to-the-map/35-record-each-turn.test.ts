@@ -43,10 +43,17 @@ describe("a turn's record", () => {
       decide: { action: null, confidence: 0.2, by: "fallback", cached: false, ms: 140, serverMs: 3.1, error: null },
       place: { status: "place", id: "stairs-at-w-96th-st", label: "Stairs at W 96th St", how: "named", by: "local", confidence: 0.95, score: 7,
         runnersUp: [{ id: "w-96th-st", label: "W 96th St", score: 4 }], ms: 150, serverMs: 9, walked: false, walkMs: null },
-      outcome: { did: "done", kind: "go-place", target: "stairs-at-w-96th-st", name: "Stairs at W 96th St", at: [-110, -470], line: "Going to Stairs at W 96th St", confirm: null },
+      outcome: { did: "done", kind: "go-place", target: "stairs-at-w-96th-st", name: "Stairs at W 96th St", at: [-110, -470], line: "Going to Stairs at W 96th St", confirm: null, source: null, noted: false },
       error: null,
       ms: { listen: 2100, decide: 140, place: 150, walk: null, act: 12, total: 2252 },
     }]);
+  });
+
+  it("says where a new proposal's place came from and whether the words became its note, never the coordinates", async () => {
+    const { log, sent } = setUp();
+    await log.begin("typed").end({ did: "asked", action: { kind: "add", typeId: "drinking-fountain", name: "Drinking fountain" }, line: "Put a new Drinking fountain here?", source: "gps", noted: true });
+    expect(sent[0]!.outcome).toMatchObject({ kind: "add", target: "drinking-fountain", at: null, source: "gps", noted: true });
+    expect(JSON.stringify(sent[0])).not.toMatch(/-?\d{2}\.\d{4,}/); // no latitude or longitude anywhere in it
   });
 
   it("has no field for audio, an address or where the visitor is", async () => {
