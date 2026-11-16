@@ -11,8 +11,9 @@
 //   No zoom: every bar and control refuses the browser's double-tap zoom and its pinch (touch-action), the map's canvas
 //     keeps its own gestures, the viewport caps the scale at 1, no field's text is under 16 px (Safari zooms into one that
 //     is), and after a double tap on the location button, the top bar and Add `visualViewport.scale` is still 1.
-//   Microphone in use: tapped, what it says (Listening…, the first-use sentence) appears under the bar, not over the
-//     bar's buttons, and the page stays at scale 1 through the whole turn; the line said is acted on.
+//   Microphone in use: tapped, the circle leaves the bar for the bottom of the screen (voice mode, check 43) and what
+//     it says (Listening…, the first-use sentence) reads over the map above it; the bar's hamburger is not covered, and
+//     the page stays at scale 1 through the whole turn; the line said is acted on when the arrow is tapped.
 //   Compass refused: in a browser that refuses the sensors, a double tap leaves one plain line and the button unpressed.
 //   No compass: allowed, but no heading ever comes (a desk): one plain line after 3 s, and the button unpressed.
 //   Found: one tap on the location button says nothing once it has found the visitor (never "Showing where you are"),
@@ -73,7 +74,8 @@ const FAKE_RECOGNITION = () => {
     const r = window.__listening;
     if (!r) return false;
     r.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal: true })] });
-    r.stop();
+    const arrow = document.getElementById("voice-send"); // voice mode: nothing is acted on until the arrow is tapped
+    if (arrow && !arrow.closest("[hidden]")) arrow.click(); else r.stop();
     return true;
   };
 };
@@ -247,11 +249,12 @@ try {
       await page.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
       await page.waitForTimeout(400);
       const use = await page.evaluate(() => {
-        const bar = document.getElementById("toolbar").getBoundingClientRect(), says = document.getElementById("voice-says");
+        const bar = document.getElementById("toolbar").getBoundingClientRect(), stage = document.getElementById("voice-stage");
         const shown = (el) => !!el && !el.hidden && el.getBoundingClientRect().width > 0;
-        const parts = ["voice-line", "voice-note"].map((id) => { const el = document.getElementById(id), r = el?.getBoundingClientRect(); return { id, shown: shown(el), inSays: !!el && says.contains(el), top: r?.top, right: r?.right, text: el?.innerText.trim().slice(0, 90) }; });
+        const parts = ["voice-subtitles", "voice-note"].map((id) => { const el = document.getElementById(id), r = el?.getBoundingClientRect(); return { id, shown: shown(el), inSays: !!el && stage.contains(el), top: r?.top, bottom: r?.bottom, text: el?.innerText.trim().slice(0, 90) }; });
         const top = (id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === el || el.contains(hit)); };
-        return { barBottom: bar.bottom, parts, micOnTop: top("voice-mic"), moreOnTop: top("layers-button"), pressed: document.getElementById("voice-mic").getAttribute("aria-pressed"), focused: document.activeElement?.id || document.activeElement?.tagName };
+        return { barBottom: bar.bottom, parts, micOnTop: top("voice-mic"), moreOnTop: top("layers-button"), pressed: document.getElementById("voice-mic").getAttribute("aria-pressed"), focused: document.activeElement?.id || document.activeElement?.tagName,
+          micTop: document.getElementById("voice-mic").getBoundingClientRect().top };
       });
       scales.push(await scale(page));
       await shot(page, "3-microphone-in-use");
@@ -264,8 +267,8 @@ try {
       scales.push(await scale(page));
       const after = await page.evaluate(() => ({ ...window.exit12n.state.layers }));
       const shownParts = use.parts.filter((x) => x.shown);
-      const ok = use.pressed === "true" && shownParts.length >= 1 && shownParts.every((x) => x.inSays && x.top >= use.barBottom - 1) && use.micOnTop && use.moreOnTop && scales.every((s) => s === 1) && before.trees && !after.trees;
-      say("Microphone in use", ok, `${shownParts.map((x) => `"${x.text}"`).join(" and ")} under the bar (from ${Math.round(Math.min(...shownParts.map((x) => x.top)))} px; the bar ends at ${Math.round(use.barBottom)}), the bar's buttons uncovered, nothing focused but ${use.focused}; scale ${scales.join(", ")} through the turn; "hide the trees" hid them${view.line ? ` ("${view.line}")` : ", with no narration"}`, JSON.stringify({ use, scales, view, before, after }));
+      const ok = use.pressed === "true" && shownParts.length === 2 && shownParts.every((x) => x.inSays && x.top >= use.barBottom - 1 && x.bottom <= use.micTop + 1) && use.micOnTop && use.moreOnTop && scales.every((s) => s === 1) && before.trees && !after.trees;
+      say("Microphone in use", ok, `${shownParts.map((x) => `"${x.text}"`).join(" and ")} over the map, above the circle (which is ${Math.round(use.micTop)} px down) and under the bar, the hamburger uncovered, nothing focused but ${use.focused}; scale ${scales.join(", ")} through the turn; "hide the trees" hid them${view.line ? ` ("${view.line}")` : ", with no narration"}`, JSON.stringify({ use, scales, view, before, after }));
       await page.evaluate(() => window.exit12n.voice.hear("show the trees")).catch(() => undefined);
     });
     await page.context().close();
