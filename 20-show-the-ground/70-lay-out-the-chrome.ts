@@ -235,6 +235,40 @@ function endTheBar(): void {
   if (!document.getElementById("voice-says")) bar?.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
 }
 
+/** Every panel that comes up as the phone's one sheet (the stylesheet's "one sheet" rule names the same seven). */
+export const SHEETS = "#rail, #layers, #top-list, #presets, #name-plate, #camera-tip, #about-plate";
+
+/** How much of the bottom of the page the on-screen keyboard covers (px): what the visual viewport has lost, less what
+ *  the browser has already panned the page up by. A loss under a toolbar's worth is not a keyboard, and neither is a
+ *  zoomed view (its viewport is smaller for another reason). */
+export function keyboardInset(layoutHeight: number, visibleHeight: number, offsetTop: number, scale = 1): number {
+  if (Math.abs(scale - 1) > 0.01 || layoutHeight - visibleHeight <= 80) return 0;
+  return Math.max(0, Math.round(layoutHeight - visibleHeight - offsetTop));
+}
+/** Keep `--keyboard` at the keyboard's height while the field being typed in is in a sheet (your name, Add's search, a
+ *  note), so that sheet stands on the keyboard and not under it (the stylesheet's sheets sit at `bottom:
+ *  var(--keyboard)`, and `html[data-keyboard]` lets a card scroll whole while it is up). A field elsewhere (the line
+ *  to type a command in, under the top bar) lifts nothing. */
+function followTheKeyboard(): void {
+  const view = window.visualViewport;
+  if (!view) return;
+  let last = -1;
+  const set = (): void => {
+    const typing = document.activeElement instanceof HTMLElement && !!document.activeElement.closest(SHEETS);
+    const now = typing ? keyboardInset(window.innerHeight, view.height, view.offsetTop, view.scale) : 0;
+    if (now === last) return;
+    last = now;
+    const root = document.documentElement;
+    root.style.setProperty("--keyboard", `${now}px`);
+    if (now) root.dataset.keyboard = "up"; else delete root.dataset.keyboard;
+  };
+  view.addEventListener("resize", set);
+  view.addEventListener("scroll", set);
+  document.addEventListener("focusin", set);
+  document.addEventListener("focusout", () => setTimeout(set, 0));
+  set();
+}
+
 /** The viewport's scale is capped at 1 (index.html says so too; an older copy of it may not): Safari on a phone then
  *  does not zoom into a field that takes the focus. The stylesheet's touch-action rules refuse the rest. */
 function capTheZoom(): void {
@@ -604,6 +638,7 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
 
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
   capTheZoom();
+  followTheKeyboard();
   endTheBar();
   const layers = viewWindow(app, hooks);
   const kept = storageOrNull();

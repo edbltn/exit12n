@@ -139,7 +139,7 @@ try {
   made.push([pin, me]);
   await page.waitForFunction(() => [...document.querySelectorAll("#rail > .card")].some((c) => !c.hidden), null, { timeout: 10_000 }).catch(() => {});
   t = await tappable(page);
-  const dockHidden = await page.evaluate(() => getComputedStyle(document.getElementById("dock")).display === "none");
+  const dockHidden = await page.evaluate(() => { const c = getComputedStyle(document.getElementById("dock")); return c.display === "none" || c.visibility === "hidden"; }); // hidden where it stands since the layout pass
   say("Tappable with a card up", t.ok, `${t.why}; the dock ${dockHidden ? "stepped aside" : "still shown"}`);
   const [line0, want0] = LINES[area][0];
   const r0 = await speak(page, line0);
@@ -245,7 +245,9 @@ try {
     const vn = await say1("Place a drinking fountain with a bottle filler here");
     const nf = vn.state === "confirm" ? await confirmAndRead(s2.n) : null;
     if (nf) made.push([nf.id, me]);
-    say("The description becomes the note", nf?.note === "A drinking fountain with a bottle filler", `note ${JSON.stringify(nf?.note)}`);
+    // the note is a second save after the placement: on a slow API it lands a moment later
+    const noted = nf ? await page.waitForFunction((id) => { const s = window.exit12n.tools.submissions().find((x) => x.id === id); return s?.note ? s.note : null; }, nf.id, { timeout: 15_000 }).then((h) => h.jsonValue()).catch(() => null) : null;
+    say("The description becomes the note", noted === "A drinking fountain with a bottle filler", `note ${JSON.stringify(noted)}`);
   }
 
   await page.screenshot({ path: out });

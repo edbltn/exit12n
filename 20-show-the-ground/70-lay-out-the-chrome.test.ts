@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tipPlace, tipsFor, WindowStates, EYE, EYE_SHUT, LIVE_WORDS, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, liveShows, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
+import { keyboardInset, tipPlace, tipsFor, WindowStates, EYE, EYE_SHUT, LIVE_WORDS, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, liveShows, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
 
 describe("the rail's 'Yours, hidden' line", () => {
   it("counts my hidden drawings and names the first two", () => {
@@ -135,5 +135,22 @@ describe("the instant tips (follow-up of 2026-11-10: none after a tap)", () => {
     expect(tipsFor("touch", true)).toBe(false);
     expect(tipsFor("pen", true)).toBe(false);
     expect(tipsFor("mouse", false)).toBe(false); // a phone's compatibility mouse events after a tap
+  });
+});
+
+describe("the on-screen keyboard's height (a sheet with a field in it stands on the keyboard)", () => {
+  it("is what the visual viewport lost at the bottom of the layout viewport", () => {
+    expect(keyboardInset(852, 516, 0)).toBe(336); // an iPhone's keyboard is up, the page not panned
+    expect(keyboardInset(852, 516, 120)).toBe(216); // Safari has panned the page up 120 px to show the field: that much less to lift
+    expect(keyboardInset(852, 516, 280)).toBe(56); // panned almost the keyboard's height: still a keyboard, 56 px of it under the sheet
+    expect(keyboardInset(852, 516, 400)).toBe(0); // panned past it: nothing to lift, never below nothing
+  });
+  it("is nothing while the view is zoomed (a pinched desk window is not a keyboard)", () => {
+    expect(keyboardInset(852, 426, 0, 2)).toBe(0);
+  });
+  it("is nothing without a keyboard: the viewport whole, or a toolbar's worth of difference", () => {
+    expect(keyboardInset(852, 852, 0)).toBe(0);
+    expect(keyboardInset(852, 790, 0)).toBe(0);
+    expect(keyboardInset(852, 900, 0)).toBe(0);
   });
 });

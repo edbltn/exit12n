@@ -643,15 +643,15 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 @media (max-width: 900px) {
   /* the top bar: the name and More; nothing under the notch */
-  #chrome { top: calc(env(safe-area-inset-top) + var(--float-gutter)); left: calc(env(safe-area-inset-left) + var(--float-gutter)); right: calc(env(safe-area-inset-right) + var(--float-gutter)); }
+  #chrome { top: calc(var(--safe-top) + var(--float-gutter)); left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); }
   .toolbar .logo { display: flex; flex: 1; border-right: 0; }
   .toolbar > .tool { flex: none; }
   #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
-  .popover { top: calc(env(safe-area-inset-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
+  .popover { top: calc(var(--safe-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
   #zoom, .scale { display: none; }
   /* the dock: across the bottom, over the home indicator's margin */
   #dock { left: 0; right: 0; bottom: 0; transform: none; justify-content: space-between; flex-wrap: wrap; row-gap: var(--space-1);
-    padding: 0 calc(env(safe-area-inset-right) + var(--float-gutter)) calc(env(safe-area-inset-bottom) + var(--float-gutter)) calc(env(safe-area-inset-left) + var(--float-gutter)); }
+    padding: 0 calc(var(--safe-right) + var(--float-gutter)) calc(var(--safe-bottom) + var(--float-gutter)) calc(var(--safe-left) + var(--float-gutter)); }
   .dock-button { min-height: 48px; font-size: var(--font-body); }
   .dock-button.icon { width: 48px; }
   .dock-add #tools { display: flex; }
@@ -663,12 +663,13 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
     text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); pointer-events: none; }
   /* the dock steps aside while a sheet is up: the card, a hotspots window, the list, a menu */
   /* a copy tapped on a card keeps the dock where it was while it is placed (30-draw-proposals/00: the layout does not move) */
-  body[data-copying="from-card"] #dock { display: none; }
-  body:has(#rail > .card:not([hidden])) #dock, body:has(#top-list:not([hidden])) #dock, body:has(#layers:not([hidden])) #dock, body:has(#presets:not([hidden])) #dock { display: none; }
-  #top-list { left: 0; right: 0; bottom: 0; width: auto; max-width: none; transform: none; max-height: 65vh; padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-3)); border-left: 0; border-right: 0; border-bottom: 0; }
+  body[data-copying="from-card"] #dock,
+  body:has(#rail > .card:not([hidden])) #dock, body:has(#top-list:not([hidden])) #dock, body:has(#layers:not([hidden])) #dock, body:has(#presets:not([hidden])) #dock,
+  body:has(#name-plate:not([hidden])) #dock, body:has(#camera-tip:not([hidden])) #dock, body:has(#about-plate:not([hidden])) #dock { visibility: hidden; }
+  #top-list { left: 0; right: 0; bottom: 0; width: auto; max-width: none; transform: none; max-height: 65vh; padding-bottom: calc(var(--safe-bottom) + var(--space-3)); border-left: 0; border-right: 0; border-bottom: 0; }
   .top-row { min-height: var(--control-height); }
   /* the card as a small sheet: its head no longer sticks under a handle */
-  #rail { max-height: 70vh; padding-bottom: calc(env(safe-area-inset-bottom) + var(--float-gutter)); padding-left: calc(env(safe-area-inset-left) + var(--float-gutter)); padding-right: calc(env(safe-area-inset-right) + var(--float-gutter)); }
+  #rail { max-height: 70vh; padding-bottom: calc(var(--safe-bottom) + var(--float-gutter)); padding-left: calc(var(--safe-left) + var(--float-gutter)); padding-right: calc(var(--safe-right) + var(--float-gutter)); }
   #rail .card { margin-top: var(--float-gutter); }
   #rail #draw-card .head { top: 0; }
   .card .head .close { width: var(--control-height); height: var(--control-height); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0; }
@@ -727,3 +728,114 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .you-are-here.pulse .ring { animation: you-are-here-pulse 1.4s ease-out 1; }
 @keyframes you-are-here-pulse { from { opacity: .95; transform: scale(1); } to { opacity: 0; transform: scale(8); } }
 @media (prefers-reduced-motion: reduce) { .you-are-here.pulse .ring { animation: none; } }
+
+/* ── the layout pass (Eric, 2026-11-16: "controls are misaligned and don't stay in the same place as you tap through
+   states; things jump around"). On a phone everything has one place:
+     the top bar (the name, the voice circle's slot, the menu): 8 px from the edges, one control high;
+     the messages, rows under it and as wide as it, over the map: a voice question first, then the status line;
+     the bottom bar: fixed slots that never change size (Top proposals; the trees, the location button, Add);
+     the line above it, one slot for the first-visit hint or "Put it where I'm standing";
+     and one sheet for every panel (the menu, Add, a card, Top proposals, the hotspots, your name, the tip, About):
+     up from the bottom edge, full width, over the map and the bottom bar, never over the top bar.
+   A state changes what a slot shows, never where it is. Sizes and gaps are whole 4 px steps. The page itself does not
+   scroll. The safe-area insets come through --safe-* (set from env() here; a check can set them). Check 44 holds all
+   of it. Nothing here applies wider than 900 px. ── */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); }
+@media (max-width: 900px) {
+  :root { --float-gutter: 8px; }
+  /* the page itself does not scroll (so a browser's toolbar has nothing to slide away for), and is as tall as what shows */
+  html, body { overflow: hidden; overscroll-behavior: none; }
+  body { height: 100dvh; }
+
+  /* the top bar: three slots, there from the first paint */
+  #chrome { gap: var(--space-2); }
+  .toolbar { height: var(--control-height); flex-wrap: nowrap; box-sizing: border-box; }
+  .toolbar::after { display: none; }
+  .toolbar .logo { min-width: 0; }
+  .toolbar .logo b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar-end .voice-slot, #bar-end .voice-slot:empty { display: inline-flex; flex: none; width: var(--control-height); }
+  #layers-button svg, .voice-mic svg, .voice-send svg, .dock-button.icon svg { width: 22px; height: 22px; }
+
+  /* the messages: rows of the bar's width, one look, the row with buttons first */
+  #chrome > .status, #chrome > #voice-says { flex: 1 1 100%; max-width: none; box-sizing: border-box; }
+  #voice-says { align-items: stretch; gap: var(--space-2); }
+  #voice-says .voice-line, #voice-says .voice-type, #voice-says .voice-note { box-sizing: border-box; width: 100%; max-width: none; }
+  #voice-says .voice-line { min-height: var(--control-height); padding: 0 0 0 var(--space-3); gap: 0; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
+    border: 1px solid var(--plate-line); }
+  #voice-says .voice-words { white-space: normal; padding: var(--space-2) var(--space-3) var(--space-2) 0; line-height: 1.4; }
+  #voice-says .voice-confirm { align-self: stretch; min-height: calc(var(--control-height) - 2px); padding: 0 var(--space-4); }
+  #voice-says .voice-cancel { width: var(--control-height); height: calc(var(--control-height) - 2px); }
+  #voice-says .voice-type input { flex: 1; min-width: 0; width: auto; min-height: var(--control-height); }
+  #voice-says .voice-type button { min-height: var(--control-height); padding: 0 var(--space-4); }
+
+  /* the bottom bar: Top proposals at the left; the quick buttons, in their order, at the right; on the bottom inset of a
+     page that cannot scroll (absolutely placed: with `position: fixed` Chromium reported the bar gone for a frame while
+     the voice circle glided back, and here the two are the same place) */
+  #dock { position: absolute; left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter));
+    height: var(--control-height); padding: 0; flex-wrap: nowrap; align-items: stretch; justify-content: space-between; gap: var(--space-2); row-gap: 0; transform: none; }
+  .dock-start { flex: 0 1 auto; min-width: 0; }
+  .dock-end { flex: none; }
+  .dock-button { height: var(--control-height); min-height: 0; }
+  .dock-button.icon { width: var(--control-height); min-width: 0; }
+  /* on a phone narrower than 375 px its words are cut with an ellipsis, not mid-letter (the bar does not wrap) */
+  #top-button { display: block; max-width: 100%; min-width: 0; padding: 0 var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: calc(var(--control-height) - 2px); text-align: center; }
+  .dock-add, .dock-add #tools { display: flex; flex-wrap: nowrap; }
+  .dock-add .tool.add { flex: none; width: 88px; height: var(--control-height); min-height: 0; padding: 0; justify-content: center; box-sizing: border-box; }
+  /* armed, the button shows the type's picture where its + was, in the same 88 px: the colon and the name (which do not fit) are not drawn */
+  .dock-add .tool.add .armed { display: inline-flex; gap: 0; font-size: 0; order: 1; }
+  .dock-add .tool.add .armed:empty, .dock-add .tool.add .armed .hint, .dock-add .tool.add:has(.armed:not(:empty)) .glyph { display: none; }
+  .dock-add .tool.add .word { order: 2; }
+  /* the line above the bar */
+  #dock #tool-here, #dock .first-hint { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-2)); height: var(--control-height); min-height: 0; margin: 0; box-sizing: border-box; }
+  #dock #tool-here { flex: none; border: 0; }
+  #dock .first-hint { display: grid; place-items: center; }
+  #dock:has(#tool-here) .first-hint { visibility: hidden; }
+
+  /* one sheet */
+  #layers.popover, #top-list.popover, #presets.popover, #rail, #name-plate, #camera-tip, #about-plate {
+    position: fixed; top: auto; left: 0; right: 0; bottom: var(--keyboard, 0px); width: auto; min-width: 0; max-width: none; margin: 0; transform: none; animation: none;
+    max-height: 70vh; max-height: min(70svh, calc(100svh - var(--safe-top) - var(--float-gutter) - var(--control-height) - var(--space-2) - var(--keyboard, 0px)));
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; z-index: var(--z-dropdown);
+    padding: var(--space-3) calc(var(--safe-right) + var(--space-3)) calc(var(--safe-bottom) + var(--space-3)) calc(var(--safe-left) + var(--space-3));
+    border-width: 1px 0 0; }
+  /* one sheet at a time: your name and the tip are not menus, so a card that is up steps out while they are (it is back when they close) */
+  body:has(#name-plate:not([hidden])) #rail, body:has(#camera-tip:not([hidden])) #rail { display: none; }
+  /* while a field in the sheet is being typed in, the sheet may take all the room over the keyboard (the top bar too), and a
+     card scrolls whole, foot and all, so the field can always be reached */
+  html[data-keyboard] #layers.popover, html[data-keyboard] #top-list.popover, html[data-keyboard] #presets.popover, html[data-keyboard] #rail, html[data-keyboard] #name-plate, html[data-keyboard] #camera-tip, html[data-keyboard] #about-plate {
+    max-height: calc(100svh - var(--safe-top) - var(--keyboard, 0px)); padding-bottom: var(--space-3); }
+  html[data-keyboard] #rail #draw-card:not([hidden]) { flex: none; overflow: visible; }
+  html[data-keyboard] #draw-card > .card-details { flex: none; overflow: visible; }
+  /* one close button: 44 px, at the sheet's top right */
+  .plate .close, .card .head .close { width: 44px; height: 44px; margin: -8px -8px -8px 0; flex: none; }
+  #about-plate .close { top: 4px; right: calc(var(--safe-right) + 4px); margin: 0; }
+  #about-plate h2 { padding-right: 44px; }
+  /* a card in the rail is the sheet's content, not a second plate inside it */
+  #rail { gap: var(--space-3); }
+  #rail .card { min-width: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; }
+  #rail #hotspot-card, #rail .yours-hidden { flex: none; }
+  #rail #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
+  /* a proposal's card: its buttons are the foot of the sheet and stay where they are; Details opens above them and scrolls */
+  #rail #draw-card:not([hidden]) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; }
+  #draw-card > * { flex: none; }
+  #draw-card > .card-details { order: 1; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: var(--space-3); }
+  #draw-card > .card-details > .group + .group, #draw-card > .card-details > .people { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+  #draw-card > .vote { order: 2; }
+  /* with Details open, a hairline over the foot: what scrolls ends there (the vote's buttons stay where they are: the line takes the row's own top margin) */
+  #draw-card:has(> .card-details:not([hidden])) > .vote { margin-top: 0; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
+  #draw-card > .card-actions { order: 3; display: grid; grid-template-columns: var(--control-height) minmax(0, 1fr) minmax(0, 1fr) var(--control-height); gap: var(--space-2); }
+  #draw-card > .card-actions > * { grid-row: 1; width: 100%; height: var(--control-height); padding: 0; }
+  #draw-card #card-prev { grid-column: 1; } #draw-card #share { grid-column: 2; } #draw-card #card-details-button { grid-column: 3; } #draw-card #card-next { grid-column: 4; }
+  #draw-card .card-actions:not(:has(#share)) #card-details-button { grid-column: 2 / 4; }
+  /* Add, as the sheet: its list takes the room and scrolls */
+  #presets.popover:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-2); overflow: hidden; }
+  #presets #preset-list, #presets #preset-list.sheet, #presets #preset-list.found { flex: 0 1 auto; min-height: 0; max-height: none; height: auto; width: auto; overflow-y: auto; overscroll-behavior: contain; }
+  #presets input { min-height: var(--control-compact); }
+  /* targets a finger can hit: 44 px at least */
+  #preset-list .row, #layers .layer, .type-tree button.row, .card .others-here .row.other { min-height: 44px; }
+  #layers .view-group > summary { display: flex; align-items: center; min-height: 44px; margin-bottom: 0; }
+  #layers .proposals-head .textbtn { height: 44px; }
+  .card .tools button, .card .tools button.icon { width: 44px; height: 44px; }
+  #about-plate .provider a { display: inline-flex; align-items: center; min-height: 44px; }
+  .card .field input[type=color] { width: 44px; height: 44px; }
+}

@@ -44,6 +44,7 @@ const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log
 const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
 async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
 const contexts = [];
+let apiBase = null; // the API the page calls, read from its own requests (for the live site, where --api is not given)
 
 /** A recognizer that keeps listening until it is stopped or the check ends it, and every glide the page draws. */
 const STAND_INS = () => {
@@ -82,6 +83,7 @@ async function open(extra = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
   const asked = [], kept = [];
   page.on("request", (r) => {
+    if (!apiBase) { const m = /^(.*\/api)\/(submissions|me|people|decide)/.exec(r.url()); if (m) apiBase = m[1]; }
     if (r.method() !== "POST") return;
     if (/\/decide(\/place)?$/.test(r.url())) { try { asked.push({ url: r.url().replace(/^.*\/api/, ""), question: r.postDataJSON()?.question ?? "" }); } catch { asked.push({ url: r.url(), question: "" }); } }
     if (r.url().endsWith("/voice/log")) { try { kept.push(r.postDataJSON()); } catch { kept.push(null); } }
@@ -184,9 +186,12 @@ try {
     const whole = `${ONE} ${TWO}`;
     const decisions = asked.filter((a) => a.url === "/decide");
     const record = kept.filter(Boolean).at(-1);
+    // a record of the line is kept only where the build keeps a voice log (Riverside and staging; the API's health says so)
+    const logged = await fetch(`${apiBase ?? api}/health`).then((r) => r.json()).then((h) => h.voiceLog !== false, () => true);
     const ok = !m.on && at.micInBar && at.stageHidden && same(at.mic, rest.mic) && same(at.more, rest.more) && glides.length === 1 && decisions.length === 1 && asked.length >= 1 && asked.every((a) => whole.includes(a.question))
-      && whole.startsWith(asked[0].question.split(" ")[0]) && asked.some((a) => a.question.endsWith("in the evening")) && kept.length >= 1 && record?.heard === whole && record.recognizer?.interim?.length >= 1 && record.input === "speech";
-    say("Send", ok, `the arrow took the circle back to its place in the bar in one glide; one decision was asked, and the ${asked.length} question(s) the page sent (${asked.map((a) => `${a.url} "${a.question.slice(0, 28)}…"`).join(", ")}) are the one line from its first word to its last; one record kept it with ${record?.recognizer?.interim?.length} interim; the map answered "${view.line}"`, JSON.stringify({ m, at, glides, asked, record: record && { heard: record.heard, interim: record.recognizer?.interim, did: record.outcome?.did }, view }));
+      && whole.startsWith(asked[0].question.split(" ")[0]) && asked.some((a) => a.question.endsWith("in the evening"))
+      && (logged ? kept.length >= 1 && record?.heard === whole && record.recognizer?.interim?.length >= 1 && record.input === "speech" : kept.length === 0);
+    say("Send", ok, `the arrow took the circle back to its place in the bar in one glide; one decision was asked, and the ${asked.length} question(s) the page sent (${asked.map((a) => `${a.url} "${a.question.slice(0, 28)}…"`).join(", ")}) are the one line from its first word to its last; ${logged ? `one record kept it with ${record?.recognizer?.interim?.length} interim` : "no record, as this build keeps no voice log"}; the map answered "${view.line}"`, JSON.stringify({ m, at, glides, asked, record: record && { heard: record.heard, interim: record.recognizer?.interim, did: record.outcome?.did }, view }));
     await page.evaluate(() => { const c = document.getElementById("voice-cancel"); if (c && !c.hidden) c.click(); });
   });
 

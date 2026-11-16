@@ -572,7 +572,8 @@ export class DrawingChrome {
     if (open && this.copyLine) return;
     this.search = ""; this.active = null;
     this.app.setMenu(open ? "presets" : null);
-    if (open) this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
+    // on a phone the field is not focused for him: the keyboard would come up over the list he opened (layout pass, 2026-11-16)
+    if (open && !window.matchMedia(NARROW).matches) this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
     this.renderTools();
   }
   private renderPresets(): void {
