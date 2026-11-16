@@ -17,7 +17,7 @@ async function setUp() {
     const text = JSON.stringify(payload);
     return { payload: text, sig: b64(await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, by, new TextEncoder().encode(text))) };
   };
-  const pointer = (seq: number, build = "new", over: object = {}): Pointer => ({ v: 1, env: "riverside", seq, signedAt: "2026-11-16T15:10:00Z", commit: "c".repeat(40), build,
+  const pointer = (seq: number, build = "new", over: object = {}): Pointer => ({ v: 1, kind: "pointer", env: "riverside", seq, signedAt: "2026-11-16T15:10:00Z", commit: "c".repeat(40), build,
     client: { ...info(build), root: `${SERVICE}/riverside/${build}/` }, api: { build, revision: "rev-1", bundle: "" }, ...over });
   const kept = new Map<string, string>();
   const answers: { pointer?: unknown; site?: unknown; pointerStatus?: number; pointerNever?: boolean } = {};
@@ -56,6 +56,17 @@ describe("the pointer", () => {
     await expect(verifiedPointer(await signed(pointer(7, "new", { env: "production" })), config, subtle)).rejects.toThrow(/environment/);
     await expect(verifiedPointer({ payload: 1, sig: 2 }, config, subtle)).rejects.toThrow();
     await expect(verifiedPointer(null, config, subtle)).rejects.toThrow();
+  });
+
+  it("is refused when the signed thing is not a pointer, and never says where the API is", async () => {
+    const { config, signed, pointer } = await setUp();
+    const p = pointer(7);
+    // the release key signs manifests too; and a pointer from before pointers named their kind is not taken either
+    await expect(verifiedPointer(await signed({ ...p, kind: "manifest" }), config, subtle)).rejects.toThrow(/not a pointer/);
+    await expect(verifiedPointer(await signed({ ...p, kind: undefined }), config, subtle)).rejects.toThrow(/not a pointer/);
+    await expect(verifiedPointer(await signed({ ...p, files: { "assets/x.js": { sha256: "0".repeat(64) } } }), config, subtle)).rejects.toThrow(/not a pointer/);
+    const withApi = await verifiedPointer(await signed({ ...p, client: { ...p.client, api: "https://evil.example/api" } }), config, subtle);
+    expect("api" in withApi.client).toBe(false);
   });
 
   it("is refused when it names a build anywhere but under the builds service's own address", async () => {
@@ -103,6 +114,8 @@ describe("a build's description", () => {
   it("is refused when a path leaves the build, or the entry or a stylesheet has no integrity", () => {
     const good = info("b");
     expect(checkedInfo(good)).toEqual(good);
+    expect(checkedInfo({ ...good, content: "c".repeat(64), somethingLater: 1 })).toMatchObject({ content: "c".repeat(64), somethingLater: 1 }); // handed on to the app
+    expect(() => checkedInfo({ ...good, content: "not a hash" })).toThrow(/content/);
     expect(() => checkedInfo({ ...good, entry: "../evil.js" })).toThrow();
     expect(() => checkedInfo({ ...good, entry: "https://evil.example/x.js" })).toThrow();
     expect(() => checkedInfo({ ...good, entry: "//evil.example/x.js" })).toThrow();
@@ -115,20 +128,34 @@ describe("a build's description", () => {
 });
 
 describe("which build loads", () => {
+  const all = async (c: { first: Boot; rest(): Promise<Boot[]> }) => [c.first, ...(await c.rest())];
+
   it("is the pointer's, with the site's copy and the page's own behind it", async () => {
     const { config, signed, pointer, deps, answers } = await setUp();
     answers.pointer = await signed(pointer(3));
     answers.site = { ...info("site"), env: "riverside" };
-    const boots = await chooseTheBuilds(config, deps);
+    const boots = await all(await chooseTheBuilds(config, deps));
     expect(boots.map((b) => [b.source, b.info.build, b.root])).toEqual([["service", "new", `${SERVICE}/riverside/new/`], ["pages", "site", "https://sphericalharmonics.org/riverside/"], ["baked", "baked", "https://sphericalharmonics.org/riverside/"]]);
     expect(boots[0]!.pointer?.seq).toBe(3);
+  });
+
+  it("does not wait for the site's copy once the pointer has answered", async () => {
+    const { config, signed, pointer, deps, answers } = await setUp();
+    answers.pointer = await signed(pointer(3));
+    let letGo: (r: Response) => void = () => {};
+    const slow = deps.fetch;
+    deps.fetch = ((url: string, init?: RequestInit) => (url.startsWith(SERVICE) ? slow(url, init) : new Promise<Response>((r) => { letGo = r; }))) as unknown as typeof fetch;
+    const chosen = await chooseTheBuilds(config, deps); // resolves although build.json has not answered
+    expect(chosen.first.source).toBe("service");
+    letGo(new Response(JSON.stringify(info("site"))));
+    expect((await chosen.rest()).map((b) => b.source)).toEqual(["pages", "baked"]);
   });
 
   it("is the site's copy when the pointer does not answer, is unsigned or is old, and says why", async () => {
     const { config, deps, answers, asked } = await setUp();
     answers.pointerNever = true;
     answers.site = info("site");
-    const boots = await chooseTheBuilds(config, deps);
+    const boots = await all(await chooseTheBuilds(config, deps));
     expect(boots.map((b) => b.source)).toEqual(["pages", "baked"]);
     expect(boots[0]!.notes[0]).toMatch(/^pointer: no answer/);
     expect(asked.some((u) => u === "https://sphericalharmonics.org/riverside/build.json?t=1234")).toBe(true); // past every cache
@@ -139,7 +166,7 @@ describe("which build loads", () => {
       const { config, deps, answers } = await setUp();
       answers.pointerStatus = 404;
       answers.site = site;
-      const boots = await chooseTheBuilds(config, deps);
+      const boots = await all(await chooseTheBuilds(config, deps));
       expect(boots.map((b) => [b.source, b.info.build])).toEqual([["baked", "baked"]]);
       expect(boots[0]!.notes.length).toBe(2);
     }
@@ -148,41 +175,62 @@ describe("which build loads", () => {
   it("is the page's own when the site's copy is the same build, and there is no fast lane to ask (Exit 12N)", async () => {
     const { config, deps, answers, asked } = await setUp();
     answers.site = info("baked");
-    const boots = await chooseTheBuilds({ ...config, pointer: null }, deps);
+    const boots = await all(await chooseTheBuilds({ ...config, pointer: null }, deps));
     expect(boots.map((b) => b.source)).toEqual(["baked"]);
     expect(asked.every((u) => !u.startsWith(SERVICE))).toBe(true);
     answers.site = info("newer"); // a page cached from before the last publish takes the newer build
-    expect((await chooseTheBuilds({ ...config, pointer: null }, deps)).map((b) => [b.source, b.info.build])).toEqual([["pages", "newer"], ["baked", "baked"]]);
+    expect((await all(await chooseTheBuilds({ ...config, pointer: null }, deps))).map((b) => [b.source, b.info.build])).toEqual([["pages", "newer"], ["baked", "baked"]]);
   });
 });
 
 describe("loading it", () => {
-  function page() {
+  function page(already: string[] = []) {
     type El = { name: string; attrs: Record<string, string>; listeners: Record<string, () => void>; removed: boolean } & Record<string, unknown>;
     const made: El[] = [];
-    const doc = { head: { append: (el: El) => { made.push(el); } },
+    const own = already.map((href) => ({ href, removed: false, remove() { this.removed = true; } }));
+    const doc = { own, head: { append: (el: El) => { made.push(el); } }, querySelectorAll: () => own,
       createElement: (name: string) => { const el: El = { name, attrs: {}, listeners: {}, removed: false, setAttribute(k: string, v: string) { el.attrs[k] = v; }, addEventListener(k: string, f: () => void) { el.listeners[k] = f; }, remove() { el.removed = true; } }; return el; } };
     const win: { __exit12nBoot?: Boot } = {};
     return { doc: doc as unknown as Document, win: win as unknown as Window, made, boot: () => win.__exit12nBoot };
   }
   const boot = (source: Boot["source"], build: string, root: string): Boot => ({ source, root, info: info(build), pointer: null, config: {} as LoaderConfig, notes: [] });
+  const settle = () => new Promise((r) => setTimeout(r, 0));
 
   it("adds the stylesheet and the script with their integrity, and tells the app what was chosen", () => {
     const { doc, win, made, boot: chosen } = page();
-    loadTheBuild([boot("service", "new", `${SERVICE}/riverside/new/`), boot("baked", "baked", "https://site/riverside/")], doc, win);
+    loadTheBuild(boot("service", "new", `${SERVICE}/riverside/new/`), async () => [boot("baked", "baked", "https://site/riverside/")], doc, win);
     expect(made.map((e) => [e.name, e.href ?? e.src, e.attrs.integrity, e.attrs.crossorigin])).toEqual([
       ["link", `${SERVICE}/riverside/new/assets/index.css`, SRI, "anonymous"], ["script", `${SERVICE}/riverside/new/assets/index-new.js`, SRI, "anonymous"]]);
     expect(made[1]!.type).toBe("module");
     expect(chosen()?.source).toBe("service");
   });
 
-  it("falls to the next build when the script does not load or fails its integrity, taking back what it added", () => {
-    const { doc, win, made, boot: chosen } = page();
-    loadTheBuild([boot("service", "new", `${SERVICE}/riverside/new/`), boot("baked", "baked", "https://site/riverside/")], doc, win);
-    made[1]!.listeners.error!();
-    expect(made.slice(0, 2).every((e) => e.removed)).toBe(true);
-    expect(made.slice(2).map((e) => e.href ?? e.src)).toEqual(["https://site/riverside/assets/index.css", "https://site/riverside/assets/index-baked.js"]);
-    expect(chosen()?.source).toBe("baked");
-    expect(chosen()?.notes).toEqual(["service: assets/index-new.js did not load"]);
+  it("leaves alone a stylesheet the page already carries (the build it was published with)", () => {
+    const { doc, win, made } = page(["https://site/riverside/assets/index.css"]);
+    loadTheBuild(boot("baked", "baked", "https://site/riverside/"), async () => [], doc, win);
+    expect(made.map((e) => e.name)).toEqual(["script"]);
+  });
+
+  it("lets another build's stylesheet take the place of the page's own once it is in", () => {
+    const { doc, win, made } = page(["https://site/riverside/assets/index-old.css"]);
+    loadTheBuild(boot("service", "new", `${SERVICE}/riverside/new/`), async () => [], doc, win);
+    const own = (doc as unknown as { own: { removed: boolean }[] }).own;
+    expect(own[0]!.removed).toBe(false); // styled by the old one until the new one arrives
+    made[0]!.listeners.load!();
+    expect(own[0]!.removed).toBe(true);
+  });
+
+  it("falls to the next build when the script or the stylesheet does not load or fails its integrity, taking back what it added, once", async () => {
+    for (const which of [0, 1]) { // the stylesheet, the script
+      const { doc, win, made, boot: chosen } = page();
+      loadTheBuild(boot("service", "new", `${SERVICE}/riverside/new/`), async () => [boot("baked", "baked", "https://site/riverside/")], doc, win);
+      made[which]!.listeners.error!();
+      made[1 - which]!.listeners.error!(); // the other failing too changes nothing more
+      await settle();
+      expect(made.slice(0, 2).every((e) => e.removed)).toBe(true);
+      expect(made.slice(2).map((e) => e.href ?? e.src)).toEqual(["https://site/riverside/assets/index.css", "https://site/riverside/assets/index-baked.js"]);
+      expect(chosen()?.source).toBe("baked");
+      expect(chosen()?.notes.length).toBe(1);
+    }
   });
 });

@@ -185,11 +185,18 @@ export class TurnLog {
     return new Turn(this, this.newId(), input, lang);
   }
 
+  /** Each turn's sends, counted: a send that comes back after a later one of the same turn began is out of date. */
+  private readonly sends = new Map<string, number>();
+
   /** Send a record; one the API may yet take waits in storage. Never throws: the log must not break the voice. */
   async keep(record: TurnRecord): Promise<void> {
     const copy = fitted(record);
+    const mine = (this.sends.get(copy.id) ?? 0) + 1;
+    this.sends.set(copy.id, mine);
     let sent: Sent;
     try { sent = await this.deps.send(copy); } catch { sent = "retry"; }
+    // the turn was sent again meanwhile (its Confirm settled): that later copy decides what waits, never this older one
+    if (this.sends.get(copy.id) !== mine) return;
     const rest = this.queued().filter((r) => r.id !== copy.id);
     this.write(sent === "retry" ? [...rest, copy] : rest);
   }

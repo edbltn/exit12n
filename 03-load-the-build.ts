@@ -9,6 +9,8 @@
 //   2. build.json beside the page (what the last ordinary publish put on the site), asked past every cache;
 //   3. the build this very page was published with, written into it.
 // Each step that fails falls to the next, so with the service down, slow or wrong the app still loads as it always did.
+// The page keeps a stylesheet tag for the build it was published with, so its bar is styled at once; the loader adds a
+// stylesheet only for another build.
 // The script and the stylesheet are loaded with Subresource Integrity from the hashes the source named, and the app's
 // workers are started from the same hashes (20-show-the-ground/14-start-a-worker.ts): no code runs that was not named
 // by a signed pointer or by the site itself. What was chosen is left on `window.__exit12nBoot` for the app
@@ -21,6 +23,9 @@ export interface BuildInfo {
   entry: string;
   css: string[];
   integrity: Record<string, string>;
+  /** One hash over every file of the build (the fast lane's pointer carries it): two builds with the same one are the
+   *  same page, file for file, whatever their names. */
+  content?: string;
   /** The votes API for a build served to a check (never in a published build, which carries its API's address). */
   api?: string;
 }
@@ -28,6 +33,7 @@ export interface BuildInfo {
 /** The fast lane's pointer, as signed (70-deploy-the-prototype/75-keep-the-releases.mjs). */
 export interface Pointer {
   v: number;
+  kind: "pointer";
   env: string;
   seq: number;
   signedAt: string;
@@ -86,7 +92,10 @@ export function checkedInfo(v: unknown): BuildInfo {
   for (const p of [b.entry, ...b.css]) if (!SRI.test(String(b.integrity[p] ?? ""))) throw new Error(`no integrity for ${p}`);
   for (const h of Object.values(b.integrity)) if (typeof h !== "string" || !SRI.test(h)) throw new Error("not an integrity");
   if (b.api !== undefined && typeof b.api !== "string") throw new Error("not an API address");
-  return { build: b.build, entry: b.entry, css: b.css as string[], integrity: b.integrity as Record<string, string>, ...(b.api ? { api: b.api } : {}) };
+  if (b.content !== undefined && (typeof b.content !== "string" || !/^[0-9a-f]{64}$/.test(b.content))) throw new Error("not a content hash");
+  // what this loader does not know is handed on as it came (the source is the signed pointer or the site itself), so a
+  // field a later build adds reaches the app without the page on the site having to change first
+  return { ...(b as BuildInfo), build: b.build, entry: b.entry, css: b.css as string[], integrity: b.integrity as Record<string, string> };
 }
 
 /** A signed pointer's payload, if the release key signed exactly this text and it is this environment's. */
@@ -96,9 +105,11 @@ export async function verifiedPointer(signed: unknown, config: LoaderConfig, sub
   const key = await subtle.importKey("spki", bytesOf(config.pointer.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   const good = await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, bytesOf(s.sig), new TextEncoder().encode(s.payload));
   if (!good) throw new Error("the pointer's signature is not the release key's");
-  const p = JSON.parse(s.payload) as Pointer;
+  const p = JSON.parse(s.payload) as Pointer & { kind?: unknown; files?: unknown };
+  // a pointer and nothing else: the release key also signs manifests, and one of those must never pass for a pointer
+  if (p.kind !== "pointer" || p.files !== undefined) throw new Error("signed, but not a pointer");
   if (p.v !== 1 || p.env !== config.env || !Number.isInteger(p.seq) || p.seq < 1 || typeof p.signedAt !== "string") throw new Error("not this environment's pointer");
-  const client = checkedInfo(p.client);
+  const { api: _never, ...client } = checkedInfo(p.client); // a pointer never says where the API is: only a check's build.json may
   const root = String(p.client?.root ?? "");
   if (!root.startsWith(config.pointer.root) || !root.endsWith("/") || !PATH.test(root.slice(config.pointer.root.length, -1))) throw new Error("the pointer names a build somewhere else");
   return { ...p, client: { ...client, root } };
@@ -143,51 +154,71 @@ export async function readTheSiteCopy(deps: LoaderDeps, waitMs = 3000): Promise<
   return checkedInfo(got);
 }
 
-/** The builds to try, best first: the pointer's, the site's copy, the one written into the page. Never empty. */
-export async function chooseTheBuilds(config: LoaderConfig, deps: LoaderDeps): Promise<Boot[]> {
+/** The builds to try, best first: the pointer's, the site's copy, the one written into the page. `first` is ready as
+ *  soon as the pointer is verified (the site's copy is not waited for then); `rest` are the ones behind it, asked for
+ *  only if the first does not load. Without a pointer the site's copy is waited for: a page cached from before the last
+ *  publish names files that are gone. */
+export async function chooseTheBuilds(config: LoaderConfig, deps: LoaderDeps): Promise<{ first: Boot; rest(): Promise<Boot[]> }> {
   const notes: string[] = [];
-  const out: Boot[] = [];
   const siteRoot = new URL("./", deps.base).href;
-  // both are asked at once: the pointer's build loads when there is one, and the site's copy stands behind it
-  const [pointed, site] = await Promise.allSettled([config.pointer ? readThePointer(config, deps) : Promise.reject(new Error("no fast lane here")), readTheSiteCopy(deps)]);
-  if (pointed.status === "fulfilled") out.push({ source: "service", root: pointed.value.client.root, info: pointed.value.client, pointer: pointed.value, config, notes });
-  else if (config.pointer) notes.push(`pointer: ${String((pointed.reason as Error)?.message ?? pointed.reason)}`);
-  // the site's copy, when it is not the build written into this page (a page cached from before the last publish)
-  if (site.status === "fulfilled") { if (site.value.build !== config.baked.build || site.value.api) out.push({ source: "pages", root: siteRoot, info: site.value, pointer: null, config, notes }); }
-  else notes.push(`build.json: ${String((site.reason as Error)?.message ?? site.reason)}`);
-  out.push({ source: "baked", root: siteRoot, info: config.baked, pointer: null, config, notes });
-  return out;
+  const baked: Boot = { source: "baked", root: siteRoot, info: config.baked, pointer: null, config, notes };
+  // the site's copy, when it is not the build written into this page
+  const site: Promise<Boot | null> = readTheSiteCopy(deps).then(
+    (info) => (info.build !== config.baked.build || info.api ? { source: "pages" as const, root: siteRoot, info, pointer: null, config, notes } : null),
+    (e: unknown) => { notes.push(`build.json: ${String((e as Error)?.message ?? e)}`); return null; });
+  const behind = async (): Promise<Boot[]> => { const s = await site; return s ? [s, baked] : [baked]; };
+  if (config.pointer) {
+    try {
+      const pointer = await readThePointer(config, deps);
+      return { first: { source: "service", root: pointer.client.root, info: pointer.client, pointer, config, notes }, rest: behind };
+    } catch (e) { notes.push(`pointer: ${String((e as Error)?.message ?? e)}`); }
+  }
+  const [first, ...rest] = await behind();
+  return { first: first!, rest: async () => rest };
 }
 
-/** Load the first of `boots` whose script loads and passes its integrity; a failure moves on to the next. */
-export function loadTheBuild(boots: Boot[], doc: Document = document, win: Window = window): void {
-  const [boot, ...rest] = boots;
-  if (!boot) { console.error("exit12n: no build could be loaded"); return; }
+/** Load `first`; if its script or a stylesheet does not load or fails its integrity, take back what was added and load
+ *  the next of `rest`. A stylesheet the page already carries (the build it was published with) is left as it is. */
+export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Document = document, win: Window = window): void {
+  const boot = first;
   (win as unknown as { __exit12nBoot?: Boot }).__exit12nBoot = boot;
   const made: HTMLElement[] = [];
+  let failed = false;
+  const fail = (what: string) => () => {
+    if (failed) return;
+    failed = true;
+    // not there, or not the bytes that were named: take it all back and try the next source
+    for (const el of made) el.remove();
+    boot.notes.push(`${boot.source}: ${what} did not load`);
+    void rest().then((next) => {
+      const [then, ...after] = next;
+      if (!then) { console.error("exit12n: no build could be loaded", boot.notes); return; }
+      then.notes = boot.notes;
+      loadTheBuild(then, async () => after, doc, win);
+    });
+  };
   const tag = <K extends "link" | "script">(name: K, at: string): HTMLElementTagNameMap[K] => {
     const el = doc.createElement(name);
     el.setAttribute("integrity", boot.info.integrity[at]!);
     el.setAttribute("crossorigin", "anonymous");
+    el.addEventListener("error", fail(at));
     made.push(el);
     return el;
   };
+  // the stylesheet tag the page was published with (00-set-up/40-put-in-the-loader.ts marks it)
+  const own = Array.from(doc.querySelectorAll?.("link[data-exit12n-own]") ?? []) as HTMLLinkElement[];
   for (const css of boot.info.css) {
+    if (own.some((l) => l.href === boot.root + css)) continue; // the page's own tag already asked for it
     const link = tag("link", css);
     link.rel = "stylesheet";
     link.href = boot.root + css;
+    // another build's stylesheet takes the place of the page's own once it is in, so the two never mix
+    link.addEventListener("load", () => { for (const l of own) l.remove(); });
     doc.head.append(link);
   }
   const script = tag("script", boot.info.entry);
   script.type = "module";
   script.src = boot.root + boot.info.entry;
-  script.addEventListener("error", () => {
-    // not there, or not the bytes that were named: take it all back and try the next source
-    for (const el of made) el.remove();
-    boot.notes.push(`${boot.source}: ${boot.info.entry} did not load`);
-    for (const next of rest) next.notes = boot.notes;
-    loadTheBuild(rest, doc, win);
-  });
   doc.head.append(script);
 }
 
@@ -196,7 +227,10 @@ export async function start(config: LoaderConfig): Promise<void> {
   let storage: Storage | null = null;
   try { storage = window.localStorage; } catch { /* a private window */ }
   const deps: LoaderDeps = { fetch: window.fetch.bind(window), subtle: window.crypto?.subtle, storage, now: () => Date.now(), base: document.baseURI };
-  let boots: Boot[];
-  try { boots = await chooseTheBuilds(config, deps); } catch (e) { boots = [{ source: "baked", root: new URL("./", document.baseURI).href, info: config.baked, pointer: null, config, notes: [String(e)] }]; }
-  loadTheBuild(boots);
+  try {
+    const { first, rest } = await chooseTheBuilds(config, deps);
+    loadTheBuild(first, rest);
+  } catch (e) {
+    loadTheBuild({ source: "baked", root: new URL("./", document.baseURI).href, info: config.baked, pointer: null, config, notes: [String(e)] }, async () => []);
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NewBuilds, takeTheResume, type Latest } from "./16-take-a-new-build";
+import { NewBuilds, takeTheResume, typingSomewhere, type Latest } from "./16-take-a-new-build";
 
 function memory(): Storage {
   const kept = new Map<string, string>();
@@ -112,6 +112,21 @@ describe("taking a new build", () => {
   });
 });
 
+describe("a release whose page is the same, file for file", () => {
+  it("does not reload, whatever its build is called, and the page is level with it", async () => {
+    const said: string[] = [], did: string[] = [], levelled: Latest[] = [];
+    const world = { latest: null as Latest | null };
+    const builds = new NewBuilds({ running: { clientBuild: "A", key: "r5", label: "A, release 5", content: "c".repeat(64) }, latest: async () => world.latest, safe: () => true,
+      keep: () => { did.push("keep"); }, reload: () => { did.push("reload"); }, say: (l) => { said.push(l); }, session: memory(), level: (l) => { levelled.push(l); } });
+    world.latest = { key: "r6", clientBuild: "B", label: "B, release 6", content: "c".repeat(64), seq: 6 }; // a new commit, the API's fix only
+    expect(await builds.check()).toBe("said");
+    expect([said, did]).toEqual([["Updated: build B, release 6"], []]);
+    expect(levelled.map((l) => [l.clientBuild, l.seq])).toEqual([["B", 6]]);
+    world.latest = { key: "r7", clientBuild: "C", label: "C, release 7", content: "d".repeat(64), seq: 7 }; // now the page changed too
+    expect(await builds.check()).toBe("reloading");
+  });
+});
+
 describe("what is put back after the reload", () => {
   it("is read once, and only when it is whole", () => {
     const session = memory();
@@ -123,5 +138,20 @@ describe("what is put back after the reload", () => {
     session.setItem("exit12n.update.resume", "{not json");
     expect(takeTheResume(session)).toBeNull();
     expect(takeTheResume(null)).toBeNull();
+  });
+});
+
+describe("whether someone is typing", () => {
+  const field = (tagName: string, type: string | null, over: object = {}) => ({ tagName, getAttribute: (k: string) => (k === "type" ? type : null), value: "", defaultValue: "", offsetParent: {}, ...over });
+  const doc = (active: object | null, fields: object[] = []) => ({ activeElement: active, querySelectorAll: () => fields }) as unknown as Document;
+  it("is a text field with the cursor in it, or with words in it, never a tick box or a slider that kept the focus", () => {
+    expect(typingSomewhere(doc(field("INPUT", "text")))).toBe(true);
+    expect(typingSomewhere(doc(field("INPUT", null)))).toBe(true);
+    expect(typingSomewhere(doc(field("TEXTAREA", null)))).toBe(true);
+    expect(typingSomewhere(doc(field("INPUT", "checkbox")))).toBe(false); // from the review: a ticked layer must not hold a new build off for ever
+    expect(typingSomewhere(doc(field("INPUT", "range")))).toBe(false);
+    expect(typingSomewhere(doc(field("BUTTON", null)))).toBe(false);
+    expect(typingSomewhere(doc(null, [field("INPUT", "text", { value: "a note half written" })]))).toBe(true);
+    expect(typingSomewhere(doc(null, [field("INPUT", "checkbox", { value: "on", defaultValue: "" }), field("INPUT", "text", { value: "x", offsetParent: null })]))).toBe(false);
   });
 });

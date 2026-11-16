@@ -9,6 +9,9 @@
 //   node 75-keep-the-releases.mjs back      --env riverside --to SEQ --out FILE              (a candidate that names release SEQ again)
 //   node 75-keep-the-releases.mjs schema    --env riverside --since COMMIT                   (schema changes the fast lane may not ship)
 //
+// Every signed object names its kind (a pointer or a manifest), and what is read back from the bucket is used only
+// after its signature is checked: nothing is ever signed again on the bucket's word.
+//
 // The bucket (fast-lane.json) holds `blobs/<sha256>` (a file's bytes under their own hash, written once and never
 // again), `manifests/<env>/<build>.json` (a build's files by path, signed), `pointers/<env>/current.json` (the signed
 // pointer the loader reads through the builds service) and `releases/<env>/<seq>.json` (every pointer ever published,
@@ -18,7 +21,7 @@
 // live pointer changed meanwhile. 80-ship-a-fix.sh and 85-roll-back-a-release.sh drive this; it uses gcloud only for
 // an access token (or FAST_LANE_TOKEN).
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +39,9 @@ export function filesUnder(dir) {
   return out.sort();
 }
 
+/** The files the page fetches as data through `dataUrl` (20-show-the-ground/12-know-the-area.ts): the numbered steps' folders. */
+export const isData = (path) => /^\d\d-[a-z-]+\/data\//.test(path);
+
 /** What a built folder is, for the bucket: its build.json (00-set-up/40-put-in-the-loader.ts wrote it) and every file
  *  the service may serve, by path, with its hash and size. The page itself (index.html) stays on the site. */
 export function describeTheBuild(dist, env) {
@@ -49,7 +55,16 @@ export function describeTheBuild(dist, env) {
     files[path] = { sha256: sha256(bytes), bytes: bytes.length };
   }
   for (const code of [info.entry, ...info.css, ...Object.keys(info.integrity)]) if (!files[code]) throw new Error(`build.json names ${code}, which is not in ${dist}`);
-  return { info, manifest: { v: 1, env, build: info.build, commit: info.commit, files } };
+  // one hash over the page's files (not build.json, which names the commit): two commits with the same page have the
+  // same one, and an open page then knows a release changed nothing it runs
+  const hashOf = (entries) => sha256(entries.map(([path, f]) => `${path}\0${f.sha256}\n`).join(""));
+  const content = hashOf(Object.entries(files).filter(([path]) => path !== "build.json"));
+  // The data (the ground, the structures: most of a build's bytes, and the same from one fix to the next) gets a root
+  // of its own, named by its content: a page release then leaves every data file at the address a phone already has.
+  const dataFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isData(path)));
+  const data = `data-${hashOf(Object.entries(dataFiles)).slice(0, 32)}`;
+  return { info: { ...info, content, data }, manifest: { v: 1, kind: "manifest", env, build: info.build, commit: info.commit, content, files },
+    dataManifest: { v: 1, kind: "manifest", env, build: data, files: dataFiles } };
 }
 
 /** An ECDSA signature from DER (what KMS and openssl answer) to r‖s, 32 bytes each (what WebCrypto and the service verify). */
@@ -67,13 +82,43 @@ export function derToRaw(der) {
   return Buffer.concat([int(), int()]);
 }
 
+/** The release key's public half (fast-lane.json), as the loader and the builds service hold it. */
+const publicKey = () => createPublicKey({ key: Buffer.from(CONFIG.publicKeySpki, "base64"), format: "der", type: "spki" });
+
+/** What a signed object says, once the release key's signature on it is checked and it is the kind that was asked for.
+ *  Nothing read back from the bucket is used, and above all nothing is signed again, without this: whoever can write the
+ *  bucket cannot sign, so a record that verifies is one this key signed. A pointer from before pointers named their
+ *  kind (releases 1 to 3 of 2026-11-16) is known by its shape. */
+export function verified(signed, kind, key = publicKey()) {
+  if (!signed || typeof signed.payload !== "string" || typeof signed.sig !== "string") throw new Error("not a signed object");
+  let good = false;
+  try { good = verify("sha256", Buffer.from(signed.payload, "utf8"), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(signed.sig, "base64")); } catch { good = false; }
+  if (!good) throw new Error(`a ${kind} in the bucket does not carry the release key's signature: someone wrote it who could not sign. Stop and look at the bucket`);
+  const p = JSON.parse(signed.payload);
+  const is = p.kind ?? (Number.isInteger(p.seq) && p.client && !p.files ? "pointer" : p.files && !p.client ? "manifest" : "unknown");
+  if (is !== kind) throw new Error(`a signed ${is} where a ${kind} belongs`);
+  return p;
+}
+
 /** The pointer's payload for a release: which build of the page (by its files' integrity) and which API revision. */
 export function pointerFor({ env, seq, signedAt, info, api, serviceUrl = CONFIG.serviceUrl }) {
   return {
-    v: 1, env, seq, signedAt, commit: info.commit, build: info.build,
-    client: { build: info.build, root: `${serviceUrl}/${env}/${info.build}/`, entry: info.entry, css: info.css, integrity: info.integrity },
-    api: api ?? null,
+    v: 1, kind: "pointer", env, seq, signedAt, commit: info.commit, build: info.build,
+    client: { build: info.build, root: `${serviceUrl}/${env}/${info.build}/`, entry: info.entry, css: info.css, integrity: info.integrity, content: info.content,
+      ...(info.data ? { dataRoot: `${serviceUrl}/${env}/${info.data}/` } : {}) },
+    api: api ? { build: String(api.build ?? ""), revision: String(api.revision ?? ""), bundle: String(api.bundle ?? "") } : null,
   };
+}
+
+/** A new pointer that names an earlier release again: built field by field from the old one (whose signature the
+ *  caller has checked), never by copying it whole, so nothing rides along into a fresh signature. */
+export function pointerBackTo(old, seq, signedAt, serviceUrl = CONFIG.serviceUrl) {
+  const c = old.client;
+  if (c.root !== `${serviceUrl}/${old.env}/${c.build}/`) throw new Error(`release ${old.seq} names a build somewhere else: ${c.root}`);
+  const data = c.dataRoot ? /^data-[0-9a-f]{32}$/.exec(String(c.dataRoot).slice(`${serviceUrl}/${old.env}/`.length, -1))?.[0] : undefined;
+  if (c.dataRoot && (!data || c.dataRoot !== `${serviceUrl}/${old.env}/${data}/`)) throw new Error(`release ${old.seq} names its data somewhere else: ${c.dataRoot}`);
+  return { ...pointerFor({ env: old.env, seq, signedAt, info: { commit: old.commit, build: c.build, entry: c.entry, css: c.css, integrity: c.integrity, content: c.content, data }, api: old.api, serviceUrl }),
+    build: old.build, back: old.seq };
 }
 
 /** Why a schema change is more than additive, or null when the fast lane may ship it: a new table, a new index, or a
@@ -174,13 +219,16 @@ async function each(items, n, fn) {
 /** Put a build in the bucket: the blobs it lacks, then its signed manifest. A manifest already there must be the same
  *  build (the same files): a build's name is its commit's, and a published build is never changed. */
 export async function stage(dist, env) {
-  const { info, manifest } = describeTheBuild(dist, env);
+  const { info, manifest, dataManifest } = describeTheBuild(dist, env);
   const name = `manifests/${env}/${info.build}.json`;
+  const dataName = `manifests/${env}/${info.data}.json`;
+  const putData = async () => { if (!(await read(dataName))) await write(dataName, JSON.stringify(await sign(JSON.stringify(dataManifest))), { type: "application/json", ifGeneration: 0 }); };
   const had = await read(name);
   if (had) {
-    const was = JSON.parse(JSON.parse(had.body.toString("utf8")).payload);
+    const was = verified(JSON.parse(had.body.toString("utf8")), "manifest");
     const same = JSON.stringify(was.files) === JSON.stringify(manifest.files);
     if (!same) throw new Error(`${info.build} is already published with other files: a published build is never changed. Commit, and build again.`);
+    await putData();
     return { info, uploaded: 0, bytes: 0, already: true };
   }
   const have = new Set(await list("blobs/"));
@@ -191,6 +239,7 @@ export async function stage(dist, env) {
     bytes += body.length;
     await write(`blobs/${sha}`, body, { ifGeneration: 0 });
   });
+  await putData();
   await write(name, JSON.stringify(await sign(JSON.stringify(manifest))), { type: "application/json", ifGeneration: 0 });
   return { info, uploaded: wanted.length, bytes, already: false };
 }
@@ -200,25 +249,32 @@ export async function current(env) {
   const got = await read(`pointers/${env}/current.json`);
   if (!got) return null;
   const signed = JSON.parse(got.body.toString("utf8"));
-  return { payload: JSON.parse(signed.payload), signed, generation: got.generation };
+  return { payload: verified(signed, "pointer"), signed, generation: got.generation };
 }
 
 /** A signed pointer one sequence above the live one, not yet published: `{ signed, after }` (`after`: the live
  *  pointer's generation, which the flip checks). */
-export async function candidate(env, make) {
-  const live = await current(env);
-  const seq = (live?.payload.seq ?? 0) + 1;
+export async function candidate(env, make, io = { current, list, sign }) {
+  const live = await io.current(env);
+  // one above the live pointer, and above any record a publish that did not finish may have left
+  const recorded = (await io.list(`releases/${env}/`)).map((n) => Number(/(\d+)\.json$/.exec(n)?.[1])).filter(Number.isInteger);
+  const seq = Math.max(live?.payload.seq ?? 0, ...recorded) + 1;
   const payload = make(seq, live?.payload ?? null);
-  return { signed: await sign(JSON.stringify(payload)), after: live?.generation ?? "0", seq, was: live?.payload ?? null };
+  return { signed: await io.sign(JSON.stringify(payload)), after: live?.generation ?? "0", seq, was: live?.payload ?? null };
 }
 
-/** Publish a candidate: its record under releases/, then the pointer, only if the live pointer is still the one the
- *  candidate was made after. */
-export async function flip(env, cand) {
+/** Publish a candidate: the pointer first, only if the live pointer is still the one the candidate was made after (that
+ *  write is the publish: before it nothing has changed, after it the release is live), then its record under releases/.
+ *  A record that cannot be written is said and tried again by the next publish's list; it never blocks one. */
+export async function flip(env, cand, io = { write }) {
   const seq = JSON.parse(cand.signed.payload).seq;
   const body = JSON.stringify(cand.signed);
-  if (!(await write(`releases/${env}/${String(seq).padStart(6, "0")}.json`, body, { type: "application/json", ifGeneration: 0 }))) throw new Error(`release ${seq} already exists: someone else published meanwhile; run again`);
-  await write(`pointers/${env}/current.json`, body, { type: "application/json", ifGeneration: cand.after });
+  await io.write(`pointers/${env}/current.json`, body, { type: "application/json", ifGeneration: cand.after });
+  let recorded = false;
+  for (let i = 0; i < 3 && !recorded; i++) {
+    try { recorded = (await io.write(`releases/${env}/${String(seq).padStart(6, "0")}.json`, body, { type: "application/json", ifGeneration: 0 })) || true; } catch { /* again */ }
+  }
+  if (!recorded) console.error(`release ${seq} is live, but its record under releases/ was not written: the list shows it from the pointer until the next release`);
   return seq;
 }
 
@@ -226,8 +282,10 @@ export async function flip(env, cand) {
 export async function releases(env, n = 10) {
   const names = (await list(`releases/${env}/`)).sort().slice(-n).reverse();
   const out = [];
-  await each(names, 8, async (name) => { const got = await read(name); if (got) out.push(JSON.parse(JSON.parse(got.body.toString("utf8")).payload)); });
-  return out.sort((a, b) => b.seq - a.seq);
+  await each(names, 8, async (name) => { const got = await read(name); if (got) out.push(verified(JSON.parse(got.body.toString("utf8")), "pointer")); });
+  const live = (await current(env))?.payload; // the live release is always in the list, record or no record
+  if (live && !out.some((r) => r.seq === live.seq)) out.push(live);
+  return out.sort((a, b) => b.seq - a.seq).slice(0, n);
 }
 
 // ── the command line ─────────────────────────────────────────────────────
@@ -245,7 +303,8 @@ async function main(argv) {
     const cand = await candidate(env, (seq, was) => pointerFor({ env, seq, signedAt: new Date().toISOString(), info,
       api: opt("--api-revision") ? { build: opt("--api-build"), revision: opt("--api-revision"), bundle: opt("--api-bundle", "") } : was?.api ?? null }));
     writeFileSync(opt("--out"), JSON.stringify(cand));
-    console.log(JSON.stringify({ seq: cand.seq, build: info.build, was: cand.was ? { seq: cand.was.seq, build: cand.was.build, clientBuild: cand.was.client.build, api: cand.was.api } : null }));
+    console.log(JSON.stringify({ seq: cand.seq, build: info.build, samePage: !!cand.was && cand.was.client.content === info.content,
+      was: cand.was ? { seq: cand.was.seq, build: cand.was.build, clientBuild: cand.was.client.build, api: cand.was.api } : null }));
   } else if (cmd === "flip") {
     const cand = JSON.parse(readFileSync(opt("--file"), "utf8"));
     console.log(JSON.stringify({ seq: await flip(env, cand) }));
@@ -261,9 +320,23 @@ async function main(argv) {
     const to = Number(opt("--to"));
     const old = (await releases(env, 1000)).find((r) => r.seq === to);
     if (!old) throw new Error(`no release ${to} of ${env}: see  node 75-keep-the-releases.mjs list --env ${env}`);
-    const cand = await candidate(env, (seq) => ({ ...old, seq, signedAt: new Date().toISOString(), back: to }));
+    if (old.env !== env) throw new Error(`release ${to} is ${old.env}'s, not ${env}'s`);
+    const cand = await candidate(env, (seq) => pointerBackTo(old, seq, new Date().toISOString()));
     writeFileSync(opt("--out"), JSON.stringify(cand));
     console.log(JSON.stringify({ seq: cand.seq, to, client: old.client.build, api: old.api, was: cand.was ? { seq: cand.was.seq, client: cand.was.client.build, api: cand.was.api } : null }));
+  } else if (cmd === "name-the-kinds") {
+    // once, 2026-11-16: the manifests published before a signed object named its kind are signed again with it (each
+    // only if the release key signed it, and with nothing changed but the kind), so the service can require the kind
+    let done = 0;
+    for (const name of await list(`manifests/${env}/`)) {
+      const got = await read(name);
+      const m = verified(JSON.parse(got.body.toString("utf8")), "manifest");
+      if (m.kind === "manifest") continue;
+      const body = JSON.stringify(await sign(JSON.stringify({ v: m.v, kind: "manifest", env: m.env, build: m.build, commit: m.commit, ...(m.content ? { content: m.content } : {}), files: m.files })));
+      await write(name, body, { type: "application/json", ifGeneration: got.generation });
+      done++;
+    }
+    console.log(JSON.stringify({ renamed: done }));
   } else if (cmd === "schema") {
     // what, among the schema changes since --since (the live release's commit), the fast lane may not ship
     const root = resolve(HERE, "..");
