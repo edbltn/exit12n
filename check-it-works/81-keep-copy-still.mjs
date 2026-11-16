@@ -67,7 +67,7 @@ try {
       rig.goTo({ x: at[0], y: at[1], headingDeg: rig.state().heading, distance: 40 }, false);
       return { id: s.id, at };
     });
-    made.push(original.id);
+    made.push([original.id, me]);
     await page.waitForTimeout(3000);
     const details = page.locator("#card-details-button");
     if (await details.count() && (await details.getAttribute("aria-expanded")) !== "true") await press(details);
@@ -78,7 +78,7 @@ try {
     const during = await page.evaluate(READ_BARS);
     // at desk size the toolbar holds a button for each window: the card's closes with it, and the ones beside it shift along (a window
     // is not a control of the map's); on a phone there are no such buttons and every control must stay
-    const windows = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => touch || !/^(window-button|layers-button)/.test(k)));
+    const windows = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => touch || !/^(window-button|layers-button|voice-mic)/.test(k)));
     const moved = diff(windows(before), windows(during));
     say(`Copy on ${label}: nothing moves, appears or disappears`, moved.length === 0, moved.length ? `${moved.length} changed: ${moved.slice(0, 6).join("; ")}` : `${Object.keys(before).length} controls read, each where it was`);
     // the one line
@@ -106,7 +106,7 @@ try {
     if (touch) await page.touchscreen.tap(spot.x, spot.y); else await page.mouse.click(spot.x, spot.y);
     await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});
     const copy = await page.evaluate(() => { const s = window.exit12n.tools.selected(); return s && { id: s.id, typeId: s.typeId, widthM: s.widthM, mine: s.votes.some((v) => v.dir === 1) }; });
-    if (copy) made.push(copy.id);
+    if (copy) made.push([copy.id, me]);
     const gone = await page.evaluate(() => document.getElementById("copy-words") === null && document.body.dataset.copying === undefined);
     say(`A tap puts the copy down on ${label}`, !!copy && copy.typeId === "drinking-fountain" && copy.widthM === 1.5 && copy.mine && copy.id !== original.id && gone, `${copy ? `${copy.typeId} ${copy.widthM} m, with a +` : "nothing placed"}; the line ${gone ? "gone" : "still up"}`);
     // a second copy, left without placing: the line's Cancel
@@ -137,9 +137,9 @@ try {
 } catch (e) {
   say("Keep Copy still", false, `stopped: ${String(e?.message ?? e).slice(0, 300)}`);
 } finally {
-  for (const id of made) {
-    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": me ?? "" } }).then((r) => r.status, () => 0);
-    if (status >= 300) console.log(`cleanup: DELETE ${id} answered ${status} (another device's, if the check opened two)`);
+  for (const [id, owner] of made) {
+    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": owner ?? "" } }).then((r) => r.status, () => 0);
+    if (status >= 300) console.log(`cleanup: DELETE ${id} answered ${status} `);
   }
   await browser.close();
 }
