@@ -362,6 +362,17 @@ export class DrawingChrome {
   private onPickRow: ((id: string) => void) | null = null;
   /** The card's Copy: 00 arms the placement of a copy of the drawing. */
   onCopy: ((s: Submission) => void) | null = null;
+  /** The one line shown while a copy is being placed ("Placing a copy of Bench. Tap on the map to put it down."), or null. While
+   *  it is, the chrome looks as it did before the Copy was tapped: no armed Add, no "Put it where I'm standing", no Add window. */
+  copyLine: string | null = null;
+  onCancelCopy: (() => void) | null = null;
+  setCopyLine(line: string | null): void {
+    if (line === this.copyLine) return;
+    this.copyLine = line;
+    if (line && this.app.state.menu === "presets") this.app.setMenu(null);
+    this.renderTools();
+    this.renderNotice();
+  }
   /** "Put it where I'm standing" (an area with its own menu): place the armed type at the phone's position (00 sets it). */
   onHere: (() => void) | null = null;
   /** The card's Share, and its Previous and Next (a swipe across it too): the proposals' visits (86) set them. */
@@ -484,7 +495,8 @@ export class DrawingChrome {
   // ── the notice: not saved yet, and Undo ────────────────────────────────
   private renderNotice(): void {
     const standing = noticeText(this.app.state.storeKind, this.tool.unsavedDrawings().length);
-    const parts = [
+    // while a copy is placed the notice is that one line, with its way out on the same line, and nothing else
+    const parts = this.copyLine ? [`<span id="copy-words">${escapeHtml(this.copyLine)}</span> <button type="button" class="textbtn" id="copy-cancel">Cancel</button>`] : [
       this.undo ? `<span id="undo-words">${escapeHtml(this.undo.words)}.</span> <button type="button" class="textbtn" id="undo">Undo</button>` : "",
       standing ? `<span id="unsaved-words">${escapeHtml(standing)}</span>${this.tool.unsavedDrawings().length ? ` <button type="button" class="textbtn" id="retry-saves">Try now</button>` : ""}` : "",
     ].filter(Boolean);
@@ -493,8 +505,9 @@ export class DrawingChrome {
     if (html === this.noticeHtml) return;
     this.noticeHtml = html;
     if (!html) { this.notice.innerHTML = ""; return; }
-    this.notice.dataset.level = standing && !this.undo ? "error" : "info";
+    this.notice.dataset.level = standing && !this.undo && !this.copyLine ? "error" : "info";
     renderKeepingFocus(this.notice, html);
+    this.notice.querySelector("#copy-cancel")?.addEventListener("click", () => this.onCancelCopy?.());
     this.notice.querySelector("#undo")?.addEventListener("click", () => this.act(this.undoWithdraw(), "Putting your + back"));
     this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the drawings"));
   }
@@ -532,7 +545,7 @@ export class DrawingChrome {
   private renderTools(): void {
     const t = this.tool;
     const armed = TYPES_BY_ID.get(t.style.typeId);
-    const adding = t.mode === "place" || t.mode === "path";
+    const adding = !this.copyLine && (t.mode === "place" || t.mode === "path"); // a copy under way leaves the tools as they were
     const own = adding ? t.style.label?.trim() : "";
     const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
@@ -542,9 +555,9 @@ export class DrawingChrome {
         <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
       <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>
-      ${t.mode === "place" ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
+      ${t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
     const tools = this.ground.controls.tools;
-    tools.querySelector("#tool-add")!.addEventListener("click", () => this.openPresets(this.app.state.menu !== "presets"));
+    tools.querySelector("#tool-add")!.addEventListener("click", () => { if (!this.copyLine) this.openPresets(this.app.state.menu !== "presets"); }); // no Add window while a copy is placed
     tools.querySelector("#tool-select")!.addEventListener("click", () => this.chooseTool("select"));
     tools.querySelector("#tool-here")?.addEventListener("click", () => this.onHere?.());
   }
@@ -556,6 +569,7 @@ export class DrawingChrome {
 
   // ── the Add menu: Objects and Paths, by family, as columns or a sheet ──
   private openPresets(open: boolean): void {
+    if (open && this.copyLine) return;
     this.search = ""; this.active = null;
     this.app.setMenu(open ? "presets" : null);
     if (open) this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
