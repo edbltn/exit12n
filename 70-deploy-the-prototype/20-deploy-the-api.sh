@@ -198,9 +198,9 @@ deploy() {
   # no such role to mount one: the runtime account reads it), so a refusal to describe it is not an absence.
   # (gcloud's words are kept first and read afterwards: in a pipe, under pipefail, gcloud's own failure would be the
   # pipe's, and the branch for an absent secret could never be taken)
-  local said
-  said="$(gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null || true)"
-  if [ "$token_secret" != none ] && printf '%s' "$said" | grep -q NOT_FOUND; then
+  local said=""
+  [ "$token_secret" = none ] || said="$(gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null || true)"
+  if printf '%s' "$said" | grep -q NOT_FOUND; then
     echo "== no secret $token_secret in $PROJECT: deploying without the decision model" >&2
     token_secret=none
   fi
