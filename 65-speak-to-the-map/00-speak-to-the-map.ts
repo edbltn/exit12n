@@ -1,4 +1,4 @@
-// Step 65: speak to the map. The microphone (40) mounted in the chrome's voice slot (the dock's #voice-slot), its
+// Step 65: speak to the map. The microphone (40) mounted in the chrome's voice slot (the top bar's #voice-slot), its
 // actions (30's VoiceActions) made from the steps already up: the drawing step's selection, votes and placing, its
 // flights to a proposal and its top proposals (30/86), the camera's named views, the first view and the layers (20).
 // One call from 05-start-the-app.ts; nothing when the browser has no speech recognition.
@@ -43,10 +43,6 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
   };
 }
 
-/** Where a phone's layout starts (20-show-the-ground/90-style-the-page.css's narrow block): there the dock, and the
- *  voice slot in it, steps aside under a card, so the microphone floats on its own instead. */
-export const PHONE_QUERY = "(max-width: 900px)";
-
 /** The voice log for this page load (35): who and where each record ran, sent to the votes API, with what an earlier
  *  load could not send going first. `locationOn` says whether the page has the visitor's location (never where). */
 export function logTheTurns(locationOn: () => boolean | null): TurnLog {
@@ -66,19 +62,12 @@ export function logTheTurns(locationOn: () => boolean | null): TurnLog {
   return log;
 }
 
-/** Mount the microphone in `#voice-slot` at desk size, floating on a phone (or when the chrome has no slot), and move
- *  it between the two as the window changes. Typed words stand in where the browser has no speech recognition. */
+/** Mount the microphone in the top bar's `#voice-slot`, at every width (Eric, 2026-11-16: in the top bar, nothing
+ *  floating under it), and what it says in `#voice-says` under the bar. A page with no slot gets it floating instead.
+ *  Typed words stand in where the browser has no speech recognition. */
 export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits, locationOn: () => boolean | null = () => null): Voice {
   const slot = document.getElementById("voice-slot");
-  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits), { turns: logTheTurns(locationOn) });
-  const phone = window.matchMedia?.(PHONE_QUERY);
-  const place = () => {
-    const float = !slot || !!phone?.matches;
-    voice.element.classList.toggle("floating", float);
-    const host = float ? document.body : slot!;
-    if (voice.element.parentElement !== host) host.append(voice.element);
-  };
-  place();
-  phone?.addEventListener?.("change", place);
+  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits), { turns: logTheTurns(locationOn), says: slot ? document.getElementById("voice-says") : null });
+  voice.element.classList.toggle("floating", !slot);
   return voice;
 }

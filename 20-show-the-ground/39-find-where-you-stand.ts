@@ -7,15 +7,24 @@
 // phone that knows where it is to within VAGUE_FIX_M, flies the camera there, but only while the camera is still where
 // the page put it and the address names no view of its own (`?view=`, `?p=`, `?distance=`): a visitor who has already
 // pinched or opened a proposal is never moved. Every other answer leaves the first view alone and says nothing. The
-// button in the dock asks again (the position may have changed, or the permission been given since) and always says
-// what it did or why it could not.
+// button in the dock asks again (the position may have changed, or the permission been given since) and says why when
+// it could not; when it could, the map goes there and a small standing figure marks the spot (Eric, 2026-11-16: no
+// "Showing where you are" line; a person on the map, pulsing once on the tap), and the figure follows the phone as it
+// moves.
+//
+// And which way the visitor faces (Eric, 2026-11-16): a double tap on the same button turns the compass on. The map
+// then turns so that what is ahead of the phone is up, and keeps turning with the phone, until the button is tapped
+// again or a hand turns the view (the rig's `follow`, 35). The first tap of a double tap acts at once like any single
+// tap, so nothing waits to see whether a second one comes.
+import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "./00-show-the-ground";
 import type { App } from "./05-keep-the-app-state";
-import type { Pose } from "./35-rig-the-camera";
+import type { CameraRig, Pose } from "./35-rig-the-camera";
 import { atFirstView } from "./36-open-at-the-ramp";
 
-/** How near the walking view is (m): a first view wider than this (a whole park) comes in to it; a nearer one stays. */
-export const STAND_DISTANCE_M = 150;
+/** How far out the view over the visitor stands (m): a first view wider than this (a whole park) comes in to it; a
+ *  nearer one stays. 300 m shows a block or so of park around them on a phone (150 until 2026-11-16: "a bit too far in"). */
+export const STAND_DISTANCE_M = 300;
 /** A fix this wide (m) cannot say where in the area the visitor is: the view stays, and the button says so. */
 export const VAGUE_FIX_M = 300;
 
@@ -76,41 +85,230 @@ export function willFlyOnOpen(search: string, camera: Pose, start: Pose): boolea
   return atFirstView(camera, start);
 }
 
+// ── which way the phone faces ─────────────────────────────────────────────────────────────────────────────────────
+/** Magnetic north from true north here, degrees east (west is negative). Both areas are in Manhattan: −12.49° at
+ *  40.80 N 73.97 W for November 2026, moving +0.04° a year (NOAA's WMM-2025). A phone's compass reads from magnetic
+ *  north (Safari's `webkitCompassHeading` is CoreLocation's magneticHeading); the map is drawn to true north. */
+export const MAGNETIC_DECLINATION_DEG = -12.5;
+/** A second tap on the location button this soon (ms) after the first is a double tap. Nothing waits this long: the
+ *  first tap has already acted. */
+export const DOUBLE_TAP_MS = 400;
+/** A reading must move this far (degrees) to turn the map: a compass at rest wanders by less. */
+export const COMPASS_JITTER_DEG = 1;
+/** With no reading this long (ms) after the compass is turned on, the device has none. */
+const NO_READING_MS = 3000;
+export const NO_COMPASS = "This device has no compass, so the map does not turn with it";
+export const COMPASS_REFUSED = "The compass is not allowed for this page, so the map does not turn with the phone";
+
+/** Whether a tap on the location button is a first tap or the second of a double tap. */
+export function tapIs(lastTapMs: number | null, nowMs: number): "first" | "second" {
+  return lastTapMs !== null && nowMs - lastTapMs <= DOUBLE_TAP_MS ? "second" : "first";
+}
+
+const mod360 = (deg: number) => ((deg % 360) + 360) % 360;
+const turn180 = (deg: number) => mod360(deg + 180) - 180;
+
+/** The part of a DeviceOrientationEvent this reads (Safari adds the two webkit fields). */
+export interface OrientationLike { alpha?: number | null; absolute?: boolean; webkitCompassHeading?: number; webkitCompassAccuracy?: number }
+
+/** What is up on the screen, in degrees clockwise from magnetic north, or null when the reading says nothing about
+ *  north: Safari's `webkitCompassHeading` (unless its accuracy is negative: no reading yet), elsewhere 360 − alpha of
+ *  an absolute reading (alpha turns anticlockwise). Both are for the top of the phone, whatever its tilt; a screen
+ *  turned on its side adds its angle. */
+export function compassHeading(e: OrientationLike, screenAngleDeg: number): number | null {
+  let top: number;
+  if (typeof e.webkitCompassHeading === "number" && Number.isFinite(e.webkitCompassHeading)) {
+    if ((e.webkitCompassAccuracy ?? 0) < 0) return null;
+    top = e.webkitCompassHeading;
+  } else if (e.absolute === true && typeof e.alpha === "number" && Number.isFinite(e.alpha)) top = 360 - e.alpha;
+  else return null;
+  return mod360(top + screenAngleDeg);
+}
+
+/** The rig's heading that puts a compass heading up on the screen: the rig's is the bearing from the focus to the
+ *  camera (35), so the camera stands behind the visitor, opposite the way they face. */
+export function mapHeadingFor(compassDeg: number, declinationDeg: number = MAGNETIC_DECLINATION_DEG): number {
+  return mod360(compassDeg + declinationDeg + 180);
+}
+
+/** The next heading to turn to: the reading, once it has moved past the jitter from the last one used (the short way
+ *  round), else null. */
+export function headingStep(last: number | null, next: number, jitterDeg: number = COMPASS_JITTER_DEG): number | null {
+  return last === null || Math.abs(turn180(next - last)) >= jitterDeg ? next : null;
+}
+
+export interface Compass {
+  /** On, or asking the phone for it. */
+  readonly on: boolean;
+  /** Turn it on. Call it from the tap itself: Safari shows its one question only then. */
+  start(): void;
+  stop(): void;
+}
+
+/** The compass: once started the rig follows the phone's heading until `stop`, or until something else takes the
+ *  heading back (the rig says so). `onChange` hears it go on and off; `say` gets one plain line when the phone refuses
+ *  or has no compass. */
+export function followTheCompass(rig: CameraRig, say: (line: string) => void, onChange: (on: boolean) => void): Compass {
+  let state: "off" | "asking" | "on" = "off", last: number | null = null, timer: ReturnType<typeof setTimeout> | null = null;
+  const screenAngle = (): number => {
+    const w = window as Window & { orientation?: number };
+    return (typeof screen !== "undefined" && screen.orientation ? screen.orientation.angle : w.orientation) ?? 0;
+  };
+  const hear = (e: Event): void => {
+    if (state === "off") return;
+    const heading = compassHeading(e as OrientationLike, screenAngle());
+    if (heading === null) return;
+    if (timer) { clearTimeout(timer); timer = null; }
+    state = "on";
+    const step = headingStep(last, heading);
+    if (step === null) return;
+    last = step;
+    rig.follow(mapHeadingFor(step));
+  };
+  const listen = (on: boolean): void => {
+    for (const type of ["deviceorientationabsolute", "deviceorientation"]) { if (on) window.addEventListener(type, hear); else window.removeEventListener(type, hear); }
+  };
+  const end = (line?: string): void => {
+    if (state === "off") return;
+    state = "off"; last = null;
+    if (timer) { clearTimeout(timer); timer = null; }
+    listen(false);
+    if (rig.following) rig.follow(null);
+    onChange(false);
+    if (line) say(line);
+  };
+  rig.onHeadingTaken = () => end();
+  return {
+    get on() { return state !== "off"; },
+    start() {
+      if (state !== "off") return;
+      const Orientation = (window as Window & { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
+      if (!Orientation) { say(NO_COMPASS); return; }
+      state = "asking"; onChange(true);
+      const begin = (): void => {
+        if (state !== "asking") return;
+        listen(true);
+        timer = setTimeout(() => end(NO_COMPASS), NO_READING_MS);
+      };
+      if (typeof Orientation.requestPermission !== "function") { begin(); return; }
+      // Safari on a phone: one system question, asked from this tap, answered once per visit
+      let answer: Promise<string>;
+      try { answer = Orientation.requestPermission(); } catch { answer = Promise.resolve("denied"); }
+      answer.then((a) => { if (a === "granted") begin(); else end(COMPASS_REFUSED); }, () => end(COMPASS_REFUSED));
+    },
+    stop: () => end(),
+  };
+}
+
+// ── the figure where the visitor stands ───────────────────────────────────────────────────────────────────────────
+/** A small standing person, drawn here: a head over a tapered coat, on the spot's ring. */
+const PERSON_GLYPH = `<span class="ring" aria-hidden="true"></span><svg width="26" height="40" viewBox="0 0 26 40" aria-hidden="true"><ellipse cx="13" cy="36.5" rx="6.5" ry="2.5" class="spot"/><path class="body" d="M13 13.5c-5 0-8 2.6-8 7 0 1.4.8 2.4 1.9 2.8L8.6 35h8.8l1.7-11.7c1.1-.4 1.9-1.4 1.9-2.8 0-4.4-3-7-8-7z"/><circle class="body" cx="13" cy="6.5" r="5"/></svg>`;
+
+interface Figure { put(x: number, y: number, pulse: boolean): void; hide(): void }
+
+/** The figure on the map, feet on the spot, the same size at every zoom and in front of the trees. */
+function standAFigure(ground: Ground): Figure {
+  const el = document.createElement("div");
+  el.className = "you-are-here"; el.id = "you-are-here";
+  el.setAttribute("role", "img");
+  el.setAttribute("aria-label", "You are here");
+  el.innerHTML = PERSON_GLYPH;
+  const obj = new CSS2DObject(el);
+  obj.center.set(0.5, 1); // the element's bottom middle sits on the point
+  let shown = false;
+  return {
+    put(x, y, pulse) {
+      obj.position.set(x, ground.surfaceHeightAt(x, y), -y);
+      if (!shown) { ground.scene.add(obj); shown = true; }
+      if (pulse) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); } // once on the tap, then still
+      ground.requestRender();
+    },
+    hide() { if (shown) { ground.scene.remove(obj); shown = false; ground.requestRender(); } },
+  };
+}
+
 /** A crosshair: a ring with four ticks. */
 const LOCATE_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1.5v4M11 16.5v4M1.5 11h4M16.5 11h4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
 
 /** The flight to the visitor takes this long (ms). */
 const FLIGHT_MS = 1200;
+const FINDING = "Finding where you are…";
 
-/** Wire the location button into the dock (just before the voice slot, so the microphone sits beside it) and, with
+/** Wire the location button into the dock (between the trees-and-buildings switch and Add) and, with
  *  `opening` (the question asked at page open), move to the visitor once the ground shows if they are inside the area.
- *  Returns the button. */
+ *  One tap finds the visitor; two turn the compass on (see the head of this file). Returns the button. */
 export function standWhereYouStand(app: App, ground: Ground, opening: Promise<GeoResult>, placeName: string): HTMLButtonElement {
   const standing = (r: GeoResult) => standingFrom(r, (lat, lon) => ground.grids.toLocal(lat, lon), (x, y) => ground.region.contains(x, y), ground.start);
   const button = document.createElement("button");
   button.type = "button"; button.className = "dock-button icon"; button.id = "locate";
-  button.title = "Show where I am";
+  button.title = "Show where I am. Tap twice to turn the map the way you face";
   button.setAttribute("aria-label", "Show where I am");
+  button.setAttribute("aria-pressed", "false"); // pressed while the compass turns the map
   button.innerHTML = LOCATE_GLYPH;
   const end = ground.controls.dock.end;
-  end.insertBefore(button, end.querySelector("#voice-slot"));
+  end.insertBefore(button, end.querySelector("#dock-add"));
 
+  const rig = ground.rig;
+  const compass = followTheCompass(rig, (line) => app.status(line, "info"), (on) => button.setAttribute("aria-pressed", String(on)));
+  const figure = standAFigure(ground);
+  /** The figure follows the phone from the first position inside the area on (the camera does not: the view is the
+   *  visitor's). `watched` is the watch's latest answer: a tap uses it at once instead of asking again (a browser
+   *  that is already watching can keep a second question waiting for a position newer than the one it has). */
+  let watching = false, watched: GeoResult | null = null;
+  const watch = (): void => {
+    if (watching || typeof navigator === "undefined" || !navigator.geolocation?.watchPosition) return;
+    watching = true;
+    try {
+      navigator.geolocation.watchPosition((p) => {
+        watched = { fix: { lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy } };
+        const s = standing(watched);
+        if (s.kind === "here") figure.put(s.pose.x, s.pose.y, false); else figure.hide();
+      }, () => { watched = null; }, { enableHighAccuracy: true, maximumAge: 5000 }); // lost: the next tap asks afresh and says why
+    } catch { /* no watch: the figure stays where the last tap put it */ }
+  };
+  /** The view over the visitor; with the compass on it keeps the heading the compass gave it. */
+  const flyTo = (pose: Pose): void => { void rig.fly(rig.following ? { ...pose, headingDeg: rig.target.headingDeg } : pose, FLIGHT_MS); };
+
+  let shownLine = "";
+  app.on("status", (s) => { shownLine = s.text; });
   let asking = false;
-  button.addEventListener("click", () => {
+  const show = (r: GeoResult): void => {
+    const s = standing(r);
+    if (s.kind !== "here") { app.status(sayWhere(s, placeName), "info"); return; }
+    if (shownLine === FINDING) app.clearStatus(); // found: the map and the figure say it
+    figure.put(s.pose.x, s.pose.y, true);
+    watch();
+    flyTo(s.pose);
+  };
+  const find = (): void => {
+    if (watched) { show(watched); return; }
     if (asking) return;
     asking = true; button.setAttribute("aria-busy", "true");
-    app.status("Finding where you are…", "busy");
-    void askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 }).then((r) => {
-      const s = standing(r);
-      if (s.kind === "here") { app.status("Showing where you are", "info"); void ground.rig.fly(s.pose, FLIGHT_MS); }
-      else app.status(sayWhere(s, placeName), "info");
-    }).finally(() => { asking = false; button.removeAttribute("aria-busy"); });
+    app.status(FINDING, "busy");
+    void askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 }).then(show).finally(() => { asking = false; button.removeAttribute("aria-busy"); });
+  };
+
+  let lastTap: number | null = null, tapEndedCompass = false;
+  button.addEventListener("click", (ev) => {
+    if (tapIs(lastTap, ev.timeStamp) === "second") {
+      // the double tap: on, unless its first tap has just turned the compass off
+      lastTap = null;
+      if (!tapEndedCompass) compass.start();
+      return;
+    }
+    lastTap = ev.timeStamp;
+    tapEndedCompass = compass.on;
+    compass.stop();
+    find();
   });
 
   // Opening: the answer was asked for while the ground loaded; use it if it still helps.
   void opening.then((r) => {
     const s = standing(r);
-    if (s.kind === "here" && willFlyOnOpen(location.search, ground.rig.target, ground.start)) void ground.rig.fly(s.pose, FLIGHT_MS);
+    if (s.kind !== "here") return;
+    figure.put(s.pose.x, s.pose.y, false);
+    watch();
+    if (willFlyOnOpen(location.search, rig.target, ground.start)) flyTo(s.pose);
   });
   return button;
 }

@@ -4,7 +4,9 @@
 // low near the ground. Wheel and pinch zoom about the ground point under the cursor, left-drag pans,
 // right- or Shift-drag turns, so does a double-click held and dragged (and two fingers twisting); the
 // arrows, WASD, Q and E steer, a plain double-click recentres. A flight (37) moves it by the clock instead, until it
-// lands or a hand (a press, the wheel, a key) or another move stops it.
+// lands or a hand (a press, the wheel, a key) or another move stops it. And a heading can be followed (the phone's
+// compass, 39): the view turns to it wherever it is, through a flight too, until a hand turns the view or a move
+// asks for a heading of its own.
 // Every change is damped toward its target, and `update` says whether the view still
 // moves, so the scene renders only while it does.
 import { MathUtils, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
@@ -155,6 +157,8 @@ export interface RigOptions {
   onWake?(): void;
 }
 
+/** A move whose heading is within this (degrees) of the view's keeps the heading: it does not end a followed one. */
+const KEEPS_HEADING_DEG = 1;
 /** The least height the camera keeps above the ground under it (m). */
 const CLEARANCE_M = 2;
 
@@ -185,6 +189,10 @@ export class CameraRig {
   private flight: { from: Pose; to: Pose; start: number; ms: number; done: (landed: boolean) => void } | null = null;
   private readonly steering = new Set<Steer>();
   private readonly scratch = new PerspectiveCamera();
+  /** The heading the view follows (the phone's compass, 39), or null while nothing has it. */
+  private followed: number | null = null;
+  /** Told when something else took the heading back: a hand's turn, or a move to a pose with a heading of its own. */
+  onHeadingTaken: () => void = () => undefined;
 
   constructor(readonly camera: PerspectiveCamera, private readonly opts: RigOptions) {
     this.config = opts.config ?? RIG;
@@ -198,8 +206,31 @@ export class CameraRig {
     return { focus: [r(this.pose.x), r(this.pose.y), r(this.focusZ)], heading: r(this.pose.headingDeg), distance: r(this.pose.distance), pitch: r(this.pitchDeg) };
   }
 
+  /** Follow a heading: the view turns to it, damped, and keeps to it as it changes; the focus and the zoom stay the
+   *  hand's and every move's, and a flight under way carries on and lands on it. `null` lets go, leaving the view as
+   *  it is. */
+  follow(deg: number | null): void {
+    this.followed = deg === null ? null : MathUtils.euclideanModulo(deg, 360);
+    if (deg !== null) this.wake();
+  }
+  get following(): boolean { return this.followed !== null; }
+  /** Something else sets the heading: whoever followed one is told, once. */
+  private takeHeading(): void {
+    if (this.followed === null) return;
+    this.followed = null;
+    this.onHeadingTaken();
+  }
+  /** A move to a pose takes the heading back unless it keeps the one the view has (callers that only move the focus
+   *  pass the heading they read from the rig, the pose's or the target's). */
+  private moveTakesHeading(deg: number): void {
+    if (this.followed === null) return;
+    const far = (from: number) => Math.abs(wrap180(deg - from)) > KEEPS_HEADING_DEG;
+    if (far(this.pose.headingDeg) && far(this.target.headingDeg)) this.takeHeading();
+  }
+
   /** Go to a pose (animated with the same damping unless `animate` is false). */
   goTo(view: Pose, animate = true): void {
+    this.moveTakesHeading(view.headingDeg);
     this.stopFlight();
     this.anchor = null;
     Object.assign(this.target, view);
@@ -224,7 +255,7 @@ export class CameraRig {
     this.wake();
   }
   setDistance(d: number): void { this.stopFlight(); this.target.distance = d; this.clampTarget(); this.wake(); }
-  setHeading(deg: number): void { this.stopFlight(); this.target.headingDeg = deg; this.clampTarget(); this.wake(); }
+  setHeading(deg: number): void { this.takeHeading(); this.stopFlight(); this.target.headingDeg = deg; this.clampTarget(); this.wake(); }
 
   /** Move the focus target by local metres (east, north). */
   panBy(dx: number, dy: number): void {
@@ -255,11 +286,12 @@ export class CameraRig {
     return groundUnder(this.scratch, ndc, zT, out);
   }
 
-  turnBy(deg: number): void { this.stopFlight(); this.target.headingDeg += deg; this.clampTarget(); this.wake(); }
+  turnBy(deg: number): void { this.takeHeading(); this.stopFlight(); this.target.headingDeg += deg; this.clampTarget(); this.wake(); }
   recentre(x: number, y: number): void { this.stopFlight(); this.anchor = null; this.target.x = x; this.target.y = y; this.clampTarget(); this.wake(); }
 
   steer(s: Steer, on: boolean): void {
     if (on === this.steering.has(s)) return;
+    if (on && (s === "turn-left" || s === "turn-right")) this.takeHeading();
     if (on) this.stopFlight();
     if (on) this.steering.add(s); else this.steering.delete(s);
     this.wake();
@@ -271,6 +303,7 @@ export class CameraRig {
   /** Fly to a pose over `ms` (37's curve; none: straight there): resolves true when it lands, false when a hand or
    *  another move stops it first (the view stays where the flight had got to). */
   fly(to: Pose, ms: number): Promise<boolean> {
+    this.moveTakesHeading(to.headingDeg);
     this.stopFlight();
     const goal = { ...to };
     if (ms <= 0) { this.goTo(goal, false); return Promise.resolve(true); }
@@ -296,6 +329,7 @@ export class CameraRig {
     if (this.flight) return this.flyFrame();
     const c = this.config, dt = MathUtils.clamp(dtSec, 0, 1), k = dampFactor(c.damping, dt);
     const p = this.pose, t = this.target;
+    if (this.followed !== null) t.headingDeg = this.followed;
     if (this.steering.size) {
       const step = c.keyPanPerSecond * t.distance * dt, h = MathUtils.degToRad(t.headingDeg);
       // forward is away from the camera (the bearing opposite the heading); right is a quarter turn clockwise of it
@@ -338,6 +372,7 @@ export class CameraRig {
   /** A frame of the flight: the pose by the clock, the focus height following, landed at the end. */
   private flyFrame(): boolean {
     const f = this.flight!, t = Math.min(1, (performance.now() - f.start) / f.ms);
+    if (this.followed !== null) f.to.headingDeg = this.followed; // the flight lands on the heading being followed
     Object.assign(this.pose, flightPose(f.from, f.to, t));
     this.clampPose();
     Object.assign(this.target, this.pose);
@@ -458,8 +493,10 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     rig.interacting = true;
     if (gesture.kind === "pan") rig.dragTo(gesture.grab, ndcOf(p.x, p.y, ndc));
     else if (gesture.kind === "turn") {
-      rig.turnBy(-(p.x - gesture.lastX) * rig.config.dragTurnDegPerPixel); gesture.lastX = p.x;
       if (gesture.double && pressedAt && Math.hypot(p.x - pressedAt.x, p.y - pressedAt.y) > rig.config.doublePressPx) doubleTurned = true;
+      // while the compass has the heading, a double tap's wobble is not a turn: only a press that has moved as one takes it back
+      if (rig.following && gesture.double && !doubleTurned) { gesture.lastX = p.x; return; }
+      rig.turnBy(-(p.x - gesture.lastX) * rig.config.dragTurnDegPerPixel); gesture.lastX = p.x;
     }
     else if (pointers.size >= 2) {
       const g = two();

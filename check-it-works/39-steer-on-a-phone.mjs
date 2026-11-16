@@ -33,7 +33,9 @@ if (/:5112\b/.test(api ?? base.toString()) && !args.includes("--allow-shared")) 
 const t0 = Date.now();
 const log = (m) => console.log(`[${Math.round((Date.now() - t0) / 1000)} s] ${m}`);
 setTimeout(() => { console.log("watchdog: 14 minutes, stopping"); process.exit(3); }, 14 * 60_000).unref();
-const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const gl = opt("--gl", "swiftshader"); // metal: this Mac's GPU, still headless (as 74)
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
+const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
 const errors = [];
 const verdicts = new Map();
 const numbers = {};

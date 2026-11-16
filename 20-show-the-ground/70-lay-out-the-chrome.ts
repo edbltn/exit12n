@@ -1,12 +1,13 @@
 // The viewer's chrome around the scene, one menu at a time, in two tiers (mobile-minimal, 2026-11-10): what every
 // visitor needs is on screen, everything else is one tap away behind More. A quiet top bar: the name, the tools later
 // steps put in it on a desk (Add, Select, then the slot for Undo and Redo; on a phone Add moves down to the dock and
-// the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and More,
+// the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and at its
+// right end (index.html's #bar-end, since 2026-11-16) the microphone's slot and More, a small three-line button,
 // whose window holds the rest: its rows (Hotspots, the start view, Your name, How to move the view, About this map,
 // Export; each step adds its own), whose drawings show (the Mine and Others' switches), the Proposals list (55 fills
 // it), What's there (each layer's toggle, kept between visits) and the Colours (55 places the key). The dock along the
-// bottom, in the thumb's reach: the top proposals (86 fills it), the one switch for the trees and buildings, a slot for
-// a microphone, and on a phone Add. The zoom cluster (a desk's), the status line every step reports into (loading,
+// bottom, in the thumb's reach: the top proposals (86 fills it), the one switch for the trees and buildings, the
+// location button (39 puts it in), and on a phone Add. The zoom cluster (a desk's), the status line every step reports into (loading,
 // errors), the rail's "Yours, hidden: N" line (my drawings left with no +, with Show again; the drawing step fills
 // it), and the About plate (the map's sources, 85-credit-the-sources.ts). Also the HTML escaping and the
 // focus-keeping render every step's chrome uses. And the windows (2026-11-04): the cards in the rail (the hotspots,
@@ -71,7 +72,7 @@ export interface Chrome {
   /** A row of the More window (a step's own: the Hotspots, Export); `order` places it among the others. */
   addMoreRow(id: string, label: string, onClick: () => void, order?: number): HTMLButtonElement;
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
-   *  microphone's slot, Add on a phone). */
+   *  location button, Add on a phone). */
   dock: { start: HTMLElement; end: HTMLElement };
   /** The rail's "Yours, hidden: N (Bench, Tree)" line with Show again: my drawings left with no + (the drawing step
    *  sets it on every change; an empty list hides the line). `showAgain` casts my + back on one. */
@@ -183,10 +184,8 @@ const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], 
  *  (`#layers-button`, `#layers`) so the styles and the checks that reach for them still do. */
 function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   const box = document.getElementById("layers")!;
-  const button = document.getElementById("layers-button")!;
-  button.textContent = "More";
+  const button = document.getElementById("layers-button")!; // index.html draws it: three lines, named "More" for a screen reader
   box.setAttribute("aria-labelledby", "layers-title");
-  button.setAttribute("aria-label", "More");
   // the rows other steps have put in (index.html's #more-actions) stay, under the head
   const rows = box.querySelector<HTMLElement>("#more-actions") ?? Object.assign(document.createElement("div"), { id: "more-actions" });
   box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })), !window.matchMedia(NARROW_WINDOWS).matches);
@@ -264,8 +263,8 @@ function liveDot(): (state: LiveState) => void {
   const word = document.createElement("span");
   word.className = "word";
   chip.append(glyph, word);
-  const layersButton = document.getElementById("layers-button");
-  if (layersButton?.parentElement) layersButton.parentElement.insertBefore(chip, layersButton);
+  const barEnd = document.getElementById("bar-end");
+  if (barEnd?.parentElement) barEnd.parentElement.insertBefore(chip, barEnd);
   else document.getElementById("toolbar")?.appendChild(chip);
   return (state) => {
     chip.hidden = !liveShows(state, window.matchMedia(NARROW_WINDOWS).matches);
@@ -526,8 +525,8 @@ function moreRow(app: App, id: string, label: string, onClick: () => void, order
 const TREES_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="7" cy="8" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 12.5V19" stroke="currentColor" stroke-width="1.4"/><path d="M12 19V7h6v12M14 10h2M14 13h2M14 16h2" fill="none" stroke="currentColor" stroke-width="1.4"/><path class="strike" d="M3 20 20 3" stroke="currentColor" stroke-width="1.6"/></svg>`;
 
 /** The dock along the bottom (a phone's thumb reach; a desk's lower edge): the top proposals at its start, then the
- *  trees-and-buildings switch, the microphone's slot (#voice-slot, empty until a later step fills it) and, on a phone,
- *  Add (the toolbar's tools move here under 900 px and back above it); and, until the first selection on this device,
+ *  trees-and-buildings switch, the location button (39 puts it before Add) and, on a phone, Add (the toolbar's tools
+ *  move here under 900 px and back above it; the microphone was here until 2026-11-16 and is in the top bar now); and, until the first selection on this device,
  *  one line over it on a phone saying how to vote. */
 function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; end: HTMLElement } {
   const dock = document.getElementById("dock") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "dock" }));
@@ -549,9 +548,8 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
   });
   app.on("layer", ({ layer }) => { if (layer === "trees" || layer === "buildings") paint(); });
   paint();
-  const voice = Object.assign(document.createElement("span"), { className: "voice-slot", id: "voice-slot" });
   const add = Object.assign(document.createElement("span"), { className: "dock-add", id: "dock-add" });
-  end.append(both, voice, add);
+  end.append(both, add);
   // Add goes down to the dock on a phone and back to the bar on a desk
   const tools = document.getElementById("tools"), logo = document.querySelector("#toolbar .logo");
   const place = () => {
