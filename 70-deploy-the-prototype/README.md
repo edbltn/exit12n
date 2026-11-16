@@ -80,7 +80,7 @@ A fix reaches a phone that has the Riverside page open in about a minute, with o
     70-deploy-the-prototype/85-roll-back-a-release.sh --env riverside --list
     70-deploy-the-prototype/85-roll-back-a-release.sh --env riverside --to SEQ      (or --previous)
 
-Exit 12N is not on it: production deploys from `main` through the Actions, as above. The fast lane's settings are in `fast-lane.json`.
+Exit 12N is not on it: production deploys from `main` through the Actions, as above. The fast lane's settings are in `fast-lane.json`. For an environment on it, `30-publish-the-site.sh` by hand refuses and names the command, because phones load the build the pointer names and a build put on the site alone would change nothing they see; `20-deploy-the-api.sh` by hand is still the way to a new image, followed by the command.
 
 The page on the site does not change for a fix. `index.html` carries a loader (`03-load-the-build.ts`, put there by `00-set-up/40-put-in-the-loader.ts`) in place of a script tag. The loader asks the builds service (`55-serve-the-builds/`) for a signed pointer, never cached, checks the release key's signature and that the pointer's sequence number is not below one this browser has already accepted, and loads the build the pointer names with Subresource Integrity. If the service does not answer in 3 s, or anything fails its check, it loads `build.json` beside the page (the site's own copy of the last ordinary publish), and failing that the build written into the page itself. Exit 12N's page has the same loader with no pointer to ask, so a page cached for ten minutes still loads the latest build there too.
 

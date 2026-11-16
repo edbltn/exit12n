@@ -29,6 +29,14 @@ case "$ENVIRONMENT" in
   *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 
+# An environment on the fast lane (fast-lane.json) is published by 80-ship-a-fix.sh: its phones load the build the signed
+# pointer names, so putting a build on the site alone changes nothing they see. That command runs this script afterwards,
+# for the copy a phone falls back to.
+if [ -z "${EXIT12N_SITE_COPY:-}" ] && python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["envs"] else 1)' "$ROOT/70-deploy-the-prototype/fast-lane.json" "$ENVIRONMENT" 2>/dev/null; then
+  echo "$ENVIRONMENT is published through the fast lane: run  70-deploy-the-prototype/80-ship-a-fix.sh --env $ENVIRONMENT" >&2
+  echo "(phones load the build its signed pointer names; this script alone would only change the copy they fall back to. EXIT12N_SITE_COPY=1 does just that.)" >&2
+  exit 1
+fi
 [ -f "$ROOT/dist/index.html" ] || { echo "No dist/: run 10-build-the-client.sh first"; exit 1; }
 # build.json (00-set-up/40-put-in-the-loader.ts) says which environment and which build dist/ is
 built() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$ROOT/dist/build.json" "$1"; }

@@ -255,4 +255,8 @@ STARTED=$SECONDS TIMES=""
 timed() { local name="$1" t=$SECONDS; shift; "$@"; TIMES="$TIMES $name=$((SECONDS - t))s"; echo "== stopwatch: $name took $((SECONDS - t)) s"; }
 [ "$MODE" = deploy ] || timed provision provision
 [ "$MODE" = provision ] || timed deploy deploy
+# An environment on the fast lane keeps a record of each release's API revision: this full deploy is not in it yet.
+if [ "$MODE" != provision ] && python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["envs"] else 1)' "$HERE/fast-lane.json" "$ENVIRONMENT" 2>/dev/null; then
+  echo "== $ENVIRONMENT is on the fast lane: run  70-deploy-the-prototype/80-ship-a-fix.sh --env $ENVIRONMENT  next, so a release records this image (and the page, if it changed, goes out)"
+fi
 echo "== stopwatch:$TIMES total=$((SECONDS - STARTED))s"

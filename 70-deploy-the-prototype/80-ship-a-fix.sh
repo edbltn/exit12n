@@ -217,12 +217,12 @@ echo "   Logs: $RUN"
 # ── 5. the site's copy, afterwards (not counted) ────────────────────────
 if [ -n "$SITE_COPY" ]; then
   echo "== now the site's own copy (what a phone gets when the builds service is slow): the ordinary publish of this build, a minute or two"
-  if "$HERE/30-publish-the-site.sh" --env "$ENVIRONMENT" --wait > "$RUN/site-copy.log" 2>&1; then
+  if EXIT12N_SITE_COPY=1 "$HERE/30-publish-the-site.sh" --env "$ENVIRONMENT" --wait > "$RUN/site-copy.log" 2>&1; then
     tail -2 "$RUN/site-copy.log" | sed 's/^/   /'
   else
     tail -15 "$RUN/site-copy.log"
     echo "!! THE SITE'S COPY WAS NOT UPDATED. Release $SEQ is live through the fast lane, but a phone that falls back to the site gets build ${SITE_BUILD:-?}." >&2
-    echo "!! Run  70-deploy-the-prototype/30-publish-the-site.sh --env $ENVIRONMENT --wait  until it passes." >&2
+    echo "!! Run  EXIT12N_SITE_COPY=1 70-deploy-the-prototype/30-publish-the-site.sh --env $ENVIRONMENT --wait  until it passes." >&2
     exit 4
   fi
 fi
