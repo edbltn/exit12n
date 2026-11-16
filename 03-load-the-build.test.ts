@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
-import { describe, expect, it } from "vitest";
-import { checkedInfo, chooseTheBuilds, loadTheBuild, readThePointer, verifiedPointer, type Boot, type BuildInfo, type LoaderConfig, type LoaderDeps, type Pointer } from "./03-load-the-build";
+import { describe, expect, it, vi } from "vitest";
+import { SCRIPT_WAIT_MS, checkedInfo, chooseTheBuilds, loadTheBuild, readThePointer, verifiedPointer, type Boot, type BuildInfo, type LoaderConfig, type LoaderDeps, type Pointer } from "./03-load-the-build";
 
 const subtle = webcrypto.subtle as unknown as SubtleCrypto;
 const SERVICE = "https://builds.example";
@@ -184,53 +184,115 @@ describe("which build loads", () => {
 });
 
 describe("loading it", () => {
-  function page(already: string[] = []) {
+  // A page as a browser treats it where it matters here: taking a script element out again does NOT stop it. Once it has
+  // been put in the page it runs when its bytes arrive, so `ran` counts every script ever put in that did not fail.
+  function page(already: string[] = [], readyState = "interactive") {
     type El = { name: string; attrs: Record<string, string>; listeners: Record<string, () => void>; removed: boolean } & Record<string, unknown>;
     const made: El[] = [];
     const own = already.map((href) => ({ href, removed: false, remove() { this.removed = true; } }));
-    const doc = { own, head: { append: (el: El) => { made.push(el); } }, querySelectorAll: () => own,
+    const waiting: (() => void)[] = [];
+    const doc = { own, readyState, head: { append: (el: El) => { made.push(el); } }, querySelectorAll: () => own,
+      addEventListener: (_: string, f: () => void) => { waiting.push(f); },
       createElement: (name: string) => { const el: El = { name, attrs: {}, listeners: {}, removed: false, setAttribute(k: string, v: string) { el.attrs[k] = v; }, addEventListener(k: string, f: () => void) { el.listeners[k] = f; }, remove() { el.removed = true; } }; return el; } };
-    const win: { __exit12nBoot?: Boot } = {};
-    return { doc: doc as unknown as Document, win: win as unknown as Window, made, boot: () => win.__exit12nBoot };
+    const win: { __exit12nBoot?: Boot; __exit12nBoots?: Boot[] } = {};
+    const scripts = () => made.filter((e) => e.name === "script");
+    const links = () => made.filter((e) => e.name === "link");
+    return { doc: doc as unknown as Document, win: win as unknown as Window, made, scripts, links, boot: () => win.__exit12nBoot, boots: () => win.__exit12nBoots, parsed: () => waiting.forEach((f) => f()) };
   }
   const boot = (source: Boot["source"], build: string, root: string): Boot => ({ source, root, info: info(build), pointer: null, config: {} as LoaderConfig, notes: [] });
   const settle = () => new Promise((r) => setTimeout(r, 0));
+  const service = () => boot("service", "new", `${SERVICE}/riverside/new/`);
+  const baked = () => boot("baked", "baked", "https://site/riverside/");
 
   it("adds the stylesheet and the script with their integrity, and tells the app what was chosen", () => {
-    const { doc, win, made, boot: chosen } = page();
-    loadTheBuild(boot("service", "new", `${SERVICE}/riverside/new/`), async () => [boot("baked", "baked", "https://site/riverside/")], doc, win);
+    const { doc, win, made, boot: chosen, boots } = page();
+    loadTheBuild(service(), async () => [baked()], doc, win);
     expect(made.map((e) => [e.name, e.href ?? e.src, e.attrs.integrity, e.attrs.crossorigin])).toEqual([
       ["link", `${SERVICE}/riverside/new/assets/index.css`, SRI, "anonymous"], ["script", `${SERVICE}/riverside/new/assets/index-new.js`, SRI, "anonymous"]]);
     expect(made[1]!.type).toBe("module");
     expect(chosen()?.source).toBe("service");
+    expect(boots()?.map((b) => b.source)).toEqual(["service"]);
   });
 
   it("leaves alone a stylesheet the page already carries (the build it was published with)", () => {
     const { doc, win, made } = page(["https://site/riverside/assets/index.css"]);
-    loadTheBuild(boot("baked", "baked", "https://site/riverside/"), async () => [], doc, win);
+    loadTheBuild(baked(), async () => [], doc, win);
     expect(made.map((e) => e.name)).toEqual(["script"]);
   });
 
   it("lets another build's stylesheet take the place of the page's own once it is in", () => {
-    const { doc, win, made } = page(["https://site/riverside/assets/index-old.css"]);
-    loadTheBuild(boot("service", "new", `${SERVICE}/riverside/new/`), async () => [], doc, win);
+    const { doc, win, links } = page(["https://site/riverside/assets/index-old.css"]);
+    loadTheBuild(service(), async () => [], doc, win);
     const own = (doc as unknown as { own: { removed: boolean }[] }).own;
     expect(own[0]!.removed).toBe(false); // styled by the old one until the new one arrives
-    made[0]!.listeners.load!();
+    links()[0]!.listeners.load!();
     expect(own[0]!.removed).toBe(true);
   });
 
-  it("falls to the next build when the script or the stylesheet does not load or fails its integrity, taking back what it added, once", async () => {
-    for (const which of [0, 1]) { // the stylesheet, the script
-      const { doc, win, made, boot: chosen } = page();
-      loadTheBuild(boot("service", "new", `${SERVICE}/riverside/new/`), async () => [boot("baked", "baked", "https://site/riverside/")], doc, win);
-      made[which]!.listeners.error!();
-      made[1 - which]!.listeners.error!(); // the other failing too changes nothing more
-      await settle();
-      expect(made.slice(0, 2).every((e) => e.removed)).toBe(true);
-      expect(made.slice(2).map((e) => e.href ?? e.src)).toEqual(["https://site/riverside/assets/index.css", "https://site/riverside/assets/index-baked.js"]);
-      expect(chosen()?.source).toBe("baked");
-      expect(chosen()?.notes.length).toBe(1);
-    }
+  it("never starts a second copy of the app because a stylesheet failed: the stylesheet is tried once more, then the page keeps its own", async () => {
+    // review 2, finding 1: a script already put in the page still runs when it is taken out again, so a stylesheet's
+    // failure must never bring another build's script
+    vi.useFakeTimers();
+    try {
+      const { doc, win, scripts, links, boot: chosen } = page(["https://site/riverside/assets/index-old.css"]);
+      loadTheBuild(service(), async () => [baked()], doc, win);
+      links()[0]!.listeners.error!(); // 503 from the service for the stylesheet
+      scripts()[0]!.listeners.load!(); // the script itself came
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(links().length).toBe(2); // the same stylesheet, once more
+      expect(links()[1]!.href).toBe(`${SERVICE}/riverside/new/assets/index.css`);
+      links()[1]!.listeners.error!();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(scripts().length).toBe(1); // one script, ever
+      expect(scripts()[0]!.removed).toBe(false);
+      expect(links().length).toBe(2);
+      expect((doc as unknown as { own: { removed: boolean }[] }).own[0]!.removed).toBe(false); // the page's own stylesheet stays
+      expect(chosen()?.source).toBe("service");
+      expect(chosen()?.notes).toEqual(["service: the stylesheet assets/index.css did not load, twice; the page keeps its own"]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("falls to the next build when the script fails its integrity or is not there (it will never run), taking back what it added", async () => {
+    const { doc, win, made, scripts, boot: chosen, boots } = page();
+    loadTheBuild(service(), async () => [baked()], doc, win);
+    scripts()[0]!.listeners.error!();
+    scripts()[0]!.listeners.error!(); // again changes nothing more
+    await settle();
+    expect(made.slice(0, 2).every((e) => e.removed)).toBe(true);
+    expect(made.slice(2).map((e) => e.href ?? e.src)).toEqual(["https://site/riverside/assets/index.css", "https://site/riverside/assets/index-baked.js"]);
+    expect(chosen()?.source).toBe("baked");
+    expect(chosen()?.notes).toEqual(["service: assets/index-new.js did not load"]);
+    expect(boots()?.map((b) => b.source)).toEqual(["service", "baked"]); // both are there for a script to find its own by
+  });
+
+  it("falls to the next build when the script has not come in time, and not after it has", async () => {
+    // review 2, finding 4: the pointer answered, then the script stalls; the late one may still run, which the app's
+    // own start guard handles (05-start-the-app.ts)
+    vi.useFakeTimers();
+    try {
+      const slow = page();
+      loadTheBuild(service(), async () => [baked()], slow.doc, slow.win);
+      await vi.advanceTimersByTimeAsync(SCRIPT_WAIT_MS + 10);
+      expect(slow.scripts().map((e) => e.src)).toEqual([`${SERVICE}/riverside/new/assets/index-new.js`, "https://site/riverside/assets/index-baked.js"]);
+      expect(slow.boot()?.notes).toEqual([`service: assets/index-new.js had not loaded in ${SCRIPT_WAIT_MS / 1000} s`]);
+      await vi.advanceTimersByTimeAsync(10 * SCRIPT_WAIT_MS); // the last source is never given up on
+      expect(slow.scripts().length).toBe(2);
+
+      const fast = page();
+      loadTheBuild(service(), async () => [baked()], fast.doc, fast.win);
+      fast.scripts()[0]!.listeners.load!();
+      await vi.advanceTimersByTimeAsync(10 * SCRIPT_WAIT_MS);
+      expect(fast.scripts().length).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("waits for the page to be parsed before the script goes in (the app looks for the page's own elements at once)", () => {
+    // review 2, finding 17
+    const { doc, win, scripts, links, parsed } = page([], "loading");
+    loadTheBuild(service(), async () => [], doc, win);
+    expect(links().length).toBe(1); // the stylesheet need not wait
+    expect(scripts().length).toBe(0);
+    parsed();
+    expect(scripts().length).toBe(1);
   });
 });

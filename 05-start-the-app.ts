@@ -19,10 +19,12 @@ import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
+import { startOnce } from "@show-the-ground/13-know-the-build";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
 import { SurfaceRouter } from "@draw-proposals/30-request-a-route";
+import { photosInFlight } from "@draw-proposals/88-attach-a-photo";
 import type { Describer } from "@describe-hotspots/00-describe-hotspots";
 import { speakToTheMapHere } from "@speak-to-the-map/00-speak-to-the-map";
 import type { Voice } from "@speak-to-the-map/40-show-the-microphone";
@@ -174,7 +176,10 @@ async function main(app: App, debug: DebugHandle) {
   // the build this page runs, small in the More menu, and a newer one taken when nothing is in progress (16)
   debug.builds = takeNewBuilds({
     say: (line) => sayWhenReady(app, line, "info"),
-    atRest: () => (debug.voice?.view().state ?? "idle") === "idle" && tools.mode() === "select" && tools.unsaved().length === 0 && !app.state.moving,
+    // nothing in the visitor's hands and nothing on its way: the voice idle, no tool armed, no shape being drawn, moved or
+    // reshaped, no save or photo still going to the API or failed and waiting to go again, the camera still
+    atRest: () => (debug.voice?.view().state ?? "idle") === "idle" && tools.mode() === "select" && !tools.busy() && tools.writesInFlight() === 0
+      && tools.unsaved().length === 0 && photosInFlight() === 0 && !app.state.moving,
     camera: () => { const c = ground.rig.state(); return { x: c.focus[0], y: c.focus[1], headingDeg: c.heading, distance: c.distance }; },
     selected: () => tools.selected()?.id ?? null,
   }) ?? undefined;
@@ -190,10 +195,17 @@ async function main(app: App, debug: DebugHandle) {
   app.setPhase("ready");
 }
 
-const app = new App();
-const debug: DebugHandle = { state: app.state };
-window.exit12n = debug;
-main(app, debug).catch((err: unknown) => {
-  app.setPhase("failed");
-  app.report(err, "Failed to start");
-});
+// The app starts once. The loader (03-load-the-build.ts) may have put a second build's script in the page when the first
+// was slow to come, and a script once in the page runs whenever its bytes arrive: the first to run is the app, and any
+// other stops here.
+if (startOnce(window as unknown as { __exit12nStarted?: boolean })) {
+  const app = new App();
+  const debug: DebugHandle = { state: app.state };
+  window.exit12n = debug;
+  main(app, debug).catch((err: unknown) => {
+    app.setPhase("failed");
+    app.report(err, "Failed to start");
+  });
+} else {
+  console.warn("exit12n: a second copy of the app was loaded and did not start");
+}
