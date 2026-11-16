@@ -91,6 +91,7 @@ export const TYPE_DEFAULTS: Record<string, Defaults> = {
   "playground": { widthM: 15, shape: "square" },
   "market-stalls": { widthM: 12, shape: "square" },
   "tennis-court": { widthM: 16, shape: "square" },
+  "clay-tennis-court": { widthM: 16, shape: "square" },
   "basketball-court": { widthM: 20, shape: "square" },
   // the NYC parkitecture of 2026-11-01 (parkitecture-research.md): for a court or a pit the square is the outline and
   // the stamp, the side its envelope's long side; the model paves the real envelope inside it
@@ -179,7 +180,7 @@ export const CUSTOM_TYPE_ID = "create-your-own";
  *  2026-11-01 (pickleball, the sand pit, the rings) and the rest of the parkitecture, City Edit's other point types
  *  after, "create your own" last. */
 const PLACE_FIRST = ["add-tree", "add-bench", "add-seating", "food-truck", "ping-pong-table", "skate-park", "add-planter-boxes", "add-intersection-lighting", "add-bus-shelter",
-  "playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden",
+  "playground", "tennis-court", "clay-tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden",
   "pickleball-court", "sand-volleyball-court", "ring-trek", "handball-court", "bocce-court", "mini-pitch", "fitness-station", "swings", "climbing-boulder", "chess-tables", "spray-shower",
   "picnic-area", "pergola", "shade-sail", "scenic-overlook", "performance-stage", "amphitheater", "community-garden", "lawn", "pollinator-meadow", "kayak-launch",
   "barbecue-area", "cafe-kiosk", "bike-repair-stand", "wayfinding-sign", "comfort-station", "drinking-fountain", "litter-and-recycling-bins", "dog-run", "granite-blocks"];

@@ -196,3 +196,16 @@ def test_a_house_named_after_someone_is_sayable_by_what_it_is():
         assert got.sure and leaf["id"] == "peter-jay-sharp-volunteer-house", (said, got, leaf and leaf["id"])
     got, leaf = resolve(index, "the field house")
     assert got.sure and leaf["id"] == "102nd-street-field-house"
+
+
+@pytest.mark.parametrize("said", ["the clay courts", "clay tennis court", "the clay tennis courts", "red clay courts"])
+def test_the_clay_courts_are_said_as_clay_and_are_the_ones_at_w_95th_and_w_96th(said):
+    """Riverside Park's clay courts (NYC Parks' M071-ZN23-TENNIS-1 to 10, "Tennis, Clay") are where the index puts "the clay
+    courts"; the hard courts at W 120th St (M071-ZN17, "Tennis, Asphalt") are not (Eric, 2026-11-16)."""
+    index = bvi.build("riverside-85-120", ROOT)
+    got, place = resolve(index, said)
+    assert place is not None and got.sure, said
+    assert place["nearStreet"] in (95, 96) or place["id"] == "riverside-clay-tennis-association", (said, place["id"])
+    hard = [x for x in leaves(index) if x["id"] in ("tennis-courts-near-w-120th-st", "over-the-tracks-119th-street-tennis-cour")]
+    for h in hard:
+        assert not any("clay" in a.lower() for a in h.get("aka", [])), h["id"]

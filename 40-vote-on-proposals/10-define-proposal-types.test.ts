@@ -65,9 +65,9 @@ describe("proposal types", () => {
     expect(ids.some((id) => id.startsWith("remove-") || id.startsWith("move-"))).toBe(false); // the change types are made by selecting a thing, never placed
     expect(TYPES_BY_ID.get("skate-park")).toMatchObject({ kind: "point", shape: "square" });
     expect(TYPES_BY_ID.get("add-a-path")).toMatchObject({ kind: "line" });
-    for (const id of ["playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden"]) expect(ids.slice(0, 15)).toContain(id);
+    for (const id of ["playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden"]) expect(ids.slice(0, 16)).toContain(id);
     // Eric's three (2026-11-01) come right after the family presets, before City Edit's street types
-    for (const id of ["pickleball-court", "sand-volleyball-court", "ring-trek"]) expect(ids.slice(15, 18)).toContain(id);
+    for (const id of ["pickleball-court", "sand-volleyball-court", "ring-trek"]) expect(ids.slice(16, 19)).toContain(id);
   });
   it("names a drawing by its own name when it was made with create-your-own", () => {
     expect(nameOf({ typeId: CUSTOM_TYPE_ID, label: "Reading garden" })).toBe("Reading garden");
@@ -161,5 +161,19 @@ describe("fixed-size objects (Eric, 2026-11-16: a drinking fountain is not 40 m 
     expect(atItsOwnSize(court)).toBe(court); // a court is sized by hand
     const line = { kind: "line" as const, typeId: "add-bike-lane", widthM: 9, lengthM: null };
     expect(atItsOwnSize(line)).toBe(line);
+  });
+});
+
+describe("Clay Tennis Court (Eric, 2026-11-16: all tennis courts render blue, including the clay ones)", () => {
+  it("is a type named exactly so, beside Tennis Court in the Add list, in a clay colour and not the hard courts' blue", () => {
+    const t = TYPES_BY_ID.get("clay-tennis-court");
+    expect(t?.label).toBe("Clay Tennis Court");
+    expect(t?.kind).toBe("point");
+    const ids = PLACE_PRESETS.map((p) => p.id);
+    expect(ids.indexOf("clay-tennis-court")).toBe(ids.indexOf("tennis-court") + 1);
+    expect(TYPES_BY_ID.get("tennis-court")!.color).toBe("#447eaf"); // the hard courts stay blue
+    expect(t!.color).not.toBe("#447eaf");
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(t!.color.slice(i, i + 2), 16));
+    expect(r!).toBeGreaterThan(b! + 40); // red-brown, not blue
   });
 });

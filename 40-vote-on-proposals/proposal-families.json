@@ -48,6 +48,7 @@
     { "id": "x43", "label": "Litter and recycling bins", "kind": "point", "description": "A pair of litter and recycling baskets." },
     { "id": "x44", "label": "Dog run", "kind": "point", "description": "A fenced dog run." },
     { "id": "x45", "label": "Granite blocks", "kind": "point", "description": "Granite blocks and bollards closing a street to cars, as in NYC's plazas." },
+    { "id": "x46", "label": "Clay Tennis Court", "kind": "point", "description": "A tennis court with a red clay surface." },
     { "id": "c01", "label": "Remove tree", "kind": "point", "description": "Take out a tree that is here today.", "block": "move-remove" },
     { "id": "c02", "label": "Move tree", "kind": "point", "description": "Move a tree that is here today to a new spot.", "block": "move-remove" },
     { "id": "c03", "label": "Remove court", "kind": "point", "description": "Take out a court that is here today.", "block": "move-remove" },
@@ -167,6 +168,7 @@
         "ping-pong-table": ["ping pong", "table tennis"],
         "playground": ["playground", "play area", "swings", "slide", "jungle gym", "play structure"],
         "tennis-court": ["tennis court", "tennis"],
+        "clay-tennis-court": ["clay court", "clay courts", "clay tennis", "clay tennis courts", "red clay court", "red clay"],
         "basketball-court": ["basketball court", "basketball", "hoops"],
         "pickleball-court": ["pickleball court", "pickleball", "pickle ball", "pickle ball court"],
         "sand-volleyball-court": ["volleyball", "beach volleyball", "sand volleyball", "volleyball court", "sand pit", "sand court", "volleyball pit"],
@@ -181,7 +183,7 @@
         "mini-pitch": ["mini pitch", "soccer field", "soccer pitch", "futsal", "turf field", "football pitch", "cricket", "ball field"],
         "jogging-loop": ["jogging loop", "running track", "track", "jogging path", "running path", "fitness trail"]
       },
-      "colours": { "tennis-court": "#447eaf", "basketball-court": "#af6745", "pickleball-court": "#447eaf", "sand-volleyball-court": "#d9c6a0", "mini-pitch": "#98b27c" }
+      "colours": { "tennis-court": "#447eaf", "clay-tennis-court": "#b5573a", "basketball-court": "#af6745", "pickleball-court": "#447eaf", "sand-volleyball-court": "#d9c6a0", "mini-pitch": "#98b27c" }
     },
     {
       "id": "park", "label": "Park facilities", "hue": 119,

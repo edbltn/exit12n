@@ -145,3 +145,17 @@ describe("soft areas drape the ground (Eric, 2026-11-01: the meadow should be wa
     expect(pointObject(kit, "picnic-area", 12, "circle").userData.drapes).toBe(true);
   });
 });
+
+describe("clay courts (2026-11-16)", () => {
+  it("a tennis court on clay is a clay court, the hard ones stay blue", async () => {
+    const m = await import("./15-model-each-proposal");
+    expect(m.courtKindOfSport("tennis", "Clay")).toBe("clay");
+    expect(m.courtKindOfSport("tennis", "clay")).toBe("clay");
+    expect(m.courtKindOfSport("tennis", "Asphalt")).toBe("tennis");
+    expect(m.courtKindOfSport("tennis")).toBe("tennis");
+    expect(m.courtKindOfSport("basketball", "clay")).toBe("basketball");
+    expect(m.COURTS.clay.surface).not.toBe(m.COURTS.tennis.surface);
+    expect(m.COURTS.tennis.surface).toBe("#447eaf");
+    expect(m.COURTS.clay.lines).toEqual(m.COURTS.tennis.lines); // the same court
+  });
+});
