@@ -6,7 +6,9 @@
 // (the pattern of 30-draw-proposals/30-request-a-route). A caller whose find is rejected runs
 // `answer` itself, on the main thread, so the map still gets its hotspots.
 import { findHotspots, type HotspotOptions, type HotspotResult, type Submission } from "@find-hotspots/00-find-hotspots";
+import { startAWorker } from "@show-the-ground/14-start-a-worker";
 import { heatToRGBA } from "./10-paint-the-heat";
+import hotspotWorkerUrl from "./06-answer-in-the-worker.ts?worker&url";
 
 /** A find that has not come back by then is given up (they take ~0.1 s at 300 drawings; a worker the OS killed never answers). */
 export const FIND_TIMEOUT_MS = 5000;
@@ -41,7 +43,7 @@ export function transferablesOf(reply: FindReply): ArrayBuffer[] {
 }
 
 /** The real worker (a module worker, bundled by Vite). */
-const startWorker = () => new Worker(new URL("./06-answer-in-the-worker.ts", import.meta.url), { type: "module" });
+const startWorker = () => startAWorker(hotspotWorkerUrl);
 
 /** The main thread's side: one worker, timed out and restarted as the routing workers are. */
 export class HotspotFinder {

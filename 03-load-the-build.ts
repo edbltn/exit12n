@@ -1,0 +1,202 @@
+// The first thing the page runs: find out which build of the app is live, and load it. This is what index.html carries
+// instead of a script tag (00-set-up/40-put-in-the-loader.ts puts it there, with its settings), so that the page on the
+// site never has to change for a fix to arrive, and a page cached for ten minutes still loads today's build.
+//
+// Where the build is looked for, in order:
+//   1. the fast lane's signed pointer (an area published through 70-deploy-the-prototype/80-ship-a-fix.sh): asked of
+//      the builds service, never cached, taken only if the release key signed it and its sequence number is not below
+//      one this browser has already accepted (an old pointer played back is ignored);
+//   2. build.json beside the page (what the last ordinary publish put on the site), asked past every cache;
+//   3. the build this very page was published with, written into it.
+// Each step that fails falls to the next, so with the service down, slow or wrong the app still loads as it always did.
+// The script and the stylesheet are loaded with Subresource Integrity from the hashes the source named, and the app's
+// workers are started from the same hashes (20-show-the-ground/14-start-a-worker.ts): no code runs that was not named
+// by a signed pointer or by the site itself. What was chosen is left on `window.__exit12nBoot` for the app
+// (20-show-the-ground/13-know-the-build.ts), which goes on asking for a newer one (16-take-a-new-build.ts).
+
+/** A build as the page needs it: its name, its entry script and stylesheets (paths under its root), and the integrity
+ *  of every script and stylesheet in it. */
+export interface BuildInfo {
+  build: string;
+  entry: string;
+  css: string[];
+  integrity: Record<string, string>;
+  /** The votes API for a build served to a check (never in a published build, which carries its API's address). */
+  api?: string;
+}
+
+/** The fast lane's pointer, as signed (70-deploy-the-prototype/75-keep-the-releases.mjs). */
+export interface Pointer {
+  v: number;
+  env: string;
+  seq: number;
+  signedAt: string;
+  commit: string;
+  build: string;
+  client: BuildInfo & { root: string };
+  api: { build: string; revision: string; bundle: string } | null;
+  back?: number;
+}
+
+export interface LoaderConfig {
+  /** production, staging or riverside. */
+  env: string;
+  /** The build this page was published with. */
+  baked: BuildInfo;
+  /** The fast lane, for an environment that has one: where the pointer is, the address every build's root must start
+   *  with, and the release key (SPKI, base64). */
+  pointer: { url: string; root: string; key: string } | null;
+  /** How long a first load waits for the pointer before it takes the site's copy. */
+  waitMs: number;
+}
+
+/** What the loader chose, for the app. */
+export interface Boot {
+  source: "service" | "pages" | "baked";
+  /** Where the build's files are, ending in a slash. */
+  root: string;
+  info: BuildInfo;
+  /** The pointer that named it, when the fast lane did. */
+  pointer: Pointer | null;
+  config: LoaderConfig;
+  /** Why an earlier source was passed over. */
+  notes: string[];
+}
+
+export interface LoaderDeps {
+  fetch: typeof fetch;
+  subtle: SubtleCrypto;
+  storage: Pick<Storage, "getItem" | "setItem"> | null;
+  now(): number;
+  /** The page's own address, for the site's copy. */
+  base: string;
+}
+
+const SEQ_KEY = (env: string) => `exit12n.release.${env}`;
+const SRI = /^sha(256|384|512)-[A-Za-z0-9+/]+=*$/;
+const PATH = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+
+const bytesOf = (b64: string): Uint8Array<ArrayBuffer> => { const s = atob(b64); const out = new Uint8Array(new ArrayBuffer(s.length)); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+
+/** A build's description, checked: paths that stay under its root, and an integrity for the entry and every stylesheet. */
+export function checkedInfo(v: unknown): BuildInfo {
+  const b = v as Partial<BuildInfo> | null;
+  if (!b || typeof b.build !== "string" || typeof b.entry !== "string" || !Array.isArray(b.css) || !b.integrity || typeof b.integrity !== "object") throw new Error("not a build");
+  for (const p of [b.entry, ...b.css, ...Object.keys(b.integrity)]) if (typeof p !== "string" || !PATH.test(p)) throw new Error(`not a path under the build: ${String(p)}`);
+  for (const p of [b.entry, ...b.css]) if (!SRI.test(String(b.integrity[p] ?? ""))) throw new Error(`no integrity for ${p}`);
+  for (const h of Object.values(b.integrity)) if (typeof h !== "string" || !SRI.test(h)) throw new Error("not an integrity");
+  if (b.api !== undefined && typeof b.api !== "string") throw new Error("not an API address");
+  return { build: b.build, entry: b.entry, css: b.css as string[], integrity: b.integrity as Record<string, string>, ...(b.api ? { api: b.api } : {}) };
+}
+
+/** A signed pointer's payload, if the release key signed exactly this text and it is this environment's. */
+export async function verifiedPointer(signed: unknown, config: LoaderConfig, subtle: SubtleCrypto): Promise<Pointer> {
+  const s = signed as { payload?: unknown; sig?: unknown } | null;
+  if (!config.pointer || !s || typeof s.payload !== "string" || typeof s.sig !== "string") throw new Error("not a signed pointer");
+  const key = await subtle.importKey("spki", bytesOf(config.pointer.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const good = await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, bytesOf(s.sig), new TextEncoder().encode(s.payload));
+  if (!good) throw new Error("the pointer's signature is not the release key's");
+  const p = JSON.parse(s.payload) as Pointer;
+  if (p.v !== 1 || p.env !== config.env || !Number.isInteger(p.seq) || p.seq < 1 || typeof p.signedAt !== "string") throw new Error("not this environment's pointer");
+  const client = checkedInfo(p.client);
+  const root = String(p.client?.root ?? "");
+  if (!root.startsWith(config.pointer.root) || !root.endsWith("/") || !PATH.test(root.slice(config.pointer.root.length, -1))) throw new Error("the pointer names a build somewhere else");
+  return { ...p, client: { ...client, root } };
+}
+
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([run(ctl.signal), new Promise<never>((_, reject) => { timer = setTimeout(() => { ctl.abort(); reject(new Error(`no answer in ${ms} ms`)); }, ms); })]);
+  } finally { clearTimeout(timer); }
+}
+
+/** The highest sequence number this browser has accepted for the environment (0: none, or no storage). */
+export function acceptedSeq(env: string, storage: LoaderDeps["storage"]): number {
+  try { return Number(storage?.getItem(SEQ_KEY(env)) ?? 0) || 0; } catch { return 0; }
+}
+
+/** The live pointer, verified and not older than one already accepted here; the newest accepted is remembered. */
+export async function readThePointer(config: LoaderConfig, deps: LoaderDeps, waitMs = config.waitMs): Promise<Pointer> {
+  if (!config.pointer) throw new Error("no fast lane here");
+  const url = config.pointer.url;
+  const signed: unknown = await within(waitMs, async (signal) => {
+    const r = await deps.fetch(url, { cache: "no-store", signal, credentials: "omit" });
+    if (!r.ok) throw new Error(`the pointer answered ${r.status}`);
+    return r.json() as Promise<unknown>;
+  });
+  const p = await verifiedPointer(signed, config, deps.subtle);
+  const had = acceptedSeq(config.env, deps.storage);
+  if (p.seq < had) throw new Error(`the pointer is release ${p.seq}, older than ${had} already taken here`);
+  try { if (p.seq > had) deps.storage?.setItem(SEQ_KEY(config.env), String(p.seq)); } catch { /* storage off */ }
+  return p;
+}
+
+/** build.json beside the page: what the last ordinary publish put on the site, read past every cache. */
+export async function readTheSiteCopy(deps: LoaderDeps, waitMs = 3000): Promise<BuildInfo> {
+  const got: unknown = await within(waitMs, async (signal) => {
+    const r = await deps.fetch(new URL(`build.json?t=${deps.now()}`, deps.base).href, { cache: "no-store", signal });
+    if (!r.ok) throw new Error(`build.json answered ${r.status}`);
+    return r.json() as Promise<unknown>;
+  });
+  return checkedInfo(got);
+}
+
+/** The builds to try, best first: the pointer's, the site's copy, the one written into the page. Never empty. */
+export async function chooseTheBuilds(config: LoaderConfig, deps: LoaderDeps): Promise<Boot[]> {
+  const notes: string[] = [];
+  const out: Boot[] = [];
+  const siteRoot = new URL("./", deps.base).href;
+  // both are asked at once: the pointer's build loads when there is one, and the site's copy stands behind it
+  const [pointed, site] = await Promise.allSettled([config.pointer ? readThePointer(config, deps) : Promise.reject(new Error("no fast lane here")), readTheSiteCopy(deps)]);
+  if (pointed.status === "fulfilled") out.push({ source: "service", root: pointed.value.client.root, info: pointed.value.client, pointer: pointed.value, config, notes });
+  else if (config.pointer) notes.push(`pointer: ${String((pointed.reason as Error)?.message ?? pointed.reason)}`);
+  // the site's copy, when it is not the build written into this page (a page cached from before the last publish)
+  if (site.status === "fulfilled") { if (site.value.build !== config.baked.build || site.value.api) out.push({ source: "pages", root: siteRoot, info: site.value, pointer: null, config, notes }); }
+  else notes.push(`build.json: ${String((site.reason as Error)?.message ?? site.reason)}`);
+  out.push({ source: "baked", root: siteRoot, info: config.baked, pointer: null, config, notes });
+  return out;
+}
+
+/** Load the first of `boots` whose script loads and passes its integrity; a failure moves on to the next. */
+export function loadTheBuild(boots: Boot[], doc: Document = document, win: Window = window): void {
+  const [boot, ...rest] = boots;
+  if (!boot) { console.error("exit12n: no build could be loaded"); return; }
+  (win as unknown as { __exit12nBoot?: Boot }).__exit12nBoot = boot;
+  const made: HTMLElement[] = [];
+  const tag = <K extends "link" | "script">(name: K, at: string): HTMLElementTagNameMap[K] => {
+    const el = doc.createElement(name);
+    el.setAttribute("integrity", boot.info.integrity[at]!);
+    el.setAttribute("crossorigin", "anonymous");
+    made.push(el);
+    return el;
+  };
+  for (const css of boot.info.css) {
+    const link = tag("link", css);
+    link.rel = "stylesheet";
+    link.href = boot.root + css;
+    doc.head.append(link);
+  }
+  const script = tag("script", boot.info.entry);
+  script.type = "module";
+  script.src = boot.root + boot.info.entry;
+  script.addEventListener("error", () => {
+    // not there, or not the bytes that were named: take it all back and try the next source
+    for (const el of made) el.remove();
+    boot.notes.push(`${boot.source}: ${boot.info.entry} did not load`);
+    for (const next of rest) next.notes = boot.notes;
+    loadTheBuild(rest, doc, win);
+  });
+  doc.head.append(script);
+}
+
+/** What index.html runs. */
+export async function start(config: LoaderConfig): Promise<void> {
+  let storage: Storage | null = null;
+  try { storage = window.localStorage; } catch { /* a private window */ }
+  const deps: LoaderDeps = { fetch: window.fetch.bind(window), subtle: window.crypto?.subtle, storage, now: () => Date.now(), base: document.baseURI };
+  let boots: Boot[];
+  try { boots = await chooseTheBuilds(config, deps); } catch (e) { boots = [{ source: "baked", root: new URL("./", document.baseURI).href, info: config.baked, pointer: null, config, notes: [String(e)] }]; }
+  loadTheBuild(boots);
+}

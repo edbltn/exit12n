@@ -15,6 +15,8 @@ COPY 65-speak-to-the-map 65-speak-to-the-map
 RUN echo "import runpy; runpy.run_path('/app/00-set-up/05-find-numbered-modules.py')" \
       > "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/purpose-tree-numbered-modules.pth"
 ENV PYTHONPATH=/app/40-vote-on-proposals:/app/60-describe-hotspots PYTHONUNBUFFERED=1
-# Behind Cloud Run's front end: trust its X-Forwarded-For so the ip hash sees the participant, not the proxy. The live
-# socket (/api/live) runs on the websockets library, named so a missing one fails at start rather than refusing upgrades.
-CMD exec uvicorn serve_the_votes:app --host 0.0.0.0 --port "${PORT:-8080}" --proxy-headers --forwarded-allow-ips='*' --ws websockets
+# The start: these files as they are, or, when the revision names a bundle (the fast lane), newer ones fetched, checked
+# against the hash the revision names, and run in their place (25-start-the-api.py; it runs uvicorn behind Cloud Run's
+# front end, its WebSockets on the websockets library).
+COPY 25-start-the-api.py /app/start-the-api.py
+CMD ["python", "/app/start-the-api.py"]

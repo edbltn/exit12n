@@ -75,6 +75,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* popovers under the toolbar (the presets, the layers): one at a time */
 .popover { position: absolute; top: calc(var(--float-gutter) + var(--control-height) + var(--space-2)); left: var(--float-gutter); z-index: var(--z-dropdown); padding: var(--space-3); font-size: var(--font-secondary); }
+/* which build this page runs, small at the foot of the More menu (16-take-a-new-build.ts) */
+.build-id { margin: var(--space-2) 0 0; font-size: var(--font-caption); color: var(--ink); opacity: .75; user-select: text; }
 .popover[hidden] { display: none; }
 .presets { width: 300px; max-height: calc(100% - 150px); display: flex; flex-direction: column; gap: var(--space-2); }
 .presets input { flex: none; background: none; border: 1px solid var(--hairline); padding: 0 8px; height: var(--control-compact); box-sizing: border-box; }

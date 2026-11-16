@@ -6,7 +6,8 @@
 # production: https://sphericalharmonics.org/exit12n/ against exit12n-api; staging: /exit12n-staging/ against
 # exit12n-api-staging; riverside: /riverside/ against exit12n-api-riverside, built for the area riverside-85-120 (its data
 # folders, 10-fetch-the-ground/05-pick-the-area.py). The API URL is the Cloud Run service's (20-deploy-the-api.sh), or EXIT12N_API_URL when
-# set (the Actions' check build sets it, so it needs no gcloud); EXIT12N_BASE_PATH overrides the base. The bundle carries the
+# set (the Actions' check build sets it, so it needs no gcloud). The page carries the loader (00-set-up/40-put-in-the-loader.ts)
+# and build.json sits beside it; the bundle is one script with a relative base, so it runs from any folder. The bundle carries the
 # build's name (05-name-the-build.sh: the commit's time and hash), which the page shows and every voice record keeps.
 # Writes dist/data-manifest.json (each data file's bytes and sha256) and diffs it against the live folder's.
 # Checks: every data file in the bundle is tracked in git (so a fresh checkout and the Actions build the same
@@ -38,7 +39,11 @@ for f in "10-fetch-the-ground/data$UNDER/heights.json" "15-scan-the-structures/d
 done
 BUILD_ID="$("$ROOT/70-deploy-the-prototype/05-name-the-build.sh")"
 echo "== building $BUILD_ID for $BASE with the API at $API_URL"
-EXIT12N_AREA="$AREA" VITE_BASE_PATH="$BASE" VITE_API_URL="$API_URL" VITE_BUILD_ID="$BUILD_ID" npm run build
+# The bundle is the same wherever it is served from (a relative base); EXIT12N_DEPLOY_ENV tells the loader in its page
+# which environment it is (and so whether there is a fast lane to ask). EXIT12N_SKIP_TYPES=1 leaves the type check to
+# the caller (80-ship-a-fix.sh runs it beside the other gates).
+export EXIT12N_AREA="$AREA" EXIT12N_DEPLOY_ENV="$ENVIRONMENT" VITE_API_URL="$API_URL" VITE_BUILD_ID="$BUILD_ID" EXIT12N_COMMIT="$(git rev-parse HEAD)"
+if [ -n "${EXIT12N_SKIP_TYPES:-}" ]; then npx vite build; else npm run build; fi
 
 # The web copies of the data are tracked (see .gitignore); one that is not would be missing from the Actions' build.
 untracked=""

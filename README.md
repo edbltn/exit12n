@@ -52,6 +52,8 @@ Put the prototype on the web for the workshop: the votes API on Cloud Run with i
 
 ## How the pieces talk
 
+A published page starts with `03-load-the-build.ts`, written into `index.html`: it finds out which build is live (the fast lane's signed pointer where an environment has one, else `build.json` beside the page, else the build the page was published with) and loads it under its integrity; the dev server loads the entry directly.
+
 The entry, `05-start-the-app.ts`, makes one `App` (`20-show-the-ground/05-keep-the-app-state.ts`) with typed state and typed events, and hands it to each step in story order: the drawing step announces that the submissions, the selection or the drawing under the pointer changed, the hotspot step listens (and shows the hover card) and announces the selected hotspot, the describe step listens for that; the chrome says which one menu is open, and the rail and the shape popup step aside while one is. Every caught error goes through the app to the status line in the chrome. Every data file is checked against a pydantic model when Python writes it and a zod schema when the viewer reads it. The votes API keeps its rows behind one storage interface: SQLite locally, Postgres when `EXIT12N_DATABASE_URL` is set. `npm run build` (with `VITE_BASE_PATH` and `VITE_API_URL`) makes a static bundle with the web copies of the data next to it.
 
 ## Conventions
