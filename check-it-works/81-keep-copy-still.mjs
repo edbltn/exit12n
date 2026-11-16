@@ -76,7 +76,10 @@ try {
     await press(page.locator("#copy"));
     await page.waitForTimeout(1500);
     const during = await page.evaluate(READ_BARS);
-    const moved = diff(before, during);
+    // at desk size the toolbar holds a button for each window: the card's closes with it, and the ones beside it shift along (a window
+    // is not a control of the map's); on a phone there are no such buttons and every control must stay
+    const windows = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => touch || !/^(window-button|layers-button)/.test(k)));
+    const moved = diff(windows(before), windows(during));
     say(`Copy on ${label}: nothing moves, appears or disappears`, moved.length === 0, moved.length ? `${moved.length} changed: ${moved.slice(0, 6).join("; ")}` : `${Object.keys(before).length} controls read, each where it was`);
     // the one line
     const line = await page.evaluate(() => {
@@ -88,7 +91,7 @@ try {
       return { words, status: shown, cancel, menu, card };
     });
     const want = `Placing a copy of Drinking fountain. ${touch ? "Tap" : "Click"} on the map to put it down.`;
-    say(`The copy line on ${label}`, line.words === want && line.cancel && line.status === "" && !line.menu && !line.card, `"${line.words}"; Cancel ${line.cancel ? "on the line" : "missing"}; status line "${line.status}"; Add window ${line.menu ? "open" : "closed"}; card ${line.card ? "still up" : "gone"}`);
+    say(`The copy line on ${label}`, line.words === want && line.cancel && line.status === "" && !line.menu && (!touch || !line.card), `"${line.words}"; Cancel ${line.cancel ? "on the line" : "missing"}; status line "${line.status}"; Add window ${line.menu ? "open" : "closed"}; card ${line.card ? "still up" : "gone"}${touch ? "" : " (a window at desk size)"}`);
     if (label === "phone") await page.screenshot({ path: out });
     // Add tapped during it opens nothing (on a phone the dock is where it was, hidden under the card the copy was tapped on)
     const add = page.locator("#tool-add");
