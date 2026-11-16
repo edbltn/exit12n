@@ -34,6 +34,7 @@ The list is City Edit's NYC vote-type hierarchy (`nyc-proposal-types.json`, 38 t
 | Playground, market stalls | point, square 15 m / 12 m | A small playground or a short row of stalls. |
 | Public art, rain garden | point, circle 4 m / square 6 m | A mural wall or sculpture's plinth; one planted hollow at a curb. |
 | Tennis court, basketball court | point, square 30 m / 28 m | Since 2026-11-01 a court's square footprint is its outline and its stamp, the side the long side of the paved pad a real court needs; the model paves the true rectangle inside it with the court's lines (ITF court 23.77 × 10.97 m on a 30 × 15 m club pad; an 84 × 50 ft basketball court on a 28 × 16.5 m pad). |
+| Clay Tennis Court | point, square 16 m | Eric, 2026-11-16: "all tennis courts render blue, including the clay ones". The same court as Tennis court on a red clay surface (`#b5573a`, the hard courts keep `#447eaf`), next to it in the Add list and said as "the clay courts". The facilities a park area already has take it from their data: NYC Parks' athletic facilities mark Riverside Park's ten courts at W 96th St (M071-ZN23-TENNIS-1 to 10) "Tennis, Clay", OpenStreetMap's `surface=clay` agrees, and the Riverside Park Conservancy and NYC Parks both list them as the red clay courts; the ten at W 120th St (M071-ZN17) are "Tennis, Asphalt" and stay blue. |
 | Pickleball court | point, square 18.3 m | Lines 20 × 44 ft on USA Pickleball's 30 × 60 ft minimum surface (9.1 × 18.3 m), the net 0.86 m at the centre. Painted the map's court blue. |
 | Sand volleyball court | point, square 20 m | An 8 × 16 m court (USAV, FIVB) in a 12 × 20 m sand pit with a 2 m free zone, the net at 2.43 m; the sand a buff of its own with a grain. |
 | Handball court | point, square 10.4 m | NYC's one-wall court: a 20 × 34 ft floor and a 20 × 16 ft wall. |
@@ -50,6 +51,8 @@ The list is City Edit's NYC vote-type hierarchy (`nyc-proposal-types.json`, 38 t
 | Bike repair stand, wayfinding sign, drinking fountain, litter and recycling bins | point, 1.5 m | One stand, sign, fountain or pair of baskets. |
 | Comfort station, dog run | point, square 10 m / 24 m | NYC Parks' prototype restroom is about 650 sq ft (60 m²); a dog run of about 6,000 sq ft (NYC's run from 2,400 to 18,500), fenced 1.3 m. |
 | Granite blocks | point, square 6 m | The Plaza Program's edge: granite blocks and bollards closing a street to cars. |
+
+Fixed-size objects (`FIXED_SIZE_TYPES`, Eric, 2026-11-16: "a drinking fountain is not 40 metres wide"): a drinking fountain, litter and recycling bins, a wayfinding sign, a bike repair stand, a bench, planter boxes, bike parking, curb cuts and tactile paving, the signal and lighting poles, a tree, an accessible parking space, the elevators, a ping-pong table, and an area's own report pins are each one real object: placed at the type's own size, never resized (no resize squares on the map, no Shape or Size row on the card), and read back at that size whatever a stored row says (`atItsOwnSize`). Anything that stands for an area (a court, a lawn, a plaza, a stage, a dog run) is sized by hand.
 
 Width limits: lines 0.1–30 m (a painted stripe to a full street cross-section), points 0.3–40 m (a bollard to an intersection). Anything wider stops being a drawing and becomes an area the heatmap should find on its own.
 

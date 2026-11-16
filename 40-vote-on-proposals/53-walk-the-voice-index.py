@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from decide_cheaply import Choice, caller_allowed, content_words, stem, decider_of, key_text, limit_address, log_line, match_locally, Answer
+from decide_cheaply import Choice, caller_allowed, holds_the_secret, content_words, stem, decider_of, key_text, limit_address, log_line, match_locally, Answer
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEXES = ROOT / "65-speak-to-the-map" / "data"
@@ -234,9 +234,14 @@ async def place_route(body: PlaceIn, request: Request) -> dict:
     tm = float(index_of(body.area).get("tileM", 20.0))
     found, top = await run_in_threadpool(find_and_rank, body.area, body.question, body.near)
 
+    for_a_server = holds_the_secret(request.headers.get("x-decide-key"))
+
     def answered(out: dict, chosen: str | None) -> dict:
         """The answer with what the voice log wants beside it (54): the local score of the place chosen, the places that
-        scored next, and this endpoint's own time."""
+        scored next, and this endpoint's own time. Another app's server (it comes with the secret) gets the answer in
+        the shape it always had."""
+        if for_a_server:
+            return out
         return {**out, "score": next((s for i, _, s in top if i == chosen), None),
                 "runnersUp": [{"id": i, "label": label, "score": s} for i, label, s in top if i != chosen][:RUNNERS_UP],
                 "ms": round((time.perf_counter() - started) * 1000, 1)}

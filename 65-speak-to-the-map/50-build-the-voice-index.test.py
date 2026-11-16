@@ -204,3 +204,16 @@ def test_the_promenade_is_sayable_by_what_it_is():
     for said in ("the promenade", "take me to the promenade"):
         got, leaf = resolve(index, said)
         assert got.sure and leaf["id"] == "terrace-promenade-south", (said, got, leaf and leaf["id"])
+
+
+@pytest.mark.parametrize("said", ["the clay courts", "clay tennis court", "the clay tennis courts", "red clay courts"])
+def test_the_clay_courts_are_said_as_clay_and_are_the_ones_at_w_95th_and_w_96th(said):
+    """Riverside Park's clay courts (NYC Parks' M071-ZN23-TENNIS-1 to 10, "Tennis, Clay") are where the place walk puts "the
+    clay courts", from anywhere; the hard courts at W 120th St (M071-ZN17, "Tennis, Asphalt") are not (Eric, 2026-11-16)."""
+    import walk_the_voice_index as wv
+    wv.index_of.cache_clear(); wv._leaf_choices.cache_clear()
+    for near in ([700, 1240], [0, 0], [-280, -440]):
+        found = wv.find_locally("riverside-85-120", said, near)
+        assert found is not None, said
+        place = found[0]
+        assert place["nearStreet"] in (95, 96), (said, near, place["id"])

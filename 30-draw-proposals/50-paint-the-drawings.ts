@@ -74,13 +74,30 @@ const DIRTY_PAD_PX = 8;
 /** How high the highlights stand over the ground, and how often they touch it. */
 const HIGHLIGHT_LIFT_M = 0.35, HIGHLIGHT_STEP_M = 1;
 
-/** How big a handle is drawn (`facePx`) and how big an area takes a press on it (`hitPx`): on a touch screen
- *  (`coarse`) a 32 px face in a 44 px area, Apple's least target; with a mouse the selection box's small corners
- *  (12 px) and stem (16 px) and a selected path's end circles (18 px, the node circle's size), hit where they are drawn. */
+/** How big a handle is drawn (`facePx`) and how big an area takes a press on it (`hitPx`). The selection box's squares are a
+ *  fingertip's, not the object's: on a touch screen (`coarse`) a 20 px face in a 40 px area (it was 32 in 44 on each of nine
+ *  handles, so that on a small thing they covered it, 2026-11-16), with a mouse 10 px for a corner or a side and 12 for the
+ *  stem. A selected path's end circles are the node circle's size (18 px), 32 in 44 on a touch screen. */
 export function handleSizes(kind: "corner" | "edge" | "rotate" | "end", coarse: boolean): { facePx: number; hitPx: number } {
-  if (coarse) return { facePx: 32, hitPx: 44 };
-  const px = kind === "corner" || kind === "edge" ? 12 : kind === "end" ? NODE_PX : 16;
+  if (kind === "end") return coarse ? { facePx: 32, hitPx: 44 } : { facePx: NODE_PX, hitPx: NODE_PX };
+  if (coarse) return { facePx: 20, hitPx: 40 };
+  const px = kind === "rotate" ? 12 : 10;
   return { facePx: px, hitPx: px };
+}
+/** Which of a selection box's squares a finger gets: the four corners, and the stem that turns it; the four side squares are a
+ *  mouse's. When the box is so small on the screen that its squares' areas would overlap (its corners within three squares of
+ *  one another), just the one corner at its lower right, which grows or shrinks it all, and no stem: moving and sizing it
+ *  approximately is what a phone needs. `corners` are the box's corners in client pixels. */
+export function squaresFor(coarse: boolean, corners: readonly { x: number; y: number }[]): { corners: number[]; sides: boolean; stem: boolean } {
+  const all = corners.map((_, i) => i);
+  if (!coarse) return { corners: all, sides: true, stem: true };
+  const hit = handleSizes("corner", true).hitPx;
+  let span = 0;
+  for (const a of corners) for (const b of corners) span = Math.max(span, Math.hypot(a.x - b.x, a.y - b.y));
+  if (span >= 3 * hit) return { corners: all, sides: false, stem: true };
+  let last = 0;
+  corners.forEach((c, i) => { if (c.x + c.y > corners[last]!.x + corners[last]!.y) last = i; });
+  return { corners: [last], sides: false, stem: false };
 }
 /** What a press and drag on a path's node does: an end extends the path, a bend already there is moved (a click
  *  removes it), any other node makes a bend. */
@@ -333,7 +350,7 @@ export class DrawingPainter {
    *  change to what's there: a move keeps the thing's size and is dragged, not resized). */
   private boxed(): Submission | null {
     const sel = this.tool.selected();
-    return sel && sel.kind === "point" && this.tool.mode === "select" && this.tool.shapeable(sel) && !this.tool.isProvisional(sel) && !isChange(sel) ? sel : null;
+    return sel && sel.kind === "point" && this.tool.mode === "select" && this.tool.sizeable(sel) && !this.tool.isProvisional(sel) && !isChange(sel) ? sel : null;
   }
 
   // ── handles over the scene ──────────────────────────────────────────────
@@ -415,15 +432,16 @@ export class DrawingPainter {
       // a finger's handles are bigger, each in a 44 px hit area (F-13); a mouse keeps the small ones
       const coarse = coarsePointer(), corner = handleSizes("corner", coarse), stem = handleSizes("rotate", coarse);
       const b = selectionBox(box), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
-      b.corners.forEach(([x, y], i) => this.handle(x, y, "corner", box.id, selectionTip("point"), i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx));
-      // a square's edges each carry a midpoint: dragging one moves that edge only (a rectangle; Eric, 2026-11-04)
-      if (box.shape === "square") {
+      const squares = squaresFor(coarse, b.corners.map(([x, y]) => this.ground.screenOf(x, y)));
+      b.corners.forEach(([x, y], i) => { if (squares.corners.includes(i)) this.handle(x, y, "corner", box.id, selectionTip("point"), i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx); });
+      // a square's edges each carry a midpoint: dragging one moves that edge only (a rectangle; Eric, 2026-11-04): a mouse's
+      if (box.shape === "square" && squares.sides) {
         const edge = handleSizes("edge", coarse);
         const edgeLook = (cursor: string) => `width:${edge.facePx}px;height:${edge.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
         const turn = (((box.rotationDeg ?? 0) % 180) + 180) % 180, across = turn > 45 && turn < 135;
         b.mids.forEach(([x, y], i) => this.handle(x, y, "edge", box.id, "Drag to stretch this side", i, edgeLook((i % 2 === 0) !== across ? "ns-resize" : "ew-resize"), edge.hitPx));
       }
-      this.handle(...b.stem, "rotate", box.id, forTheHand({ touch: "Drag to turn", mouse: "Drag to turn (Shift: 15° steps)" }), 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
+      if (squares.stem) this.handle(...b.stem, "rotate", box.id, forTheHand({ touch: "Drag to turn", mouse: "Drag to turn (Shift: 15° steps)" }), 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
       const last = sel.waypoints.length - 1;

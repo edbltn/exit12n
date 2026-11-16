@@ -662,6 +662,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .first-hint { display: block; flex-basis: 100%; order: -1; text-align: center; font-size: var(--font-secondary); color: var(--ink-strong);
     text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); pointer-events: none; }
   /* the dock steps aside while a sheet is up: the card, a hotspots window, the list, a menu */
+  /* a copy tapped on a card keeps the dock where it was while it is placed (30-draw-proposals/00: the layout does not move) */
+  body[data-copying="from-card"] #dock,
   body:has(#rail > .card:not([hidden])) #dock, body:has(#top-list:not([hidden])) #dock, body:has(#layers:not([hidden])) #dock, body:has(#presets:not([hidden])) #dock,
   body:has(#name-plate:not([hidden])) #dock, body:has(#camera-tip:not([hidden])) #dock, body:has(#about-plate:not([hidden])) #dock { visibility: hidden; }
   #top-list { left: 0; right: 0; bottom: 0; width: auto; max-width: none; transform: none; max-height: 65vh; padding-bottom: calc(var(--safe-bottom) + var(--space-3)); border-left: 0; border-right: 0; border-bottom: 0; }

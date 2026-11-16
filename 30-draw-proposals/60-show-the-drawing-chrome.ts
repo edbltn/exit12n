@@ -34,7 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
@@ -260,6 +260,8 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
     const lim = WIDTH_LIMITS.line;
     return typeSwitcher(s, f, icon) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
   }
+  // a fixed-size object (a fountain, a bench, a bin) has no shape or size to change (Eric, 2026-11-16)
+  if (isFixedSize(s.typeId)) return typeSwitcher(s, f, icon);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   const lim = WIDTH_LIMITS.point;
   const metres = (id: string, label: string, v: number) => `<label class="qty" for="${id}">${label}&nbsp;<input id="${id}" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${+v.toFixed(1)}" aria-label="${label === "W" ? "Width" : "Length"} in metres">&nbsp;m</label>`;
@@ -272,9 +274,8 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
  *  there is one), the Hidden row with Show again on a hidden one of mine, the Cast row and who is for and against. */
 /** The card's one line: the author's note (its first line), else what the type is; a change to what's there says what
  *  it would do. Plain text (the caller escapes it). */
-export function oneLineOf(sel: Pick<Submission, "typeId" | "note" | "authorName">): string {
-  const note = sel.note?.trim().split("\n")[0]?.trim();
-  if (note) return note.length > 90 ? `${note.slice(0, 89)}…` : note;
+export function oneLineOf(sel: Pick<Submission, "typeId" | "authorName">): string {
+  // never the author's note: it shows behind Details only (Eric, 2026-11-16: a spoken description is the note, and it appears when he taps Details)
   const change = changeOf(sel.typeId);
   if (change) return change.action === "remove" ? (change.kind === "road" ? "Proposed: close this road to cars" : "Proposed: remove what is here today") : "Proposed: move what is here today";
   if (sel.typeId === CUSTOM_TYPE_ID) return sel.authorName ? `Proposed by ${sel.authorName}` : "Someone's own idea";
@@ -361,6 +362,17 @@ export class DrawingChrome {
   private onPickRow: ((id: string) => void) | null = null;
   /** The card's Copy: 00 arms the placement of a copy of the drawing. */
   onCopy: ((s: Submission) => void) | null = null;
+  /** The one line shown while a copy is being placed ("Placing a copy of Bench. Tap on the map to put it down."), or null. While
+   *  it is, the chrome looks as it did before the Copy was tapped: no armed Add, no "Put it where I'm standing", no Add window. */
+  copyLine: string | null = null;
+  onCancelCopy: (() => void) | null = null;
+  setCopyLine(line: string | null): void {
+    if (line === this.copyLine) return;
+    this.copyLine = line;
+    if (line && this.app.state.menu === "presets") this.app.setMenu(null);
+    this.renderTools();
+    this.renderNotice();
+  }
   /** "Put it where I'm standing" (an area with its own menu): place the armed type at the phone's position (00 sets it). */
   onHere: (() => void) | null = null;
   /** The card's Share, and its Previous and Next (a swipe across it too): the proposals' visits (86) set them. */
@@ -483,7 +495,8 @@ export class DrawingChrome {
   // ── the notice: not saved yet, and Undo ────────────────────────────────
   private renderNotice(): void {
     const standing = noticeText(this.app.state.storeKind, this.tool.unsavedDrawings().length);
-    const parts = [
+    // while a copy is placed the notice is that one line, with its way out on the same line, and nothing else
+    const parts = this.copyLine ? [`<span id="copy-words">${escapeHtml(this.copyLine)}</span> <button type="button" class="textbtn" id="copy-cancel">Cancel</button>`] : [
       this.undo ? `<span id="undo-words">${escapeHtml(this.undo.words)}.</span> <button type="button" class="textbtn" id="undo">Undo</button>` : "",
       standing ? `<span id="unsaved-words">${escapeHtml(standing)}</span>${this.tool.unsavedDrawings().length ? ` <button type="button" class="textbtn" id="retry-saves">Try now</button>` : ""}` : "",
     ].filter(Boolean);
@@ -492,8 +505,9 @@ export class DrawingChrome {
     if (html === this.noticeHtml) return;
     this.noticeHtml = html;
     if (!html) { this.notice.innerHTML = ""; return; }
-    this.notice.dataset.level = standing && !this.undo ? "error" : "info";
+    this.notice.dataset.level = standing && !this.undo && !this.copyLine ? "error" : "info";
     renderKeepingFocus(this.notice, html);
+    this.notice.querySelector("#copy-cancel")?.addEventListener("click", () => this.onCancelCopy?.());
     this.notice.querySelector("#undo")?.addEventListener("click", () => this.act(this.undoWithdraw(), "Putting your + back"));
     this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the drawings"));
   }
@@ -531,7 +545,7 @@ export class DrawingChrome {
   private renderTools(): void {
     const t = this.tool;
     const armed = TYPES_BY_ID.get(t.style.typeId);
-    const adding = t.mode === "place" || t.mode === "path";
+    const adding = !this.copyLine && (t.mode === "place" || t.mode === "path"); // a copy under way leaves the tools as they were
     const own = adding ? t.style.label?.trim() : "";
     const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
@@ -541,9 +555,9 @@ export class DrawingChrome {
         <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
       <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>
-      ${t.mode === "place" ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
+      ${t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
     const tools = this.ground.controls.tools;
-    tools.querySelector("#tool-add")!.addEventListener("click", () => this.openPresets(this.app.state.menu !== "presets"));
+    tools.querySelector("#tool-add")!.addEventListener("click", () => { if (!this.copyLine) this.openPresets(this.app.state.menu !== "presets"); }); // no Add window while a copy is placed
     tools.querySelector("#tool-select")!.addEventListener("click", () => this.chooseTool("select"));
     tools.querySelector("#tool-here")?.addEventListener("click", () => this.onHere?.());
   }
@@ -555,6 +569,7 @@ export class DrawingChrome {
 
   // ── the Add menu: Objects and Paths, by family, as columns or a sheet ──
   private openPresets(open: boolean): void {
+    if (open && this.copyLine) return;
     this.search = ""; this.active = null;
     this.app.setMenu(open ? "presets" : null);
     // on a phone the field is not focused for him: the keyboard would come up over the list he opened (layout pass, 2026-11-16)

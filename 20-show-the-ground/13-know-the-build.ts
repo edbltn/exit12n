@@ -6,8 +6,15 @@
 // my phone have" always has an answer.
 import type { Boot } from "../03-load-the-build";
 
+/** The loader's word on the build this very script belongs to. When a first source's script was slow and the loader
+ *  went on to the next, both scripts may arrive: each finds its own build by its own address among the ones the loader
+ *  tried, and only the first to run starts the app (05-start-the-app.ts). */
+export function bootOf(address: string, w: { __exit12nBoot?: Boot; __exit12nBoots?: Boot[] }): Boot | undefined {
+  return w.__exit12nBoots?.find((b) => b.root + b.info.entry === address) ?? w.__exit12nBoot;
+}
+
 /** What the loader chose; undefined in the dev server, in a test and in a worker. */
-export const BOOT: Boot | undefined = (globalThis as { __exit12nBoot?: Boot }).__exit12nBoot;
+export const BOOT: Boot | undefined = bootOf(import.meta.url, globalThis as { __exit12nBoot?: Boot; __exit12nBoots?: Boot[] });
 
 /** This build's name. The script itself does not carry it (so two commits with the same page make the same script, and a
  *  release that changed only the API does not reload anyone): the loader says it. */
@@ -36,4 +43,13 @@ export function levelWith(build: string, seq: number | null): void {
 /** The build as a person reads it: "20261116T143210Z-abc1234", with "release 12" when the fast lane named it. */
 export function buildLine(): string {
   return `${level.build}${level.seq === null ? "" : `, release ${level.seq}`}`;
+}
+
+/** Whether this is the first copy of the app to start in the page; it also leaves the build that is actually running on
+ *  `__exit12nBoot`, for the checks and anyone reading the page. */
+export function startOnce(w: { __exit12nStarted?: boolean; __exit12nBoot?: Boot }, boot: Boot | undefined = BOOT): boolean {
+  if (w.__exit12nStarted) return false;
+  w.__exit12nStarted = true;
+  if (boot) w.__exit12nBoot = boot;
+  return true;
 }

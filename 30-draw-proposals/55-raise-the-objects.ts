@@ -455,7 +455,7 @@ export function pressPicks(hits: readonly RayHit[], shown: (layer: Standing) => 
  *  cut mask), so the map never draws through it. Not furniture on legs or wheels, a tree, a soft area (15's DRAPED,
  *  which is the ground itself), a line's strip, or create-your-own (no object). */
 const SOLID: ReadonlySet<string> = new Set([
-  "tennis-court", "basketball-court", "pickleball-court", "handball-court", "sand-volleyball-court", "mini-pitch", "bocce-court", "skate-park",
+  "tennis-court", "clay-tennis-court", "basketball-court", "pickleball-court", "handball-court", "sand-volleyball-court", "mini-pitch", "bocce-court", "skate-park",
   "add-pedestrian-plaza", "street-redesign", "add-curb-extension", "add-raised-crosswalk", "add-pedestrian-refuge-island",
   "add-curb-cut", "fix-curb-cut", "add-tactile-paving", "add-accessible-parking-space", "scenic-overlook", "kayak-launch",
   "performance-stage", "amphitheater", "cafe-kiosk", "comfort-station", "add-subway-elevator", "fix-broken-elevator",

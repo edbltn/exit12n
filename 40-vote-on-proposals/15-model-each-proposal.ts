@@ -316,9 +316,10 @@ function fence(l: number, w: number, h: number, color: string, step = 2.5, gap =
 /** The courts, each with its lines (the court proper) and the envelope it is paved on (the surface a real one needs),
  *  in metres: the pad's long side is the drawing's width, so the square footprint is the outline and the stamp and
  *  the model paves the true rectangle inside it. Sources in parkitecture-research.md. */
-export type CourtKind = "tennis" | "basketball" | "pickleball" | "handball" | "volleyball" | "pitch" | "bocce" | "diamond" | "track";
+export type CourtKind = "tennis" | "clay" | "basketball" | "pickleball" | "handball" | "volleyball" | "pitch" | "bocce" | "diamond" | "track";
 export const COURTS: Record<CourtKind, { lines: [number, number]; pad: [number, number]; surface: string }> = {
   tennis: { lines: [23.77, 10.97], pad: [30, 15], surface: "#447eaf" },        // ITF court; a club pad (36.6 × 18.3 for tournaments)
+  clay: { lines: [23.77, 10.97], pad: [30, 15], surface: "#b5573a" },               // the same court on red clay (the Riverside Clay Tennis Association's, NYC Parks' "Tennis, Clay")
   basketball: { lines: [25.6, 15.2], pad: [28, 16.5], surface: "#af6745" },    // an 84 × 50 ft court
   pickleball: { lines: [13.41, 6.1], pad: [18.29, 9.14], surface: "#447eaf" }, // 20 × 44 ft lines on USA Pickleball's 30 × 60 ft minimum
   handball: { lines: [10.36, 6.1], pad: [10.36, 6.1], surface: PAVING.skate },  // a one-wall court: 20 × 34 ft floor, the wall 16 ft high
@@ -332,7 +333,8 @@ export const COURTS: Record<CourtKind, { lines: [number, number]; pad: [number, 
 
 /** The court object a sport stands as: its own where the model has one, a pitch for the field sports, a diamond for the
  *  ball fields, a track; the rest (ping-pong, rings) as a small pitch. */
-export function courtKindOfSport(sport: string): CourtKind {
+export function courtKindOfSport(sport: string, surface?: string | null): CourtKind {
+  if (sport === "tennis" && surface?.toLowerCase() === "clay") return "clay";
   switch (sport) {
     case "tennis": case "basketball": case "pickleball": case "handball": case "volleyball": return sport;
     case "softball": case "baseball": return "diamond";
@@ -365,7 +367,7 @@ export function courtPad(kit: ModelKit | null, kind: CourtKind, padL: number, pa
   };
   const net = (len: number, h: number) => group(box(0.03, h, len, "#2b2f33", 0, 0), box(0.05, 0.06, len, PAVING.line, 0, h - 0.06), post(0.04, h + 0.04, "#4c5054", 0, -len / 2), post(0.04, h + 0.04, "#4c5054", 0, len / 2));
   switch (kind) {
-    case "tennis": {
+    case "tennis": case "clay": {
       const sW = 8.23 * s;
       g.add(line(L, 0, -sW / 2, y, false, lw, lc), line(L, 0, sW / 2, y, false, lw, lc));
       for (const x of [-6.4 * s, 6.4 * s]) g.add(line(sW, x, 0, y, true, lw, lc));
@@ -547,6 +549,7 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     case "add-pedestrian-bridge": return footbridge(Math.max(6, widthM));
     // the courts and pits: the real envelope paved inside the square footprint, its long side the drawing's width
     case "tennis-court": return courtPad(kit, "tennis", widthM, widthM * 0.5);
+    case "clay-tennis-court": return courtPad(kit, "clay", widthM, widthM * 0.5);
     case "basketball-court": return courtPad(kit, "basketball", widthM, widthM * (16.5 / 28));
     case "pickleball-court": return courtPad(kit, "pickleball", widthM, widthM * 0.5);
     case "handball-court": return courtPad(kit, "handball", widthM, widthM * (6.1 / 10.36));

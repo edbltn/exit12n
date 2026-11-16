@@ -57,6 +57,8 @@ export interface DrawTools {
   setMode(m: Mode): void;
   /** The tool in hand: "select" when nothing is armed (a new build waits while one is, 20-show-the-ground/16). */
   mode(): Mode;
+  /** A shape is being drawn, moved or reshaped right now. */
+  busy(): boolean;
   /** Place the armed preset (Place, then a click on the ground): saved with my + and selected. */
   placeDot(p: LatLon): Promise<Submission>;
   /** Press at `from`, drag to `to`, let go: a routed line, saved with my + and selected. */
@@ -178,11 +180,29 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let ghostAt: Pick | null = null;
   /** A copy under way (the card's Copy, or Cmd/Ctrl+V): the type armed for it, and the note and name the copy gets. */
   let copying: { typeId: string; note: string | null; label: string | null; lengthM?: number } | null = null;
+  /** The one line a copy under way shows (Eric, 2026-11-16: nothing else, and nothing else moves), or null. */
+  let copyText: string | null = null;
+  /** While a copy is placed: the chrome shows that line and looks as it did before the Copy; the phone's dock, hidden under the
+   *  card the copy was tapped on, stays hidden (a `data-copying` on the page, read by 90-style-the-page.css). */
+  function syncCopyChrome(): void {
+    const line = copying ? copyText : null;
+    if (line === (chrome?.copyLine ?? null)) return;
+    chrome?.setCopyLine(line);
+    if (line) document.body.dataset.copying = copyFromCard ? "from-card" : "on"; else delete document.body.dataset.copying;
+  }
+  let copyFromCard = false;
+  /** Leave copy mode without placing: the same as Escape. */
+  function cancelCopy(): void {
+    tool.select(null); app.setMenu(null); if (tool.mode !== "select") tool.setMode("select");
+    showGhost(null); painter?.setCursorKite(null); setHoverLine(null);
+    app.clearStatus();
+  }
   /** The drawing Cmd/Ctrl+C remembered, for Cmd/Ctrl+V. */
   let copiedId: string | null = null;
   const onChange = (c: Change) => {
     // a copy under way ends when its placement is no longer armed (Escape, Select, another preset, or it was put down)
     if (copying && (tool.mode === "select" || tool.style.typeId !== copying.typeId)) copying = null;
+    syncCopyChrome();
     if (c.paint) { painter?.paint(); objects?.render(); changes?.render(tool.visibleChanges()); }
     if (c.handles) { painter?.renderHandles(); objects?.render(); refreshGhost(); }
     if (c.chrome) {
@@ -223,6 +243,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   objects.pins = new Pins(ground, (id) => pictures.url(id), (id) => { if (tool.mode === "select") tool.select(id); });
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
   chrome.onCopy = (s) => beginCopy(s);
+  chrome.onCancelCopy = () => cancelCopy();
   chrome.onHere = () => placeWhereIStand();
   const undoButtons = new UndoButtons(app, tool, act);
   changes = new ChangeObjects(ground, objects.kit);
@@ -544,6 +565,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const type = TYPES_BY_ID.get(src.typeId);
     if (!type || changeOf(src.typeId)) return;
     chrome?.closePickList();
+    copyFromCard = tool.selectedId !== null; // the card the copy was tapped on hides the phone's dock; it stays hidden
     tool.select(null);
     tool.setMode(src.kind === "line" ? "path" : "place");
     act(tool.pickType(type), "Copying the proposal");
@@ -551,7 +573,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (src.kind === "point") { tool.placeTurnDeg = 0; tool.turnPlacement(src.rotationDeg ?? 0); }
     copying = { typeId: src.typeId, note: src.note ?? null, label: src.label ?? null, ...(src.shape === "square" && src.lengthM ? { lengthM: src.lengthM } : {}) };
     app.setMenu(null);
-    app.status(`Placing a copy of ${plainName(src)} · ${src.kind === "line" ? "press on the ground and drag to draw it" : `${clickOrTap()} the map to put it down`}${onATouchScreen() ? "" : " · Escape cancels"}`, "info");
+    // one line and nothing else: the object's own name, and how to put it down (the notice carries it, with its Cancel)
+    copyText = `Placing a copy of ${plainName(src)}. ${src.kind === "line" ? "Press on the map and drag to draw it." : `${onATouchScreen() ? "Tap" : "Click"} on the map to put it down.`}`;
+    syncCopyChrome();
     canvas.focus({ preventScroll: true });
     refreshGhost();
   }
@@ -784,9 +808,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (ev.key === "Escape") {
       if (gesture) { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); return; }
       // the preset (and the ghost) cleared, an unconfirmed drawing discarded
-      tool.select(null); app.setMenu(null); if (tool.mode !== "select") tool.setMode("select");
-      showGhost(null); painter?.setCursorKite(null); setHoverLine(null);
-      app.clearStatus();
+      cancelCopy();
       return;
     }
     const sel = tool.selected();
@@ -842,7 +864,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     unsaved: () => tool.unsavedDrawings(), retrySaves: () => tool.retrySaves(),
     hiddenOfMine: () => tool.hiddenOfMine(), showAgain: (id) => tool.showAgain(id),
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
-    setMode: (m) => tool.setMode(m), mode: () => tool.mode, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
+    setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),
     setOthersHere: (mates) => chrome?.setOthersHere((id) => { const s = tool.subs.get(id); const out = mates(id); const seen = new Set(out.map((o) => o.id)); if (s) for (const o of tool.allWithin(s.coords[0]![0], s.coords[0]![1], 0.5)) if (o.id !== id && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: nameOf(o), net: netVotes(o), color: o.color }); } return out; }),
     setRotation: (deg) => tool.setRotation(deg), setLabel: (text) => tool.setLabel(text),

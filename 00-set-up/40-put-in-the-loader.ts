@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { build as bundle } from "esbuild";
 import type { Plugin } from "vite";
@@ -42,10 +42,26 @@ export function withTheLoader(html: string, loaderJs: string, config: LoaderConf
   // the stylesheet tag stays, with its integrity: the page's bar is styled before the loader has heard from anyone
   for (const s of styles) out = out.replace(s[0], s[0].replace(/<link rel="stylesheet"/, () => `<link rel="stylesheet" data-exit12n-own integrity="${config.baked.integrity[s[1]!.replace(/^\.\//, "")]}"`));
   const settings = JSON.stringify(config).replace(/</g, "\\u003c");
-  const hint = config.pointer ? `<link rel="preconnect" href="${new URL(config.pointer.url).origin}" crossorigin />\n    ` : "";
+  // Where a pointer may name another build, the service is warmed; where the page's own build is all there is (Exit
+  // 12N), its script is asked for at once, beside the loader's question to build.json, as the page's script tag used to.
+  const hint = config.pointer ? `<link rel="preconnect" href="${new URL(config.pointer.url).origin}" crossorigin />\n    `
+    : `<link rel="modulepreload" integrity="${config.baked.integrity[entry]}" crossorigin href="./${entry}">\n    `;
   // a function as the replacement, so nothing in the script is read as a pattern
   return out.replace("</head>", () => `  ${hint}<script>${loaderJs.replace(/<\/script/gi, "<\\/script")}\nexit12nLoader.start(${settings});</script>\n  </head>`);
 }
+
+/** One hash over the page's files: every file of the build but the page itself, build.json and the data manifest (which
+ *  name the commit or are made from the rest). Two commits with the same page have the same one, and an open page then
+ *  knows a newer build changed nothing it runs. 70-deploy-the-prototype/75-keep-the-releases.mjs makes the same hash. */
+export function contentOf(dist: string): string {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d, { withFileTypes: true })) { if (f.isDirectory()) walk(join(d, f.name)); else files.push(relative(dist, join(d, f.name)).split("\\").join("/")); } };
+  walk(dist);
+  const listed = files.filter((f) => !NOT_CONTENT.has(f)).sort();
+  return createHash("sha256").update(listed.map((f) => `${f}\0${createHash("sha256").update(readFileSync(join(dist, f))).digest("hex")}\n`).join("")).digest("hex");
+}
+/** The files that are not part of a build's content. */
+export const NOT_CONTENT = new Set(["index.html", "build.json", "data-manifest.json", ".DS_Store"]);
 
 /** Every script and stylesheet under assets/, by path, with its integrity; a script other than the entry (a worker)
  *  must be one file. */
@@ -79,7 +95,8 @@ export function putInTheLoader(): Plugin {
     name: "exit12n-put-in-the-loader",
     apply: "build",
     configResolved(c) { dist = resolve(c.root, c.build.outDir); },
-    async closeBundle() {
+    // after every other plugin's closeBundle (the data is copied in by one of them), and alone
+    closeBundle: { sequential: true, order: "post", async handler() {
       const page = join(dist, "index.html");
       if (!existsSync(page)) return;
       const html = readFileSync(page, "utf8");
@@ -87,13 +104,13 @@ export function putInTheLoader(): Plugin {
       if (!entry) throw new Error("the built page has no ./assets entry script: is the build's base still relative?");
       const css = [...html.matchAll(/<link rel="stylesheet"[^>]*\shref="\.\/(assets\/[^"]+)"/g)].map((m) => m[1]!);
       const env = (process.env.EXIT12N_DEPLOY_ENV ?? "").trim() || "production";
-      const baked: BuildInfo = { build: (process.env.VITE_BUILD_ID ?? "").trim() || "dev", entry, css, integrity: hashTheCode(dist, entry) };
+      const baked: BuildInfo = { build: (process.env.VITE_BUILD_ID ?? "").trim() || "dev", entry, css, integrity: hashTheCode(dist, entry), content: contentOf(dist) };
       const lanePath = here("70-deploy-the-prototype/fast-lane.json");
       const lane = process.env.EXIT12N_FAST_LANE === "off" || !existsSync(lanePath) ? null : JSON.parse(readFileSync(lanePath, "utf8")) as FastLane;
       writeFileSync(page, withTheLoader(html, await bundledLoader(), loaderConfig(env, baked, lane)));
       // beside the page: what a stale page, the fast lane's tools and the update check read
       const api = (process.env.EXIT12N_BUILD_JSON_API ?? "").trim(); // only a check's build names its API here
       writeFileSync(join(dist, "build.json"), JSON.stringify({ ...baked, env, commit: commitOf(), area: (process.env.EXIT12N_AREA ?? "").trim(), ...(api ? { api } : {}) }, null, 1));
-    },
+    } },
   };
 }

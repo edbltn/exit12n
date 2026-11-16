@@ -652,7 +652,12 @@ async def decide_route(body: DecideIn, request: Request) -> dict:
     ms = (time.perf_counter() - started) * 1000
     log_line(body.app, body.kind, a, ms, len(choices))
     field_name = {"choice": "choice", "yesno": "answer", "action": "action"}[body.kind]
-    return {field_name: a.value, "confidence": a.confidence, "by": a.by, "cached": a.cached, "ms": round(ms, 1)}  # ms: this endpoint's own time, the model's call in it
+    out = {field_name: a.value, "confidence": a.confidence, "by": a.by, "cached": a.cached}
+    # ms (this endpoint's own time, the model's call in it) is for this app's page and its voice log; another app's server,
+    # which comes with the secret, gets the answer in the shape it always had
+    if not holds_the_secret(request.headers.get("x-decide-key")):
+        out["ms"] = round(ms, 1)
+    return out
 
 
 # ── whole Clef requests, for servers (City Edit's multi-question steps) ──

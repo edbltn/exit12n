@@ -14,6 +14,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SITE="${EXIT12N_SITE_REPO:-$HOME/Documents/actogon/sphericalharmonics}"
 ORIGIN=https://sphericalharmonics.org
 KEY_PROJECT=exit12n-dev   # where the Map Tiles key lives (00-set-up/keys.md)
+# what is published: dist/ of this checkout, or EXIT12N_DIST (a rollback publishes a build fetched back from the bucket)
+DIST="${EXIT12N_DIST:-$ROOT/dist}"
 ENVIRONMENT=production WAIT=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -37,13 +39,13 @@ if [ -z "${EXIT12N_SITE_COPY:-}" ] && python3 -c 'import json, sys; sys.exit(0 i
   echo "(phones load the build its signed pointer names; this script alone would only change the copy they fall back to. EXIT12N_SITE_COPY=1 does just that.)" >&2
   exit 1
 fi
-[ -f "$ROOT/dist/index.html" ] || { echo "No dist/: run 10-build-the-client.sh first"; exit 1; }
+[ -f "$DIST/index.html" ] || { echo "No dist/: run 10-build-the-client.sh first"; exit 1; }
 # build.json (00-set-up/40-put-in-the-loader.ts) says which environment and which build dist/ is
-built() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$ROOT/dist/build.json" "$1"; }
-[ -f "$ROOT/dist/build.json" ] && [ "$(built env)" = "$ENVIRONMENT" ] || { echo "dist/ was not built for $ENVIRONMENT: run 10-build-the-client.sh --env $ENVIRONMENT"; exit 1; }
+built() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$DIST/build.json" "$1"; }
+[ -f "$DIST/build.json" ] && [ "$(built env)" = "$ENVIRONMENT" ] || { echo "dist/ was not built for $ENVIRONMENT: run 10-build-the-client.sh --env $ENVIRONMENT"; exit 1; }
 BUILD_ID="$(built build)"
 [ -z "$(built api)" ] || { echo "dist/build.json names an API of its own (a check's build): run 10-build-the-client.sh"; exit 1; }
-if grep -lqE "https?://(127\.0\.0\.1|localhost):[0-9]+/api" "$ROOT"/dist/assets/index-*.js; then
+if grep -lqE "https?://(127\.0\.0\.1|localhost):[0-9]+/api" "$DIST"/assets/index-*.js; then
   echo "dist/ calls a local API (a check-it-works build?): run 10-build-the-client.sh"; exit 1
 fi
 
@@ -63,7 +65,8 @@ else
   fi
 fi
 
-SOURCE="$(git -C "$ROOT" rev-parse --short HEAD)"
+SOURCE="$(built commit | cut -c1-7)"   # the commit the build was made from (build.json), which need not be the one checked out
+[ -n "$SOURCE" ] || SOURCE="$(git -C "$ROOT" rev-parse --short HEAD)"
 cd "$SITE"
 [ "$(git branch --show-current)" = main ] || { echo "$SITE is not on main"; exit 1; }
 git diff --cached --quiet || { echo "$SITE has staged changes of its own: commit or unstage them first"; exit 1; }
@@ -73,7 +76,7 @@ git merge -q --ff-only origin/main
 
 echo "== copying dist/ into $SITE/$FOLDER/"
 mkdir -p "$FOLDER"
-rsync -a --delete --exclude .DS_Store "$ROOT/dist/" "$FOLDER/"
+rsync -a --delete --exclude .DS_Store "$DIST/" "$FOLDER/"
 git add -- "$FOLDER"   # Git 2: new, changed and removed files, under this folder only
 if git diff --cached --quiet -- "$FOLDER"; then
   echo "== nothing changed in $FOLDER/"

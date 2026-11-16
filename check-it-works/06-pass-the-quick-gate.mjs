@@ -2,7 +2,8 @@
 // The fast lane's headless stage (70-deploy-the-prototype/80-ship-a-fix.sh runs it inside one hold of the machine
 // lock): against the folder that is about to be published, byte for byte, the voice checks 74, 76 and 77 on a scratch
 // API of its own (this checkout's API code on a throwaway SQLite database, so an API fix is under test too), and 79,
-// the load a phone will make through the loader, the builds service and the signed pointer. The four run at once, on
+// the load a phone will make through the loader, the builds service and the signed pointer, twice: as it is, and with
+// the service refusing the stylesheet (the app must still start, once). The five run at once, on
 // this Mac's GPU where there is one (still headless), and each prints its verdicts and its time. Exits 1 if any fails.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -45,7 +46,7 @@ try {
   const pythonPath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"].map((d) => join(root, d)).join(":");
   const areaEnv = area ? { EXIT12N_AREA: area, ...originOf(area) } : {};
   const api = start(join(root, ".venv/bin/python"), ["-m", "uvicorn", "serve_the_votes:app", "--port", String(apiPort), "--host", "127.0.0.1", "--app-dir", "40-vote-on-proposals", "--ws", "websockets", "--log-level", "warning"],
-    { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: join(tmp, "votes.sqlite"), EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: key, EXIT12N_BUILD: "the-quick-gate", DECIDE_PER_CLIENT_PER_MIN: "600", ...areaEnv });
+    { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: join(tmp, "votes.sqlite"), EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: key, EXIT12N_VOICE_LOG: "on", EXIT12N_BUILD: "the-quick-gate", DECIDE_PER_CLIENT_PER_MIN: "600", ...areaEnv });
   const apiUrl = `http://127.0.0.1:${apiPort}/api`;
   const web = start("node", [join(root, "check-it-works/04-serve-a-build.mjs"), "--dist", dist, "--port", String(webPort), "--base", "/site/", "--api", apiUrl]);
   const url = `http://127.0.0.1:${webPort}/site/`;
@@ -58,6 +59,7 @@ try {
     run("76-find-a-place-by-voice.mjs", [...local, "--out", `${shots}-76.png`]),
     run("77-log-what-was-said.mjs", [...local, "--key", key, "--out", `${shots}-77.png`]),
     run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), "--out", `${shots}-79.png`]),
+    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), "--fail-the-stylesheet", "--out", `${shots}-79-no-stylesheet.png`]).then((r) => ({ ...r, name: "79 with the stylesheet refused" })),
   ]);
   ok = results.every((r) => r.code === 0);
   for (const r of results) {
