@@ -183,14 +183,31 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     const to = mic.getBoundingClientRect();
     if (reduced() || typeof mic.animate !== "function" || !from.width || !to.width) return;
     const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
-    mic.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: "ease-out" });
+    // on its way it looks as it does in voice mode (the bar's thin ring cannot be seen over the map), until it lands
+    mic.classList.add("gliding");
+    const flight = mic.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: "ease-out" });
+    const landed = () => mic.classList.remove("gliding");
+    flight.finished.then(landed, landed);
   };
-  /** The circles stand just above the bottom bar, wherever it is now (it does not move for them); with the bar away
-   *  (a card's sheet is up) they stand at the bottom edge. */
+  /** The circles stand just above whatever is at the bottom of the screen: the bottom bar and, on a phone, the line
+   *  above it (the hint, "Put it where I'm standing"), or a sheet that is up (a card, the menu). Nothing moves for
+   *  them, and they and the words above them cover no control. Kept up to date while the mode lasts. */
   const standTheStage = () => {
-    const dock = document.getElementById("dock")?.getBoundingClientRect();
-    stage.style.bottom = dock && dock.height > 0 ? `${Math.round(window.innerHeight - dock.top + 12)}px` : "";
+    let top = window.innerHeight;
+    const see = (el: Element | null, lift = 0) => {
+      if (!el) return;
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      if (r.height > 0 && s.display !== "none" && s.visibility !== "hidden") top = Math.min(top, r.top - lift);
+    };
+    const phone = (() => { try { return window.matchMedia("(max-width: 900px)").matches; } catch { return false; } })();
+    const dock = document.getElementById("dock");
+    see(dock, phone && dock ? dock.getBoundingClientRect().height + 8 : 0);
+    // (on a phone these are the one sheet; on a desk they are windows beside the map, and the circles keep clear of the bar alone)
+    if (phone) for (const sel of ["#rail", "#layers", "#top-list", "#presets", "#name-plate", "#camera-tip", "#about-plate"]) see(document.querySelector(sel));
+    const bottom = top < window.innerHeight ? `${Math.round(window.innerHeight - top + 12)}px` : "";
+    if (stage.style.bottom !== bottom) stage.style.bottom = bottom;
   };
+  let standing: ReturnType<typeof setInterval> | null = null;
 
   /** Start a listening: its words are added to the ones this voice mode already has. Throws when it cannot start. */
   const listen = () => {
@@ -249,6 +266,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     turn = turns?.begin("speech", navigator.language || "en-US") ?? null;
     const from = mic.getBoundingClientRect();
     standTheStage();
+    if (standing === null) standing = setInterval(standTheStage, 250);
     stage.hidden = false;
     micPlace.append(mic);
     stage.prepend(note); // the first-use sentence, when it is showing, reads where the subtitles do
@@ -268,6 +286,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   const leave = () => {
     if (!inVoice) return;
     inVoice = false; muted = false; sending = false;
+    if (standing !== null) { clearInterval(standing); standing = null; }
     const from = mic.getBoundingClientRect();
     root.prepend(mic);
     stage.hidden = true;
