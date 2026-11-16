@@ -37,6 +37,9 @@ try {
   const errors = [], fromService = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  // a build.json that is not there is the case under test with --expect baked: the browser's own line about that one 404 is not the page's error
+  let missingBuildJson = false;
+  page.on("response", (r) => { if (r.status() === 404 && new URL(r.url()).pathname.endsWith("/build.json")) missingBuildJson = true; });
 
   let target, pointer = null, dist = null;
   if (opt("--pointer", null)) {
@@ -98,7 +101,8 @@ try {
   console.log(`shot: ${out}`);
   // the page's own later asks for the pointer must not have moved it (the candidate is what it runs)
   const still = await page.evaluate(() => window.__exit12nBoot?.info.build);
-  say("No page errors", errors.length === 0 && still === boot?.build, errors.length ? errors.slice(0, 4).join(" | ") : "none");
+  const real = errors.filter((e, i) => !(missingBuildJson && opt("--expect", "") === "baked" && /Failed to load resource.*404/.test(e) && errors.findIndex((x) => /Failed to load resource.*404/.test(x)) === i));
+  say("No page errors", real.length === 0 && still === boot?.build, real.length ? real.slice(0, 4).join(" | ") : `none${real.length < errors.length ? " (but the browser's line for the missing build.json)" : ""}`);
 } catch (e) {
   say("Load through the loader", false, `stopped: ${String(e?.message ?? e).slice(0, 400)}`);
 } finally {
