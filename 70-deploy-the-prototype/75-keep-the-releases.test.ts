@@ -1,10 +1,10 @@
 import { createHash, generateKeyPairSync, sign as signWith, verify } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error a plain module that node runs as it is
-import { candidate, derToRaw, describeTheBuild, flip, notAdditive, pointerBackTo, pointerFor, schemaStops, verified } from "./75-keep-the-releases.mjs";
+import { candidate, derToRaw, describeTheBuild, fetchTheBuild, flip, notAdditive, pointerBackTo, pointerFor, schemaStops, verified } from "./75-keep-the-releases.mjs";
 
 function built(over: Record<string, unknown> = {}) {
   const dist = mkdtempSync(join(tmpdir(), "exit12n-dist-"));
@@ -140,6 +140,32 @@ describe("what is read back from the bucket", () => {
     expect(() => verified(signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: {} }), "pointer", publicKey)).toThrow(/a signed manifest where a pointer belongs/);
     expect(verified(signed({ ...old, kind: undefined }), "pointer", publicKey).seq).toBe(4); // releases from before the kind was named, by their shape
     expect(() => verified(null, "pointer", publicKey)).toThrow();
+  });
+
+  it("gives a published build back whole, each file checked against the signed manifest (what a rollback puts on the site again)", async () => {
+    // review 2, finding 6: after a rollback the site's own copy must be the build that is live, not the one rolled back
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+    const files = { "index.html": "<!doctype html><p>the page</p>", "build.json": '{"build":"B"}', "assets/index-a.js": "console.log(1)" };
+    const manifest = signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: Object.fromEntries(Object.entries(files).map(([f, text]) => [f, { sha256: sha(text), bytes: text.length }])) });
+    const bucket: Record<string, string> = { "manifests/riverside/B.json": JSON.stringify(manifest), ...Object.fromEntries(Object.values(files).map((text) => [`blobs/${sha(text)}`, text])) };
+    const io = (b: Record<string, string>) => ({ read: async (name: string) => (name in b ? { body: Buffer.from(b[name]), generation: "1" } : null) });
+    const out = mkdtempSync(join(tmpdir(), "exit12n-fetch-"));
+    expect(await fetchTheBuild("riverside", "B", out, io(bucket), publicKey)).toEqual({ build: "B", files: 3, out });
+    for (const [f, text] of Object.entries(files)) expect(readFileSync(join(out, f), "utf8")).toBe(text);
+
+    const again = () => mkdtempSync(join(tmpdir(), "exit12n-fetch-"));
+    await expect(fetchTheBuild("riverside", "C", again(), io(bucket), publicKey)).rejects.toThrow(/no build C/);
+    const swapped = { ...bucket, [`blobs/${sha(files["index.html"])}`]: "<script>someone else's page</script>" }; // a writer of the bucket cannot change what goes on the site
+    await expect(fetchTheBuild("riverside", "B", again(), io(swapped), publicKey)).rejects.toThrow(/not in the bucket as it was signed/);
+    const stranger = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+    const forged = { ...bucket, "manifests/riverside/B.json": JSON.stringify(signed(JSON.parse(manifest.payload), stranger)) };
+    await expect(fetchTheBuild("riverside", "B", again(), io(forged), publicKey)).rejects.toThrow(/signature/);
+    const noPage = signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: { "build.json": { sha256: sha(files["build.json"]), bytes: 13 } } }); // published before the page itself was kept
+    await expect(fetchTheBuild("riverside", "B", again(), io({ ...bucket, "manifests/riverside/B.json": JSON.stringify(noPage) }), publicKey)).rejects.toThrow(/before the page itself was kept/);
+    const outside = signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: { "index.html": { sha256: sha(files["index.html"]), bytes: 1 }, "../../etc/x": { sha256: sha(files["build.json"]), bytes: 1 } } });
+    await expect(fetchTheBuild("riverside", "B", again(), io({ ...bucket, "manifests/riverside/B.json": JSON.stringify(outside) }), publicKey)).rejects.toThrow(/not a path under the build/);
+    const other = signed({ ...JSON.parse(manifest.payload), build: "A" }); // another build's manifest under this build's name
+    await expect(fetchTheBuild("riverside", "B", again(), io({ ...bucket, "manifests/riverside/B.json": JSON.stringify(other) }), publicKey)).rejects.toThrow(/is the manifest of A/);
   });
 
   it("is never signed again whole: a pointer back to a release carries that release's page and API and nothing else", () => {

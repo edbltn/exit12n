@@ -216,6 +216,26 @@ export async function sign(payload) {
   return { payload, sig: derToRaw(Buffer.from((await r.json()).signature, "base64")).toString("base64") };
 }
 
+/** A published build's files back out of the bucket into `out`, each checked against the build's signed manifest: what
+ *  a rollback puts on the site again. Nothing is written that the release key did not sign for. */
+export async function fetchTheBuild(env, build, out, io = { read }, key = publicKey()) {
+  const got = await io.read(`manifests/${env}/${build}.json`);
+  if (!got) throw new Error(`no build ${build} of ${env} in the bucket`);
+  const m = verified(JSON.parse(got.body.toString("utf8")), "manifest", key);
+  if (m.build !== build || m.env !== env) throw new Error(`what is kept as the manifest of ${build} (${env}) is the manifest of ${m.build} (${m.env})`);
+  if (!m.files["index.html"]) throw new Error(`${build} was published before the page itself was kept in the bucket: its site copy cannot be put back from here`);
+  for (const path of Object.keys(m.files)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(path) || path.split("/").some((part) => part === ".." || part === "." || part === "")) throw new Error(`not a path under the build: ${path}`);
+  }
+  await each(Object.entries(m.files), 12, async ([path, f]) => {
+    const blob = await io.read(`blobs/${f.sha256}`);
+    if (!blob || sha256(blob.body) !== f.sha256) throw new Error(`${path} of ${build} is not in the bucket as it was signed`);
+    mkdirSync(dirname(join(out, path)), { recursive: true });
+    writeFileSync(join(out, path), blob.body);
+  });
+  return { build, files: Object.keys(m.files).length, out };
+}
+
 async function each(items, n, fn) {
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
@@ -356,20 +376,7 @@ async function main(argv) {
     }
     console.log(JSON.stringify({ renamed: done }));
   } else if (cmd === "fetch") {
-    // a published build's files back out of the bucket, each checked against the signed manifest: what a rollback puts on the site again
-    const build = opt("--build"), out = resolve(opt("--out"));
-    const got = await read(`manifests/${env}/${build}.json`);
-    if (!got) throw new Error(`no build ${build} of ${env} in the bucket`);
-    const m = verified(JSON.parse(got.body.toString("utf8")), "manifest");
-    if (!m.files["index.html"]) throw new Error(`${build} was published before the page itself was kept in the bucket: its site copy cannot be put back from here`);
-    await each(Object.entries(m.files), 12, async ([path, f]) => {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(path) || path.split("/").includes("..")) throw new Error(`not a path under the build: ${path}`);
-      const blob = await read(`blobs/${f.sha256}`);
-      if (!blob || sha256(blob.body) !== f.sha256) throw new Error(`${path} of ${build} is not in the bucket as it was signed`);
-      mkdirSync(dirname(join(out, path)), { recursive: true });
-      writeFileSync(join(out, path), blob.body);
-    });
-    console.log(JSON.stringify({ build, files: Object.keys(m.files).length, out }));
+    console.log(JSON.stringify(await fetchTheBuild(env, opt("--build"), resolve(opt("--out")))));
   } else if (cmd === "schema") {
     // what, among the schema changes since --since (the live release's commit), the fast lane may not ship
     const root = resolve(HERE, "..");
