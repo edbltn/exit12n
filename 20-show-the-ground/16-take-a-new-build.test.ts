@@ -144,6 +144,21 @@ describe("a release whose page is the same, file for file", () => {
   });
 });
 
+describe("where there is no fast lane (Exit 12N)", () => {
+  it("does not reload for a deploy that changed only the API: the site's build.json names another build with the same content", async () => {
+    // review 2, finding 11: every merge to main is a new build name; the page reloads only when its files changed
+    const said: string[] = [], did: string[] = [];
+    const world = { latest: null as Latest | null };
+    const builds = new NewBuilds({ running: { clientBuild: "A", key: "A", label: "A", content: "c".repeat(64) }, latest: async () => world.latest, safe: () => true,
+      keep: () => { did.push("keep"); }, reload: () => { did.push("reload"); }, say: (l) => { said.push(l); }, session: memory() });
+    world.latest = { key: "B", clientBuild: "B", label: "B", content: "c".repeat(64) };
+    expect(await builds.check()).toBe("said");
+    expect([said, did]).toEqual([["Updated: build B"], []]);
+    world.latest = { key: "C", clientBuild: "C", label: "C", content: "d".repeat(64) };
+    expect(await builds.check()).toBe("reloading");
+  });
+});
+
 describe("what is put back after the reload", () => {
   it("is read once, and only when it is whole", () => {
     const session = memory();

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { BuildInfo } from "../03-load-the-build";
-import { hashTheCode, loaderConfig, withTheLoader } from "./40-put-in-the-loader";
+import { contentOf, hashTheCode, loaderConfig, withTheLoader } from "./40-put-in-the-loader";
 
 const SRI = "sha384-" + "A".repeat(64);
 const baked: BuildInfo = { build: "20261116T143210Z-abc1234", entry: "assets/index-a.js", css: ["assets/index-a.css"], integrity: { "assets/index-a.js": SRI, "assets/index-a.css": SRI } };
@@ -34,6 +34,14 @@ describe("the loader in the page", () => {
     expect(loaderConfig("riverside", baked, null).pointer).toBeNull();
   });
 
+  it("asks for the page's own script at once where there is no fast lane, so the wait for build.json costs no download time", () => {
+    // review 2, finding 11: on Exit 12N the script used to be fetched with the page; the loader must not make it wait
+    const html = withTheLoader(PAGE, "var exit12nLoader={};", loaderConfig("production", baked, LANE));
+    expect(html).toContain(`<link rel="modulepreload" integrity="${SRI}" crossorigin href="./assets/index-a.js">`);
+    // where a pointer may name another build, the page's own script is not fetched ahead (it would usually be thrown away)
+    expect(withTheLoader(PAGE, "var exit12nLoader={};", loaderConfig("riverside", baked, LANE))).not.toContain("modulepreload");
+  });
+
   it("cannot be closed early by anything in its script or its settings", () => {
     const html = withTheLoader(PAGE, 'var exit12nLoader={s:"</script><script>alert(1)"};$&', loaderConfig("production", { ...baked, build: "</script><img src=x>" }, null));
     expect(html.match(/<\/script>/g)!.length).toBe(1);
@@ -44,6 +52,27 @@ describe("the loader in the page", () => {
     expect(() => withTheLoader(PAGE.replace("<title>", '<link rel="modulepreload" crossorigin href="./assets/three-x.js"><title>'), "x", loaderConfig("production", baked, null))).toThrow(/more than one script/);
     expect(() => withTheLoader(PAGE.replace(/<script.*<\/script>/, ""), "x", loaderConfig("production", baked, null))).toThrow(/0 module scripts/);
     expect(() => withTheLoader(PAGE, "x", loaderConfig("production", { ...baked, entry: "assets/other.js" }, null))).toThrow(/not what was hashed/);
+  });
+});
+
+describe("a build's content", () => {
+  // review 2, finding 11: a page must be able to tell that a newer build is the same page, so it does not reload for it
+  function dist(files: Record<string, string>) {
+    const d = mkdtempSync(join(tmpdir(), "exit12n-dist-"));
+    for (const [f, text] of Object.entries(files)) { mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), text); }
+    return d;
+  }
+  const page = { "assets/index-a.js": "x", "assets/index-a.css": "y", "10-fetch-the-ground/data/site.json": "{}" };
+  it("is one hash over the page's files, the same for another commit's build of the same page", () => {
+    const a = contentOf(dist({ ...page, "index.html": "<p>build one</p>", "build.json": '{"build":"one"}', "data-manifest.json": "{}" }));
+    const b = contentOf(dist({ ...page, "index.html": "<p>build two</p>", "build.json": '{"build":"two"}' }));
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(b).toBe(a);
+  });
+  it("changes when the script, the stylesheet or a data file does", () => {
+    const a = contentOf(dist(page));
+    for (const f of Object.keys(page)) expect(contentOf(dist({ ...page, [f]: "changed" })), f).not.toBe(a);
+    expect(contentOf(dist({ ...page, "assets/new.glb": "z" }))).not.toBe(a);
   });
 });
 

@@ -69,6 +69,8 @@ LOCALHOST = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
 #: Which build of the API this is (the deploy names it: a time and the commit); every voice record carries it (54).
 BUILD = os.environ.get("EXIT12N_BUILD", "")
+#: Whether this environment keeps a voice log (54-keep-the-voice-log.py): only where the deploy turns it on.
+VOICE_LOG = os.environ.get("EXIT12N_VOICE_LOG", "") == "on"
 #: The sha256 of the bundle these files came from, when the container fetched one at its start (the fast lane,
 #: 70-deploy-the-prototype/25-start-the-api.py); "" when they are the image's own.
 BUNDLE = os.environ.get("EXIT12N_RUNNING_BUNDLE", "")
@@ -438,10 +440,11 @@ def name_of(store: Store, device: str) -> str | None:
 def healthz(request: Request) -> dict:
     """For the host's health check: the store answers (and whether Tales rooms open here, and whether this request
     came through the shield with the secret the API holds: the deploy asks that before it locks the API), which
-    build this is, and which bundle of files it runs (the fast lane asks that before it moves traffic)."""
+    build this is, which bundle of files it runs (the fast lane asks that before it moves traffic), and whether the voice
+    log is on here."""
     store = store_of(request)
     store.ping()
-    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE}
+    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE, "voiceLog": VOICE_LOG}
 
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])

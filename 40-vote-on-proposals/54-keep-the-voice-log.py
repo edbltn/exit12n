@@ -3,6 +3,9 @@
 heard, what the voice index and the decision endpoint made of it, what the app did, how long each step took, and which
 build of the page and of the API were running.
 
+The log is off unless the environment turns it on (EXIT12N_VOICE_LOG=on: Riverside and staging); where it is off both
+routes answer 404, nothing is kept, and /api/health says so.
+
 POST /api/voice/log takes writes only, from the pages the API allows (the same Origin rule as /api/decide). The body is
 capped as it streams (MAX_BODY_BYTES), every field has a cap and a shape, and a field the record does not have is
 dropped, so no audio, no position and nothing else can ride along. The address is used to count (a limit per device id
@@ -12,7 +15,8 @@ replaces its row (its Confirm tapped later, or a retry from the page's queue).
 GET /api/voice/log answers only a caller that sends the key in X-Voice-Log-Key (VOICE_LOG_READ_KEY, from Secret
 Manager; 65-speak-to-the-map/80-read-the-voice-log.py reads it there) and sends no Origin: with no key set, a wrong
 key, or from a page, it is 404 as if it were not there. The table is `voice_log` (schema-changes/98). Rows older than
-KEEP_DAYS are deleted, at most once an hour as rows arrive, and are never shown; MAX_ROWS is the table's ceiling.
+KEEP_DAYS are deleted (once an hour, and every SWEEP_EVERY_ROWS rows) and are never shown; MAX_ROWS is the table's ceiling,
+held to within one sweep's worth of rows.
 """
 from __future__ import annotations
 
@@ -33,6 +37,7 @@ from hold_back_a_flood import limit_address
 MAX_BODY_BYTES = 8_192
 KEEP_DAYS = 90
 SWEEP_EVERY_MS = 3_600_000
+SWEEP_EVERY_ROWS = 500  # and after this many rows, whatever the hour: a flood does not get an hour's run at the table
 MAX_ROWS = 200_000
 PER_DEVICE_PER_MIN = int(os.environ.get("VOICE_LOG_PER_DEVICE_PER_MIN", "30"))
 PER_ADDRESS_PER_MIN = int(os.environ.get("VOICE_LOG_PER_ADDRESS_PER_MIN", "120"))
@@ -40,6 +45,12 @@ MAX_READ = 500
 DAY_MS = 86_400_000
 
 router = APIRouter(prefix="/api")
+
+
+def is_on(env: Any = os.environ) -> bool:
+    """Whether this environment keeps a voice log: only where the deploy says EXIT12N_VOICE_LOG=on (Riverside and
+    staging; 70-deploy-the-prototype). Everywhere else both routes answer 404 and nothing is kept; the table may exist."""
+    return env.get("EXIT12N_VOICE_LOG", "") == "on"
 
 Id = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{11,63}$")  # a random id the page made: a turn's, a page load's, a device's
 By = Literal["cache", "local", "model", "fallback", "offline"]
@@ -168,15 +179,19 @@ class VoiceLog:
     """The log in the votes store, with its clock, its limits and its key; one per API process (app.state.voice_log)."""
 
     def __init__(self, store: Any, now_ms: Callable[[], int] | None = None, read_key: str | None = None, api_build: str | None = None,
-                 per_device_per_min: int | None = None, per_address_per_min: int | None = None, max_rows: int = MAX_ROWS) -> None:
+                 per_device_per_min: int | None = None, per_address_per_min: int | None = None, max_rows: int = MAX_ROWS, on: bool | None = None,
+                 sweep_every_rows: int = SWEEP_EVERY_ROWS) -> None:
         self.store = store
+        self.on = is_on() if on is None else on
         self.now_ms = now_ms or (lambda: int(time.time() * 1000))
         self.read_key = os.environ.get("VOICE_LOG_READ_KEY", "") if read_key is None else read_key
         self.api_build = os.environ.get("EXIT12N_BUILD", "") if api_build is None else api_build
         self.devices = Window(PER_DEVICE_PER_MIN if per_device_per_min is None else per_device_per_min)
         self.addresses = Window(PER_ADDRESS_PER_MIN if per_address_per_min is None else per_address_per_min)
         self.max_rows = max_rows
+        self.sweep_every_rows = sweep_every_rows
         self._swept_at: int | None = None
+        self._since_sweep = 0
         self._lock = threading.Lock()
 
     def allow(self, device: str, address: str) -> bool:
@@ -198,11 +213,12 @@ class VoiceLog:
         self.sweep(now)
 
     def sweep(self, now: int) -> None:
-        """Delete the rows past KEEP_DAYS and those beyond the table's ceiling, at most once an hour."""
+        """Delete the rows past KEEP_DAYS and those beyond the table's ceiling: once an hour, and every SWEEP_EVERY_ROWS rows."""
         with self._lock:
-            if self._swept_at is not None and now - self._swept_at < SWEEP_EVERY_MS:
+            self._since_sweep += 1
+            if self._swept_at is not None and now - self._swept_at < SWEEP_EVERY_MS and self._since_sweep < self.sweep_every_rows:
                 return
-            self._swept_at = now
+            self._swept_at, self._since_sweep = now, 0
         q = self.store._q
         with self.store._tx(write=True) as cur:
             cur.execute(q("DELETE FROM voice_log WHERE at < ?"), (now - KEEP_DAYS * DAY_MS,))
@@ -238,6 +254,8 @@ def log_of(request: Request) -> VoiceLog:
 
 @router.post("/voice/log", status_code=204)
 async def keep_route(request: Request) -> Response:
+    if not log_of(request).on:
+        raise HTTPException(404, "Not Found")
     if not caller_allowed(request.headers.get("origin"), None):
         raise HTTPException(403, "this caller is not allowed to write the voice log")
     declared = request.headers.get("content-length")
@@ -265,7 +283,7 @@ async def read_route(request: Request, n: int = Query(default=20, ge=1, le=MAX_R
     """For the reader script only: the key in its header, and never from a page (a browser sends an Origin; CORS does not
     allow this header either). Anything else is 404, as if there were no such route."""
     v = log_of(request)
-    if request.headers.get("origin") is not None or not v.may_read(request.headers.get("x-voice-log-key")):
+    if not v.on or request.headers.get("origin") is not None or not v.may_read(request.headers.get("x-voice-log-key")):
         raise HTTPException(404, "Not Found")
     records = await run_in_threadpool(v.read, n, device, since, until, problems)
     return {"records": records, "apiBuild": v.api_build, "keepDays": KEEP_DAYS}

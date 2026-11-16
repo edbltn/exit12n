@@ -24,9 +24,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$ENVIRONMENT" in
-  production) FOLDER=exit12n SERVICE=exit12n-api ;;
-  staging) FOLDER=exit12n-staging SERVICE=exit12n-api-staging ;;
-  riverside) FOLDER=riverside SERVICE=exit12n-api-riverside AREA=riverside-85-120 ;;
+  # VOICE_LOG: whether the page keeps a record of each line said to the map (65-speak-to-the-map/35-record-each-turn.ts);
+  # off unless an environment turns it on, and the same word as in 20-deploy-the-api.sh
+  production) FOLDER=exit12n SERVICE=exit12n-api VOICE_LOG=off ;;
+  staging) FOLDER=exit12n-staging SERVICE=exit12n-api-staging VOICE_LOG=on ;;
+  riverside) FOLDER=riverside SERVICE=exit12n-api-riverside AREA=riverside-85-120 VOICE_LOG=on ;;
   *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 BASE="${EXIT12N_BASE_PATH:-/$FOLDER/}"
@@ -42,7 +44,7 @@ echo "== building $BUILD_ID for $BASE with the API at $API_URL"
 # The bundle is the same wherever it is served from (a relative base); EXIT12N_DEPLOY_ENV tells the loader in its page
 # which environment it is (and so whether there is a fast lane to ask). EXIT12N_SKIP_TYPES=1 leaves the type check to
 # the caller (80-ship-a-fix.sh runs it beside the other gates).
-export EXIT12N_AREA="$AREA" EXIT12N_DEPLOY_ENV="$ENVIRONMENT" VITE_API_URL="$API_URL" VITE_BUILD_ID="$BUILD_ID" EXIT12N_COMMIT="$(git rev-parse HEAD)"
+export EXIT12N_AREA="$AREA" EXIT12N_DEPLOY_ENV="$ENVIRONMENT" VITE_API_URL="$API_URL" VITE_BUILD_ID="$BUILD_ID" VITE_VOICE_LOG="$VOICE_LOG" EXIT12N_COMMIT="$(git rev-parse HEAD)"
 if [ -n "${EXIT12N_SKIP_TYPES:-}" ]; then npx vite build; else npm run build; fi
 
 # The web copies of the data are tracked (see .gitignore); one that is not would be missing from the Actions' build.

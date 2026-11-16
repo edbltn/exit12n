@@ -7,6 +7,7 @@
 //   node 75-keep-the-releases.mjs current   --env riverside
 //   node 75-keep-the-releases.mjs list      --env riverside [-n 10]
 //   node 75-keep-the-releases.mjs back      --env riverside --to SEQ --out FILE              (a candidate that names release SEQ again)
+//   node 75-keep-the-releases.mjs fetch     --env riverside --build BUILD --out DIR          (a published build's files, checked, for the site copy)
 //   node 75-keep-the-releases.mjs schema    --env riverside --since COMMIT                   (schema changes the fast lane may not ship)
 //
 // Every signed object names its kind (a pointer or a manifest), and what is read back from the bucket is used only
@@ -22,7 +23,7 @@
 // an access token (or FAST_LANE_TOKEN).
 import { execFileSync } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,14 +44,15 @@ export function filesUnder(dir) {
 export const isData = (path) => /^\d\d-[a-z-]+\/data\//.test(path);
 
 /** What a built folder is, for the bucket: its build.json (00-set-up/40-put-in-the-loader.ts wrote it) and every file
- *  the service may serve, by path, with its hash and size. The page itself (index.html) stays on the site. */
+ *  of it, by path, with its hash and size. The page itself (index.html) is among them, though the service serves no
+ *  HTML: a rollback fetches the whole build back to put it on the site again. */
 export function describeTheBuild(dist, env) {
   const info = JSON.parse(readFileSync(join(dist, "build.json"), "utf8"));
   if (!/^\d{8}T\d{6}Z-[0-9a-f]{7}$/.test(info.build ?? "")) throw new Error(`dist/build.json names the build "${info.build}": a release is built from a clean commit (no -dirty, no dev)`);
   if (info.env !== env) throw new Error(`dist/ was built for "${info.env}", not ${env}: run 10-build-the-client.sh --env ${env}`);
   const files = {};
   for (const path of filesUnder(dist)) {
-    if (path === "index.html" || path === ".DS_Store") continue;
+    if (path === ".DS_Store") continue; // the page itself is kept too: the service never serves it, a rollback puts it back on the site
     const bytes = readFileSync(join(dist, path));
     files[path] = { sha256: sha256(bytes), bytes: bytes.length };
   }
@@ -58,7 +60,10 @@ export function describeTheBuild(dist, env) {
   // one hash over the page's files (not build.json, which names the commit): two commits with the same page have the
   // same one, and an open page then knows a release changed nothing it runs
   const hashOf = (entries) => sha256(entries.map(([path, f]) => `${path}\0${f.sha256}\n`).join(""));
-  const content = hashOf(Object.entries(files).filter(([path]) => path !== "build.json"));
+  // the same hash 00-set-up/40-put-in-the-loader.ts wrote into build.json and the page (not the page itself, build.json or
+  // the data manifest, which name the commit or are made from the rest)
+  const content = hashOf(Object.entries(files).filter(([path]) => !["index.html", "build.json", "data-manifest.json"].includes(path)));
+  if (info.content && info.content !== content) throw new Error(`build.json says the build's content is ${info.content.slice(0, 12)}…, its files hash to ${content.slice(0, 12)}…: build again`);
   // The data (the ground, the structures: most of a build's bytes, and the same from one fix to the next) gets a root
   // of its own, named by its content: a page release then leaves every data file at the address a phone already has.
   const dataFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isData(path)));
@@ -254,8 +259,11 @@ export async function current(env) {
 
 /** A signed pointer one sequence above the live one, not yet published: `{ signed, after }` (`after`: the live
  *  pointer's generation, which the flip checks). */
-export async function candidate(env, make, io = { current, list, sign }) {
+export async function candidate(env, make, io = { current, list, sign }, after = null) {
   const live = await io.current(env);
+  // `after`: the generation of the pointer the caller looked at (the ship's second look). If the pointer is another by
+  // now, someone published in between and there is no candidate: the flip's own precondition then covers the rest.
+  if (after !== null && String(live?.generation ?? "0") !== String(after)) throw new Error("the live pointer changed since it was looked at: someone published in between. Nothing was signed; run again");
   // one above the live pointer, and above any record a publish that did not finish may have left
   const recorded = (await io.list(`releases/${env}/`)).map((n) => Number(/(\d+)\.json$/.exec(n)?.[1])).filter(Number.isInteger);
   const seq = Math.max(live?.payload.seq ?? 0, ...recorded) + 1;
@@ -266,10 +274,19 @@ export async function candidate(env, make, io = { current, list, sign }) {
 /** Publish a candidate: the pointer first, only if the live pointer is still the one the candidate was made after (that
  *  write is the publish: before it nothing has changed, after it the release is live), then its record under releases/.
  *  A record that cannot be written is said and tried again by the next publish's list; it never blocks one. */
-export async function flip(env, cand, io = { write }) {
+export async function flip(env, cand, io = { write, read }) {
   const seq = JSON.parse(cand.signed.payload).seq;
   const body = JSON.stringify(cand.signed);
-  await io.write(`pointers/${env}/current.json`, body, { type: "application/json", ifGeneration: cand.after });
+  try {
+    await io.write(`pointers/${env}/current.json`, body, { type: "application/json", ifGeneration: cand.after });
+  } catch (e) {
+    // The write may have gone through and only its answer been lost (a retry then meets its own write and is refused).
+    // The pointer says which: if it is this candidate, the release is live and the caller must not undo anything.
+    let now = null;
+    try { now = (await io.read(`pointers/${env}/current.json`))?.body.toString("utf8") ?? ""; }
+    catch { throw new Error(`${String(e?.message ?? e)}; and the pointer could not be read back, so whether release ${seq} is live is not known: look before doing anything else (current --env ${env})`); }
+    if (now !== body) throw e;
+  }
   let recorded = false;
   for (let i = 0; i < 3 && !recorded; i++) {
     try { recorded = (await io.write(`releases/${env}/${String(seq).padStart(6, "0")}.json`, body, { type: "application/json", ifGeneration: 0 })) || true; } catch { /* again */ }
@@ -301,7 +318,7 @@ async function main(argv) {
   } else if (cmd === "candidate") {
     const { info } = describeTheBuild(resolve(opt("--dist", "dist")), env);
     const cand = await candidate(env, (seq, was) => pointerFor({ env, seq, signedAt: new Date().toISOString(), info,
-      api: opt("--api-revision") ? { build: opt("--api-build"), revision: opt("--api-revision"), bundle: opt("--api-bundle", "") } : was?.api ?? null }));
+      api: opt("--api-revision") ? { build: opt("--api-build"), revision: opt("--api-revision"), bundle: opt("--api-bundle", "") } : was?.api ?? null }), undefined, opt("--after"));
     writeFileSync(opt("--out"), JSON.stringify(cand));
     console.log(JSON.stringify({ seq: cand.seq, build: info.build, samePage: !!cand.was && cand.was.client.content === info.content,
       was: cand.was ? { seq: cand.was.seq, build: cand.was.build, clientBuild: cand.was.client.build, api: cand.was.api } : null }));
@@ -309,7 +326,8 @@ async function main(argv) {
     const cand = JSON.parse(readFileSync(opt("--file"), "utf8"));
     console.log(JSON.stringify({ seq: await flip(env, cand) }));
   } else if (cmd === "current") {
-    console.log(JSON.stringify((await current(env))?.payload ?? null));
+    const live = await current(env);
+    console.log(JSON.stringify(args.includes("--with-generation") ? { payload: live?.payload ?? null, generation: live?.generation ?? "0" } : live?.payload ?? null));
   } else if (cmd === "list") {
     const all = await releases(env, Number(opt("-n", "10")));
     const live = (await current(env))?.payload.seq;
@@ -321,7 +339,7 @@ async function main(argv) {
     const old = (await releases(env, 1000)).find((r) => r.seq === to);
     if (!old) throw new Error(`no release ${to} of ${env}: see  node 75-keep-the-releases.mjs list --env ${env}`);
     if (old.env !== env) throw new Error(`release ${to} is ${old.env}'s, not ${env}'s`);
-    const cand = await candidate(env, (seq) => pointerBackTo(old, seq, new Date().toISOString()));
+    const cand = await candidate(env, (seq) => pointerBackTo(old, seq, new Date().toISOString()), undefined, opt("--after"));
     writeFileSync(opt("--out"), JSON.stringify(cand));
     console.log(JSON.stringify({ seq: cand.seq, to, client: old.client.build, api: old.api, was: cand.was ? { seq: cand.was.seq, client: cand.was.client.build, api: cand.was.api } : null }));
   } else if (cmd === "name-the-kinds") {
@@ -337,6 +355,21 @@ async function main(argv) {
       done++;
     }
     console.log(JSON.stringify({ renamed: done }));
+  } else if (cmd === "fetch") {
+    // a published build's files back out of the bucket, each checked against the signed manifest: what a rollback puts on the site again
+    const build = opt("--build"), out = resolve(opt("--out"));
+    const got = await read(`manifests/${env}/${build}.json`);
+    if (!got) throw new Error(`no build ${build} of ${env} in the bucket`);
+    const m = verified(JSON.parse(got.body.toString("utf8")), "manifest");
+    if (!m.files["index.html"]) throw new Error(`${build} was published before the page itself was kept in the bucket: its site copy cannot be put back from here`);
+    await each(Object.entries(m.files), 12, async ([path, f]) => {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(path) || path.split("/").includes("..")) throw new Error(`not a path under the build: ${path}`);
+      const blob = await read(`blobs/${f.sha256}`);
+      if (!blob || sha256(blob.body) !== f.sha256) throw new Error(`${path} of ${build} is not in the bucket as it was signed`);
+      mkdirSync(dirname(join(out, path)), { recursive: true });
+      writeFileSync(join(out, path), blob.body);
+    });
+    console.log(JSON.stringify({ build, files: Object.keys(m.files).length, out }));
   } else if (cmd === "schema") {
     // what, among the schema changes since --since (the live release's commit), the fast lane may not ship
     const root = resolve(HERE, "..");
@@ -345,7 +378,7 @@ async function main(argv) {
     for (const s of stops) console.log(s);
     if (stops.length) process.exit(3);
   } else {
-    throw new Error("stage, candidate, flip, current, list, back or schema (see the top of this file)");
+    throw new Error("stage, candidate, flip, current, list, back, fetch or schema (see the top of this file)");
   }
 }
 

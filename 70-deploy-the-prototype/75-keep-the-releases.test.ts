@@ -20,9 +20,9 @@ function built(over: Record<string, unknown> = {}) {
 }
 
 describe("a build, for the bucket", () => {
-  it("lists every file but the page itself, each by its hash", () => {
+  it("lists every file, each by its hash", () => {
     const { info, manifest } = describeTheBuild(built(), "riverside");
-    expect(Object.keys(manifest.files).sort()).toEqual(["10-fetch-the-ground/data/site.json", "assets/index-a.css", "assets/index-a.js", "build.json"]);
+    expect(Object.keys(manifest.files).sort()).toEqual(["10-fetch-the-ground/data/site.json", "assets/index-a.css", "assets/index-a.js", "build.json", "index.html"]);
     expect(manifest.files["assets/index-a.js"]).toEqual({ sha256: createHash("sha256").update("console.log(1)").digest("hex"), bytes: 14 });
     expect(manifest).toMatchObject({ v: 1, env: "riverside", build: "20261116T143210Z-abc1234", commit: "c".repeat(40) });
     expect(info.entry).toBe("assets/index-a.js");
@@ -36,6 +36,10 @@ describe("a build, for the bucket", () => {
     const dist = built();
     writeFileSync(join(dist, "10-fetch-the-ground/data/site.json"), '{"changed":true}');
     expect(describeTheBuild(dist, "riverside").info.content).not.toBe(a.info.content); // a data file changed: another page
+    const page = built();
+    writeFileSync(join(page, "index.html"), "<!doctype html><p>another commit's loader settings</p>");
+    expect(describeTheBuild(page, "riverside").info.content).toBe(a.info.content); // the page itself names the commit: not content
+    expect(() => describeTheBuild(built({ content: "0".repeat(64) }), "riverside")).toThrow(/build again/); // build.json and the files must agree
   });
 
   it("is refused when it was built from files that are not a commit, for another environment, or names a file it lacks", () => {
@@ -81,6 +85,27 @@ describe("publishing", () => {
     const ok = { write: async (name: string, _b: string, o: { ifGeneration: unknown }) => { wrote.push(`${name} if ${o.ifGeneration}`); return true; } };
     expect(await flip("riverside", cand(7), ok)).toBe(7);
     expect(wrote).toEqual(["pointers/riverside/current.json if 41", "releases/riverside/000007.json if 0"]);
+  });
+
+  it("counts as published when the pointer's write answered an error but the pointer is the candidate (the answer was lost, not the write)", async () => {
+    // review 2, finding 8: a retried conditional write comes back 412; the ship must not then move the API's traffic back under a pointer that did flip
+    const c = cand(7);
+    const wrote: string[] = [];
+    const lost = { write: async (name: string) => { if (name.startsWith("pointers/")) throw new Error("writing pointers/riverside/current.json: 412"); wrote.push(name); return true; },
+      read: async () => ({ body: Buffer.from(JSON.stringify(c.signed)), generation: "42" }) };
+    expect(await flip("riverside", c, lost)).toBe(7);
+    expect(wrote).toEqual(["releases/riverside/000007.json"]);
+    const really = { ...lost, read: async () => ({ body: Buffer.from(JSON.stringify(cand(6).signed)), generation: "41" }) }; // the pointer is still the old one: a real failure
+    await expect(flip("riverside", c, really)).rejects.toThrow(/412/);
+    const gone = { ...lost, read: async () => { throw new Error("no answer"); } }; // cannot tell: say it failed, and say that it may not have
+    await expect(flip("riverside", c, gone)).rejects.toThrow(/412.*could not be read back/s);
+  });
+
+  it("is made on the pointer the second look saw: if it changed since, there is no candidate", async () => {
+    // review 2, finding 10: the precondition must cover the whole stretch from the second look to the flip
+    const io = { current: async () => ({ payload: { seq: 6 }, generation: "43" }), list: async () => [], sign: async (payload: string) => ({ payload, sig: "s" }) };
+    await expect(candidate("riverside", (seq: number) => ({ seq }), io, "41")).rejects.toThrow(/changed since it was looked at/);
+    expect((await candidate("riverside", (seq: number) => ({ seq }), io, "43")).after).toBe("43");
   });
 
   it("is published even if its record cannot be written", async () => {

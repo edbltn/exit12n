@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Decided, FoundPlace } from "./20-ask-for-a-decision";
-import { CAPS, NOTICE, TurnLog, deviceOf, sendToTheApi, type Context, type Sent, type TurnRecord } from "./35-record-each-turn";
+import { CAPS, NOTICE, TurnLog, deviceOf, sendToTheApi, voiceLogIsOn, type Context, type Sent, type TurnRecord } from "./35-record-each-turn";
 
 const CONTEXT: Context = { session: "s-3f2a9c1e77aa", device: "d-5b0c9d2e41f3", label: "eric-iphone", area: "riverside-85-120", clientBuild: "20261116T143210Z-abc1234",
   ua: "Mozilla/5.0 (iPhone)", viewport: { w: 393, h: 852, dpr: 3 }, standalone: false, locationOn: true };
@@ -223,4 +223,13 @@ describe("the device", () => {
 
 it("says in one plain sentence that the words are kept and the audio is not", () => {
   expect(NOTICE).toBe("What you say to the map is kept as text so we can fix what it gets wrong. No audio is kept.");
+});
+
+describe("the switch", () => {
+  // review 2: the page keeps voice records only where the build was told to (Riverside, staging); everywhere else it
+  // makes no log, so nothing is posted and the microphone shows no sentence
+  it("is on only for a build that says so", () => {
+    expect(voiceLogIsOn("on")).toBe(true);
+    for (const flag of [undefined, "", "off", "1", "true", "ON "]) expect(voiceLogIsOn(flag), String(flag)).toBe(false);
+  });
 });
