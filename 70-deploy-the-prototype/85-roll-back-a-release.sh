@@ -54,6 +54,16 @@ if [ -n "$REV" ] && [ "$REV" != "$WAS_REV" ]; then
 else
   echo "API: stays on ${REV:-$WAS_REV} (the same revision)"
 fi
-node "$HERE/75-keep-the-releases.mjs" flip --env "$ENVIRONMENT" --file "$RUN/pointer.json" > /dev/null
+if ! node "$HERE/75-keep-the-releases.mjs" flip --env "$ENVIRONMENT" --file "$RUN/pointer.json" > /dev/null; then
+  # the pointer still names the release that was live: put the API's traffic back beside it
+  if [ -n "$REV" ] && [ "$REV" != "$WAS_REV" ] && [ -n "$WAS_REV" ]; then
+    gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$WAS_REV=100" > "$RUN/traffic-back.log" 2>&1 \
+      && echo "the pointer was not flipped; the API's traffic is back on $WAS_REV, so what is live is what was live" >&2 \
+      || echo "!! THE POINTER WAS NOT FLIPPED AND THE API'S TRAFFIC IS STILL ON $REV: gcloud run services update-traffic $SERVICE --region $REGION --project $PROJECT --to-revisions $WAS_REV=100" >&2
+  else
+    echo "the pointer was not flipped; nothing changed" >&2
+  fi
+  exit 1
+fi
 echo "page: from $WAS_PAGE (release $WAS_SEQ) to $PAGE (release $TO, published again as release $SEQ)"
 echo "done in $(perl -e 'printf "%.1f", $ARGV[1] - $ARGV[0]' "$T0" "$(now)") s. An open page takes it within about 10 s. Forward again: $0 --env $ENVIRONMENT --to $WAS_SEQ"

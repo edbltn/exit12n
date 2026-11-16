@@ -177,3 +177,12 @@ def test_without_an_end_said_a_shared_name_is_still_the_one_nearest_the_camera(s
     # "north" inside a name or as a direction to walk is not an end of the park
     got = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "the north end of the tennis courts near 96th", "near": [690, 1230], "walk": False}, headers=ORIGIN).json()
     assert got["place"]["id"] in ("tennis-courts-near-w-96th-st", "tennis-courts-near-w-95th-st")
+
+
+def test_north_of_a_place_is_a_way_from_it_not_an_end_of_the_park(store):
+    """From the review: "just north of the tennis courts", said beside the courts at W 96th St, must not fly to W 120th."""
+    c = client(store, LevelModel())
+    ask = lambda q, near: c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": q, "near": near, "walk": False}, headers=ORIGIN).json()["place"]["id"]
+    assert ask("add a bench just north of the tennis courts", [-270, -410]) in ("tennis-courts-near-w-96th-st", "tennis-courts-near-w-95th-st")
+    assert ask("south of the basketball courts", [329, 609]) == "basketball-courts-near-w-110th-st"
+    assert ask("the tennis courts at the north end of the park", [-270, -410]) == "tennis-courts-near-w-120th-st"

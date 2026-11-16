@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NewBuilds, takeTheResume, type Latest } from "./16-take-a-new-build";
+import { NewBuilds, takeTheResume, typingSomewhere, type Latest } from "./16-take-a-new-build";
 
 function memory(): Storage {
   const kept = new Map<string, string>();
@@ -138,5 +138,20 @@ describe("what is put back after the reload", () => {
     session.setItem("exit12n.update.resume", "{not json");
     expect(takeTheResume(session)).toBeNull();
     expect(takeTheResume(null)).toBeNull();
+  });
+});
+
+describe("whether someone is typing", () => {
+  const field = (tagName: string, type: string | null, over: object = {}) => ({ tagName, getAttribute: (k: string) => (k === "type" ? type : null), value: "", defaultValue: "", offsetParent: {}, ...over });
+  const doc = (active: object | null, fields: object[] = []) => ({ activeElement: active, querySelectorAll: () => fields }) as unknown as Document;
+  it("is a text field with the cursor in it, or with words in it, never a tick box or a slider that kept the focus", () => {
+    expect(typingSomewhere(doc(field("INPUT", "text")))).toBe(true);
+    expect(typingSomewhere(doc(field("INPUT", null)))).toBe(true);
+    expect(typingSomewhere(doc(field("TEXTAREA", null)))).toBe(true);
+    expect(typingSomewhere(doc(field("INPUT", "checkbox")))).toBe(false); // from the review: a ticked layer must not hold a new build off for ever
+    expect(typingSomewhere(doc(field("INPUT", "range")))).toBe(false);
+    expect(typingSomewhere(doc(field("BUTTON", null)))).toBe(false);
+    expect(typingSomewhere(doc(null, [field("INPUT", "text", { value: "a note half written" })]))).toBe(true);
+    expect(typingSomewhere(doc(null, [field("INPUT", "checkbox", { value: "on", defaultValue: "" }), field("INPUT", "text", { value: "x", offsetParent: null })]))).toBe(false);
   });
 });

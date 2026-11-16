@@ -132,6 +132,21 @@ describe("a record the API did not take", () => {
     expect(log.queued().map((r) => [r.id, r.outcome.confirm])).toEqual([["turn-0002-aaaaaaaaaaaa", "lapsed"]]); // one row a turn, its latest state
   });
 
+  it("never puts an older copy of a turn back after a newer one was sent (the first send coming back late)", async () => {
+    // from the review: the 'pending' send stalls, the tap's 'confirmed' send is kept, then the first one times out
+    const answers: ((s: Sent) => void)[] = [];
+    const storage = memory();
+    const log = new TurnLog({ send: () => new Promise<Sent>((r) => { answers.push(r); }), context: () => CONTEXT, storage });
+    const turn = log.begin("typed");
+    const first = turn.end({ did: "asked", action: { kind: "vote", dir: 1, id: "p3" }, line: "Vote + on it?" });
+    const second = turn.confirm("confirmed", "Voted");
+    answers[1]!("kept");
+    await second;
+    answers[0]!("retry"); // the stalled first send gives up only now
+    await first;
+    expect(log.queued()).toEqual([]);
+  });
+
   it("stops at the first that still fails, keeps the order, and holds no more than its cap", async () => {
     const { log, sent } = setUp(Array.from({ length: CAPS.queue + 5 }, () => "retry" as Sent));
     for (let i = 0; i < CAPS.queue + 5; i++) await log.begin("typed").end({ did: "done", action: { kind: "top" }, line: "x" });

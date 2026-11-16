@@ -217,8 +217,9 @@ if [ "$API_STATE" = new ]; then
   gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$API_REV=100" > "$RUN/traffic.log" 2>&1 || { cat "$RUN/traffic.log"; stop "moving traffic to $API_REV failed; the pointer was not flipped"; }
   note "traffic to the new API revision" "$(since "$t")"; t="$(now)"
 fi
-node "$HERE/75-keep-the-releases.mjs" candidate --env "$ENVIRONMENT" --dist dist --out "$RUN/pointer-new.json" --api-build "$API_BUILD" --api-revision "$API_REV" --api-bundle "$API_BUNDLE" > "$RUN/candidate.json"
-if ! node "$HERE/75-keep-the-releases.mjs" flip --env "$ENVIRONMENT" --file "$RUN/pointer-new.json" > "$RUN/flip.json"; then
+# signing the pointer and flipping it, as one step: if either fails, the API's traffic goes back
+if ! { node "$HERE/75-keep-the-releases.mjs" candidate --env "$ENVIRONMENT" --dist dist --out "$RUN/pointer-new.json" --api-build "$API_BUILD" --api-revision "$API_REV" --api-bundle "$API_BUNDLE" > "$RUN/candidate.json" \
+    && node "$HERE/75-keep-the-releases.mjs" flip --env "$ENVIRONMENT" --file "$RUN/pointer-new.json" > "$RUN/flip.json"; }; then
   # the pointer still names the release before: put the API's traffic back beside it, so what is live is what was live
   if [ "$API_STATE" = new ] && [ "$SERVING" != - ]; then
     gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$SERVING=100" > "$RUN/traffic-back.log" 2>&1 \

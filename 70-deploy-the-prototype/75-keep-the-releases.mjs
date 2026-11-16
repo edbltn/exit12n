@@ -39,6 +39,9 @@ export function filesUnder(dir) {
   return out.sort();
 }
 
+/** The files the page fetches as data through `dataUrl` (20-show-the-ground/12-know-the-area.ts): the numbered steps' folders. */
+export const isData = (path) => /^\d\d-[a-z-]+\/data\//.test(path);
+
 /** What a built folder is, for the bucket: its build.json (00-set-up/40-put-in-the-loader.ts wrote it) and every file
  *  the service may serve, by path, with its hash and size. The page itself (index.html) stays on the site. */
 export function describeTheBuild(dist, env) {
@@ -54,8 +57,14 @@ export function describeTheBuild(dist, env) {
   for (const code of [info.entry, ...info.css, ...Object.keys(info.integrity)]) if (!files[code]) throw new Error(`build.json names ${code}, which is not in ${dist}`);
   // one hash over the page's files (not build.json, which names the commit): two commits with the same page have the
   // same one, and an open page then knows a release changed nothing it runs
-  const content = sha256(Object.entries(files).filter(([path]) => path !== "build.json").map(([path, f]) => `${path}\0${f.sha256}\n`).join(""));
-  return { info: { ...info, content }, manifest: { v: 1, kind: "manifest", env, build: info.build, commit: info.commit, content, files } };
+  const hashOf = (entries) => sha256(entries.map(([path, f]) => `${path}\0${f.sha256}\n`).join(""));
+  const content = hashOf(Object.entries(files).filter(([path]) => path !== "build.json"));
+  // The data (the ground, the structures: most of a build's bytes, and the same from one fix to the next) gets a root
+  // of its own, named by its content: a page release then leaves every data file at the address a phone already has.
+  const dataFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isData(path)));
+  const data = `data-${hashOf(Object.entries(dataFiles)).slice(0, 32)}`;
+  return { info: { ...info, content, data }, manifest: { v: 1, kind: "manifest", env, build: info.build, commit: info.commit, content, files },
+    dataManifest: { v: 1, kind: "manifest", env, build: data, files: dataFiles } };
 }
 
 /** An ECDSA signature from DER (what KMS and openssl answer) to r‖s, 32 bytes each (what WebCrypto and the service verify). */
@@ -95,7 +104,8 @@ export function verified(signed, kind, key = publicKey()) {
 export function pointerFor({ env, seq, signedAt, info, api, serviceUrl = CONFIG.serviceUrl }) {
   return {
     v: 1, kind: "pointer", env, seq, signedAt, commit: info.commit, build: info.build,
-    client: { build: info.build, root: `${serviceUrl}/${env}/${info.build}/`, entry: info.entry, css: info.css, integrity: info.integrity, content: info.content },
+    client: { build: info.build, root: `${serviceUrl}/${env}/${info.build}/`, entry: info.entry, css: info.css, integrity: info.integrity, content: info.content,
+      ...(info.data ? { dataRoot: `${serviceUrl}/${env}/${info.data}/` } : {}) },
     api: api ? { build: String(api.build ?? ""), revision: String(api.revision ?? ""), bundle: String(api.bundle ?? "") } : null,
   };
 }
@@ -105,7 +115,9 @@ export function pointerFor({ env, seq, signedAt, info, api, serviceUrl = CONFIG.
 export function pointerBackTo(old, seq, signedAt, serviceUrl = CONFIG.serviceUrl) {
   const c = old.client;
   if (c.root !== `${serviceUrl}/${old.env}/${c.build}/`) throw new Error(`release ${old.seq} names a build somewhere else: ${c.root}`);
-  return { ...pointerFor({ env: old.env, seq, signedAt, info: { commit: old.commit, build: c.build, entry: c.entry, css: c.css, integrity: c.integrity, content: c.content }, api: old.api, serviceUrl }),
+  const data = c.dataRoot ? /^data-[0-9a-f]{32}$/.exec(String(c.dataRoot).slice(`${serviceUrl}/${old.env}/`.length, -1))?.[0] : undefined;
+  if (c.dataRoot && (!data || c.dataRoot !== `${serviceUrl}/${old.env}/${data}/`)) throw new Error(`release ${old.seq} names its data somewhere else: ${c.dataRoot}`);
+  return { ...pointerFor({ env: old.env, seq, signedAt, info: { commit: old.commit, build: c.build, entry: c.entry, css: c.css, integrity: c.integrity, content: c.content, data }, api: old.api, serviceUrl }),
     build: old.build, back: old.seq };
 }
 
@@ -207,13 +219,16 @@ async function each(items, n, fn) {
 /** Put a build in the bucket: the blobs it lacks, then its signed manifest. A manifest already there must be the same
  *  build (the same files): a build's name is its commit's, and a published build is never changed. */
 export async function stage(dist, env) {
-  const { info, manifest } = describeTheBuild(dist, env);
+  const { info, manifest, dataManifest } = describeTheBuild(dist, env);
   const name = `manifests/${env}/${info.build}.json`;
+  const dataName = `manifests/${env}/${info.data}.json`;
+  const putData = async () => { if (!(await read(dataName))) await write(dataName, JSON.stringify(await sign(JSON.stringify(dataManifest))), { type: "application/json", ifGeneration: 0 }); };
   const had = await read(name);
   if (had) {
     const was = verified(JSON.parse(had.body.toString("utf8")), "manifest");
     const same = JSON.stringify(was.files) === JSON.stringify(manifest.files);
     if (!same) throw new Error(`${info.build} is already published with other files: a published build is never changed. Commit, and build again.`);
+    await putData();
     return { info, uploaded: 0, bytes: 0, already: true };
   }
   const have = new Set(await list("blobs/"));
@@ -224,6 +239,7 @@ export async function stage(dist, env) {
     bytes += body.length;
     await write(`blobs/${sha}`, body, { ifGeneration: 0 });
   });
+  await putData();
   await write(name, JSON.stringify(await sign(JSON.stringify(manifest))), { type: "application/json", ifGeneration: 0 });
   return { info, uploaded: wanted.length, bytes, already: false };
 }
@@ -238,20 +254,27 @@ export async function current(env) {
 
 /** A signed pointer one sequence above the live one, not yet published: `{ signed, after }` (`after`: the live
  *  pointer's generation, which the flip checks). */
-export async function candidate(env, make) {
-  const live = await current(env);
-  const seq = (live?.payload.seq ?? 0) + 1;
+export async function candidate(env, make, io = { current, list, sign }) {
+  const live = await io.current(env);
+  // one above the live pointer, and above any record a publish that did not finish may have left
+  const recorded = (await io.list(`releases/${env}/`)).map((n) => Number(/(\d+)\.json$/.exec(n)?.[1])).filter(Number.isInteger);
+  const seq = Math.max(live?.payload.seq ?? 0, ...recorded) + 1;
   const payload = make(seq, live?.payload ?? null);
-  return { signed: await sign(JSON.stringify(payload)), after: live?.generation ?? "0", seq, was: live?.payload ?? null };
+  return { signed: await io.sign(JSON.stringify(payload)), after: live?.generation ?? "0", seq, was: live?.payload ?? null };
 }
 
-/** Publish a candidate: its record under releases/, then the pointer, only if the live pointer is still the one the
- *  candidate was made after. */
-export async function flip(env, cand) {
+/** Publish a candidate: the pointer first, only if the live pointer is still the one the candidate was made after (that
+ *  write is the publish: before it nothing has changed, after it the release is live), then its record under releases/.
+ *  A record that cannot be written is said and tried again by the next publish's list; it never blocks one. */
+export async function flip(env, cand, io = { write }) {
   const seq = JSON.parse(cand.signed.payload).seq;
   const body = JSON.stringify(cand.signed);
-  if (!(await write(`releases/${env}/${String(seq).padStart(6, "0")}.json`, body, { type: "application/json", ifGeneration: 0 }))) throw new Error(`release ${seq} already exists: someone else published meanwhile; run again`);
-  await write(`pointers/${env}/current.json`, body, { type: "application/json", ifGeneration: cand.after });
+  await io.write(`pointers/${env}/current.json`, body, { type: "application/json", ifGeneration: cand.after });
+  let recorded = false;
+  for (let i = 0; i < 3 && !recorded; i++) {
+    try { recorded = (await io.write(`releases/${env}/${String(seq).padStart(6, "0")}.json`, body, { type: "application/json", ifGeneration: 0 })) || true; } catch { /* again */ }
+  }
+  if (!recorded) console.error(`release ${seq} is live, but its record under releases/ was not written: the list shows it from the pointer until the next release`);
   return seq;
 }
 
@@ -260,7 +283,9 @@ export async function releases(env, n = 10) {
   const names = (await list(`releases/${env}/`)).sort().slice(-n).reverse();
   const out = [];
   await each(names, 8, async (name) => { const got = await read(name); if (got) out.push(verified(JSON.parse(got.body.toString("utf8")), "pointer")); });
-  return out.sort((a, b) => b.seq - a.seq);
+  const live = (await current(env))?.payload; // the live release is always in the list, record or no record
+  if (live && !out.some((r) => r.seq === live.seq)) out.push(live);
+  return out.sort((a, b) => b.seq - a.seq).slice(0, n);
 }
 
 // ── the command line ─────────────────────────────────────────────────────

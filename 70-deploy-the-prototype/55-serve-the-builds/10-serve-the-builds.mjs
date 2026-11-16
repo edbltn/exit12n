@@ -1,7 +1,8 @@
 // Serve the published builds of the page: the small service behind the fast lane (exit12n-builds on Cloud Run).
 //
 //   GET /<env>/current.json            the signed pointer to the release that is live, never cached
-//   GET /<env>/<build>/<path>          one file of a published build, cached for ever
+//   GET /<env>/<build>/<path>          one file of a published build, cached for ever (<build> is the build's name, or
+//                                      data-<hash> for its data, which keeps its address while the data is the same)
 //   GET /health
 //
 // Everything is read from one private bucket and nothing else is reachable: a pointer is `pointers/<env>/current.json`;
@@ -14,7 +15,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
-const BUILD = /^\d{8}T\d{6}Z-[0-9a-f]{7}$/;
+const BUILD = /^(\d{8}T\d{6}Z-[0-9a-f]{7}|data-[0-9a-f]{32})$/; // a build by its commit's name, or a build's data by its content
 const ENV = /^[a-z][a-z0-9-]{0,31}$/;
 const PATH = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/; // no empty, dot-leading or dot-dot segment
 const SHA = /^[0-9a-f]{64}$/;
@@ -65,16 +66,24 @@ export function serveTheBuilds({ store, publicKey, origins, envs, maxBytes = 160
     return found;
   }
 
+  const loading = new Map(); // sha256 -> the read in progress, so requests that arrive together share one
   async function blob(sha) {
     const hit = files.get(sha);
     if (hit) { files.delete(sha); files.set(sha, hit); return hit; } // most recently used last
-    const body = await store.read(`blobs/${sha}`);
-    if (!body || createHash("sha256").update(body).digest("hex") !== sha) return null; // absent, or not the bytes that were signed
-    const entry = { body, gz: null };
-    files.set(sha, entry);
-    kept += body.length;
-    while (kept > maxBytes && files.size > 1) { const [old, e] = files.entries().next().value; files.delete(old); kept -= e.body.length + (e.gz?.length ?? 0); }
-    return entry;
+    let read = loading.get(sha);
+    if (!read) {
+      read = (async () => {
+        const body = await store.read(`blobs/${sha}`);
+        if (!body || createHash("sha256").update(body).digest("hex") !== sha) return null; // absent, or not the bytes that were signed
+        const entry = { body, gz: null };
+        files.set(sha, entry);
+        kept += body.length;
+        while (kept > maxBytes && files.size > 1) { const [old, e] = files.entries().next().value; files.delete(old); kept -= e.body.length + (e.gz?.length ?? 0); }
+        return entry;
+      })().finally(() => loading.delete(sha));
+      loading.set(sha, read);
+    }
+    return read;
   }
 
   return async function handle(req, res) {
@@ -113,7 +122,7 @@ export function serveTheBuilds({ store, publicKey, origins, envs, maxBytes = 160
       let body = entry.body;
       const extra = { "content-type": type, "cache-control": IMMUTABLE, etag: `"${listed.sha256.slice(0, 32)}"` };
       if (COMPRESSIBLE.has(ext) && body.length > 1024 && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""))) {
-        if (!entry.gz) { entry.gz = gzipSync(body, { level: 6 }); kept += entry.gz.length; }
+        if (!entry.gz) { entry.gz = gzipSync(body, { level: 6 }); if (files.get(listed.sha256) === entry) kept += entry.gz.length; } // counted only while it is kept
         body = entry.gz;
         extra["content-encoding"] = "gzip";
       }

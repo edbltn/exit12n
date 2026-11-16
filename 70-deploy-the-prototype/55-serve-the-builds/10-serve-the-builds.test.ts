@@ -130,6 +130,26 @@ describe("the builds service", () => {
     expect((await ask(`/riverside/${next}/assets/a.js`)).status).toBe(200);
   });
 
+  it("serves a build's data under the data's own name, from its own signed manifest", async () => {
+    const ground = Buffer.from('{"heights":true}'.repeat(200));
+    const data = `data-${"ab12".repeat(8)}`;
+    const { ask } = setUp({ [`blobs/${sha(ground)}`]: ground,
+      [`manifests/riverside/${data}.json`]: signed({ v: 1, kind: "manifest", env: "riverside", build: data, files: { "10-fetch-the-ground/data/riverside-85-120/heights.json": { sha256: sha(ground), bytes: ground.length } } }) });
+    const got = await ask(`/riverside/${data}/10-fetch-the-ground/data/riverside-85-120/heights.json`, { origin: ORIGIN });
+    expect(got.status).toBe(200);
+    expect(got.body.equals(ground)).toBe(true);
+    expect(got.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect((await ask(`/riverside/data-short/x.json`)).status).toBe(404);
+  });
+
+  it("reads a file once when several ask for it together, and keeps count of what it holds", async () => {
+    const { ask, reads } = setUp({}, { maxBytes: 3000 });
+    await Promise.all(Array.from({ length: 6 }, () => ask(`/riverside/${BUILD}/assets/index-abc.js`, { "accept-encoding": "gzip" })));
+    expect(reads.filter((r) => r.startsWith("blobs/")).length).toBe(1);
+    for (let i = 0; i < 5; i++) expect((await ask(`/riverside/${BUILD}/assets/font.ttf`)).status).toBe(200); // the small file stays kept: the count did not drift past the cap
+    expect(reads.filter((r) => r.startsWith("blobs/")).length).toBe(2);
+  });
+
   it("answers 502, not a crash, when the bucket fails", async () => {
     const handle = serveTheBuilds({ store: { read: async () => { throw new Error("down"); } }, publicKey, origins: [ORIGIN], envs: ["riverside"] });
     const out = { status: 0 };
