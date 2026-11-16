@@ -50,6 +50,8 @@ Commit, push the branch, then:
 
     70-deploy-the-prototype/80-ship-a-fix.sh --env riverside
 
+When someone else may be shipping too, run it inside the turn lock so ships go one at a time (two gating at once refuse each other): `lockf -k -t 3600 /tmp/riverside-ship-turn.lock 70-deploy-the-prototype/80-ship-a-fix.sh --env riverside`, after fetching and merging what is live.
+
 It refuses a tree with changes, an unpushed commit, and a commit that does not contain what is live (fetch and merge the branch it names, then run it again). It runs the type check, the unit tests, checks 74, 76, 77 and 79, and publishes only if all pass, printing each stage's seconds. If it stops and names `20-deploy-the-api.sh` (a new image, or a schema change that is more than additive), that is the full path: take it, then run the command again.
 
 On his phone, with the page open: within about ten seconds of "PUBLISHED" a line appears, "Updated: build ..., release N". For a page change the page first reloads itself, at a moment when he is not drawing, typing or speaking, and comes back where it was. The build is at the foot of the More menu.

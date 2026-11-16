@@ -72,7 +72,8 @@ try {
     if (!existsSync(py)) throw new Error("no .venv: run  uv venv --python 3.12 && uv pip install -r 00-set-up/requirements.txt");
     const pythonPath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"].map((d) => join(root, d)).join(":");
     const a = start("votes API", py, ["-m", "uvicorn", "serve_the_votes:app", "--port", String(apiPort), "--host", "127.0.0.1", "--app-dir", "40-vote-on-proposals", "--ws", "websockets", "--log-level", "warning"],
-      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, TALES_BASE_URL: `http://localhost:${talesPort}`, EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: voiceLogKey });
+      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, TALES_BASE_URL: `http://localhost:${talesPort}`, EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: voiceLogKey,
+        DECIDE_PER_CLIENT_PER_MIN: "600" }); // the voice checks say more than 30 lines a minute between them when they run on the GPU
     await healthy("votes API", a.child, `http://127.0.0.1:${apiPort}/api/health`, a.log);
     const t = start("fake Tales room", py, ["60-describe-hotspots/20-fake-a-tales-room.py"],
       { PYTHONPATH: pythonPath, TALES_NAMESPACE: "exit12n:local", TALES_FAKE_PORT: String(talesPort), EXIT12N_API_URL: `http://127.0.0.1:${apiPort}` });
