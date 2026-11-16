@@ -107,11 +107,12 @@ try {
     // a line carried out in plain sight says nothing (2026-11-16): the trees go, the state is idle again and the line empty
     const done = await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return window.exit12n.state.layers.trees === false && v.state === "idle" ? { line: v.line } : null; }, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null);
     await page.waitForTimeout(2500);
-    const kept = await page.evaluate(() => localStorage.getItem("exit12n.voiceLog"));
+    const kept = await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("exit12n.voiceLog")) ?? "exit12n.voiceLog"));
+    const sent = posts.length; // what the page itself posted, counted before this check's own post below
     const byHand = await page.evaluate((a) => fetch(`${a}/voice/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => r.status, () => "blocked"), api);
     const reading = await fetch(`${api}/voice/log`, { headers: { "X-Voice-Log-Key": key || "any" } }).then((r) => r.status);
-    say("Off here: no sentence, nothing posted, nothing answers", health.voiceLog === false && !sentence && done?.line === "" && posts.length === 0 && kept === null && byHand === 404 && reading === 404,
-      `health says voiceLog ${health.voiceLog}; the sentence ${sentence ? "shown" : "not shown"}; "hide the trees" → ${done ? `the trees hidden, the line "${done.line}"` : "not carried out in 30 s"}; ${posts.length} record(s) posted, ${kept === null ? "none" : "some"} waiting; a post by hand ${byHand}, a read with a key ${reading}`);
+    say("Off here: no sentence, nothing posted, nothing answers", health.voiceLog === false && !sentence && done?.line === "" && sent === 0 && kept === null && byHand === 404 && reading === 404,
+      `health says voiceLog ${health.voiceLog}; the sentence ${sentence ? "shown" : "not shown"}; "hide the trees" → ${done ? `the trees hidden, the line "${done.line}"` : "not carried out in 30 s"}; ${sent} record(s) posted by the page, ${kept === null ? "none" : "some"} waiting; a post by hand ${byHand}, a read with a key ${reading}`);
     await page.evaluate(() => window.exit12n.setLayer?.("trees", true));
     say("No page errors", errors.filter((e) => !/Failed to load resource.*404/.test(e)).length === 0, errors.length ? errors.slice(0, 3).join(" | ") : "none");
     throw new Error("done");
@@ -164,12 +165,12 @@ try {
   await tap();
   await page.evaluate(() => window.__speak("hide the trees", 0.9));
   await decided();
-  const waiting = await (await page.waitForFunction(() => { try { const q = JSON.parse(localStorage.getItem("exit12n.voiceLog") ?? "[]"); return q.length ? q.length : null; } catch { return null; } }, null, { timeout: 15_000 })).jsonValue();
+  const waiting = await (await page.waitForFunction(() => { try { const q = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("exit12n.voiceLog")) ?? "exit12n.voiceLog") ?? "[]"); return q.length ? q.length : null; } catch { return null; } }, null, { timeout: 15_000 })).jsonValue();
   cut = false;
   await page.close();
   page = await open();
   const went = await posted(4);
-  const left = await page.evaluate(() => JSON.parse(localStorage.getItem("exit12n.voiceLog") ?? "[]").length);
+  const left = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("exit12n.voiceLog")) ?? "exit12n.voiceLog") ?? "[]").length);
   say("A record the API did not get goes on the next load", waiting === 1 && went && posts.at(-1) === 204 && left === 0, `${waiting} waiting after the cut; sent on reopening: ${went ? posts.at(-1) : "no"}; ${left} left`);
 
   // ── nothing reads the log without the key ──

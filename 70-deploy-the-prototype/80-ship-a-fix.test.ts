@@ -1,0 +1,172 @@
+import { spawn } from "node:child_process";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+
+// The ship command itself, run from its first line to its last with stand-ins for everything outside it: git, gcloud,
+// the release tool and the gate (node), npx, curl, lockf, the build and the site's publish. What it asks of each, in
+// what order, and what it does when the flip fails, when its gate fails, and when it is interrupted between moving the
+// API's traffic and flipping the pointer. (Review 3, N1 and N5; review 4, items 3 and 4.) Nothing here reaches Google,
+// GitHub or the site, and the turn is a lock of the test's own: the scripts run from a copy of their folder whose
+// fast-lane.json names an environment "test-ship-<pid>".
+const HERE = fileURLToPath(new URL("./", import.meta.url));
+const ENV = `test-ship-${process.pid}`;
+const BUILD = "20261116T000000Z-abc1234", LIVE = "20261115T000000Z-aaa1111", SHA = "f".repeat(64);
+const roots: string[] = [], children: ReturnType<typeof spawn>[] = [];
+afterAll(() => {
+  for (const c of children) if (c.exitCode === null) { try { process.kill(-c.pid!, "SIGKILL"); } catch { /* gone */ } }
+  for (const r of roots) rmSync(r, { recursive: true, force: true });
+  rmSync(`/tmp/exit12n-ship-turn-${ENV}.lock`, { force: true });
+});
+
+interface World {
+  flip?: "fails";
+  /** What the pointer is when it is read again after the flip failed: someone else's release. */
+  thenLive?: { generation: string; revision: string };
+  /** A gate job that fails. */
+  vitest?: "fails";
+  /** The release tool hangs where the pointer is signed (after the traffic has moved), until the command is interrupted. */
+  hangs?: "signing";
+}
+
+function ship(world: World, interruptWhen?: (did: string[]) => boolean) {
+  const root = mkdtempSync(join(tmpdir(), "exit12n-ship-test-"));
+  roots.push(root);
+  const dir = join(root, "70-deploy-the-prototype"), bin = join(root, "bin"), calls = join(root, "calls.log"), state = join(root, "state");
+  for (const d of [dir, bin, state, join(root, ".venv", "bin")]) mkdirSync(d, { recursive: true });
+  for (const f of ["80-ship-a-fix.sh", "07-ship-in-turn.sh"]) { copyFileSync(join(HERE, f), join(dir, f)); chmodSync(join(dir, f), 0o755); }
+  const lane = JSON.parse(readFileSync(join(HERE, "fast-lane.json"), "utf8")) as { envs: Record<string, unknown> };
+  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ ...lane, envs: { [ENV]: lane.envs.riverside } }));
+  const fake = (at: string, body: string) => { writeFileSync(at, `#!/bin/bash\n${body}\n`); chmodSync(at, 0o755); };
+  writeFileSync(join(state, "serving"), "rev-old");
+  // the checkout
+  fake(join(bin, "git"), `
+case "$*" in
+  "status --porcelain"*) ;;
+  "rev-parse HEAD") echo abc1234${"0".repeat(33)} ;;
+  "rev-parse --short"*) echo abc1234 ;;
+  "rev-parse --git-dir") echo .git ;;
+  "branch -r --contains"*) echo "  origin/a-pushed-branch" ;;
+esac
+exit 0`);
+  fake(join(dir, "05-name-the-build.sh"), `echo ${BUILD}`);
+  fake(join(dir, "10-build-the-client.sh"), `echo "the page is built" >> "${calls}"`);
+  fake(join(dir, "15-stage-the-api.sh"), `mkdir -p "$1"`);
+  writeFileSync(join(dir, "72-pack-the-api.py"), `import sys\nprint("key-1" if "--image-key" in sys.argv else "${SHA}")\n`);
+  fake(join(dir, "30-publish-the-site.sh"), `echo "the site's copy is published" >> "${calls}"`);
+  // the gates
+  fake(join(bin, "npx"), `case "$*" in *vitest*) ${world.vitest === "fails" ? 'echo " FAIL  a test"; exit 1' : "exit 0"} ;; esac; exit 0`);
+  fake(join(root, ".venv", "bin", "python"), "exit 0");
+  // Cloud Run
+  fake(join(bin, "gcloud"), `
+case "$*" in
+  "auth print-access-token") echo a-token ;;
+  *"services describe"*) tagged=""; [ ! -f "${state}/tagged" ] || tagged=',{"revisionName":"rev-new","percent":0,"tag":"c-abc1234"}'
+    echo "{\\"status\\":{\\"url\\":\\"https://api.example\\",\\"traffic\\":[{\\"revisionName\\":\\"$(cat "${state}/serving")\\",\\"percent\\":100}$tagged]},\\"spec\\":{\\"template\\":{\\"spec\\":{\\"containers\\":[{\\"image\\":\\"an-image\\",\\"env\\":[{\\"name\\":\\"EXIT12N_IMAGE_KEY\\",\\"value\\":\\"key-1\\"}]}]}}}}" ;;
+  *"run deploy"*) touch "${state}/tagged"; echo "a candidate revision is deployed with no traffic" >> "${calls}" ;;
+  *"--remove-tags"*) rm -f "${state}/tagged"; echo "the candidate's tag is taken off" >> "${calls}" ;;
+  *"update-traffic"*) to="$(echo "$*" | sed 's/.*--to-revisions //; s/=100.*//')"; echo "traffic $to" >> "${calls}"; echo "$to" > "${state}/serving" ;;
+esac`);
+  // the site, the API's health, the bundle's upload, the builds service
+  fake(join(bin, "curl"), `
+url=""; out=""; prev=""
+for a in "$@"; do case "$a" in http*) url="$a" ;; esac; [ "$prev" != -o ] || out="$a"; prev="$a"; done
+case "$url" in
+  *storage.googleapis.com/upload*) echo '{}' > "$out"; printf 200 ;;
+  *c-abc1234---*/api/health) echo '{"build":"${BUILD}","bundle":"${SHA}"}' ;;
+  */api/health) echo '{"build":"${LIVE}","bundle":"${"e".repeat(64)}"}' ;;
+  */build.json*) echo '{"build":"${LIVE}"}' ;;
+  */current.json) echo '{"payload":"{\\"seq\\":15}","sig":"s"}' ;;
+esac`);
+  const pointer = (seq: number, generation: string, revision: string) => JSON.stringify({ payload: { seq, client: { build: LIVE }, api: { revision } }, generation });
+  // the release tool, and the gate's headless stage
+  fake(join(bin, "node"), `
+case "$1" in *06-pass-the-quick-gate.mjs) echo "The quick gate's headless stage: PASS"; exit 0 ;; esac
+shift; cmd="$1"; shift
+out=""; prev=""; for a in "$@"; do [ "$prev" != --out ] || out="$a"; prev="$a"; done
+case "$cmd $*" in
+  current*) if [ -f "${state}/flip-failed" ]; then echo '${world.thenLive ? pointer(16, world.thenLive.generation, world.thenLive.revision) : pointer(14, "42", "rev-old")}'; else echo '${pointer(14, "42", "rev-old")}'; fi ;;
+  candidate*--after*) echo "the pointer is signed, on generation $(echo "$*" | sed 's/.*--after \\([0-9]*\\).*/\\1/'), for the API on $(echo "$*" | sed 's/.*--api-revision \\([^ ]*\\).*/\\1/')" >> "${calls}"
+    ${world.hangs === "signing" ? "sleep 60" : ""}
+    echo signed > "$out"; echo '{}' ;;
+  candidate*) echo signed > "$out"; echo '{}' ;;
+  flip*) ${world.flip === "fails" ? `touch "${state}/flip-failed"; echo "writing pointers/${ENV}/current.json: 412" >&2; exit 1` : `echo "the pointer is flipped" >> "${calls}"; echo '{"seq":15}'`} ;;
+  *) echo '{}' ;;
+esac`);
+  // the turn and the headless lock: stand-ins that run the command as lockf does
+  fake(join(bin, "lockf"), `
+while [ $# -gt 0 ]; do case "$1" in -t) shift 2 ;; -*) shift ;; *) break ;; esac; done
+case "$1" in *ship-turn*) turn=1 ;; *) turn="" ;; esac
+shift
+[ "$1" = true ] && exit 0
+[ -z "$turn" ] || echo "the turn is taken" >> "${calls}"
+exec "$@"`);
+  const child = spawn("bash", [join(dir, "80-ship-a-fix.sh"), "--env", ENV], { detached: true, // a process group of its own, as a terminal gives a command, so an interrupt reaches all of it
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: root, EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "", EXIT12N_PUBLISHER: "the-test" } });
+  children.push(child);
+  let out = "", err = "";
+  child.stdout.on("data", (d) => { out += String(d); });
+  child.stderr.on("data", (d) => { err += String(d); });
+  const did = (): string[] => { try { return readFileSync(calls, "utf8").trim().split("\n"); } catch { return []; } };
+  let interrupted = false;
+  const watch = interruptWhen ? setInterval(() => { if (!interrupted && interruptWhen(did())) { interrupted = true; process.kill(-child.pid!, "SIGINT"); } }, 50) : undefined;
+  return new Promise<{ status: number | null; out: string; err: string; did: string[]; untilDid: (line: string) => Promise<boolean>; left: string[] }>((resolve) => child.on("close", (status) => {
+    clearInterval(watch);
+    const untilDid = async (line: string) => { const end = Date.now() + 5000; while (!did().includes(line) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); return did().includes(line); };
+    let left: string[] = [];
+    try { left = readFileSync(`/tmp/exit12n-ship-turn-${ENV}.lock`, "utf8").split("\n").filter(Boolean); } catch { /* no lock file */ }
+    resolve({ status, out, err, did: did(), untilDid, left });
+  }));
+}
+
+describe("shipping a fix", () => {
+  it("takes the turn, builds, gates beside a candidate revision, looks again, moves the traffic, signs on the pointer it looked at, flips, and refreshes the site's copy", async () => {
+    const r = await ship({});
+    expect(r.out).toContain(`== PUBLISHED release 15 of ${ENV}: page ${BUILD}, API ${BUILD} on rev-new`);
+    const order = ["the turn is taken", "the page is built", "a candidate revision is deployed with no traffic", "traffic rev-new",
+      "the pointer is signed, on generation 42, for the API on rev-new", "the pointer is flipped", "the site's copy is published"];
+    expect(r.did.filter((d) => order.includes(d))).toEqual(order);
+    expect(await r.untilDid("the candidate's tag is taken off")).toBe(true);
+    expect(r.did.filter((d) => d.startsWith("traffic"))).toEqual(["traffic rev-new"]);
+    expect(r.left).toEqual([]); // the holder's line is gone with the turn
+    expect(r.status).toBe(0);
+  }, 60_000);
+
+  it("after a flip that failed, puts the API's traffic back beside the pointer that is live, and takes the candidate's tag off", async () => {
+    // review 3, N1 and N5, run for real
+    const r = await ship({ flip: "fails" });
+    expect(r.did.filter((d) => d.startsWith("traffic"))).toEqual(["traffic rev-new", "traffic rev-old"]);
+    expect(r.err).toContain("the API's traffic is back on rev-old");
+    expect(r.err).toContain("STOPPED: the pointer was not flipped");
+    expect(r.out).not.toContain("PUBLISHED");
+    expect(r.did).not.toContain("the site's copy is published");
+    expect(await r.untilDid("the candidate's tag is taken off")).toBe(true);
+    expect(r.status).toBe(1);
+
+    const overtaken = await ship({ flip: "fails", thenLive: { generation: "44", revision: "rev-theirs" } }); // someone's release went live between the look and the flip
+    expect(overtaken.did.filter((d) => d.startsWith("traffic"))).toEqual(["traffic rev-new", "traffic rev-theirs"]);
+    expect(overtaken.status).toBe(1);
+  }, 60_000);
+
+  it("takes the candidate's tag off when its gate fails, and publishes nothing", async () => {
+    const r = await ship({ vitest: "fails" });
+    expect(r.err).toContain("STOPPED: the quick gate failed: vitest");
+    expect(r.did.some((d) => d.startsWith("traffic") || d.startsWith("the pointer is"))).toBe(false);
+    expect(await r.untilDid("the candidate's tag is taken off")).toBe(true);
+    expect(r.status).toBe(1);
+  }, 60_000);
+
+  it("interrupted between moving the traffic and flipping the pointer, puts the traffic back and says so", async () => {
+    // review 4, item 4: Ctrl-C while the pointer is being signed used to leave the new API serving beside the old pointer, with nothing printed
+    const r = await ship({ hangs: "signing" }, (did) => did.some((d) => d.startsWith("the pointer is signed")));
+    expect(r.did.filter((d) => d.startsWith("traffic"))).toEqual(["traffic rev-new", "traffic rev-old"]);
+    expect(r.err).toContain("INTERRUPTED");
+    expect(r.err).toContain("the API's traffic is back on rev-old");
+    expect(r.did).not.toContain("the pointer is flipped");
+    expect(await r.untilDid("the candidate's tag is taken off")).toBe(true);
+    expect(r.left).toEqual([]); // review 4, item 5: the holder's line does not outlive an interrupted turn
+    expect(r.status).toBe(130);
+  }, 60_000);
+});
