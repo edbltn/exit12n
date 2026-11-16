@@ -36,7 +36,8 @@ const FAKE_RECOGNITION = () => {
     const alt = { transcript: text };
     const result = Object.assign([alt], { isFinal: true });
     r.onresult?.({ resultIndex: 0, results: [result] });
-    r.stop();
+    const arrow = document.getElementById("voice-send"); // voice mode (2026-11-16): nothing is acted on until the arrow is tapped
+    if (arrow && !arrow.closest("[hidden]")) arrow.click(); else r.stop();
     return true;
   };
 };

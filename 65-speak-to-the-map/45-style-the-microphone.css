@@ -10,7 +10,6 @@
 .voice-mic { width: var(--control-height); height: var(--control-height); flex: none; display: grid; place-items: center; padding: 0; border-radius: 50%;
   border: 1px solid var(--plate-line); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); color: var(--ink); cursor: pointer; }
 .voice-mic:hover { color: var(--ink-strong); }
-.voice[data-state="listening"] .voice-mic { color: var(--paper); background: var(--accent); border-color: var(--accent); }
 /* the line is text, not a panel: the page's own plain background behind it, for legibility over the map */
 .voice-line { display: flex; align-items: center; gap: var(--space-2); margin: 0; max-width: min(70vw, 360px); min-height: var(--control-compact); padding: 0 var(--space-2);
   background: var(--paper); color: var(--ink-strong); font-size: var(--font-secondary); }
@@ -24,10 +23,32 @@
 .voice-note { position: absolute; top: calc(100% + var(--space-1)); left: 0; width: min(78vw, 340px); margin: 0; padding: var(--space-1) var(--space-2);
   background: var(--paper); color: var(--ink-strong); font-size: var(--font-secondary); line-height: 1.5; }
 .voice-note[hidden] { display: none; }
-/* in the top bar: the button is the bar's cell (a finger's full target), the circle is drawn inside it */
-.toolbar .voice { gap: 0; }
+/* in the top bar: the button is the bar's cell (a finger's full target), the circle is drawn inside it; the cell keeps
+   its place while the circle is away in voice mode, so nothing in the bar moves */
+.toolbar .voice { gap: 0; width: var(--control-height); height: var(--control-height); }
 .toolbar .voice-mic { position: relative; width: var(--control-height); height: var(--control-height); border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: 50%; }
 .toolbar .voice-mic svg { position: relative; }
-.toolbar .voice[data-state="listening"] .voice-mic { background: none; }
-.toolbar .voice[data-state="listening"] .voice-mic::before { background: var(--accent); border-color: var(--accent); }
+/* voice mode (Eric, 2026-11-16): the voice circle and the arrow's circle, the same size, side by side at the bottom
+   centre, above the bottom bar (40 sets `bottom` from where the bar is); over them what is heard, in full, like
+   subtitles: no box, white letters with a dark edge so they read on grass, paving and water, as many lines as they
+   need, the latest kept in view. The stage takes no taps but the circles'. */
+.voice-stage { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: var(--z-modal); display: flex; flex-direction: column; align-items: center;
+  gap: var(--space-3); padding: 0 var(--space-4); pointer-events: none; touch-action: pan-x pan-y; }
+.voice-stage[hidden] { display: none; }
+.voice-subtitles, .voice-stage .voice-note { position: static; width: auto; max-width: 34ch; margin: 0; padding: 0; background: none; text-align: center; color: #fff;
+  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 8px rgba(0, 0, 0, .85); overflow-wrap: anywhere; }
+.voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: 45vh; overflow: hidden; font-size: 18px; line-height: 1.45; font-weight: var(--weight-medium); }
+.voice-subtitles[data-waiting="true"] { opacity: .85; }
+.voice-stage .voice-note { font-size: var(--font-secondary); line-height: 1.5; }
+.voice-circles { display: flex; align-items: center; gap: var(--space-4); pointer-events: auto; }
+.voice-mic-place { display: inline-flex; }
+.voice-stage .voice-mic, .voice-send { width: 60px; height: 60px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--accent); border-radius: 50%; cursor: pointer; touch-action: pan-x pan-y; }
+/* live: filled; muted: hollow and struck through */
+.voice-stage .voice-mic { background: var(--accent); color: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.voice-stage .voice-mic[data-muted="true"] { background: var(--paper); border-color: var(--plate-line); color: var(--ink); }
+.voice-mic .slash { display: none; }
+.voice-mic[data-muted="true"] .slash { display: inline; }
+.voice-send { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); animation: voice-send-arrives .2s ease-out; }
+@keyframes voice-send-arrives { from { opacity: 0; transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .voice-send { animation: none; } }

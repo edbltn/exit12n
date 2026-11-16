@@ -51,7 +51,8 @@ const FAKE_RECOGNITION = () => {
     const half = text.split(" ").slice(0, 2).join(" ");
     r.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: half, confidence: 0 }], { isFinal: false })] });
     r.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: text, confidence }], { isFinal: true })] });
-    r.stop();
+    const arrow = document.getElementById("voice-send"); // voice mode (2026-11-16): nothing is acted on until the arrow is tapped
+    if (arrow && !arrow.closest("[hidden]")) arrow.click(); else r.stop();
     return true;
   };
   window.__fail = (code) => {
@@ -128,10 +129,14 @@ try {
   say("A line that goes beyond the index", await posted(2) && posts[1] === 204 && !noteAgain, `"${lines.beyond}" → "${second}"; the log answered ${posts[1]}; the sentence ${noteAgain ? "shown again" : "not shown again"}`);
 
   // ── one the recognizer fails on ──
+  // (voice mode, 2026-11-16: a silence does not end it, the microphone listens again; the arrow with nothing heard leaves it)
   await tap();
   await page.evaluate(() => window.__fail("no-speech"));
+  await page.waitForTimeout(300);
+  const stillIn = await page.evaluate(() => window.exit12n.voice.mode().on && !!window.__listening);
+  await page.locator("#voice-send").tap();
   const third = await decided();
-  say("A line that fails", third === "Didn't catch that" && await posted(3) && posts[2] === 204, `the recognizer said no-speech → "${third}"; the log answered ${posts[2]}`);
+  say("A line that fails", stillIn && third === "" && await posted(3) && posts[2] === 204, `the recognizer said no-speech: voice mode ${stillIn ? "stayed, listening again" : "ended"}; the arrow with nothing heard left it → "${third}"; the log answered ${posts[2]}`);
 
   // ── the post cut off: the record waits in the browser and goes when the page is opened again ──
   cut = true;
@@ -169,7 +174,7 @@ try {
   say("The record of the line that went to the model", beyond?.heard === lines.beyond && beyond.beyondIndex === true && beyond.place?.walked === true && beyond.ms.walk !== null
     && ["model", "cache", "fallback"].includes(beyond.place.by) && typeof beyond.decide?.ms === "number",
     `index: ${beyond?.place?.status} by ${beyond?.place?.by}, walked ${beyond?.place?.walked} in ${beyond?.ms?.walk} ms; action ${beyond?.decide?.action} by ${beyond?.decide?.by}; did ${beyond?.outcome?.did}: "${beyond?.outcome?.line}"`);
-  say("The failed line's record", failed?.failed === true && failed.error === "no-speech" && failed.recognizer?.error === "no-speech" && failed.outcome.did === "error" && failed.outcome.line === "Didn't catch that" && failed.heard === "",
+  say("The failed line's record", failed?.failed === true && failed.error === "no-speech" && failed.recognizer?.error === "no-speech" && failed.outcome.did === "error" && failed.outcome.line === "" && failed.heard === "",
     `error ${failed?.error}; did ${failed?.outcome?.did}: "${failed?.outcome?.line}"`);
   say("The queued line's record", queued?.heard === "hide the trees" && queued.outcome.did === "done" && queued.outcome.kind === "layer" && queued.session === named?.session && queued.at - queued.clientAt > 1000, // the load it was said in, kept by the next
     `heard "${queued?.heard}"; did ${queued?.outcome?.did} ${queued?.outcome?.kind} ${queued?.outcome?.target}; kept ${queued ? queued.at - queued.clientAt : "?"} ms after it was said`);
