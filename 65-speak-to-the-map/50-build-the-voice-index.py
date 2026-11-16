@@ -237,6 +237,8 @@ def name_variants(label: str) -> list[str]:
         out.append(before)
     if re.search(r"\s(South|North|East|West)$", label):  # "Terrace Promenade South" is "the terrace promenade"
         out.append(re.sub(r"\s(South|North|East|West)$", "", label))
+        if re.search(r"\bPromenade\s(South|North|East|West)$", label):  # and, being the only one, "the promenade"
+            out.append("the promenade")
     tail = re.search(r"\b(dog run|playground|garden|lawn|meadow|commons|plaza|field house|volunteer house|tot lot)$", label, re.I)
     if tail and plain(tail.group(1)) != plain(label):  # "West 87th Street Dog Run" is "the dog run", "Peter Jay Sharp Volunteer House" "the volunteer house"
         out.append(f"the {tail.group(1).lower()}")
