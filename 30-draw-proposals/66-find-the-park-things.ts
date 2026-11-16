@@ -47,7 +47,9 @@ export function sourcesLine(t: Pick<Thing, "kind" | "sources">): string {
 
 export function facilityThing(f: InTheParkFile["facilities"][number]): Thing {
   const t = areaThing("court", f.ring);
-  return { ...t, label: f.label.toLowerCase(), name: f.name, sport: f.sport, place: f.place ?? undefined, surface: f.surface ?? undefined, sources: f.sources };
+  // a tennis court whose surface is clay (NYC Parks' "Tennis, Clay", OpenStreetMap's surface=clay) is a clay tennis court (Eric, 2026-11-16)
+  const clay = f.sport === "tennis" && f.surface?.toLowerCase() === "clay";
+  return { ...t, label: clay ? "clay tennis court" : f.label.toLowerCase(), name: f.name, sport: f.sport, place: f.place ?? undefined, surface: f.surface ?? undefined, sources: f.sources };
 }
 
 export function buildingThing(b: InTheParkFile["buildings"][number]): Thing {

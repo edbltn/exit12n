@@ -91,6 +91,7 @@ export const TYPE_DEFAULTS: Record<string, Defaults> = {
   "playground": { widthM: 15, shape: "square" },
   "market-stalls": { widthM: 12, shape: "square" },
   "tennis-court": { widthM: 16, shape: "square" },
+  "clay-tennis-court": { widthM: 16, shape: "square" },
   "basketball-court": { widthM: 20, shape: "square" },
   // the NYC parkitecture of 2026-11-01 (parkitecture-research.md): for a court or a pit the square is the outline and
   // the stamp, the side its envelope's long side; the model paves the real envelope inside it
@@ -179,7 +180,7 @@ export const CUSTOM_TYPE_ID = "create-your-own";
  *  2026-11-01 (pickleball, the sand pit, the rings) and the rest of the parkitecture, City Edit's other point types
  *  after, "create your own" last. */
 const PLACE_FIRST = ["add-tree", "add-bench", "add-seating", "food-truck", "ping-pong-table", "skate-park", "add-planter-boxes", "add-intersection-lighting", "add-bus-shelter",
-  "playground", "tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden",
+  "playground", "tennis-court", "clay-tennis-court", "basketball-court", "market-stalls", "public-art", "rain-garden",
   "pickleball-court", "sand-volleyball-court", "ring-trek", "handball-court", "bocce-court", "mini-pitch", "fitness-station", "swings", "climbing-boulder", "chess-tables", "spray-shower",
   "picnic-area", "pergola", "shade-sail", "scenic-overlook", "performance-stage", "amphitheater", "community-garden", "lawn", "pollinator-meadow", "kayak-launch",
   "barbecue-area", "cafe-kiosk", "bike-repair-stand", "wayfinding-sign", "comfort-station", "drinking-fountain", "litter-and-recycling-bins", "dog-run", "granite-blocks"];
@@ -196,6 +197,27 @@ export function placeMenuOf(ids: readonly string[]): ProposalType[] {
     if (!t || !placeable(t)) throw new Error(`the area's menu lists "${id}", which is not a placeable type`);
     return t;
   });
+}
+
+/** Types of one real object whose size is its model's: a drinking fountain, a bench, a bin, a sign, a bike rack, a signal pole,
+ *  a tree pit. Placed at the type's own size, never resized (no resize squares on the map, no size row on the card), and read
+ *  back at that size whatever a stored row says: Eric's 40 m drinking fountain of 2026-11-16 is a 1.5 m one. Anything that
+ *  stands for an area (a court, a lawn, a plaza, a stage, a dog run) is not here, and neither is a "create your own". */
+export const FIXED_SIZE_TYPES: ReadonlySet<string> = new Set([
+  "drinking-fountain", "litter-and-recycling-bins", "wayfinding-sign", "bike-repair-stand", "add-bench", "add-planter-boxes", "add-bike-parking",
+  "add-curb-cut", "fix-curb-cut", "add-tactile-paving", "add-pedestrian-signal", "add-audible-pedestrian-signal", "add-intersection-lighting",
+  "fix-signal-timing", "extend-crossing-time", "ban-turn-on-red", "add-tree", "add-accessible-parking-space", "add-subway-elevator", "fix-broken-elevator",
+  "ping-pong-table",
+]);
+/** Whether a type is a fixed-size object: the list above and an area's own report pins. */
+export const isFixedSize = (typeId: string): boolean => FIXED_SIZE_TYPES.has(typeId) || AREA_TYPES.some((t) => t.id === typeId && t.pin);
+/** A point drawing of a fixed-size type at the type's own size (a stored width or length that says otherwise is set aside);
+ *  anything else as it is. */
+export function atItsOwnSize<T extends { kind: Kind; typeId: string; widthM: number; lengthM?: number | null }>(s: T): T {
+  if (s.kind !== "point" || !isFixedSize(s.typeId)) return s;
+  const own = TYPES_BY_ID.get(s.typeId)?.defaultWidthM;
+  if (!own || (s.widthM === own && !s.lengthM)) return s;
+  return { ...s, widthM: own, lengthM: null };
 }
 
 /** Whether a type is put on the nearest tree when one stands close (an area's `snapToTree`: "This tree is not doing well"). */
