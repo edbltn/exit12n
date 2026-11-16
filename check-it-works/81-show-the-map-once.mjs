@@ -109,9 +109,10 @@ async function record(browser, target, cache, dir) {
   while (performance.now() - t0 < maxSecs * 1000) {
     const wait = t0 + i * every - performance.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 70, fromSurface: true, optimizeForSpeed: true, clip: { x: 0, y: 0, width: 393, height: 659, scale: 1 } });
+    // a screenshot can be refused while the navigation commits: that frame is skipped, the next is taken
+    const shot = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 70, fromSurface: true, optimizeForSpeed: true, clip: { x: 0, y: 0, width: 393, height: 659, scale: 1 } }).catch(() => null);
     const done = Math.round(performance.now() - t0);
-    shots.push({ i, done, data });
+    if (shot) shots.push({ i, done, data: shot.data });
     i++;
     // stop three seconds after the map was first seen and the page said it was ready (the page's own clock and ours agree to a frame or so)
     if (i % 5 === 0 && (visibleAt === null || readyAt === null)) {
