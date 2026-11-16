@@ -590,7 +590,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #more-hotspots { order: 1; } #more-home { order: 2; } #help-button { order: 3; } #name-chip { order: 4; } #about-button { order: 5; } #more-export { order: 6; }
 .sheet-handle { display: none !important; }
 .toolbar .logo { flex: none; }
-#layers-button { margin-left: auto; }
 
 /* the card: the vote first */
 #draw-card .what { margin-top: 2px; font-size: var(--font-secondary); opacity: .72; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -643,7 +642,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #chrome { top: calc(env(safe-area-inset-top) + var(--float-gutter)); left: calc(env(safe-area-inset-left) + var(--float-gutter)); right: calc(env(safe-area-inset-right) + var(--float-gutter)); }
   .toolbar .logo { display: flex; flex: 1; border-right: 0; }
   .toolbar > .tool { flex: none; }
-  #layers-button { min-width: var(--control-height); padding: 0 16px; }
   #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
   .popover { top: calc(env(safe-area-inset-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
   #zoom, .scale { display: none; }
@@ -713,9 +711,10 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 /* the location button while the compass turns the map */
 #locate[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 /* the figure where the visitor stands (39): feet on the spot, the page's one accent with a dark edge and a thin white
-   halo so it reads on grass and on paving; its ring widens once when the location button is tapped, then it is still */
+   edge under it so it reads on grass and on paving; its ring widens once when the location button is tapped, then it is still */
 .you-are-here { width: 26px; height: 40px; }
-.you-are-here svg { display: block; position: relative; overflow: visible; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.you-are-here svg { display: block; position: relative; overflow: visible; }
+.you-are-here .edge { fill: #fff; stroke: #fff; stroke-width: 4.5; stroke-linejoin: round; }
 .you-are-here .body { fill: var(--accent); stroke: var(--paper); stroke-width: 1.5; stroke-linejoin: round; }
 .you-are-here .spot { fill: rgba(0, 0, 0, .35); }
 .you-are-here .ring { position: absolute; left: 50%; bottom: 1px; width: 14px; height: 6px; margin-left: -9px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; }

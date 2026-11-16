@@ -248,6 +248,26 @@ describe("following a heading (the phone's compass, 39)", () => {
     expect(rig.pose.x).toBeCloseTo(80, 3);
     expect(rig.pose.headingDeg).toBeCloseTo(120, 6);
   });
+  it("can be taken back before the first heading comes (the compass was turned on and has not read yet)", () => {
+    const rig = at();
+    let taken = 0;
+    rig.onHeadingTaken = () => { taken++; };
+    rig.awaitHeading();
+    expect(rig.following).toBe(false);
+    rig.panBy(10, 10); // not a turn
+    rig.goTo({ x: 5, y: 5, headingDeg: rig.target.headingDeg, distance: 200 }); // keeps the heading
+    expect(taken).toBe(0);
+    rig.turnBy(20);
+    expect(taken).toBe(1);
+    rig.turnBy(20); // told once
+    expect(taken).toBe(1);
+    // and a heading that does come is followed as ever
+    rig.awaitHeading();
+    rig.follow(250);
+    settle(rig);
+    expect(rig.pose.headingDeg).toBeCloseTo(250, 6);
+    expect(taken).toBe(1);
+  });
   it("lets go when told to, leaving the view as it is", () => {
     const rig = at();
     let taken = 0;

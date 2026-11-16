@@ -4,7 +4,7 @@
 // a desk), its position with the browser context's geolocation.
 //   Name plate: a first visit (nothing kept) is asked "What should we call you?" once the map has loaded: the field,
 //     Continue and Skip (and "Sign in with City Edit" when the API has sign-in configured); Skip closes it and is
-//     remembered: a reload does not ask again.
+//     remembered: a reload does not ask again. A first visit that opens on a proposal's address is not asked over it.
 //   Bar: the top bar holds the place's name, the microphone and a small hamburger named "More" for a screen reader, the
 //     two the same size, at least 44 px; no word "More"; the menu opens behind the hamburger; nothing floats under the bar.
 //   Dock: the quick buttons stay: the trees-and-buildings switch, the location button and Add, in the lower half.
@@ -17,13 +17,15 @@
 //   No compass: allowed, but no heading ever comes (a desk): one plain line after 3 s, and the button unpressed.
 //   Found: one tap on the location button says nothing once it has found the visitor (never "Showing where you are"),
 //     flies to them 300 m out (or the area's own first view when that is nearer), and stands a small figure on the spot,
-//     which pulses once; the figure follows the phone when its position changes and the view does not move.
+//     which pulses once; the figure follows the phone when its position changes and the view does not move; a line the
+//     button left earlier ("You are outside …") goes when a later tap finds the visitor.
 //   Compass: a double tap presses the button and the map turns, smoothly, so that what is ahead of the phone is up
 //     (the phone's magnetic heading, corrected to true north), and turns again when the phone does; the first tap's
 //     flight to the visitor still lands; a new position and a move that keeps the heading do not end it; a two-finger
 //     twist ends it; so does a second double tap; so does one tap.
 //   Compass (iPhone): where the browser asks first (`DeviceOrientationEvent.requestPermission`), the double tap asks
-//     once, and the heading is `webkitCompassHeading`; refused, one plain line says so and nothing else changes.
+//     once, and the heading is `webkitCompassHeading`; while that has no north yet (accuracy below zero) the page says
+//     so once and keeps waiting; refused, one plain line says so and nothing else changes.
 //   Errors: no page error.
 // --live: against the published site (no stand-in decides anything: the same steps, on the real API).
 // Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/42-hold-it-in-the-hand.mjs --url … --api …
@@ -77,9 +79,9 @@ const FAKE_RECOGNITION = () => {
 };
 /** In the page: play the phone's compass, and keep every line the status bar shows. */
 const HELPERS = () => {
-  window.__turnTo = (compass, iphone = false) => {
+  window.__turnTo = (compass, iphone = false, accuracy = 10) => {
     const e = new DeviceOrientationEvent(iphone ? "deviceorientation" : "deviceorientationabsolute", { alpha: iphone ? 123 : (360 - compass) % 360, beta: 35, gamma: 2, absolute: !iphone });
-    if (iphone) { Object.defineProperty(e, "webkitCompassHeading", { value: compass }); Object.defineProperty(e, "webkitCompassAccuracy", { value: 10 }); }
+    if (iphone) { Object.defineProperty(e, "webkitCompassHeading", { value: compass }); Object.defineProperty(e, "webkitCompassAccuracy", { value: accuracy }); }
     window.dispatchEvent(e);
   };
   window.__said = [];
@@ -157,8 +159,17 @@ try {
       const after = await page.evaluate(() => ({ hidden: document.getElementById("name-plate").hidden, asked: localStorage.getItem("exit12n.name.asked"), name: localStorage.getItem("exit12n.name") }));
       await load(page, true);
       const again = await page.evaluate(() => !document.getElementById("name-plate")?.hidden);
-      const ok = /call you/i.test(p.title) && p.field && p.go && p.skip === "Skip" && p.inView && p.focused !== "name-field" && p.asked === null && after.hidden && after.asked === "1" && !!after.name && !again;
-      say("Name plate", ok, `asked "${p.title}" with the field, Continue and Skip${p.signIn ? " and Sign in with City Edit" : ""}; Skip closed it and kept "${after.name}"; a reload did not ask again`, JSON.stringify({ p, after, again }));
+      // another first visit, by a shared link to a proposal (one that is gone will do): not asked over it
+      const shared = await browser.newContext({ ...devices[device], deviceScaleFactor: 1, permissions: [] });
+      contexts.push(shared);
+      const sp = await shared.newPage();
+      await sp.goto(new URL("?p=00000000-gone", base).toString(), { waitUntil: "load" });
+      await sp.waitForFunction(() => window.exit12n?.state?.phase === "ready" && !!window.exit12n.voice, null, { timeout: 240_000 });
+      await sp.waitForTimeout(2500);
+      const overLink = await sp.evaluate(() => ({ plate: !document.getElementById("name-plate")?.hidden, asked: localStorage.getItem("exit12n.name.asked") }));
+      await shared.close();
+      const ok = /call you/i.test(p.title) && p.field && p.go && p.skip === "Skip" && p.inView && p.focused !== "name-field" && p.asked === null && after.hidden && after.asked === "1" && !!after.name && !again && !overLink.plate && overLink.asked === null;
+      say("Name plate", ok, `asked "${p.title}" with the field, Continue and Skip${p.signIn ? " and Sign in with City Edit" : ""}; Skip closed it and kept "${after.name}"; a reload did not ask again; a first visit by a proposal's link was not asked over it`, JSON.stringify({ p, after, again, overLink }));
     });
 
     await step("Bar", async () => {
@@ -293,8 +304,21 @@ try {
       const after = await page.evaluate(() => ({ ...window.exit12n.rig.target }));
       const f = await figure(page, moved);
       say("Figure follows", followed && near(before, after) < 0.5, `the phone moved 54 m: the figure followed (${f?.off.toFixed(1)} px off the new spot) and the view stayed`, JSON.stringify({ followed, before, after, f }));
+      // out of the area and back: the "outside" line the button leaves goes when a later tap finds the visitor
+      await context.setGeolocation({ latitude: 40.758, longitude: -73.9855, accuracy: 20 });
+      await page.waitForFunction(() => !document.getElementById("you-are-here")?.isConnected, null, { timeout: 15_000 }).catch(() => undefined);
+      await tapAt(page, "#locate");
+      await page.waitForTimeout(900);
+      const outside = await lastSaid(page);
       await context.setGeolocation(insideLL);
-      await page.waitForTimeout(1500);
+      await page.waitForFunction(() => !!document.getElementById("you-are-here")?.isConnected, null, { timeout: 15_000 }).catch(() => undefined);
+      await page.waitForTimeout(600);
+      await tapAt(page, "#locate");
+      await landed(page, inside);
+      await page.waitForTimeout(600);
+      const back = await lastSaid(page);
+      say("Line goes", /outside/i.test(outside) && back === "", `outside the area the button said "${outside.slice(0, 60)}…"; back inside, the next tap found the visitor and the line went`, JSON.stringify({ outside, back }));
+      await page.waitForTimeout(600);
     });
 
     await step("No compass", async () => {
@@ -402,6 +426,11 @@ try {
     await doubleTap(page, "#locate");
     await page.waitForTimeout(300);
     const asked = await page.evaluate(() => window.__asked);
+    // a compass that answers with no north in it yet (it needs calibrating): said once, and waited for past the 3 s
+    await page.evaluate(() => { window.__said.length = 0; window.__unsure = setInterval(() => window.__turnTo(0, true, -1), 200); });
+    await page.waitForTimeout(3700);
+    const unsure = { said: await page.evaluate(() => window.__said.slice()), ...(await compassOn(page)) };
+    await page.evaluate(() => clearInterval(window.__unsure));
     // an absolute reading is not Safari's: only webkitCompassHeading turns the map here
     await page.evaluate(() => window.__turnTo(75, true));
     const want = mapHeadingFor(75);
@@ -424,8 +453,9 @@ try {
     await page.waitForTimeout(800);
     const after = await page.evaluate(() => ({ ...window.exit12n.rig.target, asked: window.__asked }));
     const line = said.find((t) => /compass/i.test(t)) ?? "";
-    const ok = asked === 1 && followed && c1.pressed && c1.following && /not allowed/i.test(line) && !c2.pressed && !c2.following && angleDiff(after.headingDeg, before.headingDeg) < 1 && angleDiff(after.headingDeg, mapHeadingFor(200)) > 5;
-    say("Compass (iPhone)", ok, `the double tap asked the phone once; facing 75° by webkitCompassHeading the map turned to ${want.toFixed(1)}°; refused, the page said "${line}" and the map kept its heading`, JSON.stringify({ asked, followed, c1, said, c2, before, after }));
+    const waited = unsure.pressed && !unsure.following && unsure.said.filter((t) => /compass/i.test(t)).length === 1 && /no reading yet/i.test(unsure.said.find((t) => /compass/i.test(t)) ?? "");
+    const ok = asked === 1 && waited && followed && c1.pressed && c1.following && /not allowed/i.test(line) && !c2.pressed && !c2.following && angleDiff(after.headingDeg, before.headingDeg) < 1 && angleDiff(after.headingDeg, mapHeadingFor(200)) > 5;
+    say("Compass (iPhone)", ok, `the double tap asked the phone once; with no north yet the page said "${unsure.said.find((t) => /compass/i.test(t))}" and kept waiting; facing 75° by webkitCompassHeading the map turned to ${want.toFixed(1)}°; refused, the page said "${line}" and the map kept its heading`, JSON.stringify({ asked, unsure, followed, c1, said, c2, before, after }));
     await page.context().close();
   });
 

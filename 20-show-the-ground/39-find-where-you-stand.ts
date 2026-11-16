@@ -16,6 +16,7 @@
 // then turns so that what is ahead of the phone is up, and keeps turning with the phone, until the button is tapped
 // again or a hand turns the view (the rig's `follow`, 35). The first tap of a double tap acts at once like any single
 // tap, so nothing waits to see whether a second one comes.
+import { MathUtils } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "./00-show-the-ground";
 import type { App } from "./05-keep-the-app-state";
@@ -98,6 +99,7 @@ export const COMPASS_JITTER_DEG = 1;
 /** With no reading this long (ms) after the compass is turned on, the device has none. */
 const NO_READING_MS = 3000;
 export const NO_COMPASS = "This device has no compass, so the map does not turn with it";
+export const COMPASS_UNSURE = "The compass has no reading yet: move the phone in a figure of eight";
 export const COMPASS_REFUSED = "The compass is not allowed for this page, so the map does not turn with the phone";
 
 /** Whether a tap on the location button is a first tap or the second of a double tap. */
@@ -105,7 +107,7 @@ export function tapIs(lastTapMs: number | null, nowMs: number): "first" | "secon
   return lastTapMs !== null && nowMs - lastTapMs <= DOUBLE_TAP_MS ? "second" : "first";
 }
 
-const mod360 = (deg: number) => ((deg % 360) + 360) % 360;
+const mod360 = (deg: number) => MathUtils.euclideanModulo(deg, 360);
 const turn180 = (deg: number) => mod360(deg + 180) - 180;
 
 /** The part of a DeviceOrientationEvent this reads (Safari adds the two webkit fields). */
@@ -146,10 +148,12 @@ export interface Compass {
 }
 
 /** The compass: once started the rig follows the phone's heading until `stop`, or until something else takes the
- *  heading back (the rig says so). `onChange` hears it go on and off; `say` gets one plain line when the phone refuses
- *  or has no compass. */
+ *  heading back (the rig says so, from the moment it is started). `onChange` hears it go on and off; `say` gets one
+ *  plain line when the phone refuses or has no compass, or has one that cannot find north yet (it then keeps waiting). */
 export function followTheCompass(rig: CameraRig, say: (line: string) => void, onChange: (on: boolean) => void): Compass {
   let state: "off" | "asking" | "on" = "off", last: number | null = null, timer: ReturnType<typeof setTimeout> | null = null;
+  /** The phone has a compass that answers, but with no north in it yet (Safari's accuracy below zero: it needs calibrating). */
+  let unsure = false;
   const screenAngle = (): number => {
     const w = window as Window & { orientation?: number };
     return (typeof screen !== "undefined" && screen.orientation ? screen.orientation.angle : w.orientation) ?? 0;
@@ -157,7 +161,7 @@ export function followTheCompass(rig: CameraRig, say: (line: string) => void, on
   const hear = (e: Event): void => {
     if (state === "off") return;
     const heading = compassHeading(e as OrientationLike, screenAngle());
-    if (heading === null) return;
+    if (heading === null) { unsure ||= typeof (e as OrientationLike).webkitCompassHeading === "number"; return; }
     if (timer) { clearTimeout(timer); timer = null; }
     state = "on";
     const step = headingStep(last, heading);
@@ -170,10 +174,10 @@ export function followTheCompass(rig: CameraRig, say: (line: string) => void, on
   };
   const end = (line?: string): void => {
     if (state === "off") return;
-    state = "off"; last = null;
+    state = "off"; last = null; unsure = false;
     if (timer) { clearTimeout(timer); timer = null; }
     listen(false);
-    if (rig.following) rig.follow(null);
+    rig.follow(null); // following or still waiting for a heading: either way it is let go
     onChange(false);
     if (line) say(line);
   };
@@ -185,10 +189,12 @@ export function followTheCompass(rig: CameraRig, say: (line: string) => void, on
       const Orientation = (window as Window & { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
       if (!Orientation) { say(NO_COMPASS); return; }
       state = "asking"; onChange(true);
+      rig.awaitHeading(); // a hand's turn before the first reading ends it too
       const begin = (): void => {
         if (state !== "asking") return;
         listen(true);
-        timer = setTimeout(() => end(NO_COMPASS), NO_READING_MS);
+        // no reading in time: no compass, unless one is answering without a north (it is said, and waited for)
+        timer = setTimeout(() => { timer = null; if (unsure) say(COMPASS_UNSURE); else end(NO_COMPASS); }, NO_READING_MS);
       };
       if (typeof Orientation.requestPermission !== "function") { begin(); return; }
       // Safari on a phone: one system question, asked from this tap, answered once per visit
@@ -202,7 +208,9 @@ export function followTheCompass(rig: CameraRig, say: (line: string) => void, on
 
 // ── the figure where the visitor stands ───────────────────────────────────────────────────────────────────────────
 /** A small standing person, drawn here: a head over a tapered coat, on the spot's ring. */
-const PERSON_GLYPH = `<span class="ring" aria-hidden="true"></span><svg width="26" height="40" viewBox="0 0 26 40" aria-hidden="true"><ellipse cx="13" cy="36.5" rx="6.5" ry="2.5" class="spot"/><path class="body" d="M13 13.5c-5 0-8 2.6-8 7 0 1.4.8 2.4 1.9 2.8L8.6 35h8.8l1.7-11.7c1.1-.4 1.9-1.4 1.9-2.8 0-4.4-3-7-8-7z"/><circle class="body" cx="13" cy="6.5" r="5"/></svg>`;
+const PERSON_SHAPES = `<path d="M13 13.5c-5 0-8 2.6-8 7 0 1.4.8 2.4 1.9 2.8L8.6 35h8.8l1.7-11.7c1.1-.4 1.9-1.4 1.9-2.8 0-4.4-3-7-8-7z"/><circle cx="13" cy="6.5" r="5"/>`;
+/** The shapes twice: a white edge under them (so the figure reads on grass and on paving), then the figure itself. */
+const PERSON_GLYPH = `<span class="ring" aria-hidden="true"></span><svg width="26" height="40" viewBox="0 0 26 40" aria-hidden="true"><ellipse cx="13" cy="36.5" rx="6.5" ry="2.5" class="spot"/><g class="edge">${PERSON_SHAPES}</g><g class="body">${PERSON_SHAPES}</g></svg>`;
 
 interface Figure { put(x: number, y: number, pulse: boolean): void; hide(): void }
 
@@ -254,28 +262,37 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
   /** The figure follows the phone from the first position inside the area on (the camera does not: the view is the
    *  visitor's). `watched` is the watch's latest answer: a tap uses it at once instead of asking again (a browser
    *  that is already watching can keep a second question waiting for a position newer than the one it has). */
-  let watching = false, watched: GeoResult | null = null;
-  const watch = (): void => {
-    if (watching || typeof navigator === "undefined" || !navigator.geolocation?.watchPosition) return;
-    watching = true;
+  let wanted = false, watchId: number | null = null, watched: GeoResult | null = null;
+  const watchNow = (): void => {
+    if (!wanted || watchId !== null || document.hidden || !navigator.geolocation?.watchPosition) return;
     try {
-      navigator.geolocation.watchPosition((p) => {
+      watchId = navigator.geolocation.watchPosition((p) => {
         watched = { fix: { lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy } };
         const s = standing(watched);
         if (s.kind === "here") figure.put(s.pose.x, s.pose.y, false); else figure.hide();
       }, () => { watched = null; }, { enableHighAccuracy: true, maximumAge: 5000 }); // lost: the next tap asks afresh and says why
     } catch { /* no watch: the figure stays where the last tap put it */ }
   };
-  /** The view over the visitor; with the compass on it keeps the heading the compass gave it. */
-  const flyTo = (pose: Pose): void => { void rig.fly(rig.following ? { ...pose, headingDeg: rig.target.headingDeg } : pose, FLIGHT_MS); };
+  const watch = (): void => { wanted = true; watchNow(); };
+  // the phone's position is not asked for while the page is out of sight (its battery); back in sight, it is again
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { watchNow(); return; }
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; watched = null; }
+  });
+  /** The view over the visitor; with the compass on (or asked for) it keeps the heading the view has. */
+  const flyTo = (pose: Pose): void => { void rig.fly(compass.on ? { ...pose, headingDeg: rig.target.headingDeg } : pose, FLIGHT_MS); };
 
-  let shownLine = "";
+  /** The line now in the status bar, and the last one this button put there: found, its own line goes (an earlier
+   *  "you are outside …" as much as "Finding …"), and nobody else's does. */
+  let shownLine = "", mine = "";
   app.on("status", (s) => { shownLine = s.text; });
+  const tell = (line: string, level: "info" | "busy"): void => { mine = line; app.status(line, level); };
   let asking = false;
   const show = (r: GeoResult): void => {
     const s = standing(r);
-    if (s.kind !== "here") { app.status(sayWhere(s, placeName), "info"); return; }
-    if (shownLine === FINDING) app.clearStatus(); // found: the map and the figure say it
+    if (s.kind !== "here") { tell(sayWhere(s, placeName), "info"); return; }
+    if (mine && shownLine === mine) app.clearStatus(); // found: the map and the figure say it
+    mine = "";
     figure.put(s.pose.x, s.pose.y, true);
     watch();
     flyTo(s.pose);
@@ -284,7 +301,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     if (watched) { show(watched); return; }
     if (asking) return;
     asking = true; button.setAttribute("aria-busy", "true");
-    app.status(FINDING, "busy");
+    tell(FINDING, "busy");
     void askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 }).then(show).finally(() => { asking = false; button.removeAttribute("aria-busy"); });
   };
 

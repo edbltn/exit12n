@@ -191,6 +191,8 @@ export class CameraRig {
   private readonly scratch = new PerspectiveCamera();
   /** The heading the view follows (the phone's compass, 39), or null while nothing has it. */
   private followed: number | null = null;
+  /** A heading to follow has been promised (`awaitHeading`) and not yet given. */
+  private awaited = false;
   /** Told when something else took the heading back: a hand's turn, or a move to a pose with a heading of its own. */
   onHeadingTaken: () => void = () => undefined;
 
@@ -211,19 +213,23 @@ export class CameraRig {
    *  it is. */
   follow(deg: number | null): void {
     this.followed = deg === null ? null : MathUtils.euclideanModulo(deg, 360);
+    this.awaited = false;
     if (deg !== null) this.wake();
   }
+  /** A heading to follow is on its way (the compass was turned on and has not read yet): a hand's turn or a move with
+   *  a heading of its own before it comes takes the heading back just the same, so the first reading does not undo it. */
+  awaitHeading(): void { this.awaited = true; }
   get following(): boolean { return this.followed !== null; }
-  /** Something else sets the heading: whoever followed one is told, once. */
+  /** Something else sets the heading: whoever followed one, or waits to, is told, once. */
   private takeHeading(): void {
-    if (this.followed === null) return;
-    this.followed = null;
+    if (this.followed === null && !this.awaited) return;
+    this.followed = null; this.awaited = false;
     this.onHeadingTaken();
   }
   /** A move to a pose takes the heading back unless it keeps the one the view has (callers that only move the focus
    *  pass the heading they read from the rig, the pose's or the target's). */
   private moveTakesHeading(deg: number): void {
-    if (this.followed === null) return;
+    if (this.followed === null && !this.awaited) return;
     const far = (from: number) => Math.abs(wrap180(deg - from)) > KEEPS_HEADING_DEG;
     if (far(this.pose.headingDeg) && far(this.target.headingDeg)) this.takeHeading();
   }
@@ -507,7 +513,8 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
       if (rig.target.distance !== want) { gesture.distance = rig.target.distance; gesture.sep = Math.max(1, g.sep); }
       // the turn starts once the fingers have turned past the slop, then follows them
       const turned = wrapRad(g.angle - gesture.angle), slop = MathUtils.degToRad(rig.config.pinchTurnSlopDeg);
-      if (!gesture.turning && Math.abs(turned) > slop) { gesture.turning = true; gesture.angle += Math.sign(turned) * slop; }
+      // (from the heading the view has now: a followed one may have moved it since the fingers went down)
+      if (!gesture.turning && Math.abs(turned) > slop) { gesture.turning = true; gesture.angle += Math.sign(turned) * slop; gesture.heading = rig.target.headingDeg; }
       if (gesture.turning) rig.setHeading(gesture.heading - MathUtils.radToDeg(wrapRad(g.angle - gesture.angle)));
       rig.holdUnder(gesture.grab, ndcOf(g.mx, g.my, ndc));
     }

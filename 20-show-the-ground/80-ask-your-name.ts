@@ -137,9 +137,11 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
   // the anonymous default they skipped to: kept quietly, so votes carry it; the plate waits for the More window's row
   else if (visit === "anonymous") { void save(people.myName, true); firstTime = false; }
   // a first visit: asked once the map has loaded (the plate over a blank page would be asked of nothing), unless a
-  // menu is already open or a proposal's card is (a shared link opens on its proposal: the question waits for next time)
+  // menu is already open or the address names a proposal (a shared link opens on its card, which comes up after this
+  // runs: the question waits for the next visit)
   else {
-    const ask = () => { if (firstTime && plate.hidden && !app.state.menu && !app.state.selectedSubmissionId) open(true); };
+    const shared = new URLSearchParams(location.search).has("p");
+    const ask = () => { if (firstTime && plate.hidden && !app.state.menu && !shared && !app.state.selectedSubmissionId) open(true); };
     if (app.state.terrainLoaded) ask();
     else { const off = app.on("phase", (p) => { if (p === "ground" || p === "ready") { off(); ask(); } }); }
   }

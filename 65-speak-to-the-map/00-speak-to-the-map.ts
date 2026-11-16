@@ -63,11 +63,8 @@ export function logTheTurns(locationOn: () => boolean | null): TurnLog {
 }
 
 /** Mount the microphone in the top bar's `#voice-slot`, at every width (Eric, 2026-11-16: in the top bar, nothing
- *  floating under it), and what it says in `#voice-says` under the bar. A page with no slot gets it floating instead.
+ *  floating under it), and what it says in `#voice-says` under the bar (the chrome makes both, 20/70's `endTheBar`).
  *  Typed words stand in where the browser has no speech recognition. */
 export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits, locationOn: () => boolean | null = () => null): Voice {
-  const slot = document.getElementById("voice-slot");
-  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits), { turns: logTheTurns(locationOn), says: slot ? document.getElementById("voice-says") : null });
-  voice.element.classList.toggle("floating", !slot);
-  return voice;
+  return speakToTheMap(document.getElementById("voice-slot")!, voiceActions(app, ground, tools, visits), { turns: logTheTurns(locationOn), says: document.getElementById("voice-says") });
 }
