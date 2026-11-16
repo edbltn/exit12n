@@ -46,6 +46,11 @@ describe("the spoken description becomes the note", () => {
       expect(noteOf(said, SYN), said).toBeNull();
     }
   });
+  it("leaves it empty for the other ways of asking too, and for a plural", () => {
+    for (const said of ["I want a water fountain here", "we need a drinking fountain", "could you add a fountain please", "add water fountains", "I'd like a fountain by the tennis courts", "please put a bottle filler here"]) {
+      expect(noteOf(said, SYN), said).toBeNull();
+    }
+  });
   it("keeps what was said beyond the type, as heard, without the command and place words", () => {
     expect(noteOf("add a drinking fountain with a bottle filler", SYN)).toBe("A drinking fountain with a bottle filler");
     expect(noteOf("Place a drinking fountain with a bottle filler here", SYN)).toBe("A drinking fountain with a bottle filler");

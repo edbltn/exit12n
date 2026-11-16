@@ -49,7 +49,10 @@ export function describeTheBuild(dist, env) {
     files[path] = { sha256: sha256(bytes), bytes: bytes.length };
   }
   for (const code of [info.entry, ...info.css, ...Object.keys(info.integrity)]) if (!files[code]) throw new Error(`build.json names ${code}, which is not in ${dist}`);
-  return { info, manifest: { v: 1, env, build: info.build, commit: info.commit, files } };
+  // one hash over the page's files (not build.json, which names the commit): two commits with the same page have the
+  // same one, and an open page then knows a release changed nothing it runs
+  const content = sha256(Object.entries(files).filter(([path]) => path !== "build.json").map(([path, f]) => `${path}\0${f.sha256}\n`).join(""));
+  return { info: { ...info, content }, manifest: { v: 1, env, build: info.build, commit: info.commit, content, files } };
 }
 
 /** An ECDSA signature from DER (what KMS and openssl answer) to r‖s, 32 bytes each (what WebCrypto and the service verify). */
@@ -71,7 +74,7 @@ export function derToRaw(der) {
 export function pointerFor({ env, seq, signedAt, info, api, serviceUrl = CONFIG.serviceUrl }) {
   return {
     v: 1, env, seq, signedAt, commit: info.commit, build: info.build,
-    client: { build: info.build, root: `${serviceUrl}/${env}/${info.build}/`, entry: info.entry, css: info.css, integrity: info.integrity },
+    client: { build: info.build, root: `${serviceUrl}/${env}/${info.build}/`, entry: info.entry, css: info.css, integrity: info.integrity, content: info.content },
     api: api ?? null,
   };
 }
@@ -245,7 +248,8 @@ async function main(argv) {
     const cand = await candidate(env, (seq, was) => pointerFor({ env, seq, signedAt: new Date().toISOString(), info,
       api: opt("--api-revision") ? { build: opt("--api-build"), revision: opt("--api-revision"), bundle: opt("--api-bundle", "") } : was?.api ?? null }));
     writeFileSync(opt("--out"), JSON.stringify(cand));
-    console.log(JSON.stringify({ seq: cand.seq, build: info.build, was: cand.was ? { seq: cand.was.seq, build: cand.was.build, clientBuild: cand.was.client.build, api: cand.was.api } : null }));
+    console.log(JSON.stringify({ seq: cand.seq, build: info.build, samePage: !!cand.was && cand.was.client.content === info.content,
+      was: cand.was ? { seq: cand.was.seq, build: cand.was.build, clientBuild: cand.was.client.build, api: cand.was.api } : null }));
   } else if (cmd === "flip") {
     const cand = JSON.parse(readFileSync(opt("--file"), "utf8"));
     console.log(JSON.stringify({ seq: await flip(env, cand) }));

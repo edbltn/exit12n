@@ -25,11 +25,11 @@ export function showsPin(sizeM: number, distanceM: number, fovDeg: number, heigh
 }
 
 /** What a pin shows: the same until the thing's type, colour, size or place changes. */
-export function pinKey(s: Pick<Submission, "typeId" | "color" | "widthM" | "coords"> & { lengthM?: number | null }): string {
-  return `${s.typeId}|${s.color}|${s.widthM}|${s.lengthM ?? ""}|${s.coords[0]!.join(",")}`;
+export function pinKey(s: Pick<Submission, "typeId" | "color" | "widthM" | "coords"> & { lengthM?: number | null; shape?: string }): string {
+  return `${s.typeId}|${s.color}|${s.widthM}|${s.lengthM ?? ""}|${s.shape ?? ""}|${s.coords[0]!.join(",")}`;
 }
 
-interface Pin { key: string; obj: CSS2DObjectType; sizeM: number; at: [number, number] }
+interface Pin { key: string; obj: CSS2DObjectType; sizeM: number; img: HTMLImageElement }
 
 export class Pins {
   private readonly pins = new Map<string, Pin>();
@@ -47,7 +47,8 @@ export class Pins {
       let p = this.pins.get(s.id);
       if (p && p.key !== key) { this.drop(s.id); p = undefined; }
       if (!p) p = this.make(s, key);
-      (p.obj.element.querySelector("img") as HTMLImageElement).src = this.pictureOf(s.typeId); // the picture may have come since
+      const picture = this.pictureOf(s.typeId); // it may have come since
+      if (p.img.getAttribute("src") !== picture) p.img.src = picture;
       p.obj.position.set(at[0], this.ground.surfaceHeightAt(at[0], at[1]) + 0.3, -at[1]);
     }
     for (const id of [...this.pins.keys()]) if (!keep.has(id)) this.drop(id);
@@ -67,7 +68,7 @@ export class Pins {
     const obj = new CSS2DObject(el);
     obj.center.set(0.5, 1); // its foot on the thing
     this.ground.scene.add(obj);
-    const pin: Pin = { key, obj, sizeM: Math.min(s.widthM, lengthOf(s)), at: [s.coords[0]![0], s.coords[0]![1]] };
+    const pin: Pin = { key, obj, sizeM: Math.min(s.widthM, lengthOf(s)), img: el.querySelector("img")! };
     this.pins.set(s.id, pin);
     return pin;
   }

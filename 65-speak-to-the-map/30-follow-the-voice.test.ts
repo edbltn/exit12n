@@ -192,7 +192,7 @@ describe("VoiceFlow with the voice index", () => {
     const add = withPlace({ action: "add:add-bench" }, { status: "partial", node: band, by: "model", confidence: 0.7 });
     await add.flow.heard("put a bench somewhere in the nineties");
     expect(add.did).toEqual([]);
-    expect(add.views.at(-1)?.line).toBe("Could not find “the nineties”: nothing was placed");
+    expect(add.views.at(-1)?.line).toBe("Could not find “the nineties”. Put a new bench in the middle of the view?");
     const plain = withPlace({ action: "add:add-bench" }, { status: "partial", node: band, by: "model", confidence: 0.7 });
     await plain.flow.heard("add a bench");
     expect(plain.views.at(-1)?.line).toBe("Put a new bench here?"); // no place said: the middle of the view, as before
@@ -399,7 +399,7 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
   });
 
   it("a thing and a place in one line: the map goes to the place and the thing is put beside it, after the one tap", async () => {
-    const r = rig(FOUNTAIN, null, { status: "place", place: monument, by: "local", how: "direction", confidence: 0.7 });
+    const r = rig(FOUNTAIN, null, { status: "place", place: monument, by: "local", how: "nearest", confidence: 0.7 });
     expect((await r.flow.heard("Add a bike rack to the tennis courts on the north end")).did).toBe("asked");
     expect(r.decided).toEqual(["Add a bike rack"]);
     expect(r.asked[0]).toBe("the tennis courts on the north end");
@@ -415,11 +415,27 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
     expect(r.did.at(-1)).toBe("add drinking-fountain at 690,1230");
   });
 
-  it("a place said that cannot be found places nothing, and says so", async () => {
+  it("a place said that cannot be found says so and offers the middle of the view, one tap", async () => {
     const r = rig(FOUNTAIN, null, { status: "none" });
-    expect((await r.flow.heard("add a water fountain by the moon")).did).toBe("not-understood");
-    expect(r.views.at(-1)?.line).toBe("Could not find “the moon”: nothing was placed");
-    expect(r.did).toEqual([]);
+    expect((await r.flow.heard("add a water fountain by the moon")).did).toBe("asked");
+    expect(r.views.at(-1)).toMatchObject({ state: "confirm", line: "Could not find “the moon”. Put a new Drinking fountain in the middle of the view?" });
+    expect(r.did).toEqual([]); // nothing placed, nothing flown to, until the tap
+    await r.flow.confirm();
+    expect(r.did).toEqual(["add drinking-fountain at the middle of the view"]);
+  });
+
+  it("with no clear ground beside a place, it is put on the place and the line says so", async () => {
+    const r = rig(FOUNTAIN, null, { status: "place", place: monument, by: "local", how: "nearest", confidence: 0.7 });
+    r.flow["deps"].actions.besideThe = async () => null;
+    await r.flow.heard("add a bike rack next to the tennis courts");
+    expect(r.views.at(-1)?.line).toBe("No clear ground beside Tennis courts near W 120th St. Put a new Drinking fountain on it?");
+  });
+
+  it("a position that fails to read is \"could not find where you are\", never an unhandled rejection", async () => {
+    const r = rig(FOUNTAIN, null);
+    r.flow["deps"].actions.whereIAm = async () => { throw new Error("no sensor"); };
+    await r.flow.heard("add a water fountain here");
+    expect(r.views.at(-1)?.line).toBe("Could not find where you are: tap the map instead");
   });
 
   it("what was said beyond the type becomes the note; the type alone leaves none", async () => {

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import { listTheActions, MAX_PROPOSALS, sayBack, spoken, writes } from "./10-list-the-actions";
+import { listTheActions, MAX_PROPOSALS, placesFor, sayBack, spoken, writes } from "./10-list-the-actions";
 
 const sub = (id: string, typeId: string, net: number, label?: string): Submission => ({
   id, kind: "point", typeId, label, widthM: 4, coords: [[0, 0, 0]], authorId: "a", createdAt: 1,
@@ -40,6 +40,18 @@ describe("listTheActions", () => {
 
   it("is the same list for the same drawings, so the endpoint's cache holds", () => {
     expect(JSON.stringify(listTheActions([...subs].reverse()).choices)).toBe(JSON.stringify(list.choices));
+  });
+});
+
+describe("the ways people ask for the first view and for the whole map", () => {
+  // found by probing on 2026-11-16: these fell through the local match ("not sure what to do with that")
+  it("include going home, starting again and the beginning", () => {
+    const first = listTheActions([]).choices.find((c) => c.id === "first-view")!;
+    for (const said of ["back to the beginning", "take me home", "start again"]) expect(first.keywords, said).toContain(said);
+  });
+  it("include the full map and the entire park, on an area's page", () => {
+    const whole = listTheActions([], placesFor(["start", "whole"])).choices.find((c) => c.id === "place:whole")!;
+    for (const said of ["the full map", "the entire park", "zoom all the way out"]) expect(whole.keywords, said).toContain(said);
   });
 });
 

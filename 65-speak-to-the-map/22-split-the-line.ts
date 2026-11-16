@@ -5,7 +5,7 @@
 // phrase after the object cannot defeat the one or be mistaken for the other.
 
 /** Words that ask for something new; without one, a type's name that is also a place's ("the skate park") is the place. */
-export const ADDING = /\b(add|put|new|build|place|plant|install|want|need|more|another|could use|should have|wish)\b/i;
+export const ADDING = /\b(add|put|new|build|place|plant|install|want|need|more|another|could use|should have|wish|i(?:'|’)?d like|would like)\b/i;
 
 export interface Split {
   /** The line without its place: what the decision endpoint is asked. The whole line when there is none. */
@@ -60,15 +60,17 @@ export function splitTheLine(said: string): Split {
   return whole;
 }
 
-const COMMAND = /^(?:(?:please|can you|could you|would you|i(?:'|’)d like to|i would like to|i want to|let(?:'|’)s|we should|we could)\s+)*(?:add|put|place|build|install|plant|create|make)\s+/i;
+// what comes before the thing: "add", "put", "place" ... or "I want", "we need", "could you add", "I'd like" ... and "please"
+const COMMAND = /^(?:(?:please|can you|could you|would you|i(?:'|’)d like to|i would like to|i want to|let(?:'|’)s|we should|we could)\s+)*(?:(?:add|put|place|build|install|plant|create|make)\s+|(?:i|we)\s+(?:want|need|would like|(?:'|’)d like|wish for|could use|should have)\s+|(?:i|we)(?:'|’)d like\s+|(?:there should be|we need|i need|i want|want|need|get)\s+)?/i;
 const ARTICLES = /^(?:(?:a|an|the|another|new|one more|one|some|more)\s+)+/i;
 const normal = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 
 /** The note a line leaves: what was said beyond the type's own name, as heard, without the command ("add", "place",
  *  "put") and without the place ("here", "by the tennis courts"). Null when the line said nothing more than the type. */
 export function noteOf(said: string, names: readonly string[]): string | null {
-  const described = tidy(splitTheLine(said).thing).replace(COMMAND, "");
+  const described = tidy(splitTheLine(said).thing).replace(COMMAND, "").replace(/[\s,]+please$/i, "");
   const plain = normal(described).replace(ARTICLES, "");
-  if (!plain || names.some((n) => normal(n) === plain)) return null;
+  const plural = (w: string) => w.replace(/(?:es|s)$/, "");
+  if (!plain || names.some((n) => normal(n) === plain || plural(normal(n)) === plural(plain))) return null;
   return (described.charAt(0).toUpperCase() + described.slice(1)).slice(0, 500);
 }

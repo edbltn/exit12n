@@ -34,7 +34,7 @@ export const MAX_PROPOSALS = 60;
 
 const FIXED: (DecideChoice & { action: VoiceAction })[] = [
   { id: "top", label: "Open the top proposals", description: "Show the list of the most voted proposals.", keywords: ["top proposals", "most popular", "best ideas", "most voted", "the list", "what are people voting for", "top ten", "the ranking"], action: { kind: "top" } },
-  { id: "first-view", label: "Go back to the first view", description: "Return the camera to where the map opened, at the north end of the ramp.", keywords: ["go back", "start over", "first view", "reset the view", "back to the start", "where i started", "home view", "reset"], action: { kind: "first-view" } },
+  { id: "first-view", label: "Go back to the first view", description: "Return the camera to where the map opened, at the north end of the ramp.", keywords: ["go back", "start over", "first view", "reset the view", "back to the start", "where i started", "home view", "reset", "back to the beginning", "take me home", "start again"], action: { kind: "first-view" } },
   { id: "vote-up", label: "Vote for the open proposal", description: "Say yes to the proposal on screen: a plus.", keywords: ["i like this", "i like it", "i love this", "love it", "vote for it", "vote yes", "upvote", "plus one", "thumbs up", "yes", "support this", "good idea", "great idea", "i want this", "vote for this"], action: { kind: "vote", dir: 1 } },
   { id: "vote-down", label: "Vote against the open proposal", description: "Say no to the proposal on screen: a minus.", keywords: ["i dont like this", "i dont like it", "i hate this", "vote against", "vote no", "downvote", "minus one", "thumbs down", "no", "bad idea", "terrible idea", "i dont want this", "against it"], action: { kind: "vote", dir: -1 } },
   { id: "hide-trees", label: "Hide the trees", description: "Turn the trees off.", keywords: ["hide the trees", "trees off", "turn off the trees", "turn the trees off", "no trees", "without trees", "get rid of the trees"], action: { kind: "layer", layer: "trees", on: false } },
@@ -85,7 +85,7 @@ export interface ActionList {
 /** An area's places: its whole map (the `whole` view), when it names one. */
 export function placesFor(areaViews: readonly string[] | null): typeof PLACES {
   if (!areaViews) return PLACES;
-  return areaViews.includes("whole") ? [{ view: "whole", name: "the whole map", keywords: ["the whole map", "zoom out", "overview", "the whole park", "everything"] }] : [];
+  return areaViews.includes("whole") ? [{ view: "whole", name: "the whole map", keywords: ["the whole map", "zoom out", "overview", "the whole park", "everything", "the full map", "the entire park", "zoom all the way out"] }] : [];
 }
 
 export function listTheActions(submissions: readonly Submission[], places: typeof PLACES = PLACES): ActionList {

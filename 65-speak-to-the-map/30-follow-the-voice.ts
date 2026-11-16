@@ -148,7 +148,7 @@ export class VoiceFlow {
     const find = acts.goToSpot && split.where !== "here" ? this.deps.findPlace : undefined;
     const timed = async <T>(p: Promise<T>): Promise<[T, number]> => { const t = performance.now(); const v = await p; return [v, performance.now() - t]; };
     // where he stands is read while the line is being decided, so "here" costs no extra wait
-    const standing = split.where === "here" && acts.whereIAm ? acts.whereIAm() : null;
+    const standing = split.where === "here" && acts.whereIAm ? acts.whereIAm().catch((): Here => ({ kind: "off", why: "unavailable" })) : null;
     const looking = async (): Promise<FoundPlace | null> => {
       if (!find) return null;
       const f = await find(placeText, near, false);
@@ -186,9 +186,11 @@ export class VoiceFlow {
     if (action?.kind === "add") {
       const note = noteOf(said, namesOf(action.typeId));
       if (split.where === "here") return this.askToAddHere(action, d, note, standing ? await standing : null, mine);
-      if (split.where === "place" && !(target && found?.status === "place")) { // a place was said and not found: nothing to put it by
-        this.set({ state: "said", line: `Could not find “${split.place}”: nothing was placed` });
-        return { outcome: { did: "not-understood", action, by: d.by } };
+      if (split.where === "place" && !(target && found?.status === "place")) {
+        // a place was said and the index has none like it ("by the moon", "in a shady spot"): say so, and offer the middle of the view
+        this.arm({ action, note, source: "view", after: null });
+        this.set({ state: "confirm", line: `Could not find “${split.place}”. Put a new ${action.name} in the middle of the view?` });
+        return { outcome: { did: "asked", action, by: d.by }, source: "view", noted: !!note };
       }
       if (target && found?.status === "place") { // a new proposal goes on one place, never an area's middle
         // at a named place (or beside it): show the place first, then wait for the tap
@@ -201,7 +203,9 @@ export class VoiceFlow {
           if (off) { at = off; source = "beside"; }
         }
         this.arm({ action, at, note, source, after: null });
-        this.set({ state: "confirm", line: `Put a new ${action.name} ${source === "beside" ? "beside" : "at"} ${target.spot.label}?` });
+        // asked to go beside and no ground there can hold it: it is put on the place, and the line says so
+        const wanted = split.beside && !!acts.besideThe && source !== "beside";
+        this.set({ state: "confirm", line: wanted ? `No clear ground beside ${target.spot.label}. Put a new ${action.name} on it?` : `Put a new ${action.name} ${source === "beside" ? "beside" : "at"} ${target.spot.label}?` });
         return { outcome: { did: "asked", action, by: d.by, place: target.spot.id }, at, source, noted: !!note };
       }
     }

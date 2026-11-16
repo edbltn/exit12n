@@ -112,6 +112,21 @@ describe("taking a new build", () => {
   });
 });
 
+describe("a release whose page is the same, file for file", () => {
+  it("does not reload, whatever its build is called, and the page is level with it", async () => {
+    const said: string[] = [], did: string[] = [], levelled: Latest[] = [];
+    const world = { latest: null as Latest | null };
+    const builds = new NewBuilds({ running: { clientBuild: "A", key: "r5", label: "A, release 5", content: "c".repeat(64) }, latest: async () => world.latest, safe: () => true,
+      keep: () => { did.push("keep"); }, reload: () => { did.push("reload"); }, say: (l) => { said.push(l); }, session: memory(), level: (l) => { levelled.push(l); } });
+    world.latest = { key: "r6", clientBuild: "B", label: "B, release 6", content: "c".repeat(64), seq: 6 }; // a new commit, the API's fix only
+    expect(await builds.check()).toBe("said");
+    expect([said, did]).toEqual([["Updated: build B, release 6"], []]);
+    expect(levelled.map((l) => [l.clientBuild, l.seq])).toEqual([["B", 6]]);
+    world.latest = { key: "r7", clientBuild: "C", label: "C, release 7", content: "d".repeat(64), seq: 7 }; // now the page changed too
+    expect(await builds.check()).toBe("reloading");
+  });
+});
+
 describe("what is put back after the reload", () => {
   it("is read once, and only when it is whole", () => {
     const session = memory();

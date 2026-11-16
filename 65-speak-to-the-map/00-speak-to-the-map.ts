@@ -44,7 +44,7 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
       try {
         await tools.placeDot(ground.grid.local.toLatLon(x, y));
         // what was said beyond the type's name is the note; the card shows it behind Details, the map never does
-        if (note) await tools.setNote(note);
+        if (note) await tools.setNote(note).catch((e: unknown) => console.warn("Keeping the spoken note", e)); // it is placed whether or not the note saved
       } finally { tools.setMode("select"); }
     },
     // where he stands, read when "here" is said: the phone's position (no older than 5 s), never kept

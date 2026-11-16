@@ -83,7 +83,7 @@ class Placed(Part):
     status: Literal["place", "partial", "none"]
     id: str | None = Field(default=None, max_length=80)
     label: str | None = Field(default=None, max_length=120)
-    how: Literal["named", "street", "nearest", "direction", "walk"] | None = None
+    how: Literal["named", "street", "nearest", "walk"] | None = None
     by: By
     confidence: float = Unit
     score: float | None = Field(default=None, allow_inf_nan=False)

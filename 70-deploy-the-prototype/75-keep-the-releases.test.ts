@@ -28,6 +28,16 @@ describe("a build, for the bucket", () => {
     expect(info.entry).toBe("assets/index-a.js");
   });
 
+  it("has one hash over its files that does not change with the commit it was built from", () => {
+    const a = describeTheBuild(built(), "riverside"), b = describeTheBuild(built({ build: "20261117T000000Z-def5678", commit: "d".repeat(40) }), "riverside");
+    expect(a.info.content).toMatch(/^[0-9a-f]{64}$/);
+    expect(b.info.content).toBe(a.info.content); // another commit, the same page
+    expect(b.manifest.files["build.json"].sha256).not.toBe(a.manifest.files["build.json"].sha256);
+    const dist = built();
+    writeFileSync(join(dist, "10-fetch-the-ground/data/site.json"), '{"changed":true}');
+    expect(describeTheBuild(dist, "riverside").info.content).not.toBe(a.info.content); // a data file changed: another page
+  });
+
   it("is refused when it was built from files that are not a commit, for another environment, or names a file it lacks", () => {
     expect(() => describeTheBuild(built({ build: "20261116T143210Z-abc1234-dirty" }), "riverside")).toThrow(/clean commit/);
     expect(() => describeTheBuild(built({ build: "dev" }), "riverside")).toThrow(/clean commit/);
@@ -42,7 +52,7 @@ describe("the pointer", () => {
     const p = pointerFor({ env: "riverside", seq: 12, signedAt: "2026-11-16T15:10:00Z", info, api: { build: "b", revision: "rev-9", bundle: "f".repeat(64) }, serviceUrl: "https://builds.example" });
     expect(p).toEqual({ v: 1, env: "riverside", seq: 12, signedAt: "2026-11-16T15:10:00Z", commit: "c".repeat(40), build: "20261116T143210Z-abc1234",
       client: { build: "20261116T143210Z-abc1234", root: "https://builds.example/riverside/20261116T143210Z-abc1234/", entry: "assets/index-a.js", css: ["assets/index-a.css"],
-        integrity: { "assets/index-a.js": "sha384-x", "assets/index-a.css": "sha384-y" } },
+        integrity: { "assets/index-a.js": "sha384-x", "assets/index-a.css": "sha384-y" }, content: info.content },
       api: { build: "b", revision: "rev-9", bundle: "f".repeat(64) } });
   });
 });

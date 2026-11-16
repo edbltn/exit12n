@@ -7,7 +7,8 @@ Cheapest first, as the decision endpoint (51-decide-cheaply.py) does it:
    rest, is the answer ("the bench by the 96th Street steps", "St. Clair entrance");
 2. a cross street said ("near 110th", "103rd street"): the places by that street, the best match among them, else the
    corner itself;
-3. a name said that several places share ("the tennis courts"): the one nearest the camera's focus (`near`);
+3. a name said that several places share ("the tennis courts"): the one at the end of the area that was said with it
+   ("on the north end", "the southern ones"), else the one nearest the camera's focus (`near`);
 4. only then the model, one level at a time as City Edit's place walk does it (server/decisions/place_walk.py): the
    bands of five streets, then the street, then the place, each level one choice question with an explicit none,
    through Decider.decide, so each level has the endpoint's exact cache, its daily ceiling, its limits and its
@@ -112,16 +113,15 @@ def street_said(question: str, streets: dict[int, dict], street_choices: list[Ch
     return None
 
 
-#: which end of the park the words point at, along the axis the area's own streets run (a higher street number is north,
-#: "uptown"): +1 the north end, -1 the south end, 0 neither. Only an extreme is meant ("north of the 96th street steps" names
-#: a street, which is answered before this is asked)
-NORTH_WORDS = re.compile(r"\b(north|northern|northernmost|uptown|top of the park|upper end)\b", re.I)
-SOUTH_WORDS = re.compile(r"\b(south|southern|southernmost|downtown|bottom of the park|lower end)\b", re.I)
+NORTH = {"north", "northern", "northernmost", "uptown"}
+SOUTH = {"south", "southern", "southernmost", "downtown"}
 
 
-def direction_said(question: str) -> int:
-    north, south = bool(NORTH_WORDS.search(question)), bool(SOUTH_WORDS.search(question))
-    return 1 if north and not south else -1 if south and not north else 0
+def end_said(question: str) -> int:
+    """Which end of the area the words name: 1 the north, -1 the south, 0 neither or both (local y grows northward)."""
+    text = key_text(question)
+    words = set(text.split())
+    return (1 if words & NORTH or "top of the park" in text else 0) - (1 if words & SOUTH or "bottom of the park" in text else 0)
 
 
 def dist2(p: dict, near: list[float]) -> float:
@@ -130,7 +130,7 @@ def dist2(p: dict, near: list[float]) -> float:
 
 def find_locally(area: str, question: str, near: list[float] | None) -> tuple[dict, float, str] | None:
     """The place, the confidence, and how: named (its whole name said), street (by the street said) or nearest (a name
-    several share, the one nearest the camera), or direction (the same, told apart by the end of the park the words name)."""
+    several share, the one nearest the camera or at the end of the area the words name)."""
     leaves, choices = _leaf_choices(area)
     flat = match_locally(question, choices)
     top = next((x for x in leaves if flat.best and x["id"] == flat.best.id), None)
@@ -153,17 +153,14 @@ def find_locally(area: str, question: str, near: list[float] | None) -> tuple[di
             best = min((x for x in here if x["id"] in close), key=lambda x: abs(x["streetAt"] - n))
             return best, max(0.6, got.confidence), "street"
         return streets[n], flat.confidence if flat.sure else 0.7, "named" if flat.sure else "street"
-    way = direction_said(question)
-    if flat.best is not None and flat.score >= 3.0 and (near is not None or way):
-        # a name several places share, among those that match about as well: the end of the park the words name
-        # ("the tennis courts on the north end": the uptown ones, wherever the camera is), else the nearest the camera
+    end = end_said(question)
+    if flat.best is not None and flat.score >= 3.0 and (near is not None or end):
+        # a name several places share, among those that match about as well: the one at the end of the area that was
+        # said ("the tennis courts on the north end"), else the one nearest the camera
         close = {c.id for c, s in zip(choices, scores(question, choices)) if s >= flat.score - TIE}
-        here = [x for x in leaves if x["id"] in close]
-        if way and len(here) > 1:
-            best = max(here, key=lambda x: (way * x["streetAt"], x["id"]))
-            return best, 0.7, "direction"
-        if near is not None:
-            return min(here, key=lambda x: dist2(x, near)), 0.6, "nearest"
+        shared = [x for x in leaves if x["id"] in close]
+        best = max(shared, key=lambda x: end * x["y"]) if end else min(shared, key=lambda x: dist2(x, near))
+        return best, 0.6, "nearest"
     return None
 
 
