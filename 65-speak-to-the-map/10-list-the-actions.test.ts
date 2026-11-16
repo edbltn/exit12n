@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { listTheActions, MAX_PROPOSALS, sayBack, spoken, writes } from "./10-list-the-actions";
 
@@ -65,5 +65,38 @@ describe("the evaluation's choices", () => {
     const text = JSON.stringify({ about: "The choices 65-speak-to-the-map/10-list-the-actions.ts builds for proposals-for-the-eval.json (written by its test).", choices: listTheActions(subs).choices }, null, 1) + "\n";
     if (process.env.WRITE_EVAL_CHOICES) writeFileSync(here("./choices-for-the-eval.json"), text);
     expect(readFileSync(here("./choices-for-the-eval.json"), "utf8")).toBe(text);
+  });
+});
+
+// Every type the Add menu offers can be added by voice by its plain names (Eric, 2026-11-16: "Add a bike rack" was not an
+// add at all, as Riverside's Add list had no bike rack). The choices the page sends, for each area's own Add list, are
+// kept in choices-by-area.json so that 40-vote-on-proposals/51-decide-cheaply.test.py can say each type's lines to the
+// endpoint's local match, with and without a place after them.
+describe("every type in an area's Add list is on the voice list by its plain names", () => {
+  type Lists = typeof import("./10-list-the-actions");
+  async function listFor(area: string): Promise<Lists> {
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", area);
+    try { return await import("./10-list-the-actions"); } finally { vi.unstubAllEnvs(); }
+  }
+  const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+  it("offers one add choice for each placeable type, with its names as keywords, and keeps them for the endpoint's test", async () => {
+    const out: Record<string, unknown> = {};
+    for (const [area, key] of [["", "exit12n"], ["riverside-85-120", "riverside-85-120"]] as const) {
+      const lists = await listFor(area);
+      const types = await (async () => { vi.resetModules(); vi.stubEnv("VITE_AREA", area); try { return await import("@vote-on-proposals/10-define-proposal-types"); } finally { vi.unstubAllEnvs(); } })();
+      const list = lists.listTheActions([], lists.placesFor(null));
+      const adds = list.choices.filter((c) => c.id.startsWith("add:"));
+      const wanted = types.PLACE_PRESETS.filter((t) => t.id !== types.CUSTOM_TYPE_ID).map((t) => `add:${t.id}`);
+      expect(adds.map((c) => c.id), key).toEqual(wanted);
+      for (const c of adds) expect(c.keywords!.some((k) => k.startsWith("add ")), c.id).toBe(true);
+      out[key] = { types: wanted.map((id) => ({ id: id.slice(4), names: lists.addableNames(id.slice(4), lists.spoken(types.PLACE_PRESETS.find((t) => t.id === id.slice(4))!.label)) })), choices: list.choices };
+    }
+    const bike = (out["riverside-85-120"] as { types: { id: string; names: string[] }[] }).types.find((t) => t.id === "add-bike-parking");
+    expect(bike?.names, "Riverside offers a bike rack").toEqual(expect.arrayContaining(["bike rack", "bike racks", "bike parking"]));
+    const text = JSON.stringify({ about: "The add choices each area's Add list gives the voice (written by 10-list-the-actions.test.ts), each type with the names people call it.", ...out }, null, 1) + "\n";
+    if (process.env.WRITE_EVAL_CHOICES) writeFileSync(here("./choices-by-area.json"), text);
+    expect(readFileSync(here("./choices-by-area.json"), "utf8")).toBe(text);
   });
 });

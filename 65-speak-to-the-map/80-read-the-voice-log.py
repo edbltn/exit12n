@@ -100,6 +100,10 @@ def as_text(r: dict) -> str:
     did = o["did"] + (f": {o['kind']}" if o.get("kind") else "") + (f" {o['target']}" if o.get("target") else "") + (f" ({o['name']})" if o.get("name") else "")
     if o.get("at"):
         did += f" at {o['at'][0]}, {o['at'][1]} m"
+    if o.get("source"):  # where a new proposal's place came from (gps, edge, view, place, beside): never the coordinates of the visitor
+        did += f" (place from: {o['source']})"
+    if o.get("noted"):
+        did += "; the words beyond the type are its note"
     if o.get("confirm"):
         did += f"; the tap: {o['confirm']}"
     out.append(f"  did      {did}; shown: “{o.get('line') or ''}”" + (f"; error: {r['error']}" if r.get("error") else ""))

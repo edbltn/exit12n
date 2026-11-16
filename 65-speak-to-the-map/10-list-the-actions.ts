@@ -54,6 +54,21 @@ export function spoken(name: string): string {
   return name.replace(/^add\s+/i, "").trim();
 }
 
+/** How many of a type's synonyms the free local match knows by name (three verbs and "here" each, with the type's own name, which also has "new": 21 of the endpoint's 24 keywords). */
+export const ADDABLE_SYNONYMS = 4;
+
+/** Every name a type goes by (its label, "Add bench" as "bench", and its synonyms), for telling a line that says only the
+ *  type from one that says more (the note, 22). */
+export function namesOf(typeId: string): string[] {
+  const t = PLACE_PRESETS.find((p) => p.id === typeId);
+  return [...new Set([spoken(t?.label ?? typeId.replace(/-/g, " ")), ...(SYNONYMS.get(typeId) ?? [])])];
+}
+
+/** The names the free local match knows a type by: its own, then its first synonyms. */
+export function addableNames(typeId: string, name: string): string[] {
+  return [name, ...(SYNONYMS.get(typeId) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, ADDABLE_SYNONYMS)];
+}
+
 /** Every proposal's net votes. */
 function score(s: Submission): number {
   return s.votes.reduce((n, v) => n + v.dir, 0);
@@ -95,8 +110,10 @@ export function listTheActions(submissions: readonly Submission[], places: typeo
   for (const t of PLACE_PRESETS) {
     if (t.id === CUSTOM_TYPE_ID) continue;
     const name = spoken(t.label);
-    const syn = (SYNONYMS.get(t.id) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, 10);
-    add({ id: `add:${t.id}`, label: `Put a new ${name} here`, description: `Create a new proposal for one more ${name} at this spot (add, put, build, I want one here): ${t.description}`.slice(0, 300), keywords: [`add ${name}`, `put ${name}`, `new ${name}`, `${name} here`, ...syn.map((w) => `${w} here`)] },
+    // a type's own name and its first four synonyms are addable with the verbs people use ("add a bike rack", "put a trash
+    // can", "place a fountain"): the endpoint takes 24 keywords at most. The rest of the names go to the model, as ever.
+    add({ id: `add:${t.id}`, label: `Put a new ${name} here`, description: `Create a new proposal for one more ${name} at this spot (add, put, build, I want one here): ${t.description}`.slice(0, 300),
+      keywords: [...addableNames(t.id, name).flatMap((w) => [`add ${w}`, `put ${w}`, `place ${w}`, `${w} here`]), `new ${name}`] },
       { kind: "add", typeId: t.id, name });
   }
   return { choices, actionOf: (id) => byId.get(id) };

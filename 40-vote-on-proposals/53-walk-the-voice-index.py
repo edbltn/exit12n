@@ -112,13 +112,25 @@ def street_said(question: str, streets: dict[int, dict], street_choices: list[Ch
     return None
 
 
+#: which end of the park the words point at, along the axis the area's own streets run (a higher street number is north,
+#: "uptown"): +1 the north end, -1 the south end, 0 neither. Only an extreme is meant ("north of the 96th street steps" names
+#: a street, which is answered before this is asked)
+NORTH_WORDS = re.compile(r"\b(north|northern|northernmost|uptown|top of the park|upper end)\b", re.I)
+SOUTH_WORDS = re.compile(r"\b(south|southern|southernmost|downtown|bottom of the park|lower end)\b", re.I)
+
+
+def direction_said(question: str) -> int:
+    north, south = bool(NORTH_WORDS.search(question)), bool(SOUTH_WORDS.search(question))
+    return 1 if north and not south else -1 if south and not north else 0
+
+
 def dist2(p: dict, near: list[float]) -> float:
     return (p["x"] - near[0]) ** 2 + (p["y"] - near[1]) ** 2
 
 
 def find_locally(area: str, question: str, near: list[float] | None) -> tuple[dict, float, str] | None:
     """The place, the confidence, and how: named (its whole name said), street (by the street said) or nearest (a name
-    several share, the one nearest the camera)."""
+    several share, the one nearest the camera), or direction (the same, told apart by the end of the park the words name)."""
     leaves, choices = _leaf_choices(area)
     flat = match_locally(question, choices)
     top = next((x for x in leaves if flat.best and x["id"] == flat.best.id), None)
@@ -141,11 +153,17 @@ def find_locally(area: str, question: str, near: list[float] | None) -> tuple[di
             best = min((x for x in here if x["id"] in close), key=lambda x: abs(x["streetAt"] - n))
             return best, max(0.6, got.confidence), "street"
         return streets[n], flat.confidence if flat.sure else 0.7, "named" if flat.sure else "street"
-    if flat.best is not None and flat.score >= 3.0 and near is not None:
-        # a name several places share: the one nearest the camera, among those that match about as well
+    way = direction_said(question)
+    if flat.best is not None and flat.score >= 3.0 and (near is not None or way):
+        # a name several places share, among those that match about as well: the end of the park the words name
+        # ("the tennis courts on the north end": the uptown ones, wherever the camera is), else the nearest the camera
         close = {c.id for c, s in zip(choices, scores(question, choices)) if s >= flat.score - TIE}
-        best = min((x for x in leaves if x["id"] in close), key=lambda x: dist2(x, near))
-        return best, 0.6, "nearest"
+        here = [x for x in leaves if x["id"] in close]
+        if way and len(here) > 1:
+            best = max(here, key=lambda x: (way * x["streetAt"], x["id"]))
+            return best, 0.7, "direction"
+        if near is not None:
+            return min(here, key=lambda x: dist2(x, near)), 0.6, "nearest"
     return None
 
 

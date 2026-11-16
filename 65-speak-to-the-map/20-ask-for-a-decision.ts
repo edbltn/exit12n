@@ -59,8 +59,8 @@ export interface FoundPlace {
   place: Spot | null;
   node: Spot | null;
   by: Decided["by"];
-  /** named: its whole name was said; street: by the cross street said; nearest: a shared name, the one nearest the camera; walk: the model. */
-  how?: "named" | "street" | "nearest" | "walk" | null;
+  /** named: its whole name was said; street: by the cross street said; nearest: a shared name, the one nearest the camera; direction: a shared name, the one at the end of the park the words named ("the north end"); walk: the model. */
+  how?: "named" | "street" | "nearest" | "direction" | "walk" | null;
   confidence: number;
   /** For the voice log (35): the local score of the place chosen, the places that scored next, the endpoint's own time
    *  (ms), and why it did not answer. */
@@ -77,7 +77,7 @@ const foundSchema = z.object({
   place: spotSchema.nullable(),
   node: spotSchema.nullable(),
   by: z.enum(["cache", "local", "model", "fallback"]),
-  how: z.enum(["named", "street", "nearest", "walk"]).nullable().optional(),
+  how: z.enum(["named", "street", "nearest", "direction", "walk"]).nullable().optional(),
   confidence: z.number(),
   score: z.number().nullable().optional(),
   runnersUp: z.array(z.object({ id: z.string(), label: z.string(), score: z.number() })).optional(),

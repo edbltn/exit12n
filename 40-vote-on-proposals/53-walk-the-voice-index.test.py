@@ -151,3 +151,38 @@ def test_the_answer_names_its_score_the_places_that_scored_next_and_its_time(sto
     assert all(set(r) == {"id", "label", "score"} and r["score"] <= got["score"] for r in got["runnersUp"])
     none = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "xyzzy plugh", "walk": False}, headers=ORIGIN).json()
     assert none["status"] == "none" and none["score"] is None and none["runnersUp"] == []
+
+
+# the courts of the park north to south: W 95th, W 96th and W 120th St; "the north end" is uptown, the higher street
+NORTH_COURTS = {"tennis-courts-near-w-120th-st", "over-the-tracks-119th-street-tennis-cour"}
+
+
+@pytest.mark.parametrize("question", [
+    # Eric's two lines of 2026-11-16, 10:08 and 10:09, word for word (the thing is split off by the page; the walk sees the place)
+    "the tennis courts on the north end",
+    "Add a bike rack near the tennis courts on the north end",
+    "Add a bike rack to the tennis courts on the north end",
+    "the northernmost tennis courts", "the uptown tennis courts", "the tennis courts at the top of the park", "the north tennis courts",
+])
+def test_a_direction_picks_among_places_of_the_same_kind_wherever_the_camera_is(store, question):
+    c = client(store, LevelModel())
+    for near in (None, [-300, -450], [700, 1240], [0, 0]):  # the camera at either end, or unknown: the words decide, not a tie-break
+        out = place(c, question, **({"near": near} if near else {})).json()
+        assert out["status"] == "place" and out["by"] == "local", (question, near, out)
+        assert out["place"]["id"] in NORTH_COURTS, (question, near, out["place"]["id"])
+
+
+@pytest.mark.parametrize("question", ["the tennis courts on the south end", "the southernmost tennis courts", "the downtown tennis courts"])
+def test_south_and_downtown_pick_the_lowest_street(store, question):
+    out = place(client(store, LevelModel()), question, near=[700, 1240]).json()
+    assert out["place"]["id"] == "tennis-courts-near-w-95th-st", out["place"]
+
+
+def test_a_street_said_still_beats_a_direction(store):
+    out = place(client(store, LevelModel()), "the tennis courts by 96th on the north end").json()
+    assert out["place"]["id"] == "tennis-courts-near-w-96th-st", out["place"]
+
+
+def test_no_direction_no_change_the_nearest_still_wins(store):
+    out = place(client(store, LevelModel()), "the tennis courts", near=[-300, -450]).json()
+    assert out["place"]["id"].startswith("tennis-courts-near-w-9"), out["place"]
