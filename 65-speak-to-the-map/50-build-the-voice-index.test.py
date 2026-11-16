@@ -185,3 +185,14 @@ def test_unnamed_playgrounds_are_places():
 def test_the_ramps_ends_by_name(said, end):
     got, leaf = resolve(bvi.build("", ROOT), said)
     assert got.sure and leaf["label"] == end, (said, leaf and leaf["label"])
+
+
+def test_a_house_named_after_someone_is_sayable_by_what_it_is():
+    """From probing the live index (2026-11-16): "the volunteer house" found nothing; its name is the Peter Jay Sharp
+    Volunteer House, as the 102nd Street Field House was already "the field house"."""
+    index = bvi.build("riverside-85-120", ROOT)
+    for said in ("the volunteer house", "take me to the volunteer house"):
+        got, leaf = resolve(index, said)
+        assert got.sure and leaf["id"] == "peter-jay-sharp-volunteer-house", (said, got, leaf and leaf["id"])
+    got, leaf = resolve(index, "the field house")
+    assert got.sure and leaf["id"] == "102nd-street-field-house"
