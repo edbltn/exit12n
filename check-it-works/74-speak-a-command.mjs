@@ -189,7 +189,8 @@ try {
   // a new proposal waits for the tap too
   const count = () => page.evaluate(() => window.exit12n.tools.submissions().length);
   const n0 = await count();
-  const benches = () => page.evaluate(() => window.exit12n.tools.submissions().filter((s) => s.typeId === "add-bench").length); // what the line makes, whatever else the room's polls bring
+  // what the line makes: this page's own benches, whatever else the room's polls bring (the place check, run beside this one on the same database, places benches too)
+  const benches = () => page.evaluate(() => { const me = window.exit12n.people?.myId; return window.exit12n.tools.submissions().filter((s) => s.typeId === "add-bench" && s.authorId === me).length; });
   r = await speak("put a bench"); // no place said: the middle of the view, as the Add menu's tap would
   const nAsking = await count();
   await page.locator("#voice-confirm").click();
