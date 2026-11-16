@@ -59,7 +59,7 @@ export interface FoundPlace {
   place: Spot | null;
   node: Spot | null;
   by: Decided["by"];
-  /** named: its whole name was said; street: by the cross street said; nearest: a shared name, the one nearest the camera; walk: the model. */
+  /** named: its whole name was said; street: by the cross street said; nearest: a shared name, the one nearest the camera or at the end of the area the words named ("the north end"); walk: the model. */
   how?: "named" | "street" | "nearest" | "walk" | null;
   confidence: number;
   /** For the voice log (35): the local score of the place chosen, the places that scored next, the endpoint's own time

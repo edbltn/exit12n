@@ -119,11 +119,12 @@ SOUTH = {"south", "southern", "southernmost", "downtown"}
 
 def end_said(question: str) -> int:
     """Which end of the area the words name: 1 the north, -1 the south, 0 neither or both (local y grows northward).
-    "The north end", "the northern ones", "uptown"; not "north of" something."""
-    words = key_text(question).split()
+    "The north end", "the northern ones", "uptown", "the top of the park"; not "north of" something."""
+    text = key_text(question)
+    words = text.split()
     # "north of the tennis courts" is a way from them, not an end of the park
     ends = {w for i, w in enumerate(words) if not (i + 1 < len(words) and words[i + 1] == "of")}
-    return (1 if ends & NORTH else 0) - (1 if ends & SOUTH else 0)
+    return (1 if ends & NORTH or "top of the park" in text else 0) - (1 if ends & SOUTH or "bottom of the park" in text else 0)
 
 
 def dist2(p: dict, near: list[float]) -> float:
@@ -132,7 +133,7 @@ def dist2(p: dict, near: list[float]) -> float:
 
 def find_locally(area: str, question: str, near: list[float] | None) -> tuple[dict, float, str] | None:
     """The place, the confidence, and how: named (its whole name said), street (by the street said) or nearest (a name
-    several share, the one nearest the camera)."""
+    several share, the one nearest the camera or at the end of the area the words name)."""
     leaves, choices = _leaf_choices(area)
     flat = match_locally(question, choices)
     top = next((x for x in leaves if flat.best and x["id"] == flat.best.id), None)

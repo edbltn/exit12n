@@ -35,6 +35,14 @@ html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink
 input, textarea, [contenteditable="true"], .description, .card .notes .note, .card .title .name, .hover-card .name, .object-label, .hotspot-label {
   -webkit-user-select: text; user-select: text; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* The page itself never zooms (Eric's iPhone, 2026-11-16: a double tap on a control zoomed Safari into it, and the page
+   sat at 1.9 times through a voice turn). touch-action without `auto` refuses the browser's double-tap zoom, and
+   without `pinch-zoom` its pinch; panning stays, so the lists still scroll. It is set on the page and again on every
+   bar, plate and control, for a browser that does not look up the tree. The map's canvas takes its own gestures
+   (touch-action: none, 35), so a pinch there still zooms the map. Safari ignores user-scalable=no; this it honours. */
+html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button, input, select, textarea, label, summary, a { touch-action: pan-x pan-y; }
+/* and Safari zooms into a focused field whose text is under 16 px: on a finger's device no field is */
+@media (pointer: coarse) { input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: max(16px, 1em) !important; } }
 #scene { position: absolute; inset: 0; z-index: var(--z-map); overflow: hidden; }
 #scene canvas { display: block; }
 #labels { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-overlay); overflow: hidden; }
@@ -325,6 +333,10 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 /* ── on-map elements (CSS2D) ────────────────────────────────────────────── */
 .object-label, .hotspot-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
+/* a pin over a drawing too small to see (30-draw-proposals/57): its picture in a ring of its colour, a fingertip across at any zoom */
+#labels .object-pin { pointer-events: auto; }
+.object-pin { width: var(--pin-px, 30px); height: var(--pin-px, 30px); padding: 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--pin-color, var(--selection)); box-sizing: border-box; display: grid; place-items: center; cursor: pointer; touch-action: manipulation; margin-top: -6px; }
+.object-pin img { width: 62%; height: 62%; object-fit: contain; pointer-events: none; }
 .object-label .net, .hotspot-label .net { color: var(--ink); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .hotspot-label { pointer-events: auto; cursor: pointer; font: inherit; font-size: var(--font-caption); text-transform: uppercase; }
 .hotspot-label .rank { color: var(--heat-color, var(--accent)); font-weight: var(--weight-heavy); }
@@ -582,7 +594,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #more-hotspots { order: 1; } #more-home { order: 2; } #help-button { order: 3; } #name-chip { order: 4; } #about-button { order: 5; } #more-export { order: 6; }
 .sheet-handle { display: none !important; }
 .toolbar .logo { flex: none; }
-#layers-button { margin-left: auto; }
 
 /* the card: the vote first */
 #draw-card .what { margin-top: 2px; font-size: var(--font-secondary); opacity: .72; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -635,7 +646,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #chrome { top: calc(env(safe-area-inset-top) + var(--float-gutter)); left: calc(env(safe-area-inset-left) + var(--float-gutter)); right: calc(env(safe-area-inset-right) + var(--float-gutter)); }
   .toolbar .logo { display: flex; flex: 1; border-right: 0; }
   .toolbar > .tool { flex: none; }
-  #layers-button { min-width: var(--control-height); padding: 0 16px; }
   #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
   .popover { top: calc(env(safe-area-inset-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
   #zoom, .scale { display: none; }
@@ -687,3 +697,31 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .tool.here { flex: 1 1 100%; border-right: 0; min-height: 56px; }
 }
 #thing-source, #thing-type { white-space: normal; overflow-wrap: anywhere; }
+
+/* ── the phone test (Eric, 2026-11-16) ── */
+/* the top bar's right end (#bar-end, 70's endTheBar): the microphone's circle and More, a small hamburger, the same size.
+   What the microphone says (#voice-says) is a row of the chrome under the bar, so it never covers the bar's buttons
+   and the status line follows it; with nothing to say it takes no room. */
+.bar-end { display: flex; align-items: stretch; flex: none; margin-left: auto; }
+.bar-end .tool { border-right: 0; }
+#layers-button { margin-left: 0; flex: none; justify-content: center; width: var(--control-height); min-width: var(--control-height); padding: 0; }
+#voice-says { flex: 1 1 100%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); pointer-events: none; }
+#voice-says > * { pointer-events: auto; }
+#voice-says:not(:has(> :not([hidden]))) { display: none; }
+#voice-says .voice-line { max-width: 100%; box-sizing: border-box; }
+#voice-says .voice-note { position: static; width: auto; max-width: min(100%, 340px); }
+/* on a desk the windows hang from the bar's right end (the cards, 70): what the microphone says keeps to the left, over the status line */
+@media (min-width: 901px) { #voice-says { align-items: flex-start; } }
+/* the location button while the compass turns the map */
+#locate[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+/* the figure where the visitor stands (39): feet on the spot, the page's one accent with a dark edge and a thin white
+   edge under it so it reads on grass and on paving; its ring widens once when the location button is tapped, then it is still */
+.you-are-here { width: 26px; height: 40px; }
+.you-are-here svg { display: block; position: relative; overflow: visible; }
+.you-are-here .edge { fill: #fff; stroke: #fff; stroke-width: 4.5; stroke-linejoin: round; }
+.you-are-here .body { fill: var(--accent); stroke: var(--paper); stroke-width: 1.5; stroke-linejoin: round; }
+.you-are-here .spot { fill: rgba(0, 0, 0, .35); }
+.you-are-here .ring { position: absolute; left: 50%; bottom: 1px; width: 14px; height: 6px; margin-left: -9px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; }
+.you-are-here.pulse .ring { animation: you-are-here-pulse 1.4s ease-out 1; }
+@keyframes you-are-here-pulse { from { opacity: .95; transform: scale(1); } to { opacity: 0; transform: scale(8); } }
+@media (prefers-reduced-motion: reduce) { .you-are-here.pulse .ring { animation: none; } }

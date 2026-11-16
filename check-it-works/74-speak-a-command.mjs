@@ -7,7 +7,7 @@
 // (1440×900): on a phone the dock, and the microphone in it, steps aside while a proposal's card is up. A browser without speech recognition: the
 // button opens a line to type in instead. Whatever the check draws it deletes again. Refuses the shared stack unless --allow-shared.
 import { chromium, devices } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 const args = process.argv.slice(2);
@@ -91,7 +91,8 @@ try {
     await page.evaluate((t) => window.__speak(t), text);
     const res = await decided;
     // the view as the line was decided, read in the same poll (a "said" line fades after 5 s, sooner than a slow frame)
-    const view = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v : null; }, null, { timeout: 15_000 })).jsonValue();
+    // a line carried out in plain sight says nothing (2026-11-16): its state is idle again, so idle ends the wait too
+    const view = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm", "idle"].includes(v.state) ? v : null; }, null, { timeout: 15_000 })).jsonValue();
     return { decided: await res.json(), view, line: view.line };
   }
   const layers = () => page.evaluate(() => ({ ...window.exit12n.state.layers }));
@@ -117,7 +118,7 @@ try {
 
   let r = await speak("hide the trees");
   let l = await layers();
-  say("Hide the trees", l.trees === false && l.buildings === true && r.line.includes("Hiding the trees"), `trees ${l.trees}, buildings ${l.buildings}; by ${r.decided.by}; line "${r.line}"`);
+  say("Hide the trees, saying nothing about it", l.trees === false && l.buildings === true && r.line === "", `trees ${l.trees}, buildings ${l.buildings}; by ${r.decided.by}; line "${r.line}"`);
   r = await speak("turn off the buildings");
   l = await layers();
   say("Hide the buildings", l.buildings === false, `buildings ${l.buildings}; by ${r.decided.by}`);
@@ -160,7 +161,7 @@ try {
   await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, court, { timeout: 20_000 }).catch(() => {});
   await settle();
   const selected = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
-  say("A proposal by name", selected === court && r.line.includes("Basketball court"), `selected ${selected}, line "${r.line}"; by ${r.decided.by}`);
+  say("A proposal by name", selected === court && r.line === "", `selected ${selected}, line "${r.line}"; by ${r.decided.by}`);
 
   // at desk size from here (a phone hides the dock under the card): a second person, the same court
   await page.context().close();
@@ -187,14 +188,30 @@ try {
   // a new proposal waits for the tap too
   const count = () => page.evaluate(() => window.exit12n.tools.submissions().length);
   const n0 = await count();
-  r = await speak("put a bench here");
+  const benches = () => page.evaluate(() => window.exit12n.tools.submissions().filter((s) => s.typeId === "add-bench").length); // what the line makes, whatever else the room's polls bring
+  r = await speak("put a bench"); // no place said: the middle of the view, as the Add menu's tap would
   const nAsking = await count();
   await page.locator("#voice-confirm").click();
   await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});
   const bench = await page.evaluate(() => window.exit12n.tools.selected());
   if (bench) made.push([bench.id, me]);
-  say("A new proposal, only on Confirm", r.view.state === "confirm" && nAsking === n0 && (await count()) === n0 + 1 && bench?.typeId === "add-bench",
+  say("A new proposal, only on Confirm", r.view.state === "confirm" && nAsking === n0 && (await benches()) === 1 && bench?.typeId === "add-bench",
     `"${r.line}"; ${n0} drawings, ${nAsking} while asking, ${await count()} after Confirm, the new one ${bench?.typeId}; by ${r.decided.by}`);
+
+  // every type the area's Add list offers is added by voice by its plain name (2026-11-16: "Add a bike rack" was decided as nothing,
+  // as Riverside's list had none): the decision endpoint's answer for each, then the confirm line naming it; nothing is placed
+  const choices = JSON.parse(readFileSync(new URL("../65-speak-to-the-map/choices-by-area.json", import.meta.url), "utf8"));
+  const types = choices[area === "exit12n" ? "exit12n" : area].types;
+  const wrong = [];
+  for (const t of types.slice(0, area === "exit12n" ? 8 : 99)) {
+    // a report type's own name ends in "here" ("Tree wanted here"): that is where he stands, not part of the name
+    const said = `add a ${t.names[0].toLowerCase().replace(/ (near )?here$/, "")}`;
+    await page.waitForTimeout(4600); // each line asks the endpoint and the index: it answers 30 requests a minute to one address
+    const d = await speak(said);
+    await page.evaluate(() => document.getElementById("voice-cancel")?.click());
+    if (d.decided.action !== `add:${t.id}` || d.view.state !== "confirm") wrong.push(`${said} → ${d.decided.action} (${d.view.state})`);
+  }
+  say("Each type of the Add list by voice", wrong.length === 0, `${types.length} types${area === "exit12n" ? " (the first 8)" : ""}${wrong.length ? `; wrong: ${wrong.join("; ")}` : ", each decided as its own add and asked for the tap"}`);
 
   // a line to leave alone (the camera first at rest)
   await settle();
