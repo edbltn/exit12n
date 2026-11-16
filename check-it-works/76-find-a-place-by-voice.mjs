@@ -245,7 +245,9 @@ try {
     const vn = await say1("Place a drinking fountain with a bottle filler here");
     const nf = vn.state === "confirm" ? await confirmAndRead(s2.n) : null;
     if (nf) made.push([nf.id, me]);
-    say("The description becomes the note", nf?.note === "A drinking fountain with a bottle filler", `note ${JSON.stringify(nf?.note)}`);
+    // the note is a second save after the placement: on a slow API it lands a moment later
+    const noted = nf ? await page.waitForFunction((id) => { const s = window.exit12n.tools.submissions().find((x) => x.id === id); return s?.note ? s.note : null; }, nf.id, { timeout: 15_000 }).then((h) => h.jsonValue()).catch(() => null) : null;
+    say("The description becomes the note", noted === "A drinking fountain with a bottle filler", `note ${JSON.stringify(noted)}`);
   }
 
   await page.screenshot({ path: out });
