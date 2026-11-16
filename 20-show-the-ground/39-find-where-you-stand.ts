@@ -240,6 +240,8 @@ const LOCATE_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidde
 
 /** The flight to the visitor takes this long (ms). */
 const FLIGHT_MS = 1200;
+/** How often the figure asks where the phone is (ms), while the page is in sight. */
+const FOLLOW_EVERY_MS = 4000;
 const FINDING = "Finding where you are…";
 
 /** Wire the location button into the dock (between the trees-and-buildings switch and Add) and, with
@@ -260,24 +262,25 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
   const compass = followTheCompass(rig, (line) => app.status(line, "info"), (on) => button.setAttribute("aria-pressed", String(on)));
   const figure = standAFigure(ground);
   /** The figure follows the phone from the first position inside the area on (the camera does not: the view is the
-   *  visitor's). `watched` is the watch's latest answer: a tap uses it at once instead of asking again (a browser
-   *  that is already watching can keep a second question waiting for a position newer than the one it has). */
-  let wanted = false, watchId: number | null = null, watched: GeoResult | null = null;
-  const watchNow = (): void => {
-    if (!wanted || watchId !== null || document.hidden || !navigator.geolocation?.watchPosition) return;
-    try {
-      watchId = navigator.geolocation.watchPosition((p) => {
-        watched = { fix: { lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy } };
-        const s = standing(watched);
-        if (s.kind === "here") figure.put(s.pose.x, s.pose.y, false); else figure.hide();
-      }, () => { watched = null; }, { enableHighAccuracy: true, maximumAge: 5000 }); // lost: the next tap asks afresh and says why
-    } catch { /* no watch: the figure stays where the last tap put it */ }
+   *  visitor's). It asks where the phone is every few seconds while the page is in sight, one question at a time,
+   *  and never keeps a standing watch: a browser that is watching keeps every other question (a tap here, "put it
+   *  here" by voice) waiting for a position newer than the one it has, and one that does not come fails them. */
+  let following = false, asked = false, next: ReturnType<typeof setTimeout> | null = null;
+  const follow = (): void => {
+    next = null;
+    if (!following || asked || document.hidden) return;
+    asked = true;
+    void askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 }).then((r) => {
+      if ("error" in r) return; // no answer this time: the figure stays where it was last seen
+      const s = standing(r);
+      if (s.kind === "here") figure.put(s.pose.x, s.pose.y, false); else figure.hide();
+    }).finally(() => { asked = false; if (following && !document.hidden && next === null) next = setTimeout(follow, FOLLOW_EVERY_MS); });
   };
-  const watch = (): void => { wanted = true; watchNow(); };
+  const watch = (): void => { if (following) return; following = true; next = setTimeout(follow, FOLLOW_EVERY_MS); };
   // the phone's position is not asked for while the page is out of sight (its battery); back in sight, it is again
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) { watchNow(); return; }
-    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; watched = null; }
+    if (document.hidden) { if (next !== null) { clearTimeout(next); next = null; } }
+    else if (following && next === null) follow();
   });
   /** The view over the visitor; with the compass on (or asked for) it keeps the heading the view has. */
   const flyTo = (pose: Pose): void => { void rig.fly(compass.on ? { ...pose, headingDeg: rig.target.headingDeg } : pose, FLIGHT_MS); };
@@ -298,7 +301,6 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     flyTo(s.pose);
   };
   const find = (): void => {
-    if (watched) { show(watched); return; }
     if (asking) return;
     asking = true; button.setAttribute("aria-busy", "true");
     tell(FINDING, "busy");
