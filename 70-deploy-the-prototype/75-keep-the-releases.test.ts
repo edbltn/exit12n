@@ -148,7 +148,7 @@ describe("what is read back from the bucket", () => {
     const files = { "index.html": "<!doctype html><p>the page</p>", "build.json": '{"build":"B"}', "assets/index-a.js": "console.log(1)" };
     const manifest = signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: Object.fromEntries(Object.entries(files).map(([f, text]) => [f, { sha256: sha(text), bytes: text.length }])) });
     const bucket: Record<string, string> = { "manifests/riverside/B.json": JSON.stringify(manifest), ...Object.fromEntries(Object.values(files).map((text) => [`blobs/${sha(text)}`, text])) };
-    const io = (b: Record<string, string>) => ({ read: async (name: string) => (name in b ? { body: Buffer.from(b[name]), generation: "1" } : null) });
+    const io = (b: Record<string, string>) => ({ read: async (name: string) => (b[name] === undefined ? null : { body: Buffer.from(b[name]!), generation: "1" }) });
     const out = mkdtempSync(join(tmpdir(), "exit12n-fetch-"));
     expect(await fetchTheBuild("riverside", "B", out, io(bucket), publicKey)).toEqual({ build: "B", files: 3, out });
     for (const [f, text] of Object.entries(files)) expect(readFileSync(join(out, f), "utf8")).toBe(text);
