@@ -93,6 +93,7 @@ Each lever on its own:
 - `05-keep-the-app-state.ts`: Keep the app's typed state and events, its lifecycle, and the error reporting every step uses.
 - `10-measure-in-metres.ts`: Convert between lat/lon and local east-north-up metres about the project origin (test beside it).
 - `12-know-the-area.ts`: Know the area the page is for: `EXIT12N_AREA` at start (`VITE_AREA`) names a file in 10-fetch-the-ground/areas, bundled with the page for its views and its menu, and points the data URLs at the area's own folders; unset, the page is Exit 12N's (test beside it).
+- `13-know-the-build.ts`: Know which build of the page this is (the deploy names it: the commit's time and hash), for the More menu and every voice record.
 - `15-read-the-data-files.ts`: Describe every data file steps 10 and 15 write as a zod schema, fetch and check them, and inflate the `.gz` binaries.
 - `20-load-the-ground.ts`: Load the height grids finest first (int16 centimetres, or float32 from older data) and sample them: bilinear heights from the finest grid at a point, cell to lat/lon to metres (test beside it).
 - `25-mark-the-region.ts`: Load the study areas, tell each point's tier (`tierAt`: 0 inside the easement's outline, 1 the neighbourhood, 2 off the board), build the two signed distance fields the shading reads and hand the shaders the outlines' segments; its distance-to-polyline helper also serves step 30's click test (test beside it).

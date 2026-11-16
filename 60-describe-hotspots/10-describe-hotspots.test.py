@@ -86,6 +86,6 @@ def test_without_a_tales_origin_the_step_is_off(tmp_path, monkeypatch):
 def test_with_a_tales_origin_the_step_says_so(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
     assert c.get("/api/hotspots/tales").json() == {"enabled": True}
-    assert c.get("/healthz").json() == {"ok": True, "store": "sqlite", "tales": True, "proxied": False}
+    assert c.get("/healthz").json() == {"ok": True, "store": "sqlite", "tales": True, "proxied": False, "build": ""}  # build: the deploy names it (EXIT12N_BUILD)
     # Cloud Run's front end keeps paths ending in z for itself, so the same answer sits under /api too.
     assert c.get("/api/health").json() == c.get("/healthz").json()

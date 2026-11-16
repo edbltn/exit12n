@@ -59,12 +59,18 @@ def ask(c, question, kind="action", choices=ACTIONS, headers=ORIGIN, **extra):
     return c.post("/api/decide", json={"app": "exit12n", "question": question, "kind": kind, "choices": choices, **extra}, headers=headers)
 
 
+def sans_ms(answer: dict) -> dict:
+    """The answer without its `ms` (the endpoint's own time, which the voice log keeps), checked to be one."""
+    assert isinstance(answer["ms"], float) and answer["ms"] >= 0
+    return {k: v for k, v in answer.items() if k != "ms"}
+
+
 def test_a_clear_utterance_is_answered_locally_without_the_model(store):
     model = FakeModel()
     c = client_with(store, model)
     r = ask(c, "show me the basketball court")
     assert r.status_code == 200
-    assert r.json() == {"action": "go:17", "confidence": r.json()["confidence"], "by": "local", "cached": False}
+    assert sans_ms(r.json()) == {"action": "go:17", "confidence": r.json()["confidence"], "by": "local", "cached": False}
     assert r.json()["confidence"] >= 0.6
     assert ask(c, "Basket ball court please").json()["action"] == "go:17"  # a misheard split word still matches
     assert ask(c, "I don't like this").json()["action"] == "vote-down"  # the negated phrase is not a plus
@@ -76,9 +82,9 @@ def test_an_unsure_utterance_asks_the_model_once_then_the_cache_answers(store):
     model = FakeModel("vote-up", p=0.83)
     c = client_with(store, model)
     first = ask(c, "this one gets my support honestly").json()
-    assert first == {"action": "vote-up", "confidence": 0.83, "by": "model", "cached": False}
+    assert sans_ms(first) == {"action": "vote-up", "confidence": 0.83, "by": "model", "cached": False}
     again = ask(c, "  This one gets my SUPPORT, honestly!").json()
-    assert again == {"action": "vote-up", "confidence": 0.83, "by": "model", "cached": True}
+    assert sans_ms(again) == {"action": "vote-up", "confidence": 0.83, "by": "model", "cached": True}
     assert model.calls == 1
     # the cache is in the store, not only in this process
     fresh = client_with(store, model)
@@ -108,7 +114,7 @@ def test_without_a_credential_or_when_the_model_fails_the_fallback_answers(store
     down = FakeModel(fail=True)
     c = client_with(store, down)
     r = ask(c, "the tree thing maybe").json()
-    assert r == {"action": "toggle-trees", "confidence": r["confidence"], "by": "fallback", "cached": False}  # the local guess
+    assert sans_ms(r) == {"action": "toggle-trees", "confidence": r["confidence"], "by": "fallback", "cached": False}  # the local guess
     assert ask(c, "zzz qqq").json()["action"] is None
     assert ask(c, "zzz qqq").json()["cached"] is False  # a fallback is never cached
 
@@ -116,7 +122,7 @@ def test_without_a_credential_or_when_the_model_fails_the_fallback_answers(store
 def test_yes_or_no(store):
     model = FakeModel(yes=0.2)
     c = client_with(store, model)
-    assert ask(c, "yes please", kind="yesno", choices=[]).json() == {"answer": True, "confidence": 0.95, "by": "local", "cached": False}
+    assert sans_ms(ask(c, "yes please", kind="yesno", choices=[]).json()) == {"answer": True, "confidence": 0.95, "by": "local", "cached": False}
     assert ask(c, "nope", kind="yesno", choices=[]).json()["answer"] is False
     r = ask(c, "I suppose that could work", kind="yesno", choices=[]).json()
     assert (r["answer"], r["by"]) == (False, "model") and model.calls == 1
@@ -127,7 +133,7 @@ def test_choice_kind_and_the_question_reaches_the_model(store):
     model = FakeModel("b", p=0.7)
     c = client_with(store, model)
     choices = [{"id": "a", "label": "Benches"}, {"id": "b", "label": "Trees", "description": "Shade trees along the path"}]
-    assert ask(c, "Which is it: benches", kind="choice", choices=choices).json() == {"choice": "a", "confidence": ask(c, "Which is it: benches", kind="choice", choices=choices).json()["confidence"], "by": "local", "cached": False}
+    assert sans_ms(ask(c, "Which is it: benches", kind="choice", choices=choices).json()) == {"choice": "a", "confidence": ask(c, "Which is it: benches", kind="choice", choices=choices).json()["confidence"], "by": "local", "cached": False}
     r = ask(c, "something leafy for shade", kind="choice", choices=choices, context="A park path").json()
     assert r["choice"] == "b"
     body = model.bodies[-1]

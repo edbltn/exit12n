@@ -140,3 +140,14 @@ def test_a_fallback_guess_is_never_walked(store):
     c = client(store, LevelModel(fail=True))
     out = place(c, "the tennis and the playground and the field down the river path").json()
     assert out["status"] in ("none", "place") and (out["status"] == "none" or out["by"] == "local"), out
+
+
+def test_the_answer_names_its_score_the_places_that_scored_next_and_its_time(store):
+    """What the voice log keeps beside the place found (54-keep-the-voice-log.py): how well it matched, and what nearly did."""
+    c = client(store, LevelModel())
+    got = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "the hippo playground"}, headers=ORIGIN).json()
+    assert got["place"]["id"] == "hippo-playground" and got["score"] >= 3.0 and got["ms"] >= 0
+    assert 1 <= len(got["runnersUp"]) <= wv.RUNNERS_UP and "hippo-playground" not in [r["id"] for r in got["runnersUp"]]
+    assert all(set(r) == {"id", "label", "score"} and r["score"] <= got["score"] for r in got["runnersUp"])
+    none = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "xyzzy plugh", "walk": False}, headers=ORIGIN).json()
+    assert none["status"] == "none" and none["score"] is None and none["runnersUp"] == []

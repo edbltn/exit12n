@@ -8,7 +8,7 @@
 # user, the DSN secret and the identity-salt secret when missing and lets the runtime account read them.
 # --deploy-only (the Actions) skips provisioning and needs both secrets to exist already; --provision-only
 # deploys nothing. Every deploy builds the current code, prints the URL and asks /api/health (Cloud Run
-# keeps /healthz for itself). Prints no password, DSN or salt.
+# keeps /healthz for itself), and prints how long each stage took. Prints no password, DSN, salt or key.
 #
 # The identity salt hashes voter and ip ids, so it must never change for a database that has rows: it lives
 # in Secret Manager and the service reads it from there. A missing salt secret is made only for a service
@@ -50,6 +50,10 @@ DB_USER="$DB"
 SECRET="$NAME-database-url"
 SALT_SECRET="$NAME-identity-salt"
 ORIGIN_SECRET="$NAME-origin-secret"
+# The key that reads the voice log (GET /api/voice/log, 40-vote-on-proposals/54-keep-the-voice-log.py): made by provisioning,
+# mounted as VOICE_LOG_READ_KEY, read from Secret Manager by 65-speak-to-the-map/80-read-the-voice-log.py. Without it the
+# log is still written and nothing reads it.
+VOICE_LOG_SECRET="$NAME-voice-log-key"
 LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
 SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
@@ -126,9 +130,15 @@ print(salt[0]["value"], end="")')" || { echo "Refusing to make a new salt for th
       --labels app=exit12n "${G[@]}" >/dev/null
   fi
 
+  echo "== voice log read key $VOICE_LOG_SECRET"
+  if ! gcloud secrets describe "$VOICE_LOG_SECRET" "${G[@]}" >/dev/null 2>&1; then
+    openssl rand -hex 32 | tr -d '\n' | gcloud secrets create "$VOICE_LOG_SECRET" --data-file=- --replication-policy=automatic \
+      --labels app=exit12n "${G[@]}" >/dev/null
+  fi
+
   local runner
   runner="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
-  for s in "$SECRET" "$SALT_SECRET" "$ORIGIN_SECRET"; do
+  for s in "$SECRET" "$SALT_SECRET" "$ORIGIN_SECRET" "$VOICE_LOG_SECRET"; do
     gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" \
       --role roles/secretmanager.secretAccessor "${G[@]}" >/dev/null
   done
@@ -175,7 +185,8 @@ deploy() {
   (cd "$ROOT" && find 65-speak-to-the-map/data -name voice-index.json -print0 | xargs -0 -I{} sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$STAGE" {})
 
   # Clef (the type resolver's model) only when its account is named; without it the API's local fallback answers.
-  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV"
+  # EXIT12N_BUILD names the build (05-name-the-build.sh): /api/health says it and every voice record carries it.
+  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV,EXIT12N_BUILD=$("$HERE/05-name-the-build.sh")"
   if [ -n "$AREA" ]; then
     # the area's origin for the GeoJSON export: the image holds no data folders, so _origin() reads these (50-serve-the-votes.py)
     local origin
@@ -204,6 +215,13 @@ deploy() {
   # Secret Manager secret is named; without it /api/decide takes browsers by Origin and /api/decide/questions no one.
   if [ -n "${DECIDE_SECRET_NAME:-}" ]; then
     secrets="$secrets,DECIDE_SHARED_SECRET=$DECIDE_SECRET_NAME:latest"
+  fi
+  # The voice log's read key, unless it is surely absent (the same rule as the model's token above: the Actions'
+  # deployer cannot describe a secret it can still mount). Provisioning makes it: run this script without --deploy-only once.
+  if gcloud secrets describe "$VOICE_LOG_SECRET" "${G[@]}" 2>&1 >/dev/null | grep -q NOT_FOUND; then
+    echo "== no secret $VOICE_LOG_SECRET in $PROJECT: the voice log is written but cannot be read until it is provisioned" >&2
+  else
+    secrets="$secrets,VOICE_LOG_READ_KEY=$VOICE_LOG_SECRET:latest"
   fi
   if [ -n "$SHIELD_URL" ]; then
     secrets="$secrets,EXIT12N_ORIGIN_SECRET=$ORIGIN_SECRET:latest"
@@ -237,5 +255,9 @@ deploy() {
   exit 1
 }
 
-[ "$MODE" = deploy ] || provision
-[ "$MODE" = provision ] || deploy
+# A stopwatch for each stage, printed as it ends and summed at the end.
+STARTED=$SECONDS TIMES=""
+timed() { local name="$1" t=$SECONDS; shift; "$@"; TIMES="$TIMES $name=$((SECONDS - t))s"; echo "== stopwatch: $name took $((SECONDS - t)) s"; }
+[ "$MODE" = deploy ] || timed provision provision
+[ "$MODE" = provision ] || timed deploy deploy
+echo "== stopwatch:$TIMES total=$((SECONDS - STARTED))s"

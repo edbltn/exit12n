@@ -7,9 +7,12 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { DrawTools } from "@draw-proposals/00-draw-proposals";
 import type { Visits } from "@draw-proposals/86-visit-the-proposals";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
-import { AREA } from "@show-the-ground/12-know-the-area";
+import { AREA, AREA_KEY } from "@show-the-ground/12-know-the-area";
+import { BUILD_ID } from "@show-the-ground/13-know-the-build";
+import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
+import { TurnLog, deviceOf, sendToTheApi, type Context } from "./35-record-each-turn";
 
 export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits: Visits): VoiceActions {
   return {
@@ -44,11 +47,30 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
  *  voice slot in it, steps aside under a card, so the microphone floats on its own instead. */
 export const PHONE_QUERY = "(max-width: 900px)";
 
+/** The voice log for this page load (35): who and where each record ran, sent to the votes API, with what an earlier
+ *  load could not send going first. `locationOn` says whether the page has the visitor's location (never where). */
+export function logTheTurns(locationOn: () => boolean | null): TurnLog {
+  let storage: Storage | null = null;
+  try { storage = window.localStorage; } catch { /* a private window: nothing is remembered */ }
+  const { device, label } = deviceOf(storage, location.search);
+  const session = crypto.randomUUID();
+  const context = (): Context => ({
+    session, device, label, area: AREA_KEY, clientBuild: BUILD_ID, ua: navigator.userAgent,
+    viewport: { w: window.innerWidth, h: window.innerHeight, dpr: Math.round(window.devicePixelRatio * 100) / 100 },
+    standalone: (navigator as Navigator & { standalone?: boolean }).standalone === true || !!window.matchMedia?.("(display-mode: standalone)").matches,
+    locationOn: locationOn(),
+  });
+  const log = new TurnLog({ send: sendToTheApi(API_BASE), context, storage });
+  setTimeout(() => { void log.flush(); }, 4000); // after the first paint's own calls
+  window.addEventListener("online", () => { void log.flush(); });
+  return log;
+}
+
 /** Mount the microphone in `#voice-slot` at desk size, floating on a phone (or when the chrome has no slot), and move
  *  it between the two as the window changes. Typed words stand in where the browser has no speech recognition. */
-export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits): Voice {
+export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits, locationOn: () => boolean | null = () => null): Voice {
   const slot = document.getElementById("voice-slot");
-  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits));
+  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits), { turns: logTheTurns(locationOn) });
   const phone = window.matchMedia?.(PHONE_QUERY);
   const place = () => {
     const float = !slot || !!phone?.matches;

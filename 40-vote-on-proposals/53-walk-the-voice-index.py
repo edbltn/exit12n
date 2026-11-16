@@ -1,4 +1,4 @@
-"""POST /api/decide/place {app, area, question, near?} → {status, place, node, by, confidence, path}: a spoken
+"""POST /api/decide/place {app, area, question, near?} → {status, place, node, by, confidence, path, score, runnersUp, ms}: a spoken
 description to one place in the area's voice index (65-speak-to-the-map/data/[<area>/]voice-index.json, built by
 65-speak-to-the-map/50-build-the-voice-index.py), whose tile the camera then flies to.
 
@@ -156,6 +156,18 @@ def scores(question: str, choices: list[Choice]) -> list[float]:
     return [score_choice(pc, text, text.replace(" ", ""), have) for pc in prepared(choices)]
 
 
+#: how many of the places that scored next the answer names, for the voice log
+RUNNERS_UP = 3
+
+
+def find_and_rank(area: str, question: str, near: list[float] | None) -> tuple[tuple[dict, float, str] | None, list[tuple[str, str, float]]]:
+    """The local steps' answer, and the places the words score highest against, best first, as (id, label, score): what
+    the index nearly said, which is what explains a line that went wrong."""
+    leaves, choices = _leaf_choices(area)
+    ranked = sorted(((s, i) for i, s in enumerate(scores(question, choices)) if s > 0), key=lambda t: (-t[0], t[1]))[:RUNNERS_UP + 1]
+    return find_locally(area, question, near), [(leaves[i]["id"], leaves[i]["label"], round(s, 2)) for s, i in ranked]
+
+
 # ── the walk ─────────────────────────────────────────────────────────────
 async def walk(decider, app: str, area: str, question: str) -> tuple[list[dict], Answer | None]:
     """Band, street, place, one question each; stops at the first none or unsure answer. The nodes chosen, and the
@@ -202,20 +214,28 @@ async def place_route(body: PlaceIn, request: Request) -> dict:
         raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
     started = time.perf_counter()
     tm = float(index_of(body.area).get("tileM", 20.0))
-    found = await run_in_threadpool(find_locally, body.area, body.question, body.near)
+    found, top = await run_in_threadpool(find_and_rank, body.area, body.question, body.near)
+
+    def answered(out: dict, chosen: str | None) -> dict:
+        """The answer with what the voice log wants beside it (54): the local score of the place chosen, the places that
+        scored next, and this endpoint's own time."""
+        return {**out, "score": next((s for i, _, s in top if i == chosen), None),
+                "runnersUp": [{"id": i, "label": label, "score": s} for i, label, s in top if i != chosen][:RUNNERS_UP],
+                "ms": round((time.perf_counter() - started) * 1000, 1)}
+
     if found is not None:
         leaf, conf, how = found
         a = Answer(leaf["id"], conf, "local")
         log_line(body.app, "place", a, (time.perf_counter() - started) * 1000, 0)
-        return {"status": "place", "place": summary(leaf, tm), "node": None, "by": "local", "how": how, "confidence": conf, "path": [summary(leaf, tm)]}
+        return answered({"status": "place", "place": summary(leaf, tm), "node": None, "by": "local", "how": how, "confidence": conf, "path": [summary(leaf, tm)]}, leaf["id"])
     if not body.walk:
-        return {"status": "none", "place": None, "node": None, "by": "local", "how": None, "confidence": 0.0, "path": []}
+        return answered({"status": "none", "place": None, "node": None, "by": "local", "how": None, "confidence": 0.0, "path": []}, None)
     path, a = await walk(d, body.app, body.area, body.question)
     a = a or Answer(None, 0.0, "fallback")
     log_line(body.app, "place", a, (time.perf_counter() - started) * 1000, 0)
     out = {"by": a.by, "how": "walk", "confidence": a.confidence, "path": [summary(n, tm) for n in path]}
     if path and "tile" in path[-1]:
-        return {**out, "status": "place", "place": summary(path[-1], tm), "node": summary(path[-2], tm) if len(path) > 1 else None}
+        return answered({**out, "status": "place", "place": summary(path[-1], tm), "node": summary(path[-2], tm) if len(path) > 1 else None}, path[-1]["id"])
     if path:
-        return {**out, "status": "partial", "place": None, "node": summary(path[-1], tm)}
-    return {**out, "status": "none", "place": None, "node": None}
+        return answered({**out, "status": "partial", "place": None, "node": summary(path[-1], tm)}, path[-1]["id"])
+    return answered({**out, "status": "none", "place": None, "node": None}, None)

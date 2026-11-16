@@ -114,6 +114,8 @@ async function main(app: App, debug: DebugHandle) {
     (e: unknown) => app.report(e, "Asking your name"));
   // the browser's question about the visitor's position goes up now, while the ground loads (39)
   const whereYouAre = askWhereYouAre();
+  let locationOn: boolean | null = null; // whether the browser gave a position (for the voice log: whether, never where)
+  void whereYouAre.then((r) => { locationOn = "fix" in r; });
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
   standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N"); // the dock's locate button, and the opening view (39)
   showTheScale(ground); // the scale bar and the standing figure (20/72)
@@ -151,7 +153,7 @@ async function main(app: App, debug: DebugHandle) {
   // The Tales description room is no longer offered (Eric, 2026-11-04: "people can just add a note when they create the
   // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
   Object.assign(debug, { tools, hotspots });
-  debug.voice = speakToTheMapHere(app, ground, tools, debug.visits) ?? undefined; // the microphone (step 65)
+  debug.voice = speakToTheMapHere(app, ground, tools, debug.visits, () => locationOn) ?? undefined; // the microphone (step 65)
   // The structures come once the ground has shown, so the first paint neither waits for them nor shares the line with
   // them (the ground sets terrainLoaded before it announces "ground", so the wait cannot miss it; a ground that failed
   // to start is already in the status line).

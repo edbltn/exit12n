@@ -2,7 +2,7 @@
 // node check-it-works/05-serve-the-build.mjs --api http://127.0.0.1:<port>/api --tales http://localhost:<port>/ [--db <its votes.sqlite>] [--allow-shared]
 // Builds the production bundle (VITE_BASE_PATH, VITE_API_URL), serves dist/ as a static host would
 // (GitHub Pages: no compression, .gz files sent as they are), measures what the first paint and the
-// structures cost in bytes and time, then runs the headless checks (10, 12, 20, 22, 24, 25, 27, 28, 30, 32, 34, 36, 38, 70, 72, 74) against the built bundle.
+// structures cost in bytes and time, then runs the headless checks (10, 12, 20, 22, 24, 25, 27, 28, 30, 32, 34, 36, 38, 39, 41, 70, 72, 74, 76, 77) against the built bundle.
 // By default it brings up its own votes API on a throwaway SQLite database (EXIT12N_DB_PATH in a temp directory) and
 // its own fake Tales room, on --api-port and --tales-port, and stops them and removes the database at the end: it
 // never writes to anyone's drawings, and passes on an empty database. With --api it uses that API (and --tales, the
@@ -25,6 +25,8 @@ const own = !args.includes("--api");
 const apiPort = Number(opt("--api-port", "5182")), talesPort = Number(opt("--tales-port", "5183"));
 const api = own ? `http://127.0.0.1:${apiPort}/api` : opt("--api", null);
 const tales = own ? `http://localhost:${talesPort}/` : opt("--tales", "http://localhost:5151/");
+// the key 77 reads the voice log back with: its own API's, or --voice-log-key for the API named with --api (without it 77 is skipped)
+const voiceLogKey = own ? "serve-the-build-voice-log-key" : opt("--voice-log-key", "");
 const children = [];
 let tmp = null, db = own ? null : opt("--db", null), server = null, ok = false;
 
@@ -59,7 +61,7 @@ try {
     if (!existsSync(py)) throw new Error("no .venv: run  uv venv --python 3.12 && uv pip install -r 00-set-up/requirements.txt");
     const pythonPath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"].map((d) => join(root, d)).join(":");
     const a = start("votes API", py, ["-m", "uvicorn", "serve_the_votes:app", "--port", String(apiPort), "--host", "127.0.0.1", "--app-dir", "40-vote-on-proposals", "--ws", "websockets", "--log-level", "warning"],
-      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, TALES_BASE_URL: `http://localhost:${talesPort}`, EXIT12N_DATABASE_URL: "" });
+      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, TALES_BASE_URL: `http://localhost:${talesPort}`, EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: voiceLogKey });
     await healthy("votes API", a.child, `http://127.0.0.1:${apiPort}/api/health`, a.log);
     const t = start("fake Tales room", py, ["60-describe-hotspots/20-fake-a-tales-room.py"],
       { PYTHONPATH: pythonPath, TALES_NAMESPACE: "exit12n:local", TALES_FAKE_PORT: String(talesPort), EXIT12N_API_URL: `http://127.0.0.1:${apiPort}` });
@@ -132,11 +134,11 @@ try {
 
   // ── the checks against the build, one at a time, each pointed at this API (and 40 at its Tales room) ──
   const before = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "30-find-hotspots.mjs", "32-list-the-proposals.mjs", "34-minimise-the-windows.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "39-steer-on-a-phone.mjs", "41-find-me-on-a-phone.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs"] // 38 (11/10) on an emulated phone, 39 and 41 (11/15) with touch gestures and the visitor's location; 40 (the Tales room) is not run: the room is no longer offered (11/4); // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
+  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "30-find-hotspots.mjs", "32-list-the-proposals.mjs", "34-minimise-the-windows.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "39-steer-on-a-phone.mjs", "41-find-me-on-a-phone.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs", ...(voiceLogKey ? ["77-log-what-was-said.mjs"] : [])] // 38 (11/10) on an emulated phone, 39 and 41 (11/15) with touch gestures and the visitor's location; 40 (the Tales room) is not run: the room is no longer offered (11/4); // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
   ok = budgetOk;
   for (const c of checks) {
     const outShot = `shots/build-${c.replace(/\.mjs$/, "")}.png`;
-    const extra = c.startsWith("40-") ? ["--tales", tales, ...(db ? ["--db", db] : [])] : [];
+    const extra = c.startsWith("40-") ? ["--tales", tales, ...(db ? ["--db", db] : [])] : c.startsWith("77-") ? ["--key", voiceLogKey] : [];
     const shared = args.includes("--allow-shared") ? ["--allow-shared"] : [];
     const child = spawn("node", [join(root, "check-it-works", c), "--url", url, "--out", outShot, "--api", api, ...extra, ...shared], { cwd: root });
     let text = "";

@@ -228,3 +228,98 @@ describe("VoiceFlow with the voice index", () => {
     expect(d.did).toEqual([`spot -110,-450 ${SPOT_DISTANCE.place}`]);
   });
 });
+
+describe("VoiceFlow, with the voice log", () => {
+  // each line heard leaves one record (35): what was decided, what the map did, and what became of a tap it asked for
+  async function logged(answer: Partial<Decided>, open: { id: string; name: string } | null = null, found?: FoundPlace) {
+    const { TurnLog } = await import("./35-record-each-turn");
+    const sent: import("./35-record-each-turn").TurnRecord[] = [];
+    const log = new TurnLog({ send: async (r) => { sent.push(structuredClone(r)); return "kept"; }, storage: null,
+      context: () => ({ session: "s-000000000000", device: "d-000000000000", label: null, area: "", clientBuild: "dev", ua: "", viewport: { w: 1, h: 1, dpr: 1 }, standalone: false, locationOn: null }) });
+    const base = setUp(answer, open);
+    const actions: VoiceActions = { ...base.flow["deps"].actions, goToSpot: () => { base.did.push("spot"); }, focus: () => [12.4, -7.6] };
+    const flow = new VoiceFlow({ actions, decide: async () => ({ action: null, confidence: 0.9, by: "local", cached: false, ...answer }),
+      findPlace: found ? async () => found : undefined, show: () => {}, turns: log });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    return { flow, sent, log, settle };
+  }
+
+  it("records a line done at once, with the action and the line shown", async () => {
+    const { flow, sent, settle } = await logged({ action: "go:p3" });
+    await flow.heard("show me the basketball court");
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ input: "injected", heard: "show me the basketball court", decide: { action: "go:p3", by: "local" }, error: null,
+      outcome: { did: "done", kind: "go-proposal", target: "p3", name: "Basketball court", line: "Going to Basketball court", confirm: null } });
+    expect(sent[0]!.ms.decide).not.toBeNull();
+  });
+
+  it("records the place the index found and where the camera went", async () => {
+    const place: FoundPlace = { status: "place", place: { id: "hippo-playground", label: "Hippo Playground", kind: "playground", x: 10, y: 20, centre: [10.4, 19.6] }, node: null,
+      by: "local", how: "named", confidence: 0.95, score: 6, runnersUp: [{ id: "dinosaur-playground", label: "Dinosaur Playground", score: 2 }] };
+    const { flow, sent, settle } = await logged({ action: null, confidence: 0.1, by: "fallback" }, null, place);
+    await flow.heard("the hippo playground");
+    await settle();
+    expect(sent[0]).toMatchObject({ place: { status: "place", id: "hippo-playground", how: "named", score: 6, walked: false, runnersUp: [{ id: "dinosaur-playground" }] },
+      outcome: { did: "done", kind: "go-place", target: "hippo-playground", at: [10, 20], line: "Going to Hippo Playground" } });
+  });
+
+  it("records a line that fell to the model's walk and still found nothing", async () => {
+    const none: FoundPlace = { status: "none", place: null, node: null, by: "model", how: "walk", confidence: 0 };
+    const { flow, sent, settle } = await logged({ action: null, confidence: 0, by: "fallback" }, null, none);
+    await flow.heard("the place with the thing");
+    await settle();
+    expect(sent[0]).toMatchObject({ place: { status: "none", walked: true, by: "model" }, outcome: { did: "not-understood", kind: null, line: "“the place with the thing”: not sure what to do with that" } });
+    expect(sent[0]!.ms.walk).not.toBeNull();
+  });
+
+  it("records why when the decision did not answer", async () => {
+    const { flow, sent, settle } = await logged({ action: null, confidence: 0, by: "offline", error: "timeout" });
+    await flow.heard("hide the trees");
+    await settle();
+    expect(sent[0]).toMatchObject({ error: "decide: timeout", decide: { by: "offline", error: "timeout" }, outcome: { did: "not-understood" } });
+  });
+
+  it("records a vote asked, then the tap; a new proposal asked, then the cancel; and a lapse", async () => {
+    const voted = await logged({ action: "vote-up" }, { id: "p3", name: "Basketball court" });
+    await voted.flow.heard("I like this");
+    await voted.settle();
+    expect(voted.sent.at(-1)).toMatchObject({ outcome: { did: "asked", kind: "vote", target: "+ p3", confirm: "pending", line: "Vote + on Basketball court?" } });
+    await voted.flow.confirm();
+    await voted.settle();
+    expect(voted.sent.map((r) => [r.id === voted.sent[0]!.id, r.outcome.confirm, r.outcome.line])).toEqual([[true, "pending", "Vote + on Basketball court?"], [true, "confirmed", "Voted"]]);
+
+    const added = await logged({ action: "add:add-bench" });
+    await added.flow.heard("put a bench here");
+    await added.settle();
+    expect(added.sent.at(-1)).toMatchObject({ outcome: { did: "asked", kind: "add", target: "add-bench", at: null, confirm: "pending" } }); // "here" is not kept: it may be where the visitor stands
+    added.flow.cancel();
+    await added.settle();
+    expect(added.sent.at(-1)!.outcome.confirm).toBe("cancelled");
+
+    vi.useFakeTimers();
+    try {
+      const lapsed = await logged({ action: "add:add-bench" });
+      await lapsed.flow.heard("put a bench here");
+      await vi.advanceTimersByTimeAsync(10_001);
+      expect(lapsed.sent.at(-1)!.outcome.confirm).toBe("lapsed");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("records a line a newer one overtook as superseded, and the newer one in full", async () => {
+    const { TurnLog } = await import("./35-record-each-turn");
+    const sent: import("./35-record-each-turn").TurnRecord[] = [];
+    const log = new TurnLog({ send: async (r) => { sent.push(structuredClone(r)); return "kept"; }, storage: null,
+      context: () => ({ session: "s-000000000000", device: "d-000000000000", label: null, area: "", clientBuild: "dev", ua: "", viewport: { w: 1, h: 1, dpr: 1 }, standalone: false, locationOn: null }) });
+    const waits: (() => void)[] = [];
+    const base = setUp({});
+    const flow = new VoiceFlow({ actions: base.flow["deps"].actions, show: () => {}, turns: log,
+      decide: (q) => new Promise((resolve) => { waits.push(() => resolve({ action: q.includes("top") ? "top" : "first-view", confidence: 0.9, by: "local", cached: false })); }) });
+    const first = flow.heard("go back");
+    const second = flow.heard("top proposals");
+    waits.forEach((w) => w());
+    await Promise.all([first, second]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent.map((r) => [r.heard, r.outcome.did]).sort()).toEqual([["go back", "superseded"], ["top proposals", "done"]]);
+  });
+});

@@ -7,6 +7,7 @@ import { listTheActions, placesFor, sayBack, writes, type LayerSwitch, type Voic
 import type { Decided, FoundPlace, Spot } from "./20-ask-for-a-decision";
 import type { DecideChoice } from "./10-list-the-actions";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
+import type { Input, Turn } from "./35-record-each-turn";
 
 /** What the map does for voice; 05-start-the-app.ts fills it from the steps. */
 export interface VoiceActions {
@@ -63,6 +64,8 @@ export class VoiceFlow {
   private pending: VoiceAction | null = null;
   private pendingAt: [number, number] | undefined = undefined;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The record of the turn that is waiting for its tap (35): the tap, the cancel or the lapse settles it. */
+  private pendingTurn: Turn | null = null;
   /** Each line heard takes the next number; an answer that comes back after a newer line was heard is dropped. */
   private latest = 0;
   view: VoiceView = { state: "idle", heard: "", line: "" };
@@ -74,6 +77,8 @@ export class VoiceFlow {
      *  place is looked up. */
     findPlace?(question: string, near: [number, number] | null, walk: boolean): Promise<FoundPlace>;
     show(v: VoiceView): void;
+    /** The voice log (35): a record for each line heard. Absent, nothing is recorded. */
+    turns?: { begin(input: Input): Turn };
   }) {}
 
   private set(v: Partial<VoiceView>): void {
@@ -96,8 +101,21 @@ export class VoiceFlow {
     this.set({ state: "idle", heard: "", line: "" });
   }
 
-  async heard(text: string): Promise<Outcome> {
+  /** Decide a line and act on it. `turn` is its record when the microphone began one (40); a line handed in without
+   *  one (the check's, the debug handle's) gets its own. */
+  async heard(text: string, turn: Turn | null = this.deps.turns?.begin("injected") ?? null): Promise<Outcome> {
     const said = text.trim();
+    if (turn && !turn.record.heard) turn.final(said);
+    const got = await this.decideAndAct(said, turn);
+    const o = got.outcome;
+    const asked = o.did === "asked";
+    if (asked) this.pendingTurn = turn;
+    // a line a newer one overtook did nothing and showed nothing of its own
+    void turn?.end({ did: got.superseded ? "superseded" : o.did, action: got.recorded ?? o.action, line: got.superseded ? "" : this.view.line, at: got.at ?? null });
+    return o;
+  }
+
+  private async decideAndAct(said: string, turn: Turn | null): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; recorded?: VoiceAction }> {
     const mine = ++this.latest;
     this.cancel(false);
     this.set({ state: "thinking", heard: said, line: `“${said}”` });
@@ -107,8 +125,12 @@ export class VoiceFlow {
     // (nothing else understood, a move, or a new proposal), so a vote or a layer never waits for it or spends on it
     const near = acts.focus?.() ?? null;
     const find = acts.goToSpot ? this.deps.findPlace : undefined;
-    const [d, quick] = await Promise.all([this.deps.decide(said, list.choices), find ? find(said, near, false) : Promise.resolve(null)]);
-    if (mine !== this.latest) return { did: "not-understood", action: null, by: d.by }; // a newer line was heard meanwhile
+    const timed = async <T>(p: Promise<T>): Promise<[T, number]> => { const t = performance.now(); const v = await p; return [v, performance.now() - t]; };
+    const [[d, decideMs], looked] = await Promise.all([timed(this.deps.decide(said, list.choices)), find ? timed(find(said, near, false)) : Promise.resolve(null)]);
+    const quick = looked ? looked[0] : null;
+    turn?.decided(d, decideMs);
+    if (looked) turn?.placed(looked[0], looked[1], false);
+    if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true }; // a newer line was heard meanwhile
     let action = d.action ? list.actionOf(d.action) ?? null : null;
     if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
     // "the skate park" names the one already there, not a new one: a new proposal needs a word for adding
@@ -116,68 +138,79 @@ export class VoiceFlow {
     let found = quick;
     const wantsPlace = !action || action.kind === "add" || ((action.kind === "go-place" || action.kind === "go-proposal") && d.by !== "local");
     if (find && found?.status === "none" && wantsPlace) {
-      found = await find(said, near, true);
-      if (mine !== this.latest) return { did: "not-understood", action: null, by: d.by };
+      const [walked, walkMs] = await timed(find(said, near, true));
+      found = walked;
+      turn?.placed(walked, walkMs, true);
+      if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
     }
     const target = found ? targetOf(found) : null;
     if (target && (!action || placeWins(action, d, found!))) {
       acts.goToSpot!(target.at[0], target.at[1], target.distance);
       this.set({ state: "said", line: `Going to ${target.spot.label}` });
-      return { did: "done", action: { kind: "go-place", view: target.spot.id, name: target.spot.label }, by: found!.by, place: target.spot.id };
+      return { outcome: { did: "done", action: { kind: "go-place", view: target.spot.id, name: target.spot.label }, by: found!.by, place: target.spot.id }, at: target.at };
     }
     if (action?.kind === "add" && target && found?.status === "place") { // a new proposal goes on one place, never an area's middle
       // a new proposal at a named place: show the place first, then wait for the tap
       acts.goToSpot!(target.at[0], target.at[1], target.distance);
       this.pending = action;
       this.pendingAt = target.at;
-      this.pendingTimer = setTimeout(() => this.cancel(), CONFIRM_MS);
+      this.pendingTimer = setTimeout(() => this.cancel(true, "lapsed"), CONFIRM_MS);
       this.set({ state: "confirm", line: `Put a new ${action.name} at ${target.spot.label}?` });
-      return { did: "asked", action, by: d.by, place: target.spot.id };
+      return { outcome: { did: "asked", action, by: d.by, place: target.spot.id }, at: target.at };
     }
     if (!action) {
       this.set({ state: "said", line: `“${said}”: not sure what to do with that` });
-      return { did: "not-understood", action: null, by: d.by };
+      return { outcome: { did: "not-understood", action: null, by: d.by } };
     }
     const open = this.deps.actions.openProposal();
     if (action.kind === "vote" && !open) {
       this.set({ state: "said", line: sayBack(action, null) });
-      return { did: "needs-open", action, by: d.by };
+      return { outcome: { did: "needs-open", action, by: d.by } };
     }
     if (writes(action)) {
       this.pending = action.kind === "vote" ? { ...action, id: open!.id } : action; // the vote stays with the proposal it named
-      this.pendingTimer = setTimeout(() => this.cancel(), CONFIRM_MS);
+      this.pendingTimer = setTimeout(() => this.cancel(true, "lapsed"), CONFIRM_MS);
       this.set({ state: "confirm", line: sayBack(action, open?.name ?? null) });
-      return { did: "asked", action, by: d.by };
+      // the record names the proposal the vote is on; a new proposal "here" has no place in it (the middle of the view
+      // may be where the visitor stands, and the log keeps no position)
+      return { outcome: { did: "asked", action, by: d.by }, recorded: this.pending };
     }
     await this.run(action);
     this.set({ state: "said", line: sayBack(action, null) });
-    return { did: "done", action, by: d.by };
+    return { outcome: { did: "done", action, by: d.by } };
   }
 
   /** The one tap that lets a vote or a new proposal through. */
   async confirm(): Promise<boolean> {
     const a = this.pending;
     const at = this.pendingAt;
+    const turn = this.pendingTurn;
     if (!a) return false;
-    this.cancel(false);
+    this.cancel(false, null);
     try {
       if (a.kind === "add" && at) await this.deps.actions.startAdding(a.typeId, at);
       else await this.run(a);
     } catch (e) {
       console.warn("Voice", e);
       this.set({ state: "said", line: a.kind === "vote" ? "The vote did not go through" : "It could not be placed here" });
+      void turn?.confirm("failed", this.view.line);
       return false;
     }
     this.set({ state: "said", line: a.kind === "vote" ? "Voted" : "Placed: adjust it on the map" });
+    void turn?.confirm("confirmed", this.view.line);
     return true;
   }
 
-  cancel(show = true): void {
+  /** Drop what waits for a tap. `how` is what its record says became of it (null: the caller says, as confirm does). */
+  cancel(show = true, how: "cancelled" | "lapsed" | null = "cancelled"): void {
     if (this.pendingTimer) clearTimeout(this.pendingTimer);
     this.pendingTimer = null;
     const had = this.pending;
+    const turn = this.pendingTurn;
     this.pending = null;
     this.pendingAt = undefined;
+    this.pendingTurn = null;
+    if (had && how) void turn?.confirm(how);
     if (show && had) this.set({ state: "idle", heard: "", line: "" });
   }
 

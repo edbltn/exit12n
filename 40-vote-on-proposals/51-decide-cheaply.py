@@ -649,9 +649,10 @@ async def decide_route(body: DecideIn, request: Request) -> dict:
     started = time.perf_counter()
     choices = [Choice(c.id, c.label, c.description, list(c.keywords)) for c in body.choices]
     a = await d.decide(body.app, body.kind, body.question, choices, body.context, body.instructions)
-    log_line(body.app, body.kind, a, (time.perf_counter() - started) * 1000, len(choices))
+    ms = (time.perf_counter() - started) * 1000
+    log_line(body.app, body.kind, a, ms, len(choices))
     field_name = {"choice": "choice", "yesno": "answer", "action": "action"}[body.kind]
-    return {field_name: a.value, "confidence": a.confidence, "by": a.by, "cached": a.cached}
+    return {field_name: a.value, "confidence": a.confidence, "by": a.by, "cached": a.cached, "ms": round(ms, 1)}  # ms: this endpoint's own time, the model's call in it
 
 
 # ── whole Clef requests, for servers (City Edit's multi-question steps) ──

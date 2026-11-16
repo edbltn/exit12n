@@ -6,7 +6,8 @@
 # production: https://sphericalharmonics.org/exit12n/ against exit12n-api; staging: /exit12n-staging/ against
 # exit12n-api-staging; riverside: /riverside/ against exit12n-api-riverside, built for the area riverside-85-120 (its data
 # folders, 10-fetch-the-ground/05-pick-the-area.py). The API URL is the Cloud Run service's (20-deploy-the-api.sh), or EXIT12N_API_URL when
-# set (the Actions' check build sets it, so it needs no gcloud); EXIT12N_BASE_PATH overrides the base.
+# set (the Actions' check build sets it, so it needs no gcloud); EXIT12N_BASE_PATH overrides the base. The bundle carries the
+# build's name (05-name-the-build.sh: the commit's time and hash), which the page shows and every voice record keeps.
 # Writes dist/data-manifest.json (each data file's bytes and sha256) and diffs it against the live folder's.
 # Checks: every data file in the bundle is tracked in git (so a fresh checkout and the Actions build the same
 # bundle), no file over GitHub's 100 MB, dist/ under 22 MiB and its data under 18 MiB (raised from 20/16 for streets.json, 2026-11-01).
@@ -35,8 +36,9 @@ UNDER="${AREA:+/$AREA}"   # an area's data is in a folder of its key
 for f in "10-fetch-the-ground/data$UNDER/heights.json" "15-scan-the-structures/data$UNDER/scan.json"; do
   [ -f "$f" ] || { echo "Missing $f: fetch and scan the ground first (00-set-up/README.md)"; exit 1; }
 done
-echo "== building for $BASE with the API at $API_URL"
-EXIT12N_AREA="$AREA" VITE_BASE_PATH="$BASE" VITE_API_URL="$API_URL" npm run build
+BUILD_ID="$("$ROOT/70-deploy-the-prototype/05-name-the-build.sh")"
+echo "== building $BUILD_ID for $BASE with the API at $API_URL"
+EXIT12N_AREA="$AREA" VITE_BASE_PATH="$BASE" VITE_API_URL="$API_URL" VITE_BUILD_ID="$BUILD_ID" npm run build
 
 # The web copies of the data are tracked (see .gitignore); one that is not would be missing from the Actions' build.
 untracked=""
