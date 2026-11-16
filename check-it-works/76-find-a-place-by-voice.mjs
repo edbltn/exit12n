@@ -1,4 +1,4 @@
-// node check-it-works/76-find-a-place-by-voice.mjs --url http://localhost:<your vite or build>/ --api http://127.0.0.1:<your api>/api [--device "iPhone 15"] [--out shots/m76-place.png] [--allow-shared]
+// node check-it-works/76-find-a-place-by-voice.mjs --url http://localhost:<your vite or build>/ --api http://127.0.0.1:<your api>/api [--device "iPhone 15"] [--gl metal|swiftshader] [--out shots/m76-place.png] [--allow-shared]
 // The voice index (65-speak-to-the-map/50, POST /api/decide/place) on a phone, by touch: Playwright cannot speak, so a
 // stand-in SpeechRecognition hands the page each scripted transcript as the browser would. Works on either area (the
 // page says which in body[data-area]). Each place line must fly the camera to the tile of the place the endpoint found,
@@ -50,7 +50,9 @@ const FAKE_RECOGNITION = () => {
 };
 const NO_RECOGNITION = () => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined }); Object.defineProperty(window, "SpeechRecognition", { value: undefined }); };
 
-const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const gl = opt("--gl", "swiftshader"); // metal: this Mac's GPU, still headless (as 26-feel-the-load.mjs); about 45 s instead of 150
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
+const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
 const made = [];
 let me = null;
 try {

@@ -1,0 +1,14 @@
+{
+  "project": "google-mpf-ywspom2sxeey",
+  "region": "us-central1",
+  "bucket": "exit12n-releases-ywspom2sxeey",
+  "apiBundles": "exit12n-api-bundles-ywspom2sxeey",
+  "signingKey": "projects/google-mpf-ywspom2sxeey/locations/us-central1/keyRings/exit12n/cryptoKeys/release-signing/cryptoKeyVersions/1",
+  "publicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaRIQ1kcdvU+r9px+T3ps7wD2sZByM1Va3oPoPOuGOZL9Rru1ZYyhxIVr+7z+0fggcIBngc/c/Qclt6SjST8anQ==",
+  "service": "exit12n-builds",
+  "serviceUrl": "https://exit12n-builds-906562157830.us-central1.run.app",
+  "siteOrigin": "https://sphericalharmonics.org",
+  "envs": {
+    "riverside": { "folder": "riverside", "area": "riverside-85-120", "apiService": "exit12n-api-riverside", "voiceLog": true }
+  }
+}

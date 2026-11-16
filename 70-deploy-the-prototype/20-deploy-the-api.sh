@@ -8,7 +8,7 @@
 # user, the DSN secret and the identity-salt secret when missing and lets the runtime account read them.
 # --deploy-only (the Actions) skips provisioning and needs both secrets to exist already; --provision-only
 # deploys nothing. Every deploy builds the current code, prints the URL and asks /api/health (Cloud Run
-# keeps /healthz for itself). Prints no password, DSN or salt.
+# keeps /healthz for itself), and prints how long each stage took. Prints no password, DSN, salt or key.
 #
 # The identity salt hashes voter and ip ids, so it must never change for a database that has rows: it lives
 # in Secret Manager and the service reads it from there. A missing salt secret is made only for a service
@@ -38,11 +38,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$ENVIRONMENT" in
-  production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api ;;
-  staging) NAME=exit12n-staging DB=exit12n_staging APP_ENV=staging MAX=2 DEFAULT_SERVICE=exit12n-api-staging ;;
+  # VOICE_LOG: whether the API keeps the voice log (54-keep-the-voice-log.py); off unless an environment turns it on
+  production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api VOICE_LOG=off ;;
+  staging) NAME=exit12n-staging DB=exit12n_staging APP_ENV=staging MAX=2 DEFAULT_SERVICE=exit12n-api-staging VOICE_LOG=on ;;
   # the Riverside Park prototype: its own service, database, user and secrets; EXIT12N_AREA turns on its photos (kept in its
   # Postgres) and its data folder; at most 2 instances
-  riverside) NAME=exit12n-riverside DB=exit12n_riverside APP_ENV=prod MAX=2 DEFAULT_SERVICE=exit12n-api-riverside AREA=riverside-85-120 ;;
+  riverside) NAME=exit12n-riverside DB=exit12n_riverside APP_ENV=prod MAX=2 DEFAULT_SERVICE=exit12n-api-riverside AREA=riverside-85-120 VOICE_LOG=on ;;
   *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 SERVICE="${SERVICE:-$DEFAULT_SERVICE}"
@@ -50,6 +51,10 @@ DB_USER="$DB"
 SECRET="$NAME-database-url"
 SALT_SECRET="$NAME-identity-salt"
 ORIGIN_SECRET="$NAME-origin-secret"
+# The key that reads the voice log (GET /api/voice/log, 40-vote-on-proposals/54-keep-the-voice-log.py): made by provisioning,
+# mounted as VOICE_LOG_READ_KEY, read from Secret Manager by 65-speak-to-the-map/80-read-the-voice-log.py. Without it the
+# log is still written and nothing reads it.
+VOICE_LOG_SECRET="$NAME-voice-log-key"
 LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
 SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
@@ -126,9 +131,15 @@ print(salt[0]["value"], end="")')" || { echo "Refusing to make a new salt for th
       --labels app=exit12n "${G[@]}" >/dev/null
   fi
 
+  echo "== voice log read key $VOICE_LOG_SECRET"
+  if ! gcloud secrets describe "$VOICE_LOG_SECRET" "${G[@]}" >/dev/null 2>&1; then
+    openssl rand -hex 32 | tr -d '\n' | gcloud secrets create "$VOICE_LOG_SECRET" --data-file=- --replication-policy=automatic \
+      --labels app=exit12n "${G[@]}" >/dev/null
+  fi
+
   local runner
   runner="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
-  for s in "$SECRET" "$SALT_SECRET" "$ORIGIN_SECRET"; do
+  for s in "$SECRET" "$SALT_SECRET" "$ORIGIN_SECRET" "$VOICE_LOG_SECRET"; do
     gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" \
       --role roles/secretmanager.secretAccessor "${G[@]}" >/dev/null
   done
@@ -161,21 +172,14 @@ deploy() {
   echo "== staging the API's files"
   STAGE="$(mktemp -d)"
   trap 'rm -rf "$STAGE"' EXIT
-  mkdir -p "$STAGE/00-set-up" "$STAGE/40-vote-on-proposals/schema-changes" "$STAGE/60-describe-hotspots"
-  cp "$HERE/Dockerfile" "$HERE/.gcloudignore" "$HERE/requirements.txt" "$STAGE/"
-  cp "$ROOT/00-set-up/05-find-numbered-modules.py" "$STAGE/00-set-up/"
-  # every numbered API module (the Store, the routers for people, sign-in, the type resolver, live presence, and the app)
-  for f in "$ROOT"/40-vote-on-proposals/[0-9][0-9]-*.py; do case "$f" in *.test.py) ;; *) cp "$f" "$STAGE/40-vote-on-proposals/";; esac; done
-  # the type resolver reads the proposal types and families at import
-  cp "$ROOT/40-vote-on-proposals/nyc-proposal-types.json" "$ROOT/40-vote-on-proposals/proposal-families.json" "$STAGE/40-vote-on-proposals/"
-  cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9][0-9]-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
-  cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotspots/tales_link.py" "$ROOT/60-describe-hotspots/place_summary.py" \
-    "$STAGE/60-describe-hotspots/"
-  # the voice indexes /api/decide/place walks (53-walk-the-voice-index.py), every area's, as 65-speak-to-the-map/50 wrote them
-  (cd "$ROOT" && find 65-speak-to-the-map/data -name voice-index.json -print0 | xargs -0 -I{} sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$STAGE" {})
+  "$HERE/15-stage-the-api.sh" "$STAGE"
+  cp "$HERE/Dockerfile" "$HERE/.gcloudignore" "$HERE/requirements.txt" "$HERE/25-start-the-api.py" "$STAGE/"
 
   # Clef (the type resolver's model) only when its account is named; without it the API's local fallback answers.
-  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV"
+  # EXIT12N_BUILD names the build (05-name-the-build.sh): /api/health says it and every voice record carries it.
+  # EXIT12N_IMAGE_KEY names what the image was built from (72-pack-the-api.py): while the fast lane finds it unchanged, a
+  # fix is a bundle on this image and needs no build. No bundle is named here, so the image's own files run.
+  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV,EXIT12N_BUILD=$("$HERE/05-name-the-build.sh"),EXIT12N_IMAGE_KEY=$(python3 "$HERE/72-pack-the-api.py" --image-key),EXIT12N_VOICE_LOG=$VOICE_LOG"
   if [ -n "$AREA" ]; then
     # the area's origin for the GeoJSON export: the image holds no data folders, so _origin() reads these (50-serve-the-votes.py)
     local origin
@@ -192,7 +196,11 @@ deploy() {
   local token_secret="${CLOUDFLARE_TOKEN_SECRET:-cloudflare-ai-token-prod}"
   # Only a secret that is surely absent is skipped: the Actions' deployer may not read Secret Manager at all (it needs
   # no such role to mount one: the runtime account reads it), so a refusal to describe it is not an absence.
-  if [ "$token_secret" != none ] && gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null | grep -q NOT_FOUND; then
+  # (gcloud's words are kept first and read afterwards: in a pipe, under pipefail, gcloud's own failure would be the
+  # pipe's, and the branch for an absent secret could never be taken)
+  local said=""
+  [ "$token_secret" = none ] || said="$(gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null || true)"
+  if printf '%s' "$said" | grep -q NOT_FOUND; then
     echo "== no secret $token_secret in $PROJECT: deploying without the decision model" >&2
     token_secret=none
   fi
@@ -204,6 +212,14 @@ deploy() {
   # Secret Manager secret is named; without it /api/decide takes browsers by Origin and /api/decide/questions no one.
   if [ -n "${DECIDE_SECRET_NAME:-}" ]; then
     secrets="$secrets,DECIDE_SHARED_SECRET=$DECIDE_SECRET_NAME:latest"
+  fi
+  # The voice log's read key, unless it is surely absent (the same rule as the model's token above: the Actions'
+  # deployer cannot describe a secret it can still mount). Provisioning makes it: run this script without --deploy-only once.
+  said="$(gcloud secrets describe "$VOICE_LOG_SECRET" "${G[@]}" 2>&1 >/dev/null || true)"
+  if printf '%s' "$said" | grep -q NOT_FOUND; then
+    echo "== no secret $VOICE_LOG_SECRET in $PROJECT: the voice log is written but cannot be read until it is provisioned" >&2
+  else
+    secrets="$secrets,VOICE_LOG_READ_KEY=$VOICE_LOG_SECRET:latest"
   fi
   if [ -n "$SHIELD_URL" ]; then
     secrets="$secrets,EXIT12N_ORIGIN_SECRET=$ORIGIN_SECRET:latest"
@@ -220,6 +236,9 @@ deploy() {
     --set-secrets "$secrets" --set-env-vars "$env" \
     --labels "app=exit12n,environment=$ENVIRONMENT"
 
+  # The fast lane (80-ship-a-fix.sh) and a rollback pin traffic to a revision by name, after which a deploy no longer
+  # takes traffic by itself: send it to the revision just made.
+  gcloud run services update-traffic "$SERVICE" --region "$REGION" "${G[@]}" --to-latest >/dev/null
   URL="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)')"
   echo "== $URL"
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$URL" >> "$GITHUB_OUTPUT"
@@ -237,5 +256,13 @@ deploy() {
   exit 1
 }
 
-[ "$MODE" = deploy ] || provision
-[ "$MODE" = provision ] || deploy
+# A stopwatch for each stage, printed as it ends and summed at the end.
+STARTED=$SECONDS TIMES=""
+timed() { local name="$1" t=$SECONDS; shift; "$@"; TIMES="$TIMES $name=$((SECONDS - t))s"; echo "== stopwatch: $name took $((SECONDS - t)) s"; }
+[ "$MODE" = deploy ] || timed provision provision
+[ "$MODE" = provision ] || timed deploy deploy
+# An environment on the fast lane keeps a record of each release's API revision: this full deploy is not in it yet.
+if [ "$MODE" != provision ] && python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["envs"] else 1)' "$HERE/fast-lane.json" "$ENVIRONMENT" 2>/dev/null; then
+  echo "== $ENVIRONMENT is on the fast lane: run  70-deploy-the-prototype/80-ship-a-fix.sh --env $ENVIRONMENT  next, so a release records this image (and the page, if it changed, goes out)"
+fi
+echo "== stopwatch:$TIMES total=$((SECONDS - STARTED))s"

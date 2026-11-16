@@ -1,4 +1,4 @@
-"""POST /api/decide/place {app, area, question, near?} → {status, place, node, by, confidence, path}: a spoken
+"""POST /api/decide/place {app, area, question, near?} → {status, place, node, by, confidence, path, score, runnersUp, ms}: a spoken
 description to one place in the area's voice index (65-speak-to-the-map/data/[<area>/]voice-index.json, built by
 65-speak-to-the-map/50-build-the-voice-index.py), whose tile the camera then flies to.
 
@@ -7,7 +7,8 @@ Cheapest first, as the decision endpoint (51-decide-cheaply.py) does it:
    rest, is the answer ("the bench by the 96th Street steps", "St. Clair entrance");
 2. a cross street said ("near 110th", "103rd street"): the places by that street, the best match among them, else the
    corner itself;
-3. a name said that several places share ("the tennis courts"): the one nearest the camera's focus (`near`);
+3. a name said that several places share ("the tennis courts"): the one at the end of the area that was said with it
+   ("on the north end", "the southern ones"), else the one nearest the camera's focus (`near`);
 4. only then the model, one level at a time as City Edit's place walk does it (server/decisions/place_walk.py): the
    bands of five streets, then the street, then the place, each level one choice question with an explicit none,
    through Decider.decide, so each level has the endpoint's exact cache, its daily ceiling, its limits and its
@@ -25,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from decide_cheaply import Choice, caller_allowed, content_words, stem, decider_of, key_text, limit_address, log_line, match_locally, Answer
+from decide_cheaply import Choice, caller_allowed, holds_the_secret, content_words, stem, decider_of, key_text, limit_address, log_line, match_locally, Answer
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEXES = ROOT / "65-speak-to-the-map" / "data"
@@ -112,6 +113,19 @@ def street_said(question: str, streets: dict[int, dict], street_choices: list[Ch
     return None
 
 
+NORTH = {"north", "northern", "northernmost", "uptown"}
+SOUTH = {"south", "southern", "southernmost", "downtown"}
+
+
+def end_said(question: str) -> int:
+    """Which end of the area the words name: 1 the north, -1 the south, 0 neither or both (local y grows northward).
+    "The north end", "the northern ones", "uptown"; not "north of" something."""
+    words = key_text(question).split()
+    # "north of the tennis courts" is a way from them, not an end of the park
+    ends = {w for i, w in enumerate(words) if not (i + 1 < len(words) and words[i + 1] == "of")}
+    return (1 if ends & NORTH else 0) - (1 if ends & SOUTH else 0)
+
+
 def dist2(p: dict, near: list[float]) -> float:
     return (p["x"] - near[0]) ** 2 + (p["y"] - near[1]) ** 2
 
@@ -141,10 +155,13 @@ def find_locally(area: str, question: str, near: list[float] | None) -> tuple[di
             best = min((x for x in here if x["id"] in close), key=lambda x: abs(x["streetAt"] - n))
             return best, max(0.6, got.confidence), "street"
         return streets[n], flat.confidence if flat.sure else 0.7, "named" if flat.sure else "street"
-    if flat.best is not None and flat.score >= 3.0 and near is not None:
-        # a name several places share: the one nearest the camera, among those that match about as well
+    end = end_said(question)
+    if flat.best is not None and flat.score >= 3.0 and (near is not None or end):
+        # a name several places share, among those that match about as well: the one at the end of the area that was
+        # said ("the tennis courts on the north end"), else the one nearest the camera
         close = {c.id for c, s in zip(choices, scores(question, choices)) if s >= flat.score - TIE}
-        best = min((x for x in leaves if x["id"] in close), key=lambda x: dist2(x, near))
+        shared = [x for x in leaves if x["id"] in close]
+        best = max(shared, key=lambda x: end * x["y"]) if end else min(shared, key=lambda x: dist2(x, near))
         return best, 0.6, "nearest"
     return None
 
@@ -154,6 +171,18 @@ def scores(question: str, choices: list[Choice]) -> list[float]:
     text = key_text(question)
     have = set(content_words(question))
     return [score_choice(pc, text, text.replace(" ", ""), have) for pc in prepared(choices)]
+
+
+#: how many of the places that scored next the answer names, for the voice log
+RUNNERS_UP = 3
+
+
+def find_and_rank(area: str, question: str, near: list[float] | None) -> tuple[tuple[dict, float, str] | None, list[tuple[str, str, float]]]:
+    """The local steps' answer, and the places the words score highest against, best first, as (id, label, score): what
+    the index nearly said, which is what explains a line that went wrong."""
+    leaves, choices = _leaf_choices(area)
+    ranked = sorted(((s, i) for i, s in enumerate(scores(question, choices)) if s > 0), key=lambda t: (-t[0], t[1]))[:RUNNERS_UP + 1]
+    return find_locally(area, question, near), [(leaves[i]["id"], leaves[i]["label"], round(s, 2)) for s, i in ranked]
 
 
 # ── the walk ─────────────────────────────────────────────────────────────
@@ -202,20 +231,33 @@ async def place_route(body: PlaceIn, request: Request) -> dict:
         raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
     started = time.perf_counter()
     tm = float(index_of(body.area).get("tileM", 20.0))
-    found = await run_in_threadpool(find_locally, body.area, body.question, body.near)
+    found, top = await run_in_threadpool(find_and_rank, body.area, body.question, body.near)
+
+    for_a_server = holds_the_secret(request.headers.get("x-decide-key"))
+
+    def answered(out: dict, chosen: str | None) -> dict:
+        """The answer with what the voice log wants beside it (54): the local score of the place chosen, the places that
+        scored next, and this endpoint's own time. Another app's server (it comes with the secret) gets the answer in
+        the shape it always had."""
+        if for_a_server:
+            return out
+        return {**out, "score": next((s for i, _, s in top if i == chosen), None),
+                "runnersUp": [{"id": i, "label": label, "score": s} for i, label, s in top if i != chosen][:RUNNERS_UP],
+                "ms": round((time.perf_counter() - started) * 1000, 1)}
+
     if found is not None:
         leaf, conf, how = found
         a = Answer(leaf["id"], conf, "local")
         log_line(body.app, "place", a, (time.perf_counter() - started) * 1000, 0)
-        return {"status": "place", "place": summary(leaf, tm), "node": None, "by": "local", "how": how, "confidence": conf, "path": [summary(leaf, tm)]}
+        return answered({"status": "place", "place": summary(leaf, tm), "node": None, "by": "local", "how": how, "confidence": conf, "path": [summary(leaf, tm)]}, leaf["id"])
     if not body.walk:
-        return {"status": "none", "place": None, "node": None, "by": "local", "how": None, "confidence": 0.0, "path": []}
+        return answered({"status": "none", "place": None, "node": None, "by": "local", "how": None, "confidence": 0.0, "path": []}, None)
     path, a = await walk(d, body.app, body.area, body.question)
     a = a or Answer(None, 0.0, "fallback")
     log_line(body.app, "place", a, (time.perf_counter() - started) * 1000, 0)
     out = {"by": a.by, "how": "walk", "confidence": a.confidence, "path": [summary(n, tm) for n in path]}
     if path and "tile" in path[-1]:
-        return {**out, "status": "place", "place": summary(path[-1], tm), "node": summary(path[-2], tm) if len(path) > 1 else None}
+        return answered({**out, "status": "place", "place": summary(path[-1], tm), "node": summary(path[-2], tm) if len(path) > 1 else None}, path[-1]["id"])
     if path:
-        return {**out, "status": "partial", "place": None, "node": summary(path[-1], tm)}
-    return {**out, "status": "none", "place": None, "node": None}
+        return answered({**out, "status": "partial", "place": None, "node": summary(path[-1], tm)}, path[-1]["id"])
+    return answered({**out, "status": "none", "place": None, "node": None}, None)

@@ -46,11 +46,17 @@ Let a visitor tap a microphone and say what the map should do (go to a proposal 
 ### 70-deploy-the-prototype
 Put the prototype on the web for the workshop: the votes API on Cloud Run with its rows in Postgres, the client at https://sphericalharmonics.org/exit12n/, and a smoke check of the live page.
 
+## Fixing a line the voice got wrong
+
+`FIX-VOICE.md` is the loop for "voice input didn't work for this": read what the phone heard (the voice log), reproduce the line as a failing test, fix it, ship it to the Riverside page by the fast lane (`70-deploy-the-prototype/80-ship-a-fix.sh --env riverside`, about a minute to a phone that has the page open), confirm it in the log, open the pull request.
+
 ## Checks
 
 `check-it-works/` holds the headless checks that drive the running app (screenshots, drawing, hotspots, Tales round trip): outside the story, but proving each step of it. `05-serve-the-build.mjs` runs them against the production bundle served as a static host would, and measures the first paint: 6.79 MB on 2026-10-24 as a game board (11.05 MB after the redesign of 2026-10-23), the ground first and the structures, streets and models after it (11.52 MB). Unit tests sit beside the code they check.
 
 ## How the pieces talk
+
+A published page starts with `03-load-the-build.ts`, written into `index.html`: it finds out which build is live (the fast lane's signed pointer where an environment has one, else `build.json` beside the page, else the build the page was published with) and loads it under its integrity; the dev server loads the entry directly.
 
 The entry, `05-start-the-app.ts`, makes one `App` (`20-show-the-ground/05-keep-the-app-state.ts`) with typed state and typed events, and hands it to each step in story order: the drawing step announces that the submissions, the selection or the drawing under the pointer changed, the hotspot step listens (and shows the hover card) and announces the selected hotspot, the describe step listens for that; the chrome says which one menu is open, and the rail and the shape popup step aside while one is. Every caught error goes through the app to the status line in the chrome. Every data file is checked against a pydantic model when Python writes it and a zod schema when the viewer reads it. The votes API keeps its rows behind one storage interface: SQLite locally, Postgres when `EXIT12N_DATABASE_URL` is set. `npm run build` (with `VITE_BASE_PATH` and `VITE_API_URL`) makes a static bundle with the web copies of the data next to it.
 

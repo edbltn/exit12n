@@ -67,6 +67,15 @@ ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("EXIT12N_ALLOWED_ORIGINS", 
 LOCALHOST = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
 
+#: Which build of the API this is (the deploy names it: a time and the commit); every voice record carries it (54).
+BUILD = os.environ.get("EXIT12N_BUILD", "")
+#: Whether this environment keeps a voice log (54-keep-the-voice-log.py): only where the deploy turns it on.
+VOICE_LOG = os.environ.get("EXIT12N_VOICE_LOG", "") == "on"
+#: The sha256 of the bundle these files came from, when the container fetched one at its start (the fast lane,
+#: 70-deploy-the-prototype/25-start-the-api.py); "" when they are the image's own.
+BUNDLE = os.environ.get("EXIT12N_RUNNING_BUNDLE", "")
+
+
 def hash_id(raw: str) -> str:
     return hashlib.sha256((IDENTITY_SALT + ":" + raw).encode()).hexdigest()[:32]
 
@@ -320,6 +329,9 @@ app.include_router(decide_router)  # POST /api/decide, the shared decision endpo
 from walk_the_voice_index import router as place_router  # noqa: E402
 
 app.include_router(place_router)  # POST /api/decide/place, a spoken description to a place in the voice index (53)
+from keep_the_voice_log import router as voice_log_router  # noqa: E402
+
+app.include_router(voice_log_router)  # POST /api/voice/log, what was said and what the app did with it (54); read only with the key
 
 
 def identity(request: Request, voter: str | None) -> tuple[str, str]:
@@ -427,10 +439,12 @@ def name_of(store: Store, device: str) -> str | None:
 @app.get("/api/health")
 def healthz(request: Request) -> dict:
     """For the host's health check: the store answers (and whether Tales rooms open here, and whether this request
-    came through the shield with the secret the API holds: the deploy asks that before it locks the API)."""
+    came through the shield with the secret the API holds: the deploy asks that before it locks the API), which
+    build this is, which bundle of files it runs (the fast lane asks that before it moves traffic), and whether the voice
+    log is on here."""
     store = store_of(request)
     store.ping()
-    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED))}
+    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE, "voiceLog": VOICE_LOG}
 
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])

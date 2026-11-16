@@ -1,4 +1,4 @@
-// node check-it-works/74-speak-a-command.mjs --url http://localhost:<your vite or build>/ --api http://127.0.0.1:<your api>/api [--out shots/m74-voice.png] [--allow-shared]
+// node check-it-works/74-speak-a-command.mjs --url http://localhost:<your vite or build>/ --api http://127.0.0.1:<your api>/api [--gl metal|swiftshader] [--out shots/m74-voice.png] [--allow-shared]
 // Voice (step 65) on a phone (iPhone 13 emulation), with no microphone: a stand-in SpeechRecognition is put on the page
 // before it loads, so the microphone button shows and each spoken line is handed to the page as the browser would hand
 // a final transcript. Each line must do its one action: trees and buildings off and on, a named place, the top
@@ -42,7 +42,11 @@ const FAKE_RECOGNITION = () => {
 };
 const NO_RECOGNITION = () => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined }); };
 
-const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+/** Per area: a line that names one of the camera's views, the view's name, and where it looks (local metres). */
+const NAMED_PLACE = { exit12n: ["show me the viaduct", "the viaduct view", [150, 170]], "riverside-85-120": ["zoom out to the whole park", "the whole map", [0, 0]] };
+const gl = opt("--gl", "swiftshader"); // metal: this Mac's GPU, still headless (as 26-feel-the-load.mjs); about 45 s instead of 150
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
+const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
 const made = []; // [id, the voter id that owns it]
 let me = null;
 try {
@@ -121,10 +125,13 @@ try {
   l = await layers();
   say("Both back", l.trees === true && l.buildings === true, `trees ${l.trees}, buildings ${l.buildings}; by ${r.decided.by}`);
 
-  r = await speak("show me the viaduct");
-  await settle([150, 170]);
+  // a named view: Exit 12N has several; an area offers its whole map (65-speak-to-the-map/10-list-the-actions.ts)
+  const area = (await page.evaluate(() => document.body.dataset.area)) || "exit12n";
+  const [placeLine, placeName, at] = NAMED_PLACE[area] ?? NAMED_PLACE.exit12n;
+  r = await speak(placeLine);
+  await settle(at);
   let cam = await page.evaluate(() => window.exit12n.rig.state());
-  say("A named place", Math.hypot(cam.focus[0] - 150, cam.focus[1] - 170) < 40, `focus ${cam.focus.slice(0, 2)}, the viaduct view at 150,170; by ${r.decided.by}`);
+  say("A named place", Math.hypot(cam.focus[0] - at[0], cam.focus[1] - at[1]) < 40, `focus ${cam.focus.slice(0, 2).map(Math.round)}, ${placeName} at ${at}; by ${r.decided.by}`);
 
   r = await speak("show me the top proposals");
   const listed = await page.evaluate(() => window.exit12n.state.menu);

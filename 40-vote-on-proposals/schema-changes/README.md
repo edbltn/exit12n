@@ -34,6 +34,9 @@ A rectangle's length along its turned Y axis (its width the X extent): a square 
 ### 97 Cache decisions
 What the shared decision endpoint learned from the model, and what the model cost each day, so a question costs one request ever and the day's ceiling holds across instances.
 
+### 98 Log the voice
+What was said to the map and what the app did with it, one row a line, for 90 days; no audio, no address, no position.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
@@ -46,3 +49,4 @@ What the shared decision endpoint learned from the model, and what the model cos
 - `90-remember-what-is-there.sql`: Add the existing thing and a move's from to each submission.
 - `95-add-a-length.sql`: Add a rectangle's length (along its turned Y axis) to each submission.
 - `97-cache-decisions.sql`: Create the decision endpoint's cache of model answers and its spend per UTC day.
+- `98-log-the-voice.sql`: Create the voice log's table and its indexes by time, device and device name.

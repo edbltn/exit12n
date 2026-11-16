@@ -2,7 +2,7 @@
 // 40-vote-on-proposals/51-decide-cheaply.py). The page sends only the words and the choices; the model's token stays on
 // the server. No answer in time, or any error, is "not understood": voice never blocks the map.
 import { z } from "zod";
-import { API_BASE, fetchWithin } from "@vote-on-proposals/40-store-through-the-api";
+import { API_BASE, NoAnswerError, fetchWithin } from "@vote-on-proposals/40-store-through-the-api";
 import type { DecideChoice } from "./10-list-the-actions";
 
 export interface Decided {
@@ -11,6 +11,10 @@ export interface Decided {
   /** Which path answered: the endpoint's cache, local match, model or fallback, or "offline" when it did not answer. */
   by: "cache" | "local" | "model" | "fallback" | "offline";
   cached: boolean;
+  /** The endpoint's own time (ms), the model's call in it when it was asked; for the voice log (35). */
+  ms?: number;
+  /** Why it did not answer (timeout, network, http 503, bad answer), when `by` is "offline". */
+  error?: string;
 }
 
 const decidedSchema = z.object({
@@ -18,7 +22,16 @@ const decidedSchema = z.object({
   confidence: z.number(),
   by: z.enum(["cache", "local", "model", "fallback"]),
   cached: z.boolean(),
+  ms: z.number().optional(),
 });
+
+/** Why a call gave no answer, in a word or two, for the voice log. */
+export function whyNoAnswer(e: unknown): string {
+  if (e instanceof NoAnswerError) return "timeout";
+  if (e instanceof z.ZodError || e instanceof SyntaxError) return "bad answer";
+  if (e instanceof TypeError) return "network"; // fetch rejects with a TypeError when the network fails
+  return "failed";
+}
 
 /** A spoken command waits at most this long for its answer (the model's own deadline is 2 s on the server). */
 export const DECIDE_TIMEOUT_MS = 4000;
@@ -30,11 +43,11 @@ export async function askForADecision(question: string, choices: readonly Decide
     const r = opts.fetchImpl
       ? await opts.fetchImpl(`${opts.base ?? API_BASE}/decide`, init)
       : await fetchWithin(`${opts.base ?? API_BASE}/decide`, init, "Understanding what was said", DECIDE_TIMEOUT_MS);
-    if (!r.ok) return { action: null, confidence: 0, by: "offline", cached: false };
+    if (!r.ok) return { action: null, confidence: 0, by: "offline", cached: false, error: `http ${r.status}` };
     return decidedSchema.parse(await r.json());
   } catch (e) {
     console.warn("Understanding what was said", e);
-    return { action: null, confidence: 0, by: "offline", cached: false };
+    return { action: null, confidence: 0, by: "offline", cached: false, error: whyNoAnswer(e) };
   }
 }
 
@@ -49,6 +62,12 @@ export interface FoundPlace {
   /** named: its whole name was said; street: by the cross street said; nearest: a shared name, the one nearest the camera; walk: the model. */
   how?: "named" | "street" | "nearest" | "walk" | null;
   confidence: number;
+  /** For the voice log (35): the local score of the place chosen, the places that scored next, the endpoint's own time
+   *  (ms), and why it did not answer. */
+  score?: number | null;
+  runnersUp?: { id: string; label: string; score: number }[];
+  ms?: number;
+  error?: string;
 }
 
 const spotSchema = z.object({ id: z.string(), label: z.string(), kind: z.string(), x: z.number(), y: z.number(),
@@ -60,6 +79,9 @@ const foundSchema = z.object({
   by: z.enum(["cache", "local", "model", "fallback"]),
   how: z.enum(["named", "street", "nearest", "walk"]).nullable().optional(),
   confidence: z.number(),
+  score: z.number().nullable().optional(),
+  runnersUp: z.array(z.object({ id: z.string(), label: z.string(), score: z.number() })).optional(),
+  ms: z.number().optional(),
 });
 const NOTHING: FoundPlace = { status: "none", place: null, node: null, by: "offline", confidence: 0 };
 
@@ -73,10 +95,10 @@ export async function askForAPlace(question: string, area: string, near: readonl
     const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body };
     const url = `${opts.base ?? API_BASE}/decide/place`;
     const r = opts.fetchImpl ? await opts.fetchImpl(url, init) : await fetchWithin(url, init, "Finding the place", DECIDE_TIMEOUT_MS + 2000);
-    if (!r.ok) return NOTHING;
+    if (!r.ok) return { ...NOTHING, error: `http ${r.status}` };
     return foundSchema.parse(await r.json());
   } catch (e) {
     console.warn("Finding the place", e);
-    return NOTHING;
+    return { ...NOTHING, error: whyNoAnswer(e) };
   }
 }

@@ -140,3 +140,59 @@ def test_a_fallback_guess_is_never_walked(store):
     c = client(store, LevelModel(fail=True))
     out = place(c, "the tennis and the playground and the field down the river path").json()
     assert out["status"] in ("none", "place") and (out["status"] == "none" or out["by"] == "local"), out
+
+
+def test_the_answer_names_its_score_the_places_that_scored_next_and_its_time(store):
+    """What the voice log keeps beside the place found (54-keep-the-voice-log.py): how well it matched, and what nearly did."""
+    c = client(store, LevelModel())
+    got = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "the hippo playground"}, headers=ORIGIN).json()
+    assert got["place"]["id"] == "hippo-playground" and got["score"] >= 3.0 and got["ms"] >= 0
+    assert 1 <= len(got["runnersUp"]) <= wv.RUNNERS_UP and "hippo-playground" not in [r["id"] for r in got["runnersUp"]]
+    assert all(set(r) == {"id", "label", "score"} and r["score"] <= got["score"] for r in got["runnersUp"])
+    none = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "xyzzy plugh", "walk": False}, headers=ORIGIN).json()
+    assert none["status"] == "none" and none["score"] is None and none["runnersUp"] == []
+
+
+@pytest.mark.parametrize("line, want", [
+    # Eric, 2026-11-16 10:08, from the voice log: three sets of tennis courts share the name, and he said which end
+    ("Add a bike rack near the tennis courts on the north end", "tennis-courts-near-w-120th-st"),
+    ("the tennis courts at the south end", "tennis-courts-near-w-95th-st"),
+    ("the southern tennis courts", "tennis-courts-near-w-95th-st"),
+    ("the northernmost basketball courts", "basketball-courts-near-w-110th-st"),
+    ("the basketball courts at the south end of the park", "basketball-court-near-w-96th-st"),
+    ("the uptown tennis courts", "tennis-courts-near-w-120th-st"),
+])
+def test_a_shared_name_said_with_an_end_of_the_park_is_the_one_at_that_end(store, line, want):
+    """Wherever the camera is: the end said decides, not the nearest."""
+    c = client(store, LevelModel())
+    for near in ([293, 472], [-390, -870], [690, 1230]):
+        got = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": line, "near": near, "walk": False}, headers=ORIGIN).json()
+        assert got["place"]["id"] == want, (line, near, got["place"]["id"])
+
+
+def test_without_an_end_said_a_shared_name_is_still_the_one_nearest_the_camera(store):
+    c = client(store, LevelModel())
+    ask = lambda near: c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "the tennis courts", "near": near, "walk": False}, headers=ORIGIN).json()["place"]["id"]
+    assert ask([690, 1230]) == "tennis-courts-near-w-120th-st" and ask([-270, -410]) in ("tennis-courts-near-w-96th-st", "tennis-courts-near-w-95th-st")
+    # "north" inside a name or as a direction to walk is not an end of the park
+    got = c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": "the north end of the tennis courts near 96th", "near": [690, 1230], "walk": False}, headers=ORIGIN).json()
+    assert got["place"]["id"] in ("tennis-courts-near-w-96th-st", "tennis-courts-near-w-95th-st")
+
+
+def test_north_of_a_place_is_a_way_from_it_not_an_end_of_the_park(store):
+    """From the review: "just north of the tennis courts", said beside the courts at W 96th St, must not fly to W 120th."""
+    c = client(store, LevelModel())
+    ask = lambda q, near: c.post("/api/decide/place", json={"app": "exit12n", "area": "riverside-85-120", "question": q, "near": near, "walk": False}, headers=ORIGIN).json()["place"]["id"]
+    assert ask("add a bench just north of the tennis courts", [-270, -410]) in ("tennis-courts-near-w-96th-st", "tennis-courts-near-w-95th-st")
+    assert ask("south of the basketball courts", [329, 609]) == "basketball-courts-near-w-110th-st"
+    assert ask("the tennis courts at the north end of the park", [-270, -410]) == "tennis-courts-near-w-120th-st"
+
+
+def test_another_apps_server_gets_the_place_in_the_shape_it_always_had(store, monkeypatch):
+    monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret")
+    c = client(store, LevelModel())
+    body = {"app": "exit12n", "area": "riverside-85-120", "question": "the hippo playground"}
+    theirs = c.post("/api/decide/place", json=body, headers={"X-Decide-Key": "s3cret"}).json()
+    assert set(theirs) == {"status", "place", "node", "by", "how", "confidence", "path"}
+    ours = c.post("/api/decide/place", json=body, headers=ORIGIN).json()
+    assert {"score", "runnersUp", "ms"} <= set(ours)

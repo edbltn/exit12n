@@ -18,9 +18,13 @@ import { NamedStore, People, keptName } from "@vote-on-proposals/35-name-the-vot
 import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
+import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
+import { startOnce } from "@show-the-ground/13-know-the-build";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
+import { SurfaceRouter } from "@draw-proposals/30-request-a-route";
+import { photosInFlight } from "@draw-proposals/88-attach-a-photo";
 import type { Describer } from "@describe-hotspots/00-describe-hotspots";
 import { speakToTheMapHere } from "@speak-to-the-map/00-speak-to-the-map";
 import type { Voice } from "@speak-to-the-map/40-show-the-microphone";
@@ -39,6 +43,11 @@ export interface DebugHandle {
   performanceSnapshot?(): PerformanceSnapshot;
   /** The scene, for probes that look at what stands in it (the ghosts, the trees). */
   scene?: Scene;
+  /** Route one short leg in a routing worker of its own and say how many points came back: for the check that a
+   *  published build's workers start (check-it-works/79). */
+  tryARoute?(): Promise<number>;
+  /** The watch for a newer build (20-show-the-ground/16-take-a-new-build.ts); absent when run from source. */
+  builds?: NewBuilds;
   /** The camera rig, for probes and shots that frame a spot (`rig.goTo({ x, y, headingDeg, distance }, false)`). */
   rig?: CameraRig;
   /** Where a local point on the visible surface is on screen (client pixels), for probes that drive the pointer. */
@@ -114,7 +123,13 @@ async function main(app: App, debug: DebugHandle) {
     (e: unknown) => app.report(e, "Asking your name"));
   // the browser's question about the visitor's position goes up now, while the ground loads (39)
   const whereYouAre = askWhereYouAre();
+  let locationOn: boolean | null = null; // whether the browser gave a position (for the voice log: whether, never where)
+  void whereYouAre.then((r) => { locationOn = "fix" in r; });
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
+  // a page reloaded for a new build (16) opens where it was: the camera now, the open proposal once the drawings are up
+  let resume: ReturnType<typeof takeTheResume> = null;
+  try { resume = takeTheResume(window.sessionStorage); } catch { /* storage off */ }
+  if (resume) ground.rig.goTo({ x: resume.x, y: resume.y, headingDeg: resume.headingDeg, distance: resume.distance }, false);
   standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N"); // the dock's locate button, and the opening view (39)
   showTheScale(ground); // the scale bar and the standing figure (20/72)
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, performanceSnapshot: ground.performanceSnapshot, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
@@ -151,7 +166,23 @@ async function main(app: App, debug: DebugHandle) {
   // The Tales description room is no longer offered (Eric, 2026-11-04: "people can just add a note when they create the
   // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
   Object.assign(debug, { tools, hotspots });
-  debug.voice = speakToTheMapHere(app, ground, tools, debug.visits) ?? undefined; // the microphone (step 65)
+  debug.voice = speakToTheMapHere(app, ground, tools, debug.visits, () => locationOn) ?? undefined; // the microphone (step 65)
+  debug.tryARoute = async () => {
+    const [x, y] = ground.rig.state().focus;
+    const leg = await new SurfaceRouter(ground.grids.list.slice(0, 2)).route(ground.grid.local.toLatLon(x, y), ground.grid.local.toLatLon(x + 25, y + 25));
+    return leg.points.length;
+  };
+  if (resume?.selected && tools.submissions().some((s) => s.id === resume!.selected)) tools.select(resume.selected);
+  // the build this page runs, small in the More menu, and a newer one taken when nothing is in progress (16)
+  debug.builds = takeNewBuilds({
+    say: (line) => sayWhenReady(app, line, "info"),
+    // nothing in the visitor's hands and nothing on its way: the voice idle, no tool armed, no shape being drawn, moved or
+    // reshaped, no save or photo still going to the API or failed and waiting to go again, the camera still
+    atRest: () => (debug.voice?.view().state ?? "idle") === "idle" && tools.mode() === "select" && !tools.busy() && tools.writesInFlight() === 0
+      && tools.unsaved().length === 0 && photosInFlight() === 0 && !app.state.moving,
+    camera: () => { const c = ground.rig.state(); return { x: c.focus[0], y: c.focus[1], headingDeg: c.heading, distance: c.distance }; },
+    selected: () => tools.selected()?.id ?? null,
+  }) ?? undefined;
   // The structures come once the ground has shown, so the first paint neither waits for them nor shares the line with
   // them (the ground sets terrainLoaded before it announces "ground", so the wait cannot miss it; a ground that failed
   // to start is already in the status line).
@@ -164,10 +195,17 @@ async function main(app: App, debug: DebugHandle) {
   app.setPhase("ready");
 }
 
-const app = new App();
-const debug: DebugHandle = { state: app.state };
-window.exit12n = debug;
-main(app, debug).catch((err: unknown) => {
-  app.setPhase("failed");
-  app.report(err, "Failed to start");
-});
+// The app starts once. The loader (03-load-the-build.ts) may have put a second build's script in the page when the first
+// was slow to come, and a script once in the page runs whenever its bytes arrive: the first to run is the app, and any
+// other stops here.
+if (startOnce(window as unknown as { __exit12nStarted?: boolean })) {
+  const app = new App();
+  const debug: DebugHandle = { state: app.state };
+  window.exit12n = debug;
+  main(app, debug).catch((err: unknown) => {
+    app.setPhase("failed");
+    app.report(err, "Failed to start");
+  });
+} else {
+  console.warn("exit12n: a second copy of the app was loaded and did not start");
+}

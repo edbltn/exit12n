@@ -7,13 +7,15 @@
 # folder of the GitHub Pages repo, commits only that folder and pushes. The repo is the laptop's checkout
 # (~/Documents/actogon/sphericalharmonics, or EXIT12N_SITE_REPO: the Actions point it at a fresh clone). That
 # checkout holds other people's uncommitted work, so nothing outside the folder is staged, committed or
-# rewritten. --wait then waits until GitHub Pages serves the new bundle. On a laptop it also lets the Map
+# rewritten. --wait then waits until GitHub Pages serves the new build (its build.json names it). On a laptop it also lets the Map
 # Tiles key answer the site's referrer, once (the Actions skip that: they have no access to that project).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SITE="${EXIT12N_SITE_REPO:-$HOME/Documents/actogon/sphericalharmonics}"
 ORIGIN=https://sphericalharmonics.org
 KEY_PROJECT=exit12n-dev   # where the Map Tiles key lives (00-set-up/keys.md)
+# what is published: dist/ of this checkout, or EXIT12N_DIST (a rollback publishes a build fetched back from the bucket)
+DIST="${EXIT12N_DIST:-$ROOT/dist}"
 ENVIRONMENT=production WAIT=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -29,9 +31,21 @@ case "$ENVIRONMENT" in
   *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 
-[ -f "$ROOT/dist/index.html" ] || { echo "No dist/: run 10-build-the-client.sh first"; exit 1; }
-grep -q "/$FOLDER/assets/" "$ROOT/dist/index.html" || { echo "dist/ was not built for /$FOLDER/: run 10-build-the-client.sh --env $ENVIRONMENT"; exit 1; }
-if grep -lqE "https?://(127\.0\.0\.1|localhost):[0-9]+/api" "$ROOT"/dist/assets/index-*.js; then
+# An environment on the fast lane (fast-lane.json) is published by 80-ship-a-fix.sh: its phones load the build the signed
+# pointer names, so putting a build on the site alone changes nothing they see. That command runs this script afterwards,
+# for the copy a phone falls back to.
+if [ -z "${EXIT12N_SITE_COPY:-}" ] && python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["envs"] else 1)' "$ROOT/70-deploy-the-prototype/fast-lane.json" "$ENVIRONMENT" 2>/dev/null; then
+  echo "$ENVIRONMENT is published through the fast lane: run  70-deploy-the-prototype/80-ship-a-fix.sh --env $ENVIRONMENT" >&2
+  echo "(phones load the build its signed pointer names; this script alone would only change the copy they fall back to. EXIT12N_SITE_COPY=1 does just that.)" >&2
+  exit 1
+fi
+[ -f "$DIST/index.html" ] || { echo "No dist/: run 10-build-the-client.sh first"; exit 1; }
+# build.json (00-set-up/40-put-in-the-loader.ts) says which environment and which build dist/ is
+built() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$DIST/build.json" "$1"; }
+[ -f "$DIST/build.json" ] && [ "$(built env)" = "$ENVIRONMENT" ] || { echo "dist/ was not built for $ENVIRONMENT: run 10-build-the-client.sh --env $ENVIRONMENT"; exit 1; }
+BUILD_ID="$(built build)"
+[ -z "$(built api)" ] || { echo "dist/build.json names an API of its own (a check's build): run 10-build-the-client.sh"; exit 1; }
+if grep -lqE "https?://(127\.0\.0\.1|localhost):[0-9]+/api" "$DIST"/assets/index-*.js; then
   echo "dist/ calls a local API (a check-it-works build?): run 10-build-the-client.sh"; exit 1
 fi
 
@@ -51,7 +65,8 @@ else
   fi
 fi
 
-SOURCE="$(git -C "$ROOT" rev-parse --short HEAD)"
+SOURCE="$(built commit | cut -c1-7)"   # the commit the build was made from (build.json), which need not be the one checked out
+[ -n "$SOURCE" ] || SOURCE="$(git -C "$ROOT" rev-parse --short HEAD)"
 cd "$SITE"
 [ "$(git branch --show-current)" = main ] || { echo "$SITE is not on main"; exit 1; }
 git diff --cached --quiet || { echo "$SITE has staged changes of its own: commit or unstage them first"; exit 1; }
@@ -61,14 +76,14 @@ git merge -q --ff-only origin/main
 
 echo "== copying dist/ into $SITE/$FOLDER/"
 mkdir -p "$FOLDER"
-rsync -a --delete --exclude .DS_Store "$ROOT/dist/" "$FOLDER/"
+rsync -a --delete --exclude .DS_Store "$DIST/" "$FOLDER/"
 git add -- "$FOLDER"   # Git 2: new, changed and removed files, under this folder only
 if git diff --cached --quiet -- "$FOLDER"; then
   echo "== nothing changed in $FOLDER/"
 else
   git commit -q -m "exit12n: publish the Exit 12N prototype at /$FOLDER/
 
-Built from exit12n $SOURCE by exit12n/70-deploy-the-prototype ($(du -sh "$FOLDER" | cut -f1) in $(find "$FOLDER" -type f | wc -l | tr -d ' ') files).
+Built from exit12n $SOURCE (build $BUILD_ID) by exit12n/70-deploy-the-prototype ($(du -sh "$FOLDER" | cut -f1) in $(find "$FOLDER" -type f | wc -l | tr -d ' ') files).
 
 ${EXIT12N_COMMIT_TRAILER:-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>}" -- "$FOLDER"
   pushed=""
@@ -83,14 +98,13 @@ ${EXIT12N_COMMIT_TRAILER:-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com
 fi
 
 if [ -n "$WAIT" ]; then
-  # The bundle's entry script has a content hash in its name: the page is live when it names the same one.
-  entry="$(grep -oE "/$FOLDER/assets/index-[A-Za-z0-9_-]+\.js" "$ROOT/dist/index.html" | head -1)"
-  echo "== waiting for $ORIGIN/$FOLDER/ to serve $entry"
+  # The page asks for build.json past every cache (03-load-the-build.ts): the site is live when it names this build.
+  echo "== waiting for $ORIGIN/$FOLDER/build.json to name $BUILD_ID"
   for i in $(seq 1 60); do
-    if curl -fsS -H 'Cache-Control: no-cache' "$ORIGIN/$FOLDER/?v=$i$RANDOM" 2>/dev/null | grep -qF "$entry"; then
+    if curl -fsS -H 'Cache-Control: no-cache' "$ORIGIN/$FOLDER/build.json?t=$i$RANDOM" 2>/dev/null | grep -qF "\"$BUILD_ID\""; then
       echo "  live after about $((i * 10)) s"; exit 0
     fi
     sleep 10
   done
-  echo "GitHub Pages did not serve $entry within 10 minutes" >&2; exit 1
+  echo "GitHub Pages did not serve $BUILD_ID within 10 minutes" >&2; exit 1
 fi
