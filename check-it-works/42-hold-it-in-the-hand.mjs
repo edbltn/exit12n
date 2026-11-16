@@ -261,12 +261,14 @@ try {
       const decided = page.waitForResponse((r) => r.url().endsWith("/decide"), { timeout: 20_000 }).catch(() => null);
       await page.evaluate(() => window.__speak("hide the trees"));
       await decided;
-      const view = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v : null; }, null, { timeout: 20_000 })).jsonValue();
+      // a line carried out in plain sight says nothing (2026-11-16): the state is idle again, so idle ends the wait too
+      const view = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm", "idle"].includes(v.state) ? v : null; }, null, { timeout: 20_000 })).jsonValue();
+      await page.waitForFunction(() => window.exit12n.state.layers.trees === false, null, { timeout: 10_000 }).catch(() => undefined);
       scales.push(await scale(page));
       const after = await page.evaluate(() => ({ ...window.exit12n.state.layers }));
       const shownParts = use.parts.filter((x) => x.shown);
       const ok = use.pressed === "true" && shownParts.length === 2 && shownParts.every((x) => x.inSays && x.top >= use.barBottom - 1 && x.bottom <= use.micTop + 1) && use.micOnTop && use.moreOnTop && scales.every((s) => s === 1) && before.trees && !after.trees;
-      say("Microphone in use", ok, `${shownParts.map((x) => `"${x.text}"`).join(" and ")} over the map, above the circle (which is ${Math.round(use.micTop)} px down) and under the bar, the hamburger uncovered, nothing focused but ${use.focused}; scale ${scales.join(", ")} through the turn; "hide the trees" hid them ("${view.line}")`, JSON.stringify({ use, scales, view, before, after }));
+      say("Microphone in use", ok, `${shownParts.map((x) => `"${x.text}"`).join(" and ")} over the map, above the circle (which is ${Math.round(use.micTop)} px down) and under the bar, the hamburger uncovered, nothing focused but ${use.focused}; scale ${scales.join(", ")} through the turn; "hide the trees" hid them${view.line ? ` ("${view.line}")` : ", with no narration"}`, JSON.stringify({ use, scales, view, before, after }));
       await page.evaluate(() => window.exit12n.voice.hear("show the trees")).catch(() => undefined);
     });
     await page.context().close();
