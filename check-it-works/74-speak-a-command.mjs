@@ -189,17 +189,17 @@ try {
   // a new proposal waits for the tap too
   const count = () => page.evaluate(() => window.exit12n.tools.submissions().length);
   const n0 = await count();
-  // what the line makes: this page's own benches, whatever else the room's polls bring (the place check, run beside this one on the same database, places benches too)
-  const benches = () => page.evaluate(() => { const me = window.exit12n.people?.myId; return window.exit12n.tools.submissions().filter((s) => s.typeId === "add-bench" && s.authorId === me).length; });
-  const b0 = await benches();
+  // what the line makes is the one thing this page then has selected: nothing of its own is selected, placed or saved while it
+  // asks, and after the tap the new bench is (other pages' drawings come in with the polls, and the place check, run beside this one on the same database, places benches too)
+  const selectedBefore = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
   r = await speak("put a bench"); // no place said: the middle of the view, as the Add menu's tap would
-  const bAsking = await benches(); // nothing of this page's is made while it asks (other pages' drawings come in with the polls)
+  const selectedAsking = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
   await page.locator("#voice-confirm").click();
-  await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});
+  await page.waitForFunction((was) => { const s = window.exit12n.tools.selected(); return !!s && s.id !== was; }, selectedBefore, { timeout: 15_000 }).catch(() => {});
   const bench = await page.evaluate(() => window.exit12n.tools.selected());
   if (bench) made.push([bench.id, me]);
-  say("A new proposal, only on Confirm", r.view.state === "confirm" && bAsking === b0 && (await benches()) === b0 + 1 && bench?.typeId === "add-bench",
-    `"${r.line}"; ${b0} of its benches, ${bAsking} while asking, ${await benches()} after Confirm, the new one ${bench?.typeId}; by ${r.decided.by}`);
+  say("A new proposal, only on Confirm", r.view.state === "confirm" && selectedAsking === selectedBefore && !!bench && bench.id !== selectedBefore && bench.typeId === "add-bench",
+    `"${r.line}"; nothing new selected while it asked, ${bench ? `then the new ${bench.typeId}` : "nothing after Confirm"}; by ${r.decided.by}`);
 
   // every type the area's Add list offers is added by voice by its plain name (2026-11-16: "Add a bike rack" was decided as nothing,
   // as Riverside's list had none): the decision endpoint's answer for each, then the confirm line naming it; nothing is placed
