@@ -90,7 +90,9 @@ export function checkedInfo(v: unknown): BuildInfo {
   for (const h of Object.values(b.integrity)) if (typeof h !== "string" || !SRI.test(h)) throw new Error("not an integrity");
   if (b.api !== undefined && typeof b.api !== "string") throw new Error("not an API address");
   if (b.content !== undefined && (typeof b.content !== "string" || !/^[0-9a-f]{64}$/.test(b.content))) throw new Error("not a content hash");
-  return { build: b.build, entry: b.entry, css: b.css as string[], integrity: b.integrity as Record<string, string>, ...(b.content ? { content: b.content } : {}), ...(b.api ? { api: b.api } : {}) };
+  // what this loader does not know is handed on as it came (the source is the signed pointer or the site itself), so a
+  // field a later build adds reaches the app without the page on the site having to change first
+  return { ...(b as BuildInfo), build: b.build, entry: b.entry, css: b.css as string[], integrity: b.integrity as Record<string, string> };
 }
 
 /** A signed pointer's payload, if the release key signed exactly this text and it is this environment's. */
