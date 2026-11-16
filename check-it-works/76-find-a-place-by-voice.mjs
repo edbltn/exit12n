@@ -198,7 +198,8 @@ try {
     const vb = await say1("add a bench by the hippo playground");
     const bench = vb.state === "confirm" ? await confirmAndRead(s1.n) : null;
     if (bench) made.push([bench.id, me]);
-    const hippo = await page.evaluate(() => fetch(`${location.pathname.replace(/[^/]*$/, "")}65-speak-to-the-map/data/riverside-85-120/voice-index.json`).then((r) => r.json()).then((ix) => ix.root.children.flatMap((b) => b.children).flatMap((s) => s.places).find((p) => p.id === "hippo-playground")));
+    // the index is the API's own file, not a page's: read from the tree this check runs in
+    const hippo = JSON.parse(readFileSync(new URL("../65-speak-to-the-map/data/riverside-85-120/voice-index.json", import.meta.url), "utf8")).root.children.flatMap((b) => b.children).flatMap((s) => s.places).find((p) => p.id === "hippo-playground");
     const hd = bench && hippo ? Math.hypot(bench.at[0] - hippo.x, bench.at[1] - hippo.y) : null;
     say("\"add a bench by the hippo playground\"", bench?.typeId === "add-bench" && hd !== null && hd > 3 && hd < 80, `asked "${vb.line}"; the bench ${hd === null ? "not placed" : `${hd.toFixed(0)} m from the playground's centre`}`);
 
