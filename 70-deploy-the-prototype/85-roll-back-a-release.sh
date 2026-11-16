@@ -100,7 +100,7 @@ if releases fetch --env "$ENVIRONMENT" --build "$PAGE" --out "$RUN/site" > "$RUN
    && EXIT12N_SITE_COPY=1 EXIT12N_DIST="$RUN/site" "$HERE/30-publish-the-site.sh" --env "$ENVIRONMENT" --wait > "$RUN/site-copy.log" 2>&1; then
   tail -2 "$RUN/site-copy.log" | sed 's/^/   /'
 else
-  tail -5 "$RUN/fetch.log" "$RUN/site-copy.log" 2>/dev/null
+  for log in "$RUN/fetch.log" "$RUN/site-copy.log"; do [ ! -s "$log" ] || tail -5 "$log" >&2; done
   echo "!! THE SITE'S COPY WAS NOT PUT BACK. Release $SEQ is live through the fast lane, but a phone that falls back to the site still gets $WAS_PAGE." >&2
   echo "!! Check out the commit of $PAGE, then: 70-deploy-the-prototype/10-build-the-client.sh --env $ENVIRONMENT && EXIT12N_SITE_COPY=1 70-deploy-the-prototype/30-publish-the-site.sh --env $ENVIRONMENT --wait" >&2
   exit 4

@@ -106,10 +106,11 @@ try {
     const line = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v.line : null; }, null, { timeout: 30_000 })).jsonValue();
     await page.waitForTimeout(2500);
     const kept = await page.evaluate(() => localStorage.getItem("exit12n.voiceLog"));
+    const sent = posts.length; // what the page itself posted, counted before this check's own post below
     const byHand = await page.evaluate((a) => fetch(`${a}/voice/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => r.status, () => "blocked"), api);
     const reading = await fetch(`${api}/voice/log`, { headers: { "X-Voice-Log-Key": key || "any" } }).then((r) => r.status);
-    say("Off here: no sentence, nothing posted, nothing answers", health.voiceLog === false && !sentence && line === "Hiding the trees" && posts.length === 0 && kept === null && byHand === 404 && reading === 404,
-      `health says voiceLog ${health.voiceLog}; the sentence ${sentence ? "shown" : "not shown"}; "hide the trees" → "${line}"; ${posts.length} record(s) posted, ${kept === null ? "none" : "some"} waiting; a post by hand ${byHand}, a read with a key ${reading}`);
+    say("Off here: no sentence, nothing posted, nothing answers", health.voiceLog === false && !sentence && line === "Hiding the trees" && sent === 0 && kept === null && byHand === 404 && reading === 404,
+      `health says voiceLog ${health.voiceLog}; the sentence ${sentence ? "shown" : "not shown"}; "hide the trees" → "${line}"; ${sent} record(s) posted by the page, ${kept === null ? "none" : "some"} waiting; a post by hand ${byHand}, a read with a key ${reading}`);
     await page.evaluate(() => window.exit12n.setLayer?.("trees", true));
     say("No page errors", errors.filter((e) => !/Failed to load resource.*404/.test(e)).length === 0, errors.length ? errors.slice(0, 3).join(" | ") : "none");
     throw new Error("done");
