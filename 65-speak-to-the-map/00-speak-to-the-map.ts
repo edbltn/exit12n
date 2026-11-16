@@ -8,7 +8,7 @@ import type { DrawTools } from "@draw-proposals/00-draw-proposals";
 import type { Visits } from "@draw-proposals/86-visit-the-proposals";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { AREA, AREA_KEY } from "@show-the-ground/12-know-the-area";
-import { BUILD_ID } from "@show-the-ground/13-know-the-build";
+import { buildLine } from "@show-the-ground/13-know-the-build";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
@@ -51,7 +51,7 @@ export function logTheTurns(locationOn: () => boolean | null): TurnLog {
   const { device, label } = deviceOf(storage, location.search);
   const session = crypto.randomUUID();
   const context = (): Context => ({
-    session, device, label, area: AREA_KEY, clientBuild: BUILD_ID, ua: navigator.userAgent,
+    session, device, label, area: AREA_KEY, clientBuild: buildLine(), ua: navigator.userAgent,
     viewport: { w: window.innerWidth, h: window.innerHeight, dpr: Math.round(window.devicePixelRatio * 100) / 100 },
     standalone: (navigator as Navigator & { standalone?: boolean }).standalone === true || !!window.matchMedia?.("(display-mode: standalone)").matches,
     locationOn: locationOn(),

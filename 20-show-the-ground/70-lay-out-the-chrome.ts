@@ -2,7 +2,7 @@
 // visitor needs is on screen, everything else is one tap away behind More. A quiet top bar: the name, the tools later
 // steps put in it on a desk (Add, Select, then the slot for Undo and Redo; on a phone Add moves down to the dock and
 // the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and at its
-// right end (index.html's #bar-end, since 2026-11-16) the microphone's slot and More, a small three-line button,
+// right end (`endTheBar`, since 2026-11-16) the microphone's slot and More, a small three-line button,
 // whose window holds the rest: its rows (Hotspots, the start view, Your name, How to move the view, About this map,
 // Export; each step adds its own), whose drawings show (the Mine and Others' switches), the Proposals list (55 fills
 // it), What's there (each layer's toggle, kept between visits) and the Colours (55 places the key). The dock along the
@@ -184,7 +184,7 @@ const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], 
  *  (`#layers-button`, `#layers`) so the styles and the checks that reach for them still do. */
 function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   const box = document.getElementById("layers")!;
-  const button = document.getElementById("layers-button")!; // index.html draws it: three lines, named "More" for a screen reader
+  const button = document.getElementById("layers-button")!; // `endTheBar` has drawn it: three lines, named "More" for a screen reader
   box.setAttribute("aria-labelledby", "layers-title");
   // the rows other steps have put in (index.html's #more-actions) stay, under the head
   const rows = box.querySelector<HTMLElement>("#more-actions") ?? Object.assign(document.createElement("div"), { id: "more-actions" });
@@ -212,6 +212,34 @@ function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   // The boxes follow the app, however a layer changed (a toggle, a URL flag).
   app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
   return box;
+}
+
+/** Three lines: More, as a small hamburger. */
+const MORE_GLYPH = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
+
+/** The top bar's right end, all of it in this one place (Eric, 2026-11-16): the microphone's slot (`#voice-slot`, step
+ *  65 fills it) and More, drawn as a small hamburger and named "More" for a screen reader, the two in `#bar-end`; and,
+ *  as the chrome's row under the bar, `#voice-says` for what the microphone says while it is used, so that never
+ *  covers the bar's buttons. Made here, not in index.html: the page's markup can be an older copy than this script
+ *  (the loader swaps the script first), and the bar must come out the same either way. */
+function endTheBar(): void {
+  const more = document.getElementById("layers-button")!, bar = document.getElementById("toolbar");
+  if (!document.getElementById("bar-end")) {
+    const end = Object.assign(document.createElement("span"), { className: "bar-end", id: "bar-end" });
+    more.before(end);
+    end.append(Object.assign(document.createElement("span"), { className: "voice-slot", id: "voice-slot" }), more);
+  }
+  more.innerHTML = MORE_GLYPH;
+  more.setAttribute("aria-label", "More");
+  more.title = "More";
+  if (!document.getElementById("voice-says")) bar?.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
+}
+
+/** The viewport's scale is capped at 1 (index.html says so too; an older copy of it may not): Safari on a phone then
+ *  does not zoom into a field that takes the focus. The stylesheet's touch-action rules refuse the rest. */
+function capTheZoom(): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta && !/maximum-scale/.test(meta.content)) meta.content = `${meta.content}, maximum-scale=1.0`;
 }
 
 function zoomCluster(hooks: ChromeHooks): void {
@@ -575,6 +603,8 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
 }
 
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
+  capTheZoom();
+  endTheBar();
   const layers = viewWindow(app, hooks);
   const kept = storageOrNull();
   for (const layer of ["trees", "buildings"] as const) if (!keptLayer(kept, layer)) void hooks.setLayer(layer, false);

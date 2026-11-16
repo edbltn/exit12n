@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <!-- maximum-scale=1: Safari on a phone does not zoom the page into a field that takes the focus (it still ignores
-         the limit for a pinch, which the stylesheet's touch-action rules refuse instead) -->
+         the limit for a pinch, which the stylesheet's touch-action rules refuse instead). 70-lay-out-the-chrome.ts
+         sets it again, for a copy of this page older than the script it loads. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
     <title>Exit 12N: edit the street in 3D</title>
     <link rel="icon" href="data:," />
@@ -17,14 +18,8 @@
       <div class="plate toolbar" id="toolbar">
         <div class="logo"><b>EXIT 12N</b></div>
         <div id="tools" role="toolbar" aria-label="Tools"></div>
-        <!-- the bar's right end, all of it here: the microphone's slot (step 65 fills it) and the menu, a small hamburger -->
-        <span class="bar-end" id="bar-end">
-          <span class="voice-slot" id="voice-slot"></span>
-          <button type="button" class="tool" id="layers-button" aria-label="More" title="More" aria-haspopup="true" aria-expanded="false" aria-controls="layers"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/></svg></button>
-        </span>
+        <button type="button" class="tool" id="layers-button" aria-haspopup="true" aria-expanded="false" aria-controls="layers">More</button>
       </div>
-      <!-- what the microphone says while it is used (Listening…, the words heard, its first-use sentence): under the bar, never over its buttons -->
-      <div id="voice-says"></div>
     </div>
     <div id="rail"></div>
     <div id="layers" class="plate popover" hidden><div id="more-actions" role="group" aria-label="More"></div></div>

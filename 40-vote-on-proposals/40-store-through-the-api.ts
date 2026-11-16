@@ -2,11 +2,13 @@
 // /api in dev, at VITE_API_URL in a build. Every reply is parsed against its schema, so a
 // changed API fails here, loudly, with the route and the field.
 import { z } from "zod";
+import { BOOT } from "@show-the-ground/13-know-the-build";
 import { parseAs } from "@show-the-ground/15-read-the-data-files";
 import { submissionSchema, type Submission, type SubmissionStore } from "./20-describe-a-submission";
 
-/** The votes API: VITE_API_URL when the build names one (a separate host), else /api under the base path. */
-export const API_BASE: string = ((import.meta.env.VITE_API_URL as string | undefined) || `${import.meta.env.BASE_URL}api`).replace(/\/$/, "");
+/** The votes API: VITE_API_URL when the build names one (a separate host), else /api under the base path. A build
+ *  served to a check may be given another by its build.json (the loader hands it on); a published one never is. */
+export const API_BASE: string = (BOOT?.info.api || (import.meta.env.VITE_API_URL as string | undefined) || `${import.meta.env.BASE_URL}api`).replace(/\/$/, "");
 
 const meSchema = z.object({ authorId: z.string(), countingId: z.string() });
 

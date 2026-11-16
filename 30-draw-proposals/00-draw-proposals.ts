@@ -54,6 +54,8 @@ export interface DrawOptions {
 /** What the checks drive (window.exit12n.tools): the same gestures a hand makes, without the pointer. */
 export interface DrawTools {
   setMode(m: Mode): void;
+  /** The tool in hand: "select" when nothing is armed (a new build waits while one is, 20-show-the-ground/16). */
+  mode(): Mode;
   /** Place the armed preset (Place, then a click on the ground): saved with my + and selected. */
   placeDot(p: LatLon): Promise<Submission>;
   /** Press at `from`, drag to `to`, let go: a routed line, saved with my + and selected. */
@@ -833,7 +835,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     unsaved: () => tool.unsavedDrawings(), retrySaves: () => tool.retrySaves(),
     hiddenOfMine: () => tool.hiddenOfMine(), showAgain: (id) => tool.showAgain(id),
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
-    setMode: (m) => tool.setMode(m), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
+    setMode: (m) => tool.setMode(m), mode: () => tool.mode, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),
     setOthersHere: (mates) => chrome?.setOthersHere((id) => { const s = tool.subs.get(id); const out = mates(id); const seen = new Set(out.map((o) => o.id)); if (s) for (const o of tool.allWithin(s.coords[0]![0], s.coords[0]![1], 0.5)) if (o.id !== id && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: nameOf(o), net: netVotes(o), color: o.color }); } return out; }),
     setRotation: (deg) => tool.setRotation(deg), setLabel: (text) => tool.setLabel(text),

@@ -69,6 +69,9 @@ LOCALHOST = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
 #: Which build of the API this is (the deploy names it: a time and the commit); every voice record carries it (54).
 BUILD = os.environ.get("EXIT12N_BUILD", "")
+#: The sha256 of the bundle these files came from, when the container fetched one at its start (the fast lane,
+#: 70-deploy-the-prototype/25-start-the-api.py); "" when they are the image's own.
+BUNDLE = os.environ.get("EXIT12N_RUNNING_BUNDLE", "")
 
 
 def hash_id(raw: str) -> str:
@@ -434,11 +437,11 @@ def name_of(store: Store, device: str) -> str | None:
 @app.get("/api/health")
 def healthz(request: Request) -> dict:
     """For the host's health check: the store answers (and whether Tales rooms open here, and whether this request
-    came through the shield with the secret the API holds: the deploy asks that before it locks the API), and which
-    build this is."""
+    came through the shield with the secret the API holds: the deploy asks that before it locks the API), which
+    build this is, and which bundle of files it runs (the fast lane asks that before it moves traffic)."""
     store = store_of(request)
     store.ping()
-    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD}
+    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE}
 
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])
