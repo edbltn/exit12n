@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BOOT } from "@show-the-ground/13-know-the-build";
 import { parseAs } from "@show-the-ground/15-read-the-data-files";
 import { submissionSchema, type Submission, type SubmissionStore } from "./20-describe-a-submission";
+import { atItsOwnSize } from "./10-define-proposal-types";
 
 /** The votes API: VITE_API_URL when the build names one (a separate host), else /api under the base path. A build
  *  served to a check may be given another by its build.json (the loader hands it on); a published one never is. */
@@ -90,9 +91,9 @@ export class ApiStore implements SubmissionStore {
   }
   /** The server-side author id (a hash of the voter id). */
   me(): Promise<{ authorId: string; countingId: string }> { return this.call("GET", "/me", meSchema); }
-  list(): Promise<Submission[]> { return this.call("GET", "/submissions", z.array(submissionSchema)); }
-  add(s: Submission): Promise<Submission> { return this.call("POST", "/submissions", submissionSchema, s); }
-  update(s: Submission): Promise<Submission> { return this.call("PUT", `/submissions/${s.id}`, submissionSchema, s); }
+  list(): Promise<Submission[]> { return this.call("GET", "/submissions", z.array(submissionSchema)).then((l) => l.map(atItsOwnSize)); }
+  add(s: Submission): Promise<Submission> { return this.call("POST", "/submissions", submissionSchema, s).then(atItsOwnSize); }
+  update(s: Submission): Promise<Submission> { return this.call("PUT", `/submissions/${s.id}`, submissionSchema, s).then(atItsOwnSize); }
   async remove(id: string): Promise<void> { await this.call("DELETE", `/submissions/${id}`, null); }
-  vote(id: string, _voterId: string, dir: 1 | -1 | 0): Promise<Submission> { return this.call("POST", `/submissions/${id}/vote`, submissionSchema, { dir }); }
+  vote(id: string, _voterId: string, dir: 1 | -1 | 0): Promise<Submission> { return this.call("POST", `/submissions/${id}/vote`, submissionSchema, { dir }).then(atItsOwnSize); }
 }

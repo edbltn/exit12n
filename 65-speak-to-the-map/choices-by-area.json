@@ -106,6 +106,16 @@
     ]
    },
    {
+    "id": "clay-tennis-court",
+    "names": [
+     "Clay Tennis Court",
+     "clay court",
+     "clay courts",
+     "clay tennis",
+     "clay tennis courts"
+    ]
+   },
+   {
     "id": "basketball-court",
     "names": [
      "Basketball court",
@@ -1124,6 +1134,34 @@
      "place tennis",
      "tennis here",
      "new Tennis court"
+    ]
+   },
+   {
+    "id": "add:clay-tennis-court",
+    "label": "Put a new Clay Tennis Court here",
+    "description": "Create a new proposal for one more Clay Tennis Court at this spot (add, put, build, I want one here): A tennis court with a red clay surface.",
+    "keywords": [
+     "add Clay Tennis Court",
+     "put Clay Tennis Court",
+     "place Clay Tennis Court",
+     "Clay Tennis Court here",
+     "add clay court",
+     "put clay court",
+     "place clay court",
+     "clay court here",
+     "add clay courts",
+     "put clay courts",
+     "place clay courts",
+     "clay courts here",
+     "add clay tennis",
+     "put clay tennis",
+     "place clay tennis",
+     "clay tennis here",
+     "add clay tennis courts",
+     "put clay tennis courts",
+     "place clay tennis courts",
+     "clay tennis courts here",
+     "new Clay Tennis Court"
     ]
    },
    {

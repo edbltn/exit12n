@@ -442,7 +442,7 @@ export function tagText(t: Pick<Thing, "label">, removing: boolean): string { re
 
 // ── the few objects of this step: a move's faint copy, the move's ghost, the "Here today" tag, existing courts ──
 /** The court kind (15-model-each-proposal's `CourtKind`) an existing court of play-areas.json is drawn as. */
-export function courtKindOf(t: Thing): CourtKind { return t.sport ? courtKindOfSport(t.sport) : t.label.startsWith("tennis") ? "tennis" : t.label.startsWith("basketball") ? "basketball" : "pitch"; }
+export function courtKindOf(t: Thing): CourtKind { return t.sport ? courtKindOfSport(t.sport, t.surface) : t.label.startsWith("clay") ? "clay" : t.label.startsWith("tennis") ? "tennis" : t.label.startsWith("basketball") ? "basketball" : "pitch"; }
 const GHOST = { opacity: 0.45, refused: "#dc343b" };
 /** The look of an existing court whose removal is proposed: faded, so the hatch under it shows through. */
 const REMOVED = { opacity: 0.55 };
@@ -487,7 +487,7 @@ export class ChangeObjects {
     if (s.kind === "tree") obj = pointObject(this.kit, "add-tree", s.widthM, "circle");
     else if (s.kind === "court" && (s.thing?.ring ?? s.existing?.footprint.ring)) {
       const ring = (s.thing?.ring ?? s.existing!.footprint.ring)!;
-      const label = s.thing?.label ?? "", kind: CourtKind = label.startsWith("tennis") ? "tennis" : label.startsWith("basketball") ? "basketball" : s.thing ? "pitch" : this.courtKindFor(s.existing!.id);
+      const label = s.thing?.label ?? "", kind: CourtKind = s.thing ? courtKindOf(s.thing) : this.courtKindFor(s.existing!.id);
       // the pad at the origin: the caller puts it where the copy goes (the ring says only its shape and turn)
       const c = s.existing?.footprint ?? s.thing!;
       obj = courtObject(kind, ring.map(([x, y]) => [x - c.x, y - c.y] as [number, number]), this.kit);
@@ -575,7 +575,8 @@ export class ChangeObjects {
       const shape = new Shape(t.ring.map(([x, y]) => new Vector2(x, y)));
       // its own material: the shared ones of `matte` are cached by colour, and a depth bias set on one would move every pad of that colour
       // translucent, so the ground's own grain (the hex-tiled textures of 41-hide-the-tiling, which paint the street tiles' courts and lawns) shows through the colour
-      const mat = new MeshLambertMaterial({ color: COURTS[courtKindOf(t)].surface, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      // clay covers the hard courts' blue the ground layer has under it, so it is nearly opaque
+      const mat = new MeshLambertMaterial({ color: COURTS[courtKindOf(t)].surface, transparent: true, opacity: courtKindOf(t) === "clay" ? 0.92 : 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const mesh = new Mesh(new ShapeGeometry(shape), mat);
       mesh.rotation.x = -Math.PI / 2; // the ring is (x east, y north); the scene has north at −z
       const z = t.ring.reduce((m, [x, y]) => m + this.ground.surfaceHeightAt(x, y), 0) / t.ring.length;
