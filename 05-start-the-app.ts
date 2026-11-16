@@ -19,7 +19,7 @@ import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
-import { startOnce } from "@show-the-ground/13-know-the-build";
+import { BOOT, giveWay, startOnce, wearItsOwnStyle, type Starts } from "@show-the-ground/13-know-the-build";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
@@ -197,15 +197,22 @@ async function main(app: App, debug: DebugHandle) {
 
 // The app starts once. The loader (03-load-the-build.ts) may have put a second build's script in the page when the first
 // was slow to come, and a script once in the page runs whenever its bytes arrive: the first to run is the app, and any
-// other stops here.
-if (startOnce(window as unknown as { __exit12nStarted?: boolean })) {
+// other waits. If the first cannot load the ground (its data is on the service that was slow), it has put nothing of
+// the map in the page yet (20-show-the-ground loads the data before it makes anything): it takes its name plate out
+// and gives way to the copy that waits, or to the one that comes.
+const started = startOnce(window as unknown as Starts, () => {
+  wearItsOwnStyle(BOOT); // whichever build's script this is, the page is styled by its stylesheet
   const app = new App();
   const debug: DebugHandle = { state: app.state };
   window.exit12n = debug;
+  const plates = new Set(document.querySelectorAll(".name-plate"));
   main(app, debug).catch((err: unknown) => {
     app.setPhase("failed");
     app.report(err, "Failed to start");
+    if (debug.grid) return; // the ground showed: this copy stays, with what it said
+    for (const plate of document.querySelectorAll(".name-plate")) if (!plates.has(plate)) plate.remove();
+    if (window.exit12n === debug) delete window.exit12n;
+    giveWay(window as unknown as Starts);
   });
-} else {
-  console.warn("exit12n: a second copy of the app was loaded and did not start");
-}
+});
+if (!started) console.warn("exit12n: a second copy of the app was loaded; it starts only if the first cannot show the ground");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Decided, FoundPlace } from "./20-ask-for-a-decision";
-import { CAPS, NOTICE, TurnLog, deviceOf, sendToTheApi, voiceLogIsOn, type Context, type Sent, type TurnRecord } from "./35-record-each-turn";
+import { CAPS, NOTICE, TurnLog, deviceOf, queueFor, sendToTheApi, voiceLogIsOn, type Context, type Sent, type TurnRecord } from "./35-record-each-turn";
 
 const CONTEXT: Context = { session: "s-3f2a9c1e77aa", device: "d-5b0c9d2e41f3", label: "eric-iphone", area: "riverside-85-120", clientBuild: "20261116T143210Z-abc1234",
   ua: "Mozilla/5.0 (iPhone)", viewport: { w: 393, h: 852, dpr: 3 }, standalone: false, locationOn: true };
@@ -157,6 +157,30 @@ describe("a record the API did not take", () => {
     const again = new TurnLog({ send: async (r) => { sent.push(r); return answers.shift() ?? "kept"; }, context: () => CONTEXT, storage: (log as unknown as { deps: { storage: Storage } }).deps.storage });
     expect(await again.flush()).toBe(CAPS.queue - 1);
     expect(sent.map((r) => r.id)).toEqual(["turn-0006-aaaaaaaaaaaa", "turn-0007-aaaaaaaaaaaa"]);
+  });
+
+  it("waits apart for each API: what is queued for Riverside's is never sent to staging's, though both pages share the site's storage", async () => {
+    // review 3, N7
+    const storage = memory();
+    const riverside = new TurnLog({ send: async () => "retry", context: () => CONTEXT, storage, queue: queueFor("https://riverside.example/api") });
+    await riverside.begin("typed").end({ did: "done", action: { kind: "top" }, line: "x" });
+    const sent: TurnRecord[] = [];
+    const staging = new TurnLog({ send: async (r) => { sent.push(r); return "kept"; }, context: () => ({ ...CONTEXT, area: "exit12n" }), storage, queue: queueFor("https://staging.example/api") });
+    expect(await staging.flush()).toBe(0);
+    expect(sent).toEqual([]);
+    expect(riverside.queued().length).toBe(1);
+    expect(queueFor("https://riverside.example/api")).not.toBe(queueFor("https://staging.example/api"));
+  });
+
+  it("takes in what waited under the one old name where it is this page's area, and leaves the rest for the page it belongs to", async () => {
+    const storage = memory();
+    const waiting = (id: string, area: string) => ({ id, clientAt: 1, ...CONTEXT, area });
+    storage.setItem("exit12n.voiceLog", JSON.stringify([waiting("turn-old1-aaaaaaaaaaaa", "riverside-85-120"), waiting("turn-old2-aaaaaaaaaaaa", "exit12n")]));
+    const sent: TurnRecord[] = [];
+    const riverside = new TurnLog({ send: async (r) => { sent.push(r); return "kept"; }, context: () => CONTEXT, storage, queue: queueFor("https://riverside.example/api") });
+    expect(await riverside.flush()).toBe(0);
+    expect(sent.map((r) => r.id)).toEqual(["turn-old1-aaaaaaaaaaaa"]);
+    expect((JSON.parse(storage.getItem("exit12n.voiceLog")!) as TurnRecord[]).map((r) => r.id)).toEqual(["turn-old2-aaaaaaaaaaaa"]);
   });
 
   it("is lost quietly where there is no storage (a private window)", async () => {
