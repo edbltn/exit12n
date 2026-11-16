@@ -19,7 +19,8 @@ describe("the loader in the page", () => {
   it("takes the place of the page's script and stylesheet tags, with its settings", () => {
     const html = withTheLoader(PAGE, "var exit12nLoader={start(){}};", loaderConfig("riverside", baked, LANE));
     expect(html).not.toContain('src="./assets/index-a.js"');
-    expect(html).not.toContain('href="./assets/index-a.css"');
+    // the stylesheet tag stays, with its integrity: the bar is styled before the loader has heard from anyone
+    expect(html).toContain(`<link rel="stylesheet" data-exit12n-own integrity="${SRI}" crossorigin href="./assets/index-a.css">`);
     expect(html).toContain('<link rel="preconnect" href="https://builds.example" crossorigin />');
     const settings = JSON.parse(/exit12nLoader\.start\((\{.*\})\);<\/script>/.exec(html)![1]!);
     expect(settings).toEqual({ env: "riverside", baked, waitMs: 3000, pointer: { url: "https://builds.example/riverside/current.json", root: "https://builds.example/riverside/", key: "KEY" } });

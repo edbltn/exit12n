@@ -4,13 +4,13 @@
 // viewer and the data cannot disagree about where an area's files are. The area's file is bundled with the page (it is
 // a few lines), so what it says is there from the first line that runs.
 import { z } from "zod";
-import { BUILD_ROOT } from "./13-know-the-build";
+import { DATA_ROOT } from "./13-know-the-build";
 
 /** The area's key (the name of its file in 10-fetch-the-ground/areas), or "" for Exit 12N. */
 export const AREA_KEY: string = ((import.meta.env.VITE_AREA as string | undefined) ?? "").trim();
 
 /** A step's data folder as a URL under the build's root (the base path; in a published page, wherever the loader found the build): `<step>/data/` for Exit 12N, `<step>/data/<key>/` for an area. */
-export function dataUrl(step: string, key: string = AREA_KEY, base: string = BUILD_ROOT): string {
+export function dataUrl(step: string, key: string = AREA_KEY, base: string = DATA_ROOT): string {
   return `${base}${step}/data/${key ? `${key}/` : ""}`;
 }
 

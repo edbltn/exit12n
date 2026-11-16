@@ -196,3 +196,11 @@ def test_a_house_named_after_someone_is_sayable_by_what_it_is():
         assert got.sure and leaf["id"] == "peter-jay-sharp-volunteer-house", (said, got, leaf and leaf["id"])
     got, leaf = resolve(index, "the field house")
     assert got.sure and leaf["id"] == "102nd-street-field-house"
+
+
+def test_the_promenade_is_sayable_by_what_it_is():
+    """From probing on 2026-11-16: "the promenade" found nothing, though the Terrace Promenade is the only one."""
+    index = bvi.build("riverside-85-120", ROOT)
+    for said in ("the promenade", "take me to the promenade"):
+        got, leaf = resolve(index, said)
+        assert got.sure and leaf["id"] == "terrace-promenade-south", (said, got, leaf and leaf["id"])
