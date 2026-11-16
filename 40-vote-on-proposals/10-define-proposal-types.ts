@@ -198,6 +198,27 @@ export function placeMenuOf(ids: readonly string[]): ProposalType[] {
   });
 }
 
+/** Types of one real object whose size is its model's: a drinking fountain, a bench, a bin, a sign, a bike rack, a signal pole,
+ *  a tree pit. Placed at the type's own size, never resized (no resize squares on the map, no size row on the card), and read
+ *  back at that size whatever a stored row says: Eric's 40 m drinking fountain of 2026-11-16 is a 1.5 m one. Anything that
+ *  stands for an area (a court, a lawn, a plaza, a stage, a dog run) is not here, and neither is a "create your own". */
+export const FIXED_SIZE_TYPES: ReadonlySet<string> = new Set([
+  "drinking-fountain", "litter-and-recycling-bins", "wayfinding-sign", "bike-repair-stand", "add-bench", "add-planter-boxes", "add-bike-parking",
+  "add-curb-cut", "fix-curb-cut", "add-tactile-paving", "add-pedestrian-signal", "add-audible-pedestrian-signal", "add-intersection-lighting",
+  "fix-signal-timing", "extend-crossing-time", "ban-turn-on-red", "add-tree", "add-accessible-parking-space", "add-subway-elevator", "fix-broken-elevator",
+  "ping-pong-table",
+]);
+/** Whether a type is a fixed-size object: the list above and an area's own report pins. */
+export const isFixedSize = (typeId: string): boolean => FIXED_SIZE_TYPES.has(typeId) || AREA_TYPES.some((t) => t.id === typeId && t.pin);
+/** A point drawing of a fixed-size type at the type's own size (a stored width or length that says otherwise is set aside);
+ *  anything else as it is. */
+export function atItsOwnSize<T extends { kind: Kind; typeId: string; widthM: number; lengthM?: number | null }>(s: T): T {
+  if (s.kind !== "point" || !isFixedSize(s.typeId)) return s;
+  const own = TYPES_BY_ID.get(s.typeId)?.defaultWidthM;
+  if (!own || (s.widthM === own && !s.lengthM)) return s;
+  return { ...s, widthM: own, lengthM: null };
+}
+
 /** Whether a type is put on the nearest tree when one stands close (an area's `snapToTree`: "This tree is not doing well"). */
 /** Whether a type is one of the area's report pins (a post with a head, not a model of a thing). */
 export const isReportPin = (typeId: string): boolean => AREA_TYPES.some((t) => t.id === typeId && t.pin);

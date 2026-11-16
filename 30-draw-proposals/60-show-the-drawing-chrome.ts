@@ -34,7 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
@@ -260,6 +260,8 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
     const lim = WIDTH_LIMITS.line;
     return typeSwitcher(s, f, icon) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
   }
+  // a fixed-size object (a fountain, a bench, a bin) has no shape or size to change (Eric, 2026-11-16)
+  if (isFixedSize(s.typeId)) return typeSwitcher(s, f, icon);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   const lim = WIDTH_LIMITS.point;
   const metres = (id: string, label: string, v: number) => `<label class="qty" for="${id}">${label}&nbsp;<input id="${id}" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${+v.toFixed(1)}" aria-label="${label === "W" ? "Width" : "Length"} in metres">&nbsp;m</label>`;
@@ -272,9 +274,8 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
  *  there is one), the Hidden row with Show again on a hidden one of mine, the Cast row and who is for and against. */
 /** The card's one line: the author's note (its first line), else what the type is; a change to what's there says what
  *  it would do. Plain text (the caller escapes it). */
-export function oneLineOf(sel: Pick<Submission, "typeId" | "note" | "authorName">): string {
-  const note = sel.note?.trim().split("\n")[0]?.trim();
-  if (note) return note.length > 90 ? `${note.slice(0, 89)}…` : note;
+export function oneLineOf(sel: Pick<Submission, "typeId" | "authorName">): string {
+  // never the author's note: it shows behind Details only (Eric, 2026-11-16: a spoken description is the note, and it appears when he taps Details)
   const change = changeOf(sel.typeId);
   if (change) return change.action === "remove" ? (change.kind === "road" ? "Proposed: close this road to cars" : "Proposed: remove what is here today") : "Proposed: move what is here today";
   if (sel.typeId === CUSTOM_TYPE_ID) return sel.authorName ? `Proposed by ${sel.authorName}` : "Someone's own idea";

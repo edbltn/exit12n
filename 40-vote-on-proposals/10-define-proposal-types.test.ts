@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
-import { CUSTOM_TYPE_ID, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
 
 describe("proposal types", () => {
   it("carries every City Edit NYC type and Exit 12N's own presets, each with a kind and a default", () => {
@@ -136,5 +136,30 @@ describe("vote types stay separate per area", () => {
     expect(r.PLACE_PRESETS.length).toBe(11);
     expect(x.PLACE_PRESETS.length).toBeGreaterThan(11);
     expect(x.PROPOSAL_TYPES.length).toBe(r.PROPOSAL_TYPES.length - riversideOnly.length);
+  });
+});
+
+describe("fixed-size objects (Eric, 2026-11-16: a drinking fountain is not 40 m wide)", () => {
+  it("are point types with a size of their own, a few metres at most, each a real type", () => {
+    for (const id of FIXED_SIZE_TYPES) {
+      const t = TYPES_BY_ID.get(id);
+      expect(t, id).toBeDefined();
+      expect(t!.kind, id).toBe("point");
+      expect(t!.defaultWidthM, id).toBeLessThanOrEqual(5);
+    }
+    for (const id of ["drinking-fountain", "add-bench", "litter-and-recycling-bins", "wayfinding-sign", "add-bike-parking", "bike-repair-stand", "add-tree"]) expect(isFixedSize(id), id).toBe(true);
+  });
+  it("leave out everything that stands for an area or is sized by its author", () => {
+    for (const id of ["tennis-court", "basketball-court", "playground", "lawn", "dog-run", "performance-stage", "picnic-area", "pergola", "skate-park", "community-garden", CUSTOM_TYPE_ID, "add-seating", "food-truck"]) expect(isFixedSize(id), id).toBe(false);
+  });
+  it("read back at the type's own size, whatever a stored row says", () => {
+    const row = { kind: "point" as const, typeId: "drinking-fountain", widthM: 40, lengthM: 12 };
+    expect(atItsOwnSize(row)).toEqual({ kind: "point", typeId: "drinking-fountain", widthM: 1.5, lengthM: null });
+    const fine = { kind: "point" as const, typeId: "drinking-fountain", widthM: 1.5, lengthM: null };
+    expect(atItsOwnSize(fine)).toBe(fine);
+    const court = { kind: "point" as const, typeId: "tennis-court", widthM: 40, lengthM: null };
+    expect(atItsOwnSize(court)).toBe(court); // a court is sized by hand
+    const line = { kind: "line" as const, typeId: "add-bike-lane", widthM: 9, lengthM: null };
+    expect(atItsOwnSize(line)).toBe(line);
   });
 });
