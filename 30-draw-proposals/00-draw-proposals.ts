@@ -35,6 +35,7 @@ import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type OtherHere, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
 import { loadParkThings } from "./66-find-the-park-things";
+import { Pins } from "./57-pin-the-small-things";
 import { ChangeObjects, loadWhatIsThere, pickStanding, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
@@ -130,6 +131,10 @@ export interface DrawTools {
   beginMoveExisting(): void;
   /** What loading the things cost and what it found, and how many objects of its own the step holds now (null until loaded). */
   thereStats(): (ThereStats & { courts: number; copies: number }) | null;
+  /** What stands on the map for a drawing (the checks): its meshes, the size of its box in metres, or null when nothing stands. */
+  drawn(id: string): { meshes: number; vertices: number; sizeM: [number, number, number] } | null;
+  /** The drawings with a pin over them now (57), for the checks. */
+  pinned(): { id: string; typeId: string }[];
   /** This viewer's actions, for Undo and Redo (45): the buttons, the keys and the checks run it. */
   readonly history: History;
   /** Put another step's action in the same history (the Mine and Others' switches): its undo and redo. */
@@ -214,6 +219,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   painter = new DrawingPainter(ground, tool, startHandleDrag);
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);
+  // a drawing too small to see from where the camera stands gets a pin (57); a tap on it selects the drawing
+  objects.pins = new Pins(ground, (id) => pictures.url(id), (id) => { if (tool.mode === "select") tool.select(id); });
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
   chrome.onCopy = (s) => beginCopy(s);
   chrome.onHere = () => placeWhereIStand();
@@ -864,6 +871,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     selectThing: (t) => tool.selectExisting(t), selectedThing: () => tool.selectedThing,
     proposeRemoval: () => tool.proposeRemoval(), beginMoveExisting: () => tool.beginMoveExisting(),
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
+    drawn: (id) => objects?.stats(id) ?? null,
+    pinned: () => objects?.pins?.shown?.() ?? [],
     history: tool.history, remember: (label, undo, redo) => tool.remember(label, undo, redo),
     visible: () => tool.visible(), writesInFlight: () => tool.writesInFlight(),
     setCardActions(a) { chrome!.onShare = a.share; chrome!.onStep = a.step; chrome!.render(); },

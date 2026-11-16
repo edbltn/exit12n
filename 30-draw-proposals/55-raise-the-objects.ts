@@ -492,6 +492,8 @@ export class DrawingObjects {
   hoverId: string | null = null;
   /** The placement to come (set by the pointer while Place is armed), or null. */
   ghost: Ghost | null = null;
+  /** The pins over the objects too small to see (57), set by the front door; kept in step with what is shown. */
+  pins: { sync(shown: readonly Submission[]): void; shown?(): { id: string; typeId: string }[] } | null = null;
 
   constructor(private readonly ground: Ground, private readonly tool: DrawingTool, onError: (e: unknown, what: string) => void) {
     this.group.name = "proposals";
@@ -508,6 +510,17 @@ export class DrawingObjects {
       this.render();
     };
     this.kit.onError = (e, name) => onError(e, `The ${name} model`);
+  }
+
+  /** What stands for a drawing: its meshes, the vertices in them and the size of its box (the checks). */
+  stats(id: string): { meshes: number; vertices: number; sizeM: [number, number, number] } | null {
+    const b = this.built.get(id);
+    if (!b) return null;
+    let meshes = 0, vertices = 0;
+    b.obj.updateMatrixWorld(true);
+    b.obj.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.visible) { meshes++; vertices += (m.geometry as BufferGeometry).getAttribute("position")?.count ?? 0; } });
+    const size = new Box3().setFromObject(b.obj).getSize(new Vector3());
+    return { meshes, vertices, sizeM: [size.x, size.y, size.z] };
   }
 
   /** Bring the objects in step with the drawings shown, on the next frame. */
@@ -599,6 +612,7 @@ export class DrawingObjects {
     for (const [id, b] of this.built) { const base = b.key.endsWith("|provisional") ? null : solidBaseOf(shown.get(id)!, b.obj); if (base) solidBases.set(id, base); }
     if (JSON.stringify([...solidBases]) !== basesBefore) for (const fn of solidListeners) fn();
     this.renderLabel();
+    this.pins?.sync([...shown.values()]);
     this.ground.requestRender();
   }
 
