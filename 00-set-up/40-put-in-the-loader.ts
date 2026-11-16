@@ -1,4 +1,4 @@
-// Put the loader in the page: after a production build, index.html's own script and stylesheet tags give way to
+// Put the loader in the page: after a production build, index.html's own script tag gives way to
 // 03-load-the-build.ts (bundled small and written into the page, with its settings), and build.json is written beside
 // it: the build's name, its entry script and stylesheets, and the integrity of every script and stylesheet. The page
 // then loads whichever build is live (the fast lane's signed pointer, else build.json, else the build written into it),
@@ -28,7 +28,7 @@ export function loaderConfig(env: string, baked: BuildInfo, lane: FastLane | nul
 
 const integrityOf = (bytes: Uint8Array): string => `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
 
-/** The built page with the loader in place of its entry script and stylesheets. Throws if the page is not the shape a
+/** The built page with the loader in place of its entry script (its stylesheet tag stays, with an integrity). Throws if the page is not the shape a
  *  one-script build leaves (so a change in the bundler shows here, not on a phone). */
 export function withTheLoader(html: string, loaderJs: string, config: LoaderConfig): string {
   const scripts = [...html.matchAll(/<script type="module"[^>]*\ssrc="([^"]+)"[^>]*><\/script>\s*/g)];
@@ -39,7 +39,8 @@ export function withTheLoader(html: string, loaderJs: string, config: LoaderConf
   const css = styles.map((m) => m[1]!.replace(/^\.\//, ""));
   if (entry !== config.baked.entry || JSON.stringify(css) !== JSON.stringify(config.baked.css)) throw new Error(`the built page names ${entry} and ${css.join(", ")}, not what was hashed`);
   let out = html.replace(scripts[0]![0], "");
-  for (const s of styles) out = out.replace(s[0], "");
+  // the stylesheet tag stays, with its integrity: the page's bar is styled before the loader has heard from anyone
+  for (const s of styles) out = out.replace(s[0], s[0].replace(/<link rel="stylesheet"/, () => `<link rel="stylesheet" data-exit12n-own integrity="${config.baked.integrity[s[1]!.replace(/^\.\//, "")]}"`));
   const settings = JSON.stringify(config).replace(/</g, "\\u003c");
   const hint = config.pointer ? `<link rel="preconnect" href="${new URL(config.pointer.url).origin}" crossorigin />\n    ` : "";
   // a function as the replacement, so nothing in the script is read as a pattern

@@ -1,19 +1,28 @@
 // What to call this person: an anonymous default in Google Docs' manner ("Amber Capybara",
-// 40-vote-on-proposals/35-name-the-voter.ts) from the first visit, never asked for (mobile-minimal, 2026-11-10:
-// nothing stands between a first visit and its first vote; the API needs no name). The More window's "Your name" row
-// shows the name and opens the plate, "What should we call you?", to change it; Continue keeps what is in the field,
-// Cancel (or Escape) keeps the name it had. When the votes API has
-// sign-in configured, the plate also offers "Sign in with City Edit", and a signed-in
-// person goes by their account's name. `?name=` sets the name silently (the checks use it).
+// 40-vote-on-proposals/35-name-the-voter.ts) until they say otherwise. A first visit is asked once, when the map has
+// loaded (Eric, 2026-11-16: "it did not ask him to log in or give a name; it should have"; from 2026-11-10 until then
+// nobody was asked): the plate, "What should we call you?", with the name field, Continue and Skip. Skip keeps the
+// anonymous default, and either answer is remembered, so a returning visitor is not asked again; a phone that only
+// ever carried the default it was given quietly is asked once too. The More window's "Your name" row shows the name
+// and opens the plate to change it; Continue keeps what is in the field, Cancel (or Escape) keeps the name it had.
+// When the votes API has sign-in configured, the plate also offers "Sign in with City Edit", and a signed-in person
+// goes by their account's name. `?name=` sets the name silently (the checks use it).
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
-import { NAME_MAX, anonymousName, cleanName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
+import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
-/** What the first visit does: take `?name=`, go by the kept (or signed-in) name, or by the anonymous default. */
-export function firstVisit(opts: { urlName: string | null; kept: string | null; signedIn: boolean }): "url" | "keep" | "anonymous" {
+/** Kept ("1") once the plate's question has been answered on this device: Continue, Skip, or closed for another menu. */
+export const ASKED_KEY = "exit12n.name.asked";
+function wasAsked(): boolean { try { return localStorage.getItem(ASKED_KEY) === "1"; } catch { return false; } }
+function keepAsked(): void { try { localStorage.setItem(ASKED_KEY, "1"); } catch { /* storage off: asked again next visit */ } }
+
+/** What the first visit does: take `?name=`; go by the name this person chose or signed in with; ask, once, a visitor
+ *  who has not been asked and goes by no name of their own; or go by the anonymous default they skipped to. */
+export function firstVisit(opts: { urlName: string | null; kept: string | null; signedIn: boolean; asked: boolean }): "url" | "keep" | "ask" | "anonymous" {
   if (opts.urlName !== null && cleanName(opts.urlName)) return "url";
-  if (opts.signedIn || opts.kept) return "keep";
-  return "anonymous";
+  if (opts.signedIn) return "keep";
+  if (!opts.asked && (!opts.kept || isAnonymousName(opts.kept))) return "ask";
+  return opts.kept ? "keep" : "anonymous";
 }
 
 /** Initials for the chip on a phone ("Amber Capybara" → "AC"). */
@@ -70,7 +79,8 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
     showChip();
     if (quiet) console.warn("Keeping your name on the server", e); else app.report(e, "Saving your name");
   });
-  const close = () => { plate.hidden = true; chip.setAttribute("aria-expanded", "false"); firstTime = false; (returnFocus ?? chip).focus(); returnFocus = null; };
+  const answered = () => { if (firstTime) keepAsked(); firstTime = false; };
+  const close = () => { plate.hidden = true; chip.setAttribute("aria-expanded", "false"); answered(); (returnFocus ?? chip).focus(); returnFocus = null; };
 
   const render = () => {
     const fallback = anonymousName(people.myId);
@@ -102,26 +112,38 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
       }, (e: unknown) => app.report(e, "Signing out"));
     });
   };
-  const open = () => {
+  /** `asking`: the first visit's own question, opened by the page, not by a tap: the field is not focused (a phone
+   *  would raise its keyboard over the map before anyone chose to type). */
+  const open = (asking = false) => {
     returnFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     app.setMenu(null);
     render();
     plate.hidden = false;
     chip.setAttribute("aria-expanded", "true");
+    if (asking) return;
     const field = plate.querySelector<HTMLInputElement>("#name-field")!;
     field.focus();
     field.select();
   };
-  chip.addEventListener("click", () => { if (plate.hidden) { firstTime = false; open(); } else close(); });
+  chip.addEventListener("click", () => { if (plate.hidden) { answered(); open(); } else close(); });
   // another menu opening closes the plate (one at a time), keeping the name it had
-  app.on("menu", (menu) => { if (menu && !plate.hidden) { if (firstTime) void save(people.myName); plate.hidden = true; firstTime = false; } });
+  app.on("menu", (menu) => { if (menu && !plate.hidden) { if (firstTime) void save(people.myName); plate.hidden = true; answered(); } });
 
   const urlName = new URLSearchParams(location.search).get("name");
-  const visit = firstVisit({ urlName, kept: keptName(), signedIn: people.signedIn });
+  const visit = firstVisit({ urlName, kept: keptName(), signedIn: people.signedIn, asked: wasAsked() });
   showChip();
-  if (visit === "url") void save(urlName!, true);
+  if (visit === "url") { void save(urlName!, true); firstTime = false; }
   else if (visit === "keep") { if (!people.signedIn) void save(people.myName, true); firstTime = false; }
-  // the anonymous default: kept quietly, so votes carry it; the plate waits for the More window's row
-  else { void save(people.myName, true); firstTime = false; }
-  return { open, chip };
+  // the anonymous default they skipped to: kept quietly, so votes carry it; the plate waits for the More window's row
+  else if (visit === "anonymous") { void save(people.myName, true); firstTime = false; }
+  // a first visit: asked once the map has loaded (the plate over a blank page would be asked of nothing), unless a
+  // menu is already open or the address names a proposal (a shared link opens on its card, which comes up after this
+  // runs: the question waits for the next visit)
+  else {
+    const shared = new URLSearchParams(location.search).has("p");
+    const ask = () => { if (firstTime && plate.hidden && !app.state.menu && !shared && !app.state.selectedSubmissionId) open(true); };
+    if (app.state.terrainLoaded) ask();
+    else { const off = app.on("phase", (p) => { if (p === "ground" || p === "ready") { off(); ask(); } }); }
+  }
+  return { open: () => open(), chip };
 }

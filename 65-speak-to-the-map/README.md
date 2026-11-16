@@ -43,7 +43,7 @@ Reading it is one command on this Mac, signed in to gcloud as an owner of the pr
 
 ## Files
 
-- `00-speak-to-the-map.ts`: Make the map's voice actions from the steps already up (the selection, votes and placing, the flights to a proposal and the top proposals, the camera's views and first view, the layers) and mount the microphone in the dock's `#voice-slot`, or floating when there is none.
+- `00-speak-to-the-map.ts`: Make the map's voice actions from the steps already up (the selection, votes and placing, the flights to a proposal and the top proposals, the camera's views and first view, the layers) and mount the microphone in the top bar's `#voice-slot`, what it says in `#voice-says` under the bar, or floating when the page has no slot.
 - `10-list-the-actions.ts`: List the actions a line may ask for as the endpoint's choices, read its answer back into one action, and say each back in one line (test beside it).
 - `20-ask-for-a-decision.ts`: Send the words and the choices to POST /api/decide and read the answer; no answer in time is "not understood".
 - `22-split-the-line.ts`: Split a line that asks for something new into the thing ("add a bike rack"), where it is wanted ("here" and its near forms, or a place after a joining word, "near", "by", "next to", "to", "at") and how close ("near" is beside, "at" is on), and take the note a line leaves (what was said beyond the type's own name, without the command and the place) (test beside it).

@@ -1,5 +1,5 @@
 // The microphone: one button and one line of feedback, mounted by one call (`speakToTheMap`) into whatever slot the
-// chrome gives it. Tap, speak, see what was heard, and the map does one thing from the closed list (10); a vote or a new
+// chrome gives it (the top bar's, since 2026-11-16; what it says goes where `says` names, under the bar). Tap, speak, see what was heard, and the map does one thing from the closed list (10); a vote or a new
 // proposal waits for one tap on Confirm (30). The browser's own speech recognition does the listening (the Web Speech
 // API); this page never touches the audio and stores none. Where the browser has no speech recognition (Chrome on an
 // iPhone, Firefox) or the microphone is refused (Safari with Siri off says service-not-allowed), the same button opens
@@ -62,8 +62,9 @@ function safeStorage(): Storage | null {
 const NO_SPEECH = new Set(["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"]); // not "network": a blip passes
 
 /** Mount the microphone in `host`: speech where the browser has it, a line to type in where it does not. `turns` is the
- *  voice log (35): with it every line heard, typed or failed is recorded, and the first tap on a device says so. */
-export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null; turns?: TurnLog; storage?: Pick<Storage, "getItem" | "setItem"> | null } = {}): Voice {
+ *  voice log (35): with it every line heard, typed or failed is recorded, and the first tap on a device says so.
+ *  `says`: where its words go (the line heard, the line to type in, the first-use sentence) when not beside the button. */
+export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { Recognition?: RecognitionClass | null; turns?: TurnLog; storage?: Pick<Storage, "getItem" | "setItem"> | null; says?: HTMLElement | null } = {}): Voice {
   const Rec = opts.Recognition === undefined ? recognitionClass() : opts.Recognition;
   let typing = !Rec;
   const root = document.createElement("div");
@@ -98,6 +99,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   const cancel = root.querySelector<HTMLButtonElement>(".voice-cancel")!;
   const form = root.querySelector<HTMLFormElement>(".voice-type")!;
   const input = root.querySelector<HTMLInputElement>("#voice-input")!;
+  opts.says?.append(line, form, note);
   const label = () => mic.setAttribute("aria-label", typing ? "Type a command" : "Speak a command");
   label();
   const openTyping = () => { form.hidden = false; line.hidden = true; input.focus(); };

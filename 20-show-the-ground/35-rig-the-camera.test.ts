@@ -167,3 +167,117 @@ describe("a button clicked with a pointer gives the keys back to the map (F-11)"
     expect(buttonToLetGo({ detail: 1, target: {} })).toBeNull();
   });
 });
+
+describe("following a heading (the phone's compass, 39)", () => {
+  const settle = (rig: CameraRig) => { let n = 0; while (rig.update(1 / 60) && n++ < 5000) { /* settle */ } };
+  const at = (): CameraRig => {
+    const rig = new CameraRig(camera(), { heightAt: flat, bounds: BOUNDS });
+    rig.goTo({ x: 0, y: 0, headingDeg: 30, distance: 300 }, false);
+    return rig;
+  };
+  it("turns the view to the heading, damped, and keeps to it as it changes", () => {
+    const rig = at();
+    rig.follow(120);
+    expect(rig.following).toBe(true);
+    rig.update(1 / 60);
+    expect(rig.pose.headingDeg).toBeGreaterThan(30);
+    expect(rig.pose.headingDeg).toBeLessThan(120); // smoothly, not at once
+    settle(rig);
+    expect(rig.pose.headingDeg).toBeCloseTo(120, 6);
+    rig.follow(100);
+    settle(rig);
+    expect(rig.pose.headingDeg).toBeCloseTo(100, 6);
+  });
+  it("leaves the focus and the zoom to the hand: a pan and a zoom do not end it", () => {
+    const rig = at();
+    rig.follow(120);
+    rig.panBy(40, -20);
+    rig.zoomBy(0.5);
+    settle(rig);
+    expect(rig.following).toBe(true);
+    expect(rig.pose.x).toBeCloseTo(40, 3);
+    expect(rig.pose.distance).toBeCloseTo(150, 3);
+    expect(rig.pose.headingDeg).toBeCloseTo(120, 6);
+  });
+  it("is taken back by a hand that turns the view, and says so once", () => {
+    for (const turn of [(r: CameraRig) => r.turnBy(15), (r: CameraRig) => r.setHeading(200), (r: CameraRig) => r.steer("turn-left", true)]) {
+      const rig = at();
+      let taken = 0;
+      rig.onHeadingTaken = () => { taken++; };
+      rig.follow(120);
+      settle(rig);
+      turn(rig);
+      expect(rig.following).toBe(false);
+      expect(taken).toBe(1);
+    }
+  });
+  it("is taken back by a move to a pose with a heading of its own (a named view, a proposal's best angle)", () => {
+    const rig = at();
+    let taken = 0;
+    rig.onHeadingTaken = () => { taken++; };
+    rig.follow(120);
+    settle(rig);
+    rig.goTo({ x: 50, y: 50, headingDeg: 300, distance: 200 });
+    expect(rig.following).toBe(false);
+    expect(taken).toBe(1);
+    settle(rig);
+    expect(rig.pose.headingDeg).toBeCloseTo(300, 6);
+  });
+  it("survives a move that keeps the heading the view has (a place found by voice, the flight to where you stand)", () => {
+    const rig = at();
+    rig.follow(120);
+    rig.update(1 / 60); // mid-turn: the pose is still on its way to 120
+    rig.goTo({ x: 50, y: 50, headingDeg: rig.state().heading, distance: 200 });
+    expect(rig.following).toBe(true);
+    settle(rig);
+    expect(rig.pose.headingDeg).toBeCloseTo(120, 6);
+    expect(rig.pose.x).toBeCloseTo(50, 3);
+    void rig.fly({ x: 0, y: 0, headingDeg: rig.target.headingDeg, distance: 150 }, 1200);
+    expect(rig.following).toBe(true);
+  });
+  it("does not stop a flight: the flight lands on the followed heading", async () => {
+    const rig = at();
+    const landed = rig.fly({ x: 80, y: 80, headingDeg: 30, distance: 150 }, 40);
+    rig.follow(120);
+    expect(rig.flying).toBe(true);
+    await new Promise((r) => setTimeout(r, 60));
+    rig.update(1 / 60);
+    expect(await landed).toBe(true);
+    settle(rig);
+    expect(rig.following).toBe(true);
+    expect(rig.pose.x).toBeCloseTo(80, 3);
+    expect(rig.pose.headingDeg).toBeCloseTo(120, 6);
+  });
+  it("can be taken back before the first heading comes (the compass was turned on and has not read yet)", () => {
+    const rig = at();
+    let taken = 0;
+    rig.onHeadingTaken = () => { taken++; };
+    rig.awaitHeading();
+    expect(rig.following).toBe(false);
+    rig.panBy(10, 10); // not a turn
+    rig.goTo({ x: 5, y: 5, headingDeg: rig.target.headingDeg, distance: 200 }); // keeps the heading
+    expect(taken).toBe(0);
+    rig.turnBy(20);
+    expect(taken).toBe(1);
+    rig.turnBy(20); // told once
+    expect(taken).toBe(1);
+    // and a heading that does come is followed as ever
+    rig.awaitHeading();
+    rig.follow(250);
+    settle(rig);
+    expect(rig.pose.headingDeg).toBeCloseTo(250, 6);
+    expect(taken).toBe(1);
+  });
+  it("lets go when told to, leaving the view as it is", () => {
+    const rig = at();
+    let taken = 0;
+    rig.onHeadingTaken = () => { taken++; };
+    rig.follow(120);
+    settle(rig);
+    rig.follow(null);
+    expect(rig.following).toBe(false);
+    expect(taken).toBe(0); // the compass let go itself: nobody took it
+    settle(rig);
+    expect(rig.pose.headingDeg).toBeCloseTo(120, 6);
+  });
+});

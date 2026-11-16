@@ -124,12 +124,19 @@ export function takeTheResume(session: Session | null): Resume | null {
   } catch { return null; }
 }
 
-/** Whether a text field holds words that were typed and not yet sent or saved. */
+const TEXT_TYPES = new Set(["", "text", "search", "email", "url", "tel", "number", "password"]);
+/** Whether an element is one words are typed into (a tick box or a slider keeps the focus without anyone typing). */
+function takesWords(el: Element | null): boolean {
+  const e = el as (HTMLElement & { type?: string; isContentEditable?: boolean }) | null;
+  if (!e) return false;
+  return e.tagName === "TEXTAREA" || !!e.isContentEditable || (e.tagName === "INPUT" && TEXT_TYPES.has((e.getAttribute("type") ?? "").toLowerCase()));
+}
+
+/** Whether a text field has the cursor in it, or holds words that were typed and not yet sent or saved. */
 export function typingSomewhere(doc: Document = document): boolean {
-  const el = doc.activeElement as (HTMLElement & { value?: string; isContentEditable?: boolean }) | null;
-  if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return true;
-  for (const f of doc.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=text], input:not([type]), textarea")) {
-    if (f.value !== f.defaultValue && f.offsetParent !== null) return true;
+  if (takesWords(doc.activeElement)) return true;
+  for (const f of doc.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")) {
+    if (takesWords(f) && f.value !== f.defaultValue && f.offsetParent !== null) return true;
   }
   return false;
 }

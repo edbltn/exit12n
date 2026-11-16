@@ -118,10 +118,13 @@ SOUTH = {"south", "southern", "southernmost", "downtown"}
 
 
 def end_said(question: str) -> int:
-    """Which end of the area the words name: 1 the north, -1 the south, 0 neither or both (local y grows northward)."""
+    """Which end of the area the words name: 1 the north, -1 the south, 0 neither or both (local y grows northward).
+    "The north end", "the northern ones", "uptown", "the top of the park"; not "north of" something."""
     text = key_text(question)
-    words = set(text.split())
-    return (1 if words & NORTH or "top of the park" in text else 0) - (1 if words & SOUTH or "bottom of the park" in text else 0)
+    words = text.split()
+    # "north of the tennis courts" is a way from them, not an end of the park
+    ends = {w for i, w in enumerate(words) if not (i + 1 < len(words) and words[i + 1] == "of")}
+    return (1 if ends & NORTH or "top of the park" in text else 0) - (1 if ends & SOUTH or "bottom of the park" in text else 0)
 
 
 def dist2(p: dict, near: list[float]) -> float:

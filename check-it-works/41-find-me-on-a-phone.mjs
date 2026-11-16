@@ -8,11 +8,11 @@
 //   Default: with no position (permission denied) the page opens on the area's `start` view (Exit 12N: the first
 //     view at the ramp's north end; an area: its file's `start`), and says nothing about location.
 //   Inside: granted, with a position inside the area (the region's centre), the view opens over it, facing the way
-//     the default view faces, at most 150 m out.
+//     the default view faces, at most 300 m out (150 until 2026-11-16).
 //   Outside: granted, with a position in Times Square, the view stays on the default and the button says so.
 //   Unavailable: the browser cannot find a position: the default view, and the button says it could not.
 //   Denied: the button says location is off for the page, and the view stays.
-//   Button: in the dock, ≥ 44 px, before the microphone's slot (#voice-slot); after the camera is moved away it
+//   Button: in the dock, ≥ 44 px, before Add (the microphone left the dock for the top bar, 2026-11-16); after the camera is moved away it
 //     flies back to the visitor within a few seconds; moved with the context's position it follows.
 //   Words (touch): the camera tip, the Add menu's hint and the line a chosen type leaves name taps and fingers, never
 //     a click, hover, right-drag, scroll, Shift, Escape or mouse.
@@ -34,7 +34,9 @@ if (/:5112\b/.test(api ?? base.toString()) && !args.includes("--allow-shared")) 
 const t0 = Date.now();
 const log = (m) => console.log(`[${Math.round((Date.now() - t0) / 1000)} s] ${m}`);
 setTimeout(() => { console.log("watchdog: 14 minutes, stopping"); process.exit(3); }, 14 * 60_000).unref();
-const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const gl = opt("--gl", "swiftshader"); // metal: this Mac's GPU, still headless (as 74)
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
+const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
 const errors = [];
 const verdicts = new Map();
 const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
@@ -49,6 +51,7 @@ async function open(extra = {}, init = null, profile = device) {
   const context = await browser.newContext({ ...devices[profile], deviceScaleFactor: 1, ...extra });
   contexts.push(context);
   if (init) await context.addInitScript(init);
+  await context.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); // not a first visit: the name plate (80) is 42's
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
@@ -94,19 +97,19 @@ try {
     const { page } = await open({ geolocation: insideLL, permissions: ["geolocation"] });
     await page.waitForFunction(({ x, y }) => { const t = window.exit12n.rig.target; return Math.hypot(t.x - x, t.y - y) < 3 && !window.exit12n.rig.flying; }, inside, { timeout: 60_000 });
     const p = await poseOf(page);
-    const ok = near(p, inside) < 3 && angleDiff(p.headingDeg, startHeading) < 2 && p.distance <= 150.5;
+    const ok = near(p, inside) < 3 && angleDiff(p.headingDeg, startHeading) < 2 && p.distance <= 300.5;
     say("Inside", ok, `opened over the visitor (${near(p, inside).toFixed(1)} m off), heading ${p.headingDeg.toFixed(0)}°, ${p.distance.toFixed(0)} m out`, JSON.stringify({ p, inside }));
     await page.waitForTimeout(1500);
     await shot(page, "2-opened-on-the-visitor");
 
     // the button, in the dock before the microphone's slot
     const b = await page.evaluate(() => {
-      const el = document.getElementById("locate"), voice = document.getElementById("voice-slot");
+      const el = document.getElementById("locate"), add = document.getElementById("dock-add");
       if (!el) return null;
-      const r = el.getBoundingClientRect(), v = voice?.getBoundingClientRect();
-      return { w: r.width, h: r.height, inDock: !!el.closest("#dock"), beforeVoice: !!voice && el.compareDocumentPosition(voice) === Node.DOCUMENT_POSITION_FOLLOWING, low: r.top > innerHeight / 2, label: el.getAttribute("aria-label"), voiceBox: v ? [v.left, v.width] : null };
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height, inDock: !!el.closest("#dock"), beforeAdd: !!add && el.compareDocumentPosition(add) === Node.DOCUMENT_POSITION_FOLLOWING, low: r.top > innerHeight / 2, label: el.getAttribute("aria-label") };
     });
-    say("Button", !!b && b.w >= 44 && b.h >= 44 && b.inDock && b.beforeVoice && b.low, `#locate in the dock, ${b?.w}×${b?.h}, before #voice-slot, "${b?.label}"`, JSON.stringify(b));
+    say("Button", !!b && b.w >= 44 && b.h >= 44 && b.inDock && b.beforeAdd && b.low, `#locate in the dock, ${b?.w}×${b?.h}, before Add, "${b?.label}"`, JSON.stringify(b));
 
     // away, then back by the button
     await page.evaluate(() => { const e = window.exit12n; e.rig.goTo({ ...e.rig.target, x: e.rig.target.x + 200, y: e.rig.target.y - 150, distance: 400 }, false); });
@@ -114,7 +117,7 @@ try {
     await tapAt(page, "#locate");
     await page.waitForFunction(({ x, y }) => { const t = window.exit12n.rig.target; return Math.hypot(t.x - x, t.y - y) < 3 && !window.exit12n.rig.flying; }, inside, { timeout: 60_000 });
     const back = await poseOf(page);
-    say("Recentre", near(back, inside) < 3 && back.distance <= 150.5, `the button flew back to the visitor (${near(back, inside).toFixed(1)} m off, ${back.distance.toFixed(0)} m out)`, JSON.stringify(back));
+    say("Recentre", near(back, inside) < 3 && back.distance <= 300.5, `the button flew back to the visitor (${near(back, inside).toFixed(1)} m off, ${back.distance.toFixed(0)} m out)`, JSON.stringify(back));
 
     // the visitor walks: a new position, the button follows
     const moved = { x: inside.x + 40, y: inside.y + 25 };

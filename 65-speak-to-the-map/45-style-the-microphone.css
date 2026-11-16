@@ -1,11 +1,7 @@
 /* The microphone and its one line (40-show-the-microphone.ts), in the page's own tokens (20-show-the-ground/90-style-the-page.css).
-   It sits in the chrome's #voice-slot when there is one; otherwise it floats at the bottom right, clear of the home indicator. */
+   It sits in the top bar's #voice-slot (a circle in a cell the size of the bar's other button), and what it says goes
+   under the bar (#voice-says, laid out in the page's stylesheet). */
 .voice { display: flex; align-items: center; gap: var(--space-2); pointer-events: auto; }
-/* floating (on a phone, where the dock steps aside under a card): on the right under the top bar, so a card's sheet never
-   covers it; the line opens to its left */
-.voice.floating { position: fixed; right: calc(var(--float-gutter) + env(safe-area-inset-right));
-  top: calc(env(safe-area-inset-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); z-index: var(--z-chrome); flex-direction: row-reverse; }
-.voice.floating .voice-mic { width: 48px; height: 48px; }
 .voice-type { display: flex; gap: var(--space-1); margin: 0; }
 .voice-type[hidden] { display: none; }
 .voice-type input { width: min(62vw, 300px); min-height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: 0;
@@ -27,5 +23,11 @@
 .voice { position: relative; }
 .voice-note { position: absolute; top: calc(100% + var(--space-1)); left: 0; width: min(78vw, 340px); margin: 0; padding: var(--space-1) var(--space-2);
   background: var(--paper); color: var(--ink-strong); font-size: var(--font-secondary); line-height: 1.5; }
-.voice.floating .voice-note { left: auto; right: 0; }
 .voice-note[hidden] { display: none; }
+/* in the top bar: the button is the bar's cell (a finger's full target), the circle is drawn inside it */
+.toolbar .voice { gap: 0; }
+.toolbar .voice-mic { position: relative; width: var(--control-height); height: var(--control-height); border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: 50%; }
+.toolbar .voice-mic svg { position: relative; }
+.toolbar .voice[data-state="listening"] .voice-mic { background: none; }
+.toolbar .voice[data-state="listening"] .voice-mic::before { background: var(--accent); border-color: var(--accent); }
