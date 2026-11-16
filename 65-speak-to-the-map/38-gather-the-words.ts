@@ -1,6 +1,6 @@
 // The words of a voice mode (40): what one listening has heard so far, read from the recognizer's results, and how the
 // listenings of one voice mode (the recognizer ends at a pause and is started again; a mute and an unmute) join into
-// the one line the arrow sends.
+// the one line the arrow sends; and how a listening is ended for sure.
 
 /** One result of the Web Speech API: its best transcript first, settled (`isFinal`) or still changing. */
 export interface HeardResult extends ArrayLike<{ transcript: string; confidence?: number }> { isFinal: boolean }
@@ -24,4 +24,20 @@ export function heardIn(results: ArrayLike<HeardResult>): { text: string; confid
 /** What was heard before and what is heard now, as one line. */
 export function joinWords(before: string, more: string): string {
   return [before.trim(), more.trim()].filter(Boolean).join(" ");
+}
+
+/** After it is told to stop, a recognizer has this long to hand over its last words and end. */
+export const LAST_WORDS_MS = 1500;
+
+/** End a listening for sure. `stop()` asks the recognizer for its last words, and its own `onend` is the usual end. One that
+ *  has not ended (`ended()`) when its time is up is aborted, and, if that did not end it there and then, `treatAsEnded` runs in
+ *  its end's place. Only dropping it (the review of 2026-11-16) leaves a continuous recognizer listening: the microphone stays
+ *  open, and the browser's recording light on, after voice mode has closed. */
+export function endTheListening(r: { stop(): void; abort(): void }, ended: () => boolean, treatAsEnded: () => void, ms: number = LAST_WORDS_MS): void {
+  try { r.stop(); } catch { /* already ending */ }
+  setTimeout(() => {
+    if (ended()) return;
+    try { r.abort(); } catch { /* already gone */ }
+    if (!ended()) treatAsEnded();
+  }, ms);
 }

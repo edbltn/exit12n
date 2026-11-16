@@ -15,6 +15,9 @@
 //     place, are all words of that one line, from its first to its last); one record keeps the whole of it.
 //   One thing done: "hide", a pause, "the trees", the arrow: the trees are hidden by one action for the whole line.
 //   Nothing heard: the arrow with no words just leaves voice mode: nothing is asked, nothing done.
+//   Will not stop: a recognizer that takes stop() and never ends (the review of 2026-11-16: it was dropped, and went
+//     on listening after voice mode had closed): muted, it is aborted when its time is up and the words stay; after
+//     the arrow it is aborted too, voice mode closes with nothing left listening, and the line is acted on.
 //   Scale: the page is at scale 1 throughout.
 //   Reduced motion: no glide, just the change.
 //   Errors: no page error.
@@ -45,6 +48,24 @@ const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
 async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
 const contexts = [];
 let apiBase = null; // the API the page calls, read from its own requests (for the live site, where --api is not given)
+/** A site that is not on this Mac is a live one, with or without --live, and nothing this check does may stay there
+ *  (the review of 2026-11-16: it left a name row for every browser it opened and a voice-log row for every line it
+ *  said). Every fresh browser saves the name it goes by (PUT /api/me), and the voice log keeps each line said (POST
+ *  /api/voice/log): on a live site both are answered here and never reach the API. A write to the proposals is refused, and said. */
+const live = args.includes("--live") || !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(base.hostname);
+const keptOff = { names: 0, lines: 0, refused: [] };
+async function writeNothingOnLive(context) {
+  if (!live) return;
+  await context.route((url) => url.pathname.includes("/api/"), (route) => {
+    const req = route.request(), method = req.method(), path = new URL(req.url()).pathname, origin = req.headers().origin;
+    const answer = (body) => route.fulfill({ status: 200, contentType: "application/json", headers: origin ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" } : {}, body: JSON.stringify(body) });
+    if (method === "PUT" && path.endsWith("/api/me")) { keptOff.names++; let name = ""; try { name = req.postDataJSON()?.name ?? ""; } catch { /* no body */ } return answer({ name, signedIn: false }); }
+    if (method === "POST" && path.endsWith("/api/voice/log")) { keptOff.lines++; return answer({}); }
+    if (!["GET", "HEAD", "OPTIONS"].includes(method) && /\/api\/submissions(\/|$)/.test(path)) { keptOff.refused.push(`${method} ${path}`); return route.abort("blockedbyclient"); }
+    return route.continue();
+  });
+}
+const sayWhatWasKeptOff = () => { if (live) say("Nothing left on the live site", keptOff.refused.length === 0, `${keptOff.names} name save(s) and ${keptOff.lines} voice-log record(s) answered here, none sent to the API`, `tried to write: ${keptOff.refused.join(", ")}`); };
 
 /** A recognizer that keeps listening until it is stopped or the check ends it, and every glide the page draws. */
 const STAND_INS = () => {
@@ -52,8 +73,8 @@ const STAND_INS = () => {
   class FakeRecognition {
     constructor() { this.lang = ""; this.interimResults = false; this.maxAlternatives = 1; this.continuous = false; this.onresult = null; this.onerror = null; this.onend = null; this.results = []; }
     start() { window.__listening = this; window.__starts++; }
-    stop() { if (window.__listening === this) window.__listening = null; this.onend?.(); }
-    abort() { this.stop(); }
+    stop() { if (window.__stubborn) return; if (window.__listening === this) window.__listening = null; this.onend?.(); } // (stubborn: it takes stop() and never ends)
+    abort() { window.__aborts = (window.__aborts ?? 0) + 1; if (window.__listening === this) window.__listening = null; this.onend?.(); }
   }
   window.SpeechRecognition = FakeRecognition;
   window.webkitSpeechRecognition = FakeRecognition;
@@ -76,6 +97,7 @@ const STAND_INS = () => {
 async function open(extra = {}) {
   const context = await browser.newContext({ ...devices[device], deviceScaleFactor: 1, permissions: [], ...extra });
   contexts.push(context);
+  await writeNothingOnLive(context);
   await context.addInitScript(STAND_INS);
   await context.addInitScript(() => { try { localStorage.setItem("exit12n.name", "Voice mode check"); } catch { /* storage off */ } });
   const page = await context.newPage();
@@ -244,6 +266,36 @@ try {
     await still.page.context().close();
   });
 
+  await step("Will not stop", async () => {
+    const s = await open();
+    const p = s.page;
+    await tapAt(p, "#voice-mic");
+    await p.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
+    await p.waitForTimeout(500); // the circle has landed at the bottom, where the next tap finds it
+    await p.evaluate(() => { window.__say("hide the trees", true); window.__stubborn = true; });
+    // muted: stop() is taken and ignored; the circle is muted at once, and the recognizer is aborted when its time is up
+    await tapAt(p, "#voice-mic");
+    await p.waitForTimeout(300);
+    const early = await p.evaluate(() => ({ listening: !!window.__listening, aborts: window.__aborts ?? 0, muted: window.exit12n.voice.mode().muted }));
+    await p.waitForFunction(() => !window.__listening, null, { timeout: 4_000 }).catch(() => undefined);
+    const muted = await p.evaluate(() => ({ listening: !!window.__listening, aborts: window.__aborts ?? 0, mode: window.exit12n.voice.mode() }));
+    // unmuted, then the arrow: stop() is ignored again; the recognizer is aborted, not left listening, and the line goes
+    await tapAt(p, "#voice-mic");
+    await p.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
+    const t = Date.now();
+    await tapAt(p, "#voice-send");
+    await p.waitForFunction(() => !window.exit12n.voice.mode().on, null, { timeout: 6_000 });
+    const took = Date.now() - t;
+    await p.waitForFunction(() => window.exit12n.state.layers.trees === false, null, { timeout: 20_000 }).catch(() => undefined);
+    const end = await p.evaluate(() => ({ listening: !!window.__listening, aborts: window.__aborts ?? 0, trees: window.exit12n.state.layers.trees, mode: window.exit12n.voice.mode() }));
+    await p.evaluate(() => window.exit12n.setLayer?.("trees", true)); // as it was
+    const ok = early.listening && early.aborts === 0 && early.muted && !muted.listening && muted.aborts === 1 && muted.mode.on && muted.mode.muted && muted.mode.words === "hide the trees"
+      && !end.listening && end.aborts === 2 && !end.mode.on && end.trees === false && took >= 1000 && took < 4000;
+    say("Will not stop", ok, `a recognizer that takes stop() and never ends: muted, it was aborted when its time was up and the words stayed; after the arrow it was aborted ${(took / 1000).toFixed(1)} s on, voice mode closed with nothing left listening, and the line was acted on`, JSON.stringify({ early, muted, end, took }));
+    await p.context().close();
+  });
+
+  sayWhatWasKeptOff();
   say("No page errors", errors.length === 0, "none", errors.slice(0, 3).join(" | "));
 } catch (e) {
   say("Run", false, "", `stopped: ${firstLine(e)}`);

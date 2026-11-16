@@ -27,7 +27,7 @@
 // The proposals it makes (through the page, as two voters of its own) are deleted at the end.
 // Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/44-keep-the-controls-still.mjs --url … --api …
 import { chromium, devices } from "playwright";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
@@ -55,6 +55,25 @@ const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log
 const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 260);
 const contexts = [];
 const made = []; // [submission id, the voter that owns it]
+/** Whether the area asks a first visit its name (its file's `askName`); Exit 12N, which has no file, does not. */
+const asksName = (area) => !!area && JSON.parse(readFileSync(new URL(`../10-fetch-the-ground/areas/${area}.json`, import.meta.url), "utf8")).askName === true;
+/** A site that is not on this Mac is a live one, with or without --live, and nothing this check does may stay there
+ *  (the review of 2026-11-16: it left a name row for every browser it opened and a voice-log row for every line it
+ *  said). Every fresh browser saves the name it goes by (PUT /api/me), and the voice log keeps each line said (POST
+ *  /api/voice/log): on a live site both are answered here and never reach the API. The proposals it draws for its walk it deletes itself. */
+const live = args.includes("--live") || !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(base.hostname);
+const keptOff = { names: 0, lines: 0, refused: [] };
+async function writeNothingOnLive(context) {
+  if (!live) return;
+  await context.route((url) => url.pathname.includes("/api/"), (route) => {
+    const req = route.request(), method = req.method(), path = new URL(req.url()).pathname, origin = req.headers().origin;
+    const answer = (body) => route.fulfill({ status: 200, contentType: "application/json", headers: origin ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" } : {}, body: JSON.stringify(body) });
+    if (method === "PUT" && path.endsWith("/api/me")) { keptOff.names++; let name = ""; try { name = req.postDataJSON()?.name ?? ""; } catch { /* no body */ } return answer({ name, signedIn: false }); }
+    if (method === "POST" && path.endsWith("/api/voice/log")) { keptOff.lines++; return answer({}); }
+    return route.continue();
+  });
+}
+const sayWhatWasKeptOff = () => { if (live) say("Nothing left on the live site", keptOff.refused.length === 0, `${keptOff.names} name save(s) and ${keptOff.lines} voice-log record(s) answered here, none sent to the API`, `tried to write: ${keptOff.refused.join(", ")}`); };
 /** Delete what the walk drew (each as its own voter), and say so when one is refused. Run at the end, and by the watchdog. */
 async function cleanUp() {
   if (!api) return;
@@ -171,6 +190,7 @@ async function newPhone(size, { first = false, insets = false, landscape = false
   const context = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent,
     permissions: ["geolocation", "accelerometer", "gyroscope", "magnetometer"], geolocation: { latitude: 40.758, longitude: -73.9855, accuracy: 20 } }); // Times Square until the walk says otherwise
   contexts.push(context);
+  await writeNothingOnLive(context);
   await context.addInitScript(STAND_INS);
   if (!first) await context.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
   await context.addInitScript(() => { try { localStorage.setItem("exit12n.voiceTold", "1"); } catch { /* storage off */ } });
@@ -225,9 +245,11 @@ async function walk(size, shotDir, nth = 0) {
   await capture("loading", null, { rest: false });
   await ready(page);
   await page.waitForTimeout(2500);
-  // a first visit: the plate asks the name
-  await capture("first-visit-name", async () => { await page.waitForSelector("#name-plate:not([hidden])", { timeout: 15_000 }); }, { rest: false });
-  await page.evaluate(() => document.getElementById("name-skip")?.click());
+  // a first visit: where the area asks (its file's `askName`), the plate asks the name; where it does not, there is no such state
+  if (asksName(await page.evaluate(() => document.body.dataset.area ?? ""))) {
+    await capture("first-visit-name", async () => { await page.waitForSelector("#name-plate:not([hidden])", { timeout: 15_000 }); }, { rest: false });
+    await page.evaluate(() => document.getElementById("name-skip")?.click());
+  }
   await quiet(page);
   await page.evaluate(() => { window.__shifts.length = 0; }); // from here on: the bars are up, and every shift in them counts
   await capture("rest", null, { rest: false });
@@ -268,6 +290,7 @@ async function walk(size, shotDir, nth = 0) {
   let theirs = null;
   try {
     const other = await browser.newContext({ viewport: { width: 1000, height: 800 } });
+    await writeNothingOnLive(other);
     contexts.push(other);
     await other.addInitScript(() => { try { localStorage.setItem("exit12n.name", "Another neighbour"); } catch { /* storage off */ } });
     const op = await other.newPage();
@@ -514,6 +537,7 @@ try {
   say("Clear of the insets", under.length === 0, `with ${INSETS.top} px at the top and ${INSETS.bottom} at the bottom (59 px at the sides when turned) no control sits under them, at rest or in voice mode`, `${under.length}: ${under.slice(0, 10).join("; ")}`);
   const sidePersistent = PERSISTENT.filter((k) => !onSide.controls.some((c) => c.key === k && c.top));
   say("Landscape", sidePersistent.length === 0, "on its side every persistent control is on screen and uncovered", `not on screen or covered: ${sidePersistent.join(", ")}`);
+  sayWhatWasKeptOff();
   say("No page errors", errors.length === 0, "none", [...new Set(errors)].slice(0, 3).join(" | "));
   void area;
 } catch (e) {

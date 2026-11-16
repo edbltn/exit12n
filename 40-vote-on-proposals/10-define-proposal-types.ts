@@ -2,7 +2,7 @@
 // BORROWED.md), Exit 12N's own presets from the 2026-10-23 meeting (the placeable
 // things a city-builder would offer, and "create your own"), and per-type drawing
 // defaults. Standards and sources for the numbers are tabulated in this folder's README.md.
-import { AREA, type AreaType } from "@show-the-ground/12-know-the-area";
+import { AREA, type Area, type AreaType } from "@show-the-ground/12-know-the-area";
 import hierarchy from "./nyc-proposal-types.json";
 import families from "./proposal-families.json";
 import { CHANGES_FAMILY_ID, familyOf, typeColor } from "./12-group-the-types";
@@ -200,25 +200,37 @@ export function placeMenuOf(ids: readonly string[]): ProposalType[] {
 }
 
 /** Types of one real object whose size is its model's: a drinking fountain, a bench, a bin, a sign, a bike rack, a signal pole,
- *  a tree pit. Placed at the type's own size, never resized (no resize squares on the map, no size row on the card), and read
- *  back at that size whatever a stored row says: Eric's 40 m drinking fountain of 2026-11-16 is a 1.5 m one. Anything that
- *  stands for an area (a court, a lawn, a plaza, a stage, a dog run) is not here, and neither is a "create your own". */
+ *  a tree pit. Where the area has fixed sizes (below) they are placed at the type's own size, never resized (no resize squares
+ *  on the map, no size row on the card), and read back at that size whatever a stored row says: Eric's 40 m drinking fountain
+ *  of 2026-11-16 is a 1.5 m one. Anything that stands for an area (a court, a lawn, a plaza, a stage, a dog run) is not here,
+ *  and neither is a "create your own". */
 export const FIXED_SIZE_TYPES: ReadonlySet<string> = new Set([
   "drinking-fountain", "litter-and-recycling-bins", "wayfinding-sign", "bike-repair-stand", "add-bench", "add-planter-boxes", "add-bike-parking",
   "add-curb-cut", "fix-curb-cut", "add-tactile-paving", "add-pedestrian-signal", "add-audible-pedestrian-signal", "add-intersection-lighting",
   "fix-signal-timing", "extend-crossing-time", "ban-turn-on-red", "add-tree", "add-accessible-parking-space", "add-subway-elevator", "fix-broken-elevator",
   "ping-pong-table",
 ]);
-/** Whether a type is a fixed-size object: the list above and an area's own report pins. */
-export const isFixedSize = (typeId: string): boolean => FIXED_SIZE_TYPES.has(typeId) || AREA_TYPES.some((t) => t.id === typeId && t.pin);
-/** A point drawing of a fixed-size type at the type's own size (a stored width or length that says otherwise is set aside);
- *  anything else as it is. */
-export function atItsOwnSize<T extends { kind: Kind; typeId: string; widthM: number; lengthM?: number | null }>(s: T): T {
-  if (s.kind !== "point" || !isFixedSize(s.typeId)) return s;
-  const own = TYPES_BY_ID.get(s.typeId)?.defaultWidthM;
-  if (!own || (s.widthM === own && !s.lengthM)) return s;
-  return { ...s, widthM: own, lengthM: null };
+/** An area's rule about sizes. Fixed sizes are the area's own choice (its file's `fixedSizes`; Riverside's): where it is absent,
+ *  as on Exit 12N, nothing in the list above is fixed, every point is sized by hand, and a read changes no stored size (the
+ *  review of 2026-11-16: applied everywhere, the rule would have shrunk two proposals live on Exit 12N, and their owners' next
+ *  edit would have saved them so). An area's own report pins have no size to change, with or without it. */
+export function fixedSizesOf(area: Pick<Area, "fixedSizes" | "types"> | null) {
+  const on = !!area?.fixedSizes;
+  const pins = new Set((area?.types ?? []).filter((t) => t.pin).map((t) => t.id));
+  /** Whether a type is a fixed-size object here. */
+  const isFixedSize = (typeId: string): boolean => (on && FIXED_SIZE_TYPES.has(typeId)) || pins.has(typeId);
+  /** A point drawing of a fixed-size type at the type's own size (a stored width or length that says otherwise is set aside);
+   *  anything else as it is. */
+  function atItsOwnSize<T extends { kind: Kind; typeId: string; widthM: number; lengthM?: number | null }>(s: T): T {
+    if (s.kind !== "point" || !isFixedSize(s.typeId)) return s;
+    const own = TYPES_BY_ID.get(s.typeId)?.defaultWidthM;
+    if (!own || (s.widthM === own && !s.lengthM)) return s;
+    return { ...s, widthM: own, lengthM: null };
+  }
+  return { isFixedSize, atItsOwnSize };
 }
+/** The rule of the area this page is for. */
+export const { isFixedSize, atItsOwnSize } = fixedSizesOf(AREA);
 
 /** Whether a type is put on the nearest tree when one stands close (an area's `snapToTree`: "This tree is not doing well"). */
 /** Whether a type is one of the area's report pins (a post with a head, not a model of a thing). */

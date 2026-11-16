@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { firstVisit, initials } from "./80-ask-your-name";
+import { areaOf } from "./12-know-the-area";
+import { askedKey, asksYourName, firstVisit, initials, wasAsked } from "./80-ask-your-name";
 
-const fresh = { urlName: null, kept: null, signedIn: false, asked: false };
+const fresh = { urlName: null, kept: null, signedIn: false, asks: true, asked: false };
 
 describe("firstVisit", () => {
   it("asks a first visit who it is, once (Eric, 2026-11-16: it should have asked)", () => {
@@ -29,5 +30,47 @@ describe("initials", () => {
     expect(initials("Amber Capybara")).toBe("AC");
     expect(initials("maya")).toBe("M");
     expect(initials("")).toBe("?");
+  });
+});
+
+// The review of 2026-11-16: the question went up on Exit 12N too (desk included), and one flag on the domain answered for
+// both sites. It is an area's own (its file's `askName`), and each site keeps its own answer.
+describe("the first visit's question is an area's own", () => {
+  const memory = (kept: Record<string, string> = {}) => {
+    const m = new Map(Object.entries(kept));
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); }, keys: () => [...m.keys()].sort() };
+  };
+  it("Riverside asks; Exit 12N does not, as before", () => {
+    expect(asksYourName(areaOf("riverside-85-120"))).toBe(true);
+    expect(asksYourName(null)).toBe(false);
+  });
+  it("a site that does not ask never asks: a first visit goes by the anonymous default, a kept name is kept", () => {
+    const quiet = { ...fresh, asks: false };
+    expect(firstVisit(quiet)).toBe("anonymous");
+    expect(firstVisit({ ...quiet, kept: "Amber Capybara" })).toBe("keep");
+    expect(firstVisit({ ...quiet, kept: "Maya" })).toBe("keep");
+    expect(firstVisit({ ...quiet, signedIn: true })).toBe("keep");
+    expect(firstVisit({ ...quiet, urlName: "Check" })).toBe("url");
+  });
+  it("each site keeps its own answer", () => {
+    expect(askedKey("riverside-85-120")).toBe("exit12n.name.asked.riverside-85-120");
+    expect(askedKey("")).toBe("exit12n.name.asked.exit12n");
+    expect(askedKey("riverside-85-120")).not.toBe(askedKey("somewhere-else"));
+    const store = memory({ [askedKey("riverside-85-120")]: "1" });
+    expect(wasAsked(store, "riverside-85-120")).toBe(true);
+    expect(wasAsked(store, "somewhere-else")).toBe(false);
+    expect(wasAsked(memory(), "riverside-85-120")).toBe(false);
+  });
+  it("an answer kept under the one name Riverside's first releases used is moved to the site's own, once", () => {
+    const store = memory({ "exit12n.name.asked": "1" });
+    expect(wasAsked(store, "riverside-85-120")).toBe(true);
+    expect(store.keys()).toEqual(["exit12n.name.asked.riverside-85-120"]);
+    expect(wasAsked(store, "riverside-85-120")).toBe(true);
+    expect(wasAsked(store, "somewhere-else")).toBe(false); // it answered for one site, not for the domain
+  });
+  it("storage that is off means not asked", () => {
+    const off = { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); }, removeItem: () => { throw new Error("off"); } };
+    expect(wasAsked(off, "riverside-85-120")).toBe(false);
+    expect(wasAsked(null, "riverside-85-120")).toBe(false); // no localStorage at all (this test runs outside a browser)
   });
 });

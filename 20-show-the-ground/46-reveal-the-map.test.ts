@@ -36,16 +36,15 @@ describe("holdTheMapBack", () => {
     expect(m).toEqual({ failed: ["textures"], late: [] });
   });
 
-  it("holds a step takes while the wait runs count too, until released", async () => {
+  // The review of 2026-11-16: a step could hold the reveal, and the one that did held it for the controls, which wait
+  // for the votes API. A sleeping API left the page blank until the cap, then "Part of the map is still loading…".
+  it("waits for the parts of the map and for nothing else: no step can hold the reveal", async () => {
     const curtain = holdTheMapBack(new App(), null);
+    expect(Object.keys(curtain).sort()).toEqual(["show", "shown", "waitFor"]);
     let result: unknown = null;
     void curtain.waitFor({ ground: Promise.resolve() }).then((m) => { result = m; });
-    const release = curtain.hold("controls");
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(result).toBeNull();
-    release();
     await vi.advanceTimersByTimeAsync(0);
-    expect(result).toEqual({ failed: [], late: [] });
+    expect(result).toEqual({ failed: [], late: [] }); // the map's parts are in: nothing else is waited for, and nothing is called late
   });
 
   it("says Loading the map… again when a step clears the status before the map shows", async () => {

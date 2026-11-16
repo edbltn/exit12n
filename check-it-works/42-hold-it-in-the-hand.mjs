@@ -2,9 +2,11 @@
 // Eric's test on his iPhone of 2026-11-16, for whichever area's page --url names. Headless Chromium on a phone profile
 // with touch and real taps; the phone's compass is played with synthetic orientation events (no phone is reachable from
 // a desk), its position with the browser context's geolocation.
-//   Name plate: a first visit (nothing kept) is asked "What should we call you?" once the map has loaded: the field,
-//     Continue and Skip (and "Sign in with City Edit" when the API has sign-in configured); Skip closes it and is
-//     remembered: a reload does not ask again. A first visit that opens on a proposal's address is not asked over it.
+//   Name plate: where the area asks (its file's `askName`: Riverside), a first visit (nothing kept) is asked "What
+//     should we call you?" once the map has loaded: the field, Continue and Skip (and "Sign in with City Edit" when
+//     the API has sign-in configured); Skip closes it and is remembered under the site's own name: a reload does not
+//     ask again. A first visit that opens on a proposal's address is not asked over it. Where the area does not ask
+//     (Exit 12N) nobody is asked and nothing is remembered: the visitor goes by the anonymous default, as before.
 //   Bar: the top bar holds the place's name, the microphone and a small hamburger named "More" for a screen reader, the
 //     two the same size, at least 44 px; no word "More"; the menu opens behind the hamburger; nothing floats under the bar.
 //   Dock: the quick buttons stay: the trees-and-buildings switch, the location button and Add, in the lower half.
@@ -28,10 +30,12 @@
 //     once, and the heading is `webkitCompassHeading`; while that has no north yet (accuracy below zero) the page says
 //     so once and keeps waiting; refused, one plain line says so and nothing else changes.
 //   Errors: no page error.
-// --live: against the published site (no stand-in decides anything: the same steps, on the real API).
+// Against the published site (--live, or any --url that is not this Mac's): the same steps on the real API, and nothing
+// left there: the name each fresh browser saves and the voice log's record of the line said are answered by the check
+// and never reach the API, and a write to the proposals is refused (the last verdict says how many of each).
 // Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/42-hold-it-in-the-hand.mjs --url … --api …
 import { chromium, devices } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -55,6 +59,26 @@ const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log
 const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
 async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
 const contexts = [];
+/** Whether the area asks a first visit its name (its file's `askName`); Exit 12N, which has no file, does not. */
+const asksName = (area) => !!area && JSON.parse(readFileSync(new URL(`../10-fetch-the-ground/areas/${area}.json`, import.meta.url), "utf8")).askName === true;
+/** A site that is not on this Mac is a live one, with or without --live, and nothing this check does may stay there
+ *  (the review of 2026-11-16: it left a name row for every browser it opened and a voice-log row for every line it
+ *  said). Every fresh browser saves the name it goes by (PUT /api/me), and the voice log keeps each line said (POST
+ *  /api/voice/log): on a live site both are answered here and never reach the API. A write to the proposals is refused, and said. */
+const live = args.includes("--live") || !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(base.hostname);
+const keptOff = { names: 0, lines: 0, refused: [] };
+async function writeNothingOnLive(context) {
+  if (!live) return;
+  await context.route((url) => url.pathname.includes("/api/"), (route) => {
+    const req = route.request(), method = req.method(), path = new URL(req.url()).pathname, origin = req.headers().origin;
+    const answer = (body) => route.fulfill({ status: 200, contentType: "application/json", headers: origin ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" } : {}, body: JSON.stringify(body) });
+    if (method === "PUT" && path.endsWith("/api/me")) { keptOff.names++; let name = ""; try { name = req.postDataJSON()?.name ?? ""; } catch { /* no body */ } return answer({ name, signedIn: false }); }
+    if (method === "POST" && path.endsWith("/api/voice/log")) { keptOff.lines++; return answer({}); }
+    if (!["GET", "HEAD", "OPTIONS"].includes(method) && /\/api\/submissions(\/|$)/.test(path)) { keptOff.refused.push(`${method} ${path}`); return route.abort("blockedbyclient"); }
+    return route.continue();
+  });
+}
+const sayWhatWasKeptOff = () => { if (live) say("Nothing left on the live site", keptOff.refused.length === 0, `${keptOff.names} name save(s) and ${keptOff.lines} voice-log record(s) answered here, none sent to the API`, `tried to write: ${keptOff.refused.join(", ")}`); };
 const DECLINATION = -12.5; // 20-show-the-ground/39-find-where-you-stand.ts
 const mapHeadingFor = (compass) => (((compass + DECLINATION + 180) % 360) + 360) % 360;
 const angleDiff = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
@@ -101,6 +125,7 @@ const HELPERS = () => {
 async function open(extra = {}, inits = [], kept = {}) {
   const context = await browser.newContext({ ...devices[device], deviceScaleFactor: 1, ...extra });
   contexts.push(context);
+  await writeNothingOnLive(context);
   await context.addInitScript(HELPERS);
   for (const init of inits) await context.addInitScript(init);
   await context.addInitScript((k) => { try { for (const [key, v] of Object.entries(k)) if (localStorage.getItem(key) === null) localStorage.setItem(key, v); } catch { /* storage off */ } }, kept);
@@ -136,42 +161,56 @@ const figure = (p, at) => p.evaluate(({ x, y }) => {
 try {
   // ── a first visit: the name plate, the bar, the page that does not zoom, the microphone, a device with no compass ──
   let inside, insideLL, start, areaName;
+  let askedKey = "exit12n.name.asked.exit12n"; // where this site keeps that its question was answered (set below, once the page says which area it is)
   {
     log("a first visit");
     const { page } = await open({ permissions: [] }, [FAKE_RECOGNITION]);
     const facts = await page.evaluate(() => {
       const e = window.exit12n, [cx, cy] = e.region.centre();
       const { lat, lon } = e.grid.local.toLatLon(cx, cy);
-      return { cx, cy, lat, lon, start: { ...e.rig.target }, name: document.querySelector("#toolbar .logo")?.innerText.trim() ?? "" };
+      return { cx, cy, lat, lon, start: { ...e.rig.target }, name: document.querySelector("#toolbar .logo")?.innerText.trim() ?? "", area: document.body.dataset.area ?? "" };
     });
     inside = { x: facts.cx, y: facts.cy }; insideLL = { latitude: facts.lat, longitude: facts.lon, accuracy: 12 }; start = facts.start; areaName = facts.name;
+    askedKey = `exit12n.name.asked.${facts.area || "exit12n"}`;
+    const asks = asksName(facts.area);
+    const keptAsked = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("exit12n.name.asked")).map((k) => `${k}=${localStorage.getItem(k)}`));
 
-    await step("Name plate", async () => {
+    if (!asks) await step("Name plate", async () => {
+      // an area that does not ask: no question, nothing remembered, the anonymous default kept quietly; the More window's row still opens the plate
+      await page.waitForTimeout(2000);
+      const quiet = await page.evaluate(() => ({ plate: !document.getElementById("name-plate")?.hidden, name: localStorage.getItem("exit12n.name"), chip: document.getElementById("name-chip")?.innerText.trim() ?? "" }));
+      const kept = await keptAsked(page);
+      say("Name plate", !quiet.plate && kept.length === 0 && !!quiet.name && quiet.chip.includes(quiet.name), `this area does not ask: no question on a first visit, nothing remembered, the visitor goes by "${quiet.name}" and the More window's row says so`, JSON.stringify({ quiet, kept }));
+    });
+    else await step("Name plate", async () => {
       await page.waitForSelector("#name-plate:not([hidden])", { timeout: 15_000 });
       const p = await page.evaluate(() => {
         const plate = document.getElementById("name-plate"), r = plate.getBoundingClientRect();
         const has = (id) => { const el = plate.querySelector(id); return !!el && el.getBoundingClientRect().width > 0; };
         return { title: plate.querySelector("h2")?.innerText ?? "", field: has("#name-field"), go: has("#name-continue"), skip: plate.querySelector("#name-skip")?.innerText ?? "", signIn: has("#name-signin"),
-          inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, focused: document.activeElement?.id ?? "", asked: localStorage.getItem("exit12n.name.asked") };
+          inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, focused: document.activeElement?.id ?? "" };
       });
+      p.asked = await keptAsked(page);
       await shot(page, "1-name-plate-on-a-first-visit");
       console.log(`  sign-in offered on the plate: ${p.signIn ? "yes" : "no"}`);
       await tapAt(page, "#name-skip");
       await page.waitForTimeout(600);
-      const after = await page.evaluate(() => ({ hidden: document.getElementById("name-plate").hidden, asked: localStorage.getItem("exit12n.name.asked"), name: localStorage.getItem("exit12n.name") }));
+      const after = await page.evaluate(() => ({ hidden: document.getElementById("name-plate").hidden, name: localStorage.getItem("exit12n.name") }));
+      after.asked = await keptAsked(page);
       await load(page, true);
       const again = await page.evaluate(() => !document.getElementById("name-plate")?.hidden);
       // another first visit, by a shared link to a proposal (one that is gone will do): not asked over it
       const shared = await browser.newContext({ ...devices[device], deviceScaleFactor: 1, permissions: [] });
       contexts.push(shared);
+      await writeNothingOnLive(shared);
       const sp = await shared.newPage();
       await sp.goto(new URL("?p=00000000-gone", base).toString(), { waitUntil: "load" });
       await sp.waitForFunction(() => window.exit12n?.state?.phase === "ready" && !!window.exit12n.voice, null, { timeout: 240_000 });
       await sp.waitForTimeout(2500);
-      const overLink = await sp.evaluate(() => ({ plate: !document.getElementById("name-plate")?.hidden, asked: localStorage.getItem("exit12n.name.asked") }));
+      const overLink = { plate: await sp.evaluate(() => !document.getElementById("name-plate")?.hidden), asked: await keptAsked(sp) };
       await shared.close();
-      const ok = /call you/i.test(p.title) && p.field && p.go && p.skip === "Skip" && p.inView && p.focused !== "name-field" && p.asked === null && after.hidden && after.asked === "1" && !!after.name && !again && !overLink.plate && overLink.asked === null;
-      say("Name plate", ok, `asked "${p.title}" with the field, Continue and Skip${p.signIn ? " and Sign in with City Edit" : ""}; Skip closed it and kept "${after.name}"; a reload did not ask again; a first visit by a proposal's link was not asked over it`, JSON.stringify({ p, after, again, overLink }));
+      const ok = /call you/i.test(p.title) && p.field && p.go && p.skip === "Skip" && p.inView && p.focused !== "name-field" && p.asked.length === 0 && after.hidden && after.asked.join() === `${askedKey}=1` && !!after.name && !again && !overLink.plate && overLink.asked.length === 0;
+      say("Name plate", ok, `asked "${p.title}" with the field, Continue and Skip${p.signIn ? " and Sign in with City Edit" : ""}; Skip closed it, kept "${after.name}" and was remembered under ${askedKey}; a reload did not ask again; a first visit by a proposal's link was not asked over it`, JSON.stringify({ p, after, again, overLink }));
     });
 
     await step("Bar", async () => {
@@ -278,7 +317,7 @@ try {
   // ── a visitor inside the area: found, the figure, the compass ──
   await step("Found", async () => {
     log("found, and the compass");
-    const { page, context } = await open({ geolocation: insideLL, permissions: ["geolocation", "accelerometer", "gyroscope", "magnetometer"] }, [], { "exit12n.name.asked": "1" });
+    const { page, context } = await open({ geolocation: insideLL, permissions: ["geolocation", "accelerometer", "gyroscope", "magnetometer"] }, [], { [askedKey]: "1" });
     const cdp = await context.newCDPSession(page);
     await landed(page, inside);
     // the opening found the visitor: the figure stands there without a tap, and did not pulse
@@ -427,7 +466,7 @@ try {
       const install = () => { if (window.DeviceOrientationEvent) window.DeviceOrientationEvent.requestPermission = () => { window.__asked++; return Promise.resolve(window.__answer); }; };
       install();
     };
-    const { page } = await open({ geolocation: insideLL, permissions: ["geolocation"] }, [ASKS], { "exit12n.name.asked": "1" });
+    const { page } = await open({ geolocation: insideLL, permissions: ["geolocation"] }, [ASKS], { [askedKey]: "1" });
     await landed(page, inside);
     await doubleTap(page, "#locate");
     await page.waitForTimeout(300);
@@ -465,6 +504,7 @@ try {
     await page.context().close();
   });
 
+  sayWhatWasKeptOff();
   say("No page errors", errors.length === 0, "none", errors.slice(0, 3).join(" | "));
 } catch (e) {
   say("Run", false, "", `stopped: ${firstLine(e)}`);

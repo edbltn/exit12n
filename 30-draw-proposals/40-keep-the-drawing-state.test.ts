@@ -520,8 +520,13 @@ describe("the selection box: corners scale, the stem turns", () => {
     expect(t.style.widthM).toBeLessThanOrEqual(100);
   });
 
-  it("never resizes a fixed-size object, placed or selected: a fountain is 1.5 m whatever is asked (Eric, 2026-11-16)", async () => {
-    const { t, store } = tool();
+  it("where the area has fixed sizes (Riverside), never resizes a fixed-size object, placed or selected: a fountain is 1.5 m whatever is asked (Eric, 2026-11-16)", async () => {
+    // the tool as Riverside's page loads it (the types read the area's file when they are first imported)
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", "riverside-85-120");
+    const [{ DrawingTool: RiversideTool }, { TYPES_BY_ID }] = await (async () => { try { return await Promise.all([import("./40-keep-the-drawing-state"), import("@vote-on-proposals/10-define-proposal-types")]); } finally { vi.unstubAllEnvs(); } })();
+    const store = new MemoryStore();
+    const t = new RiversideTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
     t.setMode("place");
     await t.setStyle({ typeId: "drinking-fountain" });
     t.resizePlacement(30);
@@ -539,6 +544,18 @@ describe("the selection box: corners scale, the stem turns", () => {
     await t.pickType(TYPES_BY_ID.get("drinking-fountain")!);
     await t.setStyle({ widthM: 40, shape: "circle", color: "#24ca21" });
     expect((await t.placeDot(at(20, 20))).widthM).toBe(1.5);
+  });
+
+  it("where the area has none (Exit 12N), the same fountain is sized by hand, as before (the review of 2026-11-16)", async () => {
+    const { t, store } = tool(); // this test run is Exit 12N's page: no area
+    t.setMode("place");
+    await t.setStyle({ typeId: "drinking-fountain" });
+    await t.setStyle({ widthM: 4 });
+    expect(t.style.widthM).toBe(4);
+    const f = await t.placeDot(at(10, 10));
+    expect(f.widthM).toBe(4);
+    expect(t.sizeable(f)).toBe(true);
+    expect((await store.list())[0]!.widthM).toBe(4);
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -273,10 +273,21 @@ describe("Undo and Redo's keys (undo-redo, 2026-11-03)", () => {
 describe("a fixed-size object on the card (Eric, 2026-11-16)", () => {
   const fountain: Submission = { id: "f1", kind: "point", typeId: "drinking-fountain", widthM: 1.5, shape: "circle", color: "#24ca21", coords: [[0, 0, 0]], authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1, name: "Shepherd" }], createdAt: 1, note: "A low one, for kids, by the shade" } as Submission;
   const facts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
-  it("has no Shape and no Size rows behind Details, only its type and the note", () => {
-    const html = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true });
+  it("where the area has fixed sizes (Riverside), has no Shape and no Size rows behind Details, only its type and the note", async () => {
+    // the card as Riverside's page draws it (the types read the area's file when they are first imported)
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", "riverside-85-120");
+    const riverside = await (async () => { try { return await import("./60-show-the-drawing-chrome"); } finally { vi.unstubAllEnvs(); } })();
+    const html = riverside.proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true });
     expect(html).not.toMatch(/id="pop-w"|id="pop-circle"|Size<\/span>|Shape<\/span>/);
     expect(html).toMatch(/id="note"[^>]*>A low one, for kids, by the shade</);
+  });
+  it("where the area has none (Exit 12N), the same fountain keeps its Shape row, and its Size row as a square, as before (the review of 2026-11-16)", () => {
+    const html = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true }); // this test run is Exit 12N's page
+    expect(html).toMatch(/id="pop-circle"/);
+    expect(html).toMatch(/id="note"[^>]*>A low one, for kids, by the shade</);
+    const square = proposalCardHtml({ ...fountain, shape: "square" }, facts, () => "", { share: false, steps: false, detailsOpen: true });
+    expect(square).toMatch(/id="pop-w"/);
   });
   it("shows the spoken note only behind Details, never as the card's one line", () => {
     const closed = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: false });

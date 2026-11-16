@@ -1,9 +1,11 @@
 // What to call this person: an anonymous default in Google Docs' manner ("Amber Capybara",
-// 40-vote-on-proposals/35-name-the-voter.ts) until they say otherwise. A first visit is asked once, when the map has
-// loaded (Eric, 2026-11-16: "it did not ask him to log in or give a name; it should have"; from 2026-11-10 until then
-// nobody was asked): the plate, "What should we call you?", with the name field, Continue and Skip. Skip keeps the
-// anonymous default, and either answer is remembered, so a returning visitor is not asked again; a phone that only
-// ever carried the default it was given quietly is asked once too. The More window's "Your name" row shows the name
+// 40-vote-on-proposals/35-name-the-voter.ts) until they say otherwise. Where the area asks (its file's `askName`:
+// Riverside), a first visit is asked once, when the map has loaded (Eric, 2026-11-16: "it did not ask him to log in or
+// give a name; it should have"): the plate, "What should we call you?", with the name field, Continue and Skip. Skip
+// keeps the anonymous default, and either answer is remembered for that site, so a returning visitor is not asked
+// again; a phone that only ever carried the default it was given quietly is asked once too. Where the area does not
+// ask (Exit 12N, since 2026-11-10) nobody is asked and nothing is remembered: the default is kept quietly. The More
+// window's "Your name" row shows the name
 // and opens the plate to change it; Continue keeps what is in the field, Cancel (or Escape) keeps the name it had.
 // When the votes API has sign-in configured, the plate also offers "Sign in with City Edit", and a signed-in person
 // goes by their account's name. `?name=` sets the name silently (the checks use it).
@@ -11,17 +13,38 @@ import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
-/** Kept ("1") once the plate's question has been answered on this device: Continue, Skip, or closed for another menu. */
-export const ASKED_KEY = "exit12n.name.asked";
-function wasAsked(): boolean { try { return localStorage.getItem(ASKED_KEY) === "1"; } catch { return false; } }
-function keepAsked(): void { try { localStorage.setItem(ASKED_KEY, "1"); } catch { /* storage off: asked again next visit */ } }
+/** Whether a first visit is asked what to call it: the area's own choice (its file's `askName`). Exit 12N, which has no
+ *  file, asks nobody. */
+export const asksYourName = (area: { askName?: boolean } | null): boolean => !!area?.askName;
+/** The site a page is for, as the plate needs it: whether it asks, and the area's key ("" for Exit 12N). The page's
+ *  start hands it in (this file, like the rest of the interface, does not read the area itself). */
+export interface NameSite { asks: boolean; key: string }
 
-/** What the first visit does: take `?name=`; go by the name this person chose or signed in with; ask, once, a visitor
- *  who has not been asked and goes by no name of their own; or go by the anonymous default they skipped to. */
-export function firstVisit(opts: { urlName: string | null; kept: string | null; signedIn: boolean; asked: boolean }): "url" | "keep" | "ask" | "anonymous" {
+/** Where a site keeps ("1") that its question has been answered on this device (Continue, Skip, or closed for another
+ *  menu): under a name of its own, so one site's answer is not another's on the same domain. */
+export const askedKey = (areaKey: string): string => `exit12n.name.asked.${areaKey || "exit12n"}`;
+/** The one name the answer was kept under for every site on the domain, by Riverside's releases 8 to 15 (the only site
+ *  that asked); the checks set it too, to say "not a first visit". */
+const ASKED_BEFORE_KEY = "exit12n.name.asked";
+type Kept = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+/** Whether this site's question has been answered on this device. An answer found under the old shared name is moved
+ *  to this site's own first (only a site that asks calls this). */
+export function wasAsked(store: Kept | null, areaKey: string): boolean {
+  try {
+    const kept = store ?? localStorage;
+    if (kept.getItem(ASKED_BEFORE_KEY) === "1") { kept.setItem(askedKey(areaKey), "1"); kept.removeItem(ASKED_BEFORE_KEY); }
+    return kept.getItem(askedKey(areaKey)) === "1";
+  } catch { return false; } // storage off: asked again next visit
+}
+function keepAsked(areaKey: string): void { try { localStorage.setItem(askedKey(areaKey), "1"); } catch { /* storage off: asked again next visit */ } }
+
+/** What the first visit does: take `?name=`; go by the name this person chose or signed in with; where the site asks
+ *  (`asks`), ask, once, a visitor who has not been asked and goes by no name of their own; or go by the anonymous
+ *  default (the one they skipped to, or the one a site that does not ask gives quietly). */
+export function firstVisit(opts: { urlName: string | null; kept: string | null; signedIn: boolean; asks: boolean; asked: boolean }): "url" | "keep" | "ask" | "anonymous" {
   if (opts.urlName !== null && cleanName(opts.urlName)) return "url";
   if (opts.signedIn) return "keep";
-  if (!opts.asked && (!opts.kept || isAnonymousName(opts.kept))) return "ask";
+  if (opts.asks && !opts.asked && (!opts.kept || isAnonymousName(opts.kept))) return "ask";
   return opts.kept ? "keep" : "anonymous";
 }
 
@@ -39,7 +62,7 @@ export interface NamePlate {
 /** How the sign-in round trip came back (the API sends the browser to the page with one of these). */
 const RETURNS: Record<string, "ok" | "failed"> = { "#signed-in": "ok", "#sign-in-failed": "failed" };
 
-export async function askYourName(app: App, people: People): Promise<NamePlate> {
+export async function askYourName(app: App, people: People, site: NameSite): Promise<NamePlate> {
   const returned = RETURNS[location.hash];
   if (returned) history.replaceState(null, "", location.pathname + location.search);
   let session: SignInSession = { enabled: false, signedIn: false, name: null };
@@ -79,7 +102,7 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
     showChip();
     if (quiet) console.warn("Keeping your name on the server", e); else app.report(e, "Saving your name");
   });
-  const answered = () => { if (firstTime) keepAsked(); firstTime = false; };
+  const answered = () => { if (firstTime) keepAsked(site.key); firstTime = false; };
   const close = () => { plate.hidden = true; chip.setAttribute("aria-expanded", "false"); answered(); (returnFocus ?? chip).focus(); returnFocus = null; };
 
   const render = () => {
@@ -130,11 +153,12 @@ export async function askYourName(app: App, people: People): Promise<NamePlate> 
   app.on("menu", (menu) => { if (menu && !plate.hidden) { if (firstTime) void save(people.myName); plate.hidden = true; answered(); } });
 
   const urlName = new URLSearchParams(location.search).get("name");
-  const visit = firstVisit({ urlName, kept: keptName(), signedIn: people.signedIn, asked: wasAsked() });
+  const visit = firstVisit({ urlName, kept: keptName(), signedIn: people.signedIn, asks: site.asks, asked: site.asks && wasAsked(null, site.key) });
   showChip();
   if (visit === "url") { void save(urlName!, true); firstTime = false; }
   else if (visit === "keep") { if (!people.signedIn) void save(people.myName, true); firstTime = false; }
-  // the anonymous default they skipped to: kept quietly, so votes carry it; the plate waits for the More window's row
+  // the anonymous default (the one they skipped to; on a site that does not ask, the one given): kept quietly, so votes
+  // carry it; the plate waits for the More window's row
   else if (visit === "anonymous") { void save(people.myName, true); firstTime = false; }
   // a first visit: asked once the map has loaded (the plate over a blank page would be asked of nothing), unless a
   // menu is already open or the address names a proposal (a shared link opens on its card, which comes up after this

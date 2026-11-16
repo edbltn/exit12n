@@ -179,6 +179,11 @@ export class CameraRig {
   /** Hand the rig a pointer that is already down (a finger the drawing let go of: a press that turned out to be a
    *  pan, or the first of two fingers that went to the camera): it pans from where it is now. Wired by steerTheCamera. */
   beginPan: (ev: PanStart) => void = () => undefined;
+  /** Hand the rig a press, or a turn of the wheel, that landed on something floating over the map and is the map's all
+   *  the same (a pin over a small drawing, 30-draw-proposals/57): from there it is a press on the map itself, so a drag
+   *  pans, a second finger pinches, the wheel zooms. Wired by steerTheCamera. */
+  pressFromAbove: (ev: PointerEvent) => void = () => undefined;
+  wheelFromAbove: (ev: WheelEvent) => void = () => undefined;
   /** True while the view is still on its way to the targets (or a key is held). */
   moving = false;
   /** True while a hand is on it (a drag or a pinch), moving or not. */
@@ -470,15 +475,17 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     panStarted = ev.pointerType !== "touch" || !pressedAt;
   };
 
-  element.addEventListener("pointerdown", (ev) => {
+  const press = (ev: PointerEvent) => {
     rig.stopFlight(); // a touch stops a flight where it is
     if (!rig.enabled || (ev.pointerType === "mouse" && ev.button !== 0 && ev.button !== 2)) return;
-    element.setPointerCapture(ev.pointerId);
+    try { element.setPointerCapture(ev.pointerId); } catch { /* the pointer has already gone */ }
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     pressedAt = pointers.size === 1 ? { t: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;
     doubleTurned = false; // only the press under way can have turned the view
     begin(ev);
-  });
+  };
+  element.addEventListener("pointerdown", press);
+  rig.pressFromAbove = press;
   rig.beginPan = (ev) => {
     if (!rig.enabled || pointers.has(ev.pointerId)) return;
     try { element.setPointerCapture(ev.pointerId); } catch { /* the pointer has already gone */ }
@@ -540,7 +547,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   element.addEventListener("pointercancel", end);
   element.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
-  element.addEventListener("wheel", (ev) => {
+  const wheel = (ev: WheelEvent) => {
     rig.stopFlight();
     if (!rig.enabled) return;
     ev.preventDefault();
@@ -548,7 +555,9 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     const factor = Math.exp(px * rig.config.wheelPerPixel * (ev.ctrlKey ? 3 : 1));
     const point = groundAt(ev.clientX, ev.clientY);
     rig.zoomBy(factor, point ? { point, ndc: ndcOf(ev.clientX, ev.clientY, ndc) } : undefined);
-  }, { passive: false });
+  };
+  element.addEventListener("wheel", wheel, { passive: false });
+  rig.wheelFromAbove = wheel;
 
   element.addEventListener("dblclick", (ev) => {
     if (doubleTurned) { doubleTurned = false; return; } // the double press turned the view: no recentring

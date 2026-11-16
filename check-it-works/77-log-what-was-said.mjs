@@ -104,13 +104,14 @@ try {
     await page.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
     const sentence = await page.locator("#voice-note").isVisible();
     await page.evaluate(() => window.__speak("hide the trees", 0.9));
-    const line = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v.line : null; }, null, { timeout: 30_000 })).jsonValue();
+    // a line carried out in plain sight says nothing (2026-11-16): the trees go, the state is idle again and the line empty
+    const done = await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return window.exit12n.state.layers.trees === false && v.state === "idle" ? { line: v.line } : null; }, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null);
     await page.waitForTimeout(2500);
     const kept = await page.evaluate(() => localStorage.getItem("exit12n.voiceLog"));
     const byHand = await page.evaluate((a) => fetch(`${a}/voice/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => r.status, () => "blocked"), api);
     const reading = await fetch(`${api}/voice/log`, { headers: { "X-Voice-Log-Key": key || "any" } }).then((r) => r.status);
-    say("Off here: no sentence, nothing posted, nothing answers", health.voiceLog === false && !sentence && line === "Hiding the trees" && posts.length === 0 && kept === null && byHand === 404 && reading === 404,
-      `health says voiceLog ${health.voiceLog}; the sentence ${sentence ? "shown" : "not shown"}; "hide the trees" → "${line}"; ${posts.length} record(s) posted, ${kept === null ? "none" : "some"} waiting; a post by hand ${byHand}, a read with a key ${reading}`);
+    say("Off here: no sentence, nothing posted, nothing answers", health.voiceLog === false && !sentence && done?.line === "" && posts.length === 0 && kept === null && byHand === 404 && reading === 404,
+      `health says voiceLog ${health.voiceLog}; the sentence ${sentence ? "shown" : "not shown"}; "hide the trees" → ${done ? `the trees hidden, the line "${done.line}"` : "not carried out in 30 s"}; ${posts.length} record(s) posted, ${kept === null ? "none" : "some"} waiting; a post by hand ${byHand}, a read with a key ${reading}`);
     await page.evaluate(() => window.exit12n.setLayer?.("trees", true));
     say("No page errors", errors.filter((e) => !/Failed to load resource.*404/.test(e)).length === 0, errors.length ? errors.slice(0, 3).join(" | ") : "none");
     throw new Error("done");

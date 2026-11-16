@@ -17,7 +17,7 @@ import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
 import { askForADecision, askForAPlace } from "./20-ask-for-a-decision";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
 import { NOTICE, TOLD_KEY, type Turn, type TurnLog } from "./35-record-each-turn";
-import { heardIn, joinWords, type HeardResult } from "./38-gather-the-words";
+import { endTheListening, heardIn, joinWords, type HeardResult } from "./38-gather-the-words";
 
 /** The part of the Web Speech API this uses (Chrome and Safari still name it webkitSpeechRecognition). */
 export interface Recognition {
@@ -57,8 +57,6 @@ const NOTICE_MS = 12_000;
 
 /** How long the circle's glide takes, down to the bottom and back up to the bar (none when the motion is reduced). */
 const GLIDE_MS = 200;
-/** After the arrow, the recognizer has this long to hand over its last words before the line goes without them. */
-const LAST_WORDS_MS = 1500;
 /** A listening that ends this soon with nothing heard, three times running, is not a pause: the microphone is muted. */
 const QUICK_END_MS = 400;
 /** Voice mode's circles (px across) and one line of its words (px high), as the stylesheet draws them (45). */
@@ -252,6 +250,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       if (!NO_SPEECH.has(e.error)) return; // a silence or a blip: the end that follows decides
       // the microphone is not to be had: out of voice mode, and a line to type in from now on
       rec = null;
+      try { r.abort(); } catch { /* already gone */ }
       const t = turn;
       turn = null; typing = true;
       leave(); flow.idle(); openTyping();
@@ -315,8 +314,8 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       if (sending) return;
       sending = true;
       const r = rec;
-      try { r.stop(); } catch { /* already ending */ }
-      setTimeout(() => { if (sending && rec === r) { rec = null; committed = heardSoFar(); session = ""; send(); } }, LAST_WORDS_MS);
+      // its own end sends the line (`onend`, above); one that does not end in time is aborted and its end run for it
+      endTheListening(r, () => rec !== r, () => r.onend?.());
       return;
     }
     const said = committed.trim(), t = turn;
@@ -336,7 +335,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (inVoice) { // mute and unmute; the mode stays, and so do the words
       if (sending) return;
       muted = !muted;
-      if (muted) { try { rec?.stop(); } catch { /* already ending */ } }
+      if (muted) { const r = rec; if (r) endTheListening(r, () => rec !== r, () => r.onend?.()); } // muted is not listening: one that will not stop is aborted
       else { quickEnds = 0; lastError = ""; try { listen(); } catch { muted = true; } }
       paint();
       return;

@@ -44,6 +44,12 @@ export const areaSchema = z.object({
   /** Types of its own, and the families they group under in the hotspots. */
   types: z.array(areaType).optional(),
   families: z.array(areaFamily).optional(),
+  /** Whether the things that are one real object (a bench, a fountain, a bin, a sign: the FIXED_SIZE_TYPES of
+   *  40-vote-on-proposals/10-define-proposal-types.ts) are placed at the type's own size here, never resized, and read back at
+   *  it. Absent, every point is sized by hand and a stored size is never changed: Exit 12N. */
+  fixedSizes: z.boolean().optional(),
+  /** Whether a first visit is asked what to call it (80-ask-your-name.ts). Absent, nobody is asked: Exit 12N. */
+  askName: z.boolean().optional(),
   /** One-line help the page shows where it matters. */
   help: z.record(z.string(), z.string()).optional(),
 }).passthrough();

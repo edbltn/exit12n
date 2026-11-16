@@ -25,7 +25,7 @@
 // Refuses the shared API (:5112) unless --allow-shared. Run it under the machine-wide lock:
 //   lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/38-open-on-a-phone.mjs --url … --api …
 import { chromium, devices } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -94,12 +94,15 @@ try {
   await step("First view", async () => {
     const f = await page.evaluate(() => ({ cam: window.exit12n.state.camera, plate: !document.getElementById("name-plate")?.hidden, tip: !!document.getElementById("camera-tip") && !document.getElementById("camera-tip").hidden }));
     const off = Math.hypot(f.cam.focus[0] - FIRST.x, f.cam.focus[1] - FIRST.y);
-    // a first visit is asked its name once (2026-11-16); Skip puts the plate away for good
+    // where the area asks (its file's `askName`: Riverside), a first visit is asked its name once and Skip puts the plate
+    // away for good; where it does not (Exit 12N), nobody is asked
+    const area = await page.evaluate(() => document.body.dataset.area ?? "");
+    const asks = !!area && JSON.parse(readFileSync(new URL(`../10-fetch-the-ground/areas/${area}.json`, import.meta.url), "utf8")).askName === true;
     if (f.plate) await tapAt(page, "#name-skip");
     await page.waitForTimeout(400);
     const gone = await page.evaluate(() => !!document.getElementById("name-plate")?.hidden);
-    const ok = angleDiff(f.cam.heading, FIRST.heading) <= 4 && f.cam.pitch >= 20 && f.cam.pitch <= 35 && off <= 10 && f.plate && gone && !f.tip;
-    say("First view", ok, `heading ${f.cam.heading}°, pitch ${f.cam.pitch}°, focus ${off.toFixed(1)} m from the first view, the name plate asked once and Skip put it away, no tip`, JSON.stringify({ ...f, gone }));
+    const ok = angleDiff(f.cam.heading, FIRST.heading) <= 4 && f.cam.pitch >= 20 && f.cam.pitch <= 35 && off <= 10 && f.plate === asks && gone && !f.tip;
+    say("First view", ok, `heading ${f.cam.heading}°, pitch ${f.cam.pitch}°, focus ${off.toFixed(1)} m from the first view, ${asks ? "the name plate asked once and Skip put it away" : "no name question (this area does not ask)"}, no tip`, JSON.stringify({ ...f, asks, gone }));
   });
   await step("Bar", async () => {
     const b = await barFacts(page);

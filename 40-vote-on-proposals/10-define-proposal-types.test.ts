@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
-import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { areaOf } from "@show-the-ground/12-know-the-area";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
 
 describe("proposal types", () => {
   it("carries every City Edit NYC type and Exit 12N's own presets, each with a kind and a default", () => {
@@ -140,6 +141,9 @@ describe("vote types stay separate per area", () => {
 });
 
 describe("fixed-size objects (Eric, 2026-11-16: a drinking fountain is not 40 m wide)", () => {
+  // the rule is an area's own (its file's `fixedSizes`): Riverside has it, Exit 12N does not
+  const riverside = fixedSizesOf(areaOf("riverside-85-120"));
+  const exit12n = fixedSizesOf(null);
   it("are point types with a size of their own, a few metres at most, each a real type", () => {
     for (const id of FIXED_SIZE_TYPES) {
       const t = TYPES_BY_ID.get(id);
@@ -147,20 +151,42 @@ describe("fixed-size objects (Eric, 2026-11-16: a drinking fountain is not 40 m 
       expect(t!.kind, id).toBe("point");
       expect(t!.defaultWidthM, id).toBeLessThanOrEqual(5);
     }
-    for (const id of ["drinking-fountain", "add-bench", "litter-and-recycling-bins", "wayfinding-sign", "add-bike-parking", "bike-repair-stand", "add-tree"]) expect(isFixedSize(id), id).toBe(true);
+    for (const id of ["drinking-fountain", "add-bench", "litter-and-recycling-bins", "wayfinding-sign", "add-bike-parking", "bike-repair-stand", "add-tree"]) expect(riverside.isFixedSize(id), id).toBe(true);
   });
   it("leave out everything that stands for an area or is sized by its author", () => {
-    for (const id of ["tennis-court", "basketball-court", "playground", "lawn", "dog-run", "performance-stage", "picnic-area", "pergola", "skate-park", "community-garden", CUSTOM_TYPE_ID, "add-seating", "food-truck"]) expect(isFixedSize(id), id).toBe(false);
+    for (const id of ["tennis-court", "basketball-court", "playground", "lawn", "dog-run", "performance-stage", "picnic-area", "pergola", "skate-park", "community-garden", CUSTOM_TYPE_ID, "add-seating", "food-truck"]) expect(riverside.isFixedSize(id), id).toBe(false);
   });
   it("read back at the type's own size, whatever a stored row says", () => {
     const row = { kind: "point" as const, typeId: "drinking-fountain", widthM: 40, lengthM: 12 };
-    expect(atItsOwnSize(row)).toEqual({ kind: "point", typeId: "drinking-fountain", widthM: 1.5, lengthM: null });
+    expect(riverside.atItsOwnSize(row)).toEqual({ kind: "point", typeId: "drinking-fountain", widthM: 1.5, lengthM: null });
     const fine = { kind: "point" as const, typeId: "drinking-fountain", widthM: 1.5, lengthM: null };
-    expect(atItsOwnSize(fine)).toBe(fine);
+    expect(riverside.atItsOwnSize(fine)).toBe(fine);
     const court = { kind: "point" as const, typeId: "tennis-court", widthM: 40, lengthM: null };
-    expect(atItsOwnSize(court)).toBe(court); // a court is sized by hand
+    expect(riverside.atItsOwnSize(court)).toBe(court); // a court is sized by hand
     const line = { kind: "line" as const, typeId: "add-bike-lane", widthM: 9, lengthM: null };
-    expect(atItsOwnSize(line)).toBe(line);
+    expect(riverside.atItsOwnSize(line)).toBe(line);
+    // a list read through it (the second thing `map` hands on is an index, not an area)
+    expect([row, fine].map(riverside.atItsOwnSize).map((r) => r.widthM)).toEqual([1.5, 1.5]);
+  });
+  it("are Riverside's rule alone: on Exit 12N nothing is fixed and no stored size changes on a read (the review of 2026-11-16)", () => {
+    for (const id of FIXED_SIZE_TYPES) expect(exit12n.isFixedSize(id), id).toBe(false);
+    // the two proposals live on Exit 12N that the rule would have shrunk, to 1.0 m and to 1.8 m
+    const parking = { kind: "point" as const, typeId: "add-bike-parking", widthM: 10.6, lengthM: null };
+    const bench = { kind: "point" as const, typeId: "add-bench", widthM: 7.6, lengthM: null };
+    expect(exit12n.atItsOwnSize(parking)).toBe(parking);
+    expect(exit12n.atItsOwnSize(bench)).toBe(bench);
+    expect([parking, bench].map(exit12n.atItsOwnSize).map((r) => r.widthM)).toEqual([10.6, 7.6]);
+    // this test run is Exit 12N's page (no VITE_AREA): the page's own rule is the same
+    expect(isFixedSize("add-bike-parking")).toBe(false);
+    expect(atItsOwnSize(parking)).toBe(parking);
+  });
+  it("is said by the area's file, not by where the page is served from", () => {
+    expect(areaOf("riverside-85-120")!.fixedSizes).toBe(true);
+    expect(fixedSizesOf({ fixedSizes: false }).isFixedSize("add-bench")).toBe(false);
+    // an area's own report pins have no size to change, with or without the rule
+    const pins = { types: [{ id: "ponding-after-rain", label: "Ponding", description: "", kind: "point" as const, widthM: 2, shape: "circle" as const, pin: true }] };
+    expect(fixedSizesOf(pins).isFixedSize("ponding-after-rain")).toBe(true);
+    expect(fixedSizesOf(pins).isFixedSize("add-bench")).toBe(false);
   });
 });
 

@@ -75,6 +75,8 @@
     "add-planter-boxes",
     "wayfinding-sign"
   ],
+  "fixedSizes": true,
+  "askName": true,
   "types": [
     {
       "id": "ponding-after-rain",

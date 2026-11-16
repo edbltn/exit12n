@@ -111,9 +111,6 @@ export interface Ground {
   groundText: GroundText;
   /** Raise the structures; resolves once they stand (they are raised while the map is held back, so it shows finished). */
   raiseStructures(): Promise<Structures>;
-  /** Hold the map's reveal for something a step still has to put on it; call the returned function once it is in (the wait ends
-   *  at the latest MAP_WAIT_MS after the parts began). */
-  holdTheReveal(name: string): () => void;
 }
 
 /** Per grid, finest first: the summer-grass grading (before the textures are in), the hillshade, the strides its tiles draw at, and the
@@ -368,9 +365,10 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   scene.addEventListener("childremoved", requestRender);
   for (const s of terrain.sets) void s.mat.ready.then(requestRender);
   // The orthos never reject: a photo that does not load resolves to null over a lawn-coloured stand-in (said once in
-  // the status line). The map is not shown until everything on it has its final look (the orthos, the tiling textures, the
-  // streets, the structures, the names on the ground, and whatever a step holds the reveal for), so these all load at once, behind
-  // the curtain (46-reveal-the-map), the canvas drawing hidden meanwhile so its shaders are compiled and its textures uploaded.
+  // the status line). The map is not shown until everything of its own has its final look (the orthos, the tiling textures, the
+  // streets, the structures, the names on the ground), so these all load at once, behind the curtain (46-reveal-the-map), the
+  // canvas drawing hidden meanwhile so its shaders are compiled and its textures uploaded. It waits for nothing else: the
+  // proposals and the controls that need the votes API join when they are in.
   const orthos = Promise.all(terrain.sets.map((m) => m.mat.ready));
   void orthos.then((ts) => {
     if (ts.every(Boolean)) return;
@@ -508,7 +506,6 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     streets: () => streets,
     groundText,
     raiseStructures: raiseOnce,
-    holdTheReveal: (name) => curtain.hold(name),
   };
 }
 

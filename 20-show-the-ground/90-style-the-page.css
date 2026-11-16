@@ -333,9 +333,11 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 /* ── on-map elements (CSS2D) ────────────────────────────────────────────── */
 .object-label, .hotspot-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
-/* a pin over a drawing too small to see (30-draw-proposals/57): its picture in a ring of its colour, a fingertip across at any zoom */
+/* a pin over a drawing too small to see (30-draw-proposals/57): its picture in a ring of its colour, a fingertip across at any zoom.
+   Every gesture that starts on it is the map's (touch-action none, as on the canvas): the page hands them to the camera and
+   neither pans nor zooms itself */
 #labels .object-pin { pointer-events: auto; }
-.object-pin { width: var(--pin-px, 30px); height: var(--pin-px, 30px); padding: 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--pin-color, var(--selection)); box-sizing: border-box; display: grid; place-items: center; cursor: pointer; touch-action: manipulation; margin-top: -6px; }
+.object-pin { width: var(--pin-px, 30px); height: var(--pin-px, 30px); padding: 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--pin-color, var(--selection)); box-sizing: border-box; display: grid; place-items: center; cursor: pointer; touch-action: none; margin-top: -6px; }
 .object-pin img { width: 62%; height: 62%; object-fit: contain; pointer-events: none; }
 .object-label .net, .hotspot-label .net { color: var(--ink); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .hotspot-label { pointer-events: auto; cursor: pointer; font: inherit; font-size: var(--font-caption); text-transform: uppercase; }
@@ -780,6 +782,9 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   /* on a phone narrower than 375 px its words are cut with an ellipsis, not mid-letter (the bar does not wrap) */
   #top-button { display: block; max-width: 100%; min-width: 0; padding: 0 var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: calc(var(--control-height) - 2px); text-align: center; }
   .dock-add, .dock-add #tools { display: flex; flex-wrap: nowrap; }
+  /* Add's place is kept from the first paint: the button itself comes once the votes API has answered (the map does not wait
+     for it), and the two beside it must not step aside when it does */
+  .dock-add { min-width: 88px; }
   .dock-add .tool.add { flex: none; width: 88px; height: var(--control-height); min-height: 0; padding: 0; justify-content: center; box-sizing: border-box; }
   /* armed, the button shows the type's picture where its + was, in the same 88 px: the colon and the name (which do not fit) are not drawn */
   .dock-add .tool.add .armed { display: inline-flex; gap: 0; font-size: 0; order: 1; }

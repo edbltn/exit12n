@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { heardIn, joinWords } from "./38-gather-the-words";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LAST_WORDS_MS, endTheListening, heardIn, joinWords } from "./38-gather-the-words";
 
 const result = (transcript: string, isFinal = true, confidence?: number) => Object.assign([{ transcript, confidence }], { isFinal });
 
@@ -26,5 +26,57 @@ describe("the words of a whole voice mode", () => {
     expect(joinWords("", " hide the trees ")).toBe("hide the trees");
     expect(joinWords("hide the trees", "")).toBe("hide the trees");
     expect(joinWords("", "")).toBe("");
+  });
+});
+
+// The review of 2026-11-16: after the arrow, a recognizer that had not ended in 1.5 s was dropped, not ended. A
+// continuous one goes on listening then: the microphone stays open after voice mode has closed.
+describe("a recognizer that is told to stop is made to end", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  /** A recognizer that takes stop() and never fires onend. */
+  const deaf = () => ({ stop: vi.fn(), abort: vi.fn() });
+
+  it("one that never ends is aborted when its time is up, and then treated as ended", () => {
+    const r = deaf();
+    let over = false;
+    const treatAsEnded = vi.fn(() => { over = true; });
+    endTheListening(r, () => over, treatAsEnded);
+    expect(r.stop).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(LAST_WORDS_MS - 1);
+    expect(r.abort).not.toHaveBeenCalled();
+    expect(treatAsEnded).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(r.abort).toHaveBeenCalledTimes(1);
+    expect(treatAsEnded).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10 * LAST_WORDS_MS);
+    expect(r.abort).toHaveBeenCalledTimes(1);
+  });
+  it("one that ends by itself in time is left alone", () => {
+    const r = deaf();
+    let over = false;
+    const treatAsEnded = vi.fn();
+    endTheListening(r, () => over, treatAsEnded);
+    vi.advanceTimersByTime(300);
+    over = true; // its own onend came
+    vi.advanceTimersByTime(LAST_WORDS_MS);
+    expect(r.abort).not.toHaveBeenCalled();
+    expect(treatAsEnded).not.toHaveBeenCalled();
+  });
+  it("one whose abort() ends it at once is not ended twice", () => {
+    let over = false;
+    const r = { stop: vi.fn(), abort: vi.fn(() => { over = true; }) };
+    const treatAsEnded = vi.fn();
+    endTheListening(r, () => over, treatAsEnded);
+    vi.advanceTimersByTime(LAST_WORDS_MS);
+    expect(r.abort).toHaveBeenCalledTimes(1);
+    expect(treatAsEnded).not.toHaveBeenCalled();
+  });
+  it("a stop() or an abort() that throws (already ending, already gone) still ends it", () => {
+    const r = { stop: vi.fn(() => { throw new Error("already ending"); }), abort: vi.fn(() => { throw new Error("gone"); }) };
+    const treatAsEnded = vi.fn();
+    expect(() => endTheListening(r, () => false, treatAsEnded)).not.toThrow();
+    vi.advanceTimersByTime(LAST_WORDS_MS);
+    expect(treatAsEnded).toHaveBeenCalledTimes(1);
   });
 });
