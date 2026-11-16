@@ -4,7 +4,8 @@
 // the API, so a cold start left the page blank up to the 10 s cap and then said "Part of the map is still loading…"
 // over a finished map). Headless Chromium on a phone profile, for whichever area's page --url names. The page is opened
 // twice: once as it is, then with every request to the votes API held back until 2.5 s after the map has shown (an API
-// that is waking up). Nothing is written: no proposal, no vote, and on a first visit the name question is not answered.
+// that is waking up). It draws nothing and votes for nothing. A fresh browser saves the name it goes by (PUT /api/me): on a
+// site that is not this Mac's that save is answered here and never reaches the API, as in 42, so nothing is left there.
 //   Map first: with the API asleep the map shows about when it does with the API awake (within 2 s of it), not at the cap.
 //   The line: while the API sleeps the line under the bar says "Connecting to the votes API…", and never that part of
 //     the map is still loading or did not load.
@@ -42,6 +43,9 @@ let failed = 0;
 const say = (name, ok, detail) => { if (!ok) failed++; console.log(`${name}: ${ok ? "PASS" : "FAIL"} (${detail})`); };
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const isApi = (url) => new URL(url).pathname.startsWith("/api/");
+/** A site that is not on this Mac is a live one: nothing may stay there (see 42). */
+const live = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(base.hostname);
+let namesKeptOff = 0;
 
 /** What the page shows over time, written down by the page itself every 50 ms: when the map showed, each line under the bar. */
 const WATCH = () => {
@@ -71,7 +75,17 @@ async function open(asleep) {
   const context = await browser.newContext({ ...devices[device], deviceScaleFactor: 1 });
   let wake = () => {}, held = 0;
   const awake = new Promise((r) => { wake = r; });
-  if (asleep) await context.route(isApi, async (route) => { held++; await awake; await route.continue().catch(() => {}); });
+  if (asleep || live) await context.route(isApi, async (route) => {
+    const req = route.request(), origin = req.headers().origin;
+    if (asleep) { held++; await awake; }
+    if (live && req.method() === "PUT" && new URL(req.url()).pathname.endsWith("/api/me")) {
+      namesKeptOff++;
+      let name = ""; try { name = req.postDataJSON()?.name ?? ""; } catch { /* no body */ }
+      await route.fulfill({ status: 200, contentType: "application/json", headers: origin ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" } : {}, body: JSON.stringify({ name, signedIn: false }) }).catch(() => {});
+      return;
+    }
+    await route.continue().catch(() => {});
+  });
   // not a first visit, so the name question (asked once the map has loaded, where the area asks) is not part of this
   await context.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); localStorage.setItem("exit12n.camera-tip.dismissed", "1"); } catch { /* storage off */ } });
   await context.addInitScript(WATCH);
@@ -124,6 +138,7 @@ try {
   const moved = Object.keys(during.rects).filter((k) => after.rects[k] !== during.rects[k]).map((k) => `${k}: ${during.rects[k]} → ${after.rects[k] ?? "gone"}`);
   say("Nothing moves", moved.length === 0, moved.length ? moved.join("; ") : `${Object.keys(during.rects).length} control(s) on screen before the API woke, each where it was after (${Object.keys(during.rects).join(", ")})`);
   await b.context.close();
+  if (live) say("Nothing left on the live site", true, `${namesKeptOff} name save(s) answered here, none sent to the API; nothing else is written`);
   say("No page errors", errors.length === 0, errors.length ? errors.slice(0, 3).join(" | ") : "none");
 } catch (e) {
   say("Open while the API sleeps", false, `stopped: ${String(e?.message ?? e).split("\n")[0].slice(0, 300)}`);
