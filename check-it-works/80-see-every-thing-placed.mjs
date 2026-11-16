@@ -104,6 +104,38 @@ try {
   await page.waitForTimeout(800);
   const picked = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null);
   say("A tap on a pin selects its drawing", !!spot && picked !== null && rows.some((r) => r.id === picked), `${shownPins} pins shown; selected ${picked ? rows.find((r) => r.id === picked)?.typeId : "nothing"}`);
+  // resize squares (Eric, 2026-11-16: far too big): none on a fixed-size object, a fingertip's on one that is sized by hand
+  const squares = () => page.evaluate(() => [...document.querySelectorAll(".handle")].map((e) => ({ kind: [...e.classList].find((c) => c.startsWith("handle-")), px: Math.round(e.getBoundingClientRect().width), face: Math.round((e.firstElementChild ?? e).getBoundingClientRect().width) })));
+  const fixedRow = rows.find((r) => r.typeId === "drinking-fountain") ?? rows[0];
+  await look(40, [fixedRow.x, fixedRow.y]);
+  await page.evaluate((id) => window.exit12n.tools.select(id), fixedRow.id);
+  await page.waitForTimeout(1200);
+  const onFixed = await squares();
+  say("No resize squares on a fixed-size object", onFixed.filter((h) => /corner|edge|rotate/.test(h.kind)).length === 0, `${fixedRow.typeId} selected: ${onFixed.length} handles`);
+  const sized = await page.evaluate(async (at) => {
+    const { tools, grid } = window.exit12n;
+    tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "playground" });
+    const s = await tools.placeDot(grid.local.toLatLon(at[0], at[1] + 120));
+    tools.setMode("select"); tools.select(s.id); await tools.modelsSettled();
+    return { id: s.id, x: s.coords[0][0], y: s.coords[0][1], w: s.widthM };
+  }, at);
+  made.push(sized.id);
+  await look(60, [sized.x, sized.y]);
+  await page.waitForTimeout(1200);
+  const onSized = (await squares()).filter((h) => /corner|edge|rotate/.test(h.kind));
+  say("Small squares on one sized by hand (one corner on a box that is small on the screen, four and a stem on a big one)", onSized.length >= 1 && onSized.length <= 5 && onSized.every((h) => h.kind !== "handle-edge" && h.px <= 40 && h.px >= 20), `playground ${sized.w} m selected: ${onSized.map((h) => `${h.kind.replace("handle-", "")} ${h.px} px`).join(", ")}`);
+  await page.screenshot({ path: out.replace(/\.png$/, "-squares.png") });
+  // going to a small object (a link, a row of Top proposals, a voice line) stands back to show where it is (2026-11-16, note 3: the view
+  // fitted to 1.6 m stood inside the crowns): the camera is at least 130 m out, the pin is on the screen, the card is open
+  await page.evaluate(() => window.exit12n.tools.select(null));
+  await page.evaluate(() => window.exit12n.rig.goTo({ ...window.exit12n.rig.state(), x: window.exit12n.rig.state().focus[0] + 300, y: window.exit12n.rig.state().focus[1], distance: 400 }, false));
+  await page.waitForTimeout(1500);
+  await page.evaluate((id) => window.exit12n.visits.visit(id), fixedRow.id);
+  await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, fixedRow.id, { timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(4000);
+  const visit = await page.evaluate(() => ({ d: window.exit12n.rig.state().distance, sel: window.exit12n.tools.selected()?.typeId ?? null, pins: [...document.querySelectorAll(".object-pin")].filter((e) => { const b = e.getBoundingClientRect(); return getComputedStyle(e).display !== "none" && b.width >= 28 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }).length }));
+  await page.screenshot({ path: out.replace(/\.png$/, "-visit.png") });
+  say("Going to a small object stands back and the pin marks it", visit.d >= 130 && visit.sel === fixedRow.typeId && visit.pins >= 1, `the camera ${Math.round(visit.d)} m out, ${visit.sel} selected, ${visit.pins} pin(s) on the screen`);
   say("No page errors", errors.length === 0, errors.length ? errors.slice(0, 3).join(" | ") : "none");
 } catch (e) {
   say("See every thing placed", false, `stopped: ${String(e?.message ?? e).slice(0, 300)}`);

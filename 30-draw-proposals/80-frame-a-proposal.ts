@@ -25,6 +25,9 @@ export interface FrameContext {
 
 export const FRAMING = {
   minM: 60, maxM: 450,
+  /** A place is never framed nearer than this (m): a fountain or a bench is 1.5 m across, and a view fitted to that stands inside the tree
+   *  crowns with the hotspot's ground label (3 m letters) across the screen; this shows where it is, and its pin marks it (2026-11-16). */
+  pointMinM: 140,
   /** A place: this many times its longer side, plus `pointPadM`; a path: `lineShare` of its length plus `linePadM`. */
   pointTimes: 2.6, pointPadM: 45, lineShare: 0.9, linePadM: 40,
   /** How far apart the candidate headings are (degrees). */
@@ -70,7 +73,7 @@ export function framePose(s: Framed, ctx: FrameContext): Pose {
   const mid = s.kind === "line" ? middleOf(s.coords) : { at: [s.coords[0]![0]!, s.coords[0]![1]!] as [number, number], length: 0 };
   const [cx, cy] = mid.at;
   const extent = s.kind === "line" ? mid.length : Math.max(s.widthM, s.lengthM ?? s.widthM);
-  const d0 = Math.min(c.maxM, Math.max(c.minM, s.kind === "line" ? c.lineShare * extent + c.linePadM : c.pointTimes * extent + c.pointPadM));
+  const d0 = Math.min(c.maxM, Math.max(c.minM, s.kind === "line" ? c.lineShare * extent + c.linePadM : Math.max(c.pointMinM, c.pointTimes * extent + c.pointPadM)));
   const axis = axisOf(s);
   const ground = ctx.heightAt(cx, cy);
   const headings: number[] = [];
