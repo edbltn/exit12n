@@ -70,7 +70,7 @@ try {
   }
 
   if (!args.includes("--skip-build")) {
-    const built = spawnSync("npx", ["vite", "build"], { cwd: root, stdio: "inherit", env: { ...process.env, VITE_BASE_PATH: base, VITE_API_URL: api } });
+    const built = spawnSync("npx", ["vite", "build"], { cwd: root, stdio: "inherit", env: { ...process.env, VITE_API_URL: api, EXIT12N_FAST_LANE: "off" } }); // no fast lane to ask from localhost; the bundle runs under any --base
     if (built.status !== 0) { console.log("Build: FAIL"); throw new Error("the build failed"); }
   } else {
     // the bundle carries its API's URL: a bundle built for another API would test that one

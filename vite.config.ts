@@ -2,13 +2,15 @@
 // Tool-pinned root config. The numbered story folders are reached through the
 // aliases below (kept in step with tsconfig.json "paths").
 //
-// A production build (`npm run build`) honours VITE_BASE_PATH (where the site lives, e.g. /exit12n/)
-// and VITE_API_URL (the votes API on its own host); three.js gets a chunk of its own, and the web copies of the data (int16 heights, web orthos, the compact structures and the
-// streets' meshes, each binary as its .gz) and three's Draco decoder are copied next to the bundle.
+// A production build (`npm run build`) is one script with a relative base, honours VITE_API_URL (the votes API on its
+// own host) and VITE_BUILD_ID (its name), carries the loader in its page (00-set-up/40-put-in-the-loader.ts), and has the
+// web copies of the data (int16 heights, web orthos, the compact structures and the streets' meshes, each binary as its
+// .gz) and three's Draco decoder copied next to the bundle. VITE_BASE_PATH is the dev server's path.
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import { copyTheData } from "./00-set-up/20-carry-the-data";
 import { nameThePage } from "./00-set-up/30-name-the-page";
+import { putInTheLoader } from "./00-set-up/40-put-in-the-loader";
 
 // What a build carries and refuses to ship without (00-set-up/20-carry-the-data.ts).
 export { missingRequiredFiles, webDataFiles } from "./00-set-up/20-carry-the-data";
@@ -32,25 +34,22 @@ const base = process.env.VITE_BASE_PATH ?? "/";
 // and the viewer, which reads it as VITE_AREA (20-show-the-ground/12-know-the-area.ts). Unset, the page is Exit 12N's.
 if (process.env.EXIT12N_AREA && !process.env.VITE_AREA) process.env.VITE_AREA = process.env.EXIT12N_AREA;
 
-export default defineConfig({
-  base: base.endsWith("/") ? base : `${base}/`,
+export default defineConfig(({ command }) => ({
+  // A build is relative ("./"): its files find one another from wherever they are served (the site's folder, or the
+  // fast lane's builds service), and the loader in index.html says where that is. The dev server keeps its path.
+  base: command === "build" ? "./" : base.endsWith("/") ? base : `${base}/`,
   // Nothing from .env crosses into the browser bundle but VITE_ variables.
   envPrefix: ["VITE_"],
   resolve: { alias: storyAliases },
-  plugins: [copyTheData(), nameThePage()],
+  plugins: [copyTheData(), nameThePage(), putInTheLoader()],
   build: {
     target: "es2022",
-    chunkSizeWarningLimit: 900,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes("node_modules/three/")) return "three";
-          return undefined;
-        },
-      },
-    },
+    // one script: the loader (03-load-the-build.ts) names it with one integrity, so every byte that runs is covered
+    chunkSizeWarningLimit: 1600,
+    rollupOptions: { output: { inlineDynamicImports: true } },
   },
-  worker: { format: "es" },
+  // each worker one file too, started from its integrity (20-show-the-ground/14-start-a-worker.ts)
+  worker: { format: "es", rollupOptions: { output: { inlineDynamicImports: true } } },
   server: {
     // The Python API (40-vote-on-proposals + 60-describe-hotspots) and the
     // ground data (10-fetch-the-ground/data) are served through Vite in dev.
@@ -64,4 +63,4 @@ export default defineConfig({
     exclude: ["node_modules/**", "dist/**", ".venv/**"],
     environment: "node",
   },
-});
+}));

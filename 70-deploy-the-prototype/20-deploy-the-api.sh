@@ -171,22 +171,14 @@ deploy() {
   echo "== staging the API's files"
   STAGE="$(mktemp -d)"
   trap 'rm -rf "$STAGE"' EXIT
-  mkdir -p "$STAGE/00-set-up" "$STAGE/40-vote-on-proposals/schema-changes" "$STAGE/60-describe-hotspots"
-  cp "$HERE/Dockerfile" "$HERE/.gcloudignore" "$HERE/requirements.txt" "$STAGE/"
-  cp "$ROOT/00-set-up/05-find-numbered-modules.py" "$STAGE/00-set-up/"
-  # every numbered API module (the Store, the routers for people, sign-in, the type resolver, live presence, and the app)
-  for f in "$ROOT"/40-vote-on-proposals/[0-9][0-9]-*.py; do case "$f" in *.test.py) ;; *) cp "$f" "$STAGE/40-vote-on-proposals/";; esac; done
-  # the type resolver reads the proposal types and families at import
-  cp "$ROOT/40-vote-on-proposals/nyc-proposal-types.json" "$ROOT/40-vote-on-proposals/proposal-families.json" "$STAGE/40-vote-on-proposals/"
-  cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9][0-9]-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
-  cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotspots/tales_link.py" "$ROOT/60-describe-hotspots/place_summary.py" \
-    "$STAGE/60-describe-hotspots/"
-  # the voice indexes /api/decide/place walks (53-walk-the-voice-index.py), every area's, as 65-speak-to-the-map/50 wrote them
-  (cd "$ROOT" && find 65-speak-to-the-map/data -name voice-index.json -print0 | xargs -0 -I{} sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$STAGE" {})
+  "$HERE/15-stage-the-api.sh" "$STAGE"
+  cp "$HERE/Dockerfile" "$HERE/.gcloudignore" "$HERE/requirements.txt" "$HERE/25-start-the-api.py" "$STAGE/"
 
   # Clef (the type resolver's model) only when its account is named; without it the API's local fallback answers.
   # EXIT12N_BUILD names the build (05-name-the-build.sh): /api/health says it and every voice record carries it.
-  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV,EXIT12N_BUILD=$("$HERE/05-name-the-build.sh")"
+  # EXIT12N_IMAGE_KEY names what the image was built from (72-pack-the-api.py): while the fast lane finds it unchanged, a
+  # fix is a bundle on this image and needs no build. No bundle is named here, so the image's own files run.
+  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV,EXIT12N_BUILD=$("$HERE/05-name-the-build.sh"),EXIT12N_IMAGE_KEY=$(python3 "$HERE/72-pack-the-api.py" --image-key)"
   if [ -n "$AREA" ]; then
     # the area's origin for the GeoJSON export: the image holds no data folders, so _origin() reads these (50-serve-the-votes.py)
     local origin
@@ -238,6 +230,9 @@ deploy() {
     --set-secrets "$secrets" --set-env-vars "$env" \
     --labels "app=exit12n,environment=$ENVIRONMENT"
 
+  # The fast lane (80-ship-a-fix.sh) and a rollback pin traffic to a revision by name, after which a deploy no longer
+  # takes traffic by itself: send it to the revision just made.
+  gcloud run services update-traffic "$SERVICE" --region "$REGION" "${G[@]}" --to-latest >/dev/null
   URL="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)')"
   echo "== $URL"
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$URL" >> "$GITHUB_OUTPUT"

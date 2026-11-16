@@ -2,7 +2,9 @@
 // Each leg is routed on the finest grid that holds both its ends: the 1 m inner grid
 // around the easement, else the 2 m neighbourhood grid. One worker per grid, started
 // on its first leg.
+import { startAWorker } from "@show-the-ground/14-start-a-worker";
 import type { GroundGrid } from "@show-the-ground/20-load-the-ground";
+import routeWorkerUrl from "./20-route-in-a-worker.ts?worker&url";
 import type { Cell } from "./10-route-over-the-surface";
 
 export interface LatLonZ { lat: number; lon: number; z: number }
@@ -23,7 +25,7 @@ class GridWorker {
   constructor(readonly grid: GroundGrid) {}
 
   private start(): Worker {
-    const worker = new Worker(new URL("./20-route-in-a-worker.ts", import.meta.url), { type: "module" });
+    const worker = startAWorker(routeWorkerUrl);
     this.worker = worker;
     let failReady: (e: Error) => void = () => {};
     this.ready = new Promise((resolve, reject) => {
