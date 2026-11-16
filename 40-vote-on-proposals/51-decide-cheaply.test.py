@@ -324,3 +324,13 @@ def test_the_type_resolver_spends_from_its_own_bucket(store):
     app.include_router(rt.router)
     assert TestClient(app).post("/api/resolve-type", json={"label": "Shade please"}).json()["by"] == "clef"
     assert dc.spent_today(store) == 0 and dc.spent_today(store, "types") == pytest.approx(1000 * 0.24 / 1e6)
+
+
+def test_another_apps_server_gets_the_answer_in_the_shape_it_always_had(store, monkeypatch):
+    """Review 2: the endpoint is shared. A caller that comes with the secret (a server) gets no `ms`; this app's page does."""
+    monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret")
+    c = client_with(store, FakeModel())
+    theirs = ask(c, "show me the basketball court", headers={"X-Decide-Key": "s3cret"}).json()
+    assert set(theirs) == {"action", "confidence", "by", "cached"}
+    ours = ask(c, "show me the basketball court").json()
+    assert set(ours) == {"action", "confidence", "by", "cached", "ms"}

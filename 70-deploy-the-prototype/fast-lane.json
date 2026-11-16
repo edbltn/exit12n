@@ -9,6 +9,6 @@
   "serviceUrl": "https://exit12n-builds-906562157830.us-central1.run.app",
   "siteOrigin": "https://sphericalharmonics.org",
   "envs": {
-    "riverside": { "folder": "riverside", "area": "riverside-85-120", "apiService": "exit12n-api-riverside" }
+    "riverside": { "folder": "riverside", "area": "riverside-85-120", "apiService": "exit12n-api-riverside", "voiceLog": true }
   }
 }

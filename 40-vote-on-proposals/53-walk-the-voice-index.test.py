@@ -186,3 +186,13 @@ def test_north_of_a_place_is_a_way_from_it_not_an_end_of_the_park(store):
     assert ask("add a bench just north of the tennis courts", [-270, -410]) in ("tennis-courts-near-w-96th-st", "tennis-courts-near-w-95th-st")
     assert ask("south of the basketball courts", [329, 609]) == "basketball-courts-near-w-110th-st"
     assert ask("the tennis courts at the north end of the park", [-270, -410]) == "tennis-courts-near-w-120th-st"
+
+
+def test_another_apps_server_gets_the_place_in_the_shape_it_always_had(store, monkeypatch):
+    monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret")
+    c = client(store, LevelModel())
+    body = {"app": "exit12n", "area": "riverside-85-120", "question": "the hippo playground"}
+    theirs = c.post("/api/decide/place", json=body, headers={"X-Decide-Key": "s3cret"}).json()
+    assert set(theirs) == {"status", "place", "node", "by", "how", "confidence", "path"}
+    ours = c.post("/api/decide/place", json=body, headers=ORIGIN).json()
+    assert {"score", "runnersUp", "ms"} <= set(ours)

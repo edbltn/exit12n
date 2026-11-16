@@ -119,7 +119,7 @@ export function latestFor(boot: Boot, deps: LoaderDeps): () => Promise<Latest | 
   if (boot.config.pointer) {
     return async () => { const p = await readThePointer(boot.config, deps, 6000); return { key: `r${p.seq}`, clientBuild: p.client.build, label: `${p.client.build}, release ${p.seq}`, content: p.client.content, seq: p.seq }; };
   }
-  return async () => { const b = await readTheSiteCopy(deps, 6000); return { key: b.build, clientBuild: b.build, label: b.build }; };
+  return async () => { const b = await readTheSiteCopy(deps, 6000); return { key: b.build, clientBuild: b.build, label: b.build, content: b.content }; };
 }
 
 const RESUME_KEY = "exit12n.update.resume";

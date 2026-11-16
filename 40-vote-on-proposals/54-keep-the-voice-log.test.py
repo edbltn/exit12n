@@ -57,10 +57,10 @@ def store(request, tmp_path):
         yield keep_the_votes.SqliteStore(tmp_path / "t.sqlite")
 
 
-def client(store, clock=None, read_key: str = KEY, **limits) -> TestClient:
+def client(store, clock=None, read_key: str = KEY, on: bool = True, **limits) -> TestClient:
     app = FastAPI()
     app.state.store = store
-    app.state.voice_log = vl.VoiceLog(store, now_ms=clock or Clock(), read_key=read_key, api_build="api-build-1", **limits)
+    app.state.voice_log = vl.VoiceLog(store, now_ms=clock or Clock(), read_key=read_key, api_build="api-build-1", on=on, **limits)
     app.include_router(vl.router)
     return TestClient(app)
 
@@ -262,3 +262,33 @@ def test_reading_filters(store):
 def test_reading_caps_how_many(store):
     c = client(store, per_device_per_min=1000, per_address_per_min=1000)
     assert c.get("/api/voice/log", params={"n": 100_000}, headers={"X-Voice-Log-Key": KEY}).status_code == 422
+
+
+# ── off unless the environment turns it on ───────────────────────────────
+def test_where_the_log_is_off_nothing_is_kept_and_nothing_answers(store):
+    """Review 2: the log is Riverside's (and staging's); an environment that has not turned it on keeps nothing."""
+    c = client(store, on=False)
+    assert post(c, record()).status_code == 404
+    assert c.get("/api/voice/log", headers={"X-Voice-Log-Key": KEY}).status_code == 404
+    with store._tx() as cur:
+        cur.execute("SELECT COUNT(*) AS n FROM voice_log")  # the table may exist; it stays empty
+        assert dict(cur.fetchone())["n"] == 0
+    assert post(client(store, on=True), record()).status_code == 204
+
+
+def test_the_switch_is_one_word_in_the_environment_and_off_without_it():
+    assert vl.is_on({"EXIT12N_VOICE_LOG": "on"}) is True
+    for env in ({}, {"EXIT12N_VOICE_LOG": ""}, {"EXIT12N_VOICE_LOG": "off"}, {"EXIT12N_VOICE_LOG": "1"}, {"EXIT12N_VOICE_LOG": "true"}):
+        assert vl.is_on(env) is False, env
+
+
+def test_the_ceiling_is_swept_by_count_as_well_as_by_the_hour(store):
+    """Review 2, finding 7: an hour is a long time for a flood; the table is brought back under its ceiling every so many rows."""
+    clock = Clock(1_794_840_000_000)
+    c = client(store, clock, max_rows=5, sweep_every_rows=10, per_device_per_min=1000, per_address_per_min=1000)
+    for i in range(30):
+        clock.ms += 1000  # 30 rows in 30 seconds: the hourly sweep never comes due
+        assert post(c, record(id=f"turn-{i:04d}-aaaaaaaaaaaa")).status_code == 204
+    with store._tx() as cur:
+        cur.execute("SELECT COUNT(*) AS n FROM voice_log")
+        assert dict(cur.fetchone())["n"] <= 5 + 10  # never more than the ceiling and one sweep's worth over it

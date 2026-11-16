@@ -139,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         with urllib.request.urlopen(req, timeout=30) as resp:
             got = json.load(resp)
     except urllib.error.HTTPError as e:
-        print(f"The API answered {e.code}: " + ("it has no voice log yet, or the key is not the one it holds" if e.code == 404 else e.read().decode()[:300]), file=sys.stderr)
+        print(f"The API answered {e.code}: " + ("the voice log is off for this environment, or it has none yet, or the key is not the one it holds" if e.code == 404 else e.read().decode()[:300]), file=sys.stderr)
         return 1
     records = got["records"]
     if a.json:

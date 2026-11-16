@@ -12,7 +12,7 @@ import { buildLine } from "@show-the-ground/13-know-the-build";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
-import { TurnLog, deviceOf, sendToTheApi, type Context } from "./35-record-each-turn";
+import { TurnLog, deviceOf, sendToTheApi, voiceLogIsOn, type Context } from "./35-record-each-turn";
 
 export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits: Visits): VoiceActions {
   return {
@@ -70,7 +70,7 @@ export function logTheTurns(locationOn: () => boolean | null): TurnLog {
  *  it between the two as the window changes. Typed words stand in where the browser has no speech recognition. */
 export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits, locationOn: () => boolean | null = () => null): Voice {
   const slot = document.getElementById("voice-slot");
-  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits), { turns: logTheTurns(locationOn) });
+  const voice = speakToTheMap(slot ?? document.body, voiceActions(app, ground, tools, visits), { turns: voiceLogIsOn() ? logTheTurns(locationOn) : undefined }); // no log, no sentence, where the build has it off
   const phone = window.matchMedia?.(PHONE_QUERY);
   const place = () => {
     const float = !slot || !!phone?.matches;

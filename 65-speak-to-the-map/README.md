@@ -30,14 +30,16 @@ On a phone the microphone floats on the right under the top bar, because the doc
 
 Every line said to the map, typed in its place, or lost to the recognizer leaves one record, so that "voice did not work for this" can be looked up: the time, the interim and final words with the recognizer's confidence and language, what the voice index made of them (the entry, how it was found, its score and the places that scored next) or that the model's walk was asked for, the action decided and by what, what the map did and where on the map (or the line it showed instead), how long each step took, the build of the page and of the API, the user agent, the viewport, whether the page ran from the home screen, and whether it had the visitor's location. Never the audio (the page has none), never an address, never where the visitor is. The page sends it when the turn ends (`35-record-each-turn.ts` to `POST /api/voice/log`, `40-vote-on-proposals/54-keep-the-voice-log.py`); a record the API did not take waits in localStorage and goes on the next load; a vote or a new proposal is sent when it asks and again under the same id when the tap, the cancel or the lapse settles it. Rows are kept 90 days.
 
-It is everyone's use of the microphone, on both sites, because the page cannot tell one phone from another. So the first tap on the microphone on a device shows one sentence, "What you say to the map is kept as text so we can fix what it gets wrong. No audio is kept.", and a device can name itself: opening the page once with `?device=eric-iphone` keeps that name in the browser (a home-screen copy has its own storage, so add it to the home screen from that link), and the name travels with each record. `?device=` takes it off.
+The log is off unless an environment turns it on: Riverside and staging do (`VOICE_LOG=on` in the two deploy scripts and `voiceLog` in `fast-lane.json`, kept in step by a test); Exit 12N production does not. Where it is off the page makes no log (nothing posted, no sentence at the microphone), both routes answer 404, and `/api/health` says `"voiceLog": false`.
+
+Where it is on, it is everyone's use of the microphone, because the page cannot tell one phone from another. So the first tap on the microphone on a device shows one sentence, "What you say to the map is kept as text so we can fix what it gets wrong. No audio is kept.", and a device can name itself: opening the page once with `?device=eric-iphone` keeps that name in the browser (a home-screen copy has its own storage, so add it to the home screen from that link), and the name travels with each record. `?device=` takes it off.
 
 Reading it is one command on this Mac, signed in to gcloud as an owner of the project (the key is in Secret Manager; nothing public can read the log):
 
     .venv/bin/python 65-speak-to-the-map/80-read-the-voice-log.py --env riverside --device eric-iphone
     .venv/bin/python 65-speak-to-the-map/80-read-the-voice-log.py --env riverside -n 50 --problems --since 2h
 
-`--problems` keeps the lines that failed or whose outcome hung on the model; `--since` and `--until` take `90m`, `2h`, `3d` or a local time; `--env production` reads Exit 12N's; `--json` prints the records as kept.
+`--problems` keeps the lines that failed or whose outcome hung on the model; `--since` and `--until` take `90m`, `2h`, `3d` or a local time; `--env staging` reads staging's (production's is off); `--json` prints the records as kept.
 
 ## Files
 

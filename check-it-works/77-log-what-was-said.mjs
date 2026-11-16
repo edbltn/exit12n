@@ -1,4 +1,4 @@
-// node check-it-works/77-log-what-was-said.mjs --url http://localhost:<your build>/ --api http://127.0.0.1:<your api>/api --key <its VOICE_LOG_READ_KEY> [--gl metal|swiftshader] [--out shots/m77-voice-log.png] [--allow-shared]
+// node check-it-works/77-log-what-was-said.mjs --url http://localhost:<your build>/ --api http://127.0.0.1:<your api>/api --key <its VOICE_LOG_READ_KEY> [--expect-off] [--gl metal|swiftshader] [--out shots/m77-voice-log.png] [--allow-shared]
 // The voice log (65-speak-to-the-map/35, POST /api/voice/log) on a phone profile, by touch, with a stand-in
 // SpeechRecognition: the first tap on the microphone shows the one sentence about the log; three lines are said, one the
 // voice index resolves, one that goes beyond it to the model, one the recognizer fails on; a fourth is said while the log's
@@ -6,7 +6,9 @@
 // (65-speak-to-the-map/80-read-the-voice-log.py) reads the device's records back from the API with the key, and they must
 // be those four, newest first, each with what was heard, what was decided, what the map did, the builds and the device;
 // without the key the API must answer 404. The page names its device for the log with ?device=, so only this run's
-// records are read. Works on either area. Refuses the shared stack unless --allow-shared.
+// records are read. Works on either area. Refuses the shared stack unless --allow-shared. With --expect-off, for a build
+// and an API where the log is off (every environment that has not turned it on): the first tap shows no sentence, a line
+// said posts nothing, a post by hand and a read with a key both answer 404, and /api/health says voiceLog false.
 import { chromium, devices } from "playwright";
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -94,6 +96,24 @@ try {
 
   let page = await open();
   if ((!api || new URL(api).port === "5112" || url.port === "5173") && !args.includes("--allow-shared")) throw new Error(`refusing the shared stack (${url.host}, API ${api}): pass your own --url/--api, or --allow-shared`);
+  if (args.includes("--expect-off")) {
+    // where the voice log is off (every environment that has not turned it on): no sentence, nothing posted, nothing answers
+    const health = await fetch(`${api}/health`).then((r) => r.json());
+    await page.locator("#voice-mic").tap();
+    await page.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
+    const sentence = await page.locator("#voice-note").isVisible();
+    await page.evaluate(() => window.__speak("hide the trees", 0.9));
+    const line = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v.line : null; }, null, { timeout: 30_000 })).jsonValue();
+    await page.waitForTimeout(2500);
+    const kept = await page.evaluate(() => localStorage.getItem("exit12n.voiceLog"));
+    const byHand = await page.evaluate((a) => fetch(`${a}/voice/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => r.status, () => "blocked"), api);
+    const reading = await fetch(`${api}/voice/log`, { headers: { "X-Voice-Log-Key": key || "any" } }).then((r) => r.status);
+    say("Off here: no sentence, nothing posted, nothing answers", health.voiceLog === false && !sentence && line === "Hiding the trees" && posts.length === 0 && kept === null && byHand === 404 && reading === 404,
+      `health says voiceLog ${health.voiceLog}; the sentence ${sentence ? "shown" : "not shown"}; "hide the trees" → "${line}"; ${posts.length} record(s) posted, ${kept === null ? "none" : "some"} waiting; a post by hand ${byHand}, a read with a key ${reading}`);
+    await page.evaluate(() => window.exit12n.setLayer?.("trees", true));
+    say("No page errors", errors.filter((e) => !/Failed to load resource.*404/.test(e)).length === 0, errors.length ? errors.slice(0, 3).join(" | ") : "none");
+    throw new Error("done");
+  }
   if (!key) throw new Error("--key (the API's VOICE_LOG_READ_KEY) is needed to read the log back");
   const area = (await page.evaluate(() => document.body.dataset.area)) || "exit12n";
   const lines = LINES[area];
@@ -181,7 +201,7 @@ try {
   await page.evaluate(() => window.exit12n.setLayer?.("trees", true)); // as it was
   say("No page errors", errors.length === 0, errors.length ? errors.slice(0, 4).join(" | ") : "none");
 } catch (e) {
-  say("Log what was said", false, `stopped: ${String(e?.message ?? e).slice(0, 400)}`);
+  if (String(e?.message) !== "done") say("Log what was said", false, `stopped: ${String(e?.message ?? e).slice(0, 400)}`);
 } finally {
   await browser.close();
 }
