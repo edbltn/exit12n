@@ -57,6 +57,10 @@ export function photoRowHtml(photo: { url: string | null; canAdd: boolean; busy:
 }
 
 /** The photos the API holds, by drawing id: what has one, the address of each, and putting one. */
+let inFlight = 0;
+/** How many photos are being made small or sent right now: the page is not reloaded for a new build under one (20-show-the-ground/16). */
+export function photosInFlight(): number { return inFlight; }
+
 export class PhotoClient {
   private have = new Set<string>();
   constructor(private voterId: () => string, private base: string = API_BASE) {}
@@ -75,6 +79,11 @@ export class PhotoClient {
   async put(id: string, file: File): Promise<void> {
     const why = whyNotThisFile(file);
     if (why) throw new Error(why);
+    inFlight++;
+    try { await this.send(id, file); } finally { inFlight--; }
+  }
+
+  private async send(id: string, file: File): Promise<void> {
     const blob = await plainJpeg(file);
     const r = await fetchWithin(`${this.base}/submissions/${encodeURIComponent(id)}/photo`, { method: "PUT", headers: { "Content-Type": "image/jpeg", "X-Voter-Id": this.voterId() }, body: blob }, "PUT photo", 30_000);
     if (!r.ok) throw new HttpError("PUT photo", r.status, await r.text());

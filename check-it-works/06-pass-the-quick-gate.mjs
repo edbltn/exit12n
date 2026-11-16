@@ -2,7 +2,8 @@
 // The fast lane's headless stage (70-deploy-the-prototype/80-ship-a-fix.sh runs it inside one hold of the machine
 // lock): against the folder that is about to be published, byte for byte, the voice checks 74, 76 and 77 on a scratch
 // API of its own (this checkout's API code on a throwaway SQLite database, so an API fix is under test too), and 79,
-// the load a phone will make through the loader, the builds service and the signed pointer. The four run at once, on
+// the load a phone will make through the loader, the builds service and the signed pointer, twice: as it is, and with
+// the service refusing the stylesheet (the app must still start, once). The five run at once, on
 // this Mac's GPU where there is one (still headless), and each prints its verdicts and its time. Exits 1 if any fails.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -58,6 +59,7 @@ try {
     run("76-find-a-place-by-voice.mjs", [...local, "--out", `${shots}-76.png`]),
     run("77-log-what-was-said.mjs", [...local, "--key", key, "--out", `${shots}-77.png`]),
     run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), "--out", `${shots}-79.png`]),
+    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), "--fail-the-stylesheet", "--out", `${shots}-79-no-stylesheet.png`]).then((r) => ({ ...r, name: "79 with the stylesheet refused" })),
   ]);
   ok = results.every((r) => r.code === 0);
   for (const r of results) {

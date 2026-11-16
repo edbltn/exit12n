@@ -13,7 +13,8 @@
 // stylesheet only for another build.
 // The script and the stylesheet are loaded with Subresource Integrity from the hashes the source named, and the app's
 // workers are started from the same hashes (20-show-the-ground/14-start-a-worker.ts): no code runs that was not named
-// by a signed pointer or by the site itself. What was chosen is left on `window.__exit12nBoot` for the app
+// by a signed pointer or by the site itself. What was chosen is left on `window.__exit12nBoot` (and every build tried, on
+// `__exit12nBoots`) for the app
 // (20-show-the-ground/13-know-the-build.ts), which goes on asking for a newer one (16-take-a-new-build.ts).
 
 /** A build as the page needs it: its name, its entry script and stylesheets (paths under its root), and the integrity
@@ -177,21 +178,32 @@ export async function chooseTheBuilds(config: LoaderConfig, deps: LoaderDeps): P
   return { first: first!, rest: async () => rest };
 }
 
-/** Load `first`; if its script or a stylesheet does not load or fails its integrity, take back what was added and load
- *  the next of `rest`. A stylesheet the page already carries (the build it was published with) is left as it is. */
+/** How long a build's script is waited for before the next source is tried (never the last source's: there is nothing
+ *  behind it). A phone on a slow connection takes a few seconds over 400 KB; a service that has stalled takes for ever. */
+export const SCRIPT_WAIT_MS = 12_000;
+/** How long after a stylesheet failed it is asked for once more. */
+const STYLESHEET_AGAIN_MS = 2000;
+
+/** Load `first`; if its script is not there, fails its integrity or has not come in SCRIPT_WAIT_MS, take back what was
+ *  added and load the next of `rest`. A script that was put in the page runs when its bytes arrive, taken out again or
+ *  not, so only a script that failed is known not to run: the app itself refuses to start a second time
+ *  (05-start-the-app.ts), and finds the build it belongs to among `__exit12nBoots` by its own address
+ *  (20-show-the-ground/13-know-the-build.ts). A stylesheet that fails never changes the build: it is asked for once
+ *  more, and then the page keeps the stylesheet it was published with. */
 export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Document = document, win: Window = window): void {
   const boot = first;
-  (win as unknown as { __exit12nBoot?: Boot }).__exit12nBoot = boot;
+  const w = win as unknown as { __exit12nBoot?: Boot; __exit12nBoots?: Boot[] };
+  w.__exit12nBoot = boot;
+  (w.__exit12nBoots ??= []).push(boot);
   const made: HTMLElement[] = [];
-  let failed = false;
-  const fail = (what: string) => () => {
-    if (failed) return;
-    failed = true;
-    // not there, or not the bytes that were named: take it all back and try the next source
+  let over = false; // this build's script came, or it was given up
+  const next = (why: string) => {
+    if (over) return;
+    over = true;
     for (const el of made) el.remove();
-    boot.notes.push(`${boot.source}: ${what} did not load`);
-    void rest().then((next) => {
-      const [then, ...after] = next;
+    boot.notes.push(`${boot.source}: ${why}`);
+    void rest().then((behind) => {
+      const [then, ...after] = behind;
       if (!then) { console.error("exit12n: no build could be loaded", boot.notes); return; }
       then.notes = boot.notes;
       loadTheBuild(then, async () => after, doc, win);
@@ -201,25 +213,43 @@ export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Docu
     const el = doc.createElement(name);
     el.setAttribute("integrity", boot.info.integrity[at]!);
     el.setAttribute("crossorigin", "anonymous");
-    el.addEventListener("error", fail(at));
     made.push(el);
     return el;
   };
   // the stylesheet tag the page was published with (00-set-up/40-put-in-the-loader.ts marks it)
   const own = Array.from(doc.querySelectorAll?.("link[data-exit12n-own]") ?? []) as HTMLLinkElement[];
-  for (const css of boot.info.css) {
-    if (own.some((l) => l.href === boot.root + css)) continue; // the page's own tag already asked for it
+  const style = (css: string, again: boolean) => {
     const link = tag("link", css);
     link.rel = "stylesheet";
     link.href = boot.root + css;
     // another build's stylesheet takes the place of the page's own once it is in, so the two never mix
     link.addEventListener("load", () => { for (const l of own) l.remove(); });
+    link.addEventListener("error", () => {
+      link.remove();
+      if (over && w.__exit12nBoot !== boot) return; // the build was given up meanwhile
+      if (again) setTimeout(() => { if (w.__exit12nBoot === boot) style(css, false); }, STYLESHEET_AGAIN_MS);
+      else boot.notes.push(`${boot.source}: the stylesheet ${css} did not load, twice; the page keeps its own`);
+    });
     doc.head.append(link);
+  };
+  for (const css of boot.info.css) {
+    if (own.some((l) => l.href === boot.root + css)) continue; // the page's own tag already asked for it
+    style(css, true);
   }
   const script = tag("script", boot.info.entry);
   script.type = "module";
   script.src = boot.root + boot.info.entry;
-  doc.head.append(script);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  script.addEventListener("load", () => { over = true; clearTimeout(timer); });
+  script.addEventListener("error", () => { clearTimeout(timer); next(`${boot.info.entry} did not load`); }); // it will never run
+  const put = () => {
+    doc.head.append(script);
+    // behind this build there may be another; behind the last there is nothing, so it is never given up
+    void rest().then((behind) => { if (behind.length && !over) timer = setTimeout(() => next(`${boot.info.entry} had not loaded in ${SCRIPT_WAIT_MS / 1000} s`), SCRIPT_WAIT_MS); });
+  };
+  // the app looks for the page's own elements the moment it runs: not before the page has been read to its end
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", put, { once: true });
+  else put();
 }
 
 /** What index.html runs. */
