@@ -16,6 +16,13 @@ export const BUILD_ID: string = BOOT?.info.build ?? "dev";
 /** Where this build's files are, ending in a slash: every data file and worker is fetched from under it. */
 export const BUILD_ROOT: string = BOOT?.root ?? import.meta.env.BASE_URL;
 
+/** Where this build's data is (the ground, the structures): a root named by the data's own content when the fast lane's
+ *  pointer gives one, so a release that changed only the page leaves every data file at the address the browser already
+ *  has; else the build's root. Taken only when it is under the builds service's own address. */
+const dataRoot = (BOOT?.info as { dataRoot?: unknown } | undefined)?.dataRoot;
+export const DATA_ROOT: string = typeof dataRoot === "string" && !!BOOT?.config.pointer && dataRoot.startsWith(BOOT.config.pointer.root) && /^data-[0-9a-f]{32}\/$/.test(dataRoot.slice(BOOT.config.pointer.root.length))
+  ? dataRoot : BUILD_ROOT;
+
 /** The release this page is level with: the one that named its build, then each later one whose page is the same,
  *  file for file (16-take-a-new-build.ts moves it on). `seq` is null when the site's own copy loaded. */
 const level: { build: string; seq: number | null } = { build: BUILD_ID, seq: BOOT?.pointer?.seq ?? null };

@@ -202,7 +202,7 @@ try {
   // as Riverside's list had none): the decision endpoint's answer for each, then the confirm line naming it; nothing is placed
   const choices = JSON.parse(readFileSync(new URL("../65-speak-to-the-map/choices-by-area.json", import.meta.url), "utf8"));
   const types = choices[area === "exit12n" ? "exit12n" : area].types;
-  const wrong = [];
+  const wrong = [], nBefore = await count();
   for (const t of types.slice(0, area === "exit12n" ? 8 : 99)) {
     // a report type's own name ends in "here" ("Tree wanted here"): that is where he stands, not part of the name
     const said = `add a ${t.names[0].toLowerCase().replace(/ (near )?here$/, "")}`;
@@ -211,7 +211,7 @@ try {
     await page.evaluate(() => document.getElementById("voice-cancel")?.click());
     if (d.decided.action !== `add:${t.id}` || d.view.state !== "confirm") wrong.push(`${said} → ${d.decided.action} (${d.view.state})`);
   }
-  say("Each type of the Add list by voice", wrong.length === 0 && (await count()) === n0 + 1, `${types.length} types${area === "exit12n" ? " (the first 8)" : ""}${wrong.length ? `; wrong: ${wrong.join("; ")}` : ", each decided as its own add and asked for the tap"}`);
+  say("Each type of the Add list by voice", wrong.length === 0 && (await count()) === nBefore, `${types.length} types${area === "exit12n" ? " (the first 8)" : ""}${wrong.length ? `; wrong: ${wrong.join("; ")}` : ", each decided as its own add and asked for the tap"}`);
 
   // a line to leave alone (the camera first at rest)
   await settle();
