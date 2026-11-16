@@ -138,6 +138,10 @@ export class Region {
       const j0 = Math.max(0, Math.floor((Math.min(ay!, by!) - clampM - s) / bh)), j1 = Math.min(B - 1, Math.floor((Math.max(ay!, by!) + clampM - s) / bh));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) buckets[j * B + i]!.push(k);
     });
+    // the segments flat, with their vectors and squared lengths, so the texel loop allocates nothing and takes one square root a texel
+    const nSeg = segs.length, sax = new Float64Array(nSeg), say = new Float64Array(nSeg), sex = new Float64Array(nSeg), sey = new Float64Array(nSeg), sl2 = new Float64Array(nSeg);
+    segs.forEach(([ax, ay, bx, by], k) => { sax[k] = ax!; say[k] = ay!; sex[k] = bx! - ax!; sey[k] = by! - ay!; sl2[k] = sex[k]! * sex[k]! + sey[k]! * sey[k]!; });
+    const clamp2 = clampM * clampM;
     const out = new Float32Array(size * size);
     for (let j = 0; j < size; j++) {
       const y = s + (j + 0.5) * dy;
@@ -146,16 +150,18 @@ export class Region {
       for (const [ax, ay, bx, by] of segs) if ((ay! > y) !== (by! > y)) xs.push(ax! + ((y - ay!) * (bx! - ax!)) / (by! - ay!));
       xs.sort((a, b) => a - b);
       let c = 0;
+      const row = Math.min(B - 1, Math.floor((y - s) / bh)) * B;
       for (let i = 0; i < size; i++) {
         const x = w + (i + 0.5) * dx;
         while (c < xs.length && xs[c]! < x) c++;
-        let d = clampM;
-        for (const k of buckets[Math.min(B - 1, Math.floor((y - s) / bh)) * B + Math.min(B - 1, Math.floor((x - w) / bw))]!) {
-          const [ax, ay, bx, by] = segs[k]! as [number, number, number, number];
-          const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+        let d2 = clamp2;
+        for (const k of buckets[row + Math.min(B - 1, Math.floor((x - w) / bw))]!) {
+          const ex = sex[k]!, ey = sey[k]!, l2 = sl2[k]!, ax = sax[k]!, ay = say[k]!;
           const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2));
-          d = Math.min(d, Math.hypot(x - (ax + t * ex), y - (ay + t * ey)));
+          const px = x - (ax + t * ex), py = y - (ay + t * ey), q = px * px + py * py;
+          if (q < d2) d2 = q;
         }
+        const d = Math.sqrt(d2);
         out[j * size + i] = c % 2 === 1 ? -d : d;
       }
     }
