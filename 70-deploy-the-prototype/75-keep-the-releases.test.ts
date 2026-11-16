@@ -1,10 +1,10 @@
 import { createHash, generateKeyPairSync, sign as signWith, verify } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error a plain module that node runs as it is
-import { candidate, derToRaw, describeTheBuild, flip, notAdditive, pointerBackTo, pointerFor, schemaStops, verified } from "./75-keep-the-releases.mjs";
+import { candidate, derToRaw, describeTheBuild, fetchTheBuild, flip, notAdditive, pointerBackTo, pointerFor, schemaStops, verified } from "./75-keep-the-releases.mjs";
 
 function built(over: Record<string, unknown> = {}) {
   const dist = mkdtempSync(join(tmpdir(), "exit12n-dist-"));
@@ -20,9 +20,9 @@ function built(over: Record<string, unknown> = {}) {
 }
 
 describe("a build, for the bucket", () => {
-  it("lists every file but the page itself, each by its hash", () => {
+  it("lists every file, each by its hash", () => {
     const { info, manifest } = describeTheBuild(built(), "riverside");
-    expect(Object.keys(manifest.files).sort()).toEqual(["10-fetch-the-ground/data/site.json", "assets/index-a.css", "assets/index-a.js", "build.json"]);
+    expect(Object.keys(manifest.files).sort()).toEqual(["10-fetch-the-ground/data/site.json", "assets/index-a.css", "assets/index-a.js", "build.json", "index.html"]);
     expect(manifest.files["assets/index-a.js"]).toEqual({ sha256: createHash("sha256").update("console.log(1)").digest("hex"), bytes: 14 });
     expect(manifest).toMatchObject({ v: 1, env: "riverside", build: "20261116T143210Z-abc1234", commit: "c".repeat(40) });
     expect(info.entry).toBe("assets/index-a.js");
@@ -36,6 +36,10 @@ describe("a build, for the bucket", () => {
     const dist = built();
     writeFileSync(join(dist, "10-fetch-the-ground/data/site.json"), '{"changed":true}');
     expect(describeTheBuild(dist, "riverside").info.content).not.toBe(a.info.content); // a data file changed: another page
+    const page = built();
+    writeFileSync(join(page, "index.html"), "<!doctype html><p>another commit's loader settings</p>");
+    expect(describeTheBuild(page, "riverside").info.content).toBe(a.info.content); // the page itself names the commit: not content
+    expect(() => describeTheBuild(built({ content: "0".repeat(64) }), "riverside")).toThrow(/build again/); // build.json and the files must agree
   });
 
   it("is refused when it was built from files that are not a commit, for another environment, or names a file it lacks", () => {
@@ -83,6 +87,27 @@ describe("publishing", () => {
     expect(wrote).toEqual(["pointers/riverside/current.json if 41", "releases/riverside/000007.json if 0"]);
   });
 
+  it("counts as published when the pointer's write answered an error but the pointer is the candidate (the answer was lost, not the write)", async () => {
+    // review 2, finding 8: a retried conditional write comes back 412; the ship must not then move the API's traffic back under a pointer that did flip
+    const c = cand(7);
+    const wrote: string[] = [];
+    const lost = { write: async (name: string) => { if (name.startsWith("pointers/")) throw new Error("writing pointers/riverside/current.json: 412"); wrote.push(name); return true; },
+      read: async () => ({ body: Buffer.from(JSON.stringify(c.signed)), generation: "42" }) };
+    expect(await flip("riverside", c, lost)).toBe(7);
+    expect(wrote).toEqual(["releases/riverside/000007.json"]);
+    const really = { ...lost, read: async () => ({ body: Buffer.from(JSON.stringify(cand(6).signed)), generation: "41" }) }; // the pointer is still the old one: a real failure
+    await expect(flip("riverside", c, really)).rejects.toThrow(/412/);
+    const gone = { ...lost, read: async () => { throw new Error("no answer"); } }; // cannot tell: say it failed, and say that it may not have
+    await expect(flip("riverside", c, gone)).rejects.toThrow(/412.*could not be read back/s);
+  });
+
+  it("is made on the pointer the second look saw: if it changed since, there is no candidate", async () => {
+    // review 2, finding 10: the precondition must cover the whole stretch from the second look to the flip
+    const io = { current: async () => ({ payload: { seq: 6 }, generation: "43" }), list: async () => [], sign: async (payload: string) => ({ payload, sig: "s" }) };
+    await expect(candidate("riverside", (seq: number) => ({ seq }), io, "41")).rejects.toThrow(/changed since it was looked at/);
+    expect((await candidate("riverside", (seq: number) => ({ seq }), io, "43")).after).toBe("43");
+  });
+
   it("is published even if its record cannot be written", async () => {
     const io = { write: async (name: string) => { if (name.startsWith("releases/")) throw new Error("503"); return true; } };
     expect(await flip("riverside", cand(9), io)).toBe(9);
@@ -115,6 +140,32 @@ describe("what is read back from the bucket", () => {
     expect(() => verified(signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: {} }), "pointer", publicKey)).toThrow(/a signed manifest where a pointer belongs/);
     expect(verified(signed({ ...old, kind: undefined }), "pointer", publicKey).seq).toBe(4); // releases from before the kind was named, by their shape
     expect(() => verified(null, "pointer", publicKey)).toThrow();
+  });
+
+  it("gives a published build back whole, each file checked against the signed manifest (what a rollback puts on the site again)", async () => {
+    // review 2, finding 6: after a rollback the site's own copy must be the build that is live, not the one rolled back
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+    const files = { "index.html": "<!doctype html><p>the page</p>", "build.json": '{"build":"B"}', "assets/index-a.js": "console.log(1)" };
+    const manifest = signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: Object.fromEntries(Object.entries(files).map(([f, text]) => [f, { sha256: sha(text), bytes: text.length }])) });
+    const bucket: Record<string, string> = { "manifests/riverside/B.json": JSON.stringify(manifest), ...Object.fromEntries(Object.values(files).map((text) => [`blobs/${sha(text)}`, text])) };
+    const io = (b: Record<string, string>) => ({ read: async (name: string) => (b[name] === undefined ? null : { body: Buffer.from(b[name]!), generation: "1" }) });
+    const out = mkdtempSync(join(tmpdir(), "exit12n-fetch-"));
+    expect(await fetchTheBuild("riverside", "B", out, io(bucket), publicKey)).toEqual({ build: "B", files: 3, out });
+    for (const [f, text] of Object.entries(files)) expect(readFileSync(join(out, f), "utf8")).toBe(text);
+
+    const again = () => mkdtempSync(join(tmpdir(), "exit12n-fetch-"));
+    await expect(fetchTheBuild("riverside", "C", again(), io(bucket), publicKey)).rejects.toThrow(/no build C/);
+    const swapped = { ...bucket, [`blobs/${sha(files["index.html"])}`]: "<script>someone else's page</script>" }; // a writer of the bucket cannot change what goes on the site
+    await expect(fetchTheBuild("riverside", "B", again(), io(swapped), publicKey)).rejects.toThrow(/not in the bucket as it was signed/);
+    const stranger = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+    const forged = { ...bucket, "manifests/riverside/B.json": JSON.stringify(signed(JSON.parse(manifest.payload), stranger)) };
+    await expect(fetchTheBuild("riverside", "B", again(), io(forged), publicKey)).rejects.toThrow(/signature/);
+    const noPage = signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: { "build.json": { sha256: sha(files["build.json"]), bytes: 13 } } }); // published before the page itself was kept
+    await expect(fetchTheBuild("riverside", "B", again(), io({ ...bucket, "manifests/riverside/B.json": JSON.stringify(noPage) }), publicKey)).rejects.toThrow(/before the page itself was kept/);
+    const outside = signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: { "index.html": { sha256: sha(files["index.html"]), bytes: 1 }, "../../etc/x": { sha256: sha(files["build.json"]), bytes: 1 } } });
+    await expect(fetchTheBuild("riverside", "B", again(), io({ ...bucket, "manifests/riverside/B.json": JSON.stringify(outside) }), publicKey)).rejects.toThrow(/not a path under the build/);
+    const other = signed({ ...JSON.parse(manifest.payload), build: "A" }); // another build's manifest under this build's name
+    await expect(fetchTheBuild("riverside", "B", again(), io({ ...bucket, "manifests/riverside/B.json": JSON.stringify(other) }), publicKey)).rejects.toThrow(/is the manifest of A/);
   });
 
   it("is never signed again whole: a pointer back to a release carries that release's page and API and nothing else", () => {

@@ -38,11 +38,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$ENVIRONMENT" in
-  production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api ;;
-  staging) NAME=exit12n-staging DB=exit12n_staging APP_ENV=staging MAX=2 DEFAULT_SERVICE=exit12n-api-staging ;;
+  # VOICE_LOG: whether the API keeps the voice log (54-keep-the-voice-log.py); off unless an environment turns it on
+  production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api VOICE_LOG=off ;;
+  staging) NAME=exit12n-staging DB=exit12n_staging APP_ENV=staging MAX=2 DEFAULT_SERVICE=exit12n-api-staging VOICE_LOG=on ;;
   # the Riverside Park prototype: its own service, database, user and secrets; EXIT12N_AREA turns on its photos (kept in its
   # Postgres) and its data folder; at most 2 instances
-  riverside) NAME=exit12n-riverside DB=exit12n_riverside APP_ENV=prod MAX=2 DEFAULT_SERVICE=exit12n-api-riverside AREA=riverside-85-120 ;;
+  riverside) NAME=exit12n-riverside DB=exit12n_riverside APP_ENV=prod MAX=2 DEFAULT_SERVICE=exit12n-api-riverside AREA=riverside-85-120 VOICE_LOG=on ;;
   *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 SERVICE="${SERVICE:-$DEFAULT_SERVICE}"
@@ -178,7 +179,7 @@ deploy() {
   # EXIT12N_BUILD names the build (05-name-the-build.sh): /api/health says it and every voice record carries it.
   # EXIT12N_IMAGE_KEY names what the image was built from (72-pack-the-api.py): while the fast lane finds it unchanged, a
   # fix is a bundle on this image and needs no build. No bundle is named here, so the image's own files run.
-  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV,EXIT12N_BUILD=$("$HERE/05-name-the-build.sh"),EXIT12N_IMAGE_KEY=$(python3 "$HERE/72-pack-the-api.py" --image-key)"
+  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV,EXIT12N_BUILD=$("$HERE/05-name-the-build.sh"),EXIT12N_IMAGE_KEY=$(python3 "$HERE/72-pack-the-api.py" --image-key),EXIT12N_VOICE_LOG=$VOICE_LOG"
   if [ -n "$AREA" ]; then
     # the area's origin for the GeoJSON export: the image holds no data folders, so _origin() reads these (50-serve-the-votes.py)
     local origin
@@ -195,7 +196,11 @@ deploy() {
   local token_secret="${CLOUDFLARE_TOKEN_SECRET:-cloudflare-ai-token-prod}"
   # Only a secret that is surely absent is skipped: the Actions' deployer may not read Secret Manager at all (it needs
   # no such role to mount one: the runtime account reads it), so a refusal to describe it is not an absence.
-  if [ "$token_secret" != none ] && gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null | grep -q NOT_FOUND; then
+  # (gcloud's words are kept first and read afterwards: in a pipe, under pipefail, gcloud's own failure would be the
+  # pipe's, and the branch for an absent secret could never be taken)
+  local said=""
+  [ "$token_secret" = none ] || said="$(gcloud secrets describe "$token_secret" "${G[@]}" 2>&1 >/dev/null || true)"
+  if printf '%s' "$said" | grep -q NOT_FOUND; then
     echo "== no secret $token_secret in $PROJECT: deploying without the decision model" >&2
     token_secret=none
   fi
@@ -210,7 +215,8 @@ deploy() {
   fi
   # The voice log's read key, unless it is surely absent (the same rule as the model's token above: the Actions'
   # deployer cannot describe a secret it can still mount). Provisioning makes it: run this script without --deploy-only once.
-  if gcloud secrets describe "$VOICE_LOG_SECRET" "${G[@]}" 2>&1 >/dev/null | grep -q NOT_FOUND; then
+  said="$(gcloud secrets describe "$VOICE_LOG_SECRET" "${G[@]}" 2>&1 >/dev/null || true)"
+  if printf '%s' "$said" | grep -q NOT_FOUND; then
     echo "== no secret $VOICE_LOG_SECRET in $PROJECT: the voice log is written but cannot be read until it is provisioned" >&2
   else
     secrets="$secrets,VOICE_LOG_READ_KEY=$VOICE_LOG_SECRET:latest"

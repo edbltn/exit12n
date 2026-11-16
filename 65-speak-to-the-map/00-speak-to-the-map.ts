@@ -12,7 +12,7 @@ import { buildLine } from "@show-the-ground/13-know-the-build";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
-import { TurnLog, deviceOf, sendToTheApi, type Context } from "./35-record-each-turn";
+import { TurnLog, deviceOf, sendToTheApi, voiceLogIsOn, type Context } from "./35-record-each-turn";
 import { askWhereYouAre } from "@show-the-ground/39-find-where-you-stand";
 import { hereFrom, type Here } from "./24-find-where-here-is";
 import { besideThe, type Obstacle } from "./26-put-it-beside";
@@ -87,5 +87,5 @@ export function logTheTurns(locationOn: () => boolean | null): TurnLog {
  *  floating under it), and what it says in `#voice-says` under the bar (the chrome makes both, 20/70's `endTheBar`).
  *  Typed words stand in where the browser has no speech recognition. */
 export function speakToTheMapHere(app: App, ground: Ground, tools: DrawTools, visits: Visits, locationOn: () => boolean | null = () => null): Voice {
-  return speakToTheMap(document.getElementById("voice-slot")!, voiceActions(app, ground, tools, visits), { turns: logTheTurns(locationOn), says: document.getElementById("voice-says") });
+  return speakToTheMap(document.getElementById("voice-slot")!, voiceActions(app, ground, tools, visits), { turns: voiceLogIsOn() ? logTheTurns(locationOn) : undefined, says: document.getElementById("voice-says") });
 }

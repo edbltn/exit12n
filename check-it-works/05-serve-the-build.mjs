@@ -72,7 +72,7 @@ try {
     if (!existsSync(py)) throw new Error("no .venv: run  uv venv --python 3.12 && uv pip install -r 00-set-up/requirements.txt");
     const pythonPath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"].map((d) => join(root, d)).join(":");
     const a = start("votes API", py, ["-m", "uvicorn", "serve_the_votes:app", "--port", String(apiPort), "--host", "127.0.0.1", "--app-dir", "40-vote-on-proposals", "--ws", "websockets", "--log-level", "warning"],
-      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, TALES_BASE_URL: `http://localhost:${talesPort}`, EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: voiceLogKey,
+      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, TALES_BASE_URL: `http://localhost:${talesPort}`, EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: voiceLogKey, EXIT12N_VOICE_LOG: "on",
         DECIDE_PER_CLIENT_PER_MIN: "600" }); // the voice checks say more than 30 lines a minute between them when they run on the GPU
     await healthy("votes API", a.child, `http://127.0.0.1:${apiPort}/api/health`, a.log);
     const t = start("fake Tales room", py, ["60-describe-hotspots/20-fake-a-tales-room.py"],
@@ -82,7 +82,7 @@ try {
   }
 
   if (!args.includes("--skip-build")) {
-    const built = spawnSync("npx", ["vite", "build", "--outDir", dist, "--emptyOutDir"], { cwd: root, stdio: "inherit", env: { ...process.env, VITE_API_URL: api, EXIT12N_FAST_LANE: "off" } }); // no fast lane to ask from localhost; the bundle runs under any --base
+    const built = spawnSync("npx", ["vite", "build", "--outDir", dist, "--emptyOutDir"], { cwd: root, stdio: "inherit", env: { ...process.env, VITE_API_URL: api, EXIT12N_FAST_LANE: "off", VITE_VOICE_LOG: "on" } }); // the voice log on, so 77 has it to check (production's build has it off) // no fast lane to ask from localhost; the bundle runs under any --base
     if (built.status !== 0) { console.log("Build: FAIL"); throw new Error("the build failed"); }
   } else {
     // the bundle carries its API's URL: a bundle built for another API would test that one

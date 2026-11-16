@@ -46,7 +46,7 @@ try {
   const pythonPath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"].map((d) => join(root, d)).join(":");
   const areaEnv = area ? { EXIT12N_AREA: area, ...originOf(area) } : {};
   const api = start(join(root, ".venv/bin/python"), ["-m", "uvicorn", "serve_the_votes:app", "--port", String(apiPort), "--host", "127.0.0.1", "--app-dir", "40-vote-on-proposals", "--ws", "websockets", "--log-level", "warning"],
-    { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: join(tmp, "votes.sqlite"), EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: key, EXIT12N_BUILD: "the-quick-gate", DECIDE_PER_CLIENT_PER_MIN: "600", ...areaEnv });
+    { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: join(tmp, "votes.sqlite"), EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: key, EXIT12N_VOICE_LOG: "on", EXIT12N_BUILD: "the-quick-gate", DECIDE_PER_CLIENT_PER_MIN: "600", ...areaEnv });
   const apiUrl = `http://127.0.0.1:${apiPort}/api`;
   const web = start("node", [join(root, "check-it-works/04-serve-a-build.mjs"), "--dist", dist, "--port", String(webPort), "--base", "/site/", "--api", apiUrl]);
   const url = `http://127.0.0.1:${webPort}/site/`;

@@ -1,7 +1,8 @@
 // One record for each line said to the map (or typed), sent to the API when the turn ends (POST /api/voice/log,
 // 40-vote-on-proposals/54-keep-the-voice-log.py), so that "voice did not work for this" can be looked up afterwards:
 // what the phone heard, what the decision endpoint and the voice index made of it, what the map did or the line it
-// showed instead, how long each step took, and which build ran on which kind of device. It is everyone's use of the
+// showed instead, how long each step took, and which build ran on which kind of device. Only where the build turns it
+// on (`voiceLogIsOn`: Riverside and staging). There it is everyone's use of the
 // microphone, and the page says so where the microphone is first tapped (NOTICE). Never the audio (the page has none),
 // never an address, never where the visitor is: only whether the page had their location.
 //
@@ -11,6 +12,13 @@
 import { fetchWithin } from "@vote-on-proposals/40-store-through-the-api";
 import type { VoiceAction } from "./10-list-the-actions";
 import type { Decided, FoundPlace } from "./20-ask-for-a-decision";
+
+/** Whether this build keeps a voice log: only one built with VITE_VOICE_LOG=on (Riverside and staging,
+ *  70-deploy-the-prototype/10-build-the-client.sh). Anywhere else the page makes no log: nothing is posted, and the
+ *  microphone shows no sentence. */
+export function voiceLogIsOn(flag: string | undefined = import.meta.env.VITE_VOICE_LOG as string | undefined): boolean {
+  return flag === "on";
+}
 
 /** The page's one sentence about the log, shown where the microphone is first tapped. */
 export const NOTICE = "What you say to the map is kept as text so we can fix what it gets wrong. No audio is kept.";

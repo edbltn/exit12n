@@ -355,3 +355,13 @@ def test_each_type_in_an_add_list_is_added_by_its_plain_names(area, type_id, nam
         got = dc.match_locally(said, choices)
         assert got.sure and got.best.id == f"add:{type_id}", f"{said!r}: {got.best.id if got.best else None} score {got.score} lead {got.lead}"
         assert got.confidence >= 0.3
+
+
+def test_another_apps_server_gets_the_answer_in_the_shape_it_always_had(store, monkeypatch):
+    """Review 2: the endpoint is shared. A caller that comes with the secret (a server) gets no `ms`; this app's page does."""
+    monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret")
+    c = client_with(store, FakeModel())
+    theirs = ask(c, "show me the basketball court", headers={"X-Decide-Key": "s3cret"}).json()
+    assert set(theirs) == {"action", "confidence", "by", "cached"}
+    ours = ask(c, "show me the basketball court").json()
+    assert set(ours) == {"action", "confidence", "by", "cached", "ms"}
