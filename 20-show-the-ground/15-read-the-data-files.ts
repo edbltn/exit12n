@@ -156,8 +156,27 @@ export class MissingFile extends Error {
   constructor(readonly url: string, status: number) { super(`${url}: not found (${status})`); }
 }
 
+/** What a download started early holds: the answer's status and bytes, for the one reader that takes it. */
+interface Early { status: number; statusText: string; type: string; bytes: ArrayBuffer }
+const early = new Map<string, Promise<Early>>();
+
+/** Start downloading a data file now, at the given priority, for whoever reads it next (17-start-the-downloads): the reader
+ *  takes what has come, or waits for what is coming, instead of starting the download itself. A failed early download is
+ *  forgotten, and the reader asks the network afresh. */
+export function downloadEarly(url: string, priority: "high" | "low" = "low"): Promise<Early> {
+  let p = early.get(url);
+  if (!p) {
+    p = fetch(url, { priority }).then(async (r) => ({ status: r.status, statusText: r.statusText, type: r.headers.get("content-type") ?? "", bytes: await r.arrayBuffer() }));
+    p.catch(() => { if (early.get(url) === p) early.delete(url); });
+    early.set(url, p);
+  }
+  return p;
+}
+
 async function fetchPresent(url: string): Promise<Response> {
-  const r = await fetch(url);
+  const e = early.get(url);
+  early.delete(url); // one reader takes it; a second read (a reload, another step) asks again, and the browser's cache answers
+  const r = e ? await e.then((d) => new Response(d.bytes, { status: d.status, statusText: d.statusText, headers: { "content-type": d.type } }), () => fetch(url)) : await fetch(url);
   if (r.status === 404 || (r.ok && (r.headers.get("content-type") ?? "").includes("text/html"))) throw new MissingFile(url, r.status);
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
   return r;

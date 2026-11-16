@@ -4,6 +4,7 @@
 // step lives in its numbered folder.
 import type { Scene } from "three";
 import { AREA } from "@show-the-ground/12-know-the-area";
+import { startTheDownloads } from "@show-the-ground/17-start-the-downloads";
 import { showTheGround, type FrameStats, type PerformanceSnapshot } from "@show-the-ground/00-show-the-ground";
 import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
@@ -114,6 +115,7 @@ async function main(app: App, debug: DebugHandle) {
   // The store and the name plate come up while the ground loads behind them; a slow API is said after 1.5 s.
   let shown = "";
   app.on("status", (s) => { shown = s.text; });
+  startTheDownloads(); // everything the first look needs, at once, before any step asks (20/17)
   const opened = openTheStore(app);
   const slow = setTimeout(() => app.status(CONNECTING, "busy"), 1500);
   void opened.finally(() => { clearTimeout(slow); if (shown === CONNECTING) app.clearStatus(); });
@@ -124,6 +126,7 @@ async function main(app: App, debug: DebugHandle) {
   let locationOn: boolean | null = null; // whether the browser gave a position (for the voice log: whether, never where)
   void whereYouAre.then((r) => { locationOn = "fix" in r; });
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
+  const controlsIn = ground.holdTheReveal("the controls"); // the map shows once, with its controls in (released below; 20/46)
   // a page reloaded for a new build (16) opens where it was: the camera now, the open proposal once the drawings are up
   let resume: ReturnType<typeof takeTheResume> = null;
   try { resume = takeTheResume(window.sessionStorage); } catch { /* storage off */ }
@@ -165,6 +168,7 @@ async function main(app: App, debug: DebugHandle) {
   // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
   Object.assign(debug, { tools, hotspots });
   debug.voice = speakToTheMapHere(app, ground, tools, debug.visits, () => locationOn) ?? undefined; // the microphone (step 65)
+  controlsIn();
   debug.tryARoute = async () => {
     const [x, y] = ground.rig.state().focus;
     const leg = await new SurfaceRouter(ground.grids.list.slice(0, 2)).route(ground.grid.local.toLatLon(x, y), ground.grid.local.toLatLon(x + 25, y + 25));

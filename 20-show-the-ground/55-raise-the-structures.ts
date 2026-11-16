@@ -67,6 +67,9 @@ function loadTreeVariants(): Promise<TreeLevels> {
   return (treeModels ??= Promise.all([load(TREE_MODEL_URLS.full), load(TREE_MODEL_URLS.medium)]).then(([full, medium]) => ({ full, medium })));
 }
 
+/** Start loading the tree models now (once), so they come with the ground's data instead of after it. */
+export function startTheTreeModels(): void { loadTreeVariants().catch(() => {}); }
+
 interface ScanData { box: { south: number; north: number; west: number; east: number } | null; trees: TreeRow[]; lod2: Lod2 | null; decks: Deck[]; piers: Pier[]; lines: ShoreLine[] }
 
 /** The crowns: the binary table when step 15 wrote it, else the readable trees.json. */
