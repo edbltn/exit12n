@@ -832,7 +832,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #presets #preset-list, #presets #preset-list.sheet, #presets #preset-list.found { flex: 0 1 auto; min-height: 0; max-height: none; height: auto; width: auto; overflow-y: auto; overscroll-behavior: contain; }
   #presets input { min-height: var(--control-compact); }
   /* targets a finger can hit: 44 px at least */
-  #preset-list .row, #layers .layer, .type-tree button.row { min-height: 44px; }
+  #preset-list .row, #layers .layer, .type-tree button.row, .card .others-here .row.other { min-height: 44px; }
   #layers .view-group > summary { display: flex; align-items: center; min-height: 44px; margin-bottom: 0; }
   #layers .proposals-head .textbtn { height: 44px; }
   .card .tools button, .card .tools button.icon { width: 44px; height: 44px; }

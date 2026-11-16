@@ -489,6 +489,7 @@ try {
     const dir = sheet ? join(sheet, size.name) : null;
     if (dir) mkdirSync(dir, { recursive: true });
     const snaps = await walk(size, dir, SIZES.indexOf(size));
+    await cleanUp(); // each size starts on a map without the last size's proposals (their pins would take its taps)
     all[size.name] = snaps;
     const missed = snaps.filter((s) => s.error);
     const j = judge(size, snaps);
