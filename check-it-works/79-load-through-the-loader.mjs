@@ -111,7 +111,8 @@ try {
 
   // ── the build, small, at the foot of the More menu ──
   const line = await page.evaluate(() => document.getElementById("build-id")?.textContent ?? null);
-  const wantLine = pointer ? `build ${pointer.client.build}, release ${pointer.seq}` : `build ${boot?.build}`;
+  // (against the live site there is no --pointer: the release is the one the page itself was named by)
+  const wantLine = pointer ? `build ${pointer.client.build}, release ${pointer.seq}` : `build ${boot?.build}${boot?.seq == null ? "" : `, release ${boot.seq}`}`;
   say("The build is shown in the More menu", line === wantLine, `"${line}"`);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: out });
