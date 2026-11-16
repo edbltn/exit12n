@@ -7,7 +7,8 @@ Cheapest first, as the decision endpoint (51-decide-cheaply.py) does it:
    rest, is the answer ("the bench by the 96th Street steps", "St. Clair entrance");
 2. a cross street said ("near 110th", "103rd street"): the places by that street, the best match among them, else the
    corner itself;
-3. a name said that several places share ("the tennis courts"): the one nearest the camera's focus (`near`);
+3. a name said that several places share ("the tennis courts"): the one at the end of the area that was said with it
+   ("on the north end", "the southern ones"), else the one nearest the camera's focus (`near`);
 4. only then the model, one level at a time as City Edit's place walk does it (server/decisions/place_walk.py): the
    bands of five streets, then the street, then the place, each level one choice question with an explicit none,
    through Decider.decide, so each level has the endpoint's exact cache, its daily ceiling, its limits and its
@@ -112,6 +113,16 @@ def street_said(question: str, streets: dict[int, dict], street_choices: list[Ch
     return None
 
 
+NORTH = {"north", "northern", "northernmost", "uptown"}
+SOUTH = {"south", "southern", "southernmost", "downtown"}
+
+
+def end_said(question: str) -> int:
+    """Which end of the area the words name: 1 the north, -1 the south, 0 neither or both (local y grows northward)."""
+    words = set(key_text(question).split())
+    return (1 if words & NORTH else 0) - (1 if words & SOUTH else 0)
+
+
 def dist2(p: dict, near: list[float]) -> float:
     return (p["x"] - near[0]) ** 2 + (p["y"] - near[1]) ** 2
 
@@ -141,10 +152,13 @@ def find_locally(area: str, question: str, near: list[float] | None) -> tuple[di
             best = min((x for x in here if x["id"] in close), key=lambda x: abs(x["streetAt"] - n))
             return best, max(0.6, got.confidence), "street"
         return streets[n], flat.confidence if flat.sure else 0.7, "named" if flat.sure else "street"
-    if flat.best is not None and flat.score >= 3.0 and near is not None:
-        # a name several places share: the one nearest the camera, among those that match about as well
+    end = end_said(question)
+    if flat.best is not None and flat.score >= 3.0 and (near is not None or end):
+        # a name several places share, among those that match about as well: the one at the end of the area that was
+        # said ("the tennis courts on the north end"), else the one nearest the camera
         close = {c.id for c, s in zip(choices, scores(question, choices)) if s >= flat.score - TIE}
-        best = min((x for x in leaves if x["id"] in close), key=lambda x: dist2(x, near))
+        shared = [x for x in leaves if x["id"] in close]
+        best = max(shared, key=lambda x: end * x["y"]) if end else min(shared, key=lambda x: dist2(x, near))
         return best, 0.6, "nearest"
     return None
 

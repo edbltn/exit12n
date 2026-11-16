@@ -210,7 +210,11 @@ echo
 echo "== PUBLISHED release $SEQ of $ENVIRONMENT: page $BUILD, API $API_BUILD on $API_REV (the builds service now answers release $SERVED)"
 printf '%s' "$TIMES"
 printf '  %-34s %6s s\n' "TOTAL, command to published" "$PUBLISHED"
-echo "   An open page takes it within about 10 s, at a moment when nothing is in progress."
+if [ "$(field "$(cat "$RUN/candidate.json")" 'v.get("samePage")')" = True ]; then
+  echo "   The page's files are the same as the release before: an open page does not reload, it shows one line within about 10 s."
+else
+  echo "   An open page takes it within about 10 s, at a moment when nothing is in progress."
+fi
 echo "   Undo: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to ${LIVE_SEQ:-$SEQ}"
 echo "   Logs: $RUN"
 

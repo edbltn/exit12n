@@ -21,6 +21,9 @@ export interface BuildInfo {
   entry: string;
   css: string[];
   integrity: Record<string, string>;
+  /** One hash over every file of the build (the fast lane's pointer carries it): two builds with the same one are the
+   *  same page, file for file, whatever their names. */
+  content?: string;
   /** The votes API for a build served to a check (never in a published build, which carries its API's address). */
   api?: string;
 }
@@ -86,7 +89,8 @@ export function checkedInfo(v: unknown): BuildInfo {
   for (const p of [b.entry, ...b.css]) if (!SRI.test(String(b.integrity[p] ?? ""))) throw new Error(`no integrity for ${p}`);
   for (const h of Object.values(b.integrity)) if (typeof h !== "string" || !SRI.test(h)) throw new Error("not an integrity");
   if (b.api !== undefined && typeof b.api !== "string") throw new Error("not an API address");
-  return { build: b.build, entry: b.entry, css: b.css as string[], integrity: b.integrity as Record<string, string>, ...(b.api ? { api: b.api } : {}) };
+  if (b.content !== undefined && (typeof b.content !== "string" || !/^[0-9a-f]{64}$/.test(b.content))) throw new Error("not a content hash");
+  return { build: b.build, entry: b.entry, css: b.css as string[], integrity: b.integrity as Record<string, string>, ...(b.content ? { content: b.content } : {}), ...(b.api ? { api: b.api } : {}) };
 }
 
 /** A signed pointer's payload, if the release key signed exactly this text and it is this environment's. */
