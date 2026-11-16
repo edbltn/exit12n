@@ -56,7 +56,7 @@ It refuses a tree with changes, an unpushed commit, and a commit that does not c
 
 On his phone, with the page open: within about ten seconds of "PUBLISHED" a line appears, "Updated: build ..., release N". For a page change the page first reloads itself, at a moment when he is not drawing, typing or speaking, and comes back where it was. The build is at the foot of the More menu.
 
-To undo: `70-deploy-the-prototype/85-roll-back-a-release.sh --env riverside --previous` (or `--list`, then `--to N`).
+To undo: `70-deploy-the-prototype/85-roll-back-a-release.sh --env riverside --previous` (or `--list`, then `--to N`). It waits for a ship in progress; add `--now` if the site is broken for visitors.
 
 ## 4. Confirm on the live site
 

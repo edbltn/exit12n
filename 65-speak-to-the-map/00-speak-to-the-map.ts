@@ -12,7 +12,7 @@ import { buildLine } from "@show-the-ground/13-know-the-build";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
-import { TurnLog, deviceOf, sendToTheApi, voiceLogIsOn, type Context } from "./35-record-each-turn";
+import { TurnLog, deviceOf, queueFor, sendToTheApi, voiceLogIsOn, type Context } from "./35-record-each-turn";
 
 export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits: Visits): VoiceActions {
   return {
@@ -60,7 +60,7 @@ export function logTheTurns(locationOn: () => boolean | null): TurnLog {
     standalone: (navigator as Navigator & { standalone?: boolean }).standalone === true || !!window.matchMedia?.("(display-mode: standalone)").matches,
     locationOn: locationOn(),
   });
-  const log = new TurnLog({ send: sendToTheApi(API_BASE), context, storage });
+  const log = new TurnLog({ send: sendToTheApi(API_BASE), context, storage, queue: queueFor(API_BASE) });
   setTimeout(() => { void log.flush(); }, 4000); // after the first paint's own calls
   window.addEventListener("online", () => { void log.flush(); });
   return log;

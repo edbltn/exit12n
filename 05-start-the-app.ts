@@ -19,7 +19,7 @@ import { askYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
-import { startOnce } from "@show-the-ground/13-know-the-build";
+import { BOOT, startOnce, wearItsOwnStyle, type Starts } from "@show-the-ground/13-know-the-build";
 import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
@@ -196,9 +196,10 @@ async function main(app: App, debug: DebugHandle) {
 }
 
 // The app starts once. The loader (03-load-the-build.ts) may have put a second build's script in the page when the first
-// was slow to come, and a script once in the page runs whenever its bytes arrive: the first to run is the app, and any
-// other stops here.
-if (startOnce(window as unknown as { __exit12nStarted?: boolean })) {
+// was slow to come, and a script once in the page runs whenever its bytes arrive: one copy is the app (13-know-the-build
+// says which), and it settles the page's stylesheet to its own build's.
+const started = startOnce(window as unknown as Starts, () => {
+  wearItsOwnStyle(BOOT);
   const app = new App();
   const debug: DebugHandle = { state: app.state };
   window.exit12n = debug;
@@ -206,6 +207,5 @@ if (startOnce(window as unknown as { __exit12nStarted?: boolean })) {
     app.setPhase("failed");
     app.report(err, "Failed to start");
   });
-} else {
-  console.warn("exit12n: a second copy of the app was loaded and did not start");
-}
+});
+if (!started) console.warn("exit12n: another copy of the app was loaded; this one did not start now");

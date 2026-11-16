@@ -105,7 +105,7 @@ try {
     await page.evaluate(() => window.__speak("hide the trees", 0.9));
     const line = await (await page.waitForFunction(() => { const v = window.exit12n.voice.view(); return ["said", "confirm"].includes(v.state) ? v.line : null; }, null, { timeout: 30_000 })).jsonValue();
     await page.waitForTimeout(2500);
-    const kept = await page.evaluate(() => localStorage.getItem("exit12n.voiceLog"));
+    const kept = await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("exit12n.voiceLog")) ?? "exit12n.voiceLog"));
     const sent = posts.length; // what the page itself posted, counted before this check's own post below
     const byHand = await page.evaluate((a) => fetch(`${a}/voice/log`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => r.status, () => "blocked"), api);
     const reading = await fetch(`${api}/voice/log`, { headers: { "X-Voice-Log-Key": key || "any" } }).then((r) => r.status);
@@ -158,12 +158,12 @@ try {
   await tap();
   await page.evaluate(() => window.__speak("hide the trees", 0.9));
   await decided();
-  const waiting = await (await page.waitForFunction(() => { try { const q = JSON.parse(localStorage.getItem("exit12n.voiceLog") ?? "[]"); return q.length ? q.length : null; } catch { return null; } }, null, { timeout: 15_000 })).jsonValue();
+  const waiting = await (await page.waitForFunction(() => { try { const q = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("exit12n.voiceLog")) ?? "exit12n.voiceLog") ?? "[]"); return q.length ? q.length : null; } catch { return null; } }, null, { timeout: 15_000 })).jsonValue();
   cut = false;
   await page.close();
   page = await open();
   const went = await posted(4);
-  const left = await page.evaluate(() => JSON.parse(localStorage.getItem("exit12n.voiceLog") ?? "[]").length);
+  const left = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("exit12n.voiceLog")) ?? "exit12n.voiceLog") ?? "[]").length);
   say("A record the API did not get goes on the next load", waiting === 1 && went && posts.at(-1) === 204 && left === 0, `${waiting} waiting after the cut; sent on reopening: ${went ? posts.at(-1) : "no"}; ${left} left`);
 
   // ── nothing reads the log without the key ──

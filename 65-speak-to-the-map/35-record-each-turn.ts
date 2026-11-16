@@ -27,6 +27,9 @@ export const TOLD_KEY = "exit12n.voiceTold";
 const DEVICE_KEY = "exit12n.voiceDevice";
 const LABEL_KEY = "exit12n.voiceLabel";
 const QUEUE_KEY = "exit12n.voiceLog";
+/** Where the records wait for one API. Every environment's page is on the one site and shares its storage, so each
+ *  queue is named by the API it belongs to: a record that waited for Riverside's is never sent to staging's. */
+export const queueFor = (apiBase: string): string => `${QUEUE_KEY}:${apiBase}`;
 
 /** The caps the API enforces (54-keep-the-voice-log.py), applied here first so a record is never refused for its size. */
 export const CAPS = { heard: 500, interim: 200, interims: 5, line: 200, ua: 300, build: 80, id: 80, name: 120, target: 120, error: 60, runnersUp: 5,
@@ -182,7 +185,11 @@ export class TurnLog {
   readonly context: () => Context;
   private readonly newId: () => string;
 
-  constructor(private readonly deps: { send(record: TurnRecord): Promise<Sent>; context(): Context; storage?: Kept | null; now?(): number; clock?(): number; newId?(): string }) {
+  /** The name the records wait under. */
+  private readonly queue: string;
+
+  constructor(private readonly deps: { send(record: TurnRecord): Promise<Sent>; context(): Context; storage?: Kept | null; queue?: string; now?(): number; clock?(): number; newId?(): string }) {
+    this.queue = deps.queue ?? QUEUE_KEY;
     this.now = deps.now ?? (() => Date.now());
     this.clock = deps.clock ?? (() => performance.now());
     this.context = deps.context;
@@ -210,23 +217,38 @@ export class TurnLog {
   }
 
   /** The records still waiting, oldest first. */
-  queued(): TurnRecord[] {
+  queued(): TurnRecord[] { return this.read(this.queue); }
+
+  private read(name: string): TurnRecord[] {
     try {
-      const raw = this.deps.storage?.getItem(QUEUE_KEY);
+      const raw = this.deps.storage?.getItem(name);
       const list: unknown = raw ? JSON.parse(raw) : [];
       return Array.isArray(list) ? (list as TurnRecord[]).filter((r) => r && typeof r.id === "string") : [];
     } catch { return []; }
   }
 
-  private write(list: TurnRecord[]): void {
+  private write(list: TurnRecord[], name: string = this.queue): void {
     try {
-      if (!list.length) this.deps.storage?.removeItem(QUEUE_KEY);
-      else this.deps.storage?.setItem(QUEUE_KEY, JSON.stringify(list.slice(-CAPS.queue)));
+      if (!list.length) this.deps.storage?.removeItem(name);
+      else this.deps.storage?.setItem(name, JSON.stringify(list.slice(-CAPS.queue)));
     } catch { /* storage full or off: the record is lost, the voice goes on */ }
+  }
+
+  /** Records that waited under the one name every environment used to share: this page's area's come into its own
+   *  queue, ahead of what is there; the rest stay for the page they belong to. */
+  private takeInTheOld(): void {
+    if (this.queue === QUEUE_KEY) return;
+    const old = this.read(QUEUE_KEY);
+    const area = this.deps.context().area;
+    const mine = old.filter((r) => r.area === area);
+    if (!mine.length) return;
+    this.write([...mine, ...this.queued()]);
+    this.write(old.filter((r) => r.area !== area), QUEUE_KEY);
   }
 
   /** Send what waits, oldest first, stopping at the first the API still does not take; how many are left. */
   async flush(): Promise<number> {
+    this.takeInTheOld();
     for (const record of this.queued()) {
       let sent: Sent;
       try { sent = await this.deps.send(record); } catch { sent = "retry"; }

@@ -68,6 +68,9 @@ export interface Boot {
   config: LoaderConfig;
   /** Why an earlier source was passed over. */
   notes: string[];
+  /** The loader went on to the next build because this one's script was slow to come. It may yet come, and its copy
+   *  of the app then waits for the build the loader went on to (20-show-the-ground/13-know-the-build.ts). */
+  givenUp?: boolean;
 }
 
 export interface LoaderDeps {
@@ -184,27 +187,42 @@ export const SCRIPT_WAIT_MS = 12_000;
 /** How long after a stylesheet failed it is asked for once more. */
 const STYLESHEET_AGAIN_MS = 2000;
 
-/** Load `first`; if its script is not there, fails its integrity or has not come in SCRIPT_WAIT_MS, take back what was
- *  added and load the next of `rest`. A script that was put in the page runs when its bytes arrive, taken out again or
- *  not, so only a script that failed is known not to run: the app itself refuses to start a second time
- *  (05-start-the-app.ts), and finds the build it belongs to among `__exit12nBoots` by its own address
- *  (20-show-the-ground/13-know-the-build.ts). A stylesheet that fails never changes the build: it is asked for once
- *  more, and then the page keeps the stylesheet it was published with. */
+/** Load `first`; if its script is not there, fails its integrity or has not come in SCRIPT_WAIT_MS, load the next of
+ *  `rest`. A script that was put in the page runs when its bytes arrive, taken out again or not, so only a script that
+ *  failed is known not to run. The app settles what the loader cannot (20-show-the-ground/13-know-the-build.ts): it
+ *  starts once, a build given up for being slow (`givenUp`) lets the build the loader went on to start first, and each
+ *  copy finds the build it belongs to among `__exit12nBoots` by its own address. A build given up only for being slow
+ *  keeps its stylesheet in the page until another build's has loaded in its place: its script may yet be the one that
+ *  runs, and must not find the page bare. A stylesheet that fails never changes the build: it is asked for once more,
+ *  and then the page keeps the stylesheet it has. */
 export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Document = document, win: Window = window): void {
   const boot = first;
-  const w = win as unknown as { __exit12nBoot?: Boot; __exit12nBoots?: Boot[] };
+  const w = win as unknown as { __exit12nBoot?: Boot; __exit12nBoots?: Boot[]; __exit12nSheets?: HTMLElement[]; __exit12nNoMore?: boolean; __exit12nWaiting?: (() => void)[]; __exit12nStarted?: boolean };
   w.__exit12nBoot = boot;
   (w.__exit12nBoots ??= []).push(boot);
   const made: HTMLElement[] = [];
+  const sheets: HTMLElement[] = []; // this build's stylesheets
+  const inPage = (w.__exit12nSheets ??= []); // every stylesheet the loader put in the page that is still there
+  const takeOut = (sheet: HTMLElement) => { sheet.remove(); const i = inPage.indexOf(sheet); if (i >= 0) inPage.splice(i, 1); };
   let over = false; // this build's script came, or it was given up
-  const next = (why: string) => {
+  const next = (why: string, willNeverRun: boolean) => {
     if (over) return;
     over = true;
-    for (const el of made) el.remove();
+    // An app is running (a slow build's copy that started after its wait, 13-know-the-build.ts): the loader's work is
+    // done. Going on would download another build for nothing and name it as the one that runs.
+    if (w.__exit12nStarted) return;
+    for (const el of made) { if (!sheets.includes(el)) el.remove(); else if (willNeverRun) takeOut(el); }
+    if (!willNeverRun) boot.givenUp = true;
     boot.notes.push(`${boot.source}: ${why}`);
     void rest().then((behind) => {
       const [then, ...after] = behind;
-      if (!then) { console.error("exit12n: no build could be loaded", boot.notes); return; }
+      if (!then) {
+        console.error("exit12n: no build could be loaded", boot.notes);
+        // a slow build's copy of the app that came meanwhile has nothing left to wait for
+        w.__exit12nNoMore = true;
+        for (const start of (w.__exit12nWaiting ?? []).splice(0)) start();
+        return;
+      }
       then.notes = boot.notes;
       loadTheBuild(then, async () => after, doc, win);
     });
@@ -220,12 +238,21 @@ export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Docu
   const own = Array.from(doc.querySelectorAll?.("link[data-exit12n-own]") ?? []) as HTMLLinkElement[];
   const style = (css: string, again: boolean) => {
     const link = tag("link", css);
+    sheets.push(link);
+    inPage.push(link);
     link.rel = "stylesheet";
     link.href = boot.root + css;
-    // another build's stylesheet takes the place of the page's own once it is in, so the two never mix
-    link.addEventListener("load", () => { for (const l of own) l.remove(); });
+    // the stylesheet of the build that is to run takes the place of the page's own, and of a slow build's, once it is
+    // in: they never mix. (A build given up, whose stylesheet comes late, changes nothing: the app settles it.)
+    link.addEventListener("load", () => {
+      // not the build that is to run: it changes nothing, and once an app of another build runs it is taken out again
+      if (w.__exit12nBoot !== boot) { if (w.__exit12nStarted) takeOut(link); return; }
+      for (const l of own) l.remove();
+      for (const l of inPage.filter((l) => !sheets.includes(l))) takeOut(l);
+    });
     link.addEventListener("error", () => {
-      link.remove();
+      takeOut(link);
+      sheets.splice(sheets.indexOf(link), 1);
       if (over && w.__exit12nBoot !== boot) return; // the build was given up meanwhile
       if (again) setTimeout(() => { if (w.__exit12nBoot === boot) style(css, false); }, STYLESHEET_AGAIN_MS);
       else boot.notes.push(`${boot.source}: the stylesheet ${css} did not load, twice; the page keeps its own`);
@@ -241,11 +268,11 @@ export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Docu
   script.src = boot.root + boot.info.entry;
   let timer: ReturnType<typeof setTimeout> | undefined;
   script.addEventListener("load", () => { over = true; clearTimeout(timer); });
-  script.addEventListener("error", () => { clearTimeout(timer); next(`${boot.info.entry} did not load`); }); // it will never run
+  script.addEventListener("error", () => { clearTimeout(timer); next(`${boot.info.entry} did not load`, true); }); // it will never run
   const put = () => {
     doc.head.append(script);
     // behind this build there may be another; behind the last there is nothing, so it is never given up
-    void rest().then((behind) => { if (behind.length && !over) timer = setTimeout(() => next(`${boot.info.entry} had not loaded in ${SCRIPT_WAIT_MS / 1000} s`), SCRIPT_WAIT_MS); });
+    void rest().then((behind) => { if (behind.length && !over) timer = setTimeout(() => next(`${boot.info.entry} had not loaded in ${SCRIPT_WAIT_MS / 1000} s`, false), SCRIPT_WAIT_MS); });
   };
   // the app looks for the page's own elements the moment it runs: not before the page has been read to its end
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", put, { once: true });
