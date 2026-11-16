@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,9 +28,11 @@ interface World {
   cannotTell?: boolean;
   /** The pointer cannot be read when the site's copy gets its turn. */
   siteCopyCannotLook?: boolean;
+  /** The release tool hangs at the flip (after the traffic has moved), until the command is interrupted. */
+  hangsAtTheFlip?: boolean;
 }
 
-function rollBack(world: World, args = ["--to", "11"]) {
+function setUp(world: World, args: string[]) {
   const root = mkdtempSync(join(tmpdir(), "exit12n-back-test-"));
   const dir = join(root, "70-deploy-the-prototype"), bin = join(root, "bin"), calls = join(root, "calls.log"), state = join(root, "state");
   mkdirSync(dir); mkdirSync(bin); mkdirSync(state);
@@ -56,7 +58,7 @@ case "$cmd" in
     elif [ -f "${state}/flip-failed" ]; then echo '${world.thenLive ? pointer(14, world.thenLive.generation, world.thenLive.revision) : pointer(12, "42", "rev-12")}'
     else echo '${pointer(12, "42", "rev-12")}'; fi ;;
   back) echo '{"seq":13,"client":"page-11","api":{"revision":"rev-11"},"was":{"client":"page-12","seq":12}}' ;;
-  flip) ${world.flip === "fails" ? `touch "${state}/flip-failed"; echo "writing pointers/${ENV}/current.json: 412" >&2; exit 1` : `touch "${state}/flipped"; echo '{}'`} ;;
+  flip) ${world.hangsAtTheFlip ? "sleep 60;" : ""} ${world.flip === "fails" ? `touch "${state}/flip-failed"; echo "writing pointers/${ENV}/current.json: 412" >&2; exit 1` : `touch "${state}/flipped"; echo '{}'`} ;;
   fetch) ${world.fetch === "fails" ? 'echo "page-11 was published before the page itself was kept in the bucket" >&2; exit 1' : "echo '{}'"} ;;
 esac`);
   // the turn: a stand-in that says it was asked for, then runs the command as lockf does
@@ -68,12 +70,32 @@ shift
 echo "the turn is asked for ($(echo "$args" | sed 's/.*-t \\([0-9]*\\) .*/wait \\1 s/'))" >> "${calls}"
 exec "$@"`);
   fake(join(dir, "30-publish-the-site.sh"), `echo "the site's copy is published from a fetched build ($turn)" >> "${calls}"; [ -n "$EXIT12N_DIST" ] && [ "$EXIT12N_SITE_COPY" = 1 ]`);
-  const ran = spawnSync("bash", [join(dir, "85-roll-back-a-release.sh"), "--env", ENV, ...args], { encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAST_LANE_TOKEN: "t", EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "" } });
-  let did: string[] = [];
-  try { did = readFileSync(calls, "utf8").trim().split("\n"); } catch { /* nothing was called */ }
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAST_LANE_TOKEN: "t", EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "" };
+  const did = (): string[] => { try { return readFileSync(calls, "utf8").trim().split("\n"); } catch { return []; } };
+  return { root, command: [join(dir, "85-roll-back-a-release.sh"), "--env", ENV, ...args], env, did };
+}
+
+function rollBack(world: World, args = ["--to", "11"]) {
+  const { root, command, env, did } = setUp(world, args);
+  const ran = spawnSync("bash", command, { encoding: "utf8", env });
+  const done = did();
   rmSync(root, { recursive: true, force: true });
-  return { status: ran.status, out: ran.stdout, err: ran.stderr, did };
+  return { status: ran.status, out: ran.stdout, err: ran.stderr, did: done };
+}
+
+/** The same, interrupted (as Ctrl-C interrupts: the whole process group) once `when` is true of what it has done. */
+function rollBackInterrupted(world: World, when: (did: string[]) => boolean, args = ["--to", "11"]) {
+  const { root, command, env, did } = setUp(world, args);
+  const child = spawn("bash", command, { env, detached: true });
+  let err = "", sent = false;
+  child.stderr.on("data", (d) => { err += String(d); });
+  const watch = setInterval(() => { if (!sent && when(did())) { sent = true; process.kill(-child.pid!, "SIGINT"); } }, 50);
+  return new Promise<{ status: number | null; err: string; did: string[] }>((resolve) => child.on("close", (status) => {
+    clearInterval(watch);
+    const done = did();
+    rmSync(root, { recursive: true, force: true });
+    resolve({ status, err, did: done });
+  }));
 }
 
 describe("going back to a release", () => {
@@ -159,6 +181,15 @@ describe("going back to a release", () => {
     expect(r.err.match(/THE SITE'S COPY WAS NOT PUT BACK/g)?.length).toBe(1); // once
     expect(r.status).toBe(4);
   });
+
+  it("interrupted between moving the traffic and flipping the pointer, puts the traffic back and says so", async () => {
+    // review 4, item 4
+    const r = await rollBackInterrupted({ serving: "rev-12", hangsAtTheFlip: true }, (did) => did.some((d) => d.startsWith("flip")));
+    expect(r.did.filter((d) => d.startsWith("traffic"))).toEqual(["traffic rev-11 (in the turn)", "traffic rev-12 (in the turn)"]);
+    expect(r.err).toContain("INTERRUPTED after the API's traffic was sent to rev-11");
+    expect(r.did.some((d) => d.startsWith("fetch"))).toBe(false);
+    expect(r.status).toBe(130);
+  }, 30_000);
 
   it("leaves the pointer alone when the traffic could not be moved, and the traffic alone when the API is already there", () => {
     const stuck = rollBack({ serving: "rev-12", traffic: "fails" });

@@ -1,4 +1,4 @@
-// node check-it-works/79-load-through-the-loader.mjs --dist dist --pointer FILE [--fail-the-stylesheet] [--site https://sphericalharmonics.org/riverside/] [--gl metal|swiftshader] [--out shots/m79-loader.png]
+// node check-it-works/79-load-through-the-loader.mjs --dist dist --pointer FILE [--fail-the-stylesheet | --slow-the-script] [--site https://sphericalharmonics.org/riverside/] [--gl metal|swiftshader] [--out shots/m79-loader.png]
 // node check-it-works/79-load-through-the-loader.mjs --url http://127.0.0.1:<04-serve-a-build>/exit12n/ --expect baked|pages [--desk] [--out ...]
 // One load of a built page through its loader (03-load-the-build.ts) in a phone profile (iPhone 15; --desk: 1440×900).
 //
@@ -13,6 +13,10 @@
 //
 // With --fail-the-stylesheet the service refuses the build's stylesheet: the app must still start, once (one canvas, one
 // microphone, one script), with the stylesheet the page was published with.
+//
+// With --slow-the-script the service holds the build's script back for 15 s, past the loader's 12 s: the loader must go on
+// to the site's copy, that copy must be the app, and the service's script, when it comes, must wait and not start a
+// second one (one canvas, one microphone, one build's stylesheet, the build that runs still named as the one that runs).
 //
 // With --url it loads a served copy as it is and says where the build came from, which must be --expect: `pages` (the
 // build.json beside the page) or `baked` (the build written into the page, when build.json is missing or broken).
@@ -37,7 +41,9 @@ try {
   const ctx = await browser.newContext(args.includes("--desk") ? { viewport: { width: 1440, height: 900 } } : { ...devices["iPhone 15"], hasTouch: true, deviceScaleFactor: 1 });
   await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name", "Loader check"); } catch { /* storage off */ } });
   const page = await ctx.newPage();
-  const errors = [], fromService = [];
+  const errors = [], fromService = [], warned = [];
+  const slow = args.includes("--slow-the-script"), SLOW_MS = 15_000, LATE_WAIT_MS = 8000;
+  page.on("console", (m) => { if (m.type() === "warning" && m.text().startsWith("exit12n:")) warned.push(m.text()); });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
   // a build.json that is not there is the case under test with --expect baked: the browser's own line about that one 404 is not the page's error
@@ -65,6 +71,8 @@ try {
       headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": site.origin } }));
     // --fail-the-stylesheet: the service answers 503 for the build's stylesheet, every time (review 2, finding 1)
     if (args.includes("--fail-the-stylesheet")) await ctx.route(`${pointer.client.root}**/*.css`, (route) => route.fulfill({ status: 503, body: "busy" }));
+    // --slow-the-script: the service's script comes, but only after the loader has stopped waiting for it (review 3, N4)
+    if (slow) await ctx.route(pointer.client.root + pointer.client.entry, async (route) => { await new Promise((r) => setTimeout(r, SLOW_MS)); await route.continue().catch(() => {}); });
     page.on("response", (r) => { if (r.url().startsWith(pointer.client.root)) fromService.push([r.status(), r.url().slice(pointer.client.root.length)]); });
     target = new URL("?tip=0", site).href;
   } else {
@@ -79,7 +87,20 @@ try {
   const boot = await page.evaluate(() => { const b = window.__exit12nBoot; return b ? { source: b.source, root: b.root, build: b.info.build, seq: b.pointer?.seq ?? null, notes: b.notes } : null; });
   const state = await page.evaluate(() => ({ error: window.exit12n?.state?.error ?? null, phase: window.exit12n?.state?.phase }));
   console.log(`loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s from "${boot?.source}" (${boot?.root}); notes ${JSON.stringify(boot?.notes)}`);
-  if (pointer) {
+  if (pointer && slow) {
+    say("The site's own copy is the app when the service's script is slow", (boot?.source === "pages" || boot?.source === "baked") && boot.build === pointer.client.build && !state.error
+      && boot.notes.some((n) => /had not loaded in 12 s/.test(n)), `source ${boot?.source}, build ${boot?.build}; notes ${JSON.stringify(boot?.notes)}${state.error ? `; ${state.error}` : ""}`);
+    // until the service's script has come and its wait is over
+    await page.waitForTimeout(Math.max(0, SLOW_MS + LATE_WAIT_MS + 3000 - (Date.now() - t0)));
+    const seen = await page.evaluate(() => ({ canvases: document.querySelectorAll("#scene canvas").length, mics: document.querySelectorAll(".voice-mic").length,
+      runs: window.__exit12nBoot?.source, tried: (window.__exit12nBoots ?? []).map((b) => `${b.source}${b.givenUp ? " (given up)" : ""}`),
+      sheets: [...document.querySelectorAll("link[rel=stylesheet]")].filter((l) => l.hasAttribute("integrity") || l.hasAttribute("data-exit12n-own")).map((l) => new URL(l.href).origin),
+      styled: getComputedStyle(document.getElementById("toolbar")).display }));
+    const came = fromService.some(([s, p]) => s === 200 && p === pointer.client.entry);
+    say("The service's late script did not start a second app", seen.canvases === 1 && seen.mics === 1 && came && seen.runs === boot?.source && seen.tried[0] === "service (given up)"
+      && warned.some((w) => /another copy of the app was loaded/.test(w)) && seen.sheets.length === 1 && seen.sheets[0] === new URL(target).origin && seen.styled === "flex",
+      `${seen.canvases} canvas(es), ${seen.mics} microphone(s); the service's script ${came ? "came" : "never came"}; the build that runs: ${seen.runs}; tried ${JSON.stringify(seen.tried)}; said ${JSON.stringify(warned)}; build stylesheets from ${JSON.stringify(seen.sheets)}, the bar ${seen.styled}`);
+  } else if (pointer) {
     say("Loaded from the builds service, as the signed pointer says", boot?.source === "service" && boot.root === pointer.client.root && boot.build === pointer.client.build && boot.seq === pointer.seq && !state.error,
       `source ${boot?.source}, build ${boot?.build}, release ${boot?.seq} (the pointer: ${pointer.client.build}, release ${pointer.seq})${state.error ? `; ${state.error}` : ""}`);
     const code = fromService.filter(([, p]) => /\.(js|css)$/.test(p));
@@ -113,7 +134,8 @@ try {
   const line = await page.evaluate(() => document.getElementById("build-id")?.textContent ?? null);
   // (against the live site there is no --pointer: the release is the one the page itself was named by)
   const wantLine = pointer ? `build ${pointer.client.build}, release ${pointer.seq}` : `build ${boot?.build}${boot?.seq == null ? "" : `, release ${boot.seq}`}`;
-  say("The build is shown in the More menu", line === wantLine, `"${line}"`);
+  // (with --slow-the-script the site's copy runs: it shows the build, and the release once it has asked the pointer)
+  say("The build is shown in the More menu", slow ? !!line?.startsWith(`build ${boot?.build}`) : line === wantLine, `"${line}"`);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: out });
   console.log(`shot: ${out}`);

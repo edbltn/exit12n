@@ -236,8 +236,10 @@ if [ "$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING" != "$WAS_LIVE" ]; then
 fi
 note "a second look at what is live" "$(since "$t")"
 t="$(now)"
+mind_an_interrupt SERVING POINTER_GENERATION   # from here to the flip, an interrupt puts the traffic back (07-ship-in-turn.sh)
 if [ "$API_STATE" = new ]; then
-  gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$API_REV=100" > "$RUN/traffic.log" 2>&1 || { cat "$RUN/traffic.log"; stop "moving traffic to $API_REV failed; the pointer was not flipped"; }
+  MOVED_TO="$API_REV"
+  gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$API_REV=100" > "$RUN/traffic.log" 2>&1 || { cat "$RUN/traffic.log"; MOVED_TO=""; stop "moving traffic to $API_REV failed; the pointer was not flipped"; }
   note "traffic to the new API revision" "$(since "$t")"; t="$(now)"
 fi
 # signing the pointer and flipping it, as one step: if either fails, the API's traffic goes back
@@ -246,8 +248,10 @@ if ! { releases candidate --env "$ENVIRONMENT" --dist dist --out "$RUN/pointer-n
   # the pointer was not flipped by this command: the API's traffic goes beside whatever pointer is live, and only if it
   # is still where this command put it (07-ship-in-turn.sh)
   [ "$API_STATE" != new ] || put_the_traffic_back "$API_REV" "$SERVING" "$POINTER_GENERATION"
+  MOVED_TO=""
   stop "the pointer was not flipped (see above); nothing of this ship is live"
 fi
+MOVED_TO=""   # the pointer is flipped: the traffic is where it belongs
 SEQ="$(field "$(cat "$RUN/flip.json")" 'v["seq"]')"
 note "sign and flip the pointer" "$(since "$t")"
 PUBLISHED="$(since "$T0")"

@@ -85,7 +85,7 @@ export function wearItsOwnStyle(boot: Boot | undefined, doc: Pick<Document, "que
   const mine = new Set(boot.info.css.map((css) => boot.root + css));
   const inPage = (w.__exit12nSheets ??= []) as HTMLLinkElement[]; // what the loader put in and has not taken out (03-load-the-build.ts)
   const own = Array.from(doc.querySelectorAll("link[data-exit12n-own]")) as HTMLLinkElement[]; // what the page was published with
-  const have = inPage.filter((l) => mine.has(l.href));
+  const have = [...inPage, ...own].filter((l) => mine.has(l.href)); // its own may be the very tag the page was published with
   if (have.length) {
     for (const l of inPage.filter((l) => !mine.has(l.href))) { l.remove(); inPage.splice(inPage.indexOf(l), 1); }
     if (have.some((l) => !!l.sheet)) for (const l of own) if (!mine.has(l.href)) l.remove();
