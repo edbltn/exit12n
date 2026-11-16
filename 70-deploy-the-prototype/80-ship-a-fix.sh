@@ -4,8 +4,8 @@
 #   80-ship-a-fix.sh --env riverside [--dry-run] [--no-site-copy]
 #
 # It builds the page, runs the quick gate, publishes, and prints how long each stage took. The whole command is one turn:
-# it waits for the environment's ship turn (/tmp/exit12n-ship-turn-<env>.lock) and holds it to the end, so ships and
-# rollbacks go one at a time and nobody publishes while another gates. Merge what is live, and run your own checks,
+# it waits for the environment's ship turn (07-ship-in-turn.sh) and holds it to the end, so ships and rollbacks go
+# one at a time and nobody publishes while another gates (but a rollback made with --now, for a site that is broken). Merge what is live, and run your own checks,
 # before you run it. What it does, in order:
 #   1. refuses a tree with changes, a commit that is on no pushed branch, and a commit that does not contain what is
 #      live now (the page's, the API's and the site copy's build each name a commit: all must be ancestors of HEAD);
@@ -49,19 +49,18 @@ field() { python3 -c 'import json, sys; v = json.loads(sys.argv[1] or "null"); p
 PROJECT="$(conf 'c["project"]')" REGION="$(conf 'c["region"]')" SERVICE="$(conf 'e["apiService"]')" AREA="$(conf 'e["area"]')" FOLDER="$(conf 'e["folder"]')"
 VOICE_LOG="$(conf '"on" if e.get("voiceLog") else "off"')"   # whether this environment keeps the voice log (fast-lane.json), as its deploy scripts say
 BUILDS="$(conf 'c["serviceUrl"]')" BUNDLES="$(conf 'c["apiBundles"]')" SITE="$(conf 'c["siteOrigin"]')"
-# One ship or rollback of an environment at a time: the whole command runs holding the environment's turn (a lock file
-# the kernel releases when the command ends, however it ends), so nobody publishes while this one gates and the second
-# look below cannot find another release. Whoever asks while the turn is taken waits, up to two hours.
-TURN="/tmp/exit12n-ship-turn-$ENVIRONMENT.lock"
-if [ -z "$DRY" ] && [ "${EXIT12N_IN_TURN:-}" != "$ENVIRONMENT" ]; then
-  echo "== asking for the ship turn of $ENVIRONMENT (one ship or rollback at a time: $TURN)"
-  EXIT12N_TURN_ASKED="$(now)" EXIT12N_IN_TURN="$ENVIRONMENT" exec lockf -k -t 7200 "$TURN" "$HERE/80-ship-a-fix.sh" "${ARGS[@]}"
-fi
-[ -z "${EXIT12N_TURN_ASKED:-}" ] || echo "== the turn is ours after $(since "$EXIT12N_TURN_ASKED") s"
+# One ship or rollback of an environment at a time: the whole command runs holding the environment's turn
+# (07-ship-in-turn.sh), so nobody publishes while this one gates and the second look below cannot find another release.
+# Whoever asks while the turn is taken is told who holds it and waits, up to two hours; if this checkout's commit is
+# another by the time the turn comes, nothing is shipped.
+. "$HERE/07-ship-in-turn.sh"
+[ -n "$DRY" ] || take_the_ship_turn "$ENVIRONMENT" "commit $(git rev-parse --short HEAD)" "$HERE/80-ship-a-fix.sh" "${ARGS[@]}"
 RUN="$(mktemp -d "${TMPDIR:-/tmp}/exit12n-ship-XXXXXX")"
 # what is signed or secret does not outlive the run: the gate's pointer is a good signature on a build that has not passed
 # its gate yet, and the header file holds an owner's token
-trap 'rm -f "$RUN/gate-pointer.json" "$RUN/pointer-new.json" "$RUN/auth.header"' EXIT
+# (and the candidate API revision's tag comes off, however the command ends)
+untag() { :; }
+trap 'rm -f "$RUN/gate-pointer.json" "$RUN/pointer-new.json" "$RUN/auth.header"; untag' EXIT
 T0="$(now)"
 TIMES=""
 note() { TIMES="$TIMES$(printf '  %-34s %6s s' "$1" "$2")"$'\n'; }
@@ -96,8 +95,9 @@ PY
   read -r SERVING IMAGE IMAGE_KEY < "$RUN/service.txt"
   HEALTH="$(curl -fsS -m 20 "$API_URL/api/health" || echo null)"
   LIVE_API_BUILD="$(field "$HEALTH" 'v.get("build")')" LIVE_BUNDLE="$(field "$HEALTH" 'v.get("bundle")')"
-  POINTER="$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["payload"]))' "$RUN/pointer-live.json")"
-  POINTER_GENERATION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["generation"])' "$RUN/pointer-live.json")"
+  # (the read above runs in the background, and `wait` does not say that it failed: an empty file is how it shows)
+  POINTER="$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["payload"]))' "$RUN/pointer-live.json" 2>/dev/null)" || stop "could not read the live pointer (the releases bucket did not answer). Nothing was published"
+  POINTER_GENERATION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["generation"])' "$RUN/pointer-live.json" 2>/dev/null)" || stop "could not read the live pointer's generation. Nothing was published"
   LIVE_SEQ="$(field "$POINTER" 'v and v["seq"]')" LIVE_PAGE="$(field "$POINTER" 'v and v["client"]["build"]')"
   SITE_BUILD="$(field "$(cat "$RUN/site.json")" 'v and v.get("build")')"
 }
@@ -189,7 +189,7 @@ TAG="c-$(git rev-parse --short=7 HEAD)"   # this run's own address for its candi
 job api api_revision
 wait
 # the candidate's tag has done its work (traffic goes by the revision's name); taken off afterwards, in the background
-untag() { [ ! -f "$RUN/api.tagged" ] || ( gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --remove-tags "$TAG" > "$RUN/untag.log" 2>&1 & ); }
+untag() { [ ! -f "$RUN/api.tagged" ] || { rm -f "$RUN/api.tagged"; ( gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --remove-tags "$TAG" > "$RUN/untag.log" 2>&1 & ); }; }
 
 failed=""
 for j in types vitest pytest tree headless api; do
@@ -242,12 +242,10 @@ fi
 # signing the pointer and flipping it, as one step: if either fails, the API's traffic goes back
 if ! { releases candidate --env "$ENVIRONMENT" --dist dist --out "$RUN/pointer-new.json" --after "$POINTER_GENERATION" --api-build "$API_BUILD" --api-revision "$API_REV" --api-bundle "$API_BUNDLE" > "$RUN/candidate.json" \
     && releases flip --env "$ENVIRONMENT" --file "$RUN/pointer-new.json" > "$RUN/flip.json"; }; then
-  # the pointer still names the release before: put the API's traffic back beside it, so what is live is what was live
-  if [ "$API_STATE" = new ] && [ "$SERVING" != - ]; then
-    gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$SERVING=100" > "$RUN/traffic-back.log" 2>&1 \
-      && echo "the API's traffic is back on $SERVING" || echo "!! THE API'S TRAFFIC IS STILL ON $API_REV: gcloud run services update-traffic $SERVICE --region $REGION --project $PROJECT --to-revisions $SERVING=100" >&2
-  fi
-  stop "the pointer was not flipped (see above); nothing new is live"
+  # the pointer was not flipped by this command: the API's traffic goes beside whatever pointer is live, and only if it
+  # is still where this command put it (07-ship-in-turn.sh)
+  [ "$API_STATE" != new ] || put_the_traffic_back "$API_REV" "$SERVING" "$POINTER_GENERATION"
+  stop "the pointer was not flipped (see above); nothing of this ship is live"
 fi
 SEQ="$(field "$(cat "$RUN/flip.json")" 'v["seq"]')"
 note "sign and flip the pointer" "$(since "$t")"

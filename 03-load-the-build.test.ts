@@ -191,7 +191,7 @@ describe("loading it", () => {
     const made: El[] = [];
     const own = already.map((href) => ({ href, removed: false, remove() { this.removed = true; } }));
     const waiting: (() => void)[] = [];
-    const doc = { own, readyState, head: { append: (el: El) => { made.push(el); } }, querySelectorAll: () => own,
+    const doc = { own, readyState, head: { append: (el: El) => { made.push(el); } }, querySelectorAll: () => own.filter((o) => !o.removed), // a tag taken out of the page is no longer found
       addEventListener: (_: string, f: () => void) => { waiting.push(f); },
       createElement: (name: string) => { const el: El = { name, attrs: {}, listeners: {}, removed: false, setAttribute(k: string, v: string) { el.attrs[k] = v; }, addEventListener(k: string, f: () => void) { el.listeners[k] = f; }, remove() { el.removed = true; } }; return el; } };
     const win: { __exit12nBoot?: Boot; __exit12nBoots?: Boot[] } = {};
@@ -283,6 +283,43 @@ describe("loading it", () => {
       fast.scripts()[0]!.listeners.load!();
       await vi.advanceTimersByTimeAsync(10 * SCRIPT_WAIT_MS);
       expect(fast.scripts().length).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("never leaves a late script to start the app unstyled: a build given up for being slow keeps its stylesheet until another build's is in", async () => {
+    // review 3, N2: Exit 12N just after a deploy, a page cached from before it, a slow phone. The new build's stylesheet
+    // came and took the place of the page's own; its script has not come in 12 s; the old build's files are gone.
+    vi.useFakeTimers();
+    try {
+      const { doc, win, scripts, links } = page(["https://site/riverside/assets/index.css"]);
+      const own = (doc as unknown as { own: { removed: boolean }[] }).own;
+      loadTheBuild(service(), async () => [baked()], doc, win);
+      links()[0]!.listeners.load!(); // the new build's stylesheet is in
+      expect(own[0]!.removed).toBe(true);
+      await vi.advanceTimersByTimeAsync(SCRIPT_WAIT_MS + 10); // its script has not come: the page's own build is tried
+      expect(scripts().length).toBe(2);
+      expect(links()[0]!.removed).toBe(false); // the stylesheet that is in stays: the slow script may yet run
+      expect(links()[1]!.href).toBe("https://site/riverside/assets/index.css");
+      links()[1]!.listeners.error!(); // deleted by the deploy
+      await vi.advanceTimersByTimeAsync(5000);
+      links()[2]!.listeners.error!();
+      scripts()[1]!.listeners.error!(); // and so is its script
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(links()[0]!.removed).toBe(false); // the new build's script, when it comes, starts an app that has its stylesheet
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("lets the next build's stylesheet take the place of a slow build's once it is in, so two builds' styles never mix", async () => {
+    // Riverside: the service's build was slow, the site's copy is there
+    vi.useFakeTimers();
+    try {
+      const { doc, win, links } = page();
+      loadTheBuild(service(), async () => [baked()], doc, win);
+      links()[0]!.listeners.load!();
+      await vi.advanceTimersByTimeAsync(SCRIPT_WAIT_MS + 10);
+      expect(links().map((l) => l.removed)).toEqual([false, false]); // the site's copy's stylesheet is asked for; the slow build's still styles the page
+      links()[1]!.listeners.load!();
+      expect(links().map((l) => l.removed)).toEqual([true, false]);
     } finally { vi.useRealTimers(); }
   });
 

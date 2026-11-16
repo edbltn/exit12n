@@ -45,11 +45,48 @@ export function buildLine(): string {
   return `${level.build}${level.seq === null ? "" : `, release ${level.seq}`}`;
 }
 
-/** Whether this is the first copy of the app to start in the page; it also leaves the build that is actually running on
- *  `__exit12nBoot`, for the checks and anyone reading the page. */
-export function startOnce(w: { __exit12nStarted?: boolean; __exit12nBoot?: Boot }, boot: Boot | undefined = BOOT): boolean {
-  if (w.__exit12nStarted) return false;
+/** What the page keeps about the copies of the app that were loaded into it. */
+export interface Starts { __exit12nStarted?: boolean; __exit12nBoot?: Boot; __exit12nWaiting?: (() => void)[] }
+
+/** Start the app if this is the first copy of it to run in the page (and leave the build that is actually running on
+ *  `__exit12nBoot`, for the checks and anyone reading the page); a later copy waits, and starts only if the first
+ *  gives way. Whether this copy started. */
+export function startOnce(w: Starts, start: () => void, boot: Boot | undefined = BOOT): boolean {
+  if (w.__exit12nStarted) {
+    (w.__exit12nWaiting ??= []).push(() => { startOnce(w, start, boot); });
+    return false;
+  }
   w.__exit12nStarted = true;
   if (boot) w.__exit12nBoot = boot;
+  start();
   return true;
+}
+
+/** The copy that started could not show the ground (its data never came) and has put nothing of the map in the page:
+ *  the next copy that was loaded starts in its place, or the next that comes. Whether one was waiting. */
+export function giveWay(w: Starts): boolean {
+  w.__exit12nStarted = false;
+  const next = w.__exit12nWaiting?.shift();
+  next?.();
+  return !!next;
+}
+
+/** The page wears the stylesheet of the build that runs. The loader cannot settle it: when a slow build was given up
+ *  and the next one tried, either script may be the first to run. So the app, as it starts, takes out the stylesheets
+ *  the loader kept for builds it gave up that are not this one's, and asks for its own if the page has none of it. */
+export function wearItsOwnStyle(boot: Boot | undefined, doc: Pick<Document, "querySelectorAll" | "createElement" | "head"> = document,
+  w: { __exit12nSheets?: HTMLElement[] } = globalThis as { __exit12nSheets?: HTMLElement[] }): void {
+  if (!boot) return;
+  const mine = new Set(boot.info.css.map((css) => boot.root + css));
+  for (const kept of (w.__exit12nSheets ?? []).splice(0)) if (!mine.has((kept as HTMLLinkElement).href)) kept.remove();
+  const there = new Set(Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).map((l) => (l as HTMLLinkElement).href));
+  for (const css of boot.info.css) {
+    if (there.has(boot.root + css)) continue;
+    const link = doc.createElement("link");
+    link.rel = "stylesheet";
+    link.href = boot.root + css;
+    const integrity = boot.info.integrity[css];
+    if (integrity) { link.setAttribute("integrity", integrity); link.setAttribute("crossorigin", "anonymous"); }
+    doc.head.append(link);
+  }
 }
