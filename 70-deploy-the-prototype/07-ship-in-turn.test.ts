@@ -19,57 +19,69 @@ set -euo pipefail
 . "${HELPER}"
 take_the_ship_turn "${ENV}" "commit $(cat "${what}")" "$0" "$@"
 echo "ran: $1"
-sleep "$2"
+while [ ! -e "${dir}/release-$1" ]; do sleep 0.05; done   # holds the turn until the test lets go: no timing to race
 `);
 chmodSync(driver, 0o755);
 afterAll(() => { rmSync(`/tmp/exit12n-ship-turn-${ENV}.lock`, { force: true }); });
 
 const clean = { ...process.env, EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "" };
-function ask(name: string, holdS: number, env: Record<string, string> = {}) {
-  const child = spawn("bash", [driver, name, String(holdS)], { env: { ...clean, EXIT12N_PUBLISHER: name, ...env } });
+function ask(name: string, env: Record<string, string> = {}) {
+  const child = spawn("bash", [driver, name], { env: { ...clean, EXIT12N_PUBLISHER: name, ...env } });
   let out = "";
   child.stdout.on("data", (d) => { out += String(d); });
   child.stderr.on("data", (d) => { out += String(d); });
-  return { out: () => out, done: new Promise<number | null>((resolve) => child.on("close", resolve)) };
+  return { out: () => out, done: new Promise<number | null>((resolve) => child.on("close", resolve)), letGo: () => writeFileSync(join(dir, `release-${name}`), "") };
 }
-const until = async (f: () => boolean) => { const end = Date.now() + 8000; while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 30)); return f(); };
+const until = async (f: () => boolean) => { const end = Date.now() + 20_000; while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 30)); return f(); };
+const LOCK = `/tmp/exit12n-ship-turn-${ENV}.lock`;
 
 describe.skipIf(!hasLockf)("the ship turn", () => {
-  it("is one at a time; whoever waits is told who holds it and what for", async () => {
+  it("is one at a time; whoever waits is told who holds it and what for; the line is gone when the turn is", async () => {
     writeFileSync(what, "abc1234");
-    const first = ask("riverside-phone", 1.2);
-    expect(await until(() => first.out().includes("ran: riverside-phone"))).toBe(true);
-    const second = ask("riverside-live", 0);
-    expect(await until(() => second.out().includes("it is held by riverside-phone"))).toBe(true);
+    const first = ask("phone-1");
+    expect(await until(() => first.out().includes("ran: phone-1"))).toBe(true);
+    expect(readFileSync(LOCK, "utf8")).toMatch(/^phone-1 \(driver\.sh, commit abc1234, since \d\d:\d\d:\d\d, pid \d+, in .+\)\n$/);
+    const second = ask("live-1");
+    expect(await until(() => second.out().includes("it is held by phone-1"))).toBe(true);
     expect(second.out()).toContain("commit abc1234");
-    expect(second.out()).not.toContain("ran: riverside-live"); // not while the first holds it
+    expect(second.out()).not.toContain("ran: live-1"); // not while the first holds it
+    first.letGo();
     expect(await first.done).toBe(0);
+    expect(await until(() => second.out().includes("ran: live-1"))).toBe(true);
+    second.letGo();
     expect(await second.done).toBe(0);
-    expect(second.out()).toContain("ran: riverside-live");
-  });
+    expect(readFileSync(LOCK, "utf8")).toBe(""); // nobody holds it: nobody is named
+  }, 40_000);
 
   it("does not run a command whose checkout moved while it waited", async () => {
     writeFileSync(what, "abc1234");
-    const first = ask("riverside-phone", 1.0);
-    await until(() => first.out().includes("ran: riverside-phone"));
-    const second = ask("riverside-live", 0);
+    const first = ask("phone-2");
+    await until(() => first.out().includes("ran: phone-2"));
+    const second = ask("live-2");
     await until(() => second.out().includes("it is held by"));
     writeFileSync(what, "def5678"); // someone committed in the worktree meanwhile
+    first.letGo();
     expect(await second.done).toBe(1);
     expect(second.out()).toMatch(/asked for commit abc1234.*now.*commit def5678/s);
-    expect(second.out()).not.toContain("ran: riverside-live");
+    expect(second.out()).not.toContain("ran: live-2");
     await first.done;
-  });
+  }, 40_000);
 
-  it("gives up after its wait and says who it waited for", async () => {
+  it("gives up after its wait and says who it waited for; a holder that wrote no line is not given another's name", async () => {
     writeFileSync(what, "abc1234");
-    const first = ask("riverside-phone", 2.5);
-    await until(() => first.out().includes("ran: riverside-phone"));
-    const second = ask("riverside-live", 0, { EXIT12N_TURN_WAIT_S: "1" });
+    const first = ask("phone-3");
+    await until(() => first.out().includes("ran: phone-3"));
+    const second = ask("live-3", { EXIT12N_TURN_WAIT_S: "1" });
     expect(await second.done).toBe(75);
-    expect(second.out()).toMatch(/no turn in 1 s.*held by riverside-phone/s);
+    expect(second.out()).toMatch(/no turn in 1 s.*held by phone-3/s);
+    writeFileSync(LOCK, "someone-else (80-ship-a-fix.sh, commit 0000000, since 09:00:00, pid 999999, in /nowhere)\n"); // a line left by a command that is gone
+    const third = ask("live-4", { EXIT12N_TURN_WAIT_S: "1" });
+    expect(await third.done).toBe(75);
+    expect(third.out()).not.toContain("someone-else");
+    expect(third.out()).toContain("a command that wrote no line");
+    first.letGo();
     await first.done;
-  });
+  }, 40_000);
 });
 
 describe("the ship command", () => {
@@ -85,6 +97,9 @@ describe("the ship command", () => {
     // review 3, N5
     expect(ship.match(/\|\| stop "could not read the live pointer/g)?.length).toBe(2);
     expect(ship).toMatch(/trap '[^']*untag[^']*' EXIT/);
+    const real = ship.indexOf("untag() { [ ! -f"), candidate = ship.indexOf("job api api_revision");
+    expect(real).toBeGreaterThan(0);
+    expect(real).toBeLessThan(candidate); // in place before the candidate revision exists, so a ship stopped in its gate takes the tag off too
   });
   it("after a flip that failed, moves the API's traffic only through the one rule the rollback uses", () => {
     // review 3, N1: only if the traffic is still where this command put it, and beside whatever pointer is live by then

@@ -45,48 +45,60 @@ export function buildLine(): string {
   return `${level.build}${level.seq === null ? "" : `, release ${level.seq}`}`;
 }
 
-/** What the page keeps about the copies of the app that were loaded into it. */
-export interface Starts { __exit12nStarted?: boolean; __exit12nBoot?: Boot; __exit12nWaiting?: (() => void)[] }
+/** What the page keeps about the copies of the app that were loaded into it (the loader writes some of it). */
+export interface Starts { __exit12nStarted?: boolean; __exit12nBoot?: Boot; __exit12nWaiting?: (() => void)[]; __exit12nNoMore?: boolean }
+
+/** How long the late copy of a build the loader gave up waits for the build the loader went on to. */
+export const LATE_WAIT_MS = 8000;
 
 /** Start the app if this is the first copy of it to run in the page (and leave the build that is actually running on
- *  `__exit12nBoot`, for the checks and anyone reading the page); a later copy waits, and starts only if the first
- *  gives way. Whether this copy started. */
-export function startOnce(w: Starts, start: () => void, boot: Boot | undefined = BOOT): boolean {
-  if (w.__exit12nStarted) {
-    (w.__exit12nWaiting ??= []).push(() => { startOnce(w, start, boot); });
+ *  `__exit12nBoot`, for the loader, the checks and anyone reading the page). One exception to "first": the copy of a
+ *  build the loader gave up for being slow. Its data is on the same slow service, and a copy that started and then
+ *  could not load the ground cannot be taken out of the page again, so it lets the build the loader went on to start,
+ *  and starts itself only when the loader says no build is left, or after LATE_WAIT_MS with nothing started.
+ *  Whether this copy started now. */
+export function startOnce(w: Starts, start: () => void, boot: Boot | undefined = BOOT,
+  later: (f: () => void, ms: number) => unknown = (f, ms) => setTimeout(f, ms)): boolean {
+  const begin = (): boolean => {
+    if (w.__exit12nStarted) return false;
+    w.__exit12nStarted = true;
+    if (boot) w.__exit12nBoot = boot;
+    start();
+    return true;
+  };
+  if (boot?.givenUp && !w.__exit12nNoMore && !w.__exit12nStarted) {
+    (w.__exit12nWaiting ??= []).push(() => { begin(); });
+    later(() => { begin(); }, LATE_WAIT_MS);
     return false;
   }
-  w.__exit12nStarted = true;
-  if (boot) w.__exit12nBoot = boot;
-  start();
-  return true;
-}
-
-/** The copy that started could not show the ground (its data never came) and has put nothing of the map in the page:
- *  the next copy that was loaded starts in its place, or the next that comes. Whether one was waiting. */
-export function giveWay(w: Starts): boolean {
-  w.__exit12nStarted = false;
-  const next = w.__exit12nWaiting?.shift();
-  next?.();
-  return !!next;
+  return begin();
 }
 
 /** The page wears the stylesheet of the build that runs. The loader cannot settle it: when a slow build was given up
- *  and the next one tried, either script may be the first to run. So the app, as it starts, takes out the stylesheets
- *  the loader kept for builds it gave up that are not this one's, and asks for its own if the page has none of it. */
+ *  and the next one tried, either script may be the one that runs. So the app, as it starts: where its own stylesheet
+ *  is in the page, takes out the other builds' the loader put in beside it (and the page's own, once its own is in);
+ *  where the page has no build's stylesheet at all, asks for its own. Where its own failed and the page kept another,
+ *  it changes nothing: one build's styles, never none and never two. */
 export function wearItsOwnStyle(boot: Boot | undefined, doc: Pick<Document, "querySelectorAll" | "createElement" | "head"> = document,
   w: { __exit12nSheets?: HTMLElement[] } = globalThis as { __exit12nSheets?: HTMLElement[] }): void {
   if (!boot) return;
   const mine = new Set(boot.info.css.map((css) => boot.root + css));
-  for (const kept of (w.__exit12nSheets ?? []).splice(0)) if (!mine.has((kept as HTMLLinkElement).href)) kept.remove();
-  const there = new Set(Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).map((l) => (l as HTMLLinkElement).href));
+  const inPage = (w.__exit12nSheets ??= []) as HTMLLinkElement[]; // what the loader put in and has not taken out (03-load-the-build.ts)
+  const own = Array.from(doc.querySelectorAll("link[data-exit12n-own]")) as HTMLLinkElement[]; // what the page was published with
+  const have = inPage.filter((l) => mine.has(l.href));
+  if (have.length) {
+    for (const l of inPage.filter((l) => !mine.has(l.href))) { l.remove(); inPage.splice(inPage.indexOf(l), 1); }
+    if (have.some((l) => !!l.sheet)) for (const l of own) if (!mine.has(l.href)) l.remove();
+    return;
+  }
+  if (own.length || inPage.length) return;
   for (const css of boot.info.css) {
-    if (there.has(boot.root + css)) continue;
     const link = doc.createElement("link");
     link.rel = "stylesheet";
     link.href = boot.root + css;
     const integrity = boot.info.integrity[css];
     if (integrity) { link.setAttribute("integrity", integrity); link.setAttribute("crossorigin", "anonymous"); }
     doc.head.append(link);
+    inPage.push(link);
   }
 }

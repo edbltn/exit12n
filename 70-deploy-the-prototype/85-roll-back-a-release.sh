@@ -72,12 +72,18 @@ put_the_site_copy_back() {
 
 # The second half of --now: the site's copy, in its turn, and only if that rollback's release is still the live one.
 if [ -n "$SITE_COPY_OF" ]; then
+  # however this half ends short of the site's copy being published (no turn in two hours, a bucket that does not
+  # answer), it says so as loudly as the other path does, once, and how to try again
+  trap 'rc=$?; if [ "$rc" != 0 ] && [ "$rc" != 4 ]; then
+    echo "!! THE SITE'"'"'S COPY WAS NOT PUT BACK (this step ended with $rc). Release $SITE_COPY_OF is live through the fast lane, but a phone that falls back to the site still gets the build from before." >&2
+    echo "!! Try again: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --site-copy-of $SITE_COPY_OF" >&2
+    exit 4; fi' EXIT
   take_the_ship_turn "$ENVIRONMENT" "the site's copy of release $SITE_COPY_OF" "$SELF" "${ARGS[@]}"
   RUN="$(mktemp -d "${TMPDIR:-/tmp}/exit12n-back-XXXXXX")"
   LIVE="$(releases current --env "$ENVIRONMENT" --with-generation)"
   LIVE_SEQ="$(field "$LIVE" 'v["payload"]["seq"]')" LIVE_PAGE="$(field "$LIVE" 'v["payload"]["client"]["build"]')"
   if [ "$LIVE_SEQ" != "$SITE_COPY_OF" ]; then
-    echo "release $LIVE_SEQ is live now, published after release $SITE_COPY_OF: the site's copy is its ship's to refresh. Nothing to do."
+    echo "release $LIVE_SEQ is live now, published after release $SITE_COPY_OF: the site's copy is its ship's to refresh (a ship made with --no-site-copy leaves it to: EXIT12N_SITE_COPY=1 70-deploy-the-prototype/30-publish-the-site.sh --env $ENVIRONMENT --wait). Nothing to do here."
     exit 0
   fi
   put_the_site_copy_back "$LIVE_PAGE" "$LIVE_SEQ"
