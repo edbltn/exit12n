@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { LATE_WAIT_MS, startOnce, wearItsOwnStyle, type Starts } from "./20-show-the-ground/13-know-the-build";
 import { SCRIPT_WAIT_MS, checkedInfo, chooseTheBuilds, loadTheBuild, readThePointer, verifiedPointer, type Boot, type BuildInfo, type LoaderConfig, type LoaderDeps, type Pointer } from "./03-load-the-build";
 
 const subtle = webcrypto.subtle as unknown as SubtleCrypto;
@@ -189,7 +190,7 @@ describe("loading it", () => {
   function page(already: string[] = [], readyState = "interactive") {
     type El = { name: string; attrs: Record<string, string>; listeners: Record<string, () => void>; removed: boolean } & Record<string, unknown>;
     const made: El[] = [];
-    const own = already.map((href) => ({ href, removed: false, remove() { this.removed = true; } }));
+    const own = already.map((href) => ({ href, removed: false, sheet: {}, remove() { this.removed = true; } })); // the page's own stylesheet: in, as a page that has loaded has it
     const waiting: (() => void)[] = [];
     const doc = { own, readyState, head: { append: (el: El) => { made.push(el); } }, querySelectorAll: () => own.filter((o) => !o.removed), // a tag taken out of the page is no longer found
       addEventListener: (_: string, f: () => void) => { waiting.push(f); },
@@ -340,6 +341,64 @@ describe("loading it", () => {
       links()[1]!.listeners.load!();
       expect(links().map((l) => l.removed)).toEqual([true, false]);
     } finally { vi.useRealTimers(); }
+  });
+
+  describe("with the app (20-show-the-ground/13-know-the-build.ts)", () => {
+    // review 4: the reviewer's two cases, the loader and the app's start together
+    type Sheets = { __exit12nSheets?: HTMLElement[] };
+    const SITE = "https://site/riverside/";
+    const withCss = (b: Boot, css: string): Boot => ({ ...b, info: { ...b.info, css: [css], integrity: { ...b.info.integrity, [css]: SRI } } });
+
+    it("leaves one build's stylesheet after a stalled service comes back: the service's late stylesheet does not land on top of the page's own", async () => {
+      // the service's script and stylesheet were both pending at 12 s; the next build's stylesheet is the page's own tag
+      vi.useFakeTimers();
+      try {
+        const p = page([SITE + "assets/index.css"]);
+        const own = (p.doc as unknown as { own: { removed: boolean }[] }).own;
+        const site = baked();
+        loadTheBuild(service(), async () => [site], p.doc, p.win);
+        await vi.advanceTimersByTimeAsync(SCRIPT_WAIT_MS + 10);
+        expect(p.links().length).toBe(1); // the site's copy asks for no stylesheet: the page's own tag is it
+        let ran = 0;
+        startOnce(p.win as unknown as Starts, () => { ran++; wearItsOwnStyle(site, p.doc, p.win as unknown as Sheets); }, site);
+        expect(ran).toBe(1);
+        expect(p.links()[0]!.removed).toBe(true); // the app has its own (the page's own tag): the slow build's pending one goes
+        p.links()[0]!.sheet = {}; p.links()[0]!.listeners.load!(); // and if the browser brings it in all the same, it changes nothing
+        expect(own[0]!.removed).toBe(false);
+
+        const late = page([SITE + "assets/index.css"]); // the same, but nobody took the pending one out: the loader's own handler does, once an app of another build runs
+        loadTheBuild(service(), async () => [site], late.doc, late.win);
+        await vi.advanceTimersByTimeAsync(SCRIPT_WAIT_MS + 10);
+        startOnce(late.win as unknown as Starts, () => {}, late.boot());
+        late.links()[0]!.sheet = {}; late.links()[0]!.listeners.load!();
+        expect(late.links()[0]!.removed).toBe(true);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("stops going on to further builds once an app has started: nothing more is downloaded and the running app keeps its stylesheet", async () => {
+      // three slow sources: the service's late copy starts after its wait, then the loader's timer for the second fires
+      vi.useFakeTimers();
+      try {
+        const p = page([SITE + "assets/index.css"]);
+        const svc = withCss(service(), "assets/new.css"), pages = withCss(boot("pages", "pages", SITE), "assets/pages.css");
+        loadTheBuild(svc, async () => [pages, baked()], p.doc, p.win);
+        p.links()[0]!.sheet = {}; p.links()[0]!.listeners.load!(); // the service's stylesheet is in: the page's own goes
+        await vi.advanceTimersByTimeAsync(SCRIPT_WAIT_MS + 10); // its script is slow: the site's build.json's build is tried
+        expect(p.scripts().length).toBe(2);
+        let ran = 0;
+        startOnce(p.win as unknown as Starts, () => { ran++; wearItsOwnStyle(p.boots()![0], p.doc, p.win as unknown as Sheets); }, p.boots()![0]); // the service's script came, and waits
+        await vi.advanceTimersByTimeAsync(LATE_WAIT_MS + 10); // the second is slow too: the service's copy starts
+        expect(ran).toBe(1);
+        expect(p.boot()?.source).toBe("service");
+        await vi.advanceTimersByTimeAsync(2 * SCRIPT_WAIT_MS); // the loader's timer for the second build fires, after the app started
+        expect(p.scripts().length).toBe(2); // no third script
+        expect(p.boot()?.source).toBe("service"); // the build that runs is still the one the page says runs
+        expect(p.links()[0]!.removed).toBe(false); // and it keeps its stylesheet
+        p.scripts()[1]!.listeners.error!(); // nor does a failure of the build that was not needed start anything
+        await vi.advanceTimersByTimeAsync(10);
+        expect(p.scripts().length).toBe(2);
+      } finally { vi.useRealTimers(); }
+    });
   });
 
   it("waits for the page to be parsed before the script goes in (the app looks for the page's own elements at once)", () => {

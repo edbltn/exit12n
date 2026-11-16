@@ -197,7 +197,7 @@ const STYLESHEET_AGAIN_MS = 2000;
  *  and then the page keeps the stylesheet it has. */
 export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Document = document, win: Window = window): void {
   const boot = first;
-  const w = win as unknown as { __exit12nBoot?: Boot; __exit12nBoots?: Boot[]; __exit12nSheets?: HTMLElement[]; __exit12nNoMore?: boolean; __exit12nWaiting?: (() => void)[] };
+  const w = win as unknown as { __exit12nBoot?: Boot; __exit12nBoots?: Boot[]; __exit12nSheets?: HTMLElement[]; __exit12nNoMore?: boolean; __exit12nWaiting?: (() => void)[]; __exit12nStarted?: boolean };
   w.__exit12nBoot = boot;
   (w.__exit12nBoots ??= []).push(boot);
   const made: HTMLElement[] = [];
@@ -208,6 +208,9 @@ export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Docu
   const next = (why: string, willNeverRun: boolean) => {
     if (over) return;
     over = true;
+    // An app is running (a slow build's copy that started after its wait, 13-know-the-build.ts): the loader's work is
+    // done. Going on would download another build for nothing and name it as the one that runs.
+    if (w.__exit12nStarted) return;
     for (const el of made) { if (!sheets.includes(el)) el.remove(); else if (willNeverRun) takeOut(el); }
     if (!willNeverRun) boot.givenUp = true;
     boot.notes.push(`${boot.source}: ${why}`);
@@ -242,7 +245,8 @@ export function loadTheBuild(first: Boot, rest: () => Promise<Boot[]>, doc: Docu
     // the stylesheet of the build that is to run takes the place of the page's own, and of a slow build's, once it is
     // in: they never mix. (A build given up, whose stylesheet comes late, changes nothing: the app settles it.)
     link.addEventListener("load", () => {
-      if (w.__exit12nBoot !== boot) return;
+      // not the build that is to run: it changes nothing, and once an app of another build runs it is taken out again
+      if (w.__exit12nBoot !== boot) { if (w.__exit12nStarted) takeOut(link); return; }
       for (const l of own) l.remove();
       for (const l of inPage.filter((l) => !sheets.includes(l))) takeOut(l);
     });

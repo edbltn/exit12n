@@ -38,7 +38,7 @@ function ask(name: string, env: Record<string, string> = {}) {
   let out = "";
   child.stdout.on("data", (d) => { out += String(d); });
   child.stderr.on("data", (d) => { out += String(d); });
-  return { out: () => out, done: new Promise<number | null>((resolve) => child.on("close", resolve)), letGo: () => writeFileSync(join(dir, `release-${name}`), "") };
+  return { pid: child.pid, out: () => out, done: new Promise<number | null>((resolve) => child.on("close", resolve)), letGo: () => writeFileSync(join(dir, `release-${name}`), "") };
 }
 const until = async (f: () => boolean) => { const end = Date.now() + 20_000; while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 30)); return f(); };
 const LOCK = `/tmp/exit12n-ship-turn-${ENV}.lock`;
@@ -59,6 +59,17 @@ describe.skipIf(!hasLockf)("the ship turn", () => {
     second.letGo();
     expect(await second.done).toBe(0);
     expect(readFileSync(LOCK, "utf8")).toBe(""); // nobody holds it: nobody is named
+  }, 40_000);
+
+  it("leaves no holder's line behind when the holder is interrupted", async () => {
+    // review 4, item 5: the next to wait was told "an older copy of the script" held the turn
+    writeFileSync(what, "abc1234");
+    const first = ask("phone-5");
+    expect(await until(() => first.out().includes("ran: phone-5"))).toBe(true);
+    expect(readFileSync(LOCK, "utf8")).toContain("phone-5");
+    process.kill(-first.pid!, "SIGINT"); // Ctrl-C: the whole group
+    await first.done;
+    expect(readFileSync(LOCK, "utf8")).toBe("");
   }, 40_000);
 
   it("does not run a command whose checkout moved while it waited", async () => {
@@ -92,27 +103,23 @@ describe.skipIf(!hasLockf)("the ship turn", () => {
   }, 40_000);
 });
 
-describe("the ship command", () => {
+describe("the ship command and the rollback", () => {
+  // (what each does with the turn, a failed flip, a failed gate and an interrupt runs for real, with stand-ins, in
+  // 80-ship-a-fix.test.ts and 85-roll-back-a-release.test.ts; what is left here is what only the text can say)
   const ship = readFileSync(fileURLToPath(new URL("./80-ship-a-fix.sh", import.meta.url)), "utf8");
   const back = readFileSync(fileURLToPath(new URL("./85-roll-back-a-release.sh", import.meta.url)), "utf8");
-  it("takes the same turn as the rollback, for the commit it was started on", () => {
+  it("take one turn, kept in one place, the ship for the commit it was started on", () => {
     expect(ship).toContain('take_the_ship_turn "$ENVIRONMENT" "commit $(git rev-parse --short HEAD)"');
     expect(back).toContain('take_the_ship_turn "$ENVIRONMENT"');
-    expect(readFileSync(HELPER, "utf8")).toContain('/tmp/exit12n-ship-turn-$env.lock'); // one lock, in one place
+    expect(readFileSync(HELPER, "utf8")).toContain('/tmp/exit12n-ship-turn-$env.lock');
     expect(ship + back).not.toContain("/tmp/exit12n-ship-turn");
   });
-  it("stops with a line, not a traceback, when the live pointer cannot be read, and takes its candidate's tag off however it ends", () => {
+  it("stop with a line, not a traceback, when the live pointer cannot be read", () => {
     // review 3, N5
     expect(ship.match(/\|\| stop "could not read the live pointer/g)?.length).toBe(2);
-    expect(ship).toMatch(/trap '[^']*untag[^']*' EXIT/);
-    const real = ship.indexOf("untag() { [ ! -f"), candidate = ship.indexOf("job api api_revision");
-    expect(real).toBeGreaterThan(0);
-    expect(real).toBeLessThan(candidate); // in place before the candidate revision exists, so a ship stopped in its gate takes the tag off too
   });
-  it("after a flip that failed, moves the API's traffic only through the one rule the rollback uses", () => {
-    // review 3, N1: only if the traffic is still where this command put it, and beside whatever pointer is live by then
-    expect(ship).toContain('put_the_traffic_back "$API_REV" "$SERVING" "$POINTER_GENERATION"');
-    expect(back).toContain('put_the_traffic_back "$REV" "$SERVING" "$GENERATION"');
-    expect(ship.match(/update-traffic/g)?.length).toBe(2); // to the new revision, and the tag's removal: never back by itself
+  it("never move the API's traffic back but through the one rule", () => {
+    expect(ship.match(/update-traffic/g)?.length).toBe(2); // to the new revision, and the tag's removal
+    expect(back.match(/update-traffic/g)?.length).toBe(1); // to the release's revision
   });
 });

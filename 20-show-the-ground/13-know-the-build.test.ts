@@ -90,6 +90,15 @@ describe("the app, loaded twice", () => {
       expect(stillOwn.removed).toBe(false);
     });
 
+    it("counts the tag the page was published with as its own, where it is: a slow build's pending stylesheet beside it goes", () => {
+      // review 4, finding 1: the site's copy runs, and its stylesheet is no link the loader made
+      const site = css(boot("baked", "https://site/riverside/", "old"));
+      const own = link(SITES, true), pending = link(MINE, false), w = kept(pending);
+      const p = page([own]);
+      wearItsOwnStyle(site, p.doc, w);
+      expect([own.removed, pending.removed, p.added.length, w.__exit12nSheets.length]).toEqual([false, true, 0, 0]);
+    });
+
     it("leaves the page as it is where its own stylesheet failed and the page kept another: it never asks a third time", () => {
       // the loader's rule (a stylesheet that failed twice changes nothing), and what check 79 counts
       const own = link(SITES, true), kept1 = page([own]);

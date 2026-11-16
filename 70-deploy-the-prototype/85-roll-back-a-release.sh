@@ -113,7 +113,9 @@ WAS_PAGE="$(field "$PLAN" 'v["was"] and v["was"]["client"]')" WAS_SEQ="$(field "
 SERVING="$(serving_revision)"
 [ -n "$SERVING" ] || { echo "could not tell which API revision is serving; nothing was changed" >&2; exit 1; }
 MOVED=""
+mind_an_interrupt SERVING GENERATION   # from here to the flip, an interrupt puts the traffic back (07-ship-in-turn.sh)
 if [ -n "$REV" ] && [ "$REV" != "$SERVING" ]; then
+  MOVED_TO="$REV"
   gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --to-revisions "$REV=100" > "$RUN/traffic.log" 2>&1 || { cat "$RUN/traffic.log"; echo "the API's traffic was not moved; the pointer was left alone" >&2; exit 1; }
   MOVED=1
   echo "API: traffic moved from $SERVING to $REV"
@@ -127,6 +129,7 @@ if ! releases flip --env "$ENVIRONMENT" --file "$RUN/pointer.json" > /dev/null; 
   echo "the pointer was not flipped: release $TO is not live. Look at what is (--list) and run this again" >&2
   exit 1
 fi
+MOVED_TO=""   # the pointer is flipped: the traffic is where it belongs
 echo "page: from $WAS_PAGE (release $WAS_SEQ) to $PAGE (release $TO, published again as release $SEQ)"
 echo "done in $(since "$T0") s. An open page takes it within about 10 s. Forward again: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to $WAS_SEQ"
 
