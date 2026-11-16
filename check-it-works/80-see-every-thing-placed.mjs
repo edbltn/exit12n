@@ -123,7 +123,7 @@ try {
   await look(60, [sized.x, sized.y]);
   await page.waitForTimeout(1200);
   const onSized = (await squares()).filter((h) => /corner|edge|rotate/.test(h.kind));
-  say("Small squares on one sized by hand", onSized.length >= 2 && onSized.length <= 5 && onSized.every((h) => h.kind !== "handle-edge" && h.px <= 40 && h.px >= 20), `playground ${sized.w} m selected: ${onSized.map((h) => `${h.kind.replace("handle-", "")} ${h.px} px`).join(", ")}`);
+  say("Small squares on one sized by hand (one corner on a box that is small on the screen, four and a stem on a big one)", onSized.length >= 1 && onSized.length <= 5 && onSized.every((h) => h.kind !== "handle-edge" && h.px <= 40 && h.px >= 20), `playground ${sized.w} m selected: ${onSized.map((h) => `${h.kind.replace("handle-", "")} ${h.px} px`).join(", ")}`);
   await page.screenshot({ path: out.replace(/\.png$/, "-squares.png") });
   // going to a small object (a link, a row of Top proposals, a voice line) stands back to show where it is (2026-11-16, note 3: the view
   // fitted to 1.6 m stood inside the crowns): the camera is at least 130 m out, the pin is on the screen, the card is open
