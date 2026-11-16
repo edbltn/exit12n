@@ -188,13 +188,14 @@ try {
   // a new proposal waits for the tap too
   const count = () => page.evaluate(() => window.exit12n.tools.submissions().length);
   const n0 = await count();
+  const benches = () => page.evaluate(() => window.exit12n.tools.submissions().filter((s) => s.typeId === "add-bench").length); // what the line makes, whatever else the room's polls bring
   r = await speak("put a bench"); // no place said: the middle of the view, as the Add menu's tap would
   const nAsking = await count();
   await page.locator("#voice-confirm").click();
   await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});
   const bench = await page.evaluate(() => window.exit12n.tools.selected());
   if (bench) made.push([bench.id, me]);
-  say("A new proposal, only on Confirm", r.view.state === "confirm" && nAsking === n0 && (await count()) === n0 + 1 && bench?.typeId === "add-bench",
+  say("A new proposal, only on Confirm", r.view.state === "confirm" && nAsking === n0 && (await benches()) === 1 && bench?.typeId === "add-bench",
     `"${r.line}"; ${n0} drawings, ${nAsking} while asking, ${await count()} after Confirm, the new one ${bench?.typeId}; by ${r.decided.by}`);
 
   // every type the area's Add list offers is added by voice by its plain name (2026-11-16: "Add a bike rack" was decided as nothing,
