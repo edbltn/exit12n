@@ -1,4 +1,4 @@
-// node check-it-works/81-keep-copy-still.mjs --url http://localhost:<your vite or build>/ --api http://127.0.0.1:<your api>/api [--gl metal|swiftshader] [--out shots/m81-copy.png] [--allow-shared]
+// node check-it-works/82-keep-copy-still.mjs --url http://localhost:<your vite or build>/ --api http://127.0.0.1:<your api>/api [--gl metal|swiftshader] [--out shots/m81-copy.png] [--allow-shared]
 // Copy keeps the screen still and says one line (Eric, 2026-11-16, items 9 and 10), for any area's page, on a phone (iPhone 15
 // profile, touch) and at desk size: a drinking fountain of mine is placed and selected, the card's Details opened and the position of
 // every button outside the card and the menus read (the top bar, the dock, the microphone, the Location button, whatever stands

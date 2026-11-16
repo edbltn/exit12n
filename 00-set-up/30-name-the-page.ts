@@ -9,9 +9,12 @@ import type { Plugin } from "vite";
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** The shell with the area's title and description in it; the shell as it was when there is no area. */
-export function namedHtml(html: string, area: { name: string; description?: string } | null): string {
+export function namedHtml(html: string, area: { name: string; shortName?: string; description?: string } | null): string {
   if (!area) return html;
   const name = escapeHtml(area.name);
+  // the toolbar names the place from the first paint, not "EXIT 12N" until the script runs and says otherwise
+  const place = escapeHtml(area.shortName ?? area.name);
+  html = html.replace(/(<div class="logo"><b>)EXIT 12N(<\/b>)/, (_, open: string, close: string) => open + place + close);
   const meta = [`<meta property="og:title" content="${name}" />`, `<meta property="og:type" content="website" />`];
   if (area.description) {
     const d = escapeHtml(area.description);
@@ -22,11 +25,11 @@ export function namedHtml(html: string, area: { name: string; description?: stri
 }
 
 /** The area's own file, or null for Exit 12N (no EXIT12N_AREA) . */
-export function areaFile(key: string, root = fileURLToPath(new URL("../", import.meta.url))): { name: string; description?: string } | null {
+export function areaFile(key: string, root = fileURLToPath(new URL("../", import.meta.url))): { name: string; shortName?: string; description?: string } | null {
   if (!key) return null;
   const path = `${root}10-fetch-the-ground/areas/${key}.json`;
   if (!existsSync(path)) throw new Error(`EXIT12N_AREA=${key}: no 10-fetch-the-ground/areas/${key}.json`);
-  return JSON.parse(readFileSync(path, "utf8")) as { name: string; description?: string };
+  return JSON.parse(readFileSync(path, "utf8")) as { name: string; shortName?: string; description?: string };
 }
 
 export function nameThePage(): Plugin {
