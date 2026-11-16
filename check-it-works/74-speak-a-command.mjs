@@ -191,14 +191,15 @@ try {
   const n0 = await count();
   // what the line makes: this page's own benches, whatever else the room's polls bring (the place check, run beside this one on the same database, places benches too)
   const benches = () => page.evaluate(() => { const me = window.exit12n.people?.myId; return window.exit12n.tools.submissions().filter((s) => s.typeId === "add-bench" && s.authorId === me).length; });
+  const b0 = await benches();
   r = await speak("put a bench"); // no place said: the middle of the view, as the Add menu's tap would
-  const nAsking = await count();
+  const bAsking = await benches(); // nothing of this page's is made while it asks (other pages' drawings come in with the polls)
   await page.locator("#voice-confirm").click();
   await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});
   const bench = await page.evaluate(() => window.exit12n.tools.selected());
   if (bench) made.push([bench.id, me]);
-  say("A new proposal, only on Confirm", r.view.state === "confirm" && nAsking === n0 && (await benches()) === 1 && bench?.typeId === "add-bench",
-    `"${r.line}"; ${n0} drawings, ${nAsking} while asking, ${await count()} after Confirm, the new one ${bench?.typeId}; by ${r.decided.by}`);
+  say("A new proposal, only on Confirm", r.view.state === "confirm" && bAsking === b0 && (await benches()) === b0 + 1 && bench?.typeId === "add-bench",
+    `"${r.line}"; ${b0} of its benches, ${bAsking} while asking, ${await benches()} after Confirm, the new one ${bench?.typeId}; by ${r.decided.by}`);
 
   // every type the area's Add list offers is added by voice by its plain name (2026-11-16: "Add a bike rack" was decided as nothing,
   // as Riverside's list had none): the decision endpoint's answer for each, then the confirm line naming it; nothing is placed
