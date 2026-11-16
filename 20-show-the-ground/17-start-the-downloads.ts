@@ -1,10 +1,11 @@
 // Start every download the first look needs at the moment the page's script runs, not when a step first asks for it. The
 // ground used to ask one file after another (the grid's description, its heights, the next grid's, the study areas), then the
 // photos, then, after the first frame, the textures, the streets and the structures, so for the first ten seconds on a phone the
-// connection sat idle between requests while the screen waited. Now the connection is busy from the start: what the ground
-// needs first goes at high priority, the rest behind it, and each step takes what has come (15-read-the-data-files'
-// `downloadEarly`). The photos and textures are images, started the way a page preloads one: the browser holds the request
-// and the step's own request for the same address joins it.
+// connection sat idle between requests while the screen waited. Now the connection is busy from the start, in two waves: what
+// the ground is built from goes first and alone (so building it, the slow part on a phone, starts as early as it can), then
+// everything else, and each step takes what has come (15-read-the-data-files' `downloadEarly`). The photos and textures are
+// images, started the way a page preloads one: the browser holds the request and the step's own request for the same address
+// joins it.
 import { GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly } from "./15-read-the-data-files";
 import { startTheTextures } from "./42-texture-the-surfaces";
 import { startTheTreeModels } from "./55-raise-the-structures";
@@ -21,29 +22,40 @@ export const SCAN_FILES = [
 export const GROUND_FILES = ["region.json", "site.json", "streets.json"] as const;
 
 /** A grid's description says which files hold its heights and its photo, and which coarser grids go with it: start those as
- *  soon as it is in (the same choices 20-load-the-ground makes). Anything unexpected is left for that step to say. */
-function startTheGrid(metaFile: string): void {
-  void downloadEarly(GROUND_DATA_URL + metaFile, "high").then((d) => {
-    if (d.status !== 200 || d.type.includes("text/html")) return;
+ *  soon as it is in (the same choices 20-load-the-ground makes). Resolves when its files have come (or failed: the step that
+ *  needs them says so). */
+function startTheGrid(metaFile: string): Promise<unknown> {
+  return downloadEarly(GROUND_DATA_URL + metaFile, "high").then((d): Promise<unknown> => {
+    if (d.status !== 200 || d.type.includes("text/html")) return Promise.resolve();
     const m = JSON.parse(new TextDecoder().decode(d.bytes)) as { heightsFile: string; int16?: { file: string }; orthoFile: string; orthoWebFile?: string; coarserFiles?: string[] };
-    void downloadEarly(GROUND_DATA_URL + (m.int16 ? `${m.int16.file}.gz` : m.heightsFile), "high");
+    const heights = downloadEarly(GROUND_DATA_URL + (m.int16 ? `${m.int16.file}.gz` : m.heightsFile), "high");
     // the photo as the step's loader asks for it (three's loaders ask anonymously), so the two requests are one
-    const url = GROUND_DATA_URL + (m.orthoWebFile ?? m.orthoFile), photo = new Image();
+    const photo = new Image(), came = new Promise<void>((resolve) => { photo.onload = photo.onerror = () => { const i = held.indexOf(photo); if (i >= 0) held.splice(i, 1); resolve(); }; });
     photo.crossOrigin = "anonymous";
-    const letGo = () => { const i = held.indexOf(photo); if (i >= 0) held.splice(i, 1); };
-    photo.onload = photo.onerror = letGo;
-    photo.src = url;
+    photo.src = GROUND_DATA_URL + (m.orthoWebFile ?? m.orthoFile);
     held.push(photo); // kept until it has come, so the request is not let go before the step's own joins it
-    for (const coarser of m.coarserFiles ?? []) startTheGrid(coarser);
+    return Promise.allSettled([heights, came, ...(m.coarserFiles ?? []).map(startTheGrid)]);
   }).catch(() => { /* the step that needs it says so */ });
 }
 
-/** Start the downloads. Safe to call more than once. */
+/** The second wave goes at the latest this long after the first, whatever has come. */
+const SECOND_WAVE_AFTER_MS = 8000;
+
+/** Start the downloads, in two waves: what the ground is built from (the grids' heights and photos, the study areas) first and
+ *  alone, then everything else the first look needs. Alone on the connection the first arrives sooner, so building the ground
+ *  (the slow part on a phone) starts while the second is still coming, instead of everything arriving together at the end. The
+ *  second goes as soon as the first has come. (Three waves, the streets before the structures, measured no better.) Safe to
+ *  call more than once. */
 export function startTheDownloads(): void {
-  startTheGrid("heights.json");
-  void downloadEarly(GROUND_DATA_URL + "region.json", "high");
-  for (const f of GROUND_FILES.slice(1)) void downloadEarly(GROUND_DATA_URL + f, "low");
-  for (const f of SCAN_FILES) void downloadEarly(SCAN_DATA_URL + f, "low");
-  void startTheTextures();
-  startTheTreeModels();
+  if (started) return;
+  started = true;
+  const first = Promise.allSettled([startTheGrid("heights.json"), downloadEarly(GROUND_DATA_URL + "region.json", "high")]);
+  const second = () => {
+    for (const f of GROUND_FILES.slice(1)) void downloadEarly(GROUND_DATA_URL + f, "low");
+    for (const f of SCAN_FILES) void downloadEarly(SCAN_DATA_URL + f, "low");
+    void startTheTextures();
+    startTheTreeModels();
+  };
+  void Promise.race([first, new Promise((resolve) => setTimeout(resolve, SECOND_WAVE_AFTER_MS))]).then(second);
 }
+let started = false;
