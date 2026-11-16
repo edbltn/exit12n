@@ -235,26 +235,37 @@ function endTheBar(): void {
   if (!document.getElementById("voice-says")) bar?.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
 }
 
-/** How much of the bottom of the page the on-screen keyboard covers (px): what the visual viewport has lost below
- *  itself. Less than a toolbar's worth is not a keyboard. */
-export function keyboardInset(layoutHeight: number, visibleHeight: number, offsetTop: number): number {
-  const lost = Math.round(layoutHeight - visibleHeight - offsetTop);
-  return lost > 80 ? lost : 0;
+/** Every panel that comes up as the phone's one sheet (the stylesheet's "one sheet" rule names the same seven). */
+export const SHEETS = "#rail, #layers, #top-list, #presets, #name-plate, #camera-tip, #about-plate";
+
+/** How much of the bottom of the page the on-screen keyboard covers (px): what the visual viewport has lost, less what
+ *  the browser has already panned the page up by. A loss under a toolbar's worth is not a keyboard, and neither is a
+ *  zoomed view (its viewport is smaller for another reason). */
+export function keyboardInset(layoutHeight: number, visibleHeight: number, offsetTop: number, scale = 1): number {
+  if (Math.abs(scale - 1) > 0.01 || layoutHeight - visibleHeight <= 80) return 0;
+  return Math.max(0, Math.round(layoutHeight - visibleHeight - offsetTop));
 }
-/** Keep `--keyboard` at the keyboard's height, so a sheet with a field in it (your name, Add's search, a note) stands
- *  on the keyboard and not under it (the stylesheet's sheets sit at `bottom: var(--keyboard)`). */
+/** Keep `--keyboard` at the keyboard's height while the field being typed in is in a sheet (your name, Add's search, a
+ *  note), so that sheet stands on the keyboard and not under it (the stylesheet's sheets sit at `bottom:
+ *  var(--keyboard)`, and `html[data-keyboard]` lets a card scroll whole while it is up). A field elsewhere (the line
+ *  to type a command in, under the top bar) lifts nothing. */
 function followTheKeyboard(): void {
   const view = window.visualViewport;
   if (!view) return;
   let last = -1;
   const set = (): void => {
-    const now = keyboardInset(window.innerHeight, view.height, view.offsetTop);
+    const typing = document.activeElement instanceof HTMLElement && !!document.activeElement.closest(SHEETS);
+    const now = typing ? keyboardInset(window.innerHeight, view.height, view.offsetTop, view.scale) : 0;
     if (now === last) return;
     last = now;
-    document.documentElement.style.setProperty("--keyboard", `${now}px`);
+    const root = document.documentElement;
+    root.style.setProperty("--keyboard", `${now}px`);
+    if (now) root.dataset.keyboard = "up"; else delete root.dataset.keyboard;
   };
   view.addEventListener("resize", set);
   view.addEventListener("scroll", set);
+  document.addEventListener("focusin", set);
+  document.addEventListener("focusout", () => setTimeout(set, 0));
   set();
 }
 

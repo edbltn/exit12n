@@ -777,10 +777,14 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .dock-end { flex: none; }
   .dock-button { height: var(--control-height); min-height: 0; }
   .dock-button.icon { width: var(--control-height); min-width: 0; }
-  #top-button { max-width: 100%; min-width: 0; padding: 0 var(--space-3); overflow: hidden; }
+  /* on a phone narrower than 375 px its words are cut with an ellipsis, not mid-letter (the bar does not wrap) */
+  #top-button { display: block; max-width: 100%; min-width: 0; padding: 0 var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: calc(var(--control-height) - 2px); text-align: center; }
   .dock-add, .dock-add #tools { display: flex; flex-wrap: nowrap; }
   .dock-add .tool.add { flex: none; width: 88px; height: var(--control-height); min-height: 0; padding: 0; justify-content: center; box-sizing: border-box; }
-  .dock-add .tool.add .armed { display: none; } /* what is armed is said in the message row; the button keeps its size */
+  /* armed, the button shows the type's picture where its + was, in the same 88 px: the colon and the name (which do not fit) are not drawn */
+  .dock-add .tool.add .armed { display: inline-flex; gap: 0; font-size: 0; order: 1; }
+  .dock-add .tool.add .armed:empty, .dock-add .tool.add .armed .hint, .dock-add .tool.add:has(.armed:not(:empty)) .glyph { display: none; }
+  .dock-add .tool.add .word { order: 2; }
   /* the line above the bar */
   #dock #tool-here, #dock .first-hint { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-2)); height: var(--control-height); min-height: 0; margin: 0; box-sizing: border-box; }
   #dock #tool-here { flex: none; border: 0; }
@@ -794,6 +798,14 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
     overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; z-index: var(--z-dropdown);
     padding: var(--space-3) calc(var(--safe-right) + var(--space-3)) calc(var(--safe-bottom) + var(--space-3)) calc(var(--safe-left) + var(--space-3));
     border-width: 1px 0 0; }
+  /* one sheet at a time: your name and the tip are not menus, so a card that is up steps out while they are (it is back when they close) */
+  body:has(#name-plate:not([hidden])) #rail, body:has(#camera-tip:not([hidden])) #rail { display: none; }
+  /* while a field in the sheet is being typed in, the sheet may take all the room over the keyboard (the top bar too), and a
+     card scrolls whole, foot and all, so the field can always be reached */
+  html[data-keyboard] #layers.popover, html[data-keyboard] #top-list.popover, html[data-keyboard] #presets.popover, html[data-keyboard] #rail, html[data-keyboard] #name-plate, html[data-keyboard] #camera-tip, html[data-keyboard] #about-plate {
+    max-height: calc(100svh - var(--safe-top) - var(--keyboard, 0px)); padding-bottom: var(--space-3); }
+  html[data-keyboard] #rail #draw-card:not([hidden]) { flex: none; overflow: visible; }
+  html[data-keyboard] #draw-card > .card-details { flex: none; overflow: visible; }
   /* one close button: 44 px, at the sheet's top right */
   .plate .close, .card .head .close { width: 44px; height: 44px; margin: -8px -8px -8px 0; flex: none; }
   #about-plate .close { top: 4px; right: calc(var(--safe-right) + 4px); margin: 0; }
@@ -809,6 +821,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #draw-card > .card-details { order: 1; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: var(--space-3); }
   #draw-card > .card-details > .group + .group, #draw-card > .card-details > .people { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
   #draw-card > .vote { order: 2; }
+  /* with Details open, a hairline over the foot: what scrolls ends there (the vote's buttons stay where they are: the line takes the row's own top margin) */
+  #draw-card:has(> .card-details:not([hidden])) > .vote { margin-top: 0; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
   #draw-card > .card-actions { order: 3; display: grid; grid-template-columns: var(--control-height) minmax(0, 1fr) minmax(0, 1fr) var(--control-height); gap: var(--space-2); }
   #draw-card > .card-actions > * { grid-row: 1; width: 100%; height: var(--control-height); padding: 0; }
   #draw-card #card-prev { grid-column: 1; } #draw-card #share { grid-column: 2; } #draw-card #card-details-button { grid-column: 3; } #draw-card #card-next { grid-column: 4; }

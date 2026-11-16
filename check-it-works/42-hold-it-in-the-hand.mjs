@@ -267,7 +267,8 @@ try {
       scales.push(await scale(page));
       const after = await page.evaluate(() => ({ ...window.exit12n.state.layers }));
       const shownParts = use.parts.filter((x) => x.shown);
-      const ok = use.pressed === "true" && shownParts.length === 2 && shownParts.every((x) => x.inSays && x.top >= use.barBottom - 1 && x.bottom <= use.micTop + 1) && use.micOnTop && use.moreOnTop && scales.every((s) => s === 1) && before.trees && !after.trees;
+      // the first-use sentence is there only where the build keeps a voice log (Riverside and staging; not Exit 12N)
+      const ok = use.pressed === "true" && shownParts.some((x) => x.id === "voice-subtitles") && shownParts.every((x) => x.inSays && x.top >= use.barBottom - 1 && x.bottom <= use.micTop + 1) && use.micOnTop && use.moreOnTop && scales.every((s) => s === 1) && before.trees && !after.trees;
       say("Microphone in use", ok, `${shownParts.map((x) => `"${x.text}"`).join(" and ")} over the map, above the circle (which is ${Math.round(use.micTop)} px down) and under the bar, the hamburger uncovered, nothing focused but ${use.focused}; scale ${scales.join(", ")} through the turn; "hide the trees" hid them${view.line ? ` ("${view.line}")` : ", with no narration"}`, JSON.stringify({ use, scales, view, before, after }));
       await page.evaluate(() => window.exit12n.voice.hear("show the trees")).catch(() => undefined);
     });

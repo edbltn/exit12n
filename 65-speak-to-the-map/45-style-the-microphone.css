@@ -38,7 +38,7 @@
 .voice-stage[hidden] { display: none; }
 .voice-subtitles, .voice-stage .voice-note { position: static; width: auto; max-width: 34ch; margin: 0; padding: 0; background: none; text-align: center; color: #fff;
   text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 8px rgba(0, 0, 0, .85); overflow-wrap: anywhere; }
-.voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: 45vh; overflow: hidden; font-size: 18px; line-height: 1.45; font-weight: var(--weight-medium); }
+.voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: min(45vh, var(--words-room, 45vh)); overflow: hidden; font-size: 18px; line-height: 1.45; font-weight: var(--weight-medium); }
 .voice-subtitles[data-waiting="true"] { opacity: .85; }
 .voice-stage .voice-note { font-size: var(--font-secondary); line-height: 1.5; }
 .voice-circles { display: flex; align-items: center; gap: var(--space-4); pointer-events: auto; }

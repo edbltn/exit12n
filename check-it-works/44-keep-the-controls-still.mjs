@@ -1,13 +1,14 @@
 // node check-it-works/44-keep-the-controls-still.mjs --url http://localhost:<your build>/ --api <the votes API> [--gl metal|swiftshader]
-//      [--sizes 375x667,393x852,430x932,459x780] [--sheet DIR] [--only <state>,<state>]
+//      [--sizes 360x740,375x667,393x852,430x932,459x780] [--sheet DIR] [--only <state>,<state>]
 // Eric's ask of 2026-11-16 for the whole mobile interface: "controls are misaligned and don't stay in the same place as
-// you tap through states; things jump around". This walks every state a phone user can reach, by real taps, at four
-// phone sizes (three iPhones', and the 459×780 his own phone reports with Safari's page zoom at 85%) and at rest in
-// landscape, records every control's rectangle in each, and holds the layout to five rules:
+// you tap through states; things jump around". This walks every state a phone user can reach, by real taps, at five
+// phone sizes (a 360 px Android's, three iPhones', and the 459×780 his own phone reports with Safari's page zoom at
+// 85%) and at rest in landscape, records every control's rectangle in each, and holds the layout to five rules:
 //   Still: every persistent control (the top bar's, the bottom bar's, the location button) has the same rectangle,
 //     within half a pixel, in every state in which it shows. A state in which a sheet covers the bottom bar on purpose
-//     is named in COVERS below; there a control may be hidden, never somewhere else, and it is back where it was when
-//     the sheet closes. The voice circle leaves the bar in voice mode because he tapped it: the one named exception.
+//     is named in COVERS below; there the bottom bar's controls may be hidden, never somewhere else, and they are back
+//     where they were when the sheet closes. The top bar's are never hidden or covered once the map is up. The voice
+//     circle leaves the bar in voice mode because he tapped it: the one named exception.
 //   No shift: through every transition the browser reports no layout shift inside the bars (Chromium's layout-shift
 //     entries), so nothing in them changes size when a label or an icon changes.
 //   Aligned: in each bar the controls share a height and a top edge; the quick buttons (the trees, the location
@@ -16,7 +17,7 @@
 //     4 px steps; the two voice circles are one size, side by side, centred.
 //   One sheet: the menu, the Add window, a proposal's card (Details open or not), the Top proposals, the hotspots, the
 //     name plate, the tip and About all come up as the same sheet: the same left, right and bottom edges, under the top
-//     bar, never over it.
+//     bar, never over it, and one at a time (the tip opened over a card puts the card away while it is up).
 //   Clear: no control overlaps another; every touch target is at least 44 by 44 px; with a phone's safe-area insets set
 //     (the page reads them through --safe-top, --safe-bottom, --safe-left and --safe-right) nothing a finger needs sits
 //     under the notch or the home indicator; what is heard in voice mode never covers a control.
@@ -36,8 +37,8 @@ const api = opt("--api", null);
 if (/:5112\b/.test(api ?? base.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
 const gl = opt("--gl", "swiftshader"); // metal: this Mac's GPU, still headless
 const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
-const SIZES = opt("--sizes", "375x667,393x852,430x932,459x780").split(",").map((s) => { const [w, h] = s.split("x").map(Number); return { w, h, name: s }; });
-const sheet = opt("--sheet", opt("--out", "").replace(/\.png$/, "") || null);
+const SIZES = opt("--sizes", "360x740,375x667,393x852,430x932,459x780").split(",").map((s) => { const [w, h] = s.split("x").map(Number); return { w, h, name: s }; });
+const sheet = opt("--sheet", null); // only when asked for: a hundred and fifty screenshots are not part of a suite run
 const only = opt("--only", "").split(",").filter(Boolean);
 /** A phone's insets for the Clear rule: the notch and the home indicator of an iPhone 15 held upright, opened from the home screen. */
 const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
@@ -46,7 +47,7 @@ const STEP = 4, HALF = 0.5, TARGET = 44;
 const t0 = Date.now();
 const log = (m) => console.log(`[${Math.round((Date.now() - t0) / 1000)} s] ${m}`);
 log(`started ${new Date().toISOString()} (waiting here means another check holds the machine lock)`);
-setTimeout(() => { console.log("watchdog: 14 minutes, stopping"); process.exit(3); }, 14 * 60_000).unref();
+setTimeout(() => { console.log("watchdog: 18 minutes, stopping"); void cleanUp().finally(() => process.exit(3)); }, 18 * 60_000).unref();
 const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
 const errors = [];
 const verdicts = new Map();
@@ -54,15 +55,26 @@ const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log
 const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 260);
 const contexts = [];
 const made = []; // [submission id, the voter that owns it]
+/** Delete what the walk drew (each as its own voter), and say so when one is refused. Run at the end, and by the watchdog. */
+async function cleanUp() {
+  if (!api) return;
+  for (const [id, owner] of made.splice(0)) {
+    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": owner ?? "" } }).then((r) => r.status, () => 0);
+    if (status !== 204 && status !== 200 && status !== 404) console.log(`a proposal of the check's own was not deleted (${id}: ${status})`);
+  }
+}
 
 /** The persistent controls: the top bar's, the bottom bar's, the location button among them. */
 const PERSISTENT = ["voice-mic", "layers-button", "top-button", "trees-buildings", "locate", "tool-add"];
+/** The top bar's controls among them: no sheet ever covers these. */
+const TOP_BAR = new Set(["voice-mic", "layers-button"]);
 /** States in which a sheet covers the bottom bar on purpose (or the map has not shown yet): there its controls may be
  *  hidden or covered. Covering is the only exception to Still, and `rest-again` shows they came back where they were. */
 const COVERS = new Set(["loading", "first-visit-name", "menu", "your-name", "how-to-move", "about", "hotspots", "add-window", "add-search", "selected", "details", "details-short-note",
-  "details-long-note", "another's", "voted", "top-list", "from-the-list"]);
+  "details-long-note", "another's", "voted", "top-list", "from-the-list", "tip-over-a-card", "voice-over-a-card",
+  "copy"]); // Copy is tapped on a card, over the bar: the bar stays as it was, hidden, until the copy is down (check 82), so nothing appears
 /** He tapped the voice circle and it went to the bottom centre: the one control that moves, in these states only. */
-const VOICE = new Set(["voice-listening", "voice-three-lines", "voice-muted"]);
+const VOICE = new Set(["voice-listening", "voice-three-lines", "voice-muted", "voice-over-a-card"]);
 /** The sheet each covering state shows, for One sheet. */
 const SHEETS = { "first-visit-name": "#name-plate", menu: "#layers", "your-name": "#name-plate", "how-to-move": "#camera-tip", about: ".about-plate", hotspots: "#rail", "add-window": "#presets",
   selected: "#rail", details: "#rail", "details-long-note": "#rail", "another's": "#rail", "top-list": "#top-list", "from-the-list": "#rail" };
@@ -264,7 +276,7 @@ async function walk(size, shotDir, nth = 0) {
     theirs = await op.evaluate(async ({ cx, cy, nth }) => {
       const { tools, grid } = window.exit12n;
       tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" });
-      const s = await tools.placeDot(grid.local.toLatLon(cx + 28 + 12 * nth, cy + 22 + 9 * nth));
+      const s = await tools.placeDot(grid.local.toLatLon(cx + 14 * Math.cos(2.1 * nth + 0.5), cy + 14 * Math.sin(2.1 * nth + 0.5)));
       tools.select(null); tools.setMode("select");
       return { id: s.id, owner: localStorage.getItem("exit12n.deviceId") };
     }, { ...facts, nth });
@@ -278,7 +290,7 @@ async function walk(size, shotDir, nth = 0) {
   await capture("placing", async () => { await page.locator("#presets .row.type").first().tap(); await page.waitForFunction(() => window.exit12n.tools.mode() === "place", null, { timeout: 5_000 }); }, { rest: false });
   let mine = null;
   await capture("selected", async () => {
-    const at = await page.evaluate(({ cx, cy, nth }) => window.exit12n.screenOf(cx - 8 - 16 * nth, cy - 6 + 14 * nth), { ...facts, nth });
+    const at = await page.evaluate(({ cx, cy, nth }) => window.exit12n.screenOf(cx + 7 * Math.cos(2.1 * nth + 3.6), cy + 7 * Math.sin(2.1 * nth + 3.6)), { ...facts, nth });
     await page.touchscreen.tap(at.x, at.y);
     await page.waitForFunction(() => !!window.exit12n.tools.selected(), null, { timeout: 15_000 });
     mine = await page.evaluate(() => window.exit12n.tools.selected().id);
@@ -296,7 +308,18 @@ async function walk(size, shotDir, nth = 0) {
     await capture("voted", async () => { await tapAt(page, "#cast-up"); await page.waitForFunction(() => document.getElementById("cast-up")?.getAttribute("aria-pressed") === "true", null, { timeout: 10_000 }); });
   }
   await capture("top-list", async () => { await tapAt(page, "#top-button"); await page.waitForSelector("#top-list:not([hidden]) .top-row", { timeout: 8_000 }); }, { rest: false });
-  await capture("from-the-list", async () => { await page.locator("#top-list .top-row").first().tap(); await page.waitForSelector("#draw-card:not([hidden])", { timeout: 15_000 }); });
+  await capture("from-the-list", async () => { await page.locator("#top-list .top-row").first().tap(); await page.waitForSelector("#draw-card:not([hidden])", { timeout: 15_000 }); }, { rest: false });
+  // with that card up: the tip from the menu (one sheet at a time), then voice mode (the circles and the words stand clear of the card and of the top bar)
+  await capture("tip-over-a-card", async () => { await openMenu(); await tapAt(page, "#help-button"); await page.waitForSelector("#camera-tip:not([hidden])", { timeout: 5_000 }); }, { rest: false });
+  await page.evaluate(() => document.getElementById("camera-tip-close")?.click());
+  await quiet(page, 300);
+  await capture("voice-over-a-card", async () => {
+    if (await page.evaluate(() => document.getElementById("card-details")?.hidden)) await tapAt(page, "#card-details-button");
+    await tapAt(page, "#voice-mic");
+    await page.waitForFunction(() => window.exit12n.voice.mode().on && !!window.__listening, null, { timeout: 5_000 });
+    await page.evaluate(() => window.__say("I like this one, keep it where it is by the path"));
+    await page.waitForTimeout(400); // the stage finds its place within a quarter of a second
+  });
 
   // voice mode
   await capture("voice-listening", async () => { await tapAt(page, "#voice-mic"); await page.waitForFunction(() => window.exit12n.voice.mode().on && !!window.__listening, null, { timeout: 5_000 }); }, { rest: false });
@@ -357,7 +380,7 @@ function judge(size, snaps) {
     for (const s of snaps) {
       if (s.state === "rest" || s.error) continue;
       const c = find(s, key);
-      const mayHide = COVERS.has(s.state), movedByHim = key === "voice-mic" && VOICE.has(s.state);
+      const mayHide = s.state === "loading" || (COVERS.has(s.state) && !TOP_BAR.has(key)), movedByHim = key === "voice-mic" && VOICE.has(s.state);
       if (!c) { if (!mayHide && !movedByHim) still.push(`${key} is gone in ${s.state}`); continue; }
       if (movedByHim) continue;
       if (!sameBox(c, at)) still.push(`${key} is at ${fmt(c)} in ${s.state}, ${fmt(at)} at rest`);
@@ -413,6 +436,13 @@ function judge(size, snaps) {
     edges.push({ state: s.state, left: b.x, right: Math.round((s.vw - b.x - b.w) * 10) / 10, bottom: Math.round((s.vh - b.y - b.h) * 10) / 10, top: b.y });
     if (bar && b.y < bar.y + bar.h) sheets.push(`${s.state}: the sheet starts at ${b.y}, over the top bar (which ends at ${bar.y + bar.h})`);
   }
+  const ALL_SHEETS = ["#layers", "#presets", "#top-list", "#rail", "#name-plate", "#camera-tip", ".about-plate"];
+  for (const s of snaps) {
+    if (s.error || s.state === "loading") continue;
+    const up = ALL_SHEETS.filter((sel) => s.regions[sel]);
+    if (up.length > 1) sheets.push(`${s.state}: ${up.length} sheets are up at once (${up.join(", ")})`);
+    for (const sel of up) if (bar && s.regions[sel].y < bar.y + bar.h && !SHEETS[s.state]) sheets.push(`${s.state}: ${sel} starts at ${s.regions[sel].y}, over the top bar`);
+  }
   if (edges.length) {
     const ref = edges.find((e) => e.state === "menu") ?? edges[0];
     for (const e of edges) if (!near(e.left, ref.left, 1) || !near(e.right, ref.right, 1) || !near(e.bottom, ref.bottom, 1)) sheets.push(`${e.state}: left ${e.left}, right ${e.right}, bottom ${e.bottom}; the ${ref.state}'s sheet: ${ref.left}, ${ref.right}, ${ref.bottom}`);
@@ -441,7 +471,7 @@ function judge(size, snaps) {
 /** With a phone's insets set: nothing a finger needs sits under the notch or the home indicator. */
 function judgeInsets(snap, inset, name) {
   const out = [];
-  for (const s of [snap, snap.voice].filter(Boolean)) for (const c of s.controls.filter((x) => x.top)) {
+  for (const s of [snap, snap.voice].filter(Boolean)) for (const c of s.controls.filter((x) => x.top && x.region !== "(map)")) {
     if (c.y < inset.top - HALF) out.push(`${name}: ${c.key} starts at ${c.y}, under the top inset of ${inset.top}`);
     if (c.y + c.h > s.vh - inset.bottom + HALF) out.push(`${name}: ${c.key} ends at ${c.y + c.h}, in the bottom inset (${s.vh - inset.bottom})`);
     if (c.x < inset.left - HALF) out.push(`${name}: ${c.key} starts at ${c.x}, in the left inset of ${inset.left}`);
@@ -490,7 +520,7 @@ try {
 } finally {
   for (const c of contexts) await c.close().catch(() => undefined);
   await browser.close().catch(() => undefined);
-  if (api) for (const [id, owner] of made) await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": owner ?? "" } }).catch(() => undefined);
+  await cleanUp();
 }
 if (sheet) {
   writeFileSync(join(sheet, "rects.json"), JSON.stringify(all));

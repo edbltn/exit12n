@@ -142,6 +142,11 @@ describe("the on-screen keyboard's height (a sheet with a field in it stands on 
   it("is what the visual viewport lost at the bottom of the layout viewport", () => {
     expect(keyboardInset(852, 516, 0)).toBe(336); // an iPhone's keyboard is up, the page not panned
     expect(keyboardInset(852, 516, 120)).toBe(216); // Safari has panned the page up 120 px to show the field: that much less to lift
+    expect(keyboardInset(852, 516, 280)).toBe(56); // panned almost the keyboard's height: still a keyboard, 56 px of it under the sheet
+    expect(keyboardInset(852, 516, 400)).toBe(0); // panned past it: nothing to lift, never below nothing
+  });
+  it("is nothing while the view is zoomed (a pinched desk window is not a keyboard)", () => {
+    expect(keyboardInset(852, 426, 0, 2)).toBe(0);
   });
   it("is nothing without a keyboard: the viewport whole, or a toolbar's worth of difference", () => {
     expect(keyboardInset(852, 852, 0)).toBe(0);

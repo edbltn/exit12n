@@ -13,6 +13,7 @@
 // typed words go the same way.
 import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
+import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
 import { askForADecision, askForAPlace } from "./20-ask-for-a-decision";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
 import { NOTICE, TOLD_KEY, type Turn, type TurnLog } from "./35-record-each-turn";
@@ -60,6 +61,8 @@ const GLIDE_MS = 200;
 const LAST_WORDS_MS = 1500;
 /** A listening that ends this soon with nothing heard, three times running, is not a pause: the microphone is muted. */
 const QUICK_END_MS = 400;
+/** Voice mode's circles (px across) and one line of its words (px high), as the stylesheet draws them (45). */
+const CIRCLE_PX = 60, LINE_PX = 26;
 
 /** The microphone, struck through while it is muted. */
 const MIC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11h-2z"/><path class="slash" d="M4 3l16 18" stroke="currentColor" stroke-width="2" fill="none"/></svg>`;
@@ -185,10 +188,12 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
     // on its way it looks as it does in voice mode (the bar's thin ring cannot be seen over the map), until it lands
     mic.classList.add("gliding");
-    const flight = mic.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: "ease-out" });
-    const landed = () => mic.classList.remove("gliding");
-    flight.finished.then(landed, landed);
+    flight?.cancel(); // one flight at a time: a way back that starts before the way down has landed takes over from it
+    const mine = flight = mic.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: "ease-out" });
+    const landed = () => { if (flight === mine) { flight = null; mic.classList.remove("gliding"); } };
+    mine.finished.then(landed, landed);
   };
+  let flight: Animation | null = null;
   /** The circles stand just above whatever is at the bottom of the screen: the bottom bar and, on a phone, the line
    *  above it (the hint, "Put it where I'm standing"), or a sheet that is up (a card, the menu). Nothing moves for
    *  them, and they and the words above them cover no control. Kept up to date while the mode lasts. */
@@ -199,13 +204,22 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       const r = el.getBoundingClientRect(), s = getComputedStyle(el);
       if (r.height > 0 && s.display !== "none" && s.visibility !== "hidden") top = Math.min(top, r.top - lift);
     };
-    const phone = (() => { try { return window.matchMedia("(max-width: 900px)").matches; } catch { return false; } })();
+    const phone = (() => { try { return window.matchMedia(PHONE).matches; } catch { return false; } })();
     const dock = document.getElementById("dock");
     see(dock, phone && dock ? dock.getBoundingClientRect().height + 8 : 0);
     // (on a phone these are the one sheet; on a desk they are windows beside the map, and the circles keep clear of the bar alone)
-    if (phone) for (const sel of ["#rail", "#layers", "#top-list", "#presets", "#name-plate", "#camera-tip", "#about-plate"]) see(document.querySelector(sel));
-    const bottom = top < window.innerHeight ? `${Math.round(window.innerHeight - top + 12)}px` : "";
+    if (phone) for (const sheet of document.querySelectorAll(SHEETS)) see(sheet);
+    // Between the top bar and whatever is at the bottom there must be room for the circles and a line of words. Where a
+    // tall sheet leaves less (a card with Details open on a small phone, a phone on its side), the circles stand at the
+    // bottom edge instead, over the sheet's foot: they cover it for as long as he speaks, but never the top bar.
+    const bar = document.getElementById("toolbar")?.getBoundingClientRect().bottom ?? 0;
+    const room = top - 12 - bar - 8, need = CIRCLE_PX + 12 + LINE_PX;
+    const fits = top < window.innerHeight && room >= need;
+    const bottom = fits ? `${Math.round(window.innerHeight - top + 12)}px` : "";
     if (stage.style.bottom !== bottom) stage.style.bottom = bottom;
+    // the words take what room is left above the circles, and keep the latest lines in view
+    const words = `${Math.max(LINE_PX, Math.round((fits ? room : window.innerHeight - bar - 8 - 16) - CIRCLE_PX - 12))}px`;
+    if (stage.style.getPropertyValue("--words-room") !== words) stage.style.setProperty("--words-room", words);
   };
   let standing: ReturnType<typeof setInterval> | null = null;
 

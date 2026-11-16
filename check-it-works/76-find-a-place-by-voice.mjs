@@ -139,7 +139,7 @@ try {
   made.push([pin, me]);
   await page.waitForFunction(() => [...document.querySelectorAll("#rail > .card")].some((c) => !c.hidden), null, { timeout: 10_000 }).catch(() => {});
   t = await tappable(page);
-  const dockHidden = await page.evaluate(() => getComputedStyle(document.getElementById("dock")).display === "none");
+  const dockHidden = await page.evaluate(() => { const c = getComputedStyle(document.getElementById("dock")); return c.display === "none" || c.visibility === "hidden"; }); // hidden where it stands since the layout pass
   say("Tappable with a card up", t.ok, `${t.why}; the dock ${dockHidden ? "stepped aside" : "still shown"}`);
   const [line0, want0] = LINES[area][0];
   const r0 = await speak(page, line0);
