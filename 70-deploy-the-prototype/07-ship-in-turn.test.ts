@@ -19,14 +19,22 @@ set -euo pipefail
 . "${HELPER}"
 take_the_ship_turn "${ENV}" "commit $(cat "${what}")" "$0" "$@"
 echo "ran: $1"
-while [ ! -e "${dir}/release-$1" ]; do sleep 0.05; done   # holds the turn until the test lets go: no timing to race
+n=0; while [ ! -e "${dir}/release-$1" ] && [ ! -e "${dir}/all-released" ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n + 1)); done   # holds the turn until the test lets go (a minute at most): no timing to race
 `);
 chmodSync(driver, 0o755);
-afterAll(() => { rmSync(`/tmp/exit12n-ship-turn-${ENV}.lock`, { force: true }); });
+const children: ReturnType<typeof spawn>[] = [];
+// a test that fails must leave nothing running on a machine others share: every helper is told to let go, and killed
+afterAll(() => {
+  writeFileSync(join(dir, "all-released"), "");
+  for (const c of children) if (c.exitCode === null) { try { process.kill(-c.pid!, "SIGKILL"); } catch { c.kill("SIGKILL"); } }
+  rmSync(`/tmp/exit12n-ship-turn-${ENV}.lock`, { force: true });
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const clean = { ...process.env, EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "" };
 function ask(name: string, env: Record<string, string> = {}) {
-  const child = spawn("bash", [driver, name], { env: { ...clean, EXIT12N_PUBLISHER: name, ...env } });
+  const child = spawn("bash", [driver, name], { env: { ...clean, EXIT12N_PUBLISHER: name, ...env }, detached: true }); // its own process group, so its lockf and the script under it go with it
+  children.push(child);
   let out = "";
   child.stdout.on("data", (d) => { out += String(d); });
   child.stderr.on("data", (d) => { out += String(d); });
