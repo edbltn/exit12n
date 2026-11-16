@@ -7,9 +7,6 @@
 /** Words that ask for something new; without one, a type's name that is also a place's ("the skate park") is the place. */
 export const ADDING = /\b(add|put|new|build|place|plant|install|want|need|more|another|could use|should have|wish|i(?:'|’)?d like|would like)\b/i;
 
-/** A line that asks to be shown something, or asks a question, asks for nothing new, whatever words it holds: "show me what
- *  people want here" is not a new proposal where he stands (the review of 2026-11-16: it asked for his location). */
-const LOOKING = /^\s*(?:(?:please|can you|could you|would you)\s+)*(?:show|what|where|which|who|how|list|tell)\b/i;
 /** Politeness after the place is not part of its name ("by the river please" is by the river). */
 const POLITE = /[\s,]+(?:please|thanks|thank you)[\s.!]*$/i;
 
@@ -50,7 +47,7 @@ const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/^[\s,.;:]+|[\s,.;:]+
 
 export function splitTheLine(said: string): Split {
   const whole: Split = { thing: said, where: null, place: null, beside: false };
-  if (!ADDING.test(said) || LOOKING.test(said)) return whole;
+  if (!ADDING.test(said)) return whole;
   const h = HERE.exec(said);
   if (h) return { thing: tidy(said.slice(0, h.index) + " " + said.slice(h.index + h[0].length)), where: "here", place: null, beside: false };
   JOIN.lastIndex = 0;

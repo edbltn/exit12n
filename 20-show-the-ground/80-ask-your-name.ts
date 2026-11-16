@@ -27,14 +27,17 @@ export const askedKey = (areaKey: string): string => `exit12n.name.asked.${areaK
  *  that asked); the checks set it too, to say "not a first visit". */
 const ASKED_BEFORE_KEY = "exit12n.name.asked";
 type Kept = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-/** Whether this site's question has been answered on this device. An answer found under the old shared name is moved
- *  to this site's own first (only a site that asks calls this). */
-export function wasAsked(store: Kept | null, areaKey: string): boolean {
+/** Move an answer found under the old shared name to this site's own. A site that asks does this once when it starts;
+ *  a site that does not ask never does, so the answer stays Riverside's. */
+export function adoptTheOldAnswer(store: Kept | null, areaKey: string): void {
   try {
     const kept = store ?? localStorage;
     if (kept.getItem(ASKED_BEFORE_KEY) === "1") { kept.setItem(askedKey(areaKey), "1"); kept.removeItem(ASKED_BEFORE_KEY); }
-    return kept.getItem(askedKey(areaKey)) === "1";
-  } catch { return false; } // storage off: asked again next visit
+  } catch { /* storage off */ }
+}
+/** Whether this site's question has been answered on this device. */
+export function wasAsked(store: Kept | null, areaKey: string): boolean {
+  try { return (store ?? localStorage).getItem(askedKey(areaKey)) === "1"; } catch { return false; } // storage off: asked again next visit
 }
 function keepAsked(areaKey: string): void { try { localStorage.setItem(askedKey(areaKey), "1"); } catch { /* storage off: asked again next visit */ } }
 
@@ -153,7 +156,8 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   app.on("menu", (menu) => { if (menu && !plate.hidden) { if (firstTime) void save(people.myName); plate.hidden = true; answered(); } });
 
   const urlName = new URLSearchParams(location.search).get("name");
-  const visit = firstVisit({ urlName, kept: keptName(), signedIn: people.signedIn, asks: site.asks, asked: site.asks && wasAsked(null, site.key) });
+  if (site.asks) adoptTheOldAnswer(null, site.key);
+  const visit = firstVisit({ urlName, kept: keptName(), signedIn: people.signedIn, asks: site.asks, asked: wasAsked(null, site.key) });
   showChip();
   if (visit === "url") { void save(urlName!, true); firstTime = false; }
   else if (visit === "keep") { if (!people.signedIn) void save(people.myName, true); firstTime = false; }

@@ -147,8 +147,10 @@ export class VoiceFlow {
     const near = acts.focus?.() ?? null;
     const find = acts.goToSpot && split.where !== "here" ? this.deps.findPlace : undefined;
     const timed = async <T>(p: Promise<T>): Promise<[T, number]> => { const t = performance.now(); const v = await p; return [v, performance.now() - t]; };
-    // where he stands is read while the line is being decided, so "here" costs no extra wait
-    const standing = split.where === "here" && acts.whereIAm ? acts.whereIAm().catch((): Here => ({ kind: "off", why: "unavailable" })) : null;
+    // where he stands is asked only once the line has turned out to add something there (below): the words that split a
+    // line ("want", "need", "more" with "here") sit in questions too, and "show me what people want here" must not raise
+    // the browser's question about his position (the review of 2026-11-16). It costs "here" a short wait after the decision.
+    const standing = (): Promise<Here> | null => (acts.whereIAm ? acts.whereIAm().catch((): Here => ({ kind: "off", why: "unavailable" })) : null);
     const looking = async (): Promise<FoundPlace | null> => {
       if (!find) return null;
       const f = await find(placeText, near, false);
@@ -185,7 +187,7 @@ export class VoiceFlow {
     }
     if (action?.kind === "add") {
       const note = noteOf(said, namesOf(action.typeId));
-      if (split.where === "here") return this.askToAddHere(action, d, note, standing ? await standing : null, mine);
+      if (split.where === "here") return this.askToAddHere(action, d, note, await standing(), mine);
       if (split.where === "place" && !(target && found?.status === "place")) {
         // a place was said and the index has none like it ("by the moon", "in a shady spot"): say so, and offer the middle of the view
         this.arm({ action, note, source: "view", after: null });

@@ -39,24 +39,20 @@ describe("splitting a line into the thing and the place", () => {
   });
 });
 
-// The review of 2026-11-16: "want", "need" and "more" also sit in lines that ask to be shown something, and "show me
-// what people want here" was taken for a new proposal where he stands (it asked for his location); and a "please"
-// after the place was looked up as part of its name.
-describe("a line that asks to be shown something, and the politeness after a place", () => {
-  it("does not take a question, or a request to be shown, for a request to add", () => {
-    for (const line of ["show me what people want here", "what do people want here", "Where do people need more benches", "show me where more trees are wanted near the river", "how many benches do people want here", "please show me what is needed here"]) {
-      expect(splitTheLine(line), line).toEqual({ thing: line, where: null, place: null, beside: false });
-    }
-  });
-  it("still splits the same words where they do ask for something", () => {
-    expect(splitTheLine("I want a bench here")).toMatchObject({ thing: "I want a bench", where: "here" });
-    expect(splitTheLine("we need more benches by the river")).toMatchObject({ thing: "we need more benches", where: "place", place: "the river" });
-  });
-  it("leaves the politeness out of the place", () => {
+// The review of 2026-11-16: a "please" after the place was looked up as part of its name. (A question that holds "here",
+// "show me what people want here", still splits: whether it adds anything is the decision's to say, and the flow asks
+// where he stands only after it has, 30-follow-the-voice.)
+describe("the politeness after a place", () => {
+  it("is left out of the place", () => {
     expect(splitTheLine("put a bench by the river please")).toEqual({ thing: "put a bench", where: "place", place: "the river", beside: true });
     expect(splitTheLine("add a fountain near the tennis courts, thank you")).toMatchObject({ place: "the tennis courts" });
     expect(splitTheLine("put a bench by the river, please.")).toMatchObject({ place: "the river" });
     expect(splitTheLine("add a bench at Please Touch Garden")).toMatchObject({ place: "Please Touch Garden" }); // a name is not politeness
+  });
+  it("and a request that opens like a question is still split", () => {
+    expect(splitTheLine("Where I'm standing, add a bench")).toMatchObject({ where: "here" });
+    expect(splitTheLine("what about another bench by the river")).toMatchObject({ where: "place", place: "the river" });
+    expect(splitTheLine("tell the city we need a bench here")).toMatchObject({ where: "here" });
   });
 });
 

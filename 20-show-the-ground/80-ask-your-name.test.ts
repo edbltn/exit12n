@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { areaOf } from "./12-know-the-area";
-import { askedKey, asksYourName, firstVisit, initials, wasAsked } from "./80-ask-your-name";
+import { adoptTheOldAnswer, askedKey, asksYourName, firstVisit, initials, wasAsked } from "./80-ask-your-name";
 
 const fresh = { urlName: null, kept: null, signedIn: false, asks: true, asked: false };
 
@@ -63,14 +63,18 @@ describe("the first visit's question is an area's own", () => {
   });
   it("an answer kept under the one name Riverside's first releases used is moved to the site's own, once", () => {
     const store = memory({ "exit12n.name.asked": "1" });
-    expect(wasAsked(store, "riverside-85-120")).toBe(true);
+    expect(wasAsked(store, "riverside-85-120")).toBe(false); // a read moves nothing
+    expect(store.keys()).toEqual(["exit12n.name.asked"]);
+    adoptTheOldAnswer(store, "riverside-85-120");
     expect(store.keys()).toEqual(["exit12n.name.asked.riverside-85-120"]);
     expect(wasAsked(store, "riverside-85-120")).toBe(true);
-    expect(wasAsked(store, "somewhere-else")).toBe(false); // it answered for one site, not for the domain
+    adoptTheOldAnswer(store, "somewhere-else"); // nothing left to move: it answered for one site, not for the domain
+    expect(wasAsked(store, "somewhere-else")).toBe(false);
   });
   it("storage that is off means not asked", () => {
     const off = { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); }, removeItem: () => { throw new Error("off"); } };
     expect(wasAsked(off, "riverside-85-120")).toBe(false);
+    expect(() => adoptTheOldAnswer(off, "riverside-85-120")).not.toThrow();
     expect(wasAsked(null, "riverside-85-120")).toBe(false); // no localStorage at all (this test runs outside a browser)
   });
 });

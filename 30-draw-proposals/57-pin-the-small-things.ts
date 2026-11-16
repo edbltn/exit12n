@@ -101,7 +101,8 @@ export class Pins {
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", up, true);
       el.blur(); // a pin pressed by a pointer does not keep the focus (the drawing's keys would go to it); one reached by the keyboard does
-      if (ev.button === 0 && isTap(down, { x: e.clientX, y: e.clientY, type: e.type }, slop)) this.onTap(id);
+      // after the tap's own click has gone, so the card that comes up under the finger is not what that click lands on
+      if (ev.button === 0 && isTap(down, { x: e.clientX, y: e.clientY, type: e.type }, slop)) setTimeout(() => this.onTap(id), 0);
     };
     window.addEventListener("pointerdown", another, true);
     window.addEventListener("pointerup", up, true);

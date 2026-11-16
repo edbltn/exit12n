@@ -23,8 +23,11 @@ const base = new URL(opt("--url", "http://localhost:5173/"));
 const device = opt("--device", "iPhone 15");
 const gl = opt("--gl", "swiftshader"); // metal: this Mac's GPU, still headless
 const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
-/** How long the API goes on sleeping after the map has shown. */
-const ASLEEP_AFTER_MS = 2500;
+/** How long the API goes on sleeping after the map has shown: 2.5 s, or 0.3 s on a machine where the map itself takes over 5 s
+ *  (the page gives up on the API's first answer after 8 s and goes on without it, which is another path than this check's). */
+const asleepAfter = (mapShowsAt) => (mapShowsAt < 5000 ? 2500 : 300);
+/** Past this the map shows too late on this machine for the API to be held until after it within those 8 s: the check cannot judge. */
+const TOO_SLOW_MS = 7200;
 /** How much later than with the API awake the map may show (the two loads are never the same to the millisecond). */
 const SLACK_MS = 2000;
 const CONNECTING = "Connecting to the votes API…";
@@ -85,6 +88,12 @@ try {
   const awake = await a.page.evaluate(() => window.__seen);
   log(`API awake: the map shows at ${secs(awake.shownAt)}, the tools are in at ${secs(awake.toolsAt)}`);
   await a.context.close();
+  if (awake.shownAt > TOO_SLOW_MS) {
+    console.log(`NOT JUDGED: on this machine the map itself takes ${secs(awake.shownAt)} to show (software rendering, or a busy Mac); run with --gl metal`);
+    await browser.close();
+    process.exit(0);
+  }
+  const ASLEEP_AFTER_MS = asleepAfter(awake.shownAt);
 
   // 2. the API asleep until 2.5 s after the map has shown
   const b = await open(true);

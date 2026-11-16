@@ -431,6 +431,25 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
     expect(r.views.at(-1)?.line).toBe("No clear ground beside Tennis courts near W 120th St. Put a new Drinking fountain on it?");
   });
 
+  // The review of 2026-11-16: "want", "need" and "more" sit in questions too, and the position was read as soon as a line
+  // held one of them and "here": "show me what people want here" raised the browser's question about his position.
+  it("asks where he stands only once the line has turned out to add something there, never for a question that holds \"here\"", async () => {
+    for (const line of ["show me what people want here", "do people want more benches here", "what do people need here", "is there a new bench near me"]) {
+      const r = rig({ action: null }, { kind: "gps", at: [1, 2] });
+      let asked = 0;
+      r.flow["deps"].actions.whereIAm = async () => { asked++; return { kind: "gps", at: [1, 2] }; };
+      await r.flow.heard(line);
+      expect(asked, line).toBe(0);
+      expect(r.did, line).toEqual([]);
+    }
+    const add = rig(FOUNTAIN, { kind: "gps", at: [1, 2] });
+    let asked = 0;
+    add.flow["deps"].actions.whereIAm = async () => { asked++; return { kind: "gps", at: [1, 2] }; };
+    await add.flow.heard("add a water fountain here");
+    expect(asked).toBe(1);
+    expect(add.views.at(-1)?.state).toBe("confirm");
+  });
+
   it("a position that fails to read is \"could not find where you are\", never an unhandled rejection", async () => {
     const r = rig(FOUNTAIN, null);
     r.flow["deps"].actions.whereIAm = async () => { throw new Error("no sensor"); };
