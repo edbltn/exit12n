@@ -53,7 +53,11 @@ export function serveTheBuilds({ store, publicKey, origins, envs, maxBytes = 160
       try {
         const { payload, sig } = JSON.parse(raw.toString("utf8"));
         const m = typeof payload === "string" && typeof sig === "string" && signedBy(publicKey, payload, sig) ? JSON.parse(payload) : null;
-        if (m && m.env === env && m.build === build && m.files && typeof m.files === "object") found = m.files;
+        // a manifest and nothing else: the release key also signs pointers, and one of those must never pass for a
+        // manifest. It says it is one; the builds published on 2026-11-16 before signed objects named their kind say
+        // nothing, and are known by not being a pointer (75-keep-the-releases.mjs name-the-kinds signs them again).
+        const isManifest = m && !("seq" in m) && !("client" in m) && (m.kind === "manifest" || m.kind === undefined);
+        if (isManifest && m.env === env && m.build === build && m.files && typeof m.files === "object") found = m.files;
       } catch { /* not a manifest */ }
     }
     manifests.set(key, found ? { files: found } : { missingAt: now() });

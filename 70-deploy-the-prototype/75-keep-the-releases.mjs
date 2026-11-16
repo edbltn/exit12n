@@ -9,6 +9,9 @@
 //   node 75-keep-the-releases.mjs back      --env riverside --to SEQ --out FILE              (a candidate that names release SEQ again)
 //   node 75-keep-the-releases.mjs schema    --env riverside --since COMMIT                   (schema changes the fast lane may not ship)
 //
+// Every signed object names its kind (a pointer or a manifest), and what is read back from the bucket is used only
+// after its signature is checked: nothing is ever signed again on the bucket's word.
+//
 // The bucket (fast-lane.json) holds `blobs/<sha256>` (a file's bytes under their own hash, written once and never
 // again), `manifests/<env>/<build>.json` (a build's files by path, signed), `pointers/<env>/current.json` (the signed
 // pointer the loader reads through the builds service) and `releases/<env>/<seq>.json` (every pointer ever published,
@@ -18,7 +21,7 @@
 // live pointer changed meanwhile. 80-ship-a-fix.sh and 85-roll-back-a-release.sh drive this; it uses gcloud only for
 // an access token (or FAST_LANE_TOKEN).
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,7 +55,7 @@ export function describeTheBuild(dist, env) {
   // one hash over the page's files (not build.json, which names the commit): two commits with the same page have the
   // same one, and an open page then knows a release changed nothing it runs
   const content = sha256(Object.entries(files).filter(([path]) => path !== "build.json").map(([path, f]) => `${path}\0${f.sha256}\n`).join(""));
-  return { info: { ...info, content }, manifest: { v: 1, env, build: info.build, commit: info.commit, content, files } };
+  return { info: { ...info, content }, manifest: { v: 1, kind: "manifest", env, build: info.build, commit: info.commit, content, files } };
 }
 
 /** An ECDSA signature from DER (what KMS and openssl answer) to r‖s, 32 bytes each (what WebCrypto and the service verify). */
@@ -70,13 +73,40 @@ export function derToRaw(der) {
   return Buffer.concat([int(), int()]);
 }
 
+/** The release key's public half (fast-lane.json), as the loader and the builds service hold it. */
+const publicKey = () => createPublicKey({ key: Buffer.from(CONFIG.publicKeySpki, "base64"), format: "der", type: "spki" });
+
+/** What a signed object says, once the release key's signature on it is checked and it is the kind that was asked for.
+ *  Nothing read back from the bucket is used, and above all nothing is signed again, without this: whoever can write the
+ *  bucket cannot sign, so a record that verifies is one this key signed. A pointer from before pointers named their
+ *  kind (releases 1 to 3 of 2026-11-16) is known by its shape. */
+export function verified(signed, kind, key = publicKey()) {
+  if (!signed || typeof signed.payload !== "string" || typeof signed.sig !== "string") throw new Error("not a signed object");
+  let good = false;
+  try { good = verify("sha256", Buffer.from(signed.payload, "utf8"), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(signed.sig, "base64")); } catch { good = false; }
+  if (!good) throw new Error(`a ${kind} in the bucket does not carry the release key's signature: someone wrote it who could not sign. Stop and look at the bucket`);
+  const p = JSON.parse(signed.payload);
+  const is = p.kind ?? (Number.isInteger(p.seq) && p.client && !p.files ? "pointer" : p.files && !p.client ? "manifest" : "unknown");
+  if (is !== kind) throw new Error(`a signed ${is} where a ${kind} belongs`);
+  return p;
+}
+
 /** The pointer's payload for a release: which build of the page (by its files' integrity) and which API revision. */
 export function pointerFor({ env, seq, signedAt, info, api, serviceUrl = CONFIG.serviceUrl }) {
   return {
-    v: 1, env, seq, signedAt, commit: info.commit, build: info.build,
+    v: 1, kind: "pointer", env, seq, signedAt, commit: info.commit, build: info.build,
     client: { build: info.build, root: `${serviceUrl}/${env}/${info.build}/`, entry: info.entry, css: info.css, integrity: info.integrity, content: info.content },
-    api: api ?? null,
+    api: api ? { build: String(api.build ?? ""), revision: String(api.revision ?? ""), bundle: String(api.bundle ?? "") } : null,
   };
+}
+
+/** A new pointer that names an earlier release again: built field by field from the old one (whose signature the
+ *  caller has checked), never by copying it whole, so nothing rides along into a fresh signature. */
+export function pointerBackTo(old, seq, signedAt, serviceUrl = CONFIG.serviceUrl) {
+  const c = old.client;
+  if (c.root !== `${serviceUrl}/${old.env}/${c.build}/`) throw new Error(`release ${old.seq} names a build somewhere else: ${c.root}`);
+  return { ...pointerFor({ env: old.env, seq, signedAt, info: { commit: old.commit, build: c.build, entry: c.entry, css: c.css, integrity: c.integrity, content: c.content }, api: old.api, serviceUrl }),
+    build: old.build, back: old.seq };
 }
 
 /** Why a schema change is more than additive, or null when the fast lane may ship it: a new table, a new index, or a
@@ -181,7 +211,7 @@ export async function stage(dist, env) {
   const name = `manifests/${env}/${info.build}.json`;
   const had = await read(name);
   if (had) {
-    const was = JSON.parse(JSON.parse(had.body.toString("utf8")).payload);
+    const was = verified(JSON.parse(had.body.toString("utf8")), "manifest");
     const same = JSON.stringify(was.files) === JSON.stringify(manifest.files);
     if (!same) throw new Error(`${info.build} is already published with other files: a published build is never changed. Commit, and build again.`);
     return { info, uploaded: 0, bytes: 0, already: true };
@@ -203,7 +233,7 @@ export async function current(env) {
   const got = await read(`pointers/${env}/current.json`);
   if (!got) return null;
   const signed = JSON.parse(got.body.toString("utf8"));
-  return { payload: JSON.parse(signed.payload), signed, generation: got.generation };
+  return { payload: verified(signed, "pointer"), signed, generation: got.generation };
 }
 
 /** A signed pointer one sequence above the live one, not yet published: `{ signed, after }` (`after`: the live
@@ -229,7 +259,7 @@ export async function flip(env, cand) {
 export async function releases(env, n = 10) {
   const names = (await list(`releases/${env}/`)).sort().slice(-n).reverse();
   const out = [];
-  await each(names, 8, async (name) => { const got = await read(name); if (got) out.push(JSON.parse(JSON.parse(got.body.toString("utf8")).payload)); });
+  await each(names, 8, async (name) => { const got = await read(name); if (got) out.push(verified(JSON.parse(got.body.toString("utf8")), "pointer")); });
   return out.sort((a, b) => b.seq - a.seq);
 }
 
@@ -265,9 +295,23 @@ async function main(argv) {
     const to = Number(opt("--to"));
     const old = (await releases(env, 1000)).find((r) => r.seq === to);
     if (!old) throw new Error(`no release ${to} of ${env}: see  node 75-keep-the-releases.mjs list --env ${env}`);
-    const cand = await candidate(env, (seq) => ({ ...old, seq, signedAt: new Date().toISOString(), back: to }));
+    if (old.env !== env) throw new Error(`release ${to} is ${old.env}'s, not ${env}'s`);
+    const cand = await candidate(env, (seq) => pointerBackTo(old, seq, new Date().toISOString()));
     writeFileSync(opt("--out"), JSON.stringify(cand));
     console.log(JSON.stringify({ seq: cand.seq, to, client: old.client.build, api: old.api, was: cand.was ? { seq: cand.was.seq, client: cand.was.client.build, api: cand.was.api } : null }));
+  } else if (cmd === "name-the-kinds") {
+    // once, 2026-11-16: the manifests published before a signed object named its kind are signed again with it (each
+    // only if the release key signed it, and with nothing changed but the kind), so the service can require the kind
+    let done = 0;
+    for (const name of await list(`manifests/${env}/`)) {
+      const got = await read(name);
+      const m = verified(JSON.parse(got.body.toString("utf8")), "manifest");
+      if (m.kind === "manifest") continue;
+      const body = JSON.stringify(await sign(JSON.stringify({ v: m.v, kind: "manifest", env: m.env, build: m.build, commit: m.commit, ...(m.content ? { content: m.content } : {}), files: m.files })));
+      await write(name, body, { type: "application/json", ifGeneration: got.generation });
+      done++;
+    }
+    console.log(JSON.stringify({ renamed: done }));
   } else if (cmd === "schema") {
     // what, among the schema changes since --since (the live release's commit), the fast lane may not ship
     const root = resolve(HERE, "..");

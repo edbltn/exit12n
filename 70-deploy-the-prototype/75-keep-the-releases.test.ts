@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error a plain module that node runs as it is
-import { derToRaw, describeTheBuild, notAdditive, pointerFor, schemaStops } from "./75-keep-the-releases.mjs";
+import { derToRaw, describeTheBuild, notAdditive, pointerBackTo, pointerFor, schemaStops, verified } from "./75-keep-the-releases.mjs";
 
 function built(over: Record<string, unknown> = {}) {
   const dist = mkdtempSync(join(tmpdir(), "exit12n-dist-"));
@@ -50,10 +50,37 @@ describe("the pointer", () => {
   it("names the build under the builds service's address for its environment, with its integrity and the API's revision", () => {
     const { info } = describeTheBuild(built(), "riverside");
     const p = pointerFor({ env: "riverside", seq: 12, signedAt: "2026-11-16T15:10:00Z", info, api: { build: "b", revision: "rev-9", bundle: "f".repeat(64) }, serviceUrl: "https://builds.example" });
-    expect(p).toEqual({ v: 1, env: "riverside", seq: 12, signedAt: "2026-11-16T15:10:00Z", commit: "c".repeat(40), build: "20261116T143210Z-abc1234",
+    expect(p).toEqual({ v: 1, kind: "pointer", env: "riverside", seq: 12, signedAt: "2026-11-16T15:10:00Z", commit: "c".repeat(40), build: "20261116T143210Z-abc1234",
       client: { build: "20261116T143210Z-abc1234", root: "https://builds.example/riverside/20261116T143210Z-abc1234/", entry: "assets/index-a.js", css: ["assets/index-a.css"],
         integrity: { "assets/index-a.js": "sha384-x", "assets/index-a.css": "sha384-y" }, content: info.content },
       api: { build: "b", revision: "rev-9", bundle: "f".repeat(64) } });
+  });
+});
+
+describe("what is read back from the bucket", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const signed = (payload: object, key = privateKey) => { const text = JSON.stringify(payload); return { payload: text, sig: signWith("sha256", Buffer.from(text), { key, dsaEncoding: "ieee-p1363" }).toString("base64") }; };
+  const old = { v: 1, kind: "pointer", env: "riverside", seq: 4, signedAt: "t", commit: "c".repeat(40), build: "B",
+    client: { build: "B", root: "https://builds.example/riverside/B/", entry: "assets/a.js", css: [], integrity: { "assets/a.js": "sha384-x" }, content: "f".repeat(64) }, api: { build: "B", revision: "rev-4", bundle: "" } };
+
+  it("is used only when the release key signed it, and only as the kind it is", () => {
+    expect(verified(signed(old), "pointer", publicKey).seq).toBe(4);
+    const stranger = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+    expect(() => verified(signed(old, stranger), "pointer", publicKey)).toThrow(/does not carry the release key's signature/); // written by someone who could not sign
+    expect(() => verified({ payload: JSON.stringify({ ...old, seq: 5 }), sig: signed(old).sig }, "pointer", publicKey)).toThrow(/signature/);
+    expect(() => verified(signed(old), "manifest", publicKey)).toThrow(/a signed pointer where a manifest belongs/);
+    expect(() => verified(signed({ v: 1, kind: "manifest", env: "riverside", build: "B", files: {} }), "pointer", publicKey)).toThrow(/a signed manifest where a pointer belongs/);
+    expect(verified(signed({ ...old, kind: undefined }), "pointer", publicKey).seq).toBe(4); // releases from before the kind was named, by their shape
+    expect(() => verified(null, "pointer", publicKey)).toThrow();
+  });
+
+  it("is never signed again whole: a pointer back to a release carries that release's page and API and nothing else", () => {
+    const planted = { ...old, files: { "assets/x.js": { sha256: "0".repeat(64) } }, client: { ...old.client, api: "https://evil.example/api", root: old.client.root }, extra: "rides along" };
+    const back = pointerBackTo(planted, 9, "2026-11-16T16:00:00Z", "https://builds.example");
+    expect(back).toEqual({ v: 1, kind: "pointer", env: "riverside", seq: 9, signedAt: "2026-11-16T16:00:00Z", commit: "c".repeat(40), build: "B", back: 4,
+      client: { build: "B", root: "https://builds.example/riverside/B/", entry: "assets/a.js", css: [], integrity: { "assets/a.js": "sha384-x" }, content: "f".repeat(64) },
+      api: { build: "B", revision: "rev-4", bundle: "" } });
+    expect(() => pointerBackTo({ ...old, client: { ...old.client, root: "https://builds.example/riverside/20270101T000000Z-abcdef0/" } }, 9, "t", "https://builds.example")).toThrow(/somewhere else/);
   });
 });
 

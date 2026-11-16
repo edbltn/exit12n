@@ -31,6 +31,7 @@ export interface BuildInfo {
 /** The fast lane's pointer, as signed (70-deploy-the-prototype/75-keep-the-releases.mjs). */
 export interface Pointer {
   v: number;
+  kind: "pointer";
   env: string;
   seq: number;
   signedAt: string;
@@ -102,9 +103,11 @@ export async function verifiedPointer(signed: unknown, config: LoaderConfig, sub
   const key = await subtle.importKey("spki", bytesOf(config.pointer.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   const good = await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, bytesOf(s.sig), new TextEncoder().encode(s.payload));
   if (!good) throw new Error("the pointer's signature is not the release key's");
-  const p = JSON.parse(s.payload) as Pointer;
+  const p = JSON.parse(s.payload) as Pointer & { kind?: unknown; files?: unknown };
+  // a pointer and nothing else: the release key also signs manifests, and one of those must never pass for a pointer
+  if (p.kind !== "pointer" || p.files !== undefined) throw new Error("signed, but not a pointer");
   if (p.v !== 1 || p.env !== config.env || !Number.isInteger(p.seq) || p.seq < 1 || typeof p.signedAt !== "string") throw new Error("not this environment's pointer");
-  const client = checkedInfo(p.client);
+  const { api: _never, ...client } = checkedInfo(p.client); // a pointer never says where the API is: only a check's build.json may
   const root = String(p.client?.root ?? "");
   if (!root.startsWith(config.pointer.root) || !root.endsWith("/") || !PATH.test(root.slice(config.pointer.root.length, -1))) throw new Error("the pointer names a build somewhere else");
   return { ...p, client: { ...client, root } };

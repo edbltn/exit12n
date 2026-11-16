@@ -17,7 +17,7 @@ async function setUp() {
     const text = JSON.stringify(payload);
     return { payload: text, sig: b64(await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, by, new TextEncoder().encode(text))) };
   };
-  const pointer = (seq: number, build = "new", over: object = {}): Pointer => ({ v: 1, env: "riverside", seq, signedAt: "2026-11-16T15:10:00Z", commit: "c".repeat(40), build,
+  const pointer = (seq: number, build = "new", over: object = {}): Pointer => ({ v: 1, kind: "pointer", env: "riverside", seq, signedAt: "2026-11-16T15:10:00Z", commit: "c".repeat(40), build,
     client: { ...info(build), root: `${SERVICE}/riverside/${build}/` }, api: { build, revision: "rev-1", bundle: "" }, ...over });
   const kept = new Map<string, string>();
   const answers: { pointer?: unknown; site?: unknown; pointerStatus?: number; pointerNever?: boolean } = {};
@@ -56,6 +56,17 @@ describe("the pointer", () => {
     await expect(verifiedPointer(await signed(pointer(7, "new", { env: "production" })), config, subtle)).rejects.toThrow(/environment/);
     await expect(verifiedPointer({ payload: 1, sig: 2 }, config, subtle)).rejects.toThrow();
     await expect(verifiedPointer(null, config, subtle)).rejects.toThrow();
+  });
+
+  it("is refused when the signed thing is not a pointer, and never says where the API is", async () => {
+    const { config, signed, pointer } = await setUp();
+    const p = pointer(7);
+    // the release key signs manifests too; and a pointer from before pointers named their kind is not taken either
+    await expect(verifiedPointer(await signed({ ...p, kind: "manifest" }), config, subtle)).rejects.toThrow(/not a pointer/);
+    await expect(verifiedPointer(await signed({ ...p, kind: undefined }), config, subtle)).rejects.toThrow(/not a pointer/);
+    await expect(verifiedPointer(await signed({ ...p, files: { "assets/x.js": { sha256: "0".repeat(64) } } }), config, subtle)).rejects.toThrow(/not a pointer/);
+    const withApi = await verifiedPointer(await signed({ ...p, client: { ...p.client, api: "https://evil.example/api" } }), config, subtle);
+    expect("api" in withApi.client).toBe(false);
   });
 
   it("is refused when it names a build anywhere but under the builds service's own address", async () => {

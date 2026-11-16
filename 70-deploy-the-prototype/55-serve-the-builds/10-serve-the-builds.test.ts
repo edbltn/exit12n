@@ -18,7 +18,7 @@ function setUp(over: Record<string, Buffer | null> = {}, opts: object = {}) {
   const js = Buffer.from("export const hello = 'world';\n".repeat(80)), font = Buffer.from([0, 1, 2, 3]), page = Buffer.from("<script>alert(1)</script>");
   const objects: Record<string, Buffer | null> = {
     [`blobs/${sha(js)}`]: js, [`blobs/${sha(font)}`]: font, [`blobs/${sha(page)}`]: page,
-    [`manifests/riverside/${BUILD}.json`]: signed({ v: 1, env: "riverside", build: BUILD, files: { "assets/index-abc.js": { sha256: sha(js), bytes: js.length },
+    [`manifests/riverside/${BUILD}.json`]: signed({ v: 1, kind: "manifest", env: "riverside", build: BUILD, files: { "assets/index-abc.js": { sha256: sha(js), bytes: js.length },
       "assets/font.ttf": { sha256: sha(font), bytes: 4 }, "index.html": { sha256: sha(page), bytes: page.length } } }),
     "pointers/riverside/current.json": signed({ v: 1, env: "riverside", seq: 7 }),
     ...over,
@@ -72,8 +72,12 @@ describe("the builds service", () => {
     const other = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
     const js = Buffer.from("x");
     const files = { "assets/index-abc.js": { sha256: sha(js), bytes: 1 } };
-    for (const manifest of [signed({ v: 1, env: "riverside", build: BUILD, files }, other), signed({ v: 1, env: "staging", build: BUILD, files }),
-      signed({ v: 1, env: "riverside", build: "20260101T000000Z-0000000", files }), Buffer.from("not json"), Buffer.from(JSON.stringify({ payload: JSON.stringify({ env: "riverside", build: BUILD, files }), sig: "AAAA" }))]) {
+    for (const manifest of [signed({ v: 1, kind: "manifest", env: "riverside", build: BUILD, files }, other), signed({ v: 1, kind: "manifest", env: "staging", build: BUILD, files }),
+      signed({ v: 1, kind: "manifest", env: "riverside", build: "20260101T000000Z-0000000", files }),
+      // the release key signs pointers too: a signed pointer, or anything that does not say it is a manifest, is never one
+      signed({ v: 1, kind: "pointer", env: "riverside", build: BUILD, seq: 9, client: {}, files }), signed({ v: 1, kind: "pointer", env: "riverside", build: BUILD, files }),
+      signed({ v: 1, kind: "manifest", env: "riverside", build: BUILD, seq: 9, files }), signed({ v: 1, env: "riverside", build: BUILD, seq: 9, client: { root: "x" }, files }),
+      signed({ v: 1, env: "riverside", build: BUILD, client: {}, files }), Buffer.from("not json"), Buffer.from(JSON.stringify({ payload: JSON.stringify({ env: "riverside", build: BUILD, files }), sig: "AAAA" }))]) {
       const { ask } = setUp({ [`blobs/${sha(js)}`]: js, [`manifests/riverside/${BUILD}.json`]: manifest });
       expect((await ask(`/riverside/${BUILD}/assets/index-abc.js`)).status).toBe(404);
     }
@@ -120,7 +124,7 @@ describe("the builds service", () => {
     expect((await ask(`/riverside/${next}/assets/a.js`)).status).toBe(404);
     const body = Buffer.from("new");
     objects[`blobs/${sha(body)}`] = body;
-    objects[`manifests/riverside/${next}.json`] = signed({ v: 1, env: "riverside", build: next, files: { "assets/a.js": { sha256: sha(body), bytes: 3 } } });
+    objects[`manifests/riverside/${next}.json`] = signed({ v: 1, kind: "manifest", env: "riverside", build: next, files: { "assets/a.js": { sha256: sha(body), bytes: 3 } } });
     expect((await ask(`/riverside/${next}/assets/a.js`)).status).toBe(404); // the miss is remembered for a few seconds
     tick(6000);
     expect((await ask(`/riverside/${next}/assets/a.js`)).status).toBe(200);

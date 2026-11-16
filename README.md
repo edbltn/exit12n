@@ -46,6 +46,10 @@ Let a visitor tap a microphone and say what the map should do (go to a proposal 
 ### 70-deploy-the-prototype
 Put the prototype on the web for the workshop: the votes API on Cloud Run with its rows in Postgres, the client at https://sphericalharmonics.org/exit12n/, and a smoke check of the live page.
 
+## Fixing a line the voice got wrong
+
+`FIX-VOICE.md` is the loop for "voice input didn't work for this": read what the phone heard (the voice log), reproduce the line as a failing test, fix it, ship it to the Riverside page by the fast lane (`70-deploy-the-prototype/80-ship-a-fix.sh --env riverside`, about a minute to a phone that has the page open), confirm it in the log, open the pull request.
+
 ## Checks
 
 `check-it-works/` holds the headless checks that drive the running app (screenshots, drawing, hotspots, Tales round trip): outside the story, but proving each step of it. `05-serve-the-build.mjs` runs them against the production bundle served as a static host would, and measures the first paint: 6.79 MB on 2026-10-24 as a game board (11.05 MB after the redesign of 2026-10-23), the ground first and the structures, streets and models after it (11.52 MB). Unit tests sit beside the code they check.
