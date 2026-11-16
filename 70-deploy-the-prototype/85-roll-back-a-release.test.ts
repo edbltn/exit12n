@@ -24,6 +24,10 @@ interface World {
   /** The release that is live when the site's copy gets its turn (default 13: this rollback's own). */
   liveAtSiteCopy?: number;
   fetch?: "fails";
+  /** After the flip failed, Cloud Run does not say where the traffic is. */
+  cannotTell?: boolean;
+  /** The pointer cannot be read when the site's copy gets its turn. */
+  siteCopyCannotLook?: boolean;
 }
 
 function rollBack(world: World, args = ["--to", "11"]) {
@@ -37,7 +41,7 @@ function rollBack(world: World, args = ["--to", "11"]) {
   writeFileSync(join(state, "serving"), world.serving);
   fake(join(bin, "gcloud"), `
 case "$*" in
-  *"services describe"*) echo "{\\"status\\":{\\"traffic\\":[{\\"revisionName\\":\\"old-tag\\",\\"percent\\":0,\\"tag\\":\\"c-1\\"},{\\"revisionName\\":\\"$(cat "${state}/serving")\\",\\"percent\\":100}]}}" ;;
+  *"services describe"*) ${world.cannotTell ? `[ ! -f "${state}/flip-failed" ] || { echo "ERROR: (gcloud.run.services.describe) network" >&2; exit 1; };` : ""} echo "{\\"status\\":{\\"traffic\\":[{\\"revisionName\\":\\"old-tag\\",\\"percent\\":0,\\"tag\\":\\"c-1\\"},{\\"revisionName\\":\\"$(cat "${state}/serving")\\",\\"percent\\":100}]}}" ;;
   *"update-traffic"*) to="$(echo "$*" | sed 's/.*--to-revisions //; s/=100.*//')"; echo "traffic $to ($turn)" >> "${calls}"
     ${world.traffic === "fails" ? "echo denied >&2; exit 1" : `echo "${world.movedBy ?? "$to"}" > "${state}/serving"`} ;;
   *) echo "gcloud $*" >> "${calls}" ;;
@@ -48,7 +52,7 @@ shift; cmd="$1"; shift
 echo "$cmd $* ($turn)" | sed 's#--out [^ ]*#--out OUT#; s#--file [^ ]*#--file FILE#' >> "${calls}"
 case "$cmd" in
   current)
-    if [ -f "${state}/flipped" ]; then echo '${pointer(world.liveAtSiteCopy ?? 13, "43", "rev-11")}'
+    if [ -f "${state}/flipped" ]; then ${world.siteCopyCannotLook ? 'echo "the bucket did not answer" >&2; exit 1;' : ""} echo '${pointer(world.liveAtSiteCopy ?? 13, "43", "rev-11")}'
     elif [ -f "${state}/flip-failed" ]; then echo '${world.thenLive ? pointer(14, world.thenLive.generation, world.thenLive.revision) : pointer(12, "42", "rev-12")}'
     else echo '${pointer(12, "42", "rev-12")}'; fi ;;
   back) echo '{"seq":13,"client":"page-11","api":{"revision":"rev-11"},"was":{"client":"page-12","seq":12}}' ;;
@@ -136,6 +140,24 @@ describe("going back to a release", () => {
     expect(moved.did.filter((d) => d.startsWith("traffic"))).toEqual(["traffic rev-11 (no turn)"]); // someone moved it after this command did: it is theirs
     expect(moved.err).toContain("left alone");
     expect([published.status, moved.status]).toEqual([1, 1]);
+  });
+
+  it("puts the traffic back as it was when it cannot tell where it is: never 'someone moved it' on no evidence", () => {
+    // code review: a network blip took the flip and the question to Cloud Run with it
+    const r = rollBack({ serving: "rev-12", flip: "fails", cannotTell: true });
+    expect(r.did.filter((d) => d.startsWith("traffic"))).toEqual(["traffic rev-11 (in the turn)", "traffic rev-12 (in the turn)"]);
+    expect(r.err).not.toContain("left alone");
+    const stuck = rollBack({ serving: "rev-12", flip: "fails", cannotTell: true, traffic: "fails" });
+    expect(stuck.err).toContain("the pointer was left alone"); // (here the first move itself failed: nothing was moved)
+  });
+
+  it("with --now, a site's copy that never got published is said as loudly as without it", () => {
+    const r = rollBack({ serving: "rev-12", siteCopyCannotLook: true }, ["--to", "11", "--now"]);
+    expect(r.did.some((d) => d.startsWith("flip"))).toBe(true); // the rollback itself is live
+    expect(r.err).toContain("THE SITE'S COPY WAS NOT PUT BACK");
+    expect(r.err).toContain("--site-copy-of 13"); // and how to try again
+    expect(r.err.match(/THE SITE'S COPY WAS NOT PUT BACK/g)?.length).toBe(1); // once
+    expect(r.status).toBe(4);
   });
 
   it("leaves the pointer alone when the traffic could not be moved, and the traffic alone when the API is already there", () => {

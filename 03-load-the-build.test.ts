@@ -309,6 +309,25 @@ describe("loading it", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("marks a build it gave up for being slow, and when no build is left starts whichever copy of the app waits", async () => {
+    // review 3, N4: the late script of a build given up waits for the loader's next build (20-show-the-ground/13-know-the-build.ts)
+    vi.useFakeTimers();
+    try {
+      const { doc, win, scripts, boots } = page();
+      const w = win as unknown as { __exit12nNoMore?: boolean; __exit12nWaiting?: (() => void)[] };
+      loadTheBuild(service(), async () => [baked()], doc, win);
+      await vi.advanceTimersByTimeAsync(SCRIPT_WAIT_MS + 10);
+      expect(boots()?.map((b) => !!b.givenUp)).toEqual([true, false]);
+      let started = 0;
+      w.__exit12nWaiting = [() => { started++; }]; // the slow build's script came, and waits
+      expect(w.__exit12nNoMore).toBeUndefined();
+      scripts()[1]!.listeners.error!(); // the site's copy is not there
+      await vi.advanceTimersByTimeAsync(10);
+      expect([w.__exit12nNoMore, started, w.__exit12nWaiting.length]).toEqual([true, 1, 0]);
+      expect(boots()?.[1]!.givenUp).toBeUndefined(); // a build that failed is not one that may yet come
+    } finally { vi.useRealTimers(); }
+  });
+
   it("lets the next build's stylesheet take the place of a slow build's once it is in, so two builds' styles never mix", async () => {
     // Riverside: the service's build was slow, the site's copy is there
     vi.useFakeTimers();

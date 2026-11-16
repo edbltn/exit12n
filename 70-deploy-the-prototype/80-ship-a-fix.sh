@@ -58,7 +58,7 @@ BUILDS="$(conf 'c["serviceUrl"]')" BUNDLES="$(conf 'c["apiBundles"]')" SITE="$(c
 RUN="$(mktemp -d "${TMPDIR:-/tmp}/exit12n-ship-XXXXXX")"
 # what is signed or secret does not outlive the run: the gate's pointer is a good signature on a build that has not passed
 # its gate yet, and the header file holds an owner's token
-# (and the candidate API revision's tag comes off, however the command ends)
+# (and the candidate API revision's tag comes off, however the command ends; until there is one, there is nothing to do)
 untag() { :; }
 trap 'rm -f "$RUN/gate-pointer.json" "$RUN/pointer-new.json" "$RUN/auth.header"; untag' EXIT
 T0="$(now)"
@@ -186,10 +186,11 @@ print(next((t["revisionName"] for t in json.load(sys.stdin)["status"].get("traff
   echo "$rev at $tagged did not say build $BUILD with bundle $sha within a minute (it said: ${got:-nothing}): no traffic goes to it"; return 1
 }
 TAG="c-$(git rev-parse --short=7 HEAD)"   # this run's own address for its candidate revision
+# the candidate's tag does its work in the gate (traffic goes by the revision's name); taken off afterwards, in the
+# background, and by the EXIT trap if the command ends before then
+untag() { [ ! -f "$RUN/api.tagged" ] || { rm -f "$RUN/api.tagged"; ( gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --remove-tags "$TAG" > "$RUN/untag.log" 2>&1 & ); }; }
 job api api_revision
 wait
-# the candidate's tag has done its work (traffic goes by the revision's name); taken off afterwards, in the background
-untag() { [ ! -f "$RUN/api.tagged" ] || { rm -f "$RUN/api.tagged"; ( gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --remove-tags "$TAG" > "$RUN/untag.log" 2>&1 & ); }; }
 
 failed=""
 for j in types vitest pytest tree headless api; do

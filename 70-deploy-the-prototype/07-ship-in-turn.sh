@@ -8,10 +8,20 @@
 # The turn is a lock file, /tmp/exit12n-ship-turn-<env>.lock, which the kernel releases when the command ends, however it
 # ends. Whoever holds it writes one line in it (who, what, since when); whoever waits is shown that line.
 
+# Who holds the turn, from the line in its lock file; a line whose command is gone (or no line: an older copy of the
+# script writes none) is nobody's name.
+turn_holder() {
+  local line pid
+  line="$(cat "$1" 2>/dev/null || true)"
+  pid="$(printf '%s' "$line" | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p')"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then printf '%s' "$line"; else printf 'a command that wrote no line (an older copy of the script?)'; fi
+}
+
 # Wait for the environment's turn, then run SCRIPT ARGS holding it and exit with its status. When this process already
 # holds the turn (SCRIPT, started by this function), write the holder's line and return. WHAT says what the turn is for
 # ("commit abc1234"): the script is read from disk again once the turn comes, so if WHAT is another by then (someone
 # committed in the checkout during the wait), nothing runs. EXIT12N_TURN_WAIT_S: how long to wait (two hours).
+# EXIT12N_PUBLISHER: the name in the holder's line (the agent's; else the user's, with the checkout's folder beside it).
 take_the_ship_turn() {
   local env="$1" what="$2" script="$3"; shift 3
   local turn="/tmp/exit12n-ship-turn-$env.lock" wait_s="${EXIT12N_TURN_WAIT_S:-7200}"
@@ -21,16 +31,18 @@ take_the_ship_turn() {
       echo "STOPPED: this turn was asked for $EXIT12N_TURN_WHAT and the checkout is now at $what: it moved during the wait. Nothing was done; run it again" >&2
       exit 1
     fi
-    printf '%s (%s, %s, since %s)\n' "${EXIT12N_PUBLISHER:-$(id -un)}" "$(basename "$script")" "$what" "$(date +%H:%M:%S)" > "$turn" 2>/dev/null || true
+    printf '%s (%s, %s, since %s, pid %s, in %s)\n' "${EXIT12N_PUBLISHER:-$(id -un)}" "$(basename "$script")" "$what" "$(date +%H:%M:%S)" "$$" "$PWD" > "$turn" 2>/dev/null || true
     echo "== the turn is ours after $(( $(date +%s) - EXIT12N_TURN_ASKED )) s"
     return 0
   fi
   local held=""
-  lockf -s -k -t 0 "$turn" true 2>/dev/null || held="$(cat "$turn" 2>/dev/null || true)"
+  lockf -s -k -t 0 "$turn" true 2>/dev/null || held="$(turn_holder "$turn")"
   echo "== asking for the ship turn of $env (one ship or rollback at a time: $turn)${held:+; it is held by $held}"
   local rc=0
-  EXIT12N_TURN_ASKED="$(date +%s)" EXIT12N_TURN_WHAT="$what" EXIT12N_IN_TURN="$env" lockf -k -t "$wait_s" "$turn" "$script" "$@" || rc=$?
-  [ "$rc" != 75 ] || echo "STOPPED: no turn in $wait_s s; it is held by $(cat "$turn" 2>/dev/null || echo '(nobody wrote a line)')" >&2
+  # (the holder's line is taken out again while the turn is still held, so it never outlives the turn)
+  EXIT12N_TURN_ASKED="$(date +%s)" EXIT12N_TURN_WHAT="$what" EXIT12N_IN_TURN="$env" lockf -k -t "$wait_s" "$turn" \
+    bash -c '"$@"; rc=$?; : > "$0"; exit $rc' "$turn" "$script" "$@" || rc=$?
+  [ "$rc" != 75 ] || echo "STOPPED: no turn in $wait_s s; it is held by $(turn_holder "$turn")" >&2
   exit "$rc"
 }
 
@@ -51,10 +63,12 @@ print(max(t, key=lambda x: x.get("percent", 0), default={}).get("revisionName", 
 put_the_traffic_back() {
   local moved_to="$1" before="$2" looked="$3" now_on live gen rev target
   now_on="$(serving_revision 2>/dev/null || true)"
-  if [ "$now_on" != "$moved_to" ]; then
-    echo "the API's traffic is on ${now_on:-(could not tell)}, not on $moved_to where this command put it: someone moved it since, and it is left alone" >&2
+  if [ -n "$now_on" ] && [ "$now_on" != "$moved_to" ]; then
+    echo "the API's traffic is on $now_on, not on $moved_to where this command put it: someone moved it since, and it is left alone" >&2
     return 0
   fi
+  # (Cloud Run not saying where the traffic is, is no evidence that someone moved it: it is put back all the same)
+  [ -n "$now_on" ] || echo "could not ask Cloud Run where the API's traffic is; taking it to be on $moved_to, where this command put it" >&2
   target="$before"
   live="$(releases current --env "$ENVIRONMENT" --with-generation 2>/dev/null || true)"
   gen="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["generation"])' "$live" 2>/dev/null || true)"
