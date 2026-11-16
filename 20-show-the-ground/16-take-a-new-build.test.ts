@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NewBuilds, takeTheResume, typingSomewhere, type Latest } from "./16-take-a-new-build";
+import { NewBuilds, safeToReload, takeTheResume, typingSomewhere, usableStorage, type Latest } from "./16-take-a-new-build";
 
 function memory(): Storage {
   const kept = new Map<string, string>();
@@ -104,11 +104,28 @@ describe("taking a new build", () => {
     expect(did).toEqual(["keep", "reload"]);
   });
 
-  it("still reloads once with storage off", async () => {
-    const { builds, did, world } = page({ clientBuild: "A", key: "r5" }, null);
-    world.latest = release(6, "B");
-    expect(await builds.check()).toBe("reloading");
-    expect(did).toEqual(["keep", "reload"]);
+  it("never reloads itself where the browser keeps nothing between loads: it says the line, once", async () => {
+    // review 2, finding 3: with storage blocked a page cannot remember the reload it just did, so every load would reload again
+    for (let load = 0; load < 5; load++) { // five loads in a row, each landing on the older copy again
+      const { builds, did, said, world } = page({ clientBuild: "A", key: null }, null);
+      builds.started();
+      world.latest = release(6, "B");
+      expect(await builds.check()).toBe("stuck");
+      expect(await builds.check()).toBe("stuck");
+      expect(builds.settle()).toBe("same");
+      expect(did).toEqual([]);
+      expect(said).toEqual(["Build B, release 6 is out. Reload the page to take it."]);
+    }
+  });
+
+  it("counts storage that throws, or that does not keep what it is given, as none", () => {
+    const throws = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceededError"); }, removeItem: () => {} } as unknown as Storage;
+    const forgets = { getItem: () => null, setItem: () => {}, removeItem: () => {} } as unknown as Storage;
+    expect(usableStorage(() => throws)).toBeNull();
+    expect(usableStorage(() => forgets)).toBeNull();
+    expect(usableStorage(() => { throw new Error("SecurityError: the operation is insecure"); })).toBeNull();
+    const good = memory();
+    expect(usableStorage(() => good)).toBe(good);
   });
 });
 
@@ -153,5 +170,25 @@ describe("whether someone is typing", () => {
     expect(typingSomewhere(doc(field("BUTTON", null)))).toBe(false);
     expect(typingSomewhere(doc(null, [field("INPUT", "text", { value: "a note half written" })]))).toBe(true);
     expect(typingSomewhere(doc(null, [field("INPUT", "checkbox", { value: "on", defaultValue: "" }), field("INPUT", "text", { value: "x", offsetParent: null })]))).toBe(false);
+  });
+});
+
+describe("a safe moment to reload", () => {
+  // review 2, finding 2: a reload must never land under a visitor's work
+  const calm = { atRest: true, typing: false, fingerDown: false, msSinceTouch: 60_000, hidden: false, msSinceShown: 60_000, pickerOpen: false };
+  it("is a page on screen, at rest, a few seconds after the last touch", () => {
+    expect(safeToReload(calm)).toBe(true);
+    expect(safeToReload({ ...calm, msSinceTouch: 1000 })).toBe(false);
+    expect(safeToReload({ ...calm, fingerDown: true })).toBe(false);
+    expect(safeToReload({ ...calm, typing: true })).toBe(false);
+    expect(safeToReload({ ...calm, atRest: false })).toBe(false); // a save or a photo on its way, something being drawn, the voice busy
+  });
+  it("is never a hidden page: the visitor may be in the camera, or choosing a photo", () => {
+    expect(safeToReload({ ...calm, hidden: true })).toBe(false);
+    expect(safeToReload({ ...calm, hidden: true, msSinceTouch: 3_600_000 })).toBe(false);
+  });
+  it("is not the moment a visitor comes back to the page, nor while a file or camera picker is open", () => {
+    expect(safeToReload({ ...calm, msSinceShown: 500 })).toBe(false); // back from the camera: the photo is about to be sent
+    expect(safeToReload({ ...calm, pickerOpen: true })).toBe(false);
   });
 });

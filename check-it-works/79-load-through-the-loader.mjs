@@ -1,4 +1,4 @@
-// node check-it-works/79-load-through-the-loader.mjs --dist dist --pointer FILE [--site https://sphericalharmonics.org/riverside/] [--gl metal|swiftshader] [--out shots/m79-loader.png]
+// node check-it-works/79-load-through-the-loader.mjs --dist dist --pointer FILE [--fail-the-stylesheet] [--site https://sphericalharmonics.org/riverside/] [--gl metal|swiftshader] [--out shots/m79-loader.png]
 // node check-it-works/79-load-through-the-loader.mjs --url http://127.0.0.1:<04-serve-a-build>/exit12n/ --expect baked|pages [--desk] [--out ...]
 // One load of a built page through its loader (03-load-the-build.ts) in a phone profile (iPhone 15; --desk: 1440×900).
 //
@@ -10,6 +10,9 @@
 // and the page talks to the live API (it only reads). It must load from the service, show the build and the release in
 // the More menu, start both workers (a route comes back from the routing worker; the hotspots were found in theirs),
 // and log no error.
+//
+// With --fail-the-stylesheet the service refuses the build's stylesheet: the app must still start, once (one canvas, one
+// microphone, one script), with the stylesheet the page was published with.
 //
 // With --url it loads a served copy as it is and says where the build came from, which must be --expect: `pages` (the
 // build.json beside the page) or `baked` (the build written into the page, when build.json is missing or broken).
@@ -60,6 +63,8 @@ try {
     // the pointer, and only the pointer, is the candidate's; the service answers everything else itself
     await ctx.route(`${service}/${pointer.env}/current.json`, (route) => route.fulfill({ status: 200, body: JSON.stringify(signed.signed ?? signed),
       headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": site.origin } }));
+    // --fail-the-stylesheet: the service answers 503 for the build's stylesheet, every time (review 2, finding 1)
+    if (args.includes("--fail-the-stylesheet")) await ctx.route(`${pointer.client.root}**/*.css`, (route) => route.fulfill({ status: 503, body: "busy" }));
     page.on("response", (r) => { if (r.url().startsWith(pointer.client.root)) fromService.push([r.status(), r.url().slice(pointer.client.root.length)]); });
     target = new URL("?tip=0", site).href;
   } else {
@@ -78,8 +83,20 @@ try {
     say("Loaded from the builds service, as the signed pointer says", boot?.source === "service" && boot.root === pointer.client.root && boot.build === pointer.client.build && boot.seq === pointer.seq && !state.error,
       `source ${boot?.source}, build ${boot?.build}, release ${boot?.seq} (the pointer: ${pointer.client.build}, release ${pointer.seq})${state.error ? `; ${state.error}` : ""}`);
     const code = fromService.filter(([, p]) => /\.(js|css)$/.test(p));
-    say("The script and the stylesheet came from the service", code.some(([s, p]) => s === 200 && p === pointer.client.entry) && pointer.client.css.every((c) => code.some(([s, p]) => s === 200 && p === c)),
-      `${code.map(([s, p]) => `${s} ${p}`).join(", ")}; ${fromService.length} files from the service in all`);
+    if (args.includes("--fail-the-stylesheet")) {
+      await page.waitForTimeout(4000); // the stylesheet is asked for once more after 2 s
+      const seen = await page.evaluate(() => ({ canvases: document.querySelectorAll("#scene canvas").length, mics: document.querySelectorAll(".voice-mic").length,
+        scripts: document.querySelectorAll("script[type=module][src]").length, own: document.querySelectorAll("link[data-exit12n-own]").length,
+        styled: getComputedStyle(document.getElementById("toolbar")).display, notes: window.__exit12nBoot?.notes ?? [] }));
+      const refused = code.filter(([s, p]) => s === 503 && p.endsWith(".css")).length;
+      say("One copy of the app, though the service's stylesheet failed", seen.canvases === 1 && seen.mics === 1 && seen.scripts === 1 && refused === 2 && seen.own === 1 && seen.styled === "flex"
+        && seen.notes.some((n) => /stylesheet .* did not load, twice; the page keeps its own/.test(n)),
+        `${seen.canvases} canvas(es), ${seen.mics} microphone(s), ${seen.scripts} script tag(s); the stylesheet was refused ${refused} time(s); the page's own stylesheet ${seen.own ? "kept" : "gone"}, the bar ${seen.styled}; notes ${JSON.stringify(seen.notes)}`);
+      errors.splice(0, errors.length, ...errors.filter((e) => !/Failed to load resource.*503/.test(e))); // the browser's own lines for the two refusals
+    } else {
+      say("The script and the stylesheet came from the service", code.some(([s, p]) => s === 200 && p === pointer.client.entry) && pointer.client.css.every((c) => code.some(([s, p]) => s === 200 && p === c)),
+        `${code.map(([s, p]) => `${s} ${p}`).join(", ")}; ${fromService.length} files from the service in all`);
+    }
   } else {
     const want = opt("--expect", "pages");
     say(`Loaded from "${want}"`, boot?.source === want && !state.error, `source ${boot?.source}, build ${boot?.build}; notes ${JSON.stringify(boot?.notes)}${state.error ? `; ${state.error}` : ""}`);
