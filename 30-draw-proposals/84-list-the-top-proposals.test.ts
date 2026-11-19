@@ -35,3 +35,39 @@ describe("the top proposals", () => {
     expect(topListHtml([], null)).toContain("Nothing proposed yet");
   });
 });
+
+import { topViewHtml, inheritedWords } from "./84-list-the-top-proposals";
+
+describe("the Top view", () => {
+  const rows = [{ id: "a", name: "Bench", net: 5, inherited: 2, color: "#0a0" }, { id: "b", name: "Tree", net: 1, inherited: 0, color: "#0a0" }];
+  it("says a count with its inherited votes: +5, 2 inherited", () => {
+    expect(inheritedWords(5, 2)).toBe("+5, 2 inherited");
+    expect(inheritedWords(5, 0)).toBe("+5");
+    expect(inheritedWords(0, 1)).toBe("0, 1 inherited");
+  });
+  it("lists the rows, ranked, each opening its proposal", () => {
+    const html = topViewHtml({ rows, current: "b", phase: 3, maxPhase: 5, phases: true, approximate: false, showAll: false });
+    expect(html).toMatch(/id="top-row-1"[^>]*data-id="a"/);
+    expect(html).toMatch(/data-id="b"[^>]*aria-current="true"/);
+    expect(html).toContain("+5, 2 inherited");
+  });
+  it("steps the phases: Phase 3 of 5, with a button each way, each disabled at its end", () => {
+    const html = topViewHtml({ rows, current: null, phase: 3, maxPhase: 5, phases: true, approximate: false, showAll: false });
+    expect(html).toContain("Phase 3 of 5");
+    expect(html).toMatch(/id="phase-prev"(?![^>]*disabled)/);
+    expect(html).toMatch(/id="phase-next"(?![^>]*disabled)/);
+    expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 5, phases: true, approximate: false, showAll: false })).toMatch(/id="phase-prev"[^>]*disabled/);
+    expect(topViewHtml({ rows, current: null, phase: 5, maxPhase: 5, phases: true, approximate: false, showAll: false })).toMatch(/id="phase-next"[^>]*disabled/);
+  });
+  it("has no stepper with phases off or one phase, and says when the result is approximate", () => {
+    expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: false })).not.toMatch(/phase-prev/);
+    expect(topViewHtml({ rows, current: null, phase: 3, maxPhase: 5, phases: false, approximate: false, showAll: false })).not.toMatch(/phase-prev/);
+    expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 1, phases: true, approximate: true, showAll: false })).toMatch(/approximate/i);
+  });
+  it("offers Show all, pressed when on", () => {
+    expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: true })).toMatch(/id="top-show-all"[^>]*aria-pressed="true"/);
+  });
+  it("says so when nothing is proposed", () => {
+    expect(topViewHtml({ rows: [], current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: false })).toMatch(/Nothing proposed yet/);
+  });
+});

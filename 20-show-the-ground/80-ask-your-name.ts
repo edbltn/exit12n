@@ -56,6 +56,15 @@ export function initials(name: string): string {
   return name.split(" ").filter(Boolean).slice(0, 2).map((w) => [...w][0]?.toUpperCase() ?? "").join("") || "?";
 }
 
+/** The sign-in row (Mine's foot): where accounts are on and the server can sign in, Sign in with a line on why, or who is
+ *  signed in and Sign out. "" otherwise (Riverside, and a server with no sign-in). */
+export function signInRowHtml(o: { accounts: boolean; enabled: boolean; signedIn: boolean; name: string | null }): string {
+  if (!o.accounts || !o.enabled) return "";
+  return o.signedIn
+    ? `<div class="sign-in-row" id="sign-in-row"><span id="sign-in-words">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="textbtn" id="sign-out">Sign out</button></div>`
+    : `<div class="sign-in-row" id="sign-in-row"><span id="sign-in-words">Sign in and your votes follow you to every device.</span><button type="button" class="textbtn primary" id="sign-in">Sign in</button></div>`;
+}
+
 export interface NamePlate {
   /** Open the plate (the chip does this). */
   open(): void;

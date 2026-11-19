@@ -124,3 +124,73 @@ describe("the words", () => {
     expect(markWords({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false })).toBe("Your + is conditional on the other 2");
   });
 });
+
+import { jointViewHtml, markHtml, mineViewHtml, placedWords } from "./64-word-my-votes";
+
+describe("the vote's mark", () => {
+  it("is plus and minus by default, the conditional + marked in words and a class, not a shape", () => {
+    expect(markHtml({ kind: "direct", dir: 1 }, false)).toMatch(/>\+</);
+    expect(markHtml({ kind: "direct", dir: -1 }, false)).toMatch(/>−</);
+    const c = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false);
+    expect(c).toMatch(/>\+</);
+    expect(c).toMatch(/class="mark conditional"/);
+    expect(c).not.toMatch(/circle/);
+    expect(c).toMatch(/Your \+ is conditional on the other 2/);
+    expect(markHtml({ kind: "none" }, false)).toBe("");
+  });
+  it("draws the conditional + in a circle outline only when the flag is on", () => {
+    expect(markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, true)).toMatch(/class="mark conditional circle"/);
+    expect(markHtml({ kind: "direct", dir: 1 }, true)).not.toMatch(/circle/);
+  });
+});
+
+describe("Mine's line", () => {
+  it("says the objects placed and the phase I am in", () => {
+    expect(placedWords(4, 5)).toBe("4 objects placed · phase 5");
+    expect(placedWords(1, 2)).toBe("1 object placed · phase 2");
+    expect(placedWords(0, 1)).toBe("No objects placed · phase 1");
+  });
+});
+
+describe("the joint view", () => {
+  const rows = [
+    { id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "conditional", jointId: "j", groupSize: 3, inherited: false } as const },
+    { id: "b", name: "Tree <x>", color: "#0a0", net: 0, mark: { kind: "none" } as const },
+    { id: "c", name: "Bin", color: "#0a0", net: -1, mark: { kind: "direct", dir: 1 } as const },
+  ];
+  it("lists every member, opens each, and offers Vote for all together", () => {
+    const html = jointViewHtml({ rows: [...rows], note: null, allVoted: false, circle: false });
+    expect(html.match(/data-member="/g)).toHaveLength(3);
+    expect(html).toMatch(/id="joint-all"[^>]*>Vote for all together</);
+    expect(html).toMatch(/data-open="a"/);
+    expect(html).toContain("Tree &lt;x&gt;");
+  });
+  it("a conditional + per member, pressed where I have voted", () => {
+    const html = jointViewHtml({ rows: [...rows], note: null, allVoted: false, circle: false });
+    expect(html).toMatch(/data-cond="a"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/data-cond="b"[^>]*aria-pressed="false"/);
+  });
+  it("once all are voted the button takes the votes back", () => {
+    const html = jointViewHtml({ rows: [...rows], note: null, allVoted: true, circle: false });
+    expect(html).toMatch(/id="joint-all"[^>]*aria-pressed="true"[^>]*>Take back my votes</);
+  });
+  it("says a note under the title when there is one, and says what a conditional vote is", () => {
+    const html = jointViewHtml({ rows: [...rows], note: { kind: "together-on", jointId: "j", count: 3 }, allVoted: false, circle: false });
+    expect(html).toContain("You voted together on 3 of these");
+    expect(html).toMatch(/counts once one of them is on the top map/i);
+  });
+});
+
+describe("Mine", () => {
+  it("shows the line, the proposals I voted for, and the sign-in row", () => {
+    const html = mineViewHtml({ placements: 4, phase: 5, phases: true, rows: [{ id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "direct", dir: 1 } }], signIn: `<div id="sign-in-row">x</div>` });
+    expect(html).toContain("4 objects placed · phase 5");
+    expect(html).toMatch(/data-open="a"/);
+    expect(html).toContain(`id="sign-in-row"`);
+  });
+  it("says so when nothing is voted for, and drops the phase line when phases are off", () => {
+    const html = mineViewHtml({ placements: 0, phase: 1, phases: false, rows: [], signIn: "" });
+    expect(html).toMatch(/You have not voted for anything yet/);
+    expect(html).not.toMatch(/phase/);
+  });
+});
