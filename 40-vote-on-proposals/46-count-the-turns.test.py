@@ -1,0 +1,175 @@
+"""Migration rehearsals and transaction contracts, on both disposable SQL engines."""
+import json
+import os
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+import keep_the_votes as kv
+
+SUB = {"id": "proposal-0001", "kind": "point", "typeId": "add-bench", "widthM": 2, "shape": "circle", "color": "#777777", "coords": [[1, 2, 0]]}
+
+
+@pytest.fixture(params=["sqlite", "postgres"])
+def store(request, tmp_path):
+    if request.param == "sqlite":
+        yield kv.SqliteStore(tmp_path / "votes.sqlite")
+        return
+    import psycopg
+    dsn = os.environ.get("EXIT12N_TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("throwaway Postgres unavailable")
+    schema = "track_b_" + uuid.uuid4().hex
+    with psycopg.connect(dsn, autocommit=True) as con:
+        con.execute(f"CREATE SCHEMA {schema}")
+    st = kv.PostgresStore(dsn + ("&" if "?" in dsn else "?") + f"options=-csearch_path%3D{schema}")
+    try:
+        yield st
+    finally:
+        st.close()
+        with psycopg.connect(dsn, autocommit=True) as con:
+            con.execute(f"DROP SCHEMA {schema} CASCADE")
+
+
+def old_dump(store):
+    """Rebuild exactly the pre-99 schema, seed dump-shaped data, then run the real loader."""
+    with store._tx(write=True) as cur:
+        for table in ["joint_votes", "joints", "placements", "sign_in_codes", "sessions", "users", "votes", "submissions", "schema_changes", "people", "voice_log", "decision_cache", "resolved_types", "hotspot_descriptions"]:
+            cur.execute(f"DROP TABLE IF EXISTS {table}")
+        cur.execute("CREATE TABLE schema_changes (number INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at BIGINT NOT NULL)")
+        for number, name, sql in kv.schema_changes():
+            if number == 99:
+                continue
+            for stmt in kv.statements(sql):
+                cur.execute(stmt)
+            cur.execute(store._q("INSERT INTO schema_changes VALUES (?,?,?)"), (number, name, 1))
+        for sid, author, at, kind, fork in [("first", "a", 100, "add-bench", None), ("hidden", "a", 100, "add-bench", None), ("fork", "a", 300, "add-bench", "first"), ("removal", "a", 250, "remove-tree", None), ("other", "b", 200, "add-tree", None)]:
+            cur.execute(store._q("INSERT INTO submissions (id,kind,type_id,width_m,color,coords,author_id,created_at,updated_at,forked_from) VALUES (?,?,?,?,?,?,?,?,?,?)"), (sid, "point", kind, 2, "#777777", "[[0,0,0]]", author, at, at, fork))
+        for sid, user, at, direction in [("first", "a", 100, 1), ("fork", "a", 300, 1), ("removal", "a", 250, 1), ("first", "b", 400, -1), ("other", "b", 200, 1), ("other", "c", 0, 1)]:
+            cur.execute(store._q("INSERT INTO votes VALUES (?,?,?,?,?)"), (sid, user, "ip-" + user, direction, at))
+        cur.execute(store._q("INSERT INTO people VALUES (?,?,?,?,?)"), ("name-only", "name-only", "Kept name", None, 90))
+        before = store._all(cur, "SELECT * FROM submissions ORDER BY id"), store._all(cur, "SELECT * FROM votes ORDER BY submission_id,device_id")
+    return before
+
+
+def test_migration_from_old_dump_preserves_rows_and_backfills_by_hand(store):
+    before_subs, before_votes = old_dump(store)
+    assert store.migrate() == ["99-know-the-users-and-their-turns"]
+    with store._tx() as cur:
+        subs = store._all(cur, "SELECT * FROM submissions ORDER BY id")
+        votes = store._all(cur, "SELECT * FROM votes ORDER BY submission_id,device_id")
+        assert [{k: v for k, v in r.items() if k != "phase"} for r in subs] == before_subs
+        assert [{k: v for k, v in r.items() if k != "phase"} for r in votes] == before_votes
+        assert {r["id"]: r["phase"] for r in subs} == {"first": 1, "hidden": 2, "fork": 3, "removal": 3, "other": 1}
+        assert {(r["submission_id"], r["device_id"]): r["phase"] for r in votes} == {("first", "a"): 1, ("first", "b"): 2, ("fork", "a"): 3, ("removal", "a"): 3, ("other", "b"): 1, ("other", "c"): None}
+        assert {r["id"]: r["placements"] for r in store._all(cur, "SELECT * FROM users")} == {"a": 3, "b": 1, "c": 0, "name-only": 0}
+        assert store._one(cur, "SELECT name FROM people WHERE device_id='name-only'")["name"] == "Kept name"
+    assert store.migrate() == []
+
+
+def test_two_racing_placements_have_consecutive_phases_and_undo_keeps_counter(store):
+    with ThreadPoolExecutor(2) as pool:
+        rows = list(pool.map(lambda i: store.add_submission({**SUB, "id": f"proposal-{i:04d}"}, "a", "ip-a", 100 + i), range(2)))
+    assert sorted(r["phase"] for r in rows) == [1, 2]
+    assert sorted(r["votes"][0]["phase"] for r in rows) == [1, 2]
+    store.cast_vote(rows[0]["id"], "a", "ip-a", 0, 200)
+    assert store.cast_vote(rows[0]["id"], "a", "ip-a", 1, 201)["votes"][0]["phase"] == 3
+    store.delete_submission(rows[0]["id"], "a")
+    assert store.user_state("a")["placements"] == 2
+
+
+@pytest.mark.parametrize("prior", [None, -1, 1])
+def test_instead_and_undo_are_atomic_idempotent_and_restore_previous_vote(store, prior):
+    mine = store.add_submission(SUB, "a", "ip-a", 100)
+    store.add_submission({**SUB, "id": "other-first"}, "b", "ip-b", 101)
+    target = store.add_submission({**SUB, "id": "target-0001"}, "b", "ip-b", 102)
+    if prior:
+        store.cast_vote(target["id"], "a", "ip-a", prior, 103)
+    pair = store.take_instead(mine["id"], target["id"], "a", "ip-a", 200)
+    assert pair["mine"]["votes"] == [] and pair["target"]["phase"] == 1
+    assert store.take_instead(mine["id"], target["id"], "a", "ip-a", 201) == pair
+    assert store.user_state("a")["placements"] == 1
+    undone = store.undo_instead(mine["id"], target["id"], "a", "ip-a", 202)
+    assert undone["mine"]["votes"] == [{"voterId": "a", "dir": 1, "phase": 1}]
+    assert undone["target"]["phase"] == 2
+    assert next((v["dir"] for v in undone["target"]["votes"] if v["voterId"] == "a"), None) == prior
+    assert store.undo_instead(mine["id"], target["id"], "a", "ip-a", 203) == undone
+    assert store.take_instead(mine["id"], target["id"], "a", "ip-a", 204)["target"]["phase"] == 1
+
+
+def test_instead_refusal_rolls_back_and_joint_votes_have_independent_phases(store):
+    store.add_submission(SUB, "a", "ip-a", 100)
+    store.add_submission({**SUB, "id": "target-0001"}, "b", "ip-b", 101)
+    store.cast_vote(SUB["id"], "b", "ip-b", -1, 102)
+    before = store.list_submissions()
+    with pytest.raises(kv.Conflict):
+        store.take_instead(SUB["id"], "target-0001", "a", "ip-a", 103)
+    assert store.list_submissions() == before
+    j = store.save_joint(["target-0001", SUB["id"], SUB["id"]], 104)
+    assert j == store.save_joint([SUB["id"], "target-0001"], 105)
+    assert j["members"] == sorted([SUB["id"], "target-0001"])
+    voted = store.vote_joint(j["id"], [SUB["id"]], "a", 1, 106)
+    assert voted["votes"] == [{"voterId": "a", "submissionId": SUB["id"], "phase": 2}]
+    store.add_submission({**SUB, "id": "next-000001"}, "a", "ip-a", 107)
+    assert store.vote_joint(j["id"], [SUB["id"]], "a", 1, 108) == voted
+    assert store.vote_joint(j["id"], [SUB["id"]], "a", 0, 109)["votes"] == []
+    assert store.get_submission(SUB["id"])["votes"] == before[0]["votes"]
+    assert store.list_joints() == [j]
+    for ids in [[SUB["id"]], [SUB["id"], "unknown"], [str(i) for i in range(51)]]:
+        with pytest.raises(kv.BadJoint):
+            store.save_joint(ids, 110)
+
+
+def test_take_fault_after_first_vote_rolls_back_entire_transaction(store, monkeypatch):
+    store.add_submission(SUB, "a", "ip-a", 100)
+    store.add_submission({**SUB, "id": "target-0001"}, "b", "ip-b", 101)
+    before, user = store.list_submissions(), store.user_state("a")
+    real = store._direct_vote
+    def fail_after_mine(cur, sid, *args):
+        real(cur, sid, *args)
+        if sid == SUB["id"]:
+            raise RuntimeError("simulated connection failure after mine was hidden")
+    monkeypatch.setattr(store, "_direct_vote", fail_after_mine)
+    with pytest.raises(RuntimeError):
+        store.take_instead(SUB["id"], "target-0001", "a", "ip-a", 102)
+    assert store.list_submissions() == before and store.user_state("a") == user
+    with store._tx() as cur:
+        assert store._placement(cur, "a", SUB["id"]) is not None
+        assert store._placement(cur, "a", "target-0001") is None
+
+
+def test_accounts_codes_and_sessions_on_both_engines(store):
+    import sign_in_with_city_edit as auth
+    store.add_submission(SUB, "anonymous-a", "ip-a", 100)
+    store.add_submission({**SUB, "id": "second-00001"}, "anonymous-b", "ip-b", 101)
+    before = store.list_submissions()
+    code = auth.complete_sign_in(store, "anonymous-a", "anonymous-a", "subject-one", "Account", 102)
+    answer = auth.redeem_code(store, code, 103)
+    assert answer["userId"] == "anonymous-a" and answer["rotateDevice"] is True
+    assert auth.redeem_code(store, code, 104) is None
+    assert auth.session_user(store, answer["token"], 105)["kind"] == "account"
+    second = auth.complete_sign_in(store, "anonymous-b", "anonymous-b", "subject-one", "Other name", 106)
+    joined = auth.redeem_code(store, second, 107)
+    assert joined["userId"] == "anonymous-a" and joined["rotateDevice"] is False and joined["name"] == "Account"
+    assert store.user_state("anonymous-b")["kind"] == "anon"
+    assert store.list_submissions() == before
+    auth.revoke_session(store, answer["token"], 108)
+    assert auth.session_user(store, answer["token"], 109) is None
+    assert auth.session_user(store, joined["token"], 107 + auth.SESSION_MAX_AGE_MS) is None
+    with pytest.raises(ValueError):
+        auth.complete_sign_in(store, "anonymous-a", "anonymous-a", "subject-two", "Intruder", 110)
+
+
+def test_racing_promotions_find_one_account_and_redeem_is_one_time(store):
+    import sign_in_with_city_edit as auth
+    with ThreadPoolExecutor(2) as pool:
+        codes = list(pool.map(lambda u: auth.complete_sign_in(store, u, u, "same-subject", "Name", 100), ["a", "b"]))
+    with ThreadPoolExecutor(2) as pool:
+        sessions = list(pool.map(lambda c: auth.redeem_code(store, c, 101), codes))
+    assert len({s["userId"] for s in sessions}) == 1
+    assert sorted(s["rotateDevice"] for s in sessions) == [False, True]
+    code = auth.complete_sign_in(store, "c", "c", "same-subject", "Ignored", 102)
+    with ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(lambda _: auth.redeem_code(store, code, 103), range(2)))
+    assert sum(answer is not None for answer in answers) == 1

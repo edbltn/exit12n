@@ -50,3 +50,7 @@ What was said to the map and what the app did with it, one row a line, for 90 da
 - `95-add-a-length.sql`: Add a rectangle's length (along its turned Y axis) to each submission.
 - `97-cache-decisions.sql`: Create the decision endpoint's cache of model answers and its spend per UTC day.
 - `98-log-the-voice.sql`: Create the voice log's table and its indexes by time, device and device name.
+
+### 99 Know the users and their turns
+
+`99-know-the-users-and-their-turns.sql` adds anonymous/account users, hashed bearer sessions, one-time sign-in codes, lifetime placement phases, joints and conditional votes. Existing identity ids and people rows stay unchanged. Author placements are ordered by creation time then id, including hidden drawings and forks; removals do not advance the counter. Votes use the voter's placements strictly before their cast time; an undated legacy vote has null phase. The migration runs unchanged on SQLite and Postgres under the loader's schema lock. Version 99 exhausts the two-digit numbering scheme; a future migration needs a separately approved loader change.

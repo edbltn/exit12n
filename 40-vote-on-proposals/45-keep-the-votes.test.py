@@ -27,7 +27,7 @@ def contract(store) -> None:
     assert store.list_submissions() == []
     got = store.add_submission(SUB, "author-a", "ip-1", 1000)
     # saved with its author's + in the same write
-    assert got["authorId"] == "author-a" and got["createdAt"] == 1000 and got["votes"] == [{"voterId": "author-a", "dir": 1}] and got["coords"] == [[1, 2, 3.5]]
+    assert got["authorId"] == "author-a" and got["createdAt"] == 1000 and got["votes"] == [{"voterId": "author-a", "dir": 1, "phase": got["phase"]}] and got["coords"] == [[1, 2, 3.5]]
     assert got["forkedFrom"] is None and got["othersVoted"] is False
     assert got.get("existing") is None and got.get("from") is None
     with pytest.raises(Exists):
@@ -36,7 +36,7 @@ def contract(store) -> None:
     assert [s["id"] for s in store.list_submissions()] == ["line-000001", "sub-000001"]  # by created_at: the line says 5
     assert store.author_of("sub-000001") == "author-a" and store.author_of("nope") is None
     # votes: one per device, replaced on change, removed on 0
-    assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1}]
+    assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1, "phase": 2}]
     store.cast_vote("sub-000001", "dev-b", "ip-1", -1, 3001)
     assert sum(v["dir"] for v in store.cast_vote("sub-000001", "author-a", "ip-1", -1, 3002)["votes"]) == -2
     assert len(store.cast_vote("sub-000001", "dev-b", "ip-1", 0, 3003)["votes"]) == 1
@@ -91,9 +91,9 @@ def forks(store) -> None:
     """Someone else's drawing, changed by me: a new drawing of mine that remembers the one it came from."""
     store.add_submission({**SUB, "id": "orig-000001"}, "author-a", "ip-1", 6000)
     fork = store.add_submission({**SUB, "id": "fork-000001", "widthM": 5.0, "forkedFrom": "orig-000001"}, "dev-b", "ip-2", 6001)
-    assert fork["forkedFrom"] == "orig-000001" and fork["authorId"] == "dev-b" and fork["votes"] == [{"voterId": "dev-b", "dir": 1}]
+    assert fork["forkedFrom"] == "orig-000001" and fork["authorId"] == "dev-b" and fork["votes"] == [{"voterId": "dev-b", "dir": 1, "phase": fork["phase"]}]
     orig = store.get_submission("orig-000001")
-    assert orig["widthM"] == 1.5 and orig["votes"] == [{"voterId": "author-a", "dir": 1}] and orig["forkedFrom"] is None
+    assert orig["widthM"] == 1.5 and orig["votes"] == [{"voterId": "author-a", "dir": 1, "phase": orig["phase"]}] and orig["forkedFrom"] is None
     store.delete_submission("fork-000001", "dev-b"); store.delete_submission("orig-000001", "author-a")
 
 
@@ -122,6 +122,7 @@ def whole_snapshot(store) -> None:
     beside the reader's snapshot."""
     sub = {**SUB, "id": "snap-000001"}
     store.add_submission(sub, "author-a", "ip-1", 9000)
+    phase = store.get_submission("snap-000001")["phase"]
     seen, committed = threading.Event(), threading.Event()
     real = store._all
 
@@ -150,8 +151,8 @@ def whole_snapshot(store) -> None:
     writer.join(20)
     store._all = real
     row = next(r for r in got["rows"] if r["id"] == "snap-000001")
-    before = (None, [{"voterId": "author-a", "dir": 1}])
-    after = ("after", [{"voterId": "author-a", "dir": -1}])
+    before = (None, [{"voterId": "author-a", "dir": 1, "phase": phase}])
+    after = ("after", [{"voterId": "author-a", "dir": -1, "phase": phase}])
     assert (row["note"], row["votes"]) in (before, after), f"a torn read: {row['note']!r} with {row['votes']}"
     assert store.get_submission("snap-000001")["note"] == "after"
     store.delete_submission("snap-000001", "author-a")
@@ -165,7 +166,7 @@ def duplicate_at_once(store, barrier: bool) -> None:
     real = store._q
 
     def at_insert(sql):
-        if barrier and sql.startswith("INSERT INTO submissions"):
+        if barrier and sql.startswith("INSERT INTO users"):
             meet.wait()
         return real(sql)
 
@@ -277,7 +278,7 @@ def changes(store) -> None:
     thing = {"kind": "tree", "id": "tree:1.0:2.0", "footprint": {"x": 1, "y": 2, "radiusM": 3, "ring": None}}
     change = {**SUB, "id": "chg-000001", "typeId": "remove-tree", "widthM": 6.0, "existing": thing, "from": None}
     got = store.add_submission(change, "author-a", "ip-1", 7000)
-    assert got["existing"] == thing and got["from"] is None and got["votes"] == [{"voterId": "author-a", "dir": 1}]
+    assert got["existing"] == thing and got["from"] is None and got["votes"] == [{"voterId": "author-a", "dir": 1, "phase": got["phase"]}]
     ring = [[0, 0], [2, 0], [2, 4]]
     moved = store.update_submission("chg-000001", {**change, "typeId": "move-tree", "coords": [[5, 6, 7]], "from": [1, 2, 3], "existing": {**thing, "footprint": {**thing["footprint"], "ring": ring}}}, 7001, "author-a")
     assert moved["from"] == [1, 2, 3] and moved["existing"]["footprint"]["ring"] == ring and moved["coords"] == [[5, 6, 7]]
@@ -364,7 +365,7 @@ def test_a_database_from_before_the_record_keeps_its_rows_and_gains_the_note(tmp
     con.commit(); con.close()
     store = SqliteStore(path)
     sub = store.get_submission("old-000001")
-    assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1}]
+    assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1, "phase": 1}]
     assert sub.get("existing") is None and sub.get("from") is None  # schema change 90 adds the columns to the old database
     assert store.description("hs-none") is None  # the descriptions table now exists
     con = sqlite3.connect(path)

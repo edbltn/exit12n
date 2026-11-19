@@ -30,6 +30,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Literal, Protocol
 
+from count_the_turns import Turns, Conflict, DifferentType
+from join_the_proposals import Joints, BadJoint
+
 HERE = Path(__file__).resolve().parent
 CHANGES = HERE / "schema-changes"
 
@@ -52,6 +55,12 @@ class NotYours(Exception):
 class Store(Protocol):
     kind: str
 
+    def user_state(self, user: str, now: int = 0) -> Row: ...
+    def list_joints(self) -> list[Row]: ...
+    def save_joint(self, ids: list[str], now: int) -> Row: ...
+    def vote_joint(self, jid: str, ids: list[str], user: str, direction: int, now: int) -> Row: ...
+    def take_instead(self, mine: str, target: str, user: str, ip: str, now: int) -> Row: ...
+    def undo_instead(self, mine: str, target: str, user: str, ip: str, now: int) -> Row: ...
     def ping(self) -> None: ...
     def list_submissions(self) -> list[Row]: ...
     def get_submission(self, sid: str) -> Row | None: ...
@@ -80,7 +89,7 @@ def statements(sql: str) -> list[str]:
     return [s.strip() for s in body.split(";") if s.strip()]
 
 
-class SqlStore:
+class SqlStore(Turns, Joints):
     """The queries both databases share; the subclasses connect and say how parameters are written, and how
     a write transaction holds a submission still while it checks and changes it."""
     kind = "sql"
@@ -164,20 +173,20 @@ class SqlStore:
         if not ids:
             return {}, {}
         key = "ip_hash" if self.count_by == "ip" else "device_id"
-        rows = self._all(cur, f"SELECT submission_id, device_id, {key} AS voter, dir, cast_at FROM votes WHERE submission_id IN ({','.join('?' * len(ids))}) ORDER BY cast_at", tuple(ids))
-        out: dict[str, dict[str, int]] = {}
+        rows = self._all(cur, f"SELECT submission_id, device_id, {key} AS voter, dir, cast_at, phase FROM votes WHERE submission_id IN ({','.join('?' * len(ids))}) ORDER BY cast_at", tuple(ids))
+        out: dict[str, dict[str, Row]] = {}
         devices: dict[str, set[str]] = {}
         for v in rows:
-            out.setdefault(v["submission_id"], {})[v["voter"]] = v["dir"]
+            out.setdefault(v["submission_id"], {})[v["voter"]] = {"voterId": v["voter"], "dir": v["dir"], "phase": v["phase"]}
             devices.setdefault(v["submission_id"], set()).add(v["device_id"])
-        return {sid: [{"voterId": voter, "dir": d} for voter, d in per.items()] for sid, per in out.items()}, devices
+        return {sid: list(per.values()) for sid, per in out.items()}, devices
 
     @staticmethod
     def _sub(r: Row, votes: list[Row], devices: set[str]) -> Row:
         return {
             "id": r["id"], "kind": r["kind"], "typeId": r["type_id"], "widthM": r["width_m"], "shape": r["shape"],
             "color": r["color"], "coords": json.loads(r["coords"]), "waypoints": json.loads(r["waypoints"]) if r["waypoints"] else None,
-            "authorId": r["author_id"], "createdAt": r["created_at"], "votes": votes, "note": r["note"],
+            "authorId": r["author_id"], "createdAt": r["created_at"], "phase": r.get("phase"), "votes": votes, "note": r["note"],
             "rotationDeg": r["rotation_deg"], "label": r["label"], "lengthM": r.get("length_m"),
             "othersVoted": bool(devices - {r["author_id"]}), "forkedFrom": r.get("forked_from"),
             # a change to what's there (schema change 90): the thing it is about, and for a move where it stands today
@@ -229,15 +238,19 @@ class SqlStore:
         whether the id was free (`ON CONFLICT DO NOTHING`, then the row count): two creates of one id that both passed
         a check would otherwise end as one row and one uncaught violation."""
         with self._tx(write=True) as cur:
+            phase = self._phase(cur, author, now)
             cur.execute(self._q(
                 "INSERT INTO submissions (id, kind, type_id, width_m, shape, color, coords, waypoints, author_id, created_at, updated_at, note,"
-                " rotation_deg, label, forked_from, existing, moved_from, length_m) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING"),
+                " rotation_deg, label, forked_from, existing, moved_from, length_m, phase) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING"),
                 (sub["id"], sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
                  self._json_or_none(sub.get("waypoints")), author, sub.get("createdAt") or now, now, sub.get("note"),
-                 sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom"), self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sub.get("lengthM")))
+                 sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom"), self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sub.get("lengthM"), phase))
             if cur.rowcount != 1:
                 raise Exists(sub["id"])
-            cur.execute(self._q("INSERT INTO votes VALUES (?,?,?,?,?)"), (sub["id"], author, ip, 1, now))
+            if sub["typeId"] not in {"remove-tree", "remove-court", "remove-playground", "remove-plaza", "remove-path", "remove-road", "remove-building"}:
+                cur.execute(self._q("INSERT INTO placements (user_id,submission_id,phase,how,at) VALUES (?,?,?,'placed',?)"), (author, sub["id"], phase, now))
+                cur.execute(self._q("UPDATE users SET placements=placements+1 WHERE id=?"), (author,))
+            self._direct_vote(cur, sub["id"], author, ip, 1, phase, now)
             got = self._get(cur, sub["id"])
             assert got is not None
             return got
@@ -270,17 +283,18 @@ class SqlStore:
             if self._hold_own(cur, sid, actor) is None:
                 return False
             cur.execute(self._q("DELETE FROM votes WHERE submission_id = ?"), (sid,))
+            cur.execute(self._q("DELETE FROM placements WHERE submission_id = ?"), (sid,))
+            cur.execute(self._q("DELETE FROM joint_votes WHERE submission_id = ?"), (sid,))
             cur.execute(self._q("DELETE FROM submissions WHERE id = ?"), (sid,))
             return True
 
     def cast_vote(self, sid: str, device: str, ip: str, direction: int, now: int) -> Row:
         with self._tx(write=True) as cur:
+            phase = self._phase(cur, device, now)
             # the same row lock an edit holds: a vote waits for an edit under way, and an edit after it sees it
             if not self._one(cur, f"SELECT 1 AS ok FROM submissions WHERE id = ?{self.row_lock}", (sid,)):
                 raise Missing(sid)
-            cur.execute(self._q("DELETE FROM votes WHERE submission_id = ? AND device_id = ?"), (sid, device))
-            if direction != 0:
-                cur.execute(self._q("INSERT INTO votes VALUES (?,?,?,?,?)"), (sid, device, ip, direction, now))
+            self._direct_vote(cur, sid, device, ip, direction, phase, now)
             got = self._get(cur, sid)
             assert got is not None
             return got
