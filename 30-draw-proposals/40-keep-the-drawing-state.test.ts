@@ -1484,3 +1484,38 @@ describe("a failed save that is never retried", () => {
     expect(permanentFailure(new HttpError("POST /submissions", 503, ""))).toBe(false);
   });
 });
+
+describe('a path whose final drag has no route', () => {
+  it('does not save the last successful preview as a half path', async () => {
+    const store=new MemoryStore();const errors:unknown[]=[];
+    let fail=false;
+    const t=new DrawingTool({store,authorId:'me',voterId:'me',toXYZ,toLatLon,inRegion:()=>true,onChange:()=>{},onError:e=>errors.push(e),route:async(a,b)=>{if(fail)throw new Error('no permitted surface');return straight(a,b);}});
+    t.setMode('path');t.beginPath(at(0,0));await t.pathTo(at(10,10));fail=true;await t.pathTo(at(20,20));
+    expect(await t.endPath()).toBeNull();expect(await store.list()).toEqual([]);expect(errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('ribbon width when drawing and editing',()=>{
+  it('passes width through every route and refuses a saved width that cannot fit',async()=>{
+    const widths:number[]=[];const store=new MemoryStore();
+    const route=async(a:LatLon,b:LatLon,widthM?:number)=>{widths.push(widthM!);if(widthM!>4)throw new Error('width does not fit');return straight(a,b);};
+    const t=new DrawingTool({store,authorId:'me',voterId:'me',toXYZ,toLatLon,inRegion:()=>true,onChange:()=>{},onError:()=>{},route});
+    t.setMode('path');await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(10,10));const line=(await t.endPath())!;
+    expect(widths).toEqual([2]);await expect(t.setStyle({widthM:8})).rejects.toThrow(/width/);
+    expect((await store.list())[0]!.widthM).toBe(line.widthM);expect(t.selected()!.widthM).toBe(line.widthM);
+  });
+});
+
+describe("width of an unselected path edit", () => {
+  it("uses the path's own clearance when removing its bend", async () => {
+    const widths: number[] = [], store = new MemoryStore();
+    const t = new DrawingTool({ store, authorId: "me", voterId: "me", toXYZ, toLatLon, inRegion: () => true, onChange() {}, onError(e) { throw e; },
+      route: async (a, b, width) => { widths.push(width!); return straight(a, b); } });
+    t.setMode("path"); await t.setStyle({ widthM: 2 }); t.beginPath(at(0, 0)); await t.pathTo(at(20, 0));
+    const line = (await t.endPath())!;
+    await t.bendLine(line.id, at(10, 0), at(10, 2));
+    t.select(null); await t.setStyle({ widthM: 8 }); widths.length = 0;
+    await t.removeBend(line.id, 1);
+    expect(widths).toEqual([2]);
+  });
+});

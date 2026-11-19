@@ -14,7 +14,7 @@
 import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
-import { askForADecision, askForAPlace } from "./20-ask-for-a-decision";
+import { askForADecision, askForAPlace, askForRouteEnds } from "./20-ask-for-a-decision";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
 import { NOTICE, TOLD_KEY, type Turn, type TurnLog } from "./35-record-each-turn";
 import { endTheListening, heardIn, joinWords, type HeardResult } from "./38-gather-the-words";
@@ -168,7 +168,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     confirm.hidden = cancel.hidden = v.state !== "confirm";
     if (v.state === "said") clearTimer = setTimeout(() => flow.idle(), LINE_MS);
   };
-  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), findPlace: (q, near, walk) => askForAPlace(q, AREA_KEY, near, { walk }), show, turns });
+  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), findPlace: (q, near, walk) => askForAPlace(q, AREA_KEY, near, { walk }), findRoute: (from, to, near) => askForRouteEnds(from, to, AREA_KEY, near), show, turns });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();

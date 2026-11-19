@@ -5,6 +5,8 @@
 import { startAWorker } from "@show-the-ground/14-start-a-worker";
 import type { GroundGrid } from "@show-the-ground/20-load-the-ground";
 import routeWorkerUrl from "./20-route-in-a-worker.ts?worker&url";
+import { inferDomain, type SurfaceMap } from "./14-infer-the-support";
+import type { RouteDomain, XY } from "./12-constrain-the-route";
 import type { Cell } from "./10-route-over-the-surface";
 
 export interface LatLonZ { lat: number; lon: number; z: number }
@@ -65,14 +67,13 @@ class GridWorker {
     for (const p of waiting) p.reject(e);
   }
 
-  route(from: LatLon, to: LatLon): Promise<Leg> {
+  route(from: LatLon, to: LatLon, domain?: RouteDomain): Promise<Leg> {
     const worker = this.worker ?? this.start();
     const ready = this.ready;
     const id = ++this.seq;
-    const { width, height } = this.grid.meta;
     const toCell = (p: LatLon): Cell => {
       const [c, r] = this.grid.cellOf(p.lat, p.lon);
-      return [Math.min(width - 1, Math.max(0, Math.round(c))), Math.min(height - 1, Math.max(0, Math.round(r)))];
+      return [c, r];
     };
     return new Promise<Leg>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -82,7 +83,7 @@ class GridWorker {
       const done = { resolve: (l: Leg) => { clearTimeout(timer); resolve(l); }, reject: (e: Error) => { clearTimeout(timer); reject(e); } };
       this.pending.set(id, done);
       ready.then(
-        () => { if (this.pending.has(id)) worker.postMessage({ type: "route", id, from: toCell(from), to: toCell(to) }); },
+        () => { if (this.pending.has(id)) worker.postMessage({ type: "route", id, from: toCell(from), to: toCell(to), domain }); },
         (e: Error) => { if (this.pending.delete(id)) done.reject(e); },
       );
     });
@@ -92,20 +93,36 @@ class GridWorker {
 export class SurfaceRouter {
   private workers = new Map<GroundGrid, GridWorker>();
   /** grids: finest first. */
-  constructor(private grids: GroundGrid[]) {
+  constructor(private grids: GroundGrid[], private surfaceMap?: SurfaceMap) {
     if (!grids.length) throw new Error("no grid to route on");
   }
 
-  /** The finest grid holding both ends (the coarsest when none does; ends clamp to its edge). */
+  /** The finest grid holding both ends (the coarsest fallback; route refuses ends outside it). */
   gridFor(from: LatLon, to: LatLon): GroundGrid {
     return this.grids.find((g) => g.contains(from.lat, from.lon) && g.contains(to.lat, to.lon)) ?? this.grids[this.grids.length - 1]!;
   }
 
   /** A leg draped every cell or so (~1 m on the inner grid, ~2 m on the neighbourhood's). */
-  route(from: LatLon, to: LatLon): Promise<Leg> {
+  route(from: LatLon, to: LatLon, widthM = 0): Promise<Leg> {
     const grid = this.gridFor(from, to);
     let w = this.workers.get(grid);
     if (!w) { w = new GridWorker(grid); this.workers.set(grid, w); }
-    return w.route(from, to);
+    if (!grid.contains(from.lat,from.lon)||!grid.contains(to.lat,to.lon)) return Promise.reject(new Error("Route ends are outside the routing surface"));
+    let domain:RouteDomain|undefined;
+    if(this.surfaceMap) {
+      const local=(p:LatLon):XY=>{const [x,y]=grid.local.toLocal(p.lat,p.lon);return [x,y];};
+      try { domain=inferDomain(this.surfaceMap,local(from),local(to),widthM); } catch(e) { return Promise.reject(e); }
+      // The approved hand-drawing change is inference on a shared support.
+      // Keep existing free-ground behavior when no such feature is identified;
+      // projected building/deck geometry cannot establish a new navigation policy.
+      domain=domain.corridor ? domainOnGrid(grid,domain) : undefined;
+    }
+    return w.route(from, to, domain);
   }
+}
+
+/** Map support geometry into the worker field without rounding either endpoints or geometry. */
+export function domainOnGrid(grid:GroundGrid,domain:RouteDomain):RouteDomain {
+  const convert=(p:XY):XY=>{const ll=grid.local.toLatLon(...p),[c,r]=grid.cellOf(ll.lat,ll.lon);return [c*grid.meta.cellEastM,r*grid.meta.cellNorthM];};
+  return {...domain,board:domain.board?.map(r=>r.map(convert)),forbidden:domain.forbidden?.map(rs=>rs.map(r=>r.map(convert))),corridor:domain.corridor?{...domain.corridor,points:domain.corridor.points.map(convert)}:undefined};
 }

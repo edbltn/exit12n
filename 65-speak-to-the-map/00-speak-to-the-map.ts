@@ -6,7 +6,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { DrawTools } from "@draw-proposals/00-draw-proposals";
 import type { Visits } from "@draw-proposals/86-visit-the-proposals";
-import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
+import { nameOf, TYPES_BY_ID, MENU_IS_LIMITED } from "@vote-on-proposals/10-define-proposal-types";
 import { AREA, AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { buildLine } from "@show-the-ground/13-know-the-build";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
@@ -37,6 +37,7 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
     areaViews: AREA ? Object.keys(AREA.views) : null,
     startAdding: async (typeId, at, note) => {
       // the type armed as the Add menu arms it, and put down at the place said (else where the view is centred), as a tap there would
+      if (TYPES_BY_ID.get(typeId)?.kind === "line") throw new Error("A path needs two ends");
       tools.select(null);
       tools.setMode("place");
       await tools.setStyle({ typeId });
@@ -45,6 +46,16 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
         await tools.placeDot(ground.grid.local.toLatLon(x, y));
         // what was said beyond the type's name is the note; the card shows it behind Details, the map never does
         if (note) await tools.setNote(note).catch((e: unknown) => console.warn("Keeping the spoken note", e)); // it is placed whether or not the note saved
+      } finally { tools.setMode("select"); }
+    },
+    startPath: async (typeId, from, to, note) => {
+      if (MENU_IS_LIMITED || TYPES_BY_ID.get(typeId)?.kind !== "line") throw new Error("Paths are not available on this map");
+      tools.select(null);
+      tools.setMode("path");
+      try {
+        await tools.setStyle({ typeId });
+        await tools.drawPath(ground.grid.local.toLatLon(...from), ground.grid.local.toLatLon(...to));
+        if (note) await tools.setNote(note).catch((e: unknown) => console.warn("Keeping the spoken note", e));
       } finally { tools.setMode("select"); }
     },
     // where he stands, read when "here" is said: the phone's position (no older than 5 s), never kept

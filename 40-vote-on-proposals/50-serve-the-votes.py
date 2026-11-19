@@ -329,6 +329,9 @@ app.include_router(decide_router)  # POST /api/decide, the shared decision endpo
 from walk_the_voice_index import router as place_router  # noqa: E402
 
 app.include_router(place_router)  # POST /api/decide/place, a spoken description to a place in the voice index (53)
+from resolve_route_ends import router as route_ends_router  # noqa: E402
+
+app.include_router(route_ends_router)  # POST /api/decide/route, paired ground endpoints
 from keep_the_voice_log import router as voice_log_router  # noqa: E402
 
 app.include_router(voice_log_router)  # POST /api/voice/log, what was said and what the app did with it (54); read only with the key

@@ -15,7 +15,7 @@ self.onmessage = (ev: MessageEvent) => {
     if (!field) { (self as unknown as Worker).postMessage({ type: "error", id: msg.id, message: "The routing worker got a route before its ground (not initialised)." }); return; }
     const t0 = performance.now();
     try {
-      const path = shortestSurfacePath(field, msg.from as Cell, msg.to as Cell);
+      const path = shortestSurfacePath(field, msg.from as Cell, msg.to as Cell, msg.domain);
       const dense = densify(field, path.cells);
       // Return fractional cell coordinates + height; the main thread maps them to lat/lon.
       const points = dense.map(([x, y, z]) => [x / field!.cellEastM, y / field!.cellNorthM, z]);

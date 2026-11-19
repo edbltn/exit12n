@@ -100,15 +100,24 @@ describe("every type in an area's Add list is on the voice list by its plain nam
       const types = await (async () => { vi.resetModules(); vi.stubEnv("VITE_AREA", area); try { return await import("@vote-on-proposals/10-define-proposal-types"); } finally { vi.unstubAllEnvs(); } })();
       const list = lists.listTheActions([], lists.placesFor(null));
       const adds = list.choices.filter((c) => c.id.startsWith("add:"));
-      const wanted = types.PLACE_PRESETS.filter((t) => t.id !== types.CUSTOM_TYPE_ID).map((t) => `add:${t.id}`);
+      const wanted = lists.ADDABLE_TYPES.filter((t) => t.id !== types.CUSTOM_TYPE_ID).map((t) => `add:${t.id}`);
       expect(adds.map((c) => c.id), key).toEqual(wanted);
       for (const c of adds) expect(c.keywords!.some((k) => k.startsWith("add ")), c.id).toBe(true);
-      out[key] = { types: wanted.map((id) => ({ id: id.slice(4), names: lists.addableNames(id.slice(4), lists.spoken(types.PLACE_PRESETS.find((t) => t.id === id.slice(4))!.label)) })), choices: list.choices };
+      out[key] = { types: wanted.map((id) => ({ id: id.slice(4), names: lists.addableNames(id.slice(4), lists.spoken(lists.ADDABLE_TYPES.find((t) => t.id === id.slice(4))!.label)) })), choices: list.choices };
     }
     const bike = (out["riverside-85-120"] as { types: { id: string; names: string[] }[] }).types.find((t) => t.id === "add-bike-parking");
     expect(bike?.names, "Riverside offers a bike rack").toEqual(expect.arrayContaining(["bike rack", "bike racks", "bike parking"]));
     const text = JSON.stringify({ about: "The add choices each area's Add list gives the voice (written by 10-list-the-actions.test.ts), each type with the names people call it.", ...out }, null, 1) + "\n";
     if (process.env.WRITE_EVAL_CHOICES) writeFileSync(here("./choices-by-area.json"), text);
     expect(readFileSync(here("./choices-by-area.json"), "utf8")).toBe(text);
+  });
+});
+
+describe("spoken paths", () => {
+  it("offers line types with the names people say", () => {
+    const list = listTheActions([]);
+    expect(list.actionOf("add:add-bike-lane")).toMatchObject({ kind: "add", typeId: "add-bike-lane" });
+    expect(list.choices.find((c) => c.id === "add:add-bike-lane")?.keywords).toContain("add bike path");
+    expect(list.actionOf("add:add-a-path")).toMatchObject({ kind: "add", typeId: "add-a-path" });
   });
 });

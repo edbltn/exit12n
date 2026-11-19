@@ -24,6 +24,8 @@ the file is what the data builds.
 from __future__ import annotations
 
 import json
+import gzip
+import array
 import math
 import re
 import sys
@@ -484,9 +486,9 @@ def build(key: str, root: Path = ROOT) -> dict:
     for lm in region.get("landmarks") or []:
         if once(lm["name"], lm["x"], lm["y"]):
             places.add(lm["name"], "landmark", lm["x"], lm["y"], name_variants(lm["name"])[1:], what="landmark")
-    ramps = (region.get("easement") or {}).get("ramp") or []
-    if not key and len(ramps) > 1:
-        ramp = ramps[1]  # the off-ramp (36-open-at-the-ramp.ts): north end at St Clair Place, south-west to the gore
+    off_ramp = next((w for w in streets if w["id"] == 5669370), None) if not key else None
+    if off_ramp:
+        ramp = off_ramp["pts"]  # the off-ramp (36-open-at-the-ramp.ts): north end at St Clair Place, south-west to the gore
         # its north end is where it meets St Clair Place (the line runs on past it, up to the Drive)
         clair = [p for part in named_lines.get("Saint Clair Place", []) for p in part]
         north = (min(ramp, key=lambda p: min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in clair)) if clair
@@ -591,7 +593,80 @@ def build(key: str, root: Path = ROOT) -> dict:
                            [label, label + "s", f"{label}s at {o} street", f"{label}s near {o} street", f"{o} street {label}s", *sport],
                            what=label.lower())
 
-    return tree(key, region, places, lo, hi)
+    index = tree(key, region, places, lo, hi)
+    index["features"] = gazetteer(key, places.items, named_lines, streets, site, off_ramp, root)
+    return index
+
+
+def gazetteer(key, leaves, named_lines, streets, site, off_ramp, root):
+    """Add source-backed geometry to the existing places; never turn a tile centre into a route end.
+
+    OSM way 5669370 is the northbound off-ramp, independent of easement array ordering.
+    Surveyed facilities retain their surveyed anchor when no access point is recorded.
+    """
+    paths = defaultdict(list)
+    for way in streets:
+        if way.get("name") and way["kind"] in PATH_KINDS:
+            paths[way["name"]].append(way["pts"])
+    out = []
+    represented_paths = set()
+    for leaf in leaves:
+        if leaf["kind"] == "ramp":
+            continue
+        path_name = next((name for name in paths if leaf["label"] == name or leaf["label"].startswith(name + " at W ")), None)
+        if path_name and path_name in represented_paths:
+            continue
+        f = {k: leaf[k] for k in ("id", "label", "kind", "aka", "x", "y")}
+        if path_name:
+            represented_paths.add(path_name)
+            f["label"] = path_name
+            f["aka"] = name_variants(path_name)[1:]
+            f["id"] = "osm-way:" + str(min(w["id"] for w in streets if w.get("name") == path_name and w["kind"] in PATH_KINDS))
+        f.update(geometry="point", source="voice-index:" + leaf["id"])
+        name = f"West {leaf['street']}{suffix(leaf['street'])} Street" if "street" in leaf else leaf["label"]
+        parts = paths[path_name] if path_name else named_lines.get(name)
+        if parts:
+            f.update(geometry="line", parts=parts, source="map-lines:" + (path_name or name))
+        else:
+            area = next((a for a in site["features"] if a.get("name") == name and a.get("ring")), None)
+            if area:
+                f.update(geometry="area", parts=[area["ring"]], source="site:" + str(area.get("id", name)))
+        out.append(f)
+    if off_ramp:
+        top = next(p for p in leaves if p["label"] == "North end of the ramp")
+        bottom = next(p for p in leaves if p["label"] == "South end of the ramp")
+        out.append({"id": "osm-way:5669370", "label": "Exit 12N off-ramp", "kind": "ramp",
+                    "aka": ["Exit 12N", "exit 12", "ramp", "off ramp", "exit ramp", "the off-ramp"],
+                    "source": "streets.json:way/5669370", "geometry": "line", "parts": [off_ramp["pts"]],
+                    "x": bottom["x"], "y": bottom["y"],
+                    "ends": {"top": [top["x"], top["y"]], "end": [top["x"], top["y"]],
+                             "bottom": [bottom["x"], bottom["y"]], "start": [bottom["x"], bottom["y"]]}})
+    sample = elevation_sampler(key, root)
+    for f in out:
+        if f.get("parts"):
+            f["elevations"] = [[sample(*p) for p in part] for part in f["parts"]]
+    return out
+
+
+def elevation_sampler(key, root):
+    """Nearest DEM sample, or null outside coverage/no-data. All coordinates use this area's origin."""
+    from measure_in_local_metres import lon_lat_of
+    meta = read(data("10-fetch-the-ground", key, "heights.json", root))
+    raw = data("10-fetch-the-ground", key, meta["int16"]["file"] + ".gz", root)
+    values = array.array("h", gzip.decompress(raw.read_bytes()))
+    if sys.byteorder != "little":
+        values.byteswap()
+    west, south, east, north = meta["bbox"]
+    origin = (meta["origin"]["lat"], meta["origin"]["lon"])
+    def sample(x, y):
+        lon, lat = lon_lat_of(x, y, origin)
+        col = round((lon - west) / meta["cellLonDeg"] - 0.5)
+        row = round((north - lat) / meta["cellLatDeg"] - 0.5)
+        if not (0 <= col < meta["width"] and 0 <= row < meta["height"]):
+            return None
+        value = values[row * meta["width"] + col]
+        return None if value == meta["int16"]["noData"] else round(value * meta["int16"]["scale"] + meta["int16"]["offset"], 2)
+    return sample
 
 
 def tree(key: str, region: dict, places: Places, lo: int, hi: int) -> dict:

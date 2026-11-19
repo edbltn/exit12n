@@ -63,7 +63,7 @@ export interface ToolDeps {
   authorId: string;
   /** The id the store labels this browser's votes with (the counting identity). */
   voterId: string;
-  route(from: LatLon, to: LatLon): Promise<Leg>;
+  route(from: LatLon, to: LatLon, widthM?: number): Promise<Leg>;
   /** Local metres of a lat/lon (z from the ground unless given) and back. */
   toXYZ(p: LatLon, z?: number): XYZ;
   toLatLon(p: XYZ): LatLon;
@@ -341,12 +341,12 @@ export class DrawingTool {
   busy(): boolean { return !!(this.draft || this.reshape || this.move); }
 
   // ── routing ───────────────────────────────────────────────────────────
-  private async routeLegs(waypoints: LatLon[], legs: (Leg | null)[], only?: number[]): Promise<Leg[]> {
+  private async routeLegs(waypoints: LatLon[], legs: (Leg | null)[], only?: number[], widthM = this.style.widthM): Promise<Leg[]> {
     const idx = only ?? waypoints.slice(1).map((_, i) => i);
     await Promise.all(idx.map(async (i) => {
       const a = waypoints[i], b = waypoints[i + 1];
       if (!a || !b) return;
-      const leg = await this.deps.route(a, b);
+      const leg = await this.deps.route(a, b, widthM);
       legs[i] = leg; this.routeStats.legs++; this.routeStats.totalMs += leg.ms;
     }));
     const out = legs.slice(0, waypoints.length - 1);
@@ -372,8 +372,9 @@ export class DrawingTool {
   /** Drag: the path follows the surface's shortest way from the press point to here. */
   pathTo(p: LatLon): Promise<void> {
     const d = this.draft;
-    if (!d || !this.inRegion(p)) return this.pathRoutes.settled();
+    if (!d) return this.pathRoutes.settled();
     d.cursor = p;
+    if (!this.inRegion(p)) return this.pathRoutes.settled();
     this.deps.onChange({ handles: true });
     if (this.metresBetween(d.waypoints[0]!, p) < 0.5) return this.pathRoutes.settled();
     return this.pathRoutes.push(p);
@@ -396,7 +397,7 @@ export class DrawingTool {
     await this.pathRoutes.settled();
     this.draft = null;
     const leg = d.legs[0];
-    if (!leg || d.waypoints.length < 2) { this.deps.onChange({ paint: true, handles: true, chrome: true }); return null; }
+    if (!leg || d.waypoints.length < 2 || d.waypoints[1]?.lat !== d.cursor?.lat || d.waypoints[1]?.lon !== d.cursor?.lon) { this.deps.onChange({ paint: true, handles: true, chrome: true }); return null; }
     const s = this.style;
     let sub: Submission = {
       id: newId(), kind: "line", typeId: s.typeId, widthM: s.widthM, color: s.color, ...(s.label ? { label: s.label } : {}),
@@ -485,7 +486,7 @@ export class DrawingTool {
     if (!r) return;
     const wps = r.waypoints.slice();
     r.routedAt = null;
-    const legs = await this.routeLegs(wps, r.legs, r.changed);
+    const legs = await this.routeLegs(wps, r.legs, r.changed, r.base.widthM);
     r.routedAt = p;
     if (this.reshape !== r) return;
     this.subs.set(r.subId, { ...r.base, waypoints: wps.map((w) => this.deps.toXYZ(w)), coords: this.coordsOf(legs) });
@@ -503,7 +504,7 @@ export class DrawingTool {
     // the changed legs again if their last route was for another cursor (it failed, or never ran), else any leg still missing
     const stale = r.routedAt !== r.waypoints[r.index];
     let legs: Leg[];
-    try { legs = await this.routeLegs(r.waypoints, r.legs, stale ? r.changed : r.legs.map((l, i) => (l ? -1 : i)).filter((i) => i >= 0)); } catch (e) { this.deps.onError(e, "Routing the line"); return restore(); }
+    try { legs = await this.routeLegs(r.waypoints, r.legs, stale ? r.changed : r.legs.map((l, i) => (l ? -1 : i)).filter((i) => i >= 0), r.base.widthM); } catch (e) { this.deps.onError(e, "Routing the line"); return restore(); }
     const next: Submission = { ...r.base, waypoints: r.waypoints.map((w) => this.deps.toXYZ(w)), coords: this.coordsOf(legs) };
     const n = plainName(r.base);
     const label = r.kind === "bend" ? `bend ${n}` : r.kind === "move" ? `move a bend of ${n}` : r.kind === "move-start" ? `move the start of ${n}` : r.kind === "move-end" ? `move the end of ${n}` : `extend ${n}`;
@@ -522,7 +523,7 @@ export class DrawingTool {
     const legs: (Leg | null)[] = (this.legCache.get(sub.id) ?? this.splitLegs(sub)).slice();
     legs.splice(index - 1, 2, null);
     let routed: Leg[];
-    try { routed = await this.routeLegs(kept.map((w) => this.deps.toLatLon(w)), legs, [index - 1]); } catch (e) { this.deps.onError(e, "Routing the line"); return null; }
+    try { routed = await this.routeLegs(kept.map((w) => this.deps.toLatLon(w)), legs, [index - 1], sub.widthM); } catch (e) { this.deps.onError(e, "Routing the line"); return null; }
     const saved = await this.save({ ...sub, waypoints: kept, coords: this.coordsOf(routed) }, `remove a bend from ${plainName(sub)}`);
     this.legCache.set(saved.id, routed);
     return saved;
@@ -1034,6 +1035,7 @@ export class DrawingTool {
   }
   /** Style changes apply to the selection (saved unless `quiet`, as while a slider moves) and to new drawings. */
   async setStyle(s: { typeId?: string; widthM?: number; shape?: Shape; color?: string }, quiet = false): Promise<void> {
+    const previousStyle = { ...this.style };
     const sel = this.selected();
     // a change to what's there keeps the thing's type and size
     if (sel && isChange(sel)) { if (!quiet) this.deps.onChange({ chrome: true }); return; }
@@ -1048,6 +1050,13 @@ export class DrawingTool {
     if (!this.shapeable(sel)) return;
     const st = this.style;
     const next: Submission = { ...sel, typeId: st.typeId, widthM: st.widthM, shape: sel.kind === "point" ? st.shape : undefined, color: st.color };
+    if (sel.kind === "line" && sel.waypoints && sel.widthM !== next.widthM) {
+      let legs: Leg[];
+      try { legs = await this.routeLegs(sel.waypoints.map(w=>this.deps.toLatLon(w)),sel.waypoints.slice(1).map(()=>null)); }
+      catch(e) { this.style=previousStyle; throw e; }
+      next.coords=this.coordsOf(legs);
+      this.legCache.set(sel.id,legs);
+    }
     // a rectangle's length is kept by a change of width (the card's W), and goes with its square shape
     if (next.shape !== "square") delete next.lengthM;
     if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next, true);

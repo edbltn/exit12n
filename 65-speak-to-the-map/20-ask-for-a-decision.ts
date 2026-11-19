@@ -102,3 +102,27 @@ export async function askForAPlace(question: string, area: string, near: readonl
     return { ...NOTHING, error: whyNoAnswer(e) };
   }
 }
+
+/** A pair is resolved atomically; exact ground anchors, never camera tile centres. */
+export interface FoundRoute {
+  status: "route" | "ambiguous" | "none";
+  from: Spot | null;
+  to: Spot | null;
+  confidence: number;
+  by: Decided["by"];
+  message?: string;
+}
+const routeSchema = z.object({ status: z.enum(["route", "ambiguous", "none"]), from: spotSchema.nullable(), to: spotSchema.nullable(),
+  confidence: z.number().min(0).max(1), by: z.enum(["local", "model", "fallback", "cache"]), message: z.string().max(500).optional() });
+export async function askForRouteEnds(from: string, to: string, area: string, near: readonly [number, number] | null,
+  opts: { base?: string; fetchImpl?: typeof fetch } = {}): Promise<FoundRoute> {
+  const none: FoundRoute = { status: "none", from: null, to: null, confidence: 0, by: "offline", message: "Could not find both path ends. Please name the start and end." };
+  try {
+    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ app: "exit12n", area, from: from.slice(0, 500), to: to.slice(0, 500), ...(near ? { near: [...near] } : {}) }) };
+    const r = opts.fetchImpl ? await opts.fetchImpl(`${opts.base ?? API_BASE}/decide/route`, init)
+      : await fetchWithin(`${opts.base ?? API_BASE}/decide/route`, init, "Finding the path ends", DECIDE_TIMEOUT_MS);
+    if (!r.ok) return none;
+    return routeSchema.parse(await r.json());
+  } catch { return none; }
+}

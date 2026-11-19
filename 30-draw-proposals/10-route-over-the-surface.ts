@@ -1,3 +1,4 @@
+import { domainAllows, segmentAllowed, type RouteDomain } from "./12-constrain-the-route";
 // Shortest path over the terrain surface between two grid cells: A* on the
 // height grid with a 16-connected neighbourhood and true 3D edge lengths,
 // then a string-pulling pass that drops cells whose removal leaves the 3D
@@ -31,12 +32,8 @@ const OFFSETS: Cell[] = [
   [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2],
 ];
 
-function heightAt(f: HeightField, c: number, r: number): number {
-  return f.heights[r * f.width + c]!;
-}
-
 function toPoint(f: HeightField, [c, r]: Cell): GridXYZ {
-  return [c * f.cellEastM, r * f.cellNorthM, heightAt(f, c, r)];
+  return [c * f.cellEastM, r * f.cellNorthM, bilinear(f, c, r)];
 }
 
 function dist3(a: GridXYZ, b: GridXYZ): number {
@@ -90,15 +87,24 @@ class Heap {
   }
 }
 
-export function shortestSurfacePath(f: HeightField, start: Cell, goal: Cell): SurfacePath {
+export function shortestSurfacePath(f: HeightField, start: Cell, goal: Cell, domain?: RouteDomain): SurfacePath {
+  const exactStart = start, exactGoal = goal;
+  const allowed = (a: Cell, b: Cell) => !domain || segmentAllowed(domain, [a[0]*f.cellEastM,a[1]*f.cellNorthM], [b[0]*f.cellEastM,b[1]*f.cellNorthM]);
+  if (![...start,...goal].every(Number.isFinite) || start[0]<0 || start[1]<0 || goal[0]<0 || goal[1]<0 || start[0]>f.width-1 || goal[0]>f.width-1 || start[1]>f.height-1 || goal[1]>f.height-1) throw new Error("Route ends are outside the routing surface");
+  if (domain && (!domainAllows(domain,start[0]*f.cellEastM,start[1]*f.cellNorthM) || !domainAllows(domain,goal[0]*f.cellEastM,goal[1]*f.cellNorthM))) throw new Error("The path width or endpoint does not fit the permitted surface");
   const clamp = ([c, r]: Cell): Cell => [
     Math.min(f.width - 1, Math.max(0, Math.round(c))),
     Math.min(f.height - 1, Math.max(0, Math.round(r))),
   ];
   start = clamp(start); goal = clamp(goal);
+  if (!allowed(exactStart,start) || !allowed(goal,exactGoal)) throw new Error("No route from endpoint to surface grid");
   const W = f.width, H = f.height;
   const sId = start[1] * W + start[0], gId = goal[1] * W + goal[0];
-  if (sId === gId) return { cells: [start], points: [toPoint(f, start)], lengthM: 0 };
+  if (sId === gId) {
+    if (!allowed(exactStart,exactGoal)) throw new Error("no path");
+    const cells = exactStart[0]===exactGoal[0] && exactStart[1]===exactGoal[1] ? [exactStart] : [exactStart,exactGoal];
+    return {cells,points:cells.map(c=>toPoint(f,c)),lengthM:polylineLength(densify(f,cells,.5))};
+  }
 
   const g = new Float64Array(W * H).fill(Infinity);
   const came = new Int32Array(W * H).fill(-1);
@@ -120,7 +126,7 @@ export function shortestSurfacePath(f: HeightField, start: Cell, goal: Cell): Su
       const nc = c + dc, nr = r + dr;
       if (nc < 0 || nr < 0 || nc >= W || nr >= H) continue;
       const nid = nr * W + nc;
-      if (closed[nid]) continue;
+      if (closed[nid] || !allowed([c,r],[nc,nr])) continue;
       // Knight moves jump a cell: sample the surface halfway so a one-cell-thin
       // wall (a viaduct parapet, a kerb wall) is still paid for.
       const cost = Math.abs(dc) + Math.abs(dr) === 3
@@ -139,7 +145,10 @@ export function shortestSurfacePath(f: HeightField, start: Cell, goal: Cell): Su
   const cells: Cell[] = [];
   for (let id = gId; id >= 0; id = came[id]!) { cells.push([id % W, Math.floor(id / W)]); if (id === sId) break; }
   cells.reverse();
-  const pulled = stringPull(f, cells);
+  if (exactStart[0]!==start[0] || exactStart[1]!==start[1]) cells.unshift(exactStart);
+  if (exactGoal[0]!==goal[0] || exactGoal[1]!==goal[1]) cells.push(exactGoal);
+  const raw = stringPull(f, cells, allowed);
+  const pulled = domain ? smoothPlan(f, raw, allowed) : raw;
   const points = pulled.map((cell) => toPoint(f, cell));
   // Length of the path as it lies on the surface (the pulled segments re-draped), not of its chords.
   return { cells: pulled, points, lengthM: polylineLength(densify(f, pulled, 0.5)) };
@@ -152,7 +161,7 @@ export function shortestSurfacePath(f: HeightField, start: Cell, goal: Cell): Su
  * are checked against the terrain by sampling along them, so a shortcut can't
  * cut through a bump the search went around.
  */
-function stringPull(f: HeightField, cells: Cell[]): Cell[] {
+function stringPull(f: HeightField, cells: Cell[], allowed: (a: Cell,b: Cell)=>boolean): Cell[] {
   const tol = 0.005;
   if (cells.length <= 2) return cells;
   const out: Cell[] = [cells[0]!];
@@ -164,7 +173,7 @@ function stringPull(f: HeightField, cells: Cell[]): Cell[] {
       const via = polylineLength(cells.slice(i, j + 1).map((c) => toPoint(f, c)));
       // The straight draped segment may be a little SHORTER than the grid staircase (headings off
       // the 22.5° lattice); only a LONGER one means it climbs something the search went around.
-      if (direct <= via * (1 + tol)) break;
+      if (direct <= via * (1 + tol) && allowed(cells[i]!,cells[j]!)) break;
     }
     out.push(cells[j]!);
     i = j;
@@ -210,4 +219,24 @@ export function densify(f: HeightField, cells: Cell[], stepM = 1): GridXYZ[] {
     }
   }
   return out;
+}
+
+/** Round corners in plan, accepting only curves wholly inside the same domain.
+ * Re-draping happens afterwards; user waypoints are never added here. */
+function smoothPlan(f:HeightField,cells:Cell[],allowed:(a:Cell,b:Cell)=>boolean):Cell[] {
+  if(cells.length<3) return cells;
+  const out:Cell[]=[cells[0]!];
+  for(let i=1;i<cells.length-1;i++) {
+    const a=cells[i-1]!,b=cells[i]!,c=cells[i+1]!;
+    const before:Cell=[b[0]+(a[0]-b[0])*.2,b[1]+(a[1]-b[1])*.2];
+    const after:Cell=[b[0]+(c[0]-b[0])*.2,b[1]+(c[1]-b[1])*.2];
+    const curve:Cell[]=[before];
+    for(let j=1;j<=12;j++){const t=j/12,u=1-t;curve.push([u*u*before[0]+2*u*t*b[0]+t*t*after[0],u*u*before[1]+2*u*t*b[1]+t*t*after[1]]);}
+    const candidate=[out[out.length-1]!,...curve,c];
+    const via=sampledLength(f,out[out.length-1]!,b)+sampledLength(f,b,c);
+    const rounded=candidate.slice(1).reduce((sum,p,j)=>sum+sampledLength(f,candidate[j]!,p),0);
+    if(rounded<=via*1.005 && candidate.slice(1).every((p,j)=>allowed(candidate[j]!,p))) out.push(...curve);
+    else out.push(b);
+  }
+  out.push(cells[cells.length-1]!);return out;
 }

@@ -3,7 +3,7 @@
 // offered by name (the most voted of each name), places by the camera's named views, proposal types by what people
 // call them (proposal-families.json's synonyms). A vote or a new proposal writes, so it is said back for a tap first.
 import families from "@vote-on-proposals/proposal-families.json";
-import { PLACE_PRESETS, CUSTOM_TYPE_ID, nameOf } from "@vote-on-proposals/10-define-proposal-types";
+import { PLACE_PRESETS, CUSTOM_TYPE_ID, MENU_IS_LIMITED, typesOfKind, nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
 /** One option for POST /api/decide. */
@@ -57,16 +57,19 @@ export function spoken(name: string): string {
 /** How many of a type's synonyms the free local match knows by name (three verbs and "here" each, with the type's own name, which also has "new": 21 of the endpoint's 24 keywords). */
 export const ADDABLE_SYNONYMS = 4;
 
+/** Voice offers both drawing kinds on Exit 12N; a restricted area's menu remains authoritative. */
+export const ADDABLE_TYPES = [...PLACE_PRESETS, ...(MENU_IS_LIMITED ? [] : typesOfKind("line"))];
+
 /** Every name a type goes by (its label, "Add bench" as "bench", and its synonyms), for telling a line that says only the
  *  type from one that says more (the note, 22). */
 export function namesOf(typeId: string): string[] {
-  const t = PLACE_PRESETS.find((p) => p.id === typeId);
-  return [...new Set([spoken(t?.label ?? typeId.replace(/-/g, " ")), ...(SYNONYMS.get(typeId) ?? [])])];
+  const t = ADDABLE_TYPES.find((p) => p.id === typeId);
+  return [...new Set([spoken(t?.label ?? typeId.replace(/-/g, " ")), ...(typeId === "add-bike-lane" ? ["bike path", "cycle path"] : []), ...(SYNONYMS.get(typeId) ?? [])])];
 }
 
 /** The names the free local match knows a type by: its own, then its first synonyms. */
 export function addableNames(typeId: string, name: string): string[] {
-  return [name, ...(SYNONYMS.get(typeId) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, ADDABLE_SYNONYMS)];
+  return [name, ...(typeId === "add-bike-lane" ? ["bike path", "cycle path"] : []), ...(SYNONYMS.get(typeId) ?? []).filter((w) => w.toLowerCase() !== name.toLowerCase()).slice(0, ADDABLE_SYNONYMS)].slice(0, ADDABLE_SYNONYMS + 1);
 }
 
 /** Every proposal's net votes. */
@@ -107,7 +110,7 @@ export function listTheActions(submissions: readonly Submission[], places: typeo
     add({ id: `go:${s.id}`, label: `Show me ${name}`, description: `Find the existing proposal ${name} already on the map and fly there (show me, where is, take me to).`, keywords: [name, ...syn] },
       { kind: "go-proposal", id: s.id, name });
   }
-  for (const t of PLACE_PRESETS) {
+  for (const t of ADDABLE_TYPES) {
     if (t.id === CUSTOM_TYPE_ID) continue;
     const name = spoken(t.label);
     // a type's own name and its first four synonyms are addable with the verbs people use ("add a bike rack", "put a trash
