@@ -1,0 +1,127 @@
+"""Local account flow: no Auth0 network and no live database."""
+import importlib
+import sys
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+A = {"X-Voter-Id": "browser-anonymous-a"}
+B = {"X-Voter-Id": "browser-anonymous-b"}
+SUB = {"id": "proposal-0001", "kind": "point", "typeId": "add-bench", "widthM": 2, "color": "#777777", "coords": [[0, 0, 0]]}
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_DB_PATH", str(tmp_path / "test.sqlite"))
+    monkeypatch.setenv("EXIT12N_FAKE_AUTH", "1")
+    monkeypatch.setenv("EXIT12N_SESSION_SECRET", "local-test-secret")
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.delenv("EXIT12N_DATABASE_URL", raising=False)
+    for key in ["AUTH0_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECRET", "AUTH0_REDIRECT_URI"]:
+        monkeypatch.delenv(key, raising=False)
+    for mod in ["serve_the_votes", "know_the_people", "sign_in_with_city_edit"]:
+        sys.modules.pop(mod, None)
+    api = importlib.import_module("serve_the_votes")
+    from fastapi.testclient import TestClient
+    with TestClient(api.app) as c:
+        yield c, api
+
+
+def sign_in(c, headers, subject="subject-1", name="Account name"):
+    ticket = c.post("/api/auth/start", headers=headers)
+    assert ticket.status_code == 200, ticket.text
+    answer = c.get("/api/auth/fake", params={"ticket": ticket.json()["ticket"], "sub": subject, "name": name, "returnTo": "http://localhost:53191/?kept=1"}, follow_redirects=False)
+    assert answer.status_code == 302, answer.text
+    q = parse_qs(urlsplit(answer.headers["location"]).fragment)
+    assert "signed-in" in q
+    redeem = c.post("/api/auth/redeem", json={"code": q["signed-in"][0]}, headers=headers)
+    assert redeem.status_code == 200, redeem.text
+    return redeem.json(), q["signed-in"][0]
+
+
+def test_new_subject_promotes_without_rewriting_rows_and_revokes_on_logout(client):
+    c, api = client
+    placed = c.post("/api/submissions", json=SUB, headers=A).json()
+    before = c.get("/api/me", headers=A).json()
+    account, code = sign_in(c, A)
+    assert account["rotateDevice"] is True and account["userId"] == placed["authorId"] == before["userId"]
+    token = account["token"]
+    signed = {**B, "Authorization": "Bearer " + token}
+    assert c.get("/api/me", headers=signed).json() == {**before, "signedIn": True, "name": "Account name"}
+    assert c.get("/api/submissions").json()[0]["authorId"] == placed["authorId"]
+    assert c.get("/api/me", headers=A).json() == {"detail": "signed in elsewhere: sign in again"}
+    assert c.get("/api/me", headers=A).status_code == 401
+    assert c.put("/api/submissions/" + SUB["id"], json=SUB, headers=A).status_code == 401
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=B).status_code == 401
+    assert c.post("/api/auth/logout", headers=signed).status_code == 200
+    assert c.get("/api/me", headers=signed).json() == {"detail": "session ended"}
+    with api.app.state.store._tx() as cur:
+        assert token not in str(api.app.state.store._all(cur, "SELECT * FROM sessions"))
+        assert code not in str(api.app.state.store._all(cur, "SELECT * FROM sign_in_codes"))
+
+
+def test_existing_account_preserves_anonymous_rows_and_account_name(client):
+    c, api = client
+    first, _ = sign_in(c, A, name="First account name")
+    anon = c.post("/api/submissions", json=SUB, headers=B).json()
+    anon_me = c.get("/api/me", headers=B).json()
+    existing, _ = sign_in(c, B, name="Provider changed name")
+    assert existing["rotateDevice"] is False and existing["userId"] == first["userId"]
+    assert existing["name"] == "First account name"
+    assert c.get("/api/me", headers=B).json() == anon_me
+    signed = {**B, "Authorization": "Bearer " + existing["token"]}
+    assert c.get("/api/me", headers=signed).json()["authorId"] != anon["authorId"]
+    assert c.delete("/api/submissions/" + SUB["id"], headers=signed).status_code == 403
+    assert c.post("/api/auth/logout", headers=signed).status_code == 200
+    assert c.get("/api/me", headers=B).json() == anon_me
+
+
+def test_codes_expire_and_sessions_end_after_90_days(client):
+    c, api = client
+    signed, _ = sign_in(c, A)
+    headers = {**B, "Authorization": "Bearer " + signed["token"]}
+    with api.app.state.store._tx(write=True) as cur:
+        cur.execute("UPDATE sessions SET created_at=0")
+    assert c.get("/api/me", headers=headers).status_code == 401
+    assert c.get("/api/me", headers={**B, "Authorization": "Bearer unknown"}).json() == {"detail": "session ended"}
+    assert c.post("/api/auth/redeem", json={"code": "unknown"}, headers=B).status_code == 401
+    ticket = c.post("/api/auth/start", headers=B).json()["ticket"]
+    response = c.get("/api/auth/fake", params={"ticket": ticket, "sub": "other", "name": "Name"}, follow_redirects=False)
+    code = parse_qs(urlsplit(response.headers["location"]).fragment)["signed-in"][0]
+    with api.app.state.store._tx(write=True) as cur:
+        cur.execute("UPDATE sign_in_codes SET expires_at=0")
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=B).status_code == 401
+
+
+@pytest.mark.parametrize("cloud", ["cloud-run-name", ""])
+def test_fake_auth_is_refused_whenever_k_service_is_set(client, monkeypatch, cloud):
+    c, _ = client
+    ticket = c.post("/api/auth/start", headers=A).json()["ticket"]
+    monkeypatch.setenv("K_SERVICE", cloud)
+    assert c.get("/api/auth/fake", params={"ticket": ticket, "sub": "attacker"}, follow_redirects=False).status_code == 404
+    assert c.get("/api/health").json()["accounts"] == "off"
+
+
+def test_fake_auth_requires_explicit_flag_and_authorization_is_cors_allowed(client, monkeypatch):
+    c, _ = client
+    assert c.get("/api/health").json()["accounts"] == "fake"
+    assert c.get("/api/auth/session", headers=A).json() == {"enabled": True, "signedIn": False, "name": None, "fake": True}
+    monkeypatch.setenv("EXIT12N_FAKE_AUTH", "0")
+    assert c.get("/api/auth/fake?sub=attacker", follow_redirects=False).status_code == 404
+    r = c.options("/api/me", headers={"Origin": "http://localhost:53191", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "Authorization,X-Voter-Id"})
+    assert r.status_code == 200 and "authorization" in r.headers["access-control-allow-headers"].lower()
+
+
+def test_deploy_refuses_fake_auth_before_any_cloud_command(tmp_path):
+    import os
+    import subprocess
+    from pathlib import Path
+    marker = tmp_path / "cloud-command"
+    fake = tmp_path / "gcloud"
+    fake.write_text('#!/bin/sh\ntouch "' + str(marker) + '"\nexit 99\n')
+    fake.chmod(0o755)
+    env = {**os.environ, "EXIT12N_FAKE_AUTH": "1", "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
+    script = Path(__file__).resolve().parents[1] / "70-deploy-the-prototype/20-deploy-the-api.sh"
+    answer = subprocess.run(["bash", str(script), "--env", "staging", "--provision-only"], env=env, capture_output=True, text=True)
+    assert answer.returncode == 2 and "local-only" in answer.stderr
+    assert not marker.exists()
