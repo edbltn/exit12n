@@ -933,8 +933,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .panel-grabber { display: flex; justify-content: center; flex: none; margin: 0 calc(-1 * var(--space-4)); }
   #rail[data-panel] .panel-head { flex-wrap: wrap; }
   #rail[data-panel] .panel-head .panel-grabber { flex: 0 0 100%; order: -1; }
-  .panel-handle { width: 100%; height: 24px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
-  .panel-handle::after { content: ""; display: block; width: 40px; height: 4px; margin: 10px auto 0; border-radius: 2px; background: var(--ink); opacity: .4; }
+  .panel-handle { width: 100%; height: 44px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }   /* a 44 px target; the bar is drawn in its middle */
+  .panel-handle::after { content: ""; display: block; width: 40px; height: 4px; margin: 20px auto 0; border-radius: 2px; background: var(--ink); opacity: .4; }
   /* in peek: the title and the vote row, nothing else */
   #rail[data-detent="peek"] #draw-card > :not(.head):not(.vote):not(.my-note) { display: none; }
   #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
@@ -944,6 +944,9 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   @media (max-width: 440px) { #top-button .top-rest { display: none; } }
   /* a sideways drag on the card is a swipe to step (60), not a pan: with pan-x the browser took it and cancelled the pointer; up and down still scroll */
   #rail[data-panel] #draw-card { touch-action: pan-y; }
+  /* one sheet at a time: the tip, your name and About put the panel away while they are up (it is back, as it was, when they close);
+     the panel's own display rule above is !important, so this is too */
+  body:has(#camera-tip:not([hidden])) #rail[data-panel], body:has(#name-plate:not([hidden])) #rail[data-panel], body:has(#about-plate:not([hidden])) #rail[data-panel] { display: none !important; }
   /* the dock gives way while the panel is up; the zoom and the scale stand over it (--sheet-height) */
   body:has(#rail[data-panel]:not([data-closed])) #dock { visibility: hidden; }
   .suggest-slot { left: 0; right: 0; max-width: none; bottom: var(--panel-inset-bottom, 0px); border-top: 1px solid var(--hairline); }

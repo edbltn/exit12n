@@ -155,6 +155,9 @@ async function run(kind, spots) {
     await settled(page);
     const down = await look(page);
     const ok = openOk && peek.rail.detent === "peek" && dragged.rail.detent === "open" && down.rail.detent === "peek";
+    const handleBox = await page.locator("#panel-handle").boundingBox();
+    const handleOk = !!handleBox && handleBox.height >= 44 && handleBox.width >= 44;
+    say("phone: Handle target", handleOk, "the handle is at least 44 × 44 px (a touch target)", JSON.stringify(handleBox));
     say("phone: Detents", ok, `the handle opens the proposal to ${Math.round(open.rail.box.height)} px (60 % of ${h}) and back to peek; a drag up opens it and a drag down peeks it`, JSON.stringify({ open: open.rail, peek: peek.rail, dragged: dragged.rail, down: down.rail }));
     await cdp.detach();
   });
@@ -276,6 +279,30 @@ async function run(kind, spots) {
     const forward = await page.waitForFunction((id) => window.exit12n.state.selectedSubmissionId === id, spots.b.id, { timeout: 8000 }).then(() => true, () => false);
     await cdp.detach();
     say("phone: Swipe on the card", back && forward && touchAction === "pan-y", "the card keeps horizontal drags (touch-action pan-y): a swipe to the right went back to A, a swipe to the left forward to B", JSON.stringify({ touchAction, back, forward, now: await sel() }));
+  });
+
+  // one sheet at a time: the camera tip over a proposal puts the panel away while it is up, and the panel comes back as it was
+  if (phone) await step("phone: Tip over the panel", async () => {
+    // this run's address says tip=0 (no camera tip is built): load the page the way a visitor meets it
+    const open = new URL(base); open.searchParams.delete("tip");
+    await page.goto(open.toString(), { waitUntil: "load" });
+    await ready(page);
+    await need(page, "the seeded proposals", (ids) => ids.every((id) => window.exit12n.tools.submissions().some((s) => s.id === id)), seeded, 30_000);
+    await page.evaluate(() => document.getElementById("camera-tip-close")?.click());   // the tip a phone opens on load
+    await page.evaluate((id) => window.exit12n.tools.select(id), spots.a.id);
+    await need(page, "the proposal view", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.a.id);
+    await settled(page);
+    const before = await look(page);
+    await page.evaluate(() => document.getElementById("help-button").click());
+    await need(page, "the tip", () => !document.getElementById("camera-tip").hidden, null, 10_000);
+    await settled(page);
+    const during = await look(page);
+    await page.evaluate(() => document.getElementById("camera-tip-close").click());
+    await need(page, "the tip closed", () => document.getElementById("camera-tip").hidden, null, 10_000);
+    await settled(page);
+    const after = await look(page);
+    say("phone: Tip over the panel", before.rail.shown && !during.rail.shown && after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title,
+      "the panel stood down while the tip was up and came back as it was (same view, detent, title)", JSON.stringify({ before: before.rail, during: during.rail, after: after.rail }));
   });
 
   await step(`${kind}: No horizontal scroll`, async () => {
