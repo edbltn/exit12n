@@ -82,6 +82,15 @@ const COMMAND = /^(?:(?:please|can you|could you|would you|i(?:'|’)d like to|i
 const ARTICLES = /^(?:(?:a|an|the|another|new|one more|one|some|more)\s+)+/i;
 const normal = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 
+/** Whether the requested thing starts with a type's spoken name, allowing a following description. */
+export function startsWithType(said: string, names: readonly string[]): boolean {
+  const described = normal(tidy(said).replace(COMMAND, "")).replace(ARTICLES, "");
+  return names.some((n) => {
+    const name = normal(n).replace(ARTICLES, "");
+    return !!name && (described === name || described.startsWith(name + " "));
+  });
+}
+
 /** The note a line leaves: what was said beyond the type's own name, as heard, without the command ("add", "place",
  *  "put") and without the place ("here", "by the tennis courts"). Null when the line said nothing more than the type. */
 export function noteOf(said: string, names: readonly string[]): string | null {

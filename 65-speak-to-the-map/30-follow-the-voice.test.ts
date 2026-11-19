@@ -566,3 +566,21 @@ describe("a confirmed route that cannot fit", () => {
     expect(flow.view.line).toMatch(/different ends|narrower/i); expect(did).toEqual([]);
   });
 });
+
+describe("an explicit path that the action model mistypes as a point", () => {
+  it("never turns the path request into a point confirmation", async () => {
+    const { flow, did } = setUp({ action: "add:street-redesign" });
+    expect((await flow.heard("add a bike path from A to B")).did).toBe("refused");
+    expect(await flow.confirm()).toBe(false); expect(did).toEqual([]);
+  });
+  it("refuses explicit paths on Riverside before asking for a point type", async () => {
+    vi.resetModules(); vi.stubEnv("VITE_AREA", "riverside-85-120");
+    try {
+      const { VoiceFlow: RiversideFlow } = await import("./30-follow-the-voice");
+      const decide = vi.fn(async () => ({ action: "add:add-bike-parking", confidence: 1, by: "model" as const, cached: false }));
+      const flow = new RiversideFlow({ actions: { submissions:()=>[],openProposal:()=>null,goToProposal(){},goToPlace(){},openTop(){},firstView(){},vote:async()=>{},setLayer(){},startAdding:async()=>{} }, decide, show(){} });
+      expect((await flow.heard("add a bike path from the bottom of exit 12n to the top")).did).toBe("refused");
+      expect(flow.view.line).toContain("not available"); expect(await flow.confirm()).toBe(false); expect(decide).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); vi.resetModules(); }
+  });
+});

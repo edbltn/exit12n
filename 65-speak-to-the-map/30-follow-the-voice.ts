@@ -5,14 +5,16 @@
 // (the bench by the 96th Street steps) is where the camera goes, or where a new proposal said with it is put.
 import { listTheActions, namesOf, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
 import type { Decided, FoundPlace, FoundRoute, Spot } from "./20-ask-for-a-decision";
-import { ADDING, noteOf, splitTheLine, splitRouteLine, type SplitRoute } from "./22-split-the-line";
+import { ADDING, noteOf, splitTheLine, splitRouteLine, startsWithType, type SplitRoute } from "./22-split-the-line";
 import { sayHere, type Here } from "./24-find-where-here-is";
 import type { DecideChoice } from "./10-list-the-actions";
-import { TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { TYPES_BY_ID, MENU_IS_LIMITED, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Input, Source, Turn } from "./35-record-each-turn";
 
 export { ADDING };
+
+const describesPath = (thing: string): boolean => typesOfKind("line").some((t) => startsWithType(thing, namesOf(t.id)));
 
 /** What the map does for voice; 05-start-the-app.ts fills it from the steps. */
 export interface VoiceActions {
@@ -145,6 +147,10 @@ export class VoiceFlow {
     // a line that asks for something new holds a thing and, often, a place ("add a bike rack to the tennis courts on the
     // north end", "place a fountain here"): the endpoint is asked about the thing, the voice index about the place
     const route = allowRoute ? splitRouteLine(said) : null;
+    if (MENU_IS_LIMITED && ADDING.test(said) && describesPath(route?.thing ?? splitTheLine(said).thing)) {
+      this.set({ state: "said", line: "Paths are not available on this map." });
+      return { outcome: { did: "refused", action: null, by: "local" } };
+    }
     if (route) return this.askForPath(route, list, turn, mine, said);
     const split = splitTheLine(said);
     const thingText = split.where ? split.thing : said;
@@ -260,7 +266,7 @@ export class VoiceFlow {
     };
     // A point can describe its material or a position between places. Its decoded kind,
     // rather than an ever-growing list of words before "from", selects the ordinary flow.
-    if (action?.kind === "add" && TYPES_BY_ID.get(action.typeId)?.kind === "point") return this.decideAndAct(said, turn, false);
+    if (action?.kind === "add" && TYPES_BY_ID.get(action.typeId)?.kind === "point" && !describesPath(route.thing)) return this.decideAndAct(said, turn, false);
     if (action?.kind !== "add" || TYPES_BY_ID.get(action.typeId)?.kind !== "line") return refuse("Which kind of path should connect those places?");
     if (!route.from || !route.to) return refuse("Where should the path start and end? Say from one place to another.");
     if (!this.deps.actions.startPath) return refuse("Paths are not available on this map.");
