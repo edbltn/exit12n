@@ -32,6 +32,20 @@ const areaType = z.object({
 export type AreaType = z.infer<typeof areaType>;
 const areaFamily = z.object({ id: z.string(), label: z.string(), hue: z.number(), keywords: z.array(z.string()).optional(), types: z.record(z.string(), z.array(z.string())) });
 
+/** The features of the panel+phases round (2026-11-19), each a switch an area turns on by name. */
+export const FEATURE_NAMES = ["panel", "suggestInstead", "accounts", "multiSelect", "jointVotes", "phases", "topMap", "undoFlight", "conditionalMarker"] as const;
+export type FeatureName = (typeof FEATURE_NAMES)[number];
+export type Features = Record<FeatureName, boolean>;
+const featuresSchema = z.object(Object.fromEntries(FEATURE_NAMES.map((n) => [n, z.boolean().optional()])) as Record<FeatureName, z.ZodOptional<z.ZodBoolean>>).strict();
+
+/** The top map's three switches (45-choose-the-top-map): which votes a phase's ranking counts (all up to it, or only its
+ *  own), when a joint vote counts (once a co-member is on the map, or at once), and whether phases stack or pool. */
+export type PhaseVotes = "upto" | "exact";
+export type GhostRule = "after" | "always";
+export type PhaseRule = "stack" | "pool";
+export interface TopMapSwitches { phaseVotes: PhaseVotes; ghosts: GhostRule; phases: PhaseRule }
+const topMapSchema = z.object({ phaseVotes: z.enum(["upto", "exact"]).optional(), ghosts: z.enum(["after", "always"]).optional(), phases: z.enum(["stack", "pool"]).optional() }).strict();
+
 /** areas/<key>.json: what the page takes from it (the pipelines read the rest). */
 export const areaSchema = z.object({
   key: z.string(),
@@ -52,6 +66,10 @@ export const areaSchema = z.object({
   askName: z.boolean().optional(),
   /** One-line help the page shows where it matters. */
   help: z.record(z.string(), z.string()).optional(),
+  /** The panel+phases round's features this area turns on; absent, every one is off (Riverside). Exit 12N has them all. */
+  features: featuresSchema.optional(),
+  /** This area's defaults for the top map's switches (absent: Eric's answers). */
+  topMap: topMapSchema.optional(),
 }).passthrough();
 export type Area = z.infer<typeof areaSchema>;
 
@@ -69,3 +87,30 @@ export function areaOf(key: string, files: Record<string, unknown> = FILES): Are
 
 /** The area this page is for, or null for Exit 12N. */
 export const AREA: Area | null = areaOf(AREA_KEY);
+
+/** Exit 12N's features: all of them, except the circle that marks a conditional vote (plus and minus stay until Eric
+ *  says yes to it: plan question 6). */
+export const EXIT12N_FEATURES: Features = { ...Object.fromEntries(FEATURE_NAMES.map((n) => [n, true])) as Features, conditionalMarker: false };
+
+/** The features a page has: Exit 12N's, or an area's own (each off unless its file turns it on). A joint vote needs the
+ *  selection of several, and the conditional marker needs joint votes. */
+export function featuresOf(area: Area | null): Features {
+  const f: Features = area ? Object.fromEntries(FEATURE_NAMES.map((n) => [n, area.features?.[n] === true])) as Features : { ...EXIT12N_FEATURES };
+  if (!f.multiSelect) f.jointVotes = false;
+  if (!f.jointVotes) f.conditionalMarker = false;
+  return f;
+}
+/** This page's features. */
+export const FEATURES: Features = featuresOf(AREA);
+
+/** The top map's switches: Eric's answers (votes up to the phase, joint votes pending, phases stacked), then the area's
+ *  defaults, then the address's `phaseVotes`, `ghosts` and `phases` (a value not known is ignored). */
+export function topMapSwitchesOf(area: Area | null, search: string): TopMapSwitches {
+  const out: TopMapSwitches = { phaseVotes: "upto", ghosts: "after", phases: "stack", ...area?.topMap };
+  const q = new URLSearchParams(search);
+  const phaseVotes = q.get("phaseVotes"), ghosts = q.get("ghosts"), phases = q.get("phases");
+  if (phaseVotes === "upto" || phaseVotes === "exact") out.phaseVotes = phaseVotes;
+  if (ghosts === "after" || ghosts === "always") out.ghosts = ghosts;
+  if (phases === "stack" || phases === "pool") out.phases = phases;
+  return out;
+}
