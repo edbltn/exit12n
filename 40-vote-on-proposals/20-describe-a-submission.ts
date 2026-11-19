@@ -9,6 +9,7 @@ export type { Kind, Shape, XYZ };
 export interface Vote {
   voterId: string;
   dir: 1 | -1;
+  phase?: number;
   /** What to call the voter (filled in by 35-name-the-voter.ts's NamedStore; absent from the API). */
   name?: string;
 }
@@ -29,6 +30,7 @@ export interface ExistingFootprint { x: number; y: number; radiusM: number; ring
 export interface Existing { kind: ExistingKind; id: string; footprint: ExistingFootprint }
 
 export interface Submission {
+  phase?: number;
   id: string;
   kind: Kind;
   typeId: string;
@@ -95,7 +97,8 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   waypoints: z.array(xyz).nullish().transform((v) => v ?? undefined),
   authorId: z.string(),
   authorName: z.string().nullish().transform((v) => v ?? undefined),
-  votes: z.array(z.object({ voterId: z.string(), dir: z.union([z.literal(1), z.literal(-1)]), name: z.string().nullish().transform((v) => v ?? undefined) })),
+  votes: z.array(z.object({ voterId: z.string(), dir: z.union([z.literal(1), z.literal(-1)]), phase: z.number().int().nullish().transform(absent), name: z.string().nullish().transform((v) => v ?? undefined) })),
+  phase: z.number().int().nullish().transform(absent),
   createdAt: z.number(),
   note: z.string().nullish(),
   rotationDeg: z.number().nullish().transform((v) => v ?? undefined),
@@ -106,7 +109,32 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   from: xyz.nullish().transform(absent),
 });
 
+export interface JointVote { voterId: string; submissionId: string; phase?: number }
+export interface Joint { id: string; members: string[]; votes: JointVote[] }
+export interface Me { authorId: string; countingId: string; userId: string; phase: number; placements: number; signedIn: boolean; name: string | null }
+export interface InsteadPair { mine: Submission; target: Submission }
+export const jointSchema: z.ZodType<Joint, z.ZodTypeDef, unknown> = z.object({
+  id: z.string(), members: z.array(z.string()), votes: z.array(z.object({
+    voterId: z.string(), submissionId: z.string(), phase: z.number().int().nullish().transform(absent),
+  })),
+});
+export const meSchema: z.ZodType<Me, z.ZodTypeDef, unknown> = z.object({
+  authorId: z.string(), countingId: z.string(), userId: z.string(), phase: z.number().int(),
+  placements: z.number().int(), signedIn: z.boolean(), name: z.string().nullable(),
+});
+/** The joint whose members are exactly these ids (any order), or null. */
+export function jointOf(joints: readonly Joint[], ids: readonly string[]): Joint | null {
+  const members = [...new Set(ids)].sort();
+  return joints.find(j => j.members.length === members.length && [...j.members].sort().every((id, i) => id === members[i])) ?? null;
+}
+
 export interface SubmissionStore {
+  joints(): Promise<Joint[]>;
+  saveJoint(members: readonly string[]): Promise<Joint>;
+  voteJoint(jointId: string, submissionIds: readonly string[], dir: 1 | 0): Promise<Joint>;
+  instead(mineId: string, targetId: string): Promise<InsteadPair>;
+  undoInstead(mineId: string, targetId: string): Promise<InsteadPair>;
+  me(): Promise<Me>;
   list(): Promise<Submission[]>;
   /** Save a new drawing, with its author's + in the same write. */
   add(s: Submission): Promise<Submission>;
@@ -144,27 +172,113 @@ export function newId(): string {
  *  its author's + (here the author's votes carry the author's id). */
 export class MemoryStore implements SubmissionStore {
   private subs = new Map<string, Submission>();
+  private groups = new Map<string, Joint>();
+  private counts = new Map<string, number>();
+  private placed = new Map<string, Map<string, number>>();
+  private originals = new Map<string, string>();
+  private takes = new Map<string, { targetId: string; phase: number; previous?: Vote; active: boolean }>();
+  constructor(private userId?: string) {}
+  private fail(status: number, message: string): never { throw Object.assign(new Error(message), { status }); }
+  private phase(user: string) { return 1 + (this.counts.get(user) ?? 0); }
+  private row(id: string) { return this.subs.get(id) ?? this.fail(404, "unknown submission"); }
+  private placements(user: string) {
+    let rows = this.placed.get(user);
+    if (!rows) { rows = new Map(); this.placed.set(user, rows); }
+    return rows;
+  }
+  private drawing(s: Submission): string {
+    // Server-owned properties never make a create retry a different drawing.
+    const { votes: _votes, phase: _phase, othersVoted: _others, authorName: _name, ...rest } = s;
+    return JSON.stringify(Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)));
+  }
+  async me(): Promise<Me> {
+    const id = this.userId ?? "memory";
+    return { authorId: id, countingId: id, userId: id, phase: this.phase(id), placements: this.counts.get(id) ?? 0, signedIn: false, name: null };
+  }
   async list() { return [...this.subs.values()]; }
   async add(s: Submission) {
-    const next = { ...s, votes: [...s.votes.filter((v) => v.voterId !== s.authorId), { voterId: s.authorId, dir: 1 as const }] };
+    this.userId ??= s.authorId;
+    const had = this.subs.get(s.id);
+    if (had) {
+      if (had.authorId === s.authorId && this.originals.get(s.id) === this.drawing(s)) return had;
+      return this.fail(409, "submission id already used");
+    }
+    const phase = this.phase(s.authorId);
+    const next = { ...s, phase, votes: [...s.votes.filter(v => v.voterId !== s.authorId), { voterId: s.authorId, dir: 1 as const, phase }] };
+    if (changeOf(s.typeId)?.action !== "remove") {
+      this.placements(s.authorId).set(s.id, phase);
+      this.counts.set(s.authorId, phase);
+    }
+    this.originals.set(s.id, this.drawing(s));
     this.subs.set(s.id, next);
     return next;
   }
   async update(s: Submission) {
-    const had = this.subs.get(s.id);
-    if (!had) throw new Error("unknown submission");
-    const next = { ...s, votes: had.votes };
+    const had = this.row(s.id);
+    const next = { ...s, votes: had.votes, phase: had.phase, authorId: had.authorId, createdAt: had.createdAt };
     this.subs.set(s.id, next);
     return next;
   }
-  async remove(id: string) { this.subs.delete(id); }
-  async vote(id: string, voterId: string, dir: 1 | -1 | 0) {
-    const s = this.subs.get(id);
-    if (!s) throw new Error("unknown submission");
-    const votes = s.votes.filter((v) => v.voterId !== voterId);
-    if (dir !== 0) votes.push({ voterId, dir });
-    const next = { ...s, votes };
-    this.subs.set(id, next);
-    return next;
+  async remove(id: string) {
+    this.subs.delete(id); this.originals.delete(id);
+    for (const rows of this.placed.values()) rows.delete(id);
+    for (const [jid, j] of this.groups) this.groups.set(jid, { ...j, votes: j.votes.filter(v => v.submissionId !== id) });
+  }
+  private cast(id: string, voterId: string, dir: 1 | -1 | 0, phase: number): Submission {
+    const s = this.row(id), votes = s.votes.filter(v => v.voterId !== voterId);
+    if (dir !== 0) votes.push({ voterId, dir, phase });
+    const next = { ...s, votes }; this.subs.set(id, next); return next;
+  }
+  async vote(id: string, voterId: string, dir: 1 | -1 | 0) { return this.cast(id, voterId, dir, this.phase(voterId)); }
+  async joints() { return [...this.groups.values()]; }
+  async saveJoint(ids: readonly string[]): Promise<Joint> {
+    const members = [...new Set(ids)].sort();
+    if (members.length < 2 || members.length > 50 || members.some(id => !this.subs.has(id))) this.fail(400, "a joint needs 2 to 50 existing members");
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(members.join("\n")));
+    const id = "j" + [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+    // Check again after the asynchronous digest (another caller or a deletion may have run).
+    if (members.some(sid => !this.subs.has(sid))) this.fail(400, "unknown member");
+    const joint = this.groups.get(id) ?? { id, members, votes: [] };
+    this.groups.set(id, joint); return joint;
+  }
+  async voteJoint(jointId: string, ids: readonly string[], dir: 1 | 0): Promise<Joint> {
+    const joint = this.groups.get(jointId) ?? this.fail(404, "unknown joint");
+    if (ids.some(id => !joint.members.includes(id) || !this.subs.has(id))) this.fail(400, "unknown joint member");
+    const userId = this.userId ?? "memory", votes = [...joint.votes];
+    for (const id of new Set(ids)) {
+      const index = votes.findIndex(v => v.voterId === userId && v.submissionId === id);
+      if (dir === 0 && index >= 0) votes.splice(index, 1);
+      else if (dir === 1 && index < 0) votes.push({ voterId: userId, submissionId: id, phase: this.phase(userId) });
+    }
+    const next = { ...joint, votes }; this.groups.set(jointId, next); return next;
+  }
+  private pair(mineId: string, targetId: string): InsteadPair { return { mine: this.row(mineId), target: this.row(targetId) }; }
+  private recompute(id: string) {
+    const s = this.row(id), phases = [...this.placed.values()].flatMap(rows => rows.has(id) ? [rows.get(id)!] : []);
+    if (phases.length) this.subs.set(id, { ...s, phase: Math.min(...phases) });
+  }
+  async instead(mineId: string, targetId: string): Promise<InsteadPair> {
+    const { mine, target } = this.pair(mineId, targetId), user = this.userId ?? "memory";
+    const take = this.takes.get(mineId);
+    if (take?.active && take.targetId === targetId) return { mine, target };
+    if (mine.authorId !== user || target.authorId === user || mine.votes.some(v => v.voterId !== user) || Date.now() - mine.createdAt > 600_000 || this.placements(user).has(targetId)) this.fail(409, "cannot take this proposal instead");
+    if (mine.typeId !== target.typeId) this.fail(400, "types differ");
+    const phase = this.placements(user).get(mineId);
+    if (phase === undefined) this.fail(409, "no placement to move");
+    this.takes.set(mineId, { targetId, phase, previous: target.votes.find(v => v.voterId === user), active: true });
+    this.placements(user).delete(mineId); this.placements(user).set(targetId, phase);
+    this.cast(mineId, user, 0, phase); this.cast(targetId, user, 1, phase); this.recompute(targetId);
+    return this.pair(mineId, targetId);
+  }
+  async undoInstead(mineId: string, targetId: string): Promise<InsteadPair> {
+    const pair = this.pair(mineId, targetId), user = this.userId ?? "memory", take = this.takes.get(mineId);
+    if (pair.mine.authorId !== user) this.fail(409, "not your placement");
+    if (!take?.active || take.targetId !== targetId) return pair;
+    this.placements(user).delete(targetId); this.placements(user).set(mineId, take.phase);
+    this.cast(mineId, user, 1, take.phase);
+    const next = this.cast(targetId, user, 0, take.phase);
+    if (take.previous) this.subs.set(targetId, { ...next, votes: [...next.votes, take.previous] });
+    this.recompute(targetId); take.active = false;
+    return this.pair(mineId, targetId);
   }
 }

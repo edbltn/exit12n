@@ -4,14 +4,14 @@
 import { z } from "zod";
 import { BOOT } from "@show-the-ground/13-know-the-build";
 import { parseAs } from "@show-the-ground/15-read-the-data-files";
-import { submissionSchema, type Submission, type SubmissionStore } from "./20-describe-a-submission";
+import { submissionSchema, jointSchema, meSchema, type Joint, type Me, type InsteadPair, type Submission, type SubmissionStore } from "./20-describe-a-submission";
 import { atItsOwnSize } from "./10-define-proposal-types";
 
 /** The votes API: VITE_API_URL when the build names one (a separate host), else /api under the base path. A build
  *  served to a check may be given another by its build.json (the loader hands it on); a published one never is. */
 export const API_BASE: string = (BOOT?.info.api || (import.meta.env.VITE_API_URL as string | undefined) || `${import.meta.env.BASE_URL}api`).replace(/\/$/, "");
 
-const meSchema = z.object({ authorId: z.string(), countingId: z.string() });
+const insteadSchema = z.object({ mine: submissionSchema, target: submissionSchema });
 
 /** How long a call to the API may take before it is given up (a Cloud Run cold start is a few seconds; a stalled
  *  proxy is forever). */
@@ -90,7 +90,12 @@ export class ApiStore implements SubmissionStore {
     return callTheApi(this.base, this.voterId, method, path, schema, body);
   }
   /** The server-side author id (a hash of the voter id). */
-  me(): Promise<{ authorId: string; countingId: string }> { return this.call("GET", "/me", meSchema); }
+  me(): Promise<Me> { return this.call("GET", "/me", meSchema); }
+  joints(): Promise<Joint[]> { return this.call("GET", "/joints", z.array(jointSchema)); }
+  saveJoint(members: readonly string[]): Promise<Joint> { return this.call("POST", "/joints", jointSchema, { members }); }
+  voteJoint(id: string, submissionIds: readonly string[], dir: 1 | 0): Promise<Joint> { return this.call("PUT", `/joints/${encodeURIComponent(id)}/votes`, jointSchema, { submissionIds, dir }); }
+  instead(mineId: string, targetId: string): Promise<InsteadPair> { return this.call("POST", `/submissions/${encodeURIComponent(mineId)}/instead`, insteadSchema, { target: targetId }); }
+  undoInstead(mineId: string, targetId: string): Promise<InsteadPair> { return this.call("DELETE", `/submissions/${encodeURIComponent(mineId)}/instead?${new URLSearchParams({ target: targetId })}`, insteadSchema); }
   list(): Promise<Submission[]> { return this.call("GET", "/submissions", z.array(submissionSchema)).then((l) => l.map(atItsOwnSize)); }
   add(s: Submission): Promise<Submission> { return this.call("POST", "/submissions", submissionSchema, s).then(atItsOwnSize); }
   update(s: Submission): Promise<Submission> { return this.call("PUT", `/submissions/${s.id}`, submissionSchema, s).then(atItsOwnSize); }

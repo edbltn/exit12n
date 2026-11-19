@@ -174,6 +174,12 @@ export function nameTheSubmission(s: Submission, people: Pick<People, "nameOf">)
 /** A SubmissionStore whose submissions come back with their author's and voters' names. */
 export class NamedStore implements SubmissionStore {
   constructor(private readonly inner: SubmissionStore, private readonly people: People) {}
+  me() { return this.inner.me(); }
+  joints() { return this.inner.joints(); }
+  saveJoint(members: readonly string[]) { return this.inner.saveJoint(members); }
+  voteJoint(id: string, members: readonly string[], dir: 1 | 0) { return this.inner.voteJoint(id, members, dir); }
+  async instead(mineId: string, targetId: string) { const pair = await this.inner.instead(mineId, targetId); return { mine: this.name(pair.mine), target: this.name(pair.target) }; }
+  async undoInstead(mineId: string, targetId: string) { const pair = await this.inner.undoInstead(mineId, targetId); return { mine: this.name(pair.mine), target: this.name(pair.target) }; }
   private name = (s: Submission) => nameTheSubmission(s, this.people);
   async list(): Promise<Submission[]> {
     const subs = await this.inner.list();

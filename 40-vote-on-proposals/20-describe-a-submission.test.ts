@@ -26,7 +26,7 @@ describe("hasSupport", () => {
 describe("authors and others: saved with the author's +, always the author's, forked by anyone else", () => {
   it("saves a drawing with its author's + and lets the author change or delete it whoever else voted", async () => {
     const st = new MemoryStore();
-    expect((await st.add(sub("s1"))).votes).toEqual([{ voterId: "a", dir: 1 }]);
+    expect((await st.add(sub("s1"))).votes).toEqual([{ voterId: "a", dir: 1, phase: 1 }]);
     await st.vote("s1", "b", -1);
     const edited = await st.update({ ...sub("s1"), widthM: 9 });
     expect(edited.widthM).toBe(9);
