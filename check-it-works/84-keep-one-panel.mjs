@@ -194,8 +194,8 @@ async function run(kind, spots) {
     await settled(page);
     const f = await look(page);
     const text = await page.evaluate(() => document.getElementById("panel-mine")?.innerText ?? "");
-    const ok = f.viewShown === "mine" && f.title === "Mine" && /\d+ objects? placed|No objects placed/.test(text) && /phase \d+/.test(text) && f.search.includes("panel=mine") && f.scrollW <= f.w;
-    say(`${kind}: Mine view`, ok, `Mine says "${text.split("\n")[0]}", address ?panel=mine`, JSON.stringify({ text: text.slice(0, 200), f }));
+    const ok = f.viewShown === "mine" && f.title === "Mine" && /\d+ objects? placed|No objects placed/.test(text) && /phase \d+/.test(text) && /placed/.test(text.split("\n")[0]) && f.search.includes("panel=mine") && f.scrollW <= f.w;
+    say(`${kind}: Mine view`, ok, `Mine says "${text.split("\n").find((l) => /placed/.test(l))}" above the sign-in row, address ?panel=mine`, JSON.stringify({ text: text.slice(0, 200), f }));
     await shot(page, tag("4-mine"));
   });
 

@@ -911,7 +911,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 /* the suggestion: one quiet line at the bottom of the map area, against the panel's left edge (above the dock), or on a
    phone above the bottom panel */
-.suggest-slot { position: absolute; z-index: var(--z-chrome); right: var(--panel-inset-right, 0px); bottom: calc(var(--float-gutter) + var(--control-height) + var(--space-3)); max-width: min(440px, 100%); box-sizing: border-box; padding: var(--space-3) var(--space-4); background: var(--paper); }
+.suggest-slot { position: absolute; z-index: var(--z-chrome); right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--map-control-cell) + var(--space-2)); bottom: calc(var(--float-gutter) + var(--control-height) + var(--space-3)); max-width: min(440px, 100%); box-sizing: border-box; padding: var(--space-3) var(--space-4); background: var(--paper); }
 .suggest-slot[hidden] { display: none; }
 .suggest-slot .suggest-words { margin: 0 0 var(--space-2); font-size: var(--font-secondary); }
 .suggest-slot .suggest-actions { display: flex; gap: var(--space-3); }

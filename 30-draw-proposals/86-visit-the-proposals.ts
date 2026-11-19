@@ -369,7 +369,8 @@ function wireThePanel(w: PanelWiring): Visits {
 
   // ── "Select several" in the panel's head ──
   if (FEATURES.multiSelect) {
-    const group = Object.assign(document.createElement("button"), { type: "button", id: "panel-group", className: "textbtn", textContent: "Select several", title: "A tap adds or removes a proposal; a drag draws a box" });
+    const group = Object.assign(document.createElement("button"), { type: "button", id: "select-several", className: "textbtn", textContent: "Select several", title: "A tap adds or removes a proposal; a drag draws a box" });
+    group.setAttribute("data-select-several", "");
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
     group.addEventListener("click", () => app.setGroupMode?.(!app.state.groupMode));
     app.on("group-mode", (on) => group.setAttribute("aria-pressed", String(on)));
@@ -378,7 +379,7 @@ function wireThePanel(w: PanelWiring): Visits {
 
   // ── the views drawn here: Top, Mine, the joint ──
   const topHost = Object.assign(document.createElement("div"), { id: "top-view" }), mineHost = Object.assign(document.createElement("div"), { id: "mine-content" }), jointHost = Object.assign(document.createElement("div"), { id: "joint-view" });
-  shell.hosts.top.appendChild(topHost); shell.hosts.mine.appendChild(mineHost); shell.hosts.joint.appendChild(jointHost);
+  shell.hosts.top.appendChild(topHost); shell.hosts.mine.prepend(mineHost); shell.hosts.joint.appendChild(jointHost); // Mine's list stands before the sign-in row, which 80 appends
   const colour = (s: Submission) => typeColor(s.typeId);
   const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark });
   const report = (e: unknown, what: string) => app.report(e, what);

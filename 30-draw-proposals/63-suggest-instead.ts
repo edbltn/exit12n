@@ -28,7 +28,7 @@ export interface SuggestionSlot {
 export function mountSuggestionSlot(host: { take(mineId: string, targetId: string): void; keep(): void }): SuggestionSlot {
   const slot = Object.assign(document.createElement("div"), { className: "suggest-slot", id: "suggest-slot" });
   slot.hidden = true;
-  (document.getElementById("chrome") ?? document.body).appendChild(slot);
+  document.body.appendChild(slot); // the page is the slot's frame: it stands at the map's bottom, not at the chrome's top
   return {
     show(f) {
       if (!f) { slot.hidden = true; slot.innerHTML = ""; return; }
