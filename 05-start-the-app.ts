@@ -13,7 +13,7 @@ import type { CameraRig } from "@show-the-ground/35-rig-the-camera";
 import type { StructureStats, Structures } from "@show-the-ground/55-raise-the-structures";
 import { drawProposals, type DrawTools } from "@draw-proposals/00-draw-proposals";
 import { MemoryStore, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
-import { API_BASE, ApiStore, untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
+import { API_BASE, ApiStore, SESSION_ENDED, untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { NamedStore, People, keptName, takeTheSignIn } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, asksYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
@@ -92,10 +92,6 @@ function sayWhenReady(app: App, text: string, level: "info" | "error"): void {
 /** The API keeps submissions and votes. When it does not answer at start (a cold start, a captive portal, `npm run
  *  dev` alone) the drawings go to a memory store meanwhile, a buffer, not a mode: the API is asked again with backoff
  *  (and when the browser comes back online), and `later` resolves when it answers, for the swap. */
-/** The event the API's client fires when it drops a session the API refused (40-store-through-the-api): the page
- *  reloads signed out, since who this is never changes under a running page (contract section 4). */
-const SESSION_ENDED = "exit12n:session-ended";
-
 async function openTheStore(app: App): Promise<Opened> {
   // a sign-in's callback lands here as #signed-in=<code>: redeemed (and a promoted browser's id rotated) before anyone
   // is asked who this is, so the drawing tools get the account from their first line
@@ -133,7 +129,7 @@ async function main(app: App, debug: DebugHandle) {
     shown = s.text;
     if (connecting === "slow" && !s.text && app.state.terrainLoaded) queueMicrotask(() => { if (connecting === "slow" && !shown) app.status(CONNECTING, "busy"); });
   });
-  window.addEventListener(SESSION_ENDED, () => location.reload());
+  window.addEventListener(SESSION_ENDED, () => location.reload()); // the API refused this page's session (40): reload signed out
   startTheDownloads(); // everything the first look needs, at once, before any step asks (20/17)
   const opened = openTheStore(app);
   const slow = setTimeout(() => { connecting = "slow"; app.status(CONNECTING, "busy"); }, 1500);
