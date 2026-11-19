@@ -183,6 +183,8 @@ export interface PanelShell {
   actions: HTMLElement;
   /** Re-read the title and the arrows (a proposal was renamed; a view's history changed). */
   refresh(): void;
+  /** After the stack's start: land the view it holds (the detent, the visible container). */
+  begin(): void;
   setDetent(d: Detent): void;
 }
 export interface MountOptions {
@@ -294,6 +296,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     adopt(kind, element) { if (element.parentElement !== hosts[kind]) hosts[kind].appendChild(element); element.hidden = false; },
     actions: $("panel-actions"),
     refresh: paint,
+    begin() { detent = defaultDetent(stack.current(), o.phone()); lastKind = stack.current()?.kind ?? null; if (!stack.current()) rail.dataset.closed = "1"; else delete rail.dataset.closed; paint(); },
     setDetent: phoneDetent,
   };
 }

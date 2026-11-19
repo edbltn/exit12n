@@ -45,7 +45,7 @@ import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
 import { countWords } from "./84-list-the-top-proposals";
 import { sourcesLine } from "./66-find-the-park-things";
 import { PhotoClient, photoRowHtml, takesPhoto } from "./88-attach-a-photo";
-import { AREA } from "@show-the-ground/12-know-the-area";
+import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 
@@ -436,7 +436,8 @@ export class DrawingChrome {
   }
   /** The card's actions as they show now. */
   private nav(): CardNav {
-    return { share: !!this.onShare, steps: !!this.onStep, detailsOpen: this.detailsOpen ?? !window.matchMedia(NARROW).matches };
+    // with the panel its ‹ › are the history's, so the card's own steps through the top list go (a swipe still steps)
+    return { share: !!this.onShare, steps: !!this.onStep && !FEATURES.panel, detailsOpen: this.detailsOpen ?? !window.matchMedia(NARROW).matches };
   }
   /** Details, Share, Previous and Next: the same on a drawing's card and a thing's. */
   private bindNav(sel: Submission | null): void {
