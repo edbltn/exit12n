@@ -17,6 +17,10 @@
 // under the pointer wears its "here today" outline and tag; a click opens its panel (Remove,
 // Move); Remove saves a remove-<kind> on its footprint, Move arms a placement (or a path) of the
 // same thing, saved as a move-<kind> from where it stands.
+// Several proposals can be selected (2026-11-19): Shift, Ctrl or Cmd with a click toggles one, and with a drag draws a
+// box that toggles what it touches (a plain drag still pans; Shift-drag no longer turns the camera); "Select several"
+// (the group mode the panel's button sets on the app) makes a tap toggle and a one-finger drag draw the box, while two
+// fingers still pan and pinch. The top map (step 45) decides which proposals the map shows at the phase, with "Show all".
 // This front door wires the tool (40) to the pointer and the keyboard, the painter (50),
 // the objects (55), the chrome (60) and what is there (65), keeps the drawings in step with
 // the store, and tells the app when the submissions, the selection or the hovered drawing change.
@@ -24,11 +28,13 @@ import { Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
+import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
+import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "../45-choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
-import { DrawingTool, OUTSIDE, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { History } from "./45-remember-the-actions";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
@@ -78,6 +84,25 @@ export interface DrawTools {
   setLabel(text: string): Promise<void>;
   select(id: string | null): void;
   selected(): Submission | null;
+  /** The selection set: select these (in this order), toggle one (as a modified click does), the ids now. */
+  selectIds(ids: readonly string[]): void;
+  toggleSelected(id: string): void;
+  selectedIds(): readonly string[];
+  /** Vote on any proposal by id (the panel's rows): recorded in the history, like vote(). */
+  voteOn(id: string, dir: 1 | -1 | 0): Promise<void>;
+  /** Joint votes: the joint of exactly `ids` is made if needed; dir 1 sets, 0 clears my conditional votes on `members`. */
+  voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void>;
+  joints(): readonly Joint[];
+  /** The suggestion's two answers (the panel's modal calls them): "Vote for this instead" and "Keep mine". */
+  takeInstead(mineId: string, targetId: string): Promise<void>;
+  dismissSuggestion(): void;
+  /** The top map now, and a recompute (the switches or the phase changed). */
+  topMap(): TopResult | null;
+  recomputeTopMap(): TopResult | null;
+  me(): Me | null;
+  /** The camera hook: frame these proposals inside what the panel leaves of the map (86's flyTo, wired by 05). Undo and
+   *  the suggestion fly through it; none, or reduced motion, and they only apply. */
+  setFlight(fly: ((ids: readonly string[]) => Promise<{ landed: boolean }>) | null): void;
   setStyle(s: { typeId?: string; widthM?: number; shape?: Shape; color?: string }, quiet?: boolean): Promise<void>;
   setNote(text: string): Promise<void>;
   /** Vote on the selection. */
@@ -200,6 +225,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   }
   /** The drawing Cmd/Ctrl+C remembered, for Cmd/Ctrl+V. */
   let copiedId: string | null = null;
+  /** The camera hook for flights (set by `setFlight`): the suggestion frames both proposals through it. */
+  let flyThere: ((ids: readonly string[]) => Promise<{ landed: boolean }>) | null = null;
   const onChange = (c: Change) => {
     // a copy under way ends when its placement is no longer armed (Escape, Select, another preset, or it was put down)
     if (copying && (tool.mode === "select" || tool.style.typeId !== copying.typeId)) copying = null;
@@ -217,12 +244,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     if (c.selection) {
       // a thing already there, selected, takes the rail as a drawing would (the hotspot card steps aside)
-      app.selectSubmission(tool.selectedId ?? (tool.selectedThing ? `existing:${tool.selectedThing.id}` : null));
-      if (tool.selectedId || tool.selectedThing) app.setMenu(null);
+      const chosen = tool.selectedIds();
+      app.select(chosen.length ? chosen : tool.selectedThing ? [`existing:${tool.selectedThing.id}`] : []);
+      if (chosen.length || tool.selectedThing) app.setMenu(null);
       const tagged = tool.selectedThing ?? painter?.hoverThing ?? null;
       changes?.setTag(tagged, !!tagged && tool.removalLeads(tagged));
     }
     if (c.submissions) app.setSubmissions(tool.submissions());
+    if (c.submissions || c.joints) scheduleTopMap();
     // the rail's "Yours, hidden: N" line (20/70): my drawings left with no +, each brought back with my +
     // the rail's "Yours, hidden · Show again" line is gone (Eric, 2026-11-04): the View window's Proposals list carries them
     announcePlacing();
@@ -234,6 +263,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     toLatLon: ([x, y]) => grid.local.toLatLon(x, y),
     inRegion: (x, y) => region.contains(x, y),
     onChange, onError: (e, what) => app.report(e, what),
+    suggest: FEATURES.suggestInstead,
+    onSuggestion: (sg) => { app.setSuggestion(sg); if (sg) void flyThere?.([sg.mineId, sg.targetId]); },
+    onPhase: (n) => app.setMyPhase(n),
   });
   // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10)
   tool.forksOthers = () => !window.matchMedia(PHONE).matches;
@@ -262,7 +294,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const canvas = ground.canvas;
   const container = canvas.parentElement ?? canvas;
   // "ghost": a finger holding the placement to come (it goes down on release)
-  type GestureKind = "path" | "reshape" | "move" | "ghost" | HandleKind;
+  // "box": a selection box (a modified press, or any press in group mode)
+  type GestureKind = "path" | "reshape" | "move" | "ghost" | "box" | HandleKind;
   /** The gesture under way, the drawing as it was when it began (Escape puts it back), where it was pressed (and by
    *  which pointer), whether it has moved further than a click would, the box corner grabbed, and the selection before
    *  the press (a press that turns out a click puts it back first). */
@@ -304,6 +337,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const reshapes = (k: GestureKind) => k === "reshape" || k === "start" || k === "end";
   function follow(g: NonNullable<typeof gesture>, ev: PointerEvent): void {
     const { kind, subId } = g;
+    if (kind === "box") { painter?.setSelectBox({ x0: g.from.x, y0: g.from.y, x1: ev.clientX, y1: ev.clientY }); return; }
     const p = ground.pick(ev.clientX, ev.clientY);
     if (!p) return;
     app.setCursorTier(p.tier);
@@ -344,6 +378,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // another pointer's lift is not this gesture's
     if (g && ev.pointerId !== g.pointerId) return;
     // a cancelled touch (an edge swipe, a notification, a palm) puts nothing down
+    if (g?.kind === "box" && ev.type === "pointercancel") { endGesture(true); return; }
     if (g?.kind === "ghost" && ev.type === "pointercancel") { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); showGhost(null); return; }
     // a finger lifted from the ghost puts it down where it was (or is refused there)
     if (g?.kind === "ghost") { const p = ground.pick(ev.clientX, ev.clientY); endGesture(true); objects?.setGhost(null); changes?.setGhost(null); if (p) place(p); return; }
@@ -355,9 +390,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function secondFinger(ev: PointerEvent): void {
     if (touch && ev.pointerId !== touch.pointerId) { disarmTouch(); return; }
     const g = gesture;
-    if (!g || ev.pointerType !== "touch" || ev.pointerId === g.pointerId || (g.kind !== "ghost" && g.kind !== "move")) return;
+    if (!g || ev.pointerType !== "touch" || ev.pointerId === g.pointerId || (g.kind !== "ghost" && g.kind !== "move" && g.kind !== "box")) return;
     const first: PanStart = { pointerId: g.pointerId, clientX: g.last?.clientX ?? g.from.x, clientY: g.last?.clientY ?? g.from.y, timeStamp: ev.timeStamp };
     if (g.kind === "ghost") { ghostToCamera(first); return; }
+    // group mode: two fingers are the camera's (pan and pinch), so the box one finger began is let go, drawing nothing
+    if (g.kind === "box") { endGesture(true); ground.rig.beginPan(first); return; }
     endGesture(true);
     ground.rig.beginPan(first);
   }
@@ -418,6 +455,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     painter?.setReadout(null);
     if (!g) return;
     const boxed = g.kind === "rotate" || g.kind === "corner" || g.kind === "edge";
+    if (g.kind === "box") {
+      painter?.setSelectBox(null);
+      if (cancel) return;
+      // let go: a box over what it touches, or (not moved past a click's few pixels) a toggle of the proposal pressed
+      if (g.dragged && g.last) toggleInBox({ x0: g.from.x, y0: g.from.y, x1: g.last.clientX, y1: g.last.clientY });
+      else toggleAt(g.from.x, g.from.y);
+      return;
+    }
     if (cancel) {
       tool.cancelDraft(); tool.cancelReshape(); tool.cancelMove();
       if (boxed && g.base) tool.restore(g.base);
@@ -441,7 +486,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   container.addEventListener("pointerdown", (ev) => {
     pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
     secondFinger(ev);
-    if (ev.target !== canvas || ev.button !== 0 || ev.shiftKey || !ev.isPrimary || gesture) return;
+    if (ev.target !== canvas || ev.button !== 0 || !ev.isPrimary || gesture) return;
+    // a selection box: Shift, Ctrl or Cmd held, or "Select several" on (a tap toggles, a drag draws it); otherwise the camera has the press
+    if (FEATURES.multiSelect && tool.mode === "select" && (modified(ev) || app.state.groupMode) && !app.state.menu) {
+      take(ev, "box", null);
+      return;
+    }
+    // Shift held with a place or a path armed: not the tool's press (the camera pans)
+    if (ev.shiftKey) return;
     if (tool.mode === "place" && ev.pointerType !== "mouse" && !app.state.menu) {
       // a finger: the camera has it until it is held still (then the ghost is in the hand, put down on release)
       armTouch(ev);
@@ -485,6 +537,28 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     take(ev, kind, subId, kind === "corner" ? selectionBox(s).corners[index] ?? null : null, kind === "edge" ? index : null);
+  }
+  /** Whether a press asks for a selection box: Shift, Ctrl or Cmd held (Cmd is a Mac's Ctrl; its Ctrl-click also fires a
+   *  context menu, which the canvas suppresses). */
+  const modified = (ev: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => ev.shiftKey || ev.ctrlKey || ev.metaKey;
+  /** The client pixel of a local point, or null behind the camera. */
+  function clientOf(x: number, y: number): [number, number] | null {
+    const v = new Vector3(x, ground.surfaceHeightAt(x, y), -y).project(ground.camera);
+    if (!(v.z <= 1) || !Number.isFinite(v.x)) return null;
+    const r = canvas.getBoundingClientRect();
+    return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+  }
+  /** A box with a modifier (or in group mode) toggles every shown proposal it touches: the same rule as a modified click,
+   *  so it can deselect too. Removals and things that are there are not box-selected. */
+  function toggleInBox(box: { x0: number; y0: number; x1: number; y1: number }): void {
+    tool.toggleIds(boxHits(tool.visible(), box, (x, y) => clientOf(x, y)));
+  }
+  /** A modified click or a tap in group mode: toggle the proposal under the point (the topmost one); on empty ground, nothing. */
+  function toggleAt(clientX: number, clientY: number): void {
+    const p = ground.pick(clientX, clientY);
+    if (!p) return;
+    const hit = drawingsUnder(clientX, clientY, p)[0];
+    if (hit) tool.toggleSelected(hit.id);
   }
   /** A line of mine to change within grabbing distance of a point (Draw path reshapes it rather than drawing over it). */
   function lineOfMineAt(p: Pick): Submission | null {
@@ -817,6 +891,31 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.editable(sel)) { ev.preventDefault(); act(chrome!.withdrawSelected(), "Taking your + back"); }
   });
 
+  // ── the top map: which proposals the map shows at the phase (step 45), recomputed when votes, joints or the phase change ──
+  const overlaps = new OverlapTable();
+  const switches = topMapSwitchesOf(AREA, window.location.search);
+  let topQueued = false;
+  function recomputeTopMap(): TopResult | null {
+    if (!FEATURES.topMap) { tool.setTopFilter(null); return null; }
+    const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
+    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, phase: app.state.mapPhase ?? app.state.myPhase, overlaps });
+    app.setTopMap(top);
+    tool.setTopFilter(app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
+    return top;
+  }
+  /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */
+  function scheduleTopMap(): void {
+    if (topQueued || !FEATURES.topMap) return;
+    topQueued = true;
+    queueMicrotask(() => { topQueued = false; try { recomputeTopMap(); } catch (e) { app.report(e, "Choosing the top map"); } });
+  }
+  app.on("my-phase", scheduleTopMap); app.on("map-phase", scheduleTopMap); app.on("show-all", scheduleTopMap);
+  // the joints and my phase: from the API at start (an older API without them reads as none, phase 1)
+  let me: Me | null = null;
+  const readJoints = async () => { try { tool.absorbJoints(await store.joints()); } catch { /* an API without joints */ } };
+  try { me = await store.me(); tool.setMyPhase(me.phase); } catch { /* an API without /me: phase 1, counted from the placements this page makes */ }
+  await readJoints();
+
   // ── load existing, then keep in step with the room ─────────────────────
   tool.absorb(await store.list());
   chrome.render();
@@ -834,6 +933,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     tool.absorb(fresh);
+    await readJoints();
   }
   let failing = false, poll: ReturnType<typeof setInterval> | null = null;
   const tick = async () => {
@@ -866,6 +966,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     hiddenOfMine: () => tool.hiddenOfMine(), showAgain: (id) => tool.showAgain(id),
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
+    selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
+    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), joints: () => tool.joints(),
+    takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(),
+    topMap: () => app.state.topMap, recomputeTopMap, me: () => me,
+    setFlight(fly) { flyThere = fly; tool.setFlight(FEATURES.undoFlight ? fly : null); },
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),
     setOthersHere: (mates) => chrome?.setOthersHere((id) => { const s = tool.subs.get(id); const out = mates(id); const seen = new Set(out.map((o) => o.id)); if (s) for (const o of tool.allWithin(s.coords[0]![0], s.coords[0]![1], 0.5)) if (o.id !== id && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: nameOf(o), net: netVotes(o), color: o.color }); } return out; }),
     setRotation: (deg) => tool.setRotation(deg), setLabel: (text) => tool.setLabel(text),

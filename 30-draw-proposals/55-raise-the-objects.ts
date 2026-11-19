@@ -598,18 +598,21 @@ export class DrawingObjects {
     for (const [id, b] of this.built) if (!shown.has(id)) { this.group.remove(b.obj); dispose(b.obj); this.built.delete(id); }
     const basesBefore = JSON.stringify([...solidBases]);
     for (const s of shown.values()) {
-      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "");
+      // a proposal fading (an undo or a redo) or drawn faint (this phase's loser on the top map) stands translucent, in
+      // steps of a tenth so the materials cached for it stay few
+      const k = this.tool.objectStrength(s), fade = k < 1 ? Math.max(0.1, Math.round(k * 10) / 10) : 1;
+      const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "") + (fade < 1 ? `|fade${fade}` : "");
       let b = this.built.get(s.id);
       if (!b || b.key !== key) {
         if (b) { this.group.remove(b.obj); dispose(b.obj); }
-        b = { key, obj: this.build(s) };
+        b = { key, obj: fade < 1 ? restyle(this.build(s), { opacity: fade }) : this.build(s) };
         this.built.set(s.id, b);
         this.group.add(b.obj);
       }
     }
     // the cut mask's bases: every solid object placed and shown, selected or not, faint or not (a ghost cuts nothing)
     solidBases.clear();
-    for (const [id, b] of this.built) { const base = b.key.endsWith("|provisional") ? null : solidBaseOf(shown.get(id)!, b.obj); if (base) solidBases.set(id, base); }
+    for (const [id, b] of this.built) { const base = b.key.endsWith("|provisional") || b.key.includes("|fade") ? null : solidBaseOf(shown.get(id)!, b.obj); if (base) solidBases.set(id, base); }
     if (JSON.stringify([...solidBases]) !== basesBefore) for (const fn of solidListeners) fn();
     this.renderLabel();
     this.pins?.sync([...shown.values()]);

@@ -15,7 +15,7 @@ export const TIP_KEY = "exit12n.camera-tip.dismissed";
 export function cameraTipLines(touch: boolean, selected: boolean): { gestures: string; selection: string | null } {
   const gestures = touch
     ? ["Drag to pan", "Two fingers twist to rotate", "Pinch to zoom"]
-    : ["Drag to pan", "Right-drag or Shift-drag to rotate", "Scroll to zoom", "Double-click and hold to rotate"];
+    : ["Drag to pan", "Right-drag to rotate", "Scroll to zoom", "Double-click and hold to rotate"];
   return { gestures: gestures.join(" · "), selection: selected ? (touch ? "The knob turns the selection" : "The box's knob turns it") : null };
 }
 

@@ -3,7 +3,10 @@
 // with the switches on the toolbar's second row). Each says in its title what it will undo or redo ("Undo: vote for Bench",
 // "Redo: move Bench") and is disabled while there is nothing to. They run this viewer's history (45, kept by the
 // tool), as Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z (or Y) do on the map (00's keyboard, by 60's undoKeyOf); the status line
-// says what was undone, or that the drawing it acted on is gone.
+// says what was undone, or that the drawing it acted on is gone. The change is applied at the press; then the camera
+// flies to where it happened and a placement fades out (or in, on a redo): the tool's `playOutcome` does both, and
+// under reduced motion neither (the status line is then the whole answer). A touch on the map stops the flight; the
+// change stays applied.
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 import { GONE, type Outcome } from "./45-remember-the-actions";
@@ -51,7 +54,7 @@ export class UndoButtons {
   run(how: "undo" | "redo"): void {
     const h = this.tool.history;
     if (how === "undo" ? !h.canUndo() : !h.canRedo()) { this.app.status(`Nothing to ${how}`, "info"); return; }
-    this.act((how === "undo" ? h.undo() : h.redo()).then((out) => this.app.status(undoneWords(how, out), "info")), how === "undo" ? "Undoing" : "Redoing");
+    this.act((how === "undo" ? h.undo() : h.redo()).then((out) => { this.app.status(undoneWords(how, out), "info"); return this.tool.playOutcome(out); }), how === "undo" ? "Undoing" : "Redoing");
   }
 
   private render(): void {
