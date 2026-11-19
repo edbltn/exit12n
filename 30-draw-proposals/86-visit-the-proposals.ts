@@ -368,6 +368,9 @@ function wireThePanel(w: PanelWiring): Visits {
   const paintButton = () => { const on = panel.current()?.kind === "top"; button.setAttribute("aria-pressed", String(on)); button.classList.toggle("active", on); };
   button.addEventListener("click", () => { app.setMenu(null); if (panel.current()?.kind === "top") { if (phone()) panel.open(null); } else panel.open({ kind: "top", phase: null }); });
 
+  // any other route to the list (the voice's "show me the top proposals" sets the menu "top") lands in the panel's Top view
+  app.on("menu", (m) => { if (m === "top") { app.setMenu(null); panel.open({ kind: "top", phase: null }); } });
+
   // Mine: what I voted for and the phase I am in, one row of More away (the dock and the bar stay as they are)
   chrome.addMoreRow("more-mine", "Mine: what I voted for", () => panel.open({ kind: "mine" }), 0);
 
