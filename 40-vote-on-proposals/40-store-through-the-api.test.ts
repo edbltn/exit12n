@@ -151,3 +151,29 @@ describe("a read never changes a stored size where the area has no fixed sizes",
     expect((await new Riverside("v1", "/api").list()).map((s) => s.widthM)).toEqual([1, 1.5]);
   });
 });
+
+describe("a session the API refuses ends on the page (the page reloads on SESSION_ENDED, 05-start-the-app)", () => {
+  const memory = new Map<string, string>();
+  const storage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => { memory.set(k, v); }, removeItem: (k: string) => { memory.delete(k); } };
+  const fired = vi.fn();
+  beforeEach(() => { memory.clear(); fired.mockClear(); vi.stubGlobal("localStorage", storage); vi.stubGlobal("dispatchEvent", (e: Event) => { fired(e.type); return true; }); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("fires once on a 401 to a request that carried a token, and forgets the token", async () => {
+    const { SESSION_ENDED } = await import("./40-store-through-the-api");
+    const { keepSession, keptSession } = await import("./30-identify-the-voter");
+    keepSession("secret");
+    vi.stubGlobal("fetch", vi.fn(async () => json(401, { detail: "session ended" })));
+    const e = await new ApiStore("v1", "/api").me().catch((x: unknown) => x);
+    expect((e as HttpError).status).toBe(401);
+    expect(fired.mock.calls).toEqual([[SESSION_ENDED]]);
+    expect(SESSION_ENDED).toBe("exit12n:session-ended");
+    expect(keptSession()).toBeNull();
+  });
+  it("fires nothing on a 401 without a token (an anonymous refusal is no session ending)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(401, { detail: "signed in elsewhere: sign in again" })));
+    const e = await new ApiStore("v1", "/api").me().catch((x: unknown) => x);
+    expect((e as HttpError).status).toBe(401);
+    expect(fired).not.toHaveBeenCalled();
+  });
+});

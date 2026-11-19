@@ -43,6 +43,10 @@ export function fetchWithin(url: string, init: RequestInit, what: string, ms = F
   });
 }
 
+/** Fired on the window when the API refused this page's session and the token was dropped: the page reloads on it
+ *  (05-start-the-app), so it never goes on running as someone it no longer is (contract section 4). */
+export const SESSION_ENDED = "exit12n:session-ended";
+
 /** A call to the API: the timeout, an HttpError on an error status, the reply parsed against its schema. */
 export async function callTheApi<T>(base: string, voterId: string, method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
   const what = `${method} ${path}`, token = keptSession();
@@ -50,7 +54,7 @@ export async function callTheApi<T>(base: string, voterId: string, method: strin
     method, headers: { "Content-Type": "application/json", "X-Voter-Id": voterId, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body),
   }, what);
   if (!r.ok) {
-    if (r.status === 401 && token) keepSession(null);
+    if (r.status === 401 && token) { keepSession(null); globalThis.dispatchEvent?.(new Event(SESSION_ENDED)); }
     throw new HttpError(what, r.status, await r.text());
   }
   if (!schema || r.status === 204) return undefined as T;
