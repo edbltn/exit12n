@@ -23,6 +23,8 @@ export const MAY_READ_THE_AREA = new Set([
   "10-fetch-the-ground/47-draw-the-park-area.py", // a park area's outline (Exit 12N's is 40-draw-the-study-areas.py)
   "15-scan-the-structures/00-scan-the-structures.py", // the data folder
   "15-scan-the-structures/05-lay-the-scan-grid.py", // the scan box
+  "20-show-the-ground/70-lay-out-the-chrome.ts", // the panel+phases round's feature switches: the panel, or the windows
+  "20-show-the-ground/80-ask-your-name.ts", // the panel+phases round's feature switches: the sign-in row
 ]);
 
 const SOURCE = /\.(ts|py|css|glsl|mjs|sh)$/;
@@ -85,6 +87,9 @@ export const INTERFACE_MAY_READ_THE_AREA = new Set([
   "30-draw-proposals/86-visit-the-proposals.ts", // what the place is called in a shared link
   "40-vote-on-proposals/10-define-proposal-types.ts", // the area's vote types
   "40-vote-on-proposals/12-group-the-types.ts", // and the families they group under
+  "20-show-the-ground/70-lay-out-the-chrome.ts", // the panel+phases round's feature switches: the panel, or the windows
+  "20-show-the-ground/80-ask-your-name.ts", // the panel+phases round's feature switches: the sign-in row
+  "30-draw-proposals/00-draw-proposals.ts", // the panel+phases round's feature switches, and the area's top-map switches
 ]);
 
 /** Every way the interface has forked for an area, as sentences: a stylesheet rule keyed to the area (`data-area`) or a
