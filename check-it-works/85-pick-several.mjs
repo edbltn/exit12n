@@ -83,7 +83,8 @@ async function open(label, contextOptions) {
     return page.evaluate(async ([start, step, dist]) => {
       const { tools, grid, rig } = window.exit12n;
       const { x: fx, y: fy } = rig.pose;
-      rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: dist }, false);
+      const home = { headingDeg: rig.pose.headingDeg };
+      rig.goTo({ x: fx, y: fy, headingDeg: home.headingDeg, distance: dist }, false);
       const out = [];
       for (let i = 0; i < 4; i++) {
         tools.setMode("place");
@@ -91,7 +92,12 @@ async function open(label, contextOptions) {
         const b = await tools.placeDot(grid.local.toLatLon(fx + start + i * step, fy));
         out.push({ id: b.id, x: b.coords[0][0], y: b.coords[0][1] });
       }
-      tools.select(null);
+      // a bench of mine laid beside another voter's (the desk page's, in the same place) offers "Vote for this instead", and the offer flies the camera
+      // to frame both; let that go, then put the camera back where this check set it, so the screen positions below stay true
+      await new Promise((r) => setTimeout(r, 400));
+      tools.select(null); tools.dismissSuggestion?.();
+      for (let i = 0; i < 100 && rig.flying; i++) await new Promise((r) => setTimeout(r, 100));
+      rig.goTo({ x: fx, y: fy, headingDeg: home.headingDeg, distance: dist }, false);
       return { items: out, fx, fy };
     }, [start, step, dist]);
   }
