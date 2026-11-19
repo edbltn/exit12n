@@ -10,6 +10,9 @@
 //     Top, › and the browser's Forward come back; the address carries ?p= and ?panel=.
 //   Detents (phone): a proposal peeks (its title and vote row inside the panel, the map above it usable), the handle opens
 //     it to about 60 % of the height and back; Top opens; a drag of the handle moves it.
+//   Select several: on a desk only the panel's own button shows; on a phone with the panel closed the dock's (44 px or
+//     more, clear of its neighbours) turns group mode on and off, aria-pressed in step with the head's.
+//   Swipe on the card (phone): the card keeps horizontal drags (touch-action pan-y), so a swipe right goes back, left forward.
 // Every view at both widths is shot into --shots (default: ../artifacts-c beside the plan). Its two proposals go to the
 // page's own API (or --api) under voters of their own and are deleted in a `finally`. Refuses the shared API (:5112).
 // Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/84-keep-one-panel.mjs --url … --api …
@@ -256,6 +259,8 @@ async function run(kind, spots) {
     await page.evaluate(([a, b]) => { window.exit12n.tools.select(a); window.exit12n.tools.select(b); }, [spots.a.id, spots.b.id]);
     await need(page, "the proposal view", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.b.id);
     await settled(page);
+    // --break-pan-y: put back the browser's own horizontal pan on the card, to see this verdict fail as it did before the fix
+    if (args.includes("--break-pan-y")) await page.addStyleTag({ content: "#draw-card { touch-action: pan-x pan-y !important; }" });
     const touchAction = await page.evaluate(() => getComputedStyle(document.getElementById("draw-card")).touchAction);
     const cdp = await page.context().newCDPSession(page);
     const swipe = async (dx) => {
