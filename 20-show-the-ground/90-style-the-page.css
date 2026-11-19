@@ -844,3 +844,97 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #about-plate .provider a { display: inline-flex; align-items: center; min-height: 44px; }
   .card .field input[type=color] { width: 44px; height: 44px; }
 }
+
+/* ── the one panel (panel+phases, 2026-11-19): the rail is the panel (61-keep-the-panel.ts) ───────────────────────────
+   Plain, as Eric asked: one typeface, the one accent colour for links and the primary action, no cards, shadows, badges
+   or tinted panels; whitespace separates. On a desk it is 380 px at the right under the toolbar; on a phone a bottom
+   panel with two detents (peek: the title and the vote row; open: 60 % of the height), dragged by its handle. The map's
+   controls stand clear of it through --panel-inset-right and --panel-inset-bottom, kept by the panel. */
+#rail[data-panel] { display: flex; flex-direction: column; gap: 0; padding: var(--space-3) var(--space-4); box-sizing: border-box; overflow: hidden;
+  background: var(--paper); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; z-index: var(--z-chrome); }
+#rail[data-panel][data-closed] { display: none !important; }
+#rail[data-panel] .card { padding: 0; margin: 0; min-width: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; }
+.panel-head { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--control-compact); margin-bottom: var(--space-3); }
+.panel-nav { display: flex; flex: none; }
+.panel-title { flex: 1; min-width: 0; margin: 0; font-size: var(--font-title); font-weight: var(--weight-strong); color: var(--ink-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.panel-arrow, .panel-close { flex: none; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.panel-arrow:hover:not(:disabled), .panel-close:hover { background: var(--hover-bg); }
+.panel-arrow:disabled { opacity: .25; cursor: default; }
+.panel-grabber { display: none; }
+.panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.panel-view[hidden] { display: none; }
+/* the cards' own heads: the panel has the title and the ×, so the drawing's × and the hotspots' ▁ go */
+#rail[data-panel] #draw-card .head .close, #rail[data-panel] .window-minimize { display: none; }
+#rail[data-panel] #hotspot-card:not([hidden]) { display: flex; }
+
+/* the primary action and the links: the one accent colour */
+.panel-view .primary, #suggest-slot .primary { color: var(--accent); border: 1px solid var(--accent); background: none; min-height: var(--control-compact); padding: 0 var(--space-3); font: inherit; cursor: pointer; }
+.panel-view .primary:hover, #suggest-slot .primary:hover { background: var(--hover-bg); }
+.panel-view .primary[aria-pressed="true"] { color: var(--ink); border-color: var(--hairline); }
+.my-note, .panel-view .link { display: block; margin: var(--space-2) 0 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--font-secondary); text-align: left; cursor: pointer; }
+.my-note:hover { text-decoration: underline; }
+
+/* the lists: Top, Mine, the joint's members */
+.panel-view .top-rows, .panel-view .member-rows { list-style: none; margin: 0; padding: 0; }
+.panel-view .top-row, .panel-view .member-open { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-compact); padding: 0 var(--space-2); margin: 0 calc(-1 * var(--space-2)); border: 0; background: none; color: inherit; font: inherit; font-size: var(--font-secondary); text-align: left; cursor: pointer; box-sizing: content-box; }
+.panel-view .top-row:hover, .panel-view .member-open:hover { background: var(--hover-bg); }
+.panel-view .top-row[aria-current="true"] { color: var(--ink-strong); }
+.panel-view .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-view .rank { flex: none; width: 2.5ch; opacity: .55; font-variant-numeric: tabular-nums; }
+.panel-view .count { flex: none; font-variant-numeric: tabular-nums; color: var(--ink-strong); }
+.panel-view .swatch { flex: none; width: 10px; height: 10px; }
+.panel-view .member-row { display: flex; align-items: center; gap: var(--space-2); }
+.panel-view .mark { flex: none; min-width: 1.4ch; text-align: center; font-weight: var(--weight-strong); color: var(--ink-strong); }
+.panel-view .mark.conditional { opacity: .7; }
+.panel-view .mark.conditional.circle { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; line-height: 1; }
+.panel-view .cond-toggle { flex: none; width: var(--control-compact); height: var(--control-compact); border: 0; background: none; color: inherit; opacity: .55; font: inherit; font-size: 18px; cursor: pointer; }
+.panel-view .cond-toggle[aria-pressed="true"] { color: var(--accent); opacity: 1; }
+.panel-view .joint-vote { margin-bottom: var(--space-3); }
+.panel-view .joint-vote .primary { width: 100%; }
+.panel-view .note { margin: 0 0 var(--space-3); font-size: var(--font-secondary); }
+.panel-view .caption, .panel-view .mine-line { margin: var(--space-3) 0 0; font-size: var(--font-secondary); opacity: .7; }
+.panel-view .mine-line { margin: 0 0 var(--space-3); opacity: 1; color: var(--ink-strong); }
+.panel-view .empty { margin: var(--space-2) 0; opacity: .7; }
+.phase-stepper { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
+.phase-words { font-size: var(--font-secondary); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.phase-stepper .step { width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: inherit; font-size: 20px; cursor: pointer; }
+.phase-stepper .step:disabled { opacity: .25; cursor: default; }
+.top-foot { margin-top: var(--space-4); }
+.top-foot .textbtn[aria-pressed="true"] { color: var(--accent); }
+.sign-in-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--font-secondary); }
+.sign-in-row .textbtn.primary { color: var(--accent); }
+
+/* the suggestion: one quiet line at the bottom of the map area, against the panel's left edge (above the dock), or on a
+   phone above the bottom panel */
+.suggest-slot { position: absolute; z-index: var(--z-chrome); right: var(--panel-inset-right, 0px); bottom: calc(var(--float-gutter) + var(--control-height) + var(--space-3)); max-width: min(440px, 100%); box-sizing: border-box; padding: var(--space-3) var(--space-4); background: var(--paper); }
+.suggest-slot[hidden] { display: none; }
+.suggest-slot .suggest-words { margin: 0 0 var(--space-2); font-size: var(--font-secondary); }
+.suggest-slot .suggest-actions { display: flex; gap: var(--space-3); }
+.suggest-slot .textbtn { min-height: var(--control-compact); padding: 0 var(--space-3); background: none; border: 1px solid var(--hairline); color: inherit; font: inherit; cursor: pointer; }
+
+@media (min-width: 901px) {
+  #rail[data-panel] { top: var(--windows-top, 64px); right: 0; bottom: 0; width: var(--panel-rail); max-height: none; }
+  /* the map's own controls stand in the map that is left over */
+  #zoom { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); }
+  #dock { left: calc((100% - var(--panel-inset-right, 0px)) / 2); }
+}
+@media (max-width: 900px) {
+  #rail[data-panel] { top: auto; left: 0; right: 0; bottom: 0; width: auto; padding: 0 calc(var(--safe-right) + var(--space-4)) calc(var(--safe-bottom) + var(--space-3)) calc(var(--safe-left) + var(--space-4)); }
+  #rail[data-panel]:not([data-closed]) { display: flex !important; }
+  #rail[data-panel][data-detent="open"] { height: 60vh; max-height: none; }
+  #rail[data-panel][data-detent="peek"] { height: auto; max-height: none; }
+  #rail[data-panel][data-detent="peek"] .panel-body { overflow: hidden; }
+  .panel-grabber { display: flex; justify-content: center; flex: none; margin: 0 calc(-1 * var(--space-4)); }
+  #rail[data-panel] .panel-head { flex-wrap: wrap; }
+  #rail[data-panel] .panel-head .panel-grabber { flex: 0 0 100%; order: -1; }
+  .panel-handle { width: 100%; height: 24px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
+  .panel-handle::after { content: ""; display: block; width: 40px; height: 4px; margin: 10px auto 0; border-radius: 2px; background: var(--ink); opacity: .4; }
+  /* in peek: the title and the vote row, nothing else */
+  #rail[data-detent="peek"] #draw-card > :not(.head):not(.vote):not(.my-note) { display: none; }
+  #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
+  #rail[data-panel] #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
+  /* the dock gives way while the panel is up; the zoom and the scale stand over it (--sheet-height) */
+  body:has(#rail[data-panel]:not([data-closed])) #dock { visibility: hidden; }
+  .suggest-slot { left: 0; right: 0; max-width: none; bottom: var(--panel-inset-bottom, 0px); border-top: 1px solid var(--hairline); }
+}
