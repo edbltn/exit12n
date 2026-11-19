@@ -92,6 +92,12 @@ export function placedWords(placements: number, phase: number): string {
   return `${placements === 0 ? "No objects" : placements === 1 ? "1 object" : `${placements} objects`} placed · phase ${phase}`;
 }
 
+/** What Mine says of me from the live phase (`app.state.myPhase`): the placements are the phase less one, the lifetime count. */
+export function placedOf(myPhase: number | undefined): { placements: number; phase: number } {
+  const phase = Math.max(1, Math.floor(myPhase ?? 1));
+  return { placements: phase - 1, phase };
+}
+
 export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark }
 const rowHtml = (r: MemberRow, circle: boolean, extra = "") =>
   `<li class="member-row" data-member="${escapeHtml(r.id)}"><button type="button" class="member-open" data-open="${escapeHtml(r.id)}" title="Open it"><span class="swatch" style="background:${escapeHtml(r.color)}" aria-hidden="true"></span><span class="name">${escapeHtml(r.name)}</span><span class="count">${countOf(r.net)}</span></button>${markHtml(r.mark, circle)}${extra}</li>`;
