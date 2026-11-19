@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, FADE_MS, boxHits, suggestionFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, boxHits, suggestionFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -1744,6 +1744,28 @@ describe("the suggestion: Vote for this instead", () => {
     const m = await t.placeDot(at(10.5, 20));
     expect(t.suggestion).toMatchObject({ mineId: m.id, targetId: "t1" });
     expect(suggestions.at(-1)).toMatchObject({ mineId: m.id, targetId: "t1" });
+    vi.advanceTimersByTime(11_900);
+    expect(t.suggestion).not.toBeNull();
+    vi.advanceTimersByTime(200);
+    expect(t.suggestion).toBeNull();
+    expect(suggestions.at(-1)).toBeNull();
+  });
+  it("runs 12 s from when it comes up, even when the save answered late", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryStore("me");
+    await theirBench(store, "t1", 10, 20, { votes: [] });
+    await store.vote("t1", "them", 1);
+    const add = store.add.bind(store);
+    store.add = async (s) => { await new Promise((r) => setTimeout(r, 8000)); return add(s); };   // a cold API, a loaded machine
+    const { t, suggestions } = mine({ store });
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const placed = t.placeDot(at(10.5, 20));
+    await vi.advanceTimersByTimeAsync(8000);
+    const m = await placed;
+    const cameAt = Date.now();
+    expect(t.suggestion).toMatchObject({ mineId: m.id, targetId: "t1" });
+    expect(t.suggestion?.expiresAt).toBe(cameAt + SUGGEST_MS);
     vi.advanceTimersByTime(11_900);
     expect(t.suggestion).not.toBeNull();
     vi.advanceTimersByTime(200);

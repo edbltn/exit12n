@@ -20,6 +20,8 @@ export interface Hover { id: string; clientX: number; clientY: number }
 
 /** The suggestion on screen: "Vote for this instead" (mine was just placed within reach of someone else's of the same
  *  kind). `distanceM` is from my centre to the other's footprint edge (0 inside it); `expiresAt` is when it goes by itself. */
+/** How long a suggestion stays up (ms), counted from when it is set, not from when it was worked out. */
+export const SUGGESTION_MS = 12000;
 export interface Suggestion { mineId: string; targetId: string; distanceM: number; targetVotes: number; expiresAt: number }
 
 export interface AppState {
@@ -136,8 +138,9 @@ export class App {
   setTopMap(r: TopResult): void { if (r === this.state.topMap) return; this.state.topMap = r; this.emit("top-map", r); }
   setSuggestion(s: Suggestion | null): void {
     const was = this.state.suggestion;
-    if (s === was || (s && was && s.mineId === was.mineId && s.targetId === was.targetId && s.expiresAt === was.expiresAt)) return;
-    this.state.suggestion = s;
+    if (s === was || (s && was && s.mineId === was.mineId && s.targetId === was.targetId)) return;
+    this.state.suggestion = s && { ...s, expiresAt: Date.now() + SUGGESTION_MS };
+    s = this.state.suggestion;
     this.emit("suggestion", s);
   }
   selectHotspot(id: string | null): void { this.state.selectedHotspotId = id; this.emit("hotspot-selected", id); }

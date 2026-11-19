@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { App } from "./05-keep-the-app-state";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App, SUGGESTION_MS } from "./05-keep-the-app-state";
 
 describe("the selection set", () => {
   it("starts empty and keeps the order the proposals were chosen in", () => {
@@ -80,13 +80,40 @@ describe("the new state and its setters", () => {
     const top = { selected: ["a"], scores: { a: 1 }, inherited: {}, approximate: false, branchPoints: 0, phase: 1, maxPhase: 1 };
     app.setTopMap(top); app.setTopMap(top);
     const s = { mineId: "m", targetId: "t", distanceM: 1, targetVotes: 2, expiresAt: 10 };
+    vi.useFakeTimers(); vi.setSystemTime(1000);
     app.setSuggestion(s); app.setSuggestion(s); app.setSuggestion(null);
+    vi.useRealTimers();
     expect(seen["group-mode"]).toEqual([true]);
     expect(seen["my-phase"]).toEqual([3]);
     expect(seen["map-phase"]).toEqual([2, null]);
     expect(seen["show-all"]).toEqual([true]);
     expect(seen["top-map"]).toEqual([top]);
-    expect(seen["suggestion"]).toEqual([s, null]);
+    expect(seen["suggestion"]).toEqual([{ ...s, expiresAt: 1000 + SUGGESTION_MS }, null]);
     expect(app.state).toMatchObject({ groupMode: true, myPhase: 3, mapPhase: null, showAll: true, topMap: top, suggestion: null });
+  });
+});
+
+describe("the suggestion's clock", () => {
+  const sg = (expiresAt: number) => ({ mineId: "m", targetId: "t", distanceM: 1, targetVotes: 2, expiresAt });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("runs 12 s from when the app is given it, whenever it was worked out", () => {
+    vi.useFakeTimers(); vi.setSystemTime(50_000);
+    const app = new App();
+    app.setSuggestion(sg(10));              // worked out long ago (a late save): its own stamp is already behind us
+    expect(app.state.suggestion?.expiresAt).toBe(50_000 + SUGGESTION_MS);
+    expect(SUGGESTION_MS).toBe(12_000);
+  });
+
+  it("does not start the clock again for the same pair", () => {
+    vi.useFakeTimers(); vi.setSystemTime(1000);
+    const app = new App();
+    const heard: unknown[] = [];
+    app.on("suggestion", (v) => heard.push(v));
+    app.setSuggestion(sg(0));
+    vi.setSystemTime(5000);
+    app.setSuggestion(sg(0));
+    expect(heard).toHaveLength(1);
+    expect(app.state.suggestion?.expiresAt).toBe(1000 + SUGGESTION_MS);
   });
 });

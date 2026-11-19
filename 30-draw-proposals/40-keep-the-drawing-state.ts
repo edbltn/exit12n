@@ -47,7 +47,7 @@ import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, clampWidth, defaultTypeFor, isFixedSize, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, isChange, lengthOf, netVotes, newId, othersVoted as votedByOthers, type InsteadPair, type Joint, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
-import type { Suggestion } from "@show-the-ground/05-keep-the-app-state";
+import { SUGGESTION_MS, type Suggestion } from "@show-the-ground/05-keep-the-app-state";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
 import { History, type Action, type ActionKind, type FadeHow, type Outcome, type Replayed } from "./45-remember-the-actions";
@@ -93,8 +93,8 @@ export interface ToolDeps {
 export const MAX_SELECTED = 50;
 /** How long the fade of an undone placement takes, and the longest a proposal is kept on the map waiting for a flight. */
 export const FADE_MS = 450, LINGER_MAX_MS = 6000;
-/** How long a suggestion stays up (ms). */
-export const SUGGEST_MS = 12000;
+/** How long a suggestion stays up (ms), from when it is set. */
+export const SUGGEST_MS = SUGGESTION_MS;
 /** How faint this phase's losing proposals are drawn on the top map. */
 export const FAINT = 0.3;
 
@@ -1238,10 +1238,11 @@ export class DrawingTool {
     const s = suggestionFor(mineNow, others, [this.deps.authorId, this.deps.voterId], Date.now());
     if (s) this.setSuggestion(s);
   }
-  private setSuggestion(s: Suggestion | null): void {
+  private setSuggestion(offer: Suggestion | null): void {
     if (this.suggestionTimer) { clearTimeout(this.suggestionTimer); this.suggestionTimer = null; }
+    const s = offer && { ...offer, expiresAt: Date.now() + SUGGEST_MS };   // the 12 s run from now, whenever it was worked out
     this.suggestion = s;
-    if (s) this.suggestionTimer = setTimeout(() => { this.suggestionTimer = null; this.dismissSuggestion(); }, Math.max(0, s.expiresAt - Date.now()));
+    if (s) this.suggestionTimer = setTimeout(() => { this.suggestionTimer = null; this.dismissSuggestion(); }, SUGGEST_MS);
     this.deps.onSuggestion?.(s);
     this.deps.onChange({ paint: true, handles: true, chrome: true });
   }
