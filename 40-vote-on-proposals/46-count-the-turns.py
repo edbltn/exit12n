@@ -61,14 +61,14 @@ class Turns:
             own, other = self._take_rows(cur, mine, target, user)
             placement = self._placement(cur, user, mine)
             taken = self._placement(cur, user, target)
-            if placement is None and taken and taken["how"] == "instead" and taken["phase"] == own["phase"]:
+            if placement is None and taken and taken["how"] == "instead" and taken["instead_from"] == mine:
                 return self._pair(cur, mine, target)
             if other["author_id"] == user or now - own["created_at"] > 600_000 or self._voters(cur, mine) - {user} or taken or not placement:
                 raise Conflict("cannot take this proposal instead")
             if own["type_id"] != other["type_id"]:
                 raise DifferentType("types differ")
             previous = self._one(cur, "SELECT dir FROM votes WHERE submission_id=? AND device_id=?", (target, user))
-            cur.execute(self._q("UPDATE placements SET submission_id=?,how='instead',prev_dir=? WHERE user_id=? AND submission_id=?"), (target, previous["dir"] if previous else None, user, mine))
+            cur.execute(self._q("UPDATE placements SET submission_id=?,how='instead',prev_dir=?,instead_from=? WHERE user_id=? AND submission_id=?"), (target, previous["dir"] if previous else None, mine, user, mine))
             phase = placement["phase"]
             self._direct_vote(cur, mine, user, ip, 0, phase, now)
             self._direct_vote(cur, target, user, ip, 1, phase, now)
@@ -82,10 +82,10 @@ class Turns:
             if self._placement(cur, user, mine):
                 return self._pair(cur, mine, target)
             taken = self._placement(cur, user, target)
-            if not taken or taken["how"] != "instead" or taken["phase"] != own["phase"] or other["author_id"] == user:
+            if not taken or taken["how"] != "instead" or taken["instead_from"] != mine or other["author_id"] == user:
                 raise Conflict("no such take")
             phase = taken["phase"]
-            cur.execute(self._q("UPDATE placements SET submission_id=?,how='placed',prev_dir=NULL WHERE user_id=? AND submission_id=?"), (mine, user, target))
+            cur.execute(self._q("UPDATE placements SET submission_id=?,how='placed',prev_dir=NULL,instead_from=NULL WHERE user_id=? AND submission_id=?"), (mine, user, target))
             self._direct_vote(cur, mine, user, ip, 1, phase, now)
             self._direct_vote(cur, target, user, ip, taken["prev_dir"] or 0, phase, now)
             self._rephase(cur, target)

@@ -173,3 +173,37 @@ def test_racing_promotions_find_one_account_and_redeem_is_one_time(store):
     with ThreadPoolExecutor(2) as pool:
         answers = list(pool.map(lambda _: auth.redeem_code(store, code, 103), range(2)))
     assert sum(answer is not None for answer in answers) == 1
+
+
+def test_code_redeems_on_a_second_store_instance(store):
+    import sign_in_with_city_edit as auth
+    code = auth.complete_sign_in(store, "a", "a", "subject-one", "Name", 100)
+    other = kv.SqliteStore(store.path) if store.kind == "sqlite" else kv.PostgresStore(store.pool.conninfo)
+    try:
+        session = auth.redeem_code(other, code, 101)
+        assert session and auth.session_user(store, session["token"], 102)["id"] == "a"
+        assert auth.redeem_code(store, code, 103) is None
+    finally:
+        if other.kind == "postgres":
+            other.close()
+
+
+def test_an_uncounted_removal_cannot_impersonate_a_take_with_the_same_phase(store):
+    store.add_submission({**SUB, "id": "removal-0001", "typeId": "remove-tree"}, "a", "ip-a", 100)
+    store.add_submission(SUB, "a", "ip-a", 101)
+    store.add_submission({**SUB, "id": "target-0001"}, "b", "ip-b", 102)
+    store.take_instead(SUB["id"], "target-0001", "a", "ip-a", 103)
+    before = store.list_submissions()
+    with pytest.raises(kv.Conflict):
+        store.undo_instead("removal-0001", "target-0001", "a", "ip-a", 104)
+    assert store.list_submissions() == before
+
+    # Editing the uncounted removal into another type must not make it the origin either.
+    store.update_submission("removal-0001", {**SUB, "id": "removal-0001"}, 105, "a")
+    before = store.list_submissions()
+    with pytest.raises(kv.Conflict):
+        store.undo_instead("removal-0001", "target-0001", "a", "ip-a", 106)
+    with pytest.raises(kv.Conflict):
+        store.take_instead("removal-0001", "target-0001", "a", "ip-a", 107)
+    assert store.list_submissions() == before
+    assert store.undo_instead(SUB["id"], "target-0001", "a", "ip-a", 108)["mine"]["votes"][0]["phase"] == 1

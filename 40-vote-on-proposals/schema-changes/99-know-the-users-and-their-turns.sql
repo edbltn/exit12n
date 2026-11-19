@@ -2,7 +2,7 @@
 CREATE TABLE users (id TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT UNIQUE, placements INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL);
 CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), created_at BIGINT NOT NULL, last_seen BIGINT NOT NULL, revoked_at BIGINT);
 CREATE TABLE sign_in_codes (code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), rotate INTEGER NOT NULL, expires_at BIGINT NOT NULL, used_at BIGINT);
-CREATE TABLE placements (user_id TEXT NOT NULL REFERENCES users(id), submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, phase INTEGER NOT NULL, how TEXT NOT NULL, at BIGINT NOT NULL, prev_dir INTEGER, PRIMARY KEY (user_id, submission_id));
+CREATE TABLE placements (user_id TEXT NOT NULL REFERENCES users(id), submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, phase INTEGER NOT NULL, how TEXT NOT NULL, at BIGINT NOT NULL, prev_dir INTEGER, instead_from TEXT, PRIMARY KEY (user_id, submission_id));
 CREATE TABLE joints (id TEXT PRIMARY KEY, members TEXT NOT NULL, created_at BIGINT NOT NULL);
 CREATE TABLE joint_votes (joint_id TEXT NOT NULL REFERENCES joints(id), user_id TEXT NOT NULL REFERENCES users(id), submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, phase INTEGER NOT NULL, cast_at BIGINT NOT NULL, PRIMARY KEY (joint_id, user_id, submission_id));
 ALTER TABLE submissions ADD COLUMN phase INTEGER;
