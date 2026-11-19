@@ -4,7 +4,7 @@
 // drawing step announces that the submissions changed, the hotspot step listens; the
 // hotspot step announces a selection, the describe step listens.
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import type { TopResult } from "../45-choose-the-top-map/05-define-the-contract";
+import type { TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import type { Tier } from "./25-mark-the-region";
 import type { CameraState } from "./35-rig-the-camera";
 

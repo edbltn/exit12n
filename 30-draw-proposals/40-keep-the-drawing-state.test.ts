@@ -16,7 +16,7 @@ const straight = async (a: LatLon, b: LatLon): Promise<Leg> => ({ points: [{ ...
 
 function tool(route = straight) {
   const changes: Change[] = [];
-  const store = new MemoryStore();
+  const store = new MemoryStore("me");
   const t = new DrawingTool({
     store, authorId: "me", voterId: "me", route, toXYZ, toLatLon,
     inRegion: (x) => x < 100, onChange: (c) => changes.push(c), onError: (e) => { throw e; },
@@ -403,7 +403,7 @@ describe("mine always, theirs forked: my drawings change whoever voted, a change
   });
   it("forks someone else's selected place when it is moved: a new drawing of mine with my +, theirs untouched", async () => {
     const forks: Submission[] = [];
-    const store = new MemoryStore();
+    const store = new MemoryStore("me");
     const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; }, onForked: (s) => forks.push(s) });
     const orig = await theirsIn(t, store, { id: "theirs-1", note: "their note" });
     expect(t.beginMove(orig.id)).toBe(false); // not selected: a press does not take it
@@ -444,7 +444,7 @@ describe("mine always, theirs forked: my drawings change whoever voted, a change
 describe("while a save is on its way, and saves that change nothing", () => {
   /** A store whose adds wait until `land()`. */
   function slowStore() {
-    const store = new MemoryStore(), add = store.add.bind(store);
+    const store = new MemoryStore("me"), add = store.add.bind(store);
     let land = () => {};
     store.add = (sub) => new Promise((resolve) => { land = () => resolve(add(sub)); });
     return { store, land: () => land() };
@@ -527,7 +527,7 @@ describe("the selection box: corners scale, the stem turns", () => {
     vi.resetModules();
     vi.stubEnv("VITE_AREA", "riverside-85-120");
     const [{ DrawingTool: RiversideTool }, { TYPES_BY_ID }] = await (async () => { try { return await Promise.all([import("./40-keep-the-drawing-state"), import("@vote-on-proposals/10-define-proposal-types")]); } finally { vi.unstubAllEnvs(); } })();
-    const store = new MemoryStore();
+    const store = new MemoryStore("me");
     const t = new RiversideTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
     t.setMode("place");
     await t.setStyle({ typeId: "drinking-fountain" });
