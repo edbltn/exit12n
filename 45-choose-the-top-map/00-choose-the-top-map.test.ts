@@ -60,6 +60,11 @@ describe("the front door", () => {
     expect(chooseTopMap(proposals, votes, [])).toMatchObject({ phase: 2, maxPhase: 2 });
     expect(chooseTopMap(proposals, votes.filter((v) => v.proposalId !== "F"), [])).toMatchObject({ phase: 1, maxPhase: 2 });
     expect(chooseTopMap([], [], [])).toMatchObject({ phase: 1, maxPhase: 1, selected: [] });
+    // a + taken back by a − (or cancelled by someone else's −) is nobody being for it
+    const cancelled: TopVote[] = [...votes.filter((v) => v.proposalId !== "F"), { userId: "u7", proposalId: "F", dir: 1, phase: 2 }, { userId: "u7", proposalId: "F", dir: -1, phase: 2 }];
+    expect(chooseTopMap(proposals, cancelled, []).phase).toBe(1);
+    // a joint vote is someone being for it
+    expect(chooseTopMap(proposals, votes.filter((v) => v.proposalId !== "F"), [{ userId: "g", proposalId: "F", jointId: "j", members: ["F", "A"], phase: 2 }]).phase).toBe(2);
   });
 
   it("scores every proposal considered at the phase, and only those", () => {
@@ -137,6 +142,13 @@ describe("the adapter", () => {
     expect(topInputOf([], joints).ghosts).toEqual([{ userId: "u2", proposalId: "a", jointId: "j", members: ["a", "b"], phase: 2 }]);
     const feed: Submission[] = [{ id: "a", kind: "point", typeId: "bench", widthM: 2, color: "#000", coords: [[0, 0, 0]], authorId: "u1", votes: [{ voterId: "u1", dir: 1 }], createdAt: 1 }];
     expect(topInputOf(feed, []).votes).toEqual([{ userId: "u1", proposalId: "a", dir: 1, phase: 1 }]);
+  });
+
+  it("notices a path edited in place", () => {
+    const sub = { id: "a", kind: "line" as const, typeId: "add-bike-lane", widthM: 2, coords: [[0, 0, 0], [10, 0, 0]] as [number, number, number][], createdAt: 5, votes: [] };
+    const before = topInputOf([sub], []).proposals[0]!.geometryKey;
+    sub.coords[1]![0] = 20;
+    expect(topInputOf([sub], []).proposals[0]!.geometryKey).not.toBe(before);
   });
 
   it("changes the geometry key when the footprint changes, and only then", () => {

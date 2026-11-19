@@ -9,9 +9,11 @@
 // 5. Every member of T conflicts with another: branch on each, in order. Keep the branch with the most votes placed
 //    (the final scores, after every cascade, of what this Place added), then the most proposals, then the earlier one.
 // Placing p removes it and its conflicts from R and switches on, for every joint holding p, the other members' ghost
-// votes (under `after`). The state inside a Place is a function of what it has placed, so the search memoises on that
-// set; it expands at most `budget` branch points per run, and past that every open branch point takes the member with
-// the fewest conflicts left in R (then order) and the result is flagged approximate.
+// votes (under `after`). A tie is weighed only over its region (what a conflict or a pending joint vote still connects
+// to it), and the state inside a Place is a function of what it has placed, so the search memoises on that set as the
+// region sees it: its members, their scores and their switches. It expands at most `budget` branch points per run;
+// past that every open branch point takes the member with the fewest conflicts left in R (then order) and the result
+// is flagged approximate.
 //
 // Proposals are indices in canonical order (createdAt, then id), so "by order" is "lowest index".
 
@@ -30,6 +32,8 @@ interface Run {
   book: VoteBook;
   opts: ResolvedOptions;
   nodes: number;
+  /** Members scanned by the tie search (its scans, regions and copies): the second half of the budget. */
+  work: number;
   branchPoints: number;
   approximate: boolean;
 }
@@ -42,7 +46,7 @@ export function chooseOnGraph(
   k: number,
   opts: ResolvedOptions,
 ): Placement {
-  const run: Run = { conflicts, book, opts, nodes: 0, branchPoints: 0, approximate: false };
+  const run: Run = { conflicts, book, opts, nodes: 0, work: 0, branchPoints: 0, approximate: false };
   const inS = new Uint8Array(conflicts.length);
   const selected: number[] = [];
   const all = phaseOf.map((_, i) => i);
@@ -56,6 +60,10 @@ export function chooseOnGraph(
 }
 
 const EMPTY: readonly number[] = [];
+/** Members the tie search may scan per budgeted branch point. A branch point over a big region costs far more than one
+ *  over a pair, so the budget caps the work as well as the count: past either, the fallback, flagged approximate. */
+const WORK_PER_NODE = 200;
+const spent = (run: Run) => run.nodes >= run.opts.budget || run.work >= run.opts.budget * WORK_PER_NODE;
 
 /** Place(S, C, j): adds to inS and answers what it added, in order. C ascending. */
 function place(run: Run, inS: Uint8Array, C: readonly number[], j: number): number[] {
@@ -152,10 +160,8 @@ function place(run: Run, inS: Uint8Array, C: readonly number[], j: number): numb
       const a = list[0]!, b = list[1]!;
       const top = Math.max(base[a]!, base[b]!);
       if (top <= 0) continue;
-      if (base[a] === base[b]) {
-        if (run.nodes >= opts.budget) run.approximate = true;
-        else (run.nodes++, run.branchPoints++);
-      }
+      // past the budget the fallback would take the earlier too (each has one conflict): exact either way
+      if (base[a] === base[b] && !spent(run)) (run.nodes++, run.branchPoints++);
       take(base[a] === top ? a : b);
       continue;
     }
@@ -204,13 +210,13 @@ function solvePart(
       return k;
     }),
   );
-  // links: who can raise whose score (both ways), for the regions below
+  // links: who can raise whose score while an entry is still off, both ways, as [member, entry] pairs, for the regions
   const links: number[][] = members.map(() => []);
   triggers.forEach((es, x) => {
     for (const e of es) {
       const o = owner[e]!;
-      if (!links[x]!.includes(o)) links[x]!.push(o);
-      if (!links[o]!.includes(x)) links[o]!.push(x);
+      links[x]!.push(o, e);
+      links[o]!.push(x, e);
     }
   });
 
@@ -229,7 +235,7 @@ function solvePart(
       }
     }
   };
-  const clone = (s: State): State => ({ placed: s.placed.slice(), alive: s.alive.slice(), score: s.score.slice(), on: s.on.slice() });
+  const clone = (s: State): State => (run.work += m, { placed: s.placed.slice(), alive: s.alive.slice(), score: s.score.slice(), on: s.on.slice() });
   const fallback = (s: State, T: number[]): number => {
     let best = T[0]!;
     let bestN = Infinity;
@@ -249,15 +255,33 @@ function solvePart(
     for (let h = 0; h < out.length; h++) {
       const x = out[h]!;
       for (const q of conf[x]!) if (s.alive[q] && !mark[q]) (mark[q] = 1), out.push(q);
-      for (const q of links[x]!) if (s.alive[q] && !mark[q]) (mark[q] = 1), out.push(q);
+      const l = links[x]!;
+      for (let i = 0; i < l.length; i += 2) {
+        const q = l[i]!;
+        if (s.alive[q] && !mark[q] && !s.on[l[i + 1]!]) (mark[q] = 1), out.push(q);
+      }
     }
     for (const x of out) mark[x] = 0;
     return out.sort((a, b) => a - b);
   };
+  /** What the region's outcome depends on, and nothing more: its members (alive or not), their scores, and for each
+   *  entry they switch on whether it is on already and, if not, whether its owner is placed, alive or out. So the same
+   *  local situation reached through different placements is one memo entry. (The state inside a Place is a function
+   *  of what it placed; this is that, as the region sees it.) */
   const keyOf = (s: State, scope: number[]) => {
     let k = "";
-    for (let i = 0; i < m; i++) if (s.placed[i]) k += i + ",";
-    return k + ":" + scope[0];
+    for (const x of scope) {
+      k += x + (s.alive[x] ? ":" : "d") + s.score[x];
+      const ts = triggers[x]!;
+      if (ts.length) {
+        k += "/";
+        // an entry still off lifts its owner if a region member is placed: whether that owner is placed (its score
+        // is in the votes placed), alive or out decides what the lift is worth
+        for (const e of ts) k += s.on[e] ? "1" : s.placed[owner[e]!] ? "p" : s.alive[owner[e]!] ? "a" : "0";
+      }
+      k += ",";
+    }
+    return k;
   };
 
   /** Run steps 3 to 5 on the alive members inside scope, placing into s; answers what it placed, in order. */
@@ -268,6 +292,7 @@ function solvePart(
       // T: the alive members in scope with the top score, ascending (one pass)
       let top = 0;
       T.length = 0;
+      if (scope !== all) run.work += scope.length;
       for (const i of scope) {
         if (!s.alive[i]) continue;
         const v = s.score[i]!;
@@ -299,7 +324,8 @@ function solvePart(
       const Tin = T.filter((t) => inRegion.has(t));
       const key = keyOf(s, region);
       let best = memo.get(key);
-      if (!best && run.nodes >= run.opts.budget) {
+      run.work += region.length;
+      if (!best && spent(run)) {
         run.approximate = true;
         const f = fallback(s, Tin);
         put(s, f);
@@ -322,7 +348,7 @@ function solvePart(
           if (!b || value > b.value || (value === b.value && count > b.count)) b = { value, count, adds: [t, ...rest] };
         };
         for (const t of Tin) {
-          if (b && run.nodes >= run.opts.budget) {
+          if (b && spent(run)) {
             // out of budget with this branch point still open: make sure the fallback's branch is among those weighed
             run.approximate = true;
             const f = fallback(s, Tin);

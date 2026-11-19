@@ -101,6 +101,23 @@ describe("the overlap of two shapes", () => {
     }
   });
 
+  it("stays right for long thin diagonal paths (no sampling grid coarser than the stroke)", () => {
+    // two 1 m strips along (1, 1), the second 0.7 m east: 0.495 m apart across, 0.495 m along; each 142.42 m long
+    const along = 100 * Math.SQRT2 + 1, d = 0.7 / Math.SQRT2;
+    const a = path("a", [[0, 0], [100, 100]], 1);
+    expect(footprintOf(a)!.area / along).toBeCloseTo(1, 3);
+    const got = area(a, path("b", [[0.7, 0], [100.7, 100]], 1));
+    expect(Math.abs(got - (1 - d) * (along - d)) / ((1 - d) * (along - d))).toBeLessThan(0.02);
+    expect(area(a, path("c", [[0, 0], [100, 100]], 1)) / footprintOf(a)!.area).toBeCloseTo(1, 2);
+  });
+
+  it("counts a path that doubles back over itself once, in its area as in its overlaps", () => {
+    const hairpin = path("h", [[0, 0], [50, 0], [50, 0.4], [0, 0.4]], 2);
+    const covered = rasterOverlap(hairpin, hairpin, 0.02);
+    expect(Math.abs(footprintOf(hairpin)!.area - covered) / covered).toBeLessThan(0.01);
+    expect(area(hairpin, square("s", 25, 0.2, 4)) / 9.6).toBeCloseTo(1, 2); // 4 wide, and the union is 2.4 m tall there
+  });
+
   it("measures two crossing straight paths as their square of crossing", () => {
     const got = area(path("p", [[-8, 0], [8, 0]], 2), path("q", [[0, -8], [0, 8]], 2));
     expect(Math.abs(got - 4) / 4).toBeLessThan(0.02);

@@ -1,14 +1,15 @@
 // Step 1: how much two proposals overlap, kept in a table so a run only measures what changed.
 //
 // A circle (as a 64-gon of the circle's own area) and a turned rectangle are convex: two of them are clipped exactly
-// (Sutherland–Hodgman) and the overlap is the clipped polygon's shoelace area. Any pair with a path is sampled instead:
-// a grid of cell centres over the intersection of the two boxes (about 1,024 per smaller shape's area, at most 4,096), each tested against the path's
-// strokeOutline (50-find-hotspots) and the other shape's analytic inside test. That is within ±2 % of the smaller area,
-// ample for a 10 % threshold. The table finds candidate pairs on a uniform 10 m grid and keeps each pair's area under
-// the two ids and geometry keys, so a placement or an edit costs one proposal's neighbours.
+// (Sutherland–Hodgman) and the overlap is the clipped polygon's shoelace area. A pair with a path is measured by
+// scanline: along each row the shapes' spans are exact (the path's strokeOutline from 50-find-hotspots under nonzero
+// winding, so a path that doubles back covers its ground once), and the rows are summed by the midpoint rule, spaced at
+// most an eighth of the thinnest shape's width. A path's own area is measured the same way, so its area and its
+// overlaps agree. The table finds candidate pairs on a uniform 10 m grid and keeps each pair's area under the two ids
+// and geometry keys, so a placement or an edit costs one proposal's neighbours.
 
 import type { TopProposal, XY } from "./05-define-the-contract";
-import { pointInPolygon, simplify, strokeOutline } from "../50-find-hotspots/07-measure-geometry";
+import { simplify, strokeOutline } from "../50-find-hotspots/07-measure-geometry";
 
 export interface Footprint {
   kind: "circle" | "rect" | "path";
@@ -18,6 +19,8 @@ export interface Footprint {
   maxY: number;
   /** Plan-view area in m². */
   area: number;
+  /** The narrowest extent: a path's width, a circle's diameter, a rectangle's shorter side. Sets the scanline step. */
+  thick: number;
   /** Counter-clockwise: a circle's equal-area 64-gon, a rectangle's corners, a path's stroke outline. */
   poly: XY[];
   /** Circle: centre and radius. Rectangle: centre, half extents along its turned X and Y axes, and its turn. */
@@ -33,8 +36,10 @@ export interface Footprint {
 const CIRCLE_SIDES = 64;
 /** The 64-gon's circumradius over the circle's radius, so the polygon has the circle's area. */
 const EQUAL_AREA = Math.sqrt((2 * Math.PI) / (CIRCLE_SIDES * Math.sin((2 * Math.PI) / CIRCLE_SIDES)));
-const MAX_SAMPLES = 4096;
-const SAMPLES_PER_SHAPE = 1024;
+/** Rows per thickness of the thinnest shape, and at least this many over the shared height. */
+const ROWS_PER_WIDTH = 8;
+const MIN_ROWS = 128;
+const MAX_ROWS = 16384;
 const CELL_M = 10;
 /** Widths are clamped as the hotspot finder clamps them: one mistyped width must not cover the map. */
 const clampWidth = (w: number) => Math.min(100, Math.max(0.05, w));
@@ -48,11 +53,10 @@ export function footprintOf(p: Pick<TopProposal, "kind" | "shape" | "widthM" | "
     const distinct = pts.filter((c, i) => i === 0 || c[0] !== pts[i - 1]![0] || c[1] !== pts[i - 1]![1]);
     if (distinct.length < 2) return null;
     // a surface path is densified for the terrain; in plan view most of its points are collinear
-    const outline = strokeOutline(simplify(distinct, Math.min(0.02, w / 50)), w / 2);
-    let area = shoelace(outline);
-    const poly = area < 0 ? outline.slice().reverse() : outline;
-    area = Math.abs(area);
-    return { kind: "path", ...boxOf(poly), area, poly, cx: 0, cy: 0, r: 0, hu: 0, hv: 0, cos: 1, sin: 0 };
+    const poly = strokeOutline(simplify(distinct, Math.min(0.02, w / 50)), w / 2);
+    const f: Footprint = { kind: "path", ...boxOf(poly), area: 0, thick: w, poly, cx: 0, cy: 0, r: 0, hu: 0, hv: 0, cos: 1, sin: 0 };
+    f.area = scanArea(f, f, f.minY, f.maxY, w);
+    return f;
   }
   const c = p.coords[0];
   if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
@@ -65,7 +69,7 @@ export function footprintOf(p: Pick<TopProposal, "kind" | "shape" | "widthM" | "
       const a = (2 * Math.PI * i) / CIRCLE_SIDES;
       poly.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]);
     }
-    return { kind: "circle", minX: cx - r, minY: cy - r, maxX: cx + r, maxY: cy + r, area: Math.PI * r * r, poly, cx, cy, r, hu: 0, hv: 0, cos: 1, sin: 0 };
+    return { kind: "circle", minX: cx - r, minY: cy - r, maxX: cx + r, maxY: cy + r, area: Math.PI * r * r, thick: w, poly, cx, cy, r, hu: 0, hv: 0, cos: 1, sin: 0 };
   }
   const len = p.lengthM !== undefined && Number.isFinite(p.lengthM) && p.lengthM > 0 ? clampWidth(p.lengthM) : w;
   const t = (((p.rotationDeg ?? 0) * Math.PI) / 180) || 0;
@@ -76,7 +80,7 @@ export function footprintOf(p: Pick<TopProposal, "kind" | "shape" | "widthM" | "
   // turned clockwise from north: a local (u, v) sits at dx = u cos + v sin, dy = −u sin + v cos (20-stamp-footprints.ts)
   const at = (u: number, v: number): XY => [cx + u * cos + v * sin, cy - u * sin + v * cos];
   const poly = [at(-hu, -hv), at(hu, -hv), at(hu, hv), at(-hu, hv)];
-  return { kind: "rect", ...boxOf(poly), area: w * len, poly, cx, cy, r: 0, hu, hv, cos, sin };
+  return { kind: "rect", ...boxOf(poly), area: w * len, thick: Math.min(w, len), poly, cx, cy, r: 0, hu, hv, cos, sin };
 }
 
 function boxOf(poly: XY[]): { minX: number; minY: number; maxX: number; maxY: number } {
@@ -127,14 +131,79 @@ function cross(p: XY, q: XY, sp: number, sq: number): XY {
   return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
 }
 
-function inside(f: Footprint, x: number, y: number): boolean {
-  if (x < f.minX || x > f.maxX || y < f.minY || y > f.maxY) return false;
-  if (f.kind === "circle") return (x - f.cx) ** 2 + (y - f.cy) ** 2 <= f.r * f.r;
-  if (f.kind === "rect") {
-    const dx = x - f.cx, dy = y - f.cy;
-    return Math.abs(dx * f.cos - dy * f.sin) <= f.hu && Math.abs(dx * f.sin + dy * f.cos) <= f.hv;
+/** The x-spans of f along the row at y, as [x0, x1, x0, x1, ...] ascending and disjoint, into out. */
+function rowSpans(f: Footprint, y: number, out: number[], xs: number[], ws: number[]): void {
+  out.length = 0;
+  if (y < f.minY || y >= f.maxY) return;
+  if (f.kind === "circle") {
+    const h = f.r * f.r - (y - f.cy) ** 2;
+    if (h > 0) out.push(f.cx - Math.sqrt(h), f.cx + Math.sqrt(h));
+    return;
   }
-  return pointInPolygon(x, y, f.poly);
+  // nonzero winding: every edge crossing the row, with its direction; inside where the running sum is not zero
+  xs.length = 0;
+  ws.length = 0;
+  const poly = f.poly;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xa, ya] = poly[j]!;
+    const [xb, yb] = poly[i]!;
+    if (ya <= y ? yb > y : yb <= y) {
+      xs.push(xa + ((y - ya) * (xb - xa)) / (yb - ya));
+      ws.push(yb > ya ? 1 : -1);
+    }
+  }
+  if (xs.length === 2) {
+    const a = xs[0]!, b = xs[1]!;
+    if (a !== b) out.push(Math.min(a, b), Math.max(a, b));
+    return;
+  }
+  const order = xs.map((_, i) => i).sort((p, q) => xs[p]! - xs[q]!);
+  let wind = 0;
+  let from = 0;
+  for (const i of order) {
+    const before = wind;
+    wind += ws[i]!;
+    if (before === 0 && wind !== 0) from = xs[i]!;
+    else if (before !== 0 && wind === 0 && xs[i]! > from) {
+      if (out.length && out[out.length - 1]! >= from) out[out.length - 1] = xs[i]!;
+      else out.push(from, xs[i]!);
+    }
+  }
+}
+
+/** Total length shared by two sets of ascending disjoint spans. */
+function sharedLength(a: number[], b: number[]): number {
+  let s = 0;
+  let i = 0;
+  let k = 0;
+  while (i < a.length && k < b.length) {
+    const lo = Math.max(a[i]!, b[k]!), hi = Math.min(a[i + 1]!, b[k + 1]!);
+    if (hi > lo) s += hi - lo;
+    if (a[i + 1]! < b[k + 1]!) i += 2;
+    else k += 2;
+  }
+  return s;
+}
+
+const SA: number[] = [], SB: number[] = [], XS: number[] = [], WS: number[] = [];
+
+/** The area f and g share between y0 and y1 by scanline (f with itself: f's area). */
+function scanArea(f: Footprint, g: Footprint, y0: number, y1: number, thick: number): number {
+  const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, Math.ceil(((y1 - y0) * ROWS_PER_WIDTH) / thick)));
+  const dy = (y1 - y0) / rows;
+  let s = 0;
+  for (let r = 0; r < rows; r++) {
+    const y = y0 + (r + 0.5) * dy;
+    rowSpans(f, y, SA, XS, WS);
+    if (!SA.length) continue;
+    if (g === f) {
+      for (let i = 0; i < SA.length; i += 2) s += SA[i + 1]! - SA[i]!;
+      continue;
+    }
+    rowSpans(g, y, SB, XS, WS);
+    if (SB.length) s += sharedLength(SA, SB);
+  }
+  return s * dy;
 }
 
 /** The plan-view area two footprints share, in m². Symmetric. */
@@ -143,22 +212,7 @@ export function overlapArea(a: Footprint, b: Footprint): number {
   const y0 = Math.max(a.minY, b.minY), y1 = Math.min(a.maxY, b.maxY);
   if (x0 >= x1 || y0 >= y1) return 0;
   if (a.kind !== "path" && b.kind !== "path") return Math.abs(shoelace(clipConvex(a.poly, b.poly)));
-  const w = x1 - x0, h = y1 - y0;
-  // about SAMPLES_PER_SHAPE cells over the smaller shape's area, never more than MAX_SAMPLES over the box
-  const samples = Math.max(64, Math.min(MAX_SAMPLES, Math.ceil((SAMPLES_PER_SHAPE * w * h) / Math.min(a.area, b.area))));
-  const step = Math.sqrt((w * h) / samples);
-  const nx = Math.max(1, Math.min(samples, Math.round(w / step)));
-  const ny = Math.max(1, Math.min(Math.floor(samples / nx), Math.round(h / step)));
-  const sx = w / nx, sy = h / ny;
-  let n = 0;
-  for (let iy = 0; iy < ny; iy++) {
-    const y = y0 + (iy + 0.5) * sy;
-    for (let ix = 0; ix < nx; ix++) {
-      const x = x0 + (ix + 0.5) * sx;
-      if (inside(a, x, y) && inside(b, x, y)) n++;
-    }
-  }
-  return n * sx * sy;
+  return scanArea(a, b, y0, y1, Math.min(a.thick, b.thick));
 }
 
 /** Strictly over theta of the smaller area. The relative slack keeps an overlap of exactly theta on the safe side. */

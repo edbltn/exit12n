@@ -28,6 +28,7 @@ interface Buckets {
   phase: Int32Array;
 }
 
+const NOBODY: ArrayLike<number> = [];
 const counted = (phase: number, j: number, mode: PhaseVotes) => (mode === "upto" ? phase <= j : phase === j);
 const phaseOf = (ph: unknown) => (typeof ph === "number" && ph >= 1 ? Math.floor(ph) : 1);
 
@@ -103,9 +104,9 @@ export class VoteBook {
     this.ghost = bucket(this.n, nk, gP, gU, gA, gPh);
   }
 
-  /** Whether anyone is for p: a + vote on it, direct or ghost (in any phase). */
+  /** Whether anyone is for p: its votes in every phase, joint votes counted, come to more than zero. */
   someoneIsFor(p: number): boolean {
-    return this.hasPlus[p] === 1;
+    return this.hasPlus[p] === 1 && this.score(p, NOBODY, Infinity, "upto", "always").score > 0;
   }
 
   /** p's direct total and its pending ghost entries at phase j. */

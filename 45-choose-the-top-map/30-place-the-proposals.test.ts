@@ -125,6 +125,32 @@ describe("placing on a conflict graph", () => {
     expect(branched).toBeGreaterThan(100); // the cases really do tie
   });
 
+  it("equals the exhaustive search on tie-heavy cases with many joints", () => {
+    // one + per proposal from its own author, so nearly everything ties; joints so placed members gain ghost votes
+    for (let seed = 5000; seed < 7000; seed++) {
+      const c = randomCase(seed, 5 + (seed % 6), { density: 0.45, joints: 4 });
+      c.votes = c.ids.map((id, i) => ({ userId: `a${i}`, proposalId: id, dir: 1 as const, phase: 1 }));
+      c.phaseOf = c.ids.map(() => 1);
+      c.ghosts = c.ghosts.map((g) => ({ ...g, phase: 1 }));
+      const o = DEFAULT_TOP_OPTIONS;
+      expect(sorted(run(c, 1, o).selected), `seed ${seed}`).toEqual(sorted(reference(c, 1, o)));
+    }
+  });
+
+  it("tells a placed joint partner from a dead one when it remembers a tie", () => {
+    // X and A tie (2) and conflict; C and B tie (1) and conflict. g voted for {A, B} together, on A only. Branch X: A is
+    // out, C and B are equal, C (earlier) wins: 3 votes. Branch A: placing B lifts A to 3, so B wins: 4 votes. The tie
+    // between C and B looks the same in both branches unless A's state is part of what is remembered.
+    const ids = ["X", "A", "C", "B"];
+    const c: Case = {
+      n: 4, ids, conflicts: [[1], [0], [3], [2]], phaseOf: [1, 1, 1, 1],
+      votes: [["u1", "X"], ["u2", "X"], ["u3", "A"], ["u4", "A"], ["u5", "C"], ["u6", "B"]].map(([userId, proposalId]) => ({ userId: userId!, proposalId: proposalId!, dir: 1 as const, phase: 1 })),
+      ghosts: [{ userId: "g", proposalId: "A", jointId: "j", members: ["A", "B"], phase: 1 }],
+    };
+    expect(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS))).toEqual([1, 3]);
+    expect(sorted(run(c, 1).selected)).toEqual([1, 3]);
+  });
+
   it("gives the same answer split into unlinked parts as unsplit", () => {
     for (let seed = 1000; seed < 1150; seed++) {
       const c = randomCase(seed, 14 + (seed % 10), { density: 0.08, joints: seed % 3 });

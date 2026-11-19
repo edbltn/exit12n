@@ -37,11 +37,12 @@ export function chooseTopMap(
   };
   const table = opts.overlaps ?? shared;
 
-  // one copy per id (the newest), in canonical order: createdAt, then id
+  // one copy per id, in canonical order: createdAt, then id
   const byId = new Map<string, TopProposal>();
+  // (callers pass one copy per id; should one arrive twice, the newer createdAt wins, then the one given later)
   for (const p of proposals) {
     const had = byId.get(p.id);
-    if (!had || p.createdAt > had.createdAt || (p.createdAt === had.createdAt && p.geometryKey > had.geometryKey)) byId.set(p.id, p);
+    if (!had || p.createdAt >= had.createdAt) byId.set(p.id, p);
   }
   const list = [...byId.values()];
   const before = (a: TopProposal, b: TopProposal) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -156,19 +157,9 @@ export function topInputOf(
   return { proposals, votes, ghosts };
 }
 
-const keys = new WeakMap<object, { s: FeedSubmission; key: string }>();
-
-/** Everything the footprint depends on, and nothing else (not the height, not the votes). Remembered per submission
- *  object while its geometry fields stay the same objects. */
-export function geometryKeyOf(s: FeedSubmission): string {
-  const had = keys.get(s);
-  if (had && had.s.coords === s.coords && had.s.widthM === s.widthM && had.s.lengthM === s.lengthM && had.s.rotationDeg === s.rotationDeg && had.s.shape === s.shape && had.s.kind === s.kind) return had.key;
-  const key = computeGeometryKey(s);
-  keys.set(s, { s: { ...s }, key });
-  return key;
-}
-
-function computeGeometryKey(s: Pick<FeedSubmission, "kind" | "shape" | "widthM" | "lengthM" | "rotationDeg" | "coords">): string {
+/** Everything the footprint depends on, and nothing else (not the height, not the votes). Built each time: a path
+ *  edited in place must not keep its old key. */
+export function geometryKeyOf(s: Pick<FeedSubmission, "kind" | "shape" | "widthM" | "lengthM" | "rotationDeg" | "coords">): string {
   let k = `${s.kind}|${s.shape ?? ""}|${s.widthM}|${s.lengthM ?? ""}|${s.rotationDeg ?? 0}|`;
   for (const c of s.kind === "point" ? s.coords.slice(0, 1) : s.coords) k += `${c[0]},${c[1]};`;
   return k;
