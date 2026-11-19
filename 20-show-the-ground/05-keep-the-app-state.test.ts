@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from "vitest";
+import { App } from "./05-keep-the-app-state";
+
+describe("the selection set", () => {
+  it("starts empty and keeps the order the proposals were chosen in", () => {
+    const app = new App();
+    expect(app.state.selectedIds).toEqual([]);
+    app.select(["b", "a", "c"]);
+    expect(app.state.selectedIds).toEqual(["b", "a", "c"]);
+  });
+
+  it("says selection, and submission-selected only for exactly one id", () => {
+    const app = new App();
+    const sets = vi.fn(), ones = vi.fn();
+    app.on("selection", sets);
+    app.on("submission-selected", ones);
+    app.select(["a"]);
+    app.select(["a", "b"]);
+    app.select([]);
+    expect(sets.mock.calls.map((c) => c[0])).toEqual([["a"], ["a", "b"], []]);
+    // today's listeners keep hearing a single id, and null when it is not exactly one
+    expect(ones.mock.calls.map((c) => c[0])).toEqual(["a", null, null]);
+    expect(app.state.selectedSubmissionId).toBeNull();
+  });
+
+  it("sets selectedSubmissionId to the one id when exactly one is selected", () => {
+    const app = new App();
+    app.select(["a"]);
+    expect(app.state.selectedSubmissionId).toBe("a");
+    app.select(["a", "b"]);
+    expect(app.state.selectedSubmissionId).toBeNull();
+  });
+
+  it("emits only on change, comparing the lists element by element", () => {
+    const app = new App();
+    const sets = vi.fn();
+    app.on("selection", sets);
+    app.select(["a", "b"]);
+    app.select(["a", "b"]);
+    app.select(["b", "a"]);
+    app.select(["a"]);
+    expect(sets).toHaveBeenCalledTimes(3);
+  });
+
+  it("selectSubmission stays: select([id]) or select([])", () => {
+    const app = new App();
+    app.selectSubmission("x");
+    expect(app.state.selectedIds).toEqual(["x"]);
+    app.selectSubmission(null);
+    expect(app.state.selectedIds).toEqual([]);
+    expect(app.state.selectedSubmissionId).toBeNull();
+  });
+
+  it("does not let a caller change the stored list afterwards", () => {
+    const app = new App();
+    const ids = ["a", "b"];
+    app.select(ids);
+    ids.push("c");
+    expect(app.state.selectedIds).toEqual(["a", "b"]);
+  });
+});
+
+describe("the new state and its setters", () => {
+  it("starts with the contract's defaults", () => {
+    const s = new App().state;
+    expect(s).toMatchObject({ groupMode: false, myPhase: 1, mapPhase: null, showAll: false, topMap: null, suggestion: null });
+  });
+
+  it("emits group-mode, my-phase, map-phase, show-all, top-map and suggestion only on change", () => {
+    const app = new App();
+    const seen: Record<string, unknown[]> = {};
+    for (const e of ["group-mode", "my-phase", "map-phase", "show-all", "top-map", "suggestion"] as const) {
+      seen[e] = [];
+      app.on(e, (v) => seen[e]!.push(v));
+    }
+    app.setGroupMode(true); app.setGroupMode(true);
+    app.setMyPhase(3); app.setMyPhase(3);
+    app.setMapPhase(2); app.setMapPhase(2); app.setMapPhase(null);
+    app.setShowAll(true); app.setShowAll(true);
+    const top = { selected: ["a"], scores: { a: 1 }, inherited: {}, approximate: false, branchPoints: 0, phase: 1, maxPhase: 1 };
+    app.setTopMap(top); app.setTopMap(top);
+    const s = { mineId: "m", targetId: "t", distanceM: 1, targetVotes: 2, expiresAt: 10 };
+    app.setSuggestion(s); app.setSuggestion(s); app.setSuggestion(null);
+    expect(seen["group-mode"]).toEqual([true]);
+    expect(seen["my-phase"]).toEqual([3]);
+    expect(seen["map-phase"]).toEqual([2, null]);
+    expect(seen["show-all"]).toEqual([true]);
+    expect(seen["top-map"]).toEqual([top]);
+    expect(seen["suggestion"]).toEqual([s, null]);
+    expect(app.state).toMatchObject({ groupMode: true, myPhase: 3, mapPhase: null, showAll: true, topMap: top, suggestion: null });
+  });
+});

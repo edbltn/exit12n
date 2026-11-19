@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, FADE_MS, boxHits, suggestionFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 
+/** Votes as the tests mean them: who and which way (the phase a vote carries is the stores' own business). */
+const bare = (votes: readonly { voterId: string; dir: number }[]) => votes.map(({ voterId, dir }) => ({ voterId, dir }));
 // A flat world: 1e-5 degrees is one metre either way; drawing is allowed where x < 100.
 const toXYZ = (p: LatLon, z?: number): XYZ => [p.lon * 1e5, p.lat * 1e5, z ?? 0];
 const toLatLon = ([x, y]: XYZ): LatLon => ({ lat: y / 1e5, lon: x / 1e5 });
@@ -36,7 +38,7 @@ describe("placing", () => {
     expect(t.mode).toBe("select");
     expect(t.selected()?.id).toBe(dot.id);
     expect(t.isProvisional(dot)).toBe(false);
-    expect((await store.list()).map((s) => [s.id, s.votes])).toEqual([[dot.id, [{ voterId: "me", dir: 1 }]]]);
+    expect((await store.list()).map((s) => [s.id, bare(s.votes)])).toEqual([[dot.id, [{ voterId: "me", dir: 1 }]]]);
     expect(t.submissions().map((s) => s.id)).toEqual([dot.id]);
     expect(changes.some((c) => c.submissions)).toBe(true);
   });
@@ -129,7 +131,7 @@ describe("drawing a path by pressing and dragging", () => {
     expect(line!.waypoints!.map((w) => w.map((v) => Math.round(v)))).toEqual([[0, 0, 0], [30, 0, 0]]);
     expect(t.mode).toBe("select");
     expect(t.selected()?.id).toBe(line!.id);
-    expect((await store.list()).map((s) => s.votes)).toEqual([[{ voterId: "me", dir: 1 }]]); // saved on release, with my +
+    expect((await store.list()).map((s) => bare(s.votes))).toEqual([[{ voterId: "me", dir: 1 }]]); // saved on release, with my +
   });
   it("follows only the latest cursor while a route is on its way", async () => {
     let calls = 0;
@@ -689,7 +691,7 @@ describe("proposing to move or remove what is there", () => {
     expect(t.selectedThing?.id).toBe(oak.id);
     expect(t.selectedId).toBeNull();
     expect(t.isProvisional(rm)).toBe(false);
-    expect((await store.list()).map((s) => [s.id, s.votes])).toEqual([[rm.id, [{ voterId: "me", dir: 1 }]]]);
+    expect((await store.list()).map((s) => [s.id, bare(s.votes)])).toEqual([[rm.id, [{ voterId: "me", dir: 1 }]]]);
     // no object stands in for a change on the map (55 builds nothing for it); the painter and the heat still see it
     expect(t.visible()).toEqual([]);
     expect(t.visibleChanges().map((s) => s.id)).toEqual([rm.id]);
@@ -760,7 +762,7 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     expect(removed).toEqual([]);
     expect(t.subs.has(dot.id)).toBe(true);
     expect(t.submissions().map((s) => s.id)).toEqual([dot.id]);
-    expect((await store.list())[0]!.votes).toEqual([]);
+    expect((await store.list())[0]!.votes).toMatchObject([]);
     expect(t.selectedId).toBeNull();
     expect(t.visible()).toEqual([]);
     expect(t.hiddenOfMine().map((s) => s.id)).toEqual([dot.id]);
@@ -777,7 +779,7 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     expect(t.visible()).toEqual([]);
     expect(t.hiddenOfMine().map((s) => s.id)).toEqual([dot.id]);
     answer();
-    expect((await out)?.votes).toEqual([]);
+    expect((await out)?.votes).toMatchObject([]);
     expect(t.selectedId).toBeNull();
   });
   it("lets Undo, pressed before the store answers, put the + back after the withdrawal (the writes stay in order)", async () => {
@@ -793,7 +795,7 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     await out;
     expect(await undone).toBe(true);
     expect(order).toEqual([0, 1]);
-    expect((await store.list())[0]!.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(t.selectedId).toBe(dot.id);
   });
   it("puts it back, selected, when the store refuses the withdrawal", async () => {
@@ -815,13 +817,13 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
       await t.withdrawSelected();
       vi.advanceTimersByTime(4000);
       expect(await t.undoWithdraw()).toBe(true);
-      expect((await store.list())[0]!.votes).toEqual([{ voterId: "me", dir: 1 }]);
+      expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
       expect(t.selectedId).toBe(dot.id);
       expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
       await t.withdrawSelected();
       vi.advanceTimersByTime(5001);
       expect(await t.undoWithdraw()).toBe(false);
-      expect((await store.list())[0]!.votes).toEqual([]);
+      expect((await store.list())[0]!.votes).toMatchObject([]);
     } finally { vi.useRealTimers(); }
   });
   it("only takes my + back when others are for it: it stays on the map, still selected", async () => {
@@ -831,7 +833,7 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     await store.vote(dot.id, "them", 1);
     t.absorb(await store.list());
     const out = await t.withdrawSelected();
-    expect(out?.votes).toEqual([{ voterId: "them", dir: 1 }]);
+    expect(out?.votes).toMatchObject([{ voterId: "them", dir: 1 }]);
     expect(t.selectedId).toBe(dot.id);
     expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
   });
@@ -856,7 +858,7 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     const dot = await t.placeDot(at(10, 20));
     await t.withdrawSelected();
     await t.showAgain(dot.id);
-    expect((await store.list())[0]!.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(t.hiddenOfMine()).toEqual([]);
     expect(t.selectedId).toBe(dot.id);
   });
@@ -893,7 +895,7 @@ describe("a first save that fails keeps the drawing and tries again (F-01)", () 
       expect(adds()).toBe(3);
       expect(t.isUnsaved(dot)).toBe(false);
       expect(t.isProvisional(dot)).toBe(false);
-      expect((await store.list()).map((s) => [s.id, s.votes])).toEqual([[dot.id, [{ voterId: "me", dir: 1 }]]]);
+      expect((await store.list()).map((s) => [s.id, bare(s.votes)])).toEqual([[dot.id, [{ voterId: "me", dir: 1 }]]]);
       expect(t.submissions().map((s) => s.id)).toEqual([dot.id]);
       await vi.advanceTimersByTimeAsync(60000);
       expect(adds()).toBe(3); // no more tries once it is saved
@@ -943,7 +945,7 @@ describe("the store swapped under the tool: the memory store was a buffer (F-02)
     api.add = async (s) => { seen.push(s.authorId); return add({ ...s, authorName: "Amber Capybara" }); };
     await t.setStore({ store: api, authorId: "api-me", voterId: "ip-1" });
     expect(seen).toEqual(["api-me"]);
-    expect((await api.list()).map((s) => [s.id, s.authorId, s.votes])).toEqual([[a.id, "api-me", [{ voterId: "api-me", dir: 1 }]]]);
+    expect((await api.list()).map((s) => [s.id, s.authorId, bare(s.votes)])).toEqual([[a.id, "api-me", [{ voterId: "api-me", dir: 1 }]]]);
     expect(t.subs.has(b.id)).toBe(false);
     expect(t.isMine(t.subs.get(a.id)!)).toBe(true);
     expect(t.isUnsaved(t.subs.get(a.id))).toBe(false);
@@ -1031,6 +1033,12 @@ describe("here today: a vote on a thing that is there is a vote on its removal (
       update: (s: Submission) => inner.update(s),
       remove: (id: string) => inner.remove(id),
       async vote(id: string, voterId: string, dir: 1 | -1 | 0) { calls.push(`vote ${voterId} ${dir}`); return inner.vote(id, voterId, dir); },
+      joints: () => inner.joints(),
+      saveJoint: (members: readonly string[]) => inner.saveJoint(members),
+      voteJoint: (jointId: string, ids: readonly string[], dir: 1 | 0) => inner.voteJoint(jointId, ids, dir),
+      instead: (mineId: string, targetId: string) => inner.instead(mineId, targetId),
+      undoInstead: (mineId: string, targetId: string) => inner.undoInstead(mineId, targetId),
+      me: () => inner.me(),
     };
     const t = new DrawingTool({ store, authorId: "me-device", voterId: "me-count", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
     return { t, calls, inner };
@@ -1055,7 +1063,7 @@ describe("here today: a vote on a thing that is there is a vote on its removal (
     const rm = await t.voteOnThing(oak, 1);
     expect(calls).toEqual([`add remove-tree ${oak.id}`, "vote me-count -1"]);
     expect(rm).toMatchObject({ typeId: "remove-tree", existing: { kind: "tree", id: oak.id } });
-    expect((await inner.list()).map((s) => s.votes)).toEqual([[{ voterId: "me-count", dir: -1 }]]);
+    expect((await inner.list()).map((s) => bare(s.votes))).toEqual([[{ voterId: "me-count", dir: -1 }]]);
     expect(t.removalFor(oak)?.id).toBe(rm!.id);
     expect(t.thingVote(oak)).toBe(1);
     // the thing still reads "here today": keep leads, so no removal is drawn and the thing stays selected
@@ -1069,7 +1077,7 @@ describe("here today: a vote on a thing that is there is a vote on its removal (
     t.selectExisting(oak);
     const rm = await t.voteOnThing(oak, -1);
     expect(calls).toEqual([`add remove-tree ${oak.id}`]);
-    expect((await inner.list()).map((s) => s.votes)).toEqual([[{ voterId: "me-count", dir: 1 }]]);
+    expect((await inner.list()).map((s) => bare(s.votes))).toEqual([[{ voterId: "me-count", dir: 1 }]]);
     expect(t.thingVote(oak)).toBe(-1);
     expect(t.removalLeads(oak)).toBe(true);
     expect(t.visibleChanges().map((s) => s.id)).toEqual([rm!.id]);
@@ -1081,7 +1089,7 @@ describe("here today: a vote on a thing that is there is a vote on its removal (
     const rm = await t.voteOnThing(oak, 1);
     await t.voteOnThing(oak, 0);
     expect(calls).toEqual([`add remove-tree ${oak.id}`, "vote me-count -1", "vote me-count 0"]);
-    expect((await inner.list()).map((s) => [s.id, s.votes])).toEqual([[rm!.id, []]]);
+    expect((await inner.list()).map((s) => [s.id, bare(s.votes)])).toEqual([[rm!.id, []]]);
     expect(t.thingVote(oak)).toBe(0);
     expect(t.visibleChanges()).toEqual([]);
     await t.voteOnThing(oak, -1);
@@ -1096,7 +1104,7 @@ describe("here today: a vote on a thing that is there is a vote on its removal (
     t.absorb(await inner.list());
     await t.voteOnThing(oak, 1);
     expect(calls).toEqual(["vote me-count -1"]);
-    expect(t.removalFor(oak)?.votes).toEqual([{ voterId: "them", dir: 1 }, { voterId: "me-count", dir: -1 }]);
+    expect(t.removalFor(oak)?.votes).toMatchObject([{ voterId: "them", dir: 1 }, { voterId: "me-count", dir: -1 }]);
     expect(t.removalLeads(oak)).toBe(false); // one each: a tie keeps it
     const pine: Thing = { ...oak, id: "tree:30.0:20.0", x: 30 };
     await Promise.all([t.voteOnThing(pine, 1), t.voteOnThing(pine, 1)]);
@@ -1234,34 +1242,23 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     const b = await bench(t);
     expect(t.history.undoLabel()).toBe("place Bench");
     await t.history.undo();
-    expect((await row(store, b.id))?.votes).toEqual([]);
+    expect((await row(store, b.id))?.votes).toMatchObject([]);
     expect(t.visible()).toEqual([]);
     expect(t.selectedId).toBeNull();
     expect(t.history.redoLabel()).toBe("place Bench");
     await t.history.redo();
-    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect((await row(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(t.selectedId).toBe(b.id);
     expect(t.history.canRedo()).toBe(false);
   });
 
-  it("puts the selection back, and forward", async () => {
+  it("keeps selections out of the history: only the shared writes are in it", async () => {
     const { t } = tool();
     const a = await bench(t, 10, 20), b = await bench(t, 30, 20);
-    t.select(a.id);
-    expect(t.history.undoLabel()).toBe("select Bench");
-    await t.history.undo();
-    expect(t.selectedId).toBe(b.id);
-    await t.history.redo();
-    expect(t.selectedId).toBe(a.id);
-    t.select(null);
-    expect(t.history.undoLabel()).toBe("deselect Bench");
-    t.selectExisting(oak);
-    expect(t.history.undoLabel()).toBe("select Tree");
-    await t.history.undo();
-    expect(t.selectedThing).toBeNull();
-    expect(t.selectedId).toBeNull();
-    await t.history.undo();
-    expect(t.selectedId).toBe(a.id);
+    const label = t.history.undoLabel();
+    t.select(a.id); t.select(null); t.selectExisting(oak); t.toggleSelected(b.id);
+    expect(t.history.undoLabel()).toBe(label);
+    expect(t.history.canRedo()).toBe(false);
   });
 
   it("undoes a vote on someone else's drawing to the vote before, through the store", async () => {
@@ -1286,31 +1283,31 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     await t.withdrawSelected();
     expect(t.history.undoLabel()).toBe("take your + back from Bench");
     expect(await t.undoWithdraw()).toBe(true);
-    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect((await row(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(t.selectedId).toBe(b.id);
     expect(t.history.redoLabel()).toBe("take your + back from Bench");
     // the notice's Undo does not undo something done after the withdrawal
     await t.withdrawSelected();
-    t.selectExisting(oak);
+    await bench(t, 40, 40);
     expect(await t.undoWithdraw()).toBe(false);
-    expect(t.history.undoLabel()).toBe("select Tree");
+    expect(t.history.undoLabel()).toBe("place Bench");
   });
 
   it("− on mine is a downvote (cast-vote, 2026-11-04): my vote −1 in the store, hidden with no + left, one entry whose undo puts the + back", async () => {
     const { t, store } = tool();
     const b = await bench(t);
     const out = await t.withdrawSelected(-1);
-    expect(out?.votes).toEqual([{ voterId: "me", dir: -1 }]);
-    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: -1 }]);
+    expect(out?.votes).toMatchObject([{ voterId: "me", dir: -1 }]);
+    expect((await row(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: -1 }]);
     expect(t.selectedId).toBeNull();
     expect(t.visible()).toEqual([]);
     expect(t.hiddenOfMine().map((s) => s.id)).toEqual([b.id]);
     expect(t.history.undoLabel()).toBe("vote against Bench");
     await t.history.undo();
-    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect((await row(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(t.selectedId).toBe(b.id);
     await t.history.redo();
-    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "me", dir: -1 }]);
+    expect((await row(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: -1 }]);
     expect(t.history.undoLabel()).toBe("vote against Bench");
   });
   it("− on mine beside someone else's +: my vote −1, still on the map and selected; the notice's Undo puts the + back", async () => {
@@ -1320,7 +1317,7 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     t.absorb(await store.list());
     t.select(b.id);
     await t.withdrawSelected(-1);
-    expect((await row(store, b.id))?.votes).toEqual([{ voterId: "them", dir: 1 }, { voterId: "me", dir: -1 }]);
+    expect((await row(store, b.id))?.votes).toMatchObject([{ voterId: "them", dir: 1 }, { voterId: "me", dir: -1 }]);
     expect(t.selectedId).toBe(b.id);
     expect(t.visible().map((s) => s.id)).toEqual([b.id]);
     expect(t.myVoteOn(t.selected()!)).toBe(-1);
@@ -1403,9 +1400,9 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     expect(t.history.undoLabel()).toBe("resize Food truck");
     await t.history.undo();
     expect(t.selectedId).toBe(them.id);
-    expect((await row(store, fork.id))?.votes).toEqual([]);
+    expect((await row(store, fork.id))?.votes).toMatchObject([]);
     await t.history.redo();
-    expect((await row(store, fork.id))?.votes).toEqual([{ voterId: "me", dir: 1 }]);
+    expect((await row(store, fork.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(t.selectedId).toBe(fork.id);
   });
 
@@ -1419,15 +1416,11 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     await t.history.redo();
     expect(t.thingVote(oak)).toBe(-1);
     const b = await bench(t, 40, 40);
+    const label = t.history.undoLabel();
     t.viewerHidden.hide(b.id);
-    expect(t.history.undoLabel()).toBe("hide Bench");
-    await t.history.undo();
-    expect(t.viewerHidden.has(b.id)).toBe(false);
-    await t.history.redo();
-    expect(t.viewerHidden.has(b.id)).toBe(true);
-    t.viewerHidden.keepOnly([]); // housekeeping, not an action
-    expect(t.history.undoLabel()).toBe("hide Bench");
-
+    t.viewerHidden.show(b.id);
+    t.viewerHidden.showAll();
+    expect(t.history.undoLabel()).toBe(label);
   });
 
   it("skips an action on a drawing that has since vanished", async () => {
@@ -1436,7 +1429,7 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     t.beginMove(b.id); t.moveTo(at(12, 20)); await t.endMove();
     await store.remove(b.id);
     t.absorb(await store.list());
-    expect(await t.history.undo()).toEqual({ did: "gone", label: "move Bench" });
+    expect(await t.history.undo()).toMatchObject({ did: "gone", label: "move Bench" });
     expect(t.history.canRedo()).toBe(false);
   });
 
@@ -1444,11 +1437,10 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     const { t } = tool();
     const a = await bench(t, 10, 20);
     await bench(t, 30, 20);
-    t.select(a.id);
     await t.history.undo(); await t.history.undo();
-    expect(t.history.undoLabel()).toBe("place Bench");
+    expect(t.history.canUndo()).toBe(false);
     expect(t.history.redoLabel()).toBe("place Bench");
-    t.select(a.id);
+    await bench(t, 50, 20);
     expect(t.history.canRedo()).toBe(false);
   });
 
@@ -1463,15 +1455,10 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     expect(t.history.undoLabel()).toBe(label);
   });
 
-  it("takes another step's action (the Mine and Others' switches) into the same stack", async () => {
+  it("leaves the switches out of the stack: a step's remember() records nothing (the panel's back and forward cover views)", () => {
     const { t } = tool();
-    let mine = true;
-    mine = false;
-    t.remember("turn Mine off", () => { mine = true; }, () => { mine = false; });
-    await t.history.undo();
-    expect(mine).toBe(true);
-    await t.history.redo();
-    expect(mine).toBe(false);
+    t.remember("turn Mine off", () => {}, () => {});
+    expect(t.history.canUndo()).toBe(false);
   });
 });
 
@@ -1517,5 +1504,489 @@ describe("width of an unselected path edit", () => {
     t.select(null); await t.setStyle({ widthM: 8 }); widths.length = 0;
     await t.removeBend(line.id, 1);
     expect(widths).toEqual([2]);
+  });
+});
+
+
+// ── the panel+phases round: a set of selected proposals, joint votes, the take, the flight, the top map ──────────────────
+import { afterEach } from "vitest";
+import type { Joint } from "@vote-on-proposals/20-describe-a-submission";
+
+/** A tool for one user "me" over a MemoryStore that knows its user, so phases, joints and takes work as the API does. */
+function mine(extra: Partial<ConstructorParameters<typeof DrawingTool>[0]> = {}) {
+  const changes: Change[] = [], suggestions: (Suggestion | null)[] = [], phases: number[] = [];
+  const store = new MemoryStore("me");
+  const t = new DrawingTool({
+    store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100,
+    onChange: (c) => changes.push(c), onError: (e) => { throw e; },
+    suggest: true, onSuggestion: (s) => suggestions.push(s), onPhase: (n) => phases.push(n), ...extra,
+  });
+  return { t, store, changes, suggestions, phases };
+}
+/** Someone else's bench, saved through the store by them (so their phase and + are the store's). */
+async function theirBench(store: MemoryStore, id: string, x: number, y: number, over: Partial<Submission> = {}) {
+  const other = new MemoryStore("them");
+  void other;
+  return store.add({ id, kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#000", coords: [[x, y, 0]], authorId: "them", votes: [], createdAt: 1, ...over });
+}
+import type { Suggestion } from "@show-the-ground/05-keep-the-app-state";
+
+describe("the selection is a set (multi-select)", () => {
+  it("selects several in the order given, none of which is 'the' selection", async () => {
+    const { t } = mine();
+    const a = await t.placeDot(at(10, 20)), b = await t.placeDot(at(30, 20)), c = await t.placeDot(at(50, 20));
+    t.selectIds([c.id, a.id]);
+    expect(t.selectedIds()).toEqual([c.id, a.id]);
+    expect(t.selectedId).toBeNull();
+    expect(t.selected()).toBeNull();
+    t.selectIds([b.id]);
+    expect(t.selectedId).toBe(b.id);
+    expect(t.selectedIds()).toEqual([b.id]);
+  });
+  it("toggles one: a second toggle takes it out, the rest stay in their order", async () => {
+    const { t } = mine();
+    const a = await t.placeDot(at(10, 20)), b = await t.placeDot(at(30, 20)), c = await t.placeDot(at(50, 20));
+    t.selectIds([]);
+    t.toggleSelected(a.id); t.toggleSelected(b.id); t.toggleSelected(c.id);
+    expect(t.selectedIds()).toEqual([a.id, b.id, c.id]);
+    t.toggleSelected(b.id);
+    expect(t.selectedIds()).toEqual([a.id, c.id]);
+  });
+  it("drops ids it does not know, and keeps at most 50", async () => {
+    const { t } = mine();
+    const a = await t.placeDot(at(10, 20));
+    t.selectIds([a.id, "nope"]);
+    expect(t.selectedIds()).toEqual([a.id]);
+    for (let i = 0; i < 55; i++) t.subs.set(`x${i}`, { ...a, id: `x${i}` });
+    t.selectIds([...t.subs.keys()]);
+    expect(t.selectedIds()).toHaveLength(50);
+  });
+  it("says selection changed, and nothing when the list is the same", async () => {
+    const { t, changes } = mine();
+    const a = await t.placeDot(at(10, 20)), b = await t.placeDot(at(30, 20));
+    changes.length = 0;
+    t.selectIds([a.id, b.id]);
+    expect(changes.some((c) => c.selection)).toBe(true);
+    changes.length = 0;
+    t.selectIds([a.id, b.id]);
+    expect(changes).toEqual([]);
+  });
+  it("a selection of several shows every one of them even where the eye or the top map would hide it", async () => {
+    const { t } = mine();
+    const a = await t.placeDot(at(10, 20)), b = await t.placeDot(at(30, 20));
+    t.selectIds([]);
+    t.viewerHidden.hide(a.id); t.viewerHidden.hide(b.id);
+    expect(t.visible()).toEqual([]);
+    t.selectIds([a.id, b.id]);
+    expect(t.visible().map((s) => s.id).sort()).toEqual([a.id, b.id].sort());
+  });
+});
+
+describe("a box drawn on the map toggles what it touches", () => {
+  const project = (x: number, y: number): [number, number] => [x, y];
+  const point = (id: string, x: number, y: number, over: Partial<Submission> = {}): Submission => ({ id, kind: "point", typeId: "add-bench", widthM: 2, shape: "square", color: "#000", coords: [[x, y, 0]], authorId: "me", votes: [{ voterId: "me", dir: 1 }], createdAt: 1, ...over });
+  const line = (id: string, pts: [number, number][]): Submission => ({ id, kind: "line", typeId: "add-bike-lane", widthM: 2, color: "#000", coords: pts.map(([x, y]) => [x, y, 0] as [number, number, number]), authorId: "me", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 });
+  it("takes a place whose centre is in the box, not one whose edge only touches it", () => {
+    const subs = [point("in", 5, 5), point("out", 20, 5), point("edge", 11.5, 5, { widthM: 4 })];
+    expect(boxHits(subs, { x0: 0, y0: 0, x1: 10, y1: 10 }, project).sort()).toEqual(["in"]);
+  });
+  it("takes a path when any of its nodes is in the box, though its ends are outside", () => {
+    const subs = [line("path", [[-20, 5], [40, 5]])];
+    expect(boxHits(subs, { x0: 0, y0: 0, x1: 10, y1: 10 }, project)).toEqual(["path"]);
+    expect(boxHits(subs, { x0: 0, y0: 20, x1: 10, y1: 30 }, project)).toEqual([]);
+  });
+  it("never takes a removal, and takes a move by where it would go", () => {
+    const subs = [point("rm", 5, 5, { typeId: "remove-tree", existing: { kind: "tree", id: "t1" } as never }), point("mv", 6, 6, { typeId: "move-tree", existing: { kind: "tree", id: "t2" } as never })];
+    expect(boxHits(subs, { x0: 0, y0: 0, x1: 10, y1: 10 }, project)).toEqual(["mv"]);
+  });
+  it("skips what cannot be projected (behind the camera)", () => {
+    expect(boxHits([point("a", 5, 5)], { x0: 0, y0: 0, x1: 10, y1: 10 }, () => null)).toEqual([]);
+  });
+  it("is the same box whichever corner it was dragged from", () => {
+    const subs = [point("a", 5, 5)];
+    expect(boxHits(subs, { x0: 10, y0: 10, x1: 0, y1: 0 }, project)).toEqual(["a"]);
+  });
+  it("toggleIds: a box over a selected one deselects it, over an unselected one selects it", async () => {
+    const { t } = mine();
+    const a = await t.placeDot(at(10, 20)), b = await t.placeDot(at(30, 20));
+    t.selectIds([a.id]);
+    t.toggleIds([a.id, b.id]);
+    expect(t.selectedIds()).toEqual([b.id]);
+  });
+});
+
+describe("undo covers the shared writes, and shows what it did", () => {
+  it("records a placement as a placement, with its id, and a fade out on undo and in on redo", async () => {
+    const { t } = mine();
+    const a = await t.placeDot(at(10, 20));
+    const top = t.history.top()!;
+    expect(top).toMatchObject({ kind: "place", ids: [a.id], fade: { id: a.id, undo: "out", redo: "in" } });
+  });
+  it("records a vote with its proposal, and undoing it selects that proposal so the panel shows it", async () => {
+    const { t, store } = mine();
+    const them = await theirBench(store, "t1", 40, 40);
+    t.absorb(await store.list());
+    t.select(null);
+    await t.voteOn(them.id, 1);
+    expect(t.history.top()).toMatchObject({ kind: "vote", ids: [them.id] });
+    const out = await t.history.undo();
+    expect(out).toMatchObject({ did: "done", ids: [them.id] });
+    expect(t.selectedIds()).toEqual([them.id]);
+  });
+  it("records edits and notes of mine", async () => {
+    const { t } = mine();
+    const a = await t.placeDot(at(10, 20));
+    await t.setNote("hello");
+    expect(t.history.top()).toMatchObject({ kind: "note", ids: [a.id] });
+    t.beginMove(a.id); t.moveTo(at(12, 20)); await t.endMove();
+    expect(t.history.top()).toMatchObject({ kind: "edit", ids: [a.id] });
+  });
+});
+
+describe("joint votes", () => {
+  async function three() {
+    const m = mine();
+    const a = await m.t.placeDot(at(10, 20)), b = await m.t.placeDot(at(30, 20)), c = await m.t.placeDot(at(50, 20));
+    return { ...m, a, b, c };
+  }
+  it("makes the joint if needed and sets my conditional votes on the members given", async () => {
+    const { t, store, a, b, c } = await three();
+    await t.voteJoint([a.id, b.id, c.id], [a.id, b.id], 1);
+    const [j] = await store.joints();
+    expect(j!.members.sort()).toEqual([a.id, b.id, c.id].sort());
+    expect(j!.votes.map((v) => v.submissionId).sort()).toEqual([a.id, b.id].sort());
+    expect(t.joints()).toHaveLength(1);
+  });
+  it("is one entry in the history whose undo clears exactly what it set, and redo sets it again", async () => {
+    const { t, store, a, b, c } = await three();
+    await t.voteJoint([a.id, b.id, c.id], [a.id, b.id, c.id], 1);
+    expect(t.history.top()).toMatchObject({ kind: "joint-vote", ids: expect.arrayContaining([a.id, b.id, c.id]) });
+    await t.history.undo();
+    expect((await store.joints())[0]!.votes).toEqual([]);
+    expect(t.joints()[0]!.votes).toEqual([]);
+    await t.history.redo();
+    expect((await store.joints())[0]!.votes).toHaveLength(3);
+  });
+  it("undoes only the members it changed: one already voted stays", async () => {
+    const { t, store, a, b, c } = await three();
+    await t.voteJoint([a.id, b.id, c.id], [a.id], 1);
+    await t.voteJoint([a.id, b.id, c.id], [a.id, b.id], 1);
+    await t.history.undo();
+    expect((await store.joints())[0]!.votes.map((v) => v.submissionId)).toEqual([a.id]);
+  });
+  it("a vote that changes nothing writes nothing and records nothing", async () => {
+    const { t, a, b } = await three();
+    await t.voteJoint([a.id, b.id], [a.id, b.id], 1);
+    const n = (t as unknown as { history: { top(): unknown } }).history.top();
+    await t.voteJoint([a.id, b.id], [a.id, b.id], 1);
+    expect(t.history.top()).toBe(n);
+  });
+  it("takes the store's list of joints as the truth", async () => {
+    const { t, a, b } = await three();
+    const j: Joint = { id: "jx", members: [a.id, b.id], votes: [] };
+    t.absorbJoints([j]);
+    expect(t.joints()).toEqual([j]);
+  });
+});
+
+describe("the suggestion: Vote for this instead", () => {
+  const bench = (id: string, x: number, y: number, over: Partial<Submission> = {}): Submission => ({ id, kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#000", coords: [[x, y, 0]], authorId: "them", votes: [{ voterId: "them", dir: 1 }], createdAt: 1, ...over });
+  it("finds the same type within my own radius of its edge (a circle: touching counts)", () => {
+    const mineB = bench("m", 0, 0, { authorId: "me", votes: [{ voterId: "me", dir: 1 }], widthM: 2, shape: "circle" });
+    const near = bench("n", 1.5, 0, { widthM: 1, shape: "circle" });   // footprints just touch: my centre is 1 m from its edge, my radius 1
+    const far = bench("f", 5, 0, { widthM: 1, shape: "circle" });
+    expect(suggestionFor(mineB, [near], "me", 0)?.targetId).toBe("n");
+    expect(suggestionFor(mineB, [far], "me", 0)).toBeNull();
+    expect(suggestionFor(mineB, [near], "me", 1000)).toMatchObject({ mineId: "m", targetId: "n", expiresAt: 13000, targetVotes: 1 });
+  });
+  it("counts a centre inside the other as distance 0", () => {
+    const mineB = bench("m", 0, 0, { authorId: "me", widthM: 1, shape: "circle" });
+    expect(suggestionFor(mineB, [bench("i", 0.2, 0, { widthM: 6, shape: "circle" })], "me", 0)?.distanceM).toBe(0);
+  });
+  it("uses half the larger side as a rectangle's radius", () => {
+    const mineB = bench("m", 0, 0, { authorId: "me", widthM: 1, lengthM: 6, shape: "square" });
+    expect(suggestionFor(mineB, [bench("n", 3, 0, { widthM: 1, shape: "circle" })], "me", 0)?.targetId).toBe("n");
+  });
+  it("wants the same type id, an object (not a path), someone else's, with a + left on it", () => {
+    const mineB = bench("m", 0, 0, { authorId: "me" });
+    expect(suggestionFor(mineB, [bench("t", 0.5, 0, { typeId: "add-tree" })], "me", 0)).toBeNull();
+    expect(suggestionFor(mineB, [bench("l", 0.5, 0, { kind: "line" })], "me", 0)).toBeNull();
+    expect(suggestionFor(mineB, [bench("o", 0.5, 0, { authorId: "me" })], "me", 0)).toBeNull();
+    expect(suggestionFor(mineB, [bench("h", 0.5, 0, { votes: [] })], "me", 0)).toBeNull();
+    expect(suggestionFor(mineB, [bench("r", 0.5, 0, { typeId: "remove-tree" })], "me", 0)).toBeNull();
+  });
+  it("never matches an unresolved create-your-own, and matches a resolved one on its label", () => {
+    const own = (id: string, label: string | null, over: Partial<Submission> = {}) => bench(id, 0, 0, { typeId: CUSTOM_TYPE_ID, label, ...over });
+    expect(suggestionFor(own("m", null, { authorId: "me" }), [own("t", null)], "me", 0)).toBeNull();
+    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "hammock")], "me", 0)?.targetId).toBe("t");
+    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)).toBeNull();
+  });
+  it("prefers the most votes, then the nearest, then the older", () => {
+    const mineB = bench("m", 0, 0, { authorId: "me", widthM: 4 });
+    const many = bench("many", 1.5, 0, { votes: [{ voterId: "a", dir: 1 }, { voterId: "b", dir: 1 }] });
+    const nearer = bench("nearer", 0.5, 0), farther = bench("farther", 1, 0);
+    expect(suggestionFor(mineB, [nearer, farther, many], "me", 0)?.targetId).toBe("many");
+    expect(suggestionFor(mineB, [farther, nearer], "me", 0)?.targetId).toBe("nearer");
+  });
+  it("skips one I am already for", () => {
+    const mineB = bench("m", 0, 0, { authorId: "me" });
+    expect(suggestionFor(mineB, [bench("t", 0.5, 0, { votes: [{ voterId: "them", dir: 1 }, { voterId: "me", dir: 1 }] })], "me", 0)).toBeNull();
+  });
+
+  afterEach(() => { vi.useRealTimers(); });
+  it("comes up when a placement lands near one, names both, and goes by itself at 12 s", async () => {
+    vi.useFakeTimers();
+    const { t, store, suggestions } = mine();
+    await theirBench(store, "t1", 10, 20, { votes: [] });
+    await store.vote("t1", "them", 1);
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const m = await t.placeDot(at(10.5, 20));
+    expect(t.suggestion).toMatchObject({ mineId: m.id, targetId: "t1" });
+    expect(suggestions.at(-1)).toMatchObject({ mineId: m.id, targetId: "t1" });
+    vi.advanceTimersByTime(11_900);
+    expect(t.suggestion).not.toBeNull();
+    vi.advanceTimersByTime(200);
+    expect(t.suggestion).toBeNull();
+    expect(suggestions.at(-1)).toBeNull();
+  });
+  it("is not offered for a move of my object, nor when the feature is off", async () => {
+    const off = mine({ suggest: false });
+    await theirBench(off.store, "t1", 10, 20); await off.store.vote("t1", "them", 1);
+    off.t.absorb(await off.store.list());
+    off.t.setMode("place"); await off.t.setStyle({ typeId: "add-bench" });
+    await off.t.placeDot(at(10.5, 20));
+    expect(off.t.suggestion).toBeNull();
+    const on = mine();
+    await theirBench(on.store, "t1", 10, 20); await on.store.vote("t1", "them", 1);
+    on.t.absorb(await on.store.list());
+    on.t.setMode("place"); await on.t.setStyle({ typeId: "add-bench" });
+    const m = await on.t.placeDot(at(60, 20));
+    on.t.dismissSuggestion();
+    on.t.beginMove(m.id); on.t.moveTo(at(10.5, 20)); await on.t.endMove();
+    expect(on.t.suggestion).toBeNull();
+  });
+  it("any other action dismisses it, and my object stays", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "t1", 10, 20); await store.vote("t1", "them", 1);
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const m = await t.placeDot(at(10.5, 20));
+    expect(t.suggestion).not.toBeNull();
+    t.select(null);
+    expect(t.suggestion).toBeNull();
+    expect(t.subs.get(m.id)).toBeDefined();
+  });
+  it("Keep mine is dismissSuggestion: nothing is written", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "t1", 10, 20); await store.vote("t1", "them", 1);
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const m = await t.placeDot(at(10.5, 20));
+    t.dismissSuggestion();
+    expect((await store.list()).find((s) => s.id === m.id)!.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+  });
+  it("taking it converts mine in one write: mine hidden, my + on the other, the other selected, the phase not advanced twice", async () => {
+    const { t, store, phases } = mine();
+    await theirBench(store, "t1", 10, 20); await store.vote("t1", "them", 1);
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const m = await t.placeDot(at(10.5, 20));
+    expect(phases.at(-1)).toBe(2);
+    await t.takeInstead(m.id, "t1");
+    const rows = await store.list();
+    expect(rows.find((s) => s.id === m.id)!.votes).toEqual([]);
+    expect(rows.find((s) => s.id === "t1")!.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    expect(t.selectedIds()).toEqual(["t1"]);
+    expect(t.suggestion).toBeNull();
+    expect(phases.at(-1)).toBe(2);
+    expect(t.history.top()).toMatchObject({ kind: "take", ids: [m.id, "t1"] });
+  });
+  it("undoing a take puts mine back and takes my + off the other; redo takes again", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "t1", 10, 20); await store.vote("t1", "them", 1);
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const m = await t.placeDot(at(10.5, 20));
+    await t.takeInstead(m.id, "t1");
+    await t.history.undo();
+    let rows = await store.list();
+    expect(rows.find((s) => s.id === m.id)!.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    expect(rows.find((s) => s.id === "t1")!.votes.some((v) => v.voterId === "me")).toBe(false);
+    expect(t.subs.get(m.id)!.votes.some((v) => v.voterId === "me")).toBe(true);
+    await t.history.redo();
+    rows = await store.list();
+    expect(rows.find((s) => s.id === "t1")!.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+  });
+  it("a take is only for the suggestion's own pair: a refused one reports and keeps mine", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "t1", 10, 20); await store.vote("t1", "them", 1);
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const m = await t.placeDot(at(10.5, 20));
+    await expect(t.takeInstead(m.id, "nope")).rejects.toThrow();
+    expect(t.subs.get(m.id)!.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+  });
+});
+
+describe("my phase", () => {
+  it("rises to the phase a placement was saved in, plus one, and never falls", async () => {
+    const { t, phases } = mine();
+    t.setMyPhase(1);
+    await t.placeDot(at(10, 20));
+    await t.placeDot(at(30, 20));
+    expect(phases.filter((n, i, a) => a[i - 1] !== n)).toEqual([2, 3]);
+    t.setMyPhase(1);
+    expect(t.myPhase()).toBe(3);
+  });
+  it("does not rise for a vote, or for a removal made by voting on a thing", async () => {
+    const { t, store, phases } = mine();
+    await theirBench(store, "t1", 10, 20);
+    t.absorb(await store.list());
+    await t.voteOn("t1", 1);
+    await t.voteOnThing({ kind: "tree", id: "tree:1", label: "tree", x: 1, y: 1, radiusM: 2, heightM: 5 } as Thing, -1);
+    expect(phases).toEqual([]);
+  });
+});
+
+describe("the flight and the fade of an undo", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const setup = () => {
+    vi.useFakeTimers();
+    const flights: (readonly string[])[] = [];
+    let land = true;
+    const m = mine();
+    m.t.setFlight(async (ids) => { flights.push(ids); return { landed: land }; }, () => false);
+    return { ...m, flights, stop: () => { land = false; } };
+  };
+  it("undoes at the press: the store already shows the change while the camera is still flying", async () => {
+    const { t, store, flights } = setup();
+    const a = await t.placeDot(at(10, 20));
+    const out = await t.history.undo();
+    expect((await store.list()).find((s) => s.id === a.id)!.votes).toEqual([]);
+    expect(flights).toEqual([]);
+    const playing = t.playOutcome(out);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(flights).toEqual([[a.id]]);
+    await vi.advanceTimersByTimeAsync(FADE_MS * 2);
+    await playing;
+  });
+  it("keeps the undone object on the map through the flight, fades it out over FADE_MS, then it is gone", async () => {
+    const { t, store } = setup();
+    const a = await t.placeDot(at(10, 20));
+    t.select(null);
+    const out = await t.history.undo();
+    expect(t.visible().map((s) => s.id)).toEqual([a.id]);
+    expect(t.strength(t.subs.get(a.id)!)).toBe(1);
+    const playing = t.playOutcome(out);
+    await vi.advanceTimersByTimeAsync(FADE_MS / 2);
+    const mid = t.strength(t.subs.get(a.id)!);
+    expect(mid).toBeGreaterThan(0.05);
+    expect(mid).toBeLessThan(0.95);
+    await vi.advanceTimersByTimeAsync(FADE_MS);
+    await playing;
+    expect(t.visible()).toEqual([]);
+    expect((await store.list()).find((s) => s.id === a.id)!.votes).toEqual([]);
+  });
+  it("a touch that stops the flight leaves the change applied: no fade, gone at once", async () => {
+    const { t, stop } = setup();
+    const a = await t.placeDot(at(10, 20));
+    t.select(null);
+    const out = await t.history.undo();
+    stop();
+    await t.playOutcome(out);
+    expect(t.visible()).toEqual([]);
+    expect(t.subs.get(a.id)).toBeDefined();
+  });
+  it("redo flies to the place, then fades the object in from nothing", async () => {
+    const { t } = setup();
+    const a = await t.placeDot(at(10, 20));
+    t.select(null);
+    const first = t.playOutcome(await t.history.undo());
+    await vi.advanceTimersByTimeAsync(FADE_MS * 2);
+    await first;
+    const out = await t.history.redo();
+    expect(t.strength(t.subs.get(a.id)!)).toBe(0);
+    const playing = t.playOutcome(out);
+    await vi.advanceTimersByTimeAsync(FADE_MS * 2);
+    await playing;
+    expect(t.strength(t.subs.get(a.id)!)).toBe(1);
+  });
+  it("under reduced motion there is no flight and no fade, and the object is gone at once", async () => {
+    vi.useFakeTimers();
+    const flights: unknown[] = [];
+    const { t } = mine();
+    t.setFlight(async (ids) => { flights.push(ids); return { landed: true }; }, () => true);
+    const a = await t.placeDot(at(10, 20));
+    t.select(null);
+    const out = await t.history.undo();
+    expect(t.visible()).toEqual([]);
+    expect(await t.playOutcome(out)).toBe("still");
+    expect(flights).toEqual([]);
+    expect(t.subs.get(a.id)).toBeDefined();
+  });
+  it("with no flight hook an undo is just applied", async () => {
+    const { t } = mine();
+    await t.placeDot(at(10, 20));
+    t.select(null);
+    const out = await t.history.undo();
+    expect(t.visible()).toEqual([]);
+    expect(await t.playOutcome(out)).toBe("still");
+  });
+  it("a vote undone flies to its proposal and fades nothing", async () => {
+    const { t, store, flights } = setup();
+    await theirBench(store, "t1", 40, 40);
+    t.absorb(await store.list());
+    await t.voteOn("t1", 1);
+    const out = await t.history.undo();
+    await t.playOutcome(out);
+    expect(flights).toEqual([["t1"]]);
+    expect(t.visible().map((s) => s.id)).toContain("t1");
+  });
+});
+
+describe("the top map decides what the map shows", () => {
+  const sub = (id: string, over: Partial<Submission> = {}): Submission => ({ id, kind: "point", typeId: "add-bench", widthM: 1, shape: "circle", color: "#000", coords: [[1, 1, 0]], authorId: "them", votes: [{ voterId: "them", dir: 1 }], createdAt: 1, phase: 1, ...over });
+  const filter = (selected: string[], phase = 1) => ({ selected: new Set(selected), phase });
+  const ctx = { mine: () => false, protectedIds: new Set<string>() };
+  it("shows what the top map selected, in full", () => {
+    expect(topShows(sub("a"), filter(["a"]), ctx)).toBe(1);
+  });
+  it("hides a proposal of an earlier or later phase that did not make it", () => {
+    expect(topShows(sub("b", { phase: 1 }), filter(["a"], 2), ctx)).toBe(0);
+    expect(topShows(sub("c", { phase: 3 }), filter(["a"], 2), ctx)).toBe(0);
+  });
+  it("draws this phase's losers faint", () => {
+    const k = topShows(sub("b", { phase: 2 }), filter(["a"], 2), ctx);
+    expect(k).toBeGreaterThan(0);
+    expect(k).toBeLessThan(0.5);
+  });
+  it("always shows mine, and what is protected (the selection, the suggestion's target)", () => {
+    expect(topShows(sub("m", { authorId: "me", phase: 5 }), filter([], 1), { ...ctx, mine: (s) => s.authorId === "me" })).toBe(1);
+    expect(topShows(sub("p", { phase: 5 }), filter([], 1), { ...ctx, protectedIds: new Set(["p"]) })).toBe(1);
+  });
+  it("with no filter (Show all) everything shows as it did", () => {
+    expect(topShows(sub("z"), null, ctx)).toBe(1);
+  });
+  it("the tool applies it to visible(), to hit tests, and keeps submissions() whole", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "w", 10, 10); await theirBench(store, "l", 30, 10);
+    t.absorb(await store.list());
+    t.setTopFilter({ selected: new Set(["w"]), phase: 5 });
+    expect(t.visible().map((s) => s.id)).toEqual(["w"]);
+    expect(t.hitTest(30, 10, 1)).toBeNull();
+    expect(t.submissions().map((s) => s.id).sort()).toEqual(["l", "w"]);
+    t.setTopFilter(null);
+    expect(t.visible()).toHaveLength(2);
+  });
+  it("shows the suggestion's target even where the top map hides it", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "t1", 10, 20); await store.vote("t1", "them", 1);
+    t.absorb(await store.list());
+    t.setTopFilter({ selected: new Set(), phase: 9 });
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    await t.placeDot(at(10.5, 20));
+    expect(t.suggestion?.targetId).toBe("t1");
+    expect(t.visible().map((s) => s.id)).toContain("t1");
   });
 });

@@ -119,4 +119,20 @@ describe("the history of this viewer's actions", () => {
     add(h, 1);
     expect(heard).toBe(was);
   });
+
+  it("says where an entry acted and what to show, for the flight: ids always, a fade only where the entry gives one", async () => {
+    const h = new History();
+    h.record({ label: "place Bench", ids: ["b1"], fade: { id: "b1", undo: "out", redo: "in" }, undo: () => "done", redo: () => "done" });
+    h.record({ label: "vote for Bench", ids: ["b2"], undo: () => "done", redo: () => "done" });
+    expect(await h.undo()).toEqual({ did: "done", label: "vote for Bench", ids: ["b2"] });
+    expect(await h.undo()).toEqual({ did: "done", label: "place Bench", ids: ["b1"], fade: { id: "b1", how: "out" } });
+    expect(await h.redo()).toEqual({ did: "done", label: "place Bench", ids: ["b1"], fade: { id: "b1", how: "in" } });
+  });
+
+  it("names what each entry is, so the scope can be read from the stack", () => {
+    const h = new History();
+    h.record({ label: "vote for Bench", kind: "vote", undo: () => "done", redo: () => "done" });
+    expect(h.top()?.kind).toBe("vote");
+  });
 });
+

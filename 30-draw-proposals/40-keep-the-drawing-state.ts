@@ -28,6 +28,13 @@
 // downvote, on mine too), `undoWithdraw` puts it back within UNDO_MS, `showAgain` later); `removeSelected` stays for
 // the admin path only.
 //
+// The selection is a set (2026-11-19): a click selects one, a modified click or box toggles (`toggleSelected`, `toggleIds`),
+// at most MAX_SELECTED; `selectedId` is the one id when exactly one is selected. It is not in the history: Undo covers the
+// shared writes only (votes, joint votes, placements, takes, edits of mine, notes), and each undo or redo is applied at
+// the press, then flown to and faded by `playOutcome` (the camera is the panel's, set with `setFlight`; the fade is
+// `strength`). A placement that lands near someone else's of the same kind offers "Vote for this instead"
+// (`suggestionFor`, `takeInstead`), and the top map (step 45) filters what the map shows (`setTopFilter`, `topShows`).
+//
 // My drawings are always mine to change (`editable`), whoever has voted on them (`othersVoted` says so). Someone
 // else's drawing, once selected, can be shaped too (`shapeable`), but the change never touches theirs: it is saved as
 // a new drawing of mine with my + (`forkedFrom` names theirs), which is selected in its place. Their note and their
@@ -38,11 +45,12 @@
 import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { TYPES_BY_ID, clampWidth, defaultTypeFor, isFixedSize, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, hasSupport, isChange, lengthOf, newId, othersVoted as votedByOthers, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID, clampWidth, defaultTypeFor, isFixedSize, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { changeOf, hasSupport, isChange, lengthOf, netVotes, newId, othersVoted as votedByOthers, type InsteadPair, type Joint, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import type { Suggestion } from "@show-the-ground/05-keep-the-app-state";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
-import { History, type Action, type Replayed } from "./45-remember-the-actions";
+import { History, type Action, type ActionKind, type FadeHow, type Outcome, type Replayed } from "./45-remember-the-actions";
 import { asMove, moveOf, removalOf, thingName, type Thing } from "./65-pick-what-is-there";
 
 export type Mode = "select" | "place" | "path";
@@ -56,7 +64,7 @@ export interface Draft { waypoints: LatLon[]; legs: (Leg | null)[]; cursor: LatL
  *  an end's +) a new leg off an end. */
 export type ReshapeKind = "bend" | "move" | "move-start" | "move-end" | "extend-start" | "extend-end";
 /** What a change touched: the overlay painting, the handles, the chrome, the set of submissions, the selection. */
-export type Change = Partial<Record<"paint" | "handles" | "chrome" | "submissions" | "selection", true>>;
+export type Change = Partial<Record<"paint" | "handles" | "chrome" | "submissions" | "selection" | "joints", true>>;
 
 export interface ToolDeps {
   store: SubmissionStore;
@@ -73,7 +81,97 @@ export interface ToolDeps {
   onError(error: unknown, context: string): void;
   /** A change to someone else's drawing was saved as a new drawing of mine (with my +). */
   onForked?(fork: Submission): void;
+  /** Offer "Vote for this instead" after a placement lands near someone else's (the feature `suggestInstead`). */
+  suggest?: boolean;
+  /** The suggestion came up (or went: null). */
+  onSuggestion?(s: Suggestion | null): void;
+  /** My phase changed (a placement landed in phase n - 1). */
+  onPhase?(phase: number): void;
 }
+
+/** At most this many proposals in a selection (the same guard as a joint). */
+export const MAX_SELECTED = 50;
+/** How long the fade of an undone placement takes, and the longest a proposal is kept on the map waiting for a flight. */
+export const FADE_MS = 450, LINGER_MAX_MS = 6000;
+/** How long a suggestion stays up (ms). */
+export const SUGGEST_MS = 12000;
+/** How faint this phase's losing proposals are drawn on the top map. */
+export const FAINT = 0.3;
+
+/** A box on the screen (any corner first). */
+export interface ScreenBox { x0: number; y0: number; x1: number; y1: number }
+/** The proposals a box on the screen touches: a place whose centre is in it, a path with any node in it (a point every
+ *  NODE_STEP_M along it), a move by where it would go; never a removal. `project` takes local metres to client pixels
+ *  (null where the point is not on screen). */
+export function boxHits(subs: Iterable<Submission>, box: ScreenBox, project: (x: number, y: number, z: number) => [number, number] | null): string[] {
+  const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
+  const inside = (c: XYZ) => { const q = project(c[0], c[1], c[2]); return !!q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1; };
+  const out: string[] = [];
+  for (const s of subs) {
+    if (changeOf(s.typeId)?.action === "remove") continue;
+    if (s.kind === "point") { const c = s.coords[0]; if (c && inside(c)) out.push(s.id); continue; }
+    let hit = false;
+    for (let i = 0; i < s.coords.length && !hit; i++) {
+      const a = s.coords[i]!;
+      if (inside(a)) { hit = true; break; }
+      const b = s.coords[i + 1];
+      if (!b) break;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.floor(len / NODE_STEP_M);
+      for (let k = 1; k <= n && !hit; k++) hit = inside([a[0] + ((b[0] - a[0]) * k) / (n + 1), a[1] + ((b[1] - a[1]) * k) / (n + 1), a[2]]);
+    }
+    if (hit) out.push(s.id);
+  }
+  return out;
+}
+
+/** The name two proposals must share to be "the same kind": a type's id, or for create-your-own its label (trimmed, any
+ *  case); an unresolved create-your-own (no label) has none and never matches. */
+function kindKey(s: Pick<Submission, "typeId" | "label">): string | null {
+  if (s.typeId !== CUSTOM_TYPE_ID) return s.typeId;
+  const l = s.label?.trim().toLowerCase();
+  return l ? `${CUSTOM_TYPE_ID}:${l}` : null;
+}
+/** "Vote for this instead": someone else's proposal of the same kind whose footprint my new object's centre is within
+ *  my own radius (half my larger side) of, or inside, that someone is for. The one with the most votes wins, then the
+ *  nearest, then the older. Objects only. Null when there is none. */
+export function suggestionFor(mineSub: Submission, all: Iterable<Submission>, myId: string | readonly string[], now: number): Suggestion | null {
+  const me = new Set(typeof myId === "string" ? [myId] : myId);
+  const key = kindKey(mineSub), c = mineSub.coords[0];
+  if (mineSub.kind !== "point" || isChange(mineSub) || key === null || !c) return null;
+  const radius = Math.max(mineSub.widthM, mineSub.shape === "square" ? lengthOf(mineSub) : mineSub.widthM) / 2;
+  let best: { s: Submission; d: number; votes: number } | null = null;
+  for (const s of all) {
+    if (s.id === mineSub.id || s.kind !== "point" || isChange(s) || me.has(s.authorId) || !hasSupport(s) || kindKey(s) !== key) continue;
+    if (s.votes.some((v) => me.has(v.voterId) && v.dir === 1)) continue;
+    const d = Math.max(0, distanceTo(s, c[0], c[1]));
+    if (d > radius) continue;
+    const votes = s.votes.filter((v) => v.dir === 1).length;
+    if (!best || votes > best.votes || (votes === best.votes && (d < best.d || (d === best.d && (s.createdAt < best.s.createdAt || (s.createdAt === best.s.createdAt && s.id < best.s.id)))))) best = { s, d, votes };
+  }
+  return best ? { mineId: mineSub.id, targetId: best.s.id, distanceM: best.d, targetVotes: best.votes, expiresAt: now + SUGGEST_MS } : null;
+}
+
+type TopSub = Pick<Submission, "id" | "phase" | "authorId">;
+/** What the top map lets a proposal show: the top map's choice at the phase, and the filter's phase. */
+export interface TopFilter { selected: ReadonlySet<string>; phase: number }
+/** How strongly the top map shows a proposal: 1 if it was chosen, mine or protected (the selection, a suggestion's
+ *  target); this phase's losers faint; everything else (earlier losers, later phases) 0. No filter shows all. */
+export function topShows(s: TopSub, filter: TopFilter | null, ctx: { mine(s: TopSub): boolean; protectedIds: ReadonlySet<string> }): number {
+  if (!filter) return 1;
+  if (filter.selected.has(s.id) || ctx.protectedIds.has(s.id) || ctx.mine(s)) return 1;
+  return (s.phase ?? 1) === filter.phase ? FAINT : 0;
+}
+
+/** 0..1: how much of a lingering proposal shows now: held (1 going out, 0 coming in) until the flight lands, then fading. */
+function lingerStrength(l: { how: FadeHow; t0: number | null }): number {
+  const p = l.t0 === null ? 0 : Math.min(1, (Date.now() - l.t0) / FADE_MS);
+  return l.how === "out" ? 1 - p : p;
+}
+/** Moves the camera to frame these proposals; `landed` is false when a touch stopped it on the way. */
+export type Flight = (ids: readonly string[]) => Promise<{ landed: boolean }>;
+const prefersReducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** A proposal kept on the map (or kept off it) while the camera flies to it, then faded out or in. */
+interface Lingering { sub: Submission; how: FadeHow; t0: number | null; timer: ReturnType<typeof setTimeout> }
 
 export const styleOf = (t: ProposalType): Style => ({ typeId: t.id, widthM: t.defaultWidthM, shape: t.shape, color: t.color });
 /** A drawing's name without the leading "Add" ("Bench", "Planter boxes"): the history's labels, the copy's status line
@@ -179,39 +277,72 @@ interface Reshape {
 
 export class DrawingTool {
   mode: Mode = "select";
-  selectedId: string | null = null;
+  /** The selection, in the order it was made. */
+  private ids: string[] = [];
+  /** The one proposal selected, or null when none or several are. Assigning selects it (or clears). */
+  get selectedId(): string | null { return this.ids.length === 1 ? this.ids[0]! : null; }
+  set selectedId(id: string | null) { this.ids = id ? [id] : []; }
   /** A thing already on the board, selected (65-pick-what-is-there): its here-today card (60) holds the Cast row. Never
    *  with a drawing selected. */
   selectedThing: Thing | null = null;
   /** The thing a placement under way moves: the drawing put down becomes its move-<kind>. */
   movingThing: Thing | null = null;
   showOthers = true;
+  /** Proposals kept on or off the map while the camera flies to them (an undo or a redo), then faded. */
+  private readonly lingering = new Map<string, Lingering>();
+  private flight: Flight | null = null;
+  private reducedMotion: () => boolean = prefersReducedMotion;
+  /** The suggestion on screen, or none. */
+  suggestion: Suggestion | null = null;
+  private suggestionTimer: ReturnType<typeof setTimeout> | null = null;
+  private jointList: Joint[] = [];
+  private phaseNow = 1;
   /** The drawings this viewer hid (kept under HIDDEN_KEY): not shown unless selected, and out of the hotspots' input. */
   private readonly hiddenIds = keptHidden();
   readonly viewerHidden: ViewerHidden = {
     has: (id) => this.hiddenIds.has(id),
-    // the eye's hide and show are this viewer's actions: each one entry in the history
-    hide: (id) => this.setHidden(() => this.hiddenIds.add(id), { label: `hide ${this.nameOfId(id)}`, undo: () => this.viewerHidden.show(id), redo: () => this.viewerHidden.hide(id) }),
-    show: (id) => this.setHidden(() => this.hiddenIds.delete(id), { label: `show ${this.nameOfId(id)}`, undo: () => this.viewerHidden.hide(id), redo: () => this.viewerHidden.show(id) }),
-    showAll: () => {
-      const were = [...this.hiddenIds];
-      this.setHidden(() => this.hiddenIds.clear(), { label: "show all the hidden drawings", undo: () => { for (const id of were) this.viewerHidden.hide(id); }, redo: () => this.viewerHidden.showAll() });
-    },
+    // the eye is not in the history (2026-11-19): Undo covers the shared writes only
+    hide: (id) => this.setHidden(() => this.hiddenIds.add(id)),
+    show: (id) => this.setHidden(() => this.hiddenIds.delete(id)),
+    showAll: () => this.setHidden(() => this.hiddenIds.clear()),
     ids: () => [...this.hiddenIds],
     keepOnly: (ids) => { const keep = new Set(ids); this.setHidden(() => { for (const id of [...this.hiddenIds]) if (!keep.has(id)) this.hiddenIds.delete(id); }); },
   };
-  private setHidden(change: () => void, act?: { label: string; undo: () => void; redo: () => void }): void {
+  private setHidden(change: () => void): void {
     const before = this.hiddenIds.size, had = [...this.hiddenIds].join();
     change();
     if (this.hiddenIds.size === before && [...this.hiddenIds].join() === had) return;
     rememberHidden(this.hiddenIds);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
-    if (act) this.remember(act.label, act.undo, act.redo);
   }
   /** How strongly each drawing shows, from the hotspot step's view and width fade: 0 hidden, under 1 fainter. */
   opacityOf: (s: Submission) => number = () => 1;
-  /** The selection and a drawing being placed always show in full. */
-  strength(s: Submission): number { return s.id === this.selectedId || this.pending.has(s.id) ? 1 : this.opacityOf(s); }
+  /** How strongly a drawing shows: the selection, a drawing being placed and a suggestion's target in full; one fading
+   *  after an undo or a redo by its fade; otherwise the hotspot step's view and width fade, and the top map's (this
+   *  phase's losers faint, the rest hidden). */
+  strength(s: Submission): number {
+    const l = this.lingering.get(s.id);
+    if (l) return lingerStrength(l);
+    if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
+    return this.opacityOf(s) * topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId, protectedIds: this.protectedIds });
+  }
+  /** How strongly an object stands (a translucent copy while it fades in or out, or is a faint loser on the top map):
+   *  1 unless it is fading, and not the hotspot step's fade (their objects stay whole). */
+  objectStrength(s: Submission): number {
+    const l = this.lingering.get(s.id);
+    if (l) return lingerStrength(l);
+    if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
+    return topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId, protectedIds: this.protectedIds });
+  }
+  /** The top map's filter (null shows everything: "Show all", or the feature off). */
+  topFilter: TopFilter | null = null;
+  setTopFilter(f: TopFilter | null): void {
+    const same = f === this.topFilter || (!!f && !!this.topFilter && f.phase === this.topFilter.phase && f.selected.size === this.topFilter.selected.size && [...f.selected].every((id) => this.topFilter!.selected.has(id)));
+    if (same) return;
+    this.topFilter = f;
+    this.deps.onChange({ paint: true, handles: true, chrome: true });
+  }
+  private get protectedIds(): ReadonlySet<string> { return new Set(this.suggestion ? [this.suggestion.targetId] : []); }
   style: Style = styleOf(defaultTypeFor("point"));
   /** The turn a new place gets (degrees clockwise from north): the ghost shows it; a copy takes its original's. */
   placeTurnDeg = 0;
@@ -257,33 +388,25 @@ export class DrawingTool {
   readonly history = new History();
   private selNow(): Sel { return { id: this.selectedId, thing: this.selectedThing }; }
   /** Put a remembered selection back: the thing, the drawing (none when it is gone), or nothing. */
-  private reselect(s: Sel): void { if (s.thing) this.selectExisting(s.thing); else this.select(s.id && this.subs.has(s.id) ? s.id : null); }
+  private reselect(s: Sel): void { if (s.thing) this.selectExisting(s.thing); else this.setSelection(s.id && this.subs.has(s.id) ? s.id : null); }
   private nameOfId(id: string | null): string { const s = id ? this.subs.get(id) : undefined; return s ? plainName(s) : "the drawing"; }
   /** Remember an action whose write `done` is on its way: forgotten if the write is refused; its undo and redo wait for
    *  that write first, then get what it answered. Nothing while a replay runs. */
-  private rememberWrite<T>(done: Promise<T>, label: string, undo: (r: T) => Promise<Replayed> | Replayed, redo: (r: T) => Promise<Replayed> | Replayed): Action | null {
+  private rememberWrite<T>(done: Promise<T>, label: string, undo: (r: T) => Promise<Replayed> | Replayed, redo: (r: T) => Promise<Replayed> | Replayed, meta: Pick<Action, "kind" | "ids" | "fade"> = {}): Action | null {
     if (this.history.replaying) return null;
     // the tool call after the write runs under `silently`, so the replay records nothing of its own
-    const a: Action = { label, undo: async () => { const r = await done; return this.history.silently(() => undo(r)); }, redo: async () => { const r = await done; return this.history.silently(() => redo(r)); } };
+    const a: Action = { label, ...meta, undo: async () => { const r = await done; return this.history.silently(() => undo(r)); }, redo: async () => { const r = await done; return this.history.silently(() => redo(r)); } };
     this.history.record(a);
     done.catch(() => this.history.drop(a));
     return a;
   }
-  /** Remember an action of another step's (the Mine and Others' switches): one entry in the same stack. */
-  remember(label: string, undo: () => void, redo: () => void): void {
-    this.history.record({ label, undo: () => { undo(); return "done"; }, redo: () => { redo(); return "done"; } });
-  }
-  /** A selection changed by this viewer (a click, the card's ×, Escape, a row of a list): one entry, its undo the
-   *  selection before. */
-  private rememberSelection(before: Sel): void {
-    const after = this.selNow();
-    if (this.history.replaying || (before.id === after.id && (before.thing?.id ?? null) === (after.thing?.id ?? null))) return;
-    const label = after.id ? `select ${this.nameOfId(after.id)}` : after.thing ? `select ${thingName(after.thing)}` : before.thing ? `deselect ${thingName(before.thing)}` : `deselect ${this.nameOfId(before.id)}`;
-    const back = (s: Sel): Replayed => { if (s.id && !this.subs.has(s.id)) return "gone"; this.reselect(s); return "done"; };
-    this.history.record({ label, undo: () => back(before), redo: () => back(after) });
-  }
+  /** Kept for the steps that still call it (the Mine and Others' switches): the switches are not in the history any
+   *  more (2026-11-19: Undo covers the shared writes, the panel's back and forward cover views), so nothing is recorded. */
+  remember(_label: string, _undo: () => void, _redo: () => void): void { /* not in the history */ }
 
   selected(): Submission | null { return this.selectedId ? this.subs.get(this.selectedId) ?? null : null; }
+  /** The selection, in the order it was made. */
+  selectedIds(): readonly string[] { return this.ids; }
   /** The kind the type menus and the width limits follow: the selection's, else the armed tool's. */
   kind(): Kind { const sel = this.selected(); return sel ? sel.kind : this.mode === "path" ? "line" : "point"; }
   mine(s: Submission): boolean { return s.authorId === this.deps.authorId; }
@@ -312,8 +435,12 @@ export class DrawingTool {
    *  today", whatever votes its removal carries. */
   visibleChanges(): Submission[] { return this.shown().filter((s) => isChange(s) && (changeOf(s.typeId)!.action !== "remove" || removalLeadsOn(s) || s.id === this.selectedId)); }
   private shown(): Submission[] {
-    return [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || s.id === this.selectedId) && (this.showOthers || this.mine(s) || s.id === this.selectedId)
-      && (!this.hiddenIds.has(s.id) || s.id === this.selectedId) && this.strength(s) > 0);
+    const sel = (id: string) => this.ids.includes(id);
+    const out = [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || sel(s.id) || this.lingering.has(s.id)) && (this.showOthers || this.mine(s) || sel(s.id))
+      && (!this.hiddenIds.has(s.id) || sel(s.id) || this.lingering.has(s.id)) && this.strength(s) > 0);
+    // a proposal dropped from the tool while it fades (an unsaved one withdrawn) still stands from its snapshot
+    for (const [id, l] of this.lingering) if (!this.subs.has(id) && lingerStrength(l) > 0) out.push(l.sub);
+    return out;
   }
   isProvisional(s: Submission | null | undefined): boolean { return !!s && this.pending.has(s.id); }
   /** Put down, but its save failed so far (it stays on the map and is tried again). */
@@ -640,15 +767,20 @@ export class DrawingTool {
       const now = this.subs.get(s.id);
       if (!now) return "gone";
       dropped = this.pending.has(s.id) ? now : null;
+      this.linger(now, "out");
       await this.withdraw(now);
       this.reselect(before);
       return "done";
     }, async (s) => {
       if (dropped) { const d = dropped; dropped = null; await this.putDown(d); return "done"; }
       if (!this.subs.has(s.id)) return "gone";
+      this.linger(this.subs.get(s.id)!, "in");
       await this.showAgain(s.id);
       return "done";
-    });
+    }, { kind: "place", ids: [sub.id], fade: { id: sub.id, undo: "out", redo: "in" } });
+    // a new placement ends any suggestion on screen, and may offer one of its own once it has landed
+    this.dismissSuggestion();
+    if (this.deps.suggest && sub.kind === "point" && !isChange(sub)) void done.then((saved) => { if (!this.isUnsaved(saved) && this.subs.has(saved.id)) this.offerInstead(saved); }, () => undefined);
     return done;
   }
   /** Drop a drawing whose first save failed or was withdrawn before it landed. */
@@ -657,7 +789,7 @@ export class DrawingTool {
     this.unsaved.delete(id);
     this.subs.delete(id);
     this.legCache.delete(id);
-    if (this.selectedId === id) this.selectedId = null;
+    this.unselect(id);
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
   }
   /** Save a drawing put down: the store casts its author's + in the same write, and it stands on the map for everyone.
@@ -680,13 +812,14 @@ export class DrawingTool {
     this.pending.delete(sub.id);
     this.unsaved.delete(sub.id);
     this.retryWait = RETRY_FIRST_MS;
+    this.placed(saved);
     const local = this.subs.get(sub.id);
     const legs = this.legCache.get(sub.id);
     if (sub.id !== saved.id) { this.subs.delete(sub.id); this.legCache.delete(sub.id); if (legs) this.legCache.set(saved.id, legs); }
     const changed = local && local !== sub && !sameDrawing(local, saved) ? { ...local, id: saved.id, authorId: saved.authorId, authorName: saved.authorName, votes: saved.votes, createdAt: saved.createdAt } : null;
     this.stored.set(saved.id, saved);
     this.subs.set(saved.id, changed ?? saved);
-    if (this.selectedId === sub.id) this.selectedId = saved.id;
+    this.ids = this.ids.map((x) => (x === sub.id ? saved.id : x));
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
     if (changed) return this.save(changed);
     return saved;
@@ -733,7 +866,7 @@ export class DrawingTool {
       if (!now) return "gone";
       await this.withdraw(now, dir);
       return "done";
-    });
+    }, { kind: "vote", ids: [sel.id] });
     if (mark && this.lastWithdrawn === mark) mark.entry = entry;
     return done;
   }
@@ -795,7 +928,7 @@ export class DrawingTool {
       await this.withdraw(now);
       this.reselect(before);
       return "done";
-    }, async () => { if (!this.subs.has(id)) return "gone"; await this.showAgain(id); return "done"; });
+    }, async () => { if (!this.subs.has(id)) return "gone"; await this.showAgain(id); return "done"; }, { kind: "vote", ids: [id] });
     await done;
   }
   /** Swap the store under the tool (the votes API answered after a start without it): every drawing of mine kept in
@@ -806,7 +939,7 @@ export class DrawingTool {
     this.deps.store = next.store; this.deps.authorId = next.authorId; this.deps.voterId = next.voterId;
     for (const s of [...this.subs.values()]) {
       if (this.pending.has(s.id)) continue; // not saved anywhere yet: it goes with the retries as it is
-      if (s.authorId !== was || !hasSupport(s)) { this.subs.delete(s.id); this.stored.delete(s.id); this.legCache.delete(s.id); if (this.selectedId === s.id) this.selectedId = null; continue; }
+      if (s.authorId !== was || !hasSupport(s)) { this.subs.delete(s.id); this.stored.delete(s.id); this.legCache.delete(s.id); this.unselect(s.id); continue; }
       this.subs.set(s.id, { ...s, authorId: next.authorId, authorName: undefined, votes: [], othersVoted: undefined });
       this.stored.delete(s.id);
       this.pending.add(s.id);
@@ -837,7 +970,7 @@ export class DrawingTool {
         await this.withdraw(now);
         this.reselect(before);
         return "done";
-      }, async (f) => { if (!this.subs.has(f.id)) return "gone"; await this.showAgain(f.id); return "done"; });
+      }, async (f) => { if (!this.subs.has(f.id)) return "gone"; await this.showAgain(f.id); return "done"; }, { kind: "place", ids: [sub.id] });
       return made;
     }
     const done = this.writing(() => this.deps.store.update(sub)).then((saved) => {
@@ -845,7 +978,7 @@ export class DrawingTool {
       this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
       return saved;
     });
-    if (label && was) this.rememberWrite(done, label, (saved) => this.repatch(saved.id, saved, was, before), (saved) => this.repatch(saved.id, was, saved, before));
+    if (label && was) this.rememberWrite(done, label, (saved) => this.repatch(saved.id, saved, was, before), (saved) => this.repatch(saved.id, was, saved, before), { kind: "edit", ids: [sub.id] });
     return done;
   }
   /** Undo or redo an edit: the fields that differ between `from` and `to` set to `to`'s on the drawing as it stands,
@@ -880,6 +1013,7 @@ export class DrawingTool {
     let saved: Submission;
     try { saved = await this.writing(() => this.deps.store.add(copy)); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
     this.keep(saved);
+    this.placed(saved);
     this.selectedId = saved.id;
     this.deps.onForked?.(saved);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
@@ -908,11 +1042,10 @@ export class DrawingTool {
   private zAt(x: number, y: number): number { return this.deps.toXYZ(this.deps.toLatLon([x, y, 0]))[2]; }
   /** Select a thing already on the board (or none): the drawing selection goes; its panel offers Remove and Move. */
   selectExisting(t: Thing | null): void {
-    const before = this.selNow();
-    this.selectedId = null;
+    this.dismissSuggestion();
+    this.ids = [];
     this.selectedThing = t;
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
-    this.rememberSelection(before);
   }
   /** My − on the selected thing (voteOnThing), its removal made if there is none; the thing stays selected. Refused
    *  outside the editable area. (The checks' handle; the card's − does the same.) */
@@ -950,7 +1083,7 @@ export class DrawingTool {
     this.thingVotes.set(t.id, run);
     if (was !== dir) {
       const again = async (d: 1 | -1 | 0): Promise<Replayed> => { await this.voteOnThing(t, d); this.reselect(sel); return "done"; };
-      this.rememberWrite(run, dir === 1 ? `vote to keep ${n}` : dir === -1 ? `vote to remove ${n}` : `take your vote on ${n} back`, () => again(was), () => again(dir));
+      this.rememberWrite(run, dir === 1 ? `vote to keep ${n}` : dir === -1 ? `vote to remove ${n}` : `take your vote on ${n} back`, () => again(was), () => again(dir), { kind: "vote" });
     }
     try { return await run; } finally { if (this.thingVotes.get(t.id) === run) this.thingVotes.delete(t.id); }
   }
@@ -1016,21 +1149,164 @@ export class DrawingTool {
     if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next, true);
   }
 
-  // ── selection, style, votes, notes ─────────────────────────────────────
-  /** Select a drawing (or none): this viewer's choice, one entry in the history when it changes the selection. */
-  select(id: string | null): void {
-    const before = this.selNow();
-    this.setSelection(id);
-    this.rememberSelection(before);
+  // ── the flight and the fade of an undo or a redo ──────────────────────
+  /** The camera hook (86's flyTo, wired by the front door) and whether motion is reduced (the page's setting). With no hook,
+   *  or under reduced motion, an undo or a redo is only applied. */
+  setFlight(fly: Flight | null, reduced: () => boolean = prefersReducedMotion): void { this.flight = fly; this.reducedMotion = reduced; }
+  private animates(): boolean { return !!this.flight && !this.reducedMotion(); }
+  /** Keep a proposal on the map (going out) or off it (coming in) until `playOutcome` has flown to it. */
+  private linger(sub: Submission, how: FadeHow): void {
+    if (!this.animates()) return;
+    this.dropLinger(sub.id);
+    const timer = setTimeout(() => this.dropLinger(sub.id), LINGER_MAX_MS);
+    this.lingering.set(sub.id, { sub, how, t0: null, timer });
   }
-  /** Put the selection back without remembering it (00: a press that grabbed a drawing turned out to be a click). */
+  private dropLinger(id: string): void {
+    const l = this.lingering.get(id);
+    if (!l) return;
+    clearTimeout(l.timer);
+    this.lingering.delete(id);
+    this.deps.onChange({ paint: true, handles: true, chrome: true });
+  }
+  /** What an undo or a redo found, shown: the camera flies to the proposals, then the one that came or went fades. The
+   *  change is already applied (at the press), so a touch that stops the flight leaves it done: no fade, and "still". */
+  async playOutcome(out: Outcome): Promise<"flown" | "still"> {
+    if (out.did !== "done" || !this.animates() || !out.ids?.length) { this.dropLingers(); return "still"; }
+    let landed = false;
+    try { landed = (await this.flight!(out.ids)).landed; } catch { landed = false; }
+    const l = out.fade ? this.lingering.get(out.fade.id) : undefined;
+    if (!landed) { this.dropLingers(); return "still"; }
+    if (l) {
+      l.t0 = Date.now();
+      while (Date.now() - l.t0 < FADE_MS && this.lingering.get(out.fade!.id) === l) {
+        this.deps.onChange({ paint: true, handles: true });
+        await new Promise<void>((r) => setTimeout(r, 16));
+      }
+    }
+    this.dropLingers();
+    return "flown";
+  }
+  private dropLingers(): void { for (const id of [...this.lingering.keys()]) this.dropLinger(id); }
+
+  // ── my phase: 1 + the placements I have made ──────────────────────────
+  /** My phase now (from /api/me at start, then each placement's phase + 1); it never falls. */
+  myPhase(): number { return this.phaseNow; }
+  setMyPhase(n: number): void {
+    if (n <= this.phaseNow) return;
+    this.phaseNow = n;
+    this.deps.onPhase?.(n);
+  }
+  /** A placement landed in phase `saved.phase`: I am in the next one. */
+  private placed(saved: Submission): void { if (saved.phase !== undefined) this.setMyPhase(saved.phase + 1); }
+
+  // ── joint votes: conditional + on the members of a set of proposals ───
+  /** The joints the store knows (the last list absorbed, and the ones made here since). */
+  joints(): readonly Joint[] { return this.jointList; }
+  /** Take the store's list of joints as the truth (every poll). */
+  absorbJoints(list: readonly Joint[]): void {
+    if (JSON.stringify(list) === JSON.stringify(this.jointList)) return;
+    this.jointList = [...list];
+    this.deps.onChange({ chrome: true, joints: true });
+  }
+  private keepJoint(j: Joint): void {
+    const i = this.jointList.findIndex((x) => x.id === j.id);
+    if (i >= 0) this.jointList[i] = j; else this.jointList.push(j);
+    this.deps.onChange({ chrome: true, joints: true });
+  }
+  /** Vote together: the joint of exactly `ids` is made if need be, and my conditional + is set (`dir` 1) or cleared (0) on
+   *  `members` of it. One entry in the history, its undo the members it changed set back (the others stay). */
+  async voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void> {
+    this.dismissSuggestion();
+    const joint = await this.writing(() => this.deps.store.saveJoint(ids));
+    this.keepJoint(joint);
+    const had = new Set(joint.votes.filter((v) => v.voterId === this.deps.authorId).map((v) => v.submissionId));
+    const changed = [...new Set(members)].filter((id) => (dir === 1) !== had.has(id));
+    if (!changed.length) return;
+    const apply = async (m: readonly string[], d: 1 | 0): Promise<Replayed> => { this.keepJoint(await this.writing(() => this.deps.store.voteJoint(joint.id, m, d))); this.setSelectionTo(ids); return "done"; };
+    const done = this.writing(() => this.deps.store.voteJoint(joint.id, changed, dir)).then((j) => { this.keepJoint(j); });
+    this.rememberWrite(done, dir === 1 ? `vote for ${ids.length} together` : `take back your vote for ${changed.length} of ${ids.length} together`,
+      () => apply(changed, dir === 1 ? 0 : 1), () => apply(changed, dir), { kind: "joint-vote", ids: [...ids] });
+    await done;
+  }
+
+  // ── "Vote for this instead": the suggestion, and the take ─────────────
+  /** A placement landed: offer the nearest same-kind proposal someone is for. */
+  private offerInstead(saved: Submission): void {
+    const mineNow = this.subs.get(saved.id);
+    if (!mineNow || !hasSupport(mineNow) || this.suggestion) return;
+    const others = [...this.subs.values()].filter((x) => hasSupport(x));
+    const s = suggestionFor(mineNow, others, [this.deps.authorId, this.deps.voterId], Date.now());
+    if (s) this.setSuggestion(s);
+  }
+  private setSuggestion(s: Suggestion | null): void {
+    if (this.suggestionTimer) { clearTimeout(this.suggestionTimer); this.suggestionTimer = null; }
+    this.suggestion = s;
+    if (s) this.suggestionTimer = setTimeout(() => { this.suggestionTimer = null; this.dismissSuggestion(); }, Math.max(0, s.expiresAt - Date.now()));
+    this.deps.onSuggestion?.(s);
+    this.deps.onChange({ paint: true, handles: true, chrome: true });
+  }
+  /** Keep mine (or any other action, or 12 s): the suggestion goes, and what was placed stays. */
+  dismissSuggestion(): void { if (this.suggestion) this.setSuggestion(null); }
+  /** Take the suggestion: mine is converted in one write (hidden, never deleted; my + and my phase go to the other), the
+   *  other is selected. One entry in the history; its undo puts mine back and takes my + off the other. */
+  async takeInstead(mineId: string, targetId: string): Promise<void> {
+    const name = this.nameOfId(mineId);
+    const apply = async (how: "take" | "untake"): Promise<InsteadPair> => {
+      const pair = await this.writing(() => (how === "take" ? this.deps.store.instead(mineId, targetId) : this.deps.store.undoInstead(mineId, targetId)));
+      this.keep(pair.mine); this.keep(pair.target);
+      this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+      return pair;
+    };
+    const done = apply("take");
+    this.rememberWrite(done, `vote for the ${name} already there instead of placing your own`, async (): Promise<Replayed> => {
+      const now = this.subs.get(mineId);
+      if (now) this.linger(now, "in");
+      await apply("untake");
+      this.setSelection(mineId);
+      return "done";
+    }, async (): Promise<Replayed> => {
+      const now = this.subs.get(mineId);
+      if (now) this.linger(now, "out");
+      await apply("take");
+      this.setSelection(targetId);
+      return "done";
+    }, { kind: "take", ids: [mineId, targetId], fade: { id: mineId, undo: "in", redo: "out" } });
+    await done;
+    this.dismissSuggestion();
+    this.setSelection(targetId);
+  }
+
+  // ── selection, style, votes, notes ─────────────────────────────────────
+  /** Take one proposal out of the selection (it is gone from the tool). */
+  private unselect(id: string): void { if (this.ids.includes(id)) this.ids = this.ids.filter((x) => x !== id); }
+  /** Select a drawing (or none): this viewer's choice (not in the history: the panel's back and forward cover views). */
+  select(id: string | null): void { this.selectIds(id ? [id] : []); }
+  /** Select these proposals, in this order: the ones the tool knows, each once, at most MAX_SELECTED. Any selection
+   *  ends a suggestion on screen. */
+  selectIds(ids: readonly string[]): void {
+    this.dismissSuggestion();
+    this.setSelectionTo(ids);
+  }
+  /** Add a proposal to the selection, or take it out if it is there (a modified click). */
+  toggleSelected(id: string): void { this.toggleIds([id]); }
+  /** Toggle each (a box with a modifier: the same rule as a modified click, so it can deselect too). */
+  toggleIds(ids: readonly string[]): void {
+    const next = [...this.ids];
+    for (const id of ids) { const i = next.indexOf(id); if (i >= 0) next.splice(i, 1); else if (this.subs.has(id)) next.push(id); }
+    this.selectIds(next);
+  }
+  /** Put the selection back without announcing it as the viewer's choice (00: a press that grabbed a drawing turned out to be a click). */
   reselectQuietly(id: string | null): void { if (this.selectedId !== id) this.setSelection(id && this.subs.has(id) ? id : null); }
-  /** Select without remembering it: the tool's own steps (a placement, a withdrawal, a grab, Show again). */
-  private setSelection(id: string | null): void {
-    this.selectedId = id;
+  /** Select without ending a suggestion: the tool's own steps (a placement, a withdrawal, a grab, Show again). */
+  private setSelection(id: string | null): void { this.setSelectionTo(id ? [id] : []); }
+  private setSelectionTo(ids: readonly string[]): void {
+    const next = [...new Set(ids)].filter((id) => this.subs.has(id)).slice(0, MAX_SELECTED);
+    const same = next.length === this.ids.length && next.every((id, i) => id === this.ids[i]);
+    if (same && !this.selectedThing) return;
+    this.ids = next;
     this.selectedThing = null;
-    const s = id ? this.subs.get(id) : undefined;
-    if (s) this.style = { typeId: s.typeId, widthM: s.widthM, shape: s.shape ?? this.style.shape, color: s.color };
+    const only = next.length === 1 ? this.subs.get(next[0]!) : undefined;
+    if (only) this.style = { typeId: only.typeId, widthM: only.widthM, shape: only.shape ?? this.style.shape, color: only.color };
     this.deps.onChange({ paint: true, handles: true, chrome: true, selection: true });
   }
   /** Style changes apply to the selection (saved unless `quiet`, as while a slider moves) and to new drawings. */
@@ -1090,27 +1366,34 @@ export class DrawingTool {
       this.deps.onChange({ chrome: true });
       return "done";
     };
-    this.rememberWrite(done, `edit the note on ${plainName(sel)}`, () => again(was), () => again(note));
+    this.rememberWrite(done, `edit the note on ${plainName(sel)}`, () => again(was), () => again(note), { kind: "note", ids: [sel.id] });
     await done;
   }
   private async noteOn(sel: Submission, note: string | null): Promise<void> {
     this.keep(await this.writing(() => this.deps.store.update({ ...sel, note })));
     this.deps.onChange({ submissions: true });
   }
+  /** Vote on the selection (one proposal selected). */
   async vote(dir: 1 | -1 | 0): Promise<void> {
-    const id = this.selectedId, sel = this.selected();
+    const id = this.selectedId;
     if (!id) return;
-    // a drawing on its way to the store already carries its author's +
-    if (this.isProvisional(sel)) return;
-    const was = sel ? this.myVoteOn(sel) : 0, before = this.selNow();
-    const done = this.voteOn(id, dir);
+    await this.voteOn(id, dir);
+  }
+  /** Vote on any proposal by id (a row of the panel): one entry in the history, its undo the vote before, which flies to
+   *  the proposal and selects it. A drawing on its way to the store already carries its author's +. */
+  async voteOn(id: string, dir: 1 | -1 | 0): Promise<void> {
+    const sub = this.subs.get(id);
+    if (!sub || this.isProvisional(sub)) return;
+    this.dismissSuggestion();
+    const was = this.myVoteOn(sub);
+    const done = this.castVote(id, dir);
     if (was !== dir) {
-      const again = async (d: 1 | -1 | 0): Promise<Replayed> => { if (!this.subs.has(id)) return "gone"; await this.voteOn(id, d); this.reselect(before); return "done"; };
-      this.rememberWrite(done, voteLabel(dir, this.nameOfId(id)), () => again(was), () => again(dir));
+      const again = async (d: 1 | -1 | 0): Promise<Replayed> => { if (!this.subs.has(id)) return "gone"; await this.castVote(id, d); this.setSelection(id); return "done"; };
+      this.rememberWrite(done, voteLabel(dir, this.nameOfId(id)), () => again(was), () => again(dir), { kind: "vote", ids: [id] });
     }
     await done;
   }
-  private async voteOn(id: string, dir: 1 | -1 | 0): Promise<void> {
+  private async castVote(id: string, dir: 1 | -1 | 0): Promise<void> {
     this.keep(await this.writing(() => this.deps.store.vote(id, this.deps.voterId, dir)));
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
   }
@@ -1128,6 +1411,7 @@ export class DrawingTool {
     this.deps.onChange({ submissions: true });
   }
   setMode(m: Mode): void {
+    this.dismissSuggestion();
     this.cancelDraft();
     this.cancelReshape();
     // a move under way is dropped with its armed type
@@ -1182,7 +1466,7 @@ export class DrawingTool {
       this.stored.set(s.id, s);
       if (!have || JSON.stringify(have) !== JSON.stringify(s)) { this.subs.set(s.id, s); this.legCache.delete(s.id); dirty = true; }
     }
-    for (const id of [...this.subs.keys()]) if (!seen.has(id) && !this.pending.has(id)) { this.subs.delete(id); this.stored.delete(id); dirty = true; if (id === this.selectedId) { this.selectedId = null; unselected = true; } }
+    for (const id of [...this.subs.keys()]) if (!seen.has(id) && !this.pending.has(id)) { this.subs.delete(id); this.stored.delete(id); dirty = true; if (this.ids.includes(id)) { this.unselect(id); unselected = true; } }
     if (dirty) this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, ...(unselected ? { selection: true } : {}) });
     return dirty;
   }

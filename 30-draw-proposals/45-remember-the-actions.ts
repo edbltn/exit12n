@@ -1,6 +1,7 @@
 // This viewer's own actions, remembered so they can be undone and redone (Eric, 2026-11-03: "an undo/redo button on
-// the bottom left that undoes your last action"). One stack for everything: a selection, a vote, a placement, a shape
-// change, a note, an eye, a switch. Each entry is built by the tool at the moment its action is applied, its inverse
+// the bottom left that undoes your last action"). One stack for the shared writes (2026-11-19: votes, joint votes,
+// placements, takes, edits to my own drawings, notes; a selection, the eye and the switches are not in it: the panel's
+// back and forward cover views). Each entry is built by the tool at the moment its action is applied, its inverse
 // captured from the state before; undo and redo run through the tool's own methods, so every write reaches the store
 // as an ordinary one and the app's events fire. While an entry replays, the history is `replaying` and the tool
 // records nothing. At most DEPTH entries; a new action clears what could be redone; nothing outlives the page.
@@ -8,9 +9,19 @@
 /** What an entry's undo or redo found: done, or the drawing it acts on is gone (someone else removed it). */
 export type Replayed = "done" | "gone";
 
+/** What an entry is (the scope of undo: the shared writes). */
+export type ActionKind = "vote" | "joint-vote" | "place" | "take" | "edit" | "note";
+/** How an undo or a redo shows its drawing: it fades out (a placement undone) or in (a placement redone). */
+export type FadeHow = "out" | "in";
+
 export interface Action {
-  /** What it did, in a few words: "place Bench", "vote for Bench", "select Planter boxes". */
+  /** What it did, in a few words: "place Bench", "vote for Bench", "edit the note on Bench". */
   label: string;
+  kind?: ActionKind;
+  /** The proposals it acted on: where the camera flies when it is undone or redone. */
+  ids?: readonly string[];
+  /** A drawing that appears or disappears with it, and how each replay shows that. */
+  fade?: { id: string; undo: FadeHow; redo: FadeHow };
   undo(): Promise<Replayed> | Replayed;
   redo(): Promise<Replayed> | Replayed;
 }
@@ -21,7 +32,7 @@ export const DEPTH = 50;
 export const GONE = "Nothing to undo: that drawing is gone";
 
 /** What undo() or redo() did: replayed an entry, skipped one whose drawing is gone, or had nothing to do. */
-export type Outcome = { did: "done" | "gone"; label: string } | { did: "empty" };
+export type Outcome = { did: "done" | "gone"; label: string; ids?: readonly string[]; fade?: { id: string; how: FadeHow } } | { did: "empty" };
 
 export class History {
   private readonly done: Action[] = [];
@@ -83,7 +94,7 @@ export class History {
       let r: Replayed;
       try { r = await this.silently(() => a[how]()); } catch (e) { from.push(a); throw e; }
       if (r === "done") to.push(a);
-      return { did: r, label: a.label };
+      return { did: r, label: a.label, ...(a.ids ? { ids: a.ids } : {}), ...(r === "done" && a.fade ? { fade: { id: a.fade.id, how: a.fade[how] } } : {}) };
     });
     this.chain = run.catch(() => undefined);
     return run.finally(() => { this.queued--; this.changed(); });
