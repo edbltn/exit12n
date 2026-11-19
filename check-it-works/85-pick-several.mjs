@@ -233,8 +233,8 @@ try {
 
     await step("Group mode taps", async () => {
       if (!onThePhone) throw new Error(`the benches are not all on the phone's map: ${JSON.stringify(pat)}`);
-      // the panel's "Select several" button (track C) when it is there; else the state the pointer reads
-      const button = await p.page.$("#select-several, [data-select-several]");
+      // the "Select several" button on show (the panel's head on a desk, the dock's on a phone with the panel closed: track C) when it is there; else the state the pointer reads
+      const button = await p.page.$("#select-several:visible, #dock-select-several:visible, [data-select-several]:visible");
       if (button) await button.tap().catch(() => button.click()); else await p.page.evaluate(() => { window.exit12n.state.groupMode = true; });
       await tap(pat.A); const one = await pset([PA.id]);
       await tap(pat.B); const two = await pset([PA.id, PB.id]);
