@@ -857,7 +857,11 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-head { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--control-compact); margin-bottom: var(--space-3); }
 .panel-nav { display: flex; flex: none; }
 .panel-title { flex: 1; min-width: 0; margin: 0; font-size: var(--font-title); font-weight: var(--weight-strong); color: var(--ink-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.panel-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-left: auto; }
+.panel-actions .textbtn { min-height: var(--control-compact); padding: 0 var(--space-2); font-size: var(--font-caption); text-transform: none; letter-spacing: 0; }
+.panel-actions .textbtn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+/* a proposal's card names it already (icon, name, its line): the panel's own title stays for a screen reader only */
+#rail[data-view="proposal"] .panel-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .panel-arrow, .panel-close { flex: none; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 .panel-arrow:hover:not(:disabled), .panel-close:hover { background: var(--hover-bg); }
 .panel-arrow:disabled { opacity: .25; cursor: default; }

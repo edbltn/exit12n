@@ -11,6 +11,7 @@
 // goes by their account's name. `?name=` sets the name silently (the checks use it).
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
+import { FEATURES } from "./12-know-the-area";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
 /** Whether a first visit is asked what to call it: the area's own choice (its file's `askName`). Exit 12N, which has no
@@ -86,6 +87,21 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   };
   if (returned === "ok" && session.signedIn) sayWhenReady(`Signed in with City Edit as ${people.myName}`, "info");
   if (returned === "failed") sayWhenReady("Signing in with City Edit did not finish: you keep your name here", "error");
+
+  // the sign-in row at the foot of Mine (the panel's view of what is mine), where accounts are on and the server can sign in
+  const mineHost = FEATURES.accounts ? document.getElementById("panel-mine") : null;
+  if (mineHost) {
+    const row = Object.assign(document.createElement("div"), { id: "mine-sign-in" });
+    mineHost.appendChild(row);
+    const here = () => location.href.split("#")[0]!;
+    const paint = () => {
+      row.innerHTML = signInRowHtml({ accounts: true, enabled: session.enabled, signedIn: people.signedIn, name: people.myName });
+      row.querySelector("#sign-in")?.addEventListener("click", () => { people.signInUrl(here()).then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+      // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
+      row.querySelector("#sign-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Signing out")); });
+    };
+    paint();
+  }
 
   const plate = document.createElement("div");
   plate.className = "plate name-plate";

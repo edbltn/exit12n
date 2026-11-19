@@ -234,7 +234,7 @@ describe("the title", () => {
     expect(panelTitle({ kind: "top", phase: null }, null)).toBe("Top proposals");
     expect(panelTitle({ kind: "mine" }, null)).toBe("Mine");
     expect(panelTitle({ kind: "hotspots" }, null)).toBe("Hotspots");
-    expect(panelTitle({ kind: "joint", ids: ["a", "b", "c"] }, null)).toBe("3 proposals together");
+    expect(panelTitle({ kind: "joint", ids: ["a", "b", "c"] }, null)).toBe("3 selected");
     expect(panelTitle(P("a"), "Bench")).toBe("Bench");
     expect(panelTitle(P("a"), null)).toBe("Proposal");
     expect(panelTitle(null, null)).toBe("");

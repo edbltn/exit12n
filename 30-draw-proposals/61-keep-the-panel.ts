@@ -168,7 +168,7 @@ export function panelTitle(view: PanelView | null, name: string | null): string 
   if (view.kind === "top") return "Top proposals";
   if (view.kind === "mine") return "Mine";
   if (view.kind === "hotspots") return "Hotspots";
-  if (view.kind === "joint") return `${view.ids.length} proposals together`;
+  if (view.kind === "joint") return `${view.ids.length} selected`;
   return name ?? "Proposal";
 }
 
@@ -247,19 +247,17 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     back.disabled = !stack.canBack(); fwd.disabled = !stack.canForward();
     publishInset();
   };
-  const shows = (v: PanelView | null) => !!v;
+  let lastKind: ViewKind | null = null;
   stack.on((view, cause) => {
-    if (!sameView(view, null) && (cause === "open" || userDetent === null)) {
-      // a view of another kind lands where its kind lands; the same kind keeps the detent the hand chose
-      detent = userDetent ?? defaultDetent(view, o.phone());
-    }
-    if (cause === "open") userDetent = userDetent !== null && view && lastKind === view.kind ? userDetent : null;
-    lastKind = view?.kind ?? null;
-    if (!shows(view)) rail.dataset.closed = "1"; else delete rail.dataset.closed;
+    // a view of another kind lands where its kind lands; the same kind keeps the detent the hand chose
+    const kind = view?.kind ?? null;
+    if (kind !== lastKind) userDetent = null;
+    lastKind = kind;
+    if (view) detent = userDetent ?? defaultDetent(view, o.phone());
+    if (!view) rail.dataset.closed = "1"; else delete rail.dataset.closed;
     paint();
     for (const l of [...listeners]) l(view, cause);
   });
-  let lastKind: ViewKind | null = null;
 
   back.addEventListener("click", () => stack.back());
   fwd.addEventListener("click", () => stack.forward());
