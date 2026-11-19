@@ -217,3 +217,43 @@ def test_the_clay_courts_are_said_as_clay_and_are_the_ones_at_w_95th_and_w_96th(
         assert found is not None, said
         place = found[0]
         assert place["nearStreet"] in (95, 96), (said, near, place["id"])
+
+
+def test_gazetteer_is_additive_area_aware_and_source_backed(built):
+    key, index = built
+    features = index['features']
+    assert len({f['id'] for f in features}) == len(features)
+    assert all(f['source'] and f['geometry'] in ('point', 'line', 'area') for f in features)
+    ramp = [f for f in features if f['kind'] == 'ramp']
+    if key:
+        assert not ramp
+    else:
+        assert len(ramp) == 1
+        assert 'Exit 12N' in ramp[0]['aka']
+        assert ramp[0]['ends']['top'] == [-24.2, -15.8]
+        assert ramp[0]['ends']['bottom'] == [-521.1, -789.1]
+        assert any(z is not None for z in ramp[0]['elevations'][0])
+
+
+def test_long_named_paths_have_one_shared_geometry(built):
+    key, index = built
+    streets = bvi.read(bvi.data('10-fetch-the-ground', key, 'streets.json', ROOT))['ways']
+    for w in streets:
+        if (w.get('name') and w['kind'] in bvi.PATH_KINDS and bvi.numbered(w['name']) is None
+                and any(p['label'] == w['name'] or p['label'].startswith(w['name'] + ' at W ') for p in leaves(index))):
+            matching = [f for f in index['features'] if f['label'] == w['name'] and f['geometry'] == 'line']
+            assert matching, w['name']
+            assert any(w['pts'] == part for f in matching for part in f['parts'])
+
+
+def test_dem_samples_use_cell_centres_not_pixel_corners():
+    from measure_in_local_metres import local_xy
+    meta = bvi.read(bvi.data('10-fetch-the-ground', '', 'heights.json', ROOT))
+    values = bvi.array.array('h', bvi.gzip.decompress(bvi.data('10-fetch-the-ground', '', 'heights.i16.gz', ROOT).read_bytes()))
+    row, col = 800, 800
+    # Inside the southeast portion of this pixel; nearest centre remains this pixel.
+    lon = meta['bbox'][0] + (col + 0.9) * meta['cellLonDeg']
+    lat = meta['bbox'][3] - (row + 0.9) * meta['cellLatDeg']
+    xy = local_xy(lat, lon, (meta['origin']['lat'], meta['origin']['lon']))
+    expected = round(values[row * meta['width'] + col] * meta['int16']['scale'] + meta['int16']['offset'], 2)
+    assert bvi.elevation_sampler('', ROOT)(*xy) == expected

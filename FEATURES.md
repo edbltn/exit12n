@@ -168,6 +168,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   11/1 move-remove report. done (measured).
 
 ## Paths
+- Spoken paths from two named or relative endpoints (11/18): paired map-derived place resolution, one Confirm, a surface-constrained curve and two editable end waypoints; failed/ambiguous ends place nothing. done; staging verified, shipped through PR #23. Verify: check 83; unit tests beside the voice flow, endpoint resolver and surface router. Riverside keeps its restricted point menu.
 - Press-and-drag draws along the terrain's shortest path; drag the body to reshape; two points make it votable;
   route presets with icons; hover state; kites while dragging (10/23 notes, 10/24). done, live.
 - Hovered waypoint circles on a 0.5 m grid, filled while dragging, click to remove, only until others vote (10/24

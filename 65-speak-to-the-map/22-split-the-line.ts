@@ -63,10 +63,33 @@ export function splitTheLine(said: string): Split {
   return whole;
 }
 
+/** A route keeps two endpoint descriptions for one contextual lookup. Missing ends are empty strings. */
+export interface SplitRoute { thing: string; from: string; to: string }
+export function splitRouteLine(said: string): SplitRoute | null {
+  if (!ADDING.test(said) || /^(?:please\s+)?(?:show|find|where|go|take|hide|what)\b/i.test(said)) return null;
+  const clean = tidy(said.replace(POLITE, ""));
+  const join = /\b(from|between)\s+/i.exec(clean);
+  if (!join || /\bacross\s+$/i.test(clean.slice(0, join.index))) return null;
+  const thing = tidy(clean.slice(0, join.index));
+  const ends = clean.slice(join.index + join[0].length);
+  const delimiter = join[1]!.toLowerCase() === "between" ? /\s+and(?:\s+|$)/i : /\s+to(?:\s+|$)/i;
+  const d = delimiter.exec(ends);
+  return { thing, from: tidy(d ? ends.slice(0, d.index) : ends), to: tidy(d ? ends.slice(d.index + d[0].length) : "") };
+}
+
 // what comes before the thing: "add", "put", "place" ... or "I want", "we need", "could you add", "I'd like" ... and "please"
 const COMMAND = /^(?:(?:please|can you|could you|would you|i(?:'|’)d like to|i would like to|i want to|let(?:'|’)s|we should|we could)\s+)*(?:(?:add|put|place|build|install|plant|create|make)\s+|(?:i|we)\s+(?:want|need|would like|(?:'|’)d like|wish for|could use|should have)\s+|(?:i|we)(?:'|’)d like\s+|(?:there should be|we need|i need|i want|want|need|get)\s+)?/i;
 const ARTICLES = /^(?:(?:a|an|the|another|new|one more|one|some|more)\s+)+/i;
 const normal = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Whether the requested thing starts with a type's spoken name, allowing a following description. */
+export function startsWithType(said: string, names: readonly string[]): boolean {
+  const described = normal(tidy(said).replace(COMMAND, "")).replace(ARTICLES, "");
+  return names.some((n) => {
+    const name = normal(n).replace(ARTICLES, "");
+    return !!name && (described === name || described.startsWith(name + " "));
+  });
+}
 
 /** The note a line leaves: what was said beyond the type's own name, as heard, without the command ("add", "place",
  *  "put") and without the place ("here", "by the tennis courts"). Null when the line said nothing more than the type. */

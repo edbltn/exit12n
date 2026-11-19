@@ -4,14 +4,17 @@
 // Each line is also looked up in the area's voice index (POST /api/decide/place) at the same time: a place it names
 // (the bench by the 96th Street steps) is where the camera goes, or where a new proposal said with it is put.
 import { listTheActions, namesOf, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
-import type { Decided, FoundPlace, Spot } from "./20-ask-for-a-decision";
-import { ADDING, noteOf, splitTheLine } from "./22-split-the-line";
+import type { Decided, FoundPlace, FoundRoute, Spot } from "./20-ask-for-a-decision";
+import { ADDING, noteOf, splitTheLine, splitRouteLine, startsWithType, type SplitRoute } from "./22-split-the-line";
 import { sayHere, type Here } from "./24-find-where-here-is";
 import type { DecideChoice } from "./10-list-the-actions";
+import { TYPES_BY_ID, MENU_IS_LIMITED, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Input, Source, Turn } from "./35-record-each-turn";
 
 export { ADDING };
+
+const describesPath = (thing: string): boolean => typesOfKind("line").some((t) => startsWithType(thing, namesOf(t.id)));
 
 /** What the map does for voice; 05-start-the-app.ts fills it from the steps. */
 export interface VoiceActions {
@@ -28,6 +31,8 @@ export interface VoiceActions {
   /** Arm the type and put it down at `at` (local metres), else the middle of the view, as the Add menu and a tap would;
    *  `note` is what was said beyond the type's name, kept as the new proposal's note. */
   startAdding(typeId: string, at?: [number, number], note?: string | null): Promise<void>;
+  /** Draw one routed line after confirmation, through the same tools as a hand-drawn path. */
+  startPath?(typeId: string, from: [number, number], to: [number, number], note: string | null): Promise<void>;
   /** Where he stands, read from the phone's position (never kept); absent, "here" is not available. */
   whereIAm?(): Promise<Here>;
   /** A point beside a place (local metres), a few metres off what stands there on ground that can hold it; null when there is none. */
@@ -68,7 +73,7 @@ export type Outcome =
 
 /** What waits for the one tap: a vote or a new proposal, where it goes (none: the middle of the view), what was said
  *  beyond its type (its note), where that place came from (for the voice log) and what is said once it is down. */
-interface Pending { action: VoiceAction; at?: [number, number]; note: string | null; source: Source | null; after: string | null }
+interface Pending { route?: { from: [number, number]; to: [number, number] }; action: VoiceAction; at?: [number, number]; note: string | null; source: Source | null; after: string | null }
 
 export class VoiceFlow {
   private pending: Pending | null = null;
@@ -85,6 +90,7 @@ export class VoiceFlow {
     /** The place the words describe, in the area's voice index; `walk` false: the free local steps only. Absent, no
      *  place is looked up. */
     findPlace?(question: string, near: [number, number] | null, walk: boolean): Promise<FoundPlace>;
+    findRoute?(from: string, to: string, near: [number, number] | null): Promise<FoundRoute>;
     show(v: VoiceView): void;
     /** The voice log (35): a record for each line heard. Absent, nothing is recorded. */
     turns?: { begin(input: Input): Turn };
@@ -108,6 +114,7 @@ export class VoiceFlow {
 
   /** Recognition ended with nothing or with an error: one quiet line. */
   failed(line: string): void {
+    this.cancel(false);
     this.set({ state: "said", heard: "", line });
   }
 
@@ -131,14 +138,20 @@ export class VoiceFlow {
     return o;
   }
 
-  private async decideAndAct(said: string, turn: Turn | null): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; recorded?: VoiceAction; source?: Source; noted?: boolean }> {
-    const mine = ++this.latest;
+  private async decideAndAct(said: string, turn: Turn | null, allowRoute = true): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; recorded?: VoiceAction; source?: Source; noted?: boolean }> {
     this.cancel(false);
+    const mine = ++this.latest;
     this.set({ state: "thinking", heard: said, line: `“${said}”` });
     const acts = this.deps.actions;
     const list = listTheActions(acts.submissions(), placesFor(acts.areaViews ?? null));
     // a line that asks for something new holds a thing and, often, a place ("add a bike rack to the tennis courts on the
     // north end", "place a fountain here"): the endpoint is asked about the thing, the voice index about the place
+    const route = allowRoute ? splitRouteLine(said) : null;
+    if (MENU_IS_LIMITED && ADDING.test(said) && describesPath(route?.thing ?? splitTheLine(said).thing)) {
+      this.set({ state: "said", line: "Paths are not available on this map." });
+      return { outcome: { did: "refused", action: null, by: "local" } };
+    }
+    if (route) return this.askForPath(route, list, turn, mine, said);
     const split = splitTheLine(said);
     const thingText = split.where ? split.thing : said;
     const placeText = split.where === "place" ? split.place! : said;
@@ -178,6 +191,11 @@ export class VoiceFlow {
       found = walked;
       turn?.placed(walked, walkMs, true);
       if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
+    }
+    // A path without two endpoint descriptions can never fall through to point placement.
+    if (action?.kind === "add" && TYPES_BY_ID.get(action.typeId)?.kind === "line") {
+      this.set({ state: "said", line: "Where should the path start and end? Say from one place to another." });
+      return { outcome: { did: "refused", action, by: d.by } };
     }
     const target = found ? targetOf(found) : null;
     if (target && (!action || placeWins(action, d, found!))) {
@@ -233,6 +251,34 @@ export class VoiceFlow {
     return { outcome: { did: "done", action, by: d.by } };
   }
 
+  private async askForPath(route: SplitRoute, list: ReturnType<typeof listTheActions>, turn: Turn | null, mine: number, said: string): Promise<{ outcome: Outcome; superseded?: boolean; source?: Source; noted?: boolean }> {
+    const started = performance.now();
+    const [d, found] = await Promise.all([
+      this.deps.decide(route.thing, list.choices),
+      route.from && route.to && this.deps.findRoute ? this.deps.findRoute(route.from, route.to, this.deps.actions.focus?.() ?? null) : Promise.resolve(null),
+    ]);
+    const action = d.action && d.confidence >= MIN_ACT_CONFIDENCE ? list.actionOf(d.action) ?? null : null;
+    turn?.decided(d, performance.now() - started);
+    if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
+    const refuse = (line: string) => {
+      this.set({ state: "said", line });
+      return { outcome: { did: "refused" as const, action, by: d.by } };
+    };
+    // A point can describe its material or a position between places. Its decoded kind,
+    // rather than an ever-growing list of words before "from", selects the ordinary flow.
+    if (action?.kind === "add" && TYPES_BY_ID.get(action.typeId)?.kind === "point" && !describesPath(route.thing)) return this.decideAndAct(said, turn, false);
+    if (action?.kind !== "add" || TYPES_BY_ID.get(action.typeId)?.kind !== "line") return refuse("Which kind of path should connect those places?");
+    if (!route.from || !route.to) return refuse("Where should the path start and end? Say from one place to another.");
+    if (!this.deps.actions.startPath) return refuse("Paths are not available on this map.");
+    if (!found || found.status !== "route" || !found.from || !found.to || found.confidence < MIN_PLACE_CONFIDENCE) return refuse(found?.message ?? "Could not find both path ends. Please name the start and end.");
+    const from: [number, number] = [found.from.x, found.from.y], to: [number, number] = [found.to.x, found.to.y];
+    if (![...from, ...to].every(Number.isFinite) || Math.hypot(from[0] - to[0], from[1] - to[1]) < 0.5) return refuse("Please name two different path ends.");
+    const note = noteOf(route.thing, namesOf(action.typeId));
+    this.arm({ action, route: { from, to }, note, source: "place", after: null });
+    this.set({ state: "confirm", line: `Draw a new ${action.name} from ${found.from.label} to ${found.to.label}?` });
+    return { outcome: { did: "asked", action, by: d.by }, source: "place", noted: !!note };
+  }
+
   /** "Here" said with a thing to add: the camera goes to where he stands (or, just outside the map, to its edge) and the
    *  new proposal waits for the one tap. Where he cannot be placed, the line says why and nothing waits. */
   private async askToAddHere(action: Extract<VoiceAction, { kind: "add" }>, d: Decided, note: string | null, here: Here | null, mine: number): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; source?: Source; noted?: boolean }> {
@@ -262,11 +308,14 @@ export class VoiceFlow {
     const a = p.action;
     this.cancel(false, null);
     try {
-      if (a.kind === "add") await this.deps.actions.startAdding(a.typeId, p.at, p.note);
+      if (a.kind === "add" && p.route) {
+        if (!this.deps.actions.startPath) throw new Error("Paths are not available");
+        await this.deps.actions.startPath(a.typeId, p.route.from, p.route.to, p.note);
+      } else if (a.kind === "add") await this.deps.actions.startAdding(a.typeId, p.at, p.note);
       else await this.run(a);
     } catch (e) {
       console.warn("Voice", e);
-      this.set({ state: "said", line: a.kind === "vote" ? "The vote did not go through" : "It could not be placed here" });
+      this.set({ state: "said", line: a.kind === "vote" ? "The vote did not go through" : p.route ? "Could not route this path. Please choose different ends or a narrower path." : "It could not be placed here" });
       void turn?.confirm("failed", this.view.line);
       return false;
     }
@@ -278,6 +327,7 @@ export class VoiceFlow {
 
   /** Drop what waits for a tap. `how` is what its record says became of it (null: the caller says, as confirm does). */
   cancel(show = true, how: "cancelled" | "lapsed" | null = "cancelled"): void {
+    ++this.latest; // invalidate any lookup still resolving, even before a confirmation exists
     if (this.pendingTimer) clearTimeout(this.pendingTimer);
     this.pendingTimer = null;
     const had = this.pending;

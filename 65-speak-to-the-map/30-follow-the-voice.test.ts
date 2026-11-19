@@ -477,3 +477,110 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
     expect(fail.views.at(-1)?.line).toBe("It could not be placed here");
   });
 });
+
+describe("VoiceFlow with two path ends", () => {
+  function pathFlow(status: "route" | "ambiguous" | "none" = "route") {
+    const points: unknown[] = [], lines: unknown[] = [];
+    const from = { id: "south", label: "Bottom of Cedar Ramp", kind: "ramp", x: 1, y: 2 };
+    const to = { id: "north", label: "Top of Cedar Ramp", kind: "ramp", x: 80, y: 140 };
+    const findRoute = vi.fn(async () => ({ status, from: status === "route" ? from : null, to: status === "route" ? to : null, by: "local" as const, confidence: status === "route" ? 1 : 0, message: "Which tennis courts?" }));
+    const flow = new VoiceFlow({
+      actions: { submissions: () => [], openProposal: () => null, goToProposal() {}, goToPlace() {}, openTop() {}, firstView() {}, vote: async () => {}, setLayer() {},
+        startAdding: async (...a) => { points.push(a); }, startPath: async (...a) => { lines.push(a); }, focus: () => [10, 20] },
+      decide: async () => ({ action: "add:add-bike-lane", confidence: 1, by: "local", cached: false }), findRoute, show() {},
+    });
+    return { flow, findRoute, points, lines };
+  }
+  it("asks with both named ends, then makes one path through the existing drawing action", async () => {
+    const { flow, findRoute, points, lines } = pathFlow();
+    expect((await flow.heard("add a bike path from the bottom of Cedar Ramp to the top")).did).toBe("asked");
+    expect(findRoute).toHaveBeenCalledWith("the bottom of Cedar Ramp", "the top", [10, 20]);
+    expect(flow.view.line).toContain("Bottom of Cedar Ramp"); expect(flow.view.line).toContain("Top of Cedar Ramp");
+    expect(lines).toEqual([]); expect(points).toEqual([]);
+    expect(await flow.confirm()).toBe(true);
+    expect(lines).toEqual([["add-bike-lane", [1, 2], [80, 140], null]]);
+    expect(await flow.confirm()).toBe(false); expect(points).toEqual([]);
+  });
+  it("never falls back to a point or the view's middle on failed or ambiguous ends", async () => {
+    for (const status of ["none", "ambiguous"] as const) {
+      const { flow, points, lines } = pathFlow(status);
+      expect((await flow.heard("add a bike path from the tennis courts to 120th street")).did).toBe("refused");
+      expect(flow.view.line).toContain("Which tennis courts?"); expect(await flow.confirm()).toBe(false);
+      expect(points).toEqual([]); expect(lines).toEqual([]);
+    }
+  });
+  it("asks for missing ends, and cancels an unconfirmed path", async () => {
+    const { flow, points, lines, findRoute } = pathFlow();
+    await flow.heard("add a bike path"); expect(flow.view.line).toMatch(/start.*end/i); expect(await flow.confirm()).toBe(false);
+    await flow.heard("add a bike path from the courts"); expect(flow.view.line).toMatch(/end/i); expect(findRoute).not.toHaveBeenCalled();
+    await flow.heard("add a bike path from bottom of Cedar Ramp to the top"); flow.cancel(); expect(await flow.confirm()).toBe(false);
+    expect(points).toEqual([]); expect(lines).toEqual([]);
+  });
+  it("expires paths and ignores an older endpoint answer", async () => {
+    const { flow, points, lines, findRoute } = pathFlow();
+    vi.useFakeTimers();
+    try { await flow.heard("add a bike path from the courts to 120th street"); vi.advanceTimersByTime(10001); expect(await flow.confirm()).toBe(false); } finally { vi.useRealTimers(); }
+    let finish!: (v: Awaited<ReturnType<typeof findRoute>>) => void;
+    findRoute.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
+    const old = flow.heard("add a bike path from the courts to 120th street");
+    await flow.heard("add a bike path");
+    finish({ status: "route", from: {id:"a",label:"a",kind:"ramp",x:1,y:2},to:{id:"b",label:"b",kind:"ramp",x:4,y:5},by:"local",confidence:1,message:"" });
+    await old; expect(flow.view.line).toMatch(/start.*end/i); expect(await flow.confirm()).toBe(false);
+    expect(points).toEqual([]); expect(lines).toEqual([]);
+  });
+});
+
+describe("cancelling a route lookup in flight", () => {
+  it("does not restore the old confirmation after idle or a new listening session", async () => {
+    for (const stop of ["idle", "listening", "cancel"] as const) {
+      let finish!: (v: unknown) => void;
+      const { flow, did } = setUp({ action: "add:add-bike-lane" });
+      const deps = (flow as unknown as { deps: { actions: VoiceActions; findRoute?: () => Promise<unknown> } }).deps;
+      deps.actions.startPath = async () => { did.push("path"); };
+      deps.findRoute = () => new Promise(r => { finish = r; });
+      const old = flow.heard("add a bike path from A to B");
+      flow[stop]();
+      finish({ status: "route", from: { id:"a", label:"A", kind:"path", x:0,y:0 }, to: { id:"b", label:"B", kind:"path", x:30,y:20 }, confidence:1,by:"local" });
+      await old; expect(flow.view.state).not.toBe("confirm"); expect(await flow.confirm()).toBe(false); expect(did).toEqual([]);
+    }
+  });
+});
+
+describe("point descriptions containing from", () => {
+  it("keeps material descriptions on the ordinary point flow", async () => {
+    const { flow, did } = setUp({ action: "add:add-bench" });
+    expect((await flow.heard("add a bench built from recycled wood")).did).toBe("asked");
+    expect(await flow.confirm()).toBe(true); expect(did).toEqual(["add add-bench"]);
+  });
+});
+
+describe("a confirmed route that cannot fit", () => {
+  it("asks for different ends instead of silently substituting a point", async () => {
+    const { flow, did } = setUp({ action: "add:add-bike-lane" });
+    // Supply real route dependencies while keeping the ordinary point write observable.
+    const deps = (flow as unknown as { deps: { actions: VoiceActions; findRoute?: (a: string, b: string) => Promise<unknown> } }).deps;
+    deps.actions.startPath = async () => { throw new Error("width does not fit the roadbed"); };
+    deps.findRoute = async () => ({ status: "route", from: { id: "a", label: "A", kind: "path", x: 0, y: 0 }, to: { id: "b", label: "B", kind: "path", x: 30, y: 20 }, confidence: 1, by: "local" });
+    await flow.heard("add a bike path from A to B");
+    expect(await flow.confirm()).toBe(false);
+    expect(flow.view.line).toMatch(/different ends|narrower/i); expect(did).toEqual([]);
+  });
+});
+
+describe("an explicit path that the action model mistypes as a point", () => {
+  it("never turns the path request into a point confirmation", async () => {
+    const { flow, did } = setUp({ action: "add:street-redesign" });
+    expect((await flow.heard("add a bike path from A to B")).did).toBe("refused");
+    expect(await flow.confirm()).toBe(false); expect(did).toEqual([]);
+  });
+  it("refuses explicit paths on Riverside before asking for a point type", async () => {
+    vi.resetModules(); vi.stubEnv("VITE_AREA", "riverside-85-120");
+    try {
+      const { VoiceFlow: RiversideFlow } = await import("./30-follow-the-voice");
+      const decide = vi.fn(async () => ({ action: "add:add-bike-parking", confidence: 1, by: "model" as const, cached: false }));
+      const flow = new RiversideFlow({ actions: { submissions:()=>[],openProposal:()=>null,goToProposal(){},goToPlace(){},openTop(){},firstView(){},vote:async()=>{},setLayer(){},startAdding:async()=>{} }, decide, show(){} });
+      expect((await flow.heard("add a bike path from the bottom of exit 12n to the top")).did).toBe("refused");
+      expect(flow.view.line).toContain("not available"); expect(await flow.confirm()).toBe(false); expect(decide).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); vi.resetModules(); }
+  });
+});

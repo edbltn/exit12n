@@ -78,3 +78,21 @@ describe("the spoken description becomes the note", () => {
     expect(noteOf(`add a drinking fountain with ${"a very long description ".repeat(40)}`, SYN)!.length).toBeLessThanOrEqual(500);
   });
 });
+
+// A route carries two descriptions, kept whole for one contextual lookup.
+describe("splitting spoken routes", () => {
+  it("keeps the type apart from both ends and leaves relative words intact", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    expect(splitRouteLine("add a bike path from the bottom of exit 12n to the top")).toEqual({ thing: "add a bike path", from: "the bottom of exit 12n", to: "the top" });
+    expect(splitRouteLine("please build a footpath between the tennis courts and 120th street, please.")).toEqual({ thing: "please build a footpath", from: "the tennis courts", to: "120th street" });
+    expect(splitRouteLine("put a cycle path from the top to the bottom of Cedar Ramp")).toEqual({ thing: "put a cycle path", from: "the top", to: "the bottom of Cedar Ramp" });
+  });
+  it("keeps incomplete route descriptions so they can ask for the missing end", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    expect(splitRouteLine("add a bike path from the tennis courts")).toEqual({ thing: "add a bike path", from: "the tennis courts", to: "" });
+  });
+  it("leaves point placement and camera commands on their existing flow", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    for (const text of ["put a bench across from the tennis courts", "show me a path from the courts to the river", "add a bike rack to the tennis courts"]) expect(splitRouteLine(text)).toBeNull();
+  });
+});

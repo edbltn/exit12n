@@ -57,6 +57,23 @@ describe("SurfaceRouter when a worker never answers or breaks", () => {
     expect(leg.lengthM).toBe(1.4);
   });
 
+  it("preserves terrain routing when no shared supporting feature is identified", async () => {
+    const sent: unknown[] = [];
+    FakeWorker.reply = (msg, w) => { if (msg.type === "route") sent.push(msg); answers(msg, w); };
+    const router = new SurfaceRouter([inner], { features: [], board: [], forbidden: [[[[0,0],[100,0],[100,100],[0,100]]]] });
+    await router.route(a, b, 2);
+    expect(sent[0]).toMatchObject({ domain: undefined });
+  });
+
+  it("preserves fractional endpoint cells and refuses off-grid ends", async () => {
+    const sent: unknown[]=[];
+    FakeWorker.reply=(msg,w)=>{if(msg.type==='route')sent.push(msg);answers(msg,w);};
+    const router=new SurfaceRouter([inner]);
+    await router.route(a,b);
+    expect(sent[0]).toMatchObject({from:inner.cellOf(a.lat,a.lon),to:inner.cellOf(b.lat,b.lon)});
+    await expect(router.route({...a,lat:41},b)).rejects.toThrow(/outside/);
+  });
+
   it("rejects a route that gets no reply within the timeout, then routes again on a new worker", async () => {
     FakeWorker.reply = (msg, w) => { if (msg.type === "init") w.send({ type: "ready" }); }; // routes swallowed
     const router = new SurfaceRouter([inner]);

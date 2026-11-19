@@ -26,6 +26,7 @@ import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { DrawingTool, OUTSIDE, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { History } from "./45-remember-the-actions";
@@ -169,7 +170,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   /** The store behind the drawings now (swapped by setStore when the API answers late). */
   let store = opts.store;
   // Drawing reaches the whole neighbourhood: route on the 1 m inner grid or the 2 m one around it.
-  const router = new SurfaceRouter(grids.list.slice(0, 2));
+  const router = new SurfaceRouter(grids.list.slice(0, 2), await loadSurfaceMap(region));
   const act = (p: Promise<unknown>, what: string) => { p.catch((e: unknown) => app.report(e, what)); };
 
   let painter: DrawingPainter | null = null, objects: DrawingObjects | null = null, chrome: DrawingChrome | null = null;
@@ -228,7 +229,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   };
   const tool = new DrawingTool({
     store, authorId: opts.authorId, voterId: opts.voterId ?? opts.authorId,
-    route: (a, b) => router.route(a, b),
+    route: (a, b, widthM) => router.route(a, b, widthM),
     toXYZ: (p, z) => grids.toLocal(p.lat, p.lon, z),
     toLatLon: ([x, y]) => grid.local.toLatLon(x, y),
     inRegion: (x, y) => region.contains(x, y),

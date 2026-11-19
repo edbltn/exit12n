@@ -643,6 +643,145 @@
      "scaffolding",
      "clutter"
     ]
+   },
+   {
+    "id": "add-protected-bike-lane",
+    "names": [
+     "protected bike lane",
+     "separated bike lane",
+     "cycle track",
+     "two way bike lane"
+    ]
+   },
+   {
+    "id": "add-traffic-calming",
+    "names": [
+     "traffic calming",
+     "speed bump",
+     "speed hump",
+     "chicane",
+     "road diet"
+    ]
+   },
+   {
+    "id": "add-crosswalk",
+    "names": [
+     "crosswalk",
+     "zebra",
+     "crossing"
+    ]
+   },
+   {
+    "id": "widen-sidewalk",
+    "names": [
+     "Widen sidewalk",
+     "wider sidewalk",
+     "more sidewalk"
+    ]
+   },
+   {
+    "id": "lower-speed-limit",
+    "names": [
+     "Lower speed limit",
+     "speed limit",
+     "slow zone",
+     "20 mph"
+    ]
+   },
+   {
+    "id": "add-bus-lane",
+    "names": [
+     "bus lane",
+     "busway",
+     "transit lane",
+     "bus priority"
+    ]
+   },
+   {
+    "id": "add-bike-lane",
+    "names": [
+     "bike lane",
+     "bike path",
+     "cycle path",
+     "bike route",
+     "cycle lane"
+    ]
+   },
+   {
+    "id": "improve-sidewalk",
+    "names": [
+     "Improve sidewalk",
+     "better sidewalk",
+     "repave sidewalk"
+    ]
+   },
+   {
+    "id": "improve-accessibility",
+    "names": [
+     "Improve accessibility",
+     "accessible route",
+     "wheelchair access",
+     "ramp",
+     "accessible ramp"
+    ]
+   },
+   {
+    "id": "add-tree-lined-street",
+    "names": [
+     "tree-lined street",
+     "tree lined",
+     "allee",
+     "row of trees",
+     "boulevard trees"
+    ]
+   },
+   {
+    "id": "fix-broken-sidewalk",
+    "names": [
+     "Fix broken sidewalk",
+     "cracked sidewalk",
+     "broken pavement",
+     "trip hazard"
+    ]
+   },
+   {
+    "id": "add-a-path",
+    "names": [
+     "a path",
+     "path",
+     "footpath",
+     "trail",
+     "walkway"
+    ]
+   },
+   {
+    "id": "jogging-loop",
+    "names": [
+     "Jogging loop",
+     "running track",
+     "track",
+     "jogging path",
+     "running path"
+    ]
+   },
+   {
+    "id": "add-stairs",
+    "names": [
+     "stairs",
+     "steps",
+     "staircase",
+     "stairway",
+     "stair"
+    ]
+   },
+   {
+    "id": "boardwalk",
+    "names": [
+     "Boardwalk",
+     "timber walkway",
+     "wooden path",
+     "decking"
+    ]
    }
   ],
   "choices": [
@@ -2606,6 +2745,382 @@
      "place clutter",
      "clutter here",
      "new Clear sidewalk obstruction"
+    ]
+   },
+   {
+    "id": "add:add-protected-bike-lane",
+    "label": "Put a new protected bike lane here",
+    "description": "Create a new proposal for one more protected bike lane at this spot (add, put, build, I want one here): A bike lane separated from cars by a physical barrier",
+    "keywords": [
+     "add protected bike lane",
+     "put protected bike lane",
+     "place protected bike lane",
+     "protected bike lane here",
+     "add separated bike lane",
+     "put separated bike lane",
+     "place separated bike lane",
+     "separated bike lane here",
+     "add cycle track",
+     "put cycle track",
+     "place cycle track",
+     "cycle track here",
+     "add two way bike lane",
+     "put two way bike lane",
+     "place two way bike lane",
+     "two way bike lane here",
+     "new protected bike lane"
+    ]
+   },
+   {
+    "id": "add:add-traffic-calming",
+    "label": "Put a new traffic calming here",
+    "description": "Create a new proposal for one more traffic calming at this spot (add, put, build, I want one here): Slow drivers down on a street: speed bumps, narrower lanes, other physical measures",
+    "keywords": [
+     "add traffic calming",
+     "put traffic calming",
+     "place traffic calming",
+     "traffic calming here",
+     "add speed bump",
+     "put speed bump",
+     "place speed bump",
+     "speed bump here",
+     "add speed hump",
+     "put speed hump",
+     "place speed hump",
+     "speed hump here",
+     "add chicane",
+     "put chicane",
+     "place chicane",
+     "chicane here",
+     "add road diet",
+     "put road diet",
+     "place road diet",
+     "road diet here",
+     "new traffic calming"
+    ]
+   },
+   {
+    "id": "add:add-crosswalk",
+    "label": "Put a new crosswalk here",
+    "description": "Create a new proposal for one more crosswalk at this spot (add, put, build, I want one here): A marked crosswalk where people cross",
+    "keywords": [
+     "add crosswalk",
+     "put crosswalk",
+     "place crosswalk",
+     "crosswalk here",
+     "add zebra",
+     "put zebra",
+     "place zebra",
+     "zebra here",
+     "add crossing",
+     "put crossing",
+     "place crossing",
+     "crossing here",
+     "new crosswalk"
+    ]
+   },
+   {
+    "id": "add:widen-sidewalk",
+    "label": "Put a new Widen sidewalk here",
+    "description": "Create a new proposal for one more Widen sidewalk at this spot (add, put, build, I want one here): More sidewalk width along a street",
+    "keywords": [
+     "add Widen sidewalk",
+     "put Widen sidewalk",
+     "place Widen sidewalk",
+     "Widen sidewalk here",
+     "add wider sidewalk",
+     "put wider sidewalk",
+     "place wider sidewalk",
+     "wider sidewalk here",
+     "add more sidewalk",
+     "put more sidewalk",
+     "place more sidewalk",
+     "more sidewalk here",
+     "new Widen sidewalk"
+    ]
+   },
+   {
+    "id": "add:lower-speed-limit",
+    "label": "Put a new Lower speed limit here",
+    "description": "Create a new proposal for one more Lower speed limit at this spot (add, put, build, I want one here): A lower posted speed limit on a street",
+    "keywords": [
+     "add Lower speed limit",
+     "put Lower speed limit",
+     "place Lower speed limit",
+     "Lower speed limit here",
+     "add speed limit",
+     "put speed limit",
+     "place speed limit",
+     "speed limit here",
+     "add slow zone",
+     "put slow zone",
+     "place slow zone",
+     "slow zone here",
+     "add 20 mph",
+     "put 20 mph",
+     "place 20 mph",
+     "20 mph here",
+     "new Lower speed limit"
+    ]
+   },
+   {
+    "id": "add:add-bus-lane",
+    "label": "Put a new bus lane here",
+    "description": "Create a new proposal for one more bus lane at this spot (add, put, build, I want one here): A lane for buses only",
+    "keywords": [
+     "add bus lane",
+     "put bus lane",
+     "place bus lane",
+     "bus lane here",
+     "add busway",
+     "put busway",
+     "place busway",
+     "busway here",
+     "add transit lane",
+     "put transit lane",
+     "place transit lane",
+     "transit lane here",
+     "add bus priority",
+     "put bus priority",
+     "place bus priority",
+     "bus priority here",
+     "new bus lane"
+    ]
+   },
+   {
+    "id": "add:add-bike-lane",
+    "label": "Put a new bike lane here",
+    "description": "Create a new proposal for one more bike lane at this spot (add, put, build, I want one here): A painted bike lane",
+    "keywords": [
+     "add bike lane",
+     "put bike lane",
+     "place bike lane",
+     "bike lane here",
+     "add bike path",
+     "put bike path",
+     "place bike path",
+     "bike path here",
+     "add cycle path",
+     "put cycle path",
+     "place cycle path",
+     "cycle path here",
+     "add bike route",
+     "put bike route",
+     "place bike route",
+     "bike route here",
+     "add cycle lane",
+     "put cycle lane",
+     "place cycle lane",
+     "cycle lane here",
+     "new bike lane"
+    ]
+   },
+   {
+    "id": "add:improve-sidewalk",
+    "label": "Put a new Improve sidewalk here",
+    "description": "Create a new proposal for one more Improve sidewalk at this spot (add, put, build, I want one here): Make a sidewalk better to walk on along a street",
+    "keywords": [
+     "add Improve sidewalk",
+     "put Improve sidewalk",
+     "place Improve sidewalk",
+     "Improve sidewalk here",
+     "add better sidewalk",
+     "put better sidewalk",
+     "place better sidewalk",
+     "better sidewalk here",
+     "add repave sidewalk",
+     "put repave sidewalk",
+     "place repave sidewalk",
+     "repave sidewalk here",
+     "new Improve sidewalk"
+    ]
+   },
+   {
+    "id": "add:improve-accessibility",
+    "label": "Put a new Improve accessibility here",
+    "description": "Create a new proposal for one more Improve accessibility at this spot (add, put, build, I want one here): Make a street usable by wheelchair users and people with disabilities",
+    "keywords": [
+     "add Improve accessibility",
+     "put Improve accessibility",
+     "place Improve accessibility",
+     "Improve accessibility here",
+     "add accessible route",
+     "put accessible route",
+     "place accessible route",
+     "accessible route here",
+     "add wheelchair access",
+     "put wheelchair access",
+     "place wheelchair access",
+     "wheelchair access here",
+     "add ramp",
+     "put ramp",
+     "place ramp",
+     "ramp here",
+     "add accessible ramp",
+     "put accessible ramp",
+     "place accessible ramp",
+     "accessible ramp here",
+     "new Improve accessibility"
+    ]
+   },
+   {
+    "id": "add:add-tree-lined-street",
+    "label": "Put a new tree-lined street here",
+    "description": "Create a new proposal for one more tree-lined street at this spot (add, put, build, I want one here): Plant trees along a whole street",
+    "keywords": [
+     "add tree-lined street",
+     "put tree-lined street",
+     "place tree-lined street",
+     "tree-lined street here",
+     "add tree lined",
+     "put tree lined",
+     "place tree lined",
+     "tree lined here",
+     "add allee",
+     "put allee",
+     "place allee",
+     "allee here",
+     "add row of trees",
+     "put row of trees",
+     "place row of trees",
+     "row of trees here",
+     "add boulevard trees",
+     "put boulevard trees",
+     "place boulevard trees",
+     "boulevard trees here",
+     "new tree-lined street"
+    ]
+   },
+   {
+    "id": "add:fix-broken-sidewalk",
+    "label": "Put a new Fix broken sidewalk here",
+    "description": "Create a new proposal for one more Fix broken sidewalk at this spot (add, put, build, I want one here): Repair cracked or broken sidewalk",
+    "keywords": [
+     "add Fix broken sidewalk",
+     "put Fix broken sidewalk",
+     "place Fix broken sidewalk",
+     "Fix broken sidewalk here",
+     "add cracked sidewalk",
+     "put cracked sidewalk",
+     "place cracked sidewalk",
+     "cracked sidewalk here",
+     "add broken pavement",
+     "put broken pavement",
+     "place broken pavement",
+     "broken pavement here",
+     "add trip hazard",
+     "put trip hazard",
+     "place trip hazard",
+     "trip hazard here",
+     "new Fix broken sidewalk"
+    ]
+   },
+   {
+    "id": "add:add-a-path",
+    "label": "Put a new a path here",
+    "description": "Create a new proposal for one more a path at this spot (add, put, build, I want one here): A footpath for people walking.",
+    "keywords": [
+     "add a path",
+     "put a path",
+     "place a path",
+     "a path here",
+     "add path",
+     "put path",
+     "place path",
+     "path here",
+     "add footpath",
+     "put footpath",
+     "place footpath",
+     "footpath here",
+     "add trail",
+     "put trail",
+     "place trail",
+     "trail here",
+     "add walkway",
+     "put walkway",
+     "place walkway",
+     "walkway here",
+     "new a path"
+    ]
+   },
+   {
+    "id": "add:jogging-loop",
+    "label": "Put a new Jogging loop here",
+    "description": "Create a new proposal for one more Jogging loop at this spot (add, put, build, I want one here): A running path or track.",
+    "keywords": [
+     "add Jogging loop",
+     "put Jogging loop",
+     "place Jogging loop",
+     "Jogging loop here",
+     "add running track",
+     "put running track",
+     "place running track",
+     "running track here",
+     "add track",
+     "put track",
+     "place track",
+     "track here",
+     "add jogging path",
+     "put jogging path",
+     "place jogging path",
+     "jogging path here",
+     "add running path",
+     "put running path",
+     "place running path",
+     "running path here",
+     "new Jogging loop"
+    ]
+   },
+   {
+    "id": "add:add-stairs",
+    "label": "Put a new stairs here",
+    "description": "Create a new proposal for one more stairs at this spot (add, put, build, I want one here): Steps down a slope.",
+    "keywords": [
+     "add stairs",
+     "put stairs",
+     "place stairs",
+     "stairs here",
+     "add steps",
+     "put steps",
+     "place steps",
+     "steps here",
+     "add staircase",
+     "put staircase",
+     "place staircase",
+     "staircase here",
+     "add stairway",
+     "put stairway",
+     "place stairway",
+     "stairway here",
+     "add stair",
+     "put stair",
+     "place stair",
+     "stair here",
+     "new stairs"
+    ]
+   },
+   {
+    "id": "add:boardwalk",
+    "label": "Put a new Boardwalk here",
+    "description": "Create a new proposal for one more Boardwalk at this spot (add, put, build, I want one here): A timber boardwalk.",
+    "keywords": [
+     "add Boardwalk",
+     "put Boardwalk",
+     "place Boardwalk",
+     "Boardwalk here",
+     "add timber walkway",
+     "put timber walkway",
+     "place timber walkway",
+     "timber walkway here",
+     "add wooden path",
+     "put wooden path",
+     "place wooden path",
+     "wooden path here",
+     "add decking",
+     "put decking",
+     "place decking",
+     "decking here",
+     "new Boardwalk"
     ]
    }
   ]
