@@ -5,6 +5,7 @@
 // someone who never chose. The votes API keeps the chosen names (48-know-the-people.py);
 // `People` reads them and names a drawing's author and the people for it, and `NamedStore`
 // fills those names into every submission a store hands out.
+import { identifyTheVoter, keepSession, rotateTheVoter } from "./30-identify-the-voter";
 import { API_BASE, callTheApi } from "./40-store-through-the-api";
 import type { Submission, SubmissionStore } from "./20-describe-a-submission";
 import { z } from "zod";
@@ -74,10 +75,12 @@ export function keepName(name: string): void {
 
 const peopleSchema = z.object({ names: z.record(z.string()) });
 const meNameSchema = z.object({ name: z.string(), signedIn: z.boolean() });
-const sessionSchema = z.object({ enabled: z.boolean(), signedIn: z.boolean(), name: z.string().nullable() });
+const sessionSchema = z.object({ enabled: z.boolean(), signedIn: z.boolean(), name: z.string().nullable(), fake: z.boolean().default(false) });
 const ticketSchema = z.object({ ticket: z.string() });
 const logoutSchema = z.object({ logoutUrl: z.string().nullable() });
-export type SignInSession = z.infer<typeof sessionSchema>;
+export interface SignIn { enabled: boolean; fake: boolean; signedIn: boolean; name: string | null }
+/** Existing name-plate callers may initialize this before the new API answers. */
+export type SignInSession = Omit<SignIn, "fake"> & { fake?: boolean };
 
 /** Everyone's names: the ones the API keeps, this browser's own, and the anonymous default for the rest. */
 export class People {
@@ -136,7 +139,7 @@ export class People {
     const name = cleanName(raw) || anonymousName(this.myId);
     this.myName = name;
     this.chosen = true;
-    keepName(name);
+    if (!this.signedIn) keepName(name);
     if (this.api) {
       const me = await this.call("PUT", "/me", meNameSchema, { name });
       this.myName = me.name;
@@ -146,11 +149,11 @@ export class People {
   }
 
   // ── sign in with City Edit (off unless the API says it is configured) ─────
-  async session(): Promise<SignInSession> {
-    if (!this.api) return { enabled: false, signedIn: false, name: null };
+  async session(): Promise<SignIn> {
+    if (!this.api) return { enabled: false, signedIn: false, name: null, fake: false };
     const s = await this.call("GET", "/auth/session", sessionSchema);
     this.signedIn = s.signedIn;
-    if (s.signedIn && s.name) { this.myName = s.name; keepName(s.name); }
+    if (s.signedIn && s.name) this.myName = s.name;
     return s;
   }
   /** Where to send the browser to sign in, returning to this page. */
@@ -161,6 +164,7 @@ export class People {
   /** Untie this browser from the account; the Auth0 logout URL when one is configured. */
   async signOut(returnTo: string): Promise<string | null> {
     const { logoutUrl } = await this.call("POST", `/auth/logout?${new URLSearchParams({ returnTo })}`, logoutSchema);
+    keepSession(null);
     this.signedIn = false;
     return logoutUrl;
   }
@@ -191,4 +195,32 @@ export class NamedStore implements SubmissionStore {
   async update(s: Submission) { return this.name(await this.inner.update(s)); }
   remove(id: string) { return this.inner.remove(id); }
   async vote(id: string, voterId: string, dir: 1 | -1 | 0) { return this.name(await this.inner.vote(id, voterId, dir)); }
+}
+
+
+export async function signInState(apiBase: string): Promise<SignIn> {
+  return callTheApi(apiBase, identifyTheVoter().id, "GET", "/auth/session", sessionSchema);
+}
+const redeemSchema = z.object({ token: z.string(), userId: z.string(), name: z.string().nullable(), rotateDevice: z.boolean() });
+/** Consume a one-time callback fragment before any identity is handed to the drawing tools. */
+export async function takeTheSignIn(apiBase: string, loc: Location, hist: History): Promise<"signed-in" | "failed" | "none"> {
+  if (loc.hash !== "#sign-in-failed" && !loc.hash.startsWith("#signed-in=")) return "none";
+  const code = new URLSearchParams(loc.hash.slice(1)).get("signed-in");
+  hist.replaceState(null, "", loc.href.split("#")[0]!);
+  if (!code) return "failed";
+  try {
+    const answer = await callTheApi(apiBase, identifyTheVoter().id, "POST", "/auth/redeem", redeemSchema, { code });
+    if (answer.rotateDevice) rotateTheVoter();
+    keepSession(answer.token);
+    return "signed-in";
+  } catch { return "failed"; }
+}
+export async function startSignIn(apiBase: string, voterId: string, returnTo: string): Promise<void> {
+  const { ticket } = await callTheApi(apiBase, voterId, "POST", "/auth/start", ticketSchema);
+  location.assign(`${apiBase}/auth/login?${new URLSearchParams({ ticket, returnTo })}`);
+}
+export async function signOut(apiBase: string): Promise<void> {
+  const { logoutUrl } = await callTheApi(apiBase, identifyTheVoter().id, "POST", "/auth/logout", logoutSchema);
+  keepSession(null);
+  if (logoutUrl) location.assign(logoutUrl);
 }

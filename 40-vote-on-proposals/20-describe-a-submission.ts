@@ -188,7 +188,7 @@ export class MemoryStore implements SubmissionStore {
   }
   private drawing(s: Submission): string {
     // Server-owned properties never make a create retry a different drawing.
-    const { votes: _votes, phase: _phase, othersVoted: _others, authorName: _name, ...rest } = s;
+    const { votes: _votes, phase: _phase, othersVoted: _others, authorName: _name, createdAt: _createdAt, ...rest } = s;
     return JSON.stringify(Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)));
   }
   async me(): Promise<Me> {
@@ -215,11 +215,13 @@ export class MemoryStore implements SubmissionStore {
   }
   async update(s: Submission) {
     const had = this.row(s.id);
+    if (had.authorId !== this.userId) this.fail(403, "not yours");
     const next = { ...s, votes: had.votes, phase: had.phase, authorId: had.authorId, createdAt: had.createdAt };
     this.subs.set(s.id, next);
     return next;
   }
   async remove(id: string) {
+    if (this.row(id).authorId !== this.userId) this.fail(403, "not yours");
     this.subs.delete(id); this.originals.delete(id);
     for (const rows of this.placed.values()) rows.delete(id);
     for (const [jid, j] of this.groups) this.groups.set(jid, { ...j, votes: j.votes.filter(v => v.submissionId !== id) });
@@ -277,7 +279,7 @@ export class MemoryStore implements SubmissionStore {
     this.placements(user).delete(targetId); this.placements(user).set(mineId, take.phase);
     this.cast(mineId, user, 1, take.phase);
     const next = this.cast(targetId, user, 0, take.phase);
-    if (take.previous) this.subs.set(targetId, { ...next, votes: [...next.votes, take.previous] });
+    if (take.previous) this.subs.set(targetId, { ...next, votes: [...next.votes, { ...take.previous, phase: take.phase }] });
     this.recompute(targetId); take.active = false;
     return this.pair(mineId, targetId);
   }

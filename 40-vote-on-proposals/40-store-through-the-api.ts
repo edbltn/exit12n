@@ -2,6 +2,7 @@
 // /api in dev, at VITE_API_URL in a build. Every reply is parsed against its schema, so a
 // changed API fails here, loudly, with the route and the field.
 import { z } from "zod";
+import { keptSession, keepSession } from "./30-identify-the-voter";
 import { BOOT } from "@show-the-ground/13-know-the-build";
 import { parseAs } from "@show-the-ground/15-read-the-data-files";
 import { submissionSchema, jointSchema, meSchema, type Joint, type Me, type InsteadPair, type Submission, type SubmissionStore } from "./20-describe-a-submission";
@@ -44,11 +45,14 @@ export function fetchWithin(url: string, init: RequestInit, what: string, ms = F
 
 /** A call to the API: the timeout, an HttpError on an error status, the reply parsed against its schema. */
 export async function callTheApi<T>(base: string, voterId: string, method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
-  const what = `${method} ${path}`;
+  const what = `${method} ${path}`, token = keptSession();
   const r = await fetchWithin(base + path, {
-    method, headers: { "Content-Type": "application/json", "X-Voter-Id": voterId }, body: body === undefined ? undefined : JSON.stringify(body),
+    method, headers: { "Content-Type": "application/json", "X-Voter-Id": voterId, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body),
   }, what);
-  if (!r.ok) throw new HttpError(what, r.status, await r.text());
+  if (!r.ok) {
+    if (r.status === 401 && token) keepSession(null);
+    throw new HttpError(what, r.status, await r.text());
+  }
   if (!schema || r.status === 204) return undefined as T;
   return parseAs(schema, await r.json(), what);
 }
