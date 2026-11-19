@@ -918,6 +918,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .suggest-slot .textbtn { min-height: var(--control-compact); padding: 0 var(--space-3); background: none; border: 1px solid var(--hairline); color: inherit; font: inherit; cursor: pointer; }
 
 @media (min-width: 901px) {
+  #dock-select-several { display: none; }   /* a desk has the panel's own button */
   #rail[data-panel] { top: var(--windows-top, 64px); right: 0; bottom: 0; width: var(--panel-rail); max-height: none; }
   /* the map's own controls stand in the map that is left over */
   #zoom { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); }
@@ -938,6 +939,11 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #rail[data-detent="peek"] #draw-card > :not(.head):not(.vote):not(.my-note) { display: none; }
   #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
   #rail[data-panel] #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
+  /* the dock's Select several keeps its 44 px; Top proposals gives up its second word to make the room */
+  #dock-select-several { flex: none; width: 44px; min-width: 44px; padding: 0; }
+  @media (max-width: 440px) { #top-button .top-rest { display: none; } }
+  /* a sideways drag on the card is a swipe to step (60), not a pan: with pan-x the browser took it and cancelled the pointer; up and down still scroll */
+  #rail[data-panel] #draw-card { touch-action: pan-y; }
   /* the dock gives way while the panel is up; the zoom and the scale stand over it (--sheet-height) */
   body:has(#rail[data-panel]:not([data-closed])) #dock { visibility: hidden; }
   .suggest-slot { left: 0; right: 0; max-width: none; bottom: var(--panel-inset-bottom, 0px); border-top: 1px solid var(--hairline); }

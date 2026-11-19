@@ -90,8 +90,7 @@ async function run(kind) {
   await step(`${kind}: Suggestion`, async () => {
     mineId = await placeBeside(0.9); created.set(mineId, me);
     await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
-    await shot(page, tag("1-suggestion")); // quickly: the suggestion stands for 12 s
-    const s = await slot();
+    const s = await slot();   // read first: a screenshot under software GL can outlast the suggestion's 12 s (it is taken last, below)
     const p1 = await myPhase();
     const words = /Someone proposed an? .* (right there|\d+ m away), with 3 votes for it\./.test(s.text);
     const buttons = /Vote for this instead/.test(s.text) && /Keep mine/.test(s.text);
@@ -101,7 +100,7 @@ async function run(kind) {
   });
 
   await step(`${kind}: Take`, async () => {
-    await page.click("#suggest-take");
+    await page.evaluate(() => document.querySelector("#suggest-take").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
     await need(page, "the other bench selected", (id) => window.exit12n.state.selectedSubmissionId === id, target.id, 20_000);
     await settled(page);
     const [m, t, p2, s] = [await mine(mineId), await mine(target.id), await myPhase(), await slot()];
@@ -126,12 +125,31 @@ async function run(kind) {
   await step(`${kind}: Keep mine`, async () => {
     const second = await placeBeside(-0.9); created.set(second, me);
     await need(page, "the suggestion again", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
-    await page.click("#suggest-keep");
+    await page.evaluate(() => document.querySelector("#suggest-keep").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
     await page.waitForTimeout(600);
     const [m, p4, s] = [await mine(second), await myPhase(), await slot()];
     const kept = !!m && m.votes.some((v) => v.dir === 1);
     say(`${kind}: Keep mine`, kept && !s.shown && !s.suggestion && p4 === p0 + 2, `the slot cleared, my second bench keeps its +, phase ${p0 + 2} (+1 more, once)`, JSON.stringify({ kept, slotShown: s.shown, p4 }));
     await shot(page, tag("3-kept"));
+  });
+
+  // the picture of the suggestion, last: a third placement offers one again (my + is off the other bench since Undo), and the shot is the only thing waiting
+  await step(`${kind}: Suggestion picture`, async () => {
+    const third = await placeBeside(0.4); created.set(third, me);
+    await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
+    await shot(page, tag("1-suggestion"));
+    await page.evaluate(() => document.getElementById("suggest-keep")?.click());
+  });
+
+  // Mine reads the live phase: after these placements its line says as many objects as the phase less one, not the start-up snapshot
+  await step(`${kind}: Mine's line`, async () => {
+    await page.click("#layers-button");
+    await need(page, "the More row", () => !!document.getElementById("more-mine") && document.getElementById("more-mine").getBoundingClientRect().width > 0, null, 10_000);
+    await page.click("#more-mine");
+    await need(page, "the Mine view", () => document.getElementById("rail").dataset.view === "mine" && !!document.getElementById("mine-line"), null, 10_000);
+    const r = await page.evaluate(() => { const n = window.exit12n.state.myPhase; return { phase: n, line: document.getElementById("mine-line").textContent, want: `${n - 1 === 1 ? "1 object" : `${n - 1} objects`} placed · phase ${n}` }; });
+    say(`${kind}: Mine's line`, r.phase > 1 && r.line === r.want, "Mine says the placements and the phase of the live state, not 'No objects placed · phase 1'", JSON.stringify(r));
+    await shot(page, tag("4-mine-line"));
   });
 
   await step(`${kind}: No horizontal scroll`, async () => {

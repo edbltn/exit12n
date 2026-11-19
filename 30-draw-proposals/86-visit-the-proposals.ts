@@ -22,7 +22,7 @@ import type { DrawTools } from "./00-draw-proposals";
 import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { mountSuggestionSlot } from "./63-suggest-instead";
-import { jointViewHtml, mineViewHtml, myVotesIn, noteWords, type MemberRow, type MyMark } from "./64-word-my-votes";
+import { jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
 
@@ -59,6 +59,9 @@ interface PanelTools {
 
 /** The parts of Track A's result (`TopResult`) the Top view reads. */
 interface TopMapLike { selected: readonly string[]; scores: Record<string, number>; inherited: Record<string, number>; approximate: boolean; phase: number; maxPhase: number }
+
+/** The dock's Select several: a dashed box with a plus (a box drawn round proposals, one added). */
+const SELECT_SEVERAL_GLYPH = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3.2 3"/><path d="M12 8.5v7M8.5 12h7"/></svg>`;
 
 /** A phone's peek: the panel's height before it has been measured (px), and a desk's width. */
 const PEEK_PX = 150, DESK_PX = 380;
@@ -358,7 +361,8 @@ function wireThePanel(w: PanelWiring): Visits {
   // ── the dock's Top proposals ──
   const button = document.createElement("button");
   button.type = "button"; button.className = "dock-button"; button.id = "top-button";
-  button.textContent = "Top proposals";
+  button.innerHTML = `Top<span class="top-rest"> proposals</span>`;   // "Top" alone where the dock is full (90); the words are the same for a reader
+  button.setAttribute("aria-label", "Top proposals");
   button.setAttribute("aria-controls", "panel-top");
   chrome.dock.start.appendChild(button);
   const paintButton = () => { const on = panel.current()?.kind === "top"; button.setAttribute("aria-pressed", String(on)); button.classList.toggle("active", on); };
@@ -373,7 +377,15 @@ function wireThePanel(w: PanelWiring): Visits {
     group.setAttribute("data-select-several", "");
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
     group.addEventListener("click", () => app.setGroupMode?.(!app.state.groupMode));
-    app.on("group-mode", (on) => group.setAttribute("aria-pressed", String(on)));
+    // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
+    const dockGroup = Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon", title: "Select several: a tap adds or removes a proposal; a drag draws a box" });
+    dockGroup.setAttribute("data-select-several", "");
+    dockGroup.setAttribute("aria-label", "Select several");
+    dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
+    dockGroup.innerHTML = SELECT_SEVERAL_GLYPH;
+    dockGroup.addEventListener("click", () => app.setGroupMode?.(!app.state.groupMode));
+    chrome.dock.start.appendChild(dockGroup);
+    app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup.setAttribute("aria-pressed", String(on)); });
     shell.actions.appendChild(group);
   }
 
@@ -407,8 +419,7 @@ function wireThePanel(w: PanelWiring): Visits {
     for (const j of joints) for (const v of j.votes) if (v.voterId === me && !direct.some((s) => s.id === v.submissionId)) conditional.add(v.submissionId);
     const rows = [...direct, ...subs().filter((s) => conditional.has(s.id))].sort((a, b) => b.createdAt - a.createdAt)
       .map((s) => row(s, myVotesIn([s.id], [s], joints, me, tools.topMap?.() ?? null).marks[s.id]!.kind === "none" && conditional.has(s.id) ? ({ kind: "conditional", jointId: "", groupSize: 2, inherited: false } as MyMark) : myVotesIn([s.id], [s], joints, me, null).marks[s.id]!));
-    const info = tools.me?.() ?? null, mineCount = info?.placements ?? subs().filter((s) => s.authorId === me).length;
-    renderKeepingFocus(mineHost, mineViewHtml({ placements: mineCount, phase: info?.phase ?? app.state.myPhase ?? mineCount + 1, phases: FEATURES.phases, rows, signIn: "" }));
+    renderKeepingFocus(mineHost, mineViewHtml({ ...placedOf(app.state.myPhase), phases: FEATURES.phases, rows, signIn: "" }));   // the live phase, not the start-up snapshot of tools.me()
     mineHost.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.open!).catch((e: unknown) => report(e, "Opening the proposal")); }));
   }
 

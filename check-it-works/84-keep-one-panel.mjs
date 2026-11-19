@@ -226,6 +226,53 @@ async function run(kind, spots) {
     await shot(page, tag("6-joint"));
   });
 
+  // Select several where a visitor first meets it: the panel's head on a desk, the dock on a phone (the panel starts closed there)
+  await step(`${kind}: Select several`, async () => {
+    if (!(await page.evaluate(() => !!document.getElementById("select-several")))) { skip(`${kind}: Select several`, "the selection of several is off in this build"); return; }
+    await page.evaluate(() => { window.exit12n.tools.select(null); });
+    await settled(page);
+    const facts = () => page.evaluate(() => {
+      const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && !el.closest("[hidden]"); };
+      const box = (el) => { const r = el?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null; };
+      const head = document.getElementById("select-several"), dock = document.getElementById("dock-select-several");
+      return { head: shown(head), dock: shown(dock), dockBox: box(dock), pressedHead: head?.getAttribute("aria-pressed"), pressedDock: dock?.getAttribute("aria-pressed"), group: !!window.exit12n.state.groupMode,
+        ids: [...document.querySelectorAll("#select-several, #dock-select-several")].map((e) => e.id), all: [...document.querySelectorAll("[data-select-several]")].length, w: innerWidth };
+    });
+    const f0 = await facts();
+    if (!phone) { say(`${kind}: Select several`, f0.head && !f0.dock, "on a desk the panel's own button is the one on show (the dock's stays away)", JSON.stringify(f0)); return; }
+    const tapDock = async () => { const b = await page.locator("#dock-select-several").boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+    await shot(page, "phone-0b-dock");
+    await tapDock(); await settled(page);
+    const on = await facts();
+    await tapDock(); await settled(page);
+    const off = await facts();
+    const big = f0.dockBox && f0.dockBox.w >= 44 && f0.dockBox.h >= 44 && f0.dockBox.x >= 0 && f0.dockBox.x + f0.dockBox.w <= f0.w;
+    const overlap = await page.evaluate(() => { const a = document.getElementById("dock-select-several").getBoundingClientRect(); return [...document.querySelectorAll("#dock button, #dock .tool")].filter((e) => e.id !== "dock-select-several" && e.getBoundingClientRect().width > 0).filter((e) => { const b = e.getBoundingClientRect(); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; }).map((e) => e.id || e.className); });
+    say(`${kind}: Select several`, f0.dock && !f0.head && big && !overlap.length && f0.all === 2 && on.group && on.pressedDock === "true" && on.pressedHead === "true" && !off.group && off.pressedDock === "false" && off.pressedHead === "false",
+      "with the panel closed the dock's Select several is on screen (44 px or more, clear of its neighbours); a tap turns group mode on and a second tap off, aria-pressed in step on both buttons", JSON.stringify({ f0, on, off, overlap }));
+  });
+
+  if (phone) await step("phone: Swipe on the card", async () => {
+    await page.evaluate(([a, b]) => { window.exit12n.tools.select(a); window.exit12n.tools.select(b); }, [spots.a.id, spots.b.id]);
+    await need(page, "the proposal view", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.b.id);
+    await settled(page);
+    const touchAction = await page.evaluate(() => getComputedStyle(document.getElementById("draw-card")).touchAction);
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (dx) => {
+      const b = await page.locator("#draw-card .name").first().boundingBox();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2, send = (type, px) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: px, y }] });
+      await send("touchStart", x); for (let i = 1; i <= 8; i++) await send("touchMove", x + (dx * i) / 8); await send("touchEnd", x);
+    };
+    const sel = () => page.evaluate(() => window.exit12n.state.selectedSubmissionId);
+    await swipe(140);
+    const back = await page.waitForFunction((id) => window.exit12n.state.selectedSubmissionId === id, spots.a.id, { timeout: 8000 }).then(() => true, () => false);
+    await settled(page);
+    await swipe(-140);
+    const forward = await page.waitForFunction((id) => window.exit12n.state.selectedSubmissionId === id, spots.b.id, { timeout: 8000 }).then(() => true, () => false);
+    await cdp.detach();
+    say("phone: Swipe on the card", back && forward && touchAction === "pan-y", "the card keeps horizontal drags (touch-action pan-y): a swipe to the right went back to A, a swipe to the left forward to B", JSON.stringify({ touchAction, back, forward, now: await sel() }));
+  });
+
   await step(`${kind}: No horizontal scroll`, async () => {
     const f = await look(page);
     say(`${kind}: No horizontal scroll`, f.scrollW <= f.w, `${f.scrollW} px wide in ${f.w}`);
