@@ -123,6 +123,11 @@ export class PanelStack {
     this.view = view;
     this.emit("open");
   }
+  /** The current view's address again (a rename changed its slug), in place: no new entry. */
+  resync(): void {
+    const url = addressOf(this.view, this.where.href(), this.where.linkOf);
+    if (url !== this.where.href()) this.hist.replaceState({ x12: { idx: this.idx, view: this.view } } satisfies Kept, "", url);
+  }
   back(): void { this.hist.back(); }
   forward(): void { this.hist.forward(); }
 

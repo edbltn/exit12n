@@ -181,6 +181,20 @@ describe("the panel's history is the browser's: one stack", () => {
   });
 });
 
+describe("a rename changes the slug", () => {
+  it("resync rewrites the address in place, no new entry", () => {
+    let slug = "name";
+    const h = new FakeHistory();
+    const stack = new PanelStack(h, { href: () => h.href, linkOf: (id) => `${id}-${slug}`, idOf });
+    stack.open(P("a1"));
+    slug = "renamed";
+    stack.resync();
+    expect(h.entries).toHaveLength(2);
+    expect(h.href).toContain("p=a1-renamed");
+    expect(h.state).toEqual({ x12: { idx: 1, view: P("a1") } });
+  });
+});
+
 describe("the phone's detents", () => {
   it("a proposal or a joint peeks; the lists open", () => {
     expect(defaultDetent(P("a"), true)).toBe("peek");
