@@ -50,6 +50,18 @@ export function clampWidth(kind: Kind, w: number, typeId?: string | null): numbe
   return Math.min(max, Math.max(min, w));
 }
 
+/** One side of a rectangle (its width or its length) held to its type, given the other side. A type's smallest is the
+ *  thing's size, its longer side: a bench 1.8 m long is 0.6 m deep, a tennis court 23.77 by 10.97 m. So the largest
+ *  holds for both sides, the smallest for the longer one, and the shorter side keeps the kind's general smallest; a
+ *  side may not shrink so far that the longer of the two falls under the type's smallest. The API's check reads the
+ *  same (50-serve-the-votes.py). A type of one size has one size both ways. */
+export function clampSide(kind: Kind, typeId: string | null | undefined, side: number, other: number): number {
+  const { min, max } = sizeLimitsOf(typeId, kind);
+  if (min === max) return min;
+  const least = other >= min - 1e-9 ? WIDTH_LIMITS[kind].min : min;
+  return Math.min(max, Math.max(least, side));
+}
+
 export function slug(label: string): string {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }

@@ -3,7 +3,7 @@ import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
 import sizes from "./proposal-sizes.json";
 import { areaOf } from "@show-the-ground/12-know-the-area";
-import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, sizeLimitsOf, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
 
 describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 40 m tree, a 21 m food truck)", () => {
   it("has a row of its own for every type but the changes to what is there, its default inside it", () => {
@@ -33,6 +33,22 @@ describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 4
     expect(clampWidth("point", 40, "drinking-fountain")).toBe(1.5);
     expect(isOneSize("drinking-fountain")).toBe(true);
     expect(isOneSize("add-tree")).toBe(false);
+  });
+  it("lets a rectangle have its real short side: the type's smallest is for the longer side, its largest for both (Track I, 2026-11-20)", () => {
+    // a bench 1.8 m long is 0.6 m deep, a tennis court 23.77 by 10.97 m, a food truck 7 by 2.5 m
+    expect(clampSide("point", "add-bench", 0.6, 1.8)).toBe(0.6);
+    expect(clampSide("point", "tennis-court", 10.97, 23.77)).toBe(10.97);
+    expect(clampSide("point", "food-truck", 2.5, 7)).toBe(2.5);
+    // never under the kind's general smallest, never over the type's largest
+    expect(clampSide("point", "add-bench", 0.1, 1.8)).toBe(0.3);
+    expect(clampSide("point", "add-bench", 5, 1.8)).toBe(2.4);
+    expect(clampSide("point", "food-truck", 12, 2.5)).toBe(9);
+    // the longer side may not go under the type's smallest: with the other side short, this one stops there
+    expect(clampSide("point", "add-bench", 0.8, 0.6)).toBe(1.2);
+    expect(clampSide("point", "food-truck", 3, 2.5)).toBe(5);
+    // a type of one size has one size both ways; no type, the kind's limits
+    expect(clampSide("point", "drinking-fountain", 0.5, 1.5)).toBe(1.5);
+    expect(clampSide("point", null, 0.1, 50)).toBe(0.3);
   });
   it("keeps the kind's general limits where no type is named, for a type it does not know, and for a drawing of the other kind", () => {
     expect(clampWidth("point", 100)).toBe(40);
