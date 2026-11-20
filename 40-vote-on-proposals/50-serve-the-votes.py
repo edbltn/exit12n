@@ -379,6 +379,38 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
+# The smallest and largest size each type may be given: the one table the page clamps with (10-define-proposal-types.ts).
+SIZES = json.loads((HERE / "proposal-sizes.json").read_text())
+SIZE_SLACK = 1e-6  # the page rounds nothing: a clamp to 2.4 may arrive as 2.4000000001
+
+
+def check_size(sub: SubmissionIn, held: dict | None = None) -> None:
+    """A size being set lies within its type's limits (the smallest is for the longer side); 422 names the type and the limits. A type with no row, or a row for
+    the other kind (a named path resolved to a place's type), keeps the general check, and so does a park area's API
+    (its page gives its types their own sizes). `held` is the row this write starts from (the stored one on a PUT, the
+    source on a fork, the saved one on a retry): a size equal to the one it holds, for the same type, passes whatever the
+    limits say, so a proposal from before the limits can still be moved, turned and noted. Nothing stored is changed."""
+    if os.environ.get("EXIT12N_AREA"):
+        return
+    row = SIZES["types"].get(sub.typeId)
+    if not row or row["kind"] != sub.kind:
+        return
+    same_type = held is not None and held.get("typeId") == sub.typeId and held.get("kind") == sub.kind
+    # the type's smallest size is for its longer side: a bench 1.8 m long is 0.6 m deep, a court 24 m long is 11 m wide.
+    # The shorter side of a rectangle keeps the kind's general smallest; the largest holds for both.
+    longest = max(sub.widthM, sub.lengthM or 0)
+    for name in ("widthM", "lengthM"):
+        size = getattr(sub, name)
+        if size is None:
+            continue
+        if same_type and held.get(name) is not None and abs(held[name] - size) <= SIZE_SLACK:
+            continue
+        one_size = row["min"] == row["max"]  # a signal pole, a drinking fountain: that size both ways
+        least = row["min"] if size >= longest or one_size else min(row["min"], SIZES["kinds"][sub.kind]["min"])
+        if not least - SIZE_SLACK <= size <= row["max"] + SIZE_SLACK:
+            raise HTTPException(422, f"{sub.typeId}: {name} {size:g} is outside {least:g} to {row['max']:g} m")
+
+
 CHANGE = re.compile(r"^(?:(remove)-(tree|court|playground|plaza|path|road|building)|(move)-(tree|court|playground|plaza|path))$")
 
 
@@ -513,6 +545,8 @@ def add_submission(sub: SubmissionIn, request: Request, x_voter_id: str | None =
     check_change(sub)
     if sub.forkedFrom is not None and store.author_of(sub.forkedFrom) is None:
         raise HTTPException(400, "forkedFrom names no drawing")
+    # the row this one starts from: itself when this is a retry of a saved drawing, else the drawing it was forked from
+    check_size(sub, store.get_submission(sub.id) or (store.get_submission(sub.forkedFrom) if sub.forkedFrom else None))
     row = sub.model_dump(by_alias=True)
     try:
         saved = store.add_submission(row, device, ip, now_ms())
@@ -530,6 +564,7 @@ def add_submission(sub: SubmissionIn, request: Request, x_voter_id: str | None =
 def update_submission(sid: str, sub: SubmissionIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
     device, _ = identity(request, x_voter_id)
     check_change(sub)
+    check_size(sub, store_of(request).get_submission(sid))  # only a size that differs from the stored one is measured
     try:  # who may change it is settled on the row held for the write, never on a read before it
         saved = store_of(request).update_submission(sid, sub.model_dump(by_alias=True), now_ms(), device)
     except Missing:
