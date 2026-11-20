@@ -34,7 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
@@ -257,13 +257,15 @@ function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => str
  *  else's drawing a change is saved as my own version. */
 export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) => string = () => ""): string {
   if (s.kind === "line") {
-    const lim = WIDTH_LIMITS.line;
+    const lim = sizeLimitsOf(s.typeId, "line"); // the type's own smallest and largest (10's proposal-sizes.json)
     return typeSwitcher(s, f, icon) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
   }
-  // a fixed-size object (a fountain, a bench, a bin) has no shape or size to change (Eric, 2026-11-16)
-  if (isFixedSize(s.typeId)) return typeSwitcher(s, f, icon);
+  // a fixed-size object (a fountain, a bench, a bin) has no shape or size to change (Eric, 2026-11-16); nor has a type
+  // with one size (a signal pole)
+  if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
-  const lim = WIDTH_LIMITS.point;
+  // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
+  const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
   const metres = (id: string, label: string, v: number) => `<label class="qty" for="${id}">${label}&nbsp;<input id="${id}" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${+v.toFixed(1)}" aria-label="${label === "W" ? "Width" : "Length"} in metres">&nbsp;m</label>`;
   const size = s.shape === "square" ? fieldRow("Size", `${metres("pop-w", "W", s.widthM)} · ${metres("pop-l", "L", lengthOf(s))}`) : "";
   return typeSwitcher(s, f, icon) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,

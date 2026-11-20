@@ -45,7 +45,7 @@
 import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { CUSTOM_TYPE_ID, TYPES_BY_ID, clampWidth, defaultTypeFor, isFixedSize, nameOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, clampSide, clampWidth, defaultTypeFor, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, isChange, lengthOf, netVotes, newId, othersVoted as votedByOthers, type InsteadPair, type Joint, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SUGGESTION_MS, type Suggestion } from "@show-the-ground/05-keep-the-app-state";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -174,6 +174,15 @@ const prefersReducedMotion = (): boolean => typeof matchMedia === "function" && 
 interface Lingering { sub: Submission; how: FadeHow; t0: number | null; timer: ReturnType<typeof setTimeout> }
 
 export const styleOf = (t: ProposalType): Style => ({ typeId: t.id, widthM: t.defaultWidthM, shape: t.shape, color: t.color });
+/** Whether a drawing's size is one its author set: its width, its length or its shape is not its type's own. A type the
+ *  page does not know has no size of its own, so whatever it has was set. */
+export function sizeSetByHand(s: Pick<Submission, "typeId" | "kind" | "widthM" | "lengthM" | "shape">): boolean {
+  const t = TYPES_BY_ID.get(s.typeId);
+  if (!t) return true;
+  if (Math.abs(s.widthM - t.defaultWidthM) > 1e-6) return true;
+  if (s.kind !== "point") return false;
+  return (s.shape ?? t.shape) !== t.shape || (s.shape === "square" && s.lengthM !== undefined && Math.abs(s.lengthM - s.widthM) > 1e-6);
+}
 /** A drawing's name without the leading "Add" ("Bench", "Planter boxes"): the history's labels, the copy's status line
  *  and the pick list. */
 export const plainName = (s: { typeId: string; label?: string | null }): string => { const n = nameOf(s).replace(/^add (an? )?/i, ""); return n.charAt(0).toUpperCase() + n.slice(1); };
@@ -423,7 +432,7 @@ export class DrawingTool {
   /** Mine to shape by hand: mine, or someone else's once selected where forksOthers (the change is saved as a fork of
    *  mine). A removal is never shaped: it sits where the thing is (a move's new spot can still be dragged). */
   /** Whether the selection's size may be changed by hand (its box, its card's size fields): not a fixed-size object. */
-  sizeable(s: Submission): boolean { return this.shapeable(s) && !isFixedSize(s.typeId); }
+  sizeable(s: Submission): boolean { return this.shapeable(s) && !isFixedSize(s.typeId) && !isOneSize(s.typeId); } // a type with one size (a signal pole) has nothing to drag
   shapeable(s: Submission): boolean { return (this.mine(s) || (s.id === this.selectedId && this.forksOthers())) && changeOf(s.typeId)?.action !== "remove"; }
   myVoteOn(s: Submission): -1 | 0 | 1 { return s.votes.find((v) => v.voterId === this.deps.voterId)?.dir ?? 0; }
   /** The drawings shown: those someone is for (and the provisional one, and the selection), everyone's, or with
@@ -1127,7 +1136,7 @@ export class DrawingTool {
   /** Resize the placement to come (the ghost with it) by a factor, within the point limits: the pinch over the ghost. */
   resizePlacement(factor: number): void {
     if (isFixedSize(this.style.typeId)) return;
-    this.style.widthM = clampWidth("point", this.style.widthM * factor);
+    this.style.widthM = clampWidth("point", this.style.widthM * factor, this.style.typeId);
     this.deps.onChange({ handles: true, chrome: true });
   }
   /** Resize the selected place by a factor (the pinch over it); `quiet` previews without saving. */
@@ -1142,7 +1151,8 @@ export class DrawingTool {
   async setExtent(e: { widthM: number; lengthM: number; centre: [number, number] | null }, quiet = false): Promise<void> {
     const sel = this.selected();
     if (!sel || sel.kind !== "point" || sel.shape !== "square" || !this.sizeable(sel) || isChange(sel)) return;
-    const widthM = clampWidth("point", e.widthM), lengthM = clampWidth("point", e.lengthM);
+    // each side held to the type (the largest for both, the smallest for the longer one: 10's clampSide)
+    const widthM = clampSide("point", sel.typeId, e.widthM, e.lengthM), lengthM = clampSide("point", sel.typeId, e.lengthM, widthM);
     const coords: XYZ[] = e.centre ? [this.deps.toXYZ(this.deps.toLatLon([e.centre[0], e.centre[1], 0]))] : sel.coords;
     const next: Submission = { ...sel, widthM, lengthM, coords };
     this.style.widthM = widthM;
@@ -1316,11 +1326,25 @@ export class DrawingTool {
     const sel = this.selected();
     // a change to what's there keeps the thing's type and size
     if (sel && isChange(sel)) { if (!quiet) this.deps.onChange({ chrome: true }); return; }
+    // A change of the selection's type keeps the size the user set (Brook, 2026-11-19: "changing the type resets the W
+    // and L"): its width, its length and its shape, held to what the new type allows. A size never set (the old type's
+    // own) becomes the new type's own. A type placed at one size (Riverside's fountain) is that size whatever it was.
+    let keptLength: number | undefined, retyped = false;
     if (s.typeId && s.typeId !== this.style.typeId) {
       const t = TYPES_BY_ID.get(s.typeId);
-      if (t && (!sel || t.kind === sel.kind)) this.style = styleOf(t);
+      if (t && (!sel || t.kind === sel.kind)) {
+        const kept = sel && this.shapeable(sel) && sizeSetByHand(sel) && !(sel.kind === "point" && isFixedSize(t.id)) ? sel : null;
+        this.style = styleOf(t);
+        retyped = !!sel;
+        if (kept) {
+          if (kept.kind === "point" && kept.shape) this.style.shape = kept.shape;
+          const long = kept.kind === "point" && kept.shape === "square" && kept.lengthM !== undefined ? kept.lengthM : undefined;
+          this.style.widthM = long === undefined ? clampWidth(kept.kind, kept.widthM, t.id) : clampSide("point", t.id, kept.widthM, long);
+          if (long !== undefined) keptLength = clampSide("point", t.id, long, this.style.widthM);
+        }
+      }
     }
-    if (s.widthM !== undefined && !(this.kind() === "point" && isFixedSize(this.style.typeId))) this.style.widthM = clampWidth(this.kind(), s.widthM);
+    if (s.widthM !== undefined && !(this.kind() === "point" && isFixedSize(this.style.typeId))) this.style.widthM = clampWidth(this.kind(), s.widthM, this.style.typeId);
     if (s.shape) this.style.shape = s.shape;
     if (s.color) this.style.color = s.color;
     if (!sel) { if (!quiet) this.deps.onChange({ chrome: true }); return; }
@@ -1334,8 +1358,10 @@ export class DrawingTool {
       next.coords=this.coordsOf(legs);
       this.legCache.set(sel.id,legs);
     }
-    // a rectangle's length is kept by a change of width (the card's W), and goes with its square shape
+    // a rectangle's length is kept by a change of width (the card's W), and goes with its square shape; a change of type
+    // keeps the length the user set (above), and one never set goes with the old type
     if (next.shape !== "square") delete next.lengthM;
+    else if (retyped) { if (keptLength !== undefined) next.lengthM = keptLength; else delete next.lengthM; }
     if (quiet) { this.subs.set(next.id, next); this.deps.onChange({ paint: true, handles: true }); } else await this.save(next, true);
   }
   /** Pick a type from a menu: it restyles the selection (same kind, mine), or arms the tool of its kind. */
@@ -1567,7 +1593,14 @@ export function scaledWidth(s: Submission, grab: [number, number], now: [number,
 export function scaledExtent(s: Submission, grab: [number, number], now: [number, number]): { widthM: number; lengthM: number } {
   const [cx, cy] = s.coords[0]!;
   const f = Math.hypot(now[0] - cx, now[1] - cy) / (Math.hypot(grab[0] - cx, grab[1] - cy) || 1e-6);
-  return { widthM: clampWidth(s.kind, s.widthM * f), lengthM: clampWidth(s.kind, lengthOf(s) * f) };
+  // one factor for both sides, so the rectangle keeps its proportion at a limit too: the factor is held to what keeps
+  // the longer side between the type's smallest and largest and the shorter one at the kind's smallest or more
+  const w0 = s.widthM, l0 = lengthOf(s), long = Math.max(w0, l0), short = Math.min(w0, l0);
+  const { min, max } = sizeLimitsOf(s.typeId, s.kind);
+  const least = Math.max(min / long, WIDTH_LIMITS[s.kind].min / short), most = max / long;
+  const held = least <= most ? Math.min(most, Math.max(least, f)) : f; // a stored size no factor can bring inside: each side is held by itself
+  const w = w0 * held, l = l0 * held;
+  return { widthM: clampSide(s.kind, s.typeId, w, l), lengthM: clampSide(s.kind, s.typeId, l, w) };
 }
 /** An edge of a square's box (0 north, 1 east, 2 south, 3 west, in its turned frame) dragged to `now`: that edge
  *  only moves, the opposite one stays; the new width (east, west) or length (north, south) and the centre between. */
@@ -1577,10 +1610,10 @@ export function edgeResized(s: Submission, side: number, now: [number, number]):
   const u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a);
   const w = s.widthM, l = lengthOf(s);
   if (side === 0 || side === 2) {
-    const sign = side === 0 ? 1 : -1, len = clampWidth(s.kind, sign * v + l / 2);
+    const sign = side === 0 ? 1 : -1, len = clampSide(s.kind, s.typeId, sign * v + l / 2, w);
     return { widthM: w, lengthM: len, centre: frameAt(cx, cy, a, 0, sign * (len / 2 - l / 2)) };
   }
-  const sign = side === 1 ? 1 : -1, wid = clampWidth(s.kind, sign * u + w / 2);
+  const sign = side === 1 ? 1 : -1, wid = clampSide(s.kind, s.typeId, sign * u + w / 2, l);
   return { widthM: wid, lengthM: l, centre: frameAt(cx, cy, a, sign * (wid / 2 - w / 2), 0) };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { CUSTOM_TYPE_ID, TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
 import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, boxHits, suggestionFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
@@ -266,7 +266,7 @@ describe("style, selection and the room", () => {
     t.beginPath(at(0, 0)); await t.pathTo(at(50, 0));
     await t.endPath();
     await t.setStyle({ widthM: 500 });
-    expect(t.selected()?.widthM).toBe(30);
+    expect(t.selected()?.widthM).toBe(sizeLimitsOf("add-bike-lane", "line").max); // its type's largest (it was the kind's 30 m before every type had its own)
     await t.pickType({ id: "add-tree", kind: "point" } as never);
     expect(t.selected()?.typeId).toBe("add-bike-lane");
     await t.setStyle({ typeId: "add-bus-lane" });
@@ -508,16 +508,16 @@ describe("the selection box: corners scale, the stem turns", () => {
     const { t, store } = tool();
     t.setMode("place");
     await t.setStyle({ typeId: "playground" });
-    t.resizePlacement(0.5);
-    expect(t.style.widthM).toBeCloseTo(7.5, 6); // the playground's 15 m, halved
+    t.resizePlacement(0.8);
+    expect(t.style.widthM).toBeCloseTo(12, 6); // the playground's 15 m, by 0.8 (inside its own 8 to 30 m)
     t.turnPlacement(20);
     const dot = await t.placeDot(at(10, 10));
-    expect([dot.widthM, dot.rotationDeg]).toEqual([7.5, 20]);
+    expect([dot.widthM, dot.rotationDeg]).toEqual([12, 20]);
     await t.resizeSelection(1.5, true);
-    expect(t.selected()!.widthM).toBeCloseTo(11.25, 6);
-    expect((await store.list())[0]!.widthM).toBe(7.5); // a preview until the gesture rests
+    expect(t.selected()!.widthM).toBeCloseTo(18, 6);
+    expect((await store.list())[0]!.widthM).toBe(12); // a preview until the gesture rests
     await t.resizeSelection(1);
-    expect((await store.list())[0]!.widthM).toBeCloseTo(11.25, 6);
+    expect((await store.list())[0]!.widthM).toBeCloseTo(18, 6);
     t.resizePlacement(1000);
     expect(t.style.widthM).toBeLessThanOrEqual(100);
   });
@@ -548,16 +548,17 @@ describe("the selection box: corners scale, the stem turns", () => {
     expect((await t.placeDot(at(20, 20))).widthM).toBe(1.5);
   });
 
-  it("where the area has none (Exit 12N), the same fountain is sized by hand, as before (the review of 2026-11-16)", async () => {
+  it("where the area has none (Exit 12N), a bench is sized by hand, as before (the review of 2026-11-16), inside its type's limits", async () => {
+    // (Riverside places a bench at its one size; the fountain has one size everywhere since every type has limits, 2026-11-20)
     const { t, store } = tool(); // this test run is Exit 12N's page: no area
     t.setMode("place");
-    await t.setStyle({ typeId: "drinking-fountain" });
-    await t.setStyle({ widthM: 4 });
-    expect(t.style.widthM).toBe(4);
+    await t.setStyle({ typeId: "add-bench" });
+    await t.setStyle({ widthM: 2.2 });
+    expect(t.style.widthM).toBe(2.2);
     const f = await t.placeDot(at(10, 10));
-    expect(f.widthM).toBe(4);
+    expect(f.widthM).toBe(2.2);
     expect(t.sizeable(f)).toBe(true);
-    expect((await store.list())[0]!.widthM).toBe(4);
+    expect((await store.list())[0]!.widthM).toBe(2.2);
   });
 });
 
@@ -591,7 +592,7 @@ describe("rectangles: a square's edges move one at a time (Eric, 2026-11-04)", (
     expect([+t.lengthM.toFixed(6), +t.centre[0].toFixed(6), +t.centre[1].toFixed(6)]).toEqual([11, 11.5, 10]);
   });
   it("a corner scales width and length together", () => {
-    const e = scaledExtent(rect(), [12, 14], [14, 18]);
+    const e = scaledExtent(rect({ typeId: "add-pedestrian-plaza" }), [12, 14], [14, 18]); // a plaza may be 40 m; a tree's crown stops at 15 (below)
     expect([+e.widthM.toFixed(6), +e.lengthM.toFixed(6)]).toEqual([8, 16]);
   });
   it("a press anywhere in the rectangle meets it (its edge is the footprint's)", () => {
@@ -1489,7 +1490,7 @@ describe('ribbon width when drawing and editing',()=>{
     const widths:number[]=[];const store=new MemoryStore();
     const route=async(a:LatLon,b:LatLon,widthM?:number)=>{widths.push(widthM!);if(widthM!>4)throw new Error('width does not fit');return straight(a,b);};
     const t=new DrawingTool({store,authorId:'me',voterId:'me',toXYZ,toLatLon,inRegion:()=>true,onChange:()=>{},onError:()=>{},route});
-    t.setMode('path');await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(10,10));const line=(await t.endPath())!;
+    t.setMode('path');await t.setStyle({typeId:'widen-sidewalk'});await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(10,10));const line=(await t.endPath())!; // a sidewalk may be 10 m wide
     expect(widths).toEqual([2]);await expect(t.setStyle({widthM:8})).rejects.toThrow(/width/);
     expect((await store.list())[0]!.widthM).toBe(line.widthM);expect(t.selected()!.widthM).toBe(line.widthM);
   });
@@ -2012,5 +2013,90 @@ describe("the top map decides what the map shows", () => {
     await t.placeDot(at(10.5, 20));
     expect(t.suggestion?.targetId).toBe("t1");
     expect(t.visible().map((s) => s.id)).toContain("t1");
+  });
+});
+
+describe("a type's own size limits (Brook 5, Morwenna 4; Track R's proposal-sizes.json)", () => {
+  const place = async (typeId: string) => { const { t, store } = tool(); t.setMode("place"); await t.setStyle({ typeId }); const s = await t.placeDot(at(10, 10)); return { t, store, s }; };
+  const bench = () => theirs({ typeId: "add-bench", shape: "square", widthM: 2, lengthM: 1, coords: [[10, 10, 0]] });
+  it("holds the placement to come to its type: a tree's crown grows to its row's largest, not the kind's 40 m, and shrinks to its smallest", async () => {
+    const { t } = tool();
+    t.setMode("place");
+    await t.setStyle({ typeId: "add-tree" });
+    const tree = sizeLimitsOf("add-tree", "point");
+    expect(tree.max).toBeLessThan(40);
+    t.resizePlacement(100);
+    expect(t.style.widthM).toBe(tree.max);
+    await t.setStyle({ widthM: 0.1 });
+    expect(t.style.widthM).toBe(tree.min);
+  });
+  it("holds a typed W and L to the type: the largest for both sides, the smallest for the longer side only", async () => {
+    const { t } = await place("add-bench"); // 1.2 to 2.4 m
+    await t.setExtent({ widthM: 30, lengthM: 0.1, centre: null });
+    expect([t.selected()!.widthM, t.selected()!.lengthM]).toEqual([2.4, 0.3]);
+    await t.setExtent({ widthM: 0.5, lengthM: 0.5, centre: null });
+    expect([t.selected()!.widthM, t.selected()!.lengthM]).toEqual([1.2, 0.5]);
+  });
+  it("holds the pinch and the card's width to the selection's type", async () => {
+    const { t } = await place("add-tree");
+    await t.setStyle({ widthM: 99 });
+    expect(t.selected()!.widthM).toBe(sizeLimitsOf("add-tree", "point").max);
+  });
+  it("a corner dragged past a limit keeps the rectangle's proportion: the largest factor that keeps both sides inside", () => {
+    const out = scaledExtent(bench(), [11, 10.5], [20, 15]); // ten times further out: 2.4 is the most a bench is long
+    expect([+out.widthM.toFixed(6), +out.lengthM.toFixed(6)]).toEqual([2.4, 1.2]);
+    const inn = scaledExtent(bench(), [11, 10.5], [10.1, 10.05]); // a tenth: 1.2 is the least
+    expect([+inn.widthM.toFixed(6), +inn.lengthM.toFixed(6)]).toEqual([1.2, 0.6]);
+  });
+  it("an edge dragged stops at the type's largest; the shorter side may go down to the kind's smallest", () => {
+    expect(edgeResized(bench(), 1, [40, 10]).widthM).toBe(2.4);
+    expect(edgeResized(bench(), 0, [10, 9.6]).lengthM).toBeCloseTo(0.3, 6); // the north edge, at 10.5, dragged to 9.6
+  });
+  it("a type with one size (a signal pole) has nothing to drag", async () => {
+    const { t, s } = await place("add-pedestrian-signal");
+    expect(t.sizeable(s)).toBe(false);
+    expect(t.sizeable((await place("add-tree")).s)).toBe(true);
+  });
+});
+
+describe("a change of type keeps the size the user set (Brook, 2026-11-19: the W and L she had set were reset)", () => {
+  const place = async (typeId: string) => { const { t, store } = tool(); t.setMode("place"); await t.setStyle({ typeId }); const s = await t.placeDot(at(10, 10)); return { t, store, s }; };
+  it("keeps W and L where the new type has them, held to what the new type allows", async () => {
+    const { t, store } = await place("add-raised-crosswalk");
+    await t.setExtent({ widthM: 8, lengthM: 12, centre: null });
+    await t.pickType(TYPES_BY_ID.get("daylight-this-corner")!); // 3 to 12 m
+    expect(t.selected()).toMatchObject({ typeId: "daylight-this-corner", shape: "square", widthM: 8, lengthM: 12 });
+    expect((await store.list())[0]).toMatchObject({ typeId: "daylight-this-corner", widthM: 8, lengthM: 12 });
+    await t.pickType(TYPES_BY_ID.get("add-bus-shelter")!); // 3 to 6 m
+    expect(t.selected()).toMatchObject({ typeId: "add-bus-shelter", shape: "square", widthM: 6, lengthM: 6 });
+  });
+  it("keeps a circle its size and its shape", async () => {
+    const { t } = await place("add-tree");
+    await t.setStyle({ widthM: 9 });
+    await t.pickType(TYPES_BY_ID.get("fix-dangerous-intersection")!);
+    expect(t.selected()).toMatchObject({ typeId: "fix-dangerous-intersection", shape: "circle", widthM: 9 });
+    expect(t.selected()!.lengthM).toBeUndefined();
+  });
+  it("takes the new type's own size and shape when the size was never set", async () => {
+    const { t } = await place("add-bench"); // 1.8 m, a square
+    await t.pickType(TYPES_BY_ID.get("add-bus-shelter")!);
+    expect(t.selected()).toMatchObject({ typeId: "add-bus-shelter", shape: "square", widthM: 4 });
+    expect(t.selected()!.lengthM).toBeUndefined();
+    await t.pickType(TYPES_BY_ID.get("add-tree")!);
+    expect(t.selected()).toMatchObject({ typeId: "add-tree", shape: "circle", widthM: 1.5 });
+  });
+  it("keeps a line the width the user set, held to the new type; one never set takes the new type's", async () => {
+    const { t } = tool();
+    t.setMode("path");
+    await t.setStyle({ typeId: "add-bike-lane" });
+    t.beginPath(at(0, 0)); await t.pathTo(at(30, 0));
+    await t.endPath();
+    await t.pickType(TYPES_BY_ID.get("add-bus-lane")!);
+    expect(t.selected()).toMatchObject({ typeId: "add-bus-lane", widthM: 3.35 });
+    await t.setStyle({ widthM: 4 });
+    await t.pickType(TYPES_BY_ID.get("widen-sidewalk")!); // 1 to 10 m
+    expect(t.selected()).toMatchObject({ typeId: "widen-sidewalk", widthM: 4 });
+    await t.pickType(TYPES_BY_ID.get("add-bike-lane")!); // 1.2 to 3.5 m
+    expect(t.selected()).toMatchObject({ typeId: "add-bike-lane", widthM: 3.5 });
   });
 });
