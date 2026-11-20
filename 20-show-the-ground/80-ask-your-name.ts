@@ -66,6 +66,15 @@ export function signInRowHtml(o: { accounts: boolean; enabled: boolean; signedIn
     : `<div class="sign-in-row" id="sign-in-row"><span id="sign-in-words">Sign in and your votes follow you to every device.</span><button type="button" class="textbtn primary" id="sign-in">Sign in</button></div>`;
 }
 
+/** The account's rows in the hamburger (the one bar; Eric, 2026-11-20: "Sign in with Google, plus log out"): signed out,
+ *  Sign in with Google; signed in, who that is and Log out. "" where the server cannot sign in (accounts off). */
+export function accountRowsHtml(o: { enabled: boolean; signedIn: boolean; name: string | null }): string {
+  if (!o.enabled) return "";
+  return o.signedIn
+    ? `<span class="account-name" id="account-name">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="tool" id="log-out" title="Sign out on this browser">Log out</button>`
+    : `<button type="button" class="tool" id="sign-in-google" title="Sign in with your Google account: your votes follow you to every device">Sign in with Google</button>`;
+}
+
 export interface NamePlate {
   /** Open the plate (the chip does this). */
   open(): void;
@@ -101,6 +110,18 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
       row.querySelector("#sign-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Signing out")); });
     };
     paint();
+  }
+
+  // the account's rows in the hamburger (the one bar): Sign in with Google, or who is signed in and Log out
+  if (FEATURES.accounts && FEATURES.oneBar && session.enabled) {
+    const rows = Object.assign(document.createElement("span"), { id: "account-rows", className: "row-slot" });
+    rows.dataset.row = "account"; // the bar gives it its place among the rows (71)
+    rows.innerHTML = accountRowsHtml({ enabled: true, signedIn: people.signedIn, name: people.myName });
+    const here = () => location.href.split("#")[0]!;
+    rows.querySelector("#sign-in-google")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+    // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
+    rows.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
+    (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(rows);
   }
 
   const plate = document.createElement("div");

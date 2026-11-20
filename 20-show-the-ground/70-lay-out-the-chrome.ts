@@ -192,6 +192,13 @@ export function bothLayersNext(on: { trees: boolean; buildings: boolean }): bool
 /** The layers: trees, buildings, and the bridges (whose switch carries the piers and the site's outlines too). */
 const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], ["buildings", "Buildings", "buildings"], ["bridges", "Bridges", "bridges"]];
 
+/** Whether a press there closes the More window: anywhere but the window itself, its button, the Mine and Others'
+ *  switches (part of the window, wherever they stand), and the camera's tip (Morwenna, 2026-11-19: she opened the menu,
+ *  closed "How to move the view" by its ×, and the menu closed too; the tip is not the map). */
+export function pressClosesTheMenu(target: { closest(selector: string): unknown }): boolean {
+  return !target.closest("#layers, #layers-button, .view-switches, #camera-tip");
+}
+
 /** The View window under the toolbar's View button (a bottom sheet under 900 px): opened by it, closed by Escape, a
  *  click elsewhere, or any other menu opening (the app holds which one menu is open). The DOM keeps the old ids
  *  (`#layers-button`, `#layers`) so the styles and the checks that reach for them still do. */
@@ -218,9 +225,7 @@ function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   });
   box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); app.setMenu(null); button.focus(); } });
   document.addEventListener("pointerdown", (e) => {
-    const t = e.target as HTMLElement;
-    // the toolbar's Mine and Others' switches are part of the window, not elsewhere
-    if (app.state.menu === "layers" && !box.contains(t) && !button.contains(t) && !t.closest(".view-switches")) app.setMenu(null);
+    if (app.state.menu === "layers" && pressClosesTheMenu(e.target as HTMLElement)) app.setMenu(null);
   });
   // The boxes follow the app, however a layer changed (a toggle, a URL flag).
   app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
@@ -307,12 +312,19 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
   text.setAttribute("aria-live", "polite");
   const readout = document.createElement("span");
   readout.setAttribute("aria-hidden", "true");
-  line.append(text, readout);
+  // a line's one action (Undo after an admin's delete): a button after its words; pressed, it runs and the line goes
+  const action = Object.assign(document.createElement("button"), { type: "button", className: "textbtn", id: "status-action", hidden: true });
+  let run: (() => void) | null = null;
+  action.addEventListener("click", () => { const f = run; app.clearStatus(); f?.(); });
+  line.append(text, action, readout);
   chrome.appendChild(line);
   let shown: Status = { level: "info", text: "" }, stats = "", last: Status = shown;
   const render = (s: Status) => {
     last = s;
     text.textContent = s.text;
+    run = s.action?.run ?? null;
+    action.hidden = !s.action;
+    action.textContent = s.action ? ` ${s.action.label}` : "";
     readout.textContent = s.text && stats ? ` · ${stats}` : stats;
     line.dataset.level = s.level; line.hidden = !s.text && !stats;
   };

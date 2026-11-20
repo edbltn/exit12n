@@ -117,3 +117,32 @@ describe("the suggestion's clock", () => {
     expect(app.state.suggestion?.expiresAt).toBe(1000 + SUGGESTION_MS);
   });
 });
+
+describe("who I am, and admin mode (contract 2, 2026-11-20)", () => {
+  it("holds the API's last answer about me and says when it changes", async () => {
+    const { App } = await import("./05-keep-the-app-state");
+    const app = new App(), heard: unknown[] = [];
+    expect(app.state.me).toBeNull();
+    app.on("me", (m) => heard.push(m?.admin));
+    const me = { authorId: "a", countingId: "c", userId: "u", phase: 1, placements: 0, signedIn: true, name: "Eric", admin: true, email: "e@example.org", votes: 0 };
+    app.setMe(me);
+    expect(app.state.me).toEqual(me);
+    expect(heard).toEqual([true]);
+  });
+  it("holds whether admin mode is on, and says a change once", async () => {
+    const { App } = await import("./05-keep-the-app-state");
+    const app = new App(), heard: boolean[] = [];
+    app.on("admin", (on) => heard.push(on));
+    expect(app.state.adminOn).toBe(false);
+    app.setAdminOn(true); app.setAdminOn(true); app.setAdminOn(false);
+    expect(heard).toEqual([true, false]);
+  });
+  it("a status line can carry one action (Undo after a delete)", async () => {
+    const { App } = await import("./05-keep-the-app-state");
+    const app = new App(), heard: { text: string; label?: string }[] = [];
+    app.on("status", (s) => heard.push({ text: s.text, label: s.action?.label }));
+    app.status("Deleted the bench.", "info", { label: "Undo", run: () => {} });
+    app.status("Signed in");
+    expect(heard).toEqual([{ text: "Deleted the bench.", label: "Undo" }, { text: "Signed in", label: undefined }]);
+  });
+});

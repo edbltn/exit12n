@@ -3,7 +3,7 @@
 // creates it and hands it to each step, so steps never call each other's closures: the
 // drawing step announces that the submissions changed, the hotspot step listens; the
 // hotspot step announces a selection, the describe step listens.
-import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
+import type { Me, Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import type { Tier } from "./25-mark-the-region";
 import type { CameraState } from "./35-rig-the-camera";
@@ -11,7 +11,9 @@ import type { CameraState } from "./35-rig-the-camera";
 /** starting: nothing shown yet; ground: the terrain is up, the structures still loading; ready: everything; failed: start-up broke. */
 export type Phase = "starting" | "ground" | "ready" | "failed";
 export type LayerName = "trees" | "buildings" | "bridges" | "piers" | "features";
-export interface Status { level: "info" | "busy" | "error"; text: string }
+/** A line of the status line; `action`: one button after its words (Undo after an admin's delete), which the line runs
+ *  and then clears itself. */
+export interface Status { level: "info" | "busy" | "error"; text: string; action?: { label: string; run(): void } }
 /** The one menu open at a time: the place tool's presets, the More window (`layers`, its old name), the About plate, or
  *  the top proposals' list (the rail hides while any is open on a phone). */
 export type MenuName = "presets" | "layers" | "about" | "top";
@@ -53,6 +55,11 @@ export interface AppState {
   topMap: TopResult | null;
   /** The suggestion on screen, or none. */
   suggestion: Suggestion | null;
+  /** The API's last answer about me (`/api/me`: my phase, what I placed and voted for, whether I am an admin), or null
+   *  before it has answered. */
+  me: Me | null;
+  /** Admin mode is on: only ever true for an admin (30-draw-proposals/85-clear-up-as-admin.ts keeps it, per browser). */
+  adminOn: boolean;
   selectedHotspotId: string | null;
   /** The study-area tier under the cursor while a drawing tool is armed (null otherwise). */
   cursorTier: Tier | null;
@@ -78,6 +85,8 @@ export interface AppEvents {
   "show-all": boolean;
   "top-map": TopResult;
   suggestion: Suggestion | null;
+  me: Me | null;
+  admin: boolean;
   "hotspot-selected": string | null;
   layer: { layer: LayerName; on: boolean };
   "cursor-tier": Tier | null;
@@ -91,7 +100,7 @@ type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;
 export class App {
   readonly state: AppState = {
     phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false,
-    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 1, mapPhase: null, showAll: false, topMap: null, suggestion: null,
+    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 1, mapPhase: null, showAll: false, topMap: null, suggestion: null, me: null, adminOn: false,
     selectedHotspotId: null, cursorTier: null,
     layers: { trees: true, buildings: true, bridges: true, piers: true, features: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,
@@ -143,6 +152,8 @@ export class App {
     s = this.state.suggestion;
     this.emit("suggestion", s);
   }
+  setMe(me: Me | null): void { this.state.me = me; this.emit("me", me); }
+  setAdminOn(on: boolean): void { if (on === this.state.adminOn) return; this.state.adminOn = on; this.emit("admin", on); }
   selectHotspot(id: string | null): void { this.state.selectedHotspotId = id; this.emit("hotspot-selected", id); }
   setLayer(layer: LayerName, on: boolean): void {
     this.state.layers[layer] = on;
@@ -169,7 +180,7 @@ export class App {
   }
 
   /** Show a line in the chrome's status line (busy and info clear with `clear`). */
-  status(text: string, level: Status["level"] = "info"): void { this.emit("status", { level, text }); }
+  status(text: string, level: Status["level"] = "info", action?: Status["action"]): void { this.emit("status", action ? { level, text, action } : { level, text }); }
   clearStatus(): void { this.emit("status", { level: "info", text: "" }); }
 
   /** Every caught error ends here: the console, the state (for the checks) and the status line. */

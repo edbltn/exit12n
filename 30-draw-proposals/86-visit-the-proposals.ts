@@ -22,6 +22,7 @@ import type { DrawTools } from "./00-draw-proposals";
 import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { mountSuggestionSlot } from "./63-suggest-instead";
+import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
@@ -484,7 +485,9 @@ function wireThePanel(w: PanelWiring): Visits {
     } finally { painting = false; noteObserver?.takeRecords(); }
   }
   noteObserver?.observe(cardEl!, { childList: true });
-  function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); }
+  // admin mode (85): its Admin row and debug panel in the hamburger, its trash beside each proposal the views draw
+  const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
+  function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
   panel.on(() => { paintButton(); renderViews(); });
   for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
   paintButton(); renderViews();

@@ -1067,3 +1067,18 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
   body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#suggest-slot:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar][data-copying="from-card"] :is(#map-cluster, #map-line) { visibility: hidden; }
 }
+
+/* ── the account and admin mode (contract 2, 2026-11-20; 80-ask-your-name.ts, 30-draw-proposals/85-clear-up-as-admin.ts) ──
+   Rows of the hamburger: Sign in with Google, or who is signed in and Log out; Admin, with the debug panel under it while
+   it is on. A trash stands beside each proposal in admin mode. The status line's one action (Undo) follows its words. */
+body[data-one-bar] .status #status-action { margin-left: var(--space-2); }
+body[data-one-bar] .status #status-action[hidden] { display: none; }
+body[data-one-bar] #more-actions .account-name { display: flex; align-items: center; min-height: var(--control-compact); padding: 0 var(--space-3); color: var(--ink); overflow-wrap: anywhere; }
+body[data-one-bar] .admin-debug { margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); font-size: var(--font-caption); line-height: 1.6; }
+body[data-one-bar] .admin-debug > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+body[data-one-bar] .admin-debug dt { flex: none; opacity: .7; }
+body[data-one-bar] .admin-debug dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; color: var(--ink-strong); -webkit-user-select: text; user-select: text; }
+body[data-one-bar] .admin-trash { flex: none; display: inline-grid; place-items: center; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+body[data-one-bar] .admin-trash:hover { background: var(--hover-bg); color: var(--ink-strong); }
+body[data-one-bar] .panel-view li:has(> .admin-trash) { display: flex; align-items: center; gap: var(--space-1); }
+body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-open) { flex: 1 1 auto; width: auto; min-width: 0; margin-right: 0; }

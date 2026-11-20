@@ -35,7 +35,8 @@ import { changeOf, netVotes, type Joint, type Me, type Submission, type Submissi
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
-import type { History } from "./45-remember-the-actions";
+import type { Action, History } from "./45-remember-the-actions";
+import { deleteAction } from "./85-clear-up-as-admin";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
@@ -100,6 +101,11 @@ export interface DrawTools {
   topMap(): TopResult | null;
   recomputeTopMap(): TopResult | null;
   me(): Me | null;
+  /** Ask the store who I am again (my phase, what I placed and voted for, whether I am an admin); null when it cannot say. */
+  refreshMe(): Promise<Me | null>;
+  /** Admin mode's delete (85): the proposal goes from the store with its votes, the page reads the store again, and the
+   *  history takes the entry (returned) whose undo restores it and whose redo deletes it again. */
+  adminDelete(id: string, name: string): Promise<Action>;
   /** The camera hook: frame these proposals inside what the panel leaves of the map (86's flyTo, wired by 05). Undo and
    *  the suggestion fly through it; none, or reduced motion, and they only apply. */
   setFlight(fly: ((ids: readonly string[]) => Promise<{ landed: boolean }>) | null): void;
@@ -913,7 +919,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // the joints and my phase: from the API at start (an older API without them reads as none, phase 1)
   let me: Me | null = null;
   const readJoints = async () => { try { tool.absorbJoints(await store.joints()); } catch { /* an API without joints */ } };
-  try { me = await store.me(); tool.setMyPhase(me.phase); } catch { /* an API without /me: phase 1, counted from the placements this page makes */ }
+  try { me = await store.me(); tool.setMyPhase(me.phase); app.setMe(me); } catch { /* an API without /me: phase 1, counted from the placements this page makes */ }
   await readJoints();
 
   // ── load existing, then keep in step with the room ─────────────────────
@@ -958,6 +964,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     get storeKind() { return app.state.storeKind; },
     async setStore(next) {
       store = next.store;
+      void store.me().then((m) => { me = m; app.setMe(m); }, () => { /* an API without /me */ });
       await tool.setStore(next);
       tool.absorb(await store.list());
       app.setSubmissions(tool.submissions());
@@ -1001,6 +1008,16 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
     drawn: (id) => objects?.stats(id) ?? null,
     pinned: () => objects?.pins?.shown?.() ?? [],
+    refreshMe: async () => { try { me = await store.me(); return me; } catch { return null; } },
+    async adminDelete(id, name) {
+      // the page reads the store again at once (the live channel says "deleted" too, a moment later)
+      const reread = async () => { tool.absorb(await store.list()); await readJoints(); };
+      await store.adminDelete(id);
+      const action = deleteAction(store, { id }, name, reread);
+      tool.history.record(action);
+      await reread();
+      return action;
+    },
     history: tool.history, remember: (label, undo, redo) => tool.remember(label, undo, redo),
     visible: () => tool.visible(), writesInFlight: () => tool.writesInFlight(),
     setCardActions(a) { chrome!.onShare = a.share; chrome!.onStep = a.step; chrome!.render(); },

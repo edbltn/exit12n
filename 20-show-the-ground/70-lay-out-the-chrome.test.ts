@@ -154,3 +154,22 @@ describe("the on-screen keyboard's height (a sheet with a field in it stands on 
     expect(keyboardInset(852, 900, 0)).toBe(0);
   });
 });
+
+describe("a press outside the More window closes it (Morwenna, 2026-11-19: closing the tip closed the menu too)", () => {
+  const at = (...inside: string[]) => ({ closest: (selector: string) => (selector.split(",").map((s) => s.trim()).some((s) => inside.includes(s)) ? {} : null) });
+  it("closes it for a press on the map or the panel", async () => {
+    const { pressClosesTheMenu } = await import("./70-lay-out-the-chrome");
+    expect(pressClosesTheMenu(at())).toBe(true);
+    expect(pressClosesTheMenu(at("#rail"))).toBe(true);
+  });
+  it("leaves it for a press in the window, on its button or on the Mine and Others' switches", async () => {
+    const { pressClosesTheMenu } = await import("./70-lay-out-the-chrome");
+    expect(pressClosesTheMenu(at("#layers"))).toBe(false);
+    expect(pressClosesTheMenu(at("#layers-button"))).toBe(false);
+    expect(pressClosesTheMenu(at(".view-switches"))).toBe(false);
+  });
+  it("leaves it as it was for a press on \"How to move the view\": its × closes the tip, not the menu", async () => {
+    const { pressClosesTheMenu } = await import("./70-lay-out-the-chrome");
+    expect(pressClosesTheMenu(at("#camera-tip"))).toBe(false);
+  });
+});

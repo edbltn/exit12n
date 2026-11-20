@@ -97,3 +97,25 @@ describe("the sign-in row", () => {
     expect(html).toMatch(/id="sign-out"[^>]*>Sign out</);
   });
 });
+
+describe("the account's rows in the hamburger (Eric, 2026-11-20: Sign in with Google, and a visible Log out)", () => {
+  it("offer Sign in with Google to someone signed out, where the server can sign in", async () => {
+    const { accountRowsHtml } = await import("./80-ask-your-name");
+    const html = accountRowsHtml({ enabled: true, signedIn: false, name: "Amber Capybara" });
+    expect(html).toContain(`<button type="button" class="tool" id="sign-in-google"`);
+    expect(html).toContain("Sign in with Google");
+    expect(html).not.toContain("log-out");
+  });
+  it("say who is signed in, with Log out", async () => {
+    const { accountRowsHtml } = await import("./80-ask-your-name");
+    const html = accountRowsHtml({ enabled: true, signedIn: true, name: "Eric <B>" });
+    expect(html).toContain(`<span class="account-name" id="account-name">Signed in as Eric &lt;B&gt;</span>`);
+    expect(html).toContain(`<button type="button" class="tool" id="log-out"`);
+    expect(html).toContain(">Log out<");
+    expect(html).not.toContain("sign-in-google");
+  });
+  it("are not there with accounts off (the server says so)", async () => {
+    const { accountRowsHtml } = await import("./80-ask-your-name");
+    expect(accountRowsHtml({ enabled: false, signedIn: false, name: "Amber Capybara" })).toBe("");
+  });
+});

@@ -423,7 +423,8 @@ export class DrawingChrome {
     // a click elsewhere closes the Add menu; the columns turn into a sheet under 900 px
     document.addEventListener("pointerdown", (e) => {
       const t = e.target as HTMLElement;
-      if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t)) app.setMenu(null);
+      // (a press on the camera's tip, its × say, leaves the menu as it was: Morwenna, 2026-11-19)
+      if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t) && !t.closest?.("#camera-tip")) app.setMenu(null);
     });
     window.matchMedia(NARROW).addEventListener("change", () => this.renderList());
     // the notice's Undo is the history's undo of the withdrawal: once another action (or ↶) takes the top, it goes
