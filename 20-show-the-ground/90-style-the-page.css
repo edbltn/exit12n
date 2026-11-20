@@ -212,6 +212,8 @@ a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; c
 #draw-card .field .grow { flex: 1; }
 /* × closes: 28 px, no border, on the head's middle line */
 .card .head .close, .plate .close { width: 28px; height: 28px; flex: none; padding: 0; border: 0; background: none; cursor: pointer; font-size: var(--font-title); line-height: 1; color: var(--ink); }
+.plate .close { width: 44px; height: 44px; }   /* a 44 px target; the × is drawn at its own size in the middle */
+.plate .plate-head .close { margin: -8px -8px -8px 0; }
 .card .head .close:hover, .plate .close:hover { background: var(--hover-bg); color: var(--ink-strong); }
 @keyframes indicator-modal-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .card .head { display: flex; gap: 10px; align-items: center; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--hairline); }
@@ -922,7 +924,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #rail[data-panel] { top: var(--windows-top, 64px); right: 0; bottom: 0; width: var(--panel-rail); max-height: none; }
   /* the map's own controls stand in the map that is left over */
   #zoom { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); }
-  #dock { left: calc((100% - var(--panel-inset-right, 0px)) / 2); }
+  /* the dock is centred once, on the map beside the open panel, and stays there when the panel closes (the controls stay put) */
+  body:has(#rail[data-panel]) #dock { left: calc((100% - var(--panel-rail)) / 2); }
 }
 @media (max-width: 900px) {
   #rail[data-panel] { top: auto; left: 0; right: 0; bottom: 0; width: auto; padding: 0 calc(var(--safe-right) + var(--space-4)) calc(var(--safe-bottom) + var(--space-3)) calc(var(--safe-left) + var(--space-4)); }

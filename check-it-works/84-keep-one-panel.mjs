@@ -281,8 +281,27 @@ async function run(kind, spots) {
     say("phone: Swipe on the card", back && forward && touchAction === "pan-y", "the card keeps horizontal drags (touch-action pan-y): a swipe to the right went back to A, a swipe to the left forward to B", JSON.stringify({ touchAction, back, forward, now: await sel() }));
   });
 
-  // one sheet at a time: the camera tip over a proposal puts the panel away while it is up, and the panel comes back as it was
-  if (phone) await step("phone: Tip over the panel", async () => {
+  // the dock stays where it is when the panel closes or opens (a desk's dock is centred once, on the map beside the open panel)
+  if (!phone) await step("desk: Dock stays still", async () => {
+    await page.evaluate(() => window.exit12n.tools.select(null));
+    await need(page, "the Top view", () => document.getElementById("rail").dataset.view === "top" && !document.getElementById("rail").dataset.closed, null, 10_000);
+    await settled(page);
+    const rect = () => page.evaluate(() => ["top-button", "trees-buildings", "tool-add"].map((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? [id, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : [id]; }));
+    const open = await rect();
+    await page.click("#panel-close");
+    await need(page, "the panel closed", () => !!document.getElementById("rail").dataset.closed, null, 10_000);
+    await settled(page);
+    const closed = await rect();
+    await press(page, "#top-button", false);
+    await need(page, "the panel open again", () => !document.getElementById("rail").dataset.closed, null, 10_000);
+    await settled(page);
+    const again = await rect();
+    const still = JSON.stringify(open) === JSON.stringify(closed) && JSON.stringify(open) === JSON.stringify(again);
+    say("desk: Dock stays still", still && open.every((r) => r.length === 5), "the dock's buttons kept their rectangles with the panel open, closed and open again", JSON.stringify({ open, closed, again }));
+  });
+
+  // one sheet at a time: the camera tip over a proposal puts the panel away while it is up (a phone), and the panel comes back as it was; the tip's × is a 44 px target
+  await step(`${kind}: Tip over the panel`, async () => {
     // this run's address says tip=0 (no camera tip is built): load the page the way a visitor meets it
     const open = new URL(base); open.searchParams.delete("tip");
     await page.goto(open.toString(), { waitUntil: "load" });
@@ -297,12 +316,15 @@ async function run(kind, spots) {
     await need(page, "the tip", () => !document.getElementById("camera-tip").hidden, null, 10_000);
     await settled(page);
     const during = await look(page);
+    const x = await page.locator("#camera-tip-close").boundingBox();
     await page.evaluate(() => document.getElementById("camera-tip-close").click());
     await need(page, "the tip closed", () => document.getElementById("camera-tip").hidden, null, 10_000);
     await settled(page);
     const after = await look(page);
-    say("phone: Tip over the panel", before.rail.shown && !during.rail.shown && after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title,
-      "the panel stood down while the tip was up and came back as it was (same view, detent, title)", JSON.stringify({ before: before.rail, during: during.rail, after: after.rail }));
+    const target = !!x && x.width >= 44 && x.height >= 44;
+    const cameBack = after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title;
+    say(`${kind}: Tip over the panel`, target && cameBack && (phone ? before.rail.shown && !during.rail.shown : true),
+      phone ? "the panel stood down while the tip was up and came back as it was (same view, detent, title); the tip's × is 44 px or more" : "the panel stays beside the tip on a desk; the tip's × is 44 px or more", JSON.stringify({ x, before: before.rail, during: during.rail, after: after.rail }));
   });
 
   await step(`${kind}: No horizontal scroll`, async () => {
