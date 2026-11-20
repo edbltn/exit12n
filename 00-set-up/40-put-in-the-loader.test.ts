@@ -27,6 +27,12 @@ describe("the loader in the page", () => {
     expect(html).toContain('<div id="scene"></div>');
   });
 
+  it("says the site's copy may be the later publish where the lane says so (Exit 12N, which the Actions publish too), and nowhere else", () => {
+    const lane = { ...LANE, envs: { riverside: {}, staging: { site: "newer" } } };
+    expect(loaderConfig("staging", baked, lane).pointer).toEqual({ url: "https://builds.example/staging/current.json", root: "https://builds.example/staging/", key: "KEY", site: "newer" });
+    expect(loaderConfig("riverside", baked, lane).pointer).toEqual({ url: "https://builds.example/riverside/current.json", root: "https://builds.example/riverside/", key: "KEY" });
+  });
+
   it("has no fast lane where the environment has none (Exit 12N), and asks nobody else", () => {
     const html = withTheLoader(PAGE, "var exit12nLoader={};", loaderConfig("production", baked, LANE));
     expect(html).toContain('"pointer":null');

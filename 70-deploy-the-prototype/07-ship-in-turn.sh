@@ -4,9 +4,17 @@
 #   take_the_ship_turn ENV WHAT SCRIPT ARGS...   one ship or rollback of an environment at a time
 #   serving_revision                             the API revision Cloud Run is sending traffic to
 #   put_the_traffic_back MOVED_TO BEFORE LOOKED  after a flip that failed: the API's traffic goes beside the live pointer
+#   give_the_go, need_the_go, use_the_go         a guarded environment (Exit 12N itself) ships only on a go
 #
 # The turn is a lock file, /tmp/exit12n-ship-turn-<env>.lock, which the kernel releases when the command ends, however it
 # ends. Whoever holds it writes one line in it (who, what, since when); whoever waits is shown that line.
+#
+# Run as a command, it runs another in the environment's turn:
+#
+#   07-ship-in-turn.sh ENV COMMAND ARGS...       e.g. 07-ship-in-turn.sh staging 70-deploy-the-prototype/20-deploy-the-api.sh --env staging
+#
+# A full deploy by hand of an environment on the fast lane goes this way, so it never lands under a ship's gate, nor a
+# ship under it. (The Actions' deploys cannot take a turn on this Mac; a ship meets them at its second look.)
 
 # Who holds the turn, from the line in its lock file; a line whose command is gone (or no line: an older copy of the
 # script writes none) is nobody's name.
@@ -113,3 +121,49 @@ interrupted() {
   fi
   exit 130
 }
+
+# A guarded environment (fast-lane.json: "confirm", Exit 12N's production) takes a ship or a rollback only on a go: one
+# line, in a file only its owner reads (~/.config/exit12n/go-<env>, or under EXIT12N_GO_DIR), that says a token, what it
+# is for (a commit, or "back" for a rollback) and when it was given. Giving it is the shepherd's step, on Eric's word
+# ("ship it"): 80-ship-a-fix.sh --env production --grant COMMIT prints the token, which is then passed to the command
+# that ships. A go is good for GO_FOR_S seconds and for one publish.
+GO_FOR_S=1800
+go_file() { printf '%s/go-%s' "${EXIT12N_GO_DIR:-$HOME/.config/exit12n}" "$1"; }
+
+# give_the_go ENV WHAT: write the go and print its token.
+give_the_go() {
+  local file token
+  file="$(go_file "$1")"
+  mkdir -p "$(dirname "$file")"
+  token="$(openssl rand -hex 8)"
+  ( umask 077; printf '%s %s %s\n' "$token" "$2" "$(date +%s)" > "$file" )
+  printf '%s\n' "$token"
+}
+
+# need_the_go ENV WHAT TOKEN: 0 when TOKEN is the token of a go given for WHAT that has not run out; else it says why
+# and returns 1. Nothing is changed: use_the_go spends it, once the command has published.
+need_the_go() {
+  local env="$1" want="$2" given="$3" token="" what="" at=0
+  if [ -z "$given" ]; then
+    echo "REFUSED: $env takes the fast lane only on a go: Eric says \"ship it\", the shepherd gives the go (80-ship-a-fix.sh --env $env --grant COMMIT) and passes its token, and the command is run with --confirm TOKEN. Nothing was done" >&2
+    return 1
+  fi
+  read -r token what at < "$(go_file "$env")" 2>/dev/null || true
+  if [ -z "$token" ]; then echo "REFUSED: no go has been given for $env (the shepherd gives it: 80-ship-a-fix.sh --env $env --grant COMMIT). Nothing was done" >&2; return 1; fi
+  if [ "$given" != "$token" ]; then echo "REFUSED: that is not the token of the go that was given for $env. Nothing was done" >&2; return 1; fi
+  if [ "$what" != "$want" ]; then echo "REFUSED: the go was given for ${what:0:7}, not for ${want:0:7}: a go is for one commit (or for going back). Nothing was done" >&2; return 1; fi
+  if [ $(( $(date +%s) - ${at:-0} )) -gt "$GO_FOR_S" ]; then echo "REFUSED: the go has run out (it is good for $((GO_FOR_S / 60)) minutes): ask for another. Nothing was done" >&2; return 1; fi
+  return 0
+}
+
+# use_the_go ENV: the go is spent.
+use_the_go() { rm -f "$(go_file "$1")"; }
+
+# Run as a command (not sourced): COMMAND in ENV's turn, ending with its status.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -euo pipefail
+  [ $# -ge 2 ] || { echo "usage: 07-ship-in-turn.sh ENV COMMAND ARGS...  (runs COMMAND holding ENV's ship turn)" >&2; exit 2; }
+  TURN_ENV="$1"; shift
+  take_the_ship_turn "$TURN_ENV" "$*" "$0" "$TURN_ENV" "$@"
+  exec "$@"
+fi

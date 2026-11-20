@@ -2,6 +2,10 @@
 # Ship a fix by the fast lane: from a pushed commit on this Mac to the code running on a phone that has the page open.
 #
 #   80-ship-a-fix.sh --env riverside [--dry-run] [--no-site-copy]
+#   80-ship-a-fix.sh --env staging [--branch NAME] [--keep]        Exit 12N's staging: the commit pushed to `staging`
+#   80-ship-a-fix.sh --env production --confirm TOKEN              Exit 12N itself: only on a go (below)
+#   80-ship-a-fix.sh --env production --grant COMMIT               give that go (the shepherd's step, on Eric's word)
+#   80-ship-a-fix.sh --env production --grant back                 give a go for going back (85-roll-back-a-release.sh)
 #
 # It builds the page, runs the quick gate, publishes, and prints how long each stage took. The whole command is one turn:
 # it waits for the environment's ship turn (07-ship-in-turn.sh) and holds it to the end, so ships and rollbacks go
@@ -26,34 +30,68 @@
 # It stops, and names 20-deploy-the-api.sh, when the fix needs a new image (requirements, the Dockerfile, the start
 # script) or a schema change that is more than additive: those go by the full path first. The full suite
 # (check-it-works/05-serve-the-build.mjs) still runs before anything merges to main; this publishes one environment
-# of the fast lane (fast-lane.json) and never Exit 12N. 85-roll-back-a-release.sh undoes a release in seconds.
+# of the fast lane (fast-lane.json). 85-roll-back-a-release.sh undoes a release in seconds.
+#
+# What an environment's entry in fast-lane.json changes:
+#   "branch": the branch it serves. The commit shipped is the one pushed to it (HEAD must be origin/<branch>, or
+#      origin/NAME with --branch NAME), so every edit is a commit before it is on the page. Without it, any pushed
+#      commit ships, as for Riverside.
+#   "gate": "light" (staging): the build, the type check, the unit tests and the tree check still gate the flip, at once
+#      with the upload and the API's revision, but no headless stage does, so a ship never waits for the machine's
+#      headless lock. The load a phone will make (check 79) runs after the flip instead, and a release that fails it is
+#      rolled back to the release before, unless --keep was given; either way the command says which and exits with 5.
+#   "confirm" (production): the command refuses unless --confirm carries the token of a go given for this very commit
+#      (07-ship-in-turn.sh: one go, one publish, half an hour). --grant COMMIT gives it; that is the shepherd's step when
+#      Eric says "ship it", never the step of whoever ships. Such an environment ships only from its own branch.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/70-deploy-the-prototype"
 cd "$ROOT"
 ARGS=("$@")
-ENVIRONMENT="" DRY="" SITE_COPY=1
+ENVIRONMENT="" DRY="" SITE_COPY=1 BRANCH="" KEEP="" CONFIRM="" GRANT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENVIRONMENT="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --no-site-copy) SITE_COPY=""; shift ;;
-    *) echo "usage: $0 --env riverside [--dry-run] [--no-site-copy]" >&2; exit 2 ;;
+    --branch) BRANCH="$2"; shift 2 ;;
+    --keep) KEEP=1; shift ;;
+    --confirm) CONFIRM="$2"; shift 2 ;;
+    --grant) GRANT="$2"; shift 2 ;;
+    *) echo "usage: $0 --env ENV [--branch NAME] [--dry-run] [--no-site-copy] [--keep] [--confirm TOKEN | --grant COMMIT]" >&2; exit 2 ;;
   esac
 done
 now() { perl -MTime::HiRes=time -e 'printf "%.1f\n", time'; }
 since() { perl -e 'printf "%.1f", $ARGV[1] - $ARGV[0]' "$1" "$(now)"; }
 conf() { python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"c": c, "e": c["envs"].get(sys.argv[3], {})}))' "$HERE/fast-lane.json" "$1" "$ENVIRONMENT"; }
 field() { python3 -c 'import json, sys; v = json.loads(sys.argv[1] or "null"); print(eval(sys.argv[2], {"v": v}) or "")' "$1" "$2" 2>/dev/null || true; }
-[ -n "$ENVIRONMENT" ] && [ "$(conf '"yes" if e else ""')" = yes ] || { echo "--env is one of: $(python3 -c 'import json,sys; print(", ".join(json.load(open(sys.argv[1]))["envs"]))' "$HERE/fast-lane.json") (the fast lane's environments; Exit 12N deploys from main)" >&2; exit 2; }
+[ -n "$ENVIRONMENT" ] && [ "$(conf '"yes" if e else ""')" = yes ] || { echo "--env is one of: $(python3 -c 'import json,sys; print(", ".join(json.load(open(sys.argv[1]))["envs"]))' "$HERE/fast-lane.json") (the fast lane's environments, fast-lane.json)" >&2; exit 2; }
 PROJECT="$(conf 'c["project"]')" REGION="$(conf 'c["region"]')" SERVICE="$(conf 'e["apiService"]')" AREA="$(conf 'e["area"]')" FOLDER="$(conf 'e["folder"]')"
 VOICE_LOG="$(conf '"on" if e.get("voiceLog") else "off"')"   # whether this environment keeps the voice log (fast-lane.json), as its deploy scripts say
 BUILDS="$(conf 'c["serviceUrl"]')" BUNDLES="$(conf 'c["apiBundles"]')" SITE="$(conf 'c["siteOrigin"]')"
+# the branch it serves, whether its gate is the light one, and whether it ships only on a go (the top of this file)
+LANE_BRANCH="$(conf 'e.get("branch") or ""')" LIGHT="$(conf '"1" if e.get("gate") == "light" else ""')" GUARDED="$(conf '"1" if e.get("confirm") else ""')"
 # One ship or rollback of an environment at a time: the whole command runs holding the environment's turn
 # (07-ship-in-turn.sh), so nobody publishes while this one gates and the second look below cannot find another release.
 # Whoever asks while the turn is taken is told who holds it and waits, up to two hours; if this checkout's commit is
 # another by the time the turn comes, nothing is shipped.
 . "$HERE/07-ship-in-turn.sh"
+if [ -n "$GRANT" ]; then
+  [ -n "$GUARDED" ] || { echo "$ENVIRONMENT needs no go: it ships without one" >&2; exit 2; }
+  if [ "$GRANT" = back ]; then   # a go for going back to an earlier release (85-roll-back-a-release.sh)
+    GO="$(give_the_go "$ENVIRONMENT" back)"
+    echo "== a go for $ENVIRONMENT, for going back to an earlier release, good once and for $((GO_FOR_S / 60)) minutes:"
+    echo "   70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to SEQ --confirm $GO"
+    exit 0
+  fi
+  GO_FOR="$(git rev-parse --verify -q "$GRANT^{commit}")" || { echo "there is no commit $GRANT in this checkout (git fetch?)" >&2; exit 2; }
+  GO="$(give_the_go "$ENVIRONMENT" "$GO_FOR")"
+  echo "== a go for $ENVIRONMENT, for commit ${GO_FOR:0:7}, good once and for $((GO_FOR_S / 60)) minutes. Whoever ships runs, in a checkout at that commit:"
+  echo "   70-deploy-the-prototype/80-ship-a-fix.sh --env $ENVIRONMENT --confirm $GO"
+  exit 0
+fi
+# a guarded environment: nothing is asked of anyone, not even for a dry run, without the go for this commit
+[ -z "$GUARDED" ] || need_the_go "$ENVIRONMENT" "$(git rev-parse HEAD)" "$CONFIRM" || exit 3
 [ -n "$DRY" ] || take_the_ship_turn "$ENVIRONMENT" "commit $(git rev-parse --short HEAD)" "$HERE/80-ship-a-fix.sh" "${ARGS[@]}"
 RUN="$(mktemp -d "${TMPDIR:-/tmp}/exit12n-ship-XXXXXX")"
 # what is signed or secret does not outlive the run: the gate's pointer is a good signature on a build that has not passed
@@ -70,7 +108,16 @@ stop() { echo; echo "STOPPED: $1" >&2; echo "(logs: $RUN)" >&2; exit 1; }
 t="$(now)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "the tree has changes that are not committed: a release is made from a commit (git status)"
 HEAD_SHA="$(git rev-parse HEAD)"
-[ -n "$(git branch -r --contains "$HEAD_SHA" 2>/dev/null)" ] || stop "$(git rev-parse --short HEAD) is on no pushed branch: git push first, so main can be made the record of what is live"
+if [ -n "$LANE_BRANCH$BRANCH" ]; then
+  # an environment that serves a branch takes the commit that is pushed to it: asked of origin itself, now
+  [ -z "$GUARDED" ] || [ -z "$BRANCH" ] || [ "$BRANCH" = "$LANE_BRANCH" ] || stop "$ENVIRONMENT ships only from $LANE_BRANCH, not from $BRANCH"
+  FROM="${BRANCH:-$LANE_BRANCH}"
+  PUSHED="$(git ls-remote origin "refs/heads/$FROM" | cut -f1)" || stop "could not ask origin where $FROM is"
+  [ -n "$PUSHED" ] || stop "there is no branch $FROM on origin. Commit, then  git push origin HEAD:$FROM  and run this again"
+  [ "$PUSHED" = "$HEAD_SHA" ] || stop "this checkout is at ${HEAD_SHA:0:7} and origin's $FROM is at ${PUSHED:0:7}: $ENVIRONMENT takes the commit that is pushed to $FROM. Commit, then  git push origin HEAD:$FROM  (or check that commit out) and run this again"
+else
+  [ -n "$(git branch -r --contains "$HEAD_SHA" 2>/dev/null)" ] || stop "$(git rev-parse --short HEAD) is on no pushed branch: git push first, so main can be made the record of what is live"
+fi
 BUILD="$("$HERE/05-name-the-build.sh")"
 # An owner's token, for the bucket, the signing key and the upload, given only to the commands that need it: never
 # exported, so the unit tests, the browsers and every package they load run without it.
@@ -115,32 +162,40 @@ for live in "$LIVE_PAGE" "$LIVE_API_BUILD" "$SITE_BUILD"; do
 done
 note "preflight (git, what is live)" "$(since "$t")"
 
-# ── 2. the page ──────────────────────────────────────────────────────────
-t="$(now)"
-EXIT12N_API_URL="$API_URL/api" EXIT12N_SKIP_TYPES=1 "$HERE/10-build-the-client.sh" --env "$ENVIRONMENT" > "$RUN/build.log" 2>&1 || { tail -30 "$RUN/build.log"; stop "the build failed"; }
-note "build the page" "$(since "$t")"
-
-# ── 3. the gates, the upload and the API revision, at once ──────────────
-GATE0="$(now)"
 job() { # job NAME COMMAND...: run it in the background, keep its output, its exit code and its seconds
   local name="$1"; shift
   ( s="$(now)"; if "$@" > "$RUN/$name.log" 2>&1; then echo 0 > "$RUN/$name.exit"; else echo 1 > "$RUN/$name.exit"; fi; since "$s" > "$RUN/$name.secs" ) &
 }
 VITEST_EXCLUDE=""
 [ "$(git rev-parse --git-dir)" = .git ] || VITEST_EXCLUDE="--exclude 00-set-up/00-start-everything.test.ts"   # a worktree never runs the start script (it repoints the shared venv)
-job types npx tsc --noEmit
-job vitest npx vitest run $VITEST_EXCLUDE
-job pytest .venv/bin/python -m pytest -q
-job tree .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
+the_unit_gates() {
+  GATE0="$(now)"
+  job types npx tsc --noEmit
+  job vitest npx vitest run $VITEST_EXCLUDE
+  job pytest .venv/bin/python -m pytest -q
+  job tree .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
+}
+# where the gate is light, what needs no build starts beside the build: the gate is then as long as its longest job
+[ -z "$LIGHT" ] || the_unit_gates
+
+# ── 2. the page ──────────────────────────────────────────────────────────
+t="$(now)"
+EXIT12N_API_URL="$API_URL/api" EXIT12N_SKIP_TYPES=1 "$HERE/10-build-the-client.sh" --env "$ENVIRONMENT" > "$RUN/build.log" 2>&1 || { tail -30 "$RUN/build.log"; kill $(jobs -p) 2>/dev/null || true; stop "the build failed"; }
+note "build the page" "$(since "$t")"
+
+# ── 3. the gates, the upload and the API revision, at once ──────────────
+[ -n "$LIGHT" ] || the_unit_gates
 
 page_and_checks() {
   releases stage --env "$ENVIRONMENT" --dist dist > "$RUN/staged.json" || return 1
   cat "$RUN/staged.json"
   releases candidate --env "$ENVIRONMENT" --dist dist --out "$RUN/gate-pointer.json" || return 1
   now > "$RUN/lock.asked"
-  lockf -k -t 900 /tmp/exit12n-headless.lock sh -c 'perl -MTime::HiRes=time -e "printf qq(%.1f\n), time" > "$1/lock.got"; exec node check-it-works/06-pass-the-quick-gate.mjs --dist dist --area "$2" --pointer "$1/gate-pointer.json" --shots "$1/shots/gate"' _ "$RUN" "$AREA"
+  lockf -k -t 900 /tmp/exit12n-headless.lock sh -c 'perl -MTime::HiRes=time -e "printf qq(%.1f\n), time" > "$1/lock.got"; exec node check-it-works/06-pass-the-quick-gate.mjs --dist dist --area "$2" --pointer "$1/gate-pointer.json" --site "$3" --shots "$1/shots/gate"' _ "$RUN" "$AREA" "$SITE/$FOLDER/"
 }
-job headless page_and_checks
+# the light gate: the upload alone; the load is checked after the flip (5, below)
+the_page() { releases stage --env "$ENVIRONMENT" --dist dist > "$RUN/staged.json" || return 1; cat "$RUN/staged.json"; }
+if [ -n "$LIGHT" ]; then job headless the_page; else job headless page_and_checks; fi
 
 api_revision() {
   "$HERE/15-stage-the-api.sh" "$RUN/api" || return 1
@@ -201,10 +256,14 @@ note "  type check" "$(cat "$RUN/types.secs")"
 note "  unit tests (vitest)" "$(cat "$RUN/vitest.secs")"
 note "  unit tests (pytest)" "$(cat "$RUN/pytest.secs")"
 note "  tree check" "$(cat "$RUN/tree.secs")"
-note "  upload, lock, 74 76 77 79" "$(cat "$RUN/headless.secs")"
-note "    of which waiting for the lock" "$LOCK_WAIT"
+if [ -n "$LIGHT" ]; then note "  upload" "$(cat "$RUN/headless.secs")"
+else
+  note "  upload, lock, 74 76 77 79" "$(cat "$RUN/headless.secs")"
+  note "    of which waiting for the lock" "$LOCK_WAIT"
+fi
 note "  API bundle and revision" "$(cat "$RUN/api.secs")"
-note "the quick gate, all at once" "$(since "$GATE0")"
+GATE_NAME="quick gate"; [ -z "$LIGHT" ] || GATE_NAME="light gate"
+note "the $GATE_NAME, all at once" "$(since "$GATE0")"
 grep -hE "^(7[4-9]|The quick gate)" "$RUN/headless.log" 2>/dev/null | sed 's/^/   /' || true
 grep -hE "Tests |passed|failed" "$RUN/vitest.log" "$RUN/pytest.log" 2>/dev/null | sed 's/^/   /' | tail -3 || true
 tail -1 "$RUN/api.log" 2>/dev/null | sed 's/^/   API: /' || true
@@ -252,6 +311,7 @@ if ! { releases candidate --env "$ENVIRONMENT" --dist dist --out "$RUN/pointer-n
   stop "the pointer was not flipped (see above); nothing of this ship is live"
 fi
 MOVED_TO=""   # the pointer is flipped: the traffic is where it belongs
+[ -z "$GUARDED" ] || use_the_go "$ENVIRONMENT"   # one go, one publish
 SEQ="$(field "$(cat "$RUN/flip.json")" 'v["seq"]')"
 note "sign and flip the pointer" "$(since "$t")"
 PUBLISHED="$(since "$T0")"
@@ -269,7 +329,36 @@ fi
 echo "   Undo: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to ${LIVE_SEQ:-$SEQ}"
 echo "   Logs: $RUN"
 
-# ── 5. the site's copy, afterwards (not counted) ────────────────────────
+# ── 5. afterwards (not counted): the load, where the gate was light; then the site's copy ───────────────────────
+# The load a phone makes, through the loader, the builds service and the pointer that is now live (check 79), in its turn
+# with the machine's other headless work. A release that fails it goes back to the one before, unless --keep.
+FAILED_LOAD=""
+if [ -n "$LIGHT" ]; then
+  echo "== now the load a phone makes (check 79), through the loader, the builds service and the pointer just published"
+  GL=swiftshader; [ "$(uname)" != Darwin ] || GL=metal
+  if lockf -k -t 900 /tmp/exit12n-headless.lock node check-it-works/79-load-through-the-loader.mjs --dist dist --pointer "$RUN/pointer-new.json" --site "$SITE/$FOLDER/" --gl "$GL" --out "$RUN/shots/after-79.png" > "$RUN/after-79.log" 2>&1; then
+    grep -hE "^loaded in|^Load through the loader" "$RUN/after-79.log" | sed 's/^/   /' || true
+  else
+    FAILED_LOAD=1
+    grep -hE "FAIL|stopped" "$RUN/after-79.log" | head -8 | sed 's/^/   /' >&2 || true
+    if [ -n "$KEEP" ]; then
+      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, $RUN/after-79.log). --keep was given: release $SEQ stays live." >&2
+      echo "!! Undo: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to ${LIVE_SEQ:-SEQ}" >&2
+    elif [ -z "$LIVE_SEQ" ]; then
+      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, $RUN/after-79.log), and release $SEQ is this environment's first: there is no release to go back to. It stays live; ship a fix, or deploy the page the full way." >&2
+      exit 5
+    else
+      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, $RUN/after-79.log): going back to release $LIVE_SEQ, the page and the API together (--keep leaves a release that fails live)" >&2
+      # in this command's own turn, which it holds to its end
+      if EXIT12N_TURN_WHAT="back to release $LIVE_SEQ" "$HERE/85-roll-back-a-release.sh" --env "$ENVIRONMENT" --to "$LIVE_SEQ"; then
+        echo "!! ROLLED BACK to release $LIVE_SEQ: release $SEQ ($BUILD) is not live. Fix it, commit, push and ship again; or ship with --keep to look at it on the page." >&2
+        exit 5
+      fi
+      echo "!! THE ROLLBACK DID NOT FINISH (above): release $SEQ may still be live. Look: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --list" >&2
+      exit 6
+    fi
+  fi
+fi
 if [ -n "$SITE_COPY" ]; then
   echo "== now the site's own copy (what a phone gets when the builds service is slow): the ordinary publish of this build, a minute or two"
   if EXIT12N_SITE_COPY=1 "$HERE/30-publish-the-site.sh" --env "$ENVIRONMENT" --wait > "$RUN/site-copy.log" 2>&1; then
@@ -281,3 +370,4 @@ if [ -n "$SITE_COPY" ]; then
     exit 4
   fi
 fi
+[ -z "$FAILED_LOAD" ] || exit 5

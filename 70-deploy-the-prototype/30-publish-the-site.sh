@@ -31,10 +31,12 @@ case "$ENVIRONMENT" in
   *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 
-# An environment on the fast lane (fast-lane.json) is published by 80-ship-a-fix.sh: its phones load the build the signed
-# pointer names, so putting a build on the site alone changes nothing they see. That command runs this script afterwards,
-# for the copy a phone falls back to.
-if [ -z "${EXIT12N_SITE_COPY:-}" ] && python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["envs"] else 1)' "$ROOT/70-deploy-the-prototype/fast-lane.json" "$ENVIRONMENT" 2>/dev/null; then
+# An environment that only the fast lane publishes (fast-lane.json: Riverside) is published by 80-ship-a-fix.sh: its
+# phones load the build the signed pointer names, so putting a build on the site alone changes nothing they see. That
+# command runs this script afterwards, for the copy a phone falls back to. Exit 12N's staging and production are on the
+# lane and are published by the Actions as well ("site": "newer"): their loader takes the site's copy when it was built
+# after the pointer was signed, so this script publishes them as it always did.
+if [ -z "${EXIT12N_SITE_COPY:-}" ] && python3 -c 'import json, sys; e = json.load(open(sys.argv[1]))["envs"].get(sys.argv[2]); sys.exit(0 if e is not None and e.get("site") != "newer" else 1)' "$ROOT/70-deploy-the-prototype/fast-lane.json" "$ENVIRONMENT" 2>/dev/null; then
   echo "$ENVIRONMENT is published through the fast lane: run  70-deploy-the-prototype/80-ship-a-fix.sh --env $ENVIRONMENT" >&2
   echo "(phones load the build its signed pointer names; this script alone would only change the copy they fall back to. EXIT12N_SITE_COPY=1 does just that.)" >&2
   exit 1

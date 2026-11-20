@@ -5,6 +5,8 @@
 #   85-roll-back-a-release.sh --env riverside --to SEQ          make release SEQ live again: its page and its API together
 #   85-roll-back-a-release.sh --env riverside --previous        the release before the live one
 #   … --to SEQ --now   or   … --previous --now                  the same at once, for a site that is broken for visitors
+#   85-roll-back-a-release.sh --env production --to SEQ --confirm TOKEN   Exit 12N itself: only on a go for going back
+#                                                               (80-ship-a-fix.sh --env production --grant back gives it)
 #
 # Like a ship, a rollback takes the environment's ship turn (07-ship-in-turn.sh) and holds it to the end, so it does not
 # land under someone's gate and send them back to ship again. That means it waits for a ship that is in progress: usually
@@ -30,7 +32,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/70-deploy-the-prototype"
 SELF="$HERE/85-roll-back-a-release.sh"
 ARGS=("$@")
-ENVIRONMENT="" TO="" LIST="" PREVIOUS="" NOW="" SITE_COPY_OF=""
+ENVIRONMENT="" TO="" LIST="" PREVIOUS="" NOW="" SITE_COPY_OF="" CONFIRM=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENVIRONMENT="$2"; shift 2 ;;
@@ -39,7 +41,8 @@ while [ $# -gt 0 ]; do
     --previous) PREVIOUS=1; shift ;;
     --now) NOW=1; shift ;;
     --site-copy-of) SITE_COPY_OF="$2"; shift 2 ;;   # the second half of --now: this script calls itself with it
-    *) echo "usage: $0 --env riverside (--list | --to SEQ [--now] | --previous [--now])" >&2; exit 2 ;;
+    --confirm) CONFIRM="$2"; shift 2 ;;
+    *) echo "usage: $0 --env ENV (--list | --to SEQ [--now] | --previous [--now]) [--confirm TOKEN]" >&2; exit 2 ;;
   esac
 done
 now() { perl -MTime::HiRes=time -e 'printf "%.1f\n", time'; }
@@ -53,6 +56,9 @@ if [ -n "$LIST" ]; then releases list --env "$ENVIRONMENT"; exit 0; fi
 [ -n "$TO" ] || [ -n "$PREVIOUS" ] || [ -n "$SITE_COPY_OF" ] || { echo "say which: --to SEQ, or --previous (see --list)" >&2; exit 2; }
 PROJECT="$(conf 'c["project"]')" REGION="$(conf 'c["region"]')" SERVICE="$(conf 'e["apiService"]')"
 . "$HERE/07-ship-in-turn.sh"
+# a guarded environment (fast-lane.json: "confirm") goes back, as it ships, only on a go: one given for going back
+GUARDED="$(conf '"1" if e.get("confirm") else ""')"
+[ -z "$GUARDED" ] || [ -n "$SITE_COPY_OF" ] || need_the_go "$ENVIRONMENT" back "$CONFIRM" || exit 3
 
 # The site's own copy: build $1 (release $2), back from the bucket, so a phone that falls back is not handed the build
 # that was rolled back (and the next ship is not made to contain it).
@@ -130,6 +136,7 @@ if ! releases flip --env "$ENVIRONMENT" --file "$RUN/pointer.json" > /dev/null; 
   exit 1
 fi
 MOVED_TO=""   # the pointer is flipped: the traffic is where it belongs
+[ -z "$GUARDED" ] || use_the_go "$ENVIRONMENT"   # one go, one publish
 echo "page: from $WAS_PAGE (release $WAS_SEQ) to $PAGE (release $TO, published again as release $SEQ)"
 echo "done in $(since "$T0") s. An open page takes it within about 10 s. Forward again: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to $WAS_SEQ"
 

@@ -22,7 +22,10 @@ export interface FastLane { serviceUrl: string; publicKeySpki: string; envs: Rec
 
 /** The loader's settings for an environment: the build just made, and the fast lane's pointer where the environment has one. */
 export function loaderConfig(env: string, baked: BuildInfo, lane: FastLane | null): LoaderConfig {
-  const pointer = lane && lane.envs[env] ? { url: `${lane.serviceUrl}/${env}/current.json`, root: `${lane.serviceUrl}/${env}/`, key: lane.publicKeySpki } : null;
+  const entry = lane?.envs[env] as { site?: unknown } | undefined;
+  // `site: "newer"` in the lane's settings: the Actions publish this environment too (Exit 12N), and the loader then
+  // takes the site's copy when it was built after the pointer was signed
+  const pointer = lane && entry ? { url: `${lane.serviceUrl}/${env}/current.json`, root: `${lane.serviceUrl}/${env}/`, key: lane.publicKeySpki, ...(entry.site === "newer" ? { site: "newer" as const } : {}) } : null;
   return { env, baked, pointer, waitMs: POINTER_WAIT_MS };
 }
 
@@ -104,7 +107,8 @@ export function putInTheLoader(): Plugin {
       if (!entry) throw new Error("the built page has no ./assets entry script: is the build's base still relative?");
       const css = [...html.matchAll(/<link rel="stylesheet"[^>]*\shref="\.\/(assets\/[^"]+)"/g)].map((m) => m[1]!);
       const env = (process.env.EXIT12N_DEPLOY_ENV ?? "").trim() || "production";
-      const baked: BuildInfo = { build: (process.env.VITE_BUILD_ID ?? "").trim() || "dev", entry, css, integrity: hashTheCode(dist, entry), content: contentOf(dist) };
+      // builtAt: when this build was made, for the loader to tell a later publish on the site from an earlier pointer
+      const baked: BuildInfo = { build: (process.env.VITE_BUILD_ID ?? "").trim() || "dev", entry, css, integrity: hashTheCode(dist, entry), content: contentOf(dist), builtAt: new Date().toISOString() };
       const lanePath = here("70-deploy-the-prototype/fast-lane.json");
       const lane = process.env.EXIT12N_FAST_LANE === "off" || !existsSync(lanePath) ? null : JSON.parse(readFileSync(lanePath, "utf8")) as FastLane;
       writeFileSync(page, withTheLoader(html, await bundledLoader(), loaderConfig(env, baked, lane)));

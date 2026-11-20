@@ -5,7 +5,7 @@
 // down, nothing unsaved), puts the camera and the open proposal back where they were, and says the same line. A page
 // never reloads twice for one release: if the build after the reload is still not the one it went for, it says so with
 // both names and stops.
-import { readThePointer, readTheSiteCopy, type Boot, type LoaderDeps } from "../03-load-the-build";
+import { readThePointer, readTheSiteCopy, siteIsLater, type Boot, type LoaderDeps } from "../03-load-the-build";
 import { BOOT, BUILD_ID, buildLine, levelWith } from "./13-know-the-build";
 
 /** The newest release there is: what tells it apart, the page build it names, and how to say it. */
@@ -114,10 +114,17 @@ export class NewBuilds {
 }
 
 /** The newest release for a page the loader started: the fast lane's pointer (verified, never older than one already
- *  accepted here) where the environment has one, else the site's build.json. */
+ *  accepted here) where the environment has one, else the site's build.json. Where the Actions publish the environment
+ *  too, the site's copy is the newest when it was built after the pointer was signed, as the loader itself chooses
+ *  (`siteIsLater`); with no word from the pointer there is no word at all. */
 export function latestFor(boot: Boot, deps: LoaderDeps): () => Promise<Latest | null> {
   if (boot.config.pointer) {
-    return async () => { const p = await readThePointer(boot.config, deps, 6000); return { key: `r${p.seq}`, clientBuild: p.client.build, label: `${p.client.build}, release ${p.seq}`, content: p.client.content, seq: p.seq }; };
+    const siteToo = boot.config.pointer.site === "newer";
+    return async () => {
+      const [p, s] = await Promise.all([readThePointer(boot.config, deps, 6000), siteToo ? readTheSiteCopy(deps, 6000).catch(() => null) : null]);
+      if (s && siteIsLater(s, p)) return { key: s.build, clientBuild: s.build, label: s.build, content: s.content, seq: null };
+      return { key: `r${p.seq}`, clientBuild: p.client.build, label: `${p.client.build}, release ${p.seq}`, content: p.client.content, seq: p.seq };
+    };
   }
   return async () => { const b = await readTheSiteCopy(deps, 6000); return { key: b.build, clientBuild: b.build, label: b.build, content: b.content }; };
 }

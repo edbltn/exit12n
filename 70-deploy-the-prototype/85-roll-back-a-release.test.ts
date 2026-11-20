@@ -30,6 +30,10 @@ interface World {
   siteCopyCannotLook?: boolean;
   /** The release tool hangs at the flip (after the traffic has moved), until the command is interrupted. */
   hangsAtTheFlip?: boolean;
+  /** The environment ships and goes back only on a go (Exit 12N's production). */
+  guarded?: boolean;
+  /** A go that is there before the command runs: its token, what it is for and when it was given. */
+  go?: string;
 }
 
 function setUp(world: World, args: string[]) {
@@ -38,7 +42,8 @@ function setUp(world: World, args: string[]) {
   mkdirSync(dir); mkdirSync(bin); mkdirSync(state);
   for (const f of ["85-roll-back-a-release.sh", "07-ship-in-turn.sh"]) { copyFileSync(join(HERE, f), join(dir, f)); chmodSync(join(dir, f), 0o755); }
   const lane = JSON.parse(readFileSync(join(HERE, "fast-lane.json"), "utf8")) as { envs: Record<string, unknown> };
-  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ ...lane, envs: { [ENV]: lane.envs.riverside } }));
+  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ ...lane, envs: { [ENV]: { ...(lane.envs.riverside as object), ...(world.guarded ? { confirm: true } : {}) } } }));
+  if (world.go) writeFileSync(join(state, `go-${ENV}`), `${world.go}\n`);
   const fake = (at: string, body: string) => { writeFileSync(at, `#!/bin/bash\nturn="\${EXIT12N_IN_TURN:+in the turn}"; turn="\${turn:-no turn}"\n${body}\n`); chmodSync(at, 0o755); };
   writeFileSync(join(state, "serving"), world.serving);
   fake(join(bin, "gcloud"), `
@@ -70,7 +75,7 @@ shift
 echo "the turn is asked for ($(echo "$args" | sed 's/.*-t \\([0-9]*\\) .*/wait \\1 s/'))" >> "${calls}"
 exec "$@"`);
   fake(join(dir, "30-publish-the-site.sh"), `echo "the site's copy is published from a fetched build ($turn)" >> "${calls}"; [ -n "$EXIT12N_DIST" ] && [ "$EXIT12N_SITE_COPY" = 1 ]`);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAST_LANE_TOKEN: "t", EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "" };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAST_LANE_TOKEN: "t", EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "", EXIT12N_GO_DIR: state };
   const did = (): string[] => { try { return readFileSync(calls, "utf8").trim().split("\n"); } catch { return []; } };
   return { root, command: [join(dir, "85-roll-back-a-release.sh"), "--env", ENV, ...args], env, did };
 }
@@ -79,8 +84,10 @@ function rollBack(world: World, args = ["--to", "11"]) {
   const { root, command, env, did } = setUp(world, args);
   const ran = spawnSync("bash", command, { encoding: "utf8", env });
   const done = did();
+  let go: string | null = null;
+  try { go = readFileSync(join(root, "state", `go-${ENV}`), "utf8").trim(); } catch { /* no go */ }
   rmSync(root, { recursive: true, force: true });
-  return { status: ran.status, out: ran.stdout, err: ran.stderr, did: done };
+  return { status: ran.status, out: ran.stdout, err: ran.stderr, did: done, go };
 }
 
 /** The same, interrupted (as Ctrl-C interrupts: the whole process group) once `when` is true of what it has done. */
@@ -200,5 +207,28 @@ describe("going back to a release", () => {
     expect(there.did.some((d) => d.startsWith("traffic"))).toBe(false);
     expect(there.out).toContain("API: stays on rev-11");
     expect(there.did.some((d) => d.startsWith("flip"))).toBe(true);
+  });
+});
+
+describe("going back on a guarded environment (Exit 12N's production)", () => {
+  const at = () => Math.floor(Date.now() / 1000);
+  it("refuses without a go for going back, and with a go that was given for a ship; the list needs none", () => {
+    const none = rollBack({ serving: "rev-12", guarded: true });
+    expect(none.err).toMatch(/REFUSED: .* only on a go/);
+    expect(none.did).toEqual([]);
+    expect(none.status).toBe(3);
+    const forAShip = rollBack({ serving: "rev-12", guarded: true, go: `the-token ${"a".repeat(40)} ${at()}` }, ["--to", "11", "--confirm", "the-token"]);
+    expect(forAShip.err).toMatch(/REFUSED: the go was given for aaaaaaa, not for back/);
+    expect(forAShip.did).toEqual([]);
+    const list = rollBack({ serving: "rev-12", guarded: true }, ["--list"]);
+    expect(list.did.some((d) => d.startsWith("list --env"))).toBe(true);
+    expect(list.status).toBe(0);
+  });
+  it("goes back on a go given for going back, and the go is then spent", () => {
+    const r = rollBack({ serving: "rev-12", guarded: true, go: `the-token back ${at()}` }, ["--to", "11", "--confirm", "the-token"]);
+    expect(r.did).toContain("traffic rev-11 (in the turn)");
+    expect(r.did).toContain("flip --env " + ENV + " --file FILE (in the turn)");
+    expect(r.go).toBeNull();
+    expect(r.status).toBe(0);
   });
 });

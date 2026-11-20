@@ -29,7 +29,18 @@ interface World {
   vitest?: "fails";
   /** The release tool hangs where the pointer is signed (after the traffic has moved), until the command is interrupted. */
   hangs?: "signing";
+  /** What the environment's entry in fast-lane.json says over Riverside's (a branch it serves, a light gate, a guard). */
+  lane?: Record<string, unknown>;
+  /** What the command is given after --env. */
+  args?: string[];
+  /** The commit at the head of the branch on origin (the checkout is at HEAD_SHA). */
+  remote?: string;
+  /** The load a phone makes, checked after the flip where the gate is light. */
+  load?: "fails";
+  /** A go that is there before the command runs: its token, what it is for and when it was given. */
+  go?: string;
 }
+const HEAD_SHA = `abc1234${"0".repeat(33)}`;
 
 function ship(world: World, interruptWhen?: (did: string[]) => boolean) {
   const root = mkdtempSync(join(tmpdir(), "exit12n-ship-test-"));
@@ -38,14 +49,17 @@ function ship(world: World, interruptWhen?: (did: string[]) => boolean) {
   for (const d of [dir, bin, state, join(root, ".venv", "bin")]) mkdirSync(d, { recursive: true });
   for (const f of ["80-ship-a-fix.sh", "07-ship-in-turn.sh"]) { copyFileSync(join(HERE, f), join(dir, f)); chmodSync(join(dir, f), 0o755); }
   const lane = JSON.parse(readFileSync(join(HERE, "fast-lane.json"), "utf8")) as { envs: Record<string, unknown> };
-  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ ...lane, envs: { [ENV]: lane.envs.riverside } }));
+  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ ...lane, envs: { [ENV]: { ...(lane.envs.riverside as object), ...world.lane } } }));
+  if (world.go) writeFileSync(join(state, `go-${ENV}`), `${world.go}\n`);
   const fake = (at: string, body: string) => { writeFileSync(at, `#!/bin/bash\n${body}\n`); chmodSync(at, 0o755); };
   writeFileSync(join(state, "serving"), "rev-old");
   // the checkout
   fake(join(bin, "git"), `
 case "$*" in
   "status --porcelain"*) ;;
-  "rev-parse HEAD") echo abc1234${"0".repeat(33)} ;;
+  "ls-remote origin "*) echo "origin was asked for $3" >> "${calls}"; printf '%s\\t%s\\n' "${world.remote ?? HEAD_SHA}" "$3" ;;
+  "rev-parse --verify"*) case "$4" in abc1234*) echo ${HEAD_SHA} ;; *) exit 1 ;; esac ;;
+  "rev-parse HEAD") echo ${HEAD_SHA} ;;
   "rev-parse --short"*) echo abc1234 ;;
   "rev-parse --git-dir") echo .git ;;
   "branch -r --contains"*) echo "  origin/a-pushed-branch" ;;
@@ -56,6 +70,7 @@ exit 0`);
   fake(join(dir, "15-stage-the-api.sh"), `mkdir -p "$1"`);
   writeFileSync(join(dir, "72-pack-the-api.py"), `import sys\nprint("key-1" if "--image-key" in sys.argv else "${SHA}")\n`);
   fake(join(dir, "30-publish-the-site.sh"), `echo "the site's copy is published" >> "${calls}"`);
+  fake(join(dir, "85-roll-back-a-release.sh"), `echo "rolled back: $* (the turn asked for: $EXIT12N_TURN_WHAT)" >> "${calls}"`);
   // the gates
   fake(join(bin, "npx"), `case "$*" in *vitest*) ${world.vitest === "fails" ? 'echo " FAIL  a test"; exit 1' : "exit 0"} ;; esac; exit 0`);
   fake(join(root, ".venv", "bin", "python"), "exit 0");
@@ -83,7 +98,11 @@ esac`);
   const pointer = (seq: number, generation: string, revision: string) => JSON.stringify({ payload: { seq, client: { build: LIVE }, api: { revision } }, generation });
   // the release tool, and the gate's headless stage
   fake(join(bin, "node"), `
-case "$1" in *06-pass-the-quick-gate.mjs) echo "The quick gate's headless stage: PASS"; exit 0 ;; esac
+case "$1" in
+  *06-pass-the-quick-gate.mjs) echo "the headless gate ran" >> "${calls}"; echo "The quick gate's headless stage: PASS"; exit 0 ;;
+  *79-load-through-the-loader.mjs) echo "the load is checked, at $(echo "$*" | sed 's/.*--site \\([^ ]*\\).*/\\1/')" >> "${calls}"
+    ${world.load === "fails" ? 'echo "Load through the loader: FAIL"; exit 1' : 'echo "Load through the loader: PASS"; exit 0'} ;;
+esac
 shift; cmd="$1"; shift
 out=""; prev=""; for a in "$@"; do [ "$prev" != --out ] || out="$a"; prev="$a"; done
 case "$cmd $*" in
@@ -103,8 +122,8 @@ shift
 [ "$1" = true ] && exit 0
 [ -z "$turn" ] || echo "the turn is taken" >> "${calls}"
 exec "$@"`);
-  const child = spawn("bash", [join(dir, "80-ship-a-fix.sh"), "--env", ENV], { detached: true, // a process group of its own, as a terminal gives a command, so an interrupt reaches all of it
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: root, EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "", EXIT12N_PUBLISHER: "the-test" } });
+  const child = spawn("bash", [join(dir, "80-ship-a-fix.sh"), "--env", ENV, ...(world.args ?? [])], { detached: true, // a process group of its own, as a terminal gives a command, so an interrupt reaches all of it
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: root, EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "", EXIT12N_PUBLISHER: "the-test", EXIT12N_GO_DIR: state } });
   children.push(child);
   let out = "", err = "";
   child.stdout.on("data", (d) => { out += String(d); });
@@ -112,12 +131,14 @@ exec "$@"`);
   const did = (): string[] => { try { return readFileSync(calls, "utf8").trim().split("\n"); } catch { return []; } };
   let interrupted = false;
   const watch = interruptWhen ? setInterval(() => { if (!interrupted && interruptWhen(did())) { interrupted = true; process.kill(-child.pid!, "SIGINT"); } }, 50) : undefined;
-  return new Promise<{ status: number | null; out: string; err: string; did: string[]; untilDid: (line: string) => Promise<boolean>; left: string[] }>((resolve) => child.on("close", (status) => {
+  return new Promise<{ status: number | null; out: string; err: string; did: string[]; untilDid: (line: string) => Promise<boolean>; left: string[]; go: string | null }>((resolve) => child.on("close", (status) => {
     clearInterval(watch);
     const untilDid = async (line: string) => { const end = Date.now() + 5000; while (!did().includes(line) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); return did().includes(line); };
     let left: string[] = [];
     try { left = readFileSync(`/tmp/exit12n-ship-turn-${ENV}.lock`, "utf8").split("\n").filter(Boolean); } catch { /* no lock file */ }
-    resolve({ status, out, err, did: did(), untilDid, left });
+    let go: string | null = null;
+    try { go = readFileSync(join(state, `go-${ENV}`), "utf8").trim(); } catch { /* no go */ }
+    resolve({ status, out, err, did: did(), untilDid, left, go });
   }));
 }
 
@@ -168,5 +189,114 @@ describe("shipping a fix", () => {
     expect(await r.untilDid("the candidate's tag is taken off")).toBe(true);
     expect(r.left).toEqual([]); // review 4, item 5: the holder's line does not outlive an interrupted turn
     expect(r.status).toBe(130);
+  }, 60_000);
+});
+
+describe("shipping to an environment that serves a branch (staging)", () => {
+  // Exit 12N's staging: every edit is a commit pushed to its branch, and the gate is light, so a change is on the page
+  // in about a minute. The load a phone makes is checked after the flip, and a release that fails it is rolled back.
+  const staging = { branch: "staging", gate: "light" };
+
+  it("ships only the commit that is pushed to its branch, or to the branch it is given", async () => {
+    const ahead = await ship({ lane: staging, remote: "d".repeat(40) });
+    expect(ahead.did).toContain("origin was asked for refs/heads/staging");
+    expect(ahead.err).toContain("STOPPED");
+    expect(ahead.err).toContain("git push origin HEAD:staging");
+    expect(ahead.did).not.toContain("the page is built");
+    expect(ahead.status).toBe(1);
+
+    const named = await ship({ lane: staging, args: ["--branch", "panel-phases"] });
+    expect(named.did).toContain("origin was asked for refs/heads/panel-phases");
+    expect(named.did).not.toContain("origin was asked for refs/heads/staging");
+    expect(named.out).toContain(`== PUBLISHED release 15 of ${ENV}`);
+    expect(named.status).toBe(0);
+  }, 60_000);
+
+  it("flips with no headless stage before it, then checks the load a phone makes at the environment's own address, then refreshes the site's copy", async () => {
+    const r = await ship({ lane: staging });
+    const order = ["the turn is taken", "the page is built", "a candidate revision is deployed with no traffic", "traffic rev-new",
+      "the pointer is signed, on generation 42, for the API on rev-new", "the pointer is flipped", "the load is checked, at https://sphericalharmonics.org/riverside/", "the site's copy is published"];
+    expect(r.did.filter((d) => order.includes(d))).toEqual(order);
+    expect(r.did).not.toContain("the headless gate ran");
+    expect(r.did.some((d) => d.startsWith("rolled back"))).toBe(false);
+    expect(r.status).toBe(0);
+  }, 60_000);
+
+  it("rolls a release back when its load fails after the flip, and says so; with --keep it leaves it live, and says that", async () => {
+    const r = await ship({ lane: staging, load: "fails" });
+    expect(r.out).toContain(`== PUBLISHED release 15 of ${ENV}`);
+    expect(r.did).toContain("rolled back: --env " + ENV + " --to 14 (the turn asked for: back to release 14)");
+    expect(r.err).toContain("ROLLED BACK to release 14");
+    expect(r.err).toContain("--keep");
+    expect(r.did).not.toContain("the site's copy is published"); // the rollback puts the site's copy back itself
+    expect(r.status).toBe(5);
+
+    const kept = await ship({ lane: staging, load: "fails", args: ["--keep"] });
+    expect(kept.did.some((d) => d.startsWith("rolled back"))).toBe(false);
+    expect(kept.err).toContain("--keep was given: release 15 stays live");
+    expect(kept.did).toContain("the site's copy is published");
+    expect(kept.status).toBe(5);
+  }, 60_000);
+
+  it("keeps the full gate, before the flip, where the environment does not ask for the light one", async () => {
+    const r = await ship({ lane: { branch: "staging" } });
+    expect(r.did).toContain("the headless gate ran");
+    expect(r.did.some((d) => d.startsWith("the load is checked"))).toBe(false);
+    expect(r.status).toBe(0);
+  }, 60_000);
+});
+
+describe("shipping to a guarded environment (production)", () => {
+  // Exit 12N itself: never by the fast lane unless the command carries the token of a go given for this very commit
+  // (the shepherd's step, on Eric's word), which is good once and for half an hour.
+  const production = { branch: "main", confirm: true };
+  const at = () => Math.floor(Date.now() / 1000);
+
+  it("refuses without a go, with another's token, with a go for another commit and with one that has run out", async () => {
+    const tries: [World, RegExp][] = [
+      [{ lane: production }, /REFUSED: .* only on a go/],
+      [{ lane: production, args: ["--confirm", "a-guess"] }, /REFUSED: no go has been given/],
+      [{ lane: production, args: ["--confirm", "a-guess"], go: `the-token ${HEAD_SHA} ${at()}` }, /REFUSED: that is not the token/],
+      [{ lane: production, args: ["--confirm", "the-token"], go: `the-token ${"d".repeat(40)} ${at()}` }, /REFUSED: the go was given for ddddddd/],
+      [{ lane: production, args: ["--confirm", "the-token"], go: `the-token ${HEAD_SHA} ${at() - 1801}` }, /REFUSED: the go has run out/],
+      [{ lane: production, args: ["--confirm", "the-token", "--dry-run"] }, /REFUSED/], // not even a dry run
+    ];
+    for (const [world, why] of tries) {
+      const r = await ship(world);
+      expect(r.err).toMatch(why);
+      expect(r.did).toEqual([]); // no turn, no build, nothing asked of anyone
+      expect(r.status).toBe(3);
+    }
+  }, 60_000);
+
+  it("ships on the go for this commit, from its branch, with the full gate, and the go is then spent", async () => {
+    const r = await ship({ lane: production, args: ["--confirm", "the-token"], go: `the-token ${HEAD_SHA} ${at()}` });
+    expect(r.did).toContain("origin was asked for refs/heads/main");
+    expect(r.did).toContain("the headless gate ran");
+    expect(r.out).toContain(`== PUBLISHED release 15 of ${ENV}`);
+    expect(r.go).toBeNull();
+    expect(r.status).toBe(0);
+    // and from no other branch, go or no go
+    const other = await ship({ lane: production, args: ["--confirm", "the-token", "--branch", "staging"], go: `the-token ${HEAD_SHA} ${at()}` });
+    expect(other.err).toContain("ships only from main");
+    expect(other.status).toBe(1);
+  }, 60_000);
+
+  it("keeps the go when nothing was published, so the same command can be run again", async () => {
+    const r = await ship({ lane: production, args: ["--confirm", "the-token"], go: `the-token ${HEAD_SHA} ${at()}`, vitest: "fails" });
+    expect(r.err).toContain("STOPPED: the quick gate failed: vitest");
+    expect(r.go).toContain("the-token");
+  }, 60_000);
+
+  it("gives a go with --grant: for a commit, with its token printed; an environment without a guard has none to give", async () => {
+    const r = await ship({ lane: production, args: ["--grant", "abc1234"] });
+    const token = /--confirm ([0-9a-f]{16})/.exec(r.out)?.[1];
+    expect(token).toBeTruthy();
+    expect(r.go).toMatch(new RegExp(`^${token} ${HEAD_SHA} \\d+$`));
+    expect(r.did).toEqual([]);
+    expect(r.status).toBe(0);
+    const none = await ship({ args: ["--grant", "abc1234"] });
+    expect(none.err).toContain("needs no go");
+    expect(none.status).toBe(2);
   }, 60_000);
 });

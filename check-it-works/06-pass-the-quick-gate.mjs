@@ -1,4 +1,4 @@
-// node check-it-works/06-pass-the-quick-gate.mjs --dist dist --pointer FILE [--area riverside-85-120] [--gl metal|swiftshader] [--shots shots/gate]
+// node check-it-works/06-pass-the-quick-gate.mjs --dist dist --pointer FILE [--area riverside-85-120] [--site https://sphericalharmonics.org/riverside/] [--gl metal|swiftshader] [--shots shots/gate]
 // The fast lane's headless stage (70-deploy-the-prototype/80-ship-a-fix.sh runs it inside one hold of the machine
 // lock): against the folder that is about to be published, byte for byte, the voice checks 74, 76 and 77 on a scratch
 // API of its own (this checkout's API code on a throwaway SQLite database, so an API fix is under test too), and 79,
@@ -18,6 +18,8 @@ const dist = resolve(opt("--dist", "dist"));
 const area = opt("--area", "");
 const gl = opt("--gl", process.platform === "darwin" ? "metal" : "swiftshader");
 const shots = opt("--shots", "shots/gate");
+// the page's own address on the site, for 79 (its default is Riverside's): the environment's folder
+const site = opt("--site", "") ? ["--site", opt("--site")] : [];
 const started = Date.now();
 console.log(`${new Date().toISOString()} the quick gate's headless stage starts (--gl ${gl})`);
 
@@ -58,10 +60,10 @@ try {
     run("74-speak-a-command.mjs", [...local, "--out", `${shots}-74.png`]),
     run("76-find-a-place-by-voice.mjs", [...local, "--out", `${shots}-76.png`]),
     run("77-log-what-was-said.mjs", [...local, "--key", key, "--out", `${shots}-77.png`]),
-    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), "--out", `${shots}-79.png`]),
-    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), "--fail-the-stylesheet", "--out", `${shots}-79-no-stylesheet.png`]).then((r) => ({ ...r, name: "79 with the stylesheet refused" })),
+    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), ...site, "--out", `${shots}-79.png`]),
+    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), ...site, "--fail-the-stylesheet", "--out", `${shots}-79-no-stylesheet.png`]).then((r) => ({ ...r, name: "79 with the stylesheet refused" })),
     // (about 30 s, beside 76's two minutes and more: it adds nothing to the hold of the headless lock)
-    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), "--slow-the-script", "--out", `${shots}-79-slow-script.png`]).then((r) => ({ ...r, name: "79 with the script slow" })),
+    run("79-load-through-the-loader.mjs", ["--dist", dist, "--pointer", opt("--pointer"), ...site, "--slow-the-script", "--out", `${shots}-79-slow-script.png`]).then((r) => ({ ...r, name: "79 with the script slow" })),
   ]);
   ok = results.every((r) => r.code === 0);
   for (const r of results) {

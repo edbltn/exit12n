@@ -7,7 +7,8 @@
 # It runs as its own account (exit12n-builds@, which may only read the releases bucket), scales to zero, at most 2
 # instances of 512 MB, 120 s a request (Cloud Run counts the whole answer, and a phone on a slow connection takes a
 # while over a 4 MB file of ground heights), public, and takes its bucket, the release key, the site's origin and the
-# environments from ../fast-lane.json. Prints the URL and asks /health.
+# environments from ../fast-lane.json. Prints the URL and asks /health. An environment added to fast-lane.json needs no
+# build, only the list: gcloud run services update exit12n-builds --update-env-vars BUILD_ENVS=riverside,staging,production
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 conf() { python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"c": c}))' "$HERE/../fast-lane.json" "$1"; }

@@ -103,6 +103,35 @@ describe.skipIf(!hasLockf)("the ship turn", () => {
   }, 40_000);
 });
 
+describe.skipIf(!hasLockf)("a command run in the turn (a full deploy by hand)", () => {
+  // 07-ship-in-turn.sh ENV COMMAND...: a full deploy of an environment on the fast lane (20-deploy-the-api.sh) takes the
+  // same turn as a ship, so neither lands under the other's gate.
+  it("waits for the turn like a ship, names itself as the holder, runs the command and ends with its status", async () => {
+    writeFileSync(what, "abc1234");
+    const first = ask("phone-6");
+    expect(await until(() => first.out().includes("ran: phone-6"))).toBe(true);
+    const mark = join(dir, "deployed");
+    const child = spawn("bash", [HELPER, ENV, "sh", "-c", `cat "${LOCK}" > "${mark}"; exit 7`], { env: { ...clean, EXIT12N_PUBLISHER: "x12-plan" }, detached: true });
+    children.push(child);
+    let out = "";
+    child.stdout.on("data", (d) => { out += String(d); });
+    child.stderr.on("data", (d) => { out += String(d); });
+    const done = new Promise<number | null>((resolve) => child.on("close", resolve));
+    expect(await until(() => out.includes("it is held by phone-6"))).toBe(true);
+    expect(() => readFileSync(mark)).toThrow(); // not while the ship holds the turn
+    first.letGo();
+    expect(await done).toBe(7);
+    expect(readFileSync(mark, "utf8")).toMatch(/^x12-plan \(07-ship-in-turn\.sh, sh -c .*, since \d\d:\d\d:\d\d, pid \d+, in .+\)\n$/);
+    expect(readFileSync(LOCK, "utf8")).toBe("");
+    await first.done;
+  }, 40_000);
+  it("says how it is used when it is given no command", () => {
+    const r = spawnSync("bash", [HELPER, ENV], { encoding: "utf8", env: clean });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("07-ship-in-turn.sh ENV COMMAND");
+  });
+});
+
 describe("the ship command and the rollback", () => {
   // (what each does with the turn, a failed flip, a failed gate and an interrupt runs for real, with stand-ins, in
   // 80-ship-a-fix.test.ts and 85-roll-back-a-release.test.ts; what is left here is what only the text can say)
