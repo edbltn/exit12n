@@ -14,7 +14,7 @@
   "litter-and-recycling-bins": {"kind": "point", "min": 1.5, "max": 1.5, "why": "one real object at its real size"},
   "clear-sidewalk-obstruction": {"kind": "point", "min": 2, "max": 2, "why": "one barrier at its real size"},
   "ping-pong-table": {"kind": "point", "min": 5, "max": 5, "why": "a 2.74 m table in the 5 m it needs to be played at"},
-  "add-tree": {"kind": "point", "min": 1, "max": 15, "why": "the crown spans the drawing: a sapling to a mature London plane, whose crown is about 15 m (the map's largest measured crowns are rare beyond that)"},
+  "add-tree": {"kind": "point", "min": 1, "max": 20, "why": "the crown spans the drawing: a sapling to a mature London plane or oak, whose crown spreads 15 to 20 m (of the 26,036 crowns measured on this map, half are under 8 m and 97 in 100 under 20 m)"},
   "add-planter-boxes": {"kind": "point", "min": 0.6, "max": 2, "why": "a window box to a 2 m street planter"},
   "add-bench": {"kind": "point", "min": 1.2, "max": 2.4, "why": "a two-seat to a four-seat bench (NYC Parks' are 1.2 to 2.4 m)"},
   "add-bus-shelter": {"kind": "point", "min": 3, "max": 6, "why": "NYC's narrow shelter to one and a half of the standard 4.3 m"},

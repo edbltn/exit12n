@@ -23,7 +23,7 @@ describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 4
     for (const id of Object.keys((sizes as { types: object }).types)) expect(TYPES_BY_ID.has(id), id).toBe(true);
   });
   it("holds a tree to a real crown and a food truck to a real truck, whatever is asked", () => {
-    expect(clampWidth("point", 40, "add-tree")).toBe(15);
+    expect(clampWidth("point", 40, "add-tree")).toBe(20);
     expect(clampWidth("point", 0.1, "add-tree")).toBe(1);
     expect(clampWidth("point", 40, "food-truck")).toBe(9);
     expect(clampWidth("point", 1, "food-truck")).toBe(5);

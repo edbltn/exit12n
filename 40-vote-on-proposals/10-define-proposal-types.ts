@@ -26,7 +26,7 @@ export interface ProposalType {
 export const WIDTH_LIMITS: Record<Kind, { min: number; max: number }> = sizes.kinds;
 
 /** The smallest and largest size each type may be given (proposal-sizes.json, with the reason for each row): a real
- *  food truck is 5 to 9 m, a tree's crown at most 15 m, a drinking fountain one size. Brook and Morwenna, 2026-11-20:
+ *  food truck is 5 to 9 m, a tree's crown at most 20 m, a drinking fountain one size. Brook and Morwenna, 2026-11-20:
  *  every place could be drawn to 40 m, and past three times its default a model stopped growing inside its outline. A
  *  model follows its drawing from the row's smallest to its largest (15-model-each-proposal.ts; the test there holds
  *  it), so within the limits the two agree. A stored proposal beyond its row is left as it is, never clamped on a read. */
