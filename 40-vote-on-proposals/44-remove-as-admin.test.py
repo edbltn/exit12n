@@ -79,6 +79,7 @@ def test_only_a_verified_google_address_is_an_email():
     assert email({"sub": "auth0|1", "email": "boss@example.org", "email_verified": True}) is None
     assert email({"sub": "google-oauth2|1", "email_verified": True}) is None
     assert email({"sub": "google-oauth2|1", "email": "not an address", "email_verified": True}) is None
+    assert email({"sub": "google-oauth2|1", "email": "boss\u212a@example.org", "email_verified": True}) is None  # a Kelvin sign lower-cases to k
 
 
 def test_the_admin_list_is_read_from_the_environment(monkeypatch):

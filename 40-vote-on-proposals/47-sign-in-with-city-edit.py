@@ -209,7 +209,8 @@ def verified_google_email(claims: dict) -> str | None:
     email = claims.get("email")
     if not str(claims.get("sub") or "").startswith(GOOGLE_SUBJECT) or claims.get("email_verified") is not True:
         return None
-    if not isinstance(email, str) or len(email) > 254 or not EMAIL.match(email.strip()):
+    # plain ASCII only: lower() folds a few other letters onto ASCII ones (the Kelvin sign onto k), and an admin is found by this string
+    if not isinstance(email, str) or len(email) > 254 or not email.isascii() or not EMAIL.match(email.strip()):
         return None
     return email.strip().lower()
 
