@@ -75,7 +75,8 @@ export function chooseTopMap(
     if (phaseOf[i]! > maxPhase) maxPhase = phaseOf[i]!;
     if (phaseOf[i]! > wanted && book.someoneIsFor(i)) wanted = phaseOf[i]!;
   }
-  const k = opts.phase !== undefined && Number.isFinite(opts.phase) ? Math.max(1, Math.floor(opts.phase)) : wanted;
+  // A phase past the last holds the same proposals, so only the label would differ: stop at maxPhase.
+  const k = Math.min(maxPhase, opts.phase !== undefined && Number.isFinite(opts.phase) ? Math.max(1, Math.floor(opts.phase)) : wanted);
 
   const placed = chooseOnGraph(graph, book, phaseOf, k, o);
   const inS = new Uint8Array(list.length);

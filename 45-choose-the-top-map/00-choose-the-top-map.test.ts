@@ -67,6 +67,15 @@ describe("the front door", () => {
     expect(chooseTopMap(proposals, votes.filter((v) => v.proposalId !== "F"), [{ userId: "g", proposalId: "F", jointId: "j", members: ["F", "A"], phase: 2 }]).phase).toBe(2);
   });
 
+  it("clamps a phase past the last one to the last: same proposals, the label stops at maxPhase", () => {
+    const [proposals, votes] = inputs({ ghosts: false, phase2: true });
+    const last = chooseTopMap(proposals, votes, [], { phase: 2 });
+    const past = chooseTopMap(proposals, votes, [], { phase: 4 });
+    expect(past).toMatchObject({ phase: 2, maxPhase: 2 });
+    expect(past).toEqual(last);
+    expect(chooseTopMap(proposals.filter((p) => p.id !== "F"), votes, [], { phase: 4 })).toMatchObject({ phase: 1, maxPhase: 1 });
+  });
+
   it("scores every proposal considered at the phase, and only those", () => {
     const [proposals, votes] = inputs({ ghosts: false, phase2: true });
     expect(Object.keys(chooseTopMap(proposals, votes, [], { phase: 1 }).scores).sort()).toEqual(["A", "B", "C", "D", "E"]);
