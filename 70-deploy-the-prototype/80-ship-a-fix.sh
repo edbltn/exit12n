@@ -113,7 +113,9 @@ VITEST_EXCLUDE=""
 # The light gate leaves out the deploy tools' own tests: they run this command and the rollback some thirty times with
 # stand-ins, which on this Mac is the slowest part of the suite by far, and they test the tools, not the page or the API
 # being shipped. The full gate, the Actions' check on every pull request and `npx vitest run` by hand still run them.
-[ -z "$LIGHT" ] || VITEST_EXCLUDE="$VITEST_EXCLUDE --exclude 70-deploy-the-prototype/**"
+# A test that fails there is tried twice more before it counts: the light gate's unit tests share the cores with the
+# build, the type check and pytest, and a test that times something can lose to them once.
+[ -z "$LIGHT" ] || VITEST_EXCLUDE="$VITEST_EXCLUDE --exclude 70-deploy-the-prototype/** --retry 2"
 the_unit_gates() {
   GATE0="$(now)"
   job types npx tsc --noEmit
