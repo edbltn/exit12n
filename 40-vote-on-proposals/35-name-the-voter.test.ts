@@ -99,3 +99,30 @@ describe("People.connect: the API answers after a start without it", () => {
     expect(people.nameOf("author-1")).toBe("Maya");
   });
 });
+
+describe("Sign in with Google, and who is an admin (contract 2)", () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("signInUrl(returnTo, \"google\") names the connection; without it the address is as before", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ticket: "t-1" })));
+    const people = new People("v1", "a1", true, "/api");
+    expect(await people.signInUrl("https://example.org/page")).toBe("/api/auth/login?ticket=t-1&returnTo=https%3A%2F%2Fexample.org%2Fpage");
+    expect(await people.signInUrl("https://example.org/page", "google")).toBe("/api/auth/login?ticket=t-1&returnTo=https%3A%2F%2Fexample.org%2Fpage&connection=google");
+  });
+  it("the session says admin, and an older API that does not say reads as no admin", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ enabled: true, signedIn: true, name: "Eric", fake: false, admin: true })));
+    expect((await new People("v1", "a1", true, "/api").session()).admin).toBe(true);
+    vi.stubGlobal("fetch", vi.fn(async () => json({ enabled: true, signedIn: true, name: "Eric" })));
+    expect((await new People("v1", "a1", true, "/api").session()).admin).toBe(false);
+    expect((await new People("v1", "a1", false).session()).admin).toBe(false);
+  });
+  it("a NamedStore passes the admin calls through and names what comes back", async () => {
+    const inner = new MemoryStore("me"); inner.admin = true;
+    const people = new People("me", "me", false);
+    const store = new NamedStore(inner, people);
+    await store.add({ id: "s1", authorId: "someone", kind: "point", typeId: "bench", widthM: 2, color: "#777777", coords: [[0, 0, 0]], votes: [], createdAt: 1 });
+    await store.adminDelete("s1");
+    expect(await store.list()).toEqual([]);
+    expect((await store.adminRestore("s1")).authorName).toBe(anonymousName("someone"));
+  });
+});
