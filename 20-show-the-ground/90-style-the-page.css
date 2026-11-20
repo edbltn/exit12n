@@ -1063,3 +1063,9 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
 }
 /* Select several is a row of the hamburger on a phone (it was the dock's 44 px glyph) */
 body[data-one-bar] #dock-select-several { flex: none; width: 100%; min-width: 0; padding: 0 var(--space-3); }
+/* the hamburger's Mine and Others' switches take the bar's look: 44 px, a full border, their words 12 px inside it (the
+   shepherd, 2026-11-20: at 360 to 430 px "Others'" sat 6 px from a faint edge and read as cut off) */
+body[data-one-bar] #layers .view-head .tool.switch { flex: none; min-height: var(--bar-control); padding: 0 var(--space-3); border: 1px solid var(--plate-line); }
+body[data-one-bar] #layers .view-head .tool.switch:first-child { border-radius: var(--bar-radius) 0 0 var(--bar-radius); }
+body[data-one-bar] #layers .view-head .tool.switch:last-child { border-radius: 0 var(--bar-radius) var(--bar-radius) 0; }
+body[data-one-bar] #layers .view-head .tool.switch + .tool.switch { border-left: 0; }
