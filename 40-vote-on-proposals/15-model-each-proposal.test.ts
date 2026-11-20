@@ -4,7 +4,7 @@ import { Box3, BoxGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Tex
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
-import { PROPOSAL_TYPES } from "./10-define-proposal-types";
+import { PROPOSAL_TYPES, isOneSize, placeable, sizeLimitsOf } from "./10-define-proposal-types";
 import { DRAPED, MODELS, ModelKit, WHITE_GHOST, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
@@ -88,6 +88,44 @@ describe("pointObject", () => {
     expect(pad("handball-court", 10.4)).toEqual([6.1, 10.4]); // a one-wall court's 20 × 34 ft floor, the 16 ft wall across its end
     // a resized drawing scales the envelope with it, aspect kept
     expect(pad("pickleball-court", 9.2)).toEqual([4.6, 9.2]);
+  });
+});
+
+describe("a model and its outline agree (Brook 5, 2026-11-20: a building that stopped growing inside its outline)", () => {
+  /** The widest an object is on the ground, across either way (stand-ins are the models' sizes, so no model need load). */
+  const extent = (id: string, w: number): number => {
+    const t = PROPOSAL_TYPES.find((p) => p.id === id)!;
+    const size = new Box3().setFromObject(pointObject(new ModelKit(), id, w, t.shape)).getSize(new Vector3());
+    return Math.max(size.x, size.z);
+  };
+  const sized = PROPOSAL_TYPES.filter((t) => placeable(t) && t.id !== "create-your-own" && !isOneSize(t.id));
+  it("keeps growing with the drawing from the type's smallest size to its largest, never stopping on the way", () => {
+    expect(sized.length).toBeGreaterThan(50);
+    for (const t of sized) {
+      const { min, max } = sizeLimitsOf(t.id, "point");
+      const at = [0, 0.25, 0.5, 0.75, 1].map((k) => extent(t.id, min + (max - min) * k));
+      for (let i = 1; i < at.length; i++) expect(at[i]!, `${t.id} at step ${i}: ${at.map((v) => v.toFixed(2)).join(" ")}`).toBeGreaterThanOrEqual(at[i - 1]! - 1e-6);
+      // from the default to the largest it is visibly bigger (a quarter of the way there is not yet, for one café set)
+      if (max > t.defaultWidthM * 1.2) expect(extent(t.id, max), `${t.id} at its largest`).toBeGreaterThan(extent(t.id, t.defaultWidthM) * 1.1);
+    }
+  });
+  it("fills a third of its outline or more at every size it may be given: never a small thing lost in a big square", () => {
+    // (the least is one café set in the seating's 5 m circle, as it always was; a stand-in parasol is narrower than the model)
+    for (const t of sized) {
+      const { min, max } = sizeLimitsOf(t.id, "point");
+      for (const w of [min, t.defaultWidthM, max]) expect(extent(t.id, w) / w, `${t.id} at ${w} m`).toBeGreaterThan(0.3);
+    }
+  });
+  it("looks at its default size as it did before the limits (the catalogue's real sizes)", () => {
+    const kit = new ModelKit();
+    const scaleOf = (id: string, w: number) => { const g = pointObject(kit, id, w, "square"); let s = 1; g.traverse((o) => { if (o.userData.standIn) s = Math.max(new Box3().setFromObject(o).getSize(new Vector3()).x, new Box3().setFromObject(o).getSize(new Vector3()).z); }); return s; };
+    // a stand-in is its model's size times its scale: the kiosk 4.04 m, the comfort station 8.8 m, the play structure 8 m, the truck 6.62 m
+    expect(scaleOf("cafe-kiosk", 5)).toBeCloseTo(4.04, 2);
+    expect(scaleOf("comfort-station", 10)).toBeCloseTo(8.8, 2);
+    expect(scaleOf("playground", 15)).toBeCloseTo(8, 2);
+    expect(scaleOf("food-truck", 7)).toBeCloseTo(6.62, 2);
+    // and at its largest the comfort station is one and a half of that, not the same building in a bigger square
+    expect(scaleOf("comfort-station", 15)).toBeCloseTo(13.2, 2);
   });
 });
 
