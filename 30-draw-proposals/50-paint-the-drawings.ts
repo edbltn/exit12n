@@ -41,7 +41,7 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted } from "@show-the-ground/45-paint-the-overlay";
 import { CUT_LAYER, CUT_PX } from "@show-the-ground/40-drape-the-ortho";
-import { CUSTOM_TYPE_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, asShown } from "@vote-on-proposals/10-define-proposal-types";
 import { onSolidBases, solidBases, type SolidBase } from "./55-raise-the-objects";
 import { changeOf, isChange, lengthOf, type ExistingFootprint, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Leg } from "./30-request-a-route";
@@ -245,7 +245,8 @@ export class DrawingPainter {
   private items(): Item[] {
     const out: Item[] = [];
     const k3 = (n: number) => n.toFixed(3);
-    for (const s of this.tool.visible()) {
+    for (const stored of this.tool.visible()) {
+      const s = asShown(stored); // as it is drawn (10's switch: a stored size outside its type's limits held to them)
       // a placed thing paints nothing on the ground under its object (Eric, 2026-11-04: "remove the object boundary
       // colors entirely"): only a line's strip, and a create-your-own still unnamed, which has no object to show
       if (s.kind === "point" && s.typeId !== CUSTOM_TYPE_ID) continue;
@@ -277,7 +278,7 @@ export class DrawingPainter {
   private strokes(): Stroke[] {
     const out: Stroke[] = [];
     const sel = this.tool.selected();
-    const ring = (s: Submission, color: string, widthPx: number, dashM = 0) => { for (const r of outlineOf(s)) out.push({ ...r, color, widthPx, dashM }); };
+    const ring = (s: Submission, color: string, widthPx: number, dashM = 0) => { for (const r of outlineOf(asShown(s))) out.push({ ...r, color, widthPx, dashM }); };
     // every proposal in the selection wears the white ring (one or several)
     const chosen = this.tool.selectedIds();
     for (const id of chosen) { const s = this.tool.subs.get(id); if (s) ring(s, "#ffffff", 3); }

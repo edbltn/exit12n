@@ -44,6 +44,25 @@ export function withinLimits(s: { kind: Kind; typeId: string; widthM: number; le
   const { min, max } = sizeLimitsOf(s.typeId, s.kind), l = s.kind === "point" && s.lengthM ? s.lengthM : s.widthM;
   return Math.max(s.widthM, l) <= max + 1e-6 && Math.max(s.widthM, l) >= min - 1e-6;
 }
+/** THE SWITCH, off: whether a stored proposal outside its type's limits is drawn within them. On, Morwenna's 40 m
+ *  tree stands as a 20 m tree and her 32.8 m food truck as a 9 m one (23 proposals on Exit 12N on 2026-11-20,
+ *  render-fixes/over-the-limits.md). Display only: the page draws its object, its strip and its outline at the held
+ *  size (`asShown`, in 30-draw-proposals/55 and 50); the proposal in the store, in the page's memory, in the votes and
+ *  in every write keeps the size it was given, until someone sets a new one. To turn it on, make this `true`
+ *  (a build made with VITE_DRAW_WITHIN_LIMITS=1 has it on too, for trying it). */
+export const DRAW_WITHIN_LIMITS: boolean = false || import.meta.env?.VITE_DRAW_WITHIN_LIMITS === "1";
+/** A proposal as it is drawn: itself, or, with the switch on and its size outside its type's row, a copy held to the
+ *  row the way a hand's drag is (`clampSide`; one with equal sides stays square). What has no row of its kind (a change
+ *  to what is there, an area's own type) is always itself. */
+export function asShown<T extends { kind: Kind; typeId: string; widthM: number; lengthM?: number | null }>(s: T, on: boolean = DRAW_WITHIN_LIMITS): T {
+  if (!on || SIZE_ROWS[s.typeId]?.kind !== s.kind || withinLimits(s)) return s;
+  if (s.kind === "line" || !s.lengthM || s.lengthM === s.widthM) {
+    const widthM = clampWidth(s.kind, s.widthM, s.typeId);
+    return { ...s, widthM, ...(s.kind === "point" && s.lengthM ? { lengthM: widthM } : {}) };
+  }
+  const widthM = clampSide(s.kind, s.typeId, s.widthM, s.lengthM);
+  return { ...s, widthM, lengthM: clampSide(s.kind, s.typeId, s.lengthM, widthM) };
+}
 /** Whether a type has one size only (a signal pole, a drinking fountain): nothing to drag. */
 export function isOneSize(typeId: string): boolean {
   const row = SIZE_ROWS[typeId];

@@ -3,7 +3,7 @@ import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
 import sizes from "./proposal-sizes.json";
 import { areaOf } from "@show-the-ground/12-know-the-area";
-import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, withinLimits, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, withinLimits, asShown, DRAW_WITHIN_LIMITS, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
 
 describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 40 m tree, a 21 m food truck)", () => {
   it("has a row of its own for every type but the changes to what is there, its default inside it", () => {
@@ -69,6 +69,31 @@ describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 4
     // a path someone named, resolved to a place's type: the row is for places, the line keeps a line's limits
     expect(clampWidth("line", 100, "add-tree")).toBe(30);
     expect(sizeLimitsOf("add-bike-lane", "point")).toEqual(WIDTH_LIMITS.point);
+  });
+});
+
+describe("a stored proposal outside its limits, drawn within them (off until Eric says: the 23 on Exit 12N, 2026-11-20)", () => {
+  const d = (kind: "point" | "line", typeId: string, widthM: number, lengthM?: number) => ({ id: "x", kind, typeId, widthM, ...(lengthM === undefined ? {} : { lengthM }) });
+  it("is off: every stored proposal is drawn at its stored size", () => {
+    expect(DRAW_WITHIN_LIMITS).toBe(false);
+    const tree = d("point", "add-tree", 40);
+    expect(asShown(tree)).toBe(tree);
+  });
+  it("turned on, draws Morwenna's tree at 20 m and her food truck at 9 m, and stores nothing: the proposal itself is not touched", () => {
+    const tree = d("point", "add-tree", 40), truck = d("point", "food-truck", 32.8477, 32.8477);
+    expect(asShown(tree, true)).toEqual({ ...tree, widthM: 20 });
+    expect(asShown(truck, true)).toEqual({ ...truck, widthM: 9, lengthM: 9 });
+    expect(tree.widthM).toBe(40);
+    expect(truck).toEqual(d("point", "food-truck", 32.8477, 32.8477));
+  });
+  it("holds each side as a hand's drag would: the largest for both, the smallest for the longer, a square kept square", () => {
+    expect(asShown(d("point", "fitness-station", 17.5479, 27.6949), true)).toMatchObject({ widthM: 16, lengthM: 16 });
+    expect(asShown(d("point", "kayak-launch", 1.61457, 1.61457), true)).toMatchObject({ widthM: 5, lengthM: 5 });
+    expect(asShown(d("point", "add-subway-elevator", 40), true)).toMatchObject({ widthM: 3 });
+    expect(asShown(d("line", "widen-sidewalk", 30), true)).toMatchObject({ widthM: 10 });
+  });
+  it("leaves alone what is within its limits, and what has no row (a change to what is there takes its thing's size)", () => {
+    for (const s of [d("point", "add-bench", 1.8, 0.6), d("point", "add-tree", 20), d("point", "remove-court", 60), d("line", "remove-road", 9.75), d("point", "no-such-type", 80)]) expect(asShown(s, true)).toBe(s);
   });
 });
 

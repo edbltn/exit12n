@@ -35,7 +35,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
-import { TYPES_BY_ID, nameOf, withinLimits, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { TYPES_BY_ID, asShown, nameOf, withinLimits, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped } from "@vote-on-proposals/15-model-each-proposal";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
@@ -674,7 +674,8 @@ export class DrawingObjects {
   private renderNow(): void {
     this.renderGhost();
     this.renderDraft();
-    const shown = new Map(this.tool.visible().map((s) => [s.id, s]));
+    // each as it is drawn (10's asShown: with the switch on, a stored size outside its type's limits held to them)
+    const shown = new Map(this.tool.visible().map((s) => [s.id, asShown(s)]));
     for (const [id, b] of this.built) if (!shown.has(id)) { this.group.remove(b.obj); dispose(b.obj); this.built.delete(id); }
     const basesBefore = JSON.stringify([...solidBases]);
     for (const s of shown.values()) {
@@ -725,8 +726,9 @@ export class DrawingObjects {
   /** The selection's label: what it is and its net votes, above its object. */
   private renderLabel(): void {
     if (this.label) { this.ground.scene.remove(this.label); this.label.element.remove(); this.label = null; }
-    const s = this.tool.selected();
-    if (!s) return;
+    const sel = this.tool.selected();
+    if (!sel) return;
+    const s = asShown(sel);
     const at = s.kind === "point" ? s.coords[0]! : s.coords[Math.floor(s.coords.length / 2)]!;
     const net = netVotes(s);
     const el = document.createElement("div");
