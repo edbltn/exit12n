@@ -289,6 +289,10 @@ function wireThePanel(w: PanelWiring): Visits {
     queueMicrotask(() => { if (!selected().length && !card.present()) leaveSelection(); });
   });
   card.onChange((present, key, label) => {
+    // while this step clears the selection for another view (More's Mine), the card is redrawn once before the tool lets go
+    // (the suggestion's dismissal renders it): that is not a new selection, and opening the proposal over the chosen view
+    // would have the empty selection close the panel after it
+    if (present && key && quiet) return;
     if (present && key) {
       if (label) labels.set(key, label);
       const cur = panel.current();

@@ -141,6 +141,19 @@ async function run(kind) {
     await page.evaluate(() => document.getElementById("suggest-keep")?.click());
   });
 
+  // a row of More opens its view even with a suggestion up (the new bench is selected, so opening another view clears the selection and the suggestion with it: the empty selection must not close the panel on a phone)
+  for (const [row, view, at] of [["more-mine", "mine", 0.8], ["more-hotspots", "hotspots", -0.4]]) {
+    await step(`${kind}: With a suggestion up, More's ${row.replace("more-", "")} opens ${view}`, async () => {
+      const bench = await placeBeside(at); created.set(bench, me);
+      await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
+      const up = await page.evaluate((r) => { const was = !!window.exit12n.state.suggestion; document.getElementById("layers-button").click(); document.getElementById(r).click(); return was; }, row);   // in the page: the 12 s must not go on a click's waits
+      await page.waitForTimeout(1500);
+      const f = await page.evaluate(() => ({ view: document.getElementById("rail").dataset.view, closed: !!document.getElementById("rail").dataset.closed, suggestion: !!window.exit12n.state.suggestion }));
+      say(`${kind}: With a suggestion up, More's ${row.replace("more-", "")} opens ${view}`, up && f.view === view && !f.closed, `the panel is on ${view} after the tap`, JSON.stringify({ up, ...f }));
+      await page.evaluate(() => document.getElementById("suggest-keep")?.click());
+    });
+  }
+
   // Mine reads the live phase: after these placements its line says as many objects as the phase less one, not the start-up snapshot
   await step(`${kind}: Mine's line`, async () => {
     await page.click("#layers-button");
