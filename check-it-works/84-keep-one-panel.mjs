@@ -117,6 +117,32 @@ async function run(kind, spots) {
     await shot(page, tag("2-top"));
   });
 
+  // the Top header reads in full: the title is not cut, nothing in the row overlaps, every button in it is a touch target
+  await step(`${kind}: Top header`, async () => {
+    const widths = phone ? [360, 390, 430] : [null];
+    const rows = [];
+    for (const w of widths) {
+      if (w) { await page.setViewportSize({ width: w, height: 844 }); await settled(page); }
+      rows.push({ w, ...(await page.evaluate((isPhone) => {
+        const title = document.getElementById("panel-title"), head = document.getElementById("panel-head");
+        const kids = [...head.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().width > 0);
+        const boxes = kids.map((b) => ({ id: b.id, r: b.getBoundingClientRect() })), t = title.getBoundingClientRect();
+        const clash = [];
+        for (let i = 0; i < boxes.length; i++) {
+          const a = boxes[i].r;
+          if (a.left < t.right - 0.5 && a.right > t.left + 0.5 && a.top < t.bottom - 0.5 && a.bottom > t.top + 0.5) clash.push(boxes[i].id + "/title");
+          for (let j = i + 1; j < boxes.length; j++) { const b = boxes[j].r; if (a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5) clash.push(boxes[i].id + "/" + boxes[j].id); }
+        }
+        const small = isPhone ? boxes.filter((b) => b.r.width < 44 - 0.5 || b.r.height < 44 - 0.5).map((b) => b.id + ":" + Math.round(b.r.width) + "x" + Math.round(b.r.height)) : [];
+        const headBox = head.getBoundingClientRect();
+        return { text: title.textContent, cut: title.scrollWidth > title.clientWidth + 0.5, clash, small, within: boxes.every((b) => b.r.right <= window.innerWidth + 0.5 && b.r.left >= -0.5) && t.right <= headBox.right + 0.5, buttons: boxes.map((b) => b.id) };
+      }, phone)) });
+    }
+    if (phone) { await page.setViewportSize({ width: 390, height: 844 }); await settled(page); }
+    const ok = rows.every((r) => r.text === "Top proposals" && !r.cut && !r.clash.length && !r.small.length && r.within);
+    say(`${kind}: Top header`, ok, phone ? "at 360, 390 and 430 px the title reads Top proposals in full, nothing in the row overlaps, every button is at least 44 px" : "on a desk the title reads in full with nothing overlapping", JSON.stringify(rows));
+  });
+
   // a row opens its proposal (a flight, then the card in the panel)
   await step(`${kind}: Proposal view`, async () => {
     await press(page, `#top-view .top-row[data-id="${spots.a.id}"]`, touch);

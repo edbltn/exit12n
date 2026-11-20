@@ -862,6 +862,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-left: auto; }
 .panel-actions .textbtn { min-height: var(--control-compact); padding: 0 var(--space-2); font-size: var(--font-caption); text-transform: none; letter-spacing: 0; }
 .panel-actions .textbtn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.panel-actions .ss-glyph { display: none; }
 /* a proposal's card names it already (icon, name, its line): the panel's own title stays for a screen reader only */
 #rail[data-view="proposal"] .panel-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .panel-arrow, .panel-close { flex: none; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
@@ -937,7 +938,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #rail[data-panel][data-detent="peek"] { height: auto; max-height: none; }
   #rail[data-panel][data-detent="peek"] .panel-body { overflow: hidden; }
   .panel-grabber { display: flex; justify-content: center; flex: none; margin: 0 calc(-1 * var(--space-4)); }
-  #rail[data-panel] .panel-head { flex-wrap: wrap; }
+  #rail[data-panel] .panel-head { flex-wrap: wrap; column-gap: var(--space-1); }   /* 4 px between ‹ › / title / box / ×: the title needs 117 px at 360 */
   #rail[data-panel] .panel-head .panel-grabber { flex: 0 0 100%; order: -1; }
   .panel-handle { width: 100%; height: 44px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }   /* a 44 px target; the bar is drawn in its middle */
   .panel-handle::after { content: ""; display: block; width: 40px; height: 4px; margin: 20px auto 0; border-radius: 2px; background: var(--ink); opacity: .4; }
@@ -947,6 +948,10 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #rail[data-panel] #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
   /* the dock's Select several keeps its 44 px; Top proposals gives up its second word to make the room */
   #dock-select-several { flex: none; width: 44px; min-width: 44px; padding: 0; }
+  /* the head's Select several is the dock's glyph on a phone, so the title keeps its room: ‹ › title [box] × all stand in 360 px */
+  .panel-actions #select-several { flex: none; width: 44px; min-width: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .panel-actions .ss-label { display: none; }
+  .panel-actions .ss-glyph { display: inline-flex; }
   @media (max-width: 440px) { #top-button .top-rest { display: none; } }
   /* a sideways drag on the card is a swipe to step (60), not a pan: with pan-x the browser took it and cancelled the pointer; up and down still scroll */
   #rail[data-panel] #draw-card { touch-action: pan-y; }

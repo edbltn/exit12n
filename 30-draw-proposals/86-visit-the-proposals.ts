@@ -376,8 +376,10 @@ function wireThePanel(w: PanelWiring): Visits {
 
   // ── "Select several" in the panel's head ──
   if (FEATURES.multiSelect) {
-    const group = Object.assign(document.createElement("button"), { type: "button", id: "select-several", className: "textbtn", textContent: "Select several", title: "A tap adds or removes a proposal; a drag draws a box" });
+    const group = Object.assign(document.createElement("button"), { type: "button", id: "select-several", className: "textbtn", title: "A tap adds or removes a proposal; a drag draws a box" });
     group.setAttribute("data-select-several", "");
+    group.setAttribute("aria-label", "Select several");
+    group.innerHTML = `<span class="ss-glyph">${SELECT_SEVERAL_GLYPH}</span><span class="ss-label">Select several</span>`; // a phone's head has no room for the words: the glyph alone (90)
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
     group.addEventListener("click", () => app.setGroupMode?.(!app.state.groupMode));
     // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
