@@ -1039,6 +1039,8 @@ describe("here today: a vote on a thing that is there is a vote on its removal (
       instead: (mineId: string, targetId: string) => inner.instead(mineId, targetId),
       undoInstead: (mineId: string, targetId: string) => inner.undoInstead(mineId, targetId),
       me: () => inner.me(),
+      adminDelete: (id: string) => inner.adminDelete(id),
+      adminRestore: (id: string) => inner.adminRestore(id),
     };
     const t = new DrawingTool({ store, authorId: "me-device", voterId: "me-count", route: straight, toXYZ, toLatLon, inRegion: (x) => x < 100, onChange: () => {}, onError: (e) => { throw e; } });
     return { t, calls, inner };
