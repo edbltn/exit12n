@@ -118,11 +118,17 @@ def read_signed(raw: str | None, purpose: str, max_age: int) -> dict | None:
 
 
 # ── where a login goes and where it comes back to ──────────────────────────
-def authorize_url(state: str, verifier: str) -> str:
+# The providers a login may ask for by name, and the tenant's connection for each. "google" skips the tenant's own page.
+CONNECTIONS = {"google": "google-oauth2"}
+
+
+def authorize_url(state: str, verifier: str, connection: str | None = None) -> str:
     params = {
         "response_type": "code", "client_id": client_id(), "redirect_uri": redirect_uri(), "scope": SCOPE,
         "state": state, "code_challenge": challenge_for(verifier), "code_challenge_method": "S256",
     }
+    if connection:
+        params["connection"] = CONNECTIONS[connection]
     return f"https://{domain()}/authorize?{urlencode(params)}"
 
 
@@ -191,6 +197,35 @@ def display_name(claims: dict) -> str:
     email = claims.get("email")
     return email.split("@")[0] if isinstance(email, str) and email else "City Edit user"
 
+# ── who is an admin ─────────────────────────────────────────────────────────
+ENV_ADMIN_EMAILS = "EXIT12N_ADMIN_EMAILS"
+GOOGLE_SUBJECT = "google-oauth2|"
+EMAIL = __import__("re").compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def verified_google_email(claims: dict) -> str | None:
+    """The address to keep for a sign-in, lower-cased: only one Google vouches for (its subject, `email_verified` true).
+    The tenant also takes password sign-ups, where anyone may type any address, so no other sign-in has an email here."""
+    email = claims.get("email")
+    if not str(claims.get("sub") or "").startswith(GOOGLE_SUBJECT) or claims.get("email_verified") is not True:
+        return None
+    # plain ASCII only: lower() folds a few other letters onto ASCII ones (the Kelvin sign onto k), and an admin is found by this string
+    if not isinstance(email, str) or len(email) > 254 or not email.isascii() or not EMAIL.match(email.strip()):
+        return None
+    return email.strip().lower()
+
+
+def admin_emails() -> frozenset[str]:
+    """The admins' addresses: EXIT12N_ADMIN_EMAILS, separated by commas, semicolons or spaces (the deploy writes
+    semicolons: a comma ends a variable in gcloud's --set-env-vars). Unset, there are no admins."""
+    return frozenset(e.lower() for e in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_EMAILS)) if e)
+
+
+def is_admin(user: dict | None) -> bool:
+    """A signed-in account whose kept (verified, Google) address is on the list. Asked on every admin request."""
+    return bool(user and user.get("kind") == "account" and user.get("email") and user["email"] in admin_emails())
+
+
 # Durable sessions: only random secrets travel to the browser; only their hashes are kept.
 SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
 CODE_MAX_AGE_MS = 2 * 60 * 1000
@@ -221,8 +256,10 @@ def session_user(store, token: str, now: int) -> dict | None:
         return user
 
 
-def complete_sign_in(store, anonymous: str, counting: str, subject: str, name: str, now: int) -> str:
-    """One subject lock decides whether this is promotion or an existing account; never merge row ids."""
+def complete_sign_in(store, anonymous: str, counting: str, subject: str, name: str, now: int, email: str | None = None) -> str:
+    """One subject lock decides whether this is promotion or an existing account; never merge row ids. `email` is what
+    `verified_google_email` made of this sign-in's claims; it replaces the kept one every time, None included, so an
+    address the provider no longer vouches for stops counting at the next sign-in."""
     code = secrets.token_urlsafe(32)
     with store._tx(write=True) as cur:
         if store.kind == "postgres":
@@ -238,20 +275,26 @@ def complete_sign_in(store, anonymous: str, counting: str, subject: str, name: s
             user_id = anonymous
         else:
             user_id = user["id"]
+        cur.execute(store._q("UPDATE users SET email=? WHERE id=?"), (email, user_id))
         person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (user_id,))
         # New accounts adopt the provider's name; an existing account's chosen name wins.
         display = name if rotate or not person else person["name"]
         conflict = "DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at" if rotate else "DO NOTHING"
         cur.execute(store._q("INSERT INTO people (device_id,counting_id,name,subject,updated_at) VALUES (?,?,?,NULL,?) ON CONFLICT(device_id) " + conflict), (user_id, counting if rotate else user_id, display, now))
-        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at) VALUES (?,?,?,?)"), (secret_hash(code), user_id, int(rotate), now + CODE_MAX_AGE_MS))
+        # the code is for the browser that started this sign-in (`anonymous`, its device hash) and no other
+        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at,device) VALUES (?,?,?,?,?)"), (secret_hash(code), user_id, int(rotate), now + CODE_MAX_AGE_MS, anonymous))
     return code
 
 
-def redeem_code(store, code: str, now: int) -> dict | None:
+def redeem_code(store, code: str, now: int, device: str | None) -> dict | None:
+    """Trade a one-time code for a session, in the browser the code was made for (`device`, its hash). The code travels
+    in the page's address, so alone it must be worth nothing: another browser's try is refused and leaves it unused."""
     token = secrets.token_urlsafe(32)
     with store._tx(write=True) as cur:
         row = store._one(cur, "SELECT * FROM sign_in_codes WHERE code_hash=?" + store.row_lock, (secret_hash(code),))
         if not row or row["used_at"] is not None or row["expires_at"] <= now:
+            return None
+        if not device or not row.get("device") or not hmac.compare_digest(str(row["device"]), device):
             return None
         cur.execute(store._q("UPDATE sign_in_codes SET used_at=? WHERE code_hash=?"), (now, row["code_hash"]))
         cur.execute(store._q("INSERT INTO sessions (token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (secret_hash(token), row["user_id"], now, now))

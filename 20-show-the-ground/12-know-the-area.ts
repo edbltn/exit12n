@@ -32,8 +32,9 @@ const areaType = z.object({
 export type AreaType = z.infer<typeof areaType>;
 const areaFamily = z.object({ id: z.string(), label: z.string(), hue: z.number(), keywords: z.array(z.string()).optional(), types: z.record(z.string(), z.array(z.string())) });
 
-/** The features of the panel+phases round (2026-11-19), each a switch an area turns on by name. */
-export const FEATURE_NAMES = ["panel", "suggestInstead", "accounts", "multiSelect", "jointVotes", "phases", "topMap", "undoFlight", "conditionalMarker"] as const;
+/** The features of the panel+phases round (2026-11-19), each a switch an area turns on by name; and `oneBar` (2026-11-20): every
+ *  control in the one top bar, the hamburger beside the name, and one cluster on the map (71-keep-one-bar.ts). */
+export const FEATURE_NAMES = ["panel", "suggestInstead", "accounts", "multiSelect", "jointVotes", "phases", "topMap", "undoFlight", "conditionalMarker", "oneBar"] as const;
 export type FeatureName = (typeof FEATURE_NAMES)[number];
 export type Features = Record<FeatureName, boolean>;
 const featuresSchema = z.object(Object.fromEntries(FEATURE_NAMES.map((n) => [n, z.boolean().optional()])) as Record<FeatureName, z.ZodOptional<z.ZodBoolean>>).strict();

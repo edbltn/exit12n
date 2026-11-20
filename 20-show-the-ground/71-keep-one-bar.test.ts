@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { ON_SCREEN, MENU_GROUPS, GAP_ORDERS, menuOrderOf, rowOf, type MenuRow } from "./71-keep-one-bar";
+
+describe("what stays on screen (Eric, 2026-11-20: every control into the hamburger; the one exception is Add, like the voice button)", () => {
+  it("is Add and the microphone, beside the name and the hamburger, and nothing else", () => {
+    expect([...ON_SCREEN]).toEqual(["add", "mic"]);
+  });
+});
+
+describe("the hamburger's rows", () => {
+  const all = MENU_GROUPS.flat() as MenuRow[];
+  it("hold every other control: Select, Undo and Redo, Select several, Top proposals, Mine, Hotspots, the switch, the account, Admin, the name, the tip, About, Export", () => {
+    expect([...all].sort()).toEqual(["about", "account", "admin", "existing", "export", "help", "history", "hotspots", "mine", "name", "select", "several", "top"].sort());
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("come in three groups: make, see, then the account with the rest", () => {
+    expect(MENU_GROUPS.map((g) => [...g])).toEqual([
+      ["select", "history", "several"],
+      ["top", "mine", "hotspots", "existing"],
+      ["account", "admin", "name", "help", "about", "export"],
+    ]);
+  });
+  it("stand in that order, each group after the one before it, with a gap's place between two groups", () => {
+    const orders = all.map(menuOrderOf);
+    expect(orders).toEqual([...orders].sort((a, b) => a - b));
+    expect(new Set(orders).size).toBe(orders.length);
+    expect(GAP_ORDERS).toHaveLength(MENU_GROUPS.length - 1);
+    GAP_ORDERS.forEach((gap, i) => {
+      for (const row of MENU_GROUPS[i]!) expect(menuOrderOf(row)).toBeLessThan(gap);
+      for (const row of MENU_GROUPS[i + 1]!) expect(menuOrderOf(row)).toBeGreaterThan(gap);
+    });
+  });
+  it("know the rows other steps make by their ids, and put a row nobody listed last", () => {
+    expect(rowOf({ id: "more-mine" })).toBe("mine");
+    expect(rowOf({ id: "more-hotspots" })).toBe("hotspots");
+    expect(rowOf({ id: "more-export" })).toBe("export");
+    expect(rowOf({ id: "help-button" })).toBe("help");
+    expect(rowOf({ id: "name-chip" })).toBe("name");
+    expect(rowOf({ id: "about-button" })).toBe("about");
+    expect(rowOf({ id: "dock-select-several" })).toBe("several");
+    expect(rowOf({ id: "tool-history", row: "history" })).toBe("history"); // a row placed by name says so itself
+    expect(rowOf({ id: "something-new" })).toBeNull();
+    expect(menuOrderOf(null)).toBeGreaterThan(Math.max(...all.map(menuOrderOf)));
+  });
+});

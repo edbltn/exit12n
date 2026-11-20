@@ -75,12 +75,15 @@ export function keepName(name: string): void {
 
 const peopleSchema = z.object({ names: z.record(z.string()) });
 const meNameSchema = z.object({ name: z.string(), signedIn: z.boolean() });
-const sessionSchema = z.object({ enabled: z.boolean(), signedIn: z.boolean(), name: z.string().nullable(), fake: z.boolean().default(false) });
+const sessionSchema = z.object({ enabled: z.boolean(), signedIn: z.boolean(), name: z.string().nullable(), fake: z.boolean().default(false), admin: z.boolean().default(false) });
 const ticketSchema = z.object({ ticket: z.string() });
 const logoutSchema = z.object({ logoutUrl: z.string().nullable() });
-export interface SignIn { enabled: boolean; fake: boolean; signedIn: boolean; name: string | null }
+/** `admin`: the server takes this signed-in account for an admin (contract 2); false for everyone else. */
+export interface SignIn { enabled: boolean; fake: boolean; signedIn: boolean; name: string | null; admin: boolean }
 /** Existing name-plate callers may initialize this before the new API answers. */
-export type SignInSession = Omit<SignIn, "fake"> & { fake?: boolean };
+export type SignInSession = Omit<SignIn, "fake" | "admin"> & { fake?: boolean; admin?: boolean };
+/** The ways to sign in that skip the tenant's own page: "google" goes straight to Google's. */
+export type SignInWith = "google";
 
 /** Everyone's names: the ones the API keeps, this browser's own, and the anonymous default for the rest. */
 export class People {
@@ -89,6 +92,8 @@ export class People {
   /** This browser's name as it shows here (what the plate and the toolbar's chip say). */
   myName: string;
   signedIn = false;
+  /** The server signs in through its local stand-in (its session said so): never true on a deployed API. */
+  private fake = false;
 
   /** This browser's author id (the device hash; the voter id without the API, until `connect`). */
   myId: string;
@@ -150,16 +155,23 @@ export class People {
 
   // ── sign in with City Edit (off unless the API says it is configured) ─────
   async session(): Promise<SignIn> {
-    if (!this.api) return { enabled: false, signedIn: false, name: null, fake: false };
+    if (!this.api) return { enabled: false, signedIn: false, name: null, fake: false, admin: false };
     const s = await this.call("GET", "/auth/session", sessionSchema);
+    this.fake = s.fake;
     this.signedIn = s.signedIn;
     if (s.signedIn && s.name) this.myName = s.name;
     return s;
   }
-  /** Where to send the browser to sign in, returning to this page. */
-  async signInUrl(returnTo: string): Promise<string> {
+  /** Where to send the browser to sign in, returning to this page; `via` "google" is Sign in with Google. */
+  async signInUrl(returnTo: string, via?: SignInWith): Promise<string> {
     const { ticket } = await this.call("POST", "/auth/start", ticketSchema);
-    return `${this.base}/auth/login?${new URLSearchParams({ ticket, returnTo })}`;
+    if (this.fake) {
+      // a local server with no tenant (EXIT12N_FAKE_AUTH=1; Cloud Run refuses it): its stand-in route, as the person the
+      // address names, so a check or a developer can sign in as an admin (?fakeEmail=) with the page's own button
+      const q = new URLSearchParams(typeof location === "undefined" ? "" : location.search), email = q.get("fakeEmail");
+      return `${this.base}/auth/fake?${new URLSearchParams({ ticket, returnTo, sub: q.get("fakeSub") ?? `local-${this.myId}`, name: this.myName, ...(email ? { email } : {}) })}`;
+    }
+    return `${this.base}/auth/login?${new URLSearchParams({ ticket, returnTo, ...(via ? { connection: via } : {}) })}`;
   }
   /** Untie this browser from the account; the Auth0 logout URL when one is configured. */
   async signOut(returnTo: string): Promise<string | null> {
@@ -195,6 +207,8 @@ export class NamedStore implements SubmissionStore {
   async update(s: Submission) { return this.name(await this.inner.update(s)); }
   remove(id: string) { return this.inner.remove(id); }
   async vote(id: string, voterId: string, dir: 1 | -1 | 0) { return this.name(await this.inner.vote(id, voterId, dir)); }
+  adminDelete(id: string) { return this.inner.adminDelete(id); }
+  async adminRestore(id: string) { return this.name(await this.inner.adminRestore(id)); }
 }
 
 

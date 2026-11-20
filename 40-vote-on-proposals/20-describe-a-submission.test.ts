@@ -147,7 +147,8 @@ describe("instead is one placement, reversible and idempotent", () => {
     expect(pair.mine.votes).toEqual([]);
     expect(pair.target.votes).toContainEqual({ voterId: "me", dir: 1, phase: 1 });
     expect(await st.instead("mine", "target")).toEqual(pair);
-    expect(await st.me()).toEqual(before);
+    // the phase and the lifetime count stand; only the votes I hold may differ (mine lost its +, the target had mine already)
+    expect({ ...(await st.me()), votes: 0 }).toEqual({ ...before, votes: 0 });
     const undone = await st.undoInstead("mine", "target");
     expect(undone.mine.votes).toContainEqual({ voterId: "me", dir: 1, phase: 1 });
     expect(undone.target.votes.find(v => v.voterId === "me")?.dir).toBe(prior);
@@ -213,4 +214,52 @@ it("only the memory-store user changes or removes their drawings", async () => {
   const other = await st.add(drawing("other", "someone-else"));
   await expect(st.update({ ...other, widthM: 9 })).rejects.toMatchObject({ status: 403 });
   await expect(st.remove(other.id)).rejects.toMatchObject({ status: 403 });
+});
+
+describe("admin mode in the store (contract 2): who I am, and a removal that restore gives back whole", () => {
+  it("me says admin, email and votes; an older API that says none of them reads as no admin", async () => {
+    expect(meSchema.parse({ authorId: "me", countingId: "me", userId: "me", phase: 2, placements: 1, signedIn: false, name: null }))
+      .toMatchObject({ admin: false, email: null, votes: 0 });
+    expect(meSchema.parse({ authorId: "me", countingId: "me", userId: "me", phase: 2, placements: 1, signedIn: true, name: "Eric", admin: true, email: "boss@example.org", votes: 4 }))
+      .toMatchObject({ admin: true, email: "boss@example.org", votes: 4 });
+    const st = new MemoryStore("me");
+    await st.add(drawing("mine")); await st.add(drawing("theirs", "someone-else"));
+    await st.vote("theirs", "me", -1);
+    const joint = await st.saveJoint(["mine", "theirs"]);
+    await st.voteJoint(joint.id, ["mine", "theirs"], 1);   // both already hold my direct vote: still two proposals
+    expect(await st.me()).toMatchObject({ admin: false, email: null, votes: 2 });
+    st.admin = true;
+    expect((await st.me()).admin).toBe(true);
+  });
+  it("refuses everyone but an admin, and leaves the proposal", async () => {
+    const st = new MemoryStore("me");
+    await st.add(drawing("theirs", "someone-else"));
+    await expect(st.adminDelete("theirs")).rejects.toMatchObject({ status: 403 });
+    await expect(st.adminRestore("theirs")).rejects.toMatchObject({ status: 403 });
+    expect((await st.list()).map((s) => s.id)).toEqual(["theirs"]);
+  });
+  it("an admin removes anyone's proposal; restore brings back its votes, its phase and its joint votes; no phase moves", async () => {
+    const st = new MemoryStore("me");
+    st.admin = true;
+    await st.add(drawing("theirs", "someone-else")); await st.add(drawing("mine"));
+    await st.vote("theirs", "voter-b", -1); await st.vote("theirs", "me", 1);
+    const joint = await st.saveJoint(["mine", "theirs"]);
+    await st.voteJoint(joint.id, ["theirs"], 1);
+    const before = await st.list(), joints = await st.joints(), me = await st.me();
+    await st.adminDelete("theirs");
+    expect((await st.list()).map((s) => s.id)).toEqual(["mine"]);
+    expect((await st.joints())[0]?.votes).toEqual([]);
+    await expect(st.adminDelete("theirs")).rejects.toMatchObject({ status: 404 });
+    const back = await st.adminRestore("theirs");
+    expect(back).toEqual(before.find((s) => s.id === "theirs"));
+    expect([...(await st.list())].sort((a, b) => a.id.localeCompare(b.id))).toEqual([...before].sort((a, b) => a.id.localeCompare(b.id)));
+    expect(await st.joints()).toEqual(joints);
+    expect(await st.me()).toEqual(me);
+    await expect(st.adminRestore("theirs")).rejects.toMatchObject({ status: 409 });   // it is there
+    await expect(st.adminRestore("never-removed")).rejects.toMatchObject({ status: 404 });
+    await st.adminDelete("theirs"); await st.adminRestore("theirs");                    // redo, then undo again
+    expect((await st.list()).length).toBe(2);
+    // a retried create of the restored drawing is still the same drawing, not a conflict
+    await expect(st.add(drawing("theirs", "someone-else", { createdAt: before.find((s) => s.id === "theirs")!.createdAt }))).resolves.toMatchObject({ id: "theirs" });
+  });
 });

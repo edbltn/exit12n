@@ -1,8 +1,76 @@
 import { describe, expect, it, vi } from "vitest";
 import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
+import sizes from "./proposal-sizes.json";
 import { areaOf } from "@show-the-ground/12-know-the-area";
-import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, withinLimits, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+
+describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 40 m tree, a 21 m food truck)", () => {
+  it("has a row of its own for every type but the changes to what is there, its default inside it", () => {
+    for (const t of PROPOSAL_TYPES) {
+      const change = /^(remove|move)-/.test(t.id), row = (sizes as { types: Record<string, { kind: string; min: number; max: number; why: string }> }).types[t.id];
+      if (change) { expect(row, t.id).toBeUndefined(); expect(sizeLimitsOf(t.id, t.kind)).toEqual(WIDTH_LIMITS[t.kind]); continue; }
+      expect(row, t.id).toBeDefined();
+      expect(row!.kind, t.id).toBe(t.kind);
+      expect(row!.why.length, t.id).toBeGreaterThan(5);
+      expect(row!.min, t.id).toBeLessThanOrEqual(t.defaultWidthM);
+      expect(row!.max, t.id).toBeGreaterThanOrEqual(t.defaultWidthM);
+      // never wider than its kind's general limits
+      expect(row!.min, t.id).toBeGreaterThanOrEqual(WIDTH_LIMITS[t.kind].min);
+      expect(row!.max, t.id).toBeLessThanOrEqual(WIDTH_LIMITS[t.kind].max);
+      expect(sizeLimitsOf(t.id, t.kind)).toEqual({ min: row!.min, max: row!.max });
+    }
+    for (const id of Object.keys((sizes as { types: object }).types)) expect(TYPES_BY_ID.has(id), id).toBe(true);
+  });
+  it("holds a tree to a real crown and a food truck to a real truck, whatever is asked", () => {
+    expect(clampWidth("point", 40, "add-tree")).toBe(20);
+    expect(clampWidth("point", 0.1, "add-tree")).toBe(1);
+    expect(clampWidth("point", 40, "food-truck")).toBe(9);
+    expect(clampWidth("point", 1, "food-truck")).toBe(5);
+    expect(clampWidth("point", 7, "food-truck")).toBe(7);
+    expect(clampWidth("line", 30, "widen-sidewalk")).toBe(10);
+    // one real object has one size
+    expect(clampWidth("point", 40, "drinking-fountain")).toBe(1.5);
+    expect(isOneSize("drinking-fountain")).toBe(true);
+    expect(isOneSize("add-tree")).toBe(false);
+  });
+  it("lets a rectangle have its real short side: the type's smallest is for the longer side, its largest for both (Track I, 2026-11-20)", () => {
+    // a bench 1.8 m long is 0.6 m deep, a tennis court 23.77 by 10.97 m, a food truck 7 by 2.5 m
+    expect(clampSide("point", "add-bench", 0.6, 1.8)).toBe(0.6);
+    expect(clampSide("point", "tennis-court", 10.97, 23.77)).toBe(10.97);
+    expect(clampSide("point", "food-truck", 2.5, 7)).toBe(2.5);
+    // never under the kind's general smallest, never over the type's largest
+    expect(clampSide("point", "add-bench", 0.1, 1.8)).toBe(0.3);
+    expect(clampSide("point", "add-bench", 5, 1.8)).toBe(2.4);
+    expect(clampSide("point", "food-truck", 12, 2.5)).toBe(9);
+    // the longer side may not go under the type's smallest: with the other side short, this one stops there
+    expect(clampSide("point", "add-bench", 0.8, 0.6)).toBe(1.2);
+    expect(clampSide("point", "food-truck", 3, 2.5)).toBe(5);
+    // a type of one size has one size both ways; no type, the kind's limits
+    expect(clampSide("point", "drinking-fountain", 0.5, 1.5)).toBe(1.5);
+    expect(clampSide("point", null, 0.1, 50)).toBe(0.3);
+  });
+  it("says whether a drawing is within its type's limits: no side over the largest, the longer side not under the smallest", () => {
+    const d = (typeId: string, widthM: number, lengthM?: number) => ({ kind: "point" as const, typeId, widthM, lengthM });
+    expect(withinLimits(d("add-bench", 1.8, 0.6))).toBe(true);
+    expect(withinLimits(d("playground", 7.9, 20))).toBe(true);   // its short side under 8 m, its long side inside
+    expect(withinLimits(d("playground", 7.9))).toBe(false);
+    expect(withinLimits(d("food-truck", 32.8, 32.8))).toBe(false); // production's, 2026-11-20
+    expect(withinLimits(d("food-truck", 7, 12))).toBe(false);
+    expect(withinLimits(d("kayak-launch", 1.6, 1.6))).toBe(false);
+    expect(withinLimits(d("add-tree", 20))).toBe(true);
+    expect(withinLimits({ kind: "line", typeId: "widen-sidewalk", widthM: 30 })).toBe(false);
+  });
+  it("keeps the kind's general limits where no type is named, for a type it does not know, and for a drawing of the other kind", () => {
+    expect(clampWidth("point", 100)).toBe(40);
+    expect(clampWidth("line", 100)).toBe(30);
+    expect(clampWidth("point", 100, "no-such-type")).toBe(40);
+    expect(clampWidth("point", 100, "remove-court")).toBe(40);
+    // a path someone named, resolved to a place's type: the row is for places, the line keeps a line's limits
+    expect(clampWidth("line", 100, "add-tree")).toBe(30);
+    expect(sizeLimitsOf("add-bike-lane", "point")).toEqual(WIDTH_LIMITS.point);
+  });
+});
 
 describe("proposal types", () => {
   it("carries every City Edit NYC type and Exit 12N's own presets, each with a kind and a default", () => {

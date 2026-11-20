@@ -34,7 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
@@ -257,13 +257,15 @@ function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => str
  *  else's drawing a change is saved as my own version. */
 export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) => string = () => ""): string {
   if (s.kind === "line") {
-    const lim = WIDTH_LIMITS.line;
+    const lim = sizeLimitsOf(s.typeId, "line"); // the type's own smallest and largest (10's proposal-sizes.json)
     return typeSwitcher(s, f, icon) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
   }
-  // a fixed-size object (a fountain, a bench, a bin) has no shape or size to change (Eric, 2026-11-16)
-  if (isFixedSize(s.typeId)) return typeSwitcher(s, f, icon);
+  // a fixed-size object (a fountain, a bench, a bin) has no shape or size to change (Eric, 2026-11-16); nor has a type
+  // with one size (a signal pole)
+  if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
-  const lim = WIDTH_LIMITS.point;
+  // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
+  const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
   const metres = (id: string, label: string, v: number) => `<label class="qty" for="${id}">${label}&nbsp;<input id="${id}" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${+v.toFixed(1)}" aria-label="${label === "W" ? "Width" : "Length"} in metres">&nbsp;m</label>`;
   const size = s.shape === "square" ? fieldRow("Size", `${metres("pop-w", "W", s.widthM)} · ${metres("pop-l", "L", lengthOf(s))}`) : "";
   return typeSwitcher(s, f, icon) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
@@ -383,10 +385,19 @@ export class DrawingChrome {
   /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
   private readonly photos = new PhotoClient(() => identifyTheVoter().id);
   private photoBusy: string | null = null;
+  /** With the one bar: Select's row in the hamburger, and the slot on the map's line for "Put it where I'm standing". */
+  private selectSlot: HTMLElement | null = null;
+  private hereSlot: HTMLElement | null = null;
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
     document.body.append(this.presets);
+    const bar = ground.controls.bar;
+    if (bar) {
+      this.selectSlot = bar.rowSlot("select", "tool-select-slot");
+      this.hereSlot = Object.assign(document.createElement("span"), { id: "tool-here-slot" });
+      bar.line.prepend(this.hereSlot);
+    }
     ground.rail.appendChild(this.card);
     // the drawing's card is a window (70's windows), on top of the stack, there while something is selected; opening, it
     // minimises the others (the hotspots) and closing brings them back
@@ -412,7 +423,8 @@ export class DrawingChrome {
     // a click elsewhere closes the Add menu; the columns turn into a sheet under 900 px
     document.addEventListener("pointerdown", (e) => {
       const t = e.target as HTMLElement;
-      if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t)) app.setMenu(null);
+      // (a press on the camera's tip, its × say, leaves the menu as it was: Morwenna, 2026-11-19)
+      if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t) && !t.closest?.("#camera-tip")) app.setMenu(null);
     });
     window.matchMedia(NARROW).addEventListener("change", () => this.renderList());
     // the notice's Undo is the history's undo of the withdrawal: once another action (or ↶) takes the top, it goes
@@ -550,17 +562,26 @@ export class DrawingChrome {
     const own = adding ? t.style.label?.trim() : "";
     const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
-    renderKeepingFocus(this.ground.controls.tools, `
-      <button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
+    const add = `<button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
         title="${MENU_IS_LIMITED ? "Add something to the map" : "Add a proposal: an object to place or a path to draw"}">
-        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
-      <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
-        <span class="glyph" aria-hidden="true">↖</span> Select</button>
-      ${t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
+        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
+    const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
+        <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
+    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : "";
     const tools = this.ground.controls.tools;
-    tools.querySelector("#tool-add")!.addEventListener("click", () => { if (!this.copyLine) this.openPresets(this.app.state.menu !== "presets"); }); // no Add window while a copy is placed
-    tools.querySelector("#tool-select")!.addEventListener("click", () => this.chooseTool("select"));
-    tools.querySelector("#tool-here")?.addEventListener("click", () => this.onHere?.());
+    if (this.selectSlot && this.hereSlot) {
+      // the one bar: Add in the bar, Select a row of the hamburger, and "Put it where I'm standing" on the line at the
+      // foot of the map
+      renderKeepingFocus(tools, add);
+      renderKeepingFocus(this.selectSlot, select);
+      renderKeepingFocus(this.hereSlot, here);
+    } else renderKeepingFocus(tools, `
+      ${add}
+      ${select}
+      ${here}`);
+    document.getElementById("tool-add")!.addEventListener("click", () => { if (!this.copyLine) this.openPresets(this.app.state.menu !== "presets"); }); // no Add window while a copy is placed
+    document.getElementById("tool-select")!.addEventListener("click", () => this.chooseTool("select"));
+    document.getElementById("tool-here")?.addEventListener("click", () => this.onHere?.());
   }
   private chooseTool(mode: Mode): void {
     this.tool.setMode(mode);

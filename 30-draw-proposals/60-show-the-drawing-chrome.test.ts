@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { WIDTH_LIMITS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
@@ -282,17 +283,44 @@ describe("a fixed-size object on the card (Eric, 2026-11-16)", () => {
     expect(html).not.toMatch(/id="pop-w"|id="pop-circle"|Size<\/span>|Shape<\/span>/);
     expect(html).toMatch(/id="note"[^>]*>A low one, for kids, by the shade</);
   });
-  it("where the area has none (Exit 12N), the same fountain keeps its Shape row, and its Size row as a square, as before (the review of 2026-11-16)", () => {
-    const html = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true }); // this test run is Exit 12N's page
+  it("where the area has none (Exit 12N), a bench keeps its Shape row, and its Size row as a square, as before (the review of 2026-11-16)", () => {
+    // (Riverside places a bench at its one size; the fountain itself has one size everywhere since every type has limits, 2026-11-20)
+    const bench = { ...fountain, typeId: "add-bench", widthM: 1.8 };
+    const html = proposalCardHtml(bench, facts, () => "", { share: false, steps: false, detailsOpen: true }); // this test run is Exit 12N's page
     expect(html).toMatch(/id="pop-circle"/);
     expect(html).toMatch(/id="note"[^>]*>A low one, for kids, by the shade</);
-    const square = proposalCardHtml({ ...fountain, shape: "square" }, facts, () => "", { share: false, steps: false, detailsOpen: true });
+    const square = proposalCardHtml({ ...bench, shape: "square" }, facts, () => "", { share: false, steps: false, detailsOpen: true });
     expect(square).toMatch(/id="pop-w"/);
+    expect(proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true })).not.toMatch(/id="pop-circle"|id="pop-w"/);
   });
   it("shows the spoken note only behind Details, never as the card's one line", () => {
     const closed = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: false });
     expect(/<div class="what">([^<]*)</.exec(closed)?.[1]).not.toMatch(/for kids/); // the card's one line is the type's description
     const open = proposalCardHtml(fountain, facts, () => "", { share: false, steps: false, detailsOpen: true });
     expect(open).toMatch(/for kids/);
+  });
+});
+
+describe("the card's size fields carry the type's own limits (Brook 5, Morwenna 4; Track R's proposal-sizes.json)", () => {
+  const facts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  const point = (over: Partial<Submission>): Submission => ({ id: "s1", kind: "point", typeId: "add-bench", widthM: 2, lengthM: 1, shape: "square", color: "#888888", coords: [[0, 0, 0]], authorId: "me", votes: [], createdAt: 1, ...over });
+  it("W and L go from the kind's smallest to the type's largest (a bench's shorter side is its depth)", () => {
+    const max = sizeLimitsOf("add-bench", "point").max;
+    expect(max).toBeLessThan(WIDTH_LIMITS.point.max);
+    const html = shapeFields(point({}), facts);
+    expect(html).toMatch(new RegExp(`id="pop-w"[^>]* min="${WIDTH_LIMITS.point.min}" max="${max}"`));
+    expect(html).toMatch(new RegExp(`id="pop-l"[^>]* min="${WIDTH_LIMITS.point.min}" max="${max}"`));
+  });
+  it("a line's Width slider runs between its type's smallest and largest", () => {
+    const lim = sizeLimitsOf("widen-sidewalk", "line");
+    const html = shapeFields(point({ kind: "line", typeId: "widen-sidewalk", widthM: 2, lengthM: undefined, shape: undefined, coords: [[0, 0, 0], [20, 0, 0]] }), facts);
+    expect(html).toMatch(new RegExp(`id="pop-wn" type="range" min="${lim.min}" max="${lim.max}"`));
+  });
+  it("a type with one size (a signal pole) shows its type and no shape or size to set", () => {
+    const html = shapeFields(point({ typeId: "add-pedestrian-signal", widthM: 3, lengthM: undefined, shape: "circle" }), facts);
+    expect(shapeFields(point({ typeId: "add-tree", widthM: 3, lengthM: undefined, shape: "circle" }), facts)).toContain('id="pop-circle"'); // a tree has a shape to set
+    expect(html).toContain('id="pop-type"');
+    expect(html).not.toContain('id="pop-circle"');
+    expect(html).not.toContain('id="pop-w"');
   });
 });

@@ -250,13 +250,15 @@ const FINDING = "Finding where you are…";
 export function standWhereYouStand(app: App, ground: Ground, opening: Promise<GeoResult>, placeName: string): HTMLButtonElement {
   const standing = (r: GeoResult) => standingFrom(r, (lat, lon) => ground.grids.toLocal(lat, lon), (x, y) => ground.region.contains(x, y), ground.start);
   const button = document.createElement("button");
-  button.type = "button"; button.className = "dock-button icon"; button.id = "locate";
+  const bar = ground.controls.bar; // the one bar: the button is the last of the map's cluster
+  button.type = "button"; button.className = bar ? "map-button" : "dock-button icon"; button.id = "locate";
   button.title = "Show where I am. Tap twice to turn the map the way you face";
   button.setAttribute("aria-label", "Show where I am");
   button.setAttribute("aria-pressed", "false"); // pressed while the compass turns the map
   button.innerHTML = LOCATE_GLYPH;
-  const end = ground.controls.dock.end;
-  end.insertBefore(button, end.querySelector("#dock-add"));
+  const end = ground.controls.dock?.end;
+  if (bar) bar.cluster.appendChild(button);
+  else if (end) end.insertBefore(button, end.querySelector("#dock-add"));
 
   const rig = ground.rig;
   const compass = followTheCompass(rig, (line) => app.status(line, "info"), (on) => button.setAttribute("aria-pressed", String(on)));

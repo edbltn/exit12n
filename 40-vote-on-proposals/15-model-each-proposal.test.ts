@@ -4,8 +4,9 @@ import { Box3, BoxGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Tex
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
-import { PROPOSAL_TYPES } from "./10-define-proposal-types";
-import { DRAPED, MODELS, ModelKit, WHITE_GHOST, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
+import { PROPOSAL_TYPES, isOneSize, placeable, sizeLimitsOf } from "./10-define-proposal-types";
+import { DRAPED, MODELS, ModelKit, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
+import { STREETS_ORDER } from "@show-the-ground/44-lay-the-streets";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
 const files = readdirSync(dir).filter((f) => f.endsWith(".glb"));
@@ -88,6 +89,146 @@ describe("pointObject", () => {
     expect(pad("handball-court", 10.4)).toEqual([6.1, 10.4]); // a one-wall court's 20 × 34 ft floor, the 16 ft wall across its end
     // a resized drawing scales the envelope with it, aspect kept
     expect(pad("pickleball-court", 9.2)).toEqual([4.6, 9.2]);
+  });
+});
+
+describe("a model and its outline agree (Brook 5, 2026-11-20: a building that stopped growing inside its outline)", () => {
+  /** The widest an object is on the ground, across either way (stand-ins are the models' sizes, so no model need load). */
+  const extent = (id: string, w: number): number => {
+    const t = PROPOSAL_TYPES.find((p) => p.id === id)!;
+    const size = new Box3().setFromObject(pointObject(new ModelKit(), id, w, t.shape)).getSize(new Vector3());
+    return Math.max(size.x, size.z);
+  };
+  const sized = PROPOSAL_TYPES.filter((t) => placeable(t) && t.id !== "create-your-own" && !isOneSize(t.id));
+  it("keeps growing with the drawing from the type's smallest size to its largest, never stopping on the way", () => {
+    expect(sized.length).toBeGreaterThan(50);
+    for (const t of sized) {
+      const { min, max } = sizeLimitsOf(t.id, "point");
+      const at = [0, 0.25, 0.5, 0.75, 1].map((k) => extent(t.id, min + (max - min) * k));
+      for (let i = 1; i < at.length; i++) expect(at[i]!, `${t.id} at step ${i}: ${at.map((v) => v.toFixed(2)).join(" ")}`).toBeGreaterThanOrEqual(at[i - 1]! - 1e-6);
+      // from the default to the largest it is visibly bigger (a quarter of the way there is not yet, for one café set)
+      if (max > t.defaultWidthM * 1.2) expect(extent(t.id, max), `${t.id} at its largest`).toBeGreaterThan(extent(t.id, t.defaultWidthM) * 1.1);
+    }
+  });
+  it("fills a third of its outline or more at every size it may be given: never a small thing lost in a big square", () => {
+    // (the least is one café set in the seating's 5 m circle, as it always was; a stand-in parasol is narrower than the model)
+    for (const t of sized) {
+      const { min, max } = sizeLimitsOf(t.id, "point");
+      for (const w of [min, t.defaultWidthM, max]) expect(extent(t.id, w) / w, `${t.id} at ${w} m`).toBeGreaterThan(0.3);
+    }
+  });
+  it("looks at its default size as it did before the limits (the catalogue's real sizes)", () => {
+    const kit = new ModelKit();
+    const scaleOf = (id: string, w: number) => { const g = pointObject(kit, id, w, "square"); let s = 1; g.traverse((o) => { if (o.userData.standIn) s = Math.max(new Box3().setFromObject(o).getSize(new Vector3()).x, new Box3().setFromObject(o).getSize(new Vector3()).z); }); return s; };
+    // a stand-in is its model's size times its scale: the kiosk 4.04 m, the comfort station 8.8 m, the play structure 8 m, the truck 6.62 m
+    expect(scaleOf("cafe-kiosk", 5)).toBeCloseTo(4.04, 2);
+    expect(scaleOf("comfort-station", 10)).toBeCloseTo(8.8, 2);
+    expect(scaleOf("playground", 15)).toBeCloseTo(8, 2);
+    expect(scaleOf("food-truck", 7)).toBeCloseTo(6.62, 2);
+    // and at its largest the comfort station is one and a half of that, not the same building in a bigger square
+    expect(scaleOf("comfort-station", 15)).toBeCloseTo(13.2, 2);
+  });
+  it("does not jump where a rectangle's short side passes the type's smallest size (the drawing is within its limits by its longer side)", () => {
+    const kit = new ModelKit();
+    const long = (w: number, within?: boolean) => { const size = new Box3().setFromObject(pointObject(kit, "playground", w, "square", within)).getSize(new Vector3()); return Math.max(size.x, size.z); };
+    // a playground 20 m by 7.9 m, then by 8.0 m: its structure is sized to the short side either way
+    expect(long(7.9, true)).toBeCloseTo((8 * 7.9) / 15, 2);
+    expect(long(8.0, true)).toBeCloseTo((8 * 8.0) / 15, 2);
+    // told nothing, a size outside the row is a stored proposal from before the limits
+    expect(long(7.9)).toBeCloseTo((8 * 7.9) / 9, 2);
+  });
+  it("leaves a stored proposal beyond its type's limits looking as it did (nothing saved is redrawn bigger or smaller)", () => {
+    const kit = new ModelKit();
+    const long = (id: string, w: number) => { const size = new Box3().setFromObject(pointObject(kit, id, w, "square")).getSize(new Vector3()); return Math.max(size.x, size.z); };
+    expect(long("comfort-station", 35.3)).toBeCloseTo(8.8, 2);   // production's, 2026-11-20: its real size, as before
+    expect(long("food-truck", 32.8)).toBeCloseTo(6.62 * 3, 2);    // three times the model, as before
+    expect(long("add-bench", 7.6)).toBeCloseTo(1.8 * 3, 2);
+    expect(long("public-art", 40)).toBeCloseTo(3, 2);
+    expect(long("add-tree", 40)).toBeCloseTo(40, 1);              // a tree's crown always spanned its drawing
+  });
+});
+
+describe("draped surfaces: one wins, the same from every side (Brook 1 and 2, 2026-11-20)", () => {
+  type P = [number, number, number];
+  /** A path through corners, a point every `step` metres (a routed line's coords), on flat ground. */
+  const path = (corners: [number, number][], step = 0.5): P[] => {
+    const out: P[] = [];
+    for (let i = 1; i < corners.length; i++) {
+      const [ax, ay] = corners[i - 1]!, [bx, by] = corners[i]!, n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, 0]);
+    }
+    return out;
+  };
+  /** The strip's triangles in plan (x east, z south), each with the way it faces (the y of its normal). */
+  const triangles = (coords: P[], w: number) => {
+    const mesh = laneStrip(new ModelKit(), coords, w, "widen-sidewalk", "#cfc98f").children[0] as Mesh;
+    const pos = mesh.geometry.getAttribute("position"), idx = mesh.geometry.index!;
+    const out: { a: [number, number]; b: [number, number]; c: [number, number]; up: number }[] = [];
+    for (let t = 0; t < idx.count; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [pos.getX(idx.getX(t + k)), pos.getZ(idx.getX(t + k))] as [number, number]);
+      // (b − a) × (c − a), its y: positive when the triangle faces up
+      out.push({ a: a!, b: b!, c: c!, up: (b![1] - a![1]) * (c![0] - a![0]) - (b![0] - a![0]) * (c![1] - a![1]) });
+    }
+    return { mesh, tris: out };
+  };
+  /** How many of the triangles lie over a point. */
+  const cover = (tris: ReturnType<typeof triangles>["tris"], x: number, z: number) => tris.filter(({ a, b, c }) => {
+    const s = (p: [number, number], q: [number, number]) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]);
+    const d1 = s(a, b), d2 = s(b, c), d3 = s(c, a);
+    return (d1 > 1e-9 && d2 > 1e-9 && d3 > 1e-9) || (d1 < -1e-9 && d2 < -1e-9 && d3 < -1e-9);
+  }).length;
+  const turns: [string, P[], number][] = [
+    ["a right angle", path([[0, 0], [60, 0], [60, 50]]), 14],
+    ["a sharper turn", path([[0, 0], [60, 0], [35, 45]]), 14],
+    ["a right angle through its three waypoints alone", [[0, 0, 0], [60, 0, 0], [60, 50, 0]], 14],
+    ["two turns close together", path([[0, 0], [40, 0], [40, 12], [80, 12]]), 10],
+  ];
+  it("a wide strip does not fold over itself at a turn: every triangle faces up, and no spot is covered twice", () => {
+    for (const [name, coords, w] of turns) {
+      const { tris } = triangles(coords, w);
+      expect(tris.length, name).toBeGreaterThan(1);
+      for (const t of tris) expect(t.up, `${name}: a triangle facing down`).toBeGreaterThan(0);
+      let twice = 0, covered = 0;
+      for (let x = -10.37; x < 95; x += 0.9) for (let z = -60.21; z < 15; z += 0.9) { const n = cover(tris, x, z); if (n) covered++; if (n > 1) twice++; }
+      expect(covered, name).toBeGreaterThan(500);
+      expect(twice, `${name}: spots under two layers of the one strip`).toBe(0);
+    }
+  });
+  it("faces up through a hairpin too, where its two legs lie over one another", () => {
+    for (const t of triangles(path([[0, 0], [60, 0], [5, 8]]), 14).tris) expect(t.up).toBeGreaterThan(0);
+  });
+  it("is still the whole strip: a straight one and a gentle curve cover their width times their length", () => {
+    const area = (tris: ReturnType<typeof triangles>["tris"]) => tris.reduce((s, t) => s + t.up / 2, 0);
+    expect(area(triangles(path([[0, 0], [100, 0]]), 6).tris)).toBeCloseTo(600, 3);
+    const arc: P[] = Array.from({ length: 121 }, (_, i) => [40 * Math.cos(i / 80), 40 * Math.sin(i / 80), 0]); // 60 m of a 40 m circle
+    expect(area(triangles(arc, 6).tris) / (6 * 60)).toBeCloseTo(1, 2);
+  });
+  it("writes no depth, so two of them at one height cannot fight, and is drawn over the streets and under the highlights", () => {
+    const strip = triangles(path([[0, 0], [30, 0]]), 3).mesh, ground = softGround(12, "circle", "#a5b787");
+    for (const m of [strip, ground]) {
+      expect((m.material as MeshLambertMaterial).depthWrite).toBe(false);
+      expect((m.material as MeshLambertMaterial).depthTest).toBe(true);
+      expect(m.renderOrder).toBeGreaterThan(STREETS_ORDER.markings);
+      expect(m.renderOrder).toBeLessThan(3); // 30-draw-proposals/50's highlights
+    }
+  });
+  it("orders them the same whatever the camera: a path over an area, the narrower over the wider, the same size by id", () => {
+    expect(drapeOrder("line", 30)).toBeGreaterThan(drapeOrder("area", 0.5));
+    expect(drapeOrder("line", 2)).toBeGreaterThan(drapeOrder("line", 6));
+    expect(drapeOrder("area", 12)).toBeGreaterThan(drapeOrder("area", 20));
+    expect(drapeOrder("area", 12, "a")).not.toBe(drapeOrder("area", 12, "b"));
+    expect(drapeOrder("area", 12, "a")).toBe(drapeOrder("area", 12, "a"));
+    // the id only settles a tie: it never lifts a wider one over a narrower
+    expect(drapeOrder("area", 12, "zzzz")).toBeGreaterThan(drapeOrder("area", 12.5, "a"));
+    // a built object's draped parts take their drawing's id
+    const lawn = pointObject(new ModelKit(), "lawn", 12, "circle"), other = pointObject(new ModelKit(), "lawn", 12, "circle");
+    stackDraped(lawn, "one"); stackDraped(other, "two");
+    expect((lawn.children[0] as Mesh).renderOrder).not.toBe((other.children[0] as Mesh).renderOrder);
+  });
+  it("keeps a ghost of one writing no depth either", () => {
+    const g = softGround(12, "circle", "#a5b787"), holder = new Group().add(g);
+    restyle(holder, { tint: "#ffffff", opacity: 1 });
+    expect((g.material as MeshLambertMaterial).depthWrite).toBe(false);
   });
 });
 

@@ -177,3 +177,24 @@ describe("a session the API refuses ends on the page (the page reloads on SESSIO
     expect(fired).not.toHaveBeenCalled();
   });
 });
+
+describe("admin mode through the API (contract 2)", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const row = { id: "s1", kind: "point", typeId: "add-bench", widthM: 2, color: "#777777", coords: [[0, 0, 0]], authorId: "a", createdAt: 1, votes: [{ voterId: "a", dir: 1, phase: 1 }] };
+  it("removes with DELETE /admin/submissions/{id} and restores with POST …/restore, answering the proposal", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => { calls.push(`${init?.method} ${url}`); return init?.method === "DELETE" ? new Response(null, { status: 204 }) : json(200, row); }));
+    const store = new ApiStore("voter-12345", "/api");
+    await expect(store.adminDelete("s 1")).resolves.toBeUndefined();
+    await expect(store.adminRestore("s 1")).resolves.toMatchObject({ id: "s1", votes: [{ voterId: "a", dir: 1 }] });
+    expect(calls).toEqual(["DELETE /api/admin/submissions/s%201", "POST /api/admin/submissions/s%201/restore"]);
+  });
+  it("a refusal is an HttpError with its status (403 for anyone who is no admin)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(403, { detail: "admins only" })));
+    await expect(new ApiStore("voter-12345", "/api").adminDelete("s1")).rejects.toMatchObject({ status: 403 });
+  });
+  it("me carries admin, email and votes", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, { authorId: "u", countingId: "u", userId: "u", phase: 3, placements: 2, signedIn: true, name: "Eric", admin: true, email: "boss@example.org", votes: 5 })));
+    await expect(new ApiStore("voter-12345", "/api").me()).resolves.toMatchObject({ admin: true, email: "boss@example.org", votes: 5, phase: 3 });
+  });
+});

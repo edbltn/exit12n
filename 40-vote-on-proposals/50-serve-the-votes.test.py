@@ -669,3 +669,67 @@ def test_a_drawing_id_with_a_trailing_newline_is_no_id(tmp_path, monkeypatch):
     a = {"X-Voter-Id": "voter-aaaaaaaa"}
     sid = c.post("/api/submissions", json=SUB, headers=a).json()["id"]
     assert c.put(f"/api/submissions/{sid}%0A/photo", content=_jpeg(), headers=a).status_code in (404, 422)
+
+
+# ── a size within its type's limits (proposal-sizes.json, the table the page clamps with) ─────────────────────────────
+def test_a_size_set_outside_its_types_limits_is_refused(tmp_path, monkeypatch):
+    monkeypatch.delenv("EXIT12N_AREA", raising=False)
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    post = lambda n, **over: c.post("/api/submissions", json={**SUB, "id": f"size-{n:06d}", **over}, headers=a)  # noqa: E731
+    tree = api.SIZES["types"]["add-tree"]  # the table is the page's too: a tree's crown from 1 m to its largest (20 m as this is written)
+    lo, hi = tree["min"], tree["max"]
+    assert lo == 1 and 15 <= hi < 40
+    huge = post(1, widthM=40)
+    assert huge.status_code == 422 and huge.json()["detail"] == f"add-tree: widthM 40 is outside {lo:g} to {hi:g} m"
+    assert post(2, widthM=hi).status_code == 201 and post(3, widthM=lo).status_code == 201
+    assert post(4, widthM=0.5).status_code == 422
+    assert post(5, widthM=hi + 1e-10).status_code == 201  # a clamp's float, not a size past the limit
+    long = post(6, typeId="food-truck", shape="square", widthM=9, lengthM=12)
+    assert long.status_code == 422 and "lengthM 12" in long.json()["detail"] and "5 to 9 m" in long.json()["detail"]
+    assert post(7, typeId="food-truck", shape="square", widthM=9, lengthM=6).status_code == 201
+    # the smallest size is for the longer side: a bench 1.8 m long and 0.6 m deep, a court 24 m long and 11 m wide
+    assert post(20, typeId="add-bench", shape="square", widthM=1.8, lengthM=0.6).status_code == 201
+    assert post(21, typeId="tennis-court", shape="square", widthM=11, lengthM=24).status_code == 201
+    assert post(22, typeId="add-bench", shape="square", widthM=1.0, lengthM=0.6).status_code == 422   # its longer side is under a bench's 1.2 m
+    assert post(23, typeId="add-bench", shape="square", widthM=1.8, lengthM=0.1).status_code == 422   # under any point's 0.3 m
+    # a type of one size is that size both ways
+    assert post(24, typeId="add-pedestrian-signal", widthM=3).status_code == 201
+    assert post(25, typeId="add-pedestrian-signal", shape="square", widthM=3, lengthM=1).status_code == 422
+    assert post(26, typeId="add-pedestrian-signal", widthM=4).status_code == 422
+    # no row for the type, or a row of the other kind: the general check, as before
+    assert post(8, typeId="some-area-pin", widthM=60).status_code == 201
+    assert post(9, typeId="some-area-pin", widthM=101).status_code == 422
+    line = {"kind": "line", "shape": None, "coords": [[0, 0, 0], [5, 0, 0]], "waypoints": [[0, 0, 0], [5, 0, 0]]}
+    assert post(10, typeId="add-tree", widthM=20, **line).status_code == 201  # a named path resolved to a place's type
+    assert post(11, typeId="widen-sidewalk", widthM=30, **line).status_code == 422 and post(12, typeId="widen-sidewalk", widthM=10, **line).status_code == 201
+
+
+def test_a_stored_size_outside_the_limits_stays_and_only_a_new_size_is_checked(tmp_path, monkeypatch):
+    monkeypatch.delenv("EXIT12N_AREA", raising=False)
+    c, api = make_client(tmp_path, monkeypatch)
+    a, b = {"X-Voter-Id": "voter-aaaaaaaa"}, {"X-Voter-Id": "voter-bbbbbbbb"}
+    with c:
+        old = {**SUB, "id": "old-tree-01", "widthM": 40, "waypoints": None, "note": None}   # from before the limits: straight to the store
+        api.app.state.store.add_submission(old, api.hash_id("voter-aaaaaaaa"), "ip", 1000)
+        put = lambda **over: c.put("/api/submissions/old-tree-01", json={**SUB, "id": "old-tree-01", "widthM": 40, **over}, headers=a)  # noqa: E731
+        moved = put(coords=[[9, 9, 3.5]], rotationDeg=30, note="moved, not resized")
+        assert moved.status_code == 200 and moved.json()["widthM"] == 40 and moved.json()["coords"] == [[9, 9, 3.5]]
+        assert c.post("/api/submissions/old-tree-01/vote", json={"dir": -1}, headers=b).status_code == 200
+        assert put(widthM=30).status_code == 422          # a new size, still outside
+        assert put(typeId="public-art").status_code == 422  # another type takes its own limits: the old size is no pass for it
+        assert put(widthM=12).status_code == 200 and put(widthM=40).status_code == 422  # once inside, 40 is a new size again
+        # a fork that only moves an old oversize proposal keeps its size; one that sets another size is checked
+        api.app.state.store.add_submission({**old, "id": "old-tree-02"}, api.hash_id("voter-aaaaaaaa"), "ip", 2000)
+        fork = lambda n, **over: c.post("/api/submissions", json={**SUB, "id": f"fork-{n:06d}", "widthM": 40, "forkedFrom": "old-tree-02", "coords": [[20, 2, 3.5]], **over}, headers=b)  # noqa: E731
+        assert fork(1).status_code == 201 and fork(2, widthM=33).status_code == 422 and fork(3, widthM=9).status_code == 201
+        assert fork(1).status_code == 201  # the retry of a saved drawing is acknowledged, not measured again
+
+
+def test_an_area_keeps_the_general_check_and_every_row_is_well_formed(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_AREA", "riverside-85-120")   # Riverside's API is unchanged: its page gives its types their own sizes
+    c, api = make_client(tmp_path, monkeypatch)
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    assert c.post("/api/submissions", json={**SUB, "widthM": 40}, headers=a).status_code == 201
+    rows = api.SIZES["types"]
+    assert len(rows) >= 80 and all(r["kind"] in ("point", "line") and 0 < r["min"] <= r["max"] <= 100 for r in rows.values())

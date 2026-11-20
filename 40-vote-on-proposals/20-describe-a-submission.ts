@@ -111,7 +111,9 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
 
 export interface JointVote { voterId: string; submissionId: string; phase?: number }
 export interface Joint { id: string; members: string[]; votes: JointVote[] }
-export interface Me { authorId: string; countingId: string; userId: string; phase: number; placements: number; signedIn: boolean; name: string | null }
+/** Who I am to the API. `admin`: the server takes me for an admin (a signed-in account whose verified Google address is
+ *  on its list); `email`: my own kept address, if any; `votes`: the proposals I have a live + or − on, direct or joint. */
+export interface Me { authorId: string; countingId: string; userId: string; phase: number; placements: number; signedIn: boolean; name: string | null; admin: boolean; email: string | null; votes: number }
 export interface InsteadPair { mine: Submission; target: Submission }
 export const jointSchema: z.ZodType<Joint, z.ZodTypeDef, unknown> = z.object({
   id: z.string(), members: z.array(z.string()), votes: z.array(z.object({
@@ -121,6 +123,8 @@ export const jointSchema: z.ZodType<Joint, z.ZodTypeDef, unknown> = z.object({
 export const meSchema: z.ZodType<Me, z.ZodTypeDef, unknown> = z.object({
   authorId: z.string(), countingId: z.string(), userId: z.string(), phase: z.number().int(),
   placements: z.number().int(), signedIn: z.boolean(), name: z.string().nullable(),
+  // admin mode (contract 2): an API from before it says none of these, and that is nobody's admin
+  admin: z.boolean().default(false), email: z.string().nullable().default(null), votes: z.number().int().default(0),
 });
 /** The joint whose members are exactly these ids (any order), or null. */
 export function jointOf(joints: readonly Joint[], ids: readonly string[]): Joint | null {
@@ -141,6 +145,10 @@ export interface SubmissionStore {
   update(s: Submission): Promise<Submission>;
   remove(id: string): Promise<void>;
   vote(id: string, voterId: string, dir: 1 | -1 | 0): Promise<Submission>;
+  /** Admin mode: remove anyone's proposal with its votes (the server keeps a copy). 403 for everyone but an admin. */
+  adminDelete(id: string): Promise<void>;
+  /** Admin mode: put back what `adminDelete` took, with every vote as it was. 409 when the id exists, 404 with no copy. */
+  adminRestore(id: string): Promise<Submission>;
 }
 
 /** A place's extent along its turned Y axis: a square's lengthM (a rectangle), else its width (a circle, a square). */
@@ -177,6 +185,11 @@ export class MemoryStore implements SubmissionStore {
   private placed = new Map<string, Map<string, number>>();
   private originals = new Map<string, string>();
   private takes = new Map<string, { targetId: string; phase: number; previous?: Vote; active: boolean }>();
+  /** What an admin removed, kept for restore: the proposal, the drawing its create is known by, who placed it at which
+   *  phase, and the joint votes on it. */
+  private removed = new Map<string, { sub: Submission; original?: string; placed: [user: string, phase: number][]; joint: [jointId: string, vote: Joint["votes"][number]][] }>();
+  /** Whether this store's user is an admin (the API decides it by the account; here a test or a local page sets it). */
+  admin = false;
   constructor(private userId?: string) {}
   private fail(status: number, message: string): never { throw Object.assign(new Error(message), { status }); }
   private phase(user: string) { return 1 + (this.counts.get(user) ?? 0); }
@@ -193,7 +206,9 @@ export class MemoryStore implements SubmissionStore {
   }
   async me(): Promise<Me> {
     const id = this.userId ?? "memory";
-    return { authorId: id, countingId: id, userId: id, phase: this.phase(id), placements: this.counts.get(id) ?? 0, signedIn: false, name: null };
+    const voted = new Set([...this.subs.values()].filter(s => s.votes.some(v => v.voterId === id)).map(s => s.id));
+    for (const j of this.groups.values()) for (const v of j.votes) if (v.voterId === id && this.subs.has(v.submissionId)) voted.add(v.submissionId);
+    return { authorId: id, countingId: id, userId: id, phase: this.phase(id), placements: this.counts.get(id) ?? 0, signedIn: false, name: null, admin: this.admin, email: null, votes: voted.size };
   }
   async list() { return [...this.subs.values()]; }
   async add(s: Submission) {
@@ -225,6 +240,27 @@ export class MemoryStore implements SubmissionStore {
     this.subs.delete(id); this.originals.delete(id);
     for (const rows of this.placed.values()) rows.delete(id);
     for (const [jid, j] of this.groups) this.groups.set(jid, { ...j, votes: j.votes.filter(v => v.submissionId !== id) });
+  }
+  async adminDelete(id: string) {
+    if (!this.admin) this.fail(403, "admins only");
+    const sub = this.row(id), original = this.originals.get(id);
+    const placed: [string, number][] = [...this.placed].flatMap(([user, rows]) => rows.has(id) ? [[user, rows.get(id)!] as [string, number]] : []);
+    const joint: [string, Joint["votes"][number]][] = [...this.groups].flatMap(([jid, j]) => j.votes.filter(v => v.submissionId === id).map(v => [jid, v] as [string, Joint["votes"][number]]));
+    this.removed.set(id, { sub, original, placed, joint });
+    this.subs.delete(id); this.originals.delete(id);
+    for (const rows of this.placed.values()) rows.delete(id);
+    for (const [jid, j] of this.groups) this.groups.set(jid, { ...j, votes: j.votes.filter(v => v.submissionId !== id) });
+  }
+  async adminRestore(id: string) {
+    if (!this.admin) this.fail(403, "admins only");
+    if (this.subs.has(id)) this.fail(409, "a proposal with this id exists");
+    const kept = this.removed.get(id) ?? this.fail(404, "nothing was removed under this id");
+    this.removed.delete(id);
+    this.subs.set(id, kept.sub);
+    if (kept.original !== undefined) this.originals.set(id, kept.original);
+    for (const [user, phase] of kept.placed) this.placements(user).set(id, phase);
+    for (const [jid, vote] of kept.joint) { const j = this.groups.get(jid); if (j) this.groups.set(jid, { ...j, votes: [...j.votes, vote] }); }
+    return kept.sub;
   }
   private cast(id: string, voterId: string, dir: 1 | -1 | 0, phase: number): Submission {
     const s = this.row(id), votes = s.votes.filter(v => v.voterId !== voterId);

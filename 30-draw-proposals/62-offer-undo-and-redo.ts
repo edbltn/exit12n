@@ -22,10 +22,12 @@ export function undoneWords(how: "undo" | "redo", out: Outcome): string {
   return `${how === "undo" ? "Undone" : "Redone"}: ${out.label}`;
 }
 /** The two buttons' markup: toolbar icon buttons named by their labels (their titles say more once rendered); the ids
- *  are the checks' and the CSS's. */
-export function undoButtonsHtml(): string {
-  return `<button type="button" class="tool icon" id="undo-action" aria-keyshortcuts="Control+Z Meta+Z" aria-label="Undo"><span class="glyph" aria-hidden="true">↶</span></button>`
-    + `<button type="button" class="tool icon" id="redo-action" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" aria-label="Redo"><span class="glyph" aria-hidden="true">↷</span></button>`;
+ *  are the checks' and the CSS's. `words` (the one bar): each carries its word too, shown when the bar has handed the
+ *  pair to the hamburger, where a row is read, not guessed from an arrow. */
+export function undoButtonsHtml(words = false): string {
+  const word = (w: string) => (words ? `<span class="word">${w}</span>` : "");
+  return `<button type="button" class="tool icon" id="undo-action" aria-keyshortcuts="Control+Z Meta+Z" aria-label="Undo"><span class="glyph" aria-hidden="true">↶</span>${word("Undo")}</button>`
+    + `<button type="button" class="tool icon" id="redo-action" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" aria-label="Redo"><span class="glyph" aria-hidden="true">↷</span>${word("Redo")}</button>`;
 }
 
 export class UndoButtons {
@@ -33,13 +35,14 @@ export class UndoButtons {
   private readonly undoButton: HTMLButtonElement;
   private readonly redoButton: HTMLButtonElement;
 
-  /** `slot`: the toolbar's (20/70's `history`, found by its id when not given). */
+  /** `slot`: the toolbar's (20/70's `history`, found by its id when not given). `words`: with the one bar, each button
+   *  carries its word for when it is a row of the hamburger. */
   constructor(private readonly app: App, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
-    slot: HTMLElement | null = document.getElementById("tool-history")) {
+    slot: HTMLElement | null = document.getElementById("tool-history"), words = false) {
     this.plate = slot ?? document.getElementById("toolbar")?.appendChild(document.createElement("span")) ?? document.body.appendChild(document.createElement("span"));
     this.plate.setAttribute("role", "group");
     this.plate.setAttribute("aria-label", "Undo and redo");
-    this.plate.innerHTML = undoButtonsHtml();
+    this.plate.innerHTML = undoButtonsHtml(words);
     this.undoButton = this.plate.querySelector<HTMLButtonElement>("#undo-action")!;
     this.redoButton = this.plate.querySelector<HTMLButtonElement>("#redo-action")!;
     // a click leaves the focus on the map, so the keys (Cmd/Ctrl+Z, Escape) go on working there

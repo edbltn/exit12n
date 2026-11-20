@@ -6,7 +6,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import { DRAPE_LIFT_M, GhostObjectPool, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, isPad, objectSizeOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { DRAPE_LIFT_M, GhostObjectPool, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -416,6 +416,104 @@ describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the 
 const place = (typeId: string, shape: "square" | "circle", widthM: number): Submission =>
   ({ id: "a", kind: "point", typeId, shape, widthM, rotationDeg: 30, coords: [[10, -5, 0]] } as unknown as Submission);
 const built = (feet: [number, number][]) => { const g = new Group(); g.userData.feet = feet; return g; };
+
+/** A kit whose models are plain boxes of the catalogue's real sizes (a 6.62 m truck, a 2.8 m stall), there from the start. */
+function sizedKit(): ModelKit {
+  const kit = new ModelKit();
+  kit.onError = () => {};
+  kit.get = (name) => {
+    const { sizeM, along } = MODELS[name];
+    const [w, h, d] = along === "height" ? [sizeM * 0.3, sizeM, sizeM * 0.3] : [sizeM, sizeM * 0.4, sizeM * 0.35];
+    const m = new Mesh(new BoxGeometry(w, h, d).translate(0, h / 2, 0), new MeshLambertMaterial({ color: "#888888" }));
+    m.userData.shared = true;
+    return new Group().add(m);
+  };
+  return kit;
+}
+
+describe("what is no pad does not stand like one (Morwenna, 2026-11-20: a row of market stalls on a grey wedge, its uphill end in the hill)", () => {
+  // a hill rising 20 cm per metre to the east (the park's steeper lawns)
+  const hill = (x: number, _y: number) => 0.2 * x;
+  const at = (o: Object3D, east: number, north: number) => { o.updateMatrixWorld(true); return new Vector3(east, 0, -north).applyMatrix4(o.matrixWorld); };
+  const stood = (id: string, w: number, ground = hill, turn = 0) => { const o = footed(pointObject(sizedKit(), id, w, "square"), id); standAt(o, ground, 0, 0, turn); o.updateMatrixWorld(true); return o; };
+
+  it("says how each kind meets the ground: a slab is a pad, separate things stand apart, one long thing leans", () => {
+    const how = (id: string, w: number) => footed(pointObject(sizedKit(), id, w, "square"), id).userData.footing;
+    for (const [id, w] of [["tennis-court", 30], ["add-pedestrian-plaza", 20], ["skate-park", 20], ["spray-shower", 8], ["comfort-station", 10], ["performance-stage", 10]] as const) expect(how(id, w), id).toBe("pad");
+    for (const [id, w] of [["market-stalls", 12], ["add-seating", 9], ["chess-tables", 8], ["granite-blocks", 6], ["fix-dangerous-intersection", 25], ["daylight-this-corner", 6], ["pollinator-meadow", 12]] as const) expect(how(id, w), id).toBe("apart");
+    for (const [id, w] of [["food-truck", 7], ["add-bus-shelter", 4], ["add-citibike-station", 8], ["playground", 15], ["swings", 6], ["fitness-station", 10]] as const) expect(how(id, w), id).toBe("lean");
+    for (const [id, w] of [["add-bench", 1.8], ["add-tree", 1.5], ["ping-pong-table", 5], ["drinking-fountain", 1.5]] as const) expect(how(id, w), id).toBe("settle");
+  });
+
+  it("stands each market stall on the ground under its own feet, with no skirt under the row", () => {
+    const row = stood("market-stalls", 12);
+    expect(row.getObjectByName("skirt")).toBeUndefined();
+    const stalls = row.children.filter((c) => c.name !== "skirt");
+    expect(stalls.length).toBe(4);
+    const heights = stalls.map((c) => { const w = c.getWorldPosition(new Vector3()); return { x: w.x, over: w.y - hill(w.x, -w.z) }; });
+    // each stall's base is at the ground under its middle or a little into it (its uphill feet), never a pad's half-metre
+    for (const h of heights) { expect(h.over, `stall at ${h.x.toFixed(1)} m`).toBeLessThanOrEqual(0.001); expect(h.over).toBeGreaterThanOrEqual(-MAX_SINK_M - 0.001); }
+    // the row climbs the hill: its ends are more than a metre apart in height
+    const ys = stalls.map((c) => c.getWorldPosition(new Vector3()).y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1);
+  });
+
+  it("leans a food truck with the hill, so neither end is buried or floats, and hangs no skirt under it", () => {
+    const truck = stood("food-truck", 7);
+    expect(truck.getObjectByName("skirt")).toBeUndefined();
+    const feet = truck.userData.feet as [number, number][];
+    expect(Math.max(...feet.map((f) => f[0])) - Math.min(...feet.map((f) => f[0]))).toBeGreaterThan(PAD_M);
+    for (const [fx, fy] of feet) { const w = at(truck, fx, fy); expect(Math.abs(w.y - hill(w.x, -w.z)), `the foot at ${fx.toFixed(1)}, ${fy.toFixed(1)}`).toBeLessThan(0.03); }
+    // the same however it is turned
+    const turned = stood("food-truck", 7, hill, 70);
+    for (const [fx, fy] of feet) { const w = at(turned, fx, fy); expect(Math.abs(w.y - hill(w.x, -w.z))).toBeLessThan(0.03); }
+  });
+
+  it("stands a long thing upright again on flat ground, and never leans it more than MAX_LEAN_DEG", () => {
+    const truck = stood("food-truck", 7);
+    standAt(truck, () => 3, 0, 0, 0);
+    expect(at(truck, 0, 0).y).toBeCloseTo(3, 6);
+    expect(new Vector3(0, 1, 0).applyQuaternion(truck.quaternion).y).toBeCloseTo(1, 9);
+    const cliff = (x: number) => 1.5 * x;
+    standAt(truck, cliff, 0, 0, 0);
+    const tilt = Math.acos(new Vector3(0, 1, 0).applyQuaternion(truck.quaternion).y) * 180 / Math.PI;
+    expect(tilt).toBeCloseTo(MAX_LEAN_DEG, 3);
+    expect(leanOn(hill, 0, 0, [[3, 1], [3, -1], [-3, 1], [-3, -1]], 0)).toMatchObject({ east: expect.closeTo(0.2, 6), north: expect.closeTo(0, 6), y: expect.closeTo(0, 6) });
+  });
+
+  it("keeps a court a pad: level at the ground at its centre, its skirt down the hill", () => {
+    const court = stood("tennis-court", 30);
+    expect(court.getObjectByName("skirt")!.visible).toBe(true);
+    expect(new Vector3(0, 1, 0).applyQuaternion(court.quaternion).y).toBeCloseTo(1, 9);
+    expect(court.position.y).toBeCloseTo(0, 6);
+  });
+
+  it("stands a neighbour's live ghost of a row the same way: no skirt, its parts following the ground", () => {
+    const ghost = whiteGhostOf(sizedKit(), "market-stalls", 12, "square")!;
+    expect(ghost.getObjectByName("skirt")).toBeUndefined();
+    const tall = () => { const box = new Box3().setFromObject(ghost.children[0]!); return box.max.y - box.min.y; };
+    standAt(ghost, () => 0, 0, 0, 0);
+    const flat = tall();
+    standAt(ghost, hill, 5, 0, 0);
+    expect(tall() - flat).toBeGreaterThan(1.5); // the hill under the row's ends
+  });
+});
+
+describe("two pads at one height (Brook 2, 2026-11-20: overlapping objects show patchy surfaces)", () => {
+  it("lifts each pad a few millimetres by its drawing's id, so one court's surface is always over the other's", () => {
+    const a = padLiftOf("3f2c"), b = padLiftOf("9a11");
+    expect(a).not.toBe(b);
+    for (const v of [a, b]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(0.02); }
+    expect(padLiftOf("3f2c")).toBe(a);
+    const court = footed(pointObject(sizedKit(), "tennis-court", 30, "square"), "tennis-court", "3f2c");
+    standAt(court, () => 5, 0, 0, 0);
+    expect(court.position.y).toBeCloseTo(5 + a, 9);
+    // furniture stands where it stood
+    const bench = footed(pointObject(sizedKit(), "add-bench", 1.8, "square"), "add-bench", "3f2c");
+    standAt(bench, () => 5, 0, 0, 0);
+    expect(bench.position.y).toBe(5);
+  });
+});
 
 describe("the ground cut out under a placed object", () => {
   it("cuts under a slab, a pad, a deck or a floor, never under furniture on legs, a tree, a soft area or create-your-own", () => {

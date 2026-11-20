@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MeshBasicMaterial, PerspectiveCamera, Vector3, type BufferAttribute } from "three";
 import { GroundGrid, type GroundMeta } from "./20-load-the-ground";
-import { TILE_CELLS, TerrainLod, strideFor, terrainTiles, type TerrainTile } from "./30-shape-the-terrain";
+import { TILE_CELLS, TerrainLod, laidGround, sinkTheGroundUnder, strideFor, terrainTiles, type TerrainTile } from "./30-shape-the-terrain";
 
 /** A width × height grid of 1 m-ish cells with a gentle bumpy surface, north row first. */
 function synthetic(width: number, height: number): GroundGrid {
@@ -130,5 +130,81 @@ describe("terrain tiles", () => {
     expect(near.verticesInView).toBeGreaterThan(far.verticesInView);
     const tight = new TerrainLod([{ tiles, cellM: 1, strides: [1, 2, 4] }], { targetPx: 5, budget: 50_000 });
     expect(tight.update(cam, 800).verticesInView).toBeLessThanOrEqual(50_000);
+  });
+});
+
+describe("the ground under a draped surface (Brook 4, 2026-11-20: ground showing through the road where its berm meets the landscape)", () => {
+  // The streets' surfaces are meshed on a 2 m lattice 3 cm over the terrain model, the terrain on 1 m cells: wherever
+  // the ground bends between a road triangle's corners (a berm's crest), its own vertices stand over the road's plane.
+  const flatWithARidge = (): GroundGrid => {
+    const g = synthetic(300, 280);
+    for (let r = 0; r < 280; r++) for (let c = 0; c < 300; c++) (g.heights as Float32Array)[r * 300 + c] = 10 + (c === 100 ? 0.4 : 0);
+    return g;
+  };
+  const build = () => {
+    const grid = flatWithARidge();
+    const tiles = terrainTiles(grid, new MeshBasicMaterial(), { strides: [1, 2, 4] });
+    return { grid, tiles, laid: laidGround().filter((l) => l.tiles === tiles) };
+  };
+  /** The drawn height of the grid vertex (c, r), in every tile that holds it. */
+  const drawn = (tiles: TerrainTile[], grid: GroundGrid, c: number, r: number): number[] => {
+    const [x, y] = grid.cellToLocal(c, r), out: number[] = [];
+    for (const t of tiles) {
+      const pos = t.mesh.geometry.getAttribute("position") as BufferAttribute;
+      for (let i = 0; i < t.gridVertices; i++) if (Math.abs(pos.getX(i) - x) < 1e-3 && Math.abs(pos.getZ(i) + y) < 1e-3) out.push(pos.getY(i));
+    }
+    return out;
+  };
+  /** One triangle of a surface 3 cm over the flat ground, spanning the ridge, as a street tile's position and index. */
+  const roadOver = (grid: GroundGrid, c0: number, c1: number, r0: number, r1: number) => {
+    const a = grid.cellToLocal(c0, r0), b = grid.cellToLocal(c1, r0), c = grid.cellToLocal(c0, r1), d = grid.cellToLocal(c1, r1);
+    const v = (p: number[]) => [p[0]!, 10.03, -p[1]!];
+    return { position: new Float32Array([...v(a), ...v(b), ...v(c), ...v(d)]), index: new Uint16Array([0, 1, 2, 1, 3, 2]) };
+  };
+
+  it("lowers every terrain vertex that stands over the surface to just under it, and leaves the rest of the ground alone", () => {
+    const { grid, tiles, laid } = build();
+    expect(laid).toHaveLength(1);
+    expect(drawn(tiles, grid, 100, 50)).toEqual([expect.closeTo(10.4, 5)]);
+    const road = roadOver(grid, 96, 104, 46, 54);
+    const lowered = sinkTheGroundUnder(road.position, road.index, undefined, laid);
+    expect(lowered).toBeGreaterThanOrEqual(9); // the ridge's vertices under the road
+    for (let r = 46; r <= 54; r++) for (const y of drawn(tiles, grid, 100, r)) { expect(y).toBeLessThan(10.03); expect(y).toBeGreaterThan(10.03 - 0.05); }
+    // already under the surface: as it was
+    expect(drawn(tiles, grid, 98, 50)).toEqual([10]);
+    // beside the road's edge, where the ground shows: taken down toward the road's plane, by 5 cm at most
+    expect(drawn(tiles, grid, 100, 45)).toEqual([expect.closeTo(10.35, 4)]);
+    expect(drawn(tiles, grid, 100, 55)).toEqual([expect.closeTo(10.35, 4)]);
+    // the ridge beyond the road (more than a cell from its edge): as it was
+    expect(drawn(tiles, grid, 100, 40)).toEqual([expect.closeTo(10.4, 5)]);
+    expect(drawn(tiles, grid, 100, 60)).toEqual([expect.closeTo(10.4, 5)]);
+    // the heights everything stands on are the terrain model's, untouched
+    expect(grid.heights[50 * 300 + 100]).toBeCloseTo(10.4, 5);
+  });
+
+  it("lowers a vertex two tiles share in both, and the skirt hung from a tile's edge with it", () => {
+    const grid = synthetic(300, 280);
+    for (let r = 0; r < 280; r++) for (let c = 0; c < 300; c++) (grid.heights as Float32Array)[r * 300 + c] = 10 + (c === TILE_CELLS ? 3 : 0);
+    const tiles = terrainTiles(grid, new MeshBasicMaterial(), { strides: [1, 2, 4] });
+    const laid = laidGround().filter((l) => l.tiles === tiles);
+    expect(drawn(tiles, grid, TILE_CELLS, 50)).toHaveLength(2);
+    const road = roadOver(grid, TILE_CELLS - 4, TILE_CELLS + 4, 46, 54);
+    sinkTheGroundUnder(road.position, road.index, undefined, laid);
+    const both = drawn(tiles, grid, TILE_CELLS, 50);
+    expect(both).toHaveLength(2);
+    for (const y of both) expect(y).toBeLessThan(10.03);
+    // no skirt vertex is left standing over the edge it hangs from
+    const [x, yN] = grid.cellToLocal(TILE_CELLS, 50);
+    for (const t of tiles) {
+      const pos = t.mesh.geometry.getAttribute("position") as BufferAttribute;
+      for (let i = t.gridVertices; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < 1e-3 && Math.abs(pos.getZ(i) + yN) < 1e-3) expect(pos.getY(i)).toBeLessThan(10.03 - 0.5);
+    }
+  });
+
+  it("skips the triangles it is told to (the river, a curb's face)", () => {
+    const { grid, tiles, laid } = build();
+    const road = roadOver(grid, 96, 104, 46, 54);
+    expect(sinkTheGroundUnder(road.position, road.index, () => false, laid)).toBe(0);
+    expect(drawn(tiles, grid, 100, 50)).toEqual([expect.closeTo(10.4, 5)]);
   });
 });

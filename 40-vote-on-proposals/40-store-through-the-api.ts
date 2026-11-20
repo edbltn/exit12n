@@ -108,5 +108,8 @@ export class ApiStore implements SubmissionStore {
   add(s: Submission): Promise<Submission> { return this.call("POST", "/submissions", submissionSchema, s).then(atItsOwnSize); }
   update(s: Submission): Promise<Submission> { return this.call("PUT", `/submissions/${s.id}`, submissionSchema, s).then(atItsOwnSize); }
   async remove(id: string): Promise<void> { await this.call("DELETE", `/submissions/${id}`, null); }
+  /** Admin mode (44-remove-as-admin.py): the server asks who I am on each call, so anyone else gets a 403 here. */
+  async adminDelete(id: string): Promise<void> { await this.call("DELETE", `/admin/submissions/${encodeURIComponent(id)}`, null); }
+  adminRestore(id: string): Promise<Submission> { return this.call("POST", `/admin/submissions/${encodeURIComponent(id)}/restore`, submissionSchema).then(atItsOwnSize); }
   vote(id: string, _voterId: string, dir: 1 | -1 | 0): Promise<Submission> { return this.call("POST", `/submissions/${id}/vote`, submissionSchema, { dir }).then(atItsOwnSize); }
 }

@@ -86,6 +86,12 @@ describe("the features a page has (the panel+phases round, 2026-11-19)", () => {
     const b = areaOf("f", file({ features: { jointVotes: true, conditionalMarker: true } }));
     expect(featuresOf(b)).toMatchObject({ multiSelect: false, jointVotes: false, conditionalMarker: false });
   });
+  it("have the one bar (2026-11-20) on for Exit 12N and off for Riverside; an area's file can turn it on", async () => {
+    const { featuresOf } = await import("./12-know-the-area");
+    expect(featuresOf(null).oneBar).toBe(true);
+    expect(featuresOf(areaOf("riverside-85-120")).oneBar).toBe(false);
+    expect(featuresOf(areaOf("f", file({ features: { oneBar: true } }))).oneBar).toBe(true);
+  });
   it("refuse a name the page does not know", () => {
     expect(() => areaOf("f", file({ features: { panle: true } }))).toThrow(/features/);
   });

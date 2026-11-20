@@ -21,7 +21,7 @@ import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { drapeCellM, footprintGrid } from "@show-the-ground/54-shape-the-slabs";
 // the median of City Edit's five tree models by size (the map's trees are all five; 20-show-the-ground/models/trees)
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
-import { AREA_TYPES, TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
+import { AREA_TYPES, TYPES_BY_ID, sizeLimitsOf, type Shape } from "./10-define-proposal-types";
 
 /** The models (./models/*.glb, built in metres by 35-model-the-furniture), each with the real size it stands for:
  *  its longest side, or its height. */
@@ -100,17 +100,51 @@ export const WHITE_GHOST = { tint: "#ffffff", opacity: 0.45 } as const;
  *  paving should follow the ground too. */
 export const DRAPED: ReadonlySet<string> = new Set(["lawn", "pollinator-meadow", "community-garden", "rain-garden", "picnic-area", "barbecue-area", "dog-run"]);
 
+/** The arrangements of separate things that stand on the ground as it is, with no slab under them (a row of market
+ *  stalls, café sets, chess tables, bins, granite blocks, a ring of cones or bollards): each thing stands at its own
+ *  feet (30-draw-proposals/55), as the things on a soft area do. Taken together they are wider than a pad, and were
+ *  stood as one: level on a grey wedge, the uphill ones in the hill (Morwenna, 2026-11-20). */
+export const ARRANGED: ReadonlySet<string> = new Set(["add-seating", "market-stalls", "chess-tables", "litter-and-recycling-bins", "granite-blocks", "fix-dangerous-intersection", "daylight-this-corner"]);
+
 /** How far a soft area's ground lies over the terrain (m): the lane strips' lift, over the streets' own lawns (4 cm)
  *  and paths (6 cm), with the same polygon offset. */
 export const DRAPE_LIFT_M = 0.08;
+
+/** The draped surfaces (a line's strip, a soft area's ground) all lie one lift over the terrain. Two of them at one
+ *  depth fought for it, in patches that moved with the camera (Brook, 2026-11-20: a fenced dog run over a widened
+ *  sidewalk; a strip folded over itself at a turn). So none of them writes depth (the terrain and everything standing
+ *  on it still hide them, being drawn first), and they are drawn in one fixed order, each wholly over the ones before:
+ *  after the streets' surfaces and markings (20-show-the-ground/44's STREETS_ORDER, 1 and 2), before the highlights
+ *  (30-draw-proposals/50, 3); the areas first, then the lines (a path shows across a lawn); within each the wider
+ *  first, so the narrower one is never hidden; the same size to a centimetre in the order of their ids. */
+const DRAPE_ORDERS = { area: { from: 2.2, capM: 100 }, line: { from: 2.6, capM: 30 }, span: 0.3 } as const;
+export type DrapedKind = "area" | "line";
+export function drapeOrder(kind: DrapedKind, sizeM: number, id = ""): number {
+  const { from, capM } = DRAPE_ORDERS[kind], steps = capM * 100, step = DRAPE_ORDERS.span / steps;
+  const narrower = steps - Math.round(Math.min(capM, Math.max(0, sizeM)) * 100);
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return from + narrower * step + ((h >>> 0) / 4294967296) * step * 0.9;
+}
+/** Mark a mesh as a draped surface of this kind and size, in its place in the order (until its drawing's id is known). */
+function draped<T extends Mesh>(m: T, kind: DrapedKind, sizeM: number): T {
+  m.userData.draped = { kind, sizeM };
+  m.renderOrder = drapeOrder(kind, sizeM);
+  return m;
+}
+/** Give an object's draped surfaces their place in the order among others of their size: by the drawing's id. */
+export function stackDraped<T extends Object3D>(obj: T, id: string): T {
+  obj.traverse((o) => { const d = o.userData.draped as { kind: DrapedKind; sizeM: number } | undefined; if (d) o.renderOrder = drapeOrder(d.kind, d.sizeM, id); });
+  return obj;
+}
 
 const SOFT = new Map<string, MeshLambertMaterial>();
 /** A soft area's ground: a flat footprint `widthM` across on about 1 m cells, `DRAPE_LIFT_M` up until it is draped
  *  where it stands (marked `drape`; its geometry is its own). */
 export function softGround(widthM: number, shape: Shape, color: string): Mesh {
   let mat = SOFT.get(color);
-  if (!mat) { mat = new MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); SOFT.set(color, mat); }
-  const m = new Mesh(footprintGrid(shape, widthM, drapeCellM(widthM)).translate(0, DRAPE_LIFT_M, 0), mat);
+  if (!mat) { mat = new MeshLambertMaterial({ color, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); SOFT.set(color, mat); }
+  const m = draped(new Mesh(footprintGrid(shape, widthM, drapeCellM(widthM)).translate(0, DRAPE_LIFT_M, 0), mat), "area", widthM);
   m.geometry.computeVertexNormals();
   m.name = "soft-ground";
   m.userData.drape = true;
@@ -133,10 +167,11 @@ export function restyle(obj: Object3D, look: { opacity?: number; tint?: string }
       const map = look.tint ? null : s.map ?? null;
       const vertexColors = !look.tint && src.vertexColors;
       const offset = src.polygonOffset;
-      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}|${vertexColors}|${offset}`;
+      const depthWrite = opacity >= 1 && src.depthWrite; // a draped surface's copy writes no depth either
+      const key = `${color.getHexString()}|${map?.uuid ?? ""}|${s.side}|${opacity}|${vertexColors}|${offset}|${depthWrite}`;
       let c = COPIES.get(key);
       if (!c) {
-        c = new MeshLambertMaterial({ color, map, vertexColors, side: s.side, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, polygonOffset: offset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
+        c = new MeshLambertMaterial({ color, map, vertexColors, side: s.side, transparent: opacity < 1, opacity, depthWrite, polygonOffset: offset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
         COPIES.set(key, c);
       }
       if (m.userData.ownMaterial) src.dispose(); // a strip's own material: the copy replaces it
@@ -237,6 +272,7 @@ function slab(w: number, d: number, h: number, color: string, shape: Shape): Mes
   const geo = shape === "circle" ? new CylinderGeometry(w / 2, w / 2, h + skirt, 24) : new BoxGeometry(w, h + skirt, d);
   const m = new Mesh(geo, matte(color));
   m.position.y = (h - skirt) / 2;
+  m.userData.slab = true; // a filled base: what stands on one is a pad (30-draw-proposals/55's footing)
   return m;
 }
 
@@ -249,6 +285,7 @@ function slabRect(l: number, w: number, h: number, color: string, map?: Texture 
   const m = new Mesh(new BoxGeometry(l, h + skirt, w), map ? new MeshLambertMaterial({ map }) : matte(color));
   if (map) m.userData.ownMaterial = true;
   m.position.y = (h - skirt) / 2;
+  m.userData.slab = true;
   return m;
 }
 
@@ -465,6 +502,7 @@ function elevator(w: number): Group {
 function footbridge(len: number): Group {
   const g = group(box(len, 0.4, 3, "#b4aea4", 0, 5), box(len, 1.1, 0.06, "#6d7378", 0, 5.4, -1.45), box(len, 1.1, 0.06, "#6d7378", 0, 5.4, 1.45));
   for (const x of [-len / 2 + 0.6, len / 2 - 0.6]) g.add(box(0.6, 5, 0.6, "#8c877f", x));
+  g.children[0]!.userData.slab = true; // a deck stays level: it stands as a pad does
   return g;
 }
 /** Zebra stripes on a slab (a raised crosswalk). */
@@ -476,21 +514,33 @@ function stripes(w: number, d: number, h: number): Group {
 
 /** What the person sees at a point proposal: a model, an arrangement, or a parametric shape (or nothing for
  *  create-your-own). A soft area's group is marked `drapes`: its direct children other than its ground stand apart. */
-export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
-  const g = pointShape(kit, typeId, widthM, shape);
+/** `within`: whether the drawing is within its type's size limits (10's withinLimits: a rectangle is by its longer
+ *  side, though the object is built at its shorter one). Told nothing, `widthM` alone says. */
+export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape: Shape, within?: boolean): Group {
+  const g = pointShape(kit, typeId, widthM, shape, within);
   if (DRAPED.has(typeId)) g.userData.drapes = true;
+  if (ARRANGED.has(typeId)) g.userData.pieces = true; // its direct children each stand apart
   return g;
 }
 
-function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
+function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape, inLimits?: boolean): Group {
   const t = TYPES_BY_ID.get(typeId);
-  const s = Math.min(3, Math.max(0.5, widthM / (t?.defaultWidthM ?? widthM)));
+  // Within its type's size limits (10's sizeLimitsOf) a single model is scaled with its drawing, as big as the drawing
+  // is to the type's default, so it never stops growing inside its outline (Brook, 2026-11-20); the limits keep a
+  // truck a truck.
+  // A stored proposal outside those limits (23 on Exit 12N on 2026-11-20, from before there were any) looks exactly
+  // as it did: its model at most three times the default, a single structure at most its real size.
+  const { min, max } = sizeLimitsOf(typeId, "point"), within = inLimits ?? (widthM >= min - 1e-6 && widthM <= max + 1e-6);
+  const rel = widthM / (t?.defaultWidthM ?? widthM), s = within ? rel : Math.min(3, Math.max(0.5, rel));
+  /** One structure (a play structure, a kiosk): scaled with the drawing, real size at `realAtM` wide; as before outside the limits. */
+  const whole = (name: ModelName, realAtM: number, wasRealAtM = realAtM): Object3D => model(name, within ? widthM / realAtM : Math.min(1, widthM / wasRealAtM));
   const model = (name: ModelName, scale = s, fallback?: () => Object3D): Object3D => {
     const m = kit.get(name);
     if (m) { m.scale.setScalar(scale); return m; }
     return fallback?.() ?? standIn(name, scale);
   };
-  /** A model of its real size (smaller only where the drawing is too small for it), at x, z on a slab `y` up, turned. */
+  /** A model of its real size (smaller only where the drawing is too small for it), at x, z on a slab `y` up, turned.
+   *  One of an arrangement, which grows by having more of them. */
   const real = (name: ModelName, x: number, z: number, opts: { y?: number; turn?: number; fit?: number } = {}): Object3D => {
     const o = model(name, Math.min(1, opts.fit ?? 1));
     o.position.set(x, opts.y ?? 0, z);
@@ -528,8 +578,9 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     case "add-intersection-lighting": return group(model("lamp", 1));
     case "add-pedestrian-signal": case "add-audible-pedestrian-signal": case "fix-signal-timing": case "extend-crossing-time": case "ban-turn-on-red":
       return group(model("traffic-light", 1));
-    case "fix-dangerous-intersection": return group(ring(8, widthM / 2 - 1, () => model("cone", 1.4)), model("traffic-light", 1.2));
-    case "daylight-this-corner": return group(ring(5, widthM / 3, () => model("bollard", 1)));
+    // each cone and bollard a child of its own, to stand at its own feet
+    case "fix-dangerous-intersection": return group(...ring(8, widthM / 2 - 1, () => model("cone", 1.4)).children, model("traffic-light", 1.2));
+    case "daylight-this-corner": return group(...ring(5, widthM / 3, () => model("bollard", 1)).children);
     case "clear-sidewalk-obstruction": return group(model("barrier", 1.2));
     case "add-curb-extension":
       return group(slab(widthM, widthM, 0.18, PAVING.island, shape), real("planter", 0, 0, { y: 0.18 }),
@@ -540,7 +591,7 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     case "add-pedestrian-plaza": case "street-redesign":
       return group(slab(widthM, widthM, 0.04, PAVING.plaza, shape), ring(4, widthM * 0.3, () => real("bench", 0, 0, { y: 0.04 })),
         real("picnic-table", 0, 0, { y: 0.04 }), real("parasol", 0, 0, { y: 0.04 }), real("trash-can", widthM * 0.3 * 0.7, widthM * 0.3 * 0.7, { y: 0.04 }));
-    case "playground": return group(real("playground", 0, 0, { fit: widthM / 9 }));
+    case "playground": return group(whole("playground", 15, 9));
     case "market-stalls": {
       // a row of stalls, about one per 3 m of width
       const n = Math.max(1, Math.min(6, Math.round(widthM / 3.2))), fit = widthM / (n * 2.9);
@@ -557,11 +608,12 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     case "mini-pitch": return courtPad(kit, "pitch", widthM, widthM * 0.64);
     case "bocce-court": return courtPad(kit, "bocce", widthM, widthM * (3.66 / 18.29));
     // play
-    // play equipment stands on its own feet (55-raise-the-objects settles it on the ground; no slab crosses a slope)
-    case "ring-trek": return group(real("ring-trek", 0, 0, { fit: widthM / 5 }));
-    case "fitness-station": return group(real("fitness-rig", 0, 0, { fit: widthM / 7 }));
-    case "swings": return group(real("swings", 0, 0, { fit: widthM / 6.5 }));
-    case "climbing-boulder": return group(real("boulder", 0, 0, { fit: widthM / 3.5 }));
+    // play equipment stands on its own feet (55-raise-the-objects settles it on the ground; no slab crosses a slope);
+    // one structure, at its real size at the type's default and scaled with the drawing
+    case "ring-trek": return group(whole("ring-trek", 5));
+    case "fitness-station": return group(whole("fitness-rig", 10, 7));
+    case "swings": return group(whole("swings", 6.5));
+    case "climbing-boulder": return group(whole("boulder", 4, 3.5));
     case "chess-tables": {
       const n = Math.max(1, Math.min(6, Math.round(widthM / 2))), fit = widthM / (n * 1.9);
       return group(...Array.from({ length: n }, (_, i) => real("chess-table", (i - (n - 1) / 2) * 1.9 * Math.min(1, fit), 0, { fit, turn: Math.PI / 2 })));
@@ -656,12 +708,12 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
       const n = Math.max(1, Math.min(4, Math.round(widthM / 3)));
       return group(...Array.from({ length: n }, (_, i) => real("grill", (i - (n - 1) / 2) * 3, -widthM * 0.3)), real("picnic-table", 0, widthM * 0.2));
     }
-    case "cafe-kiosk": return group(real("kiosk", 0, 0, { fit: widthM / 4.5 }));
+    case "cafe-kiosk": return group(whole("kiosk", 5, 4.5));
     // cycling, walking
     case "bike-repair-stand": return group(model("repair-stand", 1));
     case "wayfinding-sign": return group(model("wayfinding-sign", 1));
     // park facilities
-    case "comfort-station": return group(real("comfort-station", 0, 0, { fit: widthM / 9.5 }));
+    case "comfort-station": return group(whole("comfort-station", 10, 9.5));
     case "drinking-fountain": return group(model("drinking-fountain", 1));
     case "litter-and-recycling-bins": return group(real("trash-can", -0.45, 0), real("trash-can", 0.45, 0));
     case "dog-run": {
@@ -685,7 +737,8 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     default:
       // an area's report pins (its file's `pin` types): a post with a head in the type's colour, tall enough to find from the air
       if (AREA_TYPES.some((a) => a.id === typeId && a.pin)) return reportPin(t?.color ?? "#c2185b");
-      return group(slab(Math.min(widthM, 3), Math.min(widthM, 3), 0.15, t?.color ?? "#9e9e9e", shape));
+      // a plinth three quarters of the drawing across (public art; any type with no object of its own)
+      { const side = within ? widthM * 0.75 : Math.min(widthM, 3); return group(slab(side, side, 0.15, t?.color ?? "#9e9e9e", shape)); }
   }
 }
 
@@ -746,7 +799,8 @@ export function lanePaint(typeId: string, color: string): LanePaint {
 }
 const LANE_TEXTURES = new Map<string, CanvasTexture>();
 /** One tile of the strip's paint: across the strip (u, 64 px) and 4 m along it (v, 128 px), repeating along. */
-function laneTexture(p: LanePaint): CanvasTexture {
+function laneTexture(p: LanePaint): CanvasTexture | null {
+  if (typeof document === "undefined") return null; // the tests: a strip of its fill colour
   const key = JSON.stringify(p);
   const have = LANE_TEXTURES.get(key);
   if (have) return have;
@@ -779,34 +833,103 @@ function laneTexture(p: LanePaint): CanvasTexture {
   return t;
 }
 
+/** The two edges of a strip `half` either side of a path, a point of each per point of the path (local metres, x east,
+ *  y north; the left of the direction of travel, then the right). On the inside of a turn tighter than the strip is
+ *  wide, the plain offsets run back across one another and the strip folds over itself: two layers of it at one depth,
+ *  the folded triangles wound the other way and lit from below (Brook, 2026-11-20: "the shader glitches where the
+ *  material overlaps itself"). So every point of an edge that would stand inside the strip (nearer the path than
+ *  `half`, looking `4 × half` along it either way) is gathered with its neighbours onto one pivot, where the two legs'
+ *  edges meet, and the outside of the turn swings round it as a fan. `z` is the pivot's one height (the mean of the
+ *  points gathered there), else null: the path's own. */
+export function stripEdges(coords: readonly XYZ[], half: number): { left: [number, number, number | null][]; right: [number, number, number | null][] } {
+  const n = coords.length;
+  const dir: [number, number][] = [], along = new Float64Array(n);
+  const left: [number, number, number | null][] = [], right: [number, number, number | null][] = [];
+  for (let i = 0; i < n; i++) {
+    const p = coords[i]!, a = coords[Math.max(0, i - 1)]!, b = coords[Math.min(n - 1, i + 1)]!;
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len > 1e-9) { dx /= len; dy /= len; } else [dx, dy] = dir[i - 1] ?? [1, 0];
+    dir.push([dx, dy]);
+    if (i) along[i] = along[i - 1]! + Math.hypot(p[0] - coords[i - 1]![0], p[1] - coords[i - 1]![1]);
+    left.push([p[0] - dy * half, p[1] + dx * half, null]);
+    right.push([p[0] + dy * half, p[1] - dx * half, null]);
+  }
+  const reach = 4 * half, inside = (0.98 * half) ** 2;
+  for (const side of [left, right]) {
+    const bad = new Uint8Array(n);
+    let j0 = 0, any = false;
+    for (let i = 0; i < n; i++) {
+      while (j0 < n - 2 && along[j0 + 1]! < along[i]! - reach) j0++;
+      const [qx, qy] = side[i]!;
+      for (let j = j0; j < n - 1 && along[j]! <= along[i]! + reach; j++) {
+        const a = coords[j]!, b = coords[j + 1]!, ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
+        const t = l2 > 0 ? Math.min(1, Math.max(0, ((qx - a[0]) * ex + (qy - a[1]) * ey) / l2)) : 0;
+        const ox = qx - a[0] - t * ex, oy = qy - a[1] - t * ey;
+        if (ox * ox + oy * oy < inside) { bad[i] = 1; any = true; break; }
+      }
+    }
+    if (!any) continue;
+    for (let i = 0; i < n;) {
+      if (!bad[i]) { i++; continue; }
+      let last = i;
+      while (last + 1 < n && bad[last + 1]) last++;
+      const A = i > 0 ? side[i - 1]! : null, B = last + 1 < n ? side[last + 1]! : null;
+      let pivot: [number, number] | null = A && B ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : A ? [A[0], A[1]] : B ? [B[0], B[1]] : null;
+      if (A && B) {
+        // where the edge before the turn, carried on, meets the edge after it, carried back: the inside corner
+        const [ax, ay] = dir[i - 1]!, [bx, by] = dir[last + 1]!, cross = ax * by - ay * bx;
+        if (Math.abs(cross) > 0.05) {
+          const t = ((B[0] - A[0]) * by - (B[1] - A[1]) * bx) / cross, u = ((B[0] - A[0]) * ay - (B[1] - A[1]) * ax) / cross;
+          const far = along[last + 1]! - along[i - 1]! + reach;
+          if (t > -1e-6 && u < 1e-6 && t < far && -u < far) pivot = [A[0] + ax * t, A[1] + ay * t];
+        }
+      }
+      if (pivot) {
+        let z = 0;
+        for (let k = i; k <= last; k++) z += coords[k]![2] / (last - i + 1);
+        for (let k = i; k <= last; k++) side[k] = [pivot[0], pivot[1], z];
+      }
+      i = last + 1;
+    }
+  }
+  return { left, right };
+}
+
 /** A line proposal as a strip of its width draped along its path, `liftM` above it, painted for its type;
- *  a tree-lined street also gets trees along it. Built in world-local metres (x east, y up, z south). */
+ *  a tree-lined street also gets trees along it. Built in world-local metres (x east, y up, z south). The strip is one
+ *  layer wherever its path turns (`stripEdges`), every triangle facing up; a path that crosses itself lies over itself
+ *  in the order drawn, the same from every side, since a draped surface writes no depth (`drapeOrder`). */
 export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number, typeId: string, color: string, liftM = 0.08): Group {
   const g = new Group();
   const n = coords.length;
   if (n < 2) return g;
-  const pos = new Float32Array(n * 2 * 3), uv = new Float32Array(n * 2 * 2), half = widthM / 2;
+  const pos = new Float32Array(n * 2 * 3), uv = new Float32Array(n * 2 * 2);
+  const { left, right } = stripEdges(coords, widthM / 2);
   let along = 0;
   for (let i = 0; i < n; i++) {
-    const p = coords[i]!, a = coords[Math.max(0, i - 1)]!, b = coords[Math.min(n - 1, i + 1)]!;
-    let dx = b[0] - a[0], dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len; dy /= len;
+    const p = coords[i]!, l = left[i]!, r = right[i]!;
     if (i) along += Math.hypot(p[0] - coords[i - 1]![0], p[1] - coords[i - 1]![1]);
-    // left and right of the direction of travel, in local metres (north = +y), then into the world (z = -y)
-    const lx = p[0] - dy * half, ly = p[1] + dx * half, rx = p[0] + dy * half, ry = p[1] - dx * half;
-    pos.set([lx, p[2] + liftM, -ly, rx, p[2] + liftM, -ry], i * 6);
+    // local metres (north = +y) into the world (z = -y)
+    pos.set([l[0], (l[2] ?? p[2]) + liftM, -l[1], r[0], (r[2] ?? p[2]) + liftM, -r[1]], i * 6);
     uv.set([0, along / 4, 1, along / 4], i * 4);
   }
+  // two triangles per step of the path, each wound to face up; one with no area (both its points on a pivot) left out
   const idx: number[] = [];
-  for (let i = 0; i + 1 < n; i++) { const a = 2 * i; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  const up = (a: number, b: number, c: number) => {
+    const y = (pos[b * 3 + 2]! - pos[a * 3 + 2]!) * (pos[c * 3]! - pos[a * 3]!) - (pos[b * 3]! - pos[a * 3]!) * (pos[c * 3 + 2]! - pos[a * 3 + 2]!);
+    if (Math.abs(y) < 1e-9) return;
+    if (y > 0) idx.push(a, b, c); else idx.push(a, c, b);
+  };
+  for (let i = 0; i + 1 < n; i++) { const a = 2 * i; up(a, a + 1, a + 2); up(a + 1, a + 3, a + 2); }
   const geo = new BufferGeometry();
   geo.setAttribute("position", new BufferAttribute(pos, 3));
   geo.setAttribute("uv", new BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = new MeshLambertMaterial({ map: laneTexture(lanePaint(typeId, color)), side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const strip = new Mesh(geo, mat);
+  const paint = lanePaint(typeId, color), map = laneTexture(paint);
+  const mat = new MeshLambertMaterial({ ...(map ? { map } : { color: paint.fill }), side: DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const strip = draped(new Mesh(geo, mat), "line", widthM);
   strip.userData.ownMaterial = true;
   g.add(strip);
   if (typeId === "add-tree-lined-street") {

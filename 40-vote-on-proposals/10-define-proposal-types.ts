@@ -5,6 +5,7 @@
 import { AREA, type Area, type AreaType } from "@show-the-ground/12-know-the-area";
 import hierarchy from "./nyc-proposal-types.json";
 import families from "./proposal-families.json";
+import sizes from "./proposal-sizes.json";
 import { CHANGES_FAMILY_ID, familyOf, typeColor } from "./12-group-the-types";
 
 export type Kind = "point" | "line";
@@ -21,14 +22,50 @@ export interface ProposalType {
   color: string;       // the family hue at the type's own lightness (12-group-the-types.ts)
 }
 
-export const WIDTH_LIMITS: Record<Kind, { min: number; max: number }> = {
-  line: { min: 0.1, max: 30 },
-  point: { min: 0.3, max: 40 },
-};
+/** The general limits of a kind (m): a place's width and length, a line's width. A type's own row is never wider. */
+export const WIDTH_LIMITS: Record<Kind, { min: number; max: number }> = sizes.kinds;
 
-export function clampWidth(kind: Kind, w: number): number {
-  const { min, max } = WIDTH_LIMITS[kind];
+/** The smallest and largest size each type may be given (proposal-sizes.json, with the reason for each row): a real
+ *  food truck is 5 to 9 m, a tree's crown at most 20 m, a drinking fountain one size. Brook and Morwenna, 2026-11-20:
+ *  every place could be drawn to 40 m, and past three times its default a model stopped growing inside its outline. A
+ *  model follows its drawing from the row's smallest to its largest (15-model-each-proposal.ts; the test there holds
+ *  it), so within the limits the two agree. A stored proposal beyond its row is left as it is, never clamped on a read. */
+const SIZE_ROWS = sizes.types as Record<string, { kind: string; min: number; max: number; why: string }>;
+export interface SizeLimits { min: number; max: number }
+/** The limits for a drawing of `kind` and this type: the type's row when it is a row for that kind, else the kind's
+ *  general limits (no type named, a change to what is there, an area's own type, a named path resolved to a place's type). */
+export function sizeLimitsOf(typeId: string | null | undefined, kind: Kind): SizeLimits {
+  const row = typeId ? SIZE_ROWS[typeId] : undefined;
+  return row && row.kind === kind ? { min: row.min, max: row.max } : WIDTH_LIMITS[kind];
+}
+/** Whether a drawing is within its type's limits, as `clampSide` holds it: no side over the largest, and its longer
+ *  side not under the smallest. One that is not was stored before the limits (or by another client). */
+export function withinLimits(s: { kind: Kind; typeId: string; widthM: number; lengthM?: number | null }): boolean {
+  const { min, max } = sizeLimitsOf(s.typeId, s.kind), l = s.kind === "point" && s.lengthM ? s.lengthM : s.widthM;
+  return Math.max(s.widthM, l) <= max + 1e-6 && Math.max(s.widthM, l) >= min - 1e-6;
+}
+/** Whether a type has one size only (a signal pole, a drinking fountain): nothing to drag. */
+export function isOneSize(typeId: string): boolean {
+  const row = SIZE_ROWS[typeId];
+  return !!row && row.min === row.max;
+}
+
+/** A size held to what its type may be given (`sizeLimitsOf`); without a type, to the kind's general limits. */
+export function clampWidth(kind: Kind, w: number, typeId?: string | null): number {
+  const { min, max } = sizeLimitsOf(typeId, kind);
   return Math.min(max, Math.max(min, w));
+}
+
+/** One side of a rectangle (its width or its length) held to its type, given the other side. A type's smallest is the
+ *  thing's size, its longer side: a bench 1.8 m long is 0.6 m deep, a tennis court 23.77 by 10.97 m. So the largest
+ *  holds for both sides, the smallest for the longer one, and the shorter side keeps the kind's general smallest; a
+ *  side may not shrink so far that the longer of the two falls under the type's smallest. The API's check reads the
+ *  same (50-serve-the-votes.py). A type of one size has one size both ways. */
+export function clampSide(kind: Kind, typeId: string | null | undefined, side: number, other: number): number {
+  const { min, max } = sizeLimitsOf(typeId, kind);
+  if (min === max) return min;
+  const least = other >= min - 1e-9 ? WIDTH_LIMITS[kind].min : min;
+  return Math.min(max, Math.max(least, side));
 }
 
 export function slug(label: string): string {

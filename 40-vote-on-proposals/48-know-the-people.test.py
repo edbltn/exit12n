@@ -65,7 +65,7 @@ def test_ip_counting_names_the_counting_hash(tmp_path, monkeypatch):
 
 def test_sign_in_is_off_until_configured(tmp_path, monkeypatch):
     c, _, _ = make_client(tmp_path, monkeypatch)
-    assert c.get("/api/auth/session", headers=A).json() == {"enabled": False, "signedIn": False, "name": None, "fake": False}
+    assert c.get("/api/auth/session", headers=A).json() == {"enabled": False, "signedIn": False, "name": None, "fake": False, "admin": False}
     assert c.post("/api/auth/start", headers=A).status_code == 404
     assert c.get("/api/auth/login", follow_redirects=False).status_code == 404
     assert c.get("/api/auth/callback", follow_redirects=False).status_code == 404
@@ -86,7 +86,7 @@ def test_sign_in_round_trip_with_the_tenant_mocked(tmp_path, monkeypatch):
         return {"id_token": fake_id_token({"sub": "google-oauth2|42", "name": "Maya Lopez", "email": "maya@example.org"})}
     monkeypatch.setattr(auth, "_post_form", fake_post)
 
-    assert c.get("/api/auth/session", headers=A).json() == {"enabled": True, "signedIn": False, "name": None, "fake": False}
+    assert c.get("/api/auth/session", headers=A).json() == {"enabled": True, "signedIn": False, "name": None, "fake": False, "admin": False}
     c.put("/api/me", json={"name": "Amber Capybara"}, headers=A)
     ticket = c.post("/api/auth/start", headers=A).json()["ticket"]
     assert c.get("/api/auth/login", params={"ticket": "forged.value"}, follow_redirects=False).status_code == 400
@@ -108,13 +108,14 @@ def test_sign_in_round_trip_with_the_tenant_mocked(tmp_path, monkeypatch):
     ok = c.get("/api/auth/callback", params={"state": state, "code": "the-code"}, follow_redirects=False)
     assert ok.headers["location"].startswith("https://sphericalharmonics.org/exit12n/?x=1#signed-in=")
     code = parse_qs(urlsplit(ok.headers["location"]).fragment)["signed-in"][0]
-    redeemed = c.post("/api/auth/redeem", json={"code": code}, headers=B).json()
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=B).status_code == 401  # only the browser that asked
+    redeemed = c.post("/api/auth/redeem", json={"code": code}, headers=A).json()
     assert redeemed["rotateDevice"] is True
     signed_headers = {**B, "Authorization": "Bearer " + redeemed["token"]}
     assert c.get("/api/me", headers=A).status_code == 401
     assert sent[0]["url"] == "https://tenant.example.auth0.com/oauth/token" and sent[0]["code"] == "the-code"
     assert sent[0]["client_secret"] == "shh" and len(sent[0]["code_verifier"]) >= 43
-    assert c.get("/api/auth/session", headers=signed_headers).json() == {"enabled": True, "signedIn": True, "name": "Maya Lopez", "fake": False}
+    assert c.get("/api/auth/session", headers=signed_headers).json() == {"enabled": True, "signedIn": True, "name": "Maya Lopez", "fake": False, "admin": False}
     assert c.get("/api/people").json()["names"][api.hash_id("voter-aaaaaaaa")] == "Maya Lopez"
     assert people.subject_of(api.app.state.store, api.hash_id("voter-aaaaaaaa")) == "google-oauth2|42"
     assert c.get("/api/auth/session", headers=B).json()["signedIn"] is False  # another browser is not signed in

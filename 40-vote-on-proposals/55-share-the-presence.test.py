@@ -71,7 +71,7 @@ def test_votes_edits_and_deletes_are_announced(tmp_path, monkeypatch):
         hello(ws)
         c.post("/api/submissions/sub-000042/vote", json={"dir": 1}, headers=h)
         assert ws.receive_json() == {"t": "changed", "kind": "vote", "id": "sub-000042"}
-        c.put("/api/submissions/sub-000042", json={**SUB, "widthM": 3}, headers=h)
+        c.put("/api/submissions/sub-000042", json={**SUB, "widthM": 2.2}, headers=h)
         assert ws.receive_json() == {"t": "changed", "kind": "submission", "id": "sub-000042"}
         c.delete("/api/submissions/sub-000042", headers=h)
         assert ws.receive_json() == {"t": "changed", "kind": "deleted", "id": "sub-000042"}

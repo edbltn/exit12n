@@ -126,6 +126,7 @@ class SessionOut(BaseModel):
     enabled: bool
     signedIn: bool
     name: str | None
+    admin: bool = False
 
 
 class TicketOut(BaseModel):
@@ -152,7 +153,7 @@ def session(request: Request, x_voter_id: str | None = Header(default=None)) -> 
     user = store.user_state(device) if device else None
     signed = bool(user and user["kind"] == "account")
     row = row_of(store, device) if signed else None
-    return {"enabled": auth.accounts_mode() != "off", "signedIn": signed, "name": row["name"] if row else None, "fake": auth.fake_enabled()}
+    return {"enabled": auth.accounts_mode() != "off", "signedIn": signed, "name": row["name"] if row else None, "fake": auth.fake_enabled(), "admin": auth.is_admin(user)}
 
 
 @router.post("/auth/start", response_model=TicketOut)
@@ -164,16 +165,19 @@ def start(request: Request, x_voter_id: str | None = Header(default=None)) -> di
 
 
 @router.get("/auth/login")
-def login(request: Request, ticket: str = "", returnTo: str = "") -> RedirectResponse:
+def login(request: Request, ticket: str = "", returnTo: str = "", connection: str = "") -> RedirectResponse:
+    """To the tenant; `connection=google` goes straight to Google's own page (Sign in with Google)."""
     _require_auth()
     if auth.fake_enabled() and not auth.is_configured():
         raise HTTPException(400, "use the local fake sign-in route")
+    if connection and connection not in auth.CONNECTIONS:
+        raise HTTPException(400, "unknown way to sign in")
     who = auth.read_signed(ticket, "ticket", auth.TICKET_MAX_AGE)
     if not who:
         raise HTTPException(400, "the sign-in ticket is missing or expired: start again from the page")
     state, verifier = auth.new_state(), auth.new_verifier()
     tx = auth.sign({"st": state, "v": verifier, "rt": auth.safe_return_to(returnTo, _allowed_origins()), "dev": who["dev"], "cnt": who["cnt"]}, "tx")
-    out = RedirectResponse(auth.authorize_url(state, verifier), status_code=302)
+    out = RedirectResponse(auth.authorize_url(state, verifier, connection or None), status_code=302)
     out.set_cookie(auth.TX_COOKIE, tx, max_age=auth.TX_MAX_AGE, path="/api/auth", httponly=True, samesite="lax", secure=request.url.scheme == "https")
     return out
 
@@ -194,7 +198,7 @@ def callback(request: Request, state: str = "", code: str = "", error: str = "")
         if claims:
             store = _store(request)
             try:
-                redeem = auth.complete_sign_in(store, tx["dev"], tx["cnt"], str(claims["sub"]), clean_name(auth.display_name(claims)) or "City Edit user", _now())
+                redeem = auth.complete_sign_in(store, tx["dev"], tx["cnt"], str(claims["sub"]), clean_name(auth.display_name(claims)) or "City Edit user", _now(), auth.verified_google_email(claims))
                 outcome = "signed-in=" + redeem
             except ValueError:
                 pass
@@ -215,15 +219,19 @@ class RedeemOut(BaseModel):
 
 
 @router.post("/auth/redeem", response_model=RedeemOut)
-def redeem(body: RedeemIn, request: Request) -> dict:
-    answer = auth.redeem_code(_store(request), body.code, _now())
+def redeem(body: RedeemIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    # the browser is named by its header alone: its row may have just become the account, which `identity` refuses bare
+    import serve_the_votes
+    device = serve_the_votes.hash_id(x_voter_id) if x_voter_id and 8 <= len(x_voter_id) <= 128 else None
+    answer = auth.redeem_code(_store(request), body.code, _now(), device)
     if answer is None:
         raise HTTPException(401, "session ended")
     return answer
 
 
 @router.get("/auth/fake")
-def fake(request: Request, sub: str = "", name: str = "Local user", ticket: str = "", returnTo: str = "") -> RedirectResponse:
+def fake(request: Request, sub: str = "", name: str = "Local user", ticket: str = "", returnTo: str = "", email: str = "") -> RedirectResponse:
+    """The local stand-in for the tenant (never on Cloud Run). `email` stands for an address Google vouches for."""
     if not auth.fake_enabled():
         raise HTTPException(404, "not found")
     who = auth.read_signed(ticket, "ticket", auth.TICKET_MAX_AGE)
@@ -231,7 +239,8 @@ def fake(request: Request, sub: str = "", name: str = "Local user", ticket: str 
         raise HTTPException(400, "start again from the page")
     back = auth.safe_return_to(returnTo, _allowed_origins()).split("#")[0]
     try:
-        code = auth.complete_sign_in(_store(request), who["dev"], who["cnt"], sub, clean_name(name) or "Local user", _now())
+        kept = auth.verified_google_email({"sub": auth.GOOGLE_SUBJECT + sub, "email": email, "email_verified": True}) if email else None
+        code = auth.complete_sign_in(_store(request), who["dev"], who["cnt"], sub, clean_name(name) or "Local user", _now(), kept)
     except ValueError:
         return RedirectResponse(back + "#sign-in-failed", status_code=302)
     return RedirectResponse(back + "#signed-in=" + code, status_code=302)

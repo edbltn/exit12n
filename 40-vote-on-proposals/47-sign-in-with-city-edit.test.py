@@ -105,7 +105,7 @@ def test_fake_auth_is_refused_whenever_k_service_is_set(client, monkeypatch, clo
 def test_fake_auth_requires_explicit_flag_and_authorization_is_cors_allowed(client, monkeypatch):
     c, _ = client
     assert c.get("/api/health").json()["accounts"] == "fake"
-    assert c.get("/api/auth/session", headers=A).json() == {"enabled": True, "signedIn": False, "name": None, "fake": True}
+    assert c.get("/api/auth/session", headers=A).json() == {"enabled": True, "signedIn": False, "name": None, "fake": True, "admin": False}
     monkeypatch.setenv("EXIT12N_FAKE_AUTH", "0")
     assert c.get("/api/auth/fake?sub=attacker", follow_redirects=False).status_code == 404
     r = c.options("/api/me", headers={"Origin": "http://localhost:53191", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "Authorization,X-Voter-Id"})

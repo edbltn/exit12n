@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { LINE_KINDS, decodeTile } from "./44-lay-the-streets";
+import { LINE_KINDS, decodeTile, sinksTheGround } from "./44-lay-the-streets";
 import { palette } from "./38-choose-the-palette";
 
 describe("decodeTile", () => {
@@ -33,5 +33,12 @@ describe("LINE_KINDS", () => {
     // under the steel and the ties: the ballast comes first, so its triangles draw first in each tile
     expect(LINE_KINDS.findIndex((k) => k.name === "ballast")).toBeLessThan(LINE_KINDS.findIndex((k) => k.name === "steel"));
     expect(LINE_KINDS.findIndex((k) => k.name === "steel")).toBeLessThan(LINE_KINDS.findIndex((k) => k.name === "tie"));
+  });
+});
+
+describe("sinksTheGround", () => {
+  it("lowers the terrain under every surface class but the river and the curbs' faces", () => {
+    // 70-lay-the-streets.py's CLASSES: 0 roadbed, 1 median, 2 sidewalk, 3 footway, 4 lawn, 5 water, 6 curb, 7 to 11 the play areas and plazas
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].filter(sinksTheGround)).toEqual([0, 1, 2, 3, 4, 7, 8, 9, 10, 11]);
   });
 });

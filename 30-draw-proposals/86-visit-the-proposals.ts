@@ -22,7 +22,8 @@ import type { DrawTools } from "./00-draw-proposals";
 import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { mountSuggestionSlot } from "./63-suggest-instead";
-import { jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
+import { clearUpAsAdmin } from "./85-clear-up-as-admin";
+import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
 
@@ -188,10 +189,10 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
 
   // ── the top proposals: the dock's button and its list ──
   const button = document.createElement("button");
-  button.type = "button"; button.className = "dock-button"; button.id = "top-button";
+  button.type = "button"; button.className = ground.controls.bar ? "tool" : "dock-button"; button.id = "top-button";
   button.textContent = "Top proposals";
   button.setAttribute("aria-haspopup", "true"); button.setAttribute("aria-expanded", "false"); button.setAttribute("aria-controls", "top-list");
-  ground.controls.dock.start.appendChild(button);
+  if (ground.controls.bar) ground.controls.bar.row("top", button); else ground.controls.dock?.start.appendChild(button);
   const box = document.getElementById("top-list") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "top-list", className: "plate popover" }));
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-labelledby", "top-list-title");
@@ -362,13 +363,13 @@ function wireThePanel(w: PanelWiring): Visits {
   // a rename of a proposal changes its slug and its title; the address follows in place
   app.on("submissions", () => { stack.resync(); shell.refresh(); renderViews(); });
 
-  // ── the dock's Top proposals ──
+  // ── Top proposals: a row of the hamburger with the one bar, else the dock's ──
   const button = document.createElement("button");
-  button.type = "button"; button.className = "dock-button"; button.id = "top-button";
-  button.innerHTML = `Top<span class="top-rest"> proposals</span>`;   // "Top" alone where the dock is full (90); the words are the same for a reader
+  button.type = "button"; button.className = chrome.bar ? "tool" : "dock-button"; button.id = "top-button";
+  button.innerHTML = `Top<span class="top-rest"> proposals</span>`;   // "Top" alone where there is no room (90); the words are the same for a reader
   button.setAttribute("aria-label", "Top proposals");
   button.setAttribute("aria-controls", "panel-top");
-  chrome.dock.start.appendChild(button);
+  if (chrome.bar) chrome.bar.row("top", button); else chrome.dock?.start.appendChild(button);
   const paintButton = () => { const on = panel.current()?.kind === "top"; button.setAttribute("aria-pressed", String(on)); button.classList.toggle("active", on); };
   button.addEventListener("click", () => { app.setMenu(null); if (panel.current()?.kind === "top") { if (phone()) panel.open(null); } else panel.open({ kind: "top", phase: null }); });
 
@@ -387,15 +388,29 @@ function wireThePanel(w: PanelWiring): Visits {
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
     group.addEventListener("click", () => app.setGroupMode?.(!app.state.groupMode));
     // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
-    const dockGroup = Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon", title: "Select several: a tap adds or removes a proposal; a drag draws a box" });
+    // (with the one bar there is no dock: on a phone it is a row of the hamburger, under Mine, at its old id)
+    const toggleGroup = () => app.setGroupMode?.(!app.state.groupMode);
+    const dockGroup = chrome.bar ? chrome.addMoreRow("dock-select-several", "Select several", toggleGroup, 0)
+      : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
+    dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
     dockGroup.setAttribute("data-select-several", "");
     dockGroup.setAttribute("aria-label", "Select several");
     dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
-    dockGroup.innerHTML = SELECT_SEVERAL_GLYPH;
-    dockGroup.addEventListener("click", () => app.setGroupMode?.(!app.state.groupMode));
-    chrome.dock.start.appendChild(dockGroup);
+    if (!chrome.bar) { dockGroup.innerHTML = SELECT_SEVERAL_GLYPH; dockGroup.addEventListener("click", toggleGroup); chrome.dock?.start.appendChild(dockGroup); }
     app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup.setAttribute("aria-pressed", String(on)); });
-    shell.actions.appendChild(group);
+    // with the one bar the dotted box is nowhere on screen (Eric, 2026-11-20: "doesn't know what it does"): Select several is
+    // the hamburger's worded row alone, and while it is on a line under the bar says so, with Done to leave it
+    if (!chrome.bar) shell.actions.appendChild(group);
+    else {
+      const line = Object.assign(document.createElement("div"), { className: "plate status notice", id: "group-mode-line", hidden: true });
+      line.setAttribute("role", "status");
+      line.innerHTML = groupModeHtml(window.matchMedia("(pointer: coarse)").matches);
+      line.querySelector("#group-mode-done")!.addEventListener("click", () => app.setGroupMode?.(false));
+      (document.getElementById("chrome") ?? document.body).appendChild(line);
+      const show = (on: boolean) => { line.hidden = !on; };
+      app.on("group-mode", show);
+      show(!!app.state.groupMode);
+    }
   }
 
   // ── the views drawn here: Top, Mine, the joint ──
@@ -470,7 +485,9 @@ function wireThePanel(w: PanelWiring): Visits {
     } finally { painting = false; noteObserver?.takeRecords(); }
   }
   noteObserver?.observe(cardEl!, { childList: true });
-  function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); }
+  // admin mode (85): its Admin row and debug panel in the hamburger, its trash beside each proposal the views draw
+  const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
+  function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
   panel.on(() => { paintButton(); renderViews(); });
   for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
   paintButton(); renderViews();
