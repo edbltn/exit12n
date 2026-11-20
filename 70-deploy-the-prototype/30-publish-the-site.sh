@@ -79,6 +79,17 @@ git merge -q --ff-only origin/main
 echo "== copying dist/ into $SITE/$FOLDER/"
 mkdir -p "$FOLDER"
 rsync -a --delete --exclude .DS_Store "$DIST/" "$FOLDER/"
+# An ordinary publish says when it was made, in the site's build.json (dist/ is left as it was built): the loader takes
+# the site's copy ahead of a fast-lane pointer signed before that time (03-load-the-build.ts), which is how a deploy by
+# the Actions, who sign no pointer, shows. The fast lane's own site copy (EXIT12N_SITE_COPY) says none, so the pointer
+# that names that very build stays the later word.
+[ -n "${EXIT12N_SITE_COPY:-}" ] || python3 -c '
+import json, sys, time
+with open(sys.argv[1]) as f:
+    info = json.load(f)
+info["publishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+with open(sys.argv[1], "w") as f:
+    json.dump(info, f, indent=1)' "$FOLDER/build.json"
 git add -- "$FOLDER"   # Git 2: new, changed and removed files, under this folder only
 if git diff --cached --quiet -- "$FOLDER"; then
   echo "== nothing changed in $FOLDER/"

@@ -40,6 +40,8 @@
 #      still gate the flip, started before the build and run beside it, the upload and the API's revision, but no
 #      headless stage does, so a ship never waits for the machine's headless lock. The load a phone will make (check 79) runs after the flip instead, and a release that fails it is
 #      rolled back to the release before, unless --keep was given; either way the command says which and exits with 5.
+#      Only a verdict undoes anything, and only given twice: a check that could not run (the headless lock busy for a
+#      quarter of an hour, a browser that did not start) leaves the release live, says so and exits with 7.
 #   "confirm" (production): the command refuses unless --confirm carries the token of a go given for this very commit
 #      (07-ship-in-turn.sh: one go, one publish, half an hour). --grant COMMIT gives it; that is the shepherd's step when
 #      Eric says "ship it", never the step of whoever ships. Such an environment ships only from its own branch.
@@ -71,6 +73,7 @@ VOICE_LOG="$(conf '"on" if e.get("voiceLog") else "off"')"   # whether this envi
 BUILDS="$(conf 'c["serviceUrl"]')" BUNDLES="$(conf 'c["apiBundles"]')" SITE="$(conf 'c["siteOrigin"]')"
 # the branch it serves, whether its gate is the light one, and whether it ships only on a go (the top of this file)
 LANE_BRANCH="$(conf 'e.get("branch") or ""')" LIGHT="$(conf '"1" if e.get("gate") == "light" else ""')" GUARDED="$(conf '"1" if e.get("confirm") else ""')"
+SITE_TOO="$(conf '"1" if e.get("site") == "newer" else ""')"   # the Actions publish this environment too
 # One ship or rollback of an environment at a time: the whole command runs holding the environment's turn
 # (07-ship-in-turn.sh), so nobody publishes while this one gates and the second look below cannot find another release.
 # Whoever asks while the turn is taken is told who holds it and waits, up to two hours; if this checkout's commit is
@@ -102,20 +105,26 @@ trap 'rm -f "$RUN/gate-pointer.json" "$RUN/pointer-new.json" "$RUN/auth.header";
 T0="$(now)"
 TIMES=""
 note() { TIMES="$TIMES$(printf '  %-34s %6s s' "$1" "$2")"$'\n'; }
-stop() { echo; echo "STOPPED: $1" >&2; echo "(logs: $RUN)" >&2; exit 1; }
+# (a light gate's unit jobs are running from before the preflight: a command that stops meanwhile ends them, each with an
+# interrupt, which pytest answers by putting away the database it started)
+GATE_JOBS=""
+stop() { for j in $GATE_JOBS; do pkill -INT -P "$j" 2>/dev/null || true; done; echo; echo "STOPPED: $1" >&2; echo "(logs: $RUN)" >&2; exit 1; }
 
 job() { # job NAME COMMAND...: run it in the background, keep its output, its exit code and its seconds
   local name="$1"; shift
   ( s="$(now)"; if "$@" > "$RUN/$name.log" 2>&1; then echo 0 > "$RUN/$name.exit"; else echo 1 > "$RUN/$name.exit"; fi; since "$s" > "$RUN/$name.secs" ) &
+  GATE_JOBS="$GATE_JOBS $!"
 }
 VITEST_EXCLUDE=""
 [ "$(git rev-parse --git-dir)" = .git ] || VITEST_EXCLUDE="--exclude 00-set-up/00-start-everything.test.ts"   # a worktree never runs the start script (it repoints the shared venv)
 # The light gate leaves out the deploy tools' own tests: they run this command and the rollback some thirty times with
 # stand-ins, which on this Mac is the slowest part of the suite by far, and they test the tools, not the page or the API
 # being shipped. The full gate, the Actions' check on every pull request and `npx vitest run` by hand still run them.
-# A test that fails there is tried twice more before it counts: the light gate's unit tests share the cores with the
-# build, the type check and pytest, and a test that times something can lose to them once.
-[ -z "$LIGHT" ] || VITEST_EXCLUDE="$VITEST_EXCLUDE --exclude 70-deploy-the-prototype/** --retry 2"
+# It also leaves out the checks that time something (the check-it-works folders' tests: "under 1.5 ms median"): on a Mac
+# shared with other agents a limit on the clock says more about the neighbours than about the commit (2026-11-20: one
+# failed three times running at a load average of 41). And a test that fails is tried twice more before it counts: the
+# unit tests share the cores with the build, the type check and pytest.
+[ -z "$LIGHT" ] || VITEST_EXCLUDE="$VITEST_EXCLUDE --exclude 70-deploy-the-prototype/** --exclude **/check-it-works/** --retry 2"
 the_unit_gates() {
   GATE0="$(now)"
   job types npx tsc --noEmit
@@ -172,11 +181,23 @@ PY
   POINTER_GENERATION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["generation"])' "$RUN/pointer-live.json" 2>/dev/null)" || stop "could not read the live pointer's generation. Nothing was published"
   LIVE_SEQ="$(field "$POINTER" 'v and v["seq"]')" LIVE_PAGE="$(field "$POINTER" 'v and v["client"]["build"]')"
   SITE_BUILD="$(field "$(cat "$RUN/site.json")" 'v and v.get("build")')"
+  # whether what the pages load is the site's copy: an ordinary publish (the Actions') made after the pointer was signed
+  SITE_LEADS="$(python3 -c '
+import json, sys
+from datetime import datetime
+when = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
+try:
+    site, pointer = json.load(open(sys.argv[1])) or {}, json.loads(sys.argv[2] or "null")
+    print("1" if site.get("publishedAt") and (not pointer or when(site["publishedAt"]) > when(pointer["signedAt"])) else "")
+except Exception:
+    print("")' "$RUN/site.json" "$POINTER")"
 }
 read_what_is_live
-WAS_LIVE="$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING"
+WAS_LIVE="$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING" WAS_PAGE="$LIVE_SEQ|$LIVE_PAGE"
+# what the pages loaded before this ship, for the way back: a release of the lane, or a deploy by the Actions
+WAS_THE_ACTIONS=""; [ -z "$SITE_TOO" ] || [ -z "$SITE_LEADS" ] || WAS_THE_ACTIONS="$SITE_BUILD"
 echo "== shipping $BUILD to $ENVIRONMENT"
-echo "   live now: release ${LIVE_SEQ:-none}, page ${LIVE_PAGE:-(the site copy)}, API ${LIVE_API_BUILD:-?} on $SERVING, site copy ${SITE_BUILD:-?}"
+echo "   live now: release ${LIVE_SEQ:-none}, page ${LIVE_PAGE:-(the site copy)}, API ${LIVE_API_BUILD:-?} on $SERVING, site copy ${SITE_BUILD:-?}${WAS_THE_ACTIONS:+ (published by the Actions since: it is what the pages load)}"
 # Everything that is live must be in what is about to go out: a build's name ends in its commit.
 for live in "$LIVE_PAGE" "$LIVE_API_BUILD" "$SITE_BUILD"; do
   c="${live##*-}"
@@ -189,7 +210,19 @@ note "preflight (git, what is live)" "$(since "$t")"
 
 # ── 2. the page ──────────────────────────────────────────────────────────
 t="$(now)"
-EXIT12N_API_URL="$API_URL/api" EXIT12N_SKIP_TYPES=1 "$HERE/10-build-the-client.sh" --env "$ENVIRONMENT" > "$RUN/build.log" 2>&1 || { tail -30 "$RUN/build.log"; stop "the build failed"; }
+# The address the page calls the API at: the service's own, or, where the Actions publish this environment too and build
+# its page against a shield (.github/workflows/deploy.yml: the repository variable EXIT12N_SHIELD_URL_<ENV>), that
+# shield, so a release of the lane and a deploy of theirs never differ in it. GitHub is asked; no answer stops the ship.
+PAGE_API="$API_URL"
+if [ -n "$SITE_TOO" ]; then
+  SHIELD_VAR="EXIT12N_SHIELD_URL_$(printf '%s' "$ENVIRONMENT" | tr 'a-z-' 'A-Z_')"
+  if SHIELD="$(gh variable get "$SHIELD_VAR" 2> "$RUN/shield.err")"; then
+    [ -z "$SHIELD" ] || { PAGE_API="${SHIELD%/}"; echo "   the page calls the API through the shield, $PAGE_API (the Actions' $SHIELD_VAR)"; }
+  elif ! grep -qi "not found" "$RUN/shield.err"; then
+    stop "could not ask GitHub whether the Actions build this page against a shield ($SHIELD_VAR): $(head -c 200 "$RUN/shield.err"). Nothing was published"
+  fi
+fi
+EXIT12N_API_URL="$PAGE_API/api" EXIT12N_SKIP_TYPES=1 "$HERE/10-build-the-client.sh" --env "$ENVIRONMENT" > "$RUN/build.log" 2>&1 || { tail -30 "$RUN/build.log"; stop "the build failed"; }
 note "build the page" "$(since "$t")"
 
 # ── 3. the gates, the upload and the API revision, at once ──────────────
@@ -255,6 +288,7 @@ TAG="c-$(git rev-parse --short=7 HEAD)"   # this run's own address for its candi
 untag() { [ ! -f "$RUN/api.tagged" ] || { rm -f "$RUN/api.tagged"; ( gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --quiet --remove-tags "$TAG" > "$RUN/untag.log" 2>&1 & ); }; }
 job api api_revision
 wait
+GATE_JOBS=""
 
 failed=""
 for j in types vitest pytest tree headless api; do
@@ -297,7 +331,13 @@ fi
 # would go out on top of it, so stop and let it be merged first. The pointer is flipped only if it is still this one.
 t="$(now)"
 read_what_is_live
-if [ "$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING" != "$WAS_LIVE" ]; then
+if [ "$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING" != "$WAS_LIVE" ] && [ "$LIVE_SEQ|$LIVE_PAGE" = "$WAS_PAGE" ] && [ "$LIVE_API_BUILD" = "$BUILD" ]; then
+  # The one change that is no surprise: the API of this very commit, deployed in full meanwhile (a push to main starts
+  # the Actions' deploy of the commit a production ship is gating). The release goes out on that revision, image and
+  # code agreeing, and the candidate this command made gets no traffic.
+  echo "   the API of this commit was deployed in full while the gate ran (the Actions', on $SERVING): the release goes out on it"
+  API_STATE=theirs API_REV="$SERVING" API_BUILD="$BUILD" API_BUNDLE="$LIVE_BUNDLE"
+elif [ "$LIVE_SEQ|$LIVE_PAGE|$LIVE_API_BUILD|$SERVING" != "$WAS_LIVE" ]; then
   untag
   stop "someone published while the gate ran (live is now release ${LIVE_SEQ:-none}, page ${LIVE_PAGE:-?}, API ${LIVE_API_BUILD:-?}): git fetch, merge the branch that holds it, and run this again. Nothing was published"
 fi
@@ -334,29 +374,57 @@ if [ "$(field "$(cat "$RUN/candidate.json")" 'v.get("samePage")')" = True ]; the
 else
   echo "   An open page takes it within about 10 s, at a moment when nothing is in progress."
 fi
-echo "   Undo: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to ${LIVE_SEQ:-$SEQ}"
+if [ -n "$WAS_THE_ACTIONS" ]; then
+  echo "   Undo: what the pages loaded before was the Actions' deploy of $WAS_THE_ACTIONS, not a release of the lane: deploy it again (gh workflow run deploy.yml --ref ${WAS_THE_ACTIONS##*-} -f environment=$ENVIRONMENT), or ship a fix"
+else
+  echo "   Undo: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to ${LIVE_SEQ:-$SEQ}"
+fi
 echo "   Logs: $RUN"
 
 # ── 5. afterwards (not counted): the load, where the gate was light; then the site's copy ───────────────────────
 # The load a phone makes, through the loader, the builds service and the pointer that is now live (check 79), in its turn
 # with the machine's other headless work. A release that fails it goes back to the one before, unless --keep.
-FAILED_LOAD=""
+# It is undone only on a verdict, given twice: the check failing once (a blip of the live API, of the machine) is tried
+# again, and a check that gave no verdict (no turn in the headless lock in a quarter of an hour, a browser that did not
+# start) undoes nothing: the release stays live and the command says the load was not checked, and ends with 7.
+FAILED_LOAD="" UNCHECKED_LOAD=""
+check_the_load() { # 0: PASS; 1: a FAIL verdict; 2: no verdict
+  local rc=0
+  lockf -k -t 900 /tmp/exit12n-headless.lock node check-it-works/79-load-through-the-loader.mjs --dist dist --pointer "$RUN/pointer-new.json" --site "$SITE/$FOLDER/" --gl "$GL" --out "$RUN/shots/after-79.png" > "$RUN/after-79.log" 2>&1 || rc=$?
+  [ "$rc" != 0 ] || return 0
+  [ "$rc" != 75 ] || { echo "no turn in the machine's headless lock in 15 minutes" >> "$RUN/after-79.log"; return 2; }
+  grep -q "^Load through the loader: FAIL" "$RUN/after-79.log" && return 1
+  return 2
+}
 if [ -n "$LIGHT" ]; then
   echo "== now the load a phone makes (check 79), through the loader, the builds service and the pointer just published"
   GL=swiftshader; [ "$(uname)" != Darwin ] || GL=metal
-  if lockf -k -t 900 /tmp/exit12n-headless.lock node check-it-works/79-load-through-the-loader.mjs --dist dist --pointer "$RUN/pointer-new.json" --site "$SITE/$FOLDER/" --gl "$GL" --out "$RUN/shots/after-79.png" > "$RUN/after-79.log" 2>&1; then
+  LOAD=0; check_the_load || LOAD=$?
+  if [ "$LOAD" != 0 ] && ! grep -q "no turn in the machine's headless lock" "$RUN/after-79.log"; then
+    cp "$RUN/after-79.log" "$RUN/after-79-first.log"
+    echo "   the check did not pass ($(grep -hE "FAIL|stopped|rror" "$RUN/after-79.log" | head -1 | cut -c1-160)): once more before anything is undone"
+    LOAD=0; check_the_load || LOAD=$?
+  fi
+  if [ "$LOAD" = 0 ]; then
     grep -hE "^loaded in|^Load through the loader" "$RUN/after-79.log" | sed 's/^/   /' || true
+  elif [ "$LOAD" = 2 ]; then
+    UNCHECKED_LOAD=1
+    echo "!! THE LOAD WAS NOT CHECKED ($(tail -1 "$RUN/after-79.log" | cut -c1-200)): release $SEQ stays live. Check it: lockf -k /tmp/exit12n-headless.lock node check-it-works/79-load-through-the-loader.mjs --url $SITE/$FOLDER/ --expect service" >&2
   else
     FAILED_LOAD=1
     grep -hE "FAIL|stopped" "$RUN/after-79.log" | head -8 | sed 's/^/   /' >&2 || true
     if [ -n "$KEEP" ]; then
-      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, $RUN/after-79.log). --keep was given: release $SEQ stays live." >&2
+      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, twice; $RUN/after-79.log). --keep was given: release $SEQ stays live." >&2
       echo "!! Undo: 70-deploy-the-prototype/85-roll-back-a-release.sh --env $ENVIRONMENT --to ${LIVE_SEQ:-SEQ}" >&2
+    elif [ -n "$WAS_THE_ACTIONS" ]; then
+      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, twice; $RUN/after-79.log), and what was live before this ship was the Actions' deploy of $WAS_THE_ACTIONS (the API on $(echo "$WAS_LIVE" | cut -d'|' -f4)), not a release of the lane: there is no release to go back to that is it. Release $SEQ stays live." >&2
+      echo "!! Put the Actions' deploy back (gh workflow run deploy.yml --ref ${WAS_THE_ACTIONS##*-} -f environment=$ENVIRONMENT), or ship a fix." >&2
+      exit 5
     elif [ -z "$LIVE_SEQ" ]; then
-      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, $RUN/after-79.log), and release $SEQ is this environment's first: there is no release to go back to. It stays live; ship a fix, or deploy the page the full way." >&2
+      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, twice; $RUN/after-79.log), and release $SEQ is this environment's first: there is no release to go back to. It stays live; ship a fix, or deploy the page the full way." >&2
       exit 5
     else
-      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, $RUN/after-79.log): going back to release $LIVE_SEQ, the page and the API together (--keep leaves a release that fails live)" >&2
+      echo "!! THE LOAD FAILED AFTER THE FLIP (check 79, twice; $RUN/after-79.log): going back to release $LIVE_SEQ, the page and the API together (--keep leaves a release that fails live)" >&2
       # in this command's own turn, which it holds to its end
       if EXIT12N_TURN_WHAT="back to release $LIVE_SEQ" "$HERE/85-roll-back-a-release.sh" --env "$ENVIRONMENT" --to "$LIVE_SEQ"; then
         echo "!! ROLLED BACK to release $LIVE_SEQ: release $SEQ ($BUILD) is not live. Fix it, commit, push and ship again; or ship with --keep to look at it on the page." >&2
@@ -379,3 +447,4 @@ if [ -n "$SITE_COPY" ]; then
   fi
 fi
 [ -z "$FAILED_LOAD" ] || exit 5
+[ -z "$UNCHECKED_LOAD" ] || exit 7

@@ -148,7 +148,9 @@ need_the_go() {
     echo "REFUSED: $env takes the fast lane only on a go: Eric says \"ship it\", the shepherd gives the go (80-ship-a-fix.sh --env $env --grant COMMIT) and passes its token, and the command is run with --confirm TOKEN. Nothing was done" >&2
     return 1
   fi
-  read -r token what at < "$(go_file "$env")" 2>/dev/null || true
+  local file; file="$(go_file "$env")"
+  [ ! -r "$file" ] || read -r token what at < "$file" || true
+  case "$at" in ''|*[!0-9]*) at=0 ;; esac   # its time is digits, or it is no time (and the go has run out)
   if [ -z "$token" ]; then echo "REFUSED: no go has been given for $env (the shepherd gives it: 80-ship-a-fix.sh --env $env --grant COMMIT). Nothing was done" >&2; return 1; fi
   if [ "$given" != "$token" ]; then echo "REFUSED: that is not the token of the go that was given for $env. Nothing was done" >&2; return 1; fi
   if [ "$what" != "$want" ]; then echo "REFUSED: the go was given for ${what:0:7}, not for ${want:0:7}: a go is for one commit (or for going back). Nothing was done" >&2; return 1; fi
@@ -164,6 +166,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -euo pipefail
   [ $# -ge 2 ] || { echo "usage: 07-ship-in-turn.sh ENV COMMAND ARGS...  (runs COMMAND holding ENV's ship turn)" >&2; exit 2; }
   TURN_ENV="$1"; shift
+  # a turn is an environment's: a name the fast lane does not have would lock a turn nobody else takes
+  python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["envs"] else 1)' "$(cd "$(dirname "$0")" && pwd)/fast-lane.json" "$TURN_ENV" 2>/dev/null \
+    || { echo "07-ship-in-turn.sh: $TURN_ENV is not one of the fast lane's environments (fast-lane.json): no turn was taken and nothing was run" >&2; exit 2; }
   take_the_ship_turn "$TURN_ENV" "$*" "$0" "$TURN_ENV" "$@"
   exec "$@"
 fi

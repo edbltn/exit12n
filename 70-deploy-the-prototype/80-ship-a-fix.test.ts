@@ -35,11 +35,20 @@ interface World {
   args?: string[];
   /** The commit at the head of the branch on origin (the checkout is at HEAD_SHA). */
   remote?: string;
-  /** The load a phone makes, checked after the flip where the gate is light. */
-  load?: "fails";
+  /** The load a phone makes, checked after the flip where the gate is light: a FAIL verdict every time, a FAIL and then
+   *  a PASS, or a check that ends with no verdict (the browser did not start). */
+  load?: "fails" | "fails once" | "gives no verdict";
+  /** Nobody gets the machine's headless lock: lockf gives up with 75. */
+  headlessLock?: "busy";
+  /** What is on the site was published by the Actions after the live pointer was signed. */
+  site?: "the Actions' deploy";
+  /** The Actions build this environment's page against a shield (their repository variable), or GitHub does not answer. */
+  shield?: "set" | "no answer";
+  /** While the gate runs, the API's traffic moves to a revision of the Actions': of this very commit, or of another. */
+  meanwhile?: "the Actions deploy this commit" | "someone deploys another commit";
   /** A go that is there before the command runs: its token, what it is for and when it was given. */
   go?: string;
-  /** The unit tests take four seconds. */
+  /** The unit tests end only once the page is built (or after twenty seconds, if nothing builds it meanwhile). */
   unitTests?: "slow";
 }
 const HEAD_SHA = `abc1234${"0".repeat(33)}`;
@@ -70,15 +79,20 @@ case "$*" in
 esac
 exit 0`);
   fake(join(dir, "05-name-the-build.sh"), `echo ${BUILD}`);
-  fake(join(dir, "10-build-the-client.sh"), `echo "the page is built" >> "${calls}"`);
+  fake(join(dir, "10-build-the-client.sh"), `echo "the page is built" >> "${calls}"; echo "built against $EXIT12N_API_URL" >> "${calls}"
+${world.meanwhile ? `echo rev-actions > "${state}/serving"; echo "${world.meanwhile === "the Actions deploy this commit" ? BUILD : "20261116T010000Z-bbb2222"}" > "${state}/meanwhile"` : ""}`);
   fake(join(dir, "15-stage-the-api.sh"), `mkdir -p "$1"`);
   writeFileSync(join(dir, "72-pack-the-api.py"), `import sys\nprint("key-1" if "--image-key" in sys.argv else "${SHA}")\n`);
   fake(join(dir, "30-publish-the-site.sh"), `echo "the site's copy is published" >> "${calls}"`);
   fake(join(dir, "85-roll-back-a-release.sh"), `echo "rolled back: $* (the turn asked for: $EXIT12N_TURN_WHAT)" >> "${calls}"`);
   // the gates
   // (the unit tests say what they were asked to run, when they start and when they end)
-  fake(join(bin, "npx"), `case "$*" in *vitest*) echo "the unit tests start: $*" >> "${calls}"; ${world.unitTests === "slow" ? "sleep 4;" : ""} echo "the unit tests end" >> "${calls}"; ${world.vitest === "fails" ? 'echo " FAIL  a test"; exit 1' : "exit 0"} ;; esac; exit 0`);
+  fake(join(bin, "npx"), `case "$*" in *vitest*) echo "the unit tests start: $*" >> "${calls}"; ${world.unitTests === "slow" ? `n=0; until grep -q "the page is built" "${calls}" || [ $n -ge 100 ]; do sleep 0.2; n=$((n + 1)); done;` : ""} echo "the unit tests end" >> "${calls}"; ${world.vitest === "fails" ? 'echo " FAIL  a test"; exit 1' : "exit 0"} ;; esac; exit 0`);
   fake(join(root, ".venv", "bin", "python"), "exit 0");
+  // GitHub: the repository variable that names a shield, where the Actions build the page against one
+  fake(join(bin, "gh"), `
+case "$*" in "variable get EXIT12N_SHIELD_URL_"*) echo "GitHub was asked for $3" >> "${calls}"
+  ${world.shield === "set" ? "echo https://shield.example/" : world.shield === "no answer" ? 'echo "HTTP 502: Bad Gateway" >&2; exit 1' : 'echo "variable $3 was not found" >&2; exit 1'} ;; esac`);
   // Cloud Run
   fake(join(bin, "gcloud"), `
 case "$*" in
@@ -96,17 +110,19 @@ for a in "$@"; do case "$a" in http*) url="$a" ;; esac; [ "$prev" != -o ] || out
 case "$url" in
   *storage.googleapis.com/upload*) echo '{}' > "$out"; printf 200 ;;
   *c-abc1234---*/api/health) echo '{"build":"${BUILD}","bundle":"${SHA}"}' ;;
-  */api/health) echo '{"build":"${LIVE}","bundle":"${"e".repeat(64)}"}' ;;
-  */build.json*) echo '{"build":"${LIVE}"}' ;;
+  */api/health) if [ -f "${state}/meanwhile" ]; then echo "{\\"build\\":\\"$(cat "${state}/meanwhile")\\",\\"bundle\\":\\"\\"}"; else echo '{"build":"${LIVE}","bundle":"${"e".repeat(64)}"}'; fi ;;
+  */build.json*) echo '{"build":"${LIVE}"${world.site ? ',"publishedAt":"2026-11-15T12:00:00Z"' : ""}}' ;;
   */current.json) echo '{"payload":"{\\"seq\\":15}","sig":"s"}' ;;
 esac`);
-  const pointer = (seq: number, generation: string, revision: string) => JSON.stringify({ payload: { seq, client: { build: LIVE }, api: { revision } }, generation });
+  const pointer = (seq: number, generation: string, revision: string) => JSON.stringify({ payload: { seq, signedAt: "2026-11-15T06:00:00.000Z", client: { build: LIVE }, api: { revision } }, generation });
   // the release tool, and the gate's headless stage
   fake(join(bin, "node"), `
 case "$1" in
   *06-pass-the-quick-gate.mjs) echo "the headless gate ran" >> "${calls}"; echo "The quick gate's headless stage: PASS"; exit 0 ;;
   *79-load-through-the-loader.mjs) echo "the load is checked, at $(echo "$*" | sed 's/.*--site \\([^ ]*\\).*/\\1/')" >> "${calls}"
-    ${world.load === "fails" ? 'echo "Load through the loader: FAIL"; exit 1' : 'echo "Load through the loader: PASS"; exit 0'} ;;
+    n=$(( $(cat "${state}/loads" 2>/dev/null || echo 0) + 1 )); echo $n > "${state}/loads"
+    ${world.load === "fails" ? 'echo "Load through the loader: FAIL"; exit 1' : world.load === "fails once" ? '[ $n -gt 1 ] || { echo "Load through the loader: FAIL"; exit 1; }; echo "Load through the loader: PASS"; exit 0'
+      : world.load === "gives no verdict" ? 'echo "browserType.launch: the browser did not start" >&2; exit 1' : 'echo "Load through the loader: PASS"; exit 0'} ;;
 esac
 shift; cmd="$1"; shift
 out=""; prev=""; for a in "$@"; do [ "$prev" != --out ] || out="$a"; prev="$a"; done
@@ -126,6 +142,7 @@ case "$1" in *ship-turn*) turn=1 ;; *) turn="" ;; esac
 shift
 [ "$1" = true ] && exit 0
 [ -z "$turn" ] || echo "the turn is taken" >> "${calls}"
+${world.headlessLock === "busy" ? '[ -n "$turn" ] || exit 75' : ""}
 exec "$@"`);
   const child = spawn("bash", [join(dir, "80-ship-a-fix.sh"), "--env", env, ...(world.args ?? [])], { detached: true, // a process group of its own, as a terminal gives a command, so an interrupt reaches all of it
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: root, EXIT12N_IN_TURN: "", EXIT12N_TURN_ASKED: "", EXIT12N_TURN_WHAT: "", EXIT12N_TURN_WAIT_S: "", EXIT12N_PUBLISHER: "the-test", EXIT12N_GO_DIR: state } });
@@ -202,7 +219,7 @@ describe.concurrent("the ship command", () => {
   describe("shipping to an environment that serves a branch (staging)", () => {
     // Exit 12N's staging: every edit is a commit pushed to its branch, and the gate is light, so a change is on the page
     // in about a minute. The load a phone makes is checked after the flip, and a release that fails it is rolled back.
-    const staging = { branch: "staging", gate: "light" };
+    const staging = { branch: "staging", gate: "light", site: "newer" };
 
     it("ships only the commit that is pushed to its branch, or to the branch it is given", async () => {
       const ahead = await ship({ lane: staging, remote: "d".repeat(40) });
@@ -221,8 +238,8 @@ describe.concurrent("the ship command", () => {
 
     it("flips with no headless stage before it, then checks the load a phone makes at the environment's own address, then refreshes the site's copy", async () => {
       const r = await ship({ lane: staging, unitTests: "slow" });
-      // the unit tests, without the deploy tools' own, start before the build and run beside it and the look at what is live
-      const beside = ["the unit tests start: vitest run --exclude 70-deploy-the-prototype/** --retry 2", "the page is built", "the unit tests end"];
+      // the unit tests, without the deploy tools' own and the checks that time something, start before the build and run beside it and the look at what is live
+      const beside = ["the unit tests start: vitest run --exclude 70-deploy-the-prototype/** --exclude **/check-it-works/** --retry 2", "the page is built", "the unit tests end"];
       expect(r.did.filter((d) => beside.includes(d))).toEqual(beside);
       const order = ["the turn is taken", "the page is built", "a candidate revision is deployed with no traffic", "traffic rev-new",
         "the pointer is signed, on generation 42, for the API on rev-new", "the pointer is flipped", "the load is checked, at https://sphericalharmonics.org/riverside/", "the site's copy is published"];
@@ -235,6 +252,7 @@ describe.concurrent("the ship command", () => {
     it("rolls a release back when its load fails after the flip, and says so; with --keep it leaves it live, and says that", async () => {
       const r = await ship({ lane: staging, load: "fails" });
       expect(r.out).toContain(`== PUBLISHED release 15 of ${r.env}`);
+      expect(r.did.filter((d) => d.startsWith("the load is checked")).length).toBe(2); // a second look before anything is undone
       expect(r.did).toContain("rolled back: --env " + r.env + " --to 14 (the turn asked for: back to release 14)");
       expect(r.err).toContain("ROLLED BACK to release 14");
       expect(r.err).toContain("--keep");
@@ -246,6 +264,58 @@ describe.concurrent("the ship command", () => {
       expect(kept.err).toContain("--keep was given: release 15 stays live");
       expect(kept.did).toContain("the site's copy is published");
       expect(kept.status).toBe(5);
+    }, 60_000);
+
+    it("rolls back only on a verdict, given twice: a load that fails once and then passes, a check that gives no verdict and a headless lock nobody gets all leave the release live", async () => {
+      const once = await ship({ lane: staging, load: "fails once" });
+      expect(once.did.filter((d) => d.startsWith("the load is checked")).length).toBe(2);
+      expect(once.did.some((d) => d.startsWith("rolled back"))).toBe(false);
+      expect(once.status).toBe(0);
+      for (const world of [{ lane: staging, load: "gives no verdict" }, { lane: staging, headlessLock: "busy" }] as World[]) {
+        const r = await ship(world);
+        expect(r.did.some((d) => d.startsWith("rolled back"))).toBe(false);
+        expect(r.err).toMatch(/THE LOAD WAS NOT CHECKED .* release 15 stays live/);
+        expect(r.did).toContain("the site's copy is published");
+        expect(r.status).toBe(7);
+      }
+      const twice = await ship({ lane: staging, load: "fails" });
+      expect(twice.did.filter((d) => d.startsWith("the load is checked")).length).toBe(2);
+      expect(twice.did.some((d) => d.startsWith("rolled back"))).toBe(true);
+    }, 90_000);
+
+    it("does not go back to a release when what was live was a deploy by the Actions: it says so, and how to put that back", async () => {
+      const r = await ship({ lane: staging, load: "fails", site: "the Actions' deploy" });
+      expect(r.did.some((d) => d.startsWith("rolled back"))).toBe(false);
+      expect(r.err).toMatch(/what was live before this ship was the Actions' deploy of 20261115T000000Z-aaa1111 .* not a release of the lane/s);
+      expect(r.err).toContain("gh workflow run deploy.yml");
+      expect(r.status).toBe(5);
+    }, 60_000);
+
+    it("builds the page against the shield where the Actions do (their repository variable), and stops when GitHub cannot say", async () => {
+      const none = await ship({ lane: staging });
+      expect(none.did).toContain("built against https://api.example/api");
+      const shielded = await ship({ lane: staging, shield: "set" });
+      expect(shielded.did.some((d) => /^GitHub was asked for EXIT12N_SHIELD_URL_TEST_SHIP_\d+_\d+$/.test(d))).toBe(true);
+      expect(shielded.did).toContain("built against https://shield.example/api");
+      const silent = await ship({ lane: staging, shield: "no answer" });
+      expect(silent.err).toMatch(/STOPPED: could not ask GitHub .* HTTP 502/s);
+      expect(silent.did).not.toContain("the page is built");
+      const riverside = await ship({}); // only the lane publishes it: nobody else's settings to follow
+      expect(riverside.did.some((d) => d.startsWith("GitHub was asked"))).toBe(false);
+      expect(riverside.did).toContain("built against https://api.example/api");
+    }, 90_000);
+
+    it("goes out on the Actions' revision when they deployed this very commit's API while the gate ran, and stops when it was another commit's", async () => {
+      // a push to main starts the Actions' deploy of the commit a production ship is gating: the two must not trip each other
+      const same = await ship({ lane: staging, meanwhile: "the Actions deploy this commit" });
+      expect(same.out).toContain(`== PUBLISHED release 15 of ${same.env}: page ${BUILD}, API ${BUILD} on rev-actions`);
+      expect(same.did).toContain("the pointer is signed, on generation 42, for the API on rev-actions");
+      expect(same.did.some((d) => d.startsWith("traffic"))).toBe(false); // the candidate gets no traffic
+      expect(same.status).toBe(0);
+      const other = await ship({ lane: staging, meanwhile: "someone deploys another commit" });
+      expect(other.err).toContain("STOPPED: someone published while the gate ran");
+      expect(other.did).not.toContain("the pointer is flipped");
+      expect(other.status).toBe(1);
     }, 60_000);
 
     it("keeps the full gate, before the flip, where the environment does not ask for the light one", async () => {
@@ -271,6 +341,7 @@ describe.concurrent("the ship command", () => {
         [{ lane: production, args: ["--confirm", "a-guess"], go: `the-token ${HEAD_SHA} ${at()}` }, /REFUSED: that is not the token/],
         [{ lane: production, args: ["--confirm", "the-token"], go: `the-token ${"d".repeat(40)} ${at()}` }, /REFUSED: the go was given for ddddddd/],
         [{ lane: production, args: ["--confirm", "the-token"], go: `the-token ${HEAD_SHA} ${at() - 1801}` }, /REFUSED: the go has run out/],
+        [{ lane: production, args: ["--confirm", "the-token"], go: `the-token ${HEAD_SHA} x[$(touch${"$"}{IFS}ran-from-the-go)]` }, /REFUSED: the go has run out/], // its time is read as digits or not at all
         [{ lane: production, args: ["--confirm", "the-token", "--dry-run"] }, /REFUSED/], // not even a dry run
       ];
       for (const [world, why] of tries) {

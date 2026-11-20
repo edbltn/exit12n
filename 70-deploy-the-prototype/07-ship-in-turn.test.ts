@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,6 +103,14 @@ describe.skipIf(!hasLockf)("the ship turn", () => {
   }, 40_000);
 });
 
+/** The script as a command, beside a fast-lane.json of the test's own that names the test's environment. */
+function command(): string {
+  const at = join(dir, "07-ship-in-turn.sh");
+  copyFileSync(HELPER, at);
+  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ envs: { [ENV]: {} } }));
+  return at;
+}
+
 describe.skipIf(!hasLockf)("a command run in the turn (a full deploy by hand)", () => {
   // 07-ship-in-turn.sh ENV COMMAND...: a full deploy of an environment on the fast lane (20-deploy-the-api.sh) takes the
   // same turn as a ship, so neither lands under the other's gate.
@@ -111,7 +119,7 @@ describe.skipIf(!hasLockf)("a command run in the turn (a full deploy by hand)", 
     const first = ask("phone-6");
     expect(await until(() => first.out().includes("ran: phone-6"))).toBe(true);
     const mark = join(dir, "deployed");
-    const child = spawn("bash", [HELPER, ENV, "sh", "-c", `cat "${LOCK}" > "${mark}"; exit 7`], { env: { ...clean, EXIT12N_PUBLISHER: "x12-plan" }, detached: true });
+    const child = spawn("bash", [command(), ENV, "sh", "-c", `cat "${LOCK}" > "${mark}"; exit 7`], { env: { ...clean, EXIT12N_PUBLISHER: "x12-plan" }, detached: true });
     children.push(child);
     let out = "";
     child.stdout.on("data", (d) => { out += String(d); });
@@ -125,10 +133,16 @@ describe.skipIf(!hasLockf)("a command run in the turn (a full deploy by hand)", 
     expect(readFileSync(LOCK, "utf8")).toBe("");
     await first.done;
   }, 40_000);
-  it("says how it is used when it is given no command", () => {
-    const r = spawnSync("bash", [HELPER, ENV], { encoding: "utf8", env: clean });
+  it("says how it is used when it is given no command, and takes no turn for an environment the fast lane does not have", () => {
+    const r = spawnSync("bash", [command(), ENV], { encoding: "utf8", env: clean });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("07-ship-in-turn.sh ENV COMMAND");
+    // a mistyped environment would lock a turn nobody else takes, and deploy under a ship that holds the real one
+    const mark = join(dir, "ran-anyway");
+    const typo = spawnSync("bash", [command(), `${ENV}-typo`, "sh", "-c", `: > "${mark}"`], { encoding: "utf8", env: clean });
+    expect(typo.status).toBe(2);
+    expect(typo.stderr).toContain(`${ENV}-typo is not one of the fast lane's environments`);
+    expect(() => readFileSync(mark)).toThrow();
   });
 });
 
