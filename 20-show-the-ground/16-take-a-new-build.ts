@@ -115,18 +115,37 @@ export class NewBuilds {
 
 /** The newest release for a page the loader started: the fast lane's pointer (verified, never older than one already
  *  accepted here) where the environment has one, else the site's build.json. Where the Actions publish the environment
- *  too, the site's copy is the newest when it was built after the pointer was signed, as the loader itself chooses
- *  (`siteIsLater`); with no word from the pointer there is no word at all. */
+ *  too, the site's copy is the newest when it was published after the pointer was signed, as the loader itself chooses
+ *  (`siteIsLater`). With no word from the pointer there is no word at all, but for a site's copy that cannot take the
+ *  page back: the page runs no release (Exit 12N before its first fast ship has no pointer to read, and its pages must
+ *  still hear of the Actions' deploys), or the copy was published after the release the page runs was signed. */
 export function latestFor(boot: Boot, deps: LoaderDeps): () => Promise<Latest | null> {
   if (boot.config.pointer) {
     const siteToo = boot.config.pointer.site === "newer";
+    const theSite = (s: { build: string; content?: string }): Latest => ({ key: s.build, clientBuild: s.build, label: s.build, content: s.content, seq: null });
     return async () => {
-      const [p, s] = await Promise.all([readThePointer(boot.config, deps, 6000), siteToo ? readTheSiteCopy(deps, 6000).catch(() => null) : null]);
-      if (s && siteIsLater(s, p)) return { key: s.build, clientBuild: s.build, label: s.build, content: s.content, seq: null };
+      const site = siteToo ? readTheSiteCopy(deps, 6000).catch(() => null) : Promise.resolve(null);
+      let p;
+      try { p = await readThePointer(boot.config, deps, 6000); } catch (e) {
+        const s = await site;
+        if (s && (!boot.pointer || siteIsLater(s, boot.pointer, deps.now()))) return theSite(s);
+        throw e;
+      }
+      const s = await site;
+      if (s && siteIsLater(s, p, deps.now())) return theSite(s);
       return { key: `r${p.seq}`, clientBuild: p.client.build, label: `${p.client.build}, release ${p.seq}`, content: p.client.content, seq: p.seq };
     };
   }
   return async () => { const b = await readTheSiteCopy(deps, 6000); return { key: b.build, clientBuild: b.build, label: b.build, content: b.content }; };
+}
+
+/** What tells the running page apart for `NewBuilds`: the release that named it; its build's name where the site's copy
+ *  loaded and the site's copy can itself be the newest (no fast lane, or the Actions publish too), so a reload for a
+ *  build the Actions deployed is known to have landed; null where the site's copy loaded under a pointer that alone
+ *  says what is newest (Riverside): the page is then level with whichever release names it. */
+export function runningKey(boot: Boot, buildId: string): string | null {
+  if (boot.pointer) return `r${boot.pointer.seq}`;
+  return boot.config.pointer && boot.config.pointer.site !== "newer" ? null : buildId;
 }
 
 const RESUME_KEY = "exit12n.update.resume";
@@ -216,7 +235,7 @@ export function takeNewBuilds(page: {
   document.addEventListener("click", (e) => { if (isPicker(e.target)) pickerUntil = Date.now() + PICKER_MS; }, { capture: true });
   for (const ev of ["change", "cancel"]) document.addEventListener(ev, (e) => { if (isPicker(e.target)) { pickerUntil = 0; lastTouch = Date.now(); } }, { capture: true });
   const builds = new NewBuilds({
-    running: { clientBuild: BUILD_ID, key: boot.pointer ? `r${boot.pointer.seq}` : boot.config.pointer ? null : BUILD_ID, label: buildLine(), content: boot.info.content },
+    running: { clientBuild: BUILD_ID, key: runningKey(boot, BUILD_ID), label: buildLine(), content: boot.info.content },
     level: (latest) => { levelWith(latest.clientBuild, latest.seq ?? null); const shown = document.getElementById("build-id"); if (shown) shown.textContent = `build ${buildLine()}`; },
     latest: latestFor(boot, deps),
     safe: () => safeToReload({ atRest: page.atRest(), typing: typingSomewhere(), fingerDown: down, msSinceTouch: Date.now() - lastTouch, hidden: document.hidden,

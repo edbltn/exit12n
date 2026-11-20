@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { LATE_WAIT_MS, startOnce, wearItsOwnStyle, type Starts } from "./20-show-the-ground/13-know-the-build";
 import { SCRIPT_WAIT_MS, checkedInfo, chooseTheBuilds, loadTheBuild, readThePointer, verifiedPointer, type Boot, type BuildInfo, type LoaderConfig, type LoaderDeps, type Pointer } from "./03-load-the-build";
-import { latestFor } from "./20-show-the-ground/16-take-a-new-build";
+import { latestFor, runningKey } from "./20-show-the-ground/16-take-a-new-build";
 
 const subtle = webcrypto.subtle as unknown as SubtleCrypto;
 const SERVICE = "https://builds.example";
@@ -187,64 +187,98 @@ describe("which build loads", () => {
 
 describe("which build loads where the Actions publish too (Exit 12N: the pointer's settings say the site's copy may be the later publish)", () => {
   // Exit 12N's staging and production are deployed by the Actions as well as by the fast lane. The Actions cannot sign a
-  // pointer, so a deploy of theirs shows by its time: a site's copy built after the live pointer was signed is the later
-  // publish. A ship's own site copy was built before its pointer was signed, and so was a build a rollback puts back.
+  // pointer, so a deploy of theirs shows by its time: an ordinary publish stamps build.json with when it was made
+  // (70-deploy-the-prototype/30-publish-the-site.sh), and a site's copy published after the live pointer was signed is
+  // the later publish. The lane's own site copies carry no time, so neither a ship's nor a rollback's is ever mistaken.
   const all = async (c: { first: Boot; rest(): Promise<Boot[]> }) => [c.first, ...(await c.rest())];
   const too = (c: LoaderConfig): LoaderConfig => ({ ...c, pointer: { ...c.pointer!, site: "newer" } });
-  const BEFORE = "2026-11-16T15:00:00Z", AFTER = "2026-11-16T16:00:00Z"; // the pointer is signed at 15:10
+  const BEFORE = "2026-11-16T15:00:00Z", AFTER = "2026-11-16T16:00:00Z", NOW = Date.parse("2026-11-16T17:00:00Z"); // the pointer is signed at 15:10
 
-  it("is the site's copy when it was built after the pointer was signed, with the pointer's build behind it, and says why", async () => {
+  it("is the site's copy when it was published after the pointer was signed, with the pointer's build behind it, and says why", async () => {
     const { config, signed, pointer, deps, answers } = await setUp();
+    deps.now = () => NOW;
     answers.pointer = await signed(pointer(3));
-    answers.site = { ...info("site"), builtAt: AFTER };
+    answers.site = { ...info("site"), publishedAt: AFTER };
     const boots = await all(await chooseTheBuilds(too(config), deps));
-    expect(boots.map((b) => [b.source, b.info.build])).toEqual([["pages", "site"], ["baked", "baked"], ["service", "new"]]);
+    expect(boots.map((b) => [b.source, b.info.build, b.later ?? false])).toEqual([["pages", "site", true], ["baked", "baked", true], ["service", "new", false]]);
     expect(boots[0]!.pointer).toBeNull();
-    expect(boots[0]!.notes.some((n) => /^pointer: release 3 was signed before the site's copy \(site\) was built/.test(n))).toBe(true);
+    expect(boots[0]!.notes.some((n) => /^pointer: release 3 was signed before the site's copy \(site\) was published/.test(n))).toBe(true);
   });
 
-  it("is the pointer's when the site's copy was built before the pointer was signed, or says no time, or does not answer", async () => {
-    for (const site of [{ ...info("site"), builtAt: BEFORE }, info("site"), { ...info("site"), builtAt: "soon" }, undefined]) {
+  it("is the pointer's when the site's copy was published before the pointer was signed, says no time or not a time, says a time that has not come yet, or does not answer", async () => {
+    // (a time ahead of this browser's clock is a wrong clock where it was published: it must not outrank every later pointer, a rollback's included)
+    for (const site of [{ ...info("site"), publishedAt: BEFORE }, info("site"), { ...info("site"), publishedAt: "soon" }, { ...info("site"), publishedAt: 2027 }, { ...info("site"), publishedAt: "2027" },
+      { ...info("site"), publishedAt: "2031-01-01T00:00:00Z" }, undefined]) {
       const { config, signed, pointer, deps, answers } = await setUp();
+      deps.now = () => NOW;
       answers.pointer = await signed(pointer(3));
       answers.site = site;
       const chosen = await chooseTheBuilds(too(config), deps);
       expect([chosen.first.source, chosen.first.info.build]).toEqual(["service", "new"]);
       expect(chosen.first.pointer?.seq).toBe(3);
+      expect(chosen.first.later).toBeUndefined();
     }
   });
 
-  it("is the build written into the page when that is the later publish: the site names it, or does not answer and the page says its own time", async () => {
-    const named = await setUp();
-    named.answers.pointer = await named.signed(named.pointer(3));
-    named.answers.site = { ...info("baked"), builtAt: AFTER };
-    expect((await all(await chooseTheBuilds(too(named.config), named.deps))).map((b) => [b.source, b.info.build])).toEqual([["baked", "baked"], ["service", "new"]]);
-    const silent = await setUp();
-    silent.answers.pointer = await silent.signed(silent.pointer(3));
-    const config = too({ ...silent.config, baked: { ...silent.config.baked, builtAt: AFTER } });
-    expect((await all(await chooseTheBuilds(config, silent.deps))).map((b) => b.source)).toEqual(["baked", "service"]);
+  it("is the build written into the page when that is what the site names as the later publish", async () => {
+    const { config, signed, pointer, deps, answers } = await setUp();
+    deps.now = () => NOW;
+    answers.pointer = await signed(pointer(3));
+    answers.site = { ...info("baked"), publishedAt: AFTER };
+    expect((await all(await chooseTheBuilds(too(config), deps))).map((b) => [b.source, b.info.build])).toEqual([["baked", "baked"], ["service", "new"]]);
   });
 
   it("changes nothing where the settings do not say so (Riverside): the pointer's build, whatever the site's copy says", async () => {
     const { config, signed, pointer, deps, answers } = await setUp();
+    deps.now = () => NOW;
     answers.pointer = await signed(pointer(3));
-    answers.site = { ...info("site"), builtAt: AFTER };
+    answers.site = { ...info("site"), publishedAt: AFTER };
     expect((await all(await chooseTheBuilds(config, deps))).map((b) => b.source)).toEqual(["service", "pages", "baked"]);
   });
 
-  it("is what an open page is told is newest, by the same rule (20-show-the-ground/16-take-a-new-build.ts)", async () => {
-    const { config, signed, pointer, deps, answers } = await setUp();
-    const boot = (c: LoaderConfig): Boot => ({ source: "service", root: "x/", info: info("new"), pointer: null, config: c, notes: [] });
-    answers.pointer = await signed(pointer(3, "new", { client: { ...info("new"), root: `${SERVICE}/riverside/new/`, content: "a".repeat(64) } }));
-    answers.site = { ...info("site"), builtAt: AFTER, content: "b".repeat(64) };
-    expect(await latestFor(boot(too(config)), deps)()).toEqual({ key: "site", clientBuild: "site", label: "site", content: "b".repeat(64), seq: null });
-    answers.site = { ...info("site"), builtAt: BEFORE };
-    expect(await latestFor(boot(too(config)), deps)()).toEqual({ key: "r3", clientBuild: "new", label: "new, release 3", content: "a".repeat(64), seq: 3 });
-    answers.site = { ...info("site"), builtAt: AFTER }; // Riverside's pages ask the pointer alone
-    expect((await latestFor(boot(config), deps)())?.key).toBe("r3");
-    // no word from the pointer is no word at all: a page is never sent back to the site's copy because the service was slow
-    answers.pointerStatus = 503;
-    await expect(latestFor(boot(too(config)), deps)()).rejects.toThrow();
+  describe("for an open page (20-show-the-ground/16-take-a-new-build.ts)", () => {
+    const boot = (c: LoaderConfig, over: Partial<Boot> = {}): Boot => ({ source: "service", root: "x/", info: info("new"), pointer: null, config: c, notes: [], ...over });
+    const A = "a".repeat(64), B = "b".repeat(64);
+    const theSite = { key: "site", clientBuild: "site", label: "site", content: B, seq: null };
+
+    it("the newest is chosen by the same rule", async () => {
+      const { config, signed, pointer, deps, answers } = await setUp();
+      deps.now = () => NOW;
+      answers.pointer = await signed(pointer(3, "new", { client: { ...info("new"), root: `${SERVICE}/riverside/new/`, content: A } }));
+      answers.site = { ...info("site"), publishedAt: AFTER, content: B };
+      expect(await latestFor(boot(too(config)), deps)()).toEqual(theSite);
+      answers.site = { ...info("site"), publishedAt: BEFORE };
+      expect(await latestFor(boot(too(config)), deps)()).toEqual({ key: "r3", clientBuild: "new", label: "new, release 3", content: A, seq: 3 });
+      answers.site = { ...info("site"), publishedAt: AFTER }; // Riverside's pages ask the pointer alone
+      expect((await latestFor(boot(config), deps)())?.key).toBe("r3");
+    });
+
+    it("with no word from the pointer, the site's copy is the newest only where it cannot take the page back: the page runs no release, or the copy was published after the release it runs", async () => {
+      // Exit 12N before its first fast ship has no pointer at all: its open pages must still hear of the Actions' deploys.
+      // A page on a release is never sent back to the lane's own older site copy because the service was slow.
+      const { config, signed, pointer, deps, answers } = await setUp();
+      deps.now = () => NOW;
+      answers.pointerStatus = 404;
+      answers.site = { ...info("site"), publishedAt: AFTER, content: B };
+      expect(await latestFor(boot(too(config)), deps)()).toEqual(theSite); // the page runs the site's copy
+      const onARelease = boot(too(config), { pointer: pointer(3) });
+      expect(await latestFor(onARelease, deps)()).toEqual(theSite); // published after release 3 was signed
+      answers.site = { ...info("site"), content: B }; // the lane's own copy: no time
+      await expect(latestFor(onARelease, deps)()).rejects.toThrow();
+      answers.site = { ...info("site"), publishedAt: BEFORE, content: B };
+      await expect(latestFor(onARelease, deps)()).rejects.toThrow();
+      await expect(latestFor(boot(config, { pointer: pointer(3) }), deps)()).rejects.toThrow(); // Riverside: no word is no word
+      void signed;
+    });
+
+    it("the page knows itself by its release, or by its build where it runs the site's copy and the Actions publish too", () => {
+      const { pointer: p } = { pointer: { seq: 7 } as Pointer };
+      const lane: LoaderConfig = { env: "riverside", baked: info("baked"), pointer: { url: "u", root: "r", key: "k" }, waitMs: 1 };
+      expect(runningKey(boot(lane, { pointer: p }), "X")).toBe("r7");
+      expect(runningKey(boot(lane), "X")).toBeNull(); // Riverside on its site copy: level with whatever release names this page
+      expect(runningKey(boot(too(lane)), "X")).toBe("X"); // Exit 12N on the site's copy: a reload for the Actions' build X is then known to have landed
+      expect(runningKey(boot({ ...lane, pointer: null }), "X")).toBe("X");
+    });
   });
 });
 

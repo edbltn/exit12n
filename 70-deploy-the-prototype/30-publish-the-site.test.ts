@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,4 +42,56 @@ describe("publishing the site by hand", () => {
       expect(said, env).toContain("No dist/");
     }
   });
+});
+
+describe("an ordinary publish", () => {
+  // The script run for real against a site repository of the test's own (a bare origin and a checkout of it in a
+  // temporary folder), as the Actions run it: nothing here reaches GitHub, Google or the site.
+  const git = (cwd: string, ...args: string[]) => {
+    const r = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout;
+  };
+  function world() {
+    const root = mkdtempSync(join(tmpdir(), "exit12n-publish-test-"));
+    const origin = join(root, "origin.git"), site = join(root, "site"), dist = join(root, "dist");
+    git(root, "init", "-q", "--bare", "-b", "main", origin);
+    git(root, "clone", "-q", origin, site);
+    writeFileSync(join(site, "README.md"), "the site\n");
+    git(site, "add", "README.md"); git(site, "commit", "-q", "-m", "the site"); git(site, "push", "-q", "origin", "HEAD:main"); git(site, "branch", "-q", "-u", "origin/main");
+    mkdirSync(join(dist, "assets"), { recursive: true });
+    writeFileSync(join(dist, "index.html"), "<!doctype html><title>Exit 12N</title>");
+    writeFileSync(join(dist, "assets", "index-a.js"), "export {};");
+    writeFileSync(join(dist, "build.json"), JSON.stringify({ build: "20261120T000000Z-abc1234", entry: "assets/index-a.js", css: [], integrity: {}, env: "staging", commit: "abc1234".padEnd(40, "0"), area: "" }, null, 1));
+    const publish = (env: Record<string, string>) => spawnSync("bash", [join(HERE, "30-publish-the-site.sh"), "--env", "staging"], { encoding: "utf8",
+      env: { ...process.env, EXIT12N_DIST: dist, EXIT12N_SITE_REPO: site, GITHUB_ACTIONS: "true", EXIT12N_SITE_COPY: "", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com", ...env } });
+    const published = () => JSON.parse(git(origin, "show", "main:exit12n-staging/build.json")) as { build: string; publishedAt?: string };
+    return { root, publish, published, dist };
+  }
+
+  it("says when it was made, in the site's build.json and nowhere in dist/: that time is how a deploy by the Actions shows over an older pointer", () => {
+    const w = world();
+    try {
+      const before = Date.now();
+      const ran = w.publish({});
+      expect(ran.status, ran.stdout + ran.stderr).toBe(0);
+      const said = w.published();
+      expect(said.build).toBe("20261120T000000Z-abc1234");
+      expect(said.publishedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+      expect(Date.parse(said.publishedAt!)).toBeGreaterThanOrEqual(before - 1000);
+      expect(Date.parse(said.publishedAt!)).toBeLessThanOrEqual(Date.now() + 1000);
+      expect(readFileSync(join(w.dist, "build.json"), "utf8")).not.toContain("publishedAt"); // what was built is not touched
+    } finally { rmSync(w.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("says no time when it is the fast lane's own site copy (a ship's, or a rollback's): the pointer that names that build stays the later word", () => {
+    const w = world();
+    try {
+      expect(w.publish({}).status).toBe(0);
+      expect(w.published().publishedAt).toBeTruthy();
+      const ran = w.publish({ EXIT12N_SITE_COPY: "1" }); // over a deploy by the Actions: its time goes with it
+      expect(ran.status, ran.stdout + ran.stderr).toBe(0);
+      expect(w.published().publishedAt).toBeUndefined();
+    } finally { rmSync(w.root, { recursive: true, force: true }); }
+  }, 30_000);
 });

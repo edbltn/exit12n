@@ -7,7 +7,7 @@
 //      the builds service, never cached, taken only if the release key signed it and its sequence number is not below
 //      one this browser has already accepted (an old pointer played back is ignored). Where the Actions publish the
 //      environment too (Exit 12N's staging and production), the site's copy is taken ahead of it when that copy was
-//      built after the pointer was signed: the Actions cannot sign a pointer, so their deploy shows by its time;
+//      published after the pointer was signed: the Actions cannot sign a pointer, so their deploy shows by its time;
 //   2. build.json beside the page (what the last ordinary publish put on the site), asked past every cache;
 //   3. the build this very page was published with, written into it.
 // Each step that fails falls to the next, so with the service down, slow or wrong the app still loads as it always did.
@@ -29,9 +29,10 @@ export interface BuildInfo {
   /** One hash over every file of the build (the fast lane's pointer carries it): two builds with the same one are the
    *  same page, file for file, whatever their names. */
   content?: string;
-  /** When the build was made (build.json and the page say it): against a pointer's `signedAt` it tells which of the
-   *  two was published later. */
-  builtAt?: string;
+  /** When an ordinary publish put this build on the site (70-deploy-the-prototype/30-publish-the-site.sh writes it
+   *  into the site's build.json; the fast lane's own site copies carry none): against a pointer's `signedAt` it tells
+   *  which of the two was published later. */
+  publishedAt?: string;
   /** The votes API for a build served to a check (never in a published build, which carries its API's address). */
   api?: string;
 }
@@ -57,7 +58,7 @@ export interface LoaderConfig {
   baked: BuildInfo;
   /** The fast lane, for an environment that has one: where the pointer is, the address every build's root must start
    *  with, and the release key (SPKI, base64). `site: "newer"`: the Actions publish this environment too, so the
-   *  site's copy is taken when it was built after the pointer was signed (`siteIsLater`). */
+   *  site's copy is taken when it was published after the pointer was signed (`siteIsLater`). */
   pointer: { url: string; root: string; key: string; site?: "newer" } | null;
   /** How long a first load waits for the pointer before it takes the site's copy. */
   waitMs: number;
@@ -71,6 +72,8 @@ export interface Boot {
   info: BuildInfo;
   /** The pointer that named it, when the fast lane did. */
   pointer: Pointer | null;
+  /** The site's copy was taken ahead of a pointer that verified, as the later publish. */
+  later?: true;
   config: LoaderConfig;
   /** Why an earlier source was passed over. */
   notes: string[];
@@ -164,12 +167,18 @@ export async function readTheSiteCopy(deps: LoaderDeps, waitMs = 3000): Promise<
   return checkedInfo(got);
 }
 
-/** Whether a build on the site was made after a pointer was signed: the site's copy is then the later publish (a deploy
- *  by the Actions, which sign no pointer). A ship's own site copy was built before its pointer was signed, and a
- *  rollback's pointer is signed after everything; a build that says no time is never the later one. */
-export function siteIsLater(site: Pick<BuildInfo, "builtAt"> | null, pointer: Pick<Pointer, "signedAt">): boolean {
-  const built = Date.parse(String(site?.builtAt ?? "")), signed = Date.parse(pointer.signedAt);
-  return Number.isFinite(built) && Number.isFinite(signed) && built > signed;
+/** How far ahead of this browser's clock a publish may say it was made and still be believed. */
+const CLOCKS_APART_MS = 10 * 60_000;
+
+/** Whether a build was put on the site after a pointer was signed: the site's copy is then the later publish (a deploy
+ *  by the Actions, which sign no pointer). The lane's own site copies say no time, so neither a ship's nor a
+ *  rollback's is ever the later one; nor is a time that is not a time, or one that has not come yet by this browser's
+ *  clock (a wrong clock where it was published must not outrank every later pointer, a rollback's among them). */
+export function siteIsLater(site: Pick<BuildInfo, "publishedAt"> | null, pointer: Pick<Pointer, "signedAt">, now: number): boolean {
+  const said: unknown = site?.publishedAt;
+  if (typeof said !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(said)) return false;
+  const published = Date.parse(said), signed = Date.parse(pointer.signedAt);
+  return Number.isFinite(published) && Number.isFinite(signed) && published > signed && published <= now + CLOCKS_APART_MS;
 }
 
 /** The builds to try, best first: the pointer's, the site's copy, the one written into the page. `first` is ready as
@@ -191,11 +200,10 @@ export async function chooseTheBuilds(config: LoaderConfig, deps: LoaderDeps): P
       const pointer = await readThePointer(config, deps);
       const service: Boot = { source: "service", root: pointer.client.root, info: pointer.client, pointer, config, notes };
       if (config.pointer.site === "newer") {
-        // what the site holds: its build.json, or, when that does not answer, the build this page was published with
-        const onSite = (await siteInfo) ?? config.baked;
-        if (siteIsLater(onSite, pointer)) {
-          notes.push(`pointer: release ${pointer.seq} was signed before the site's copy (${onSite.build}) was built: the site's is the later publish`);
-          const [first, ...rest] = await behind();
+        const onSite = await siteInfo;
+        if (onSite && siteIsLater(onSite, pointer, deps.now())) {
+          notes.push(`pointer: release ${pointer.seq} was signed before the site's copy (${onSite.build}) was published: the site's is the later publish`);
+          const [first, ...rest] = (await behind()).map((b): Boot => ({ ...b, later: true }));
           return { first: first!, rest: async () => [...rest, service] };
         }
       }
