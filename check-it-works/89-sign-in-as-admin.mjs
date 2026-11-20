@@ -133,7 +133,8 @@ async function runAt(kind) {
     if (phone && out) { const b = await box(page, "log-out"); if (b && (b.w < 44 || b.h < 44)) small.push(`log-out ${b.w}x${b.h}`); }
     await shot(page, tag("2-signed-in-no-admin"));
     await closeMenu(page);
-    const any = (await feed())[0], refused = any ? await asMe(page, "DELETE", `/admin/submissions/${any.id}`) : 403;
+    // only ever a row this check made (its own bench): a refusal is expected, and no one else's proposal is ever named
+    const own = [...created.keys()][0], refused = own ? await asMe(page, "DELETE", `/admin/submissions/${own}`) : 403;
     say(tag("Not an admin"), out && !bits.toggle && !bits.debug && bits.trash === 0 && refused === 403, "Log out shows, no Admin, no trash; the API refuses a delete with 403", `log-out ${out}, ${JSON.stringify(bits)}, delete ${refused}`);
   });
   await ctxA.close();
