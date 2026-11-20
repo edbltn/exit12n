@@ -36,9 +36,9 @@
 #   "branch": the branch it serves. The commit shipped is the one pushed to it (HEAD must be origin/<branch>, or
 #      origin/NAME with --branch NAME), so every edit is a commit before it is on the page. Without it, any pushed
 #      commit ships, as for Riverside.
-#   "gate": "light" (staging): the build, the type check, the unit tests and the tree check still gate the flip, at once
-#      with the upload and the API's revision, but no headless stage does, so a ship never waits for the machine's
-#      headless lock. The load a phone will make (check 79) runs after the flip instead, and a release that fails it is
+#   "gate": "light" (staging): the build, the type check, the unit tests (but the deploy tools' own) and the tree check
+#      still gate the flip, started before the build and run beside it, the upload and the API's revision, but no
+#      headless stage does, so a ship never waits for the machine's headless lock. The load a phone will make (check 79) runs after the flip instead, and a release that fails it is
 #      rolled back to the release before, unless --keep was given; either way the command says which and exits with 5.
 #   "confirm" (production): the command refuses unless --confirm carries the token of a go given for this very commit
 #      (07-ship-in-turn.sh: one go, one publish, half an hour). --grant COMMIT gives it; that is the shepherd's step when
@@ -104,6 +104,24 @@ TIMES=""
 note() { TIMES="$TIMES$(printf '  %-34s %6s s' "$1" "$2")"$'\n'; }
 stop() { echo; echo "STOPPED: $1" >&2; echo "(logs: $RUN)" >&2; exit 1; }
 
+job() { # job NAME COMMAND...: run it in the background, keep its output, its exit code and its seconds
+  local name="$1"; shift
+  ( s="$(now)"; if "$@" > "$RUN/$name.log" 2>&1; then echo 0 > "$RUN/$name.exit"; else echo 1 > "$RUN/$name.exit"; fi; since "$s" > "$RUN/$name.secs" ) &
+}
+VITEST_EXCLUDE=""
+[ "$(git rev-parse --git-dir)" = .git ] || VITEST_EXCLUDE="--exclude 00-set-up/00-start-everything.test.ts"   # a worktree never runs the start script (it repoints the shared venv)
+# The light gate leaves out the deploy tools' own tests: they run this command and the rollback some thirty times with
+# stand-ins, which on this Mac is the slowest part of the suite by far, and they test the tools, not the page or the API
+# being shipped. The full gate, the Actions' check on every pull request and `npx vitest run` by hand still run them.
+[ -z "$LIGHT" ] || VITEST_EXCLUDE="$VITEST_EXCLUDE --exclude 70-deploy-the-prototype/**"
+the_unit_gates() {
+  GATE0="$(now)"
+  job types npx tsc --noEmit
+  job vitest npx vitest run $VITEST_EXCLUDE
+  job pytest .venv/bin/python -m pytest -q
+  job tree .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
+}
+
 # ── 1. what may be shipped ───────────────────────────────────────────────
 t="$(now)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "the tree has changes that are not committed: a release is made from a commit (git status)"
@@ -119,6 +137,10 @@ else
   [ -n "$(git branch -r --contains "$HEAD_SHA" 2>/dev/null)" ] || stop "$(git rev-parse --short HEAD) is on no pushed branch: git push first, so main can be made the record of what is live"
 fi
 BUILD="$("$HERE/05-name-the-build.sh")"
+# Where the gate is light, what needs neither the build nor a look at what is live starts now, beside both: the gate is
+# then as long as its longest job (the unit tests), not that on top of the build. (dist/ is there before they start: a
+# unit test of the build counts the folders a build of its own leaves beside it.)
+[ -z "$LIGHT" ] || { mkdir -p dist; the_unit_gates; }
 # An owner's token, for the bucket, the signing key and the upload, given only to the commands that need it: never
 # exported, so the unit tests, the browsers and every package they load run without it.
 TOKEN="$(gcloud auth print-access-token)"
@@ -162,25 +184,9 @@ for live in "$LIVE_PAGE" "$LIVE_API_BUILD" "$SITE_BUILD"; do
 done
 note "preflight (git, what is live)" "$(since "$t")"
 
-job() { # job NAME COMMAND...: run it in the background, keep its output, its exit code and its seconds
-  local name="$1"; shift
-  ( s="$(now)"; if "$@" > "$RUN/$name.log" 2>&1; then echo 0 > "$RUN/$name.exit"; else echo 1 > "$RUN/$name.exit"; fi; since "$s" > "$RUN/$name.secs" ) &
-}
-VITEST_EXCLUDE=""
-[ "$(git rev-parse --git-dir)" = .git ] || VITEST_EXCLUDE="--exclude 00-set-up/00-start-everything.test.ts"   # a worktree never runs the start script (it repoints the shared venv)
-the_unit_gates() {
-  GATE0="$(now)"
-  job types npx tsc --noEmit
-  job vitest npx vitest run $VITEST_EXCLUDE
-  job pytest .venv/bin/python -m pytest -q
-  job tree .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
-}
-# where the gate is light, what needs no build starts beside the build: the gate is then as long as its longest job
-[ -z "$LIGHT" ] || the_unit_gates
-
 # ── 2. the page ──────────────────────────────────────────────────────────
 t="$(now)"
-EXIT12N_API_URL="$API_URL/api" EXIT12N_SKIP_TYPES=1 "$HERE/10-build-the-client.sh" --env "$ENVIRONMENT" > "$RUN/build.log" 2>&1 || { tail -30 "$RUN/build.log"; kill $(jobs -p) 2>/dev/null || true; stop "the build failed"; }
+EXIT12N_API_URL="$API_URL/api" EXIT12N_SKIP_TYPES=1 "$HERE/10-build-the-client.sh" --env "$ENVIRONMENT" > "$RUN/build.log" 2>&1 || { tail -30 "$RUN/build.log"; stop "the build failed"; }
 note "build the page" "$(since "$t")"
 
 # ── 3. the gates, the upload and the API revision, at once ──────────────
@@ -262,8 +268,7 @@ else
   note "    of which waiting for the lock" "$LOCK_WAIT"
 fi
 note "  API bundle and revision" "$(cat "$RUN/api.secs")"
-GATE_NAME="quick gate"; [ -z "$LIGHT" ] || GATE_NAME="light gate"
-note "the $GATE_NAME, all at once" "$(since "$GATE0")"
+if [ -n "$LIGHT" ]; then note "the light gate, from the preflight on" "$(since "$GATE0")"; else note "the quick gate, all at once" "$(since "$GATE0")"; fi
 grep -hE "^(7[4-9]|The quick gate)" "$RUN/headless.log" 2>/dev/null | sed 's/^/   /' || true
 grep -hE "Tests |passed|failed" "$RUN/vitest.log" "$RUN/pytest.log" 2>/dev/null | sed 's/^/   /' | tail -3 || true
 tail -1 "$RUN/api.log" 2>/dev/null | sed 's/^/   API: /' || true
