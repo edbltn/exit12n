@@ -4,6 +4,7 @@
 // drawing step announces that the submissions changed, the hotspot step listens; the
 // hotspot step announces a selection, the describe step listens.
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
+import type { TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import type { Tier } from "./25-mark-the-region";
 import type { CameraState } from "./35-rig-the-camera";
 
@@ -16,6 +17,12 @@ export interface Status { level: "info" | "busy" | "error"; text: string }
 export type MenuName = "presets" | "layers" | "about" | "top";
 /** The drawing under the pointer, and where the pointer is (the hover card sits beside it). */
 export interface Hover { id: string; clientX: number; clientY: number }
+
+/** The suggestion on screen: "Vote for this instead" (mine was just placed within reach of someone else's of the same
+ *  kind). `distanceM` is from my centre to the other's footprint edge (0 inside it); `expiresAt` is when it goes by itself. */
+/** How long a suggestion stays up (ms), counted from when it is set, not from when it was worked out. */
+export const SUGGESTION_MS = 12000;
+export interface Suggestion { mineId: string; targetId: string; distanceM: number; targetVotes: number; expiresAt: number }
 
 export interface AppState {
   phase: Phase;
@@ -30,7 +37,22 @@ export interface AppState {
   /** "api" or "memory": which store keeps the drawings. */
   storeKind: "api" | "memory";
   submissions: readonly Submission[];
+  /** The one proposal selected, or null when none or several are (the old single selection; `selectedIds` is the set). */
   selectedSubmissionId: string | null;
+  /** The selection, in the order it was made (empty: none). */
+  selectedIds: readonly string[];
+  /** "Select several" is on (a tap toggles, a one-finger drag draws a box). */
+  groupMode: boolean;
+  /** This user's phase (from /api/me at start, then each placement's answer + 1). */
+  myPhase: number;
+  /** The phase the map and the Top view show; null follows myPhase (clamped to the top map's maxPhase). */
+  mapPhase: number | null;
+  /** "Show all": the map shows every proposal, as before this round, instead of the top map. */
+  showAll: boolean;
+  /** The last top map computed (null until the first). */
+  topMap: TopResult | null;
+  /** The suggestion on screen, or none. */
+  suggestion: Suggestion | null;
   selectedHotspotId: string | null;
   /** The study-area tier under the cursor while a drawing tool is armed (null otherwise). */
   cursorTier: Tier | null;
@@ -49,6 +71,13 @@ export interface AppEvents {
   phase: Phase;
   submissions: readonly Submission[];
   "submission-selected": string | null;
+  selection: readonly string[];
+  "group-mode": boolean;
+  "my-phase": number;
+  "map-phase": number | null;
+  "show-all": boolean;
+  "top-map": TopResult;
+  suggestion: Suggestion | null;
   "hotspot-selected": string | null;
   layer: { layer: LayerName; on: boolean };
   "cursor-tier": Tier | null;
@@ -62,7 +91,8 @@ type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;
 export class App {
   readonly state: AppState = {
     phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false,
-    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedHotspotId: null, cursorTier: null,
+    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 1, mapPhase: null, showAll: false, topMap: null, suggestion: null,
+    selectedHotspotId: null, cursorTier: null,
     layers: { trees: true, buildings: true, bridges: true, piers: true, features: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,
   };
@@ -87,7 +117,32 @@ export class App {
 
   setPhase(phase: Phase): void { this.state.phase = phase; this.emit("phase", phase); }
   setSubmissions(subs: readonly Submission[]): void { this.state.submissions = subs; this.emit("submissions", subs); }
-  selectSubmission(id: string | null): void { this.state.selectedSubmissionId = id; this.emit("submission-selected", id); }
+  /** Select these proposals, in this order. `selectedSubmissionId` and `submission-selected` keep their old meaning: the one
+   *  id when exactly one is selected, else null, so every listener of today goes on working. A same list says nothing. */
+  select(ids: readonly string[]): void {
+    const was = this.state.selectedIds;
+    const same = was.length === ids.length && was.every((id, i) => id === ids[i]);
+    if (same) return;
+    this.state.selectedIds = [...ids];
+    this.state.selectedSubmissionId = ids.length === 1 ? ids[0]! : null;
+    this.emit("selection", this.state.selectedIds);
+    this.emit("submission-selected", this.state.selectedSubmissionId);
+  }
+  /** The single selection of today, as select(id ? [id] : []). An id of a thing that is there ("existing:…") is the one
+   *  selection too: it is not a proposal, but the listeners hear it as before. */
+  selectSubmission(id: string | null): void { this.select(id ? [id] : []); }
+  setGroupMode(on: boolean): void { if (on === this.state.groupMode) return; this.state.groupMode = on; this.emit("group-mode", on); }
+  setMyPhase(n: number): void { if (n === this.state.myPhase) return; this.state.myPhase = n; this.emit("my-phase", n); }
+  setMapPhase(n: number | null): void { if (n === this.state.mapPhase) return; this.state.mapPhase = n; this.emit("map-phase", n); }
+  setShowAll(on: boolean): void { if (on === this.state.showAll) return; this.state.showAll = on; this.emit("show-all", on); }
+  setTopMap(r: TopResult): void { if (r === this.state.topMap) return; this.state.topMap = r; this.emit("top-map", r); }
+  setSuggestion(s: Suggestion | null): void {
+    const was = this.state.suggestion;
+    if (s === was || (s && was && s.mineId === was.mineId && s.targetId === was.targetId)) return;
+    this.state.suggestion = s && { ...s, expiresAt: Date.now() + SUGGESTION_MS };
+    s = this.state.suggestion;
+    this.emit("suggestion", s);
+  }
   selectHotspot(id: string | null): void { this.state.selectedHotspotId = id; this.emit("hotspot-selected", id); }
   setLayer(layer: LayerName, on: boolean): void {
     this.state.layers[layer] = on;

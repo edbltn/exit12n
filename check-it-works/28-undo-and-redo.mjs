@@ -1,12 +1,14 @@
 // node check-it-works/28-undo-and-redo.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
-// Eric's ask of 2026-11-03: Undo and Redo that undo this viewer's last action; since 2026-11-04 in the top bar.
+// Eric's ask of 2026-11-03: Undo and Redo that undo this viewer's last action; since 2026-11-04 in the top bar. Since
+// 2026-11-19 (panel+phases) Undo covers only the shared writes (votes, placements, takes, edits of mine, notes): a
+// selection, the eye and the switches left the history, since the panel's back and forward cover views.
 // Driven headlessly with the real pointer and keyboard where a hand would use them:
 //   Buttons: ↶ Undo and ↷ Redo stand in the toolbar (#toolbar) right after Select and before More (Mine went under More
 //     on 2026-11-10), 32 px icon buttons
 //     on the toolbar's row; Redo is disabled with nothing to redo,
-//     and Undo's title says what it will undo ("Undo: select Planter boxes").
-//   Selection: a planter and a bench of mine put down (the bench selected), a click on the planter selects it; Undo puts
-//     the selection back on the bench.
+//     and Undo's title says what it will undo ("Undo: place Bench").
+//   Selection: a planter and a bench of mine put down (the bench selected), a click on the planter selects it, and
+//     Undo still reads "Undo: place Bench": the selection is not an action.
 //   Placement: Undo again hides the bench the way − does (my + taken back in the API's row, the row kept, off the map).
 //   Redo: the bench is back (my + in the API's row) and selected.
 //   Switch: − on the bench's card (mine, titled "Vote against") switches my + to −1 in one entry ("Undo: vote against
@@ -15,7 +17,7 @@
 //   Resize: a corner of the bench's selection box dragged out (saved larger); Undo puts its old size back in the API.
 //   Move: the bench dragged 6 m (saved there); Undo puts it back where it was, in the API.
 //   Text field: Ctrl+Z with the focus in the note does nothing to the map (the selection, the rows and the history as they were).
-//   Switches: the toolbar's Mine pressed, then Undo ("Undo: turn Mine off"), puts it back.
+//   Switches: Mine pressed under More leaves Undo's title as it was (a switch is not an action), and is put back by hand.
 // Every row the run made is deleted in a `finally`. Refuses the shared API (:5112) unless --allow-shared.
 // Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/28-undo-and-redo.mjs --url … --api …
 import { chromium } from "playwright";
@@ -132,11 +134,9 @@ try {
     const placed = !!u?.shown && !!r?.shown && u.inToolbar && r.inToolbar && !!sel && !!mine
       && u.left >= sel.right - 1 && r.left >= u.right - 1 && mine.left >= r.right - 1
       && Math.abs(u.top - sel.top) < 2 && Math.abs(r.top - sel.top) < 2 && [u.width, r.width].every((w) => w >= 31 && w <= 41);
-    say("Buttons", placed && before.undo.title === "Undo: select Planter boxes" && before.redo.disabled === true && !before.undo.disabled,
+    say("Buttons", placed && before.undo.title === "Undo: place Bench" && before.redo.disabled === true && !before.undo.disabled,
       `in the toolbar between Select and More, ${Math.round(u.width)} px, Undo's title "${before.undo?.title}", Redo disabled`, JSON.stringify(before));
-    await press("undo");
-    await need("the selection back on the bench", (id) => window.exit12n.tools.selected()?.id === id, pair.b, 10_000);
-    say("Selection", true, "Undo put the selection back on the bench");
+    say("Selection", before.undo?.title === "Undo: place Bench", `the planter selected, Undo still reads "${before.undo?.title}"`, `Undo reads "${before.undo?.title}"`);
   });
 
   await step("Placement", async () => {
@@ -145,7 +145,8 @@ try {
     await press("undo");
     const r = await rowUntil("my + taken back from the bench", pair.b, (r) => !!r && myVote(r) === 0);
     await settle();
-    const onMap = await page.evaluate((id) => window.exit12n.tools.visible?.().some((s) => s.id === id) ?? null, pair.b);
+    // since 2026-11-19 the undo flies there and fades the bench out (about half a second) before it leaves the map
+    const onMap = await page.waitForFunction((id) => !window.exit12n.tools.visible?.().some((s) => s.id === id), pair.b, { timeout: 8_000 }).then(() => false, () => true);
     const after = await buttons();
     say("Placement", title === "Undo: place Bench" && onMap === false && !!r && r.votes.length === 0 && after.redo?.title === "Redo: place Bench",
       `"${title}" hid the bench (row kept, no + of mine), Redo reads "${after.redo?.title}"`, JSON.stringify({ title, onMap, votes: r?.votes, redo: after.redo }));
@@ -204,6 +205,10 @@ try {
 
   await step("Move", async () => {
     await settle();
+    // the undo before this one flew to the bench and framed it from afar (2026-11-19), where a pin stands over it: come back
+    // to 45 m over it, the bench in the middle of the map, clear of the panel at the right
+    await page.evaluate(([x, y]) => { const { rig } = window.exit12n; rig.goTo({ x, y, headingDeg: rig.pose.headingDeg, distance: 45 }, false); }, [pair.bx, pair.by]);
+    await page.waitForTimeout(500);
     await page.evaluate((id) => { const t = window.exit12n.tools; if (t.selected()?.id !== id) t.select(id); }, pair.b);
     await frames(2);
     const c0 = (await row(pair.b)).coords[0];
@@ -239,13 +244,14 @@ try {
     // the switches are in the More window since 2026-11-10 (`#view-panel-mine`; the toolbar's copy went)
     const pressed = () => page.evaluate(() => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed"));
     const was = await pressed();
+    const before = (await buttons()).undo?.title;
     await page.click("#layers-button");
     await page.click("#view-panel-mine");
     await need("Mine switched", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
     const title = (await buttons()).undo?.title;
-    await press("undo");
+    await page.click("#view-panel-mine"); // back by hand: Undo no longer does it
     await need("Mine back as it was", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") === w, was, 5_000);
-    say("Switches", title === `Undo: turn Mine ${was === "true" ? "off" : "on"}`, `"${title}" put Mine back (${was})`, JSON.stringify({ was, title }));
+    say("Switches", title === before, `Mine switched, Undo still reads "${title}"`, JSON.stringify({ was, before, title }));
   });
   await shot("end");
 } catch (e) {

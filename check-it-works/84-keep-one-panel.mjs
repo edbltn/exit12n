@@ -1,0 +1,376 @@
+// node check-it-works/84-keep-one-panel.mjs --url http://127.0.0.1:<vite>/ [--api <own votes API>] [--shots dir] [--gl swiftshader|metal]
+// The panel+phases round's one panel (Track C), at 1280 px and at 390 px (an iPhone 13), driven headlessly:
+//   One panel: exactly one panel element (#rail[data-panel]), no window buttons, no top-list popover, no horizontal scroll;
+//     on a desk it is 380 px at the right edge under the toolbar and opens on Top proposals; on a phone it is closed
+//     until a view is opened, then a bottom panel.
+//   Views: a proposal (the card, in the panel's proposal view), Top (rows, the stepper where there is more than one
+//     phase), Mine ("N objects placed · phase N+1"), Hotspots (the list's card in the hotspots view), and, where the
+//     selection of several is there (Track D), the joint ("N selected", Vote for all together).
+//   History: ‹ and › are the browser's Back and Forward: opened Top, then A, then B, ‹ shows A, the browser's Back shows
+//     Top, › and the browser's Forward come back; the address carries ?p= and ?panel=.
+//   Detents (phone): a proposal peeks (its title and vote row inside the panel, the map above it usable), the handle opens
+//     it to about 60 % of the height and back; Top opens; a drag of the handle moves it.
+//   Select several: on a desk only the panel's own button shows; on a phone with the panel closed the dock's (44 px or
+//     more, clear of its neighbours) turns group mode on and off, aria-pressed in step with the head's.
+//   Swipe on the card (phone): the card keeps horizontal drags (touch-action pan-y), so a swipe right goes back, left forward.
+// Every view at both widths is shot into --shots (default: ../artifacts-c beside the plan). Its two proposals go to the
+// page's own API (or --api) under voters of their own and are deleted in a `finally`. Refuses the shared API (:5112).
+// Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/84-keep-one-panel.mjs --url … --api …
+import { chromium, devices } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const shots = opt("--shots", "shots/84-keep-one-panel");
+mkdirSync(shots, { recursive: true });
+const base = new URL(opt("--url", "http://localhost:5173/"));
+base.searchParams.set("name", "Panel Checker");
+base.searchParams.set("tip", "0");
+let api = opt("--api", null);
+if (/:5112\b/.test(api ?? base.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
+const gl = opt("--gl", "swiftshader");
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
+const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
+const errors = [];
+const verdicts = new Map();
+const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
+const skip = (name, why) => console.log(`${name}: SKIP (${why})`);
+const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
+async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
+
+const author = `check84-${Math.random().toString(36).slice(2)}`;
+const seeded = [];
+const post = (path, voter, body, method = "POST") => fetch(`${api}${path}`, { method, headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: body ? JSON.stringify(body) : undefined }).then((r) => { if (!r.ok) throw new Error(`${method} ${path} ${r.status}`); return r.status === 204 ? null : r.json(); });
+
+async function context(kind) {
+  const ctx = await browser.newContext(kind === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
+  const p = await ctx.newPage();
+  p.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
+  p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  p.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  return p;
+}
+const ready = (p) => p.waitForFunction(() => window.exit12n?.state?.phase === "ready" && !!window.exit12n.visits && !!document.getElementById("rail")?.dataset.panel, null, { timeout: 240_000 });
+const need = (p, what, fn, arg, ms = 15_000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
+const shot = (p, name) => p.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
+const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120)))));
+const press = async (p, sel, touch) => { const b = await p.locator(sel).first().boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); const x = b.x + b.width / 2, y = b.y + b.height / 2; if (touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); };
+
+/** What the verdicts read of the panel. */
+const look = (p) => p.evaluate(() => {
+  const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; };
+  const shown = (el) => !!el && !el.closest("[hidden]") && el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden";
+  const rail = document.getElementById("rail");
+  const view = [...document.querySelectorAll(".panel-view")].find((v) => shown(v));
+  return { w: innerWidth, h: innerHeight, scrollW: document.documentElement.scrollWidth, panels: document.querySelectorAll("[data-panel]").length,
+    windowButtons: document.querySelectorAll(".window-button").length, topList: shown(document.getElementById("top-list")),
+    rail: { shown: shown(rail), box: box(rail), detent: rail?.dataset.detent, view: rail?.dataset.view, closed: !!rail?.dataset.closed },
+    toolbar: box(document.getElementById("toolbar")), title: document.getElementById("panel-title")?.textContent ?? "", viewShown: view?.dataset.view ?? null,
+    back: { shown: shown(document.getElementById("panel-back")), disabled: document.getElementById("panel-back")?.disabled }, forward: { disabled: document.getElementById("panel-forward")?.disabled },
+    cast: box(document.getElementById("cast")), search: location.search, histLen: history.length, state: history.state };
+});
+
+async function seed() {
+  const page = await context("desk");
+  await page.goto(base.toString(), { waitUntil: "load" });
+  await page.waitForFunction(() => !!window.exit12n?.grid && !!window.exit12n.sampleHeight, null, { timeout: 240_000 });
+  const spots = await page.evaluate(async () => {
+    const r = (v) => Math.round(v * 100) / 100;
+    const z = async (x, y) => { const { lat, lon } = window.exit12n.grid.local.toLatLon(x, y); return r(await window.exit12n.sampleHeight(lat, lon)); };
+    const bench = (x, y) => ({ id: crypto.randomUUID(), kind: "point", typeId: "bench", widthM: 1.8, lengthM: 0.6, shape: "square", rotationDeg: 0, color: "#8a6d3b", coords: [[x, y, 0]] });
+    const a = bench(-98, -104), b = bench(-122, -96);
+    a.coords[0][2] = await z(-98, -104); b.coords[0][2] = await z(-122, -96);
+    return { a, b };
+  });
+  await page.context().close();
+  for (const [k, s] of Object.entries(spots)) { await post("/submissions", `${author}-${k}`, s); seeded.push(s.id); for (let i = 0; i < (k === "a" ? 3 : 2); i++) await post(`/submissions/${s.id}/vote`, `${author}-up-${k}-${i}`, { dir: 1 }); }
+  return spots;
+}
+
+async function run(kind, spots) {
+  const phone = kind === "phone", touch = phone, W = phone ? "390" : "1280";
+  const page = await context(kind);
+  await page.goto(base.toString(), { waitUntil: "load" });
+  await ready(page);
+  await need(page, "the seeded proposals", (ids) => ids.every((id) => window.exit12n.tools.submissions().some((s) => s.id === id)), seeded, 30_000);
+  await settled(page);
+  const tag = (s) => `${kind}-${s}`;
+
+  await step(`${kind}: One panel`, async () => {
+    const f = await look(page);
+    const rb = f.rail.box;
+    const ok = f.panels === 1 && f.windowButtons === 0 && !f.topList && f.scrollW <= f.w
+      && (phone ? f.rail.closed && !f.rail.shown : f.rail.shown && f.viewShown === "top" && f.title === "Top proposals" && Math.abs(f.w - rb.right) <= 2 && rb.top >= f.toolbar.bottom - 0.5 && Math.abs(rb.width - 380) <= 2);
+    say(`${kind}: One panel`, ok, phone ? "one panel element, closed on a phone's first view, no window buttons, no popover, no horizontal scroll" : `one panel element, ${Math.round(rb.width)} px at the right edge under the toolbar, open on Top proposals, no window buttons, no horizontal scroll`, JSON.stringify(f));
+    await shot(page, tag(phone ? "0-closed" : "1-top"));
+  });
+
+  // Top: the dock's button on a phone; already there on a desk
+  await step(`${kind}: Top view`, async () => {
+    if (phone) { await press(page, "#top-button", touch); await need(page, "Top in the panel", () => document.getElementById("rail").dataset.view === "top"); }
+    await settled(page);
+    const f = await look(page);
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#top-view .top-row")].map((b) => b.dataset.id));
+    const ok = f.viewShown === "top" && f.title === "Top proposals" && rows.length >= 2 && rows[0] === spots.a.id && f.scrollW <= f.w && (!phone || f.rail.detent === "open");
+    say(`${kind}: Top view`, ok, `${rows.length} rows, the better-voted first${phone ? ", open" : ""}`, JSON.stringify({ rows, f }));
+    await shot(page, tag("2-top"));
+  });
+
+  // the Top header reads in full: the title is not cut, nothing in the row overlaps, every button in it is a touch target
+  await step(`${kind}: Top header`, async () => {
+    const widths = phone ? [360, 390, 430] : [null];
+    const rows = [];
+    for (const w of widths) {
+      if (w) { await page.setViewportSize({ width: w, height: 844 }); await settled(page); }
+      rows.push({ w, ...(await page.evaluate((isPhone) => {
+        const title = document.getElementById("panel-title"), head = document.getElementById("panel-head");
+        const kids = [...head.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().width > 0);
+        const boxes = kids.map((b) => ({ id: b.id, r: b.getBoundingClientRect() })), t = title.getBoundingClientRect();
+        const clash = [];
+        for (let i = 0; i < boxes.length; i++) {
+          const a = boxes[i].r;
+          if (a.left < t.right - 0.5 && a.right > t.left + 0.5 && a.top < t.bottom - 0.5 && a.bottom > t.top + 0.5) clash.push(boxes[i].id + "/title");
+          for (let j = i + 1; j < boxes.length; j++) { const b = boxes[j].r; if (a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5) clash.push(boxes[i].id + "/" + boxes[j].id); }
+        }
+        const small = isPhone ? boxes.filter((b) => b.r.width < 44 - 0.5 || b.r.height < 44 - 0.5).map((b) => b.id + ":" + Math.round(b.r.width) + "x" + Math.round(b.r.height)) : [];
+        const headBox = head.getBoundingClientRect();
+        return { text: title.textContent, cut: title.scrollWidth > title.clientWidth + 0.5, clash, small, within: boxes.every((b) => b.r.right <= window.innerWidth + 0.5 && b.r.left >= -0.5) && t.right <= headBox.right + 0.5, buttons: boxes.map((b) => b.id) };
+      }, phone)) });
+    }
+    if (phone) { await page.setViewportSize({ width: 390, height: 844 }); await settled(page); }
+    const ok = rows.every((r) => r.text === "Top proposals" && !r.cut && !r.clash.length && !r.small.length && r.within);
+    say(`${kind}: Top header`, ok, phone ? "at 360, 390 and 430 px the title reads Top proposals in full, nothing in the row overlaps, every button is at least 44 px" : "on a desk the title reads in full with nothing overlapping", JSON.stringify(rows));
+  });
+
+  // a row opens its proposal (a flight, then the card in the panel)
+  await step(`${kind}: Proposal view`, async () => {
+    await press(page, `#top-view .top-row[data-id="${spots.a.id}"]`, touch);
+    await need(page, "the proposal view", (id) => window.exit12n.state.selectedSubmissionId === id && document.getElementById("rail").dataset.view === "proposal", spots.a.id, 40_000);
+    await settled(page);
+    const f = await look(page);
+    const inside = await page.evaluate(() => !!document.querySelector("#panel-proposal #draw-card"));
+    const short = spots.a.id.replace(/-/g, "").slice(0, 8);
+    const ok = f.viewShown === "proposal" && /^bench$/i.test(f.title) && inside && f.search.includes(`p=${short}`) && f.back.disabled === false && f.scrollW <= f.w
+      && (!phone || (f.rail.detent === "peek" && f.cast && f.cast.bottom <= f.rail.box.bottom + 1 && f.rail.box.height < 0.4 * f.h));
+    say(`${kind}: Proposal view`, ok, phone ? `the card in the panel, peeking (${Math.round(f.rail.box.height)} px of ${f.h}) with its vote row inside, address ?p=${short}` : `the card in the panel, titled by the proposal, address ?p=${short}, ‹ enabled`, JSON.stringify(f));
+    await shot(page, tag("3-proposal"));
+  });
+
+  if (phone) await step("phone: Detents", async () => {
+    const h = (await look(page)).h;
+    await press(page, "#panel-handle", true);
+    await settled(page);
+    const open = await look(page);
+    const openOk = open.rail.detent === "open" && Math.abs(open.rail.box.height - 0.6 * h) <= 0.08 * h;
+    await shot(page, tag("3b-proposal-open"));
+    await press(page, "#panel-handle", true);
+    await settled(page);
+    const peek = await look(page);
+    // a drag of the handle up opens it, a drag down peeks it
+    const hb = await page.locator("#panel-handle").boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const touchTo = async (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    const x = hb.x + hb.width / 2, y = hb.y + hb.height / 2;
+    await touchTo("touchStart", x, y); for (let i = 1; i <= 6; i++) await touchTo("touchMove", x, y - i * 30); await touchTo("touchEnd", x, y - 180);
+    await settled(page);
+    const dragged = await look(page);
+    const hb2 = await page.locator("#panel-handle").boundingBox();
+    const x2 = hb2.x + hb2.width / 2, y2 = hb2.y + hb2.height / 2;
+    await touchTo("touchStart", x2, y2); for (let i = 1; i <= 6; i++) await touchTo("touchMove", x2, y2 + i * 30); await touchTo("touchEnd", x2, y2 + 180);
+    await settled(page);
+    const down = await look(page);
+    const ok = openOk && peek.rail.detent === "peek" && dragged.rail.detent === "open" && down.rail.detent === "peek";
+    const handleBox = await page.locator("#panel-handle").boundingBox();
+    const handleOk = !!handleBox && handleBox.height >= 44 && handleBox.width >= 44;
+    say("phone: Handle target", handleOk, "the handle is at least 44 × 44 px (a touch target)", JSON.stringify(handleBox));
+    say("phone: Detents", ok, `the handle opens the proposal to ${Math.round(open.rail.box.height)} px (60 % of ${h}) and back to peek; a drag up opens it and a drag down peeks it`, JSON.stringify({ open: open.rail, peek: peek.rail, dragged: dragged.rail, down: down.rail }));
+    await cdp.detach();
+  });
+
+  // a second proposal, then ‹ › and the browser's Back and Forward
+  await step(`${kind}: History`, async () => {
+    await page.evaluate((id) => window.exit12n.tools.select(id), spots.b.id);
+    await need(page, "the second proposal", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.b.id);
+    const at = async () => (await look(page)).search + "|" + (await look(page)).viewShown;
+    const sh = (id) => id.replace(/-/g, "").slice(0, 8);
+    const sel = () => page.evaluate(() => window.exit12n.state.selectedSubmissionId);
+    const trail = [];
+    trail.push(["on B", await sel() === spots.b.id]);
+    await press(page, "#panel-back", touch);
+    await need(page, "‹ to reach A", (id) => window.exit12n.state.selectedSubmissionId === id, spots.a.id, 40_000);
+    trail.push(["‹ shows A", (await look(page)).search.includes(`p=${sh(spots.a.id)}`)]);
+    await page.goBack();
+    await need(page, "the browser's Back to reach Top", () => document.getElementById("rail").dataset.view === "top" || document.getElementById("rail").dataset.closed === "1");
+    const afterBack = await look(page);
+    trail.push(["Back shows Top (or closed on a phone)", phone ? afterBack.rail.closed || afterBack.viewShown === "top" : afterBack.viewShown === "top"]);
+    trail.push(["no proposal selected", (await sel()) === null]);
+    trail.push(["› is enabled", afterBack.forward.disabled === false]);
+    if (!afterBack.rail.closed) await press(page, "#panel-forward", touch); else await page.goForward();
+    await need(page, "› to reach A", (id) => window.exit12n.state.selectedSubmissionId === id, spots.a.id, 40_000);
+    await page.goForward();
+    await need(page, "the browser's Forward to reach B", (id) => window.exit12n.state.selectedSubmissionId === id, spots.b.id, 40_000);
+    const end = await look(page);
+    trail.push(["Forward shows B and › is disabled", end.search.includes(`p=${sh(spots.b.id)}`) && end.forward.disabled === true]);
+    void at;
+    say(`${kind}: History`, trail.every(([, ok]) => ok), "‹ ›, the browser's Back and Forward walked Top, A, B and back as one stack", JSON.stringify(trail));
+    await settled(page);
+  });
+
+  // Mine, through More
+  await step(`${kind}: Mine view`, async () => {
+    await press(page, "#layers-button", touch);
+    await need(page, "More open", () => !document.getElementById("layers").hidden);
+    await press(page, "#more-mine", touch);
+    await need(page, "the Mine view", () => document.getElementById("rail").dataset.view === "mine");
+    await settled(page);
+    const f = await look(page);
+    const text = await page.evaluate(() => document.getElementById("panel-mine")?.innerText ?? "");
+    const ok = f.viewShown === "mine" && f.title === "Mine" && /\d+ objects? placed|No objects placed/.test(text) && /phase \d+/.test(text) && /placed/.test(text.split("\n")[0]) && f.search.includes("panel=mine") && f.scrollW <= f.w;
+    say(`${kind}: Mine view`, ok, `Mine says "${text.split("\n").find((l) => /placed/.test(l))}" above the sign-in row, address ?panel=mine`, JSON.stringify({ text: text.slice(0, 200), f }));
+    await shot(page, tag("4-mine"));
+  });
+
+  // Hotspots, through More
+  await step(`${kind}: Hotspots view`, async () => {
+    await press(page, "#layers-button", touch);
+    await need(page, "More open", () => !document.getElementById("layers").hidden);
+    await press(page, "#more-hotspots", touch);
+    await need(page, "the hotspots view", () => document.getElementById("rail").dataset.view === "hotspots");
+    await settled(page);
+    const f = await look(page);
+    const inside = await page.evaluate(() => { const c = document.querySelector("#panel-hotspots #hotspot-card"); return !!c && c.getBoundingClientRect().width > 0; });
+    say(`${kind}: Hotspots view`, f.viewShown === "hotspots" && f.title === "Hotspots" && inside && f.scrollW <= f.w, "the Hotspots card in the panel's hotspots view", JSON.stringify(f));
+    await shot(page, tag("5-hotspots"));
+  });
+
+  // the joint, where Track D's selection of several is there
+  await step(`${kind}: Joint view`, async () => {
+    const has = await page.evaluate(() => typeof window.exit12n.tools.selectIds === "function");
+    if (!has) { skip(`${kind}: Joint view`, "the selection of several (Track D) is not in this build yet"); return; }
+    await page.evaluate(([a, b]) => window.exit12n.tools.selectIds([a, b]), [spots.a.id, spots.b.id]);
+    await need(page, "the joint view", () => document.getElementById("rail").dataset.view === "joint");
+    await settled(page);
+    const f = await look(page);
+    const rows = await page.evaluate(() => document.querySelectorAll("#joint-view [data-member]").length);
+    const all = await page.evaluate(() => document.getElementById("joint-all")?.textContent ?? "");
+    say(`${kind}: Joint view`, f.title === "2 selected" && rows === 2 && all === "Vote for all together" && f.search.includes("j=") && f.scrollW <= f.w, "two selected, Vote for all together, address ?j=", JSON.stringify({ f, rows, all }));
+    await shot(page, tag("6-joint"));
+  });
+
+  // Select several where a visitor first meets it: the panel's head on a desk, the dock on a phone (the panel starts closed there)
+  await step(`${kind}: Select several`, async () => {
+    if (!(await page.evaluate(() => !!document.getElementById("select-several")))) { skip(`${kind}: Select several`, "the selection of several is off in this build"); return; }
+    await page.evaluate(() => { window.exit12n.tools.select(null); });
+    await settled(page);
+    const facts = () => page.evaluate(() => {
+      const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && !el.closest("[hidden]"); };
+      const box = (el) => { const r = el?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null; };
+      const head = document.getElementById("select-several"), dock = document.getElementById("dock-select-several");
+      return { head: shown(head), dock: shown(dock), dockBox: box(dock), pressedHead: head?.getAttribute("aria-pressed"), pressedDock: dock?.getAttribute("aria-pressed"), group: !!window.exit12n.state.groupMode,
+        ids: [...document.querySelectorAll("#select-several, #dock-select-several")].map((e) => e.id), all: [...document.querySelectorAll("[data-select-several]")].length, w: innerWidth };
+    });
+    const f0 = await facts();
+    if (!phone) { say(`${kind}: Select several`, f0.head && !f0.dock, "on a desk the panel's own button is the one on show (the dock's stays away)", JSON.stringify(f0)); return; }
+    const tapDock = async () => { const b = await page.locator("#dock-select-several").boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+    await shot(page, "phone-0b-dock");
+    await tapDock(); await settled(page);
+    const on = await facts();
+    await tapDock(); await settled(page);
+    const off = await facts();
+    const big = f0.dockBox && f0.dockBox.w >= 44 && f0.dockBox.h >= 44 && f0.dockBox.x >= 0 && f0.dockBox.x + f0.dockBox.w <= f0.w;
+    const overlap = await page.evaluate(() => { const a = document.getElementById("dock-select-several").getBoundingClientRect(); return [...document.querySelectorAll("#dock button, #dock .tool")].filter((e) => e.id !== "dock-select-several" && e.getBoundingClientRect().width > 0).filter((e) => { const b = e.getBoundingClientRect(); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; }).map((e) => e.id || e.className); });
+    say(`${kind}: Select several`, f0.dock && !f0.head && big && !overlap.length && f0.all === 2 && on.group && on.pressedDock === "true" && on.pressedHead === "true" && !off.group && off.pressedDock === "false" && off.pressedHead === "false",
+      "with the panel closed the dock's Select several is on screen (44 px or more, clear of its neighbours); a tap turns group mode on and a second tap off, aria-pressed in step on both buttons", JSON.stringify({ f0, on, off, overlap }));
+  });
+
+  if (phone) await step("phone: Swipe on the card", async () => {
+    await page.evaluate(([a, b]) => { window.exit12n.tools.select(a); window.exit12n.tools.select(b); }, [spots.a.id, spots.b.id]);
+    await need(page, "the proposal view", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.b.id);
+    await settled(page);
+    // --break-pan-y: put back the browser's own horizontal pan on the card, to see this verdict fail as it did before the fix
+    if (args.includes("--break-pan-y")) await page.addStyleTag({ content: "#draw-card { touch-action: pan-x pan-y !important; }" });
+    const touchAction = await page.evaluate(() => getComputedStyle(document.getElementById("draw-card")).touchAction);
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (dx) => {
+      const b = await page.locator("#draw-card .name").first().boundingBox();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2, send = (type, px) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: px, y }] });
+      await send("touchStart", x); for (let i = 1; i <= 8; i++) await send("touchMove", x + (dx * i) / 8); await send("touchEnd", x);
+    };
+    const sel = () => page.evaluate(() => window.exit12n.state.selectedSubmissionId);
+    await swipe(140);
+    const back = await page.waitForFunction((id) => window.exit12n.state.selectedSubmissionId === id, spots.a.id, { timeout: 8000 }).then(() => true, () => false);
+    await settled(page);
+    await swipe(-140);
+    const forward = await page.waitForFunction((id) => window.exit12n.state.selectedSubmissionId === id, spots.b.id, { timeout: 8000 }).then(() => true, () => false);
+    await cdp.detach();
+    say("phone: Swipe on the card", back && forward && touchAction === "pan-y", "the card keeps horizontal drags (touch-action pan-y): a swipe to the right went back to A, a swipe to the left forward to B", JSON.stringify({ touchAction, back, forward, now: await sel() }));
+  });
+
+  // the dock stays where it is when the panel closes or opens (a desk's dock is centred once, on the map beside the open panel)
+  if (!phone) await step("desk: Dock stays still", async () => {
+    await page.evaluate(() => window.exit12n.tools.select(null));
+    await need(page, "the Top view", () => document.getElementById("rail").dataset.view === "top" && !document.getElementById("rail").dataset.closed, null, 10_000);
+    await settled(page);
+    const rect = () => page.evaluate(() => ["top-button", "trees-buildings", "tool-add"].map((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? [id, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : [id]; }));
+    const open = await rect();
+    await page.click("#panel-close");
+    await need(page, "the panel closed", () => !!document.getElementById("rail").dataset.closed, null, 10_000);
+    await settled(page);
+    const closed = await rect();
+    await press(page, "#top-button", false);
+    await need(page, "the panel open again", () => !document.getElementById("rail").dataset.closed, null, 10_000);
+    await settled(page);
+    const again = await rect();
+    const still = JSON.stringify(open) === JSON.stringify(closed) && JSON.stringify(open) === JSON.stringify(again);
+    say("desk: Dock stays still", still && open.every((r) => r.length === 5), "the dock's buttons kept their rectangles with the panel open, closed and open again", JSON.stringify({ open, closed, again }));
+  });
+
+  // one sheet at a time: the camera tip over a proposal puts the panel away while it is up (a phone), and the panel comes back as it was; the tip's × is a 44 px target
+  await step(`${kind}: Tip over the panel`, async () => {
+    // this run's address says tip=0 (no camera tip is built): load the page the way a visitor meets it
+    const open = new URL(base); open.searchParams.delete("tip");
+    await page.goto(open.toString(), { waitUntil: "load" });
+    await ready(page);
+    await need(page, "the seeded proposals", (ids) => ids.every((id) => window.exit12n.tools.submissions().some((s) => s.id === id)), seeded, 30_000);
+    await page.evaluate(() => document.getElementById("camera-tip-close")?.click());   // the tip a phone opens on load
+    await page.evaluate((id) => window.exit12n.tools.select(id), spots.a.id);
+    await need(page, "the proposal view", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.a.id);
+    await settled(page);
+    const before = await look(page);
+    await page.evaluate(() => document.getElementById("help-button").click());
+    await need(page, "the tip", () => !document.getElementById("camera-tip").hidden, null, 10_000);
+    await settled(page);
+    const during = await look(page);
+    const x = await page.locator("#camera-tip-close").boundingBox();
+    await page.evaluate(() => document.getElementById("camera-tip-close").click());
+    await need(page, "the tip closed", () => document.getElementById("camera-tip").hidden, null, 10_000);
+    await settled(page);
+    const after = await look(page);
+    const target = !!x && x.width >= 44 && x.height >= 44;
+    const cameBack = after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title;
+    say(`${kind}: Tip over the panel`, target && cameBack && (phone ? before.rail.shown && !during.rail.shown : true),
+      phone ? "the panel stood down while the tip was up and came back as it was (same view, detent, title); the tip's × is 44 px or more" : "the panel stays beside the tip on a desk; the tip's × is 44 px or more", JSON.stringify({ x, before: before.rail, during: during.rail, after: after.rail }));
+  });
+
+  await step(`${kind}: No horizontal scroll`, async () => {
+    const f = await look(page);
+    say(`${kind}: No horizontal scroll`, f.scrollW <= f.w, `${f.scrollW} px wide in ${f.w}`);
+  });
+  await page.context().close();
+}
+
+try {
+  if (/:5112\b/.test(api ?? "")) throw new Error(`the page calls the shared API (${api}): pass --api to your own stack`);
+  const spots = await seed();
+  await run("desk", spots);
+  await run("phone", spots);
+} catch (e) { say("Run", false, "", firstLine(e)); }
+finally {
+  for (const id of seeded) await post(`/submissions/${id}`, `${author}-${seeded.indexOf(id) ? "b" : "a"}`, null, "DELETE").catch((e) => console.log(`could not delete ${id}: ${firstLine(e)}`));
+  await browser.close();
+}
+say("Console", errors.length === 0, "no page errors", errors.slice(0, 3).join(" | "));
+const failed = [...verdicts].filter(([, ok]) => !ok).map(([n]) => n);
+console.log(failed.length ? `FAILED: ${failed.join(", ")}` : "ALL PASS");
+process.exit(failed.length ? 1 : 0);

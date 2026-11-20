@@ -11,6 +11,9 @@
 //     the toolbar at the right edge, with a button named for the drawing on the toolbar.
 //   Close: the card's × closes the card, its button goes, and the Hotspots window is maximised again.
 //   Reload: minimised by its button, a reload keeps it minimised (exit12n.hotspots.folded "1").
+// Since 2026-11-19 (panel+phases) Exit 12N has one panel instead of windows (check 84 covers it): against a page with
+// the panel this check says SKIP and passes. The windows stay where an area's file leaves `features.panel` off
+// (Riverside): run it there, where it also says "No panel": nothing of the panel mounts (no #rail[data-panel], no #panel-*).
 // The bench is deleted in a `finally`. Refuses the shared API (:5112) unless --allow-shared.
 // Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/34-minimise-the-windows.mjs --url … --api …
 import { chromium } from "playwright";
@@ -36,6 +39,7 @@ const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
 async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
 
 const created = new Set();
+let skipped = false;
 const pendingSeen = [];
 let me = null, page;
 try {
@@ -55,12 +59,19 @@ try {
   };
   await load();
   me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  const mounted = await page.evaluate(() => ({ panel: !!document.querySelector("#rail[data-panel]"), parts: document.querySelectorAll("[id^='panel-']").length }));
+  if (mounted.panel) { skipped = true; throw Object.assign(new Error("the one panel"), { skip: true }); }
+  say("No panel", mounted.parts === 0, "nothing of the panel mounted: the windows are this area's", JSON.stringify(mounted));
   if (/:5112\b/.test(api ?? "") && !args.includes("--allow-shared")) throw new Error(`the page calls the shared API (${api}): pass --url to your own stack`);
 
   const need = (what, fn, arg, ms = 10_000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
   const shot = (name) => page.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
-  /** Two animation frames, so a resize's layout (and the observers that follow it) has settled. */
-  const settled = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))));
+  /** Two animation frames, so a resize's layout (and the observers that follow it) has settled, and the windows' own
+   *  pop-in done (2026-11-19: the Hotspots window may still be playing it just after load; a box mid-animation is scaled). */
+  const settled = async () => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))));
+    await page.waitForFunction(() => ["hotspot-card", "draw-card"].every((id) => (document.getElementById(id)?.getAnimations() ?? []).every((a) => a.playState !== "running")), null, { timeout: 5_000 }).catch(() => {});
+  };
   /** The boxes and states the verdicts read: the toolbar, each window, each window's toolbar button. */
   const look = () => page.evaluate(() => {
     const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; };
@@ -168,7 +179,8 @@ try {
     await page.click("#window-button-hotspots");
   });
 } catch (e) {
-  say("Run", false, "", firstLine(e));
+  if (e?.skip) console.log("Windows: SKIP (this page has the one panel instead of windows; check 84 covers it, run this against an area that keeps the windows)");
+  else say("Run", false, "", firstLine(e));
 } finally {
   await Promise.all(pendingSeen);
   const cleaned = { deleted: 0, of: created.size, left: [] };
@@ -185,5 +197,6 @@ try {
   await browser.close();
   console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
-const all = ["Below", "Toggle", "Menus", "Card", "Close", "Reload"];
+const all = ["No panel", "Below", "Toggle", "Menus", "Card", "Close", "Reload"];
+if (skipped) process.exit(errors.length === 0 ? 0 : 1);
 process.exit(all.every((n) => verdicts.get(n) === true) && ![...verdicts.values()].includes(false) && errors.length === 0 ? 0 : 1);

@@ -13,9 +13,9 @@ import type { CameraRig } from "@show-the-ground/35-rig-the-camera";
 import type { StructureStats, Structures } from "@show-the-ground/55-raise-the-structures";
 import { drawProposals, type DrawTools } from "@draw-proposals/00-draw-proposals";
 import { MemoryStore, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
-import { ApiStore, untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
+import { API_BASE, ApiStore, SESSION_ENDED, untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
-import { NamedStore, People, keptName } from "@vote-on-proposals/35-name-the-voter";
+import { NamedStore, People, keptName, takeTheSignIn } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, asksYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
@@ -93,6 +93,11 @@ function sayWhenReady(app: App, text: string, level: "info" | "error"): void {
  *  dev` alone) the drawings go to a memory store meanwhile, a buffer, not a mode: the API is asked again with backoff
  *  (and when the browser comes back online), and `later` resolves when it answers, for the swap. */
 async function openTheStore(app: App): Promise<Opened> {
+  // a sign-in's callback lands here as #signed-in=<code>: redeemed (and a promoted browser's id rotated) before anyone
+  // is asked who this is, so the drawing tools get the account from their first line
+  const signIn = await takeTheSignIn(API_BASE, location, history).catch((e: unknown) => { console.warn("Taking the sign-in", e); return "failed" as const; });
+  if (signIn === "signed-in") sayWhenReady(app, "Signed in", "info");
+  else if (signIn === "failed") sayWhenReady(app, "The sign-in did not finish: you are still signed out", "error");
   const voter = identifyTheVoter();
   if (!voter.remembered) app.status("This browser cannot keep a voter id (storage is off): after a reload your drawings are no longer yours to edit", "error");
   const api = new ApiStore(voter.id);
@@ -105,7 +110,7 @@ async function openTheStore(app: App): Promise<Opened> {
     sayWhenReady(app, `Votes API not reachable (${e instanceof Error ? e.message : String(e)}): drawings are kept in this browser until it answers`, "error");
     const people = new People(voter.id, voter.id, false);
     const later = untilItAnswers(() => api.me(), { onWake: (wake) => window.addEventListener("online", wake) });
-    return { store: new NamedStore(new MemoryStore(), people), authorId: voter.id, voterId: voter.id, people, api, later };
+    return { store: new NamedStore(new MemoryStore(voter.id), people), authorId: voter.id, voterId: voter.id, people, api, later };
   }
 }
 
@@ -124,6 +129,7 @@ async function main(app: App, debug: DebugHandle) {
     shown = s.text;
     if (connecting === "slow" && !s.text && app.state.terrainLoaded) queueMicrotask(() => { if (connecting === "slow" && !shown) app.status(CONNECTING, "busy"); });
   });
+  window.addEventListener(SESSION_ENDED, () => location.reload()); // the API refused this page's session (40): reload signed out
   startTheDownloads(); // everything the first look needs, at once, before any step asks (20/17)
   const opened = openTheStore(app);
   const slow = setTimeout(() => { connecting = "slow"; app.status(CONNECTING, "busy"); }, 1500);
@@ -154,7 +160,8 @@ async function main(app: App, debug: DebugHandle) {
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
   tools.setOthersHere((id) => hotspots.othersHere(id)); // the card's "Here too" rows (Eric, 11/4)
   // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)
-  debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null });
+  debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId });
+  tools.setFlight(debug.visits.flyTo); // undo and the suggestion fly through the visits, framing inside what the panel leaves (contract 9)
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {
     const live = sharePresence(app, ground, tools, { name: () => people.myName, pulseIn: (id) => hotspots.pulseIn(id) });

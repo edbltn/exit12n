@@ -78,3 +78,22 @@ describe("the first visit's question is an area's own", () => {
     expect(wasAsked(null, "riverside-85-120")).toBe(false); // no localStorage at all (this test runs outside a browser)
   });
 });
+
+import { signInRowHtml } from "./80-ask-your-name";
+
+describe("the sign-in row", () => {
+  it("is nothing where accounts are off or the server has none", () => {
+    expect(signInRowHtml({ accounts: false, enabled: true, signedIn: false, name: null })).toBe("");
+    expect(signInRowHtml({ accounts: true, enabled: false, signedIn: false, name: null })).toBe("");
+  });
+  it("offers Sign in, with a line on why, to a browser that is not", () => {
+    const html = signInRowHtml({ accounts: true, enabled: true, signedIn: false, name: null });
+    expect(html).toMatch(/id="sign-in"[^>]*>Sign in</);
+    expect(html).toMatch(/votes follow you/i);
+  });
+  it("names the account and offers Sign out when signed in", () => {
+    const html = signInRowHtml({ accounts: true, enabled: true, signedIn: true, name: "Ann <A>" });
+    expect(html).toContain("Signed in as Ann &lt;A&gt;");
+    expect(html).toMatch(/id="sign-out"[^>]*>Sign out</);
+  });
+});

@@ -16,7 +16,10 @@
 //   Address: the address carries the proposal (?p=<short id>-<slug>); reloading it reopens the card.
 //   List: Top proposals opens the ranked list without covering the map before; a row flies there (planned under
 //     2.5 s, landed, the focus on the proposal, looking along the path) and opens its card; Next steps on; Back and
-//     Forward move between them.
+//     Forward move between them. With the panel (2026-11-19, Exit 12N) the list is the panel's Top view (#panel-top),
+//     closed before the tap, and the card's ‹ › are gone: a swipe across the card (to the right: back a proposal)
+//     steps instead. Without it (an area that keeps the windows: Riverside) the popover list and ‹ › as before.
+//     Each seeded proposal has its own author, so both are a first placement (phase 1) that a fresh visitor sees.
 //   Share: the card's Share hands the phone's share sheet the proposal's address.
 //   Trees: the map's switch hides the trees and the buildings, a reload keeps them hidden, and it shows them again.
 //   Gone: an address naming a proposal that no longer exists opens the first view with one quiet line saying so.
@@ -68,6 +71,16 @@ const ready = (p) => p.waitForFunction(() => window.exit12n?.state?.phase === "r
 const open = async (p, query = "") => { await p.goto(new URL(query, base).toString(), { waitUntil: "load" }); await ready(p); };
 const need = (p, what, fn, arg, ms = 15_000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
 const shot = (p, name) => p.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
+let panel = false; // the one panel (2026-11-19) rather than the windows: set by the List step
+/** A finger's horizontal swipe from the middle of `sel` by `dx` px (CDP touch, so the page sees touch pointers). */
+const swipe = async (p, sel, dx) => {
+  const b = await p.locator(sel).first().boundingBox(); if (!b) throw new Error(`${sel} is not on screen`);
+  const cdp = await p.context().newCDPSession(p), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 8, y }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+};
 const tapAt = async (p, sel) => { const b = await p.locator(sel).boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
 
 /** The bar, the dock and the middle of the map, as a visitor's thumb meets them. */
@@ -145,9 +158,9 @@ try {
   }, { author });
   const seed = await page.evaluate(() => window.__seed);
   const post = (path, voter, body) => fetch(`${api}${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error(`POST ${path} ${r.status}`); return r.json(); });
-  for (const [k, s] of Object.entries(seed)) { await post("/submissions", author, s); seeded.push(s.id); for (let i = 0; i < (k === "court" ? 9 : 8); i++) await post(`/submissions/${s.id}/vote`, `${author}-up-${k}-${i}`, { dir: 1 }); }
+  for (const [k, s] of Object.entries(seed)) { await post("/submissions", `${author}-${k}`, s); seeded.push({ id: s.id, by: `${author}-${k}` }); for (let i = 0; i < (k === "court" ? 9 : 8); i++) await post(`/submissions/${s.id}/vote`, `${author}-up-${k}-${i}`, { dir: 1 }); }
   await page.evaluate(() => window.exit12n.tools.refresh());
-  await need(page, "the seeded proposals on the map", (ids) => ids.every((id) => window.exit12n.tools.visible().some((s) => s.id === id)), seeded);
+  await need(page, "the seeded proposals on the map", (ids) => ids.every((id) => window.exit12n.tools.visible().some((s) => s.id === id)), seeded.map((x) => x.id));
   await page.evaluate(() => window.exit12n.tools.modelsSettled());
 
   // ── tap, vote, the address ──
@@ -181,34 +194,52 @@ try {
 
   // ── the top proposals, the flight, the steps, Back and Forward ──
   await step("List", async () => {
-    const closedCovers = await page.evaluate(() => { const b = document.getElementById("top-list"); return !b.hidden || b.getBoundingClientRect().height > 0; });
+    panel = await page.evaluate(() => !!document.querySelector("#rail[data-panel]"));
+    const list = panel ? "#panel-top" : "#top-list";
+    const shown = (sel) => { const b = document.querySelector(sel); return !!b && !b.hidden && !b.closest("[hidden]") && b.getBoundingClientRect().height > 0; };
+    const closedCovers = await page.evaluate(shown, list);
     await tapAt(page, "#top-button");
-    await need(page, "the list", () => !document.getElementById("top-list").hidden && document.querySelectorAll("#top-list .top-row").length >= 2);
+    await need(page, "the list", (sel) => { const b = document.querySelector(sel); return !!b && !b.hidden && !b.closest("[hidden]") && b.getBoundingClientRect().height > 0 && document.querySelectorAll(`${sel} .top-row`).length >= 2; }, list);
     await shot(page, "3-list");
-    const rows = await page.evaluate(() => [...document.querySelectorAll("#top-list .top-row")].map((b) => ({ id: b.dataset.id, count: b.querySelector(".count").textContent })));
+    const rows = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .top-row`)].map((b) => ({ id: b.dataset.id, count: b.querySelector(".count")?.textContent })), list);
     if (rows[0]?.id !== seed.court.id || rows[1]?.id !== seed.path.id) throw new Error(`the list starts ${JSON.stringify(rows.slice(0, 3))}`);
     await tapAt(page, "#top-row-2");
     await need(page, "the flight to land and the card to open", (id) => window.exit12n.state.selectedSubmissionId === id && !!window.exit12n.visits.lastFlight, seed.path.id, 30_000);
     await page.waitForTimeout(600);
     await shot(page, "4-flown");
-    const f = await page.evaluate(() => ({ flight: window.exit12n.visits.lastFlight, cam: window.exit12n.state.camera, url: location.href }));
+    const f = await page.evaluate((mid) => {
+      // with the panel the flight frames inside what the panel leaves of the map (contract 9): the path's middle on screen,
+      // under the bar and above the bottom panel, rather than under the camera's focus
+      const bar = document.getElementById("toolbar")?.getBoundingClientRect(), rail = document.getElementById("rail")?.getBoundingClientRect();
+      const at = window.exit12n.screenOf(mid[0], mid[1]);
+      return { flight: window.exit12n.visits.lastFlight, cam: window.exit12n.state.camera, url: location.href, at, barBottom: bar?.bottom ?? 0, railTop: rail && rail.height > 0 ? rail.top : innerHeight, w: innerWidth };
+    }, seed.path.coords[1]);
     const [a, b] = [seed.path.waypoints[0], seed.path.waypoints[1]], mid = seed.path.coords[1];
     const along = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI;
     const onIt = Math.hypot(f.cam.focus[0] - mid[0], f.cam.focus[1] - mid[1]);
     const looks = Math.min(angleDiff(f.cam.heading, along), angleDiff(f.cam.heading, along + 180));
-    const ok = !closedCovers && f.flight.landed && f.flight.plannedMs > 0 && f.flight.plannedMs <= 2500 && onIt < 3 && looks < 15;
-    say("List", ok, `closed it covered nothing; row 2 flew ${f.flight.plannedMs} ms planned (${f.flight.ms} ms headless), landed on it (${onIt.toFixed(1)} m), looking along it (${looks.toFixed(0)}° off)`, JSON.stringify({ closedCovers, ...f, onIt, looks }));
+    const inView = !!f.at && f.at.x > 0 && f.at.x < f.w && f.at.y > f.barBottom && f.at.y < f.railTop;
+    const framed = panel ? inView : onIt < 3;
+    const ok = !closedCovers && f.flight.landed && f.flight.plannedMs > 0 && f.flight.plannedMs <= 2500 && framed && looks < 15;
+    const where = panel ? `framed it in the map the panel leaves (its middle at ${f.at ? `${Math.round(f.at.x)},${Math.round(f.at.y)}` : "nowhere"}, between ${Math.round(f.barBottom)} and ${Math.round(f.railTop)} px)` : `landed on it (${onIt.toFixed(1)} m)`;
+    say("List", ok, `closed it covered nothing; row 2 flew ${f.flight.plannedMs} ms planned (${f.flight.ms} ms headless), ${where}, looking along it (${looks.toFixed(0)}° off)`, JSON.stringify({ closedCovers, ...f, onIt, looks }));
   });
   await step("Steps", async () => {
-    await tapAt(page, "#card-prev");
+    if (panel) await swipe(page, "#draw-card .name", 140); // the card's ‹ went with the panel: a swipe to the right steps back
+    else await tapAt(page, "#card-prev");
     await need(page, "Previous to reach the court", (id) => window.exit12n.state.selectedSubmissionId === id, seed.court.id, 30_000);
     await page.goBack();
     await need(page, "Back to the path", (id) => window.exit12n.state.selectedSubmissionId === id, seed.path.id, 30_000);
     await page.goForward();
     await need(page, "Forward to the court", (id) => window.exit12n.state.selectedSubmissionId === id, seed.court.id, 30_000);
-    say("Steps", true, "‹ to the court, Back to the path, Forward to the court");
+    say("Steps", true, `${panel ? "a swipe" : "‹"} to the court, Back to the path, Forward to the court`);
   });
   await step("Share", async () => {
+    // with the panel on a phone a proposal opens at peek (the title and the vote row): Share is a drag of the handle away
+    if (panel && await page.evaluate(() => document.getElementById("rail")?.dataset.detent === "peek")) {
+      await tapAt(page, "#panel-handle");
+      await need(page, "the panel open", () => document.getElementById("rail")?.dataset.detent === "open");
+    }
     await tapAt(page, "#share");
     await need(page, "the share sheet", () => !!window.__shared?.url);
     const shared = await page.evaluate(() => window.__shared);
@@ -324,8 +355,8 @@ try {
 } catch (e) {
   say("Run", false, "", firstLine(e));
 } finally {
-  for (const id of seeded) {
-    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": author } }).then((r) => r.status, () => 0);
+  for (const { id, by } of seeded) {
+    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": by } }).then((r) => r.status, () => 0);
     if (status !== 204) console.log(`cleanup: DELETE ${id} answered ${status}`);
   }
   await browser.close();

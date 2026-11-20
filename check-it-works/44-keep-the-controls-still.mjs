@@ -22,6 +22,9 @@
 //     (the page reads them through --safe-top, --safe-bottom, --safe-left and --safe-right) nothing a finger needs sits
 //     under the notch or the home indicator; what is heard in voice mode never covers a control.
 // The same check passes on the Riverside build and on the Exit 12N build (run it once for each).
+// Where the one panel stands (Exit 12N, 2026-11-19): its × puts it away at rest, its Top view is the top proposals, its
+// handle opens a peeking proposal before the card's Details, note and Copy, and on a desk (over 900 px) it is a side rail,
+// not a sheet.
 // --sheet DIR also writes every state's screenshot, the rectangles (rects.json) and one page of them all (index.html:
 // states down, sizes across), to look at.
 // The proposals it makes (through the page, as two voters of its own) are deleted at the end.
@@ -182,7 +185,7 @@ const COLLECT = () => {
     if (el && shown(el)) regions[sel] = box(el);
   }
   const shifts = window.__shifts.splice(0);
-  return { controls, regions, shifts, vw: innerWidth, vh: innerHeight, scale: window.visualViewport?.scale ?? 1 };
+  return { controls, regions, shifts, vw: innerWidth, vh: innerHeight, scale: window.visualViewport?.scale ?? 1, panel: !!document.querySelector("#rail[data-panel]") };
 };
 
 // ── the walk ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -205,6 +208,14 @@ async function newPhone(size, { first = false, insets = false, landscape = false
 }
 const ready = (page) => page.waitForFunction(() => window.exit12n?.state?.phase === "ready" && !!window.exit12n.visits && !!window.exit12n.voice && document.body.dataset.map !== "loading", null, { timeout: 240_000 });
 const tapAt = async (p, sel) => { const b = await p.locator(sel).first().boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+/** On a phone the one panel (Exit 12N, 2026-11-19) shows a proposal at peek, its title and vote row only: its handle opens it
+ *  to the card's Details, note and Copy. Nothing where there is no panel, or where it is open already. */
+const openPanel = async (p) => {
+  if (!(await p.evaluate(() => document.querySelector("#rail[data-panel]")?.dataset.detent === "peek"))) return;
+  await tapAt(p, "#panel-handle");
+  await p.waitForFunction(() => document.getElementById("rail")?.dataset.detent === "open", null, { timeout: 5_000 });
+  await p.waitForTimeout(300);
+};
 const quiet = async (p, ms = 450) => { await p.waitForFunction(() => !window.exit12n?.rig || (!window.exit12n.rig.moving && !window.exit12n.rig.flying), null, { timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(ms); };
 /** Put everything away: menus, plates, the card, voice mode, an armed type. */
 const toRest = async (p) => {
@@ -212,6 +223,7 @@ const toRest = async (p) => {
     const e = window.exit12n, tap = (id) => { const el = document.getElementById(id); if (el && !el.hidden && el.getBoundingClientRect().width > 0) el.click(); };
     if (e.voice?.mode?.().on) tap("voice-send");
     tap("voice-cancel"); tap("camera-tip-close"); tap("about-plate-close"); tap("name-skip"); tap("top-list-close");
+    tap("panel-close"); // the one panel (Exit 12N, 2026-11-19): its × puts away whatever view it shows
     if (e.state.menu) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     if (e.state.menu && document.getElementById("layers-button")) document.getElementById("layers-button").click();
     e.tools?.setMode("select"); e.tools?.select(null); e.tools?.selectThing?.(null);
@@ -320,23 +332,24 @@ async function walk(size, shotDir, nth = 0) {
     made.push([mine, facts.me]);
     await page.waitForSelector("#draw-card:not([hidden])", { timeout: 5_000 });
   }, { rest: false });
-  await capture("details", async () => { if (await page.evaluate(() => document.getElementById("card-details")?.hidden)) await tapAt(page, "#card-details-button"); await page.waitForSelector("#card-details:not([hidden])", { timeout: 5_000 }); }, { rest: false });
-  const note = async (text) => { const f = page.locator("#note"); await f.fill(text); await f.blur(); await page.waitForTimeout(900); if (await page.evaluate(() => document.getElementById("card-details")?.hidden)) await tapAt(page, "#card-details-button"); };
+  await capture("details", async () => { await openPanel(page); if (await page.evaluate(() => document.getElementById("card-details")?.hidden)) await tapAt(page, "#card-details-button"); await page.waitForSelector("#card-details:not([hidden])", { timeout: 5_000 }); }, { rest: false });
+  const note = async (text) => { await openPanel(page); const f = page.locator("#note"); await f.fill(text); await f.blur(); await page.waitForTimeout(900); if (await page.evaluate(() => document.getElementById("card-details")?.hidden)) await tapAt(page, "#card-details-button"); };
   await capture("details-short-note", () => note("A bench here, facing the river."), { rest: false });
   await capture("details-long-note", () => note("A bench here, facing the river, under the two old elms where the path bends. People stop at this spot already and sit on the wall, which is too low for anyone with a bad knee. Two benches would let a walking group rest together, and a third across the path would catch the evening sun for the people who come down after work."), { rest: false });
-  await capture("copy", async () => { await page.locator("#copy").scrollIntoViewIfNeeded(); await tapAt(page, "#copy"); await page.waitForTimeout(500); });
+  await capture("copy", async () => { await openPanel(page); await page.locator("#copy").scrollIntoViewIfNeeded(); await tapAt(page, "#copy"); await page.waitForTimeout(500); });
 
   if (theirs) {
     await capture("another's", async () => { await page.evaluate(async (id) => { await window.exit12n.tools.refresh(); window.exit12n.tools.select(id); }, theirs.id); await page.waitForSelector("#draw-card:not([hidden])", { timeout: 5_000 }); }, { rest: false });
     await capture("voted", async () => { await tapAt(page, "#cast-up"); await page.waitForFunction(() => document.getElementById("cast-up")?.getAttribute("aria-pressed") === "true", null, { timeout: 10_000 }); });
   }
-  await capture("top-list", async () => { await tapAt(page, "#top-button"); await page.waitForSelector("#top-list:not([hidden]) .top-row", { timeout: 8_000 }); }, { rest: false });
-  await capture("from-the-list", async () => { await page.locator("#top-list .top-row").first().tap(); await page.waitForSelector("#draw-card:not([hidden])", { timeout: 15_000 }); }, { rest: false });
+  await capture("top-list", async () => { await tapAt(page, "#top-button"); await page.waitForSelector("#top-list:not([hidden]) .top-row, #panel-top:not([hidden]) .top-row", { timeout: 8_000 }); }, { rest: false });
+  await capture("from-the-list", async () => { await page.locator("#top-list .top-row:visible, #panel-top .top-row:visible").first().tap(); await page.waitForSelector("#draw-card:not([hidden])", { timeout: 15_000 }); }, { rest: false });
   // with that card up: the tip from the menu (one sheet at a time), then voice mode (the circles and the words stand clear of the card and of the top bar)
   await capture("tip-over-a-card", async () => { await openMenu(); await tapAt(page, "#help-button"); await page.waitForSelector("#camera-tip:not([hidden])", { timeout: 5_000 }); }, { rest: false });
   await page.evaluate(() => document.getElementById("camera-tip-close")?.click());
   await quiet(page, 300);
   await capture("voice-over-a-card", async () => {
+    await openPanel(page);
     if (await page.evaluate(() => document.getElementById("card-details")?.hidden)) await tapAt(page, "#card-details-button");
     await tapAt(page, "#voice-mic");
     await page.waitForFunction(() => window.exit12n.voice.mode().on && !!window.__listening, null, { timeout: 5_000 });
@@ -452,8 +465,10 @@ function judge(size, snaps) {
   // One sheet
   const edges = [];
   for (const s of snaps) {
-    const sel = SHEETS[s.state];
+    // with the one panel the top proposals are its Top view: the rail is the sheet
+    const sel = s.state === "top-list" && !s.regions["#top-list"] && s.regions["#rail"] ? "#rail" : SHEETS[s.state];
     if (!sel || s.error) continue;
+    if (sel === "#rail" && s.vw > 900 && s.panel) continue; // a desk's side rail is not a sheet
     const b = s.regions[sel];
     if (!b) { sheets.push(`${s.state}: ${sel} is not on screen`); continue; }
     edges.push({ state: s.state, left: b.x, right: Math.round((s.vw - b.x - b.w) * 10) / 10, bottom: Math.round((s.vh - b.y - b.h) * 10) / 10, top: b.y });
@@ -462,7 +477,8 @@ function judge(size, snaps) {
   const ALL_SHEETS = ["#layers", "#presets", "#top-list", "#rail", "#name-plate", "#camera-tip", ".about-plate"];
   for (const s of snaps) {
     if (s.error || s.state === "loading") continue;
-    const up = ALL_SHEETS.filter((sel) => s.regions[sel]);
+    // on a desk (over 900 px) the panel is a side rail beside the map, not an overlay: the one-sheet rule leaves it out
+    const up = ALL_SHEETS.filter((sel) => s.regions[sel] && !(sel === "#rail" && s.vw > 900 && s.panel));
     if (up.length > 1) sheets.push(`${s.state}: ${up.length} sheets are up at once (${up.join(", ")})`);
     for (const sel of up) if (bar && s.regions[sel].y < bar.y + bar.h && !SHEETS[s.state]) sheets.push(`${s.state}: ${sel} starts at ${s.regions[sel].y}, over the top bar`);
   }

@@ -2,7 +2,7 @@
 // heading, and a zoom distance; the pitch follows the zoom ("zoom-dependent pitch"):
 // top-down from 2 km out, coming down from about 800 m, clearly oblique by 250 m and
 // low near the ground. Wheel and pinch zoom about the ground point under the cursor, left-drag pans,
-// right- or Shift-drag turns, so does a double-click held and dragged (and two fingers twisting); the
+// right-drag turns (Shift-drag does not: with Shift or Ctrl held a drag draws a selection box, 30/00), so does a double-click held and dragged (and two fingers twisting); the
 // arrows, WASD, Q and E steer, a plain double-click recentres. A flight (37) moves it by the clock instead, until it
 // lands or a hand (a press, the wheel, a key) or another move stops it. And a heading can be followed (the phone's
 // compass, 39): the view turns to it wherever it is, through a flight too, until a hand turns the view or a move
@@ -458,7 +458,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   let panStarted = true;
 
   const two = () => { const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sep: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) }; };
-  const begin = (ev: { button: number; shiftKey: boolean; timeStamp: number; pointerType?: string }) => {
+  const begin = (ev: { button: number; timeStamp: number; pointerType?: string }) => {
     if (pointers.size >= 2) {
       const g = two(), grab = groundAt(g.mx, g.my);
       gesture = grab ? { kind: "pinch", grab, sep: Math.max(1, g.sep), angle: g.angle, distance: rig.target.distance, heading: rig.target.headingDeg, turning: false } : null;
@@ -466,7 +466,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     }
     const [only] = [...pointers.values()];
     if (!only) { gesture = null; return; }
-    if (ev.button === 2 || ev.shiftKey) { gesture = { kind: "turn", lastX: only.x }; return; }
+    if (ev.button === 2) { gesture = { kind: "turn", lastX: only.x }; return; }
     // the second press of a double-click, held: dragging it turns the view (let go at once, it recentres)
     if (isDoublePress(lastClick, { t: ev.timeStamp, x: only.x, y: only.y }, rig.config)) { gesture = { kind: "turn", lastX: only.x, double: true }; doubleTurned = false; return; }
     // the hand grabs the ground at the focus height, so the focus slides along that level
@@ -491,7 +491,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     try { element.setPointerCapture(ev.pointerId); } catch { /* the pointer has already gone */ }
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     pressedAt = null; lastClick = null; doubleTurned = false;
-    begin({ button: 0, shiftKey: false, timeStamp: ev.timeStamp });
+    begin({ button: 0, timeStamp: ev.timeStamp });
   };
   element.addEventListener("pointermove", (ev) => {
     const p = pointers.get(ev.pointerId);
@@ -534,7 +534,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   };
   const end = (ev: PointerEvent) => {
     if (!pointers.has(ev.pointerId)) return;
-    // a left click (a pan let go near where it went down; not a right or Shift turn, nor the end of a double press)
+    // a left click (a pan let go near where it went down; not a right-drag turn, nor the end of a double press)
     // can start a double press
     lastClick = pointers.size === 1 && pressedAt && gesture?.kind === "pan" && ev.type === "pointerup" && Math.hypot(ev.clientX - pressedAt.x, ev.clientY - pressedAt.y) <= rig.config.doublePressPx
       ? { t: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;

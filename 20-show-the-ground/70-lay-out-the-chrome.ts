@@ -17,6 +17,8 @@
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
 import type { StructureLayer } from "./55-raise-the-structures";
 import { creditTheSources } from "./85-credit-the-sources";
+import { FEATURES } from "./12-know-the-area";
+import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -55,8 +57,15 @@ export interface Chrome {
   setStats(text: string): void;
   /** The toolbar's slot for a step's tool buttons (before the View button). */
   tools: HTMLElement;
-  /** The windows: the rail's cards as windows below the toolbar, with their buttons at its right end. */
+  /** The windows: the rail's cards as windows below the toolbar, with their buttons at its right end. With the panel
+   *  on (`FEATURES.panel`) they are the panel's views instead: the same calls, one panel (`panelWindows`). */
   windows: Windows;
+  /** The one panel (the rail, with its views), or null where the windows of before stay (Riverside). */
+  panel: PanelShell | null;
+  /** The drawing's card as the panel's proposal view tells it (null without the panel). */
+  card: CardWindow | null;
+  /** How the panel's address names proposals; the visits (86) set it before they start the stack. */
+  panelLinks: PanelLinks;
   /** The toolbar's slot for Undo and Redo, right after the tools (after Select) and before Mine (topbar-bits,
    *  2026-11-04; the drawing step fills it). */
   history: HTMLElement;
@@ -413,6 +422,32 @@ export interface Windows {
   on(listener: (change: WindowChange) => void): void;
 }
 
+/** The two ways the panel's address names a proposal: its link for an id, and the id for a link (null: not known). */
+export interface PanelLinks { linkOf(id: string): string | null; idOf(link: string): string | null }
+
+/** What the card's window says to the panel: it is there (a proposal or a thing that is there, `key`), or it is gone. */
+export interface CardWindow { onChange(listener: (present: boolean, key: string | null, label: string | null) => void): void; present(): boolean }
+
+/** The windows' calls over the panel (panel+phases): the drawing's card is the proposal view and the Hotspots card the
+ *  hotspots view, adopted into the panel's body; there are no toolbar buttons, no ▁, and no stack of windows. What the
+ *  drawing step says (`setPresent("drawing", …)`) is told to whoever listens (86 opens the proposal view); maximising
+ *  the hotspots opens their view and minimising them leaves it for the default one. */
+function panelWindows(shell: PanelShell, leave: () => void): Windows & CardWindow {
+  const kinds: Record<string, "proposal" | "hotspots"> = { drawing: "proposal", hotspots: "hotspots" };
+  const listeners: ((present: boolean, key: string | null, label: string | null) => void)[] = [];
+  let present = false;
+  return {
+    register(id, _label, element) { const k = kinds[id]; if (k) shell.adopt(k, element); },
+    setPresent(id, p, label, key = null) { if (id !== "drawing") return; present = p; for (const l of [...listeners]) l(p, key, label ?? null); },
+    maximize(id) { if (id === "hotspots") shell.panel.open({ kind: "hotspots" }); },
+    minimize(id) { if (id === "hotspots" && shell.panel.current()?.kind === "hotspots") leave(); },
+    isMaximized(id) { const k = kinds[id], v = shell.panel.current(); return !!k && v?.kind === k; },
+    on() { /* nothing is minimised by hand any more: the panel's views are opened and left */ },
+    onChange(l) { listeners.push(l); },
+    present: () => present,
+  };
+}
+
 /** The toolbar's window buttons' group and the windows' DOM: each window's `hidden`, its button, its ▁, the stack's top. */
 function windowManager(rail: HTMLElement, toolbar: HTMLElement): Windows {
   const states = new WindowStates();
@@ -636,6 +671,10 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
   return { start, end };
 }
 
+/** A proposal's name for the panel's title, set by the visits (86) once it knows the proposals. */
+let panelNames: (id: string) => string | null = () => null;
+export function nameThePanelWith(f: (id: string) => string | null): void { panelNames = f; }
+
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
   capTheZoom();
   followTheKeyboard();
@@ -651,11 +690,22 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   const setStats = statusLine(app, chrome);
   const setLive = liveDot();
   creditTheSources(app, document.getElementById("toolbar")!);
-  railSheet(rail);
+  if (!FEATURES.panel) railSheet(rail);
+  else new ResizeObserver(() => document.documentElement.style.setProperty("--sheet-height", `${rail.hidden || rail.dataset.closed ? 0 : rail.offsetHeight}px`)).observe(rail);
   railFollowsTheMenu(app, rail);
   instantTips();
   const setYoursHidden = yoursHiddenLine(rail);
-  const windows = windowManager(rail, document.getElementById("toolbar")!);
+  // the panel: the rail with its views, where the area has it (Exit 12N); else the windows of before
+  const links: PanelLinks = { linkOf: () => null, idOf: () => null };
+  const panelLinks: PanelLinks = { linkOf: (id) => links.linkOf(id), idOf: (l) => links.idOf(l) };
+  const shell = FEATURES.panel ? mountPanel(rail, {
+    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf }),
+    phone: () => window.matchMedia(NARROW_WINDOWS).matches,
+    nameOf: (id) => panelNames(id),
+  }) : null;
+  const windows = shell
+    ? panelWindows(shell, () => shell.panel.open(window.matchMedia(NARROW_WINDOWS).matches ? null : { kind: "top", phase: null }))
+    : windowManager(rail, document.getElementById("toolbar")!);
   const list = layers.querySelector<HTMLElement>("#layers-list")!;
   return {
     setStats,
@@ -665,6 +715,9 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     setYoursHidden,
     tools: document.getElementById("tools")!,
     windows,
+    panel: shell,
+    card: shell ? (windows as unknown as CardWindow) : null,
+    panelLinks: links,
     history,
     addToggle(id, label, checked, onChange) {
       const row = document.createElement("label");

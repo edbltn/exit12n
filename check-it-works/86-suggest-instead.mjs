@@ -1,0 +1,189 @@
+// node check-it-works/86-suggest-instead.mjs --url http://127.0.0.1:<vite>/ [--api <own votes API>] [--shots dir] [--gl swiftshader|metal]
+// "Vote for this instead" (Track C's slot, Track D's flow, Track B's take), at 1280 px and 390 px (an iPhone 13):
+//   Another voter's bench, with two votes behind it, stands on the map. I place a bench touching it:
+//   Suggestion: the slot at the bottom of the map area names the bench ("Someone proposed a bench …") with two answers,
+//     "Vote for this instead" and "Keep mine"; on a desk it stands against the panel's left edge (its right edge at the
+//     panel's left), on a phone above the bottom panel; the app holds the suggestion (mine and the target) and the map
+//     paints the other bench's dotted outline (the overlay's `dotted` id, read from the tool). My phase is one higher.
+//   Take: "Vote for this instead" casts my + on the other bench and hides mine (my + withdrawn, the row kept), my phase
+//     stays where placing put it (+1 once, not twice), the other bench is selected and opened in the panel.
+//   Undo: Ctrl+Z restores both: my + back on mine, my + off the other, my phase unchanged.
+//   Keep: placing another touching it and "Keep mine" clears the slot and leaves my bench with its + (phase +1 once more).
+//   No horizontal scroll at either width.
+// The benches go to the page's own API (or --api) under voters of their own and are deleted in a `finally`. Refuses the
+// shared API (:5112). Run it under the machine-wide lock:
+//   lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/86-suggest-instead.mjs --url … --api …
+import { chromium, devices } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const shots = opt("--shots", "shots/86-suggest-instead");
+mkdirSync(shots, { recursive: true });
+const base = new URL(opt("--url", "http://localhost:5173/"));
+base.searchParams.set("name", "Suggest Checker");
+base.searchParams.set("tip", "0");
+let api = opt("--api", null);
+if (/:5112\b/.test(api ?? base.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
+const gl = opt("--gl", "swiftshader");
+const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
+const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
+const errors = [];
+const verdicts = new Map();
+const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
+const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
+async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
+
+const owner = `check86-${Math.random().toString(36).slice(2)}`;
+const created = new Map(); // id -> the voter id that made it (for the clean-up)
+const call = (path, voter, body, method = "POST") => fetch(`${api}${path}`, { method, headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => { if (!r.ok) throw new Error(`${method} ${path} ${r.status}`); return r.status === 204 ? null : r.json(); });
+const need = (p, what, fn, arg, ms = 15_000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
+const shot = (p, name) => p.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
+const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150)))));
+
+async function run(kind) {
+  const phone = kind === "phone";
+  const ctx = await browser.newContext(phone ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
+  const page = await ctx.newPage();
+  page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+  await page.goto(base.toString(), { waitUntil: "load" });
+  await page.waitForFunction(() => window.exit12n?.state?.phase === "ready" && !!window.exit12n.visits && !!document.getElementById("rail")?.dataset.panel, null, { timeout: 240_000 });
+  const me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  const tag = (s) => `${kind}-${s}`;
+
+  // another voter's bench with two votes behind it, in the first view's reach
+  const target = await page.evaluate(async () => {
+    const r = (v) => Math.round(v * 100) / 100;
+    const { lat, lon } = window.exit12n.grid.local.toLatLon(-98, -104);
+    const h = r(await window.exit12n.sampleHeight(lat, lon));
+    return { id: crypto.randomUUID(), kind: "point", typeId: "add-bench", widthM: 1.8, lengthM: 0.6, shape: "square", rotationDeg: 0, color: "#8a6d3b", coords: [[-98, -104, h]] };
+  });
+  const seller = `${owner}-${kind}-seller`;
+  await call("/submissions", seller, target); created.set(target.id, seller);
+  for (let i = 0; i < 2; i++) await call(`/submissions/${target.id}/vote`, `${owner}-${kind}-up-${i}`, { dir: 1 });
+  await page.waitForFunction((id) => window.exit12n.tools.submissions().some((s) => s.id === id), target.id, { timeout: 30_000 });
+  const myPhase = async () => (await call("/me", me, null, "GET")).phase;
+  const mine = async (id) => (await call("/submissions", me, null, "GET")).find((s) => s.id === id);
+  const placeBeside = async (dx) => page.evaluate(async ({ dx }) => {
+    const { tools, grid } = window.exit12n;
+    tools.select(null);
+    tools.setMode("place");
+    await tools.setStyle({ typeId: "add-bench" });
+    const { lat, lon } = grid.local.toLatLon(-98 + dx, -104);
+    const s = await tools.placeDot({ lat, lon });
+    return s.id;
+  }, { dx });
+  const slot = () => page.evaluate(() => {
+    const el = document.getElementById("suggest-slot");
+    const r = el?.getBoundingClientRect(), rail = document.getElementById("rail").getBoundingClientRect();
+    const s = window.exit12n.state.suggestion;
+    return { shown: !!el && !el.hidden && r.width > 0, text: el?.innerText ?? "", right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, railLeft: rail.left, railTop: rail.top, railShown: !document.getElementById("rail").dataset.closed,
+      suggestion: s ? { mine: s.mineId, target: s.targetId } : null, scrollW: document.documentElement.scrollWidth, w: innerWidth };
+  });
+
+  const p0 = await myPhase();
+  const innerHeightOf = () => page.viewportSize().height;
+  let mineId = null;
+  await step(`${kind}: Suggestion`, async () => {
+    mineId = await placeBeside(0.9); created.set(mineId, me);
+    await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
+    const s = await slot();   // read first: a screenshot under software GL can outlast the suggestion's 12 s (it is taken last, below)
+    const p1 = await myPhase();
+    const words = /Someone proposed an? .* (right there|\d+ m away), with 3 votes for it\./.test(s.text);
+    const buttons = /Vote for this instead/.test(s.text) && /Keep mine/.test(s.text);
+    const placed = s.top >= 0 && s.bottom <= page.viewportSize().height && (phone ? s.bottom <= s.railTop + 1 || !s.railShown : s.right <= s.railLeft + 1 || !s.railShown);
+    const ok = s.shown && words && buttons && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w;
+    say(`${kind}: Suggestion`, ok, `the slot says "${s.text.split("\n")[0]}" with both answers, ${phone ? "above the bottom panel" : "against the panel's left edge"}, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
+  });
+
+  await step(`${kind}: Take`, async () => {
+    await page.evaluate(() => document.querySelector("#suggest-take").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
+    await need(page, "the other bench selected", (id) => window.exit12n.state.selectedSubmissionId === id, target.id, 20_000);
+    await settled(page);
+    const [m, t, p2, s] = [await mine(mineId), await mine(target.id), await myPhase(), await slot()];
+    const withdrawn = !!m && !m.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m.authorId));
+    const gotIt = !!t && t.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m.authorId));
+    const view = await page.evaluate(() => document.getElementById("rail").dataset.view);
+    const ok = withdrawn && gotIt && p2 === p0 + 1 && !s.shown && view === "proposal" && s.scrollW <= s.w;
+    say(`${kind}: Take`, ok, `my + moved to the other bench, mine hidden (the row kept), phase ${p0 + 1} (+1 once), the other bench opened in the panel`, JSON.stringify({ withdrawn, gotIt, p2, slotShown: s.shown, view }));
+    await shot(page, tag("2-taken"));
+  });
+
+  await step(`${kind}: Undo`, async () => {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(2500);
+    const [m, t, p3] = [await mine(mineId), await mine(target.id), await myPhase()];
+    const back = !!m && m.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m.authorId));
+    const off = !!t && !t.votes.some((v) => v.voterId === me || v.voterId === m.authorId);
+    say(`${kind}: Undo`, back && off && p3 === p0 + 1, "Ctrl+Z put my + back on mine and took it off the other bench, my phase unchanged", JSON.stringify({ back, off, p3 }));
+  });
+
+  await step(`${kind}: Keep mine`, async () => {
+    const second = await placeBeside(-0.9); created.set(second, me);
+    await need(page, "the suggestion again", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
+    await page.evaluate(() => document.querySelector("#suggest-keep").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
+    await page.waitForTimeout(600);
+    const [m, p4, s] = [await mine(second), await myPhase(), await slot()];
+    const kept = !!m && m.votes.some((v) => v.dir === 1);
+    say(`${kind}: Keep mine`, kept && !s.shown && !s.suggestion && p4 === p0 + 2, `the slot cleared, my second bench keeps its +, phase ${p0 + 2} (+1 more, once)`, JSON.stringify({ kept, slotShown: s.shown, p4 }));
+    await shot(page, tag("3-kept"));
+  });
+
+  // the picture of the suggestion, last: a third placement offers one again (my + is off the other bench since Undo), and the shot is the only thing waiting
+  await step(`${kind}: Suggestion picture`, async () => {
+    const third = await placeBeside(0.4); created.set(third, me);
+    await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
+    await shot(page, tag("1-suggestion"));
+    await page.evaluate(() => document.getElementById("suggest-keep")?.click());
+  });
+
+  // a row of More opens its view even with a suggestion up (the new bench is selected, so opening another view clears the selection and the suggestion with it: the empty selection must not close the panel on a phone)
+  for (const [row, view, at] of [["more-mine", "mine", 0.8], ["more-hotspots", "hotspots", -0.4]]) {
+    await step(`${kind}: With a suggestion up, More's ${row.replace("more-", "")} opens ${view}`, async () => {
+      const bench = await placeBeside(at); created.set(bench, me);
+      await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
+      const up = await page.evaluate((r) => { const was = !!window.exit12n.state.suggestion; document.getElementById("layers-button").click(); document.getElementById(r).click(); return was; }, row);   // in the page: the 12 s must not go on a click's waits
+      await page.waitForTimeout(1500);
+      const f = await page.evaluate(() => ({ view: document.getElementById("rail").dataset.view, closed: !!document.getElementById("rail").dataset.closed, suggestion: !!window.exit12n.state.suggestion }));
+      say(`${kind}: With a suggestion up, More's ${row.replace("more-", "")} opens ${view}`, up && f.view === view && !f.closed, `the panel is on ${view} after the tap`, JSON.stringify({ up, ...f }));
+      await page.evaluate(() => document.getElementById("suggest-keep")?.click());
+    });
+  }
+
+  // Mine reads the live phase: after these placements its line says as many objects as the phase less one, not the start-up snapshot
+  await step(`${kind}: Mine's line`, async () => {
+    await page.click("#layers-button");
+    await need(page, "the More row", () => !!document.getElementById("more-mine") && document.getElementById("more-mine").getBoundingClientRect().width > 0, null, 10_000);
+    await page.click("#more-mine");
+    await need(page, "the Mine view", () => document.getElementById("rail").dataset.view === "mine" && !!document.getElementById("mine-line"), null, 10_000);
+    const r = await page.evaluate(() => { const n = window.exit12n.state.myPhase; return { phase: n, line: document.getElementById("mine-line").textContent, want: `${n - 1 === 1 ? "1 object" : `${n - 1} objects`} placed · phase ${n}` }; });
+    say(`${kind}: Mine's line`, r.phase > 1 && r.line === r.want, "Mine says the placements and the phase of the live state, not 'No objects placed · phase 1'", JSON.stringify(r));
+    await shot(page, tag("4-mine-line"));
+  });
+
+  await step(`${kind}: No horizontal scroll`, async () => {
+    const s = await slot();
+    say(`${kind}: No horizontal scroll`, s.scrollW <= s.w, `${s.scrollW} px wide in ${s.w}`);
+  });
+  await ctx.close();
+  // each width starts from a clean map: what this run made would be a candidate for the next
+  for (const [id, voter] of [...created]) { await call(`/submissions/${id}`, voter, null, "DELETE").catch((e) => console.log(`could not delete ${id}: ${firstLine(e)}`)); created.delete(id); }
+}
+
+try {
+  if (/:5112\b/.test(api ?? "")) throw new Error(`the page calls the shared API (${api})`);
+  await run("desk");
+  await run("phone");
+} catch (e) { say("Run", false, "", firstLine(e)); }
+finally {
+  for (const [id, voter] of created) await call(`/submissions/${id}`, voter, null, "DELETE").catch((e) => console.log(`could not delete ${id}: ${firstLine(e)}`));
+  await browser.close();
+}
+say("Console", errors.length === 0, "no page errors", errors.slice(0, 3).join(" | "));
+const failed = [...verdicts].filter(([, ok]) => !ok).map(([n]) => n);
+console.log(failed.length ? `FAILED: ${failed.join(", ")}` : "ALL PASS");
+process.exit(failed.length ? 1 : 0);

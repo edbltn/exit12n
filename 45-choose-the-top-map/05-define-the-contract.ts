@@ -1,0 +1,97 @@
+// The public contract of 45-choose-the-top-map (contract.md section 5): what the app hands in, what it gets back, and
+// every switch with its default. README.md explains each one; plan.md section 5 is the definition this code follows.
+//
+// Coordinates are local east-north-up metres (20-show-the-ground/10-measure-in-metres.ts); only plan view (x, y) is
+// used. Pure data in and out: no DOM, no clock, no randomness, so any input order gives the same result.
+
+import type { GhostRule, PhaseRule, PhaseVotes } from "../20-show-the-ground/12-know-the-area";
+import type { OverlapTable } from "./10-measure-the-overlaps";
+
+export type { GhostRule, PhaseRule, PhaseVotes };
+export type XY = [number, number];
+
+export interface TopProposal {
+  id: string;
+  createdAt: number;
+  /** The phase it was placed in (1-based). */
+  phase: number;
+  kind: "point" | "line";
+  /** Points only; absent is a circle. */
+  shape?: "circle" | "square";
+  /** A circle's diameter, a square's side (a rectangle's X extent), a line's width, in metres. */
+  widthM: number;
+  /** A rectangle: its length along the turned Y axis. Squares only. */
+  lengthM?: number;
+  /** Squares: degrees clockwise from north. */
+  rotationDeg?: number;
+  /** A point: its centre (the first coordinate). A line: its path. A move: where the thing would go. */
+  coords: readonly (readonly [number, number, number])[];
+  /** A remove-<kind>: conflicts with nothing. */
+  removal: boolean;
+  /** Changes whenever the footprint does (the overlap cache's key with the id). */
+  geometryKey: string;
+}
+
+/** One direct vote: a + or a −, stamped with the voter's phase when cast. */
+export interface TopVote {
+  userId: string;
+  proposalId: string;
+  dir: 1 | -1;
+  phase: number;
+}
+
+/** One conditional (ghost) + vote: userId voted for jointId's members together, this one among them. */
+export interface TopGhost {
+  userId: string;
+  proposalId: string;
+  jointId: string;
+  members: readonly string[];
+  phase: number;
+}
+
+export interface TopOptions {
+  /** The phase to show; default the highest phase of a proposal with a counted + vote (K). */
+  phase?: number;
+  /** Two proposals conflict when they overlap by more than theta × the smaller one's area. Default 0.10. */
+  theta?: number;
+  /** (a) A vote counts for phase j when its phase is at most j (`upto`, default) or exactly j (`exact`). */
+  phaseVotes?: PhaseVotes;
+  /** (b) A ghost vote counts once another member of its joint is selected (`after`, default), or from the start. */
+  ghosts?: GhostRule;
+  /** (c) `stack` (default): phase by phase, each on top of the last. `pool`: every proposal up to the phase at once. */
+  phases?: PhaseRule;
+  /** Branch points the tie search may expand per run before it falls back to the deterministic choice. Default 5000. */
+  budget?: number;
+  /** A warm table kept by the caller across runs. Default: one kept by this module. */
+  overlaps?: OverlapTable;
+  /** Solve each part of the conflict graph that no joint links on its own. Exact; off only to test that it is. */
+  split?: boolean;
+}
+
+export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps">>;
+
+export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
+  theta: 0.1,
+  phaseVotes: "upto",
+  ghosts: "after",
+  phases: "stack",
+  budget: 5000,
+  split: true,
+};
+
+export interface TopResult {
+  /** In the order placed. */
+  selected: string[];
+  /** Every proposal considered at the phase: its final score (direct counted + inherited). */
+  scores: Record<string, number>;
+  /** How many of that score are inherited joint votes. */
+  inherited: Record<string, number>;
+  /** The tie search ran out of budget and took the fallback somewhere. Nothing is shown to visitors. */
+  approximate: boolean;
+  /** How many times the search had to branch on a tie (step 5). */
+  branchPoints: number;
+  /** The phase shown. */
+  phase: number;
+  /** K: the highest phase there is (for the stepper). */
+  maxPhase: number;
+}

@@ -82,3 +82,41 @@ describe("framing a proposal", () => {
     expect(labelM * pxPerM / 393).toBeLessThan(0.6);
   });
 });
+
+import { shiftForInset, framePoseAll } from "./80-frame-a-proposal";
+
+describe("framing inside what the panel leaves of the map", () => {
+  const base = { x: 100, y: 200, headingDeg: 0, distance: 140 };
+  it("leaves the pose alone when nothing is covered", () => {
+    expect(shiftForInset(base, { right: 0, bottom: 0, viewW: 1280, viewH: 800 })).toEqual(base);
+  });
+  it("facing north, a panel at the right moves the focus east, by half its width in metres at the focus", () => {
+    const got = shiftForInset(base, { right: 380, bottom: 0, viewW: 1280, viewH: 800 });
+    const mpp = (2 * 140 * Math.tan((25 * Math.PI) / 180)) / 800;
+    expect(got.x).toBeCloseTo(100 + 190 * mpp, 6);
+    expect(got.y).toBeCloseTo(200, 6);
+    expect(got.distance).toBe(140);
+  });
+  it("turns with the heading: facing east, the right of the screen is south", () => {
+    const got = shiftForInset({ ...base, headingDeg: 90 }, { right: 380, bottom: 0, viewW: 1280, viewH: 800 });
+    expect(got.x).toBeCloseTo(100, 6);
+    expect(got.y).toBeLessThan(200);
+  });
+  it("a panel at the bottom moves the focus nearer the camera (south when facing north)", () => {
+    const got = shiftForInset(base, { right: 0, bottom: 300, viewW: 390, viewH: 800 });
+    expect(got.x).toBeCloseTo(100, 6);
+    expect(got.y).toBeLessThan(200);
+  });
+});
+
+describe("framing several proposals", () => {
+  const at = (x: number, y: number) => ({ kind: "point" as const, coords: [[x, y, 0]], widthM: 2 });
+  const ctx = { heightAt: () => 0 };
+  it("centres on their middle and stands back for their spread", () => {
+    const got = framePoseAll([at(0, 0), at(200, 0)], ctx)!;
+    expect(got.x).toBeCloseTo(100, 6);
+    expect(got.y).toBeCloseTo(0, 6);
+    expect(got.distance).toBeGreaterThan(framePoseAll([at(0, 0), at(10, 0)], ctx)!.distance);
+  });
+  it("nothing to frame is null", () => { expect(framePoseAll([], ctx)).toBeNull(); });
+});

@@ -136,10 +136,17 @@ try {
   say("A named place", Math.hypot(cam.focus[0] - at[0], cam.focus[1] - at[1]) < 40, `focus ${cam.focus.slice(0, 2).map(Math.round)}, ${placeName} at ${at}; by ${r.decided.by}`);
 
   r = await speak("show me the top proposals");
+  // with the one panel (#rail[data-panel]) the top proposals are its Top view, and no menu is left open; else the dock's list
+  const panelled = await page.evaluate(() => !!document.querySelector("#rail[data-panel]"));
+  if (panelled) await page.waitForFunction(() => document.getElementById("rail")?.dataset.view === "top", null, { timeout: 5_000 }).catch(() => {});
   const listed = await page.evaluate(() => window.exit12n.state.menu);
-  const listShown = await page.locator("#top-list").isVisible().catch(() => false);
-  say("Top proposals", listed === "top" && listShown, `menu ${listed}, the list ${listShown ? "shown" : "not shown"}; by ${r.decided.by}`);
-  await page.evaluate(() => window.exit12n.state && document.getElementById("top-list-close")?.click());
+  const view = await page.evaluate(() => document.getElementById("rail")?.dataset.view ?? null);
+  const listShown = await page.locator(panelled ? "#panel-top" : "#top-list").isVisible().catch(() => false);
+  say("Top proposals", panelled ? view === "top" && listShown && !listed : listed === "top" && listShown,
+    panelled ? `the panel's view ${view}, its Top ${listShown ? "shown" : "not shown"}, menu ${listed}; by ${r.decided.by}` : `menu ${listed}, the list ${listShown ? "shown" : "not shown"}; by ${r.decided.by}`);
+  // put it away again: the dock's Top closes the panel on a phone; the old list has its close
+  if (panelled) { if (view === "top") await page.locator("#top-button").click().catch(() => {}); }
+  else await page.evaluate(() => window.exit12n.state && document.getElementById("top-list-close")?.click());
 
   r = await speak("go back to the first view");
   await settle(first.focus);

@@ -1,0 +1,242 @@
+import { describe, expect, it } from "vitest";
+import { PanelStack, addressOf, detentAfterDrag, insetOf, panelTitle, sameView, viewOfAddress, defaultDetent, type HistoryLike, type PanelView } from "./61-keep-the-panel";
+
+/** A browser's session history in a few lines: entries with a state and a url, a position, popstate on back/forward. */
+class FakeHistory implements HistoryLike {
+  entries: { state: unknown; url: string }[];
+  at = 0;
+  onpop: (() => void) | null = null;
+  constructor(url = "https://x.test/exit12n/") { this.entries = [{ state: null, url }]; }
+  get state() { return this.entries[this.at]!.state; }
+  get href() { return this.entries[this.at]!.url; }
+  pushState(state: unknown, _t: string, url?: string) { this.entries.splice(this.at + 1); this.entries.push({ state, url: url ?? this.href }); this.at++; }
+  replaceState(state: unknown, _t: string, url?: string) { this.entries[this.at] = { state, url: url ?? this.href }; }
+  back() { if (this.at > 0) { this.at--; this.onpop?.(); } }
+  forward() { if (this.at < this.entries.length - 1) { this.at++; this.onpop?.(); } }
+}
+
+const linkOf = (id: string) => (id.startsWith("thing:") ? null : `${id}-name`);
+const idOf = (link: string) => link.replace(/-name$/, "");
+const make = (url?: string) => {
+  const h = new FakeHistory(url);
+  const stack = new PanelStack(h, { href: () => h.href, linkOf, idOf });
+  h.onpop = () => stack.pop();
+  return { h, stack };
+};
+const P = (id: string): PanelView => ({ kind: "proposal", id });
+
+describe("the address of each view", () => {
+  const base = "https://x.test/exit12n/?view=viaduct&name=Ann";
+  it("a proposal is ?p=, a joint ?j= with dots, the others ?panel=", () => {
+    expect(addressOf(P("a1"), base, linkOf)).toBe("https://x.test/exit12n/?view=viaduct&name=Ann&p=a1-name");
+    expect(addressOf({ kind: "joint", ids: ["a1", "b2"] }, base, linkOf)).toBe("https://x.test/exit12n/?view=viaduct&name=Ann&j=a1-name.b2-name");
+    expect(addressOf({ kind: "top", phase: null }, base, linkOf)).toBe("https://x.test/exit12n/?view=viaduct&name=Ann&panel=top");
+    expect(addressOf({ kind: "top", phase: 3 }, base, linkOf)).toBe("https://x.test/exit12n/?view=viaduct&name=Ann&panel=top&phase=3");
+    expect(addressOf({ kind: "mine" }, base, linkOf)).toContain("panel=mine");
+    expect(addressOf({ kind: "hotspots" }, base, linkOf)).toContain("panel=hotspots");
+  });
+  it("closed has no panel parameter, and the camera's ?view= is never touched", () => {
+    expect(addressOf(null, `${base}&p=a1-name`, linkOf)).toBe(base);
+    expect(addressOf({ kind: "mine" }, `${base}&p=a1-name&phase=2`, linkOf)).not.toMatch(/[?&]p=|phase=/);
+    expect(addressOf({ kind: "mine" }, base, linkOf)).toContain("view=viaduct");
+  });
+  it("a here-today thing has no link of its own: the address is closed", () => {
+    expect(addressOf(P("thing:tree-9"), `${base}&p=a1-name`, linkOf)).toBe(base);
+  });
+  it("reads each address back", () => {
+    expect(viewOfAddress("?p=a1-name", idOf)).toEqual(P("a1"));
+    expect(viewOfAddress("?j=a1-name.b2-name.c3-name", idOf)).toEqual({ kind: "joint", ids: ["a1", "b2", "c3"] });
+    expect(viewOfAddress("?panel=top", idOf)).toEqual({ kind: "top", phase: null });
+    expect(viewOfAddress("?panel=top&phase=4", idOf)).toEqual({ kind: "top", phase: 4 });
+    expect(viewOfAddress("?panel=mine", idOf)).toEqual({ kind: "mine" });
+    expect(viewOfAddress("?panel=hotspots&view=ramp", idOf)).toEqual({ kind: "hotspots" });
+    expect(viewOfAddress("?view=ramp", idOf)).toBeNull();
+    expect(viewOfAddress("?panel=nonsense", idOf)).toBeNull();
+    expect(viewOfAddress("?j=only-one", idOf)).toBeNull(); // a joint has two or more
+  });
+});
+
+describe("views are the same when they show the same thing", () => {
+  it("compares kind and content", () => {
+    expect(sameView(P("a"), P("a"))).toBe(true);
+    expect(sameView(P("a"), P("b"))).toBe(false);
+    expect(sameView({ kind: "joint", ids: ["a", "b"] }, { kind: "joint", ids: ["a", "b"] })).toBe(true);
+    expect(sameView({ kind: "joint", ids: ["a", "b"] }, { kind: "joint", ids: ["b", "a"] })).toBe(false);
+    expect(sameView({ kind: "top", phase: null }, { kind: "top", phase: 2 })).toBe(false);
+    expect(sameView(null, null)).toBe(true);
+    expect(sameView(null, P("a"))).toBe(false);
+    expect(sameView({ kind: "mine" }, { kind: "mine" })).toBe(true);
+  });
+});
+
+describe("the panel's history is the browser's: one stack", () => {
+  it("starts closed at index 0 with nothing to go back or forward to", () => {
+    const { stack } = make();
+    expect(stack.current()).toBeNull();
+    expect(stack.canBack()).toBe(false);
+    expect(stack.canForward()).toBe(false);
+  });
+
+  it("opening a view pushes an entry carrying its index and the view", () => {
+    const { h, stack } = make();
+    stack.open(P("a1"));
+    expect(h.entries).toHaveLength(2);
+    expect(h.state).toEqual({ x12: { idx: 1, view: P("a1") } });
+    expect(h.href).toContain("p=a1-name");
+    expect(stack.canBack()).toBe(true);
+    expect(stack.canForward()).toBe(false);
+  });
+
+  it("‹ and › are history.back() and history.forward(): the browser's Back lands in the same place", () => {
+    const { h, stack } = make();
+    stack.open({ kind: "top", phase: null });
+    stack.open(P("a1"));
+    stack.open(P("b2"));
+    stack.back();
+    expect(stack.current()).toEqual(P("a1"));
+    expect(h.at).toBe(2);
+    expect(stack.canForward()).toBe(true);
+    h.back(); // the browser's own Back button
+    expect(stack.current()).toEqual({ kind: "top", phase: null });
+    expect(stack.canBack()).toBe(true);
+    h.back();
+    expect(stack.current()).toBeNull();
+    expect(stack.canBack()).toBe(false);
+    stack.forward();
+    expect(stack.current()).toEqual({ kind: "top", phase: null });
+    h.forward();
+    h.forward();
+    expect(stack.current()).toEqual(P("b2"));
+    expect(stack.canForward()).toBe(false);
+  });
+
+  it("opening after going back drops the forward entries", () => {
+    const { stack } = make();
+    stack.open(P("a1")); stack.open(P("b2")); stack.back();
+    stack.open(P("c3"));
+    expect(stack.canForward()).toBe(false);
+    expect(stack.current()).toEqual(P("c3"));
+  });
+
+  it("opening the view already shown changes nothing", () => {
+    const { h, stack } = make();
+    stack.open(P("a1"));
+    stack.open(P("a1"));
+    expect(h.entries).toHaveLength(2);
+  });
+
+  it("push: false replaces the entry (a run of Shift-clicks is one step back)", () => {
+    const { h, stack } = make();
+    stack.open({ kind: "joint", ids: ["a", "b"] });
+    stack.open({ kind: "joint", ids: ["a", "b", "c"] }, { push: false });
+    expect(h.entries).toHaveLength(2);
+    expect(stack.current()).toEqual({ kind: "joint", ids: ["a", "b", "c"] });
+    expect(h.href).toContain("j=a-name.b-name.c-name");
+    stack.back();
+    expect(stack.current()).toBeNull();
+  });
+
+  it("null closes the panel as a step of its own", () => {
+    const { stack } = make();
+    stack.open(P("a1"));
+    stack.open(null);
+    expect(stack.current()).toBeNull();
+    expect(stack.canBack()).toBe(true);
+    stack.back();
+    expect(stack.current()).toEqual(P("a1"));
+  });
+
+  it("tells its listeners about every change, however it came", () => {
+    const { h, stack } = make();
+    const seen: (PanelView | null)[] = [];
+    stack.on((v) => seen.push(v));
+    stack.open(P("a1")); stack.open(P("b2")); h.back(); stack.forward(); stack.open(null);
+    expect(seen).toEqual([P("a1"), P("b2"), P("a1"), P("b2"), null]);
+  });
+
+  it("a page loaded on an address that names a view starts there at index 0, in place", () => {
+    const { h, stack } = make("https://x.test/exit12n/?panel=mine");
+    expect(stack.start()).toEqual({ kind: "mine" });
+    expect(h.entries).toHaveLength(1);
+    expect(h.state).toEqual({ x12: { idx: 0, view: { kind: "mine" } } });
+    expect(stack.canBack()).toBe(false);
+  });
+
+  it("a reload on a later entry keeps its index, so ‹ still works and › does not pretend", () => {
+    const { h, stack } = make();
+    stack.open(P("a1")); stack.open(P("b2"));
+    const again = new PanelStack(h, { href: () => h.href, linkOf, idOf });
+    expect(again.start()).toEqual(P("b2"));
+    expect(again.canBack()).toBe(true);
+    expect(again.canForward()).toBe(false);
+  });
+
+  it("a thing's view (no address) still moves through the stack by its state", () => {
+    const { stack } = make();
+    stack.open(P("a1")); stack.open(P("thing:oak"));
+    stack.back();
+    expect(stack.current()).toEqual(P("a1"));
+    stack.forward();
+    expect(stack.current()).toEqual(P("thing:oak"));
+  });
+});
+
+describe("a rename changes the slug", () => {
+  it("resync rewrites the address in place, no new entry", () => {
+    let slug = "name";
+    const h = new FakeHistory();
+    const stack = new PanelStack(h, { href: () => h.href, linkOf: (id) => `${id}-${slug}`, idOf });
+    stack.open(P("a1"));
+    slug = "renamed";
+    stack.resync();
+    expect(h.entries).toHaveLength(2);
+    expect(h.href).toContain("p=a1-renamed");
+    expect(h.state).toEqual({ x12: { idx: 1, view: P("a1") } });
+  });
+});
+
+describe("the phone's detents", () => {
+  it("a proposal or a joint peeks; the lists open", () => {
+    expect(defaultDetent(P("a"), true)).toBe("peek");
+    expect(defaultDetent({ kind: "joint", ids: ["a", "b"] }, true)).toBe("peek");
+    expect(defaultDetent({ kind: "top", phase: null }, true)).toBe("open");
+    expect(defaultDetent({ kind: "mine" }, true)).toBe("open");
+    expect(defaultDetent({ kind: "hotspots" }, true)).toBe("open");
+    expect(defaultDetent(P("a"), false)).toBe("open");
+  });
+  it("a drag of the handle goes to the nearer detent; a flick decides; a tap toggles", () => {
+    expect(detentAfterDrag("peek", -120, 600, 0)).toBe("open");
+    expect(detentAfterDrag("peek", -10, 600, 0)).toBe("peek");
+    expect(detentAfterDrag("open", 150, 600, 0)).toBe("peek");
+    expect(detentAfterDrag("open", 20, 600, 0)).toBe("open");
+    expect(detentAfterDrag("peek", -20, 600, -1.2)).toBe("open");
+    expect(detentAfterDrag("open", 20, 600, 1.2)).toBe("peek");
+    expect(detentAfterDrag("peek", 0, 600, 0, true)).toBe("open");
+    expect(detentAfterDrag("open", 0, 600, 0, true)).toBe("peek");
+  });
+});
+
+describe("what the panel covers of the map", () => {
+  it("a desk: its width at the right; nothing below", () => {
+    expect(insetOf({ phone: false, shown: true, detent: "open", panelWidth: 380, panelHeight: 700, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 380, bottom: 0 });
+  });
+  it("a phone: its height at the bottom, by detent", () => {
+    expect(insetOf({ phone: true, shown: true, detent: "peek", panelWidth: 390, panelHeight: 150, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 0, bottom: 150 });
+    expect(insetOf({ phone: true, shown: true, detent: "open", panelWidth: 390, panelHeight: 480, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 0, bottom: 480 });
+  });
+  it("closed covers nothing", () => {
+    expect(insetOf({ phone: false, shown: false, detent: "open", panelWidth: 380, panelHeight: 0, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 0, bottom: 0 });
+  });
+});
+
+describe("the title", () => {
+  it("names each view", () => {
+    expect(panelTitle({ kind: "top", phase: null }, null)).toBe("Top proposals");
+    expect(panelTitle({ kind: "mine" }, null)).toBe("Mine");
+    expect(panelTitle({ kind: "hotspots" }, null)).toBe("Hotspots");
+    expect(panelTitle({ kind: "joint", ids: ["a", "b", "c"] }, null)).toBe("3 selected");
+    expect(panelTitle(P("a"), "Bench")).toBe("Bench");
+    expect(panelTitle(P("a"), null)).toBe("Proposal");
+    expect(panelTitle(null, null)).toBe("");
+  });
+});

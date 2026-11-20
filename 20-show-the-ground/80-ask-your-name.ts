@@ -11,6 +11,7 @@
 // goes by their account's name. `?name=` sets the name silently (the checks use it).
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
+import { FEATURES } from "./12-know-the-area";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
 /** Whether a first visit is asked what to call it: the area's own choice (its file's `askName`). Exit 12N, which has no
@@ -56,6 +57,15 @@ export function initials(name: string): string {
   return name.split(" ").filter(Boolean).slice(0, 2).map((w) => [...w][0]?.toUpperCase() ?? "").join("") || "?";
 }
 
+/** The sign-in row (Mine's foot): where accounts are on and the server can sign in, Sign in with a line on why, or who is
+ *  signed in and Sign out. "" otherwise (Riverside, and a server with no sign-in). */
+export function signInRowHtml(o: { accounts: boolean; enabled: boolean; signedIn: boolean; name: string | null }): string {
+  if (!o.accounts || !o.enabled) return "";
+  return o.signedIn
+    ? `<div class="sign-in-row" id="sign-in-row"><span id="sign-in-words">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="textbtn" id="sign-out">Sign out</button></div>`
+    : `<div class="sign-in-row" id="sign-in-row"><span id="sign-in-words">Sign in and your votes follow you to every device.</span><button type="button" class="textbtn primary" id="sign-in">Sign in</button></div>`;
+}
+
 export interface NamePlate {
   /** Open the plate (the chip does this). */
   open(): void;
@@ -77,6 +87,21 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   };
   if (returned === "ok" && session.signedIn) sayWhenReady(`Signed in with City Edit as ${people.myName}`, "info");
   if (returned === "failed") sayWhenReady("Signing in with City Edit did not finish: you keep your name here", "error");
+
+  // the sign-in row at the foot of Mine (the panel's view of what is mine), where accounts are on and the server can sign in
+  const mineHost = FEATURES.accounts ? document.getElementById("panel-mine") : null;
+  if (mineHost) {
+    const row = Object.assign(document.createElement("div"), { id: "mine-sign-in" });
+    mineHost.appendChild(row);
+    const here = () => location.href.split("#")[0]!;
+    const paint = () => {
+      row.innerHTML = signInRowHtml({ accounts: true, enabled: session.enabled, signedIn: people.signedIn, name: people.myName });
+      row.querySelector("#sign-in")?.addEventListener("click", () => { people.signInUrl(here()).then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+      // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
+      row.querySelector("#sign-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Signing out")); });
+    };
+    paint();
+  }
 
   const plate = document.createElement("div");
   plate.className = "plate name-plate";

@@ -7,13 +7,10 @@ custom audience. Nothing here is required: `is_configured()` is false until AUTH
 AUTH0_REDIRECT_URI and a signing key (EXIT12N_SESSION_SECRET, else AUTH0_CLIENT_SECRET) exist, and every
 route in 48-know-the-people.py checks it, so an unconfigured deployment offers no sign-in at all.
 
-Two changes from City Edit, both because exit12n's page and API live on different sites
-(sphericalharmonics.org and Cloud Run's run.app): there is no session cookie, since a cookie on the API's
-host would be a third-party cookie the page cannot rely on; instead the browser that starts the login is
-named in the state cookie (through a short-lived ticket the page asks for with its voter id), and the
-callback ties that browser's row in `people` to the Auth0 subject. And the signing is the standard
-library's HMAC rather than itsdangerous, and the token exchange urllib rather than requests, so the API
-image needs no new wheel.
+The page and API live on different sites, so there is no third-party session
+cookie. The callback promotes or finds a user and returns a two-minute one-time
+code; redeem issues a 90-day revocable bearer token. Only hashes of codes and
+sessions are stored. PKCE tickets and state use standard-library HMAC.
 
 The id_token is read without checking its signature, as City Edit does and for City Edit's reason: it was
 fetched by this process, over TLS, straight from the tenant's token endpoint with our own client id and
@@ -62,7 +59,7 @@ def redirect_uri() -> str:
 
 
 def _signing_secret() -> str:
-    return _env(ENV_SESSION_SECRET) or _env(ENV_CLIENT_SECRET)
+    return _env(ENV_SESSION_SECRET) or _env(ENV_CLIENT_SECRET) or (_LOCAL_FAKE_SECRET if fake_enabled() else "")
 
 
 def is_configured() -> bool:
@@ -115,7 +112,7 @@ def read_signed(raw: str | None, purpose: str, max_age: int) -> dict | None:
         data = json.loads(_unb64url(body))
     except ValueError:
         return None
-    if not isinstance(data, dict) or not isinstance(data.get("iat"), int) or time.time() - data["iat"] > max_age:
+    if not isinstance(data, dict) or not isinstance(data.get("iat"), int) or not 0 <= time.time() - data["iat"] <= max_age:
         return None
     return data
 
@@ -193,3 +190,75 @@ def display_name(claims: dict) -> str:
             return value
     email = claims.get("email")
     return email.split("@")[0] if isinstance(email, str) and email else "City Edit user"
+
+# Durable sessions: only random secrets travel to the browser; only their hashes are kept.
+SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
+CODE_MAX_AGE_MS = 2 * 60 * 1000
+_LOCAL_FAKE_SECRET = secrets.token_urlsafe(32)
+
+
+def fake_enabled() -> bool:
+    return os.environ.get("EXIT12N_FAKE_AUTH") == "1" and "K_SERVICE" not in os.environ
+
+
+def accounts_mode() -> str:
+    return "auth0" if is_configured() else "fake" if fake_enabled() else "off"
+
+
+def secret_hash(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def session_user(store, token: str, now: int) -> dict | None:
+    with store._tx(write=True) as cur:
+        session = store._one(cur, "SELECT * FROM sessions WHERE token_hash=?" + store.row_lock, (secret_hash(token),))
+        if not session or session["revoked_at"] is not None or now - session["created_at"] >= SESSION_MAX_AGE_MS:
+            return None
+        user = store._one(cur, "SELECT * FROM users WHERE id=?", (session["user_id"],))
+        if not user or user["kind"] != "account":
+            return None
+        cur.execute(store._q("UPDATE sessions SET last_seen=? WHERE token_hash=?"), (now, session["token_hash"]))
+        return user
+
+
+def complete_sign_in(store, anonymous: str, counting: str, subject: str, name: str, now: int) -> str:
+    """One subject lock decides whether this is promotion or an existing account; never merge row ids."""
+    code = secrets.token_urlsafe(32)
+    with store._tx(write=True) as cur:
+        if store.kind == "postgres":
+            key = int.from_bytes(hashlib.sha256(("account:" + subject).encode()).digest()[:8], "big") & ((1 << 63) - 1)
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
+        user = store._one(cur, "SELECT * FROM users WHERE subject=?", (subject,))
+        rotate = user is None
+        if rotate:
+            user = store._user(cur, anonymous, now, lock=True)
+            if user["kind"] != "anon":
+                raise ValueError("anonymous identity was already promoted")
+            cur.execute(store._q("UPDATE users SET kind='account',subject=? WHERE id=?"), (subject, anonymous))
+            user_id = anonymous
+        else:
+            user_id = user["id"]
+        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (user_id,))
+        # New accounts adopt the provider's name; an existing account's chosen name wins.
+        display = name if rotate or not person else person["name"]
+        conflict = "DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at" if rotate else "DO NOTHING"
+        cur.execute(store._q("INSERT INTO people (device_id,counting_id,name,subject,updated_at) VALUES (?,?,?,NULL,?) ON CONFLICT(device_id) " + conflict), (user_id, counting if rotate else user_id, display, now))
+        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at) VALUES (?,?,?,?)"), (secret_hash(code), user_id, int(rotate), now + CODE_MAX_AGE_MS))
+    return code
+
+
+def redeem_code(store, code: str, now: int) -> dict | None:
+    token = secrets.token_urlsafe(32)
+    with store._tx(write=True) as cur:
+        row = store._one(cur, "SELECT * FROM sign_in_codes WHERE code_hash=?" + store.row_lock, (secret_hash(code),))
+        if not row or row["used_at"] is not None or row["expires_at"] <= now:
+            return None
+        cur.execute(store._q("UPDATE sign_in_codes SET used_at=? WHERE code_hash=?"), (now, row["code_hash"]))
+        cur.execute(store._q("INSERT INTO sessions (token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (secret_hash(token), row["user_id"], now, now))
+        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (row["user_id"],))
+        return {"token": token, "userId": row["user_id"], "name": person["name"] if person else None, "rotateDevice": bool(row["rotate"])}
+
+
+def revoke_session(store, token: str, now: int) -> None:
+    with store._tx(write=True) as cur:
+        cur.execute(store._q("UPDATE sessions SET revoked_at=? WHERE token_hash=?"), (now, secret_hash(token)))

@@ -178,7 +178,8 @@ try {
   });
 
   // ── Switch selection (Eric, 2026-11-04): with one selected, a click on another 15 m away selects it and deselects
-  //    the first at once (no list, no move, no Escape first); one "select" entry, its undo the first again. Twice: two
+  //    the first at once (no list, no move, no Escape first); since 2026-11-19 a selection is not an action, so Undo's top
+  //    entry is what it was before the click (the panel's back and forward cover views). Twice: two
   //    benches close up, and a path of mine (pressing a line of mine starts its reshape) to a bench seen from 400 m ──
   await step("Switch selection", async () => {
     const pose = await page.evaluate(() => ({ ...window.exit12n.rig.target }));
@@ -228,18 +229,17 @@ try {
           if (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === "CANVAS", [q.x, q.y])) s = q;
         }
         if (!s) throw new Error("no point of the band clear of A's handles");
+        const topBefore = await page.evaluate(() => window.exit12n.tools.history?.undoLabel() ?? null);
         await page.mouse.move(s.x, s.y);
         await page.mouse.click(s.x, s.y);
         const switched = await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, b.id, { timeout: 5_000 }).then(() => true, () => false);
         const log = await page.evaluate(([a, b]) => { const t = window.exit12n.tools; return { selected: t.selected()?.id ?? null, top: t.history?.undoLabel() ?? null,
           aAt: JSON.stringify(t.submissions().find((s) => s.id === a)?.coords), bAt: JSON.stringify(t.submissions().find((s) => s.id === b)?.coords) }; }, [a.id, b.id]);
         await shot("switch-selection-overlap");
-        let undone = null;
-        if (switched) { await page.evaluate(() => window.exit12n.tools.history.undo()); undone = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null); }
         const still = log.aAt === JSON.stringify(a.coords) && log.bAt === JSON.stringify(b.coords);
         for (const d of two) await fetch(`${api}/submissions/${d.id}`, { method: "DELETE", headers: { "X-Voter-Id": me } });
         await page.evaluate(() => window.exit12n.tools.refresh());
-        cases.push({ name: "overlapping planters", ok: switched && /^select /.test(log.top ?? "") && undone === a.id && still, log: { selected: log.selected, top: log.top, still, undone, a: a.id, b: b.id } });
+        cases.push({ name: "overlapping planters", ok: switched && log.top === topBefore && still, log: { selected: log.selected, top: log.top, topBefore, still, a: a.id, b: b.id } });
       }
       for (const [name, aKind, dy, far] of [["bench to bench", "bench", -15, false], ["path to bench, from 400 m", "path", -40, true]]) {
         await clearSelection();
@@ -269,6 +269,7 @@ try {
         await need(`${name}: A selected by a click`, (id) => window.exit12n.tools.selected()?.id === id, a.id, 5_000);
         await frames(2);
         const sb = await onCanvas(b.coords[0][0], b.coords[0][1]);
+        const topBefore = await page.evaluate(() => window.exit12n.tools.history?.undoLabel() ?? null);
         await page.mouse.move(sb.x, sb.y);
         await page.mouse.click(sb.x, sb.y);
         const switched = await page.waitForFunction((id) => window.exit12n.tools.selected()?.id === id, b.id, { timeout: 5_000 }).then(() => true, () => false);
@@ -278,18 +279,15 @@ try {
             aAt: JSON.stringify(t.submissions().find((s) => s.id === a)?.coords), bAt: t.submissions().find((s) => s.id === b)?.coords[0] };
         }, [a.id, b.id]);
         await shot(`switch-selection-${aKind}`);
-        // its undo puts A back as the selection
-        let undone = null;
-        if (switched) { await page.evaluate(() => window.exit12n.tools.history.undo()); undone = await page.evaluate(() => window.exit12n.tools.selected()?.id ?? null); }
         const still = log.aAt === JSON.stringify(a.coords) && !!log.bAt && Math.hypot(log.bAt[0] - b.coords[0][0], log.bAt[1] - b.coords[0][1]) < 0.01;
-        cases.push({ name, ok: switched && !log.list && /^select /.test(log.top ?? "") && undone === a.id && still, log: { ...log, aAt: undefined, still, undone, a: a.id, b: b.id } });
+        cases.push({ name, ok: switched && !log.list && log.top === topBefore && still, log: { ...log, aAt: undefined, still, topBefore, a: a.id, b: b.id } });
       }
     } finally {
       await page.evaluate((p) => window.exit12n.rig.goTo(p, false), pose);
       await page.waitForTimeout(500);
     }
     const ok = cases.length === 3 && cases.every((c) => c.ok);
-    say("Switch selection", ok, cases.map((c) => `${c.name}: B selected, A not, no list, "${c.log.top}", Undo selects A again, neither moved`).join("; "), JSON.stringify(cases));
+    say("Switch selection", ok, cases.map((c) => `${c.name}: B selected, A not, no list, Undo still "${c.log.top}", neither moved`).join("; "), JSON.stringify(cases));
     await clearSelection();
   });
 

@@ -51,7 +51,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_serializer, model_validator
 
 from hold_back_a_flood import PROXIED, HoldBack, Limits, OriginLock, client_ip
-from keep_the_votes import Exists, Missing, NotYours, Store, open_store
+from keep_the_votes import Exists, Missing, NotYours, Conflict, DifferentType, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
 
 HERE = Path(__file__).resolve().parent
@@ -160,11 +160,13 @@ class SubmissionIn(BaseModel):
 
 
 class VoteOut(BaseModel):
+    phase: int | None = None
     voterId: str
     dir: Literal[1, -1]
 
 
 class SubmissionOut(BaseModel):
+    phase: int | None = None
     """What every submission route answers (40-store-through-the-api.ts parses it with zod)."""
     model_config = ConfigDict(populate_by_name=True)
     id: str
@@ -194,6 +196,11 @@ class VoteIn(BaseModel):
 
 
 class MeOut(BaseModel):
+    userId: str
+    phase: int
+    placements: int
+    signedIn: bool
+    name: str | None
     authorId: str
     countingId: str
 
@@ -245,7 +252,7 @@ app.state.limits = Limits.from_env()
 app.add_middleware(BoundBody)
 app.add_middleware(HoldBack)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_origin_regex=None if ALLOWED_ORIGINS else LOCALHOST,
-                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Voter-Name"],
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Voter-Name", "Authorization"],
                    expose_headers=["Retry-After"])
 app.add_middleware(OriginLock)
 
@@ -298,7 +305,11 @@ class Feed:
 
 
 app.state.feed = Feed(lambda: app.state.live.hears_the_others)
-app.state.live = Hub(bus_for(os.environ.get("EXIT12N_DATABASE_URL")), origin_ok, changed=lambda: app.state.feed.drop())
+app.state.joint_feed = Feed(lambda: app.state.live.hears_the_others)
+def drop_feeds():
+    app.state.feed.drop()
+    app.state.joint_feed.drop()
+app.state.live = Hub(bus_for(os.environ.get("EXIT12N_DATABASE_URL")), origin_ok, changed=drop_feeds)
 app.include_router(live_router)
 
 
@@ -321,6 +332,8 @@ app.include_router(describe_router)
 from know_the_people import router as people_router, row_of  # noqa: E402
 
 app.include_router(people_router)
+from join_the_proposals import router as joint_router
+app.include_router(joint_router)
 from resolve_the_type import router as resolve_router  # noqa: E402
 from decide_cheaply import router as decide_router  # noqa: E402
 
@@ -341,7 +354,18 @@ def identity(request: Request, voter: str | None) -> tuple[str, str]:
     if not voter or len(voter) < 8 or len(voter) > 128:
         raise HTTPException(400, "X-Voter-Id header required")
     ip = client_ip(request.scope)  # behind the proxy, the address it forwards (49-hold-back-a-flood.py)
-    return hash_id(voter), hash_id("ip:" + ip)
+    device = hash_id(voter)
+    store = store_of(request)
+    header = request.headers.get("authorization")
+    if header:
+        import sign_in_with_city_edit as auth
+        user = auth.session_user(store, header[7:], now_ms()) if header.startswith("Bearer ") else None
+        if user is None:
+            raise HTTPException(401, "session ended")
+        device = user["id"]
+    elif store.user_state(device, now_ms())["kind"] == "account":
+        raise HTTPException(401, "signed in elsewhere: sign in again")
+    return device, hash_id("ip:" + ip)
 
 
 def now_ms() -> int:
@@ -416,6 +440,7 @@ def feed_bytes(store: Store) -> bytes:
 def changed_here(request: Request) -> None:
     """A write here has committed: the kept feed is out of date."""
     request.app.state.feed.drop()
+    request.app.state.joint_feed.drop()
 
 
 REPLAYED = ("kind", "typeId", "widthM", "lengthM", "shape", "color", "coords", "waypoints", "note", "rotationDeg", "label", "forkedFrom", "existing", "from")
@@ -447,19 +472,25 @@ def healthz(request: Request) -> dict:
     log is on here."""
     store = store_of(request)
     store.ping()
-    return {"ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE, "voiceLog": VOICE_LOG}
+    import sign_in_with_city_edit as auth
+    return {"accounts": auth.accounts_mode(), "ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE, "voiceLog": VOICE_LOG}
 
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])
 def list_submissions(request: Request) -> Response:
     store = store_of(request)
+    if request.headers.get("authorization") or request.headers.get("x-voter-id"):
+        identity(request, request.headers.get("x-voter-id"))
     return Response(request.app.state.feed.get(lambda: feed_bytes(store)), media_type="application/json")
 
 
 @app.get("/api/me", response_model=MeOut)
 def me(request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
     device, ip = identity(request, x_voter_id)
-    return {"authorId": device, "countingId": ip if COUNT_IDENTITY == "ip" else device}
+    user = store_of(request).user_state(device, now_ms())
+    person = row_of(store_of(request), device)
+    return {"authorId": device, "countingId": ip if COUNT_IDENTITY == "ip" else device, "userId": device,
+            "phase": user["placements"] + 1, "placements": user["placements"], "signedIn": user["kind"] == "account", "name": person["name"] if person else None}
 
 
 @app.post("/api/submissions", status_code=201, response_model=SubmissionOut)
@@ -524,6 +555,41 @@ def vote(sid: str, v: VoteIn, request: Request, x_voter_id: str | None = Header(
     changed_here(request)
     announce(request, {"t": "changed", "kind": "vote", "id": sid})
     return saved
+
+
+class InsteadIn(BaseModel):
+    target: str = Field(min_length=1, max_length=64)
+
+
+class InsteadOut(BaseModel):
+    mine: SubmissionOut
+    target: SubmissionOut
+
+
+def instead_write(request: Request, voter: str | None, mine: str, target: str, undo: bool) -> dict:
+    user, ip = identity(request, voter)
+    store = store_of(request)
+    try:
+        pair = (store.undo_instead if undo else store.take_instead)(mine, target, user, ip, now_ms())
+    except Missing:
+        raise HTTPException(404, "unknown submission") from None
+    except Conflict as e:
+        raise HTTPException(409, str(e)) from None
+    except DifferentType:
+        raise HTTPException(400, "types differ") from None
+    changed_here(request)
+    announce(request, {"t": "changed", "kind": "instead", "id": mine})
+    return pair
+
+
+@app.post("/api/submissions/{mine}/instead", response_model=InsteadOut)
+def take_instead(mine: str, body: InsteadIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    return instead_write(request, x_voter_id, mine, body.target, False)
+
+
+@app.delete("/api/submissions/{mine}/instead", response_model=InsteadOut)
+def undo_instead(mine: str, target: str, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    return instead_write(request, x_voter_id, mine, target, True)
 
 
 # ── photos: one a drawing (a ponding report's), local, cleaned of all metadata (42-keep-the-photos.py) ──

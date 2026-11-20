@@ -1,0 +1,396 @@
+{
+ "about": "Plan section 5's worked example in chooseTopMap's input shape (contract.md section 5): five squares A-E in phase 1, + votes as the plan's table, the joint {A, D} voted together by u4 and u5 (ghosts, used by cases with ghosts: true), and F in phase 2 with its votes (phase2, used by cases with phase2: true). theta 0.10. Each case: options for chooseTopMap and what it must return.",
+ "proposals": [
+  {
+   "id": "A",
+   "createdAt": 1,
+   "phase": 1,
+   "kind": "point",
+   "shape": "square",
+   "widthM": 2,
+   "coords": [
+    [
+     0,
+     0,
+     0
+    ]
+   ],
+   "removal": false,
+   "geometryKey": "point|square|2|0,0"
+  },
+  {
+   "id": "B",
+   "createdAt": 2,
+   "phase": 1,
+   "kind": "point",
+   "shape": "square",
+   "widthM": 4,
+   "coords": [
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "removal": false,
+   "geometryKey": "point|square|4|1,0"
+  },
+  {
+   "id": "C",
+   "createdAt": 3,
+   "phase": 1,
+   "kind": "point",
+   "shape": "square",
+   "widthM": 2,
+   "coords": [
+    [
+     10,
+     0,
+     0
+    ]
+   ],
+   "removal": false,
+   "geometryKey": "point|square|2|10,0"
+  },
+  {
+   "id": "D",
+   "createdAt": 4,
+   "phase": 1,
+   "kind": "point",
+   "shape": "square",
+   "widthM": 2,
+   "coords": [
+    [
+     11.9,
+     0,
+     0
+    ]
+   ],
+   "removal": false,
+   "geometryKey": "point|square|2|11.9,0"
+  },
+  {
+   "id": "E",
+   "createdAt": 5,
+   "phase": 1,
+   "kind": "point",
+   "shape": "square",
+   "widthM": 2,
+   "coords": [
+    [
+     11.5,
+     0,
+     0
+    ]
+   ],
+   "removal": false,
+   "geometryKey": "point|square|2|11.5,0"
+  }
+ ],
+ "votes": [
+  {
+   "userId": "u1",
+   "proposalId": "A",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u2",
+   "proposalId": "A",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u3",
+   "proposalId": "A",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u4",
+   "proposalId": "B",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u5",
+   "proposalId": "B",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u6",
+   "proposalId": "B",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u1",
+   "proposalId": "C",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u2",
+   "proposalId": "C",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u3",
+   "proposalId": "D",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u4",
+   "proposalId": "E",
+   "dir": 1,
+   "phase": 1
+  },
+  {
+   "userId": "u5",
+   "proposalId": "E",
+   "dir": 1,
+   "phase": 1
+  }
+ ],
+ "phase2": {
+  "proposal": {
+   "id": "F",
+   "createdAt": 6,
+   "phase": 2,
+   "kind": "point",
+   "shape": "square",
+   "widthM": 2,
+   "coords": [
+    [
+     0.5,
+     0,
+     0
+    ]
+   ],
+   "removal": false,
+   "geometryKey": "point|square|2|0.5,0"
+  },
+  "votes": [
+   {
+    "userId": "u7",
+    "proposalId": "F",
+    "dir": 1,
+    "phase": 2
+   },
+   {
+    "userId": "u8",
+    "proposalId": "F",
+    "dir": 1,
+    "phase": 2
+   },
+   {
+    "userId": "u9",
+    "proposalId": "F",
+    "dir": 1,
+    "phase": 2
+   },
+   {
+    "userId": "u10",
+    "proposalId": "F",
+    "dir": 1,
+    "phase": 2
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "without joints",
+   "phase2": false,
+   "options": {},
+   "expect": {
+    "selected": [
+     "A",
+     "C",
+     "D"
+    ],
+    "votesPlaced": 6,
+    "scores": {
+     "A": 3,
+     "B": 3,
+     "C": 2,
+     "D": 1,
+     "E": 2
+    }
+   },
+   "ghosts": false
+  },
+  {
+   "name": "the joint {A, D}, after",
+   "phase2": false,
+   "options": {},
+   "expect": {
+    "selected": [
+     "A",
+     "D",
+     "C"
+    ],
+    "votesPlaced": 10,
+    "scores": {
+     "A": 5,
+     "C": 2,
+     "D": 3
+    },
+    "inherited": {
+     "A": 2,
+     "D": 2
+    },
+    "minBranchPoints": 1
+   },
+   "ghosts": true
+  },
+  {
+   "name": "the joint {A, D}, always",
+   "phase2": false,
+   "options": {
+    "ghosts": "always"
+   },
+   "expect": {
+    "selected": [
+     "A",
+     "D",
+     "C"
+    ],
+    "votesPlaced": 10,
+    "branchPoints": 0,
+    "inherited": {
+     "A": 2,
+     "D": 2
+    }
+   },
+   "ghosts": true
+  },
+  {
+   "name": "phases, stacked, upto",
+   "phase2": true,
+   "options": {
+    "phases": "stack",
+    "phaseVotes": "upto"
+   },
+   "expect": {
+    "phase": 2,
+    "selected": [
+     "A",
+     "C",
+     "D"
+    ]
+   },
+   "ghosts": false
+  },
+  {
+   "name": "phases, stacked, exact",
+   "phase2": true,
+   "options": {
+    "phases": "stack",
+    "phaseVotes": "exact"
+   },
+   "expect": {
+    "phase": 2,
+    "selected": [
+     "A",
+     "C",
+     "D"
+    ]
+   },
+   "ghosts": false
+  },
+  {
+   "name": "phases, pooled, upto",
+   "phase2": true,
+   "options": {
+    "phases": "pool",
+    "phaseVotes": "upto"
+   },
+   "expect": {
+    "phase": 2,
+    "selected": [
+     "F",
+     "C",
+     "D"
+    ]
+   },
+   "ghosts": false
+  },
+  {
+   "name": "phases, pooled, exact",
+   "phase2": true,
+   "options": {
+    "phases": "pool",
+    "phaseVotes": "exact"
+   },
+   "expect": {
+    "phase": 2,
+    "selected": [
+     "F"
+    ]
+   },
+   "ghosts": false
+  },
+  {
+   "name": "phases, shown at phase 1",
+   "phase2": true,
+   "options": {
+    "phase": 1,
+    "phases": "pool"
+   },
+   "expect": {
+    "phase": 1,
+    "selected": [
+     "A",
+     "C",
+     "D"
+    ]
+   },
+   "ghosts": false
+  }
+ ],
+ "ghosts": [
+  {
+   "userId": "u4",
+   "proposalId": "A",
+   "jointId": "joint-AD",
+   "members": [
+    "A",
+    "D"
+   ],
+   "phase": 1
+  },
+  {
+   "userId": "u4",
+   "proposalId": "D",
+   "jointId": "joint-AD",
+   "members": [
+    "A",
+    "D"
+   ],
+   "phase": 1
+  },
+  {
+   "userId": "u5",
+   "proposalId": "A",
+   "jointId": "joint-AD",
+   "members": [
+    "A",
+    "D"
+   ],
+   "phase": 1
+  },
+  {
+   "userId": "u5",
+   "proposalId": "D",
+   "jointId": "joint-AD",
+   "members": [
+    "A",
+    "D"
+   ],
+   "phase": 1
+  }
+ ]
+}

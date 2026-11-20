@@ -64,3 +64,44 @@ describe("the Riverside menu", () => {
     expect(area?.help?.tree).toMatch(/landscape architect/);
   });
 });
+
+describe("the features a page has (the panel+phases round, 2026-11-19)", () => {
+  const start = { x: 1, y: 2, headingDeg: 209, distance: 600 };
+  const file = (extra: object) => ({ "../10-fetch-the-ground/areas/f.json": { key: "f", name: "F", views: { start }, ...extra } });
+
+  it("are all on for Exit 12N, except the conditional-vote circle, which waits for Eric's yes", async () => {
+    const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
+    const f = featuresOf(null);
+    for (const name of FEATURE_NAMES) expect(f[name]).toBe(name !== "conditionalMarker");
+  });
+  it("are all off for an area that names none: Riverside stays as it is", async () => {
+    const { featuresOf, FEATURE_NAMES, FEATURES } = await import("./12-know-the-area");
+    for (const name of FEATURE_NAMES) expect(featuresOf(areaOf("riverside-85-120"))[name]).toBe(false);
+    expect(FEATURES.panel).toBe(true); // this test runs as Exit 12N
+  });
+  it("are on in an area only where its file says so, and a joint vote needs the selection of several", async () => {
+    const { featuresOf } = await import("./12-know-the-area");
+    const a = areaOf("f", file({ features: { panel: true, suggestInstead: true } }));
+    expect(featuresOf(a)).toMatchObject({ panel: true, suggestInstead: true, accounts: false, phases: false });
+    const b = areaOf("f", file({ features: { jointVotes: true, conditionalMarker: true } }));
+    expect(featuresOf(b)).toMatchObject({ multiSelect: false, jointVotes: false, conditionalMarker: false });
+  });
+  it("refuse a name the page does not know", () => {
+    expect(() => areaOf("f", file({ features: { panle: true } }))).toThrow(/features/);
+  });
+});
+
+describe("the top map's switches", () => {
+  const start = { x: 1, y: 2, headingDeg: 209, distance: 600 };
+  it("default to Eric's answers: votes up to the phase, joint votes pending, phases stacked", async () => {
+    const { topMapSwitchesOf } = await import("./12-know-the-area");
+    expect(topMapSwitchesOf(null, "")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "stack" });
+  });
+  it("take an area's own defaults, then the address's, and ignore a value they do not know", async () => {
+    const { topMapSwitchesOf } = await import("./12-know-the-area");
+    const area = areaOf("f", { "../10-fetch-the-ground/areas/f.json": { key: "f", name: "F", views: { start }, topMap: { phases: "pool" } } });
+    expect(topMapSwitchesOf(area, "")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "pool" });
+    expect(topMapSwitchesOf(area, "?view=ramp&phaseVotes=exact&ghosts=always&phases=stack")).toEqual({ phaseVotes: "exact", ghosts: "always", phases: "stack" });
+    expect(topMapSwitchesOf(null, "?phaseVotes=sometimes&ghosts=")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "stack" });
+  });
+});

@@ -24,6 +24,10 @@
 # says "proxied": true (the Worker carries the secret the running API holds), and if the same question fails after
 # the deploy, the traffic goes back to the revision that served before.
 set -euo pipefail
+# Local fake sign-in must never be carried into any Cloud Run deployment.
+if [ "${EXIT12N_FAKE_AUTH:-}" = 1 ]; then
+  echo "EXIT12N_FAKE_AUTH=1 is local-only; refusing a Cloud Run deployment" >&2; exit 2
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/70-deploy-the-prototype"
 
@@ -55,6 +59,14 @@ ORIGIN_SECRET="$NAME-origin-secret"
 # mounted as VOICE_LOG_READ_KEY, read from Secret Manager by 65-speak-to-the-map/80-read-the-voice-log.py. Without it the
 # log is still written and nothing reads it.
 VOICE_LOG_SECRET="$NAME-voice-log-key"
+# The accounts' signing key (EXIT12N_SESSION_SECRET). Only a deploy with accounts on has one: staging, once its Auth0 domain and
+# client are both set (AUTH0_DOMAIN and AUTH0_CLIENT_ID in the deploy's environment); any environment, when its secret is named
+# (EXIT12N_ACCOUNTS_SESSION_SECRET), a separately authorized opt-in. Otherwise nothing is mounted and the deploy says so: the
+# Actions' deployer cannot describe a secret, so the mount cannot rest on finding out whether the secret is there.
+SESSION_SECRET_NAME="${EXIT12N_ACCOUNTS_SESSION_SECRET:-}"
+if [ "$ENVIRONMENT" = staging ] && [ -n "${AUTH0_DOMAIN:-}" ] && [ -n "${AUTH0_CLIENT_ID:-}" ]; then
+  SESSION_SECRET_NAME="${SESSION_SECRET_NAME:-$NAME-session-secret}"
+fi
 LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
 SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
@@ -137,9 +149,15 @@ print(salt[0]["value"], end="")')" || { echo "Refusing to make a new salt for th
       --labels app=exit12n "${G[@]}" >/dev/null
   fi
 
+  if [ -n "$SESSION_SECRET_NAME" ] && ! gcloud secrets describe "$SESSION_SECRET_NAME" "${G[@]}" >/dev/null 2>&1; then
+    openssl rand -hex 32 | tr -d '\n' | gcloud secrets create "$SESSION_SECRET_NAME" --data-file=- --replication-policy=automatic "${G[@]}" >/dev/null
+  fi
+
   local runner
   runner="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
-  for s in "$SECRET" "$SALT_SECRET" "$ORIGIN_SECRET" "$VOICE_LOG_SECRET"; do
+  local grants=("$SECRET" "$SALT_SECRET" "$ORIGIN_SECRET" "$VOICE_LOG_SECRET")
+  if [ -n "$SESSION_SECRET_NAME" ]; then grants+=("$SESSION_SECRET_NAME"); fi
+  for s in "${grants[@]}"; do
     gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" \
       --role roles/secretmanager.secretAccessor "${G[@]}" >/dev/null
   done
@@ -187,6 +205,18 @@ deploy() {
     env="$env,EXIT12N_AREA=$AREA,$origin"
   fi
   local secrets="EXIT12N_DATABASE_URL=$SECRET:latest,VOTE_IDENTITY_SALT=$SALT_SECRET:latest"
+  if [ -z "$SESSION_SECRET_NAME" ]; then
+    echo "== accounts are off on $ENVIRONMENT (no AUTH0_DOMAIN and AUTH0_CLIENT_ID, no EXIT12N_ACCOUNTS_SESSION_SECRET): no session secret mounted"
+  else
+    # A deploy-only run before provisioning stays usable, with accounts off.
+    local session_said=""
+    session_said="$(gcloud secrets describe "$SESSION_SECRET_NAME" "${G[@]}" 2>&1 >/dev/null || true)"
+    if printf '%s' "$session_said" | grep -q NOT_FOUND; then
+      echo "== no session secret $SESSION_SECRET_NAME: provision it before enabling accounts" >&2
+    else
+      secrets="$secrets,EXIT12N_SESSION_SECRET=$SESSION_SECRET_NAME:latest"
+    fi
+  fi
   # Clef on Workers AI for /api/decide, /api/decide/place and the type resolver, inside the free daily Neurons and each
   # gate's own ceiling (51-decide-cheaply.py): the token City Edit's account issued (the secret cloudflare-ai-token-prod,
   # which the runtime account already reads) and that account's id, which the token cannot list for itself.

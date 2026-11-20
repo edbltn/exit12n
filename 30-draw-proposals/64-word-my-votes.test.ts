@@ -1,0 +1,214 @@
+import { App } from "@show-the-ground/05-keep-the-app-state";
+import { describe, expect, it } from "vitest";
+import { myVotesIn, noteWords, placedOf, markWords, type MyJoint, type MySub } from "./64-word-my-votes";
+
+const ME = "me", THEM = "them";
+const sub = (id: string, ...votes: [string, 1 | -1][]): MySub => ({ id, votes: votes.map(([voterId, dir]) => ({ voterId, dir })) });
+const joint = (members: string[], ...mine: string[]): MyJoint => ({ id: `j-${members.join("")}`, members, votes: mine.map((submissionId) => ({ voterId: ME, submissionId })) });
+const subs = ["a", "b", "c", "d", "e"].map((id) => sub(id));
+
+// Amendment 1, as agent-bridge reads it: one member alone is a proposal (not voted, a line to the group); two or more
+// members of a joint I voted in show my vote as conditional; a selection wider than that joint shows none of it.
+describe("how my vote shows (amendment 1)", () => {
+  const abc = joint(["a", "b", "c"], "a", "b", "c");
+
+  it("a single member selected alone shows not voted, with a line to the group holding my conditional vote", () => {
+    const got = myVotesIn(["b"], subs, [abc], ME, null);
+    expect(got.marks.b).toEqual({ kind: "none" });
+    expect(got.note).toEqual({ kind: "conditional-in", jointId: abc.id, groupSize: 3, inherited: false });
+  });
+
+  it("two of the three show my vote on each, as conditional on the other members", () => {
+    const got = myVotesIn(["a", "b"], subs, [abc], ME, null);
+    expect(got.marks.a).toEqual({ kind: "conditional", jointId: abc.id, groupSize: 3, inherited: false });
+    expect(got.marks.b).toEqual({ kind: "conditional", jointId: abc.id, groupSize: 3, inherited: false });
+    expect(got.note).toBeNull();
+  });
+
+  it("the whole joint shows the conditional votes too", () => {
+    const got = myVotesIn(["a", "b", "c"], subs, [abc], ME, null);
+    expect(Object.values(got.marks).every((m) => m.kind === "conditional")).toBe(true);
+  });
+
+  it("a selection wider than the joint shows none of it, with a line saying how many I voted together on", () => {
+    const got = myVotesIn(["a", "b", "c", "d"], subs, [abc], ME, null);
+    expect(Object.values(got.marks)).toEqual([{ kind: "none" }, { kind: "none" }, { kind: "none" }, { kind: "none" }]);
+    expect(got.note).toEqual({ kind: "together-on", jointId: abc.id, count: 3 });
+  });
+
+  it("a wider selection shows my votes in its own exact joint, when I cast any", () => {
+    const abcd = joint(["a", "b", "c", "d"], "a", "d");
+    const got = myVotesIn(["a", "b", "c", "d"], subs, [abc, abcd], ME, null);
+    expect(got.marks.a).toEqual({ kind: "conditional", jointId: abcd.id, groupSize: 4, inherited: false });
+    expect(got.marks.d).toEqual({ kind: "conditional", jointId: abcd.id, groupSize: 4, inherited: false });
+    expect(got.marks.b).toEqual({ kind: "none" });
+    expect(got.note).toBeNull();
+  });
+
+  it("a selection that fits inside several of my joints names the smallest", () => {
+    const abcd = joint(["a", "b", "c", "d"], "a", "b");
+    const got = myVotesIn(["a", "b"], subs, [abcd, abc], ME, null);
+    expect(got.marks.a).toMatchObject({ kind: "conditional", jointId: abc.id, groupSize: 3 });
+  });
+
+  it("a joint I have not voted in shows nothing", () => {
+    const theirs: MyJoint = { id: "j-x", members: ["a", "b"], votes: [{ voterId: THEM, submissionId: "a" }] };
+    const got = myVotesIn(["a", "b"], subs, [theirs], ME, null);
+    expect(got.marks.a).toEqual({ kind: "none" });
+    expect(got.note).toBeNull();
+  });
+
+  it("only the members I voted on in the joint are conditional; the others are none", () => {
+    const part = joint(["a", "b", "c"], "a");
+    const got = myVotesIn(["a", "b"], subs, [part], ME, null);
+    expect(got.marks.a).toMatchObject({ kind: "conditional" });
+    expect(got.marks.b).toEqual({ kind: "none" });
+  });
+});
+
+describe("a direct vote always shows as direct", () => {
+  const abc = joint(["a", "b", "c"], "a", "b", "c");
+  const withDirect = [sub("a", [ME, 1]), sub("b", [ME, -1]), sub("c"), sub("d")];
+  it("on one proposal and on a subset", () => {
+    expect(myVotesIn(["a"], withDirect, [abc], ME, null).marks.a).toEqual({ kind: "direct", dir: 1 });
+    const got = myVotesIn(["a", "b", "c"], withDirect, [abc], ME, null);
+    expect(got.marks.a).toEqual({ kind: "direct", dir: 1 });
+    expect(got.marks.b).toEqual({ kind: "direct", dir: -1 });
+    expect(got.marks.c).toMatchObject({ kind: "conditional" });
+  });
+  it("on a wider selection", () => {
+    expect(myVotesIn(["a", "d"], withDirect, [abc], ME, null).marks.a).toEqual({ kind: "direct", dir: 1 });
+  });
+  it("another voter's direct vote is not mine", () => {
+    expect(myVotesIn(["a"], [sub("a", [THEM, 1])], [], ME, null).marks.a).toEqual({ kind: "none" });
+  });
+});
+
+describe("inherited: a co-member is on the top map", () => {
+  const abc = joint(["a", "b", "c"], "a", "b", "c");
+  const top = { selected: ["c", "x"] };
+  it("marks the conditional vote of a member whose co-member won", () => {
+    expect(myVotesIn(["a"], subs, [abc], ME, top).note).toMatchObject({ kind: "conditional-in", inherited: true });
+    expect(myVotesIn(["a", "b"], subs, [abc], ME, top).marks.a).toMatchObject({ inherited: true });
+  });
+  it("a member that is itself on the top map has no other winner: not inherited by its own win", () => {
+    expect(myVotesIn(["c"], subs, [abc], ME, { selected: ["c"] }).note).toMatchObject({ inherited: false });
+  });
+});
+
+describe("the edges", () => {
+  it("an empty selection shows nothing", () => {
+    expect(myVotesIn([], subs, [], ME, null)).toEqual({ marks: {}, note: null });
+  });
+  it("a proposal not in the list is none", () => {
+    expect(myVotesIn(["zz"], subs, [], ME, null).marks.zz).toEqual({ kind: "none" });
+  });
+  it("a wider selection overlapping a joint in one member only has no line (together needs two)", () => {
+    const ab = joint(["a", "b"], "a", "b");
+    expect(myVotesIn(["a", "d", "e"], subs, [ab], ME, null).note).toBeNull();
+  });
+  it("the largest overlap wins the line", () => {
+    const ab = joint(["a", "b"], "a"), abc = joint(["a", "b", "c"], "a");
+    expect(myVotesIn(["a", "b", "c", "d"], subs, [ab, abc], ME, null).note).toEqual({ kind: "together-on", jointId: abc.id, count: 3 });
+  });
+});
+
+describe("the words", () => {
+  it("name each note and mark", () => {
+    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: false })).toBe("Your vote here is conditional: in a group of 3");
+    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: true })).toBe("Inherited from your group of 3");
+    expect(noteWords({ kind: "together-on", jointId: "j", count: 3 })).toBe("You voted together on 3 of these");
+    expect(noteWords(null)).toBe("");
+    expect(markWords({ kind: "none" })).toBe("Not voted");
+    expect(markWords({ kind: "direct", dir: 1 })).toBe("You voted +");
+    expect(markWords({ kind: "direct", dir: -1 })).toBe("You voted −");
+    expect(markWords({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false })).toBe("Your + is conditional on the other 2");
+  });
+});
+
+import { jointViewHtml, markHtml, mineViewHtml, placedWords } from "./64-word-my-votes";
+
+describe("the vote's mark", () => {
+  it("is plus and minus by default, the conditional + marked in words and a class, not a shape", () => {
+    expect(markHtml({ kind: "direct", dir: 1 }, false)).toMatch(/>\+</);
+    expect(markHtml({ kind: "direct", dir: -1 }, false)).toMatch(/>−</);
+    const c = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false);
+    expect(c).toMatch(/>\+</);
+    expect(c).toMatch(/class="mark conditional"/);
+    expect(c).not.toMatch(/circle/);
+    expect(c).toMatch(/Your \+ is conditional on the other 2/);
+    expect(markHtml({ kind: "none" }, false)).toBe("");
+  });
+  it("draws the conditional + in a circle outline only when the flag is on", () => {
+    expect(markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, true)).toMatch(/class="mark conditional circle"/);
+    expect(markHtml({ kind: "direct", dir: 1 }, true)).not.toMatch(/circle/);
+  });
+});
+
+describe("Mine's line", () => {
+  it("says the objects placed and the phase I am in", () => {
+    expect(placedWords(4, 5)).toBe("4 objects placed · phase 5");
+    expect(placedWords(1, 2)).toBe("1 object placed · phase 2");
+    expect(placedWords(0, 1)).toBe("No objects placed · phase 1");
+  });
+});
+
+describe("the joint view", () => {
+  const rows = [
+    { id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "conditional", jointId: "j", groupSize: 3, inherited: false } as const },
+    { id: "b", name: "Tree <x>", color: "#0a0", net: 0, mark: { kind: "none" } as const },
+    { id: "c", name: "Bin", color: "#0a0", net: -1, mark: { kind: "direct", dir: 1 } as const },
+  ];
+  it("lists every member, opens each, and offers Vote for all together", () => {
+    const html = jointViewHtml({ rows: [...rows], note: null, allVoted: false, circle: false });
+    expect(html.match(/data-member="/g)).toHaveLength(3);
+    expect(html).toMatch(/id="joint-all"[^>]*>Vote for all together</);
+    expect(html).toMatch(/data-open="a"/);
+    expect(html).toContain("Tree &lt;x&gt;");
+  });
+  it("a conditional + per member, pressed where I have voted", () => {
+    const html = jointViewHtml({ rows: [...rows], note: null, allVoted: false, circle: false });
+    expect(html).toMatch(/data-cond="a"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/data-cond="b"[^>]*aria-pressed="false"/);
+  });
+  it("once all are voted the button takes the votes back", () => {
+    const html = jointViewHtml({ rows: [...rows], note: null, allVoted: true, circle: false });
+    expect(html).toMatch(/id="joint-all"[^>]*aria-pressed="true"[^>]*>Take back my votes</);
+  });
+  it("says a note under the title when there is one, and says what a conditional vote is", () => {
+    const html = jointViewHtml({ rows: [...rows], note: { kind: "together-on", jointId: "j", count: 3 }, allVoted: false, circle: false });
+    expect(html).toContain("You voted together on 3 of these");
+    expect(html).toMatch(/counts once one of them is on the top map/i);
+  });
+});
+
+describe("Mine follows the phase as it arrives", () => {
+  const render = (app: App) => mineViewHtml({ ...placedOf(app.state.myPhase), phases: true, rows: [], signIn: "" });
+  it("counts the placements as the phase less one, never below none", () => {
+    expect(placedOf(1)).toEqual({ placements: 0, phase: 1 });
+    expect(placedOf(5)).toEqual({ placements: 4, phase: 5 });
+    expect(placedOf(0)).toEqual({ placements: 0, phase: 1 });
+    expect(placedOf(undefined)).toEqual({ placements: 0, phase: 1 });
+  });
+  it("shows a placement's phase when it arrives, not the start-up snapshot", () => {
+    const app = new App();
+    expect(render(app)).toContain("No objects placed · phase 1");
+    app.setMyPhase(2);
+    expect(render(app)).toContain("1 object placed · phase 2");
+    expect(render(app)).not.toContain("No objects");
+  });
+});
+
+describe("Mine", () => {
+  it("shows the line, the proposals I voted for, and the sign-in row", () => {
+    const html = mineViewHtml({ placements: 4, phase: 5, phases: true, rows: [{ id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "direct", dir: 1 } }], signIn: `<div id="sign-in-row">x</div>` });
+    expect(html).toContain("4 objects placed · phase 5");
+    expect(html).toMatch(/data-open="a"/);
+    expect(html).toContain(`id="sign-in-row"`);
+  });
+  it("says so when nothing is voted for, and drops the phase line when phases are off", () => {
+    const html = mineViewHtml({ placements: 0, phase: 1, phases: false, rows: [], signIn: "" });
+    expect(html).toMatch(/You have not voted for anything yet/);
+    expect(html).not.toMatch(/phase/);
+  });
+});

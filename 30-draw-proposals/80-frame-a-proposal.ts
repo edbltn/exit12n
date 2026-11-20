@@ -107,3 +107,29 @@ export function framePose(s: Framed, ctx: FrameContext): Pose {
   }
   return { x: cx, y: cy, headingDeg: ranked[0]!.h, distance: d0 };
 }
+
+/** What a panel covers of the map, in CSS px (the panel's `inset()`), and the view's size. */
+export interface ViewInset { right: number; bottom: number; viewW: number; viewH: number }
+
+/** The pose that puts the framed thing in the middle of the map that is left over, not under the panel: the focus (the
+ *  screen's middle) moves right by half what the panel covers at the right, and nearer by half what it covers at the
+ *  bottom, in ground metres at the focus (a screen's pixel is 2·d·tan(fov/2)/height metres, and a metre up the screen
+ *  is 1/sin(pitch) metres along the ground). The heading is the camera's, so "right" and "nearer" turn with it. */
+export function shiftForInset(pose: Pose, inset: ViewInset, fovDeg = 50): Pose {
+  if (!inset.right && !inset.bottom) return pose;
+  const mpp = (2 * pose.distance * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(1, inset.viewH);
+  const h = rad(pose.headingDeg), sin = Math.max(0.2, Math.sin(rad(pitchDegFor(pose.distance))));
+  const toRight = (inset.right / 2) * mpp, toNear = ((inset.bottom / 2) * mpp) / sin;
+  // forward on the ground is (sin h, cos h) and right is (cos h, -sin h): the focus is right of the thing and nearer than it
+  return { ...pose, x: pose.x + Math.cos(h) * toRight - Math.sin(h) * toNear, y: pose.y - Math.sin(h) * toRight - Math.cos(h) * toNear };
+}
+
+/** The pose that frames several proposals at once (a joint): their centres' middle, far enough to hold their spread. */
+export function framePoseAll(all: readonly Framed[], ctx: FrameContext): Pose | null {
+  if (!all.length) return null;
+  const poses = all.map((s) => framePose(s, ctx));
+  const x = poses.reduce((a, p) => a + p.x, 0) / poses.length, y = poses.reduce((a, p) => a + p.y, 0) / poses.length;
+  const spread = Math.max(...poses.map((p) => Math.hypot(p.x - x, p.y - y)));
+  const own = Math.max(...poses.map((p) => p.distance));
+  return { x, y, headingDeg: poses[0]!.headingDeg, distance: Math.min(FRAMING.maxM * 2, Math.max(own, 2.2 * spread + 60)) };
+}

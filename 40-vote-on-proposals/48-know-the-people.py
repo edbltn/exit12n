@@ -1,23 +1,9 @@
-"""Know the people: the name each browser goes by, and the optional sign-in with City Edit.
+"""Names and sign-in routes for users whose ids are stable across anonymous promotion.
 
-A browser names itself (the plate in 20-show-the-ground/80-ask-your-name.ts, an anonymous "Amber
-Capybara" by default) and says so with `PUT /api/me {name}`; the row in `people` (schema change
-60-create-people.sql) is keyed by the device hash that owns its drawings and carries the counting hash its
-votes are filed under, so `GET /api/people` can name both a drawing's author and the people for it. A name
-is trimmed to 32 characters with control and format characters taken out; it is kept as text and escaped
-where it is shown. Nobody without a row is unnamed: the page derives the same anonymous default from the
-device hash on every screen.
-
-When Auth0 is configured (47-sign-in-with-city-edit.py; off until then, and `GET /api/auth/session` says
-so) the plate offers "Sign in with City Edit": `POST /api/auth/start` turns the page's voter id into a
-ten-minute ticket, `GET /api/auth/login?ticket=&returnTo=` keeps the ticket's device, the state and the PKCE
-verifier in a signed cookie and sends the browser to the tenant, and `GET /api/auth/callback` exchanges the
-code, ties that device's row to the Auth0 subject, takes the account's display name, and sends the browser
-back to the page (`#signed-in`, or `#sign-in-failed`). `POST /api/auth/logout` unties it.
-
-Mounted by 50-serve-the-votes.py (`app.include_router(people_router)`); its rows live in the same store,
-reached through the SQL helpers SqliteStore and PostgresStore share (45-keep-the-votes.py). The device and
-counting hashes are 50's own (`identity`), looked up when a request arrives, since 50 imports this module.
+47 handles Auth0, signed tickets and durable sessions. A callback issues a short-lived
+one-time code; redeem returns a hashed-at-rest bearer session. New subjects promote
+without rewriting author/voter ids; existing accounts keep anonymous browser state.
+The fake route is local-only, explicitly enabled, and absent under K_SERVICE.
 """
 from __future__ import annotations
 
@@ -102,8 +88,7 @@ def directory(store: SqlStoreLike) -> dict[str, str]:
 
 def subject_of(store: SqlStoreLike, device: str) -> str | None:
     """The Auth0 subject this device signed in as, if any (for counting a signed-in person's votes under it)."""
-    row = row_of(store, device)
-    return row["subject"] if row else None
+    return store.user_state(device)["subject"]
 
 
 # ── names ──────────────────────────────────────────────────────────────────
@@ -132,11 +117,12 @@ def set_my_name(body: NameIn, request: Request, x_voter_id: str | None = Header(
     if not name:
         raise HTTPException(422, "a name needs at least one visible character")
     row = keep_name(_store(request), device, counting, name)
-    return {"name": row["name"], "signedIn": bool(row["subject"])}
+    return {"name": row["name"], "signedIn": _store(request).user_state(device)["kind"] == "account"}
 
 
 # ── sign in with City Edit ─────────────────────────────────────────────────
 class SessionOut(BaseModel):
+    fake: bool
     enabled: bool
     signedIn: bool
     name: str | None
@@ -155,17 +141,18 @@ def _allowed_origins() -> list[str]:
 
 
 def _require_auth() -> None:
-    if not auth.is_configured():
+    if auth.accounts_mode() == "off":
         raise HTTPException(404, "sign-in is not configured")
 
 
 @router.get("/auth/session", response_model=SessionOut)
 def session(request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
-    if not auth.is_configured():
-        return {"enabled": False, "signedIn": False, "name": None}
-    row = row_of(_store(request), _identity(request, x_voter_id)[0]) if x_voter_id else None
-    signed = bool(row and row["subject"])
-    return {"enabled": True, "signedIn": signed, "name": row["name"] if signed and row else None}
+    device = _identity(request, x_voter_id)[0] if x_voter_id or request.headers.get("authorization") else None
+    store = _store(request)
+    user = store.user_state(device) if device else None
+    signed = bool(user and user["kind"] == "account")
+    row = row_of(store, device) if signed else None
+    return {"enabled": auth.accounts_mode() != "off", "signedIn": signed, "name": row["name"] if row else None, "fake": auth.fake_enabled()}
 
 
 @router.post("/auth/start", response_model=TicketOut)
@@ -179,6 +166,8 @@ def start(request: Request, x_voter_id: str | None = Header(default=None)) -> di
 @router.get("/auth/login")
 def login(request: Request, ticket: str = "", returnTo: str = "") -> RedirectResponse:
     _require_auth()
+    if auth.fake_enabled() and not auth.is_configured():
+        raise HTTPException(400, "use the local fake sign-in route")
     who = auth.read_signed(ticket, "ticket", auth.TICKET_MAX_AGE)
     if not who:
         raise HTTPException(400, "the sign-in ticket is missing or expired: start again from the page")
@@ -204,18 +193,54 @@ def callback(request: Request, state: str = "", code: str = "", error: str = "")
             claims = None
         if claims:
             store = _store(request)
-            keep_name(store, tx["dev"], tx["cnt"], clean_name(auth.display_name(claims)) or "City Edit user", subject=str(claims["sub"]))
-            outcome = "signed-in"
+            try:
+                redeem = auth.complete_sign_in(store, tx["dev"], tx["cnt"], str(claims["sub"]), clean_name(auth.display_name(claims)) or "City Edit user", _now())
+                outcome = "signed-in=" + redeem
+            except ValueError:
+                pass
     out = RedirectResponse(f"{back}#{outcome}", status_code=302)
     out.delete_cookie(auth.TX_COOKIE, path="/api/auth")
     return out
 
 
+class RedeemIn(BaseModel):
+    code: str = Field(min_length=1, max_length=256)
+
+
+class RedeemOut(BaseModel):
+    token: str
+    userId: str
+    name: str | None
+    rotateDevice: bool
+
+
+@router.post("/auth/redeem", response_model=RedeemOut)
+def redeem(body: RedeemIn, request: Request) -> dict:
+    answer = auth.redeem_code(_store(request), body.code, _now())
+    if answer is None:
+        raise HTTPException(401, "session ended")
+    return answer
+
+
+@router.get("/auth/fake")
+def fake(request: Request, sub: str = "", name: str = "Local user", ticket: str = "", returnTo: str = "") -> RedirectResponse:
+    if not auth.fake_enabled():
+        raise HTTPException(404, "not found")
+    who = auth.read_signed(ticket, "ticket", auth.TICKET_MAX_AGE)
+    if not who or not sub or len(sub) > 256:
+        raise HTTPException(400, "start again from the page")
+    back = auth.safe_return_to(returnTo, _allowed_origins()).split("#")[0]
+    try:
+        code = auth.complete_sign_in(_store(request), who["dev"], who["cnt"], sub, clean_name(name) or "Local user", _now())
+    except ValueError:
+        return RedirectResponse(back + "#sign-in-failed", status_code=302)
+    return RedirectResponse(back + "#signed-in=" + code, status_code=302)
+
+
 @router.post("/auth/logout", response_model=LogoutOut)
 def logout(request: Request, x_voter_id: str | None = Header(default=None), returnTo: str = "") -> dict:
-    _require_auth()
-    device, _ = _identity(request, x_voter_id)
-    store = _store(request)
-    with store._tx() as cur:
-        cur.execute(store._q("UPDATE people SET subject = NULL, updated_at = ? WHERE device_id = ?"), (_now(), device))
+    _identity(request, x_voter_id)
+    header = request.headers.get("authorization", "")
+    if header.startswith("Bearer "):
+        auth.revoke_session(_store(request), header[7:], _now())
     return {"logoutUrl": auth.logout_url(auth.safe_return_to(returnTo, _allowed_origins()))}

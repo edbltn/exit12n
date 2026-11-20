@@ -12,7 +12,7 @@ const throwing = new Proxy({} as Storage, { get() { throw new DOMException("deni
 describe("the camera's tip", () => {
   it("names the mouse's gestures, the double-click held among them", () => {
     const { gestures, selection } = cameraTipLines(false, false);
-    expect(gestures).toBe("Drag to pan · Right-drag or Shift-drag to rotate · Scroll to zoom · Double-click and hold to rotate");
+    expect(gestures).toBe("Drag to pan · Right-drag to rotate · Scroll to zoom · Double-click and hold to rotate");
     expect(selection).toBeNull();
   });
   it("adds how to turn the selection when there is one", () => {

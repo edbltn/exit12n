@@ -19,12 +19,13 @@
       "@show-the-ground/*": ["20-show-the-ground/*"],
       "@draw-proposals/*": ["30-draw-proposals/*"],
       "@vote-on-proposals/*": ["40-vote-on-proposals/*"],
+      "@choose-the-top-map/*": ["45-choose-the-top-map/*"],
       "@find-hotspots/*": ["50-find-hotspots/*"],
       "@show-hotspots/*": ["55-show-hotspots/*"],
       "@describe-hotspots/*": ["60-describe-hotspots/*"],
       "@speak-to-the-map/*": ["65-speak-to-the-map/*"]
     }
   },
-  "include": ["03-load-the-build.ts", "05-start-the-app.ts", "vite.config.ts", "00-set-up", "10-fetch-the-ground", "20-show-the-ground", "30-draw-proposals", "40-vote-on-proposals", "50-find-hotspots", "55-show-hotspots", "60-describe-hotspots", "65-speak-to-the-map", "70-deploy-the-prototype", "check-it-works"],
+  "include": ["03-load-the-build.ts", "05-start-the-app.ts", "vite.config.ts", "00-set-up", "10-fetch-the-ground", "20-show-the-ground", "30-draw-proposals", "40-vote-on-proposals", "45-choose-the-top-map", "50-find-hotspots", "55-show-hotspots", "60-describe-hotspots", "65-speak-to-the-map", "70-deploy-the-prototype", "check-it-works"],
   "exclude": ["node_modules", "dist", ".venv"]
 }

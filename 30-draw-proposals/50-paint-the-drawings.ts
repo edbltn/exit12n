@@ -71,6 +71,8 @@ interface Stroke { pts: [number, number][]; closed: boolean; color: string; widt
 
 /** Screen pixels of slack around a dirty box (a stroke's half width, the antialiasing). */
 const DIRTY_PAD_PX = 8;
+/** The suggestion's dotted outline: the page's one accent colour (90-style-the-page.css `--accent`), dots this long (m). */
+export const SUGGEST_COLOUR = "#E0A23A", SUGGEST_DOT_M = 0.35;
 /** How high the highlights stand over the ground, and how often they touch it. */
 const HIGHLIGHT_LIFT_M = 0.35, HIGHLIGHT_STEP_M = 1;
 
@@ -275,9 +277,14 @@ export class DrawingPainter {
   private strokes(): Stroke[] {
     const out: Stroke[] = [];
     const sel = this.tool.selected();
-    const ring = (s: Submission, color: string, widthPx: number) => { for (const r of outlineOf(s)) out.push({ ...r, color, widthPx, dashM: 0 }); };
-    if (sel) ring(sel, "#ffffff", 3);
-    const hover = this.hoverId && this.hoverId !== sel?.id ? this.tool.subs.get(this.hoverId) : undefined;
+    const ring = (s: Submission, color: string, widthPx: number, dashM = 0) => { for (const r of outlineOf(s)) out.push({ ...r, color, widthPx, dashM }); };
+    // every proposal in the selection wears the white ring (one or several)
+    const chosen = this.tool.selectedIds();
+    for (const id of chosen) { const s = this.tool.subs.get(id); if (s) ring(s, "#ffffff", 3); }
+    // "Vote for this instead": the other proposal, dotted in the accent colour while the suggestion is up
+    const target = this.tool.suggestion ? this.tool.subs.get(this.tool.suggestion.targetId) : undefined;
+    if (target) ring(target, SUGGEST_COLOUR, 3, SUGGEST_DOT_M);
+    const hover = this.hoverId && !chosen.includes(this.hoverId) ? this.tool.subs.get(this.hoverId) : undefined;
     if (hover && (this.tool.visible().includes(hover) || this.tool.visibleChanges().includes(hover))) ring(hover, "#e6e6e6", 2);
     const box = this.boxed();
     if (box) {
@@ -451,6 +458,23 @@ export class DrawingPainter {
     const hover = this.hoverLineId ? this.tool.subs.get(this.hoverLineId) : null;
     if (hover && hover.id !== sel?.id && hover.waypoints && this.tool.editable(hover)) this.lineKites(hover.id, hover.color, hover.waypoints.map((w) => [w[0], w[1]]), -1);
     if (this.nodeSpot) this.node = this.nodeCircle(this.nodeSpot);
+  }
+  /** The box being drawn with a modifier or in group mode, in client pixels (any corner first), or none. A dashed line in
+   *  the accent colour on the page, never taking the pointer. */
+  private selectBox: HTMLElement | null = null;
+  setSelectBox(box: { x0: number; y0: number; x1: number; y1: number } | null): void {
+    if (!box) { this.selectBox?.remove(); this.selectBox = null; return; }
+    if (!this.selectBox) {
+      const el = document.createElement("div");
+      el.id = "select-box";
+      el.setAttribute("aria-hidden", "true");
+      el.style.cssText = `position:fixed;pointer-events:none;z-index:6;box-sizing:border-box;border:1.5px dashed ${SUGGEST_COLOUR}`;
+      document.body.appendChild(el);
+      this.selectBox = el;
+    }
+    const st = this.selectBox.style;
+    st.left = `${Math.min(box.x0, box.x1)}px`; st.top = `${Math.min(box.y0, box.y1)}px`;
+    st.width = `${Math.abs(box.x1 - box.x0)}px`; st.height = `${Math.abs(box.y1 - box.y0)}px`;
   }
   /** The readout beside a box handle being dragged, or none. */
   setReadout(at: { x: number; y: number; text: string } | null): void {
