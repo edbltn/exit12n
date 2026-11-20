@@ -128,6 +128,15 @@ describe("a model and its outline agree (Brook 5, 2026-11-20: a building that st
     // and at its largest the comfort station is one and a half of that, not the same building in a bigger square
     expect(scaleOf("comfort-station", 15)).toBeCloseTo(13.2, 2);
   });
+  it("does not jump where a rectangle's short side passes the type's smallest size (the drawing is within its limits by its longer side)", () => {
+    const kit = new ModelKit();
+    const long = (w: number, within?: boolean) => { const size = new Box3().setFromObject(pointObject(kit, "playground", w, "square", within)).getSize(new Vector3()); return Math.max(size.x, size.z); };
+    // a playground 20 m by 7.9 m, then by 8.0 m: its structure is sized to the short side either way
+    expect(long(7.9, true)).toBeCloseTo((8 * 7.9) / 15, 2);
+    expect(long(8.0, true)).toBeCloseTo((8 * 8.0) / 15, 2);
+    // told nothing, a size outside the row is a stored proposal from before the limits
+    expect(long(7.9)).toBeCloseTo((8 * 7.9) / 9, 2);
+  });
   it("leaves a stored proposal beyond its type's limits looking as it did (nothing saved is redrawn bigger or smaller)", () => {
     const kit = new ModelKit();
     const long = (id: string, w: number) => { const size = new Box3().setFromObject(pointObject(kit, id, w, "square")).getSize(new Vector3()); return Math.max(size.x, size.z); };

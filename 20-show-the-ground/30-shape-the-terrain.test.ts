@@ -172,6 +172,9 @@ describe("the ground under a draped surface (Brook 4, 2026-11-20: ground showing
     for (let r = 46; r <= 54; r++) for (const y of drawn(tiles, grid, 100, r)) { expect(y).toBeLessThan(10.03); expect(y).toBeGreaterThan(10.03 - 0.05); }
     // already under the surface: as it was
     expect(drawn(tiles, grid, 98, 50)).toEqual([10]);
+    // beside the road's edge, where the ground shows: taken down toward the road's plane, by 5 cm at most
+    expect(drawn(tiles, grid, 100, 45)).toEqual([expect.closeTo(10.35, 4)]);
+    expect(drawn(tiles, grid, 100, 55)).toEqual([expect.closeTo(10.35, 4)]);
     // the ridge beyond the road (more than a cell from its edge): as it was
     expect(drawn(tiles, grid, 100, 40)).toEqual([expect.closeTo(10.4, 5)]);
     expect(drawn(tiles, grid, 100, 60)).toEqual([expect.closeTo(10.4, 5)]);

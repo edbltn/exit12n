@@ -30,7 +30,7 @@ export interface TileOptions {
 }
 
 /** The tiles laid for one grid, and where its vertices are: column c at x0 + c·dx, row r at y0 + r·dy (local metres). */
-export interface LaidGrid { tiles: TerrainTile[]; x0: number; dx: number; y0: number; dy: number; width: number; height: number; tileCells: number; at: Map<number, TerrainTile> }
+export interface LaidGrid { tiles: TerrainTile[]; x0: number; dx: number; y0: number; dy: number; width: number; height: number; tileCells: number; at: Map<number, TerrainTile>; /** The grid's own heights, never changed. */ heights: ArrayLike<number> }
 const LAID: LaidGrid[] = [];
 /** Every grid's tiles laid so far (the terrain, finest first as the ground builds them). */
 export function laidGround(): readonly LaidGrid[] { return LAID; }
@@ -39,10 +39,14 @@ export function laidGround(): readonly LaidGrid[] { return LAID; }
  *  its plane is still taken (in the triangle's own barycentric units: a quarter of its size, half a metre of a 2 m one),
  *  so the ground beside a surface's edge does not lean back over it. */
 const SINK_CLEAR_M = 0.02, SINK_REACH = 0.25;
+/** The most the ground beside a surface (within that reach of its edge, where it shows) is taken down from the terrain
+ *  model's height (m): enough for a berm's lip, never a trench. Under the surface itself there is no such limit. */
+const SINK_BESIDE_M = 0.05;
 
 /** Lower the drawn terrain under a draped surface: every terrain vertex under one of its triangles (`position` in the
  *  world frame, x east, y up, z south; `index` three per triangle) that stands higher than the triangle's plane less
- *  SINK_CLEAR_M is put there, in every tile that holds it, and a tile edge's skirt goes down with it. `take` says
+ *  SINK_CLEAR_M is put there, in every tile that holds it, and a tile edge's skirt goes down with it; a vertex just
+ *  beside the triangle is taken toward its plane too, SINK_BESIDE_M at most. `take` says
  *  which triangles count (given a triangle's place in `index`; all of them without it). Only the drawn mesh changes,
  *  never the grid's heights. Says how many vertices it lowered. */
 export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike<number>, take?: (at: number) => boolean, laid: readonly LaidGrid[] = LAID): number {
@@ -92,7 +96,8 @@ export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike
           const x = g.x0 + col * g.dx;
           const wb = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, wc = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det, wa = 1 - wb - wc;
           if (wa < -SINK_REACH || wb < -SINK_REACH || wc < -SINK_REACH) continue;
-          lower(col, r, wa * ah + wb * bh + wc * ch - SINK_CLEAR_M);
+          const plane = wa * ah + wb * bh + wc * ch - SINK_CLEAR_M, under = wa > -1e-4 && wb > -1e-4 && wc > -1e-4; // on its edge counts as under it
+          lower(col, r, under ? plane : Math.max(plane, g.heights[r * g.width + col]! - SINK_BESIDE_M));
         }
       }
     }
@@ -250,7 +255,7 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
     tiles.push({ mesh, box, indexFor, verticesFor, gridVertices, stride: s0, c0, r0, nc, nr });
   }
   if (width > 1 && height > 1) {
-    LAID.push({ tiles, x0: xs[0]!, dx: (xs[width - 1]! - xs[0]!) / (width - 1), y0: ys[0]!, dy: (ys[height - 1]! - ys[0]!) / (height - 1), width, height, tileCells,
+    LAID.push({ tiles, heights: hts, x0: xs[0]!, dx: (xs[width - 1]! - xs[0]!) / (width - 1), y0: ys[0]!, dy: (ys[height - 1]! - ys[0]!) / (height - 1), width, height, tileCells,
       at: new Map(tiles.map((t) => [(t.r0 / tileCells) * 65536 + t.c0 / tileCells, t])) });
   }
   return tiles;

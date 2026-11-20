@@ -35,7 +35,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
-import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { TYPES_BY_ID, nameOf, withinLimits, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped } from "@vote-on-proposals/15-model-each-proposal";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
@@ -216,8 +216,8 @@ export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
 /** A point drawing's object as a ghost: its model or shape, translucent (or all red), standing on the ground; no slab of
  *  its type's colour under it (Eric, 2026-11-04: "clean it from all the assets"), but for an object with no body of its
  *  own (create-your-own), whose footprint is all there is to see. */
-function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
-  const body = footed(pointObject(kit, g.typeId, g.widthM, g.shape), g.typeId);
+function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg"> & { within?: boolean }): Group {
+  const body = footed(pointObject(kit, g.typeId, g.widthM, g.shape, g.within), g.typeId);
   const soft = !!body.userData.drapes, feet = body.userData.feet as [number, number][];
   // a soft area's footprint is its draped ground (one of the type's colour where it has none of its own)
   if (!soft && !body.children.length) body.add(footprint(g.widthM, g.shape, g.color));
@@ -714,7 +714,9 @@ export class DrawingObjects {
     // waiting for its author's +: a ghost of itself
     // a rectangle's object is its smaller side's size, centred on it (the footprint painted is the whole rectangle)
     const size = objectSizeOf(s);
-    const obj = provisional ? stackDraped(ghostOf(this.kit, { typeId: s.typeId, widthM: size, shape, color: s.color, ok: true }), s.id) : footed(pointObject(this.kit, s.typeId, size, shape), s.typeId, s.id);
+    // within its type's limits by the drawing's own sides (a rectangle's short side may be under the type's smallest)
+    const within = withinLimits(s);
+    const obj = provisional ? stackDraped(ghostOf(this.kit, { typeId: s.typeId, widthM: size, shape, color: s.color, ok: true, within }), s.id) : footed(pointObject(this.kit, s.typeId, size, shape, within), s.typeId, s.id);
     this.stand(obj, x, y, s.rotationDeg ?? 0);
     if (!provisional) this.ground.shadeByTier(shadowless(obj));
     return obj;
@@ -744,7 +746,7 @@ export function objectSizeOf(s: Submission): number { return s.kind === "point" 
 
 /** What an object shows: rebuilt when any of it changes. */
 function keyOf(s: Submission): string {
-  if (s.kind === "point") return `${s.typeId}|${objectSizeOf(s)}|${s.shape}|${s.rotationDeg ?? 0}|${s.coords[0]!.join(",")}`;
+  if (s.kind === "point") return `${s.typeId}|${objectSizeOf(s)}|${withinLimits(s) ? "" : "out"}|${s.shape}|${s.rotationDeg ?? 0}|${s.coords[0]!.join(",")}`;
   let h = 0;
   for (const c of s.coords) h = (h * 31 + c[0] * 7 + c[1] * 13 + c[2]) % 1e9;
   return `${s.typeId}|${s.widthM}|${s.color}|${s.coords.length}|${h.toFixed(3)}`;

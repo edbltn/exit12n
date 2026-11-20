@@ -3,7 +3,7 @@ import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
 import sizes from "./proposal-sizes.json";
 import { areaOf } from "@show-the-ground/12-know-the-area";
-import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, withinLimits, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
 
 describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 40 m tree, a 21 m food truck)", () => {
   it("has a row of its own for every type but the changes to what is there, its default inside it", () => {
@@ -49,6 +49,17 @@ describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 4
     // a type of one size has one size both ways; no type, the kind's limits
     expect(clampSide("point", "drinking-fountain", 0.5, 1.5)).toBe(1.5);
     expect(clampSide("point", null, 0.1, 50)).toBe(0.3);
+  });
+  it("says whether a drawing is within its type's limits: no side over the largest, the longer side not under the smallest", () => {
+    const d = (typeId: string, widthM: number, lengthM?: number) => ({ kind: "point" as const, typeId, widthM, lengthM });
+    expect(withinLimits(d("add-bench", 1.8, 0.6))).toBe(true);
+    expect(withinLimits(d("playground", 7.9, 20))).toBe(true);   // its short side under 8 m, its long side inside
+    expect(withinLimits(d("playground", 7.9))).toBe(false);
+    expect(withinLimits(d("food-truck", 32.8, 32.8))).toBe(false); // production's, 2026-11-20
+    expect(withinLimits(d("food-truck", 7, 12))).toBe(false);
+    expect(withinLimits(d("kayak-launch", 1.6, 1.6))).toBe(false);
+    expect(withinLimits(d("add-tree", 20))).toBe(true);
+    expect(withinLimits({ kind: "line", typeId: "widen-sidewalk", widthM: 30 })).toBe(false);
   });
   it("keeps the kind's general limits where no type is named, for a type it does not know, and for a drawing of the other kind", () => {
     expect(clampWidth("point", 100)).toBe(40);

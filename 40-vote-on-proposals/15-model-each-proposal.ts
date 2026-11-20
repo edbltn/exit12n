@@ -514,21 +514,23 @@ function stripes(w: number, d: number, h: number): Group {
 
 /** What the person sees at a point proposal: a model, an arrangement, or a parametric shape (or nothing for
  *  create-your-own). A soft area's group is marked `drapes`: its direct children other than its ground stand apart. */
-export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
-  const g = pointShape(kit, typeId, widthM, shape);
+/** `within`: whether the drawing is within its type's size limits (10's withinLimits: a rectangle is by its longer
+ *  side, though the object is built at its shorter one). Told nothing, `widthM` alone says. */
+export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape: Shape, within?: boolean): Group {
+  const g = pointShape(kit, typeId, widthM, shape, within);
   if (DRAPED.has(typeId)) g.userData.drapes = true;
   if (ARRANGED.has(typeId)) g.userData.pieces = true; // its direct children each stand apart
   return g;
 }
 
-function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
+function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape, inLimits?: boolean): Group {
   const t = TYPES_BY_ID.get(typeId);
   // Within its type's size limits (10's sizeLimitsOf) a single model is scaled with its drawing, as big as the drawing
   // is to the type's default, so it never stops growing inside its outline (Brook, 2026-11-20); the limits keep a
   // truck a truck.
   // A stored proposal outside those limits (23 on Exit 12N on 2026-11-20, from before there were any) looks exactly
   // as it did: its model at most three times the default, a single structure at most its real size.
-  const { min, max } = sizeLimitsOf(typeId, "point"), within = widthM >= min - 1e-6 && widthM <= max + 1e-6;
+  const { min, max } = sizeLimitsOf(typeId, "point"), within = inLimits ?? (widthM >= min - 1e-6 && widthM <= max + 1e-6);
   const rel = widthM / (t?.defaultWidthM ?? widthM), s = within ? rel : Math.min(3, Math.max(0.5, rel));
   /** One structure (a play structure, a kiosk): scaled with the drawing, real size at `realAtM` wide; as before outside the limits. */
   const whole = (name: ModelName, realAtM: number, wasRealAtM = realAtM): Object3D => model(name, within ? widthM / realAtM : Math.min(1, widthM / wasRealAtM));

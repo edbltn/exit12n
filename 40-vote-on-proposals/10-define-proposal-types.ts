@@ -38,6 +38,12 @@ export function sizeLimitsOf(typeId: string | null | undefined, kind: Kind): Siz
   const row = typeId ? SIZE_ROWS[typeId] : undefined;
   return row && row.kind === kind ? { min: row.min, max: row.max } : WIDTH_LIMITS[kind];
 }
+/** Whether a drawing is within its type's limits, as `clampSide` holds it: no side over the largest, and its longer
+ *  side not under the smallest. One that is not was stored before the limits (or by another client). */
+export function withinLimits(s: { kind: Kind; typeId: string; widthM: number; lengthM?: number | null }): boolean {
+  const { min, max } = sizeLimitsOf(s.typeId, s.kind), l = s.kind === "point" && s.lengthM ? s.lengthM : s.widthM;
+  return Math.max(s.widthM, l) <= max + 1e-6 && Math.max(s.widthM, l) >= min - 1e-6;
+}
 /** Whether a type has one size only (a signal pole, a drinking fountain): nothing to drag. */
 export function isOneSize(typeId: string): boolean {
   const row = SIZE_ROWS[typeId];
