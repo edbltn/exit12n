@@ -1062,7 +1062,7 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-control) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-control); }
   body[data-one-bar] .suggest-slot { right: 0; }
   /* they step aside while a sheet or the suggestion is up, as the dock did */
-  body[data-one-bar]:has(#layers:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#presets:not([hidden])) :is(#map-cluster, #map-line),
+  body[data-one-bar]:has(#layers.popover:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#presets:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#name-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#camera-tip:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#suggest-slot:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar][data-copying="from-card"] :is(#map-cluster, #map-line) { visibility: hidden; }
@@ -1082,3 +1082,13 @@ body[data-one-bar] .admin-trash { flex: none; display: inline-grid; place-items:
 body[data-one-bar] .admin-trash:hover { background: var(--hover-bg); color: var(--ink-strong); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) { display: flex; align-items: center; gap: var(--space-1); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-open) { flex: 1 1 auto; width: auto; min-width: 0; margin-right: 0; }
+
+/* ── the menu is a view of the panel (Eric, 2026-11-20: "More is itself a side panel"; 61-keep-the-panel.ts, 86) ──
+   The hamburger's window (#layers, its old id) stands in the panel's body, not as a plate of its own: the panel has the
+   title (Menu), the ‹ › and the ×. In a phone's peek it shows its head alone (the Mine and Others' switches). */
+body[data-one-bar] #rail[data-panel] #layers { position: static; width: auto; min-width: 0; max-height: none; overflow: visible; padding: 0; border: 0; }
+body[data-one-bar] #rail[data-panel] #layers[hidden] { display: none; }
+body[data-one-bar] #rail[data-panel] #layers #layers-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body[data-one-bar] #rail[data-panel] #layers .view-head { justify-content: flex-start; }
+body[data-one-bar] #rail[data-panel] #more-actions { margin: 0 calc(-1 * var(--space-3)) var(--space-3); }
+@media (max-width: 900px) { body[data-one-bar] #rail[data-detent="peek"] #layers > :not(.view-head) { display: none; } }

@@ -240,3 +240,60 @@ describe("the title", () => {
     expect(panelTitle(null, null)).toBe("");
   });
 });
+
+describe("the menu is a view of the panel (Eric, 2026-11-20: \"More is itself a side panel\")", () => {
+  const link = (id: string) => id, idOf = (l: string) => l;
+  it("has its address, its title, and opens whole on a phone", () => {
+    const menu: PanelView = { kind: "menu" };
+    expect(new URL(addressOf(menu, "https://x.test/exit12n/?view=1", link)).search).toBe("?view=1&panel=menu");
+    expect(viewOfAddress("?panel=menu", idOf)).toEqual(menu);
+    expect(panelTitle(menu, null)).toBe("Menu");
+    expect(defaultDetent(menu, true)).toBe("open");
+    expect(sameView(menu, { kind: "menu" })).toBe(true);
+  });
+});
+
+describe("× is Back (Eric, 2026-11-20: \"clicking X is the same as back; it reveals the panel that was there before, until there was none: a blank map is a valid state\")", () => {
+  const start = () => {
+    const hist = new FakeHistory();
+    const stack = new PanelStack(hist, { href: () => hist.href, linkOf: (id) => id, idOf: (l) => l });
+    hist.onpop = () => stack.pop();
+    stack.start();
+    return { hist, stack };
+  };
+  it("walks back through a chain of three views to the blank map, as the browser's Back does", () => {
+    const { hist, stack } = start(); // a phone: nothing open
+    stack.open({ kind: "menu" });
+    stack.open({ kind: "top", phase: null });
+    stack.open({ kind: "proposal", id: "bench" });
+    stack.dismiss();
+    expect(stack.current()).toEqual({ kind: "top", phase: null });
+    stack.dismiss();
+    expect(stack.current()).toEqual({ kind: "menu" });
+    stack.dismiss();
+    expect(stack.current()).toBeNull();
+    expect(hist.at).toBe(0); // the same place the browser's Back would be: no entry added
+    // and the way forward is still there
+    stack.forward();
+    expect(stack.current()).toEqual({ kind: "menu" });
+  });
+  it("closes the panel when no view came before it (a desk's first view, a shared link): the blank map is an entry too", () => {
+    const { hist, stack } = start();
+    stack.open({ kind: "top", phase: null }, { push: false }); // a desk opens on Top, in the page's own entry
+    stack.dismiss();
+    expect(stack.current()).toBeNull();
+    expect(hist.at).toBe(1);
+    stack.back();
+    expect(stack.current()).toEqual({ kind: "top", phase: null }); // Back from the blank map shows it again
+  });
+  it("says what happened to whoever listens: a step back, or a close", () => {
+    const { stack } = start();
+    const heard: string[] = [];
+    stack.on((v, cause) => heard.push(`${v?.kind ?? "blank"}:${cause}`));
+    stack.open({ kind: "menu" });
+    stack.dismiss();
+    stack.open({ kind: "menu" }, { push: false });
+    stack.dismiss();
+    expect(heard).toEqual(["menu:open", "blank:pop", "menu:open", "blank:open"]);
+  });
+});
