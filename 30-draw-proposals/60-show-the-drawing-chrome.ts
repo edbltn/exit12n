@@ -383,10 +383,19 @@ export class DrawingChrome {
   /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
   private readonly photos = new PhotoClient(() => identifyTheVoter().id);
   private photoBusy: string | null = null;
+  /** With the one bar: Select's own slot in the bar, and the slot on the map's line for "Put it where I'm standing". */
+  private selectSlot: HTMLElement | null = null;
+  private hereSlot: HTMLElement | null = null;
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
     document.body.append(this.presets);
+    const bar = ground.controls.bar;
+    if (bar) {
+      this.selectSlot = bar.slot("select", "tool-select-slot");
+      this.hereSlot = Object.assign(document.createElement("span"), { id: "tool-here-slot" });
+      bar.line.prepend(this.hereSlot);
+    }
     ground.rail.appendChild(this.card);
     // the drawing's card is a window (70's windows), on top of the stack, there while something is selected; opening, it
     // minimises the others (the hotspots) and closing brings them back
@@ -550,17 +559,27 @@ export class DrawingChrome {
     const own = adding ? t.style.label?.trim() : "";
     const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
-    renderKeepingFocus(this.ground.controls.tools, `
-      <button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
+    const add = `<button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
         title="${MENU_IS_LIMITED ? "Add something to the map" : "Add a proposal: an object to place or a path to draw"}">
-        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>
-      <button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
-        <span class="glyph" aria-hidden="true">↖</span> Select</button>
-      ${t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : ""}`);
+        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
+    const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
+        <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
+    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : "";
     const tools = this.ground.controls.tools;
-    tools.querySelector("#tool-add")!.addEventListener("click", () => { if (!this.copyLine) this.openPresets(this.app.state.menu !== "presets"); }); // no Add window while a copy is placed
-    tools.querySelector("#tool-select")!.addEventListener("click", () => this.chooseTool("select"));
-    tools.querySelector("#tool-here")?.addEventListener("click", () => this.onHere?.());
+    if (this.selectSlot && this.hereSlot) {
+      // the one bar: Add in its slot, Select in its own (the bar hands it to the hamburger when it is narrow), and
+      // "Put it where I'm standing" on the line at the foot of the map
+      renderKeepingFocus(tools, add);
+      renderKeepingFocus(this.selectSlot, select);
+      renderKeepingFocus(this.hereSlot, here);
+      this.ground.controls.bar?.refit();
+    } else renderKeepingFocus(tools, `
+      ${add}
+      ${select}
+      ${here}`);
+    document.getElementById("tool-add")!.addEventListener("click", () => { if (!this.copyLine) this.openPresets(this.app.state.menu !== "presets"); }); // no Add window while a copy is placed
+    document.getElementById("tool-select")!.addEventListener("click", () => this.chooseTool("select"));
+    document.getElementById("tool-here")?.addEventListener("click", () => this.onHere?.());
   }
   private chooseTool(mode: Mode): void {
     this.tool.setMode(mode);

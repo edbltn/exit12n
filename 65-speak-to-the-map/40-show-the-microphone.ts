@@ -205,6 +205,8 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     const phone = (() => { try { return window.matchMedia(PHONE).matches; } catch { return false; } })();
     const dock = document.getElementById("dock");
     see(dock, phone && dock ? dock.getBoundingClientRect().height + 8 : 0);
+    // with the one bar there is no dock: on a phone the map's cluster and its line stand at the bottom
+    if (phone) { see(document.getElementById("map-cluster")); see(document.getElementById("map-line")); }
     // (on a phone these are the one sheet; on a desk they are windows beside the map, and the circles keep clear of the bar alone)
     if (phone) for (const sheet of document.querySelectorAll(SHEETS)) see(sheet);
     // Between the top bar and whatever is at the bottom there must be room for the circles and a line of words. Where a

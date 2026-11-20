@@ -278,7 +278,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   chrome.onCopy = (s) => beginCopy(s);
   chrome.onCancelCopy = () => cancelCopy();
   chrome.onHere = () => placeWhereIStand();
-  const undoButtons = new UndoButtons(app, tool, act);
+  const undoButtons = new UndoButtons(app, tool, act, undefined, !!ground.controls.bar);
   changes = new ChangeObjects(ground, objects.kit);
   // the things already there load beside the structures (the same tree table, the play areas, the walk paths)
   const thereReady = loadWhatIsThere(ground, loadParkThings(ground)).then((r) => { there = r.there; thereStats = r.stats; changes?.setThings(r.there); return r.there; });

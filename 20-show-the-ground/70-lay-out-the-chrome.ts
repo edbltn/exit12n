@@ -19,6 +19,7 @@ import type { StructureLayer } from "./55-raise-the-structures";
 import { creditTheSources } from "./85-credit-the-sources";
 import { FEATURES } from "./12-know-the-area";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
+import { keepOneBar, type OneBar } from "./71-keep-one-bar";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -81,8 +82,11 @@ export interface Chrome {
   /** A row of the More window (a step's own: the Hotspots, Export); `order` places it among the others. */
   addMoreRow(id: string, label: string, onClick: () => void, order?: number): HTMLButtonElement;
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
-   *  location button, Add on a phone). */
-  dock: { start: HTMLElement; end: HTMLElement };
+   *  location button, Add on a phone). null with the one bar, which has no dock. */
+  dock: { start: HTMLElement; end: HTMLElement } | null;
+  /** The one bar (71-keep-one-bar.ts): every control at its place in the top bar, the cluster on the map. null where the
+   *  bar and the dock of before stay (Riverside). */
+  bar: OneBar | null;
   /** The rail's "Yours, hidden: N (Bench, Tree)" line with Show again: my drawings left with no + (the drawing step
    *  sets it on every change; an empty list hides the line). `showAgain` casts my + back on one. */
   setYoursHidden(drawings: readonly { id: string; name: string }[], showAgain: (id: string) => void): void;
@@ -320,7 +324,7 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
 }
 
 /** The live dot: a dot and a word before More, shown only while the presence channel is down (never on a phone). */
-function liveDot(): (state: LiveState) => void {
+function liveDot(bar: OneBar | null = null): (state: LiveState) => void {
   const chip = document.createElement("span");
   chip.className = "tool live";
   chip.id = "live";
@@ -334,22 +338,25 @@ function liveDot(): (state: LiveState) => void {
   const word = document.createElement("span");
   word.className = "word";
   chip.append(glyph, word);
-  const barEnd = document.getElementById("bar-end");
-  if (barEnd?.parentElement) barEnd.parentElement.insertBefore(chip, barEnd);
+  const barEnd = document.getElementById("bar-end"), spacer = bar ? document.getElementById("bar-spacer") : null;
+  if (spacer) spacer.after(chip); // the one bar: at the start of its right end, before the microphone
+  else if (barEnd?.parentElement) barEnd.parentElement.insertBefore(chip, barEnd);
   else document.getElementById("toolbar")?.appendChild(chip);
   return (state) => {
     chip.hidden = !liveShows(state, window.matchMedia(NARROW_WINDOWS).matches);
     chip.dataset.state = state;
     word.textContent = LIVE_WORDS[state].word;
     chip.title = LIVE_WORDS[state].title;
+    bar?.refit();
   };
 }
 
 /** The toolbar's slot for Undo and Redo, right after the tools (Select is their last) and so before the switches. */
-function historySlot(): HTMLElement {
+function historySlot(bar: OneBar | null = null): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "tool-history";
   slot.id = "tool-history";
+  if (bar) { bar.place("history", slot); return slot; }
   const tools = document.getElementById("tools");
   if (tools?.parentElement) tools.after(slot); else document.getElementById("toolbar")?.appendChild(slot);
   return slot;
@@ -625,19 +632,14 @@ const TREES_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden
  *  trees-and-buildings switch, the location button (39 puts it before Add) and, on a phone, Add (the toolbar's tools
  *  move here under 900 px and back above it; the microphone was here until 2026-11-16 and is in the top bar now); and, until the first selection on this device,
  *  one line over it on a phone saying how to vote. */
-function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; end: HTMLElement } {
-  const dock = document.getElementById("dock") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "dock" }));
-  dock.setAttribute("role", "toolbar");
-  dock.setAttribute("aria-label", "On the map");
-  const start = Object.assign(document.createElement("div"), { className: "dock-start", id: "dock-start" });
-  const end = Object.assign(document.createElement("div"), { className: "dock-end", id: "dock-end" });
-  dock.append(start, end);
-  // the one switch for the trees and the buildings (separate toggles stay under More, What's there)
+/** The one switch for the trees and the buildings (separate toggles stay under More, What's there): pressed while both
+ *  show. The dock's is the glyph alone; the one bar's reads "Show existing objects" (Eric, 2026-11-20). */
+function treesAndBuildingsSwitch(app: App, hooks: ChromeHooks, inTheBar: boolean): HTMLButtonElement {
   const both = document.createElement("button");
-  both.type = "button"; both.className = "dock-button icon"; both.id = "trees-buildings";
-  both.title = "Show or hide the trees and buildings";
-  both.setAttribute("aria-label", "Trees and buildings");
-  both.innerHTML = TREES_GLYPH;
+  both.type = "button"; both.className = inTheBar ? "tool" : "dock-button icon"; both.id = "trees-buildings";
+  both.title = inTheBar ? "Show or hide the trees and buildings that are there today" : "Show or hide the trees and buildings";
+  both.setAttribute("aria-label", inTheBar ? "Show existing objects" : "Trees and buildings");
+  both.innerHTML = inTheBar ? `${TREES_GLYPH}<span class="word">Show existing objects</span>` : TREES_GLYPH;
   const paint = () => both.setAttribute("aria-pressed", String(app.state.layers.trees && app.state.layers.buildings));
   both.addEventListener("click", () => {
     const on = bothLayersNext(app.state.layers);
@@ -645,6 +647,31 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
   });
   app.on("layer", ({ layer }) => { if (layer === "trees" || layer === "buildings") paint(); });
   paint();
+  return both;
+}
+
+/** How to vote, said once on a phone until this device's first selection: the line, or null once it has been said. */
+function firstHint(app: App): HTMLElement | null {
+  const HINT_KEY = "exit12n.hint.selected";
+  const said = (() => { try { return storageOrNull()?.getItem(HINT_KEY) === "1"; } catch { return false; } })();
+  if (said) return null;
+  const hint = Object.assign(document.createElement("div"), { className: "first-hint", id: "first-hint", textContent: "Tap a proposal to vote + or −" });
+  const off = app.on("submission-selected", (id) => {
+    if (!id) return;
+    off(); hint.remove();
+    try { storageOrNull()?.setItem(HINT_KEY, "1"); } catch { /* a private window */ }
+  });
+  return hint;
+}
+
+function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; end: HTMLElement } {
+  const dock = document.getElementById("dock") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "dock" }));
+  dock.setAttribute("role", "toolbar");
+  dock.setAttribute("aria-label", "On the map");
+  const start = Object.assign(document.createElement("div"), { className: "dock-start", id: "dock-start" });
+  const end = Object.assign(document.createElement("div"), { className: "dock-end", id: "dock-end" });
+  dock.append(start, end);
+  const both = treesAndBuildingsSwitch(app, hooks, false);
   const add = Object.assign(document.createElement("span"), { className: "dock-add", id: "dock-add" });
   end.append(both, add);
   // Add goes down to the dock on a phone and back to the bar on a desk
@@ -656,18 +683,8 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
   };
   window.matchMedia(NARROW_WINDOWS).addEventListener("change", place);
   place();
-  // how to vote, said once on a phone until this device's first selection
-  const HINT_KEY = "exit12n.hint.selected";
-  const said = (() => { try { return storageOrNull()?.getItem(HINT_KEY) === "1"; } catch { return false; } })();
-  if (!said) {
-    const hint = Object.assign(document.createElement("div"), { className: "first-hint", id: "first-hint", textContent: "Tap a proposal to vote + or −" });
-    dock.prepend(hint);
-    const off = app.on("submission-selected", (id) => {
-      if (!id) return;
-      off(); hint.remove();
-      try { storageOrNull()?.setItem(HINT_KEY, "1"); } catch { /* a private window */ }
-    });
-  }
+  const hint = firstHint(app);
+  if (hint) dock.prepend(hint);
   return { start, end };
 }
 
@@ -678,17 +695,27 @@ export function nameThePanelWith(f: (id: string) => string | null): void { panel
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
   capTheZoom();
   followTheKeyboard();
-  endTheBar();
+  // the one bar where the area has it (Exit 12N); else the bar's end, the zoom cluster and the dock of before
+  const bar = FEATURES.oneBar ? keepOneBar(document.getElementById("toolbar")!, hooks) : null;
+  if (!bar) endTheBar();
   const layers = viewWindow(app, hooks);
   const kept = storageOrNull();
   for (const layer of ["trees", "buildings"] as const) if (!keptLayer(kept, layer)) void hooks.setLayer(layer, false);
-  zoomCluster(hooks);
-  moreRow(app, "more-home", "Back to the start view", () => hooks.zoom("home"), 2);
+  if (bar) {
+    // Add's slot is index.html's #tools; the switch reads "Show existing objects"; the cluster has Home, so More needs no row for it
+    bar.place("add", document.getElementById("tools")!);
+    bar.place("existing", treesAndBuildingsSwitch(app, hooks, true));
+    const hint = firstHint(app);
+    if (hint) bar.line.append(hint);
+  } else {
+    zoomCluster(hooks);
+    moreRow(app, "more-home", "Back to the start view", () => hooks.zoom("home"), 2);
+  }
   // the history's slot goes after the tools while they are still in the bar (the dock takes them on a phone)
-  const history = historySlot();
-  const dock = dockTheControls(app, hooks);
+  const history = historySlot(bar);
+  const dock = bar ? null : dockTheControls(app, hooks);
   const setStats = statusLine(app, chrome);
-  const setLive = liveDot();
+  const setLive = liveDot(bar);
   creditTheSources(app, document.getElementById("toolbar")!);
   if (!FEATURES.panel) railSheet(rail);
   else new ResizeObserver(() => document.documentElement.style.setProperty("--sheet-height", `${rail.hidden || rail.dataset.closed ? 0 : rail.offsetHeight}px`)).observe(rail);
@@ -711,7 +738,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     setStats,
     setLive,
     addMoreRow: (id, label, onClick, order) => moreRow(app, id, label, onClick, order),
-    dock,
+    dock, bar,
     setYoursHidden,
     tools: document.getElementById("tools")!,
     windows,
