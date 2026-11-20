@@ -965,45 +965,37 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 /* ── the one bar (Eric, 2026-11-20; 71-keep-one-bar.ts) ─────────────────────────────────────────────────────────────
    Only where the area has it (body[data-one-bar]: Exit 12N; every rule here starts with it, so Riverside's page is as it
-   was). Every control is in the top bar, one row at every width: the name, the hamburger, make (Add, Select, Undo, Redo),
-   see (Top proposals, Show existing objects), then at the right end the microphone and the account. What does not fit
-   is a row of the hamburger. On the map: one cluster, bottom right, clear of the panel, and one line at its foot.
-   One style for all of them: 44 px high, 18 px icons, 8 px apart, 4 px corners, one border, one pressed state. */
+   was). On screen, at every width: the name with the hamburger beside it, Add and the microphone. Every other control
+   is a worded row of the hamburger, in three groups a gap apart. On the map: one cluster, bottom right, clear of the
+   panel, and one line at its foot. One style for the bar and the cluster: 44 px high, 18 px icons, 8 px apart, 4 px
+   corners, one border, one pressed state. */
 body[data-one-bar] { --bar-control: 44px; --bar-gap: 8px; --bar-radius: 4px; --bar-icon: 18px; }
-body[data-one-bar] .toolbar.one-bar { flex: 1 1 100%; width: auto; min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
+body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: auto; min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
 body[data-one-bar] .one-bar .logo { display: flex; flex: none; min-width: 0; padding: 0 var(--space-1); border-right: 0; }
-body[data-one-bar] .one-bar .bar-spacer { flex: 1 1 0; min-width: 0; }
-body[data-one-bar] .one-bar #tools, body[data-one-bar] .one-bar .bar-slot, body[data-one-bar] .one-bar .tool-history { display: inline-flex !important; flex: none; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); order: 0; border: 0; }
-body[data-one-bar] .one-bar #voice-slot, body[data-one-bar] .one-bar #voice-slot:empty { display: inline-flex; min-width: var(--bar-control); height: var(--bar-control); }
-body[data-one-bar] .one-bar .bar-slot:empty:not(#voice-slot) { display: none !important; }
+body[data-one-bar] .one-bar #tools { display: inline-flex; flex: none; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); }
+body[data-one-bar] .one-bar #voice-slot, body[data-one-bar] .one-bar #voice-slot:empty { display: inline-flex; flex: none; min-width: var(--bar-control); height: var(--bar-control); }
 
 /* the one control */
 body[data-one-bar] .one-bar .tool, body[data-one-bar] .map-button, body[data-one-bar] #map-line .tool, body[data-one-bar] .one-bar .voice-mic {
-  display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box;
   width: auto; min-width: var(--bar-control); max-width: none; height: var(--bar-control); min-height: 0; margin: 0; padding: 0 var(--space-3); overflow: visible;
   border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong);
   font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; white-space: nowrap; cursor: pointer; }
-/* (a phone's older rule hides Undo, Redo and Select by their ids: here they are in the bar or in the hamburger) */
-body[data-one-bar] #tool-select, body[data-one-bar] #tool-history { display: inline-flex !important; }
-body[data-one-bar] #more-actions #tool-select { display: flex !important; }
-body[data-one-bar] #more-actions #tool-history { display: flex !important; flex-direction: column; align-items: stretch; gap: 0; }
-body[data-one-bar] .one-bar .tool[hidden] { display: none !important; }
-body[data-one-bar] .one-bar .tool.icon, body[data-one-bar] #layers-button, body[data-one-bar] .map-button, body[data-one-bar] .one-bar .voice-mic { width: var(--bar-control); min-width: var(--bar-control); padding: 0; }
+body[data-one-bar] .one-bar .tool[hidden] { display: none; }
+body[data-one-bar] #layers-button, body[data-one-bar] .map-button, body[data-one-bar] .one-bar .voice-mic { width: var(--bar-control); min-width: var(--bar-control); padding: 0; }
 body[data-one-bar] .map-button { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
 body[data-one-bar] .one-bar svg, body[data-one-bar] #layers-button svg, body[data-one-bar] .map-button svg, body[data-one-bar] .one-bar .voice-mic svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 body[data-one-bar] .one-bar .tool .glyph, body[data-one-bar] #map-line .tool .glyph { display: inline-block; width: var(--bar-icon); font-size: var(--bar-icon); line-height: 1; text-align: center; }
 body[data-one-bar] .one-bar .tool .preset-icon { width: var(--bar-icon); height: var(--bar-icon); }
-body[data-one-bar] .one-bar .tool.icon .word { display: none; }
 body[data-one-bar] .one-bar .tool:hover:not(:disabled), body[data-one-bar] .one-bar .voice-mic:hover { background: var(--hover-bg); }
 body[data-one-bar] .map-button:hover { background: var(--plate-tint); }
 body[data-one-bar] .one-bar .tool.active, body[data-one-bar] .one-bar .tool[aria-pressed="true"] { background: var(--hover-bg-strong); border-color: var(--ink); color: var(--ink-strong); }
 body[data-one-bar] .map-button[aria-pressed="true"], body[data-one-bar] #locate[aria-pressed="true"] { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); color: var(--ink-strong); }
 body[data-one-bar] .one-bar .tool:disabled { opacity: .45; cursor: default; }
-body[data-one-bar] .one-bar .tool.switch-off, body[data-one-bar] .one-bar #trees-buildings[aria-pressed="false"] { color: var(--ink); }
 /* the live dot is a word, not a control */
 body[data-one-bar] .one-bar .tool.live { min-width: 0; padding: 0 var(--space-1); border: 0; cursor: default; }
-body[data-one-bar] .one-bar .tool.live[hidden] { display: none !important; }
+body[data-one-bar] .one-bar .tool.live[hidden] { display: none; }
 /* the microphone at rest is the bar's button; in voice mode it is the stage's circle, as before */
 body[data-one-bar] .one-bar .voice { gap: 0; width: var(--bar-control); height: var(--bar-control); }
 body[data-one-bar] .one-bar .voice-mic::before { display: none; }
@@ -1011,10 +1003,11 @@ body[data-one-bar] .one-bar .voice-mic.gliding { background: var(--accent); bord
 /* Add keeps one size on a desk, whatever is armed; its place is kept before the button comes */
 body[data-one-bar] .one-bar #tools { min-width: 200px; }
 body[data-one-bar] .one-bar .tool.add { width: 200px; justify-content: flex-start; }
-body[data-one-bar] #top-button { line-height: 1; }
 
-/* in the hamburger a control is a row, with its words */
-body[data-one-bar] #more-actions > span[data-bar="menu"] { display: flex !important; flex-direction: column; align-items: stretch; flex: none; width: 100%; gap: 0; }
+/* the hamburger: every other control is a row with its words; a gap stands between two groups (make, see, the account and the rest) */
+body[data-one-bar] #more-actions .more-gap { flex: none; height: var(--space-3); }
+body[data-one-bar] #more-actions > .row-slot, body[data-one-bar] #more-actions > #tool-history { display: flex !important; flex-direction: column; align-items: stretch; flex: none; width: 100%; gap: 0; border: 0; }
+body[data-one-bar] #more-actions > .row-slot:empty { display: none !important; }
 body[data-one-bar] #more-actions .tool { display: flex !important; align-items: center; justify-content: flex-start; gap: var(--space-2); flex: none; box-sizing: border-box; width: 100%; max-width: none; height: auto; min-height: var(--control-compact); margin: 0; padding: 0 var(--space-3);
   border: 0; border-radius: 0; background: none; color: var(--ink-strong); font: inherit; line-height: 1.4; text-align: left; white-space: nowrap; cursor: pointer; overflow: visible; }
 body[data-one-bar] #more-actions .tool[hidden] { display: none !important; }
@@ -1023,8 +1016,16 @@ body[data-one-bar] #more-actions .tool:disabled { opacity: .45; cursor: default;
 body[data-one-bar] #more-actions .tool .glyph { display: inline-block; width: var(--bar-icon); font-size: var(--bar-icon); line-height: 1; text-align: center; }
 body[data-one-bar] #more-actions .tool svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 body[data-one-bar] #more-actions .tool .word, body[data-one-bar] #more-actions #top-button .top-rest { display: inline; }
-body[data-one-bar] #more-actions .tool[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent); }
+body[data-one-bar] #more-actions .tool[aria-pressed="true"], body[data-one-bar] #dock-select-several[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent); }
 body[data-one-bar] #more-actions .tool[aria-pressed="false"] { color: var(--ink); }
+/* Select several is a worded row at every width (it was the dock's dotted glyph on a phone, and a desk's dock left it out) */
+body[data-one-bar] #dock-select-several { display: flex; flex: none; width: 100%; min-width: 0; padding: 0 var(--space-3); }
+/* the hamburger's Mine and Others' switches take the bar's look: 44 px, a full border, their words 12 px inside it (the
+   shepherd, 2026-11-20: at 360 to 430 px "Others'" sat 6 px from a faint edge and read as cut off) */
+body[data-one-bar] #layers .view-head .tool.switch { flex: none; min-height: var(--bar-control); padding: 0 var(--space-3); border: 1px solid var(--plate-line); }
+body[data-one-bar] #layers .view-head .tool.switch:first-child { border-radius: var(--bar-radius) 0 0 var(--bar-radius); }
+body[data-one-bar] #layers .view-head .tool.switch:last-child { border-radius: 0 var(--bar-radius) var(--bar-radius) 0; }
+body[data-one-bar] #layers .view-head .tool.switch + .tool.switch { border-left: 0; }
 
 /* the map's cluster, bottom right, left of a desk's panel; the line at the map's foot, in its middle */
 body[data-one-bar] #map-cluster { position: absolute; z-index: var(--z-chrome); right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); bottom: var(--float-gutter); display: flex; flex-direction: column; gap: var(--bar-gap); }
@@ -1035,21 +1036,26 @@ body[data-one-bar] #map-line .tool.here { border-color: var(--accent); backgroun
 body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--bar-control) + var(--bar-gap)); }
 
 @media (min-width: 901px) {
+  /* a desk: the bar is as wide as what it holds, at the top left; the panel has the right edge from the top, and the
+     bar's rows (the status line, what the microphone says) keep to the map beside it */
+  body[data-one-bar] #chrome { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); }
+  body[data-one-bar] #rail[data-panel] { top: 0; }
   /* the popovers hang under the bar, however tall it is */
   body[data-one-bar] .popover { top: var(--windows-top, 78px); }
   body[data-one-bar] #layers { max-height: calc(100vh - var(--windows-top, 78px) - var(--float-gutter) - 16px); }
 }
 @media (max-width: 900px) {
-  /* a phone: Add shows its + or what is armed, never both; Top says "Top" */
+  /* a phone: the bar spans the screen, the microphone at its right end; Add shows its + or what is armed, never both */
+  body[data-one-bar] .toolbar.one-bar { flex: 1 1 100%; }
+  body[data-one-bar] .one-bar #voice-slot { margin-left: auto; }
   body[data-one-bar] .one-bar #tools { min-width: 0; }
   body[data-one-bar] .one-bar .tool.add { width: auto; justify-content: center; }
   body[data-one-bar] .one-bar .tool.add .caret, body[data-one-bar] .one-bar .tool.add .armed .hint, body[data-one-bar] .one-bar .tool.add:has(.armed:not(:empty)) .glyph { display: none; }
   body[data-one-bar] .one-bar .tool.add .armed { display: inline-flex; gap: 0; font-size: 0; order: -1; }
   body[data-one-bar] .one-bar .tool.add .armed:empty { display: none; }
-  body[data-one-bar] .one-bar #top-button .top-rest { display: none; }
   /* the cluster is a row (Home, Show where I am: a pinch zooms), above the panel; the line runs from the left edge to it */
   body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter)); }
-  body[data-one-bar] #zoom-in, body[data-one-bar] #zoom-out { display: none !important; }
+  body[data-one-bar] #zoom-in, body[data-one-bar] #zoom-out { display: none; }
   body[data-one-bar] #map-line { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter) + 2 * var(--bar-control) + 2 * var(--bar-gap)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter)); transform: none; height: var(--bar-control); }
   body[data-one-bar] #map-line #tool-here-slot { flex: 1; min-width: 0; }
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
@@ -1061,11 +1067,3 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
   body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#suggest-slot:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar][data-copying="from-card"] :is(#map-cluster, #map-line) { visibility: hidden; }
 }
-/* Select several is a row of the hamburger on a phone (it was the dock's 44 px glyph) */
-body[data-one-bar] #dock-select-several { flex: none; width: 100%; min-width: 0; padding: 0 var(--space-3); }
-/* the hamburger's Mine and Others' switches take the bar's look: 44 px, a full border, their words 12 px inside it (the
-   shepherd, 2026-11-20: at 360 to 430 px "Others'" sat 6 px from a faint edge and read as cut off) */
-body[data-one-bar] #layers .view-head .tool.switch { flex: none; min-height: var(--bar-control); padding: 0 var(--space-3); border: 1px solid var(--plate-line); }
-body[data-one-bar] #layers .view-head .tool.switch:first-child { border-radius: var(--bar-radius) 0 0 var(--bar-radius); }
-body[data-one-bar] #layers .view-head .tool.switch:last-child { border-radius: 0 var(--bar-radius) var(--bar-radius) 0; }
-body[data-one-bar] #layers .view-head .tool.switch + .tool.switch { border-left: 0; }

@@ -212,3 +212,14 @@ describe("Mine", () => {
     expect(html).not.toMatch(/phase/);
   });
 });
+
+describe("the line that says Select several is on (Eric, 2026-11-20: nobody is left in a mode they cannot see)", () => {
+  it("says what the mode does for the hand that uses it, and its button ends it", async () => {
+    const { groupModeHtml, groupModeWords } = await import("./64-word-my-votes");
+    expect(groupModeWords(true)).toBe("Selecting several: tap proposals, or drag a box.");
+    expect(groupModeWords(false)).toBe("Selecting several: click proposals, or drag a box.");
+    const html = groupModeHtml(true);
+    expect(html).toContain(`<span id="group-mode-words">Selecting several: tap proposals, or drag a box.</span>`);
+    expect(html).toContain(`<button type="button" class="textbtn" id="group-mode-done">Done</button>`);
+  });
+});

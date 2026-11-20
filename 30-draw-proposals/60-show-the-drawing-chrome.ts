@@ -383,7 +383,7 @@ export class DrawingChrome {
   /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
   private readonly photos = new PhotoClient(() => identifyTheVoter().id);
   private photoBusy: string | null = null;
-  /** With the one bar: Select's own slot in the bar, and the slot on the map's line for "Put it where I'm standing". */
+  /** With the one bar: Select's row in the hamburger, and the slot on the map's line for "Put it where I'm standing". */
   private selectSlot: HTMLElement | null = null;
   private hereSlot: HTMLElement | null = null;
 
@@ -392,7 +392,7 @@ export class DrawingChrome {
     document.body.append(this.presets);
     const bar = ground.controls.bar;
     if (bar) {
-      this.selectSlot = bar.slot("select", "tool-select-slot");
+      this.selectSlot = bar.rowSlot("select", "tool-select-slot");
       this.hereSlot = Object.assign(document.createElement("span"), { id: "tool-here-slot" });
       bar.line.prepend(this.hereSlot);
     }
@@ -567,12 +567,11 @@ export class DrawingChrome {
     const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : "";
     const tools = this.ground.controls.tools;
     if (this.selectSlot && this.hereSlot) {
-      // the one bar: Add in its slot, Select in its own (the bar hands it to the hamburger when it is narrow), and
-      // "Put it where I'm standing" on the line at the foot of the map
+      // the one bar: Add in the bar, Select a row of the hamburger, and "Put it where I'm standing" on the line at the
+      // foot of the map
       renderKeepingFocus(tools, add);
       renderKeepingFocus(this.selectSlot, select);
       renderKeepingFocus(this.hereSlot, here);
-      this.ground.controls.bar?.refit();
     } else renderKeepingFocus(tools, `
       ${add}
       ${select}

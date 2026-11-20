@@ -84,8 +84,8 @@ export interface Chrome {
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
    *  location button, Add on a phone). null with the one bar, which has no dock. */
   dock: { start: HTMLElement; end: HTMLElement } | null;
-  /** The one bar (71-keep-one-bar.ts): every control at its place in the top bar, the cluster on the map. null where the
-   *  bar and the dock of before stay (Riverside). */
+  /** The one bar (71-keep-one-bar.ts): the name, the hamburger, Add and the microphone on screen, every other control a
+   *  row of the hamburger, the cluster on the map. null where the bar and the dock of before stay (Riverside). */
   bar: OneBar | null;
   /** The rail's "Yours, hidden: N (Bench, Tree)" line with Show again: my drawings left with no + (the drawing step
    *  sets it on every change; an empty list hides the line). `showAgain` casts my + back on one. */
@@ -338,8 +338,8 @@ function liveDot(bar: OneBar | null = null): (state: LiveState) => void {
   const word = document.createElement("span");
   word.className = "word";
   chip.append(glyph, word);
-  const barEnd = document.getElementById("bar-end"), spacer = bar ? document.getElementById("bar-spacer") : null;
-  if (spacer) spacer.after(chip); // the one bar: at the start of its right end, before the microphone
+  const barEnd = document.getElementById("bar-end"), mic = bar ? document.getElementById("voice-slot") : null;
+  if (mic) mic.before(chip); // the one bar: before the microphone
   else if (barEnd?.parentElement) barEnd.parentElement.insertBefore(chip, barEnd);
   else document.getElementById("toolbar")?.appendChild(chip);
   return (state) => {
@@ -347,7 +347,6 @@ function liveDot(bar: OneBar | null = null): (state: LiveState) => void {
     chip.dataset.state = state;
     word.textContent = LIVE_WORDS[state].word;
     chip.title = LIVE_WORDS[state].title;
-    bar?.refit();
   };
 }
 
@@ -356,7 +355,7 @@ function historySlot(bar: OneBar | null = null): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "tool-history";
   slot.id = "tool-history";
-  if (bar) { bar.place("history", slot); return slot; }
+  if (bar) { bar.row("history", slot); return slot; } // the one bar: Undo and Redo are rows of the hamburger
   const tools = document.getElementById("tools");
   if (tools?.parentElement) tools.after(slot); else document.getElementById("toolbar")?.appendChild(slot);
   return slot;
@@ -702,9 +701,10 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   const kept = storageOrNull();
   for (const layer of ["trees", "buildings"] as const) if (!keptLayer(kept, layer)) void hooks.setLayer(layer, false);
   if (bar) {
-    // Add's slot is index.html's #tools; the switch reads "Show existing objects"; the cluster has Home, so More needs no row for it
+    // Add's slot is index.html's #tools; the switch, a row of the hamburger, reads "Show existing objects"; the cluster
+    // has Home, so More needs no row for it
     bar.place("add", document.getElementById("tools")!);
-    bar.place("existing", treesAndBuildingsSwitch(app, hooks, true));
+    bar.row("existing", treesAndBuildingsSwitch(app, hooks, true));
     const hint = firstHint(app);
     if (hint) bar.line.append(hint);
   } else {

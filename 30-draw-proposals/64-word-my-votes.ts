@@ -121,3 +121,13 @@ export function mineViewHtml(o: { placements: number; phase: number; phases: boo
     + (o.rows.length ? `<ul class="member-rows" id="mine-rows">${o.rows.map((r) => rowHtml(r, false)).join("")}</ul>` : `<p class="empty">You have not voted for anything yet.</p>`)
     + o.signIn;
 }
+
+/** The line under the bar while "Select several" is on (Eric, 2026-11-20: the mode was a dotted box nobody could read;
+ *  in it a one-finger drag draws a box instead of moving the map): what the mode does, for the hand that uses it. */
+export function groupModeWords(touch: boolean): string {
+  return `Selecting several: ${touch ? "tap" : "click"} proposals, or drag a box.`;
+}
+/** The line's markup: its words and Done, which ends the mode. */
+export function groupModeHtml(touch: boolean): string {
+  return `<span id="group-mode-words">${groupModeWords(touch)}</span> <button type="button" class="textbtn" id="group-mode-done">Done</button>`;
+}
