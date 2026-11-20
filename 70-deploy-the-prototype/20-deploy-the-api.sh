@@ -59,9 +59,14 @@ ORIGIN_SECRET="$NAME-origin-secret"
 # mounted as VOICE_LOG_READ_KEY, read from Secret Manager by 65-speak-to-the-map/80-read-the-voice-log.py. Without it the
 # log is still written and nothing reads it.
 VOICE_LOG_SECRET="$NAME-voice-log-key"
-# Staging gets a signing key; other environments need a separately authorized opt-in.
+# The accounts' signing key (EXIT12N_SESSION_SECRET). Only a deploy with accounts on has one: staging, once its Auth0 domain and
+# client are both set (AUTH0_DOMAIN and AUTH0_CLIENT_ID in the deploy's environment); any environment, when its secret is named
+# (EXIT12N_ACCOUNTS_SESSION_SECRET), a separately authorized opt-in. Otherwise nothing is mounted and the deploy says so: the
+# Actions' deployer cannot describe a secret, so the mount cannot rest on finding out whether the secret is there.
 SESSION_SECRET_NAME="${EXIT12N_ACCOUNTS_SESSION_SECRET:-}"
-if [ "$ENVIRONMENT" = staging ]; then SESSION_SECRET_NAME="${SESSION_SECRET_NAME:-$NAME-session-secret}"; fi
+if [ "$ENVIRONMENT" = staging ] && [ -n "${AUTH0_DOMAIN:-}" ] && [ -n "${AUTH0_CLIENT_ID:-}" ]; then
+  SESSION_SECRET_NAME="${SESSION_SECRET_NAME:-$NAME-session-secret}"
+fi
 LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
 SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
@@ -200,7 +205,9 @@ deploy() {
     env="$env,EXIT12N_AREA=$AREA,$origin"
   fi
   local secrets="EXIT12N_DATABASE_URL=$SECRET:latest,VOTE_IDENTITY_SALT=$SALT_SECRET:latest"
-  if [ -n "$SESSION_SECRET_NAME" ]; then
+  if [ -z "$SESSION_SECRET_NAME" ]; then
+    echo "== accounts are off on $ENVIRONMENT (no AUTH0_DOMAIN and AUTH0_CLIENT_ID, no EXIT12N_ACCOUNTS_SESSION_SECRET): no session secret mounted"
+  else
     # A deploy-only run before provisioning stays usable, with accounts off.
     local session_said=""
     session_said="$(gcloud secrets describe "$SESSION_SECRET_NAME" "${G[@]}" 2>&1 >/dev/null || true)"
