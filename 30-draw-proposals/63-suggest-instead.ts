@@ -7,11 +7,23 @@ import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 export interface SuggestionFacts { targetName: string; distanceM: number; targetVotes: number }
 
 const an = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
+/** A menu entry's own capital goes: "Reading garden" reads "reading garden" mid-sentence, "BBQ pit" stays. */
+const plain = (word: string) => (/^[A-Z][a-z]/.test(word) ? word[0]!.toLowerCase() + word.slice(1) : word);
+const withArticle = (word: string) => `${an(word)} ${word}`;
 
-/** "Someone proposed a Bench 3 m away, with 4 votes for it." */
+/** What was proposed, as a noun phrase: the type's menu label ("Add bench", "Remove tree") names the thing it is for. */
+function proposedThing(name: string): string {
+  const removing = /^Remove (?:an? )?(.+)$/.exec(name), moving = /^Move (?:an? )?(.+)$/.exec(name), adding = /^Add (?:(?:an?|the) )?(.+)$/.exec(name);
+  if (removing) return `removing ${withArticle(plain(removing[1]!))}`;
+  if (moving) return `moving ${withArticle(plain(moving[1]!))}`;
+  const thing = plain(adding ? adding[1]! : name);
+  return /^(stairs|steps)$/i.test(thing) ? thing : withArticle(thing);
+}
+
+/** "Someone proposed a bench 3 m away, with 4 votes for it." */
 export function suggestionWords(f: SuggestionFacts): string {
   const where = f.distanceM < 1 ? "right there" : `${Math.round(f.distanceM)} m away`;
-  return `Someone proposed ${an(f.targetName)} ${f.targetName} ${where}, with ${f.targetVotes} ${f.targetVotes === 1 ? "vote" : "votes"} for it.`;
+  return `Someone proposed ${proposedThing(f.targetName)} ${where}, with ${f.targetVotes} ${f.targetVotes === 1 ? "vote" : "votes"} for it.`;
 }
 
 export function suggestionHtml(f: SuggestionFacts): string {
