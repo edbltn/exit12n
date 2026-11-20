@@ -4,7 +4,7 @@ import { Box3, BoxGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Tex
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
-import { PROPOSAL_TYPES, isOneSize, placeable, sizeLimitsOf } from "./10-define-proposal-types";
+import { PROPOSAL_TYPES, asShown, isOneSize, placeable, sizeLimitsOf, withinLimits } from "./10-define-proposal-types";
 import { DRAPED, MODELS, ModelKit, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
 import { STREETS_ORDER } from "@show-the-ground/44-lay-the-streets";
 
@@ -136,6 +136,17 @@ describe("a model and its outline agree (Brook 5, 2026-11-20: a building that st
     expect(long(8.0, true)).toBeCloseTo((8 * 8.0) / 15, 2);
     // told nothing, a size outside the row is a stored proposal from before the limits
     expect(long(7.9)).toBeCloseTo((8 * 7.9) / 9, 2);
+  });
+  it("drawn within its limits (the switch on), a stored 32.8 m food truck is a 9 m truck and a 35 m comfort station a 15 m one", () => {
+    const kit = new ModelKit();
+    const long = (typeId: string, widthM: number) => {
+      const s = asShown({ kind: "point" as const, typeId, widthM, lengthM: widthM }, true);
+      const size = new Box3().setFromObject(pointObject(kit, typeId, Math.min(s.widthM, s.lengthM), "square", withinLimits(s))).getSize(new Vector3());
+      return Math.max(size.x, size.z);
+    };
+    expect(long("food-truck", 32.8477)).toBeCloseTo((6.62 * 9) / 7, 2);
+    expect(long("comfort-station", 35.3163)).toBeCloseTo(8.8 * 1.5, 2);
+    expect(long("add-tree", 40)).toBeCloseTo(20, 1);
   });
   it("leaves a stored proposal beyond its type's limits looking as it did (nothing saved is redrawn bigger or smaller)", () => {
     const kit = new ModelKit();
