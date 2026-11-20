@@ -5,7 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_TYPES, isOneSize, placeable, sizeLimitsOf } from "./10-define-proposal-types";
-import { DRAPED, MODELS, ModelKit, WHITE_GHOST, lanePaint, normalise, pointObject, restyle } from "./15-model-each-proposal";
+import { DRAPED, MODELS, ModelKit, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
+import { STREETS_ORDER } from "@show-the-ground/44-lay-the-streets";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
 const files = readdirSync(dir).filter((f) => f.endsWith(".glb"));
@@ -135,6 +136,90 @@ describe("a model and its outline agree (Brook 5, 2026-11-20: a building that st
     expect(long("add-bench", 7.6)).toBeCloseTo(1.8 * 3, 2);
     expect(long("public-art", 40)).toBeCloseTo(3, 2);
     expect(long("add-tree", 40)).toBeCloseTo(40, 1);              // a tree's crown always spanned its drawing
+  });
+});
+
+describe("draped surfaces: one wins, the same from every side (Brook 1 and 2, 2026-11-20)", () => {
+  type P = [number, number, number];
+  /** A path through corners, a point every `step` metres (a routed line's coords), on flat ground. */
+  const path = (corners: [number, number][], step = 0.5): P[] => {
+    const out: P[] = [];
+    for (let i = 1; i < corners.length; i++) {
+      const [ax, ay] = corners[i - 1]!, [bx, by] = corners[i]!, n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, 0]);
+    }
+    return out;
+  };
+  /** The strip's triangles in plan (x east, z south), each with the way it faces (the y of its normal). */
+  const triangles = (coords: P[], w: number) => {
+    const mesh = laneStrip(new ModelKit(), coords, w, "widen-sidewalk", "#cfc98f").children[0] as Mesh;
+    const pos = mesh.geometry.getAttribute("position"), idx = mesh.geometry.index!;
+    const out: { a: [number, number]; b: [number, number]; c: [number, number]; up: number }[] = [];
+    for (let t = 0; t < idx.count; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [pos.getX(idx.getX(t + k)), pos.getZ(idx.getX(t + k))] as [number, number]);
+      // (b − a) × (c − a), its y: positive when the triangle faces up
+      out.push({ a: a!, b: b!, c: c!, up: (b![1] - a![1]) * (c![0] - a![0]) - (b![0] - a![0]) * (c![1] - a![1]) });
+    }
+    return { mesh, tris: out };
+  };
+  /** How many of the triangles lie over a point. */
+  const cover = (tris: ReturnType<typeof triangles>["tris"], x: number, z: number) => tris.filter(({ a, b, c }) => {
+    const s = (p: [number, number], q: [number, number]) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]);
+    const d1 = s(a, b), d2 = s(b, c), d3 = s(c, a);
+    return (d1 > 1e-9 && d2 > 1e-9 && d3 > 1e-9) || (d1 < -1e-9 && d2 < -1e-9 && d3 < -1e-9);
+  }).length;
+  const turns: [string, P[], number][] = [
+    ["a right angle", path([[0, 0], [60, 0], [60, 50]]), 14],
+    ["a sharper turn", path([[0, 0], [60, 0], [35, 45]]), 14],
+    ["a right angle through its three waypoints alone", [[0, 0, 0], [60, 0, 0], [60, 50, 0]], 14],
+    ["two turns close together", path([[0, 0], [40, 0], [40, 12], [80, 12]]), 10],
+  ];
+  it("a wide strip does not fold over itself at a turn: every triangle faces up, and no spot is covered twice", () => {
+    for (const [name, coords, w] of turns) {
+      const { tris } = triangles(coords, w);
+      expect(tris.length, name).toBeGreaterThan(1);
+      for (const t of tris) expect(t.up, `${name}: a triangle facing down`).toBeGreaterThan(0);
+      let twice = 0, covered = 0;
+      for (let x = -10.37; x < 95; x += 0.9) for (let z = -60.21; z < 15; z += 0.9) { const n = cover(tris, x, z); if (n) covered++; if (n > 1) twice++; }
+      expect(covered, name).toBeGreaterThan(500);
+      expect(twice, `${name}: spots under two layers of the one strip`).toBe(0);
+    }
+  });
+  it("faces up through a hairpin too, where its two legs lie over one another", () => {
+    for (const t of triangles(path([[0, 0], [60, 0], [5, 8]]), 14).tris) expect(t.up).toBeGreaterThan(0);
+  });
+  it("is still the whole strip: a straight one and a gentle curve cover their width times their length", () => {
+    const area = (tris: ReturnType<typeof triangles>["tris"]) => tris.reduce((s, t) => s + t.up / 2, 0);
+    expect(area(triangles(path([[0, 0], [100, 0]]), 6).tris)).toBeCloseTo(600, 3);
+    const arc: P[] = Array.from({ length: 121 }, (_, i) => [40 * Math.cos(i / 80), 40 * Math.sin(i / 80), 0]); // 60 m of a 40 m circle
+    expect(area(triangles(arc, 6).tris) / (6 * 60)).toBeCloseTo(1, 2);
+  });
+  it("writes no depth, so two of them at one height cannot fight, and is drawn over the streets and under the highlights", () => {
+    const strip = triangles(path([[0, 0], [30, 0]]), 3).mesh, ground = softGround(12, "circle", "#a5b787");
+    for (const m of [strip, ground]) {
+      expect((m.material as MeshLambertMaterial).depthWrite).toBe(false);
+      expect((m.material as MeshLambertMaterial).depthTest).toBe(true);
+      expect(m.renderOrder).toBeGreaterThan(STREETS_ORDER.markings);
+      expect(m.renderOrder).toBeLessThan(3); // 30-draw-proposals/50's highlights
+    }
+  });
+  it("orders them the same whatever the camera: a path over an area, the narrower over the wider, the same size by id", () => {
+    expect(drapeOrder("line", 30)).toBeGreaterThan(drapeOrder("area", 0.5));
+    expect(drapeOrder("line", 2)).toBeGreaterThan(drapeOrder("line", 6));
+    expect(drapeOrder("area", 12)).toBeGreaterThan(drapeOrder("area", 20));
+    expect(drapeOrder("area", 12, "a")).not.toBe(drapeOrder("area", 12, "b"));
+    expect(drapeOrder("area", 12, "a")).toBe(drapeOrder("area", 12, "a"));
+    // the id only settles a tie: it never lifts a wider one over a narrower
+    expect(drapeOrder("area", 12, "zzzz")).toBeGreaterThan(drapeOrder("area", 12.5, "a"));
+    // a built object's draped parts take their drawing's id
+    const lawn = pointObject(new ModelKit(), "lawn", 12, "circle"), other = pointObject(new ModelKit(), "lawn", 12, "circle");
+    stackDraped(lawn, "one"); stackDraped(other, "two");
+    expect((lawn.children[0] as Mesh).renderOrder).not.toBe((other.children[0] as Mesh).renderOrder);
+  });
+  it("keeps a ghost of one writing no depth either", () => {
+    const g = softGround(12, "circle", "#a5b787"), holder = new Group().add(g);
+    restyle(holder, { tint: "#ffffff", opacity: 1 });
+    expect((g.material as MeshLambertMaterial).depthWrite).toBe(false);
   });
 });
 

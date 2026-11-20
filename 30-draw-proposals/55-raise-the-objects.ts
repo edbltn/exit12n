@@ -8,7 +8,12 @@
 // ground at its centre, with a skirt of its own material run down to its lowest corner
 // (cut and fill, at most MAX_SKIRT_M). A soft area (a meadow, a lawn, a dog run: 15's DRAPED)
 // neither settles nor skirts: its ground is draped on the terrain vertex by vertex and each
-// thing on it (a flower, a table, a bench) settles at its own feet. The objects take the tiers' look (greyed in
+// thing on it (a flower, a table, a bench) settles at its own feet. What is wider than a pad but stands on no slab
+// is no pad (Morwenna, 2026-11-20: a row of market stalls stood level on a grey wedge, its uphill end in the hill):
+// an arrangement of separate things (15's ARRANGED) stands each at its own feet, as on a soft area, and one long
+// thing on legs or wheels (a food truck, a bus shelter, a swing set) leans with the ground under its feet, at most
+// MAX_LEAN_DEG, and settles as furniture does. Two pads at one height would fight for depth where they overlap, so
+// each stands a few millimetres up by its drawing's id (padLiftOf). The objects take the tiers' look (greyed in
 // the neighbourhood) and the scene's light, but cast and take no shadow, and nothing is
 // drawn under them (Eric, 2026-11-01: "don't put shadows on them"). The selection and the
 // drawing under the pointer stay where they stand: the overlay's outline and the selection
@@ -24,14 +29,14 @@
 // A press is picked here too: the first thing under it among the drawings' objects and what
 // stands on the board (scanned trees, buildings, bridges, piers), so a tree in front of a
 // drawing takes the press and nothing but a drawing can be dragged.
-import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Raycaster, Vector2, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Quaternion, Raycaster, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround } from "@vote-on-proposals/15-model-each-proposal";
+import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped } from "@vote-on-proposals/15-model-each-proposal";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 
@@ -132,6 +137,61 @@ export function standOn(heightAt: (x: number, y: number) => number, x: number, y
   return { y: at, skirtM: Number.isFinite(low) ? Math.min(MAX_SKIRT_M, Math.max(0, at - low)) : 0 };
 }
 
+/** The steepest a long thing on legs or wheels leans with the ground (degrees): about a 21 % grade. */
+export const MAX_LEAN_DEG = 12;
+/** How a long thing leans: its base height, and the ground's rise per metre toward its own east and its own north
+ *  (its frame before it is turned). */
+export interface Lean { y: number; east: number; north: number }
+
+/** Where one long thing on legs or wheels stands and how it leans (local metres, turned clockwise from north): the
+ *  plane that best fits the ground under its feet's corners, no steeper than MAX_LEAN_DEG; on it, it settles as
+ *  furniture does (no foot floats; at most maxSinkM into the ground). Upright where it has fewer than three feet. */
+export function leanOn(heightAt: (x: number, y: number) => number, x: number, y: number, feet: [number, number][], rotationDeg: number, maxSinkM = MAX_SINK_M): Lean {
+  const turn = (rotationDeg * Math.PI) / 180;
+  const pts = feet.map(([dx, dy]) => ({ dx, dy, h: heightAt(x + dx * Math.cos(turn) + dy * Math.sin(turn), y - dx * Math.sin(turn) + dy * Math.cos(turn)) })).filter((p) => Number.isFinite(p.h));
+  if (pts.length < 3) return { y: settleHeight(heightAt, x, y, feet, rotationDeg, maxSinkM), east: 0, north: 0 };
+  const n = pts.length, mx = pts.reduce((s, p) => s + p.dx, 0) / n, my = pts.reduce((s, p) => s + p.dy, 0) / n, mh = pts.reduce((s, p) => s + p.h, 0) / n;
+  let sxx = 0, syy = 0, sxy = 0, sxh = 0, syh = 0;
+  for (const p of pts) { const u = p.dx - mx, v = p.dy - my, w = p.h - mh; sxx += u * u; syy += v * v; sxy += u * v; sxh += u * w; syh += v * w; }
+  const det = sxx * syy - sxy * sxy;
+  let east = det > 1e-9 ? (sxh * syy - syh * sxy) / det : sxx > 1e-9 ? sxh / sxx : 0;
+  let north = det > 1e-9 ? (syh * sxx - sxh * sxy) / det : syy > 1e-9 ? syh / syy : 0;
+  const steep = Math.hypot(east, north), most = Math.tan((MAX_LEAN_DEG * Math.PI) / 180);
+  if (steep > most) { east *= most / steep; north *= most / steep; }
+  // on the leaning plane: the lowest ground under a foot, at most maxSinkM under the feet's mean
+  const over = pts.map((p) => p.h - east * p.dx - north * p.dy);
+  const mean = over.reduce((s, v) => s + v, 0) / n;
+  return { y: Math.max(Math.min(...over), mean - maxSinkM), east, north };
+}
+
+/** How a point object meets the ground: a `pad` (a slab, a deck, a floor) level at its centre's ground on a skirt;
+ *  `apart` (a soft area, an arrangement), each thing on it at its own feet; one long thing on legs or wheels `lean`s
+ *  with the ground; anything narrower than a pad `settle`s on its feet. */
+export type Footing = "pad" | "apart" | "lean" | "settle";
+/** How far a pad stands over the ground at its centre by its drawing's id (m, at most 2 cm): two pads at one height
+ *  (two courts, a plaza over a spray pad) then never share a depth, and the same one shows on top from every side. */
+export function padLiftOf(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return ((h >>> 0) / 4294967295) * 0.02;
+}
+/** Shoe a built point object (15's pointObject): find its feet and how it meets the ground, hang a pad's skirt, and,
+ *  for a placed drawing (`id`), give its draped ground its place in the draw order and a pad its own small lift. Being
+ *  wider than PAD_M makes a pad only of what stands on a filled base: a kind whose ground is cut out under it
+ *  (solidFootprint) or an object with a slab in it. */
+export function footed<T extends Object3D>(body: T, typeId: string, id?: string): T {
+  const apart = !!body.userData.drapes || !!body.userData.pieces;
+  const feet = apart ? [] : feetOf(body);
+  let slab = solidFootprint(typeId);
+  if (!slab) body.traverse((o) => { if (o.userData.slab) slab = true; });
+  const footing: Footing = apart ? "apart" : !isPad(feet) ? "settle" : slab ? "pad" : "lean";
+  body.userData.feet = feet;
+  body.userData.footing = footing;
+  if (footing === "pad") { body.add(padSkirt(body, feet)); if (id) body.userData.liftM = padLiftOf(id); }
+  if (id) stackDraped(body, id);
+  return body;
+}
+
 /** One box for every pad's skirt: a unit cube hanging from y = 0, scaled to the pad and its depth. */
 let skirtBox: BoxGeometry | null = null;
 
@@ -157,10 +217,8 @@ export function padSkirt(obj: Object3D, feet: [number, number][]): Mesh {
  *  its type's colour under it (Eric, 2026-11-04: "clean it from all the assets"), but for an object with no body of its
  *  own (create-your-own), whose footprint is all there is to see. */
 function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Group {
-  const body = pointObject(kit, g.typeId, g.widthM, g.shape);
-  const soft = !!body.userData.drapes;
-  const feet = soft ? [] : feetOf(body);
-  if (isPad(feet)) body.add(padSkirt(body, feet));
+  const body = footed(pointObject(kit, g.typeId, g.widthM, g.shape), g.typeId);
+  const soft = !!body.userData.drapes, feet = body.userData.feet as [number, number][];
   // a soft area's footprint is its draped ground (one of the type's colour where it has none of its own)
   if (!soft && !body.children.length) body.add(footprint(g.widthM, g.shape, g.color));
   else if (!body.children.some((c) => c.userData.drape)) body.add(softGround(g.widthM, g.shape, g.color));
@@ -168,6 +226,7 @@ function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg">): Grou
   const obj = new Group();
   obj.add(shadowless(body));
   obj.userData.feet = feet;
+  obj.userData.footing = body.userData.footing;
   return obj;
 }
 
@@ -182,8 +241,11 @@ export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shap
   body.traverse((o) => { if (o.userData.standIn) standIn = true; if ((o as Mesh).isMesh) meshes++; });
   if (standIn || !meshes) { dispose(body); return null; }
   const heightM = new Box3().setFromObject(body).max.y;
-  const soft = !!body.userData.drapes;
-  const feet = soft ? [] : feetOf(body);
+  const soft = !!body.userData.drapes, pieces = !!body.userData.pieces;
+  const feet = soft || pieces ? [] : feetOf(body);
+  let slab = solidFootprint(typeId);
+  if (!slab) body.traverse((o) => { if (o.userData.slab) slab = true; });
+  const footing: Footing = soft || pieces ? "apart" : !isPad(feet) ? "settle" : slab ? "pad" : "lean";
   restyle(body, WHITE_GHOST);
   const obj = new Group();
   obj.name = "white-ghost";
@@ -193,12 +255,14 @@ export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shap
   const one = grounds.length && !body.children.length ? null : mergedInto(body);
   if (!one && !grounds.length) { dispose(body); return null; }
   if (one) {
-    if (soft) one.userData.follow = true; // its flowers or tables follow the ground under each of them (layOnGround)
+    if (soft || pieces) one.userData.follow = true; // its flowers, tables or stalls follow the ground under each of them (layOnGround)
     obj.add(one);
   }
   if (grounds.length) obj.add(...grounds); // add() with no argument logs an error in three.js
   if (soft) obj.userData.drapes = true;
-  if (isPad(feet)) {
+  if (pieces) obj.userData.pieces = true;
+  obj.userData.footing = footing;
+  if (footing === "pad") {
     const skirt = padSkirt(body, feet); // apart: its depth is set where it stands
     skirt.userData.ghost = true;
     obj.add(skirt);
@@ -330,16 +394,30 @@ export class GhostObjectPool {
   }
 }
 
-/** Put a point object where it stands (local metres; turned clockwise from north, seen from above) and hang a pad's
- *  skirt down to the ground at its lowest corner. */
+const UP = new Vector3(0, 1, 0), turnQ = new Quaternion(), leanQ = new Quaternion(), leanV = new Vector3();
+/** Put a point object where it stands (local metres; turned clockwise from north, seen from above) by its footing
+ *  (`footed`; an object that was not shod is a pad when its feet are wide, else furniture): a pad level at its
+ *  centre's ground, its skirt hung down to the ground at its lowest corner; one long thing leaning with the ground;
+ *  furniture settled on its feet; a soft area or an arrangement laid on the ground thing by thing. */
 export function standAt(obj: Object3D, heightAt: (x: number, y: number) => number, x: number, y: number, rotationDeg: number): void {
-  const soft = softPartOf(obj);
-  const st = standOn(heightAt, x, y, soft ? [] : (obj.userData.feet as [number, number][] | undefined) ?? [], rotationDeg);
-  obj.position.set(x, st.y, -y);
-  obj.rotation.y = -(rotationDeg * Math.PI) / 180;
+  const laid = laidPartOf(obj);
+  const feet = laid ? [] : (obj.userData.feet as [number, number][] | undefined) ?? [];
+  const footing: Footing = laid ? "apart" : (obj.userData.footing as Footing | undefined) ?? (isPad(feet) ? "pad" : "settle");
+  turnQ.setFromAxisAngle(UP, -(rotationDeg * Math.PI) / 180);
+  if (footing === "lean") {
+    const l = leanOn(heightAt, x, y, feet, rotationDeg);
+    obj.position.set(x, l.y, -y);
+    // its own up turned onto the ground's normal (its east is +x, its north −z), then the whole turned to its heading
+    obj.quaternion.copy(turnQ).multiply(leanQ.setFromUnitVectors(UP, leanV.set(-l.east, 1, l.north).normalize()));
+    return;
+  }
+  const st = standOn(heightAt, x, y, feet, rotationDeg);
+  const lift = footing === "pad" ? (obj.userData.liftM as number | undefined) ?? 0 : 0;
+  obj.position.set(x, st.y + lift, -y);
+  obj.quaternion.copy(turnQ);
   const skirt = obj.getObjectByName("skirt");
-  if (skirt) { skirt.scale.y = Math.max(0.01, st.skirtM); skirt.visible = st.skirtM > 0.01; }
-  if (soft) layOnGround(obj, soft, heightAt, st.y, `${x}|${y}|${rotationDeg}`);
+  if (skirt) { skirt.scale.y = Math.max(0.01, st.skirtM + lift); skirt.visible = st.skirtM > 0.01; }
+  if (laid) layOnGround(obj, laid, heightAt, st.y, `${x}|${y}|${rotationDeg}`);
 }
 
 /** A merged body over a soft area: each vertex as high over the ground under it as it was built over y = 0 (its heights
@@ -357,10 +435,12 @@ function followGround(m: Mesh, place: Matrix4, heightAt: (x: number, y: number) 
   m.geometry.computeBoundingSphere();
 }
 
-/** The group of a soft area (15's DRAPED) within an object, if it is one: the object itself, or the body a ghost wraps. */
-function softPartOf(obj: Object3D): Object3D | null {
-  if (obj.userData.drapes) return obj;
-  return obj.children.find((c) => c.userData.drapes) ?? null;
+/** The group whose things stand apart, each on the ground under it (a soft area, 15's DRAPED, or an arrangement, 15's
+ *  ARRANGED), within an object, if it is one: the object itself, or the body a ghost wraps. */
+function laidPartOf(obj: Object3D): Object3D | null {
+  const is = (o: Object3D) => !!o.userData.drapes || !!o.userData.pieces;
+  if (is(obj)) return obj;
+  return obj.children.find(is) ?? null;
 }
 
 const relM = new Matrix4(), toSceneM = new Matrix4(), cornerV = new Vector3();
@@ -625,7 +705,7 @@ export class DrawingObjects {
     // a ghost let the map show through its body and stood on a slab of its type's colour)
     const provisional = this.tool.isProvisional(s);
     if (s.kind === "line") {
-      const g = provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color);
+      const g = stackDraped(provisional ? ghostStrip(this.kit, s.coords, s.widthM, s.typeId, s.color) : laneStrip(this.kit, s.coords, s.widthM, s.typeId, s.color), s.id);
       if (!provisional) this.ground.shadeByTier(shadowless(g));
       return g;
     }
@@ -634,12 +714,7 @@ export class DrawingObjects {
     // waiting for its author's +: a ghost of itself
     // a rectangle's object is its smaller side's size, centred on it (the footprint painted is the whole rectangle)
     const size = objectSizeOf(s);
-    const obj = provisional ? ghostOf(this.kit, { typeId: s.typeId, widthM: size, shape, color: s.color, ok: true }) : pointObject(this.kit, s.typeId, size, shape);
-    if (!obj.userData.feet) {
-      const feet = obj.userData.drapes ? [] : feetOf(obj); // a soft area is laid on the ground where it stands, no skirt
-      obj.userData.feet = feet;
-      if (isPad(feet)) obj.add(padSkirt(obj, feet));
-    }
+    const obj = provisional ? stackDraped(ghostOf(this.kit, { typeId: s.typeId, widthM: size, shape, color: s.color, ok: true }), s.id) : footed(pointObject(this.kit, s.typeId, size, shape), s.typeId, s.id);
     this.stand(obj, x, y, s.rotationDeg ?? 0);
     if (!provisional) this.ground.shadeByTier(shadowless(obj));
     return obj;
