@@ -126,3 +126,21 @@ describe("Sign in with Google, and who is an admin (contract 2)", () => {
     expect((await store.adminRestore("s1")).authorName).toBe(anonymousName("someone"));
   });
 });
+
+describe("the local fake sign-in (a server started with EXIT12N_FAKE_AUTH=1 says so in its session)", () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("the same button goes to the fake route, as who the address says (?fakeSub=, ?fakeEmail=), Google or not", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => json(String(url).endsWith("/auth/session") ? { enabled: true, signedIn: false, name: null, fake: true } : { ticket: "t-1" })));
+    vi.stubGlobal("location", { search: "?fakeSub=boss&fakeEmail=boss%40example.org" });
+    const people = new People("v1", "a1", true, "/api");
+    await people.session();
+    const url = new URL(await people.signInUrl("https://example.org/page", "google"), "https://example.org");
+    expect(url.pathname).toBe("/api/auth/fake");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ ticket: "t-1", returnTo: "https://example.org/page", sub: "boss", name: people.myName, email: "boss@example.org" });
+    vi.stubGlobal("location", { search: "" });
+    const plain = new URL(await people.signInUrl("https://example.org/page"), "https://example.org");
+    expect(plain.searchParams.get("sub")).toBe("local-a1");
+    expect(plain.searchParams.has("email")).toBe(false);
+  });
+});

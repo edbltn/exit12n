@@ -92,6 +92,8 @@ export class People {
   /** This browser's name as it shows here (what the plate and the toolbar's chip say). */
   myName: string;
   signedIn = false;
+  /** The server signs in through its local stand-in (its session said so): never true on a deployed API. */
+  private fake = false;
 
   /** This browser's author id (the device hash; the voter id without the API, until `connect`). */
   myId: string;
@@ -155,6 +157,7 @@ export class People {
   async session(): Promise<SignIn> {
     if (!this.api) return { enabled: false, signedIn: false, name: null, fake: false, admin: false };
     const s = await this.call("GET", "/auth/session", sessionSchema);
+    this.fake = s.fake;
     this.signedIn = s.signedIn;
     if (s.signedIn && s.name) this.myName = s.name;
     return s;
@@ -162,6 +165,12 @@ export class People {
   /** Where to send the browser to sign in, returning to this page; `via` "google" is Sign in with Google. */
   async signInUrl(returnTo: string, via?: SignInWith): Promise<string> {
     const { ticket } = await this.call("POST", "/auth/start", ticketSchema);
+    if (this.fake) {
+      // a local server with no tenant (EXIT12N_FAKE_AUTH=1; Cloud Run refuses it): its stand-in route, as the person the
+      // address names, so a check or a developer can sign in as an admin (?fakeEmail=) with the page's own button
+      const q = new URLSearchParams(typeof location === "undefined" ? "" : location.search), email = q.get("fakeEmail");
+      return `${this.base}/auth/fake?${new URLSearchParams({ ticket, returnTo, sub: q.get("fakeSub") ?? `local-${this.myId}`, name: this.myName, ...(email ? { email } : {}) })}`;
+    }
     return `${this.base}/auth/login?${new URLSearchParams({ ticket, returnTo, ...(via ? { connection: via } : {}) })}`;
   }
   /** Untie this browser from the account; the Auth0 logout URL when one is configured. */
