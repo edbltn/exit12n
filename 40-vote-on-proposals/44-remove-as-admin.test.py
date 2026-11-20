@@ -87,6 +87,8 @@ def test_the_admin_list_is_read_from_the_environment(monkeypatch):
     assert auth.admin_emails() == frozenset()
     monkeypatch.setenv("EXIT12N_ADMIN_EMAILS", " Boss@Example.org , second@example.org,, ")
     assert auth.admin_emails() == {"boss@example.org", "second@example.org"}
+    monkeypatch.setenv("EXIT12N_ADMIN_EMAILS", "boss@example.org;Second@example.org third@example.org")  # as the deploy writes it
+    assert auth.admin_emails() == {"boss@example.org", "second@example.org", "third@example.org"}
     account = {"kind": "account", "email": "boss@example.org"}
     assert auth.is_admin(account) is True
     assert auth.is_admin({"kind": "account", "email": "other@example.org"}) is False

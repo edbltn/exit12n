@@ -215,8 +215,9 @@ def verified_google_email(claims: dict) -> str | None:
 
 
 def admin_emails() -> frozenset[str]:
-    """The admins' addresses: EXIT12N_ADMIN_EMAILS, comma-separated. Unset, there are no admins."""
-    return frozenset(e.strip().lower() for e in _env(ENV_ADMIN_EMAILS).split(",") if e.strip())
+    """The admins' addresses: EXIT12N_ADMIN_EMAILS, separated by commas, semicolons or spaces (the deploy writes
+    semicolons: a comma ends a variable in gcloud's --set-env-vars). Unset, there are no admins."""
+    return frozenset(e.lower() for e in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_EMAILS)) if e)
 
 
 def is_admin(user: dict | None) -> bool:

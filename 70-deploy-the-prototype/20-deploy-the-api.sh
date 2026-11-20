@@ -67,6 +67,35 @@ SESSION_SECRET_NAME="${EXIT12N_ACCOUNTS_SESSION_SECRET:-}"
 if [ "$ENVIRONMENT" = staging ] && [ -n "${AUTH0_DOMAIN:-}" ] && [ -n "${AUTH0_CLIENT_ID:-}" ]; then
   SESSION_SECRET_NAME="${SESSION_SECRET_NAME:-$NAME-session-secret}"
 fi
+# Sign-in itself (40-vote-on-proposals/47-sign-in-with-city-edit.py). Accounts are on in a deploy that mounts the signing key
+# above AND names the tenant (AUTH0_DOMAIN, AUTH0_CLIENT_ID); then the service is also told where a login comes back to
+# (AUTH0_REDIRECT_URI, by default its own /api/auth/callback, through the shield where there is one: the login's cookie is set
+# on the address the page calls) and the client secret, mounted from the Secret Manager secret AUTH0_CLIENT_SECRET_NAME names.
+# The client secret is never taken as a value: a value would sit in the service's plain variables and in a shell's history.
+# The admins (EXIT12N_ADMIN_EMAILS: addresses, comma- or space-separated) go with accounts and are never printed; the
+# service reads them split by semicolons, since a comma ends a variable in --set-env-vars. Unset, there are no admins.
+if [ -n "${AUTH0_CLIENT_SECRET:-}" ]; then
+  echo "AUTH0_CLIENT_SECRET is never passed as a value: keep it in Secret Manager and name that secret in AUTH0_CLIENT_SECRET_NAME" >&2; exit 2
+fi
+ACCOUNTS=off ADMIN_EMAILS="" ADMIN_COUNT=0
+if [ -n "$SESSION_SECRET_NAME" ] && [ -n "${AUTH0_DOMAIN:-}" ] && [ -n "${AUTH0_CLIENT_ID:-}" ]; then
+  ACCOUNTS=on
+  if [ -z "${AUTH0_CLIENT_SECRET_NAME:-}" ]; then
+    echo "accounts are on for $ENVIRONMENT (the tenant and the session secret are set) but AUTH0_CLIENT_SECRET_NAME names no Secret Manager secret for the client secret" >&2; exit 2
+  fi
+  case "$AUTH0_DOMAIN$AUTH0_CLIENT_ID$AUTH0_CLIENT_SECRET_NAME${AUTH0_REDIRECT_URI:-}" in
+    *[,\ ]*) echo "AUTH0_DOMAIN, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET_NAME and AUTH0_REDIRECT_URI hold no comma or space" >&2; exit 2 ;;
+  esac
+  if [ -n "${EXIT12N_ADMIN_EMAILS:-}" ]; then
+    ADMIN_EMAILS="$(python3 -c '
+import re, sys
+found = [e.lower() for e in re.split(r"[,;\s]+", sys.argv[1]) if e]
+if not found or any(not re.fullmatch(r"[^@\s,;=]+@[^@\s,;=]+\.[^@\s,;=]+", e) for e in found):
+    sys.exit(1)
+print(";".join(dict.fromkeys(found)), end="")' "$EXIT12N_ADMIN_EMAILS")" || { echo "EXIT12N_ADMIN_EMAILS holds something that is not an email address (it is not printed here)" >&2; exit 2; }
+    ADMIN_COUNT="$(printf '%s' "$ADMIN_EMAILS" | tr ';' '\n' | grep -c .)"
+  fi
+fi
 LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
 SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
@@ -213,9 +242,28 @@ deploy() {
     session_said="$(gcloud secrets describe "$SESSION_SECRET_NAME" "${G[@]}" 2>&1 >/dev/null || true)"
     if printf '%s' "$session_said" | grep -q NOT_FOUND; then
       echo "== no session secret $SESSION_SECRET_NAME: provision it before enabling accounts" >&2
+      ACCOUNTS=off
     else
       secrets="$secrets,EXIT12N_SESSION_SECRET=$SESSION_SECRET_NAME:latest"
     fi
+  fi
+  if [ "$ACCOUNTS" = on ]; then
+    local callback="${AUTH0_REDIRECT_URI:-}"
+    if [ -z "$callback" ]; then
+      # where the page sends a login: the shield when there is one, else the service's own address (it has one once deployed)
+      local base="$SHIELD_URL"
+      [ -n "$base" ] || base="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)' 2>/dev/null || true)"
+      if [ -z "$base" ]; then
+        echo "accounts are on but $SERVICE has no address yet: deploy it once without the tenant, or set AUTH0_REDIRECT_URI" >&2; exit 2
+      fi
+      callback="${base%/}/api/auth/callback"
+    fi
+    env="$env,AUTH0_DOMAIN=$AUTH0_DOMAIN,AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID,AUTH0_REDIRECT_URI=$callback"
+    secrets="$secrets,AUTH0_CLIENT_SECRET=$AUTH0_CLIENT_SECRET_NAME:latest"
+    [ -z "$ADMIN_EMAILS" ] || env="$env,EXIT12N_ADMIN_EMAILS=$ADMIN_EMAILS"
+    echo "== accounts are on for $ENVIRONMENT: tenant $AUTH0_DOMAIN, a login comes back to $callback, $ADMIN_COUNT admins (allow that callback in the tenant's application)"
+  elif [ -n "$SESSION_SECRET_NAME" ]; then
+    echo "== accounts stay off on $ENVIRONMENT: a session secret is named but not the tenant (AUTH0_DOMAIN and AUTH0_CLIENT_ID), or the secret is missing"
   fi
   # Clef on Workers AI for /api/decide, /api/decide/place and the type resolver, inside the free daily Neurons and each
   # gate's own ceiling (51-decide-cheaply.py): the token City Edit's account issued (the secret cloudflare-ai-token-prod,

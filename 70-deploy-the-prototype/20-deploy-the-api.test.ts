@@ -13,7 +13,7 @@ const SCRIPT = fileURLToPath(new URL("./20-deploy-the-api.sh", import.meta.url))
 const roots: string[] = [];
 afterAll(() => { for (const r of roots) rmSync(r, { recursive: true, force: true }); });
 
-interface Answer { status: number; stdout: string; stderr: string; secrets: string[]; described: string[] }
+interface Answer { status: number; stdout: string; stderr: string; secrets: string[]; described: string[]; env: Record<string, string>; deployed: boolean }
 
 function deploy(env: string, vars: Record<string, string> = {}): Answer {
   const root = mkdtempSync(join(tmpdir(), "exit12n-deploy-test-"));
@@ -36,12 +36,14 @@ exit 0`);
     encoding: "utf8", timeout: 90_000,
   });
   const args = (() => { try { return readFileSync(shipped, "utf8").split("\n"); } catch { return []; } })();
-  const at = args.indexOf("--set-secrets");
+  const at = args.indexOf("--set-secrets"), envAt = args.indexOf("--set-env-vars");
   const log = (() => { try { return readFileSync(calls, "utf8").split("\n"); } catch { return []; } })();
   return {
     status: run.status ?? -1, stdout: run.stdout, stderr: run.stderr,
     secrets: at >= 0 ? args[at + 1]!.split(",") : [],
     described: log.filter((l) => l.startsWith("secrets describe")).map((l) => l.split(" ")[2]!),
+    env: Object.fromEntries(envAt >= 0 ? args[envAt + 1]!.split(",").map((pair) => { const i = pair.indexOf("="); return [pair.slice(0, i), pair.slice(i + 1)]; }) : []),
+    deployed: log.some((l) => l.startsWith("run deploy")),
   };
 }
 
@@ -64,7 +66,7 @@ describe("the session secret the API deploy mounts", () => {
   });
 
   it("is mounted on staging once its Auth0 domain and client are both set", () => {
-    const a = deploy("staging", { AUTH0_DOMAIN: "city.example.auth0.com", AUTH0_CLIENT_ID: "abc" });
+    const a = deploy("staging", { AUTH0_DOMAIN: "city.example.auth0.com", AUTH0_CLIENT_ID: "abc", AUTH0_CLIENT_SECRET_NAME: "the-client-secret" });
     expect(a.status, a.stderr).toBe(0);
     expect(a.secrets).toContain(`${SESSION}=exit12n-staging-session-secret:latest`);
   });
@@ -85,5 +87,69 @@ describe("the session secret the API deploy mounts", () => {
     const auth = { AUTH0_DOMAIN: "city.example.auth0.com", AUTH0_CLIENT_ID: "abc" };
     expect(deploy("production", auth).secrets).toEqual(prod.secrets);
     expect(names(deploy("riverside", auth))).not.toContain(SESSION);
+  });
+});
+
+// Sign-in on a deployed API (2026-11-20): accounts are on where a session secret is mounted and the tenant is named. Then,
+// and only then, the service is told the tenant, the client, where a login comes back to, the client secret (by the
+// name of its Secret Manager secret, never its value) and who the admins are.
+describe("the sign-in settings the API deploy passes", () => {
+  const ON = { AUTH0_DOMAIN: "city.example.auth0.com", AUTH0_CLIENT_ID: "abc", AUTH0_CLIENT_SECRET_NAME: "the-client-secret" };
+  const AUTH0 = ["AUTH0_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_REDIRECT_URI", "EXIT12N_ADMIN_EMAILS"];
+
+  it("staging with accounts on: the tenant, the client, the callback on the service's own address, the client secret mounted by name", () => {
+    const a = deploy("staging", ON);
+    expect(a.status, a.stderr).toBe(0);
+    expect(a.env).toMatchObject({ AUTH0_DOMAIN: "city.example.auth0.com", AUTH0_CLIENT_ID: "abc", AUTH0_REDIRECT_URI: "https://api.example.test/api/auth/callback" });
+    expect(a.secrets).toContain("AUTH0_CLIENT_SECRET=the-client-secret:latest");
+    expect(a.secrets).toContain(`${SESSION}=exit12n-staging-session-secret:latest`);
+    expect(a.env).not.toHaveProperty("EXIT12N_ADMIN_EMAILS");   // no list, no admins
+    expect(a.stdout).toMatch(/accounts are on for staging/i);
+  });
+
+  it("behind the shield a login comes back through the shield, where its cookie was set; a named callback wins", () => {
+    expect(deploy("staging", { ...ON, EXIT12N_SHIELD_URL: "https://shield.example.test" }).env.AUTH0_REDIRECT_URI).toBe("https://shield.example.test/api/auth/callback");
+    expect(deploy("staging", { ...ON, AUTH0_REDIRECT_URI: "https://named.example.test/api/auth/callback" }).env.AUTH0_REDIRECT_URI).toBe("https://named.example.test/api/auth/callback");
+  });
+
+  it("stops before deploying when accounts are on and no client secret is named", () => {
+    const a = deploy("staging", { AUTH0_DOMAIN: ON.AUTH0_DOMAIN, AUTH0_CLIENT_ID: ON.AUTH0_CLIENT_ID });
+    expect(a.status).not.toBe(0);
+    expect(a.deployed).toBe(false);
+    expect(a.stderr).toMatch(/AUTH0_CLIENT_SECRET_NAME/);
+  });
+
+  it("never takes the client secret as a value, and never prints it", () => {
+    const a = deploy("staging", { ...ON, AUTH0_CLIENT_SECRET: "s3cr3t-value" });
+    expect(a.status).not.toBe(0);
+    expect(a.deployed).toBe(false);
+    expect(a.stdout + a.stderr).not.toContain("s3cr3t-value");
+    expect(a.stderr).toMatch(/AUTH0_CLIENT_SECRET_NAME/);
+  });
+
+  it("passes the admins once accounts are on: lower-cased, joined by semicolons (a comma would end the variable), never printed", () => {
+    const a = deploy("staging", { ...ON, EXIT12N_ADMIN_EMAILS: " Boss@Example.org, second@example.org " });
+    expect(a.status, a.stderr).toBe(0);
+    expect(a.env.EXIT12N_ADMIN_EMAILS).toBe("boss@example.org;second@example.org");
+    expect((a.stdout + a.stderr).toLowerCase()).not.toContain("boss@example.org");
+    expect(a.stdout).toMatch(/2 admins/);
+    const bad = deploy("staging", { ...ON, EXIT12N_ADMIN_EMAILS: "not-an-address" });
+    expect(bad.status).not.toBe(0);
+    expect(bad.deployed).toBe(false);
+  });
+
+  it("passes none of it while accounts are off: production and Riverside with the tenant set, staging with half of it", () => {
+    for (const a of [deploy("production", { ...ON, EXIT12N_ADMIN_EMAILS: "boss@example.org" }), deploy("riverside", ON), deploy("staging", { AUTH0_DOMAIN: ON.AUTH0_DOMAIN, EXIT12N_ADMIN_EMAILS: "boss@example.org" })]) {
+      expect(a.status, a.stderr).toBe(0);
+      for (const name of AUTH0) expect(a.env).not.toHaveProperty(name);
+      expect(names(a)).not.toContain("AUTH0_CLIENT_SECRET");
+    }
+  });
+
+  it("production turns on by its own opt-in: its session secret named, with the tenant", () => {
+    const a = deploy("production", { ...ON, EXIT12N_ACCOUNTS_SESSION_SECRET: "exit12n-session-secret", EXIT12N_ADMIN_EMAILS: "boss@example.org" });
+    expect(a.status, a.stderr).toBe(0);
+    expect(a.env).toMatchObject({ AUTH0_DOMAIN: ON.AUTH0_DOMAIN, AUTH0_CLIENT_ID: "abc", AUTH0_REDIRECT_URI: "https://api.example.test/api/auth/callback", EXIT12N_ADMIN_EMAILS: "boss@example.org" });
+    expect(a.secrets).toEqual(expect.arrayContaining([`${SESSION}=exit12n-session-secret:latest`, "AUTH0_CLIENT_SECRET=the-client-secret:latest"]));
   });
 });
