@@ -32,6 +32,7 @@ from typing import Any, Iterator, Literal, Protocol
 
 from count_the_turns import Turns, Conflict, DifferentType
 from join_the_proposals import Joints, BadJoint
+from remove_as_admin import Removals
 
 HERE = Path(__file__).resolve().parent
 CHANGES = HERE / "schema-changes"
@@ -78,9 +79,11 @@ class Store(Protocol):
 def schema_changes() -> list[tuple[int, str, str]]:
     """(number, name, sql) of every change file, in order."""
     out = []
-    for f in sorted(CHANGES.glob("[0-9][0-9]-*.sql")):
-        out.append((int(f.name[:2]), f.stem, f.read_text()))
-    return out
+    for f in CHANGES.glob("[0-9]*-*.sql"):
+        number = f.name.split("-", 1)[0]
+        if number.isdigit():  # 10 to 99, then 100 and on: by number, since "100-" sorts before "99-" as a name
+            out.append((int(number), f.stem, f.read_text()))
+    return sorted(out)
 
 
 def statements(sql: str) -> list[str]:
@@ -89,7 +92,7 @@ def statements(sql: str) -> list[str]:
     return [s.strip() for s in body.split(";") if s.strip()]
 
 
-class SqlStore(Turns, Joints):
+class SqlStore(Turns, Joints, Removals):
     """The queries both databases share; the subclasses connect and say how parameters are written, and how
     a write transaction holds a submission still while it checks and changes it."""
     kind = "sql"

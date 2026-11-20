@@ -42,6 +42,9 @@ What was said to the map and what the app did with it, one row a line, for 90 da
 
 `99-know-the-users-and-their-turns.sql` adds anonymous/account users, hashed bearer sessions, one-time sign-in codes, lifetime placement phases, joints and conditional votes. Existing identity ids and people rows stay unchanged. Author placements are ordered by creation time then id, including hidden drawings and forks; removals do not advance the counter. Votes use the voter's placements strictly before their cast time; an undated legacy vote has null phase. The migration runs unchanged on SQLite and Postgres under the loader's schema lock. A take keeps its source id in `placements.instead_from` (the coding-shepherd-approved contract amendment) so a phase-sharing removal or a source edit cannot impersonate its undo. Version 99 exhausts the two-digit numbering scheme; a future migration needs a separately approved loader change.
 
+### 100 Keep the email and what admins remove
+
+`100-keep-the-email-and-what-admins-remove.sql` adds `users.email` and the table `admin_removals` (one row per removed proposal: the copy of its rows, who removed it, when, and when it was restored). It is the first change past 99: the loader reads the number before the first dash, of any length, and applies in number order.
 
 ## Files
 
@@ -57,3 +60,4 @@ What was said to the map and what the app did with it, one row a line, for 90 da
 - `97-cache-decisions.sql`: Create the decision endpoint's cache of model answers and its spend per UTC day.
 - `98-log-the-voice.sql`: Create the voice log's table and its indexes by time, device and device name.
 - `99-know-the-users-and-their-turns.sql`: Add users, hashed sessions and redeem codes, lifetime phases, placements, joints and conditional votes.
+- `100-keep-the-email-and-what-admins-remove.sql`: Add a user's email (kept only for a verified Google sign-in) and the copies of what an admin removes, for restore. The loader reads change files by their number, of any length, in number order.

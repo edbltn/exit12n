@@ -203,6 +203,11 @@ class MeOut(BaseModel):
     name: str | None
     authorId: str
     countingId: str
+    # admin mode (44-remove-as-admin.py): whether the server takes this user for an admin, their own kept address, and
+    # how many proposals they have a live vote on. The address goes to its owner only, never into a list or a feed.
+    admin: bool = False
+    email: str | None = None
+    votes: int = 0
 
 
 Scope = dict[str, Any]
@@ -334,6 +339,8 @@ from know_the_people import router as people_router, row_of  # noqa: E402
 app.include_router(people_router)
 from join_the_proposals import router as joint_router
 app.include_router(joint_router)
+from remove_as_admin import router as admin_router  # noqa: E402
+app.include_router(admin_router)  # DELETE and restore for an admin only (44-remove-as-admin.py); the server decides who is one
 from resolve_the_type import router as resolve_router  # noqa: E402
 from decide_cheaply import router as decide_router  # noqa: E402
 
@@ -489,8 +496,11 @@ def me(request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
     device, ip = identity(request, x_voter_id)
     user = store_of(request).user_state(device, now_ms())
     person = row_of(store_of(request), device)
+    import sign_in_with_city_edit as auth
+    signed = user["kind"] == "account"
     return {"authorId": device, "countingId": ip if COUNT_IDENTITY == "ip" else device, "userId": device,
-            "phase": user["placements"] + 1, "placements": user["placements"], "signedIn": user["kind"] == "account", "name": person["name"] if person else None}
+            "phase": user["placements"] + 1, "placements": user["placements"], "signedIn": signed, "name": person["name"] if person else None,
+            "admin": auth.is_admin(user), "email": user.get("email") if signed else None, "votes": store_of(request).votes_cast(device)}
 
 
 @app.post("/api/submissions", status_code=201, response_model=SubmissionOut)
