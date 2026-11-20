@@ -10,9 +10,10 @@ mkdir -p "$STAGE/00-set-up" "$STAGE/40-vote-on-proposals/schema-changes" "$STAGE
 cp "$ROOT/00-set-up/05-find-numbered-modules.py" "$STAGE/00-set-up/"
 # every numbered API module (the Store, the routers for people, sign-in, the type resolver, live presence, and the app)
 for f in "$ROOT"/40-vote-on-proposals/[0-9][0-9]-*.py; do case "$f" in *.test.py) ;; *) cp "$f" "$STAGE/40-vote-on-proposals/";; esac; done
-# the type resolver reads the proposal types and families at import
-cp "$ROOT/40-vote-on-proposals/nyc-proposal-types.json" "$ROOT/40-vote-on-proposals/proposal-families.json" "$STAGE/40-vote-on-proposals/"
-cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9][0-9]-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
+# the type resolver reads the proposal types and families at import, and the app the sizes each type may be given
+cp "$ROOT/40-vote-on-proposals/nyc-proposal-types.json" "$ROOT/40-vote-on-proposals/proposal-families.json" "$ROOT/40-vote-on-proposals/proposal-sizes.json" "$STAGE/40-vote-on-proposals/"
+# every schema change, whatever the length of its number (100 and on follow 99: 45-keep-the-votes.py reads them the same way)
+cp "$ROOT"/40-vote-on-proposals/schema-changes/[0-9]*-*.sql "$STAGE/40-vote-on-proposals/schema-changes/"
 cp "$ROOT/60-describe-hotspots/10-describe-hotspots.py" "$ROOT/60-describe-hotspots/tales_link.py" "$ROOT/60-describe-hotspots/place_summary.py" \
   "$STAGE/60-describe-hotspots/"
 # the voice indexes /api/decide/place walks (53-walk-the-voice-index.py), every area's, as 65-speak-to-the-map/50 wrote them
