@@ -238,8 +238,8 @@ describe.concurrent("the ship command", () => {
 
     it("flips with no headless stage before it, then checks the load a phone makes at the environment's own address, then refreshes the site's copy", async () => {
       const r = await ship({ lane: staging, unitTests: "slow" });
-      // the unit tests, without the deploy tools' own, start before the build and run beside it and the look at what is live
-      const beside = ["the unit tests start: vitest run --exclude 70-deploy-the-prototype/** --retry 2", "the page is built", "the unit tests end"];
+      // the unit tests, without the deploy tools' own and the checks that time something, start before the build and run beside it and the look at what is live
+      const beside = ["the unit tests start: vitest run --exclude 70-deploy-the-prototype/** --exclude **/check-it-works/** --retry 2", "the page is built", "the unit tests end"];
       expect(r.did.filter((d) => beside.includes(d))).toEqual(beside);
       const order = ["the turn is taken", "the page is built", "a candidate revision is deployed with no traffic", "traffic rev-new",
         "the pointer is signed, on generation 42, for the API on rev-new", "the pointer is flipped", "the load is checked, at https://sphericalharmonics.org/riverside/", "the site's copy is published"];
