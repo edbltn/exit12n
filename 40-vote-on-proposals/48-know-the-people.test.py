@@ -108,7 +108,8 @@ def test_sign_in_round_trip_with_the_tenant_mocked(tmp_path, monkeypatch):
     ok = c.get("/api/auth/callback", params={"state": state, "code": "the-code"}, follow_redirects=False)
     assert ok.headers["location"].startswith("https://sphericalharmonics.org/exit12n/?x=1#signed-in=")
     code = parse_qs(urlsplit(ok.headers["location"]).fragment)["signed-in"][0]
-    redeemed = c.post("/api/auth/redeem", json={"code": code}, headers=B).json()
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=B).status_code == 401  # only the browser that asked
+    redeemed = c.post("/api/auth/redeem", json={"code": code}, headers=A).json()
     assert redeemed["rotateDevice"] is True
     signed_headers = {**B, "Authorization": "Bearer " + redeemed["token"]}
     assert c.get("/api/me", headers=A).status_code == 401

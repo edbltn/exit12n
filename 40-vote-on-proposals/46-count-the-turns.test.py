@@ -145,12 +145,12 @@ def test_accounts_codes_and_sessions_on_both_engines(store):
     store.add_submission({**SUB, "id": "second-00001"}, "anonymous-b", "ip-b", 101)
     before = store.list_submissions()
     code = auth.complete_sign_in(store, "anonymous-a", "anonymous-a", "subject-one", "Account", 102)
-    answer = auth.redeem_code(store, code, 103)
+    answer = auth.redeem_code(store, code, 103, "anonymous-a")
     assert answer["userId"] == "anonymous-a" and answer["rotateDevice"] is True
-    assert auth.redeem_code(store, code, 104) is None
+    assert auth.redeem_code(store, code, 104, "anonymous-a") is None
     assert auth.session_user(store, answer["token"], 105)["kind"] == "account"
     second = auth.complete_sign_in(store, "anonymous-b", "anonymous-b", "subject-one", "Other name", 106)
-    joined = auth.redeem_code(store, second, 107)
+    joined = auth.redeem_code(store, second, 107, "anonymous-b")
     assert joined["userId"] == "anonymous-a" and joined["rotateDevice"] is False and joined["name"] == "Account"
     assert store.user_state("anonymous-b")["kind"] == "anon"
     assert store.list_submissions() == before
@@ -164,14 +164,14 @@ def test_accounts_codes_and_sessions_on_both_engines(store):
 def test_racing_promotions_find_one_account_and_redeem_is_one_time(store):
     import sign_in_with_city_edit as auth
     with ThreadPoolExecutor(2) as pool:
-        codes = list(pool.map(lambda u: auth.complete_sign_in(store, u, u, "same-subject", "Name", 100), ["a", "b"]))
+        codes = list(pool.map(lambda u: (auth.complete_sign_in(store, u, u, "same-subject", "Name", 100), u), ["a", "b"]))
     with ThreadPoolExecutor(2) as pool:
-        sessions = list(pool.map(lambda c: auth.redeem_code(store, c, 101), codes))
+        sessions = list(pool.map(lambda c: auth.redeem_code(store, c[0], 101, c[1]), codes))
     assert len({s["userId"] for s in sessions}) == 1
     assert sorted(s["rotateDevice"] for s in sessions) == [False, True]
     code = auth.complete_sign_in(store, "c", "c", "same-subject", "Ignored", 102)
     with ThreadPoolExecutor(2) as pool:
-        answers = list(pool.map(lambda _: auth.redeem_code(store, code, 103), range(2)))
+        answers = list(pool.map(lambda _: auth.redeem_code(store, code, 103, "c"), range(2)))
     assert sum(answer is not None for answer in answers) == 1
 
 
@@ -180,9 +180,9 @@ def test_code_redeems_on_a_second_store_instance(store):
     code = auth.complete_sign_in(store, "a", "a", "subject-one", "Name", 100)
     other = kv.SqliteStore(store.path) if store.kind == "sqlite" else kv.PostgresStore(store.pool.conninfo)
     try:
-        session = auth.redeem_code(other, code, 101)
+        session = auth.redeem_code(other, code, 101, "a")
         assert session and auth.session_user(store, session["token"], 102)["id"] == "a"
-        assert auth.redeem_code(store, code, 103) is None
+        assert auth.redeem_code(store, code, 103, "a") is None
     finally:
         if other.kind == "postgres":
             other.close()

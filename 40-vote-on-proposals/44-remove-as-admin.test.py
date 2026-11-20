@@ -324,3 +324,17 @@ def test_postgres_removes_and_restores():
     finally:
         with psycopg.connect(dsn, autocommit=True) as con:
             con.execute(f"DROP SCHEMA {schema} CASCADE")
+
+
+def test_a_sign_in_code_only_works_in_the_browser_that_asked_for_it(client):
+    """The code comes back in the page's address; whoever else reads it (another page, a log, a shoulder) holds nothing:
+    with admin mode a session is worth stealing."""
+    c, _ = client
+    ticket = c.post("/api/auth/start", headers=BOSS).json()["ticket"]
+    answer = c.get("/api/auth/fake", params={"ticket": ticket, "sub": "boss", "name": "The Boss", "email": "boss@example.org", "returnTo": "http://localhost:53191/"}, follow_redirects=False)
+    code = parse_qs(urlsplit(answer.headers["location"]).fragment)["signed-in"][0]
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=A).status_code == 401      # another browser
+    assert c.post("/api/auth/redeem", json={"code": code}).status_code == 401                 # no browser named at all
+    mine = c.post("/api/auth/redeem", json={"code": code}, headers=BOSS)                      # a wrong try did not burn it
+    assert mine.status_code == 200 and mine.json()["token"]
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=BOSS).status_code == 401   # once only

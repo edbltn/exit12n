@@ -281,15 +281,20 @@ def complete_sign_in(store, anonymous: str, counting: str, subject: str, name: s
         display = name if rotate or not person else person["name"]
         conflict = "DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at" if rotate else "DO NOTHING"
         cur.execute(store._q("INSERT INTO people (device_id,counting_id,name,subject,updated_at) VALUES (?,?,?,NULL,?) ON CONFLICT(device_id) " + conflict), (user_id, counting if rotate else user_id, display, now))
-        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at) VALUES (?,?,?,?)"), (secret_hash(code), user_id, int(rotate), now + CODE_MAX_AGE_MS))
+        # the code is for the browser that started this sign-in (`anonymous`, its device hash) and no other
+        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at,device) VALUES (?,?,?,?,?)"), (secret_hash(code), user_id, int(rotate), now + CODE_MAX_AGE_MS, anonymous))
     return code
 
 
-def redeem_code(store, code: str, now: int) -> dict | None:
+def redeem_code(store, code: str, now: int, device: str | None) -> dict | None:
+    """Trade a one-time code for a session, in the browser the code was made for (`device`, its hash). The code travels
+    in the page's address, so alone it must be worth nothing: another browser's try is refused and leaves it unused."""
     token = secrets.token_urlsafe(32)
     with store._tx(write=True) as cur:
         row = store._one(cur, "SELECT * FROM sign_in_codes WHERE code_hash=?" + store.row_lock, (secret_hash(code),))
         if not row or row["used_at"] is not None or row["expires_at"] <= now:
+            return None
+        if not device or not row.get("device") or not hmac.compare_digest(str(row["device"]), device):
             return None
         cur.execute(store._q("UPDATE sign_in_codes SET used_at=? WHERE code_hash=?"), (now, row["code_hash"]))
         cur.execute(store._q("INSERT INTO sessions (token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (secret_hash(token), row["user_id"], now, now))

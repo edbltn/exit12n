@@ -219,8 +219,11 @@ class RedeemOut(BaseModel):
 
 
 @router.post("/auth/redeem", response_model=RedeemOut)
-def redeem(body: RedeemIn, request: Request) -> dict:
-    answer = auth.redeem_code(_store(request), body.code, _now())
+def redeem(body: RedeemIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    # the browser is named by its header alone: its row may have just become the account, which `identity` refuses bare
+    import serve_the_votes
+    device = serve_the_votes.hash_id(x_voter_id) if x_voter_id and 8 <= len(x_voter_id) <= 128 else None
+    answer = auth.redeem_code(_store(request), body.code, _now(), device)
     if answer is None:
         raise HTTPException(401, "session ended")
     return answer

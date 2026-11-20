@@ -44,7 +44,7 @@ What was said to the map and what the app did with it, one row a line, for 90 da
 
 ### 100 Keep the email and what admins remove
 
-`100-keep-the-email-and-what-admins-remove.sql` adds `users.email` and the table `admin_removals` (one row per removed proposal: the copy of its rows, who removed it, when, and when it was restored). It is the first change past 99: the loader reads the number before the first dash, of any length, and applies in number order.
+`100-keep-the-email-and-what-admins-remove.sql` adds `users.email` and the table `admin_removals` (one row per removed proposal: the copy of its rows, who removed it, when, and when it was restored). It also adds `sign_in_codes.device`, the browser a sign-in code was made for. It is the first change past 99: the loader reads the number before the first dash, of any length, and applies in number order.
 
 ## Files
 
