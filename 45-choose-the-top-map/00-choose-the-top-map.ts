@@ -75,6 +75,11 @@ export function chooseTopMap(
     if (phaseOf[i]! > maxPhase) maxPhase = phaseOf[i]!;
     if (phaseOf[i]! > wanted && book.someoneIsFor(i)) wanted = phaseOf[i]!;
   }
+  // A vote's phase is its voter's phase when cast, so the last phase there is reaches as far as the latest vote (plain or joint)
+  // on a proposal that is there: a vote past every proposal's phase counts from its own phase on, and the map must reach it.
+  const phaseOfVote = (v: { proposalId: string; phase: number }) => (typeof v.phase === "number" && v.phase >= 1 ? Math.floor(v.phase) : 1);
+  for (const v of votes) if (index.has(v.proposalId) && phaseOfVote(v) > maxPhase) maxPhase = phaseOfVote(v);
+  for (const g of ghosts) if (index.has(g.proposalId) && phaseOfVote(g) > maxPhase) maxPhase = phaseOfVote(g);
   // A phase past the last holds the same proposals, so only the label would differ: stop at maxPhase.
   const k = Math.min(maxPhase, opts.phase !== undefined && Number.isFinite(opts.phase) ? Math.max(1, Math.floor(opts.phase)) : wanted);
 

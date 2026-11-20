@@ -76,6 +76,23 @@ describe("the front door", () => {
     expect(chooseTopMap(proposals.filter((p) => p.id !== "F"), votes, [], { phase: 4 })).toMatchObject({ phase: 1, maxPhase: 1 });
   });
 
+  it("counts a vote cast past the last proposal's phase: the phase goes as far as the votes", () => {
+    const P = (id: string, x: number): TopProposal => ({ id, createdAt: x, phase: 1, kind: "point", shape: "circle", widthM: 2, coords: [[x * 100, 0, 0]], removal: false, geometryKey: "c2" });
+    const votes: TopVote[] = [
+      { userId: "u1", proposalId: "A", dir: 1, phase: 1 }, { userId: "u2", proposalId: "A", dir: 1, phase: 1 },
+      { userId: "u3", proposalId: "B", dir: 1, phase: 1 }, { userId: "late", proposalId: "B", dir: 1, phase: 2 },
+    ];
+    const got = chooseTopMap([P("A", 1), P("B", 2)], votes, [], { phase: 2 });
+    expect(got).toMatchObject({ phase: 2, maxPhase: 2 });
+    expect(got.scores.B).toBe(2);
+    // and a phase past every proposal's and every vote's still stops at the last (the "Phase 4 of 3" case)
+    expect(chooseTopMap([P("A", 1), P("B", 2)], votes, [], { phase: 4 })).toMatchObject({ phase: 2, maxPhase: 2 });
+    // a joint (ghost) vote cast late reaches as far as a plain one; a vote for a proposal that is not there reaches nowhere
+    const ghost: TopGhost = { userId: "g", proposalId: "B", jointId: "j", members: ["A", "B"], phase: 3 };
+    expect(chooseTopMap([P("A", 1), P("B", 2)], votes.slice(0, 3), [ghost], { phase: 9 })).toMatchObject({ phase: 3, maxPhase: 3 });
+    expect(chooseTopMap([P("A", 1), P("B", 2)], [...votes.slice(0, 3), { userId: "x", proposalId: "gone", dir: 1, phase: 7 }], [], { phase: 9 })).toMatchObject({ phase: 1, maxPhase: 1 });
+  });
+
   it("scores every proposal considered at the phase, and only those", () => {
     const [proposals, votes] = inputs({ ghosts: false, phase2: true });
     expect(Object.keys(chooseTopMap(proposals, votes, [], { phase: 1 }).scores).sort()).toEqual(["A", "B", "C", "D", "E"]);
