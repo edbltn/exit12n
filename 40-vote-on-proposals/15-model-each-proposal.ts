@@ -21,7 +21,7 @@ import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { drapeCellM, footprintGrid } from "@show-the-ground/54-shape-the-slabs";
 // the median of City Edit's five tree models by size (the map's trees are all five; 20-show-the-ground/models/trees)
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
-import { AREA_TYPES, TYPES_BY_ID, type Shape } from "./10-define-proposal-types";
+import { AREA_TYPES, TYPES_BY_ID, sizeLimitsOf, type Shape } from "./10-define-proposal-types";
 
 /** The models (./models/*.glb, built in metres by 35-model-the-furniture), each with the real size it stands for:
  *  its longest side, or its height. */
@@ -484,9 +484,15 @@ export function pointObject(kit: ModelKit, typeId: string, widthM: number, shape
 
 function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group {
   const t = TYPES_BY_ID.get(typeId);
-  // a single model is scaled with its drawing, as big as the drawing is to the type's default: it never stops growing
-  // inside its outline (Brook, 2026-11-20). What keeps a truck a truck is the type's size limits (10's sizeLimitsOf).
-  const s = widthM / (t?.defaultWidthM ?? widthM);
+  // Within its type's size limits (10's sizeLimitsOf) a single model is scaled with its drawing, as big as the drawing
+  // is to the type's default, so it never stops growing inside its outline (Brook, 2026-11-20); the limits keep a
+  // truck a truck.
+  // A stored proposal outside those limits (23 on Exit 12N on 2026-11-20, from before there were any) looks exactly
+  // as it did: its model at most three times the default, a single structure at most its real size.
+  const { min, max } = sizeLimitsOf(typeId, "point"), within = widthM >= min - 1e-6 && widthM <= max + 1e-6;
+  const rel = widthM / (t?.defaultWidthM ?? widthM), s = within ? rel : Math.min(3, Math.max(0.5, rel));
+  /** One structure (a play structure, a kiosk): scaled with the drawing, real size at `realAtM` wide; as before outside the limits. */
+  const whole = (name: ModelName, realAtM: number, wasRealAtM = realAtM): Object3D => model(name, within ? widthM / realAtM : Math.min(1, widthM / wasRealAtM));
   const model = (name: ModelName, scale = s, fallback?: () => Object3D): Object3D => {
     const m = kit.get(name);
     if (m) { m.scale.setScalar(scale); return m; }
@@ -543,7 +549,7 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     case "add-pedestrian-plaza": case "street-redesign":
       return group(slab(widthM, widthM, 0.04, PAVING.plaza, shape), ring(4, widthM * 0.3, () => real("bench", 0, 0, { y: 0.04 })),
         real("picnic-table", 0, 0, { y: 0.04 }), real("parasol", 0, 0, { y: 0.04 }), real("trash-can", widthM * 0.3 * 0.7, widthM * 0.3 * 0.7, { y: 0.04 }));
-    case "playground": return group(model("playground"));
+    case "playground": return group(whole("playground", 15, 9));
     case "market-stalls": {
       // a row of stalls, about one per 3 m of width
       const n = Math.max(1, Math.min(6, Math.round(widthM / 3.2))), fit = widthM / (n * 2.9);
@@ -562,10 +568,10 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
     // play
     // play equipment stands on its own feet (55-raise-the-objects settles it on the ground; no slab crosses a slope);
     // one structure, at its real size at the type's default and scaled with the drawing
-    case "ring-trek": return group(model("ring-trek"));
-    case "fitness-station": return group(model("fitness-rig"));
-    case "swings": return group(model("swings", widthM / 6.5));
-    case "climbing-boulder": return group(model("boulder"));
+    case "ring-trek": return group(whole("ring-trek", 5));
+    case "fitness-station": return group(whole("fitness-rig", 10, 7));
+    case "swings": return group(whole("swings", 6.5));
+    case "climbing-boulder": return group(whole("boulder", 4, 3.5));
     case "chess-tables": {
       const n = Math.max(1, Math.min(6, Math.round(widthM / 2))), fit = widthM / (n * 1.9);
       return group(...Array.from({ length: n }, (_, i) => real("chess-table", (i - (n - 1) / 2) * 1.9 * Math.min(1, fit), 0, { fit, turn: Math.PI / 2 })));
@@ -660,12 +666,12 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
       const n = Math.max(1, Math.min(4, Math.round(widthM / 3)));
       return group(...Array.from({ length: n }, (_, i) => real("grill", (i - (n - 1) / 2) * 3, -widthM * 0.3)), real("picnic-table", 0, widthM * 0.2));
     }
-    case "cafe-kiosk": return group(model("kiosk"));
+    case "cafe-kiosk": return group(whole("kiosk", 5, 4.5));
     // cycling, walking
     case "bike-repair-stand": return group(model("repair-stand", 1));
     case "wayfinding-sign": return group(model("wayfinding-sign", 1));
     // park facilities
-    case "comfort-station": return group(model("comfort-station"));
+    case "comfort-station": return group(whole("comfort-station", 10, 9.5));
     case "drinking-fountain": return group(model("drinking-fountain", 1));
     case "litter-and-recycling-bins": return group(real("trash-can", -0.45, 0), real("trash-can", 0.45, 0));
     case "dog-run": {
@@ -690,7 +696,7 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape)
       // an area's report pins (its file's `pin` types): a post with a head in the type's colour, tall enough to find from the air
       if (AREA_TYPES.some((a) => a.id === typeId && a.pin)) return reportPin(t?.color ?? "#c2185b");
       // a plinth three quarters of the drawing across (public art; any type with no object of its own)
-      return group(slab(widthM * 0.75, widthM * 0.75, 0.15, t?.color ?? "#9e9e9e", shape));
+      { const side = within ? widthM * 0.75 : Math.min(widthM, 3); return group(slab(side, side, 0.15, t?.color ?? "#9e9e9e", shape)); }
   }
 }
 

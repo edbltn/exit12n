@@ -127,6 +127,15 @@ describe("a model and its outline agree (Brook 5, 2026-11-20: a building that st
     // and at its largest the comfort station is one and a half of that, not the same building in a bigger square
     expect(scaleOf("comfort-station", 15)).toBeCloseTo(13.2, 2);
   });
+  it("leaves a stored proposal beyond its type's limits looking as it did (nothing saved is redrawn bigger or smaller)", () => {
+    const kit = new ModelKit();
+    const long = (id: string, w: number) => { const size = new Box3().setFromObject(pointObject(kit, id, w, "square")).getSize(new Vector3()); return Math.max(size.x, size.z); };
+    expect(long("comfort-station", 35.3)).toBeCloseTo(8.8, 2);   // production's, 2026-11-20: its real size, as before
+    expect(long("food-truck", 32.8)).toBeCloseTo(6.62 * 3, 2);    // three times the model, as before
+    expect(long("add-bench", 7.6)).toBeCloseTo(1.8 * 3, 2);
+    expect(long("public-art", 40)).toBeCloseTo(3, 2);
+    expect(long("add-tree", 40)).toBeCloseTo(40, 1);              // a tree's crown always spanned its drawing
+  });
 });
 
 describe("lane paint", () => {
