@@ -117,7 +117,7 @@ VITEST_EXCLUDE=""
 the_unit_gates() {
   GATE0="$(now)"
   job types npx tsc --noEmit
-  job vitest npx vitest run $VITEST_EXCLUDE
+  set -f; job vitest npx vitest run $VITEST_EXCLUDE; set +f   # (the pattern goes to vitest as it is written, not as the shell would expand it)
   job pytest .venv/bin/python -m pytest -q
   job tree .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
 }
@@ -148,10 +148,11 @@ TOKEN="$(gcloud auth print-access-token)"
 releases() { FAST_LANE_TOKEN="$TOKEN" node "$HERE/75-keep-the-releases.mjs" "$@"; }
 # What is live: the pointer's release and page, the API's build, bundle and serving revision, the site copy's build.
 read_what_is_live() {
-  gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format=json > "$RUN/service.json" &
-  releases current --env "$ENVIRONMENT" --with-generation > "$RUN/pointer-live.json" &
-  ( curl -fsS -m 10 "$SITE/$FOLDER/build.json?t=$RANDOM$RANDOM" > "$RUN/site.json" 2>/dev/null || echo null > "$RUN/site.json" ) &
-  wait
+  local asked=""
+  gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format=json > "$RUN/service.json" & asked="$asked $!"
+  releases current --env "$ENVIRONMENT" --with-generation > "$RUN/pointer-live.json" & asked="$asked $!"
+  ( curl -fsS -m 10 "$SITE/$FOLDER/build.json?t=$RANDOM$RANDOM" > "$RUN/site.json" 2>/dev/null || echo null > "$RUN/site.json" ) & asked="$asked $!"
+  wait $asked || true   # these three, not the gate's jobs that a light gate has already started (an empty file is how a failure shows, below)
   API_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["status"]["url"])' "$RUN/service.json")"
   python3 - "$RUN/service.json" > "$RUN/service.txt" <<'PY'
 import json, sys

@@ -39,6 +39,8 @@ interface World {
   load?: "fails";
   /** A go that is there before the command runs: its token, what it is for and when it was given. */
   go?: string;
+  /** The unit tests take four seconds. */
+  unitTests?: "slow";
 }
 const HEAD_SHA = `abc1234${"0".repeat(33)}`;
 
@@ -74,7 +76,8 @@ exit 0`);
   fake(join(dir, "30-publish-the-site.sh"), `echo "the site's copy is published" >> "${calls}"`);
   fake(join(dir, "85-roll-back-a-release.sh"), `echo "rolled back: $* (the turn asked for: $EXIT12N_TURN_WHAT)" >> "${calls}"`);
   // the gates
-  fake(join(bin, "npx"), `case "$*" in *vitest*) ${world.vitest === "fails" ? 'echo " FAIL  a test"; exit 1' : "exit 0"} ;; esac; exit 0`);
+  // (the unit tests say what they were asked to run, when they start and when they end)
+  fake(join(bin, "npx"), `case "$*" in *vitest*) echo "the unit tests start: $*" >> "${calls}"; ${world.unitTests === "slow" ? "sleep 4;" : ""} echo "the unit tests end" >> "${calls}"; ${world.vitest === "fails" ? 'echo " FAIL  a test"; exit 1' : "exit 0"} ;; esac; exit 0`);
   fake(join(root, ".venv", "bin", "python"), "exit 0");
   // Cloud Run
   fake(join(bin, "gcloud"), `
@@ -217,7 +220,10 @@ describe.concurrent("the ship command", () => {
     }, 60_000);
 
     it("flips with no headless stage before it, then checks the load a phone makes at the environment's own address, then refreshes the site's copy", async () => {
-      const r = await ship({ lane: staging });
+      const r = await ship({ lane: staging, unitTests: "slow" });
+      // the unit tests, without the deploy tools' own, start before the build and run beside it and the look at what is live
+      const beside = ["the unit tests start: vitest run --exclude 70-deploy-the-prototype/**", "the page is built", "the unit tests end"];
+      expect(r.did.filter((d) => beside.includes(d))).toEqual(beside);
       const order = ["the turn is taken", "the page is built", "a candidate revision is deployed with no traffic", "traffic rev-new",
         "the pointer is signed, on generation 42, for the API on rev-new", "the pointer is flipped", "the load is checked, at https://sphericalharmonics.org/riverside/", "the site's copy is published"];
       expect(r.did.filter((d) => order.includes(d))).toEqual(order);
@@ -245,6 +251,8 @@ describe.concurrent("the ship command", () => {
     it("keeps the full gate, before the flip, where the environment does not ask for the light one", async () => {
       const r = await ship({ lane: { branch: "staging" } });
       expect(r.did).toContain("the headless gate ran");
+      const after = ["the page is built", "the unit tests start: vitest run"]; // every unit test, once the page is built
+      expect(r.did.filter((d) => after.includes(d))).toEqual(after);
       expect(r.did.some((d) => d.startsWith("the load is checked"))).toBe(false);
       expect(r.status).toBe(0);
     }, 60_000);
