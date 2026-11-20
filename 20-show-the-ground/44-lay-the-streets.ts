@@ -14,6 +14,7 @@
 // shown; without step 15's surfaces-ground.json the terrain shows its own grass and litter.
 import { BufferAttribute, BufferGeometry, Group, type IUniform, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from "three";
 import { SCAN_DATA_URL, fetchBinary, fetchOptionalJson, surfaceMeshSchema, type SurfaceMesh } from "./15-read-the-data-files";
+import { sinkTheGroundUnder } from "./30-shape-the-terrain";
 import { glslColour as glsl, palette } from "./38-choose-the-palette";
 import { GROUND_SHADING, type SurfaceUniforms } from "./40-drape-the-ortho";
 import { tilingDefines } from "./41-hide-the-tiling";
@@ -39,6 +40,14 @@ export function decodeTile(tile: SurfaceMesh["tiles"][number], vertices: Int16Ar
     index[t] = a; index[t + 1] = (a + indices[k + 1]!) & 0xffff; index[t + 2] = (a + indices[k + 2]!) & 0xffff;
   }
   return { position, code, index };
+}
+
+/** Whether the terrain is lowered under a surface class where it stands over it (30-shape-the-terrain's
+ *  sinkTheGroundUnder; Brook, 2026-11-20: ground showing through the road at a berm): every class but the river (5: flat,
+ *  and its shore is the terrain's to draw) and the curbs' faces (6: upright). */
+export function sinksTheGround(code: number): boolean {
+  const k = Math.round(code);
+  return k !== 5 && k !== 6;
 }
 
 /** The draw order: the surfaces, then the markings over them (the ground's names, 62-letter-the-ground, come after). */
@@ -195,8 +204,17 @@ async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean)
   const mat = streetMaterial(shared, lines);
   const group = new Group();
   group.name = lines ? "markings" : "surfaces";
+  let done = 0;
+  let sunk = 0, sinkMs = 0;
   for (const tile of meta.tiles) {
     const { position, code, index } = decodeTile(tile, vertices, indices);
+    // the terrain's own vertices that stand over this tile's surfaces go just under them (a few thousand in all)
+    if (!lines) {
+      const t0 = performance.now();
+      sunk += sinkTheGroundUnder(position, index, (at) => sinksTheGround(code[index[at]!]!));
+      sinkMs += performance.now() - t0;
+      if (++done % 4 === 0) await new Promise((r) => setTimeout(r, 0)); // a breath for the page between tiles
+    }
     const geo = new BufferGeometry();
     geo.setAttribute("position", new BufferAttribute(position, 3));
     geo.setAttribute("aCode", new BufferAttribute(code, 1));
@@ -209,6 +227,7 @@ async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean)
     mesh.renderOrder = lines ? STREETS_ORDER.markings : STREETS_ORDER.surfaces;
     group.add(mesh);
   }
+  if (!lines) { group.userData.groundVerticesSunk = sunk; group.userData.groundSinkMs = Math.round(sinkMs); } // for the probes
   return group;
 }
 

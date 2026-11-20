@@ -3,6 +3,10 @@
 // with its own vertices at full resolution (few enough for 16-bit indices), a skirt hung
 // below its edges, and an index buffer per stride; the level of detail picks a stride per
 // tile from its distance to the camera, and three.js frustum-culls the tiles.
+// A surface draped on the terrain model on a coarser mesh than these tiles (the streets: 2 m triangles, 3 cm up) lies
+// under the ground wherever the ground bends between its corners, and the ground showed through it in triangles
+// (Brook, 2026-11-20: "where the roadway berm meets the landscape"). `sinkTheGroundUnder` lowers the drawn terrain's
+// vertices there to just under the surface; the heights everything stands on (the grid's) are not touched.
 import { Box3, BufferAttribute, BufferGeometry, Frustum, Matrix4, Mesh, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
 import type { GroundGrid } from "./20-load-the-ground";
 
@@ -25,6 +29,84 @@ export interface TileOptions {
   tileCells?: number;
 }
 
+/** The tiles laid for one grid, and where its vertices are: column c at x0 + c·dx, row r at y0 + r·dy (local metres). */
+export interface LaidGrid { tiles: TerrainTile[]; x0: number; dx: number; y0: number; dy: number; width: number; height: number; tileCells: number; at: Map<number, TerrainTile> }
+const LAID: LaidGrid[] = [];
+/** Every grid's tiles laid so far (the terrain, finest first as the ground builds them). */
+export function laidGround(): readonly LaidGrid[] { return LAID; }
+
+/** How far under a draped surface the ground is put where it stood over it (m), and how far beyond a triangle's edges
+ *  its plane is still taken (in the triangle's own barycentric units: a quarter of its size, half a metre of a 2 m one),
+ *  so the ground beside a surface's edge does not lean back over it. */
+const SINK_CLEAR_M = 0.02, SINK_REACH = 0.25;
+
+/** Lower the drawn terrain under a draped surface: every terrain vertex under one of its triangles (`position` in the
+ *  world frame, x east, y up, z south; `index` three per triangle) that stands higher than the triangle's plane less
+ *  SINK_CLEAR_M is put there, in every tile that holds it, and a tile edge's skirt goes down with it. `take` says
+ *  which triangles count (given a triangle's place in `index`; all of them without it). Only the drawn mesh changes,
+ *  never the grid's heights. Says how many vertices it lowered. */
+export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike<number>, take?: (at: number) => boolean, laid: readonly LaidGrid[] = LAID): number {
+  let lowered = 0;
+  const dirty = new Set<TerrainTile>();
+  for (const g of laid) {
+    const lower = (c: number, r: number, target: number): void => {
+      let hit = false;
+      // the tile it is in, and the one before when it is on a shared edge
+      for (let tr = Math.floor(r / g.tileCells), kr = 0; kr < 2; kr++, tr--) {
+        if (kr && (r % g.tileCells !== 0 || r === 0)) break;
+        for (let tc = Math.floor(c / g.tileCells), kc = 0; kc < 2; kc++, tc--) {
+          if (kc && (c % g.tileCells !== 0 || c === 0)) break;
+          const t = g.at.get(tr * 65536 + tc);
+          if (!t) continue;
+          const ci = c - t.c0, ri = r - t.r0;
+          if (ci < 0 || ri < 0 || ci >= t.nc || ri >= t.nr) continue;
+          const pos = (t.mesh.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, i = ri * t.nc + ci;
+          if (pos[i * 3 + 1]! <= target) continue;
+          pos[i * 3 + 1] = target;
+          hit = true;
+          dirty.add(t);
+          // its skirt's vertices: north, south, west, east, after the grid's own
+          const skirts = [ri === 0 ? ci : -1, ri === t.nr - 1 ? t.nc + ci : -1, ci === 0 ? 2 * t.nc + ri : -1, ci === t.nc - 1 ? 2 * t.nc + t.nr + ri : -1];
+          for (const k of skirts) if (k >= 0) { const j = (t.gridVertices + k) * 3 + 1; pos[j] = Math.min(pos[j]!, target - SKIRT_M); }
+        }
+      }
+      if (hit) lowered++;
+    };
+    for (let at = 0; at + 2 < index.length; at += 3) {
+      if (take && !take(at)) continue;
+      const a = index[at]! * 3, b = index[at + 1]! * 3, c = index[at + 2]! * 3;
+      const ax = position[a]!, ay = -position[a + 2]!, bx = position[b]!, by = -position[b + 2]!, cx = position[c]!, cy = -position[c + 2]!;
+      const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      if (Math.abs(det) < 1e-6) continue; // on edge from above (a curb's face)
+      // the grid's vertices in the triangle's box, a reach beyond it
+      const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx), minY = Math.min(ay, by, cy), maxY = Math.max(ay, by, cy);
+      const padX = (maxX - minX) * SINK_REACH, padY = (maxY - minY) * SINK_REACH;
+      const cA = (minX - padX - g.x0) / g.dx, cB = (maxX + padX - g.x0) / g.dx, rA = (minY - padY - g.y0) / g.dy, rB = (maxY + padY - g.y0) / g.dy;
+      const c0 = Math.max(0, Math.ceil(Math.min(cA, cB))), c1 = Math.min(g.width - 1, Math.floor(Math.max(cA, cB)));
+      const r0 = Math.max(0, Math.ceil(Math.min(rA, rB))), r1 = Math.min(g.height - 1, Math.floor(Math.max(rA, rB)));
+      if (c0 > c1 || r0 > r1) continue;
+      const ah = position[a + 1]!, bh = position[b + 1]!, ch = position[c + 1]!;
+      for (let r = r0; r <= r1; r++) {
+        const y = g.y0 + r * g.dy;
+        for (let col = c0; col <= c1; col++) {
+          const x = g.x0 + col * g.dx;
+          const wb = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, wc = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det, wa = 1 - wb - wc;
+          if (wa < -SINK_REACH || wb < -SINK_REACH || wc < -SINK_REACH) continue;
+          lower(col, r, wa * ah + wb * bh + wc * ch - SINK_CLEAR_M);
+        }
+      }
+    }
+  }
+  for (const t of dirty) {
+    const geo = t.mesh.geometry;
+    geo.getAttribute("position").needsUpdate = true;
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    t.box.copy(geo.boundingBox!);
+  }
+  return lowered;
+}
+
 export interface TerrainTile {
   mesh: Mesh<BufferGeometry, Material>;
   /** The tile's box in world metres (for its distance to the camera). */
@@ -36,6 +118,8 @@ export interface TerrainTile {
   gridVertices: number;
   /** The stride drawn now. */
   stride: number;
+  /** Its first column and row in the grid, and how many vertices it has each way. */
+  c0: number; r0: number; nc: number; nr: number;
 }
 
 /** Sampled positions along a tile side of n vertices at a stride: 0, s, 2s, … and always the last. */
@@ -163,7 +247,11 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
     const mesh = new Mesh(geo, material);
     mesh.name = `tile-${c0}-${r0}`;
     mesh.matrixAutoUpdate = false;
-    tiles.push({ mesh, box, indexFor, verticesFor, gridVertices, stride: s0 });
+    tiles.push({ mesh, box, indexFor, verticesFor, gridVertices, stride: s0, c0, r0, nc, nr });
+  }
+  if (width > 1 && height > 1) {
+    LAID.push({ tiles, x0: xs[0]!, dx: (xs[width - 1]! - xs[0]!) / (width - 1), y0: ys[0]!, dy: (ys[height - 1]! - ys[0]!) / (height - 1), width, height, tileCells,
+      at: new Map(tiles.map((t) => [(t.r0 / tileCells) * 65536 + t.c0 / tileCells, t])) });
   }
   return tiles;
 }
