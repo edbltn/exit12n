@@ -1,0 +1,1 @@
+../15-scan-the-structures/62-clip-surface-tiles.py
