@@ -25,12 +25,20 @@ import urllib.error
 
 def expected_backfill(rows):
     """Public GET exposes vote phases but not cast times: preserve that limitation explicitly."""
-    ordered = sorted(enumerate(rows), key=lambda x: (x[1].get('createdAt') or 0, x[0]))
-    counts, phases = {}, {}
-    for _, row in ordered:
-        user = row['authorId']
-        phases[row['id']] = counts.get(user, 0)
-        counts[user] = counts.get(user, 0) + 1
+    removals = {'remove-tree', 'remove-court', 'remove-playground', 'remove-plaza', 'remove-path', 'remove-road', 'remove-building'}
+    groups, phases = {}, {}
+    for index, row in enumerate(rows):
+        if row.get('typeId') not in removals:
+            groups.setdefault(row['authorId'], []).append((index, row))
+    for group in groups.values():
+        if all(row.get('createdAt', 0) > 0 for _, row in group):
+            group.sort(key=lambda pair: (pair[1]['createdAt'], pair[0]))
+        for phase, (_, row) in enumerate(group):
+            phases[row['id']] = phase
+    for index, row in enumerate(rows):
+        if row['id'] not in phases:
+            group = groups.get(row['authorId'], [])
+            phases[row['id']] = sum(other.get('createdAt', 0) < row['createdAt'] for _, other in group) if row.get('createdAt') else sum(i < index for i, _ in group)
     return phases
 
 
@@ -99,7 +107,9 @@ class Oracle:
                 indices[key] = len(feeds)
                 feeds.append(feed)
             people.append({'voter': who, 'me': me, 'expectedPhase': self.phase[who], 'feedIndex': indices[key]})
-        self.snapshots.append({'step': step, 'people': people, 'feeds': feeds, 'feed': answers[0][2]})
+        status, joints = self.request('GET', '/joints', self.people[0])
+        assert status == 200, (status, joints)
+        self.snapshots.append({'step': step, 'people': people, 'feeds': feeds, 'feed': answers[0][2], 'joints': joints})
 
     def place_batch(self, people, step, path=False):
         bodies = []
@@ -143,26 +153,49 @@ class Oracle:
                 self.last_vote.pop(who, None)
         self.observe(step)
 
+    def joint_votes(self):
+        members = list(self.rows)[:2]
+        status, joint = self.request('POST', '/joints', self.people[0], {'members': members})
+        assert status == 200, (status, joint)
+        for direction in (1, 0):
+            with futures.ThreadPoolExecutor(max_workers=len(self.people)) as pool:
+                replies = list(pool.map(lambda who: self.request('PUT', '/joints/' + joint['id'] + '/votes', who,
+                    {'submissionIds': members, 'dir': direction}), self.people))
+            for who, (status, row) in zip(self.people, replies):
+                assert status == 200, (status, row)
+                own = [v for v in row['votes'] if v['voterId'] == self.author[who]]
+                self.check('R4', len(own) == (2 if direction else 0) and all(v['phase'] == self.phase[who] for v in own),
+                    'linked vote' if direction else 'linked unvote', own, self.phase[who])
+            self.observe('concurrent linked votes' if direction else 'concurrent linked unvotes')
+
     def run(self):
         self.observe('newcomers')
         self.place_batch(self.people, 'simultaneous first objects')
         self.place_batch(self.people, 'simultaneous paths', path=True)
         self.votes(1, 'seeded votes')
         self.votes(0, 'seeded unvotes')
+        self.joint_votes()
         self.place_batch([self.people[0], self.people[0]], 'two tabs of one visitor')
         who = self.people[0]
         sid = next(sid for sid, (owner, _) in self.rows.items() if owner == who)
         body = self.rows[sid][1]
-        status, response = self.request('DELETE', '/submissions/' + sid, who)
-        assert status == 204, (status, response)
+        status, response = self.request('PUT', '/submissions/' + sid + '/placement', who, {'active': False})
+        assert status == 200, (status, response)
         self.phase[who] -= 1
-        self.observe('undo placement by deletion')
+        self.observe('explicit placement undo')
         _, me = self.request('GET', '/me', who)
-        self.check('R7', me['phase'] == self.phase[who], 'undo placement by deletion', me, self.phase[who])
-        status, row = self.request('POST', '/submissions', who, body)
-        assert status == 201, (status, row)
+        self.check('R7', me['phase'] == self.phase[who], 'explicit placement undo', me, self.phase[who])
+        status, row = self.request('PUT', '/submissions/' + sid + '/placement', who, {'active': True})
+        assert status == 200, (status, row)
         self.phase[who] += 1
         self.observe('redo placement')
+        # Duplicate simultaneous undo/redo deliveries change the active count once.
+        for active in (False, True):
+            with futures.ThreadPoolExecutor(max_workers=4) as pool:
+                replies = list(pool.map(lambda _: self.request('PUT', '/submissions/' + sid + '/placement', who, {'active': active}), range(4)))
+            assert all(status == 200 for status, _ in replies), replies
+            self.phase[who] += 1 if active else -1
+            self.observe('four duplicate ' + ('redos' if active else 'undos'))
         # Lost-response retries from two tabs must not allocate a second placement.
         with futures.ThreadPoolExecutor(max_workers=2) as pool:
             replies = list(pool.map(lambda _: self.request('POST', '/submissions', who, body), range(2)))
@@ -185,7 +218,7 @@ class Oracle:
 
 
 @contextlib.contextmanager
-def stack(worktree, port, with_source=False, commit="HEAD"):
+def stack(worktree, port, with_source=False, commit="HEAD", admin_token=None):
     import pgserver
     with tempfile.TemporaryDirectory(prefix='phase-') as folder:
         root = Path(folder) / 'source'
@@ -198,6 +231,8 @@ def stack(worktree, port, with_source=False, commit="HEAD"):
             env = os.environ.copy()
             marker = 'phase-test-' + uuid.uuid4().hex
             env.update(EXIT12N_BUILD=marker)
+            if admin_token:
+                env['EXIT12N_ADMIN_EMAILS'] = 'phase-admin@example.test'
             env.update(EXIT12N_DATABASE_URL=pg.get_uri(), EXIT12N_RATE_LIMITS='off', VOTE_COUNT_IDENTITY='device', VOTE_IDENTITY_SALT='isolated-phase-test-only')
             paths = [str(root / p) for p in ('10-fetch-the-ground', '15-scan-the-structures', '40-vote-on-proposals', '60-describe-hotspots')]
             launch = 'import sys,runpy;sys.path[:0]=' + repr(paths) + ';runpy.run_path(' + repr(str(root/'00-set-up/05-find-numbered-modules.py')) + ');import uvicorn;uvicorn.run("serve_the_votes:app",host="127.0.0.1",port=' + str(port) + ',log_level="warning")'
@@ -216,6 +251,15 @@ def stack(worktree, port, with_source=False, commit="HEAD"):
                         time.sleep(.1)
                 else:
                     raise RuntimeError('API did not start')
+                if admin_token:
+                    import hashlib
+                    import psycopg
+                    now = int(time.time() * 1000)
+                    with psycopg.connect(pg.get_uri()) as con:
+                        con.execute("INSERT INTO users(id,kind,placements,created_at,email) VALUES (%s,'account',0,%s,%s)",
+                                    ('phase-test-admin', now, 'phase-admin@example.test'))
+                        con.execute('INSERT INTO sessions(token_hash,user_id,created_at,last_seen) VALUES (%s,%s,%s,%s)',
+                                    (hashlib.sha256(admin_token.encode()).hexdigest(), 'phase-test-admin', now, now))
                 api = f'http://127.0.0.1:{port}/api'
                 yield (api, root) if with_source else api
         finally:
