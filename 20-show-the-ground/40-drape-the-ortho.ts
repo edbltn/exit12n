@@ -385,7 +385,7 @@ export const GROUND_SHADING = `${SURFACE_PARS}\n${GROUND_PARS}`;
 /** Patch a structure's or an object's material (Lambert, instanced or not) so it takes the tiers' look: greyed on the
  *  board beyond the easement like the ground under it, at full colour in the easement; `saturation` under 1 also
  *  quiets its colour (the placed objects'). Idempotent: the first patch of a material holds. */
-export function patchTierMaterial(material: Material, shared: SurfaceUniforms, saturation = 1): void {
+export function patchTierMaterial(material: Material, shared: SurfaceUniforms, saturation = 1, clipToBoard = false): void {
   const m = material as Material & { userData: { exit12nTier?: boolean; exit12nPatched?: boolean } };
   if (m.userData.exit12nTier || m.userData.exit12nPatched) return;
   m.userData.exit12nTier = true;
@@ -402,18 +402,19 @@ vExitWorld = (modelMatrix * exitWorld).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vExitWorld;\n${SURFACE_PARS}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+${clipToBoard ? "if (tierDistances(localOf(vExitWorld)).g > 0.0) discard;" : ""}
 diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), diffuseColor.rgb, ${saturation.toFixed(3)});
 diffuseColor.rgb = shadeByTier(diffuseColor.rgb, tierDistances(localOf(vExitWorld)));`);
   };
-  m.customProgramCacheKey = () => `exit12n-tier-${saturation.toFixed(3)}`;
+  m.customProgramCacheKey = () => `exit12n-tier-${saturation.toFixed(3)}-${clipToBoard}`;
   m.needsUpdate = true;
 }
 
 /** Every material under an object, patched for the tiers' look (the ghost of a placement keeps its own, unpatched). */
-export function shadeByTier(root: Object3D, shared: SurfaceUniforms, saturation = 1): void {
+export function shadeByTier(root: Object3D, shared: SurfaceUniforms, saturation = 1, clipToBoard = false): void {
   root.traverse((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh || mesh.userData.ghost) return;
-    for (const mat of ([] as Material[]).concat(mesh.material)) patchTierMaterial(mat, shared, saturation);
+    for (const mat of ([] as Material[]).concat(mesh.material)) patchTierMaterial(mat, shared, saturation, clipToBoard);
   });
 }

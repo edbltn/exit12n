@@ -89,3 +89,8 @@ export function edgeTheBoard(rings: readonly XY[][], heightAt: (x: number, y: nu
   mesh.matrixAutoUpdate = false;
   return mesh;
 }
+
+/** The compact Exit 12N board has no exposed cut wall; other areas retain their existing skirt. */
+export function boardSkirtForArea(areaKey: string, rings: readonly XY[][], heightAt: (x: number, y: number) => number, lowestZ: number): Mesh | null {
+  return areaKey ? edgeTheBoard(rings, heightAt, lowestZ) : null;
+}
