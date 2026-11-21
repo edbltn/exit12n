@@ -2244,3 +2244,39 @@ describe("the proposals a suggestion in the window is about (68)", () => {
     expect(changes).toHaveLength(2);
   });
 });
+
+describe("moving a placed shape from where it was grabbed", () => {
+  it("carries the shape by the grab's offset, so it does not jump to the pointer", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    await t.setStyle({ typeId: "food-truck" });
+    const dot = await t.placeDot(at(10, 10));
+    expect(t.beginMove(dot.id, at(12, 9))).toBe(true); // grabbed 2 m east and 1 m south of its middle
+    t.moveTo(at(22, 19));
+    expect(t.selected()!.coords[0]![0]).toBeCloseTo(20, 6);
+    expect(t.selected()!.coords[0]![1]).toBeCloseTo(20, 6);
+    expect((await store.list())[0]!.coords[0]).toEqual([10, 10, 0]); // not saved mid-drag
+    await t.endMove();
+    expect((await store.list())[0]!.coords[0]![0]).toBeCloseTo(20, 6);
+  });
+  it("stops at the editable area's edge by where the shape would stand, not where the pointer is", async () => {
+    const { t } = tool();
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 10));
+    t.beginMove(dot.id, at(5, 10)); // grabbed 5 m west of the middle
+    t.moveTo(at(97, 10)); // the pointer is inside, the shape would stand at 102: outside
+    await t.endMove();
+    expect(t.selected()!.coords[0]![0]).toBeCloseTo(10, 6);
+  });
+  it("saves one undoable move per release (a press that never moved saves nothing)", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 10));
+    t.beginMove(dot.id, at(10, 10));
+    t.moveTo(at(11, 10)); t.moveTo(at(15, 10)); t.moveTo(at(30, 10));
+    await t.endMove();
+    expect((await store.list())[0]!.coords[0]![0]).toBeCloseTo(30, 6);
+    t.beginMove(dot.id, at(30, 10));
+    expect(await t.endMove()).toBeNull();
+  });
+});

@@ -8,11 +8,10 @@
 // along it, and on its bends and ends: a bend made or moved there, an end moved, its leg
 // re-routed) or a kite, and click a bend to
 // remove it; move a placed shape by dragging it, resize it by its selection box's corners and
-// turn it by its stem, move it by the selection box's top-edge grip, and only so (no wheel, pinch or key turns or sizes it).
-// Every
+// turn it by its stem, and only so (no wheel, pinch or key turns or sizes it). Every
 // drawing is a Submission, saved with its author's + the moment it is put down. A refused point
-// flashes the boundary near it. My drawings answer a drag whoever has voted on them; someone
-// else's once it is selected, the change saved as a new drawing of mine with my + (a fork);
+// flashes the boundary near it. My drawings answer a drag whoever has voted on them; a drag on someone
+// else's pans the map (a change to theirs is saved as a new drawing of mine with my + (a fork));
 // either only where nothing (a scanned tree, a building) stands in front of it. What is already
 // there can be proposed about too (65): in Select, a tree, court, playground, plaza or walk path
 // under the pointer wears its "here today" outline and tag; a click opens its panel (Remove,
@@ -35,6 +34,7 @@ import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
+import { routeAPress, type PressOn } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
@@ -423,7 +423,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (g.kind === "ghost") { ghostToCamera(first); return; }
     // group mode: two fingers are the camera's (pan and pinch), so the box one finger began is let go, drawing nothing
     if (g.kind === "box") { endGesture(true); ground.rig.beginPan(first); return; }
+    // a press on an object that two fingers turn out to be pinching selected nothing: the selection goes back
+    const back = !g.dragged ? g.selBefore : undefined;
     endGesture(true);
+    if (back !== undefined) tool.reselectQuietly(back);
     ground.rig.beginPan(first);
   }
   /** The finger holding the ghost goes to the camera instead (a pan after all, or a second finger off the ghost): the
@@ -514,16 +517,18 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   container.addEventListener("pointerdown", (ev) => {
     pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
     secondFinger(ev);
-    // Exit 12N's move grip can overlap a neighbour on a phone. In Select several, that press belongs to the
-    // selection beneath the grip, not to editing the selected drawing. Keep the existing area builds unchanged.
-    if (!import.meta.env.VITE_AREA && FEATURES.multiSelect && app.state.groupMode && tool.mode === "select" && !app.state.menu
-      && ev.button === 0 && ev.isPrimary && !gesture && ev.target instanceof Element && ev.target.closest(".handle")) {
+    // In Select several a press on a handle (it can overlap a neighbour on a phone) belongs to the selection beneath it,
+    // not to editing the selected drawing. Keep the existing area builds unchanged.
+    const severalMode = FEATURES.multiSelect && app.state.groupMode, modifier = FEATURES.multiSelect && modified(ev);
+    if (!import.meta.env.VITE_AREA && severalMode && tool.mode === "select" && !app.state.menu
+      && ev.button === 0 && ev.isPrimary && !gesture && ev.target instanceof Element && ev.target.closest(".handle")
+      && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on: "handle" }) === "box") {
       take(ev, "box", null);
       return;
     }
     if (ev.target !== canvas || ev.button !== 0 || !ev.isPrimary || gesture) return;
     // a selection box: Shift, Ctrl or Cmd held, or "Select several" on (a tap toggles, a drag draws it); otherwise the camera has the press
-    if (FEATURES.multiSelect && tool.mode === "select" && (modified(ev) || app.state.groupMode) && !app.state.menu) {
+    if (tool.mode === "select" && !app.state.menu && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on: "empty" }) === "box") {
       take(ev, "box", null);
       return;
     }
@@ -552,17 +557,19 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (tool.mode !== "select") return;
-    // The canvas is always the map, including a selected drawing's body. Point and line edits begin at their
-    // selection-box or waypoint handles, which stop propagation before this listener sees the press.
+    // A press on one of my placed objects takes it (it is selected, and a drag carries it from where it was grabbed; let
+    // go without a drag it only selects); anywhere else the map keeps the press, with or without a selection. A line's
+    // edits and a box's resize and turn begin at their own handles, which stop propagation before this listener.
+    const p = ground.pick(ev.clientX, ev.clientY);
+    const hit = p ? grabbable(ev.clientX, ev.clientY, p) : null;
+    const on: PressOn = !hit ? "empty" : hit.kind === "line" ? "line" : tool.editable(hit) ? (hit.id === tool.selectedId ? "mine-selected" : "mine") : hit.id === tool.selectedId ? "theirs-selected" : "theirs";
+    if (p && hit && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on }) === "move" && tool.beginMove(hit.id, { lat: p.lat, lon: p.lon })) take(ev, "move", hit.id);
   }, { capture: true });
+  const pointerOf = (ev: PointerEvent): "mouse" | "touch" | "pen" => ev.pointerType === "touch" ? "touch" : ev.pointerType === "pen" ? "pen" : "mouse";
   function startHandleDrag(ev: PointerEvent, subId: string, kind: HandleKind, index: number): void {
     if (ev.button !== 0 || gesture) return;
     const s = tool.subs.get(subId);
     if (!s) return;
-    if (kind === "move") {
-      if (tool.beginMove(subId)) take(ev, "move", subId);
-      return;
-    }
     if (kind === "start" || kind === "end" || kind === "bend") {
       if (tool.mode !== "select") tool.setMode("select"); // a hovered line's kite, with Draw path armed
       const w = s.waypoints?.[kind === "start" ? 0 : kind === "end" ? s.waypoints.length - 1 : index];

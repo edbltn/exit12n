@@ -335,10 +335,14 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   stands whole and opaque with the ground cut out under its base and no footprint colour (check 72); squares can be
   rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
   24, 27, 72 and 20's box steps.
-- Phone navigation (11/21): a one-finger drag always pans the map, including from a selected proposal's body; the box's
-  top-edge grip moves it, corners and remaining edges resize it, and its stem turns it. Page scale is locked through the
+- Phone navigation (11/21): a one-finger drag from empty ground, from someone else's proposal or from a path always
+  pans the map, with or without a selection. A drag that starts on one of your own placed objects moves it instead (it
+  follows the finger from where it was grabbed; a press without a drag only selects), on touch as with a mouse; there is
+  no move dot (Eric, 11/21: "click and drag on the placed object to move the object in select and move mode"). Only the
+  box's corners and edges resize it and its stem turns it. In Select several a drag draws the white box, and two fingers
+  always pinch and twist the map. Page scale is locked through the
   viewport, touch-action and WebKit gesture-default prevention, while the map retains its own pinch and twist. Verify:
-  `39-steer-on-a-phone.mjs`.
+  `39-steer-on-a-phone.mjs` (the camera and the object move on a phone).
 - The Tales "Add description" is gone (11/4, "people can just add a note when they create the
   proposal"); step 60 itself was removed with the hotspots (11/21).
 - Hover text fires at once (11/4): a small plate under any control the moment the pointer enters it, the control's own
@@ -649,4 +653,4 @@ Conflicting top-map ties go back to the spec's search (Eric, 11/21 16:53, replac
 
 Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, placement Undo goes back and Redo advances again; unvoting does neither. The map admits own placements and other people’s earlier placements, ranked using votes up to the viewed turn. Only admins have turn navigation or Show all. The backfill is migration 101, with a read-only local rehearsal command.
 
-- Exit 12N group selection takes precedence over an overlapping move grip, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.
+- Exit 12N group selection takes precedence over an overlapping box handle, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.

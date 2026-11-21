@@ -51,8 +51,9 @@ The scale sits in the bottom left (above the sheet under 900 px): a line over a 
 
 ## The camera
 
-A selected proposal's body remains map surface: its box's top grip moves it,
-corners and edges resize it, and its stem turns it. The viewport caps page
+The map is the camera's from empty ground, from someone else's proposal and from a path, selected or not; only a press on
+one of the visitor's own placed objects is the object's (a drag moves it, `30-draw-proposals/46-route-a-press.ts`
+decides), and a box's corners and edges resize and its stem turns. The viewport caps page
 scale, and WebKit gesture defaults are refused after pointer handling, so
 pinch and twist stay map gestures.
 
