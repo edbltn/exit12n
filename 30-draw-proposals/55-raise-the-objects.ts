@@ -36,7 +36,7 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, asShown, nameOf, withinLimits, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped } from "@vote-on-proposals/15-model-each-proposal";
+import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped, type Front } from "@vote-on-proposals/15-model-each-proposal";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 import type { ShownPin } from "./57-pin-every-proposal";
@@ -126,16 +126,33 @@ export function isPad(feet: [number, number][]): boolean {
 /** How a point object stands: its base height, and how deep a pad's skirt runs below it (0 for furniture). */
 export interface Stance { y: number; skirtM: number }
 
-/** Where a point object stands (local metres, turned clockwise from north by rotationDeg). A pad stands at the ground
- *  at its centre, never below it, its skirt reaching down to its lowest corner (at most MAX_SKIRT_M); furniture on feet
+/** How many points across a pad's footprint are read for its ground: the corners, the edges' middles and what lies
+ *  between (a hump on an edge, a ridge across the middle, is no corner). */
+const PAD_SAMPLES = 5;
+
+/** Where a point object stands (local metres, turned clockwise from north by rotationDeg). A pad (a court, a plaza, a
+ *  stage) stands on a plinth: its top at the highest ground under its footprint, so no part of it is in the hill, its
+ *  skirt (the plinth's wall) down to the lowest ground, at most MAX_SKIRT_M. Where the ground falls more than that
+ *  under it, the pad stays MAX_SKIRT_M over the lowest ground, never lower than the ground at its centre, and its
+ *  uphill end goes into the hill (Morwenna, 2026-11-20: "some things disappear into the hill"). Furniture on feet
  *  settles by them (settleHeight). */
 export function standOn(heightAt: (x: number, y: number) => number, x: number, y: number, feet: [number, number][], rotationDeg: number): Stance {
   if (!isPad(feet)) return { y: settleHeight(heightAt, x, y, feet, rotationDeg), skirtM: 0 };
   const turn = (rotationDeg * Math.PI) / 180;
-  const corners = feet.map(([dx, dy]) => heightAt(x + dx * Math.cos(turn) + dy * Math.sin(turn), y - dx * Math.sin(turn) + dy * Math.cos(turn))).filter(Number.isFinite);
-  const low = corners.length ? Math.min(...corners) : NaN, centre = heightAt(x, y);
-  const at = Number.isFinite(centre) ? centre : low;
-  return { y: at, skirtM: Number.isFinite(low) ? Math.min(MAX_SKIRT_M, Math.max(0, at - low)) : 0 };
+  const xs = feet.map((f) => f[0]), ys = feet.map((f) => f[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < PAD_SAMPLES; i++) for (let j = 0; j < PAD_SAMPLES; j++) {
+    const dx = x0 + ((x1 - x0) * i) / (PAD_SAMPLES - 1), dy = y0 + ((y1 - y0) * j) / (PAD_SAMPLES - 1);
+    const h = heightAt(x + dx * Math.cos(turn) + dy * Math.sin(turn), y - dx * Math.sin(turn) + dy * Math.cos(turn));
+    if (!Number.isFinite(h)) continue;
+    low = Math.min(low, h); high = Math.max(high, h);
+  }
+  const centre = heightAt(x, y);
+  if (!Number.isFinite(low)) return { y: centre, skirtM: 0 };
+  const top = Math.min(high, low + MAX_SKIRT_M);
+  const at = Number.isFinite(centre) ? Math.max(centre, top) : top;
+  return { y: at, skirtM: Math.min(MAX_SKIRT_M, Math.max(0, at - low)) };
 }
 
 /** The steepest a long thing on legs or wheels leans with the ground (degrees): about a 21 % grade. */
@@ -564,7 +581,7 @@ export function solidBaseOf(s: Submission, obj: Object3D): SolidBase | null {
 export class DrawingObjects {
   readonly group = new Group();
   readonly kit = new ModelKit();
-  private readonly built = new Map<string, { key: string; obj: Object3D; topM?: number }>();
+  private readonly built = new Map<string, { key: string; obj: Object3D; topM?: number; front?: Front }>();
   private label: CSS2DObject | null = null;
   private queued = false;
   private ghostObj: { key: string; obj: Object3D } | null = null;
@@ -692,6 +709,15 @@ export class DrawingObjects {
         this.built.set(s.id, b);
         this.group.add(b.obj);
       }
+    }
+    // the selected drawings' draped surfaces lie over the others of their kind, the one under the pointer next
+    // (15's drapeOrder): the order only, nothing moves or changes colour
+    const chosen = new Set(this.tool.selectedIds());
+    for (const [id, b] of this.built) {
+      const front: Front | undefined = chosen.has(id) ? "selected" : id === this.hoverId ? "hovered" : undefined;
+      if (b.front === front) continue;
+      b.front = front;
+      stackDraped(b.obj, id, front);
     }
     // the cut mask's bases: every solid object placed and shown, selected or not, faint or not (a ghost cuts nothing)
     solidBases.clear();

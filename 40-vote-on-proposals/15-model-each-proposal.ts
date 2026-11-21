@@ -119,12 +119,19 @@ export const DRAPE_LIFT_M = 0.08;
  *  first, so the narrower one is never hidden; the same size to a centimetre in the order of their ids. */
 const DRAPE_ORDERS = { area: { from: 2.2, capM: 100 }, line: { from: 2.6, capM: 30 }, span: 0.3 } as const;
 export type DrapedKind = "area" | "line";
-export function drapeOrder(kind: DrapedKind, sizeM: number, id = ""): number {
+/** Where a draped surface stands in its kind's order: normally by size, but the one selected, and the one under the
+ *  pointer, lie over every other of their kind (Morwenna, 2026-11-20: "hard to decipher what's being proposed when they
+ *  overlap too much"), the selected over the hovered. Still under the other kind (a path shows across a selected lawn)
+ *  and the highlights, and still by id when two are selected, so no two tie. */
+export type Front = "hovered" | "selected";
+export function drapeOrder(kind: DrapedKind, sizeM: number, id = "", front?: Front): number {
   const { from, capM } = DRAPE_ORDERS[kind], steps = capM * 100, step = DRAPE_ORDERS.span / steps;
   const narrower = steps - Math.round(Math.min(capM, Math.max(0, sizeM)) * 100);
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return from + narrower * step + ((h >>> 0) / 4294967296) * step * 0.9;
+  const unit = (h >>> 0) / 4294967296;
+  if (front) return from + DRAPE_ORDERS.span + (front === "selected" ? 0.004 : 0.002) + unit * 0.0009;
+  return from + narrower * step + unit * step * 0.9;
 }
 /** Mark a mesh as a draped surface of this kind and size, in its place in the order (until its drawing's id is known). */
 function draped<T extends Mesh>(m: T, kind: DrapedKind, sizeM: number): T {
@@ -132,9 +139,10 @@ function draped<T extends Mesh>(m: T, kind: DrapedKind, sizeM: number): T {
   m.renderOrder = drapeOrder(kind, sizeM);
   return m;
 }
-/** Give an object's draped surfaces their place in the order among others of their size: by the drawing's id. */
-export function stackDraped<T extends Object3D>(obj: T, id: string): T {
-  obj.traverse((o) => { const d = o.userData.draped as { kind: DrapedKind; sizeM: number } | undefined; if (d) o.renderOrder = drapeOrder(d.kind, d.sizeM, id); });
+/** Give an object's draped surfaces their place in the order among others of their size: by the drawing's id, and in
+ *  front when its drawing is the selected one or the one under the pointer. */
+export function stackDraped<T extends Object3D>(obj: T, id: string, front?: Front): T {
+  obj.traverse((o) => { const d = o.userData.draped as { kind: DrapedKind; sizeM: number } | undefined; if (d) o.renderOrder = drapeOrder(d.kind, d.sizeM, id, front); });
   return obj;
 }
 
