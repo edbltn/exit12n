@@ -100,27 +100,32 @@ describe("framing inside what the panel leaves of the map", () => {
     expect(shiftForInset(base, { right: 0, bottom: 0, viewW: 1280, viewH: 800 })).toEqual(base);
     expect(landsAt(base, { right: 0, bottom: 0 })).toEqual({ x: 640, y: 400 });
   });
-  it("a window at the left (Exit 12N's, 2026-11-21): the thing stands in the middle of the map at its right, whatever the heading", () => {
-    for (const headingDeg of [0, 30, 200]) expect(landsAt({ ...base, headingDeg }, { left: 398, right: 0, bottom: 0 })).toEqual({ x: 839, y: 400 });   // (398 + 1280) / 2
+  // Eric, 2026-11-21: a clicked object comes to the centre of the screen, not the top. Where a pane covers the centre, the centre of what is left.
+  const within = (at: { x: number; y: number }, x: number, y: number, W: number, H: number) => {
+    expect(Math.abs(at.x - x)).toBeLessThanOrEqual(0.04 * W);
+    expect(Math.abs(at.y - y)).toBeLessThanOrEqual(0.04 * H);
+  };
+  it("a window at the left of a 1280 desk leaves the screen's centre uncovered: the thing stands at the centre, whatever the heading and distance", () => {
+    for (const headingDeg of [0, 30, 200]) for (const distance of [60, 140, 450])
+      within(landsAt({ ...base, headingDeg, distance }, { left: 398, right: 0, bottom: 0 }), 640, 400, 1280, 800);
   });
-  it("a panel at the right: the thing stands in the middle of the map at its left", () => {
-    for (const headingDeg of [0, 30, 200]) expect(landsAt({ ...base, headingDeg }, { right: 380, bottom: 0 })).toEqual({ x: 450, y: 400 });           // (1280 - 380) / 2
+  it("a wide window that covers the centre: the thing stands in the middle of the map at its right", () => {
+    for (const headingDeg of [0, 30, 200]) within(landsAt({ ...base, headingDeg }, { left: 800, right: 0, bottom: 0 }), 1040, 400, 1280, 800);
   });
-  it("moves the focus by half what is covered, in metres at the focus, and leaves the distance", () => {
-    const got = shiftForInset(base, { left: 398, right: 0, bottom: 0, viewW: 1280, viewH: 800 });
-    const mpp = (2 * 140 * Math.tan((25 * Math.PI) / 180)) / 800;
-    expect(Math.hypot(got.x - base.x, got.y - base.y)).toBeCloseTo(199 * mpp, 6);
-    expect(got.distance).toBe(140);
-  });
-  it("a phone's sheet at the bottom: the thing stands in the map above it, whatever the heading", () => {
+  it("a panel at the right of a desk, narrow or wide", () => {
     for (const headingDeg of [0, 30, 200]) {
-      const at = landsAt({ ...base, headingDeg }, { right: 0, bottom: 420, viewW: 390, viewH: 844 } as never, 390, 844);
-      expect(at.x).toBe(195);
-      // the sheet's top is at 424: the thing is well clear of it, near the middle of the map above (212; the shift is
-      // the flat-ground half, so a low camera lands it a little under the middle, never under the sheet)
-      expect(at.y).toBeGreaterThan(150);
-      expect(at.y).toBeLessThan(424 - 100);
+      within(landsAt({ ...base, headingDeg }, { right: 380, bottom: 0 }), 640, 400, 1280, 800);
+      within(landsAt({ ...base, headingDeg }, { right: 800, bottom: 0 }), 240, 400, 1280, 800);
     }
+  });
+  it("a phone's sheet of 0, 200 or 331 px leaves the centre uncovered: the thing stands at the centre of the screen", () => {
+    for (const bottom of [0, 200, 331]) for (const headingDeg of [0, 30, 200]) for (const distance of [60, 140, 450])
+      within(landsAt({ ...base, headingDeg, distance }, { right: 0, bottom }, 390, 844), 195, 422, 390, 844);
+  });
+  it("a phone's tall sheet (600 px) covers the centre: the thing stands in the middle of the map above it", () => {
+    // not at 60 m: the camera is nearly level there (20°), a pixel that high meets the ground beyond reach, and the shift stops at 3 distances
+    for (const headingDeg of [0, 30, 200]) for (const distance of [140, 450])
+      within(landsAt({ ...base, headingDeg, distance }, { right: 0, bottom: 600 }, 390, 844), 195, 122, 390, 844);
   });
 });
 

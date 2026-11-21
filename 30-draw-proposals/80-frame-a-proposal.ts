@@ -2,7 +2,8 @@
 // along a path, facing the long side of a court or any oblong place, from the downhill side on a slope, never from
 // inside a building or under the viaduct's deck, and otherwise with the least turn from where the camera faces now.
 // Pure: the ground's heights and what stands over it come in as functions (00 wires the terrain and the structures).
-import { pitchDegFor, type Pose } from "@show-the-ground/35-rig-the-camera";
+import { PerspectiveCamera, Vector3 } from "three";
+import { RIG, pitchDegFor, placeCamera, type Pose } from "@show-the-ground/35-rig-the-camera";
 
 /** What framing needs of a drawing (a Submission is one). */
 export interface Framed {
@@ -111,22 +112,32 @@ export function framePose(s: Framed, ctx: FrameContext): Pose {
 /** What a panel covers of the map, in CSS px (the panel's `inset()`), and the view's size. */
 export interface ViewInset { left?: number; right: number; bottom: number; viewW: number; viewH: number }
 
-/** The pose that puts the framed thing in the middle of the map that is left over, not under the panel: the focus (the
- *  screen's middle) moves across the screen by half the difference of what is covered at the two sides (away from a
- *  window at the left, Exit 12N's since 2026-11-21, so the thing stands at its right; away from a panel at the right),
- *  and toward the camera by half what is covered at the bottom (the thing then stands above a phone's sheet), in
- *  ground metres at the focus (a screen's pixel
- *  is 2·d·tan(fov/2)/height metres, and a metre up the screen is 1/sin(pitch) metres along the ground). The camera
- *  stands at the heading from the focus (35's placeCamera), so on the ground toward the camera is (sin h, cos h) and
- *  the screen's left is (cos h, -sin h): the
- *  test beside this projects the thing through that camera and says where it lands. */
+/** Where on a screen's axis the framed thing stands: the screen's centre, unless a pane covers it (or comes within
+ *  `CLEAR_SHARE` of the size of it), and then the middle of what is left. */
+const CLEAR_SHARE = 0.06;
+export function standAt(size: number, coveredLow: number, coveredHigh: number): number {
+  const centre = size / 2, m = CLEAR_SHARE * size;
+  return centre >= coveredLow + m && centre <= size - coveredHigh - m ? centre : (coveredLow + size - coveredHigh) / 2;
+}
+
+/** The pose that puts the framed thing at the centre of the screen, or, where a panel covers the centre (a tall sheet,
+ *  a wide window), at the middle of the map it leaves (Eric, 2026-11-21: a clicked object comes to the centre, not the
+ *  top). The pose's focus is the screen's middle, so the focus moves by where a ray through the wanted pixel meets
+ *  the ground at the thing's height, found with the rig's own camera (35's placeCamera, the same fov and pitch): a
+ *  rigid move of the camera, so the thing lands exactly there at any heading, tilt and distance, not by an estimate
+ *  of metres to a pixel. The test beside this projects the thing through that camera and says where it lands. */
 export function shiftForInset(pose: Pose, inset: ViewInset, fovDeg = 50): Pose {
   const left = inset.left ?? 0;
   if (!left && !inset.right && !inset.bottom) return pose;
-  const mpp = (2 * pose.distance * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(1, inset.viewH);
-  const h = rad(pose.headingDeg), sin = Math.max(0.2, Math.sin(rad(pitchDegFor(pose.distance))));
-  const toLeft = ((left - inset.right) / 2) * mpp, along = ((inset.bottom / 2) * mpp) / sin;
-  return { ...pose, x: pose.x + Math.cos(h) * toLeft + Math.sin(h) * along, y: pose.y - Math.sin(h) * toLeft + Math.cos(h) * along };
+  const W = Math.max(1, inset.viewW), H = Math.max(1, inset.viewH);
+  const tx = standAt(W, left, inset.right), ty = standAt(H, 0, inset.bottom);
+  const cam = new PerspectiveCamera(fovDeg, W / H, 1, 1e6);
+  placeCamera(cam, pose, 0, pitchDegFor(pose.distance), { ...RIG, fovDeg });
+  const ray = new Vector3((tx / W) * 2 - 1, 1 - (ty / H) * 2, 0.5).unproject(cam).sub(cam.position);
+  if (ray.y >= -1e-6) return pose; // the wanted pixel is at or above the horizon: nothing to land on
+  const t = -cam.position.y / ray.y, hitX = cam.position.x + ray.x * t, hitY = -(cam.position.z + ray.z * t);
+  const dx = pose.x - hitX, dy = pose.y - hitY, far = 3 * pose.distance, len = Math.hypot(dx, dy), k = len > far ? far / len : 1;
+  return { ...pose, x: pose.x + dx * k, y: pose.y + dy * k };
 }
 
 /** The pose that frames several proposals at once (a joint): their centres' middle, far enough to hold their spread. */
