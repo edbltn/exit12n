@@ -4,11 +4,13 @@
 // file that does not match fails loudly with its name and the field. Binaries are fetched
 // from their `.gz` sibling and inflated in the browser when the server did not do it.
 import { z } from "zod";
-import { dataUrl } from "./12-know-the-area";
+import { dataUrl, groundViewName } from "./12-know-the-area";
 
 /** Where the data folders are served: under the app's base path, in dev and in a build (an area's own files are in a folder of its key). */
 export const GROUND_DATA_URL = dataUrl("10-fetch-the-ground");
 export const SCAN_DATA_URL = dataUrl("15-scan-the-structures");
+export const groundViewUrl = (file: "site.json" | "streets.json") => GROUND_DATA_URL + groundViewName(file);
+export const groundFileList = (key?: string) => ["region.json", groundViewName("site.json", key), groundViewName("streets.json", key)];
 
 const xy = z.tuple([z.number(), z.number()]);
 const latLon = z.object({ lat: z.number(), lon: z.number() });

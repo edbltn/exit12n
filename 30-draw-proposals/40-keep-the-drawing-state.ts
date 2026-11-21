@@ -332,18 +332,18 @@ export class DrawingTool {
    *  after an undo or a redo by its fade; otherwise the hotspot step's view and width fade, and the top map's (this
    *  phase's losers faint, the rest hidden). */
   strength(s: Submission): number {
-    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
+    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
     if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
     return this.opacityOf(s) * topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId, protectedIds: this.protectedIds });
   }
   /** How strongly an object stands (a translucent copy while it fades in or out, or is a faint loser on the top map):
    *  1 unless it is fading, and not the hotspot step's fade (their objects stay whole). */
   objectStrength(s: Submission): number {
-    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
+    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
     if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
     return topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId, protectedIds: this.protectedIds });
   }

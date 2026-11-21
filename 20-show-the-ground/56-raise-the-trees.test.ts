@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, type InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
+import { BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, type InstancedMesh, type Material, Matrix4, Mesh, MeshLambertMaterial, MeshStandardMaterial, Quaternion, Vector3 } from "three";
 import { TREE_LOD, TREE_SCALE, TREE_TONE, TRUNK_SINK_M, canopyOf, isConifer, levelFor, modelledTrees, treeForm, treeMeshes, treeSize, treeVariant, treesFromTable, type TreeRow, type TreeTone, type TreeVariant } from "./56-raise-the-trees";
 
 describe("treeForm", () => {
@@ -69,6 +69,24 @@ describe("modelledTrees", () => {
     expect(instancesOf(g, "full")).toBe(4); // three scanned deciduous trees and one census tree
     expect(instancesOf(g, "medium")).toBe(4);
     expect(g.chunks.reduce((n, c) => n + (c.levels.crowns.children[0] as InstancedMesh).count, 0)).toBe(4);
+  });
+  it("can use two instanced models for every tree at every distance, including conifers", () => {
+    const trees: TreeRow[] = Array.from({ length: 40 }, (_, i) => [i * 3.7, i * 1.3, 0, 10, 2, null, i === 0 ? "Pinus strobus" : null]);
+    const g = modelledTrees(trees, [], () => 0, levels(variant(4, 6), variant(5, 7)), 1e4, undefined, { allModels: true });
+    expect(instancesOf(g, "full")).toBe(40);
+    expect(g.chunks[0]!.levels.full.children.length).toBe(2);
+    g.update(new Vector3(0, 50, 0));
+    g.update(new Vector3(5000, 50, 0));
+    expect(g.chunks[0]!.levels.full.visible).toBe(true);
+    expect(g.chunks[0]!.levels.crowns.children).toHaveLength(0);
+  });
+  it("shades the low-poly models with facets while leaving the regular models unchanged", () => {
+    const trees: TreeRow[] = [[0, 0, 0, 10, 2, null, null]];
+    const regular = modelledTrees(trees, [], () => 0, levels(variant(4, 6)), 150);
+    const low = modelledTrees(trees, [], () => 0, levels(variant(4, 6)), 150, undefined, { allModels: true });
+    const material = (g: typeof regular) => (g.chunks[0]!.levels.full.children[0] as InstancedMesh).material as MeshLambertMaterial;
+    expect(material(regular).flatShading).toBe(false);
+    expect(material(low).flatShading).toBe(true);
   });
   it("shows each chunk at the level its distance calls for, and holds it until it is well past the line", () => {
     const g = modelledTrees([[0, 0, 0, 10, 2, null, null], [1000, 0, 0, 10, 2, null, null]], [], () => 0, levels(variant(4, 6)), 150);

@@ -53,15 +53,17 @@ import numpy as np
 from clean_the_bare_earth import clean_dem
 from draw_the_park_area import build_park_area
 from draw_the_study_areas import build_study_area
+from simplify_perf import build as build_compact_extent
 from fetch_the_surfaces import fetch_streets, fetch_surfaces, write_planimetrics, write_streets
 from find_what_is_in_the_park import find_what_is_in_the_park
 from gather_the_site import build_site
 from measure_in_local_metres import ORIGIN, Box, box_around, box_of, lon_lat_of, point_in_polygons
-from pick_the_area import current_area, data_folder
+from pick_the_area import EXIT12N_ORIGIN, current_area, data_folder
 from read_the_sources import (
     ORTHO_MAX_PX, USER_AGENT, fetch_footprints, fetch_ortho, fetch_osm_site, fetch_park_pieces, fetch_ramp, fetch_study_area_pieces, fetch_trees,
     ortho_px_for, overpass, read_dem,
 )
+from trim_view_data import write_view_data
 from write_the_ground import grid_meta, pack_existing, write_heights, write_meta, write_region, write_site, write_web_ortho
 
 HERE = Path(__file__).resolve().parent
@@ -136,12 +138,38 @@ def read_study_area_sources(client: httpx.Client) -> tuple[dict, str, dict, dict
     return ramp, ramp_source, pieces, used
 
 
+def middle_grid_files(area, inner: Box, board_bbox: list[float]) -> list[str]:
+    """The compact Exit 12N board needs no second grid when the inner grid contains it with room to sample."""
+    if area is not None:
+        return ["heights-middle.json"]
+    board = Box(*board_bbox).expanded(4.0)
+    covered = inner.west <= board.west and inner.south <= board.south and inner.east >= board.east and inner.north >= board.north
+    return [] if covered else ["heights-middle.json"]
+
+
+def compact_exit12n_region(region: dict, pieces: dict, streets: dict | None) -> dict:
+    """Apply the pinned Exit 12N land and campus boundary using the available street linework."""
+    origin = region["origin"]
+    if (origin["lat"], origin["lon"]) != EXIT12N_ORIGIN:
+        raise ValueError("compact Exit 12N extent requires its original coordinate origin")
+    # The rough fetch pass precedes live street fetching; the repository's checked-in linework supplies its cuts.
+    lines = streets if streets is not None else json.loads((HERE / "data" / "streets.json").read_text())
+    # Some 125th Street cut segments lie outside the compact fetch box. Pin the source linework so a
+    # later full fetch or --region-only does not lose its own boundary after writing a narrower streets.json.
+    reference = json.loads((HERE / "41-street-cuts-perf.json").read_text())["ways"]
+    ids = {way["id"] for way in reference}
+    lines = {**lines, "ways": [way for way in lines["ways"] if way["id"] not in ids] + reference}
+    source = {"pieces": pieces, "streets": lines, "ease": json.loads((HERE / "easement.geojson").read_text()), "region": region}
+    return build_compact_extent(source)["region"]
+
+
 def draw_study_areas(ramp: dict, pieces: dict, origin: tuple[float, float], margin_m: float, planimetrics: list[dict], streets: dict | None,
                      rough: bool = False) -> dict:
-    """Exit 12N's easement and neighbourhood, or the park area's park and board (47-draw-the-park-area.py)."""
+    """Exit 12N's compact board, or the park area's unchanged board (47-draw-the-park-area.py)."""
     if AREA:
         return build_park_area(AREA, pieces, planimetrics)
-    return build_study_area(ramp, pieces, origin, margin_m, planimetrics, streets, **({"research": None, "rough": True} if rough else {}))
+    region = build_study_area(ramp, pieces, origin, margin_m, planimetrics, streets, **({"research": None, "rough": True} if rough else {}))
+    return compact_exit12n_region(region, pieces, streets)
 
 
 def study_areas(client: httpx.Client, origin: tuple[float, float], margin_m: float, planimetrics: list[dict], streets: dict,
@@ -176,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     a = arguments(argv)
     if a.pack_only:
         print(json.dumps(pack_existing(a.out), indent=1))
+        if not AREA: write_view_data(a.out)
         return 0
     origin = (a.center_lat, a.center_lon)
     if a.surfaces_only:
@@ -185,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
             streets = fetch_streets(Box(w, s_, e, n), client, origin)
         write_planimetrics(a.out / "planimetrics.json", surfaces)
         write_streets(a.out / "streets.json", streets)
+        if not AREA: write_view_data(a.out)
         print(f"wrote {a.out / 'planimetrics.json'}: {surfaces['counts']}; streets.json: {len(streets['ways'])} ways")
         return 0
     if a.in_the_park_only:
@@ -199,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
             region = study_areas(client, origin, a.margin_m, json.loads((a.out / "planimetrics.json").read_text())["polygons"],
                                  json.loads((a.out / "streets.json").read_text()))
         write_region(a.out / "region.json", region)
+        if not AREA: write_view_data(a.out)
         return 0
     a.out.mkdir(parents=True, exist_ok=True)
     with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
@@ -230,13 +261,14 @@ def main(argv: list[str] | None = None) -> int:
         with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
             write_in_the_park(a.out, origin, client, footprints)
     meta = write_grid(a.out, "heights", "ortho.jpg", "inner", arr, actual, jpg, origin,
-                      regionFile="region.json", coarserFiles=["heights-middle.json"])  # the context is not the viewer's
+                      regionFile="region.json", coarserFiles=middle_grid_files(AREA, actual, region["neighbourhood"]["bboxLonLat"]))
     write_grid(a.out, "heights-middle", "ortho-middle.jpg", "middle", marr, mactual, mjpg, origin)
     write_grid(a.out, "heights-context", "ortho-context.jpg", "context", carr, cactual, cjpg, origin)
     site = build_site(ramp, ramp_source, a.margin_m, origin, osm, trees, footprints)
     write_site(a.out / "site.json", site)
     write_planimetrics(a.out / "planimetrics.json", surfaces)
     write_streets(a.out / "streets.json", streets)
+    if not AREA: write_view_data(a.out)
     print(f"wrote {a.out}: inner {arr.shape[::-1]} ({arr.nbytes/1e6:.1f} MB), middle {marr.shape[::-1]} ({marr.nbytes/1e6:.1f} MB), "
           f"context {carr.shape[::-1]} ({carr.nbytes/1e6:.1f} MB), site.json: {len(site['trees'])} trees, {len(site['buildings'])} buildings, "
           f"{len(site['bridges'])} bridge ways, {len(site['features'])} features")

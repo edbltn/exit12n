@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GROUND_DATA_URL, fetchJson, siteSchema } from '@show-the-ground/15-read-the-data-files';
+import { fetchJson, groundViewUrl, siteSchema } from '@show-the-ground/15-read-the-data-files';
 import type { Region } from '@show-the-ground/25-mark-the-region';
 import { lineDistance, type XY, type RouteDomain } from './12-constrain-the-route';
 export interface SupportFeature { id: string; points: XY[]; widthM: number; raised?: boolean }
@@ -10,7 +10,7 @@ const streetsSchema=z.object({ways:z.array(z.object({id:z.number(),kind:z.string
  * 3.5 m per mapped lane, 2 lanes for unspecified streets, 1 for links/service;
  * paths 3 m. These are routing policy widths, not surveyed engineering clearance. */
 export async function loadSurfaceMap(region:Region):Promise<SurfaceMap> {
-  const [site,streets]=await Promise.all([fetchJson(GROUND_DATA_URL+'site.json',siteSchema),fetchJson(GROUND_DATA_URL+'streets.json',streetsSchema)]);
+  const [site,streets]=await Promise.all([fetchJson(groundViewUrl('site.json'),siteSchema),fetchJson(groundViewUrl('streets.json'),streetsSchema)]);
   return surfaceMapFromData(region.outlines,site,streets);
 }
 export function surfaceMapFromData(board:XY[][],site:z.infer<typeof siteSchema>,streets:z.infer<typeof streetsSchema>):SurfaceMap {

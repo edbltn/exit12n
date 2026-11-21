@@ -13,7 +13,7 @@ import {
 } from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
-import { AREA, FEATURES, type Area } from "./12-know-the-area";
+import { AREA, AREA_KEY, FEATURES, type Area } from "./12-know-the-area";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
@@ -29,7 +29,8 @@ import { Overlay } from "./45-paint-the-overlay";
 import { namedPlaces } from "./60-outline-the-site";
 import { letterTheGround, type GroundText } from "./62-letter-the-ground";
 import { raiseStructures, type Structures } from "./55-raise-the-structures";
-import { layOutTheChrome, type Chrome } from "./70-lay-out-the-chrome";
+import { buildingsStartOn } from "./69-default-buildings";
+import { BUILDINGS_KEY, layOutTheChrome, type Chrome } from "./70-lay-out-the-chrome";
 import { explainTheCamera } from "./75-explain-the-camera";
 import { pixelRatios } from "./77-mobile-render";
 import { holdTheMapBack, LOADING_LINE, MAP_WAIT_MS, sayWhatIsMissing, type Curtain } from "./46-reveal-the-map";
@@ -177,6 +178,10 @@ function cameraViews(region: Region, grid: GroundGrid, area: Area | null): Recor
 
 export async function showTheGround(app: App, container: HTMLElement, chrome: HTMLElement, rail: HTMLElement): Promise<Ground> {
   const params = new URLSearchParams(location.search);
+  // Set the first-visit default before the existing More-menu layer controls read app state.
+  let keptBuildings: string | null = null;
+  try { keptBuildings = localStorage.getItem(BUILDINGS_KEY); } catch { /* storage can be unavailable */ }
+  if (!buildingsStartOn(AREA_KEY, keptBuildings)) app.setLayer("buildings", false);
   // the controls are laid out first so the status line is there; everything but the name and that line stays hidden until the map shows
   let zoomLater: (dir: "in" | "out" | "home") => void = () => {};
   const chromeParts = layOutTheChrome(app, chrome, rail, { setLayer, zoom: (dir) => zoomLater(dir) }); // (setLayer is hoisted: the chrome sets the kept layer choices as it is laid out)

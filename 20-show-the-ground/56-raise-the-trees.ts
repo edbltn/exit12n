@@ -200,8 +200,8 @@ export function levelFor(distanceM: number, now: TreeLevel, lod = TREE_LOD): Tre
   return "crowns";
 }
 
-/** Every deciduous tree up close, in chunks `chunkM` square: each chunk holds its trees as City Edit's original
- *  models, as the medium models and as crowns, and shows one of them by its distance from the camera (`update`).
+/** Trees in chunks `chunkM` square. Riverside holds deciduous models at two LODs and crowns at distance;
+ *  the allModels option includes conifers and keeps the same models at every visible distance.
  *  A tree's variant and turn are chosen by its position (stable across loads); each model is scaled to the
  *  measured height and crown, its foot sunk TRUNK_SINK_M. Conifers keep their own crowns (treeMeshes). Matte, both
  *  sides of a face drawn as City Edit draws them; they cast no shadow. */
@@ -210,7 +210,7 @@ export class TreeChunks extends Group {
   /** Every instanced mesh with the trees its instances are, in order, and the matrices of those left out. */
   private readonly instances: { mesh: InstancedMesh; trees: PlacedTree[]; kept: Map<number, Matrix4> }[] = [];
   constructor(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number,
-    levels: TreeLevels, canopy: Color = BARE_CROWN, readonly chunkM = 150) {
+    levels: TreeLevels, canopy: Color = BARE_CROWN, readonly chunkM = 150, readonly options: { allModels?: boolean } = {}) {
     super();
     this.name = "models";
     const n = Math.min(levels.full.length, levels.medium.length);
@@ -223,20 +223,20 @@ export class TreeChunks extends Group {
     };
     for (const t of scanned) {
       const f = treeForm(t, groundAt);
-      if (f.conifer) continue;
+      if (f.conifer && !options.allModels) continue;
       add({ x: t[0], y: t[1], baseZ: f.baseZ, h: f.topZ - f.baseZ, crownR: f.crownR, crownBottomZ: f.crownBottomZ, turn: hash(t[0], t[1]), tint: hash(t[0], t[1], 3), variant: Math.floor(hash(t[0], t[1], 7) * n) % n });
     }
     for (const [x, y, dbh] of census) {
       const { heightM, crownM } = treeSize(dbh), z = groundAt(x, y);
       add({ x, y, baseZ: z, h: heightM, crownR: crownM, crownBottomZ: z + heightM - 1.8 * crownM, turn: hash(x, y), tint: hash(x, y, 3), variant: Math.floor(hash(x, y, 7) * n) % n });
     }
-    const paint = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
+    const paint = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, flatShading: !!options.allModels });
     const crownGeo = new IcosahedronGeometry(1, 0);
     const crownMat = new MeshLambertMaterial({ color: "#ffffff", flatShading: true, opacity: 0.5, alphaToCoverage: true });
     const o = new Object3D(), c = new Color();
     for (const trees of byChunk.values()) {
       const levelsOf: Record<TreeLevel, Group> = { full: new Group(), medium: new Group(), crowns: new Group() };
-      for (const level of ["full", "medium"] as const) {
+      for (const level of (options.allModels ? ["full"] as const : ["full", "medium"] as const)) {
         levelsOf[level].name = level;
         for (let vi = 0; vi < n; vi++) {
           const mine = trees.filter((t) => t.variant === vi);
@@ -259,27 +259,31 @@ export class TreeChunks extends Group {
           levelsOf[level].add(mesh);
         }
       }
-      const crowns = new InstancedMesh(crownGeo, crownMat, trees.length);
-      crowns.name = "crowns";
-      trees.forEach((t, i) => {
-        o.position.set(t.x, (t.crownBottomZ + t.baseZ + t.h) / 2, -t.y); o.scale.set(t.crownR, (t.baseZ + t.h - t.crownBottomZ) / 2, t.crownR);
-        o.rotation.set(0, t.turn * 6.28, 0); o.updateMatrix();
-        crowns.setMatrixAt(i, o.matrix);
-        crowns.setColorAt(i, c.copy(canopy).multiplyScalar(0.9 + 0.2 * t.tint));
-      });
-      crowns.instanceMatrix.needsUpdate = true;
-      if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
-      crowns.computeBoundingSphere();
-      this.instances.push({ mesh: crowns, trees, kept: new Map() });
-      levelsOf.crowns.name = "crowns";
-      levelsOf.crowns.add(crowns);
+      if (!options.allModels) {
+        const crowns = new InstancedMesh(crownGeo, crownMat, trees.length);
+        crowns.name = "crowns";
+        trees.forEach((t, i) => {
+          o.position.set(t.x, (t.crownBottomZ + t.baseZ + t.h) / 2, -t.y); o.scale.set(t.crownR, (t.baseZ + t.h - t.crownBottomZ) / 2, t.crownR);
+          o.rotation.set(0, t.turn * 6.28, 0); o.updateMatrix();
+          crowns.setMatrixAt(i, o.matrix);
+          crowns.setColorAt(i, c.copy(canopy).multiplyScalar(0.9 + 0.2 * t.tint));
+        });
+        crowns.instanceMatrix.needsUpdate = true;
+        if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+        crowns.computeBoundingSphere();
+        this.instances.push({ mesh: crowns, trees, kept: new Map() });
+        levelsOf.crowns.name = "crowns";
+        levelsOf.crowns.add(crowns);
+      }
       const group = new Group();
       group.name = "tree-chunk";
       group.add(levelsOf.full, levelsOf.medium, levelsOf.crowns);
-      levelsOf.full.visible = levelsOf.medium.visible = false;
+      levelsOf.full.visible = !!options.allModels;
+      levelsOf.medium.visible = false;
+      levelsOf.crowns.visible = !options.allModels;
       const box = new Box3();
       for (const t of trees) box.expandByPoint(new Vector3(t.x, t.baseZ, -t.y)).expandByPoint(new Vector3(t.x, t.baseZ + t.h, -t.y));
-      this.chunks.push({ group, levels: levelsOf, box, level: "crowns", trees: trees.length });
+      this.chunks.push({ group, levels: levelsOf, box, level: options.allModels ? "full" : "crowns", trees: trees.length });
       this.add(group);
     }
   }
@@ -306,6 +310,7 @@ export class TreeChunks extends Group {
 
   /** Show each chunk at the level its distance from the camera calls for; true when any chunk changed. */
   update(camera: Vector3, lod = TREE_LOD): boolean {
+    if (this.options.allModels) return false;
     let changed = false;
     for (const ch of this.chunks) {
       const level = levelFor(ch.box.distanceToPoint(camera), ch.level, lod);
@@ -321,6 +326,6 @@ export class TreeChunks extends Group {
 
 /** The up-close trees (see TreeChunks). */
 export function modelledTrees(scanned: TreeRow[], census: [number, number, number][], groundAt: (x: number, y: number) => number,
-  levels: TreeLevels, chunkM = 150, canopy: Color = BARE_CROWN): TreeChunks {
-  return new TreeChunks(scanned, census, groundAt, levels, canopy, chunkM);
+  levels: TreeLevels, chunkM = 150, canopy: Color = BARE_CROWN, options: { allModels?: boolean } = {}): TreeChunks {
+  return new TreeChunks(scanned, census, groundAt, levels, canopy, chunkM, options);
 }

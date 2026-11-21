@@ -67,8 +67,8 @@ def test_a_named_place_is_found_locally_without_the_model(store):
 
 
 def test_exit12n_is_the_area_with_no_key(store):
-    out = place(client(store, LevelModel()), "St. Clair entrance", area="").json()
-    assert out["place"]["label"] == "Saint Clair Place" and out["by"] == "local"
+    out = place(client(store, LevelModel()), "the Saint Clair stairs", area="").json()
+    assert out["place"]["label"] == "Saint Clair Stairs" and out["by"] == "local"
 
 
 def test_a_street_number_narrows_to_the_places_there(store):

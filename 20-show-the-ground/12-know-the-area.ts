@@ -14,6 +14,11 @@ export function dataUrl(step: string, key: string = AREA_KEY, base: string = DAT
   return `${base}${step}/data/${key ? `${key}/` : ""}`;
 }
 
+/** Exit 12N's browser sees conservative compact copies; other areas keep their original files. */
+export function groundViewName(file: "site.json" | "streets.json", key: string = AREA_KEY): string {
+  return key ? file : file.replace(".json", "-view.json");
+}
+
 const pose = z.object({ x: z.number(), y: z.number(), headingDeg: z.number(), distance: z.number().positive() });
 /** One named view, in local metres like the camera rig's `Pose`: the focus, the bearing from it to the camera, the distance. */
 export type AreaView = z.infer<typeof pose>;

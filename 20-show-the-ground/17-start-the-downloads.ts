@@ -6,7 +6,7 @@
 // everything else, and each step takes what has come (15-read-the-data-files' `downloadEarly`). The photos and textures are
 // images, started the way a page preloads one: the browser holds the request and the step's own request for the same address
 // joins it.
-import { GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly } from "./15-read-the-data-files";
+import { GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
 import { startTheTextures } from "./42-texture-the-surfaces";
 import { startTheTreeModels } from "./55-raise-the-structures";
 
@@ -19,7 +19,7 @@ export const SCAN_FILES = [
   "surfaces-ground.json", "surfaces-ground.i16.gz", "surfaces-ground.u16.gz", "surfaces-lines.json", "surfaces-lines.i16.gz", "surfaces-lines.u16.gz", "street-names.json",
 ] as const;
 /** And of the ground's folder, besides the two grids (whose files are named inside their descriptions). */
-export const GROUND_FILES = ["region.json", "site.json", "streets.json"] as const;
+export const GROUND_FILES = groundFileList();
 
 /** A grid's description says which files hold its heights and its photo, and which coarser grids go with it: start those as
  *  soon as it is in (the same choices 20-load-the-ground makes). Resolves when its files have come (or failed: the step that

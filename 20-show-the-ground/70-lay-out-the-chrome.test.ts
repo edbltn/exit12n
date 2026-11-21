@@ -1,3 +1,4 @@
+import { buildingsStartOn } from "./69-default-buildings";
 import { describe, expect, it } from "vitest";
 import { keyboardInset, tipPlace, tipsFor, WindowStates, EYE, EYE_SHUT, LIVE_WORDS, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, liveShows, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
 
@@ -28,6 +29,13 @@ describe("the View window", () => {
     expect(html).toContain('<div id="layers-key"></div>');
     expect(html).toMatch(/data-layer="trees" >/);
     expect(html).toMatch(/data-layer="buildings" checked>/);
+  });
+  it("offers one Buildings switch at the bottom, off on first visit and respecting saved choices", () => {
+    const html = (saved: string | null) => viewWindowHtml(["trees", "buildings", "bridges"].map((layer) => ({ layer, label: layer[0]!.toUpperCase() + layer.slice(1), count: layer, on: layer !== "buildings" || buildingsStartOn("", saved) })), true, true);
+    for (const saved of [null, "0", "1"]) expect(html(saved).match(/data-layer="buildings"/g)).toHaveLength(1);
+    expect(html(null)).toMatch(/data-layer="buildings" >/);
+    expect(html("1")).toMatch(/data-layer="buildings" checked>/);
+    expect(buildingsStartOn("riverside-85-120", null)).toBe(true);
   });
   it("puts three distinct layer switches at the bottom of the Exit 12N menu", () => {
     const layers = ["trees", "buildings", "bridges"].map((layer) => ({ layer, label: layer[0]!.toUpperCase() + layer.slice(1), count: layer, on: true }));
