@@ -562,8 +562,11 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
   my votes; Account adds Log out and, for the admin alone, an Admin section (Eric, 2026-11-21: "it's just my account panel if it's me"): the mode's switch, the turn stepper, Show every proposal and Debug, always there while signed in as admin; there is no separate Admin view, and `?panel=mine` and the old `?panel=admin` land here.
 - A proposal: the window's title is its name; then what it is, its family and author, the vote (− plain, + in the
-  accent, the tally beside it), Share, Copy, Details, and behind Details What it is, People, Other proposals here. On a
-  phone the vote is the sheet's foot and does not move when the sheet or Details opens.
+  accent, the tally beside it), then under them Share (a chain), Copy (two sheets) and Details (a > that turns down
+  when open), each an icon with its word as title and label, every button the bar's square (Eric, 2026-11-21); behind
+  Details What it is, People, Other proposals here. On a phone Details opens below the buttons inside the sheet, which
+  keeps its closed height (raised to 45% of the screen when it was lower, so some details show) and scrolls them; on a
+  desk the window grows to its max height, then scrolls.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
   empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
 - One strip directly under the bar, as wide as the bar and in its plate (`20-show-the-ground/81-keep-the-strip.ts`),
