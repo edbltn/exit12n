@@ -302,7 +302,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
 - A scale bar (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a quarter of the view
   ("50 m"), black with a 1 px white edge; an area without the camera's figure on the map (Riverside) also has a 1.75 m
-  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, standing just right of the panel's window where that covers the corner, above the sheet on a phone. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
+  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, with its own reserved place at the map's foot (`--scale-strip`) that the panel's window, the phone's sheet, the tip and the map's buttons stand above. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
 - Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
   on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
 - Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
@@ -335,10 +335,14 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   stands whole and opaque with the ground cut out under its base and no footprint colour (check 72); squares can be
   rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
   24, 27, 72 and 20's box steps.
-- Phone navigation (11/21): a one-finger drag always pans the map, including from a selected proposal's body; the box's
-  top-edge grip moves it, corners and remaining edges resize it, and its stem turns it. Page scale is locked through the
+- Phone navigation (11/21): a one-finger drag from empty ground, from someone else's proposal or from a path always
+  pans the map, with or without a selection. A drag that starts on one of your own placed objects moves it instead (it
+  follows the finger from where it was grabbed; a press without a drag only selects), on touch as with a mouse; there is
+  no move dot (Eric, 11/21: "click and drag on the placed object to move the object in select and move mode"). Only the
+  box's corners and edges resize it and its stem turns it. In Select several a drag draws the white box, and two fingers
+  always pinch and twist the map. Page scale is locked through the
   viewport, touch-action and WebKit gesture-default prevention, while the map retains its own pinch and twist. Verify:
-  `39-steer-on-a-phone.mjs`.
+  `39-steer-on-a-phone.mjs` (the camera and the object move on a phone).
 - The Tales "Add description" is gone (11/4, "people can just add a note when they create the
   proposal"); step 60 itself was removed with the hotspots (11/21).
 - Hover text fires at once (11/4): a small plate under any control the moment the pointer enters it, the control's own
@@ -380,7 +384,7 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
 - Two tiers (11/10): on screen the map, the name, More, and the dock along the bottom (Top proposals, the trees and
   buildings, Add on a phone, a slot for a microphone); under More the rest (the start view, How to move the
   view, Your name, About this map, Export, Mine and Others', Proposals, What's there, Colours). The bar never says
-  "Live" (only "Offline", on a desk). No name plate and, on a phone, no camera tip opens by itself; nobody is asked
+  "Live" or "Offline" (no live dot; Eric, 11/21). No name plate and, on a phone, no camera tip opens by itself; nobody is asked
   for a name before voting. 82 words of chrome on a phone's first open before, 12 after. done. Verify: check 38's Bar
   and Pixel; the shots in the shepherd's shots-mobile folder.
 - Eric's iPhone test of Riverside (11/16): a double tap on the location button turns the map to the phone's heading
@@ -415,8 +419,8 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
 - The path tool recovers from a dead routing worker, a missing aerial photo no longer blanks the board, the API is given
   up after 8 s at load (F-09, F-06, F-05). staged.
 - Presence: a blocked WebSocket writer is disconnected, every send has a deadline, a placement is acknowledged whatever
-  Postgres is doing, a page that cannot hear the others polls every 3 s and re-reads once on resync (a Live / Catching
-  up / Offline dot before Layers), a peer's ghost goes after 8 s of silence, the hub stops at shutdown (A-09, A-03,
+  Postgres is doing, a page that cannot hear the others polls every 3 s and re-reads once on resync (the bar shows no
+  dot for it), a peer's ghost goes after 8 s of silence, the hub stops at shutdown (A-09, A-03,
   A-14, F-12). staged.
 - The Clef resolver's cache key no longer aliases unrelated labels, and Clef is bounded (4 in flight, 2 s a name) so
   a slow answer never holds the votes (A-10, A-11). staged.
@@ -433,7 +437,9 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   API refuses it (a 4xx, said in the status line). The memory store is a buffer, not a mode: when /api/me does not
   answer at load, drawing starts at once and the API is asked again (2, 4, 8 ... 30 s); when it answers the store swaps
   and what was drawn is saved as this person's own with their +. A notice counts the drawings not saved yet, with Try
-  now. − on your own drawing (or Backspace / Delete with it selected, never in a text field) takes your + back; with no
+  now. The page never shows a browser's "Failed to fetch": a poll or
+  presence refresh that fails is silent and tried again after 3, 3, 6, 12 s, then every 15 s; however long the server is away nothing is said, and the bar never says Offline; a vote or
+  sign-in that fails says so in words about it ("Your vote didn't go through. Please try again."). − on your own drawing (or Backspace / Delete with it selected, never in a text field) takes your + back; with no
   + left it is hidden, never deleted, with a 5 s "Hidden. Undo" notice, then Show again in its card and a "Yours,
   hidden: N" rail line. No key or button sends a DELETE. staged. Verify: `npx vitest run 30-draw-proposals/40-keep-the-drawing-state`;
   the auditor's probes a to d in the 11/2 frontend-saves report (one unreproduced double withdrawal after an Undo under
@@ -563,7 +569,9 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
   path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
   thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
-  The map outlines what the suggestion is about.
+  The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
+  X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
+  function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
   empty list says what to do; the admin's stepper and Show every proposal are in the account view's Admin section, not here.
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
@@ -649,4 +657,4 @@ Conflicting top-map ties go back to the spec's search (Eric, 11/21 16:53, replac
 
 Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, placement Undo goes back and Redo advances again; unvoting does neither. The map admits own placements and other people’s earlier placements, ranked using votes up to the viewed turn. Only admins have turn navigation or Show all. The backfill is migration 101, with a read-only local rehearsal command.
 
-- Exit 12N group selection takes precedence over an overlapping move grip, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.
+- Exit 12N group selection takes precedence over an overlapping box handle, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.

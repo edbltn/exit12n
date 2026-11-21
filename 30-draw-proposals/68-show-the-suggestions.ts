@@ -4,8 +4,9 @@
 // those are in view, the nearby proposal a placement found, what I closed), and draw the one it chooses in the strip under
 // the bar (81): its words, its + and − (or its one button), and the X that closes it for the session. Pure but for
 // `mountSuggestions`, the strip's listeners.
-import { PANE_ICONS } from "@show-the-ground/78-build-a-pane";
+import { PANE_ICONS, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { countWords } from "./84-list-the-top-proposals";
 import type { Suggestion } from "./66-word-a-suggestion";
 import type { SuggestionInput } from "./67-choose-the-suggestions";
 
@@ -72,13 +73,19 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
   const name = escapeHtml(first.name);
   const live = isNearby(first) ? ` role="status" aria-live="polite"` : "";
   const buttons = first.kind === "vote-top-visible"
-    ? `<button type="button" class="strip-btn" id="suggest-plus" data-suggest="0" data-dir="up" title="Vote + on ${name}" aria-label="Vote + on ${name}">+</button>`
-      + `<button type="button" class="strip-btn" id="suggest-minus" data-suggest="0" data-dir="down" title="Vote − on ${name}" aria-label="Vote − on ${name}">−</button>`
-    : `<button type="button" class="strip-btn" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
+    ? voteHtml({
+      id: "suggest-vote", label: `Vote on ${first.name}`,
+      down: { id: "suggest-minus", attrs: `data-suggest="0" data-dir="down"`, title: `Vote − on ${name}`, aria: `Vote − on ${name}` },
+      up: { id: "suggest-plus", attrs: `data-suggest="0" data-dir="up"`, title: `Vote + on ${name}`, aria: `Vote + on ${name}` },
+      ...(first.votes === undefined ? {} : { count: { id: "suggest-count", text: countWords(first.votes) } }),
+    })
+    : `<button type="button" class="btn primary" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
+  const closeTitle = isNearby(first) ? "Keep mine" : "Not now";
   return `<div class="strip-suggest" id="suggestions">`
-    + `<span class="strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
-    + `<span class="strip-actions">${buttons}<button type="button" class="strip-btn strip-close" id="suggest-close" title="${isNearby(first) ? "Keep mine" : "Not now"}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></span>`
-    + (isNearby(first) ? `<p class="strip-why">${escapeHtml(first.body)}</p>` : "")
+    + `<h3 class="pane-label strip-label" id="suggest-label">Suggestion</h3>`
+    + `<span class="pane-lead strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
+    + `<span class="strip-actions">${buttons}<button type="button" class="icon-btn pane-close" id="suggest-close" title="${closeTitle}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></span>`
+    + (isNearby(first) ? `<p class="pane-hint strip-why">${escapeHtml(first.body)}</p>` : "")
     + `</div>`;
 }
 

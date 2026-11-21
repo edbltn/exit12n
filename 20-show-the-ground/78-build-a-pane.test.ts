@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROW_KINDS, doRow, goRow, paneFaults, paneHeadHtml, paneOutline, proposalRow, sectionHtml, switchInputRow, switchRow, valueRow } from "./78-build-a-pane";
+import { ROW_KINDS, doRow, goRow, paneFaults, paneHeadHtml, paneOutline, proposalRow, sectionHtml, switchInputRow, switchRow, valueRow, voteHtml } from "./78-build-a-pane";
 
 describe("the one header", () => {
   const html = paneHeadHtml({ title: "Top proposals", place: "EXIT 12N", ids: { title: "panel-title", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
@@ -149,5 +149,19 @@ describe("a row another step made, dressed as one of the five", () => {
     const { labelAndHint } = await import("./78-build-a-pane");
     expect(labelAndHint("Top proposals: the most voted")).toEqual({ label: "Top proposals", hint: "The most voted" });
     expect(labelAndHint("About this map")).toEqual({ label: "About this map" });
+  });
+});
+
+describe("voteHtml", () => {
+  const html = voteHtml({ id: "v", down: { id: "d", pressed: false, title: "Down", aria: "Down" }, up: { id: "u", pressed: true, title: "Up", aria: "Up" }, count: { id: "c", text: "+2" }, tally: { id: "t", html: "2 for" } });
+  it("stands − on the left, the count between, + on the right, the tally last", () => {
+    const at = (id: string) => html.indexOf(`id="${id}"`);
+    expect([at("d"), at("c"), at("u"), at("t")]).toEqual([at("d"), at("c"), at("u"), at("t")].sort((a, b) => a - b));
+    expect(html).toContain('class="btn down" id="d" aria-pressed="false"');
+    expect(html).toContain('class="btn up" id="u" aria-pressed="true"');
+  });
+  it("leaves out a state, a count or a tally it is not given", () => {
+    const bare = voteHtml({ down: { title: "D", aria: "D" }, up: { title: "U", aria: "U" } });
+    expect(bare).not.toMatch(/aria-pressed|class="count"|class="tally"/);
   });
 });

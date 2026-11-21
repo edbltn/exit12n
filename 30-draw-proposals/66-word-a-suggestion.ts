@@ -9,6 +9,8 @@ export interface Suggestion {
   title: string;
   /** One or two plain sentences: what happens if you do. */
   body: string;
+  /** A vote's count as the proposal view shows it (the proposal's net votes); none for a suggestion that is no vote. */
+  votes?: number;
   /** The button's words. */
   actionLabel: string;
   /** The proposal(s) it is about, to outline on the map while it shows. */

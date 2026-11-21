@@ -16,7 +16,7 @@ describe("the notices, newest first", () => {
   const none = new Map<string, Stamp>();
   it("stamps a row when it comes up, and orders the rows newest first", () => {
     let s = stampRows(none, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: false, text: "" }], 100);
-    s = stampRows(s, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: true, text: "Offline: 1 drawing not saved yet" }], 200);
+    s = stampRows(s, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: true, text: "1 drawing not saved yet" }], 200);
     expect(newestFirst(s)).toEqual(["draw", "status"]);
   });
   it("puts a row that says something new above the rest, and leaves one that says the same where it is", () => {
@@ -95,5 +95,12 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
   it("stands the suggestion's slot in the strip, not in the window", () => {
     expect(css).not.toMatch(/#rail\[data-panel\] > #suggest-slot/);
     expect(rule("body[data-one-bar] #notice-strip > #suggest-slot")).toContain("position: static");
+  });
+  it("draws the suggestion with the pane system's controls and type, and no sizes or colours of its own", () => {
+    expect(css).not.toContain("strip-btn");
+    const strip = [...css.matchAll(/^body\[data-one-bar\] \.strip-[^{]*\{([^}]*)\}/gm)].map((m) => m[1]).join(" ");
+    expect(strip).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|border:|background:|color:/i);   // the controls and the inks are the pane system's
+    const panes = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
+    expect(panes).toMatch(/^\.pane, #rail\[data-panel\], #notice-strip \{/m);   // the strip reads the panes' type tokens
   });
 });

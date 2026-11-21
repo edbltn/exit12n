@@ -408,7 +408,7 @@ export class DrawingTool {
   private reshape: Reshape | null = null;
   /** When the tool last changed a drawing in the store (a poll asked before then may carry the old version). */
   lastChangeAt = 0;
-  private move: { base: Submission; moved: boolean } | null = null;
+  private move: { base: Submission; moved: boolean; offset: [number, number] } | null = null;
   private readonly pathRoutes: Follower<LatLon>;
   private readonly reshapeRoutes: Follower<LatLon>;
 
@@ -887,11 +887,13 @@ export class DrawingTool {
   }
 
   // ── a placed shape: move, turn, resize ─────────────────────────────────
-  /** Grab a point I may shape to move it; false otherwise (the camera pans instead). */
-  beginMove(subId: string): boolean {
+  /** Grab a point I may shape to move it; false otherwise (the camera pans instead). Grabbed at a point of the
+   *  ground, it keeps its offset from that point as it moves, so it does not jump to the pointer. */
+  beginMove(subId: string, grab?: LatLon): boolean {
     const sub = this.subs.get(subId);
     if (!sub || sub.kind !== "point" || !this.shapeable(sub)) return false;
-    this.move = { base: sub, moved: false };
+    const c = sub.coords[0], g = grab ? this.deps.toXYZ(grab) : null;
+    this.move = { base: sub, moved: false, offset: c && g ? [c[0] - g[0], c[1] - g[1]] : [0, 0] };
     if (this.selectedId !== subId) this.setSelection(subId);
     return true;
   }
@@ -901,9 +903,12 @@ export class DrawingTool {
   restore(sub: Submission): void { this.subs.set(sub.id, sub); this.setSelection(sub.id); }
   moveTo(p: LatLon): void {
     const m = this.move;
-    if (!m || !this.inRegion(p)) return;
+    if (!m) return;
+    // where the shape would stand, not where the pointer is: the editable area is the shape's to stay inside
+    const g = this.deps.toXYZ(p), to = this.deps.toLatLon([g[0] + m.offset[0], g[1] + m.offset[1], g[2]]);
+    if (!this.inRegion(to)) return;
     m.moved = true;
-    this.subs.set(m.base.id, { ...m.base, coords: [this.deps.toXYZ(p)] });
+    this.subs.set(m.base.id, { ...m.base, coords: [this.deps.toXYZ(to)] });
     this.deps.onChange({ paint: true, handles: true });
   }
   async endMove(): Promise<Submission | null> {

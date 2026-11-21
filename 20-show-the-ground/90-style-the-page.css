@@ -22,7 +22,7 @@
   --plate-sheen: rgba(255, 255, 255, .07);
   --plate-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .08);
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
-  --control-height: 44px; --bar-control: 44px; --bar-radius: 4px; --bar-icon: 18px; --control-compact: 32px; --font-title: 15px; --label-column: 56px; --float-gutter: 10px; --panel-rail: 380px; --map-control-cell: 28px; --tool-size: 22px;
+  --control-height: 44px; --bar-control: 44px; --bar-radius: 4px; --bar-icon: 18px; --control-compact: 32px; --font-title: 15px; --label-column: 56px; --float-gutter: 10px; --scale-strip: 30px; --panel-rail: 380px; --map-control-cell: 28px; --tool-size: 22px;
   --heat-gradient: linear-gradient(90deg, rgb(92,118,250), rgb(74,84,190) 18%, rgb(96,56,120) 25%, rgb(196,96,56) 51%, rgb(232,154,54) 74%, rgb(250,214,120) 89%, rgb(252,240,203));
   --z-map: 1; --z-overlay: 100; --z-chrome: 600; --z-dropdown: 700; --z-modal: 1000;
 }
@@ -69,13 +69,6 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .tool.active { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .tool .glyph { font-size: 14px; width: 14px; text-align: center; }
 .tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
-/* the live dot (set by 30/70): a dot and a word before Layers, grey while offline; hidden until the channel has spoken */
-.tool.live { cursor: default; gap: 7px; }
-.tool.live[hidden] { display: none; }
-.tool.live .glyph { font-size: 9px; }
-.tool.live[data-state="live"] { color: var(--ink-strong); }
-.tool.live[data-state="degraded"] .glyph { opacity: .5; }
-.tool.live[data-state="offline"] { opacity: .6; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--font-caption); opacity: .62; margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .preset-icon { width: 20px; height: 20px; flex: none; object-fit: contain; }
@@ -216,6 +209,17 @@ a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; c
 .badge-square, .badge-diamond { display: inline-block; width: 6px; height: 6px; background: currentColor; flex: none; }
 .badge-diamond { transform: rotate(45deg) scale(.9); }
 .card .field input[type=range] { flex: 1; min-width: 0; height: var(--control-compact); margin: 0; accent-color: var(--accent); }
+/* a size slider: the thumb is a 16 px dot in a 44 px touch target on a phone, and a drag on it never pans the map or scrolls the sheet */
+.card .field input[type=range].size { touch-action: none; }
+.card .field input[type=range].size:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card .qty input[type=number] { width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) {
+  .card .field input[type=range].size { -webkit-appearance: none; appearance: none; background: none; height: 44px; }
+  .card .field input[type=range].size::-webkit-slider-runnable-track { height: 2px; background: var(--hairline); }
+  .card .field input[type=range].size::-moz-range-track { height: 2px; background: var(--hairline); }
+  .card .field input[type=range].size::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 44px; height: 44px; margin-top: -21px; border: 14px solid transparent; border-radius: 50%; background: var(--accent); background-clip: padding-box; }
+  .card .field input[type=range].size::-moz-range-thumb { box-sizing: border-box; width: 44px; height: 44px; border: 14px solid transparent; border-radius: 50%; background: var(--accent); background-clip: padding-box; }
+}
 .card .field output { min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
 .card .field input[type=color] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--hairline); background: none; }
 /* the note: 2 rows, growing with its words to 6 (60 sets rows where field-sizing is not there), no handle */
@@ -377,7 +381,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
     font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; }
   #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
   #zoom button { width: var(--control-height); height: var(--control-height); }
-  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + 60px); }
+  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--scale-strip) + 60px); }
   .name-plate { left: 50%; top: 30%; }
   .about-plate { left: 50%; }
   .name-chip { flex: none; }
@@ -622,7 +626,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #chrome { top: calc(var(--safe-top) + var(--float-gutter)); left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); }
   .toolbar .logo { display: flex; flex: 1; border-right: 0; }
   .toolbar > .tool { flex: none; }
-  #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
+  #tool-history, .window-buttons, #tool-select { display: none !important; }
   .popover { top: calc(var(--safe-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
   #zoom { display: none; }
   /* the dock: across the bottom, over the home indicator's margin */
@@ -944,8 +948,6 @@ body[data-one-bar] .one-bar .tool.active, body[data-one-bar] .one-bar .tool[aria
 body[data-one-bar] #locate[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar .tool:disabled { opacity: .45; cursor: default; }
 /* the live dot is a word, not a control */
-body[data-one-bar] .one-bar .tool.live { min-width: 0; padding: 0 var(--space-1); border: 0; cursor: default; }
-body[data-one-bar] .one-bar .tool.live[hidden] { display: none; }
 /* the microphone at rest is the bar's button; in voice mode it is the stage's circle, as before */
 /* Add yields its word before the name; barWordsAt holds the policy in one place. */
 body[data-one-bar] .one-bar .tool.add { justify-content: flex-start; }
@@ -999,10 +1001,9 @@ body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
   body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; }
   body[data-one-bar] .one-bar #voice-slot { margin-left: 0; }
   /* the cluster is a row (Home, Show where I am: a pinch zooms), above the panel; the line runs from the left edge to it */
-  body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--space-2)); }
+  body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2)); }
   body[data-one-bar] #zoom-in, body[data-one-bar] #zoom-out { display: none; }
-  body[data-one-bar] .scale { bottom: calc(var(--sheet-height, 40vh) + var(--safe-bottom) + var(--float-gutter) + var(--space-2)); }
-  body[data-one-bar] #map-line { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter) + 2 * var(--bar-control) + 2 * var(--bar-gap)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--space-2)); transform: none; height: var(--bar-control); }
+  body[data-one-bar] #map-line { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter) + 2 * var(--bar-control) + 2 * var(--bar-gap)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2)); transform: none; height: var(--bar-control); }
   body[data-one-bar] #map-line #tool-here-slot { flex: 1; min-width: 0; }
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-control) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-control); }
@@ -1093,19 +1094,17 @@ body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-word
 body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; border: 0; background: none; box-sizing: border-box; }
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
-body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; min-height: var(--control-compact); padding: 0 var(--space-1) 0 var(--space-3); }
-body[data-one-bar] .strip-words { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-strong); }
-body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-1); margin-left: var(--space-2); }
-body[data-one-bar] .strip-btn { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; min-width: var(--control-compact); height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; line-height: 1; cursor: pointer; }
-body[data-one-bar] .strip-btn:hover, body[data-one-bar] .strip-btn:focus-visible { background: var(--hover-bg); outline: none; }
-body[data-one-bar] .strip-btn.strip-close { border-color: transparent; color: var(--ink); }
-body[data-one-bar] .strip-btn svg { width: 14px; height: 14px; }
-body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; font-size: var(--font-caption); line-height: 1.45; color: var(--ink); opacity: .75; }
+body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
+body[data-one-bar] .strip-label { flex: 1 1 100%; margin: 0; }
+body[data-one-bar] .strip-words { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: var(--space-2); }
+body[data-one-bar] .strip-actions .pane-vote { margin-top: 0; }
+body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; }
 /* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
 body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
 @media (min-width: 901px) {
   body[data-one-bar] #chrome { right: var(--float-gutter); }
-  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: auto; height: auto; width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
+  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: auto; height: auto; width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter) - var(--scale-strip)); }
   body[data-one-bar] #map-cluster { right: var(--float-gutter); }
   body[data-one-bar] .camera-tip { left: calc(390px + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - 390px - 3 * var(--float-gutter)); }
 }
@@ -1113,7 +1112,7 @@ body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-back
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
   body[data-one-bar] .one-bar #tool-history { display: contents !important; border-top: 0; }
   body[data-one-bar] #rail[data-panel][data-detent] { height: auto; max-height: 60vh; }   /* the sheet is as tall as its content, up to the open sheet's 60 vh */
-  body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
+  body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter) + var(--scale-strip)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
 }
 @media (max-width: 375px) { body[data-one-bar] { --float-gutter: 4px; } }
 

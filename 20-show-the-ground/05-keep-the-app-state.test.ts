@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App, SUGGESTION_MS } from "./05-keep-the-app-state";
+import { App, SUGGESTION_MS, isNetworkFailure, retryDelayMs } from "./05-keep-the-app-state";
 
 describe("the selection set", () => {
   it("starts empty and keeps the order the proposals were chosen in", () => {
@@ -168,5 +168,72 @@ describe("the Buildings switch carries the bridges (Eric, 2026-11-21: \"include 
     expect(app.state.layers).toMatchObject({ trees: false, buildings: true, bridges: true });
     app.setLayer("bridges", false);
     expect(app.state.layers).toMatchObject({ buildings: true, bridges: false });
+  });
+});
+
+describe("a request that fails", () => {
+  const seen = (app: App) => { const lines: string[] = []; app.on("status", (s) => lines.push(s.text)); return lines; };
+  const refused = () => new TypeError("Failed to fetch");
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it("is recognised whatever the browser calls it", () => {
+    for (const m of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource.", "GET /me: no answer in 8 s"]) expect(isNetworkFailure(new TypeError(m))).toBe(true);
+    expect(isNetworkFailure(new Error("GET /submissions: 500 boom"))).toBe(false);
+    expect(isNetworkFailure("Failed to fetch")).toBe(false);
+  });
+
+  it("says nothing about work nobody asked for, however long the server stays away", () => {
+    vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    for (let t = 0; t < 120_000; t += 3_000) {
+      for (const what of ["Refreshing the drawings", "The live channel", "Photos", "What is there", "Connecting to the votes API"]) app.report(refused(), what);
+      vi.advanceTimersByTime(3_000);
+    }
+    expect(lines).toEqual([]);
+  });
+
+  it("tells what the visitor did that could not be sent, goes by itself when the server answers, and never says Offline", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(refused(), "Saving the drawing");
+    app.report(refused(), "Refreshing the drawings");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/offline|fetch/i);
+    app.requestAnswered();
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("");
+  });
+
+  it("leaves another line alone when the server comes back", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(refused(), "Voting together");
+    app.status("Saved with your +");
+    app.requestAnswered();
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("Saved with your +");
+  });
+
+  it("is worded for people when it was something they just did", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(refused(), "Saving the drawing");
+    app.report(refused(), "Voting together");
+    app.report(refused(), "Signing in");
+    expect(lines[0]).toMatch(/drawing.*kept.*saved when the server is back/i);
+    expect(lines[1]).toMatch(/vote.*try again/i);
+    expect(lines[2]).toMatch(/sign.*try again/i);
+    expect(lines.join(" ")).not.toMatch(/fetch/i);
+  });
+
+  it("still reports an error that is not the network's, as before", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(new Error("GET /submissions: 500 boom"), "Refreshing the drawings");
+    expect(lines).toEqual(["Refreshing the drawings: GET /submissions: 500 boom"]);
+  });
+
+  it("is tried again after 3, 6, 12 then every 15 s", () => {
+    expect([0, 1, 2, 3, 4, 9].map((n) => retryDelayMs(n))).toEqual([3_000, 3_000, 6_000, 12_000, 15_000, 15_000]);
   });
 });

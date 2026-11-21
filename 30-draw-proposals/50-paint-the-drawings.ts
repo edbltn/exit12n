@@ -49,7 +49,7 @@ import { selectionBox, type DrawingTool, type ReshapeKind } from "./40-keep-the-
 import { HERE_TODAY, type Thing } from "./65-pick-what-is-there";
 import { selectionTip } from "./60-show-the-drawing-chrome";
 
-export type HandleKind = "move" | "corner" | "edge" | "rotate" | "start" | "end" | "bend";
+export type HandleKind = "corner" | "edge" | "rotate" | "start" | "end" | "bend";
 
 
 /** Metres per screen pixel at a local point, so a tolerance or a gap stays a few pixels at any zoom. */
@@ -448,27 +448,12 @@ export class DrawingPainter {
       const b = selectionBox(asShown(box)), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
       const squares = squaresFor(coarse, b.corners.map(([x, y]) => this.ground.screenOf(x, y)));
       b.corners.forEach(([x, y], i) => { if (squares.corners.includes(i)) this.handle(x, y, "corner", box.id, selectionTip("point"), i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx); });
-      // The move grip lives clear above the north edge, rather than over the footprint: even a 4 m place then leaves
-      // its body entirely to the map. Keep its clearance in screen pixels, as its hit area is a fingertip at any zoom.
-      const move = handleSizes("rotate", coarse);
-      const [ex, ey] = b.edge, dx = b.stem[0] - ex, dy = b.stem[1] - ey, length = Math.hypot(dx, dy) || 1;
-      // Start beyond the rotate stem too: measure its clearance in the same projected pixels as the CSS2D controls.
-      // `metresPerPixel` is deliberately approximate for painting; using it here can overlap the two actual hit targets
-      // at a steep camera angle.
-      const stemScreen = this.ground.screenOf(...b.stem), neededPx = (move.hitPx + stem.hitPx) / 2 + 16;
-      let moveAt: [number, number] = [b.stem[0], b.stem[1]];
-      for (let outM = 0.5; outM <= 80; outM += 0.5) {
-        const candidate: [number, number] = [b.stem[0] + (dx / length) * outM, b.stem[1] + (dy / length) * outM];
-        const screen = this.ground.screenOf(...candidate);
-        if (Math.hypot(screen.x - stemScreen.x, screen.y - stemScreen.y) >= neededPx) { moveAt = candidate; break; }
-      }
-      this.handle(...moveAt, "move", box.id, forTheHand({ touch: "Drag to move", mouse: "Drag to move" }), 0, `width:${move.facePx}px;height:${move.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:move`, move.hitPx);
       // a square's edges each carry a midpoint: dragging one moves that edge only (a rectangle; Eric, 2026-11-04): a mouse's
       if (box.shape === "square" && squares.sides) {
         const edge = handleSizes("edge", coarse);
         const edgeLook = (cursor: string) => `width:${edge.facePx}px;height:${edge.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
         const turn = (((box.rotationDeg ?? 0) % 180) + 180) % 180, across = turn > 45 && turn < 135;
-        b.mids.forEach(([x, y], i) => { if (i !== 0) this.handle(x, y, "edge", box.id, "Drag to stretch this side", i, edgeLook((i % 2 === 0) !== across ? "ns-resize" : "ew-resize"), edge.hitPx); });
+        b.mids.forEach(([x, y], i) => this.handle(x, y, "edge", box.id, "Drag to stretch this side", i, edgeLook((i % 2 === 0) !== across ? "ns-resize" : "ew-resize"), edge.hitPx));
       }
       if (squares.stem) this.handle(...b.stem, "rotate", box.id, forTheHand({ touch: "Drag to turn", mouse: "Drag to turn (Shift: 15° steps)" }), 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {

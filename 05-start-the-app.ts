@@ -109,7 +109,8 @@ async function openTheStore(app: App): Promise<Opened> {
     const people = new People(voter.id, authorId, true);
     return { store: new NamedStore(api, people), authorId, voterId: countingId, people, api, later: null };
   } catch (e) {
-    sayWhenReady(app, `Votes API not reachable (${e instanceof Error ? e.message : String(e)}): drawings are kept in this browser until it answers`, "error");
+    console.warn("The votes API did not answer", e);
+    sayWhenReady(app, "Can't reach the server. Your drawings are kept in this browser and will be sent when it's back.", "error");
     const people = new People(voter.id, voter.id, false);
     const later = untilItAnswers(() => api.me(), { onWake: (wake) => window.addEventListener("online", wake) });
     return { store: new NamedStore(new MemoryStore(voter.id), people), authorId: voter.id, voterId: voter.id, people, api, later };
@@ -195,7 +196,7 @@ async function main(app: App, debug: DebugHandle) {
   };
   if (app.state.storeKind === "api") goLive();
   // The API answers after all: the drawings made meanwhile go to it as this person's own (and a name they chose), the
-  // poll and the live channel start, and the "Offline" notice (step 30/60) clears itself.
+  // poll and the live channel start, and the standing notice (step 30/60) clears itself.
   else later?.then(async (ids) => {
     people.connect(ids.authorId);
     if (keptName()) people.setMine(people.myName).catch((e: unknown) => console.warn("Keeping your name on the server", e));
