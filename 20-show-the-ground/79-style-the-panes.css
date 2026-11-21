@@ -18,7 +18,10 @@
   --pane-gap: var(--space-6);            /* between two sections: 24, against 0 between two rows */
   --pane-radius: 4px;                    /* the bar's corner, on every control */
 }
-@media (pointer: coarse) { .pane, #rail[data-panel] { --type-body: var(--font-secondary); } }
+/* a finger's type, one step down from the 16 / 14 the page gives under a finger (Eric, 2026-11-21: "make the fonts smaller"):
+   body 16 to 15 (the desk's own --font-body), quiet 14 to 12, a view's title 18 to 16; the vote's count stays 22. Inputs
+   stay 16 (90's max(16px, 1em), so iOS does not zoom on focus) and a row is still --pane-row, 48. */
+@media (pointer: coarse) { .pane, #rail[data-panel] { --type-body: var(--font-body); --type-quiet: 12px; --type-title: var(--font-secondary); } }
 #rail[data-panel], #rail[data-panel] .card { font-size: var(--type-body); line-height: 1.4; }
 /* ── nothing scrolls sideways (Eric, 2026-11-21): the window and the sheet hold overflow-x hidden as the last line of
    defence; the rule that keeps a row inside is below: its words take what its fixed parts leave and are cut with an
