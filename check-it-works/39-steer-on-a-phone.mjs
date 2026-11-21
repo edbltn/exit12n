@@ -12,8 +12,10 @@
 //   Steady: a pinch that spreads and drifts 6° as fingers do does not turn the map (under 1°); it is a zoom.
 //   Limit: spreading far past the nearest zoom, then closing a little, moves the view at once (no dead stretch of
 //     fingers that does nothing while the camera sits at its limit).
-//   Select: a drag that begins on a proposal pans and selects nothing; a tap that wanders 7 px selects it. Once
-//     selected, its body still pans exactly like bare ground; only a bounding-box handle may alter it.
+//   Select: a drag that begins on one of my proposals, selected or not, selects it and moves it from where it was
+//     grabbed (the camera stays); a tap that wanders 7 px only selects it; a drag from empty ground pans, with the
+//     proposal selected too; two fingers (one on the proposal) pinch the map and leave it; only a bounding-box
+//     handle resizes or turns it, and the box has no move dot.
 //   Page: after all of that the page is at scale 1 and has not scrolled, and the map's surface takes no browser gesture
 //     (touch-action none) and no text selection or callout.
 // The proposal it seeds goes to the page's API under a voter of its own and is deleted in a `finally`. Refuses the
@@ -204,13 +206,27 @@ try {
     await page.waitForTimeout(800);
     const spot = await page.evaluate(([x, y]) => window.exit12n.screenOf(x, y), [seed.coords[0][0], seed.coords[0][1]]);
     const selected = () => page.evaluate(() => window.exit12n.state.selectedSubmissionId ?? null);
-    // a drag that begins on it
-    await play(panFrames(spot, { x: spot.x + 90, y: spot.y + 60 }, 8));
+    const coordsOf = () => page.evaluate((id) => { const s = window.exit12n.tools.submissions().find((d) => d.id === id); return s ? [s.coords[0][0], s.coords[0][1]] : null; }, seed.id);
+    const camera = () => page.evaluate(() => ({ ...window.exit12n.rig.target }));
+    const camShift = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    // a one-finger drag that begins on the unselected proposal selects it and moves it, from where it was grabbed: the
+    // ground under the finger at the start and the end differ by what the object moved (it does not jump to the finger)
+    const cam0 = await camera(), c0 = await coordsOf();
+    const grab = { x: spot.x + 6, y: spot.y + 4 }, drop = { x: spot.x + 96, y: spot.y + 64 };
+    const g0 = await page.evaluate(([x, y]) => window.__localAt(x, y), [grab.x, grab.y]);
+    await play(panFrames(grab, drop, 10));
     await settle();
-    const afterDrag = await selected();
+    const afterDrag = await selected(), c1 = await coordsOf(), cam1 = await camera();
+    const g1 = await page.evaluate(([x, y]) => window.__localAt(x, y), [drop.x, drop.y]);
+    const wantM = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]), movedM = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]);
+    const offM = Math.hypot((c1[0] - c0[0]) - (g1[0] - g0[0]), (c1[1] - c0[1]) - (g1[1] - g0[1]));
+    numbers.dragMovedM = +movedM.toFixed(2); numbers.dragWantedM = +wantM.toFixed(2); numbers.dragOffByM = +offM.toFixed(2); numbers.dragCameraM = +camShift(cam0, cam1).toFixed(3);
+    say("Drag moves", afterDrag === seed.id && movedM > 1 && offM < Math.max(1, wantM * 0.1) && camShift(cam0, cam1) < 0.01, `a drag from an unselected proposal selected it and moved it ${movedM.toFixed(2)} m (the finger's ground ${wantM.toFixed(2)} m, ${offM.toFixed(2)} m off), the camera ${camShift(cam0, cam1).toFixed(3)} m`, JSON.stringify({ afterDrag, c0, c1, g0, g1, cam0, cam1 }));
+    await page.evaluate(() => window.exit12n.tools.select(null));
     await reset();
-    const spot2 = await page.evaluate(([x, y]) => window.exit12n.screenOf(x, y), [seed.coords[0][0], seed.coords[0][1]]);
-    // a tap that stays put (the control: it must select, or the spot is wrong), then one that wanders 7 px
+    const here = await coordsOf();
+    const spot2 = await page.evaluate(([x, y]) => window.exit12n.screenOf(x, y), here);
+    // a tap that stays put (it must select, or the spot is wrong), then one that wanders 7 px: both only select
     await play([[{ x: spot2.x, y: spot2.y }], [{ x: spot2.x, y: spot2.y }]], 30);
     await page.waitForTimeout(600);
     const afterExact = await selected();
@@ -218,13 +234,13 @@ try {
     await reset();
     await play([[{ x: spot2.x, y: spot2.y }], [{ x: spot2.x + 4, y: spot2.y + 3 }], [{ x: spot2.x + 5, y: spot2.y + 5 }], [{ x: spot2.x + 7, y: spot2.y + 0 }]], 30);
     await page.waitForTimeout(600);
-    const afterTap = await selected();
+    const afterTap = await selected(), afterTapAt = await coordsOf();
     numbers.selectedAfterDrag = afterDrag; numbers.selectedAfterStillTap = afterExact; numbers.selectedAfterWanderingTap = afterTap;
-    const camMoved = await page.evaluate(([x, y]) => { const t = window.exit12n.rig.target, f = window.__first; return Math.hypot(t.x - f.x, t.y - f.y); }, [0, 0]);
+    const camMoved = await page.evaluate(() => { const t = window.exit12n.rig.target, f = window.__first; return Math.hypot(t.x - f.x, t.y - f.y); });
     numbers.cameraMovedByTapM = +camMoved.toFixed(2);
-    say("Select", afterDrag === null && afterExact === seed.id && afterTap === seed.id, "a drag from the proposal selects nothing; a tap selects it, still or wandering 7 px", `seeded ${seed.id}; after the drag: ${afterDrag}, after a still tap: ${afterExact}, after a wandering tap: ${afterTap}`);
+    say("Select", afterExact === seed.id && afterTap === seed.id && Math.hypot(afterTapAt[0] - here[0], afterTapAt[1] - here[1]) < 0.01, "a tap selects the proposal, still or wandering 7 px, and moves nothing", `seeded ${seed.id}; after a still tap: ${afterExact}, after a wandering tap: ${afterTap}`);
 
-    // A selected body remains map surface. Changing a place begins only at an explicit selection-box handle.
+    // A drag from empty ground with the proposal selected is the map's, as it is with nothing selected.
     await page.evaluate(() => { const e = window.exit12n; e.rig.goTo({ ...e.rig.target, distance: 100 }, false); });
     await settle();
     const selectedBody = await page.evaluate((id) => {
@@ -233,26 +249,45 @@ try {
       const [x, y] = s.coords[0];
       return { spot: e.screenOf(x, y), coords: [...s.coords[0]], pose: { ...e.rig.target } };
     }, seed.id);
-    await play(panFrames(selectedBody.spot, { x: selectedBody.spot.x + 76, y: selectedBody.spot.y - 58 }, 10));
+    const emptyAt = { x: vp.width * 0.5, y: Math.min(vp.height * 0.18, selectedBody.spot.y - 120) };
+    const e0 = await camera(), ec0 = await coordsOf();
+    await play(panFrames(emptyAt, { x: emptyAt.x + 60, y: emptyAt.y + 20 }, 8));
     await settle();
-    const afterSelectedBody = await page.evaluate((id) => {
-      const e = window.exit12n, s = e.tools.selected();
-      return { selected: s?.id ?? null, coords: s ? [...s.coords[0]] : null, pose: { ...e.rig.target }, moveHandle: !!document.querySelector(".handle-move"), corner: !!document.querySelector(".handle-corner"), rotate: !!document.querySelector(".handle-rotate") };
-    }, seed.id);
-    const bodyCameraM = Math.hypot(afterSelectedBody.pose.x - selectedBody.pose.x, afterSelectedBody.pose.y - selectedBody.pose.y);
-    const bodyObjectM = afterSelectedBody.coords ? Math.hypot(afterSelectedBody.coords[0] - selectedBody.coords[0], afterSelectedBody.coords[1] - selectedBody.coords[1]) : Infinity;
+    const emptyCamM = camShift(e0, await camera()), ec1 = await coordsOf();
+    const emptyObjM = Math.hypot(ec1[0] - ec0[0], ec1[1] - ec0[1]);
+    numbers.emptyDragCameraM = +emptyCamM.toFixed(2);
+    say("Empty ground pans", emptyCamM > 1 && emptyObjM < 0.01 && (await selected()) === seed.id, `with the proposal selected, a drag from empty ground moved the camera ${emptyCamM.toFixed(2)} m and the object ${emptyObjM.toFixed(3)} m`, JSON.stringify({ emptyAt, ec0, ec1 }));
+
+    // The selected body carries the object, not the camera; the box offers resize and turn, and no move dot.
+    await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); if (s?.id === id) e.rig.goTo({ ...e.rig.target, x: s.coords[0][0], y: s.coords[0][1], distance: 100 }, false); }, seed.id);
+    await settle();
+    const body = await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); const [x, y] = s.coords[0]; return { spot: e.screenOf(x, y), coords: [x, y], pose: { ...e.rig.target } }; }, seed.id);
+    await play(panFrames(body.spot, { x: body.spot.x + 76, y: body.spot.y - 58 }, 10));
+    await settle();
+    const afterBody = await page.evaluate(() => { const e = window.exit12n, s = e.tools.selected(); return { selected: s?.id ?? null, coords: s ? [s.coords[0][0], s.coords[0][1]] : null, pose: { ...e.rig.target }, moveHandle: !!document.querySelector(".handle-move"), corner: !!document.querySelector(".handle-corner"), rotate: !!document.querySelector(".handle-rotate") }; });
+    const bodyCameraM = camShift(afterBody.pose, body.pose), bodyObjectM = afterBody.coords ? Math.hypot(afterBody.coords[0] - body.coords[0], afterBody.coords[1] - body.coords[1]) : 0;
     numbers.selectedBodyCameraM = +bodyCameraM.toFixed(2); numbers.selectedBodyObjectM = +bodyObjectM.toFixed(2);
-    say("Selected body pans", afterSelectedBody.selected === seed.id && bodyCameraM > 1 && bodyObjectM < 0.01, `the selected body's drag moved the camera ${bodyCameraM.toFixed(2)} m and left the object ${bodyObjectM.toFixed(3)} m still`, JSON.stringify({ selectedBody, afterSelectedBody, bodyCameraM, bodyObjectM }));
-    say("Selection-box handles", afterSelectedBody.moveHandle && afterSelectedBody.corner && afterSelectedBody.rotate, "the box has explicit move, resize and turn handles", JSON.stringify(afterSelectedBody));
-    // The body-pan assertion deliberately leaves the object under a new map point. Centre it again before pressing its
-    // controls, so the check never asks a real phone to touch a corner beyond its visible viewport.
+    say("Selected body moves", afterBody.selected === seed.id && bodyObjectM > 1 && bodyCameraM < 0.01, `the selected body's drag moved the object ${bodyObjectM.toFixed(2)} m and the camera ${bodyCameraM.toFixed(3)} m`, JSON.stringify({ body, afterBody }));
+    say("Selection-box handles", !afterBody.moveHandle && afterBody.corner && afterBody.rotate, "the box has resize and turn handles and no move dot", JSON.stringify(afterBody));
+
+    // Two fingers are the map's even with one on the selected object: they pinch, the object stays put.
     const centreSelected = () => page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); if (s?.id === id) e.rig.goTo({ ...e.rig.target, x: s.coords[0][0], y: s.coords[0][1], distance: 100 }, false); }, seed.id);
+    await centreSelected();
+    await settle();
+    const pinchFrom = await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); const [x, y] = s.coords[0]; return { spot: e.screenOf(x, y), coords: [x, y], distance: e.rig.target.distance }; }, seed.id);
+    const pinchAt = { x: pinchFrom.spot.x + 70, y: pinchFrom.spot.y };
+    await play(pinchFrames(pinchAt, 140, 280, 0, 0));
+    await settle();
+    const pinched = await page.evaluate(() => ({ distance: window.exit12n.rig.target.distance })), afterPinch = await coordsOf();
+    const pinchObjM = Math.hypot(afterPinch[0] - pinchFrom.coords[0], afterPinch[1] - pinchFrom.coords[1]);
+    numbers.pinchOnObjectRatio = +(pinched.distance / pinchFrom.distance).toFixed(3); numbers.pinchOnObjectMovedM = +pinchObjM.toFixed(3);
+    say("Pinch over the object", pinched.distance / pinchFrom.distance < 0.7 && pinchObjM < 0.01, `two fingers, one on the selected object: distance ×${(pinched.distance / pinchFrom.distance).toFixed(3)}, the object moved ${pinchObjM.toFixed(3)} m`, JSON.stringify({ pinchFrom, pinched, afterPinch }));
+
     await centreSelected();
     await settle();
     const handleCentre = (selector) => page.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, selector);
     // CSS2D labels are painted above WebGL. Chromium's CDP touch hit-test can intermittently target the canvas below a
-    // label after a camera reframe, so send these two touch-pointer sequences to their visible control explicitly; the
-    // move grip above remains exercised through normal coordinate hit-testing.
+    // label after a camera reframe, so send these two touch-pointer sequences to their visible control explicitly.
     const playHandle = async (selector, to, pointerId) => {
       const from = await handleCentre(selector);
       if (!from) return null;
@@ -265,11 +300,7 @@ try {
       return from;
     };
     const shape = () => page.evaluate(() => { const s = window.exit12n.tools.selected(); return s && { x: s.coords[0][0], y: s.coords[0][1], width: s.widthM, turn: s.rotationDeg ?? 0 }; });
-    const moveStart = await shape(), moveGrip = await handleCentre(".handle-move");
-    if (moveGrip) await play(panFrames(moveGrip, { x: moveGrip.x + 44, y: moveGrip.y - 32 }, 8));
-    await settle();
-    await centreSelected(); await settle();
-    const moved = await shape(), cornerGrip = await handleCentre(".handle-corner");
+    const sized0 = await shape(), cornerGrip = await handleCentre(".handle-corner");
     if (cornerGrip) await playHandle(".handle-corner", { x: cornerGrip.x + 32, y: cornerGrip.y + 28 }, 41);
     await settle();
     await centreSelected(); await settle();
@@ -277,10 +308,9 @@ try {
     if (rotateGrip) await playHandle(".handle-rotate", { x: rotateGrip.x + 42, y: rotateGrip.y }, 42);
     await settle();
     const turned = await shape();
-    const movedM = moveStart && moved ? Math.hypot(moved.x - moveStart.x, moved.y - moveStart.y) : 0;
-    const grownM = moved && resized ? resized.width - moved.width : 0;
+    const grownM = sized0 && resized ? resized.width - sized0.width : 0;
     const turnedDeg = resized && turned ? Math.abs((((turned.turn - resized.turn) % 360) + 540) % 360 - 180) : 0;
-    say("Box edits", movedM > 0.05 && Math.abs(grownM) > 0.01 && turnedDeg > 1, `box move changed position ${movedM.toFixed(2)} m, corner changed width ${grownM.toFixed(2)} m, stem turned ${turnedDeg.toFixed(1)}°`, JSON.stringify({ moveStart, moved, resized, turned, moveGrip, cornerGrip, rotateGrip, movedM, grownM, turnedDeg }));
+    say("Box edits", Math.abs(grownM) > 0.01 && turnedDeg > 1, `a corner changed width ${grownM.toFixed(2)} m, the stem turned ${turnedDeg.toFixed(1)}°`, JSON.stringify({ sized0, resized, turned, cornerGrip, rotateGrip, grownM, turnedDeg }));
   });
 
   // ── Page ──
