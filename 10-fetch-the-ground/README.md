@@ -54,3 +54,5 @@ Also here: `study-area-pieces.json`, the fallback copy of the NTAs, parks, state
 `42-board-before.json` pins release 14’s protected board. `42-board-lines.json` pins the OSM linework used for the restoration cuts so a later narrow fetch cannot lose its own boundaries. The full-fetch, region-only and pack-only paths regenerate the coarse context. Repacking structures starts from the full source tables before applying the existing board clipping.
 
 The restored board also keeps the eight local OSM segments of W 125th Street and Saint Clair Place, each with a 12 m half-width. These pinned corridors reuse held commit fa3b1b2 and preserve the accepted board; the rebuilt voice index resolves both complete streets.
+
+The mapped Riverside Park and Riverside Drive ground behind Saint Clair Stairs closes the first view's background gap, from the restored parks' north edge to the held local roads' north edge. `42-wall-ground.json` pins the source park rings; the drive uses its source centreline with a 15 m half-width. The white sidewalk on the measured slope remains a sidewalk, not a board skirt.

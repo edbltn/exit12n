@@ -51,3 +51,12 @@ def test_whole_125th_and_saint_clair_corridors_are_on_board(board):
         assert line.buffer(12).difference(board['shape']).area < 1e-6, (way['id'], way['name'])
         for distance in range(int(line.length)+1):
             assert board['shape'].covers(line.interpolate(distance)), way['name']
+
+def test_ground_behind_saint_clair_stairs_closes_the_existing_cut(board):
+    board = mod.build(close_wall=False)
+    filled = mod.build(close_wall=True)
+    assert board['shape'].difference(filled['shape']).area < 1e-6
+    for x, y in [(-20,-100),(0,-100),(20,-100),(-10,-200)]:
+        assert filled['shape'].covers(Point(x,y))
+    assert 50000 < filled['shape'].difference(board['shape']).area < 70000
+    assert filled['shape'].geom_type == 'Polygon'

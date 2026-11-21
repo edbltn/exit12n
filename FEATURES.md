@@ -554,3 +554,5 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - W 125th Street and Saint Clair Place are whole local road corridors on the restored board, with on-board voice destinations (Eric, 11/21).
 
 - Phone ground simplification retains shared edge vertices to prevent seams and runs off the main loading thread (Eric, 11/21).
+
+- Ground behind Saint Clair Stairs closes the first view's background cut, within the measured 150 kB / 3% phone limits (Eric, 11/21).

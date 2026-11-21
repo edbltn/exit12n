@@ -34,7 +34,7 @@ def halfplane(line, toward):
     if (np.array(toward)-p)@n < 0: n = -n
     return Polygon([p-d*10000,p+d*10000,p+d*10000+n*20000,p-d*10000+n*20000])
 
-def build(region=None, pieces=None, streets=None):
+def build(region=None, pieces=None, streets=None, *, close_wall=True):
     region = copy.deepcopy(region or json.loads((HERE/'data/region.json').read_text()))
     pieces = pieces or json.loads((HERE/'study-area-pieces.json').read_text())
     streets = streets or json.loads((HERE/'data/streets.json').read_text())
@@ -82,6 +82,15 @@ def build(region=None, pieces=None, streets=None):
     roads = unary_union([LineString(w['pts']).buffer(ROAD_HALF_WIDTH_M) for w in selected])
     parts['local_streets'] = roads
     shape = shape.union(roads)
+    if close_wall:
+        # The source park and Riverside Drive ground behind Saint Clair Stairs,
+        # between the restored park connection and the northern local road corridor.
+        park = shape_of(json.loads((HERE/'42-wall-ground.json').read_text())['outlines'])
+        drive = unary_union([LineString(w['pts']) for w in ways if w.get('name')=='Riverside Drive']).buffer(15)
+        wall_ground = park.union(drive).intersection(box(-5000,park_ground.bounds[3],5000,roads.bounds[3]))
+        parts['saint_clair_ground'] = wall_ground
+        shape = shape.union(wall_ground)
+        exact = exact.union(wall_ground)
     parts['boundary_margin'] = shape.difference(exact.union(roads))
     outlines = rings_of(shape)
     hood = region['neighbourhood']; hood['outlines']=outlines; hood['bounds']=list(shape.bounds)
