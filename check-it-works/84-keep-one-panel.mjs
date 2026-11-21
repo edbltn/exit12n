@@ -40,10 +40,11 @@ async function step(name, fn) { try { return await fn(); } catch (e) { say(name,
 
 const author = `check84-${Math.random().toString(36).slice(2)}`;
 const seeded = [];
+const placements = new Map();
 const post = (path, voter, body, method = "POST") => fetch(`${api}${path}`, { method, headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: body ? JSON.stringify(body) : undefined }).then((r) => { if (!r.ok) throw new Error(`${method} ${path} ${r.status}`); return r.status === 204 ? null : r.json(); });
 
 async function context(kind) {
-  const ctx = await browser.newContext(kind === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } });
+  const ctx = await browser.newContext(kind === "phone" ? { ...devices["iPhone 13"], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
   // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
   await ctx.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
@@ -111,6 +112,12 @@ async function run(kind, spots) {
   const page = await context(kind);
   await page.goto(base.toString(), { waitUntil: "load" });
   await ready(page);
+  // R1–R3: a newcomer sees nobody else's proposals until making a placement.
+  const device = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  const placementId = `panel-turn-${kind}-${Date.now()}`;
+  await post("/submissions", device, { id: placementId, kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#777777", coords: [[-360, -560, 0]], createdAt: Date.now(), votes: [] });
+  placements.set(placementId, device);
+  await page.evaluate(() => window.exit12n.tools.refresh());
   await need(page, "the seeded proposals", (ids) => ids.every((id) => window.exit12n.tools.submissions().some((s) => s.id === id)), seeded, 30_000);
   await settled(page);
   const tag = (s) => `${kind}-${s}`;
@@ -413,6 +420,7 @@ try {
   await run("phone", spots);
 } catch (e) { say("Run", false, "", firstLine(e)); }
 finally {
+  for (const [id, voter] of placements) await post(`/submissions/${id}`, voter, null, "DELETE").catch((e) => console.log(`could not delete ${id}: ${firstLine(e)}`));
   for (const id of seeded) await post(`/submissions/${id}`, `${author}-${seeded.indexOf(id) ? "b" : "a"}`, null, "DELETE").catch((e) => console.log(`could not delete ${id}: ${firstLine(e)}`));
   await browser.close();
 }

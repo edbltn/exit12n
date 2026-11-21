@@ -104,7 +104,7 @@ async function logOut(page) {
 
 async function runAt(kind) {
   const phone = kind === "phone";
-  const context = () => browser.newContext(phone ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } }).then(async (c) => { await c.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); return c; });
+  const context = () => browser.newContext(phone ? { ...devices["iPhone 13"], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } }).then(async (c) => { await c.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); return c; });
   const tag = (s) => `${kind}-${s}`;
   const spot = async (page, x, y) => page.evaluate(async ([x, y]) => { const { lat, lon } = window.exit12n.grid.local.toLatLon(x, y); return [x, y, Math.round((await window.exit12n.sampleHeight(lat, lon)) * 100) / 100]; }, [x, y]);
   const small = [];   // phone targets under 44 px
