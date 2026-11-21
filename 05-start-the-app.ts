@@ -3,7 +3,7 @@
 // keeps a small typed debug handle on `window.exit12n` for the headless checks. Every
 // step lives in its numbered folder.
 import type { Scene } from "three";
-import { AREA, AREA_KEY } from "@show-the-ground/12-know-the-area";
+import { AREA, AREA_KEY, FEATURES } from "@show-the-ground/12-know-the-area";
 import { startTheDownloads } from "@show-the-ground/17-start-the-downloads";
 import { showTheGround, type FrameStats, type PerformanceSnapshot } from "@show-the-ground/00-show-the-ground";
 import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
@@ -18,6 +18,7 @@ import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { NamedStore, People, keptName, takeTheSignIn } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, asksYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
+import { showWhereTheCameraIs } from "@show-the-ground/73-show-where-the-camera-is";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
 import { BOOT, startOnce, wearItsOwnStyle, type Starts } from "@show-the-ground/13-know-the-build";
@@ -146,8 +147,12 @@ async function main(app: App, debug: DebugHandle) {
   let resume: ReturnType<typeof takeTheResume> = null;
   try { resume = takeTheResume(window.sessionStorage); } catch { /* storage off */ }
   if (resume) ground.rig.goTo({ x: resume.x, y: resume.y, headingDeg: resume.headingDeg, distance: resume.distance }, false);
-  standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N"); // the dock's locate button, and the opening view (39)
-  showTheScale(ground); // the scale bar and the standing figure (20/72)
+  // The person on the map is the camera's (Eric, 2026-11-20), where the area has the one bar (Exit 12N): a white figure
+  // on the ground under the camera (20/73), so the corner's scale is the bar alone and where the phone is is a pin.
+  const cameraFigure = FEATURES.oneBar;
+  standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N", cameraFigure ? "pin" : "person"); // the locate button, and the opening view (39)
+  showTheScale(ground, { figure: !cameraFigure }); // the scale bar, and the standing figure beside it where no person stands on the map (20/72)
+  if (cameraFigure) showWhereTheCameraIs(ground);
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, performanceSnapshot: ground.performanceSnapshot, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
   if (new URLSearchParams(location.search).get("perf") === "1") window.__x12perf = { snapshot: ground.performanceSnapshot, requestRender: ground.requestRender, frameStats: ground.frameStats };
   const { store, authorId, voterId, people, api, later } = await opened;

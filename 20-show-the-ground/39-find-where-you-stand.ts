@@ -10,7 +10,8 @@
 // button in the dock asks again (the position may have changed, or the permission been given since) and says why when
 // it could not; when it could, the map goes there and a small standing figure marks the spot (Eric, 2026-11-16: no
 // "Showing where you are" line; a person on the map, pulsing once on the tap), and the figure follows the phone as it
-// moves.
+// moves. Where the camera's own figure stands on the map (73: Exit 12N from 2026-11-20) this mark is a pin, so that
+// there is one person on the map and not two; an area without that figure keeps the standing person.
 //
 // And which way the visitor faces (Eric, 2026-11-16): a double tap on the same button turns the compass on. The map
 // then turns so that what is ahead of the phone is up, and keeps turning with the phone, until the button is tapped
@@ -209,18 +210,25 @@ export function followTheCompass(rig: CameraRig, say: (line: string) => void, on
 // ── the figure where the visitor stands ───────────────────────────────────────────────────────────────────────────
 /** A small standing person, drawn here: a head over a tapered coat, on the spot's ring. */
 const PERSON_SHAPES = `<path d="M13 13.5c-5 0-8 2.6-8 7 0 1.4.8 2.4 1.9 2.8L8.6 35h8.8l1.7-11.7c1.1-.4 1.9-1.4 1.9-2.8 0-4.4-3-7-8-7z"/><circle cx="13" cy="6.5" r="5"/>`;
-/** The shapes twice: a white edge under them (so the figure reads on grass and on paving), then the figure itself. */
-const PERSON_GLYPH = `<span class="ring" aria-hidden="true"></span><svg width="26" height="40" viewBox="0 0 26 40" aria-hidden="true"><ellipse cx="13" cy="36.5" rx="6.5" ry="2.5" class="spot"/><g class="edge">${PERSON_SHAPES}</g><g class="body">${PERSON_SHAPES}</g></svg>`;
+/** A map pin in the same box: a drop with its tip on the spot (the bottom middle), and a hole in its head. */
+const PIN_SHAPES = `<path d="M13 37C10 30 3.5 21 3.5 13a9.5 9.5 0 0 1 19 0c0 8-6.5 17-9.5 24z"/>`;
+const PIN_HOLE = `<circle cx="13" cy="13" r="3.4" fill="#fff"/>`;
+/** The mark where the visitor stands: the shapes twice, a white edge under them (so it reads on grass and on paving),
+ *  then the mark itself; a person, or a pin where the camera's figure is the person on the map (73). */
+export function hereGlyph(kind: "person" | "pin"): string {
+  const shapes = kind === "pin" ? PIN_SHAPES : PERSON_SHAPES;
+  return `<span class="ring" aria-hidden="true"></span><svg width="26" height="40" viewBox="0 0 26 40" aria-hidden="true"><ellipse cx="13" cy="36.5" rx="6.5" ry="2.5" class="spot"/><g class="edge">${shapes}</g><g class="body">${shapes}</g>${kind === "pin" ? PIN_HOLE : ""}</svg>`;
+}
 
 interface Figure { put(x: number, y: number, pulse: boolean): void; hide(): void }
 
-/** The figure on the map, feet on the spot, the same size at every zoom and in front of the trees. */
-function standAFigure(ground: Ground): Figure {
+/** The mark on the map, its foot on the spot, the same size at every zoom and in front of the trees. */
+function standAFigure(ground: Ground, mark: "person" | "pin"): Figure {
   const el = document.createElement("div");
   el.className = "you-are-here"; el.id = "you-are-here";
   el.setAttribute("role", "img");
   el.setAttribute("aria-label", "You are here");
-  el.innerHTML = PERSON_GLYPH;
+  el.innerHTML = hereGlyph(mark);
   const obj = new CSS2DObject(el);
   obj.center.set(0.5, 1); // the element's bottom middle sits on the point
   let shown = false;
@@ -246,8 +254,9 @@ const FINDING = "Finding where you are…";
 
 /** Wire the location button into the dock (between the trees-and-buildings switch and Add) and, with
  *  `opening` (the question asked at page open), move to the visitor once the ground shows if they are inside the area.
- *  One tap finds the visitor; two turn the compass on (see the head of this file). Returns the button. */
-export function standWhereYouStand(app: App, ground: Ground, opening: Promise<GeoResult>, placeName: string): HTMLButtonElement {
+ *  One tap finds the visitor; two turn the compass on (see the head of this file). `mark` is what stands where the
+ *  visitor is: a person, or a pin where the camera's figure is the person on the map (73). Returns the button. */
+export function standWhereYouStand(app: App, ground: Ground, opening: Promise<GeoResult>, placeName: string, mark: "person" | "pin" = "person"): HTMLButtonElement {
   const standing = (r: GeoResult) => standingFrom(r, (lat, lon) => ground.grids.toLocal(lat, lon), (x, y) => ground.region.contains(x, y), ground.start);
   const button = document.createElement("button");
   const bar = ground.controls.bar; // the one bar: the button is the last of the map's cluster
@@ -262,7 +271,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
 
   const rig = ground.rig;
   const compass = followTheCompass(rig, (line) => app.status(line, "info"), (on) => button.setAttribute("aria-pressed", String(on)));
-  const figure = standAFigure(ground);
+  const figure = standAFigure(ground, mark);
   /** The figure follows the phone from the first position inside the area on (the camera does not: the view is the
    *  visitor's). It asks where the phone is every few seconds while the page is in sight, one question at a time,
    *  and never keeps a standing watch: a browser that is watching keeps every other question (a tap here, "put it

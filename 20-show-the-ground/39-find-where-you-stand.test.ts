@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOUBLE_TAP_MS, MAGNETIC_DECLINATION_DEG, STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, compassHeading, headingStep, mapHeadingFor, sayWhere, standingFrom, tapIs, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
+import { DOUBLE_TAP_MS, MAGNETIC_DECLINATION_DEG, STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, compassHeading, headingStep, hereGlyph, mapHeadingFor, sayWhere, standingFrom, tapIs, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
 
 const START = { x: -86, y: -86, headingDeg: 34, distance: 100 };
 const RIVERSIDE_START = { x: 293, y: 472, headingDeg: 209, distance: 650 };
@@ -135,5 +135,20 @@ describe("the location button: one tap or two", () => {
   it("waits for nothing: the window is only how soon a second tap must come", () => {
     expect(DOUBLE_TAP_MS).toBeGreaterThanOrEqual(300);
     expect(DOUBLE_TAP_MS).toBeLessThanOrEqual(500);
+  });
+});
+
+describe("the mark where the visitor stands", () => {
+  it("is a standing person where no other person is on the map", () => {
+    const g = hereGlyph("person");
+    expect(g).toContain('<circle cx="13" cy="6.5" r="5"/>'); // the head
+    expect(g).toContain('class="ring"');
+  });
+  it("is a pin, not a second person, where the camera's figure stands on the map (73): the same box, its tip on the spot", () => {
+    const g = hereGlyph("pin");
+    expect(g).not.toContain('<circle cx="13" cy="6.5" r="5"/>');
+    expect(g).toContain('width="26" height="40"');
+    expect(g).toContain('class="ring"'); // it still pulses once on the tap
+    expect(g).toMatch(/<path d="M13 37[^"]*z"\/>/); // drawn from its tip, the bottom middle of the box
   });
 });
