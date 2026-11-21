@@ -114,9 +114,11 @@ export interface ViewInset { left?: number; right: number; bottom: number; viewW
 /** The pose that puts the framed thing in the middle of the map that is left over, not under the panel: the focus (the
  *  screen's middle) moves across the screen by half the difference of what is covered at the two sides (away from a
  *  window at the left, Exit 12N's since 2026-11-21, so the thing stands at its right; away from a panel at the right),
- *  and along the camera's line by half what is covered at the bottom, in ground metres at the focus (a screen's pixel
+ *  and toward the camera by half what is covered at the bottom (the thing then stands above a phone's sheet), in
+ *  ground metres at the focus (a screen's pixel
  *  is 2·d·tan(fov/2)/height metres, and a metre up the screen is 1/sin(pitch) metres along the ground). The camera
- *  stands at the heading from the focus (35's placeCamera), so on the ground the screen's left is (cos h, -sin h): the
+ *  stands at the heading from the focus (35's placeCamera), so on the ground toward the camera is (sin h, cos h) and
+ *  the screen's left is (cos h, -sin h): the
  *  test beside this projects the thing through that camera and says where it lands. */
 export function shiftForInset(pose: Pose, inset: ViewInset, fovDeg = 50): Pose {
   const left = inset.left ?? 0;
@@ -124,7 +126,7 @@ export function shiftForInset(pose: Pose, inset: ViewInset, fovDeg = 50): Pose {
   const mpp = (2 * pose.distance * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(1, inset.viewH);
   const h = rad(pose.headingDeg), sin = Math.max(0.2, Math.sin(rad(pitchDegFor(pose.distance))));
   const toLeft = ((left - inset.right) / 2) * mpp, along = ((inset.bottom / 2) * mpp) / sin;
-  return { ...pose, x: pose.x + Math.cos(h) * toLeft - Math.sin(h) * along, y: pose.y - Math.sin(h) * toLeft - Math.cos(h) * along };
+  return { ...pose, x: pose.x + Math.cos(h) * toLeft + Math.sin(h) * along, y: pose.y - Math.sin(h) * toLeft + Math.cos(h) * along };
 }
 
 /** The pose that frames several proposals at once (a joint): their centres' middle, far enough to hold their spread. */

@@ -99,7 +99,7 @@ async function run(kind) {
     // the slot is the window's own (2026-11-21), between its header and its view: the nearby proposal's answers stand
     // alone while they are up (vote there instead, link my vote, keep mine); a phone's peek shows the first on one line
     // with the close, so what happens is read once the sheet is open
-    const answers = /Vote there instead/.test(s.text) && s.nearby && s.close && (phone || (/Link my vote/.test(s.text) && /Keep mine/.test(s.text)));
+    const answers = /Vote there instead/.test(s.text) && s.nearby && s.close && (phone || (/Link your vote to the nearby proposal/.test(s.text) && /only cast if that proposal wins/.test(s.text) && /Keep mine/.test(s.text)));
     const said = phone ? /Support the nearby proposal instead/.test(s.text) : words;
     const placed = s.railShown && s.top >= s.railTop - 1 && s.bottom <= s.railBottom + 1 && s.left >= s.railLeft - 1 && s.right <= s.railRight + 1 && (s.viewTop === null || s.bottom <= s.viewTop + 1);
     const ok = s.shown && said && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w;

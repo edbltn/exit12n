@@ -115,10 +115,17 @@ async function run(kind, spots) {
   await page.goto(base.toString(), { waitUntil: "load" });
   await ready(page);
   // R1–R3: a newcomer sees nobody else's proposals until making a placement.
-  const device = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  // (the page is signed in through the stand-in, so the placement is the account's: the page's own identity sends it)
   const placementId = `panel-turn-${kind}-${Date.now()}`;
-  await post("/submissions", device, { id: placementId, kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#777777", coords: [[-360, -560, 0]], createdAt: Date.now(), votes: [] });
-  placements.set(placementId, device);
+  const asMe = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+    const h = { "Content-Type": "application/json", "X-Voter-Id": localStorage.getItem("exit12n.deviceId") }, t = localStorage.getItem("exit12n.session");
+    if (t) h.Authorization = `Bearer ${t}`;
+    const r = await fetch(`${window.exit12n?.apiBase ?? "/api"}${path}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+    return r.status;
+  }, [method, path, body]);
+  const placed = await asMe("POST", "/submissions", { id: placementId, kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#777777", coords: [[-360, -560, 0]], createdAt: Date.now(), votes: [] });
+  if (placed >= 300) throw new Error(`the visitor's placement was refused (${placed})`);
+  await page.evaluate(() => window.exit12n.tools.refreshMe?.());
   await page.evaluate(() => window.exit12n.tools.refresh());
   await need(page, "the seeded proposals", (ids) => ids.every((id) => window.exit12n.tools.submissions().some((s) => s.id === id)), seeded, 30_000);
   await settled(page);
@@ -362,7 +369,7 @@ async function run(kind, spots) {
     const oneBar = await page.evaluate(() => document.body.hasAttribute("data-one-bar"));
     const ids = oneBar ? ["layers-button", "tool-add", "voice-mic"] : ["top-button", "trees-buildings", "tool-add"];
     const rect = () => page.evaluate((ids) => ids.map((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? [id, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : [id]; }), ids);
-    const clear = () => page.evaluate(() => { const c = document.getElementById("map-cluster")?.getBoundingClientRect(), r = document.getElementById("rail"), p = r.getBoundingClientRect(); return !c || !!r.dataset.closed || c.right <= p.left + 1; });
+    const clear = () => page.evaluate(() => { const c = document.getElementById("map-cluster")?.getBoundingClientRect(), r = document.getElementById("rail"), p = r.getBoundingClientRect(); return !c || !!r.dataset.closed || c.right <= p.left + 1 || c.left >= p.right - 1 || c.bottom <= p.top + 1 || c.top >= p.bottom - 1; });
     const open = await rect(), clearOpen = await clear();
     // × is Back since the menu became a view (2026-11-20): it shows the view before, and closes the panel when there is none
     // (this check has opened a dozen views by now, and × walks back through each)
@@ -412,6 +419,7 @@ async function run(kind, spots) {
     const f = await look(page);
     say(`${kind}: No horizontal scroll`, f.scrollW <= f.w, `${f.scrollW} px wide in ${f.w}`);
   });
+  await asMe("DELETE", `/submissions/${placementId}`).catch((e) => console.log(`could not delete ${placementId}: ${firstLine(e)}`));
   await page.context().close();
 }
 

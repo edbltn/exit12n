@@ -116,7 +116,8 @@ try {
   // ── the desk ──────────────────────────────────────────────────────────
   const d = await open("desk", { viewport: { width: 1280, height: 800 } });
   const { page } = d;
-  const setup = await step("Setup", () => d.lay());
+  // the window stands at the left since 2026-11-21: the row is laid east of the focus, in the map at the window's right
+  const setup = await step("Setup", () => d.lay(3));
   if (!setup) throw new Error("no proposals to work with");
   const [A, B, C, D] = setup.items;
   await d.settle();

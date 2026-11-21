@@ -212,6 +212,11 @@ describe("Mine", () => {
     expect(html).toMatch(/<p class="pane-hint" id="mine-empty">Nothing yet\. Tap a proposal on the map to vote\.<\/p>/);
     expect(html).not.toMatch(/phase/);
   });
+  it("tells a newcomer at turn 0, who sees nothing of anyone else's yet, to place something first (Eric, 2026-11-21)", () => {
+    const html = mineViewHtml({ placements: 0, phase: 0, phases: true, rows: [], signIn: "" });
+    expect(html).toMatch(/<p class="pane-hint" id="mine-empty">Nothing yet\. Place something to see what others proposed, then tap one to vote\.<\/p>/);
+    expect(mineViewHtml({ placements: 2, phase: 2, phases: true, rows: [], signIn: "" })).toContain("Nothing yet. Tap a proposal on the map to vote.");
+  });
   it("is built only from the system's sections and rows: the line, then My votes with its count", () => {
     const rows = [{ id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "direct", dir: 1 } as const }, { id: "b", name: "Bin", color: "#0a0", net: -1, mark: { kind: "direct", dir: -1 } as const }];
     const html = mineViewHtml({ placements: 4, phase: 5, phases: true, rows, signIn: "" });

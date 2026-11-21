@@ -112,10 +112,15 @@ describe("framing inside what the panel leaves of the map", () => {
     expect(Math.hypot(got.x - base.x, got.y - base.y)).toBeCloseTo(199 * mpp, 6);
     expect(got.distance).toBe(140);
   });
-  it("a panel at the bottom moves the focus along the camera's line, not across it", () => {
-    const got = shiftForInset(base, { right: 0, bottom: 300, viewW: 390, viewH: 800 });
-    expect(got.x).toBeCloseTo(100, 6);
-    expect(got.y).toBeLessThan(200);
+  it("a phone's sheet at the bottom: the thing stands in the map above it, whatever the heading", () => {
+    for (const headingDeg of [0, 30, 200]) {
+      const at = landsAt({ ...base, headingDeg }, { right: 0, bottom: 420, viewW: 390, viewH: 844 } as never, 390, 844);
+      expect(at.x).toBe(195);
+      // the sheet's top is at 424: the thing is well clear of it, near the middle of the map above (212; the shift is
+      // the flat-ground half, so a low camera lands it a little under the middle, never under the sheet)
+      expect(at.y).toBeGreaterThan(150);
+      expect(at.y).toBeLessThan(424 - 100);
+    }
   });
 });
 

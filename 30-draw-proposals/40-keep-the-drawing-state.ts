@@ -362,6 +362,14 @@ export class DrawingTool {
   phaseRows(): Submission[] {
     return this.submissions().filter((s) => this.objectStrength(s) > 0);
   }
+  /** The proposals this visitor's turn lets them see (R3): their own, and other people's placed in the turns before the
+   *  one viewed, every one of them whether the top map chose it or not (a loser can still be opened and voted for).
+   *  No filter (Show all, or the top map off): all. The list a proposal is picked from (55) is made of these. */
+  eligibleRows(): Submission[] {
+    const f = this.topFilter;
+    if (!f) return this.submissions();
+    return this.submissions().filter((s) => s.authorId === this.deps.authorId || this.ownPlacedIds.has(s.id) || (s.phase ?? 0) < f.phase);
+  }
   private get protectedIds(): ReadonlySet<string> { return new Set(this.suggestion ? [this.suggestion.targetId] : []); }
   style: Style = styleOf(defaultTypeFor("point"));
   /** The turn a new place gets (degrees clockwise from north): the ghost shows it; a copy takes its original's. */

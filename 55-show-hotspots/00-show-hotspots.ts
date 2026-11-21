@@ -90,6 +90,9 @@ export interface HotspotView {
 export interface HotspotOptions {
   /** Drawing step's phase-filtered source; absent in areas without the top map. */
   phaseRows?: () => Submission[];
+  /** The proposals this visitor's turn lets them see (R3), chosen for the top map or not; absent: every one. The list
+   *  of every proposal holds these alone: a newcomer at turn 0 is shown nothing of anyone else's, there as on the map. */
+  eligibleRows?: () => Submission[];
   /** Who I am, for the Mine view (without it nothing counts as mine). */
   me?: Me;
   /** Select a drawing the way a click on it does (opens its panel): a leaderboard row selects its cluster's top proposal. */
@@ -730,7 +733,8 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     const hidden = opts.hidden;
     const mineHidden = new Set((opts.hiddenOfMine?.() ?? []).map((s) => s.id));
     const have = new Set(listed.map((s) => s.id));
-    const every = [...listed, ...(opts.hiddenOfMine?.() ?? []).filter((s) => !have.has(s.id)) as typeof listed];
+    const may = opts.eligibleRows ? new Set(opts.eligibleRows().map((s) => s.id)) : null;
+    const every = [...(may ? listed.filter((s) => may.has(s.id)) : listed), ...(opts.hiddenOfMine?.() ?? []).filter((s) => !have.has(s.id)) as typeof listed];
     // in the window, the list every proposal can be picked from is in Select's order (84: votes for minus votes against, then as placed)
     const rows = ground.controls.panel ? rankSelectProposals(every) : byVotes(every);
     const nHidden = rows.filter((s) => hidden?.has(s.id) || mineHidden.has(s.id)).length;

@@ -2018,6 +2018,17 @@ describe("the top map decides what the map shows", () => {
   it("with no filter (Show all) everything shows as it did", () => {
     expect(topShows(sub("z"), null, ctx)).toBe(1);
   });
+  it("lists for a visitor the proposals their turn lets them see (R3), chosen for the top map or not: none of anyone else's at turn 0", () => {
+    const { t } = mine();
+    const early = sub("early", { phase: 0 }), loser = sub("loser", { phase: 0 }), later = sub("later", { phase: 1 }), own = sub("own", { authorId: "me", phase: 3 });
+    t.absorb([early, loser, later, own]);
+    t.setTopFilter(filter(["early"], 0));
+    expect(t.eligibleRows().map((s) => s.id)).toEqual(["own"]);                       // a newcomer: their own alone
+    t.setTopFilter(filter(["early"], 1));
+    expect(t.eligibleRows().map((s) => s.id).sort()).toEqual(["early", "loser", "own"]); // the loser too: it can still be opened and voted for
+    t.setTopFilter(null);
+    expect(t.eligibleRows().map((s) => s.id).sort()).toEqual(["early", "later", "loser", "own"]);   // Show all, or no phases
+  });
   it("feeds phase-visible drawings to outlines, including an empty phase and Show all", async () => {
     const { t, store } = mine();
     await theirBench(store, "jogging-loop", 10, 10, { typeId: "jogging-loop", kind: "line", coords: [[10, 10, 0], [15, 10, 0]] });

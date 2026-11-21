@@ -122,10 +122,11 @@ export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; all
 const JOINT_HELP = "Each vote here is only cast if another proposal in this group wins. Vote for all together to link them both ways; a proposal can show 0 votes until then.";
 
 /** Mine: what I placed and the phase I am in (one line), then "My votes", the proposals I voted for, each with how I
- *  voted, or what to do when there are none; and the sign-in row (`signIn`, markup, "" for none). */
+ *  voted, or what to do when there are none (a newcomer at turn 0 sees nothing of anyone else's yet, R3: placing comes
+ *  first); and the sign-in row (`signIn`, markup, "" for none). */
 export function mineViewHtml(o: { placements: number; phase: number; phases: boolean; rows: readonly MemberRow[]; signIn: string }): string {
   return (o.phases ? `<p class="pane-lead peek-keep" id="mine-line">${placedWords(o.placements, o.phase)}</p>` : "")
-    + sectionHtml({ label: o.rows.length ? `My votes · ${o.rows.length}` : "My votes", id: "mine-rows", rows: o.rows.map((r) => rowHtml(r, false)), hint: o.rows.length ? null : "Nothing yet. Tap a proposal on the map to vote.", hintId: "mine-empty" })
+    + sectionHtml({ label: o.rows.length ? `My votes · ${o.rows.length}` : "My votes", id: "mine-rows", rows: o.rows.map((r) => rowHtml(r, false)), hint: o.rows.length ? null : o.phases && o.phase <= 0 ? "Nothing yet. Place something to see what others proposed, then tap one to vote." : "Nothing yet. Tap a proposal on the map to vote.", hintId: "mine-empty" })
     + o.signIn;
 }
 

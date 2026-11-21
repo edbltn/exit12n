@@ -181,6 +181,8 @@ export interface DrawTools {
   /** The drawings on the map now (the checks: a placement undone is off it). */
   visible(): Submission[];
   phaseRows(): Submission[];
+  /** The proposals this visitor's turn lets them see (R3), chosen for the top map or not: what the list of every proposal holds. */
+  eligibleRows(): Submission[];
   /** How many store writes are on their way. */
   writesInFlight(): number;
   /** The card's Share and its Previous and Next (86 sets them; the card shows them once set). */
@@ -1029,7 +1031,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return action;
     },
     history: tool.history, remember: (label, undo, redo) => tool.remember(label, undo, redo),
-    visible: () => tool.visible(), phaseRows: () => tool.phaseRows(), writesInFlight: () => tool.writesInFlight(),
+    visible: () => tool.visible(), phaseRows: () => tool.phaseRows(), eligibleRows: () => tool.eligibleRows(), writesInFlight: () => tool.writesInFlight(),
     setCardActions(a) { chrome!.onShare = a.share; chrome!.onStep = a.step; chrome!.render(); },
   };
 }
