@@ -252,3 +252,15 @@ def test_dem_samples_use_cell_centres_not_pixel_corners():
     xy = local_xy(lat, lon, (meta['origin']['lat'], meta['origin']['lon']))
     expected = round(values[row * meta['width'] + col] * meta['int16']['scale'] + meta['int16']['offset'], 2)
     assert bvi.elevation_sampler('', ROOT)(*xy) == expected
+
+@pytest.mark.parametrize('said,label', [
+    ('west 125th street', 'W 125th St'),
+    ('st clair place', 'Saint Clair Place'),
+])
+def test_exit12n_restored_streets_resolve_to_a_point_on_the_board(said, label):
+    from measure_in_local_metres import point_in_polygons
+    index = bvi.build('', ROOT)
+    match, leaf = resolve(index, said)
+    assert match.sure and leaf['label'] == label
+    region = json.loads((ROOT / '10-fetch-the-ground/data/region.json').read_text())
+    assert point_in_polygons((leaf['x'], leaf['y']), region['neighbourhood']['outlines'])

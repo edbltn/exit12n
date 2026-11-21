@@ -9,6 +9,9 @@ from shapely.ops import unary_union
 from measure_in_local_metres import local_xy, lon_lat_of, point_in_polygons
 
 HERE = Path(__file__).resolve().parent
+# The complete local road corridors from held commit fa3b1b2 (source OSM ways).
+LOCAL_STREET_IDS = {46111629, 850894489, 850922169, 1388377963, 223889616, 733332973, 828292965, 828292967}
+ROAD_HALF_WIDTH_M = 12.0
 
 def rings_of(shape):
     polygons = [shape] if shape.geom_type == 'Polygon' else list(shape.geoms)
@@ -72,7 +75,14 @@ def build(region=None, pieces=None, streets=None):
     shape = shape.buffer(.2).simplify(.1).intersection(halfplane(low,(-500,-1000)))
     if exact.difference(shape).area > 1e-6:
         raise ValueError('board simplification removed source land')
-    parts['boundary_margin'] = shape.difference(exact)
+    # Add the held street corridors after simplifying the accepted board, preserving it whole.
+    selected = [w for w in ways if w['id'] in LOCAL_STREET_IDS]
+    if {w['id'] for w in selected} != LOCAL_STREET_IDS:
+        raise ValueError('missing local 125th or Saint Clair street linework')
+    roads = unary_union([LineString(w['pts']).buffer(ROAD_HALF_WIDTH_M) for w in selected])
+    parts['local_streets'] = roads
+    shape = shape.union(roads)
+    parts['boundary_margin'] = shape.difference(exact.union(roads))
     outlines = rings_of(shape)
     hood = region['neighbourhood']; hood['outlines']=outlines; hood['bounds']=list(shape.bounds)
     hood['bboxLonLat']=[*lon_lat_of(*shape.bounds[:2],origin),*lon_lat_of(*shape.bounds[2:],origin)]

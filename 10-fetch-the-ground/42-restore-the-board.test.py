@@ -37,3 +37,17 @@ def test_region_schema_and_determinism(board):
     from write_the_ground import RegionFile
     RegionFile.model_validate(board['region'])
     assert board['region'] == mod.build()['region']
+
+def test_whole_125th_and_saint_clair_corridors_are_on_board(board):
+    # The exact eight OSM segments and 12 m half-width from held commit fa3b1b2.
+    import json
+    from shapely.geometry import LineString
+    ids = {46111629, 850894489, 850922169, 1388377963, 223889616, 733332973, 828292965, 828292967}
+    ways = json.loads((HERE/'data/streets.json').read_text())['ways']
+    selected = [w for w in ways if w['id'] in ids]
+    assert {w['id'] for w in selected} == ids
+    for way in selected:
+        line = LineString(way['pts'])
+        assert line.buffer(12).difference(board['shape']).area < 1e-6, (way['id'], way['name'])
+        for distance in range(int(line.length)+1):
+            assert board['shape'].covers(line.interpolate(distance)), way['name']

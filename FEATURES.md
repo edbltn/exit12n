@@ -550,3 +550,5 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - Exit 12N omits off-board place labels and names that would need an ellipsis (Eric, 11/21).
 
 - Exit 12N no longer draws faint cyan marks beyond the board: shader distances stay continuous outside the coarse field (Eric, 11/21).
+
+- W 125th Street and Saint Clair Place are whole local road corridors on the restored board, with on-board voice destinations (Eric, 11/21).

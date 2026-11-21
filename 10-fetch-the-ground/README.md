@@ -52,3 +52,5 @@ USGS's 3DEP bare-earth DEM keeps roof and courtyard fragments inside building fo
 Also here: `study-area-pieces.json`, the fallback copy of the NTAs, parks, state line and landmark ways the study area is built from; and the research's `easement.geojson` and `easement.md` (the returned land and how it was found; the `returned` feature is the research's, the `wedge` feature Eric's bounds of 2026-10-24, and the `editable` feature is written by `45-draw-the-editable-area.py`).
 
 `42-board-before.json` pins release 14’s protected board. `42-board-lines.json` pins the OSM linework used for the restoration cuts so a later narrow fetch cannot lose its own boundaries. The full-fetch, region-only and pack-only paths regenerate the coarse context. Repacking structures starts from the full source tables before applying the existing board clipping.
+
+The restored board also keeps the eight local OSM segments of W 125th Street and Saint Clair Place, each with a 12 m half-width. These pinned corridors reuse held commit fa3b1b2 and preserve the accepted board; the rebuilt voice index resolves both complete streets.
