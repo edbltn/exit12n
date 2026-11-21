@@ -18,14 +18,3 @@ def test_road_connector_stays_near_both_retained_areas():
     to_campus = ndimage.distance_transform_edt(~masks['campus']) * cell
     to_land = ndimage.distance_transform_edt(~(masks['wedge'] | masks['editable'])) * cell
     assert not np.any(result['roads'] & ((to_campus > 100) | (to_land > 100)))
-
-
-def test_board_uses_west_of_broadway_and_north_of_w114_with_only_the_boundary_road_margin():
-    result = mod.build()
-    masks = result['masks']
-    # The geographic cut is an actual street-derived half-plane, not an x/y
-    # rectangle.  The small exception keeps both named boundary roadways whole.
-    permitted = (masks['west_broadway'] & masks['north_w114']) | masks['boundary_roads']
-    assert not np.any(masks['extent'] & ~permitted)
-    assert np.any(masks['extent'] & masks['w114_road'])
-    assert np.any(masks['extent'] & masks['broadway_road'])

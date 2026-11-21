@@ -10,11 +10,10 @@ the lead's decisions log (decisions-2026-11-03.html, published as a private arti
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
-- Three areas (10/23; compact Exit 12N board revised 11/21): the easement highlighted and editable; the neighbourhood
-  west of Broadway and north of W 114th Street, retaining only a 16 m margin over those two boundary roadways, greyed
-  but editable; nothing beyond. local. Verify: `?view=overview`; the greyed wedge ends at the board edge; the W 114th
-  and Broadway roadbeds remain continuous; `window.exit12n.region.tierAt(x,y)` gives 0 on the ramp and 2 east of Broadway
-  or south of W 114th away from their roadways.
+- Three areas (10/23): the easement highlighted and editable; the neighbourhood (Riverside Park from 96th St, Grant's
+  Tomb, Sakura Park, both Columbia campuses, the blocks between, the Hudson to the state line) greyed but editable;
+  nothing beyond. done, live. Verify: `?view=overview`; the greyed wedge ends at the board edge; `window.exit12n.region.tierAt(x,y)`
+  gives 0 on the ramp, 1 at Grant's Tomb, 2 in New Jersey; the Study areas line of check 20.
 - The highlighted area is only the land that comes back to the public (10/24), then widened to the wedge between the
   Henry Hudson Parkway, Riverside Drive, W 125th St and the Riverside Park pollinator meadow (10/24 evening), then
   trimmed (11/1, "not the tennis courts or pollinator meadow or the part of riverside park that is connected to by

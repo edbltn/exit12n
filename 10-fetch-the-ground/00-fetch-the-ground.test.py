@@ -53,8 +53,5 @@ def test_committed_inner_only_metadata_covers_the_committed_board():
     data = Path(__file__).parent / "data"
     meta = json.loads((data / "heights.json").read_text())
     region = json.loads((data / "region.json").read_text())
-    # W 114th lies beyond the one-metre ramp grid.  The compact board therefore
-    # loads its already-compact two-metre board grid instead of sampling beyond
-    # the inner grid's edge.
-    assert meta.get("coarserFiles") == ["heights-middle.json"]
-    assert fetch.middle_grid_files(None, Box(*meta["bbox"]), region["neighbourhood"]["bboxLonLat"]) == ["heights-middle.json"]
+    assert meta.get("coarserFiles") == []
+    assert fetch.middle_grid_files(None, Box(*meta["bbox"]), region["neighbourhood"]["bboxLonLat"]) == []
