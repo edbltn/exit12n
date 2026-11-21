@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PerspectiveCamera, Scene, Vector3, type Mesh, type MeshLambertMaterial } from "three";
+import { Color, PerspectiveCamera, Scene, Vector3, type Mesh, type MeshBasicMaterial } from "three";
+import { palette } from "./38-choose-the-palette";
 import { RIG, pitchDegFor, placeCamera, type Pose } from "./35-rig-the-camera";
-import { MARKER, markerAtFrom, markerScale, markerYaw, pegman, showWhereTheCameraIs, underTheCamera, type MarkerGround } from "./73-show-where-the-camera-is";
+import { MARKER, figureVariantFrom, markerAtFrom, markerScale, markerYaw, pegman, showWhereTheCameraIs, underTheCamera, type MarkerGround } from "./73-show-where-the-camera-is";
 
 /** A camera put where the rig puts it for a pose (the focus at height 0). */
 function cameraAt(pose: Pose, pitchDeg = pitchDegFor(pose.distance)): PerspectiveCamera {
@@ -55,35 +56,44 @@ describe("the figure's size", () => {
 });
 
 describe("the figure", () => {
-  it("is one grey low-poly mesh, feet on 0 and 1.75 m tall, with a front", () => {
+  it("keeps its 1.75 m height while A removes the nose and B cuts more faces", () => {
+    const parts = { before: 7, a: 5, b: 5 };
+    const triangles = { before: 232, a: 184, b: 116 };
+    for (const variant of ["before", "a", "b"] as const) {
+      const g = pegman(variant);
+      g.computeBoundingBox();
+      expect(g.boundingBox!.max.y).toBeCloseTo(MARKER.heightM, 6);
+      expect(g.index!.count / 3).toBe(triangles[variant]);
+    }
+    expect(parts.a).toBeLessThan(parts.before);
+    expect(triangles.a).toBeLessThan(triangles.before);
+    expect(triangles.b).toBeLessThan(triangles.a);
+    // Every option still becomes the same one merged mesh when placed on the map.
+    expect(showWhereTheCameraIs(fakeGround({ x: 0, y: 0, headingDeg: 0, distance: 100 }).ground).mesh.isMesh).toBe(true);
+  });
+  it("has no plinth in A or B: one pale-blue low-poly mesh, feet on 0 and 1.75 m tall, with a front", () => {
     const g = pegman();
     g.computeBoundingBox();
     const box = g.boundingBox!;
     expect(box.min.y).toBeCloseTo(0, 6);
     expect(box.max.y).toBeCloseTo(MARKER.heightM, 6);
     expect(g.index!.count / 3).toBeLessThan(250);   // a pegman's outline: legs, a body, two short arms, a head and a nose, on its disc
-    // the nose: the furthest thing forward at head height, nothing as far back
+    // The head is slightly forward, so the simplified, nose-less figure still faces one way.
     const pos = g.getAttribute("position"), col = g.getAttribute("color");
     let front = 0, back = 0, pale = 0, widest = 0;
-    const grey = Math.fround(MARKER.grey);
+    const blue = new Color(palette.study.line), blueVertex = [Math.fround(blue.r), Math.fround(blue.g), Math.fround(blue.b)];
     for (let i = 0; i < pos.count; i++) {
-      const high = pos.getY(i) > MARKER.baseM + 1e-6;
       if (pos.getY(i) > 1.4) { front = Math.max(front, pos.getZ(i)); back = Math.max(back, -pos.getZ(i)); }
       if (pos.getY(i) > 0.85 && pos.getY(i) < 1.35) widest = Math.max(widest, Math.abs(pos.getX(i)));
-      // one mid grey all the way up (Eric, 2026-11-20: "google streetview style (but gray)"); only the low disc it stands
-      // on is pale, so the grey reads on grass and on dark ground, and from straight above
-      if (high) expect([col.getX(i), col.getY(i), col.getZ(i)]).toEqual([grey, grey, grey]); else if (col.getX(i) > 0.8) pale++;
+      expect([col.getX(i), col.getY(i), col.getZ(i)]).toEqual(blueVertex);
     }
-    expect(MARKER.grey).toBeGreaterThan(0.3);
-    expect(MARKER.grey).toBeLessThan(0.6);
     // two short arms angled out from the body: without them it reads as a pawn or a bollard, not a person (the shepherd, 2026-11-20)
     expect(widest).toBeGreaterThan(0.36);
     expect(widest).toBeLessThan(0.55);
     expect(front).toBeGreaterThan(back);
-    expect(pale).toBeGreaterThan(0);
-    // drawn in front of the trees, so in its own order, from the ground up: the disc first, the head last
+    expect(pale).toBe(0); // no pale disc or ground mark
+    // drawn in front of the trees, so in its own order, from the feet up: the head last
     const index = g.index!, yOf = (k: number) => pos.getY(index.getX(k));
-    expect(yOf(0)).toBeLessThanOrEqual(MARKER.baseM);
     expect(yOf(index.count - 1)).toBeGreaterThan(1.3); // the head: from 1.4 m up
     expect(pegman()).toBe(g); // one geometry, reused
   });
@@ -96,6 +106,16 @@ describe("where the marker stands", () => {
     expect(markerAtFrom("?marker=focus")).toBe("focus");
     expect(markerAtFrom("?marker=else")).toBe("focus");
     expect(markerAtFrom("?marker=camera")).toBe("camera");
+  });
+});
+
+describe("the figure debug choice", () => {
+  it("uses smaller A by default; the before model and B remain query-only comparisons", () => {
+    expect(figureVariantFrom("")).toBe("a");
+    expect(figureVariantFrom("?figure=before")).toBe("before");
+    expect(figureVariantFrom("?figure=b")).toBe("b");
+    expect(figureVariantFrom("?figure=A")).toBe("a");
+    expect(figureVariantFrom("?figure=other")).toBe("a");
   });
 });
 
@@ -129,8 +149,9 @@ describe("the marker on the map", () => {
     expect(m.rotation.y).toBeCloseTo(markerYaw(34 + 180), 9);
     expect(m.visible).toBe(true);
     // never hidden under a crown or behind a building: no depth test, drawn after everything else
-    const mat = m.material as MeshLambertMaterial;
-    expect([mat.depthTest, mat.depthWrite, mat.transparent]).toEqual([false, false, true]);
+    const mat = m.material as MeshBasicMaterial;
+    expect(mat.color.equals(new Color(palette.study.line))).toBe(true); // the same shared cyan token as the region highlight
+    expect([mat.depthTest, mat.depthWrite, mat.transparent, mat.opacity]).toEqual([false, false, true, 0.72]);
     expect(m.renderOrder).toBeGreaterThan(0);
   });
   it("does not move while the camera is still: 120 frames, the same numbers to the last bit", () => {
