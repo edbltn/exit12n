@@ -376,6 +376,23 @@ function wireThePanel(w: PanelWiring): Visits {
   // any other route to the list (the voice's "show me the top proposals" sets the menu "top") lands in the panel's Top view
   app.on("menu", (m) => { if (m === "top") { app.setMenu(null); panel.open({ kind: "top", phase: null }); } });
 
+  // ── the menu: with the one bar the hamburger's rows are a view of the panel (Eric, 2026-11-20: "More is itself a side
+  // panel"), an entry of its history like any other; the hamburger opens it, and pressed again is the same as its × ──
+  const menuButton = chrome.bar ? document.getElementById("layers-button") : null, menuBox = chrome.bar ? document.getElementById("layers") : null;
+  const paintMenu = () => {
+    if (!menuButton || !menuBox) return;
+    const on = panel.current()?.kind === "menu";
+    menuBox.hidden = !on;
+    menuButton.setAttribute("aria-expanded", String(on));
+    menuButton.classList.toggle("active", on);
+  };
+  if (menuButton) {
+    menuButton.setAttribute("aria-controls", "panel-menu");
+    menuButton.addEventListener("click", () => { if (panel.current()?.kind === "menu") panel.dismiss(); else panel.open({ kind: "menu" }); });
+    // any other route to it (the hotspots' "see the list") lands in the same view
+    app.on("menu", (m) => { if (m === "layers") { app.setMenu(null); panel.open({ kind: "menu" }); } });
+  }
+
   // Mine: what I voted for and the phase I am in, one row of More away (the dock and the bar stay as they are)
   chrome.addMoreRow("more-mine", "Mine: what I voted for", () => panel.open({ kind: "mine" }), 0);
 
@@ -488,9 +505,9 @@ function wireThePanel(w: PanelWiring): Visits {
   // admin mode (85): its Admin row and debug panel in the hamburger, its trash beside each proposal the views draw
   const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
   function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
-  panel.on(() => { paintButton(); renderViews(); });
+  panel.on(() => { paintButton(); paintMenu(); renderViews(); });
   for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
-  paintButton(); renderViews();
+  paintButton(); paintMenu(); renderViews();
 
   // ── the suggestion's slot ──
   if (FEATURES.suggestInstead) {

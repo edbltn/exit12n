@@ -1,11 +1,13 @@
 // The one panel (panel+phases, 2026-11-19; contract section 8). The windows of before (the Hotspots list, the drawing's
 // card, the top list's popover) are views of one panel: a proposal, a joint (two or more proposals selected together),
-// the top proposals, Mine (what I voted for, and my phase) and the hotspots. On a desk it is 380 px at the right under
+// the top proposals, Mine (what I voted for, and my phase), the hotspots, and with the one bar the menu (the hamburger's
+// rows; Eric, 2026-11-20: "More is itself a side panel"). The × of every view is Back: it reveals the view that was
+// there before, and with none before it the panel closes (a blank map is a state too). On a desk it is 380 px at the right under
 // the toolbar; on a phone it is a bottom panel with two detents, peek (the title and the vote row, the map usable) and
 // open (60 % of the height), dragged by its handle.
 //
 // Every change of view is an entry of the browser's own history, carrying its index and the view in `history.state`
-// (`{ x12: { idx, view } }`) and its address (`?p=`, `?j=`, `?panel=top|mine|hotspots`, `&phase=`), so the panel's ‹ and
+// (`{ x12: { idx, view } }`) and its address (`?p=`, `?j=`, `?panel=top|mine|hotspots|menu`, `&phase=`), so the panel's ‹ and
 // ›, the browser's Back and a phone's back gesture are one stack, as `?p=` was alone before. ‹ › are history.back() and
 // history.forward(); the panel knows whether forward exists from the highest index it pushed. The camera's own `?view=`
 // is never touched.
@@ -19,7 +21,9 @@ export type PanelView =
   | { kind: "joint"; ids: string[] }
   | { kind: "top"; phase: number | null }
   | { kind: "mine" }
-  | { kind: "hotspots" };
+  | { kind: "hotspots" }
+  /** The hamburger's rows (the one bar; Eric, 2026-11-20: "More is itself a side panel"). */
+  | { kind: "menu" };
 export type ViewKind = PanelView["kind"];
 
 export interface Panel {
@@ -27,6 +31,8 @@ export interface Panel {
   open(view: PanelView | null, how?: { push?: boolean }): void;
   current(): PanelView | null;
   back(): void; forward(): void; canBack(): boolean; canForward(): boolean;
+  /** The ×: Back to the view that was there before; with none before it, the panel closes (a blank map is a state too). */
+  dismiss(): void;
   /** Phone: "peek" or "open"; desk: always "open". */
   detent(): "peek" | "open";
   /** What the panel covers of the map, in CSS px (desk: right; phone: bottom at the current detent). */
@@ -69,7 +75,7 @@ export function viewOfAddress(search: string, idOf: (link: string) => string | n
   if (p) { const id = idOf(p); return id ? { kind: "proposal", id } : null; }
   const panel = q.get("panel");
   if (panel === "top") { const n = Number(q.get("phase")); return { kind: "top", phase: q.has("phase") && Number.isInteger(n) && n >= 1 ? n : null }; }
-  if (panel === "mine" || panel === "hotspots") return { kind: panel };
+  if (panel === "mine" || panel === "hotspots" || panel === "menu") return { kind: panel };
   return null;
 }
 
@@ -130,6 +136,10 @@ export class PanelStack {
   }
   back(): void { this.hist.back(); }
   forward(): void { this.hist.forward(); }
+  /** The ×, the same for every view (Eric, 2026-11-20: "clicking X is the same as back; it reveals the panel that was
+   *  there before, until there was no panel before; blank state is also a valid state"): a step back when an entry came
+   *  before this one, else the panel closes, the blank map an entry of its own. */
+  dismiss(): void { if (this.canBack()) this.back(); else this.open(null); }
 
   /** The browser moved (popstate): the entry it landed on says where the stack is and what to show. */
   pop(): void {
@@ -168,6 +178,7 @@ export function panelTitle(view: PanelView | null, name: string | null): string 
   if (view.kind === "top") return "Top proposals";
   if (view.kind === "mine") return "Mine";
   if (view.kind === "hotspots") return "Hotspots";
+  if (view.kind === "menu") return "Menu";
   if (view.kind === "joint") return `${view.ids.length} selected`;
   return name ?? "Proposal";
 }
@@ -198,7 +209,7 @@ const HEAD_HTML = `<div class="panel-grabber"><button type="button" id="panel-ha
   + `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
   + `<h2 class="panel-title" id="panel-title"></h2><span class="panel-actions" id="panel-actions"></span>`
   + `<button type="button" id="panel-close" class="panel-close" title="Close" aria-label="Close the panel">×</button>`;
-const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots"];
+const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu"];
 
 /** Make the rail the panel: a head (‹ ›, the title, a slot, ×; on a phone a handle), one container per view, and the
  *  detents. The rail stays `#rail`, so the map's controls that stand over its height keep doing so. */
@@ -261,7 +272,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
 
   back.addEventListener("click", () => stack.back());
   fwd.addEventListener("click", () => stack.forward());
-  close.addEventListener("click", () => stack.open(null));
+  close.addEventListener("click", () => stack.dismiss()); // × is Back, for every view
 
   // the handle: a tap toggles the detents, a drag follows the finger and settles on the nearer
   const phoneDetent = (d: Detent) => { detent = d; userDetent = d; paint(); };
@@ -282,7 +293,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   const panel: Panel = {
     open: (v, how) => stack.open(v, how),
     current: () => stack.current(),
-    back: () => stack.back(), forward: () => stack.forward(),
+    back: () => stack.back(), forward: () => stack.forward(), dismiss: () => stack.dismiss(),
     canBack: () => stack.canBack(), canForward: () => stack.canForward(),
     detent: () => (o.phone() ? detent : "open"),
     inset,

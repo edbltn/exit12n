@@ -13,11 +13,12 @@ describe("the hamburger's rows", () => {
     expect([...all].sort()).toEqual(["about", "account", "admin", "existing", "export", "help", "history", "hotspots", "mine", "name", "select", "several", "top"].sort());
     expect(new Set(all).size).toBe(all.length);
   });
-  it("come in three groups: make, see, then the account with the rest", () => {
+  it("come in four groups: the account first (on a phone's first screen), then make, see, and the rest", () => {
     expect(MENU_GROUPS.map((g) => [...g])).toEqual([
+      ["account", "admin"],
       ["select", "history", "several"],
       ["top", "mine", "hotspots", "existing"],
-      ["account", "admin", "name", "help", "about", "export"],
+      ["name", "help", "about", "export"],
     ]);
   });
   it("stand in that order, each group after the one before it, with a gap's place between two groups", () => {

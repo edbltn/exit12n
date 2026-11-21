@@ -202,7 +202,7 @@ export function pressClosesTheMenu(target: { closest(selector: string): unknown 
 /** The View window under the toolbar's View button (a bottom sheet under 900 px): opened by it, closed by Escape, a
  *  click elsewhere, or any other menu opening (the app holds which one menu is open). The DOM keeps the old ids
  *  (`#layers-button`, `#layers`) so the styles and the checks that reach for them still do. */
-function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
+function viewWindow(app: App, hooks: ChromeHooks, inThePanel = false): HTMLElement {
   const box = document.getElementById("layers")!;
   const button = document.getElementById("layers-button")!; // `endTheBar` has drawn it: three lines, named "More" for a screen reader
   box.setAttribute("aria-labelledby", "layers-title");
@@ -215,6 +215,11 @@ function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
     rememberLayer(layer, input.checked);
     hooks.setLayer(layer, input.checked).catch((e: unknown) => { input.checked = app.state.layers[layer]; app.report(e, `Layer ${layer}`); });
   }));
+  // The boxes follow the app, however a layer changed (a toggle, a URL flag).
+  app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
+  // with the one bar and the panel the window is the panel's Menu view (Eric, 2026-11-20: "More is itself a side panel"):
+  // the visits (86) open it from the hamburger, and nothing here shows or hides it
+  if (inThePanel) return box;
   button.addEventListener("click", () => app.setMenu(app.state.menu === "layers" ? null : "layers"));
   app.on("menu", (menu) => {
     const open = menu === "layers";
@@ -227,8 +232,6 @@ function viewWindow(app: App, hooks: ChromeHooks): HTMLElement {
   document.addEventListener("pointerdown", (e) => {
     if (app.state.menu === "layers" && pressClosesTheMenu(e.target as HTMLElement)) app.setMenu(null);
   });
-  // The boxes follow the app, however a layer changed (a toggle, a URL flag).
-  app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
   return box;
 }
 
@@ -709,7 +712,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   // the one bar where the area has it (Exit 12N); else the bar's end, the zoom cluster and the dock of before
   const bar = FEATURES.oneBar ? keepOneBar(document.getElementById("toolbar")!, hooks) : null;
   if (!bar) endTheBar();
-  const layers = viewWindow(app, hooks);
+  const layers = viewWindow(app, hooks, !!bar && FEATURES.panel);
   const kept = storageOrNull();
   for (const layer of ["trees", "buildings"] as const) if (!keptLayer(kept, layer)) void hooks.setLayer(layer, false);
   if (bar) {
@@ -742,6 +745,8 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     phone: () => window.matchMedia(NARROW_WINDOWS).matches,
     nameOf: (id) => panelNames(id),
   }) : null;
+  // the hamburger's window is the panel's Menu view: no plate of its own, no popover
+  if (shell && bar) { layers.classList.remove("plate", "popover"); shell.adopt("menu", layers); layers.hidden = true; }
   const windows = shell
     ? panelWindows(shell, () => shell.panel.open(window.matchMedia(NARROW_WINDOWS).matches ? null : { kind: "top", phase: null }))
     : windowManager(rail, document.getElementById("toolbar")!);
