@@ -8,6 +8,7 @@
 // its own size, mine, with its + ), and a second copy is left with the line's Cancel (and, at desk size, with Escape) without placing.
 // Deletes what it drew in a `finally`; refuses the shared API (:5112) unless --allow-shared.
 import { chromium, devices } from "playwright";
+import { standOnEditableGround } from "./07-find-editable-ground.mjs";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -60,6 +61,7 @@ try {
     if (await skip.isVisible().catch(() => false)) await (touch ? skip.tap() : skip.click());
     me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
     const press = (loc) => (touch ? loc.tap({ timeout: 8000 }) : loc.click({ timeout: 8000 }));
+    await standOnEditableGround(page, 8);   // the first view's focus is outside the editable strip since 2026-11-21
     const original = await page.evaluate(async () => {
       const { tools, grid, rig } = window.exit12n; const at = rig.state().focus;
       tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "drinking-fountain" });

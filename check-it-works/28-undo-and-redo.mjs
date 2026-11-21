@@ -22,6 +22,7 @@
 // Every row the run made is deleted in a `finally`. Refuses the shared API (:5112) unless --allow-shared.
 // Run it under the machine-wide lock: lockf -k -t 1200 /tmp/exit12n-headless.lock node check-it-works/28-undo-and-redo.mjs --url … --api …
 import { chromium } from "playwright";
+import { standOnEditableGround } from "./07-find-editable-ground.mjs";
 import { mkdirSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -118,6 +119,7 @@ try {
 
   // a planter of mine, then a bench of mine 8 m east of it (the bench selected, as a placement leaves it), both
   // either side of the view's focus, the camera 45 m away so the box's corners stand apart
+  await standOnEditableGround(page, 16);   // the first view's focus is outside the editable strip since 2026-11-21
   const pair = await step("Setup", () => page.evaluate(async () => {
     const { tools, grid, rig } = window.exit12n;
     const { x: fx, y: fy } = rig.pose;

@@ -14,6 +14,7 @@
 // Every row the run made is deleted in a `finally` (the page's own POSTs by its author; the other voter's by them).
 // Refuses the shared API (:5112) unless --allow-shared: it votes as a second voter.
 import { chromium } from "playwright";
+import { nearestEditable } from "./07-find-editable-ground.mjs";
 import { mkdirSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -84,7 +85,8 @@ try {
   const clearSelection = () => page.evaluate(() => { const t = window.exit12n.tools; t.select(null); t.setMode("select"); });
 
   // two drawings of mine on one spot: a bench and a planter, the second a little east so both footprints hold the point
-  const spot = { lat: 40.8179, lon: -73.9606 };
+  // (the nearest editable ground to the spot it always used, with room for what is laid round it: the area is a strip since 2026-11-21)
+  const spot = await nearestEditable(page, { lat: 40.8179, lon: -73.9606 }, 16).then(({ lat, lon }) => ({ lat, lon }));
   const pair = await step("Setup", () => page.evaluate(async (spot) => {
     const { tools, grid } = window.exit12n;
     tools.setMode("place");

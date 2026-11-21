@@ -18,6 +18,7 @@
 //   Trees:     What's there's Trees box still turns the trees' layer off and on.
 // Its rows go in a `finally` (the other voter's votes first). Refuses the shared API (:5112) unless --allow-shared.
 import { chromium } from "playwright";
+import { nearestEditable, spotsApart } from "./07-find-editable-ground.mjs";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -55,16 +56,18 @@ try {
   me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
 
   // three places of mine, far enough apart to be three clusters; both switches on (the hotspots show only with Others' on)
-  const ids = await page.evaluate(async () => {
+  // (three spots of editable ground far apart: the area is a strip along the parkway since 2026-11-21)
+  const spots = (await spotsApart(page, 3, 110, 4)).map(({ lat, lon }) => ({ lat, lon }));
+  const ids = await page.evaluate(async (spots) => {
     const { tools, hotspots } = window.exit12n;
     hotspots.setPair({ mine: true, others: true });
     const place = async (typeId, p) => { tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId }); return (await tools.placeDot(p)).id; };
-    const top = await place("add-tree", { lat: 40.81765, lon: -73.961037 });
-    const mid = await place("add-bench", { lat: 40.8186, lon: -73.9596 });
-    const low = await place("add-bus-shelter", { lat: 40.8169, lon: -73.9624 });
+    const top = await place("add-tree", spots[0]);
+    const mid = await place("add-bench", spots[1]);
+    const low = await place("add-bus-shelter", spots[2]);
     tools.select(null);
     return { top, mid, low };
-  });
+  }, spots);
   await Promise.all(pendingSeen);
   await vote(ids.top, other, 1); // +2
   await vote(ids.low, other, -1); // 0
@@ -187,7 +190,8 @@ try {
   // a placement of mine that lands while Mine is off turns Mine back on and says so
   await click("#view-panel-mine");
   await page.waitForFunction(() => !window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 });
-  await page.evaluate(async () => { const { tools } = window.exit12n; tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" }); await tools.placeDot({ lat: 40.8178, lon: -73.9615 }); tools.select(null); });
+  const fourth = await nearestEditable(page, { lat: 40.8178, lon: -73.9615 }, 2).then(({ lat, lon }) => ({ lat, lon }));
+  await page.evaluate(async (spot) => { const { tools } = window.exit12n; tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" }); await tools.placeDot(spot); tools.select(null); }, fourth);
   const back2 = await page.waitForFunction(() => window.exit12n.hotspots.pair().mine && /Mine switched on/.test(document.querySelector("#status")?.innerText ?? ""), null, { timeout: 20_000 }).then(() => true, () => false);
   const landed = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), status: document.querySelector("#status")?.innerText ?? "", pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed") }));
   verdict("Mine back on", back2 && landed.pressed === "true", `pair ${JSON.stringify(landed.pair)}, pressed ${landed.pressed}, status "${landed.status}"`);
