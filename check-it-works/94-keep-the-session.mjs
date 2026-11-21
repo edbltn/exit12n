@@ -91,12 +91,13 @@ try {
     created.set(mineId, me);
     await need(page, "the offer before the reload", () => !!window.exit12n.state.suggestion && !!document.getElementById("suggestions") && !document.getElementById("suggestions").hidden, null, 20_000);
     const first = await slot();
-    // the camera flies to frame both; let it land, and let the page write it down (a moving camera is written every 400 ms)
-    await page.waitForTimeout(2500);
-    before = await pose();
+    // the camera flies to frame both: wait until it has landed (two equal readings), and for the page to have written it down
+    // (a moving camera is written every 400 ms). No screenshot here: under software GL it can outlast the offer's 12 s.
+    let prev = await pose(), still = 0;
+    for (let i = 0; i < 20 && still < 3; i++) { await page.waitForTimeout(300); const now = await pose(); still = Math.hypot(now.x - prev.x, now.y - prev.y) < 0.05 && Math.abs(now.distance - prev.distance) < 0.05 ? still + 1 : 0; prev = now; }
+    before = prev;
     const p1 = await myPhase();
     await page.waitForTimeout(600);
-    await shot(page, "1-before-the-reload");
     // reloaded while the 12 s of the offer are not over: in a real page this is Vite's reload on a file change
     await reload();
     await need(page, "the offer after the reload", () => !!window.exit12n?.state?.suggestion && !!document.getElementById("suggestions") && !document.getElementById("suggestions").hidden, null, 120_000);

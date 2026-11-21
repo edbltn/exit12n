@@ -52,8 +52,8 @@ export function readOffer(x: unknown): Offer | undefined {
 }
 
 /** How long after it was saved an offer is still worth showing: it lasts twelve seconds on screen; a reload takes a few
- *  more, and a tab that was left alone for longer than this has moved on. */
-export const OFFER_GOOD_MS = 60_000;
+ *  more (a cold start on a slow machine, many), and a tab that was left alone for longer than this has moved on. */
+export const OFFER_GOOD_MS = 120_000;
 
 /** What the storage holds, field by field (a field that is not as it should be is left out), or nothing when the value
  *  is missing, does not parse, or is not of this format (the value is then removed). */
