@@ -1090,10 +1090,10 @@ body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
    window starts under the strip (--windows-top follows its height), so nothing overlaps and the map, under the chrome,
    does not move. Plain: one typeface, no card, shadow or badge; the + and − are controls, so they have a border. ── */
 body[data-one-bar] #chrome { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); }
-body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0;
-  background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; font-size: var(--font-secondary); line-height: 1.4; }
+body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; font-size: var(--font-secondary); line-height: 1.4; }
 body[data-one-bar] #notice-strip[hidden] { display: none; }
-body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; }
+body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
+body[data-one-bar] #strip-notices:not(:has(.status:not([hidden]))) { display: none; }
 body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: var(--space-1) var(--space-3); white-space: normal; overflow-wrap: anywhere;
   background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 body[data-one-bar] #notice-strip .status[hidden] { display: none; }
@@ -1101,7 +1101,7 @@ body[data-one-bar] #notice-strip .status > span { min-width: 0; }
 body[data-one-bar] #notice-strip .notice > span { display: flex; align-items: center; gap: var(--space-2); }
 body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-words, #copy-words) { min-width: 0; }
 body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
-body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; border: 0; background: none; box-sizing: border-box; }
+body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
 body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
 body[data-one-bar] .strip-head { display: flex; flex: 1 1 100%; align-items: center; gap: var(--space-2); min-width: 0; }

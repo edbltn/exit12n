@@ -24,7 +24,7 @@ import { dressRow, labelAndHint, switchInputRow, switchRow } from "./78-build-a-
 import { mountTheEye } from "./67-pick-what-shows";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
 import { installCityMark, keepOneBar, type OneBar } from "./71-keep-one-bar";
-import type { Strip } from "./81-keep-the-strip";
+import { expireAfter, noticeLifeMs, type Strip } from "./81-keep-the-strip";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -363,7 +363,14 @@ function statusLine(app: App, chrome: HTMLElement, strip: Strip | null): (text: 
     readout.textContent = s.text && stats ? ` · ${stats}` : stats;
     line.dataset.level = s.level; line.hidden = !s.text && !stats;
   };
-  app.on("status", (s) => { shown = s; render(s); });
+  // an action notice goes by itself (81: about 6 s, 10 s with a button), never while the pointer or focus is in it
+  let cancelExpiry: (() => void) | null = null;
+  app.on("status", (s) => {
+    shown = s; render(s);
+    cancelExpiry?.(); cancelExpiry = null;
+    const ms = noticeLifeMs(s);
+    if (ms !== null) cancelExpiry = expireAfter(ms, () => line.matches(":hover, :focus-within"), () => { if (shown === s) app.clearStatus(); });
+  });
   // The fog of war refuses drawing: say so while a drawing tool hovers there, then restore the line.
   app.on("cursor-tier", (tier) => render(tier === 2 ? { level: "info", text: "Outside the study area: drawing is off here" } : shown));
   render(shown);

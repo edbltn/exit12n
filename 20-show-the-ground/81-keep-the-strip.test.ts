@@ -2,8 +2,8 @@
 // the pane down. also so should tool tips suggesting actions"): the order of its notices (the newest first), when the
 // strip is there, and where the window starts under it. The look is CSS, so this reads the rules that hold it.
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { STRIP_GAP, newestFirst, stampRows, stripShows, windowsTopOf, type Stamp } from "./81-keep-the-strip";
+import { describe, expect, it, vi } from "vitest";
+import { STRIP_GAP, expireAfter, newestFirst, noticeLifeMs, stampRows, stripShows, windowsTopOf, type Stamp } from "./81-keep-the-strip";
 
 const css = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
 const rule = (sel: string): string => {
@@ -64,12 +64,24 @@ describe("where the window starts", () => {
 });
 
 describe("the strip's look (the bar's plate, as wide as the bar, a line for each notice)", () => {
-  it("is the bar's plate: its background, blur and border, and as wide as the bar", () => {
-    const r = rule("body[data-one-bar] #notice-strip");
+  const plate = (r: string) => {
     expect(r).toContain("background: var(--plate-bg)");
     expect(r).toContain("backdrop-filter: var(--plate-blur)");
     expect(r).toContain("border: 1px solid var(--plate-line)");
-    expect(r).toContain("width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter)))");
+  };
+  it("is as wide as the bar, with no plate of its own: the notices and the suggestion are two boxes, each the bar's plate", () => {
+    const strip = rule("body[data-one-bar] #notice-strip");
+    expect(strip).toContain("width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter)))");
+    expect(strip).not.toMatch(/background|border:|backdrop-filter/);
+    plate(rule("body[data-one-bar] #strip-notices"));
+    plate(rule("body[data-one-bar] #notice-strip > #suggest-slot"));
+  });
+  it("keeps a gap between the two boxes, the size of the gap between the bar and the first box", () => {
+    expect(rule("body[data-one-bar] #notice-strip")).toContain("gap: var(--space-2)");
+    expect(rule("body[data-one-bar] #chrome")).toContain("gap: var(--space-2)");
+  });
+  it("draws no notices box while no notice is up", () => {
+    expect(rule("body[data-one-bar] #strip-notices:not(:has(.status:not([hidden])))")).toContain("display: none");
   });
   it("is hidden when it holds nothing", () => {
     expect(rule("body[data-one-bar] #notice-strip[hidden]")).toContain("display: none");
@@ -81,7 +93,8 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
     expect(css).not.toMatch(/#notice-strip[^{]*\{[^}]*(text-overflow: ellipsis|white-space: nowrap)/);
   });
   it("has no shadow or gradient, and its notices have no plate of their own inside it", () => {
-    expect(rule("body[data-one-bar] #notice-strip")).not.toMatch(/shadow|gradient/);
+    expect(rule("body[data-one-bar] #strip-notices")).not.toMatch(/shadow|gradient/);
+    expect(rule("body[data-one-bar] #notice-strip > #suggest-slot")).not.toMatch(/shadow|gradient/);
     const row = rule("body[data-one-bar] #notice-strip .status");
     expect(row).toContain("background: none");
     expect(row).toContain("border: 0");
@@ -117,5 +130,31 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
     expect(r).toMatch(/min-width: var\(--bar-square\)/);
     expect(css).toMatch(/\.one-bar :is\(#layers-button[^)]*\) \{[^}]*width: var\(--bar-square\)[^}]*height: var\(--bar-square\)/);   // the bar's buttons use the same variable
     expect(rule("body[data-one-bar] .strip-head")).toContain("display: flex");
+  });
+});
+
+describe("an action notice goes away by itself", () => {
+  it("lives about 6 s, 10 s with a button, and not at all for a busy or an error line", () => {
+    expect(noticeLifeMs({ level: "info", text: "Placed, with your +" })).toBe(6000);
+    expect(noticeLifeMs({ level: "info", text: "Deleted it", action: { label: "Undo" } })).toBe(10000);
+    expect(noticeLifeMs({ level: "busy", text: "Finding where you are…" })).toBeNull();
+    expect(noticeLifeMs({ level: "error", text: "Failed" })).toBeNull();
+    expect(noticeLifeMs({ level: "info", text: "" })).toBeNull();
+  });
+  it("expires after its time, and waits while the pointer or focus is inside it", () => {
+    vi.useFakeTimers();
+    try {
+      let held = true; const expire = vi.fn();
+      const cancel = expireAfter(6000, () => held, expire);
+      vi.advanceTimersByTime(5999); expect(expire).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1); expect(expire).not.toHaveBeenCalled();     // time is up, but the pointer is on it
+      vi.advanceTimersByTime(10_000); expect(expire).not.toHaveBeenCalled();
+      held = false; vi.advanceTimersByTime(2000); expect(expire).toHaveBeenCalledOnce();
+      cancel();
+    } finally { vi.useRealTimers(); }
+  });
+  it("is stopped by cancel (a newer line came)", () => {
+    vi.useFakeTimers();
+    try { const expire = vi.fn(); expireAfter(6000, () => false, expire)(); vi.advanceTimersByTime(30_000); expect(expire).not.toHaveBeenCalled(); } finally { vi.useRealTimers(); }
   });
 });

@@ -42,6 +42,20 @@ export function windowsTopOf(barBottom: number, stripBottom: number | null): num
   return Math.max(barBottom, stripBottom ?? 0) + STRIP_GAP;
 }
 
+/** How long an action notice stays (ms): about 6 s, 10 s if it carries a button; none for a line that is a state (busy, an
+ *  error) or has no words. */
+export function noticeLifeMs(s: { level: "info" | "busy" | "error"; text: string; action?: unknown }): number | null {
+  if (s.level !== "info" || !s.text) return null;
+  return s.action ? 10_000 : 6000;
+}
+/** After `ms`, call `expire`, unless `held()` (the pointer or focus is in the notice): then look again every 2 s. Returns cancel. */
+export function expireAfter(ms: number, held: () => boolean, expire: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const look = (): void => { timer = null; if (held()) timer = setTimeout(look, 2000); else expire(); };
+  timer = setTimeout(look, ms);
+  return () => { if (timer) clearTimeout(timer); timer = null; };
+}
+
 export interface Strip {
   /** The strip itself, a section under the bar. */
   el: HTMLElement;
