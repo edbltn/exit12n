@@ -973,8 +973,9 @@ body[data-one-bar] { --bar-cap: 390px; --bar-control: 44px; --bar-gap: 8px; --ba
 body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
 body[data-one-bar] .one-bar .logo, body[data-one-bar] .one-bar .bar-control { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box; min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0 var(--space-3); overflow: hidden; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
-body[data-one-bar] .one-bar .logo { flex: 0 1 auto; padding: 0 4px; }
+body[data-one-bar] .one-bar .logo { flex: 1 1 0; padding: 0 4px; }
 body[data-one-bar] .one-bar .bar-control { width: 56px; padding: 0; }
+body[data-one-bar] .one-bar[data-bar-tight="true"] .bar-control { width: var(--bar-control); }
 body[data-one-bar] .one-bar #tools { display: inline-flex; flex: none; min-width: 0; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); }
 body[data-one-bar] .one-bar #voice-slot, body[data-one-bar] .one-bar #voice-slot:empty { display: inline-flex; flex: none; min-width: var(--bar-control); height: var(--bar-control); }
 

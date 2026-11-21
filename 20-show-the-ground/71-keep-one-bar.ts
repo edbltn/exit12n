@@ -101,8 +101,10 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   more.title = "More";
   logo.after(more);
   const setWords = () => {
-    const words = barWordsAt(Math.min(window.innerWidth, BAR_CAP));
+    const width = Math.min(window.innerWidth, BAR_CAP);
+    const words = barWordsAt(width);
     toolbar.dataset.barWords = words.add ? "all" : "name";
+    toolbar.dataset.barTight = width < 344 ? "true" : "false";
   };
   window.addEventListener("resize", setWords);
   setWords();
