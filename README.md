@@ -32,7 +32,7 @@ Build the street furniture the proposals stand on the map as (benches, a food tr
 Give each drawing a proposal type (City Edit's NYC list and the meeting's own presets, with per-type defaults) and its object on the map (step 35's models or a parametric shape), persist submissions, and up/down-vote them.
 
 ### 45-choose-the-top-map
-Choose the top map: of the proposals competing for the same ground, show the most voted set that fits together, phase by phase (a phase is each person's next placement), counting linked votes when another member wins. Conflicting ties prefer pending linked support, then a stable visitor/phase draw; zero-cast linked proposals remain eligible and selected counts include their linked support.
+Choose the top map: of the proposals competing for the same ground, show the most voted set that fits together, phase by phase (a phase is each person's next placement), counting linked votes when another member wins. Tied proposals that all overlap are searched: each is tried and the map showing the most votes wins (then more proposals, then the earlier), linked votes cascading as members win; zero-cast linked proposals remain eligible and selected counts include their linked support. The same turn and data give every visitor the same map.
 
 ### 50-find-hotspots
 Stamp every drawing's footprint on one grid, carve each patch of overlapping drawings into clusters by its most voted types, paint the heat as agreement within a family, rank the clusters fairly, and give each an outline, a label and a vote summary.

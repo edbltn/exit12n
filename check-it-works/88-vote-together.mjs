@@ -4,10 +4,11 @@
 // map at an explicitly chosen phase. Other people's proposals are seeded through the API (each author their own device id), the
 // page is driven through its own tools, as the panel's buttons call them.
 //   Rows: W and X overlap (W earlier, one + each), V (two +) and Z (one +) overlap, U (two +) and Y (one +) overlap, so
-//     W or X, V and U hold the map; Q1 stands alone, and Q2 is its author's second proposal (turn 1, hidden while viewing turn 1).
-//   Top map: at phase 1 the selected set is W or X, V, U, Q1; Q2 is hidden and the other losers are hidden.
-//   Conditional tiebreak (Eric, 11/21): pending support lets X beat tied W; X displays its linked support and
-//     activates the other linked votes. Equal remaining conflicts use the visitor draw.
+//     W, V and U hold the map (W and X tie and the search keeps the earlier, W); Q1 stands alone, and Q2 is its author's
+//     second proposal (turn 1, hidden while viewing turn 1).
+//   Top map: at phase 1 the selected set is W, V, U, Q1, the same for every visitor; Q2 is hidden and the losers are hidden.
+//   Conditional tiebreak (Eric, 11/21): X with my pending linked vote shows one more vote than tied W, so the search
+//     (Eric, 11/21 16:53) keeps X; X displays its linked support and activates the other linked votes.
 //   Switch: a page with ?ghosts=always counts those votes at once, so X already beats W there.
 //   Counts: two more people vote for Z, so Z beats V and is on the top map: my ghost votes on X (and Y) now count, X beats
 //     W (inherited 1), and the map shows X and not W.
@@ -121,7 +122,7 @@ try {
     before = await topNow();
     const sel = ownOnly(before.selected);
     const faintOrShown = ownOnly(before.visible);
-    say("Top map", (names(sel) === "Q1,U,V,W" || names(sel) === "Q1,U,V,X") && !faintOrShown.includes(ids.Q2) && faintOrShown.includes(ids.Q1) && before.phase === 1,
+    say("Top map", names(sel) === "Q1,U,V,W" && !faintOrShown.includes(ids.Q2) && faintOrShown.includes(ids.Q1) && before.phase === 1,
       `the top map at phase ${before.phase} of ${before.maxPhase} holds ${names(sel)}; Q2 is hidden and eligible losers are hidden`,
       JSON.stringify({ selected: names(sel), visible: names(faintOrShown), phase: before.phase, max: before.maxPhase }));
   });
@@ -136,7 +137,7 @@ try {
     const sel = ownOnly(top.selected);
     await page.screenshot({ path: `${shots}/pending.png`, timeout: 60_000 }).catch(() => {});
     say("Conditional tiebreak", js.length === 1 && mine === 3 && sel.includes(ids.X) && !sel.includes(ids.W) && top.inherited[ids.X] === 1,
-      `the API holds my three ghost votes on {X, Z, Y}; pending support breaks X’s cast-vote tie with W; the map holds ${names(sel)} and selected X displays ${top.inherited[ids.X] ?? 0}`, JSON.stringify({ joints: js.length, mine, selected: names(sel), inherited: top.inherited }));
+      `the API holds my three ghost votes on {X, Z, Y}; the search breaks X’s cast-vote tie with W toward the map showing more votes; the map holds ${names(sel)} and selected X displays ${top.inherited[ids.X] ?? 0}`, JSON.stringify({ joints: js.length, mine, selected: names(sel), inherited: top.inherited }));
   });
 
   await step("Switch", async () => {

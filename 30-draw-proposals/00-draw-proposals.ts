@@ -30,7 +30,6 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
-import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
@@ -955,13 +954,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
 
   // ── the top map: which proposals the map shows at the phase (step 45), recomputed when votes, joints or the phase change ──
   const overlaps = new OverlapTable();
-  const tieSeed = identifyTheVoter().id;
   const switches = topMapSwitchesOf(AREA, window.location.search);
   let topQueued = false;
   function recomputeTopMap(): TopResult | null {
     if (!FEATURES.topMap) { tool.setTopFilter(null); return null; }
     const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
-    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, seed: tieSeed, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase: app.state.me?.admin ? (app.state.mapPhase ?? app.state.myPhase) : app.state.myPhase, overlaps });
+    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase: app.state.me?.admin ? (app.state.mapPhase ?? app.state.myPhase) : app.state.myPhase, overlaps });
     app.setTopMap(top);
     tool.setTopFilter(app.state.me?.admin && app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
     return top;

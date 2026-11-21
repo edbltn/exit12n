@@ -28,7 +28,6 @@ export function chooseTopMap(
   opts: TopOptions = {},
 ): TopResult {
   const o: ResolvedOptions = {
-    seed: opts.seed ?? DEFAULT_TOP_OPTIONS.seed,
     theta: opts.theta ?? DEFAULT_TOP_OPTIONS.theta,
     phaseVotes: opts.phaseVotes ?? DEFAULT_TOP_OPTIONS.phaseVotes,
     ghosts: opts.ghosts ?? DEFAULT_TOP_OPTIONS.ghosts,
@@ -69,15 +68,16 @@ export function chooseTopMap(
   const book = new VoteBook(ids, votes, ghosts, index);
   let maxPhase = 1;
   let wanted = 1;
-  for (let i = 0; i < list.length; i++) {
+  // the viewer's turn sets both the phase shown and the last one (below): nothing here to look for
+  if (!viewer) for (let i = 0; i < list.length; i++) {
     if (phaseOf[i]! > maxPhase) maxPhase = phaseOf[i]!;
     if (phaseOf[i]! > wanted && book.someoneIsFor(i)) wanted = phaseOf[i]!;
   }
   // A vote's phase is its voter's phase when cast, so the last phase there is reaches as far as the latest vote (plain or joint)
   // on a proposal that is there: a vote past every proposal's phase counts from its own phase on, and the map must reach it.
   const phaseOfVote = (v: { proposalId: string; phase: number }) => (typeof v.phase === "number" && v.phase >= 1 ? Math.floor(v.phase) : 1);
-  for (const v of votes) if (index.has(v.proposalId) && phaseOfVote(v) > maxPhase) maxPhase = phaseOfVote(v);
-  for (const g of ghosts) if (index.has(g.proposalId) && phaseOfVote(g) > maxPhase) maxPhase = phaseOfVote(g);
+  if (!viewer) for (const v of votes) if (index.has(v.proposalId) && phaseOfVote(v) > maxPhase) maxPhase = phaseOfVote(v);
+  if (!viewer) for (const g of ghosts) if (index.has(g.proposalId) && phaseOfVote(g) > maxPhase) maxPhase = phaseOfVote(g);
   // A phase past the last holds the same proposals, so only the label would differ: stop at maxPhase.
   const k = viewer ? viewed : Math.min(maxPhase, opts.phase !== undefined && Number.isFinite(opts.phase) ? Math.max(0, Math.floor(opts.phase)) : wanted);
   if (viewer) maxPhase = Math.max(end, viewed);
