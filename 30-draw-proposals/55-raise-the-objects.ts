@@ -39,6 +39,7 @@ import { TYPES_BY_ID, asShown, nameOf, withinLimits, type Shape } from "@vote-on
 import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped } from "@vote-on-proposals/15-model-each-proposal";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
+import type { ShownPin } from "./57-pin-every-proposal";
 
 /** A ghost's opacity, and its tint where the placement would be refused (City Edit's "against" red). */
 const GHOST = { opacity: 0.55, refused: "#dc343b" };
@@ -563,7 +564,7 @@ export function solidBaseOf(s: Submission, obj: Object3D): SolidBase | null {
 export class DrawingObjects {
   readonly group = new Group();
   readonly kit = new ModelKit();
-  private readonly built = new Map<string, { key: string; obj: Object3D }>();
+  private readonly built = new Map<string, { key: string; obj: Object3D; topM?: number }>();
   private label: CSS2DObject | null = null;
   private queued = false;
   private ghostObj: { key: string; obj: Object3D } | null = null;
@@ -572,8 +573,9 @@ export class DrawingObjects {
   hoverId: string | null = null;
   /** The placement to come (set by the pointer while Place is armed), or null. */
   ghost: Ghost | null = null;
-  /** The pins over the objects too small to see (57), set by the front door; kept in step with what is shown. */
-  pins: { sync(shown: readonly Submission[]): void; shown?(): { id: string; typeId: string }[] } | null = null;
+  /** The proposals' pins (57), set by the front door; kept in step with what is shown: the places and paths that stand
+   *  here, and the changes to what is there (which have no object of their own). */
+  pins: { sync(shown: readonly Submission[]): void; shown?(): ShownPin[] } | null = null;
 
   constructor(private readonly ground: Ground, private readonly tool: DrawingTool, onError: (e: unknown, what: string) => void) {
     this.group.name = "proposals";
@@ -696,7 +698,7 @@ export class DrawingObjects {
     for (const [id, b] of this.built) { const base = b.key.endsWith("|provisional") || b.key.includes("|fade") ? null : solidBaseOf(shown.get(id)!, b.obj); if (base) solidBases.set(id, base); }
     if (JSON.stringify([...solidBases]) !== basesBefore) for (const fn of solidListeners) fn();
     this.renderLabel();
-    this.pins?.sync([...shown.values()]);
+    this.pins?.sync([...shown.values(), ...this.tool.visibleChanges().map((s) => asShown(s))]);
     this.ground.requestRender();
   }
 
@@ -723,6 +725,33 @@ export class DrawingObjects {
     return obj;
   }
 
+  /** How tall a place's object stands over the ground at its centre (m), measured once from what was built: where its
+   *  pin's point rests once the object is plain (57). A path lies on the ground, and a change has no object: a pin on
+   *  one keeps to the ground. */
+  topOf(id: string): number {
+    const b = this.built.get(id), s = this.tool.subs.get(id);
+    if (!b || !s) return 0;
+    if (s.kind !== "point") return PATH_TOP_M;
+    if (b.topM === undefined) {
+      const [x, y] = s.coords[0]!;
+      b.obj.updateMatrixWorld(true);
+      const top = new Box3().setFromObject(b.obj).max.y - this.ground.surfaceHeightAt(x, y);
+      b.topM = Number.isFinite(top) ? Math.max(0, Math.min(MAX_TOP_M, top)) : 0;
+    }
+    return b.topM;
+  }
+
+  /** Put the selection's label over its pin (57 says, each frame, where the pin's point is and how far up its top
+   *  reaches on the screen), or leave it where `renderLabel` put it when the selection wears no pin. */
+  rideThePin(at: Vector3 | null, risePx: number): void {
+    if (!this.label) return;
+    const el = this.label.element;
+    if (!at) { if (el.style.marginTop) el.style.marginTop = ""; return; }
+    this.label.position.copy(at);
+    const lift = `${-Math.round(risePx + LABEL_OVER_PIN_PX)}px`;
+    if (el.style.marginTop !== lift) el.style.marginTop = lift;
+  }
+
   /** The selection's label: what it is and its net votes, above its object. */
   private renderLabel(): void {
     if (this.label) { this.ground.scene.remove(this.label); this.label.element.remove(); this.label = null; }
@@ -741,6 +770,10 @@ export class DrawingObjects {
     this.label = obj;
   }
 }
+
+/** Where a pin rests over a path (m over the ground), the tallest object a pin climbs (m), and how far over its pin's
+ *  top a label's middle sits (px). */
+const PATH_TOP_M = 0.4, MAX_TOP_M = 40, LABEL_OVER_PIN_PX = 16;
 
 /** The size a place's object is built at: a rectangle's smaller side (Eric, 2026-11-04: "The 3D object will just be sized
  *  to smallest cross-length and centered on it"), else its width. */

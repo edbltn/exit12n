@@ -92,7 +92,7 @@ try {
       && boot.notes.some((n) => /had not loaded in 12 s/.test(n)), `source ${boot?.source}, build ${boot?.build}; notes ${JSON.stringify(boot?.notes)}${state.error ? `; ${state.error}` : ""}`);
     // until the service's script has come and its wait is over
     await page.waitForTimeout(Math.max(0, SLOW_MS + LATE_WAIT_MS + 3000 - (Date.now() - t0)));
-    const seen = await page.evaluate(() => ({ canvases: document.querySelectorAll("#scene canvas").length, mics: document.querySelectorAll(".voice-mic").length,
+    const seen = await page.evaluate(() => ({ canvases: document.querySelectorAll("#scene canvas:not(.pin-layer)").length, mics: document.querySelectorAll(".voice-mic").length,
       runs: window.__exit12nBoot?.source, tried: (window.__exit12nBoots ?? []).map((b) => `${b.source}${b.givenUp ? " (given up)" : ""}`),
       sheets: [...document.querySelectorAll("link[rel=stylesheet]")].filter((l) => l.hasAttribute("integrity") || l.hasAttribute("data-exit12n-own")).map((l) => new URL(l.href).origin),
       styled: getComputedStyle(document.getElementById("toolbar")).display }));
@@ -106,7 +106,7 @@ try {
     const code = fromService.filter(([, p]) => /\.(js|css)$/.test(p));
     if (args.includes("--fail-the-stylesheet")) {
       await page.waitForTimeout(4000); // the stylesheet is asked for once more after 2 s
-      const seen = await page.evaluate(() => ({ canvases: document.querySelectorAll("#scene canvas").length, mics: document.querySelectorAll(".voice-mic").length,
+      const seen = await page.evaluate(() => ({ canvases: document.querySelectorAll("#scene canvas:not(.pin-layer)").length, mics: document.querySelectorAll(".voice-mic").length,
         scripts: document.querySelectorAll("script[type=module][src]").length, own: document.querySelectorAll("link[data-exit12n-own]").length,
         styled: getComputedStyle(document.getElementById("toolbar")).display, notes: window.__exit12nBoot?.notes ?? [] }));
       const refused = code.filter(([s, p]) => s === 503 && p.endsWith(".css")).length;

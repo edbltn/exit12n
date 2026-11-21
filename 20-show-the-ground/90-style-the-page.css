@@ -335,12 +335,11 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 
 /* ── on-map elements (CSS2D) ────────────────────────────────────────────── */
 .object-label, .hotspot-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
-/* a pin over a drawing too small to see (30-draw-proposals/57): its picture in a ring of its colour, a fingertip across at any zoom.
-   Every gesture that starts on it is the map's (touch-action none, as on the canvas): the page hands them to the camera and
-   neither pans nor zooms itself */
-#labels .object-pin { pointer-events: auto; }
-.object-pin { width: var(--pin-px, 30px); height: var(--pin-px, 30px); padding: 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--pin-color, var(--selection)); box-sizing: border-box; display: grid; place-items: center; cursor: pointer; touch-action: none; margin-top: -6px; }
-.object-pin img { width: 62%; height: 62%; object-fit: contain; pointer-events: none; }
+/* the proposals' pins (30-draw-proposals/57): one canvas over the map, under the labels; it takes no presses (the map under it does).
+   Beside it, out of sight, a button a proposal for the keyboard and a screen reader: each named, Enter selects, and the pin
+   of the one in focus wears a ring */
+#scene > canvas.pin-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#scene > .pin-keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 .object-label .net, .hotspot-label .net { color: var(--ink); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .hotspot-label { pointer-events: auto; cursor: pointer; font: inherit; font-size: var(--font-caption); text-transform: uppercase; }
 .hotspot-label .rank { color: var(--heat-color, var(--accent)); font-weight: var(--weight-heavy); }
