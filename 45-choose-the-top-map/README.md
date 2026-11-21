@@ -42,7 +42,7 @@ The front door, `00-choose-the-top-map.ts`, orders the proposals (the feed alrea
 |---|---|---|
 | `phaseVotes` | `upto`, `exact` | a vote counts for a phase when cast up to it, or in it |
 | `ghosts` | `after`, `always` | a joint vote counts once a fellow member is in, or from the start |
-| `phases` | `stack`, `pool` | phase on phase, or all at once |
+| `phases` | `stack`, `pool` | phase on phase (each phase weighs its own proposals and the earlier ones not on the map yet, and what an earlier phase placed stays), or all at once |
 | `theta` | 0.10 | the share of the smaller area that makes a conflict |
 | `budget` | 5000 | branch points per run before the fallback |
 | `phase` | the highest anyone is for | the phase to show |

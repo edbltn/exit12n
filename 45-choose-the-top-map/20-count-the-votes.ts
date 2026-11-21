@@ -39,6 +39,10 @@ export class VoteBook {
   private direct: Buckets;
   private ghost: Buckets;
   private hasPlus: Uint8Array;
+  /** Every phase a counted vote was cast in, plain or joint, ascending: the phases at which a count can change. */
+  readonly phases: number[];
+  /** The last phase any vote on p, plain or joint, was cast in (0: none): past it p's own votes change no more. */
+  readonly lastPhase: Int32Array;
 
   /** ids: the proposals, in the order their indices follow. Votes on other ids are ignored. */
   constructor(ids: readonly string[], votes: readonly TopVote[], ghosts: readonly TopGhost[], index?: ReadonlyMap<string, number>) {
@@ -102,7 +106,19 @@ export class VoteBook {
     }
     for (const s of members) this.jointMembers.push(s.sort((a, b) => a - b));
     this.ghost = bucket(this.n, nk, gP, gU, gA, gPh);
+    const last = (this.lastPhase = new Int32Array(this.n));
+    let top = 0;
+    for (let i = 0; i < nd; i++) { const ph = dPh[i]!; if (ph > last[dP[i]!]!) last[dP[i]!] = ph; if (ph > top) top = ph; }
+    for (let i = 0; i < nk; i++) { const ph = gPh[i]!; if (ph > last[gP[i]!]!) last[gP[i]!] = ph; if (ph > top) top = ph; }
+    const seen = new Uint8Array(top + 1);
+    for (let i = 0; i < nd; i++) seen[dPh[i]!] = 1;
+    for (let i = 0; i < nk; i++) seen[gPh[i]!] = 1;
+    this.phases = [];
+    for (let ph = 1; ph <= top; ph++) if (seen[ph]) this.phases.push(ph);
   }
+
+  /** Whether p has a joint vote at all: its count can then rise when another member of the joint is placed. */
+  hasGhost(p: number): boolean { return this.ghost.from[p + 1]! > this.ghost.from[p]!; }
 
   /** Whether anyone is for p: its votes in every phase, joint votes counted, come to more than zero. */
   someoneIsFor(p: number): boolean {

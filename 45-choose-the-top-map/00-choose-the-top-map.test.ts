@@ -93,6 +93,22 @@ describe("the front door", () => {
     expect(chooseTopMap([P("A", 1), P("B", 2)], [...votes.slice(0, 3), { userId: "x", proposalId: "gone", dir: 1, phase: 7 }], [], { phase: 9 })).toMatchObject({ phase: 1, maxPhase: 1 });
   });
 
+  it("puts a proposal on the map at the first phase someone is for it, though that is past its own (a + taken back and cast again later; the shepherd, 2026-11-20)", () => {
+    const P = (id: string, x: number): TopProposal => ({ id, createdAt: x, phase: 1, kind: "point", shape: "circle", widthM: 2, coords: [[x * 100, 0, 0]], removal: false, geometryKey: "c2" });
+    // a bench placed at phase 1; its author undid the placement and redid it at phase 2, so its only + is of phase 2
+    const late: TopVote[] = [{ userId: "me", proposalId: "bench", dir: 1, phase: 2 }];
+    expect(chooseTopMap([P("bench", 1)], late, [], { phase: 2 })).toMatchObject({ selected: ["bench"], phase: 2, maxPhase: 2, scores: { bench: 1 } });
+    expect(chooseTopMap([P("bench", 1)], late, [], { phase: 1 }).selected).toEqual([]); // at phase 1 nobody was for it
+    // a phase with a vote and no proposal of its own is still a step: here phase 3
+    expect(chooseTopMap([P("bench", 1), P("tree", 2)], [{ userId: "a", proposalId: "tree", dir: 1, phase: 2 }, { userId: "b", proposalId: "bench", dir: 1, phase: 3 }], [], { phase: 3 }).selected).toEqual(["tree", "bench"]);
+    // and what an earlier phase put on the map stays: a latecomer that overlaps it is not weighed against it again
+    const over = (id: string, t: number): TopProposal => ({ ...P(id, t), coords: [[0, 0, 0]] });
+    const votes: TopVote[] = [{ userId: "a", proposalId: "first", dir: 1, phase: 1 }, ...["b", "c", "d"].map((u) => ({ userId: u, proposalId: "second", dir: 1 as const, phase: 2 }))];
+    expect(chooseTopMap([over("first", 1), over("second", 2)], votes, [], { phase: 2 }).selected).toEqual(["first"]);
+    // pooled phases weigh them together, as before
+    expect(chooseTopMap([over("first", 1), over("second", 2)], votes, [], { phase: 2, phases: "pool" }).selected).toEqual(["second"]);
+  });
+
   it("scores every proposal considered at the phase, and only those", () => {
     const [proposals, votes] = inputs({ ghosts: false, phase2: true });
     expect(Object.keys(chooseTopMap(proposals, votes, [], { phase: 1 }).scores).sort()).toEqual(["A", "B", "C", "D", "E"]);

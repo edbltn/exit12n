@@ -95,7 +95,9 @@ function reference(c: Case, k: number, o: ResolvedOptions): Set<number> {
   const all = c.ids.map((_, i) => i).sort((a, b) => a - b);
   if (o.phases === "pool") return place(new Set(), all.filter((p) => c.phaseOf[p]! <= k), k);
   let S = new Set<number>();
-  for (let j = 1; j <= k; j++) S = place(S, all.filter((p) => c.phaseOf[p] === j), j);
+  // each phase on top of the last: the phase's own proposals, and the earlier ones not on the map yet (nobody was for
+  // them then; someone may be now), weighed with the votes of this phase
+  for (let j = 1; j <= k; j++) { const on = S; S = place(S, all.filter((p) => c.phaseOf[p]! <= j && !on.has(p)), j); }
   return S;
 }
 
