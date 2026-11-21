@@ -11,7 +11,7 @@ const top = chooseTopMap(proposals, votes, ghosts, { seed: browserVoterId, phase
 
 ## How it works
 
-Two proposals conflict when their footprints overlap by more than 10% of the smaller area. Exactly 10% is allowed. Removals conflict with nothing; moves compete at their new location. `OverlapTable` indexes candidate neighbours on a 10 m grid and caches measured areas by geometry key. Convex pairs are clipped; paths use scanline measurement.
+Two proposals conflict when their footprints overlap by more than 10% of the smaller area. Exactly 10% is allowed. Removals conflict with nothing; moves compete at their new location. `OverlapTable` indexes candidate neighbours on a 10 m grid and caches measured areas by geometry key. It also reuses the most recent conflict graph while geometry, candidates, removal flags and threshold stay unchanged. Selection uses ordered score buckets and incremental linked-vote updates. Convex pairs are clipped; paths use scanline measurement.
 
 Votes are counted once per person per proposal. A counted direct vote, positive or negative, overrides that person's conditional votes. Several conditional votes through different groups count once. Conditional votes enter the ranking when another member wins (`ghosts: after`); `always` counts them from the start. Phase votes accumulate through the phase (`upto`) or count only that phase (`exact`).
 
@@ -27,7 +27,7 @@ Displayed scores are computed at the displayed phase after selection. Selected p
 
 Run `npx vitest run 45-choose-the-top-map`. Tests compare incremental selection with an independent raw-vote reference under every phase/joint switch, exercise zero-cast proposals and selected counts, check conditional precedence and distribution over 900 seeds, and preserve overlap and phase tests. The worked fixture now reflects the seeded rule: without joints, default seed selects A and E, rather than DFS's A, C and D; the joint example still selects A, D and C.
 
-The timing gate uses 1,000 proposals, 5,000 votes and 1,000 conditional votes, a warm overlap table, and requires a median below 1.5 ms. `npx vite-node 45-choose-the-top-map/check-it-works/10-time-it.ts` prints timings for every switch.
+The timing gate uses 1,000 proposals, 5,000 votes and 1,000 conditional votes, the visitor-aware page path, a warm overlap table, and requires a median below 1.5 ms. `npx vite-node 45-choose-the-top-map/check-it-works/10-time-it.ts` prints timings for every switch.
 
 ## Files
 

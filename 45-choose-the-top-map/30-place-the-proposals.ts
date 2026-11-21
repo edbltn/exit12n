@@ -181,8 +181,30 @@ function solvePart(
   pendingOwner: readonly number[], triggers: readonly (number[] | undefined)[],
   conditional: Int32Array, R: readonly number[], phase: number,
 ): number[] {
-  const alive = new Set(members);
-  const on = new Set<number>();
+  const alive = new Uint8Array(R.length);
+  for (const i of members) alive[i] = 1;
+  let remaining = members.length;
+  const buckets = new Map<number, number[]>();
+  let top = -Infinity;
+  const addScore = (i: number) => {
+    const score = rBase[i]!;
+    if (score < 0 || (score === 0 && conditional[i] === 0)) return;
+    let bucket = buckets.get(score);
+    if (!bucket) buckets.set(score, bucket = []);
+    let lo = 0, hi = bucket.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (bucket[mid]! < i) lo = mid + 1; else hi = mid; }
+    bucket.splice(lo, 0, i);
+    if (score > top) top = score;
+  };
+  for (const i of members) addScore(i);
+  const remove = (i: number) => {
+    if (!alive[i]) return;
+    alive[i] = 0; remaining--;
+  };
+  const on = new Uint8Array(pendingOwner.length);
+  const inTie = new Int32Array(R.length);
+  let round = 0;
+  const tied: number[] = [];
   const added: number[] = [];
   const rank = new Map<number, number>();
   const draw = (i: number) => {
@@ -190,20 +212,21 @@ function solvePart(
     if (r === undefined) rank.set(i, r = drawRank(run.opts.seed, phase, run.book.ids[R[i]!]!));
     return r;
   };
-  while (alive.size) {
-    let top = -Infinity;
-    const tied: number[] = [];
-    for (const i of alive) {
-      const score = rBase[i]!;
-      if (score < 0 || (score === 0 && conditional[i] === 0)) continue;
-      if (score > top) { top = score; tied.length = 0; tied.push(i); }
-      else if (score === top) tied.push(i);
-    }
-    if (!tied.length) break;
+  while (remaining) {
+    if (top < 0) break;
+    tied.length = 0;
+    for (const i of buckets.get(top) ?? EMPTY) if (alive[i] && rBase[i] === top) tied.push(i);
+    if (!tied.length) { top--; continue; }
     let pick = tied[0]!;
     if (tied.length > 1) {
-      const inTie = new Set(tied);
-      const lonely = tied.find(i => !rConf[i]!.some(q => inTie.has(q)));
+      round++;
+      for (const i of tied) inTie[i] = round;
+      let lonely: number | undefined;
+      for (const i of tied) {
+        let conflict = false;
+        for (const q of rConf[i]!) if (inTie[q] === round) { conflict = true; break; }
+        if (!conflict) { lonely = i; break; }
+      }
       if (lonely !== undefined) pick = lonely;
       else {
         run.branchPoints++;
@@ -214,13 +237,14 @@ function solvePart(
         }
       }
     }
-    alive.delete(pick);
-    for (const q of rConf[pick]!) alive.delete(q);
+    remove(pick);
+    for (const q of rConf[pick]!) remove(q);
     added.push(pick);
-    for (const e of triggers[pick] ?? EMPTY) if (!on.has(e)) {
-      on.add(e);
+    for (const e of triggers[pick] ?? EMPTY) if (!on[e]) {
+      on[e] = 1;
       const owner = pendingOwner[e]!;
       rBase[owner]!++; conditional[owner]!--;
+      if (alive[owner]) addScore(owner);
     }
   }
   return added;

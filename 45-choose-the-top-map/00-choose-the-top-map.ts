@@ -9,7 +9,7 @@
 
 import type { ResolvedOptions, TopGhost, TopOptions, TopProposal, TopResult, TopVote } from "./05-define-the-contract";
 import { DEFAULT_TOP_OPTIONS } from "./05-define-the-contract";
-import { conflicts, OverlapTable } from "./10-measure-the-overlaps";
+import { OverlapTable } from "./10-measure-the-overlaps";
 import { VoteBook } from "./20-count-the-votes";
 import { chooseOnGraph } from "./30-place-the-proposals";
 import { changeOf } from "../40-vote-on-proposals/20-describe-a-submission";
@@ -64,18 +64,7 @@ export function chooseTopMap(
   ids.forEach((id, i) => index.set(id, i));
   const phaseOf = list.map((p) => viewer ? Math.min(viewed, Math.max(0, p.phase ?? 0)) : (typeof p.phase === "number" && p.phase >= 0 ? Math.floor(p.phase) : 1));
 
-  table.sync(list);
-  const graph: number[][] = list.map(() => []);
-  for (let i = 0; i < list.length; i++) {
-    if (list[i]!.removal) continue;
-    const ai = table.area(ids[i]!);
-    for (const [q, m2] of table.neighbours(ids[i]!)) {
-      const k = index.get(q);
-      if (k === undefined || k <= i || list[k]!.removal) continue;
-      if (conflicts(m2, ai, table.area(q), o.theta)) (graph[i]!.push(k), graph[k]!.push(i));
-    }
-  }
-  for (const g of graph) g.sort((a, b) => a - b);
+  const graph = table.conflictGraph(list, index, o.theta);
 
   const book = new VoteBook(ids, votes, ghosts, index);
   let maxPhase = 1;

@@ -246,3 +246,19 @@ describe("R1–R5: a viewer's zero-based turn", () => {
     expect(chooseTopMap([...ps].reverse(), [...vs].reverse(), [], { viewerId: "me", phase: 2 })).toEqual(later);
   });
 });
+
+
+it("a warm graph follows moved geometry, removal flags, candidate changes and threshold changes", () => {
+  const overlaps = new OverlapTable();
+  const a: TopProposal = { id: "a", authorId: "them", createdAt: 0, phase: 0, removal: false, kind: "point", shape: "square", widthM: 4, coords: [[0, 0, 0]], geometryKey: "a" };
+  const b: TopProposal = { ...a, id: "b", createdAt: 1, geometryKey: "b" };
+  const votes: TopVote[] = [{ userId: "u", proposalId: "a", dir: 1, phase: 0 }, { userId: "u", proposalId: "b", dir: 1, phase: 0 }];
+  const steps: [TopProposal[], number][] = [
+    [[a, b], .1], [[a, { ...b, removal: true }], .1], [[a, b], 1], [[a], .1],
+    [[a, { ...b, coords: [[20, 0, 0]], geometryKey: "b moved" }], .1], [[b, a], .1],
+  ];
+  for (const [proposals, theta] of steps) {
+    const options = { viewerId: "me", phase: 1, theta };
+    expect(chooseTopMap(proposals, votes, [], { ...options, overlaps })).toEqual(chooseTopMap(proposals, votes, [], { ...options, overlaps: new OverlapTable() }));
+  }
+});

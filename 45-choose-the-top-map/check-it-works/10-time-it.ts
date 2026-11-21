@@ -24,6 +24,7 @@ export interface Timing {
 }
 
 export const SETTINGS: [string, TopOptions][] = [
+  ["viewer turn (page)", { viewerId: "timing-visitor", phase: 1000 }],
   ["upto after stack (default)", {}],
   ["upto always stack", { ghosts: "always" }],
   ["upto after pool", { phases: "pool" }],
