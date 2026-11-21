@@ -61,7 +61,7 @@ describe("the figure", () => {
     const box = g.boundingBox!;
     expect(box.min.y).toBeCloseTo(0, 6);
     expect(box.max.y).toBeCloseTo(MARKER.heightM, 6);
-    expect(g.index!.count / 3).toBeLessThan(200);   // a pegman's outline: legs, a body, a head and a nose, on its disc; no arms
+    expect(g.index!.count / 3).toBeLessThan(250);   // a pegman's outline: legs, a body, two short arms, a head and a nose, on its disc
     // the nose: the furthest thing forward at head height, nothing as far back
     const pos = g.getAttribute("position"), col = g.getAttribute("color");
     let front = 0, back = 0, pale = 0, widest = 0;
@@ -76,7 +76,9 @@ describe("the figure", () => {
     }
     expect(MARKER.grey).toBeGreaterThan(0.3);
     expect(MARKER.grey).toBeLessThan(0.6);
-    expect(widest).toBeLessThanOrEqual(0.27);   // nothing beside the body: no arms
+    // two short arms angled out from the body: without them it reads as a pawn or a bollard, not a person (the shepherd, 2026-11-20)
+    expect(widest).toBeGreaterThan(0.36);
+    expect(widest).toBeLessThan(0.55);
     expect(front).toBeGreaterThan(back);
     expect(pale).toBeGreaterThan(0);
     // drawn in front of the trees, so in its own order, from the ground up: the disc first, the head last
