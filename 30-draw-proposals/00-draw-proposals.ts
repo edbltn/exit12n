@@ -1008,7 +1008,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     tool.absorb(fresh);
     await readJoints();
-    me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me);
+    const askedMe = Date.now();
+    me = await store.me(); tool.absorbMe(me, askedMe); app.setMe(me);   // a /me asked before a placement of mine landed must not set the turn back
   }
   // A failed poll is not said (nothing the visitor did is waiting on it), and tried
   // again after 3, 3, 6, 12, then every 15 s (retryDelayMs), whatever the poll's own pace.
@@ -1080,7 +1081,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
     drawn: (id) => objects?.stats(id) ?? null,
     pinned: () => objects?.pins?.shown?.() ?? [],
-    refreshMe: async () => { try { me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me); return me; } catch { return null; } },
+    refreshMe: async () => { try { const asked = Date.now(); me = await store.me(); tool.absorbMe(me, asked); app.setMe(me); return me; } catch { return null; } },
     async adminDelete(id, name) {
       // the page reads the store again at once (the live channel says "deleted" too, a moment later)
       const reread = async () => { tool.absorb(await store.list()); await readJoints(); };

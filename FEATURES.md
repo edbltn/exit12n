@@ -316,6 +316,11 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   placements hidden not deleted, paths, moves, resizes, turns, widths, types, notes, names, reshapes, copies, the eye,
   the switches, here-today votes); replays run through the same tool methods, so every change reaches the API once.
   done, deploy 2. Verify: `28-undo-and-redo.mjs`.
+  11/21 (Eric: "place, remove, place did not advance the turn"; "redo, failed to fetch"): removing one of mine (its + pressed
+  again, Delete) never lowers the turn, so the next placement shows it one higher; only Undo of a placement does, and
+  Redo raises it again. A /me answer asked before a placement landed no longer sets the turn back; a placement's Undo and
+  Redo are sent again for about 5 s when the connection drops; a failed one says "The redo did not go through. Please
+  try again." and stays on the stack. Verify: `94-advance-the-turn.mjs`, `73-check-the-turn-moves.test.ts`.
 - Load relief (from the stress test): re-reads coalesced to 2 s plus jitter, the list cached on the server until a
   write or another instance's event, the ghost rate halved with each relayed message serialised once. done, deploy 2.
   Staging after deploy 2, 100 participants (30 placing, 30 ghosting, 4 min): POST/PUT/vote p95 300/243/195 ms, 0
