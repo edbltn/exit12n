@@ -295,7 +295,9 @@ function followTheKeyboard(): void {
  *  does not zoom into a field that takes the focus. The stylesheet's touch-action rules refuse the rest. */
 function capTheZoom(): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-  if (meta && !/maximum-scale/.test(meta.content)) meta.content = `${meta.content}, maximum-scale=1.0`;
+  if (!meta) return;
+  const missing = ["minimum-scale=1.0", "maximum-scale=1.0", "user-scalable=no"].filter((part) => !new RegExp(part.split("=")[0]!).test(meta.content));
+  if (missing.length) meta.content = `${meta.content}, ${missing.join(", ")}`;
 }
 
 function zoomCluster(hooks: ChromeHooks): void {
