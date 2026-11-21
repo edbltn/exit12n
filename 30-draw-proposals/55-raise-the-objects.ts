@@ -65,6 +65,10 @@ export const MAX_SINK_M = 0.3;
 export const PAD_M = 3;
 /** The deepest a pad's skirt runs down to the ground at its lowest corner (m). */
 export const MAX_SKIRT_M = 4;
+/** How far a pad stands clear over the highest ground under it (m): the drawn ground may lie over the grid's heights
+ *  an object stands by, by as much as the phone's coarser mesh (20-show-the-ground/31's PHONE_GROUND_ERROR_M, 5 cm),
+ *  and a slab's top stands only 3 to 6 cm over its base. */
+export const PAD_CLEAR_M = 0.05;
 
 /** Every vertex of an object in its own frame (x, y, z flat), and the mesh that holds the lowest. */
 function verticesOf(obj: Object3D): { pts: number[]; lowest: Mesh | null } {
@@ -151,7 +155,7 @@ export function standOn(heightAt: (x: number, y: number) => number, x: number, y
   const centre = heightAt(x, y);
   if (!Number.isFinite(low)) return { y: centre, skirtM: 0 };
   const top = Math.min(high, low + MAX_SKIRT_M);
-  const at = Number.isFinite(centre) ? Math.max(centre, top) : top;
+  const at = (Number.isFinite(centre) ? Math.max(centre, top) : top) + PAD_CLEAR_M;
   return { y: at, skirtM: Math.min(MAX_SKIRT_M, Math.max(0, at - low)) };
 }
 

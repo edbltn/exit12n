@@ -53,7 +53,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   nothing dark under a ghost, and the sun's shadow map is off. Hovering never lifts an object ("it pops it up off the
   ground. this should not happen"). Furniture settles on its own feet on a slope (a table's pedestals, a trunk); a pad
   wider than 3 m (a court, a pit, a plaza) stands on a plinth: its top at the highest ground under its footprint (read at
-  25 points, so a hump between corners counts), so no part of it is in the hill (Morwenna, 11/20; 11/21), its skirt down to the lowest
+  25 points, so a hump between corners counts) and 5 cm over it (the phone's coarser ground is within 5 cm of the grid), so no part of it is in the hill (Morwenna, 11/20; 11/21), its skirt down to the lowest
   ground, at most 4 m; past that the pad stays 4 m over the lowest ground, never lower than the ground at its centre (11/2). The ping-pong "plinth" was a full-size paved slab under the table; it is
   gone, the table stands on its two concrete pedestals. staged. Verify: `npx vitest run 30-draw-proposals/55-raise-the-objects`;
   a ping-pong table on the ramp's slope at `?view=ramp&distance=40`: no dark disc, no lift on hover or select.
