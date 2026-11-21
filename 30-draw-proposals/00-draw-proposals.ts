@@ -69,7 +69,7 @@ export interface DrawOptions {
 export interface DrawTools {
   setMode(m: Mode): void;
   /** Put back how the hands were before a reload: grab or pointer, and the Add type that was armed (not over a selection). */
-  restoreWay(way: Way): void;
+  restoreWay(way: Way | undefined): void;
   /** The tool in hand: "select" when nothing is armed (a new build waits while one is, 20-show-the-ground/16). */
   mode(): Mode;
   /** A shape is being drawn, moved or reshaped right now. */
@@ -252,7 +252,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   /** How the hands are, written down for a reload: the tool in hand, whether select several is on, the armed Add type.
    *  Only when it changed (the chrome refreshes far more often than the hands move). */
   let wayWas = "";
+  /** Not before the page has put the last way back (`restoreWay`): a reload again during the start must find it still there. */
+  let wayRestored = false;
   const keepWay = (): void => {
+    if (!wayRestored) return;
     const way: Way = { mode: tool.mode, group: app.state.groupMode, typeId: tool.mode === "select" ? null : tool.style.typeId };
     const now = JSON.stringify(way);
     if (now === wayWas) return;
@@ -1079,12 +1082,15 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     hiddenOfMine: () => tool.hiddenOfMine(), showAgain: (id) => tool.showAgain(id),
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
     restoreWay(way) {
-      if (way.mode === "select") { if (way.group) app.setGroupMode(true); return; }
+      wayRestored = true;
+      if (way && way.mode === "select") { if (way.group) app.setGroupMode(true); }
       // a selection (the panel's view landed on a proposal) is where the hands were last: it wins over an armed Add
-      if (tool.selectedIds().length || tool.selectedThing) return;
-      const type = way.typeId ? TYPES_BY_ID.get(way.typeId) : undefined;
-      tool.setMode(way.mode);
-      if (type && type.kind === (way.mode === "path" ? "line" : "point")) void tool.pickType(type);
+      else if (way && !tool.selectedIds().length && !tool.selectedThing) {
+        const type = way.typeId ? TYPES_BY_ID.get(way.typeId) : undefined;
+        tool.setMode(way.mode);
+        if (type && type.kind === (way.mode === "path" ? "line" : "point")) void tool.pickType(type);
+      }
+      keepWay();
     },
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
