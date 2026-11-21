@@ -4,8 +4,8 @@
 // map at an explicitly chosen phase. Other people's proposals are seeded through the API (each author their own device id), the
 // page is driven through its own tools, as the panel's buttons call them.
 //   Rows: W and X overlap (W earlier, one + each), V (two +) and Z (one +) overlap, U (two +) and Y (one +) overlap, so
-//     W or X, V and U hold the map; Q1 stands alone, and Q2 is its author's second proposal (phase 2, hidden at phase 1).
-//   Top map: at phase 1 the selected set is W or X, V, U, Q1; Q2 is hidden and the other losers are faint.
+//     W or X, V and U hold the map; Q1 stands alone, and Q2 is its author's second proposal (turn 1, hidden while viewing turn 1).
+//   Top map: at phase 1 the selected set is W or X, V, U, Q1; Q2 is hidden and the other losers are hidden.
 //   Conditional tiebreak (Eric, 11/21): pending support lets X beat tied W; X displays its linked support and
 //     activates the other linked votes. Equal remaining conflicts use the visitor draw.
 //   Switch: a page with ?ghosts=always counts those votes at once, so X already beats W there.
@@ -31,6 +31,9 @@ url.searchParams.set("tip", "0");
 let api = opt("--api", null);
 if (/:5112\b/.test(api ?? url.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
 if (!api) { console.error("pass --api: the seeding needs the votes API's address"); process.exit(2); }
+const health = await fetch(`${api}/health`).then(r => r.json());
+if (health.accounts !== "fake") { console.error("Use an isolated API with EXIT12N_FAKE_AUTH=1 and EXIT12N_ADMIN_EMAILS=boss@example.org"); process.exit(2); }
+const ADMIN = opt("--admin", "boss@example.org");
 const t0 = Date.now();
 const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${m}`);
 log("started");
@@ -56,9 +59,13 @@ async function open(label, query = "", deviceId = null) {
   await page.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   page.on("pageerror", (e) => errors.push(`${label} pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`${label} console: ${m.text().slice(0, 300)}`); });
-  const u = new URL(url); for (const [k, v] of new URLSearchParams(query)) u.searchParams.set(k, v);
+  const u = new URL(url); u.searchParams.set("fakeSub", `d88-admin-${run}`); u.searchParams.set("fakeEmail", ADMIN); for (const [k, v] of new URLSearchParams(query)) u.searchParams.set(k, v);
   await page.goto(u.toString(), { waitUntil: "load" });
   await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+  await page.waitForFunction(() => window.exit12n?.state.phase === "ready" && !!document.getElementById("sign-in-google"));
+  await page.evaluate(() => document.getElementById("sign-in-google").click());
+  await page.waitForFunction(() => !!localStorage.getItem("exit12n.session") && window.exit12n?.state.phase === "ready" && window.exit12n.tools.me()?.admin, null, { timeout: 60_000 });
+  await page.evaluate(() => { window.exit12n.state.mapPhase = 1; window.exit12n.tools.recomputeTopMap(); });
   const device = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
   log(`${label}: page up`);
   return { page, device };
@@ -95,8 +102,8 @@ try {
     return true;
   });
   if (!seeded) throw new Error("the rows could not be seeded");
-  // Choose the phase this check exercises. New visitors now open at the latest phase,
-  // while returning visitors need not: neither default should race our API seeding.
+  // Only an authenticated admin may choose a viewed turn. Newcomers stay at zero;
+  // this check explicitly views turn 1 without changing the admin's stored turn.
   await page.evaluate(() => { window.exit12n.state.mapPhase = 1; window.exit12n.tools.recomputeTopMap(); });
   const settle = () => page.waitForFunction(() => window.exit12n.tools.writesInFlight?.() === 0 && window.exit12n.tools.history?.busy() === false, null, { timeout: 20_000 }).catch(() => {});
   /** Re-read the room and the top map, then read it. */
@@ -113,7 +120,7 @@ try {
     const sel = ownOnly(before.selected);
     const faintOrShown = ownOnly(before.visible);
     say("Top map", (names(sel) === "Q1,U,V,W" || names(sel) === "Q1,U,V,X") && !faintOrShown.includes(ids.Q2) && faintOrShown.includes(ids.Q1) && before.phase === 1,
-      `the top map at phase ${before.phase} of ${before.maxPhase} holds ${names(sel)}; Q2 is hidden and eligible losers are faint`,
+      `the top map at phase ${before.phase} of ${before.maxPhase} holds ${names(sel)}; Q2 is hidden and eligible losers are hidden`,
       JSON.stringify({ selected: names(sel), visible: names(faintOrShown), phase: before.phase, max: before.maxPhase }));
   });
 

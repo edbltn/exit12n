@@ -178,7 +178,7 @@ async function runAt(kind) {
     const debug = await page.evaluate(() => document.getElementById("admin-debug")?.textContent ?? "");
     const rows = await page.evaluate(() => [...document.querySelectorAll("#panel-top .top-row")].map((r) => r.dataset.id));
     const trashed = await page.evaluate(() => [...document.querySelectorAll("#panel-top .admin-trash")].map((b) => b.dataset.id));
-    const says = [`${me.phase}`, `${me.placements}`, `${me.votes}`, me.userId].every((t) => debug.includes(t)) && /phase/i.test(debug);
+    const says = [`${me.phase}`, `${me.placements}`, `${me.votes}`, me.userId].every((t) => debug.includes(t)) && /turn/i.test(debug);
     await shot(page, tag("4-admin-top-and-debug"));
     say(tag("Admin"), me.admin && has && pressed === "true" && says && rows.length > 0 && rows.every((id) => trashed.includes(id)), `Admin shows, pressed; the debug panel says phase ${me.phase}, ${me.placements} placed, ${me.votes} votes and the user id; ${trashed.length} of ${rows.length} rows have a trash`, `me ${JSON.stringify(me)}, toggle ${has} pressed ${pressed}, debug "${debug.slice(0, 200)}", rows ${rows.length}, trash ${trashed.length}`);
   });

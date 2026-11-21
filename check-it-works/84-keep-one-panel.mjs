@@ -4,7 +4,7 @@
 //     on a desk it is 380 px at the right edge under the toolbar (beside the one bar, which ends before it) and opens on Top proposals; on a phone it is closed
 //     until a view is opened, then a bottom panel.
 //   Views: a proposal (the card, in the panel's proposal view), Top (rows, the stepper where there is more than one
-//     phase), Mine ("N objects placed · phase N+1"), Hotspots (the list's card in the hotspots view), and, where the
+//     phase), Mine ("N objects placed · turn N"), Hotspots (the list's card in the hotspots view), and, where the
 //     selection of several is there (Track D), the joint ("N selected", Vote for all together).
 //   History: ‹ and › are the browser's Back and Forward: opened Top, then A, then B, ‹ shows A, the browser's Back shows
 //     Top, › and the browser's Forward come back; the address carries ?p= and ?panel=.
@@ -244,7 +244,7 @@ async function run(kind, spots) {
     await settled(page);
     const f = await look(page);
     const text = await page.evaluate(() => document.getElementById("panel-mine")?.innerText ?? "");
-    const ok = f.viewShown === "mine" && f.title === "Mine" && /\d+ objects? placed|No objects placed/.test(text) && /phase \d+/.test(text) && /placed/.test(text.split("\n")[0]) && f.search.includes("panel=mine") && f.scrollW <= f.w;
+    const ok = f.viewShown === "mine" && f.title === "Mine" && /\d+ objects? placed|No objects placed/.test(text) && /turn \d+/.test(text) && /placed/.test(text.split("\n")[0]) && f.search.includes("panel=mine") && f.scrollW <= f.w;
     say(`${kind}: Mine view`, ok, `Mine says "${text.split("\n").find((l) => /placed/.test(l))}" above the sign-in row, address ?panel=mine`, JSON.stringify({ text: text.slice(0, 200), f }));
     await shot(page, tag("4-mine"));
   });
