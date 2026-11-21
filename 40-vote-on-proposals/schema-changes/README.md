@@ -11,7 +11,7 @@ The drawings and the votes on them, one vote per device per drawing.
 The author's note on each drawing.
 
 ### 30-create-hotspot-descriptions
-Step 60's Tales room per hotspot: the open turn's signed link and prompt, and the description once it closes.
+The table of Tales descriptions per hotspot. Nothing reads or writes it since the hotspots were removed (11/21); it stays so every database has the same history and the table's rows are kept.
 
 ### 40-add-rotation-and-a-name
 A placed shape's turn (degrees clockwise from north) and the name a "create your own" proposal is given.
@@ -53,7 +53,7 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
 - `20-add-a-note.sql`: Add the author's note to each submission.
-- `30-create-hotspot-descriptions.sql`: Create the table of Tales descriptions per hotspot.
+- `30-create-hotspot-descriptions.sql`: Create the table of Tales descriptions per hotspot (unused since 11/21; kept for the history).
 - `40-add-rotation-and-a-name.sql`: Add a placed shape's turn and a create-your-own proposal's name to each submission.
 - `60-create-people.sql`: Create the table of names per browser.
 - `70-cache-resolved-types.sql`: Create the table of Clef's answers for create-your-own names, keyed by kind and normalised name.

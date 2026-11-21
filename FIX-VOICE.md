@@ -21,7 +21,7 @@ Each record says where the line went wrong. Read it in this order.
 
 Never probe the live API in a loop: it allows 30 decisions a minute per address, and his phone may share this Mac's address. Use a scratch copy, which runs the same index and the same matching:
 
-    PYTHONPATH=10-fetch-the-ground:15-scan-the-structures:40-vote-on-proposals:60-describe-hotspots \
+    PYTHONPATH=10-fetch-the-ground:15-scan-the-structures:40-vote-on-proposals \
       EXIT12N_DB_PATH=/tmp/voice-scratch.sqlite EXIT12N_AREA=riverside-85-120 EXIT12N_CENTER_LAT=40.8008 EXIT12N_CENTER_LON=-73.9736 \
       .venv/bin/python -m uvicorn serve_the_votes:app --app-dir 40-vote-on-proposals --port 5391
     curl -s -X POST http://127.0.0.1:5391/api/decide/place -H 'Origin: http://localhost:5390' -H 'Content-Type: application/json' \

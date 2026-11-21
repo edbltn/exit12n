@@ -1,6 +1,6 @@
 // Local east-north-up metres about the project origin. Over an 800 m box the
 // equirectangular approximation is accurate to centimetres, and every other
-// step (paths, hotspots, Tales) speaks these metres rather than degrees.
+// step (paths, the areas of proposals) speaks these metres rather than degrees.
 
 export const M_PER_DEG_LAT = 111_320;
 

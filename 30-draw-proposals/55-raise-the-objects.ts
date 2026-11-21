@@ -703,8 +703,8 @@ export class DrawingObjects {
   }
 
   private build(s: Submission): Object3D {
-    // only a drawing waiting for its author's + is a ghost of itself; one that is faint in this view (others' beyond the
-    // hotspots, a wider one over a narrower) stands as its whole, opaque object, as a selected one does (Eric, 2026-11-04:
+    // only a drawing waiting for its author's + is a ghost of itself; one that is faint in this view (a wider one
+    // laid over a narrower one of its type) stands as its whole, opaque object, as a selected one does (Eric, 2026-11-04:
     // a ghost let the map show through its body and stood on a slab of its type's colour)
     const provisional = this.tool.isProvisional(s);
     if (s.kind === "line") {

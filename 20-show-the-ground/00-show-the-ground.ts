@@ -65,7 +65,7 @@ export interface PerformanceSnapshot {
 }
 
 export interface Ground {
-  /** The 1 m inner grid around the easement: hotspots and the checks work on it. */
+  /** The 1 m inner grid around the easement: the area finder and the checks work on it. */
   grid: GroundGrid;
   /** The grids, finest first (1 m inner, 2 m neighbourhood): heights and routing anywhere drawable. */
   grids: GroundGrids;
@@ -371,7 +371,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   }).observe(container);
   // Anything that changes what the scene shows asks for a frame: the app's changes, a repainted overlay
   // layer, a kite or a pin added or taken away, a texture in.
-  for (const event of ["phase", "submissions", "submission-selected", "hotspot-selected", "layer"] as const) app.on(event, () => requestRender());
+  for (const event of ["phase", "submissions", "submission-selected", "layer"] as const) app.on(event, () => requestRender());
   overlay.onCommit = requestRender;
   scene.addEventListener("childadded", requestRender);
   scene.addEventListener("childremoved", requestRender);

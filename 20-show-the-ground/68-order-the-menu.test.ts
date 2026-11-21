@@ -11,7 +11,7 @@ describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)
     expect(new Set(all).size).toBe(all.length);
     expect(MENU_SECTIONS.find((s) => s.key === "you")!.rows).toEqual(["account"]);
     expect(MENU_SECTIONS.find((s) => s.key === "make")!.rows).toEqual(["add", "select", "several"]);
-    expect(MENU_SECTIONS.find((s) => s.key === "see")!.rows).toEqual(["top", "hotspots"]);
+    expect(MENU_SECTIONS.find((s) => s.key === "see")!.rows).toEqual(["top"]);
     expect(MENU_SECTIONS.find((s) => s.key === "map")!.rows).toEqual(["mine", "others", "trees", "buildings", "bridges", "existing", "layer"]);
     // the one switch for the trees and the buildings together keeps its place and its id (every control keeps its id)
     expect(menuRowOf({ id: "trees-buildings" })).toBe("existing");
@@ -36,7 +36,6 @@ describe("where a row stands", () => {
     expect(menuRowOf({ id: "tool-select-slot" })).toBe("select");
     expect(menuRowOf({ id: "dock-select-several" })).toBe("several");
     expect(menuRowOf({ id: "top-button" })).toBe("top");
-    expect(menuRowOf({ id: "more-hotspots" })).toBe("hotspots");
     expect(menuRowOf({ id: "help-button" })).toBe("help");
     expect(menuRowOf({ id: "about-button" })).toBe("about");
     expect(menuRowOf({ id: "more-export" })).toBe("export");
@@ -46,8 +45,7 @@ describe("where a row stands", () => {
     expect(menuRowOf({ id: "who-knows" })).toBeNull();
   });
   it("says which row already there a new one goes after, whatever order the steps arrive in", () => {
-    expect(afterWhich("hotspots", ["top"])).toBe("top");
-    expect(afterWhich("top", ["hotspots"])).toBeNull(); // first in its section
+    expect(afterWhich("top", [])).toBeNull(); // first in its section
     expect(afterWhich("several", ["add"])).toBe("add");
     expect(afterWhich("several", ["add", "select"])).toBe("select");
     expect(afterWhich("export", [])).toBeNull();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TopProposal, XY } from "./05-define-the-contract";
 import { conflicts, footprintOf, OverlapTable, overlapArea } from "./10-measure-the-overlaps";
-import { pointInPolygon, strokeOutline } from "../50-find-hotspots/07-measure-geometry";
+import { pointInPolygon, strokeOutline } from "../50-find-proposal-areas/07-measure-geometry";
 
 const keyed = (p: Omit<TopProposal, "geometryKey" | "phase" | "removal" | "createdAt">): TopProposal =>
   ({ ...p, createdAt: 0, phase: 1, removal: false, geometryKey: JSON.stringify([p.kind, p.shape, p.widthM, p.lengthM, p.rotationDeg, p.coords]) });

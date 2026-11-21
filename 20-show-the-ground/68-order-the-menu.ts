@@ -1,6 +1,6 @@
 // The menu's sections and what stands in each (Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual
 // hierarchy and sections"). Six named sections in the order a newcomer scans: You (who I am: one row, my name, which
-// opens the account view), Make (Add a proposal, Select and move, Select several), See (Top proposals, Hotspots), On
+// opens the account view), Make (Add a proposal, Select and move, Select several), See (Top proposals), On
 // the map (whose proposals show, and the layers: each a switch), Colours (the family key) and Help and about (How to
 // move the view, About this map, the download); the build line stands last. Nothing in the menu is not a menu row:
 // Undo and Redo are the bar's, my votes, Log out and Admin are the account view's, and the list of every proposal is
@@ -10,7 +10,7 @@
 export const MENU_SECTIONS = [
   { key: "you", label: "You", rows: ["account"] },
   { key: "make", label: "Make", rows: ["add", "select", "several"] },
-  { key: "see", label: "See", rows: ["top", "hotspots"] },
+  { key: "see", label: "See", rows: ["top"] },
   /** `layer`: a switch a later step adds (any number, in the order they come). */
   { key: "map", label: "On the map", rows: ["mine", "others", "trees", "buildings", "bridges", "existing", "layer"] },
   { key: "colours", label: "Colours", rows: ["key"] },
@@ -25,10 +25,10 @@ export function placeOf(row: string): { section: MenuSectionKey; at: number } | 
   return null;
 }
 
-/** The rows other steps make, by their ids (80's name, 60's Select, 86's Select several and Top proposals, 55's Hotspots
- *  and export, 75's tip, 85's About, 70's two switches). */
+/** The rows other steps make, by their ids (80's name, 60's Select, 86's Select several and Top proposals, 55's
+ *  export, 75's tip, 85's About, 70's two switches). */
 const ROW_IDS: Record<string, MenuRowKey> = {
-  "name-chip": "account", "menu-add": "add", "tool-select-slot": "select", "dock-select-several": "several", "top-button": "top", "more-hotspots": "hotspots",
+  "name-chip": "account", "menu-add": "add", "tool-select-slot": "select", "dock-select-several": "several", "top-button": "top",
   "view-panel-mine": "mine", "view-panel-others": "others", "trees-buildings": "existing", "help-button": "help", "about-button": "about", "more-export": "export",
 };
 /** Which row an element of the menu is: the one it was placed as, else the one its id names, else none. */

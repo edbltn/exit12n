@@ -120,10 +120,10 @@ export interface DrawTools {
   vote(dir: 1 | -1 | 0): Promise<void>;
   /** Hide everyone else's drawings while drawing (the workshop's "focus" toggle). */
   setShowOthers(on: boolean): void;
-  /** How strongly each drawing shows (the hotspot step's Mine / Others' view and width fade). */
+  /** How strongly each drawing shows (step 55's Mine / Others' view and width fade). */
   setOpacity(f: (s: Submission) => number): void;
-  /** Who else is at a drawing's spot, for its card's "Here too" rows: the hotspot step's cluster mates (given here), plus
-   *  the drawings whose footprints overlap it (found here), each once. */
+  /** Who else is at a drawing's spot, for its card's "Here too" rows: the drawings stacked in its pin and the drawings whose
+   *  footprints overlap it (found here), each once; `clusterMates` adds any others a step knows of (none now). */
   setOthersHere(clusterMates: (id: string) => OtherHere[]): void;
   submissions(): Submission[];
   /** The drawings this viewer hid with the View window's eye (kept in this browser): not drawn, out of the heat. */
@@ -260,7 +260,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       if (tool.mode !== "path" && painter) { painter.setCursorKite(null); painter.hoverLineId = null; }
     }
     if (c.selection) {
-      // a thing already there, selected, takes the rail as a drawing would (the hotspot card steps aside)
+      // a thing already there, selected, takes the rail as a drawing would (whatever else is in the rail steps aside)
       const chosen = tool.selectedIds();
       app.select(chosen.length ? chosen : tool.selectedThing ? [`existing:${tool.selectedThing.id}`] : []);
       if (chosen.length || tool.selectedThing) app.setMenu(null);
@@ -832,7 +832,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     });
   }
 
-  // ── hover: the drawing under the pointer (lifted, outlined, and listed by the hotspot step's card) ──
+  // ── hover: the drawing under the pointer (lifted and outlined) ──
   let hoverFrame = false, hoverAt: { x: number; y: number } | null = null;
   function setHover(h: { id: string; x: number; y: number } | null): void {
     const id = h?.id ?? null;

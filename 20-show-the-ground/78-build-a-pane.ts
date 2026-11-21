@@ -92,7 +92,7 @@ export function rowInnerHtml(kind: "go" | "do" | "switch", o: RowWords): string 
   const trail = kind === "go" ? `<span class="trail">${trailValue(o.value, o.valueHtml)}${PANE_ICONS.go}</span>` : kind === "switch" ? `<span class="trail">${trailValue(o.value, o.valueHtml)}<span class="sw"></span></span>` : "";
   return `${words(o as RowBase)}${trail}`;
 }
-/** A label that carries its own explanation after a colon ("Hotspots: where the proposals agree") as the two. */
+/** A label that carries its own explanation after a colon ("Top proposals: the most voted") as the two. */
 export function labelAndHint(text: string): { label: string; hint?: string } {
   const m = /^([^:]+): (.+)$/.exec(text);
   return m ? { label: m[1]!, hint: m[2]!.charAt(0).toUpperCase() + m[2]!.slice(1) } : { label: text };

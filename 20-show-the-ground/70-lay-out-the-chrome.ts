@@ -3,15 +3,15 @@
 // steps put in it on a desk (Add, Select, then the slot for Undo and Redo; on a phone Add moves down to the dock and
 // the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and at its
 // right end (`endTheBar`, since 2026-11-16) the microphone's slot and More, a small three-line button,
-// whose window holds the rest: its rows (Hotspots, the start view, Your name, How to move the view, About this map,
+// whose window holds the rest: its rows (the start view, Your name, How to move the view, About this map,
 // Export; each step adds its own), whose drawings show (the Mine and Others' switches), the Proposals list (55 fills
 // it), What's there (each layer's toggle, kept between visits) and the Colours (55 places the key). The dock along the
 // bottom, in the thumb's reach: the top proposals (86 fills it), the one switch for the trees and buildings, the
 // location button (39 puts it in), and on a phone Add. The zoom cluster (a desk's), the status line every step reports into (loading,
 // errors), the rail's "Yours, hidden: N" line (my drawings left with no +, with Show again; the drawing step fills
 // it), and the About plate (the map's sources, 85-credit-the-sources.ts). Also the HTML escaping and the
-// focus-keeping render every step's chrome uses. And the windows (2026-11-04): the cards in the rail (the hotspots,
-// the drawing's card) are windows pinned to the right edge below the toolbar, never over it, each minimised and
+// focus-keeping render every step's chrome uses. And the windows (2026-11-04): the cards in the rail (the
+// drawing's card) are windows pinned to the right edge below the toolbar, never over it, each minimised and
 // maximised by its button at the toolbar's right end or its ▁; a modal one (the drawing's card) minimises the others
 // while it is open. Under 900 px the rail is a bottom sheet and the windows' buttons go.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
@@ -75,13 +75,13 @@ export interface Chrome {
   /** Add a switch of a later step's to the View window's What's there group. */
   addToggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement;
   /** The Mine and Others' switches: two pressed/unpressed buttons on the toolbar, mirrored at the View window's head
-   *  (the hotspot step holds the pair); returns a setter that moves both copies without telling `onChange`. */
+   *  (step 55 holds the pair); returns a setter that moves both copies without telling `onChange`. */
   addViewSwitches(pair: ViewSwitches, onChange: (pair: ViewSwitches) => void): (pair: ViewSwitches) => void;
-  /** The View window's groups a later step fills: the Proposals list and the Colours key (both the hotspot step's). */
+  /** The View window's groups a later step fills: the Proposals list and the Colours key (both step 55's). */
   viewSlots: { proposals: HTMLElement; key: HTMLElement };
   /** The dot before More: shown only while the presence channel (30/70) is down, and never on a phone. */
   setLive(state: LiveState): void;
-  /** A row of the More window (a step's own: the Hotspots, Export); `order` places it among the others. */
+  /** A row of the More window (a step's own: Export); `order` places it among the others. */
   addMoreRow(id: string, label: string, onClick: () => void, order?: number, kind?: "go" | "do" | "switch"): HTMLButtonElement;
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
    *  location button, Add on a phone). null with the one bar, which has no dock. */
@@ -491,19 +491,18 @@ export interface PanelLinks { linkOf(id: string): string | null; idOf(link: stri
 /** What the card's window says to the panel: it is there (a proposal or a thing that is there, `key`), or it is gone. */
 export interface CardWindow { onChange(listener: (present: boolean, key: string | null, label: string | null) => void): void; present(): boolean }
 
-/** The windows' calls over the panel (panel+phases): the drawing's card is the proposal view and the Hotspots card the
- *  hotspots view, adopted into the panel's body; there are no toolbar buttons, no ▁, and no stack of windows. What the
- *  drawing step says (`setPresent("drawing", …)`) is told to whoever listens (86 opens the proposal view); maximising
- *  the hotspots opens their view and minimising them leaves it for the default one. */
+/** The windows' calls over the panel (panel+phases): the drawing's card is the proposal view, adopted into the panel's
+ *  body; there are no toolbar buttons, no ▁, and no stack of windows. What the drawing step says
+ *  (`setPresent("drawing", …)`) is told to whoever listens (86 opens the proposal view). */
 function panelWindows(shell: PanelShell, leave: () => void): Windows & CardWindow {
-  const kinds: Record<string, "proposal" | "hotspots"> = { drawing: "proposal", hotspots: "hotspots" };
+  const kinds: Record<string, "proposal"> = { drawing: "proposal" };
   const listeners: ((present: boolean, key: string | null, label: string | null) => void)[] = [];
   let present = false;
   return {
     register(id, _label, element) { const k = kinds[id]; if (k) shell.adopt(k, element); },
     setPresent(id, p, label, key = null) { if (id !== "drawing") return; present = p; for (const l of [...listeners]) l(p, key, label ?? null); },
-    maximize(id) { if (id === "hotspots") shell.panel.open({ kind: "hotspots" }); },
-    minimize(id) { if (id === "hotspots" && shell.panel.current()?.kind === "hotspots") leave(); },
+    maximize() { /* the panel opens its views by itself */ },
+    minimize() { /* and leaves them by itself */ },
     isMaximized(id) { const k = kinds[id], v = shell.panel.current(); return !!k && v?.kind === k; },
     on() { /* nothing is minimised by hand any more: the panel's views are opened and left */ },
     onChange(l) { listeners.push(l); },
@@ -569,7 +568,7 @@ function windowManager(rail: HTMLElement, toolbar: HTMLElement): Windows {
       button.id = `window-button-${id}`;
       if (element.id) button.setAttribute("aria-controls", element.id);
       button.addEventListener("click", () => set(id, !states.get(id)!.maximized, true));
-      // a modal window's button after the others' (Hotspots first, the drawing's beside it)
+      // a modal window's button after the others' (the drawing's beside the others)
       if (opts.modal) button.style.order = "1";
       bar.appendChild(button);
       if (opts.order !== undefined) element.style.order = String(opts.order);

@@ -234,7 +234,7 @@ def stack(worktree, port, with_source=False, commit="HEAD", admin_token=None):
             if admin_token:
                 env['EXIT12N_ADMIN_EMAILS'] = 'phase-admin@example.test'
             env.update(EXIT12N_DATABASE_URL=pg.get_uri(), EXIT12N_RATE_LIMITS='off', VOTE_COUNT_IDENTITY='device', VOTE_IDENTITY_SALT='isolated-phase-test-only')
-            paths = [str(root / p) for p in ('10-fetch-the-ground', '15-scan-the-structures', '40-vote-on-proposals', '60-describe-hotspots')]
+            paths = [str(root / p) for p in ('10-fetch-the-ground', '15-scan-the-structures', '40-vote-on-proposals')]
             launch = 'import sys,runpy;sys.path[:0]=' + repr(paths) + ';runpy.run_path(' + repr(str(root/'00-set-up/05-find-numbered-modules.py')) + ');import uvicorn;uvicorn.run("serve_the_votes:app",host="127.0.0.1",port=' + str(port) + ',log_level="warning")'
             with open(Path(folder)/'api.log', 'w+') as log:
                 process = subprocess.Popen([sys.executable, '-c', launch], cwd=root, env=env, stdout=log, stderr=log)
