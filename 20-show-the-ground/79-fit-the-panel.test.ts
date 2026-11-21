@@ -98,3 +98,17 @@ describe("the sheet's top and the gap between sections", () => {
     expect(panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
   });
 });
+
+// On a phone the sheet floats (safe-bottom + gutter off the bottom) and --panel-inset-bottom is its height, so what stands
+// on its top edge sits at inset + safe + gutter: touching (Eric, 2026-11-21: "on mobile, add a tiny gap between the top of
+// the bottom pane modal and the home and location icons"). One control gap (--space-2, 8 px) goes into that one calc.
+describe("the gap between the sheet's top and what stands on it", () => {
+  const stand = "calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--space-2))";
+  it("lifts the map's buttons and the line by the control gap", () => {
+    expect(rule("body[data-one-bar] #map-cluster")).toContain(`bottom: ${stand}`);
+    expect(rule("body[data-one-bar] #map-line")).toContain(`bottom: ${stand}`);
+  });
+  it("lifts the scale bar the same way under the one bar", () => {
+    expect(rule("body[data-one-bar] .scale")).toContain("bottom: calc(var(--sheet-height, 40vh) + var(--safe-bottom) + var(--float-gutter) + var(--space-2))");
+  });
+});
