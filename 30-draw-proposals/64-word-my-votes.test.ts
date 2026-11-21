@@ -141,7 +141,11 @@ describe("the vote's mark", () => {
     expect(markHtml({ kind: "none" }, false)).toBe("");
   });
   it("draws the conditional + in a circle outline only when the flag is on", () => {
-    expect(markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, true)).toMatch(/class="mark conditional circle"/);
+    const ringed = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, true);
+    expect(ringed).toMatch(/class="mark conditional circle"/);
+    // the pin's own mark for a conditional vote, a + in a circle's outline, stands before the word (Eric, 2026-11-21: the two agree)
+    expect(ringed).toMatch(/<svg class="cond-ring" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6"[^>]*\/><path d="M7 4v6M4 7h6"[^>]*\/><\/svg>linked<\/span>$/);
+    expect(markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false)).not.toContain("cond-ring");
     expect(markHtml({ kind: "direct", dir: 1 }, true)).not.toMatch(/circle/);
   });
 });

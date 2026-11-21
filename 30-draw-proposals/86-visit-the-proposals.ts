@@ -455,7 +455,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // the list of every proposal leaves the menu for the view that owns it (Eric, 2026-11-21): a section of Top proposals (55 fills the slot)
   shell.hosts.top.appendChild(chrome.viewSlots.proposals);
   const colour = (s: Submission) => typeColor(s.typeId);
-  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark });
+  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId });
   const report = (e: unknown, what: string) => app.report(e, what);
 
   function renderTop(): void {
@@ -463,8 +463,8 @@ function wireThePanel(w: PanelWiring): Visits {
     if (view?.kind !== "top") return;
     const map = tools.topMap?.() ?? null;
     const rows = map
-      ? rankTopMapProposals(subs(), map).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s) }))
-      : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s) }));
+      ? rankTopMapProposals(subs(), map).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s), typeId: s.typeId }))
+      : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s), typeId: s.typeId }));
     renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
     topHost.querySelectorAll<HTMLButtonElement>(".top-row[data-id]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.id!).catch((e: unknown) => report(e, "Opening the proposal")); }));
     const step = (d: 1 | -1) => { if (!app.state.me?.admin) return; const at = Math.max(0, Math.min(map?.maxPhase ?? 0, (map?.phase ?? 0) + d)); app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };

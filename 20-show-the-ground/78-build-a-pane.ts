@@ -148,11 +148,13 @@ export interface ProposalRowOptions {
   current?: boolean;
   /** At most one small button after the row (the eye, the trash, the conditional +), as markup. */
   actionHtml?: string;
+  /** The proposal's pin as markup (30's 56 draws it: the family's colour, the type's icon), in the swatch's place. */
+  pinHtml?: string;
 }
 /** Proposal: one proposal in a list. */
 export function proposalRow(o: ProposalRowOptions): string {
   const row = open("button", "proposal", o, "", o.current ? ` aria-current="true"` : "")
-    + `<span class="lead">${o.rank !== undefined ? `<span class="rank">${o.rank}.</span>` : ""}<span class="swatch" style="background:${esc(o.color)}" aria-hidden="true"></span></span>`
+    + `<span class="lead">${o.rank !== undefined ? `<span class="rank">${o.rank}.</span>` : ""}${o.pinHtml ?? `<span class="swatch" style="background:${esc(o.color)}" aria-hidden="true"></span>`}</span>`
     + `<span class="main"><span class="label"><span class="name">${esc(o.name)}</span>${o.detail ? `<span class="detail">${esc(o.detail)}</span>` : ""}${o.by ? `<span class="by">${esc(o.by)}</span>` : ""}</span></span>`
     + `<span class="trail"><span class="count">${esc(o.count)}</span>${o.markHtml ?? ""}</span></button>`;
   return o.actionHtml ? `<div class="pane-row-with-action">${row}${o.actionHtml}</div>` : row;

@@ -76,10 +76,10 @@ describe("the features a page has (the panel+phases round, 2026-11-19)", () => {
   const start = { x: 1, y: 2, headingDeg: 209, distance: 600 };
   const file = (extra: object) => ({ "../10-fetch-the-ground/areas/f.json": { key: "f", name: "F", views: { start }, ...extra } });
 
-  it("are all on for Exit 12N, except the conditional-vote circle, which waits for Eric's yes", async () => {
+  it("are all on for Exit 12N, the conditional-vote circle too (2026-11-21: the pin wears it, so the panel's agrees)", async () => {
     const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
     const f = featuresOf(null);
-    for (const name of FEATURE_NAMES) expect(f[name]).toBe(name !== "conditionalMarker");
+    for (const name of FEATURE_NAMES) expect(f[name]).toBe(true);
   });
   it("are all off for an area that names none: Riverside stays as it is", async () => {
     const { featuresOf, FEATURE_NAMES, FEATURES } = await import("./12-know-the-area");

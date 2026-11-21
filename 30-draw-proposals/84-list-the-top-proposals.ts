@@ -1,6 +1,7 @@
 // The top proposals: the ten most voted on the map, by their count (net votes; ties in placement order),
 // a short ranked list a tap away (86 opens it, flies to the row tapped and opens its card), and the order the card's
 // Next and Previous step through. Pure.
+import { rowPin } from "./56-design-the-pins";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { PANE_ICONS, proposalRow, sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
 import { hasSupport, netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
@@ -79,8 +80,8 @@ export function emptyListWords(phases: boolean): string {
  *  empty, else where the visitor is (with phases on), with the caveat when the result is approximate. For the admin
  *  alone (R8), a section "Admin" at the view's foot: the phase stepper (more than one phase) and the switch that shows
  *  every proposal instead of the top map alone. */
-export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; showAll: boolean; admin?: boolean }): string {
-  const list = o.rows.map((r, i) => proposalRow({ id: `top-row-${i + 1}`, cls: "top-row", attrs: `data-id="${escapeHtml(r.id)}"`, rank: i + 1, color: r.color, name: r.name, count: inheritedWords(r.net, r.inherited), current: r.id === o.current }));
+export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string; typeId?: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; showAll: boolean; admin?: boolean }): string {
+  const list = o.rows.map((r, i) => proposalRow({ id: `top-row-${i + 1}`, cls: "top-row", attrs: `data-id="${escapeHtml(r.id)}"`, rank: i + 1, color: r.color, pinHtml: r.typeId ? rowPin(r.typeId) : undefined, name: r.name, count: inheritedWords(r.net, r.inherited), current: r.id === o.current }));
   const approximate = o.approximate ? "This is an approximate top map: there were too many close calls to try them all." : "";
   const where = o.phases && !o.admin ? whereWords(o.phase) : "";
   const hint = !o.rows.length ? emptyListWords(o.phases) : [where, approximate].filter(Boolean).join(" ") || null;

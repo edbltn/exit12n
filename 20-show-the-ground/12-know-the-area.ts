@@ -94,9 +94,9 @@ export function areaOf(key: string, files: Record<string, unknown> = FILES): Are
 /** The area this page is for, or null for Exit 12N. */
 export const AREA: Area | null = areaOf(AREA_KEY);
 
-/** Exit 12N's features: all of them, except the circle that marks a conditional vote (plus and minus stay until Eric
- *  says yes to it: plan question 6). */
-export const EXIT12N_FEATURES: Features = { ...Object.fromEntries(FEATURE_NAMES.map((n) => [n, true])) as Features, conditionalMarker: false };
+/** Exit 12N's features: all of them. The circle that marks a conditional vote came on with the pins of 2026-11-21: a
+ *  pin wears it on the map, so the panel's mark agrees. */
+export const EXIT12N_FEATURES: Features = Object.fromEntries(FEATURE_NAMES.map((n) => [n, true])) as Features;
 
 /** The features a page has: Exit 12N's, or an area's own (each off unless its file turns it on). A joint vote needs the
  *  selection of several, and the conditional marker needs joint votes. */

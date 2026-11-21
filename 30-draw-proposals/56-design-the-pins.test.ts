@@ -123,3 +123,26 @@ describe("the pin's shape", () => {
     expect(countText(7)).toBe("7"); expect(countText(104)).toBe("99+");
   });
 });
+
+describe("a row's pin (the panes' lists show a proposal as the map does)", () => {
+  it("is the pin's round head, small: the family's colour, the type's icon in the ink that stands out on it", async () => {
+    const { rowPinSvg, rowPin, iconOf, inkOn } = await import("./56-design-the-pins");
+    const svg = rowPinSvg("add-bench", "#c0a030");
+    expect(svg).toMatch(/^<svg class="row-pin" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#c0a030"\/>/);
+    expect(svg).toContain(`stroke="${inkOn("#c0a030")}"`);
+    expect(svg).toContain(`d="${iconOf("add-bench").d}"`);
+    expect(svg).toMatch(/stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/);
+    expect(svg.endsWith("</svg>")).toBe(true);
+    // the type's own family colour, as the map's pin takes it
+    const fam = FAMILIES.find((f) => f.id !== OTHER_FAMILY.id)!;
+    const typeId = PROPOSAL_TYPES.find((t) => rowPin(t.id).includes(familyColor(fam.id)))?.id;
+    expect(typeId).toBeDefined();
+  });
+  it("fills an icon's solid dots, and gives a type no table knows the plain marker", async () => {
+    const { rowPinSvg, ICONS, UNKNOWN_ICON } = await import("./56-design-the-pins");
+    const dotted = Object.keys(ICONS).find((k) => ICONS[k]!.dots)!;
+    expect(rowPinSvg(dotted, "#336699")).toMatch(new RegExp(`<path d="[^"]+" fill="#(0d0d0d|ffffff)" stroke="none"/>`));
+    expect(rowPinSvg("no-such-type", "#336699")).toContain(`d="${UNKNOWN_ICON.d}"`);
+    expect(rowPinSvg("add-bench", '"><script>')).not.toContain("<script>");
+  });
+});

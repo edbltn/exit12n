@@ -10,6 +10,8 @@
 // Original drawings, in this set's own hand:
 // no path is taken from an icon library. Inline paths, no request, no font.
 
+import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+
 /** One icon: its strokes (an SVG path, stroked 2 wide) and its solid dots (a path, filled), on the 24 px grid. */
 export interface Icon { d: string; dots?: string }
 
@@ -265,6 +267,21 @@ export function contrast(a: string, b: string): number {
 /** The ink an icon is drawn in on a pin of this colour: the dark or the light, whichever stands out more. */
 export function inkOn(colour: string): string {
   return contrast(colour, INK_DARK) >= contrast(colour, INK_LIGHT) ? INK_DARK : INK_LIGHT;
+}
+
+/** A row's pin, as markup: the pin's round head, small (22 px, no point: a row is not a place), in `colour` with the
+ *  type's icon in the ink that stands out on it. The panes' lists show a proposal with it (78's proposal row takes it
+ *  in its swatch's place), so a row and the map's pin are the same mark. */
+export function rowPinSvg(typeId: string, colour: string): string {
+  const ic = iconOf(typeId), ink = inkOn(colour), at = (GRID * (1 - PIN.iconK)) / 2;
+  const safe = /^#[0-9a-f]{3,8}$/i.test(colour.trim()) ? colour.trim() : "#888888";
+  return `<svg class="row-pin" viewBox="0 0 ${GRID} ${GRID}" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="${safe}"/>`
+    + `<g transform="translate(${at} ${at}) scale(${PIN.iconK})"><path d="${ic.d}" fill="none" stroke="${ink}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`
+    + (ic.dots ? `<path d="${ic.dots}" fill="${ink}" stroke="none"/>` : "") + `</g></svg>`;
+}
+/** A type's row pin in its family's colour, the colour the map's pin takes (57). */
+export function rowPin(typeId: string): string {
+  return rowPinSvg(typeId, familyColor(familyOf(typeId).id));
 }
 
 /** How a pin stands: which of its states it wears. */

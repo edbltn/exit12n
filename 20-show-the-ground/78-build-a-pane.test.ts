@@ -97,6 +97,10 @@ describe("the five rows", () => {
   });
   it("carry a class of their own for the checks that look for one", () => {
     expect(proposalRow({ cls: "top-row", color: "#a00", name: "Bench", count: "0" })).toMatch(/class="pane-row top-row"/);
+    // a list that knows the proposal's type shows the map's pin in the swatch's place (30's 56 draws it); the rank stays before it
+    const pinned = proposalRow({ rank: 2, color: "#a00", pinHtml: '<svg class="row-pin"></svg>', name: "Bench", count: "0" });
+    expect(pinned).toMatch(/<span class="lead"><span class="rank">2\.<\/span><svg class="row-pin"><\/svg><\/span>/);
+    expect(pinned).not.toContain('class="swatch"');
     expect(goRow({ cls: "more-row about", label: "About this map" })).toMatch(/class="pane-row more-row about"/);
   });
 });

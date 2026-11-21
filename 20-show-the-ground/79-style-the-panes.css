@@ -72,10 +72,13 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-row[data-kind="proposal"] .name { flex: none; overflow: visible; color: inherit; }
 .pane-row[data-kind="proposal"] .count { flex: none; min-width: 4ch; text-align: right; font-weight: var(--weight-body); color: var(--ink-strong); }
 .pane-row[data-kind="proposal"] .mark { flex: none; min-width: 7ch; text-align: right; font-weight: var(--weight-body); color: var(--ink); opacity: 1; }
-.pane-row[data-kind="proposal"] .mark.conditional.circle { text-decoration: underline; text-underline-offset: 3px; }   /* my vote, in words: for, against, linked */
+.pane-row[data-kind="proposal"] .mark.conditional.circle { text-decoration: none; }   /* my vote, in words: for, against, linked */
 .pane-row-with-action { display: flex; align-items: center; }
 .pane-row-with-action > .pane-row[data-kind] { flex: 1; min-width: 0; width: auto; margin-right: 0; padding-right: var(--space-1); }
 .swatch { display: inline-block; width: 12px; height: 12px; margin: 0 4px; flex: none; border: 0; }
+/* a proposal's pin in a row (56's rowPinSvg): the map's own mark, the family's colour and the type's icon: data, as the swatch is */
+.row-pin { display: block; flex: none; width: 22px; height: 22px; }
+.mark .cond-ring { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
 .pane-hint .swatch { width: 9px; height: 9px; margin: 0 6px 0 0; vertical-align: baseline; }
 
 /* ── controls: the only things with a line round them ── */

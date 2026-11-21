@@ -30,6 +30,7 @@ import { familiesInUse, familyKey } from "@show-the-ground/74-key-the-colours";
 import { doRow, proposalRow, sectionHtml, valueRow } from "@show-the-ground/78-build-a-pane";
 import { GROUND_CLICK, GROUND_HOVER, type GroundPoint } from "@draw-proposals/00-draw-proposals";
 import { rankSelectProposals } from "@draw-proposals/84-list-the-top-proposals";
+import { rowPin } from "@draw-proposals/56-design-the-pins";
 import { fadeTheWider, hotspotAt, summarizeHotspot, type Hotspot, type HotspotOptions as FinderOptions, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { TYPES_BY_ID, iconFor, nameOf } from "@vote-on-proposals/10-define-proposal-types";
@@ -141,12 +142,12 @@ export function proposalsHeadHtml(count: number, hidden: number): string {
  *  owns it"): one section of Top proposals, "All proposals" with their number, each a proposal row (its swatch, its
  *  name, by whom, its count) whose one small button is the eye that hides it for this viewer; a hidden one stays,
  *  dimmed; while any is hidden one more row brings them back. With nothing to list the section is not drawn. */
-export function proposalsPaneHtml(rows: readonly { id: string; name: string; author: string; net: number; color: string; hidden: boolean; on: boolean }[]): string {
+export function proposalsPaneHtml(rows: readonly { id: string; name: string; author: string; net: number; color: string; hidden: boolean; on: boolean; typeId?: string }[]): string {
   if (!rows.length) return "";
   const hidden = rows.filter((r) => r.hidden).length;
   return sectionHtml({ label: `All proposals · ${rows.length}`, id: "all-proposals", rows: [
     ...rows.map((o) => proposalRow({ id: `proposal-open-${o.id}`, cls: `proposal-open${o.hidden ? " hidden-for-me" : ""}`, attrs: `data-id="${escapeHtml(o.id)}" title="Select it and fly there"`,
-      color: o.color, name: o.name, by: o.author, count: `${o.net > 0 ? "+" : o.net < 0 ? "−" : ""}${Math.abs(o.net)}`, current: o.on,
+      color: o.color, pinHtml: o.typeId ? rowPin(o.typeId) : undefined, name: o.name, by: o.author, count: `${o.net > 0 ? "+" : o.net < 0 ? "−" : ""}${Math.abs(o.net)}`, current: o.on,
       actionHtml: `<button type="button" class="icon-btn eye" id="proposal-eye-${escapeHtml(o.id)}" data-id="${escapeHtml(o.id)}" aria-pressed="${o.hidden}" aria-label="${o.hidden ? "Show" : "Hide"} ${escapeHtml(o.name)} for you" title="${o.hidden ? "Hidden for you: show it again" : "Hide it for you"}">${o.hidden ? EYE_SHUT : EYE}</button>` })),
     hidden ? doRow({ id: "show-all-proposals", label: `Show the ${hidden} hidden` }) : "",
   ] });
@@ -179,7 +180,7 @@ export function hotspotFootHtml(apiBase: string): string {
     + `<button type="button" class="textbtn" id="export-hotspots" title="The ranked hotspots with their summaries">hotspots.json</button></div></div>`;
 }
 /** One place of the Hotspots view, as its row needs it. */
-export interface HotspotRow { id: string; rank: number; label: string; color: string; net: number; extra: number; people: number; contested: boolean; on: boolean }
+export interface HotspotRow { id: string; rank: number; label: string; color: string; net: number; extra: number; people: number; contested: boolean; on: boolean; typeId?: string }
 /** The Hotspots view in the panes' one system (Eric, 2026-11-21): no head of its own (the window's header says
  *  "Hotspots"). One quiet line of what the list is; one section, the choice of how it is ranked (Agreement or Contested)
  *  and then each place as a proposal row (its rank, its family's swatch, what it is, its net and what else was counted
@@ -190,7 +191,7 @@ export function hotspotsPaneHtml(o: { hotspots: number; proposals: number; sort:
   const choice = valueRow({ key: "Rank by", valueHtml: `<span class="pane-choice" role="group" aria-label="Rank by">`
     + `<button type="button" class="btn" id="sort-support" aria-pressed="${o.sort === "support"}" title="The places most people agree on first">Agreement</button>`
     + `<button type="button" class="btn" id="sort-divisive" aria-pressed="${o.sort === "divisive"}" title="The places people are most divided on first">Contested</button></span>` });
-  const rows = o.rows.map((h) => proposalRow({ id: `hotspot-row-${h.id}`, cls: "hotspot-row", attrs: `data-id="${escapeHtml(h.id)}" aria-pressed="${h.on}"`, rank: h.rank, color: h.color, name: h.label,
+  const rows = o.rows.map((h) => proposalRow({ id: `hotspot-row-${h.id}`, cls: "hotspot-row", attrs: `data-id="${escapeHtml(h.id)}" aria-pressed="${h.on}"`, rank: h.rank, color: h.color, pinHtml: h.typeId ? rowPin(h.typeId) : undefined, name: h.label,
     detail: `${h.net > 0 ? "+" : ""}${h.net}${h.extra > 0 ? `, ${h.extra} more` : ""}`, count: people(h.people), current: h.on,
     markHtml: h.contested ? `<span class="mark" title="Many are against it, or torn">contested</span>` : "" })
     .replace(/&amp;nbsp;| /g, "&nbsp;") + (o.describeFor === h.id ? `<div class="pane-part" id="describe-slot"></div>` : ""));
@@ -649,7 +650,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     // so: this step does not read the area itself)
     if (ground.controls.panel) {
       renderKeepingFocus(card, hotspotsPaneHtml({ hotspots: res?.hotspots.length ?? 0, proposals: subs.length, sort, apiBase: API_BASE, describeFor: selectedId && fromList?.id === selectedId ? selectedId : null,
-        rows: rows.map((h) => ({ id: h.id, rank: h.rank, label: labelOf(h.typeId), color: familyColor(h.familyId), net: h.topNet, extra: Math.max(0, h.allocatedIds.length - h.memberIds.length), people: h.people, contested: divisiveness(h) >= 0.3, on: h.id === selectedId })),
+        rows: rows.map((h) => ({ id: h.id, rank: h.rank, typeId: h.typeId, label: labelOf(h.typeId), color: familyColor(h.familyId), net: h.topNet, extra: Math.max(0, h.allocatedIds.length - h.memberIds.length), people: h.people, contested: divisiveness(h) >= 0.3, on: h.id === selectedId })),
         emptyWords: pair.others ? "Nothing here yet. Place something and vote: places where proposals agree appear here." : "Turn Others' on (Menu, On the map) to see where the proposals agree." }));
       card.querySelectorAll<HTMLElement>(".hotspot-row[data-id]").forEach((r) => r.addEventListener("click", () => openFromList(r.dataset.id!)));
       bindSortAndExport();
@@ -741,7 +742,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     const toggleEye = (id: string) => { if (mineHidden.has(id)) { void opts.showAgain?.(id); return; } if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); };
     // where the chrome keeps the one panel, the list is a section of Top proposals (86 stands the slot there), in the panes' system
     if (ground.controls.panel) {
-      renderKeepingFocus(listSlot, proposalsPaneHtml(rows.map((s) => ({ id: s.id, name: nameOf(s), author: authorOf(s), net: netVotes(s), color: typeColor(s.typeId), hidden: !!hidden?.has(s.id) || mineHidden.has(s.id), on: s.id === app.state.selectedSubmissionId }))));
+      renderKeepingFocus(listSlot, proposalsPaneHtml(rows.map((s) => ({ id: s.id, typeId: s.typeId, name: nameOf(s), author: authorOf(s), net: netVotes(s), color: typeColor(s.typeId), hidden: !!hidden?.has(s.id) || mineHidden.has(s.id), on: s.id === app.state.selectedSubmissionId }))));
       listSlot.querySelectorAll<HTMLElement>(".proposal-open[data-id]").forEach((r) => r.addEventListener("click", () => openProposal(r.dataset.id!)));
       listSlot.querySelectorAll<HTMLElement>(".eye[data-id]").forEach((b) => b.addEventListener("click", () => toggleEye(b.dataset.id!)));
       listSlot.querySelector("#show-all-proposals")?.addEventListener("click", () => hidden?.showAll());
