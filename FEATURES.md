@@ -320,7 +320,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   again, Delete) never lowers the turn, so the next placement shows it one higher; only Undo of a placement does, and
   Redo raises it again. A /me answer asked before a placement landed no longer sets the turn back; a placement's Undo and
   Redo are sent again for about 5 s when the connection drops; a failed one says "The redo did not go through. Please
-  try again." and stays on the stack. Verify: `94-advance-the-turn.mjs`, `73-check-the-turn-moves.test.ts`.
+  try again." and stays on the stack. Verify: `95-advance-the-turn.mjs`, `73-check-the-turn-moves.test.ts`.
 - Load relief (from the stress test): re-reads coalesced to 2 s plus jitter, the list cached on the server until a
   write or another instance's event, the ghost rate halved with each relayed message serialised once. done, deploy 2.
   Staging after deploy 2, 100 participants (30 placing, 30 ghosting, 4 min): POST/PUT/vote p95 300/243/195 ms, 0
@@ -481,6 +481,7 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
   conditional ("ghost") votes. staged. Verify: `85-pick-several.mjs`, `88-vote-together.mjs`.
 - The top map: greedy by votes, an overlap threshold, a search on ties (`45-choose-the-top-map/`). staged.
 - Undo and redo that fly to the spot and show the change. staged. Verify: `87-undo-shows-it.mjs` (on the real GPU).
+- A reload takes nothing (Eric, 11/21: "I can't undo, and I lost the modal that said vote on the nearby proposal instead"): this tab's camera, grab or pointer and the armed Add type, the nearby proposal's offer, the undo and redo stacks (an entry whose row is gone is dropped) and the panel's trail come back as the page starts; a build waits for a suggestion, an edited card, an armed tool, a drag or the voice, and comes at most once a minute. staged. Verify: `check-it-works/94-keep-the-session.mjs`.
 - Accounts: the logged-out state kept per browser and carried into a new account. staged since 11/20 (below).
 
 ## The 11/20 round: one bar, sign-in, admin mode, the testers' fixes (on staging; production waits for "ship it")

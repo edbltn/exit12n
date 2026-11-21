@@ -1,4 +1,4 @@
-// node check-it-works/94-advance-the-turn.mjs --url http://127.0.0.1:556x/ [--shots dir] [--email who@example.org  (signed in through the stand-in; boss@example.org is the admin)]
+// node check-it-works/95-advance-the-turn.mjs --url http://127.0.0.1:556x/ [--shots dir] [--email who@example.org  (signed in through the stand-in; boss@example.org is the admin)]
 // Eric, 2026-11-21, on the preview: "I removed an object I had placed and placed another, but it did not advance the
 // phase / turn" and "undo works well, but when I did redo on a place object, I got 'redo, failed to fetch'".
 // The rules (R1, R6, R7): a turn is the placements made and not undone; a placement advances it by one; the card's remove
@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const shots = opt("--shots", "shots/94-advance-the-turn");
+const shots = opt("--shots", "shots/95-advance-the-turn");
 mkdirSync(shots, { recursive: true });
 const url = new URL(opt("--url", "http://localhost:5173/"));
 url.searchParams.set("view", "viaduct"); url.searchParams.set("name", "Turn Checker"); url.searchParams.set("tip", "0");

@@ -103,4 +103,12 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
     const panes = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
     expect(panes).toMatch(/^\.pane, #rail\[data-panel\], #notice-strip \{/m);   // the strip reads the panes' type tokens
   });
+  it("gives the suggestion's words their own full line, wrapping, never cut with an ellipsis (a 30-character name stays whole at 388 px)", () => {
+    const r = rule("body[data-one-bar] .strip-words");
+    expect(r).toContain("flex: 1 1 100%");
+    expect(r).toContain("white-space: normal");
+    expect(r).not.toMatch(/ellipsis|nowrap|overflow:\s*hidden/);
+    expect(rule("body[data-one-bar] .strip-label")).toContain("flex: 1 1 100%");   // the label takes its own row
+    expect(rule("body[data-one-bar] .strip-actions")).toContain("margin-left: auto");   // the vote row under the words, at the right
+  });
 });

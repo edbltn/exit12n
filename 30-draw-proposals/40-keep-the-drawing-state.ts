@@ -51,6 +51,8 @@ import { SUGGESTION_MS, type Suggestion } from "@show-the-ground/05-keep-the-app
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
 import { History, type Action, type ActionKind, type FadeHow, type Outcome, type Replayed } from "./45-remember-the-actions";
+import { OFFER_GOOD_MS, readOffer, type Offer } from "@show-the-ground/06-keep-the-session";
+import { EDIT_FIELDS, keepLiving, readActions, saveActions, type Fields, type Recipe, type SavedAction, type SavedActions, type SavedSel } from "./46-keep-the-actions-through-a-reload";
 import { asMove, moveOf, removalOf, thingName, type Thing } from "./65-pick-what-is-there";
 
 export type Mode = "select" | "place" | "path";
@@ -84,7 +86,8 @@ export interface ToolDeps {
   /** Offer "Vote for this instead" after a placement lands near someone else's (the feature `suggestInstead`). */
   suggest?: boolean;
   /** The suggestion came up (or went: null). */
-  onSuggestion?(s: Suggestion | null): void;
+  /** The suggestion on screen changed (`restored`: it came back after a reload, so nothing should fly to it again). */
+  onSuggestion?(s: Suggestion | null, restored?: boolean): void;
   /** My phase changed (a placement landed in phase n - 1). */
   onPhase?(phase: number): void;
 }
@@ -190,9 +193,14 @@ export function sizeSetByHand(s: Pick<Submission, "typeId" | "kind" | "widthM" |
 export const plainName = (s: { typeId: string; label?: string | null }): string => { const n = nameOf(s).replace(/^add (an? )?/i, ""); return n.charAt(0).toUpperCase() + n.slice(1); };
 /** The selection an action found or left: a drawing, a thing that is there, or nothing. */
 interface Sel { id: string | null; thing: Thing | null }
-/** What an edit of a drawing can change (the fields an undo puts back, where they differ). */
-const EDIT_FIELDS = ["typeId", "widthM", "lengthM", "shape", "color", "coords", "waypoints", "rotationDeg", "label", "note"] as const;
+/** What an edit of a drawing can change (the fields an undo puts back, where they differ): 46's list. */
 const differs = (a: Submission, b: Submission, k: (typeof EDIT_FIELDS)[number]) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null);
+/** The fields of `a` that differ from `b`'s, as plain data (what an edit's recipe keeps: a field `a` lacks is left out). */
+export function changedFields(a: Submission, b: Submission): Fields {
+  const out: Fields = {};
+  for (const k of EDIT_FIELDS) if (differs(a, b, k) && a[k] !== undefined) out[k] = a[k];
+  return out;
+}
 /** How the history names an edit, from the drawing before and after it: "move Bench", "resize Bench", "turn Bench". */
 export function editLabel(was: Submission, now: Submission): string {
   const n = plainName(was), d = (k: (typeof EDIT_FIELDS)[number]) => differs(was, now, k);
@@ -419,14 +427,148 @@ export class DrawingTool {
   private reselect(s: Sel): void { if (s.thing) this.selectExisting(s.thing); else this.setSelection(s.id && this.subs.has(s.id) ? s.id : null); }
   private nameOfId(id: string | null): string { const s = id ? this.subs.get(id) : undefined; return s ? plainName(s) : "the drawing"; }
   /** Remember an action whose write `done` is on its way: forgotten if the write is refused; its undo and redo wait for
-   *  that write first, then get what it answered. Nothing while a replay runs. */
-  private rememberWrite<T>(done: Promise<T>, label: string, undo: (r: T) => Promise<Replayed> | Replayed, redo: (r: T) => Promise<Replayed> | Replayed, meta: Pick<Action, "kind" | "ids" | "fade"> = {}): Action | null {
+   *  that write first, then replay the recipe `make` builds from what it answered (`perform`: the one code a live entry
+   *  and an entry read back after a reload both run). Nothing while a replay runs. */
+  private rememberWrite<T>(done: Promise<T>, label: string, make: (r: T) => Recipe, meta: Pick<Action, "kind" | "ids" | "fade"> = {}): Action | null {
     if (this.history.replaying) return null;
+    let landed: { r: T } | null = null, recipe: Recipe | null = null;
+    const recipeOf = (r: T): Recipe => (recipe ??= make(r));
     // the tool call after the write runs under `silently`, so the replay records nothing of its own
-    const a: Action = { label, ...meta, undo: async () => { const r = await done; return this.history.silently(() => undo(r)); }, redo: async () => { const r = await done; return this.history.silently(() => redo(r)); } };
+    const a: Action = { label, ...meta,
+      undo: async () => { const rec = recipeOf(await done); return this.history.silently(() => this.perform(rec, "undo")); },
+      redo: async () => { const rec = recipeOf(await done); return this.history.silently(() => this.perform(rec, "redo")); },
+      recipe: () => (landed ? this.writable(recipeOf(landed.r)) : null) };
     this.history.record(a);
-    done.catch(() => this.history.drop(a));
+    done.then((r) => { landed = { r }; this.history.settled(); }, () => this.history.drop(a));
     return a;
+  }
+  /** What the recipes hold that cannot be written down (a drawing not saved yet, which no reload keeps). */
+  private readonly heldUnsaved = new WeakMap<Recipe, Submission>();
+  /** The selection an entry found, whole (a thing on the board too); a recipe read back has the drawing's id only. */
+  private readonly liveSel = new WeakMap<Recipe, Sel>();
+  /** A recipe, with the selection before it kept for the replay. */
+  private withSel<R extends { before: SavedSel }>(rec: Omit<R, "before">, before: Sel): R {
+    const r = { ...rec, before: { id: before.thing ? null : before.id } } as R;
+    this.liveSel.set(r as unknown as Recipe, before);
+    return r;
+  }
+  private selOf(rec: { before: SavedSel }): Sel { return this.liveSel.get(rec as unknown as Recipe) ?? { id: rec.before.id, thing: null }; }
+  /** The recipe as it can be written down, or null while it holds a drawing that is not saved. */
+  private writable(rec: Recipe): Recipe | null { return this.heldUnsaved.has(rec) ? null : rec; }
+
+  /** Undo or redo what a recipe says: the one place where an action's replay is written. */
+  private async perform(rec: Recipe, how: "undo" | "redo"): Promise<Replayed> {
+    const undo = how === "undo";
+    switch (rec.t) {
+      case "place": {
+        // Undo hides it the way − does (my + taken back, the row kept; one not saved yet is dropped), Redo shows it again
+        if (undo) {
+          const now = this.subs.get(rec.id);
+          if (!now) return "gone";
+          if (this.pending.has(rec.id)) this.heldUnsaved.set(rec, now); else this.heldUnsaved.delete(rec);
+          this.linger(now, "out");
+          if (!this.heldUnsaved.has(rec) && changeOf(now.typeId)?.action !== "remove" && this.deps.store.placement) await this.changePlacement(now.id, false);
+          else await this.withdraw(now);
+          this.reselect(this.selOf(rec));
+          return "done";
+        }
+        const dropped = this.heldUnsaved.get(rec);
+        if (dropped) { this.heldUnsaved.delete(rec); await this.putDown(dropped); return "done"; }
+        if (!this.subs.has(rec.id)) return "gone";
+        this.linger(this.subs.get(rec.id)!, "in");
+        if (changeOf(rec.typeId)?.action !== "remove" && this.deps.store.placement) await this.changePlacement(rec.id, true);
+        else await this.showAgain(rec.id);
+        return "done";
+      }
+      case "withdraw": {
+        if (undo) {
+          const dropping = this.heldUnsaved.get(rec);
+          if (dropping) { if (!this.subs.has(rec.id)) await this.putDown(dropping); }
+          else if (!this.subs.has(rec.id)) return "gone";
+          else await this.showAgain(rec.id);
+          this.reselect(this.selOf(rec));
+          return "done";
+        }
+        const now = this.subs.get(rec.id);
+        if (!now) return "gone";
+        await this.withdraw(now, rec.dir);
+        return "done";
+      }
+      case "show": {
+        if (undo) {
+          const now = this.subs.get(rec.id);
+          if (!now) return "gone";
+          await this.withdraw(now);
+          this.reselect(this.selOf(rec));
+          return "done";
+        }
+        if (!this.subs.has(rec.id)) return "gone";
+        await this.showAgain(rec.id);
+        return "done";
+      }
+      case "edit": return undo ? this.repatch(rec.id, rec.saved as unknown as Submission, rec.was as unknown as Submission, this.selOf(rec)) : this.repatch(rec.id, rec.was as unknown as Submission, rec.saved as unknown as Submission, this.selOf(rec));
+      case "vote": {
+        if (!this.subs.has(rec.id)) return "gone";
+        await this.castVote(rec.id, undo ? rec.was : rec.dir);
+        this.setSelection(rec.id);
+        return "done";
+      }
+      case "note": {
+        const now = this.subs.get(rec.id);
+        if (!now) return "gone";
+        await this.noteOn(now, undo ? rec.was : rec.note);
+        this.reselect(this.selOf(rec));
+        this.deps.onChange({ chrome: true });
+        return "done";
+      }
+      case "thing": {
+        await this.voteOnThing(rec.thing as unknown as Thing, undo ? rec.was : rec.dir);
+        this.reselect(this.selOf(rec));
+        return "done";
+      }
+      case "link": {
+        if (!undo) { await this.applyLink(rec.mineId, rec.targetId); return "done"; }
+        const ids = [rec.mineId, rec.targetId], had = new Set(rec.had);
+        this.keepJoint(await this.writing(() => this.deps.store.voteJoint(rec.jointId, ids.filter((id) => !had.has(id)), 0)));
+        for (let i = 0; i < ids.length; i++) {
+          const id = ids[i]!;
+          this.subs.set(id, await this.writing(() => this.deps.store.vote(id, this.deps.voterId, rec.before[i]! as -1 | 0 | 1)));
+        }
+        this.refreshLinkedSupport();
+        this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
+        return "done";
+      }
+      case "joint": {
+        const d = undo ? (rec.dir === 1 ? 0 : 1) : rec.dir;
+        this.keepJoint(await this.writing(() => this.deps.store.voteJoint(rec.jointId, rec.changed, d)));
+        this.setSelectionTo(rec.ids);
+        return "done";
+      }
+      case "take": {
+        const now = this.subs.get(rec.mineId);
+        if (now) this.linger(now, undo ? "in" : "out");
+        await this.applyInstead(rec.mineId, rec.targetId, undo ? "untake" : "take");
+        this.setSelection(undo ? rec.mineId : rec.targetId);
+        return "done";
+      }
+    }
+  }
+  /** The stacks, as plain data for a reload to keep (46): only the entries that can be made again. */
+  savedActions(): SavedActions { return saveActions(this.history); }
+  /** Put back the stacks a reload kept: an entry whose row is no longer here is dropped, an entry that is not shaped as
+   *  one of ours is left out, the rest keep their order. Nothing when this tab has already done something. Returns how
+   *  many entries came back. */
+  restoreActions(raw: unknown): number {
+    if (this.history.canUndo() || this.history.canRedo()) return 0;
+    const saved = keepLiving(readActions(raw), (id) => this.subs.has(id));
+    const build = (a: SavedAction): Action => {
+      const rec = a.recipe;
+      return { label: a.label, ...(a.kind ? { kind: a.kind } : {}), ...(a.ids ? { ids: a.ids } : {}), ...(a.fade ? { fade: a.fade } : {}),
+        undo: () => this.history.silently(() => this.perform(rec, "undo")), redo: () => this.history.silently(() => this.perform(rec, "redo")), recipe: () => this.writable(rec) };
+    };
+    if (!saved.done.length && !saved.undone.length) return 0;
+    this.history.load(saved.done.map(build), saved.undone.map(build));
+    return saved.done.length + saved.undone.length;
   }
   /** Kept for the steps that still call it (the Mine and Others' switches): the switches are not in the history any
    *  more (2026-11-19: Undo covers the shared writes, the panel's back and forward cover views), so nothing is recorded. */
@@ -804,25 +946,8 @@ export class DrawingTool {
     this.mode = "select";
     this.setSelection(sub.id);
     const done = this.confirm(sub);
-    // Undo hides it the way − does (my + taken back, the row kept; one not saved yet is dropped), Redo shows it again
-    let dropped: Submission | null = null;
-    this.rememberWrite(done, label, async (s) => {
-      const now = this.subs.get(s.id);
-      if (!now) return "gone";
-      dropped = this.pending.has(s.id) ? now : null;
-      this.linger(now, "out");
-      if (!dropped && changeOf(now.typeId)?.action !== "remove" && this.deps.store.placement) await this.changePlacement(now.id, false);
-      else await this.withdraw(now);
-      this.reselect(before);
-      return "done";
-    }, async (s) => {
-      if (dropped) { const d = dropped; dropped = null; await this.putDown(d); return "done"; }
-      if (!this.subs.has(s.id)) return "gone";
-      this.linger(this.subs.get(s.id)!, "in");
-      if (changeOf(s.typeId)?.action !== "remove" && this.deps.store.placement) await this.changePlacement(s.id, true);
-      else await this.showAgain(s.id);
-      return "done";
-    }, { kind: "place", ids: [sub.id], fade: { id: sub.id, undo: "out", redo: "in" } });
+    this.rememberWrite(done, label, (s) => this.withSel<Extract<Recipe, { t: "place" }>>({ t: "place", id: s.id, typeId: s.typeId }, before),
+      { kind: "place", ids: [sub.id], fade: { id: sub.id, undo: "out", redo: "in" } });
     // a new placement ends any suggestion on screen, and may offer one of its own once it has landed
     this.dismissSuggestion();
     if (this.deps.suggest && sub.kind === "point" && !isChange(sub)) void done.then((saved) => { if (!this.isUnsaved(saved) && this.subs.has(saved.id)) this.offerInstead(saved); }, () => undefined);
@@ -907,17 +1032,10 @@ export class DrawingTool {
     const before = this.selNow(), dropping = this.pending.has(sel.id), n = plainName(sel);
     const done = this.withdraw(sel, dir);
     const mark = this.lastWithdrawn;
-    const entry = this.rememberWrite(done, dropping ? `drop ${n}` : dir === -1 ? voteLabel(-1, n) : `take your + back from ${n}`, async () => {
-      if (dropping) { if (!this.subs.has(sel.id)) await this.putDown(sel); }
-      else if (!this.subs.has(sel.id)) return "gone";
-      else await this.showAgain(sel.id);
-      this.reselect(before);
-      return "done";
-    }, async () => {
-      const now = this.subs.get(sel.id);
-      if (!now) return "gone";
-      await this.withdraw(now, dir);
-      return "done";
+    const entry = this.rememberWrite(done, dropping ? `drop ${n}` : dir === -1 ? voteLabel(-1, n) : `take your + back from ${n}`, () => {
+      const rec = this.withSel<Extract<Recipe, { t: "withdraw" }>>({ t: "withdraw", id: sel.id, dir }, before);
+      if (dropping) this.heldUnsaved.set(rec, sel);
+      return rec;
     }, { kind: "vote", ids: [sel.id] });
     if (mark && this.lastWithdrawn === mark) mark.entry = entry;
     return done;
@@ -974,13 +1092,7 @@ export class DrawingTool {
       this.setSelection(id);
       this.deps.onChange({ paint: true, chrome: true, submissions: true });
     });
-    this.rememberWrite(done, `show ${this.nameOfId(id)} again`, async () => {
-      const now = this.subs.get(id);
-      if (!now) return "gone";
-      await this.withdraw(now);
-      this.reselect(before);
-      return "done";
-    }, async () => { if (!this.subs.has(id)) return "gone"; await this.showAgain(id); return "done"; }, { kind: "vote", ids: [id] });
+    this.rememberWrite(done, `show ${this.nameOfId(id)} again`, () => this.withSel<Extract<Recipe, { t: "show" }>>({ t: "show", id }, before), { kind: "vote", ids: [id] });
     await done;
   }
   /** Swap the store under the tool (the votes API answered after a start without it): every drawing of mine kept in
@@ -1016,13 +1128,7 @@ export class DrawingTool {
     if (!this.mine(sub)) {
       const made = this.fork(sub);
       // someone else's: Undo hides my version (my + taken back) and selects theirs; Redo shows mine again
-      if (label) this.rememberWrite(made, label, async (f) => {
-        const now = this.subs.get(f.id);
-        if (!now) return "gone";
-        await this.withdraw(now);
-        this.reselect(before);
-        return "done";
-      }, async (f) => { if (!this.subs.has(f.id)) return "gone"; await this.showAgain(f.id); return "done"; }, { kind: "place", ids: [sub.id] });
+      if (label) this.rememberWrite(made, label, (f) => this.withSel<Extract<Recipe, { t: "show" }>>({ t: "show", id: f.id }, before), { kind: "place", ids: [sub.id] });
       return made;
     }
     const done = this.writing(() => this.deps.store.update(sub)).then((saved) => {
@@ -1030,7 +1136,7 @@ export class DrawingTool {
       this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
       return saved;
     });
-    if (label && was) this.rememberWrite(done, label, (saved) => this.repatch(saved.id, saved, was, before), (saved) => this.repatch(saved.id, was, saved, before), { kind: "edit", ids: [sub.id] });
+    if (label && was) this.rememberWrite(done, label, (saved) => this.withSel<Extract<Recipe, { t: "edit" }>>({ t: "edit", id: saved.id, was: changedFields(was, saved), saved: changedFields(saved, was) }, before), { kind: "edit", ids: [sub.id] });
     return done;
   }
   /** Undo or redo an edit: the fields that differ between `from` and `to` set to `to`'s on the drawing as it stands,
@@ -1133,10 +1239,8 @@ export class DrawingTool {
     const was = this.thingVote(t), sel = this.selNow(), n = thingName(t);
     const run = (before ? before.catch(() => null) : Promise.resolve(null)).then(() => this.voteOnThingNow(t, dir));
     this.thingVotes.set(t.id, run);
-    if (was !== dir) {
-      const again = async (d: 1 | -1 | 0): Promise<Replayed> => { await this.voteOnThing(t, d); this.reselect(sel); return "done"; };
-      this.rememberWrite(run, dir === 1 ? `vote to keep ${n}` : dir === -1 ? `vote to remove ${n}` : `take your vote on ${n} back`, () => again(was), () => again(dir), { kind: "vote" });
-    }
+    if (was !== dir) this.rememberWrite(run, dir === 1 ? `vote to keep ${n}` : dir === -1 ? `vote to remove ${n}` : `take your vote on ${n} back`,
+      () => this.withSel<Extract<Recipe, { t: "thing" }>>({ t: "thing", thing: t as unknown as Extract<Recipe, { t: "thing" }>["thing"], was, dir }, sel), { kind: "vote" });
     try { return await run; } finally { if (this.thingVotes.get(t.id) === run) this.thingVotes.delete(t.id); }
   }
   private async voteOnThingNow(t: Thing, dir: 1 | -1 | 0): Promise<Submission | null> {
@@ -1294,25 +1398,19 @@ export class DrawingTool {
     const before = ids.map(id => this.subs.get(id)?.votes.find(v => v.voterId === this.deps.authorId)?.dir ?? 0);
     const prior = this.jointList.find(j => j.members.length === 2 && ids.every(id => j.members.includes(id)));
     const had = new Set(prior?.votes.filter(v => v.voterId === this.deps.authorId).map(v => v.submissionId));
-    const apply = async () => {
-      const result = await this.writing(() => link.call(this.deps.store, mineId, targetId));
-      this.subs.set(result.mine.id, result.mine); this.subs.set(result.target.id, result.target);
-      this.keepJoint(result.joint); this.dismissSuggestion();
-      this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
-      return result;
-    };
-    const done = apply();
-    this.rememberWrite(done, "link your votes", async (result): Promise<Replayed> => {
-      this.keepJoint(await this.writing(() => this.deps.store.voteJoint(result.joint.id, ids.filter(id => !had.has(id)), 0)));
-      for (let i = 0; i < ids.length; i++) {
-        const id = ids[i]!;
-        this.subs.set(id, await this.writing(() => this.deps.store.vote(id, this.deps.voterId, before[i]!)));
-      }
-      this.refreshLinkedSupport();
-      this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
-      return "done";
-    }, async (): Promise<Replayed> => { await apply(); return "done"; }, { kind: "joint-vote", ids });
+    const done = this.applyLink(mineId, targetId);
+    this.rememberWrite(done, "link your votes", (result) => ({ t: "link", mineId, targetId, jointId: result.joint.id, had: [...had], before }), { kind: "joint-vote", ids });
     await done;
+  }
+  /** The one write of a link: both votes tied to each other; the suggestion it answers goes. */
+  private async applyLink(mineId: string, targetId: string) {
+    const link = this.deps.store.link;
+    if (!link) throw new Error("Linking votes needs an updated votes API");
+    const result = await this.writing(() => link.call(this.deps.store, mineId, targetId));
+    this.subs.set(result.mine.id, result.mine); this.subs.set(result.target.id, result.target);
+    this.keepJoint(result.joint); this.dismissSuggestion();
+    this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
+    return result;
   }
   /** Vote together: the joint of exactly `ids` is made if needed; conditional votes remain distinct from direct ones. */
   async voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void> {
@@ -1322,10 +1420,9 @@ export class DrawingTool {
     const had = new Set(joint.votes.filter((v) => v.voterId === this.deps.authorId).map((v) => v.submissionId));
     const changed = [...new Set(members)].filter((id) => (dir === 1) !== had.has(id));
     if (!changed.length) return;
-    const apply = async (m: readonly string[], d: 1 | 0): Promise<Replayed> => { this.keepJoint(await this.writing(() => this.deps.store.voteJoint(joint.id, m, d))); this.setSelectionTo(ids); return "done"; };
     const done = this.writing(() => this.deps.store.voteJoint(joint.id, changed, dir)).then((j) => { this.keepJoint(j); });
     this.rememberWrite(done, dir === 1 ? `vote for ${ids.length} together` : `take back your vote for ${changed.length} of ${ids.length} together`,
-      () => apply(changed, dir === 1 ? 0 : 1), () => apply(changed, dir), { kind: "joint-vote", ids: [...ids] });
+      () => ({ t: "joint", jointId: joint.id, ids: [...ids], changed, dir }), { kind: "joint-vote", ids: [...ids] });
     await done;
   }
 
@@ -1338,13 +1435,31 @@ export class DrawingTool {
     const s = suggestionFor(mineNow, others, [this.deps.authorId, this.deps.voterId], Date.now());
     if (s) this.setSuggestion(s);
   }
-  private setSuggestion(offer: Suggestion | null): void {
+  private setSuggestion(offer: Suggestion | null, restored = false): void {
     if (this.suggestionTimer) { clearTimeout(this.suggestionTimer); this.suggestionTimer = null; }
     const s = offer && { ...offer, expiresAt: Date.now() + SUGGEST_MS };   // the 12 s run from now, whenever it was worked out
     this.suggestion = s;
     if (s) this.suggestionTimer = setTimeout(() => { this.suggestionTimer = null; this.dismissSuggestion(); }, SUGGEST_MS);
-    this.deps.onSuggestion?.(s);
+    this.deps.onSuggestion?.(s, restored);
     this.deps.onChange({ paint: true, handles: true, chrome: true });
+  }
+  /** The offer on screen as a reload can keep it (06), or null when there is none. */
+  keptOffer(now = Date.now()): Offer | null {
+    const s = this.suggestion;
+    return s ? { mineId: s.mineId, targetId: s.targetId, distanceM: s.distanceM, targetVotes: s.targetVotes, savedAt: now } : null;
+  }
+  /** Put the offer a reload kept back on screen, for a full SUGGEST_MS again, when it still holds: not old, both proposals
+   *  still here, mine still supported, and the same other one still what the rules would offer (so one I have voted
+   *  for meanwhile is not offered). Whatever else it is (a value that is no offer) restores nothing. */
+  restoreOffer(raw: unknown, now = Date.now()): boolean {
+    const offer = readOffer(raw);
+    if (!offer || this.suggestion || now - offer.savedAt > OFFER_GOOD_MS || now < offer.savedAt - OFFER_GOOD_MS) return false;
+    const mineNow = this.subs.get(offer.mineId);
+    if (!mineNow || !hasSupport(mineNow) || this.pending.has(offer.mineId)) return false;
+    const found = suggestionFor(mineNow, [...this.subs.values()].filter((x) => hasSupport(x)), [this.deps.authorId, this.deps.voterId], now);
+    if (!found || found.targetId !== offer.targetId) return false;
+    this.setSuggestion(found, true);
+    return true;
   }
   /** The proposals a suggestion in the window is about (68): each wears the suggestion's dotted ring while it shows. */
   suggested: readonly string[] = [];
@@ -1359,30 +1474,21 @@ export class DrawingTool {
    *  other is selected. One entry in the history; its undo puts mine back and takes my + off the other. */
   async takeInstead(mineId: string, targetId: string): Promise<void> {
     const name = this.nameOfId(mineId);
-    const apply = async (how: "take" | "untake"): Promise<InsteadPair> => {
-      const pair = await this.writing(() => (how === "take" ? this.deps.store.instead(mineId, targetId) : this.deps.store.undoInstead(mineId, targetId)));
-      this.keep(pair.mine); this.keep(pair.target);
-      const me = await this.deps.store.me(); this.setMyPhase(me.phase); this.setPlacements(me.placementIds ?? []);
-      this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
-      return pair;
-    };
-    const done = apply("take");
-    this.rememberWrite(done, `vote for the ${name} already there instead of placing your own`, async (): Promise<Replayed> => {
-      const now = this.subs.get(mineId);
-      if (now) this.linger(now, "in");
-      await apply("untake");
-      this.setSelection(mineId);
-      return "done";
-    }, async (): Promise<Replayed> => {
-      const now = this.subs.get(mineId);
-      if (now) this.linger(now, "out");
-      await apply("take");
-      this.setSelection(targetId);
-      return "done";
-    }, { kind: "take", ids: [mineId, targetId], fade: { id: mineId, undo: "in", redo: "out" } });
+    const done = this.applyInstead(mineId, targetId, "take");
+    this.rememberWrite(done, `vote for the ${name} already there instead of placing your own`, () => ({ t: "take", mineId, targetId }),
+      { kind: "take", ids: [mineId, targetId], fade: { id: mineId, undo: "in", redo: "out" } });
     await done;
     this.dismissSuggestion();
     this.setSelection(targetId);
+  }
+
+  /** The one write of a take (`untake`: its undo): mine and the other as the store answers, and my phase. */
+  private async applyInstead(mineId: string, targetId: string, how: "take" | "untake"): Promise<InsteadPair> {
+    const pair = await this.writing(() => (how === "take" ? this.deps.store.instead(mineId, targetId) : this.deps.store.undoInstead(mineId, targetId)));
+    this.keep(pair.mine); this.keep(pair.target);
+    const me = await this.deps.store.me(); this.setMyPhase(me.phase); this.setPlacements(me.placementIds ?? []);
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+    return pair;
   }
 
   // ── selection, style, votes, notes ─────────────────────────────────────
@@ -1483,15 +1589,7 @@ export class DrawingTool {
     const was = sel.note ?? null, before = this.selNow();
     const done = this.noteOn(sel, note);
     // one entry per edit that reached a save (the card saves once typing rests), its undo the note before
-    const again = async (text: string | null): Promise<Replayed> => {
-      const now = this.subs.get(sel.id);
-      if (!now) return "gone";
-      await this.noteOn(now, text);
-      this.reselect(before);
-      this.deps.onChange({ chrome: true });
-      return "done";
-    };
-    this.rememberWrite(done, `edit the note on ${plainName(sel)}`, () => again(was), () => again(note), { kind: "note", ids: [sel.id] });
+    this.rememberWrite(done, `edit the note on ${plainName(sel)}`, () => this.withSel<Extract<Recipe, { t: "note" }>>({ t: "note", id: sel.id, was, note }, before), { kind: "note", ids: [sel.id] });
     await done;
   }
   private async noteOn(sel: Submission, note: string | null): Promise<void> {
@@ -1512,10 +1610,7 @@ export class DrawingTool {
     this.dismissSuggestion();
     const was = this.myVoteOn(sub);
     const done = this.castVote(id, dir);
-    if (was !== dir) {
-      const again = async (d: 1 | -1 | 0): Promise<Replayed> => { if (!this.subs.has(id)) return "gone"; await this.castVote(id, d); this.setSelection(id); return "done"; };
-      this.rememberWrite(done, voteLabel(dir, this.nameOfId(id)), () => again(was), () => again(dir), { kind: "vote", ids: [id] });
-    }
+    if (was !== dir) this.rememberWrite(done, voteLabel(dir, this.nameOfId(id)), () => ({ t: "vote", id, was, dir }), { kind: "vote", ids: [id] });
     await done;
   }
   private async castVote(id: string, dir: 1 | -1 | 0): Promise<void> {

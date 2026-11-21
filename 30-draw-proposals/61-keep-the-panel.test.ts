@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PanelStack, addressOf, backIn, canGoIn, closeIn, forwardIn, openIn, replaceIn, startTrail, type Trail, detentAfterDrag, insetOf, panelTitle, sameView, viewOfAddress, defaultDetent, type HistoryLike, type PanelView } from "./61-keep-the-panel";
+import { PanelStack, addressOf, readTrail, writeTrail, backIn, canGoIn, closeIn, forwardIn, openIn, replaceIn, startTrail, type Trail, detentAfterDrag, insetOf, panelTitle, sameView, viewOfAddress, defaultDetent, type HistoryLike, type PanelView } from "./61-keep-the-panel";
 
 /** A browser's session history in a few lines: entries with a state and a url, a position, popstate on back/forward. */
 class FakeHistory implements HistoryLike {
@@ -509,5 +509,83 @@ describe("Back and Forward are icons, never blank squares (Eric, 2026-11-21: 'th
       expect(m, id).not.toBeNull();
       expect(m![1], id).toMatch(/^<svg [^>]*><path d="[^"]+"[^>]*\/><\/svg>$/);
     }
+  });
+});
+
+describe("the panel's trail through a reload (Eric, 2026-11-21: keep the session's state)", () => {
+  /** A tab's session storage for the trail: one value, written by the stack, read by the next page. */
+  const keeping = () => { let value: unknown = null; return { read: () => value, write: (v: unknown) => { value = v; }, peek: () => value }; };
+  const stackOn = (h: FakeHistory, k: ReturnType<typeof keeping>) => new PanelStack(h, { href: () => h.href, linkOf, idOf, kept: k });
+
+  it("brings back the views before the current one and the ones ahead: after a reload › still goes forward", () => {
+    const h = new FakeHistory(), k = keeping();
+    const first = stackOn(h, k); h.onpop = () => first.pop();
+    first.start(); first.open(P("a1")); first.open(P("b2")); first.open(P("c3"));
+    first.back(); first.back();                       // on a1, with b2 and c3 ahead
+    expect(first.current()).toEqual(P("a1"));
+    const again = stackOn(h, k); h.onpop = () => again.pop();   // the reload: a new page on the same history entry
+    expect(again.start()).toEqual(P("a1"));
+    expect(again.index()).toBe(1);
+    expect(again.canBack()).toBe(true);
+    expect(again.canForward()).toBe(true);
+    again.forward();
+    expect(again.current()).toEqual(P("b2"));
+    again.forward();
+    expect(again.current()).toEqual(P("c3"));
+    expect(again.canForward()).toBe(false);
+  });
+
+  it("skips, after a reload, a state whose proposal is gone: the views before are known, not guessed", () => {
+    const h = new FakeHistory(), k = keeping();
+    const gone = new Set<string>();
+    const make2 = () => new PanelStack(h, { href: () => h.href, linkOf, idOf, kept: k, exists: (v) => v.kind !== "proposal" || !gone.has(v.id) });
+    const first = make2(); h.onpop = () => first.pop();
+    first.start(); first.open(P("a1")); first.open(P("b2")); first.open(P("c3"));
+    gone.add("b2");
+    const again = make2(); h.onpop = () => again.pop();
+    again.start();                                      // on c3
+    expect(again.canBack()).toBe(true);
+    again.back();
+    expect(again.current()).toEqual(P("a1"));           // b2 is passed over
+  });
+
+  it("keeps the bare map (a × pushed) as a state of the trail, so Back from it reopens the view", () => {
+    const h = new FakeHistory(), k = keeping();
+    const first = stackOn(h, k); h.onpop = () => first.pop();
+    first.start(); first.open(P("a1")); first.dismiss();
+    const again = stackOn(h, k); h.onpop = () => again.pop();
+    expect(again.start()).toBeNull();
+    again.back();
+    expect(again.current()).toEqual(P("a1"));
+  });
+
+  it("starts as before when what was kept does not fit the entry the page is on", () => {
+    const h = new FakeHistory(), k = keeping();
+    const first = stackOn(h, k); h.onpop = () => first.pop();
+    first.start(); first.open(P("a1")); first.open(P("b2"));
+    k.write({ ...(k.peek() as object), at: 1 });        // says the page is on another entry than the browser's
+    const again = stackOn(h, k);
+    expect(again.start()).toEqual(P("b2"));
+    expect(again.canBack()).toBe(true);                 // the old reading: what is before is taken as there
+    expect(again.canForward()).toBe(false);
+  });
+
+  it("reads nothing, and does not throw, from a value that is not a trail", () => {
+    const view = P("a1");
+    for (const bad of [undefined, null, 5, "x", [], {}, { entries: "no", at: 0 }, { entries: [], at: 0 }, { entries: [{ kind: "teleport" }], at: 0 },
+      { entries: [{ kind: "proposal" }], at: 0 }, { entries: [{ kind: "joint", ids: [1] }], at: 0 }, { entries: [view], at: -1 }, { entries: [view], at: 3 }, { entries: [view], at: 0.5 },
+      { entries: Array.from({ length: 500 }, () => view), at: 0 }]) {
+      expect(() => readTrail(bad, 0, view)).not.toThrow();
+      expect(readTrail(bad, 0, view)).toBeNull();
+    }
+    const h = new FakeHistory(), k = keeping();
+    k.write({ entries: [{ kind: "teleport" }], at: 0 });
+    h.replaceState({ x12: { idx: 0, view: null } }, "");
+    expect(() => stackOn(h, k).start()).not.toThrow();
+  });
+
+  it("round-trips a trail with unknown states (taken as there until reached)", () => {
+    const written = writeTrail({ entries: [undefined, undefined, P("a1"), null, { kind: "top", phase: 2 }, { kind: "joint", ids: ["x", "y"] }], at: 2 });
+    expect(readTrail(JSON.parse(JSON.stringify(written)), 2, P("a1"))).toEqual({ entries: [undefined, undefined, P("a1"), null, { kind: "top", phase: 2 }, { kind: "joint", ids: ["x", "y"] }], at: 2 });
   });
 });
