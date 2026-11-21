@@ -104,7 +104,9 @@ for (const w of widths) {
       say(!tight.length, `${k} ${state}: a bordered control of the sheet keeps 8 px between its words and its border`, tight.map((c) => `${c.id} ${c.words.toFixed(1)}`).join(", "));
     }
     if (phone) {
-      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && (c.w < 43.5 || c.h < 43.5));
+      // (the bar's eight share a phone's width, Eric 2026-11-21: 44 px high and equal, judged above, so narrower than 44
+      // below 400 px; a pin is the map's mark, whose target is the canvas's own hit test, a finger's 8 px wider)
+      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && !String(c.id).includes("object-pin") && !(c.in === "bar" && c.h >= 43.5 && c.w >= 31.5) && (c.w < 43.5 || c.h < 43.5));
       say(!small.length, `${k} ${state}: every button a finger can reach is at least 44 px`, small.slice(0, 8).map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
     }
   };
@@ -123,7 +125,7 @@ for (const w of widths) {
   say(s.dotted === 0 && !s.headSeveral, `${k}: the dotted Select several box is nowhere on screen, the panel's head included`, `dotted ${s.dotted} head ${s.headSeveral}`);
   const clusterIds = s.controls.filter((c) => c.in === "cluster").map((c) => c.id);
   say(JSON.stringify(clusterIds) === JSON.stringify(phone ? ["zoom-home", "voice-mic", "locate"] : ["zoom-in", "zoom-out", "zoom-home", "voice-mic", "locate"]), `${k}: the cluster holds navigation, microphone and Show where I am`, clusterIds.join(" "));
-  say(!!s.cluster && s.cluster.x + s.cluster.w > s.vw - (s.rail && !phone ? s.rail.w : 0) - 24 && s.cluster.y + s.cluster.h > s.vh - 24, `${k}: the cluster is at the bottom right of the map`, JSON.stringify(s.cluster));
+  say(!!s.cluster && s.cluster.x + s.cluster.w > s.vw - 24 && s.cluster.y + s.cluster.h > (phone && s.rail ? s.rail.y : s.vh) - 24, `${k}: the cluster is at the bottom right of the map`, JSON.stringify(s.cluster));
   judge("first view", s); await shot("1-first");
   const ids = await page.evaluate(() => ["top-button", "locate", "layers-button", "voice-mic", "undo-action", "redo-action", "tool-add", "tool-select", "map-cluster"].filter((id) => !document.getElementById(id)));
   say(!ids.length, `${k}: every id is still there (in the bar, the cluster or the hamburger)`, ids.join(" "));
@@ -205,7 +207,12 @@ for (const w of widths) {
   const blank = async () => { for (let i = 0; i < 12 && (await view()) !== "closed"; i++) { await page.evaluate(() => document.getElementById("panel-close").click()); await page.waitForTimeout(350); } return view(); };
   const settle = () => page.waitForTimeout(450);
   // (a bench of its own for the chain: after the undo and redo above, Top at the phase shown lists nothing)
-  const chainId = await page.evaluate(async (dx) => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; x.tools.select(null); x.tools.setMode("place"); await x.tools.setStyle({ typeId: "add-tree" }); const sub = await x.tools.placeDot(x.grid.local.toLatLon(fx - 25 - dx, fy + 20)); x.tools.setMode("select"); return sub.id; }, widths.indexOf(w) * 9);
+  const chainId = await page.evaluate(async (dx) => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; x.tools.select(null); x.tools.setMode("place"); await x.tools.setStyle({ typeId: "add-tree" }); 
+    // (the editable area is a strip along the parkway since 2026-11-21: the nearest ground in it to the spot wanted)
+    const want = [fx - 25 - dx, fy + 20]; let at = null;
+    for (let r = 0; r <= 400 && !at; r += 3) for (let a = 0; a < 360 && !at; a += 15) { const p = [want[0] + r * Math.sin(a * Math.PI / 180), want[1] + r * Math.cos(a * Math.PI / 180)]; if (x.region.contains(p[0], p[1])) at = p; }
+    if (!at) throw new Error("no editable ground within 400 m of the first view's focus");
+    const sub = await x.tools.placeDot(x.grid.local.toLatLon(at[0], at[1])); x.tools.setMode("select"); return sub.id; }, widths.indexOf(w) * 9);
   await page.waitForTimeout(900);
   await page.evaluate(() => window.exit12n.tools.select(null)); await settle();
   await blank();

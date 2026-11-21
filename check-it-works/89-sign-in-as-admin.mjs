@@ -97,6 +97,14 @@ async function open(ctx, who) {
   return page;
 }
 async function signIn(page) {
+  // an address that names an email signs in by itself on load (the stand-in's preview identity, 80): wait for its round trip
+  if (new URL(page.url()).searchParams.has("fakeEmail") || await page.evaluate(() => !!localStorage.getItem("exit12n.session"))) {
+    await need(page, "a session after the address's own sign-in", () => !!localStorage.getItem("exit12n.session"), null, 60_000);
+    await page.waitForLoadState("load").catch(() => {});
+    await page.waitForFunction(READY, null, { timeout: 240_000 });
+    await settled(page);
+    return;
+  }
   await page.evaluate(() => document.getElementById("bar-account-button")?.click());
   await need(page, "the Sign in panel", () => document.getElementById("rail")?.dataset.view === "sign-in" && !!document.getElementById("panel-sign-in-button"));
   await page.evaluate(() => document.getElementById("panel-sign-in-button")?.click());
@@ -122,7 +130,8 @@ async function runAt(kind) {
 
   // ── a new account, from a browser with logged-out state ──────────────────────────────────────────────────────────
   const ctxA = await context();
-  let page = await open(ctxA, { sub: `${kind}-newcomer`, email: `newcomer-${run}@example.org` });
+  // (no email in the newcomer's address: an address that names one signs in on load, and this page must open signed out)
+  let page = await open(ctxA, { sub: `${kind}-newcomer` });
   await step(tag("Prompt"), async () => {
     const facts = () => page.evaluate(() => { const rail = document.getElementById("rail"), b = document.getElementById("panel-sign-in-button")?.getBoundingClientRect(); return { shown: rail?.dataset.view === "sign-in" && !!b && b.width > 0, signIn: b ? [Math.round(b.width), Math.round(b.height)] : null }; });
     const first = await facts();

@@ -259,7 +259,7 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   // (where the chrome keeps the one panel the words are the panes': proposals, not drawings, and a download is called one)
   const inPanel = !!ground.controls.panel;
   ground.controls.addMoreRow("more-hotspots", inPanel ? "Hotspots: where the proposals agree" : "Hotspots: where the drawings agree", () => { keepMinimized(false); windows.maximize("hotspots"); }, 1, "go");
-  const exportRow = ground.controls.addMoreRow("more-export", inPanel ? "Download every proposal (GeoJSON)" : "Export every drawing (GeoJSON)", () => {
+  const exportRow = ground.controls.addMoreRow("more-export", inPanel ? "Download every proposal: GeoJSON, with its votes" : "Export every drawing (GeoJSON)", () => {
     const a = document.createElement("a");
     a.href = `${API_BASE}/export.geojson`; a.download = "exit12n-drawings.geojson"; a.click();
   }, 6);

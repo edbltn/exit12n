@@ -149,9 +149,11 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
       el.dataset.slot = slot;
       // Logo, Menu, Back, Forward, Undo, Redo, Add and profile are one row; voice joins the map cluster.
       if (slot === "add") accountSlot.before(el);
-      else if (slot === "history") more.after(el);
-      else if (slot === "back") more.after(el);
-      else if (slot === "forward") (toolbar.querySelector('[data-slot="back"]')?.after(el) ?? more.after(el));
+      else if (slot === "back" || slot === "forward" || slot === "history") {
+        // after Menu in this order, whatever order they arrive in (the DOM's order is the keyboard's: Back before Forward)
+        const row = ["back", "forward", "history"], before = row.slice(0, row.indexOf(slot)).map((n) => toolbar.querySelector<HTMLElement>(`[data-slot="${n}"]`)).filter((e): e is HTMLElement => !!e && e !== el);
+        (before[before.length - 1] ?? more).after(el);
+      }
       else if (slot === "account") {
         // The initial placement is the slot itself. Appending an element to itself throws and aborts all later start-up.
         if (el === accountSlot) toolbar.append(accountSlot);

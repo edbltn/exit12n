@@ -1036,10 +1036,11 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-control) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-control); }
   body[data-one-bar] .suggest-slot { right: 0; }
-  /* they step aside while a sheet or the suggestion is up, as the dock did */
+  /* they step aside while a sheet is up, as the dock did (not for the suggestion: its slot is the window's own since
+     2026-11-21 and always there, and the cluster already stands clear of the window) */
   body[data-one-bar]:has(#layers.popover:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#presets:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#name-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#camera-tip:not([hidden])) :is(#map-cluster, #map-line),
-  body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#suggest-slot:not([hidden])) :is(#map-cluster, #map-line),
+  body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar][data-copying="from-card"] :is(#map-cluster, #map-line) { visibility: hidden; }
 }
 

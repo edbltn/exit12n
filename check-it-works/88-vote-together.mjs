@@ -64,8 +64,7 @@ async function open(label, query = "", deviceId = null) {
   const u = new URL(url); u.searchParams.set("fakeSub", `d88-admin-${run}`); u.searchParams.set("fakeEmail", ADMIN); for (const [k, v] of new URLSearchParams(query)) u.searchParams.set(k, v);
   await page.goto(u.toString(), { waitUntil: "load" });
   await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
-  await page.waitForFunction(() => window.exit12n?.state.phase === "ready" && !!document.getElementById("panel-sign-in-button"));
-  await page.evaluate(() => document.getElementById("panel-sign-in-button").click());
+  // (the address names the admin's email: the stand-in signs in by itself on load, 80; no button to press)
   await page.waitForFunction(() => !!localStorage.getItem("exit12n.session") && window.exit12n?.state.phase === "ready" && window.exit12n.tools.me()?.admin, null, { timeout: 60_000 });
   await page.evaluate(() => { window.exit12n.state.mapPhase = 1; window.exit12n.tools.recomputeTopMap(); });
   const device = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
