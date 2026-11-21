@@ -122,7 +122,9 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
     expect(r).toContain("white-space: normal");
     expect(r).not.toMatch(/ellipsis|nowrap|overflow:\s*hidden/);
     expect(rule("body[data-one-bar] .strip-head")).toContain("flex: 1 1 100%");   // the label (and the X) take their own row
-    expect(rule("body[data-one-bar] .strip-actions")).toContain("margin-left: auto");   // the vote row under the words, at the right
+    const actions = rule("body[data-one-bar] .strip-actions");   // the vote row under the words, at the bottom left, from the words' left edge
+    expect(actions).toContain("margin-left: 0");
+    expect(actions).not.toContain("margin-left: auto");
   });
   it("sizes every button of the suggestion by the bar's own square, not a second number", () => {
     const r = rule("body[data-one-bar] #suggestions :is(.btn, .icon-btn)");
