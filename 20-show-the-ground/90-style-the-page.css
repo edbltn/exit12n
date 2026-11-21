@@ -1053,7 +1053,7 @@ body[data-one-bar] .one-bar :is(#tool-select, #dock-select-several)[aria-pressed
 body[data-one-bar] .one-bar #voice-mic.gliding { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 body[data-one-bar] .one-bar #eye-button[aria-expanded="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 /* the eye's plate (67-pick-what-shows.ts): a pane that drops under the bar, at its left edge; its X is the pane's own */
-body[data-one-bar] #eye-plate { z-index: var(--z-dropdown); top: var(--windows-top, 64px); left: calc(var(--safe-left, 0px) + var(--float-gutter)); width: min(300px, calc(100vw - 2 * var(--float-gutter))); }
+body[data-one-bar] #eye-plate { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); z-index: var(--z-dropdown); top: var(--windows-top, 64px); left: calc(var(--safe-left, 0px) + var(--float-gutter)); width: min(300px, calc(100vw - 2 * var(--float-gutter))); }
 body[data-one-bar] #eye-plate[hidden] { display: none; }
 body[data-one-bar] #eye-plate .pane-body { overflow: visible; }
 body[data-one-bar] #eye-plate .view-switches { display: block; }

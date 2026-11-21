@@ -283,11 +283,14 @@ export interface MountOptions {
   /** The place's name, the window's heading, on the title's line ("EXIT 12N"); none: not drawn. */
   place?: string | null;
 }
+/** A chevron as an icon, not a text glyph: the one bar's squares set font-size: 0, which hid the old ‹ ›. Stroke 1.6 in an
+ *  18 px box, like the bar's other icons; the arrow's `:disabled` dimming stays the CSS's. */
+const chevron = (d: string) => `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 /** The window's head: Back and Forward (the bar takes the two away where there is one, since history
  *  holds views that were closed too); then the panes' one header (78, the phone's drag area: no bar over it): the view's title, the place's name on its line,
  *  a slot for a step's small button, and the close, an X at the far end. */
 export function panelHeadHtml(place: string | null): string {
-  return `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
+  return `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">${chevron("M11 4 6 9l5 5")}</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">${chevron("M7 4l5 5-5 5")}</button></div>`
     + paneHeadHtml({ title: "", place, ids: { head: "panel-handle", title: "panel-title", place: "panel-place", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
 }
 const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "menu", "sign-in", "account", "about", "help"];

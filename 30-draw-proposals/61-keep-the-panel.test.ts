@@ -499,3 +499,15 @@ describe("the sign-in view on a phone (Eric, 2026-11-21: it opens by itself on a
 it("keeps an admin's turn-zero address", () => {
   expect(viewOfAddress("?panel=top&phase=0", () => null)).toEqual({ kind: "top", phase: 0 });
 });
+
+describe("Back and Forward are icons, never blank squares (Eric, 2026-11-21: 'the back and forward buttons don't have the < > arrows anymore')", () => {
+  it("each holds an SVG chevron, since the bar's square sets font-size: 0 and would hide a text glyph", async () => {
+    const { panelHeadHtml } = await import("./61-keep-the-panel");
+    const html = panelHeadHtml(null);
+    for (const id of ["panel-back", "panel-forward"]) {
+      const m = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>(.*?)</button>`));
+      expect(m, id).not.toBeNull();
+      expect(m![1], id).toMatch(/^<svg [^>]*><path d="[^"]+"[^>]*\/><\/svg>$/);
+    }
+  });
+});
