@@ -29,6 +29,15 @@ describe("the View window", () => {
     expect(html).toMatch(/data-layer="trees" >/);
     expect(html).toMatch(/data-layer="buildings" checked>/);
   });
+  it("puts three distinct layer switches at the bottom of the Exit 12N menu", () => {
+    const layers = ["trees", "buildings", "bridges"].map((layer) => ({ layer, label: layer[0]!.toUpperCase() + layer.slice(1), count: layer, on: true }));
+    const html = viewWindowHtml(layers, true, true);
+    expect(html.indexOf('id="layers-list"')).toBeGreaterThan(html.indexOf('id="view-colours"'));
+    for (const { layer, label } of layers) {
+      expect(html.match(new RegExp(`data-layer="${layer}"`, "g"))).toHaveLength(1);
+      expect(html).toContain(label);
+    }
+  });
   it("draws the switches as two pressed or unpressed buttons", () => {
     const html = viewSwitchesHtml({ mine: false, others: true }, "view");
     expect(html).toMatch(/id="view-mine" data-switch="mine" aria-pressed="false"[^>]*>.*Mine<\/button>/);
