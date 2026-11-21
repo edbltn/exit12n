@@ -25,6 +25,10 @@
 // Where the one panel stands (Exit 12N, 2026-11-19): its × puts it away at rest, its Top view is the top proposals, its
 // handle opens a peeking proposal before the card's Details, note and Copy, and on a desk (over 900 px) it is a side rail,
 // not a sheet.
+// RETIRED where the one bar stands (Exit 12N since 2026-11-20; coding-shepherd's ruling): these rules are the dock's
+// (a bottom bar of Top proposals, the trees switch, the location button and Add), which is gone there. The one bar's
+// layout is read by 90-keep-one-bar.mjs instead (seven widths, 360 to 1600 px), and this check says SKIP and passes
+// nothing on such a page. It still runs in full on an area without the one bar (Riverside).
 // --sheet DIR also writes every state's screenshot, the rectangles (rects.json) and one page of them all (index.html:
 // states down, sizes across), to look at.
 // The proposals it makes (through the page, as two voters of its own) are deleted at the end.
@@ -258,6 +262,8 @@ async function walk(size, shotDir, nth = 0) {
   await page.waitForTimeout(500);
   await capture("loading", null, { rest: false });
   await ready(page);
+  // where the one bar stands these rules are retired (the header says why): say so once and walk nothing
+  if (await page.evaluate(() => document.body.hasAttribute("data-one-bar"))) throw new Error(ONE_BAR);
   await page.waitForTimeout(2500);
   // a first visit: where the area asks (its file's `askName`), the plate asks the name; where it does not, there is no such state
   if (asksName(await page.evaluate(() => document.body.dataset.area ?? ""))) {
@@ -523,6 +529,8 @@ function judgeInsets(snap, inset, name) {
 
 // ── the run ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const all = {};
+const ONE_BAR = "this page has the one bar";
+let skipped = false;
 try {
   const area = { key: "", name: "" };
   for (const size of SIZES) {
@@ -559,7 +567,8 @@ try {
   say("No page errors", errors.length === 0, "none", [...new Set(errors)].slice(0, 3).join(" | "));
   void area;
 } catch (e) {
-  say("Run", false, "", `stopped: ${firstLine(e)}`);
+  if (String(e?.message ?? e).includes(ONE_BAR)) { skipped = true; console.log("SKIP: these are the dock's rules, retired where the one bar stands (Exit 12N): 90-keep-one-bar.mjs reads that layout"); }
+  else say("Run", false, "", `stopped: ${firstLine(e)}`);
 } finally {
   for (const c of contexts) await c.close().catch(() => undefined);
   await browser.close().catch(() => undefined);
@@ -578,4 +587,4 @@ if (sheet) {
   writeFileSync(join(sheet, "index.html"), html);
   console.log(`sheet: ${join(sheet, "index.html")}`);
 }
-process.exit([...verdicts.values()].every(Boolean) && verdicts.size > 0 ? 0 : 1);
+process.exit(skipped || ([...verdicts.values()].every(Boolean) && verdicts.size > 0) ? 0 : 1);
