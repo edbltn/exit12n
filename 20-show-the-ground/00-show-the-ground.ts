@@ -34,6 +34,7 @@ import { BUILDINGS_KEY, layOutTheChrome, type Chrome } from "./70-lay-out-the-ch
 import { explainTheCamera } from "./75-explain-the-camera";
 import { pixelRatios } from "./77-mobile-render";
 import { holdTheMapBack, LOADING_LINE, MAP_WAIT_MS, sayWhatIsMissing, type Curtain } from "./46-reveal-the-map";
+import { startupProfile } from "./18-profile-startup";
 
 /** A point on the visible surface. tier: 0 = the easement, 1 = the neighbourhood, 2 = outside;
  *  inRegion (tier < 2) is where drawing and voting are allowed. */
@@ -178,6 +179,7 @@ function cameraViews(region: Region, grid: GroundGrid, area: Area | null): Recor
 
 export async function showTheGround(app: App, container: HTMLElement, chrome: HTMLElement, rail: HTMLElement): Promise<Ground> {
   const params = new URLSearchParams(location.search);
+  const profile = startupProfile();
   // Set the first-visit default before the existing More-menu layer controls read app state.
   let keptBuildings: string | null = null;
   try { keptBuildings = localStorage.getItem(BUILDINGS_KEY); } catch { /* storage can be unavailable */ }
@@ -191,9 +193,9 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   // a start-up that fails shows the page's controls (the error is in the status line) rather than leave them behind the curtain
   app.on("phase", (p) => { if (p === "failed") curtain.show(); });
   app.status(LOADING_LINE, "busy");
-  const grids = await GroundGrids.load();
+  const grids = await profile.time("terrain fetch+decode", GroundGrids.load());
   const grid = grids.inner;
-  const region = await Region.load(grid);
+  const region = await profile.time("region fetch+decode", Region.load(grid));
   // The overlay covers everything drawable (and the inner grid); the shading's coarse fields reach a little beyond.
   const overlayBounds = unionBounds(pad(region.bounds(), 40), grid.localBounds());
   const overlay = new Overlay(overlayBounds);
@@ -250,7 +252,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     }
   }
 
-  const terrain = terrainTileSets(app, grids, shared, boardAt);
+  const terrain = profile.timeSync("terrain mesh", () => terrainTileSets(app, grids, shared, boardAt));
   scene.add(terrain.group);
   // Riverside retains the skirt below its board; Exit 12N's compact board leaves cut sides open.
   const skirt = boardSkirtForArea(AREA_KEY, region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight)));
@@ -404,20 +406,22 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   let raising: Promise<Structures> | null = null;
   const raiseOnce = (): Promise<Structures> => (raising ??= raise());
   void (async () => {
-    const textured = textureTheSurfaces(shared);
-    const laid = layTheStreets(shared).then((l) => {
+    const textured = profile.time("textures", textureTheSurfaces(shared));
+    const laid = profile.time("streets", layTheStreets(shared)).then((l) => {
       streets = l;
       if (l) terrain.group.add(l.group);
       app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
     });
-    const named = groundText.loadStreets();
+    const named = profile.time("street names", groundText.loadStreets());
     const missing = await curtain.waitFor({
-      "The ground's aerial photo": orthos, "The ground's textures": textured, "The streets": laid, "The street names": named, "The trees, buildings and bridges": raiseOnce(),
+      "The ground's aerial photo": orthos, "The ground's textures": textured, "The streets": laid, "The street names": named, "The trees, buildings and bridges": profile.time("trees and structures", raiseOnce()),
     }, MAP_WAIT_MS);
     for (const name of missing.failed) app.report(new Error(`${name} did not load`), "The map");
     try { await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 3000))]); } catch { /* the hidden frames compile what is left */ }
-    await drawUntilFinished(3000);
+    await profile.time("first frame", drawUntilFinished(3000));
     curtain.show(); // the map and the controls, once
+    profile.mark("reveal");
+    if (profile.snapshot()) (window as Window & { __x12profile?: () => unknown }).__x12profile = profile.snapshot;
     app.state.terrainLoaded = true;
     app.setPhase("ground");
     requestRender();

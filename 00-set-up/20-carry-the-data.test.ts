@@ -21,6 +21,11 @@ describe("missingRequiredFiles", () => {
   it("requires the grids even when their metadata is missing", () => {
     expect(missingRequiredFiles(() => false)).toContain("10-fetch-the-ground/data/heights.json");
   });
+  it("carries only grids reachable from the inner grid's coarserFiles", () => {
+    expect(webDataFiles()).toContain("10-fetch-the-ground/data/heights.json");
+    expect(webDataFiles()).not.toContain("10-fetch-the-ground/data/heights-middle.json");
+    expect(webDataFiles()).not.toContain("10-fetch-the-ground/data/heights-middle.i16.gz");
+  });
 });
 
 describe("an area's build", () => {

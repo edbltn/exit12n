@@ -23,13 +23,16 @@ function listWebDataFiles(exists: (f: string) => boolean = (f) => existsSync(her
   // streets.json carries the walk paths people can propose to move or remove (30-draw-proposals/65-pick-what-is-there.ts)
   const files: string[] = [`${ground}/region.json`, `${ground}/${area ? "site.json" : "site-view.json"}`, `${ground}/site-features.geojson`, `${ground}/${area ? "streets.json" : "streets-view.json"}`];
   if (area) files.push(`${ground}/in-the-park.json`); // the park area's facilities and buildings (10-fetch-the-ground/57-find-what-is-in-the-park.py)
-  // the inner grid and the neighbourhood's: the context grid stays on disk for the pipelines, the viewer no longer loads it
-  for (const meta of ["heights.json", "heights-middle.json"]) {
+  // Ship the inner grid and only the coarser grids it names.  Pipeline-only
+  // grids stay on disk; copying one cannot improve the first view.
+  const addGrid = (meta: string) => {
     files.push(`${ground}/${meta}`);
-    if (!exists(`${ground}/${meta}`)) continue; // the grid's own files are named inside it; the metadata itself is reported missing
-    const m = JSON.parse(readFileSync(here(`./${ground}/${meta}`), "utf8")) as { heightsFile: string; int16?: { file: string }; orthoFile: string; orthoWebFile?: string };
+    if (!exists(`${ground}/${meta}`)) return; // the metadata itself is reported missing
+    const m = JSON.parse(readFileSync(here(`./${ground}/${meta}`), "utf8")) as { heightsFile: string; int16?: { file: string }; orthoFile: string; orthoWebFile?: string; coarserFiles?: string[] };
     files.push(`${ground}/${m.int16 ? `${m.int16.file}.gz` : m.heightsFile}`, `${ground}/${m.orthoWebFile ?? m.orthoFile}`);
-  }
+    for (const next of m.coarserFiles ?? []) addGrid(next);
+  };
+  addGrid("heights.json");
   for (const f of ["scan.json", "trees-web.json", "trees.i16.gz", "buildings-web.json", "buildings.i16.gz", "decks.json", "piers.json",
     "surfaces-ground.json", "surfaces-ground.i16.gz", "surfaces-ground.u16.gz", "surfaces-lines.json", "surfaces-lines.i16.gz", "surfaces-lines.u16.gz",
     "street-names.json", "play-areas.json"]) files.push(`${scan}/${f}`);
