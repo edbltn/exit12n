@@ -196,6 +196,10 @@ async function oneSize(size) {
     const allowed = new Set(["GET /api/me", "GET /api/submissions", ...(vote ? ["POST /api/submissions/{id}/vote"] : [])]);
     const origins = [...new Set(requests.map((r) => new URL(r.url).origin))];
     verdict(size, "the API calls are production's three routes", routes.every((r) => allowed.has(r)), `${routes.join(", ")} (${apiCalls.length} calls); origins: ${origins.join(", ")}`);
+    // the data files keep their names from build to build: each request names the build, so a republish is never the old data
+    const data = requests.filter((r) => /\/(10-fetch-the-ground|15-scan-the-structures)\/data\//.test(r.url));
+    const builds = [...new Set(data.map((r) => new URL(r.url).searchParams.get("v")))];
+    verdict(size, "every data request names the build", data.length > 0 && builds.length === 1 && !!builds[0], `${data.length} data requests, v = ${builds.join(", ")}`);
     verdict(size, "no console errors", errors.length === 0, errors.slice(0, 5).join(" | "));
 
     // 6. the timing
