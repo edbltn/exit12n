@@ -1026,21 +1026,26 @@ body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-op
 
 /* ── left floating panel + the two-row bar (Eric, 2026-11-21: "we're going to add a second row; enlarge City Edit, shrink the
    buttons to squares"; 71-keep-one-bar.ts holds the arithmetic and sets --bar-square, --bar-gap, --bar-logo-w and -h) ──
-   One grid: City Edit's column at the left across both rows, then seven columns of squares. Row 1: menu, Back, Forward,
-   Undo, Redo, Add, the person. Row 2: grab, pointer, the microphone, the eye. The wrappers the steps render into stand
+   One grid: City Edit's column at the left across both rows, then six columns of squares. Row 1: menu, Back, Forward,
+   Undo, Redo, the person. Row 2: grab, pointer, the microphone, the eye, then Add: a rectangle over the last two columns, so
+   both rows end flush at the person's right edge. The wrappers the steps render into stand
    aside (display: contents), so every control is a cell of the grid and every gap, across and down, is the one gap. */
 body[data-one-bar] { --bar-square: 32px; }
-body[data-one-bar] .toolbar.one-bar { display: grid; grid-template-columns: var(--bar-logo-w) repeat(7, var(--bar-square)); grid-template-rows: repeat(2, var(--bar-square)); gap: var(--bar-gap); justify-content: start; align-items: stretch; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; padding: 8px; box-sizing: border-box; }
+body[data-one-bar] .toolbar.one-bar { display: grid; grid-template-columns: var(--bar-logo-w) repeat(6, var(--bar-square)); grid-template-rows: repeat(2, var(--bar-square)); gap: var(--bar-gap); justify-content: start; align-items: stretch; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; padding: 8px; box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar[data-finalized="false"] { visibility: hidden; pointer-events: none; }
 body[data-one-bar] .one-bar .logo { display: none; }
 body[data-one-bar] .one-bar :is(#tool-history, #tools, #account-bar-slot, #tool-select-slot, #select-several-slot, #voice-slot, #voice-slot .voice) { display: contents; }
 body[data-one-bar] .one-bar #city-edit { grid-area: 1 / 1 / span 2 / 1; align-self: stretch; justify-self: stretch; display: flex; align-items: center; justify-content: center; width: var(--bar-logo-w); min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-strong); overflow: visible; }
 body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-logo-w); height: var(--bar-logo-h); flex: none; }
-/* every button is the one square */
+/* every button is the one square; Add is two of them and the gap between */
 body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #undo-action, #redo-action, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button) {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: var(--bar-square); min-width: 0; height: var(--bar-square); min-height: 0; margin: 0; padding: 0;
   border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font-size: 0; overflow: hidden; }
-body[data-one-bar] .one-bar :is(#tool-add) :is(.word, .caret, .armed:empty), body[data-one-bar] .one-bar #tool-history .word { display: none; }
+body[data-one-bar] .one-bar #tool-add { width: auto; gap: 6px; padding: 0 8px; font-size: var(--font-secondary); }
+body[data-one-bar] .one-bar #tool-add :is(.caret, .armed:empty), body[data-one-bar] .one-bar #tool-history .word { display: none; }
+body[data-one-bar] .one-bar #tool-add .armed { font-size: 0; }
+/* armed with a type, Add shows the + and the type's icon (as it did); the word steps aside, and where the rectangle cannot hold it (71's addShowsItsWord) */
+body[data-one-bar] .one-bar #tool-add:has(.armed:not(:empty)) .word, body[data-one-bar] .one-bar[data-add-word="false"] #tool-add .word { display: none; }
 /* (a phone's older rule hides #tool-select with !important: in the bar it is grab) */
 body[data-one-bar] .one-bar #tool-select { display: inline-flex !important; }
 body[data-one-bar] .one-bar #layers-button { grid-area: 1 / 2; }
@@ -1048,12 +1053,12 @@ body[data-one-bar] .one-bar #panel-back { grid-area: 1 / 3; }
 body[data-one-bar] .one-bar #panel-forward { grid-area: 1 / 4; }
 body[data-one-bar] .one-bar #undo-action { grid-area: 1 / 5; }
 body[data-one-bar] .one-bar #redo-action { grid-area: 1 / 6; }
-body[data-one-bar] .one-bar #tool-add { grid-area: 1 / 7; }
-body[data-one-bar] .one-bar #bar-account-button { grid-area: 1 / 8; }
+body[data-one-bar] .one-bar #bar-account-button { grid-area: 1 / 7; }
 body[data-one-bar] .one-bar #tool-select { grid-area: 2 / 2; }
 body[data-one-bar] .one-bar #dock-select-several { grid-area: 2 / 3; }
 body[data-one-bar] .one-bar #voice-mic { grid-area: 2 / 4; }
 body[data-one-bar] .one-bar #eye-button { grid-area: 2 / 5; }
+body[data-one-bar] .one-bar #tool-add { grid-area: 2 / 6 / span 1 / span 2; width: auto; }
 body[data-one-bar] .one-bar :is(#tool-select, #dock-select-several, #eye-button) svg { width: var(--bar-icon); height: var(--bar-icon); }
 body[data-one-bar] .one-bar :is(#tool-select, #dock-select-several)[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar #voice-mic.gliding { background: var(--accent); border-color: var(--accent); color: var(--paper); }
