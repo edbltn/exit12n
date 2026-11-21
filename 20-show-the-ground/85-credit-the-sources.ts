@@ -7,6 +7,7 @@
 // down on 2026-11-02, nothing more.
 import type { App, MenuName } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
+import { sectionHtml, valueRow } from "./78-build-a-pane";
 
 export const ABOUT_BUTTON_ID = "about-button";
 export const ABOUT_PLATE_ID = "about-plate";
@@ -52,6 +53,15 @@ export function aboutPlateHtml(): string {
   return `<h2 id="about-title">About this map</h2>
     <button type="button" class="close" id="about-plate-close" title="Close" aria-label="Close About this map">×</button>
     ${sourcesHtml(SOURCES)}`;
+}
+
+/** About this map as a view of the window, in the panes' one system (78): no title and no close of its own (the
+ *  window's header has both); one section, Sources, each source a value row whose value is its providers, each a link
+ *  with its detail and its licence quiet under it. */
+export function aboutViewHtml(sources: readonly Source[] = SOURCES): string {
+  const provider = (p: Provider) => `<span class="provider">${p.href ? `<a href="${escapeHtml(p.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.name)}</a>` : escapeHtml(p.name)}`
+    + `<span class="sub">${escapeHtml(p.detail)}</span><span class="sub">${escapeHtml(p.licence)}</span></span>`;
+  return sectionHtml({ label: "Sources", id: "about-sources", rows: sources.map((s) => valueRow({ key: s.what, valueHtml: s.providers.map(provider).join("") })) });
 }
 
 /** Whether a key pressed while the plate is open closes it. */

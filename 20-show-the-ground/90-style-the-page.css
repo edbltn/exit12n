@@ -885,33 +885,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .my-note, .panel-view .link { display: block; margin: var(--space-2) 0 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--font-secondary); text-align: left; cursor: pointer; }
 .my-note:hover { text-decoration: underline; }
 
-/* the lists: Top, Mine, the joint's members */
-.panel-view .top-rows, .panel-view .member-rows { list-style: none; margin: 0; padding: 0; }
-.panel-view .top-row, .panel-view .member-open { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-compact); padding: 0 var(--space-2); margin: 0 calc(-1 * var(--space-2)); border: 0; background: none; color: inherit; font: inherit; font-size: var(--font-secondary); text-align: left; cursor: pointer; box-sizing: content-box; }
-.panel-view .top-row:hover, .panel-view .member-open:hover { background: var(--hover-bg); }
-.panel-view .top-row[aria-current="true"] { color: var(--ink-strong); }
-.panel-view .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-view .rank { flex: none; width: 2.5ch; opacity: .55; font-variant-numeric: tabular-nums; }
-.panel-view .count { flex: none; font-variant-numeric: tabular-nums; color: var(--ink-strong); }
-.panel-view .swatch { flex: none; width: 10px; height: 10px; }
-.panel-view .member-row { display: flex; align-items: center; gap: var(--space-2); }
-.panel-view .mark { flex: none; min-width: 1.4ch; text-align: center; font-weight: var(--weight-strong); color: var(--ink-strong); }
-.panel-view .mark.conditional { opacity: .7; }
-.panel-view .mark.conditional.circle { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; line-height: 1; }
-.panel-view .cond-toggle { flex: none; width: var(--control-compact); height: var(--control-compact); border: 0; background: none; color: inherit; opacity: .55; font: inherit; font-size: 18px; cursor: pointer; }
-.panel-view .cond-toggle[aria-pressed="true"] { color: var(--accent); opacity: 1; }
-.panel-view .joint-vote { margin-bottom: var(--space-3); }
-.panel-view .joint-vote .primary { width: 100%; }
-.panel-view .note { margin: 0 0 var(--space-3); font-size: var(--font-secondary); }
-.panel-view .caption, .panel-view .mine-line { margin: var(--space-3) 0 0; font-size: var(--font-secondary); opacity: .7; }
-.panel-view .mine-line { margin: 0 0 var(--space-3); opacity: 1; color: var(--ink-strong); }
-.panel-view .empty { margin: var(--space-2) 0; opacity: .7; }
-.phase-stepper { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
-.phase-words { font-size: var(--font-secondary); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
-.phase-stepper .step { width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: inherit; font-size: 20px; cursor: pointer; }
-.phase-stepper .step:disabled { opacity: .25; cursor: default; }
-.top-foot { margin-top: var(--space-4); }
-.top-foot .textbtn[aria-pressed="true"] { color: var(--accent); }
+/* the lists (Top, My votes, the selected) are the panes' rows now: 79-style-the-panes.css */
 .sign-in-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--font-secondary); }
 .sign-in-row .textbtn.primary { color: var(--accent); }
 
@@ -943,7 +917,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .panel-handle { width: 100%; height: 44px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }   /* a 44 px target; the bar is drawn in its middle */
   .panel-handle::after { content: ""; display: block; width: 40px; height: 4px; margin: 20px auto 0; border-radius: 2px; background: var(--ink); opacity: .4; }
   /* in peek: the title and the vote row, nothing else */
-  #rail[data-detent="peek"] #draw-card > :not(.head):not(.vote):not(.my-note) { display: none; }
+  #rail[data-detent="peek"] #draw-card > :not(.peek-keep):not(.my-note) { display: none; }
   #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
   #rail[data-panel] #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
   /* the dock's Select several keeps its 44 px; Top proposals gives up its second word to make the room */

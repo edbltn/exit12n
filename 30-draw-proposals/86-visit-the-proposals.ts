@@ -444,7 +444,7 @@ function wireThePanel(w: PanelWiring): Visits {
     const rows = map
       ? map.selected.map(byId).filter((s): s is Submission => !!s).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s) }))
       : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s) }));
-    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 1, maxPhase: map?.maxPhase ?? 1, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
+    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 1, maxPhase: map?.maxPhase ?? 1, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
     topHost.querySelectorAll<HTMLButtonElement>(".top-row[data-id]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.id!).catch((e: unknown) => report(e, "Opening the proposal")); }));
     const step = (d: 1 | -1) => { const at = (map?.phase ?? 1) + d; app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };
     topHost.querySelector("#phase-prev")?.addEventListener("click", () => step(-1));
@@ -506,7 +506,7 @@ function wireThePanel(w: PanelWiring): Visits {
   const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
   function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
   panel.on(() => { paintButton(); paintMenu(); renderViews(); });
-  for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
+  for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection", "me"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
   paintButton(); paintMenu(); renderViews();
 
   // ── the suggestion's slot ──

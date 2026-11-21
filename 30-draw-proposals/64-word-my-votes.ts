@@ -7,6 +7,7 @@
 // A direct vote always shows as direct. Pure: the panel's views draw what this answers. Also the markup of two of the
 // panel's views, the joint's and Mine's (plain rows on the panel's own background, no cards).
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
+import { proposalRow, sectionHtml } from "@show-the-ground/78-build-a-pane";
 
 /** The parts of a proposal this needs (a Submission has them). */
 export interface MySub { id: string; votes: readonly { voterId: string; dir: number }[] }
@@ -77,12 +78,13 @@ export function markWords(mark: MyMark): string {
   return "Not voted";
 }
 
-/** A mark as drawn: plus and minus. A conditional + carries a class and its words (a screen reader and the hover); only
- *  with the flag (`FEATURES.conditionalMarker`, off: Eric's plus and minus stand) is it drawn in a circle outline. */
+/** A mark as drawn in a list's row, after the proposal's count: a word (for, against, linked), since a lone + or −
+ *  beside "+11" said nothing to a stranger (the panes' system, 2026-11-21). A conditional vote carries a class and its
+ *  words (a screen reader and the hover); only with the flag (`FEATURES.conditionalMarker`) is it outlined. */
 export function markHtml(mark: MyMark, circle: boolean): string {
   if (mark.kind === "none") return "";
-  if (mark.kind === "direct") return `<span class="mark direct" title="${markWords(mark)}" aria-label="${markWords(mark)}">${mark.dir === 1 ? "+" : "−"}</span>`;
-  return `<span class="mark conditional${circle ? " circle" : ""}" title="${markWords(mark)}" aria-label="${markWords(mark)}">+</span>`;
+  if (mark.kind === "direct") return `<span class="mark direct" title="${markWords(mark)}" aria-label="${markWords(mark)}">${mark.dir === 1 ? "for" : "against"}</span>`;
+  return `<span class="mark conditional${circle ? " circle" : ""}" title="${markWords(mark)}" aria-label="${markWords(mark)}">linked</span>`;
 }
 
 const countOf = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
@@ -99,26 +101,31 @@ export function placedOf(myPhase: number | undefined): { placements: number; pha
 }
 
 export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark }
-const rowHtml = (r: MemberRow, circle: boolean, extra = "") =>
-  `<li class="member-row" data-member="${escapeHtml(r.id)}"><button type="button" class="member-open" data-open="${escapeHtml(r.id)}" title="Open it"><span class="swatch" style="background:${escapeHtml(r.color)}" aria-hidden="true"></span><span class="name">${escapeHtml(r.name)}</span><span class="count">${countOf(r.net)}</span></button>${markHtml(r.mark, circle)}${extra}</li>`;
+/** One of my proposals, or one of the selected, as the system's proposal row (78): a button that opens it, its swatch,
+ *  name and count, my mark after the count, and at most one small control after the row. */
+const rowHtml = (r: MemberRow, circle: boolean, actionHtml = "") =>
+  proposalRow({ cls: "member-open", attrs: `data-open="${escapeHtml(r.id)}" data-member="${escapeHtml(r.id)}" title="Open it"`, color: r.color, name: r.name, count: countOf(r.net), markHtml: markHtml(r.mark, circle), actionHtml });
 
-/** The joint view: the selection of two or more proposals as one thing. "Vote for all together" casts a conditional +
- *  on every member (a ghost: it counts once one of them is on the top map); a + on a member alone is the same for that
- *  member. A direct vote stays in each proposal's own view, one tap away. */
+/** The joint view: the selection of two or more proposals as one thing, in the panes' system. The view's one primary
+ *  action, "Vote for all together", casts a conditional + on every member (a ghost: it counts once one of them is on the
+ *  top map); then a note when there is one; then "Selected", each member a proposal row whose one small control is the
+ *  switch for my conditional + on that member alone. A direct vote stays in each proposal's own view, one tap away. */
 export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; allVoted: boolean; circle: boolean }): string {
   const note = noteWords(o.note);
   const members = o.rows.map((r) => rowHtml(r, o.circle,
-    `<button type="button" class="cond-toggle" data-cond="${escapeHtml(r.id)}" aria-pressed="${r.mark.kind === "conditional"}" title="${r.mark.kind === "conditional" ? "Take back your conditional +" : "Vote + on this one, conditional on the others"}" aria-label="Conditional + for ${escapeHtml(r.name)}">+</button>`)).join("");
-  return `<div class="peek-keep joint-vote"><button type="button" class="primary" id="joint-all" aria-pressed="${o.allVoted}">${o.allVoted ? "Take back my votes" : "Vote for all together"}</button></div>`
-    + (note ? `<p class="note" id="joint-note">${escapeHtml(note)}</p>` : "")
-    + `<ul class="member-rows">${members}</ul>`
-    + `<p class="caption" id="joint-help">A vote here counts once one of them is on the top map: it stays pending until then.</p>`;
+    `<button type="button" class="icon-btn cond-toggle" data-cond="${escapeHtml(r.id)}" aria-pressed="${r.mark.kind === "conditional"}" title="${r.mark.kind === "conditional" ? "Take back your conditional +" : "Vote + on this one, conditional on the others"}" aria-label="Conditional + for ${escapeHtml(r.name)}"><span class="sw"></span></button>`));
+  return `<div class="pane-actions peek-keep" id="joint-vote"><button type="button" class="btn primary wide" id="joint-all" aria-pressed="${o.allVoted}">${o.allVoted ? "Take back my votes" : "Vote for all together"}</button></div>`
+    + (note ? `<p class="pane-hint" id="joint-note">${escapeHtml(note)}</p>` : "")
+    + sectionHtml({ label: "Selected", id: "joint-members", rows: members, hint: JOINT_HELP, hintId: "joint-help" });
 }
+/** What a vote in a group is, under the selected. */
+const JOINT_HELP = "A vote here counts once one of them is on the top map: it stays pending until then.";
 
-/** Mine: my phase, the proposals I voted for, and the sign-in row (`signIn`, markup, "" for none). */
+/** Mine: what I placed and the phase I am in (one line), then "My votes", the proposals I voted for, each with how I
+ *  voted, or what to do when there are none; and the sign-in row (`signIn`, markup, "" for none). */
 export function mineViewHtml(o: { placements: number; phase: number; phases: boolean; rows: readonly MemberRow[]; signIn: string }): string {
-  return (o.phases ? `<p class="mine-line" id="mine-line">${placedWords(o.placements, o.phase)}</p>` : "")
-    + (o.rows.length ? `<ul class="member-rows" id="mine-rows">${o.rows.map((r) => rowHtml(r, false)).join("")}</ul>` : `<p class="empty">You have not voted for anything yet.</p>`)
+  return (o.phases ? `<p class="pane-lead peek-keep" id="mine-line">${placedWords(o.placements, o.phase)}</p>` : "")
+    + sectionHtml({ label: o.rows.length ? `My votes · ${o.rows.length}` : "My votes", id: "mine-rows", rows: o.rows.map((r) => rowHtml(r, false)), hint: o.rows.length ? null : "Nothing yet. Tap a proposal on the map to vote.", hintId: "mine-empty" })
     + o.signIn;
 }
 

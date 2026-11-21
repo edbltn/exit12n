@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import { byVotes, clusterTalliesHtml, landedOfMine, hotspotFootHtml, hotspotHeadHtml, proposalRowHtml, proposalsHeadHtml, withFamilies } from "./00-show-hotspots";
+import { byVotes, clusterTalliesHtml, landedOfMine, hotspotFootHtml, hotspotHeadHtml, hotspotsPaneHtml, proposalRowHtml, proposalsHeadHtml, withFamilies } from "./00-show-hotspots";
+import { paneFaults } from "@show-the-ground/78-build-a-pane";
 
 const sub = (id: string, typeId: string, votes: Submission["votes"]): Submission => ({
   id, kind: "point", typeId, widthM: 2, shape: "circle", color: "#000000", rotationDeg: 0,
@@ -80,5 +81,46 @@ describe("a placement of mine landing while Mine is off", () => {
     expect(landedOfMine(seen, [mineSub("old"), mineSub("new")], "me")?.id).toBe("new");
     expect(landedOfMine(seen, [mineSub("gone", "add-bench", [])], "me")).toBeNull();
     expect(landedOfMine(seen, [mineSub("rm", "remove-tree")], "me")).toBeNull();
+  });
+});
+
+describe("the Hotspots view in the panes' one system (Eric, 2026-11-21: every pane the same)", () => {
+  const rows = [
+    { id: "hs-1", rank: 1, label: "Rain garden", color: "#0aa", net: 4, extra: 0, people: 16, contested: false, on: true },
+    { id: "hs-2", rank: 2, label: "Add <bus> lane", color: "#a00", net: 12, extra: 1, people: 1, contested: true, on: false },
+  ];
+  const view = (o: Partial<Parameters<typeof hotspotsPaneHtml>[0]> = {}) => hotspotsPaneHtml({ hotspots: 2, proposals: 13, sort: "support", rows, emptyWords: null, apiBase: "/api", describeFor: null, ...o });
+  it("is built only from the system's parts, with no head of its own", () => {
+    expect(paneFaults(view())).toEqual([]);
+    expect(paneFaults(view({ rows: [], emptyWords: "Draw and vote; hotspots appear here." }))).toEqual([]);
+    expect(view()).not.toMatch(/class="head"|glyphbox|class="eyebrow"/);
+  });
+  it("says in one quiet line what the list is, then how it is ranked, as a choice of two", () => {
+    const html = view();
+    expect(html).toMatch(/^<p class="pane-hint" id="hotspots-about">Where the proposals agree: 2 places from 13 proposals<\/p>/);
+    expect(html).toMatch(/<span class="key">Rank by<\/span><span class="val"><span class="pane-choice" role="group" aria-label="Rank by"><button type="button" class="btn" id="sort-support" aria-pressed="true"[^>]*>Agreement<\/button><button type="button" class="btn" id="sort-divisive" aria-pressed="false"[^>]*>Contested<\/button><\/span>/);
+    expect(view({ sort: "divisive" })).toMatch(/id="sort-divisive" aria-pressed="true"/);
+  });
+  it("lists each place as a proposal row: its rank, its family's swatch, what it is, its net, how many people, and whether it is contested, in words", () => {
+    const html = view();
+    expect(html).toMatch(/<button type="button" class="pane-row hotspot-row" data-kind="proposal" id="hotspot-row-hs-1" data-id="hs-1" aria-pressed="true" aria-current="true">/);
+    expect(html).toMatch(/<span class="rank">1\.<\/span>/);
+    expect(html).toContain("Add &lt;bus&gt; lane");
+    expect(html).toMatch(/<span class="detail">\+12, 1 more<\/span>/);
+    expect(html).toMatch(/<span class="count">16&nbsp;people<\/span>/);
+    expect(html).toMatch(/<span class="count">1&nbsp;person<\/span><span class="mark" title="Many are against it, or torn">contested<\/span>/);
+    expect(html).not.toContain("⚡");
+  });
+  it("keeps the slot the description is written into, under the place it is for", () => {
+    const html = view({ describeFor: "hs-1" });
+    expect(html).toMatch(/id="hotspot-row-hs-1"[\s\S]*?<\/button><div class="pane-part" id="describe-slot"><\/div><button[^>]*id="hotspot-row-hs-2"/);
+  });
+  it("offers the two downloads as rows under their own label", () => {
+    const html = view();
+    expect(html).toMatch(/<h3 class="pane-label">Download<\/h3><a class="pane-row" data-kind="do" id="export-geojson" href="\/api\/export\.geojson" download="exit12n-drawings\.geojson"/);
+    expect(html).toMatch(/<button type="button" class="pane-row" data-kind="do" id="export-hotspots"/);
+  });
+  it("says what to do when there is none yet", () => {
+    expect(view({ rows: [], hotspots: 0, emptyWords: "Draw and vote; hotspots appear here." })).toMatch(/<p class="pane-hint" id="hotspots-empty">Draw and vote; hotspots appear here\.<\/p>/);
   });
 });

@@ -78,3 +78,15 @@ describe("the About plate", () => {
     expect(closesTheAbout("a")).toBe(false);
   });
 });
+
+describe("About this map as a view of the window, in the panes' one system (Eric, 2026-11-21)", () => {
+  it("is one section, Sources: each source a value row, its providers linked, the detail and the licence quiet under each", async () => {
+    const { aboutViewHtml } = await import("./85-credit-the-sources");
+    const { paneFaults } = await import("./78-build-a-pane");
+    const html = aboutViewHtml([{ what: "Ground", providers: [{ name: "USGS <3DEP>", href: "https://www.usgs.gov/3d-elevation-program", detail: "1 m bare-earth elevation", licence: "public domain" }] }, { what: "Lettering", providers: [{ name: "Red Hat Mono", href: null, detail: "© 2024", licence: "OFL" }] }]);
+    expect(paneFaults(html)).toEqual([]);
+    expect(html).toMatch(/^<section class="pane-section" id="about-sources"><h3 class="pane-label">Sources<\/h3><div class="pane-row" data-kind="value"><span class="key">Ground<\/span><span class="val"><span class="provider"><a href="https:\/\/www\.usgs\.gov\/3d-elevation-program" target="_blank" rel="noopener noreferrer">USGS &lt;3DEP&gt;<\/a><span class="sub">1 m bare-earth elevation<\/span><span class="sub">public domain<\/span><\/span><\/span><\/div>/);
+    expect(html).toMatch(/<span class="provider">Red Hat Mono<span class="sub">© 2024<\/span>/);
+    expect(html).not.toMatch(/<h2|class="close"|<table/);
+  });
+});

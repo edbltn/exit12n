@@ -57,7 +57,7 @@ describe("the debug panel", () => {
 describe("the trash beside a proposal", () => {
   it("is a button named for what it deletes, carrying the proposal's id", () => {
     const html = trashHtml("b<1", "Bench");
-    expect(html).toContain(`class="admin-trash"`);
+    expect(html).toContain(`class="icon-btn admin-trash"`);
     expect(html).toContain(`data-id="b&lt;1"`);
     expect(html).toContain(`aria-label="Delete Bench"`);
     expect(html).toContain("<svg");
@@ -116,5 +116,20 @@ describe("deleting as an admin, with undo and redo", () => {
     await store.adminDelete(voted.id);
     store.admin = false;
     await expect(action.undo()).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("Admin as a view of the window, in the panes' one system (Eric, 2026-11-21)", () => {
+  it("is the mode's switch, then Debug: each line a value row", async () => {
+    const { adminViewHtml } = await import("./85-clear-up-as-admin");
+    const { paneFaults } = await import("@show-the-ground/78-build-a-pane");
+    const html = adminViewHtml(true, [["User id", "<u>"], ["Phase", "4"]]);
+    expect(paneFaults(html)).toEqual([]);
+    expect(html).toMatch(/^<section class="pane-section" id="admin-mode"><button type="button" class="pane-row" data-kind="switch" id="admin-toggle" aria-pressed="true"/);
+    expect(html).toContain("Admin mode");
+    expect(html).toMatch(/<section class="pane-section" id="admin-debug"><h3 class="pane-label">Debug<\/h3><div class="pane-row" data-kind="value"><span class="key">User id<\/span><span class="val">&lt;u&gt;<\/span><\/div>/);
+    // off: the switch alone, no debug lines
+    expect(adminViewHtml(false, [["Phase", "4"]])).not.toContain("admin-debug");
+    expect(adminViewHtml(false, [])).toMatch(/aria-pressed="false"/);
   });
 });

@@ -27,6 +27,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { familiesInUse, familyKey } from "@show-the-ground/74-key-the-colours";
+import { doRow, proposalRow, sectionHtml, valueRow } from "@show-the-ground/78-build-a-pane";
 import { GROUND_CLICK, GROUND_HOVER, type GroundPoint } from "@draw-proposals/00-draw-proposals";
 import { fadeTheWider, hotspotAt, summarizeHotspot, type Hotspot, type HotspotOptions as FinderOptions, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -158,6 +159,30 @@ export function hotspotFootHtml(apiBase: string): string {
     + `<a class="textbtn" href="${apiBase}/export.geojson" download="exit12n-drawings.geojson" title="Every drawing with its votes, lon/lat, for QGIS">GeoJSON</a>`
     + `<button type="button" class="textbtn" id="export-hotspots" title="The ranked hotspots with their summaries">hotspots.json</button></div></div>`;
 }
+/** One place of the Hotspots view, as its row needs it. */
+export interface HotspotRow { id: string; rank: number; label: string; color: string; net: number; extra: number; people: number; contested: boolean; on: boolean }
+/** The Hotspots view in the panes' one system (Eric, 2026-11-21): no head of its own (the window's header says
+ *  "Hotspots"). One quiet line of what the list is; one section, the choice of how it is ranked (Agreement or Contested)
+ *  and then each place as a proposal row (its rank, its family's swatch, what it is, its net and what else was counted
+ *  into it, how many people, and "contested" as a word); the slot the description is written into under the place it
+ *  is for; then "Download", the two exports as rows. With no place yet, what to do instead of the rows. */
+export function hotspotsPaneHtml(o: { hotspots: number; proposals: number; sort: "support" | "divisive"; rows: readonly HotspotRow[]; emptyWords: string | null; apiBase: string; describeFor: string | null }): string {
+  const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+  const choice = valueRow({ key: "Rank by", valueHtml: `<span class="pane-choice" role="group" aria-label="Rank by">`
+    + `<button type="button" class="btn" id="sort-support" aria-pressed="${o.sort === "support"}" title="The places most people agree on first">Agreement</button>`
+    + `<button type="button" class="btn" id="sort-divisive" aria-pressed="${o.sort === "divisive"}" title="The places people are most divided on first">Contested</button></span>` });
+  const rows = o.rows.map((h) => proposalRow({ id: `hotspot-row-${h.id}`, cls: "hotspot-row", attrs: `data-id="${escapeHtml(h.id)}" aria-pressed="${h.on}"`, rank: h.rank, color: h.color, name: h.label,
+    detail: `${h.net > 0 ? "+" : ""}${h.net}${h.extra > 0 ? `, ${h.extra} more` : ""}`, count: people(h.people), current: h.on,
+    markHtml: h.contested ? `<span class="mark" title="Many are against it, or torn">contested</span>` : "" })
+    .replace(/&amp;nbsp;| /g, "&nbsp;") + (o.describeFor === h.id ? `<div class="pane-part" id="describe-slot"></div>` : ""));
+  return `<p class="pane-hint" id="hotspots-about">Where the proposals agree: ${o.hotspots} ${o.hotspots === 1 ? "place" : "places"} from ${o.proposals} ${o.proposals === 1 ? "proposal" : "proposals"}</p>`
+    + sectionHtml({ id: "hotspot-rows", rows: [o.rows.length ? choice : "", ...rows], hint: o.rows.length ? null : o.emptyWords, hintId: "hotspots-empty" })
+    + sectionHtml({ label: "Download", id: "hotspot-downloads", rows: [
+      doRow({ id: "export-geojson", label: "Every proposal (GeoJSON)", hint: "With its votes, lon/lat, for QGIS", href: `${o.apiBase}/export.geojson`, download: "exit12n-drawings.geojson" }),
+      doRow({ id: "export-hotspots", label: "The hotspots (JSON)", hint: "The ranked places with their summaries" }),
+    ] });
+}
+
 /** A lifted cluster's tallies in body text: the people (the net's weight), for, against, both ways, contested; the − and
  *  + colours stay on the Cast buttons. */
 export function clusterTalliesHtml(s: Pick<HotspotSummary, "people" | "support" | "oppose" | "both">, contested: boolean): string {
@@ -599,6 +624,16 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     // or picked on the map only has its row marked `on` and its outline thicker
     void sel;
     const rows = ranked().slice(0, TOP_K);
+    // where the chrome keeps the one panel, this card is its Hotspots view, drawn in the panes' system (the chrome says
+    // so: this step does not read the area itself)
+    if (ground.controls.panel) {
+      renderKeepingFocus(card, hotspotsPaneHtml({ hotspots: res?.hotspots.length ?? 0, proposals: subs.length, sort, apiBase: API_BASE, describeFor: selectedId && fromList?.id === selectedId ? selectedId : null,
+        rows: rows.map((h) => ({ id: h.id, rank: h.rank, label: labelOf(h.typeId), color: familyColor(h.familyId), net: h.topNet, extra: Math.max(0, h.allocatedIds.length - h.memberIds.length), people: h.people, contested: divisiveness(h) >= 0.3, on: h.id === selectedId })),
+        emptyWords: pair.others ? "Nothing here yet. Place something and vote: places where proposals agree appear here." : "Turn Others' on (Menu, On the map) to see where the proposals agree." }));
+      card.querySelectorAll<HTMLElement>(".hotspot-row[data-id]").forEach((r) => r.addEventListener("click", () => openFromList(r.dataset.id!)));
+      bindSortAndExport();
+      return;
+    }
     renderKeepingFocus(card, `
       ${hotspotHeadHtml({ eyebrow: `Hotspots${res ? ` · ${res.hotspots.length} from ${subs.length} drawings` : ""}`, name: "Where the drawings agree", sort })}
       ${rows.length ? `<div class="rows list">${rows.map((h) => rowHtml(h)).join("")}</div>` : `<p class="empty">${pair.others ? "Draw and vote; hotspots appear here. In Select, point at a cluster to see its votes." : "Turn Others' on to see the hotspots"}</p>`}
@@ -608,6 +643,10 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
       r.addEventListener("click", open);
       r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     });
+    bindSortAndExport();
+  }
+  /** The sort's two buttons and the hotspots' export: the same on the card of before and in the pane. */
+  function bindSortAndExport() {
     card.querySelector("#sort-support")?.addEventListener("click", () => setSort("support"));
     card.querySelector("#sort-divisive")?.addEventListener("click", () => setSort("divisive"));
     card.querySelector("#export-hotspots")?.addEventListener("click", () => {

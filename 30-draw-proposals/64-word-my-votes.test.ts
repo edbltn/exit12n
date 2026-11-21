@@ -127,13 +127,14 @@ describe("the words", () => {
 });
 
 import { jointViewHtml, markHtml, mineViewHtml, placedWords } from "./64-word-my-votes";
+import { paneFaults } from "@show-the-ground/78-build-a-pane";
 
 describe("the vote's mark", () => {
-  it("is plus and minus by default, the conditional + marked in words and a class, not a shape", () => {
-    expect(markHtml({ kind: "direct", dir: 1 }, false)).toMatch(/>\+</);
-    expect(markHtml({ kind: "direct", dir: -1 }, false)).toMatch(/>−</);
+  it("is a word, not a lone + or − (a list of proposals already shows counts with signs): for, against, linked", () => {
+    expect(markHtml({ kind: "direct", dir: 1 }, false)).toMatch(/>for</);
+    expect(markHtml({ kind: "direct", dir: -1 }, false)).toMatch(/>against</);
     const c = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false);
-    expect(c).toMatch(/>\+</);
+    expect(c).toMatch(/>linked</);
     expect(c).toMatch(/class="mark conditional"/);
     expect(c).not.toMatch(/circle/);
     expect(c).toMatch(/Your \+ is conditional on the other 2/);
@@ -206,10 +207,37 @@ describe("Mine", () => {
     expect(html).toMatch(/data-open="a"/);
     expect(html).toContain(`id="sign-in-row"`);
   });
-  it("says so when nothing is voted for, and drops the phase line when phases are off", () => {
+  it("says what to do when nothing is voted for, and drops the phase line when phases are off", () => {
     const html = mineViewHtml({ placements: 0, phase: 1, phases: false, rows: [], signIn: "" });
-    expect(html).toMatch(/You have not voted for anything yet/);
+    expect(html).toMatch(/<p class="pane-hint" id="mine-empty">Nothing yet\. Tap a proposal on the map to vote\.<\/p>/);
     expect(html).not.toMatch(/phase/);
+  });
+  it("is built only from the system's sections and rows: the line, then My votes with its count", () => {
+    const rows = [{ id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "direct", dir: 1 } as const }, { id: "b", name: "Bin", color: "#0a0", net: -1, mark: { kind: "direct", dir: -1 } as const }];
+    const html = mineViewHtml({ placements: 4, phase: 5, phases: true, rows, signIn: "" });
+    expect(paneFaults(html)).toEqual([]);
+    expect(paneFaults(mineViewHtml({ placements: 0, phase: 1, phases: true, rows: [], signIn: "" }))).toEqual([]);
+    expect(html).toMatch(/<p class="pane-lead peek-keep" id="mine-line">4 objects placed · phase 5<\/p>/);
+    expect(html).toMatch(/<h3 class="pane-label">My votes · 2<\/h3>/);
+    expect(html).toMatch(/<button type="button" class="pane-row member-open" data-kind="proposal" data-open="a" data-member="a" title="Open it">/);
+    expect(html).toMatch(/<span class="count">−1<\/span><span class="mark direct"[^>]*>against<\/span>/);
+  });
+});
+
+describe("the joint view, in the system", () => {
+  const rows = [
+    { id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "conditional", jointId: "j", groupSize: 3, inherited: false } as const },
+    { id: "b", name: "Tree", color: "#0a0", net: 0, mark: { kind: "none" } as const },
+  ];
+  it("is the one primary action, a note when there is one, then the selected as proposal rows, each with its switch", () => {
+    const html = jointViewHtml({ rows, note: { kind: "together-on", jointId: "j", count: 2 }, allVoted: false, circle: false });
+    expect(paneFaults(html)).toEqual([]);
+    expect(html).toMatch(/^<div class="pane-actions peek-keep" id="joint-vote"><button type="button" class="btn primary wide" id="joint-all" aria-pressed="false">Vote for all together<\/button><\/div>/);
+    expect(html).toMatch(/<p class="pane-hint" id="joint-note">You voted together on 2 of these<\/p>/);
+    expect(html).toMatch(/<h3 class="pane-label">Selected<\/h3>/);
+    // a member's own conditional + is a switch, the row's one small control
+    expect(html).toMatch(/<button type="button" class="icon-btn cond-toggle" data-cond="a" aria-pressed="true"[^>]*><span class="sw"><\/span><\/button>/);
+    expect(html).toMatch(/<p class="pane-hint" id="joint-help">/);
   });
 });
 

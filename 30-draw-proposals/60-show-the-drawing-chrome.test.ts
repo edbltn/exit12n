@@ -3,6 +3,7 @@ import { noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, s
 import { WIDTH_LIMITS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { paneFaults } from "@show-the-ground/78-build-a-pane";
 
 describe("the keyboard shortcuts apply only with the focus on the page or the canvas", () => {
   it("lets Backspace, Delete, R and Escape through on the body and the canvas, never in a text field", () => {
@@ -322,5 +323,92 @@ describe("the card's size fields carry the type's own limits (Brook 5, Morwenna 
     expect(html).toContain('id="pop-type"');
     expect(html).not.toContain('id="pop-circle"');
     expect(html).not.toContain('id="pop-w"');
+  });
+});
+
+describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pane the same)", () => {
+  const vote = (voterId: string, dir: 1 | -1, name?: string) => ({ voterId, dir, name });
+  const bench: Submission = { id: "b1", kind: "point", typeId: "food-truck", widthM: 7, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+    authorId: "me", authorName: "Shepherd", votes: [vote("me", 1, "Shepherd")], createdAt: 1 };
+  const theirs: Submission = { ...bench, id: "t1", authorId: "them", authorName: "Maya", note: "Shade for the bus stop", votes: [vote("them", 1, "Maya"), vote("x", 1, "Amber Capybara"), vote("y", -1, "Sunny Kestrel")] };
+  const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  const theirFacts = { mine: false, editable: false, shapeable: false, myVote: 0 as const, provisional: false, unsaved: false, others: [{ id: "o1", name: "Bench <b>", net: 2, color: "#a00" }] };
+  const nav = { share: true, steps: false, detailsOpen: true };
+  const detailsOf = (html: string) => /<div class="pane-part card-details" id="card-details"[^>]*>([\s\S]*)<\/div>$/.exec(html)?.[1] ?? "";
+
+  it("is built only from the system's parts, at the top and inside Details", () => {
+    for (const html of [proposalCardHtml(bench, mineFacts, () => "", nav, "pane"), proposalCardHtml(theirs, theirFacts, () => "", nav, "pane")]) {
+      expect(paneFaults(html)).toEqual([]);
+      expect(detailsOf(html)).not.toBe("");
+      expect(paneFaults(detailsOf(html))).toEqual([]);
+    }
+    expect(paneFaults(thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "", nav, "pane"))).toEqual([]);
+  });
+  it("draws no Details where nothing would be behind it (a thing that is there, nobody yet for or against)", () => {
+    const html = thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "", nav, "pane");
+    expect(html).not.toMatch(/card-details/);
+    expect(html).not.toMatch(/pane-actions/);
+  });
+  it("has no head of its own (the window's header names it) and no close of its own", () => {
+    const html = proposalCardHtml(bench, mineFacts, () => "", nav, "pane");
+    expect(html).not.toMatch(/class="head"|id="close"|class="title"/);
+  });
+  it("reads in order: what it is, its family and by whom, the vote with its tally, the actions, then Details", () => {
+    const html = proposalCardHtml(theirs, theirFacts, () => "", nav, "pane");
+    const at = (s: string) => { const i = html.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
+    expect(at('id="card-what"')).toBeLessThan(at('id="card-meta"'));
+    expect(at('id="card-meta"')).toBeLessThan(at('id="cast"'));
+    expect(at('id="cast"')).toBeLessThan(at('id="share"'));
+    expect(at('id="share"')).toBeLessThan(at('id="copy"'));
+    expect(at('id="copy"')).toBeLessThan(at('id="card-details-button"'));
+    expect(at('id="card-details-button"')).toBeLessThan(at('id="card-details"'));
+    expect(html).toMatch(/<p class="pane-lead peek-keep" id="card-what">A food truck or a food cart parked here<\/p>/);
+    expect(html).toMatch(/<p class="pane-hint peek-keep" id="card-meta"><span class="swatch" style="background:[^"]+" aria-hidden="true"><\/span>Food and markets · By Maya · 3\.5&nbsp;m radius, square<\/p>/);
+  });
+  it("keeps every control's id: the vote, Share, Copy, Details, and the shaping fields", () => {
+    const html = proposalCardHtml(bench, mineFacts, () => "", nav, "pane");
+    for (const id of ["cast", "cast-down", "cast-count", "cast-up", "share", "copy", "card-details-button", "card-details", "pop-type", "pop-circle", "pop-square", "pop-w", "pop-l", "note"]) expect(html, id).toContain(`id="${id}"`);
+    expect(html).toMatch(/<button type="button" class="btn up" id="cast-up" aria-pressed="true"/);
+    expect(html).toMatch(/<span class="count" id="cast-count"[^>]*>\+1<\/span>/);
+    expect(html).toMatch(/<span class="tally" id="cast-tally">1&nbsp;for · 0&nbsp;against<\/span>/);
+  });
+  it("puts the fields in value rows under What it is: Type, Shape, Size, Note", () => {
+    const html = detailsOf(proposalCardHtml(bench, mineFacts, () => "", nav, "pane"));
+    expect(html).toMatch(/^<section class="pane-section" id="card-fields"><h3 class="pane-label">What it is<\/h3>/);
+    const fields = /<section class="pane-section" id="card-fields">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
+    expect([...fields.matchAll(/data-kind="value"[^>]*><(?:span|label) class="key"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(["Type", "Shape", "Size", "Note"]);
+    expect(html).toMatch(/<label class="key" for="note">Note<\/label>/);
+  });
+  it("names who is for and against as value rows under People, and lists the other proposals here as proposal rows", () => {
+    const html = detailsOf(proposalCardHtml(theirs, theirFacts, () => "", nav, "pane"));
+    expect(html).toMatch(/<h3 class="pane-label">People<\/h3><div class="pane-row" data-kind="value" id="supporters"><span class="key">For<\/span><span class="val">Maya and Amber Capybara<\/span><\/div><div class="pane-row" data-kind="value" id="opponents"><span class="key">Against<\/span><span class="val">Sunny Kestrel<\/span><\/div>/);
+    expect(html).toMatch(/<section class="pane-section" id="others-here"><h3 class="pane-label">Other proposals here<\/h3><button type="button" class="pane-row other" data-kind="proposal" data-id="o1" title="Select it">/);
+    expect(html).toContain("Bench &lt;b&gt;");
+    // someone else's note is read, not edited
+    expect(html).toMatch(/<span class="key">Note<\/span><span class="val"><div class="description">Shade for the bus stop<\/div><\/span>/);
+  });
+  it("closes Details with the attribute the button names", () => {
+    const html = proposalCardHtml(bench, mineFacts, () => "", { ...nav, detailsOpen: false }, "pane");
+    expect(html).toMatch(/<div class="pane-part card-details" id="card-details" hidden>/);
+    expect(html).toMatch(/id="card-details-button" aria-expanded="false" aria-controls="card-details"/);
+  });
+  it("a create-your-own of mine: its name is a field in a value row, not in a head", () => {
+    const own: Submission = { ...bench, typeId: "create-your-own", label: "Chess tables" };
+    const html = proposalCardHtml(own, mineFacts, () => "", nav, "pane");
+    expect(detailsOf(html)).toMatch(/<span class="key">Name<\/span><span class="val"><input id="pop-name"/);
+  });
+  it("a thing that is there today says so in its quiet line, and keeps the same vote", () => {
+    const html = thingCardHtml(treeThing(10, 20, 4, 12, "Quercus rubra"), null, 0, "", nav, "pane");
+    expect(html).toMatch(/<p class="pane-lead peek-keep" id="card-what">Here today: \+ keeps it, − removes it<\/p>/);
+    expect(html).toMatch(/id="card-meta">Here today/);
+    expect(html).toContain('id="cast-up"');
+    expect(html).not.toContain('id="share"');
+    expect(html).not.toContain('id="copy"');
+  });
+  it("leaves the card of an area without the panel as it was (Riverside)", () => {
+    const html = proposalCardHtml(bench, mineFacts);
+    expect(html).toMatch(/<div class="head">/);
+    expect(html).toMatch(/<div class="vote" id="cast"/);
+    expect(html).not.toContain("pane-row");
   });
 });

@@ -48,8 +48,12 @@ import { PhotoClient, photoRowHtml, takesPhoto } from "./88-attach-a-photo";
 import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
+import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+import { PANE_ICONS, proposalRow, sectionHtml, valueRow } from "@show-the-ground/78-build-a-pane";
 
 const NARROW = PHONE;
+/** How this page draws a card: the panes' system where the area has the panel (Exit 12N), the plate of before elsewhere. */
+const CARD_STYLE: CardStyle = FEATURES.panel ? "pane" : "card";
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
 const shortLabel = (label: string) => { const s = label.replace(/^add (an? )?/i, ""); return s.charAt(0).toUpperCase() + s.slice(1); };
 const TREE = presetTree();
@@ -126,6 +130,8 @@ export interface CardView {
   hint: string;
   /** A Copy button in the header (a drawing's card: place another like it). */
   copy?: boolean;
+  /** Its family, a datum: the swatch and the family's name in the pane's quiet line. */
+  family?: { label: string; color: string };
   /** The Cast row: − and +, then the net and the tally's parts ("1&nbsp;for · 0&nbsp;against"), right-aligned. */
   cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
   /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
@@ -143,8 +149,9 @@ const NO_NAV: CardNav = { share: false, steps: false, detailsOpen: true };
  *  proposal's card, not in a hotspots view). */
 export interface OtherHere { id: string; name: string; net: number; color: string }
 /** The "Other proposals" rows: each a button that selects that drawing; "" when there is none. */
-export function othersHereHtml(others: readonly OtherHere[]): string {
+export function othersHereHtml(others: readonly OtherHere[], as: CardStyle = "card"): string {
   if (!others.length) return "";
+  if (as === "pane") return sectionHtml({ label: "Other proposals here", id: "others-here", rows: others.map((o) => proposalRow({ cls: "other", attrs: `data-id="${escapeHtml(o.id)}" title="Select it"`, color: o.color, name: o.name, count: `${o.net > 0 ? "+" : ""}${o.net}` })) });
   const rows = others.map((o) => `<button type="button" class="row other" data-id="${escapeHtml(o.id)}" title="Select it"><span class="swatch" style="background:${escapeHtml(o.color)}"></span><span class="name">${escapeHtml(o.name)}</span><span class="n net">${o.net > 0 ? "+" : ""}${o.net}</span></button>`).join("");
   return `<div class="group others-here" id="others-here"><div class="eyebrow">Other proposals</div><div class="rows list">${rows}</div></div>`;
 }
@@ -157,6 +164,15 @@ export function fieldRow(label: string, control: string, opts: { forId?: string;
   const cell = opts.forId ? `<label class="label" for="${opts.forId}">${label}</label>` : `<span class="label">${label}</span>`;
   return `<div class="field${opts.cls ? ` ${opts.cls}` : ""}"${opts.attrs ? ` ${opts.attrs}` : ""}>${cell}<div class="control">${control}</div></div>`;
 }
+/** How a card is drawn: "card", the plate of before (an area without the panel: Riverside), or "pane", the panes' one
+ *  system (78: the window's header names it, so it has no head; value rows, sections, the vote, a row of buttons). */
+export type CardStyle = "card" | "pane";
+/** The same row in the panes' system: a value row, its label the field's own where `forId` names one. */
+function paneFieldRow(label: string, control: string, opts: { forId?: string; attrs?: string; cls?: string } = {}): string {
+  return valueRow({ key: label, valueHtml: control, forId: opts.forId, attrs: opts.attrs, cls: opts.cls });
+}
+/** The row builder a style draws its fields with. */
+const rowFor = (as: CardStyle): typeof fieldRow => (as === "pane" ? paneFieldRow : fieldRow);
 /** A card: the head (picture, name, its one line, ×), the hidden row on a hidden one of mine, the vote (a big − and +
  *  with the count between them; my vote shows pressed, filled in its colour), the actions (‹, Share, Details, ›), then
  *  Details: the eyebrow, the by-whom-and-size caption, the tally, the shaping rows, the note, Copy, who is for and
@@ -196,6 +212,46 @@ export function cardHtml(v: CardView): string {
       ${people ? `<div class="people">${people}</div>` : ""}
       </div>`;
 }
+/** The same view in the panes' one system (Eric, 2026-11-21): no head (the window's header carries the name) and no
+ *  close of its own. In order: one sentence of what it is; a quiet line (its family's swatch and name, what kind of
+ *  thing it is when that says something, by whom and how big); a hidden row or the area's help when there is one; the
+ *  vote (− count +, its tally beside it), the view's primary action; a row of buttons (Share, Copy, Details); and behind
+ *  Details the sections What it is (the name of a create-your-own, the shaping fields, the note), People (who is for and
+ *  against) and Other proposals here. A phone keeps the vote at the sheet's foot (79's order), so it never moves. */
+export function paneCardHtml(v: CardView): string {
+  const c = v.cast, nav = v.nav ?? NO_NAV;
+  const nameField = /^<input /.test(v.name) ? v.name : "";
+  // "Proposal" and "Route proposal" say nothing the sentence above them has not; "Here today" and "hidden" do
+  const kind = v.eyebrow.replace(/^(Route proposal|Proposal)( · )?/, "");
+  const family = v.family ? `<span class="swatch" style="background:${escapeHtml(v.family.color)}" aria-hidden="true"></span>${escapeHtml(v.family.label)}` : "";
+  const meta = [family, kind, v.meta].filter(Boolean).join(" · ");
+  const help = /<div class="caption help" id="area-help">([\s\S]*?)<\/div>/.exec(v.hint);
+  const hidden = help ? v.hint.replace(help[0], "") : v.hint;
+  const vote = `<div class="pane-vote peek-keep" id="cast" role="group" aria-label="Your vote">`
+    + `<button type="button" class="btn down" id="cast-down" aria-pressed="${c.downPressed}"${c.downDisabled ? " disabled" : ""} title="${c.downTitle}" aria-label="${c.downAria}">${PANE_ICONS.minus}</button>`
+    + `<span class="count" id="cast-count" aria-live="polite" title="${c.tally.replace(/&nbsp;/g, " ")}">${countWords(c.net)}</span>`
+    + `<button type="button" class="btn up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">${PANE_ICONS.plus}</button>`
+    + `<span class="tally" id="cast-tally">${c.tally}</span></div>`;
+  const people = sectionHtml({ label: "People", id: "card-people", rows: [
+    v.names.supporters ? valueRow({ key: v.names.forWord, valueHtml: escapeHtml(v.names.supporters), id: "supporters" }) : "",
+    v.names.opponents ? valueRow({ key: v.names.againstWord, valueHtml: escapeHtml(v.names.opponents), id: "opponents" }) : "",
+  ] });
+  // with nothing behind it (a thing that is there, nobody yet for or against), Details is not drawn
+  const details = sectionHtml({ label: "What it is", id: "card-fields", rows: [nameField ? paneFieldRow("Name", nameField) : "", v.fields, v.note] }) + people + (v.others ?? "");
+  const actions = `<div class="pane-actions" id="card-actions">`
+    + (nav.steps ? `<button type="button" class="btn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">${PANE_ICONS.prev}</button>` : "")
+    + (nav.share ? `<button type="button" class="btn" id="share" title="Share a link to it">Share</button>` : "")
+    + (v.copy ? `<button type="button" class="btn copy" id="copy" title="Place another like it: the next click on the map puts down a copy of yours (Escape cancels)">Copy</button>` : "")
+    + (details ? `<button type="button" class="btn" id="card-details-button" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">Details</button>` : "")
+    + (nav.steps ? `<button type="button" class="btn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">${PANE_ICONS.next}</button>` : "")
+    + `</div>`;
+  return (v.line ? `<p class="pane-lead peek-keep" id="card-what">${v.line}</p>` : "")
+    + (meta ? `<p class="pane-hint peek-keep" id="card-meta">${meta}</p>` : "")
+    + (help ? `<p class="pane-hint" id="area-help">${help[1]}</p>` : "")
+    + sectionHtml({ id: "card-hidden", rows: [hidden] })
+    + vote + (/<button/.test(actions) ? actions : "")
+    + (details ? `<div class="pane-part card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>${details}</div>` : "");
+}
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
  *  (−) and remove (+); my vote as the card shows it, `myVote`: +1 keep, −1 remove), the tally and who is for and against. */
 /** A park facility's or building's caption: where it stands and what it is paved or built of. */
@@ -204,17 +260,18 @@ function parkMeta(t: Thing): string {
   return bits.filter(Boolean).join(" · ");
 }
 /** The card's Type and Source rows for a thing the park's file found (66): what it is, and which sources show it. */
-function parkFields(t: Thing): string {
+function parkFields(t: Thing, as: CardStyle = "card"): string {
+  const fieldRow = rowFor(as);
   if (!t.sources) return "";
   const type = t.kind === "building" ? t.use ?? "Building" : t.label[0]!.toUpperCase() + t.label.slice(1);
   return fieldRow("Type", `<span class="grow" id="thing-type">${escapeHtml(type)}</span>`) + fieldRow("From", `<span class="grow" id="thing-source">${escapeHtml(sourcesLine(t))}</span>`);
 }
-export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 | 0 | 1, icon: string, nav: CardNav = NO_NAV): string {
+export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 | 0 | 1, icon: string, nav: CardNav = NO_NAV, as: CardStyle = "card"): string {
   const votes = removal?.votes ?? [];
   const keep = votes.filter((v) => v.dir === -1).length, remove = votes.length - keep;
   const road = t.kind === "road";
-  return cardHtml({
-    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t, { part: false }))}</div>`, meta: escapeHtml(pieceOf(t) ?? parkMeta(t)), fields: parkFields(t), note: "", hint: "",
+  return (as === "pane" ? paneCardHtml : cardHtml)({
+    icon, eyebrow: "Here today", name: `<div class="name">${escapeHtml(thingName(t, { part: false }))}</div>`, meta: escapeHtml(pieceOf(t) ?? parkMeta(t)), fields: parkFields(t, as), note: "", hint: "",
     line: road ? "Here today: + keeps it open, − closes it to cars" : "Here today: + keeps it, − removes it", nav: { ...nav, share: false },
     cast: {
       downPressed: myVote === -1, downDisabled: false, downTitle: road ? "Close it to cars" : "Remove it", downAria: `${road ? "Vote to close it to cars" : "Vote to remove it"}, ${remove} so far`,
@@ -243,32 +300,34 @@ export function helpFor(typeId: string): string | null {
 }
 /** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then their
  *  types; a tap opens a family), the selection's own family open at first. */
-function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => string): string {
+function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => string, as: CardStyle = "card"): string {
+  const fieldRow = rowFor(as);
   const branch = TREE[s.kind === "line" ? 1 : 0]!;
   const label = escapeHtml(TYPES_BY_ID.get(s.typeId)?.label ?? s.typeId);
   const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
     ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
     : `<button type="button" class="row group ${f.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${f.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${f.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
   return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button>`)
-    + (f.typesShown ? `<div class="type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
+    + (f.typesShown ? `<div class="${as === "pane" ? "pane-part " : ""}type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
 }
 /** The shaping rows: its type, and a place's shape (two equal halves) or a line's width (a slider from 0.1 m, its value
  *  at the right); a place's size and angle are the selection box's on the map, with its own readouts. On someone
  *  else's drawing a change is saved as my own version. */
-export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) => string = () => ""): string {
+export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) => string = () => "", as: CardStyle = "card"): string {
+  const fieldRow = rowFor(as);
   if (s.kind === "line") {
     const lim = sizeLimitsOf(s.typeId, "line"); // the type's own smallest and largest (10's proposal-sizes.json)
-    return typeSwitcher(s, f, icon) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
+    return typeSwitcher(s, f, icon, as) + fieldRow("Width", `<input id="pop-wn" type="range" min="${lim.min}" max="${lim.max}" step="0.1" value="${+s.widthM.toFixed(1)}"><output id="pop-wn-out" for="pop-wn" class="qty">${s.widthM.toFixed(1)}&nbsp;m</output>`, { forId: "pop-wn" });
   }
   // a fixed-size object (a fountain, a bench, a bin) has no shape or size to change (Eric, 2026-11-16); nor has a type
   // with one size (a signal pole)
-  if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon);
+  if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon, as);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
   const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
   const metres = (id: string, label: string, v: number) => `<label class="qty" for="${id}">${label}&nbsp;<input id="${id}" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${+v.toFixed(1)}" aria-label="${label === "W" ? "Width" : "Length"} in metres">&nbsp;m</label>`;
   const size = s.shape === "square" ? fieldRow("Size", `${metres("pop-w", "W", s.widthM)} · ${metres("pop-l", "L", lengthOf(s))}`) : "";
-  return typeSwitcher(s, f, icon) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
+  return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
     { attrs: `role="radiogroup" aria-label="Shape"` }) + size;
 }
 /** The selection's card for a drawing (cardHtml): the eyebrow (what it is, not saved yet, hidden), its name, by whom and
@@ -283,7 +342,8 @@ export function oneLineOf(sel: Pick<Submission, "typeId" | "authorName">): strin
   if (sel.typeId === CUSTOM_TYPE_ID) return sel.authorName ? `Proposed by ${sel.authorName}` : "Someone's own idea";
   return TYPES_BY_ID.get(sel.typeId)?.description.replace(/\.$/, "") ?? "";
 }
-export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: string) => string = () => "", nav: CardNav = NO_NAV): string {
+export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: string) => string = () => "", nav: CardNav = NO_NAV, as: CardStyle = "card"): string {
+  const fieldRow = rowFor(as);
   const { mine, editable, myVote, provisional, unsaved } = f;
   const up = sel.votes.filter((v) => v.dir === 1).length, dn = sel.votes.length - up;
   // a change to what's there (a removal or a move) keeps the thing's type and size; a + on a removal is against keeping it
@@ -293,15 +353,17 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
   const note = editable
     ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
     : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
-  return cardHtml({
+  const family = familyOf(sel.typeId);
+  return (as === "pane" ? paneCardHtml : cardHtml)({
     icon: icon(sel.typeId),
+    family: { label: family.label, color: familyColor(family.id) },
     eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!unsaved && !provisional && !up ? " · hidden (no +)" : ""}`,
     // a drawing whose save failed says so where it shows, under its name
     line: `${unsaved ? `<span id="unsaved" title="${escapeHtml(f.unsavedWhy ?? "")}">not saved yet</span> · ` : ""}${escapeHtml(oneLineOf(sel))}`,
     nav: { ...nav, share: nav.share && !provisional },
     name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
     meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}`,
-    fields: (f.shapeable && !change ? shapeFields(sel, f, icon) : "") + (f.photo ? photoRowHtml(f.photo) : ""),
+    fields: (f.shapeable && !change ? shapeFields(sel, f, icon, as) : "") + (f.photo ? photoRowHtml(f.photo) : ""),
     note,
     copy: !change && !provisional,
     hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !up ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
@@ -316,7 +378,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
       net: netVotes(sel),
       tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`,
     },
-    others: othersHereHtml(f.others ?? []),
+    others: othersHereHtml(f.others ?? [], as),
     names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
       : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
   });
@@ -781,10 +843,10 @@ export class DrawingChrome {
   /** A thing that is there, selected: the here-today card, by the same cardHtml, its buttons bound to the tool. */
   private renderThingCard(thing: Thing): void {
     const t = this.tool, mine = t.thingVote(thing);
-    renderKeepingFocus(this.card, thingCardHtml(thing, t.removalFor(thing), mine, this.icon(`remove-${thing.kind}`), this.nav()));
+    renderKeepingFocus(this.card, thingCardHtml(thing, t.removalFor(thing), mine, this.icon(`remove-${thing.kind}`), this.nav(), CARD_STYLE));
     this.bindNav(null);
     const card = this.card;
-    card.querySelector("#close")!.addEventListener("click", () => t.selectExisting(null));
+    card.querySelector("#close")?.addEventListener("click", () => t.selectExisting(null)); // the pane has no close of its own: the window's X is it
     // + keeps it and − removes it, each pressed again takes my vote back (a removal with no votes left hides)
     card.querySelector("#cast-up")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === 1 ? 0 : 1), "Voting"));
     card.querySelector("#cast-down")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === -1 ? 0 : -1), "Voting"));
@@ -797,14 +859,14 @@ export class DrawingChrome {
     return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
       unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
       photo: takesPhoto(sel.typeId) ? { url: this.photos.urlOf(sel.id), canAdd: t.isMine(sel) && !t.isProvisional(sel) && !t.isUnsaved(sel), busy: this.photoBusy === sel.id } : undefined },
-    (id) => this.icon(id), this.nav());
+    (id) => this.icon(id), this.nav(), CARD_STYLE);
   }
   private bindCard(sel: Submission): void {
     this.bindNav(sel);
     // "Other proposals": a row selects that proposal (the card then shows its own others)
-    this.card.querySelectorAll<HTMLButtonElement>("#others-here .row.other").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.id; if (id && this.tool.subs.has(id)) this.tool.select(id); }));
+    this.card.querySelectorAll<HTMLButtonElement>("#others-here [data-id]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.id; if (id && this.tool.subs.has(id)) this.tool.select(id); }));
     const t = this.tool, card = this.card, myVote = t.myVoteOn(sel);
-    card.querySelector("#close")!.addEventListener("click", () => t.select(null));
+    card.querySelector("#close")?.addEventListener("click", () => t.select(null)); // the pane has no close of its own: the window's X is it
     // one path for every drawing: + is my upvote, − my downvote, the pressed one takes my vote back. On mine, a press
     // that takes my + away (+ pressed again, or − while my + is on it) goes through withdrawSelected: hidden with no +
     // left, never deleted, Undo in the notice; one not saved yet is dropped by either

@@ -7,6 +7,7 @@
 // on a phone it never opens by itself (pinch and drag are what phones already do; mobile-minimal, 2026-11-10).
 import type { App } from "./05-keep-the-app-state";
 import { PHONE, escapeHtml } from "./70-lay-out-the-chrome";
+import { sectionHtml, switchInputRow, valueRow } from "./78-build-a-pane";
 
 /** Where "Don't show this again" is kept. */
 export const TIP_KEY = "exit12n.camera-tip.dismissed";
@@ -18,6 +19,18 @@ export function cameraTipLines(touch: boolean, selected: boolean, shiftTurns = f
     ? ["Drag to pan", "Two fingers twist to rotate", "Pinch to zoom"]
     : ["Drag to pan", shiftTurns ? "Right-drag or Shift-drag to rotate" : "Right-drag to rotate", "Scroll to zoom", "Double-click and hold to rotate"];
   return { gestures: gestures.join(" · "), selection: selected ? (touch ? "The knob turns the selection" : "The box's knob turns it") : null };
+}
+
+/** How to move the view as a view of the window, in the panes' one system (78): no title and no close of its own. Each
+ *  gesture a value row (what it does, then how: "Drag to pan" reads Pan, Drag), the selection's turn as one quiet line
+ *  when there is a selection, then the switch that keeps the tip from opening by itself. */
+export function cameraTipViewHtml(lines: { gestures: string; selection: string | null }, dismissed: boolean): string {
+  const rows = lines.gestures.split(" · ").map((g) => {
+    const m = /^(.*) to (\w+)$/.exec(g);
+    return m ? valueRow({ key: m[2]!.charAt(0).toUpperCase() + m[2]!.slice(1), valueHtml: escapeHtml(m[1]!) }) : valueRow({ key: "", valueHtml: escapeHtml(g) });
+  });
+  return sectionHtml({ id: "camera-tip-gestures", rows, hint: lines.selection, hintId: "camera-tip-selection" })
+    + sectionHtml({ id: "camera-tip-keep", rows: [switchInputRow({ label: "Don't show this again", checked: dismissed, inputAttrs: `id="camera-tip-forever"` })] });
 }
 
 /** The storage the choice lives in, or null where reaching it throws (a private window, blocked site data). */

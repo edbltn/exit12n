@@ -13,6 +13,7 @@ import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import type { Me, Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import type { Action, Replayed } from "./45-remember-the-actions";
 import type { Panel } from "./61-keep-the-panel";
+import { sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
 
 /** Where this browser keeps the toggle ("0" off; on when nothing is kept). */
 export const ADMIN_KEY = "exit12n.admin.on";
@@ -50,11 +51,18 @@ export function debugHtml(lines: readonly [string, string][]): string {
   return `<dl id="admin-debug" class="admin-debug" aria-label="Debug">${lines.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join("")}</dl>`;
 }
 
+/** Admin as a view of the window, in the panes' one system (78): the mode's switch, and while it is on the debug
+ *  lines, each a value row, under "Debug". */
+export function adminViewHtml(on: boolean, lines: readonly [string, string][]): string {
+  return sectionHtml({ id: "admin-mode", rows: [switchRow({ id: "admin-toggle", label: "Admin mode", hint: "A trash beside every proposal, and the debug lines", on, attrs: `title="Admin mode: the debug panel, and a trash beside every proposal"` })] })
+    + (on ? sectionHtml({ label: "Debug", id: "admin-debug", rows: lines.map(([k, v]) => valueRow({ key: k, valueHtml: escapeHtml(v) })) }) : "");
+}
+
 /** A bin: a lid, a body, two lines. */
 const TRASH = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5h12M7 5V3.5h4V5M4.5 5l.8 9.5h7.4l.8-9.5M7.5 7.5v5M10.5 7.5v5" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 /** The trash beside a proposal (admin mode only). */
 export function trashHtml(id: string, name: string): string {
-  return `<button type="button" class="admin-trash" data-id="${escapeHtml(id)}" title="Delete ${escapeHtml(name)} and its votes (admin)" aria-label="Delete ${escapeHtml(name)}">${TRASH}</button>`;
+  return `<button type="button" class="icon-btn admin-trash" data-id="${escapeHtml(id)}" title="Delete ${escapeHtml(name)} and its votes (admin)" aria-label="Delete ${escapeHtml(name)}">${TRASH}</button>`;
 }
 
 /** What the status line says after a delete: "Deleted the bench." (a name's leading "Add" goes; a change to what is
@@ -151,7 +159,11 @@ export function clearUpAsAdmin(o: {
     // Top's rows and Mine's rows: after the row's own button, in its line
     for (const row of document.querySelectorAll<HTMLElement>("#top-view .top-row[data-id], #mine-content .member-open[data-open]")) {
       const b = make(row.dataset.id ?? row.dataset.open ?? "");
-      if (b) row.after(b);
+      if (!b) continue;
+      // the row's one small button (78's proposal row): beside it, in a line of the two
+      let line = row.parentElement;
+      if (!line?.classList.contains("pane-row-with-action")) { line = Object.assign(document.createElement("div"), { className: "pane-row-with-action" }); row.replaceWith(line); line.append(row); }
+      line.append(b);
     }
     // the proposal's own view: in the panel's head
     const view = o.panel.current();

@@ -2,6 +2,7 @@
 // a short ranked list a tap away (86 opens it, flies to the row tapped and opens its card), and the order the card's
 // Next and Previous step through. Pure.
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
+import { PANE_ICONS, proposalRow, sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
 import { netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
 
 export const TOP_N = 10;
@@ -39,19 +40,37 @@ export function inheritedWords(net: number, inherited: number): string {
   return inherited > 0 ? `${countWords(net)}, ${inherited} inherited` : countWords(net);
 }
 
-/** The Top view: the phase stepper (only with phases on and more than one phase), the top map's proposals in the order
- *  placed, each with its count, and Show all (the map shows every proposal, as before the top map). Plain rows. */
-export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; showAll: boolean }): string {
-  const stepper = o.phases && o.maxPhase > 1
-    ? `<div class="phase-stepper peek-keep" role="group" aria-label="Phase"><button type="button" class="textbtn step" id="phase-prev" title="The phase before" aria-label="Earlier phase"${o.phase <= 1 ? " disabled" : ""}>‹</button>`
-      + `<span class="phase-words" id="phase-words" aria-live="polite">Phase ${o.phase} of ${o.maxPhase}</span>`
-      + `<button type="button" class="textbtn step" id="phase-next" title="The phase after" aria-label="Later phase"${o.phase >= o.maxPhase ? " disabled" : ""}>›</button></div>` : "";
-  const list = o.rows.length
-    ? `<ol class="top-rows">${o.rows.map((r, i) => `<li><button type="button" class="top-row" id="top-row-${i + 1}" data-id="${escapeHtml(r.id)}"${r.id === o.current ? ` aria-current="true"` : ""}>`
-      + `<span class="rank">${i + 1}.</span><span class="swatch" style="background:${escapeHtml(r.color)}" aria-hidden="true"></span>`
-      + `<span class="name">${escapeHtml(r.name)}</span><span class="count">${inheritedWords(r.net, r.inherited)}</span></button></li>`).join("")}</ol>`
-    : `<p class="empty">Nothing proposed yet. Add the first.</p>`;
-  return stepper + list
-    + (o.approximate ? `<p class="caption" id="top-approximate">This is an approximate top map: there were too many close calls to try them all.</p>` : "")
-    + `<div class="top-foot"><button type="button" class="textbtn" id="top-show-all" aria-pressed="${o.showAll}" title="Show every proposal on the map, not only the top map">Show all</button></div>`;
+/** The word the page shows for a phase (under the hood it is a phase; Eric, 2026-11-21: "maybe there's a better way to
+ *  communicate in the UI. Turn?"). One place, so the word x12-votes settles on is changed here and nowhere else. */
+export const PHASE_WORD = "phase";
+/** The number of the first phase. (x12-votes' branch says "turn" and counts from 0: at integration these two change.) */
+export const PHASE_FIRST = 1;
+const Phase = () => PHASE_WORD.charAt(0).toUpperCase() + PHASE_WORD.slice(1);
+
+/** The one quiet line a visitor gets about phases (R8: no control moves between them): where they are, and that placing
+ *  is what shows more. */
+export function whereWords(phase: number): string {
+  return `You are at ${PHASE_WORD} ${phase}. Each thing you place shows you more of what others proposed.`;
+}
+/** What an empty list says. With phases a newcomer sees only their own objects (R3), so placing is the way in. */
+export function emptyListWords(phases: boolean): string {
+  return phases ? "Nothing here yet. Place something to see what others proposed." : "Nothing proposed yet. Add the first.";
+}
+
+/** The Top view, in the panes' one system (78): one section with no label (the title says it), the top map's proposals
+ *  in the order placed, each a proposal row with its rank and count, then one quiet line: what to do when the list is
+ *  empty, else where the visitor is (with phases on), with the caveat when the result is approximate. For the admin
+ *  alone (R8), a section "Admin" at the view's foot: the phase stepper (more than one phase) and the switch that shows
+ *  every proposal instead of the top map alone. */
+export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; showAll: boolean; admin?: boolean }): string {
+  const list = o.rows.map((r, i) => proposalRow({ id: `top-row-${i + 1}`, cls: "top-row", attrs: `data-id="${escapeHtml(r.id)}"`, rank: i + 1, color: r.color, name: r.name, count: inheritedWords(r.net, r.inherited), current: r.id === o.current }));
+  const approximate = o.approximate ? "This is an approximate top map: there were too many close calls to try them all." : "";
+  const where = o.phases && !o.admin ? whereWords(o.phase) : "";
+  const hint = !o.rows.length ? emptyListWords(o.phases) : [where, approximate].filter(Boolean).join(" ") || null;
+  const stepper = o.phases && o.maxPhase > PHASE_FIRST
+    ? valueRow({ key: "", valueHtml: `<span class="pane-stepper" role="group" aria-label="${Phase()}"><button type="button" class="icon-btn" id="phase-prev" title="The ${PHASE_WORD} before" aria-label="Earlier ${PHASE_WORD}"${o.phase <= PHASE_FIRST ? " disabled" : ""}>${PANE_ICONS.prev}</button>`
+      + `<span class="phase-words" id="phase-words" aria-live="polite">${Phase()} ${o.phase} of ${o.maxPhase}</span>`
+      + `<button type="button" class="icon-btn" id="phase-next" title="The ${PHASE_WORD} after" aria-label="Later ${PHASE_WORD}"${o.phase >= o.maxPhase ? " disabled" : ""}>${PANE_ICONS.next}</button></span>` }) : "";
+  return sectionHtml({ id: "top-rows", rows: list, hint, hintId: !o.rows.length ? "top-empty" : where ? "top-where" : "top-approximate" })
+    + (o.admin ? sectionHtml({ label: "Admin", id: "top-admin", rows: [stepper, switchRow({ id: "top-show-all", label: "Show every proposal", hint: "Not only the top ones", on: o.showAll, attrs: `title="Show every proposal on the map, not only the top map"` })] }) : "");
 }

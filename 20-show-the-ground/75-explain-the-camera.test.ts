@@ -55,3 +55,21 @@ describe("the tip names Shift where Shift turns the view", () => {
     expect(cameraTipLines(true, false, true).gestures).not.toContain("Shift");  // fingers have no Shift
   });
 });
+
+describe("How to move the view as a view of the window, in the panes' one system (Eric, 2026-11-21)", () => {
+  it("lists each gesture as a value row (what it does, then how), then the switch that keeps the tip away", async () => {
+    const { cameraTipViewHtml, cameraTipLines } = await import("./75-explain-the-camera");
+    const { paneFaults } = await import("./78-build-a-pane");
+    const html = cameraTipViewHtml(cameraTipLines(false, true), true);
+    expect(paneFaults(html)).toEqual([]);
+    expect([...html.matchAll(/<span class="key">([^<]*)<\/span><span class="val">([^<]*)<\/span>/g)].map((m) => `${m[1]}: ${m[2]}`)).toEqual(["Pan: Drag", "Rotate: Right-drag", "Zoom: Scroll", "Rotate: Double-click and hold"]);
+    expect(html).toMatch(/<p class="pane-hint" id="camera-tip-selection">The box&#39;s knob turns it<\/p>/);
+    expect(html).toMatch(/<label class="pane-row" data-kind="switch"><input type="checkbox" id="camera-tip-forever" checked>/);
+    expect(html).toContain("Don&#39;t show this again");
+    const touch = cameraTipViewHtml(cameraTipLines(true, false), false);
+    expect([...touch.matchAll(/<span class="key">([^<]*)<\/span><span class="val">([^<]*)<\/span>/g)].map((m) => `${m[1]}: ${m[2]}`)).toEqual(["Pan: Drag", "Rotate: Two fingers twist", "Zoom: Pinch"]);
+    expect(touch).not.toContain("camera-tip-selection");
+    expect(touch).not.toMatch(/id="camera-tip-forever" checked/);
+    expect(html).not.toMatch(/<h2|class="close"/);
+  });
+});

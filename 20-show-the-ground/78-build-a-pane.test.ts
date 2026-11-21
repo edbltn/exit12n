@@ -57,6 +57,13 @@ describe("the five rows", () => {
     expect(html).toMatch(/^<button type="button" class="pane-row" data-kind="do" id="log-out">/);
     expect(html).not.toContain('class="trail"');
   });
+  it("do, as a link: a download keeps its address", () => {
+    expect(doRow({ id: "export-geojson", label: "Every proposal (GeoJSON)", href: "/api/export.geojson", download: "x.geojson" }))
+      .toBe('<a class="pane-row" data-kind="do" id="export-geojson" href="/api/export.geojson" download="x.geojson"><span class="main"><span class="label">Every proposal (GeoJSON)</span></span></a>');
+  });
+  it("proposal: a quiet detail after the name", () => {
+    expect(proposalRow({ color: "#a00", name: "Bench", detail: "+4", count: "3 people" })).toMatch(/<span class="name">Bench<\/span><span class="detail">\+4<\/span>/);
+  });
   it("switch: a button that says pressed or not, its trail the drawn switch", () => {
     const on = switchRow({ id: "view-panel-mine", label: "Mine", hint: "My proposals and votes", on: true, value: "12" });
     expect(on).toMatch(/data-kind="switch" id="view-panel-mine" aria-pressed="true"/);
@@ -73,6 +80,9 @@ describe("the five rows", () => {
   it("value: a label and what it is, nothing to press", () => {
     const html = valueRow({ key: "Email", valueHtml: "maya@example.org", id: "account-email" });
     expect(html).toBe('<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email</span><span class="val">maya@example.org</span></div>');
+  });
+  it("value, with no label: the control alone (the phase stepper)", () => {
+    expect(valueRow({ key: "", valueHtml: "<b>x</b>", cls: "peek-keep" })).toBe('<div class="pane-row peek-keep" data-kind="value"><span class="val"><b>x</b></span></div>');
   });
   it("proposal: a rank where the list is ranked, its swatch, its name, its count, at most one small button after it", () => {
     const html = proposalRow({ id: "top-row-1", attrs: 'data-id="a"', rank: 1, color: "#a00", name: "Tennis <court>", count: "+3", current: true });
