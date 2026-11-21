@@ -16,6 +16,8 @@ import type { App, LayerName } from "./05-keep-the-app-state";
 import { AREA, AREA_KEY, FEATURES, type Area } from "./12-know-the-area";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
+import { COMPACT_STARTUP, GROUND_PHOTO } from "./15-read-the-data-files";
+import { coarsenPhoneGround } from "./31-coarsen-phone-ground";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { boardSkirtForArea } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
@@ -408,6 +410,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   void (async () => {
     const textured = profile.time("textures", textureTheSurfaces(shared));
     const laid = profile.time("streets", layTheStreets(shared)).then((l) => {
+      if (COMPACT_STARTUP && !GROUND_PHOTO) profile.timeSync("coarsen phone ground", () => coarsenPhoneGround(terrain.sets.flatMap((s) => s.tiles)));
       streets = l;
       if (l) terrain.group.add(l.group);
       app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
