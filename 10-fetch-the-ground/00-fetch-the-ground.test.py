@@ -46,12 +46,15 @@ def test_middle_grid_only_skipped_when_exit12n_board_fits_with_margin():
     assert fetch.middle_grid_files(object(), inner, board) == ["heights-middle.json"]
 
 
-def test_committed_inner_only_metadata_covers_the_committed_board():
+def test_committed_grids_cover_the_restored_board():
     import json
     from pathlib import Path
-    from measure_in_local_metres import Box
     data = Path(__file__).parent / "data"
     meta = json.loads((data / "heights.json").read_text())
+    coarse = json.loads((data / "heights-board.json").read_text())
     region = json.loads((data / "region.json").read_text())
-    assert meta.get("coarserFiles") == []
-    assert fetch.middle_grid_files(None, Box(*meta["bbox"]), region["neighbourhood"]["bboxLonLat"]) == []
+    assert meta["coarserFiles"] == ["heights-board.json"]
+    w, s, e, n = region["neighbourhood"]["bboxLonLat"]
+    cw, cs, ce, cn = coarse["bbox"]
+    assert cw < w < e < ce and cs < s < n < cn
+    assert 7.9 < coarse["cellNorthM"] < 8.1
