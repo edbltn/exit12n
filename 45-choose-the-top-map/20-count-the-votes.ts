@@ -30,7 +30,7 @@ interface Buckets {
 
 const NOBODY: ArrayLike<number> = [];
 const counted = (phase: number, j: number, mode: PhaseVotes) => (mode === "upto" ? phase <= j : phase === j);
-const phaseOf = (ph: unknown) => (typeof ph === "number" && ph >= 1 ? Math.floor(ph) : 1);
+const phaseOf = (ph: unknown) => (typeof ph === "number" && ph >= 0 ? Math.floor(ph) : 0);
 
 export class VoteBook {
   readonly n: number;
@@ -45,7 +45,7 @@ export class VoteBook {
   readonly lastPhase: Int32Array;
 
   /** ids: the proposals, in the order their indices follow. Votes on other ids are ignored. */
-  constructor(ids: readonly string[], votes: readonly TopVote[], ghosts: readonly TopGhost[], index?: ReadonlyMap<string, number>) {
+  constructor(readonly ids: readonly string[], votes: readonly TopVote[], ghosts: readonly TopGhost[], index?: ReadonlyMap<string, number>) {
     this.n = ids.length;
     if (!index) {
       const m = new Map<string, number>();

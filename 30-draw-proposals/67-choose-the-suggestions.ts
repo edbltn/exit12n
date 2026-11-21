@@ -1,0 +1,36 @@
+// Choose the next useful action from viewport proposals, indexed hotspots and a nearby placement. Pure.
+import type { Suggestion } from "./66-word-a-suggestion";
+import { suggestionWords, linkedVoteWords } from "./63-suggest-instead";
+
+export interface SuggestionInput {
+  /** Only proposals actually in the viewport, with the top map's displayed counts when available. */
+  visible: readonly { id: string; name: string; votes: number; alreadyVoted?: boolean }[];
+  /** Existing hotspot clusters; exclude every cluster intersecting the viewport via currentAreaIds. */
+  areas: readonly { id: string; name: string; proposalIds: readonly string[]; distanceM: number }[];
+  currentAreaIds: readonly string[];
+  nearby?: { mineId: string; targetId: string; targetName: string; distanceM: number; targetVotes: number; identical: boolean } | null;
+  dismissedIds?: readonly string[];
+  vote(id: string): void | Promise<void>;
+  visitArea(id: string): void | Promise<void>;
+  takeInstead(mineId: string, targetId: string): void | Promise<void>;
+  link(mineId: string, targetId: string): void | Promise<void>;
+}
+
+export function chooseSuggestions(input: SuggestionInput): Suggestion[] {
+  const out: Suggestion[] = [];
+  const dismissed = new Set(input.dismissedIds);
+  const push = (s: Suggestion) => { if (!dismissed.has(s.id)) out.push(s); };
+  const visible = [...input.visible].filter(p => !p.alreadyVoted && !dismissed.has(`vote:${p.id}`)).sort((a, b) => b.votes - a.votes || a.id.localeCompare(b.id));
+  const top = visible[0];
+  if (top) push({ id: `vote:${top.id}`, kind: "vote-top-visible", title: `Vote for ${top.name}`, body: "This is the most voted proposal in view that you have not voted for. Add your vote to support it.", actionLabel: "Add my vote", proposalIds: [top.id], run: () => input.vote(top.id) });
+  else if (!input.visible.length) {
+    const area = [...input.areas].filter(a => a.proposalIds.length && !input.currentAreaIds.includes(a.id) && !dismissed.has(`area:${a.id}`)).sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id))[0];
+    if (area) push({ id: `area:${area.id}`, kind: "go-elsewhere", title: `See proposals in ${area.name}`, body: "There are no proposals in view. Move to another part of the map where neighbours have proposed changes.", actionLabel: "Go there", proposalIds: [...area.proposalIds], run: () => input.visitArea(area.id) });
+  }
+  const n = input.nearby;
+  if (n) {
+    if (n.identical) push({ id: `instead:${n.mineId}:${n.targetId}`, kind: "vote-identical-instead", title: "Support the nearby proposal instead", body: `${suggestionWords(n)} Your vote moves there and your separate proposal is withdrawn.`, actionLabel: "Vote there instead", proposalIds: [n.mineId, n.targetId], run: () => input.takeInstead(n.mineId, n.targetId) });
+    push({ id: `link:${n.mineId}:${n.targetId}`, kind: "link-my-vote", title: "Link your vote to the nearby proposal", body: linkedVoteWords(), actionLabel: "Link my vote", proposalIds: [n.mineId, n.targetId], run: () => input.link(n.mineId, n.targetId) });
+  }
+  return out;
+}

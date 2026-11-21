@@ -51,3 +51,8 @@ export function mountSuggestionSlot(host: { take(mineId: string, targetId: strin
     },
   };
 }
+
+/** Both directions, on the suggestion itself rather than hidden behind the vote marker. */
+export function linkedVoteWords(): string {
+  return "Your vote here is only cast if that proposal wins; if yours wins, your vote is cast on that one too. Until then, your proposal can show 0 votes.";
+}

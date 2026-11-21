@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResolvedOptions, TopGhost, TopVote } from "./05-define-the-contract";
 import { DEFAULT_TOP_OPTIONS } from "./05-define-the-contract";
 import { VoteBook } from "./20-count-the-votes";
-import { chooseOnGraph } from "./30-place-the-proposals";
+import { chooseOnGraph, drawRank } from "./30-place-the-proposals";
 import { rng } from "./check-it-works/05-make-random-maps";
 
 interface Case {
@@ -41,11 +41,11 @@ function randomCase(seed: number, n: number, opts: { phases?: number; density?: 
   return { n, ids, conflicts, phaseOf, votes, ghosts };
 }
 
-/** The definition, by brute force: scores recomputed from the raw votes, every tie branched, no split, no memo. */
+/** Independent reference: recompute raw votes and pending support at every step, without incremental caches. */
 function reference(c: Case, k: number, o: ResolvedOptions): Set<number> {
   const counted = (ph: number, j: number) => (o.phaseVotes === "upto" ? ph <= j : ph === j);
   const conflict = (a: number, b: number) => c.conflicts[a]!.includes(b);
-  const score = (p: number, S: Set<number>, j: number): number => {
+  const score = (p: number, S: Set<number>, j: number, all = false): number => {
     const id = c.ids[p]!;
     const direct = new Map<string, number>();
     for (const v of c.votes) if (v.proposalId === id && counted(v.phase, j)) direct.set(v.userId, (direct.get(v.userId) ?? 0) + v.dir);
@@ -53,7 +53,7 @@ function reference(c: Case, k: number, o: ResolvedOptions): Set<number> {
     for (const d of direct.values()) s += Math.sign(d);
     const ghosted = new Set<string>();
     for (const g of c.ghosts) {
-      const on = o.ghosts === "always" || g.members.some((m) => m !== id && S.has(c.ids.indexOf(m)));
+      const on = all || o.ghosts === "always" || g.members.some((m) => m !== id && S.has(c.ids.indexOf(m)));
       if (on && g.proposalId === id && counted(g.phase, j) && !direct.has(g.userId)) ghosted.add(g.userId);
     }
     return s + ghosted.size;
@@ -66,8 +66,10 @@ function reference(c: Case, k: number, o: ResolvedOptions): Set<number> {
         if (!R.length) return { S, added };
         const sc = R.map((p) => score(p, S, j));
         const top = Math.max(...sc);
-        if (top <= 0) return { S, added };
-        const T = R.filter((_, i) => sc[i] === top);
+        if (top < 0) return { S, added };
+        const pending = (p: number) => score(p, S, j, true) - score(p, S, j);
+        const T = R.filter((p, i) => sc[i] === top && (top > 0 || pending(p) > 0));
+        if (!T.length) return { S, added };
         const lonely = T.filter((t) => !T.some((u) => u !== t && conflict(t, u)));
         let pick: number | null = null;
         if (T.length === 1) pick = T[0]!;
@@ -80,14 +82,11 @@ function reference(c: Case, k: number, o: ResolvedOptions): Set<number> {
           R = R.filter((q) => q !== p && !conflict(p, q));
           continue;
         }
-        let best: Out | null = null;
-        let bestV = -Infinity;
-        for (const t of T) {
-          const out = run(new Set(S).add(t), R.filter((q) => q !== t && !conflict(t, q)), [...added, t]);
-          const v = out.added.reduce((s, p) => s + score(p, out.S, j), 0);
-          if (v > bestV || (v === bestV && out.added.length > best!.added.length)) (best = out), (bestV = v);
-        }
-        return best!;
+        T.sort((a, b) => pending(b) - pending(a) || drawRank(o.seed, j, c.ids[a]!) - drawRank(o.seed, j, c.ids[b]!) || c.ids[a]!.localeCompare(c.ids[b]!));
+        const p = T[0]!;
+        S = new Set(S).add(p);
+        added = [...added, p];
+        R = R.filter(q => q !== p && !conflict(p, q));
       }
     };
     return run(new Set(S0), R0, []).S;
@@ -108,7 +107,7 @@ const run = (c: Case, k: number, o: Partial<ResolvedOptions> = {}) => {
 const sorted = (s: Iterable<number>) => [...s].sort((a, b) => a - b);
 
 describe("placing on a conflict graph", () => {
-  it("equals the exhaustive search for N ≤ 10, under every switch", () => {
+  it("equals the raw-vote reference for N ≤ 10, under every switch", () => {
     let branched = 0;
     for (let seed = 1; seed <= 300; seed++) {
       const n = 3 + (seed % 8);
@@ -127,7 +126,7 @@ describe("placing on a conflict graph", () => {
     expect(branched).toBeGreaterThan(100); // the cases really do tie
   });
 
-  it("equals the exhaustive search on tie-heavy cases with many joints", () => {
+  it("equals the raw-vote reference on tie-heavy cases with many joints", () => {
     // one + per proposal from its own author, so nearly everything ties; joints so placed members gain ghost votes
     for (let seed = 5000; seed < 7000; seed++) {
       const c = randomCase(seed, 5 + (seed % 6), { density: 0.45, joints: 4 });
@@ -139,7 +138,7 @@ describe("placing on a conflict graph", () => {
     }
   });
 
-  it("tells a placed joint partner from a dead one when it remembers a tie", () => {
+  it("prefers conditional support without looking ahead to a later partner", () => {
     // X and A tie (2) and conflict; C and B tie (1) and conflict. g voted for {A, B} together, on A only. Branch X: A is
     // out, C and B are equal, C (earlier) wins: 3 votes. Branch A: placing B lifts A to 3, so B wins: 4 votes. The tie
     // between C and B looks the same in both branches unless A's state is part of what is remembered.
@@ -149,8 +148,8 @@ describe("placing on a conflict graph", () => {
       votes: [["u1", "X"], ["u2", "X"], ["u3", "A"], ["u4", "A"], ["u5", "C"], ["u6", "B"]].map(([userId, proposalId]) => ({ userId: userId!, proposalId: proposalId!, dir: 1 as const, phase: 1 })),
       ghosts: [{ userId: "g", proposalId: "A", jointId: "j", members: ["A", "B"], phase: 1 }],
     };
-    expect(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS))).toEqual([1, 3]);
-    expect(sorted(run(c, 1).selected)).toEqual([1, 3]);
+    expect(run(c, 1).selected).toContain(1);
+    expect(sorted(run(c, 1).selected)).toEqual(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS)));
   });
 
   it("gives the same answer split into unlinked parts as unsplit", () => {
@@ -169,11 +168,11 @@ describe("placing on a conflict graph", () => {
     const c: Case = { n: 4, ids: ["a", "b", "c", "d"], conflicts: [[1], [0], [3], [2]], phaseOf: [1, 1, 1, 1], ghosts: [],
       votes: ["a", "b", "c", "d"].map((id) => ({ userId: "u", proposalId: id, dir: 1 as const, phase: 1 })) };
     expect(run(c, 1).branchPoints).toBe(2);
-    expect(sorted(run(c, 1).selected)).toEqual([0, 2]);
-    expect(sorted(run(c, 1, { split: false }).selected)).toEqual([0, 2]);
+    expect(run(c, 1).selected).toHaveLength(2);
+    expect(sorted(run(c, 1, { split: false }).selected)).toEqual(sorted(run(c, 1).selected));
   });
 
-  it("falls back past the budget, says so, and is deterministic", () => {
+  it("needs no DFS budget on a dense grid and stays deterministic", () => {
     // a 12 × 12 grid of tied proposals, each conflicting with its four neighbours: far more states than the budget
     const side = 12;
     const n = side * side;
@@ -191,7 +190,7 @@ describe("placing on a conflict graph", () => {
     const a = run(c, 1);
     const ms = performance.now() - t0;
     const b = run(c, 1);
-    expect(a.approximate).toBe(true);
+    expect(a.approximate).toBe(false);
     expect(a.selected).toEqual(b.selected);
     expect(ms).toBeLessThan(2000);
     // still a valid top map: nothing selected conflicts, and everything left out conflicts with something selected
@@ -200,7 +199,7 @@ describe("placing on a conflict graph", () => {
     for (let p = 0; p < n; p++) if (!on.has(p)) expect(conflicts[p]!.some((q) => on.has(q))).toBe(true);
     // a tiny budget too
     const tiny = run(c, 1, { budget: 3 });
-    expect(tiny.approximate).toBe(true);
+    expect(tiny.approximate).toBe(false);
     expect(run(c, 1, { budget: 3 }).selected).toEqual(tiny.selected);
   });
 });

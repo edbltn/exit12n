@@ -25,7 +25,7 @@ def test_submit_vote_and_ownership(tmp_path, monkeypatch):
     assert r.status_code == 201
     sub = r.json()
     assert sub["authorId"] == api.hash_id("voter-aaaaaaaa") and "voter-aaaaaaaa" not in str(sub)
-    assert sub["votes"] == [{"voterId": sub["authorId"], "dir": 1, "phase": 1}]  # placed with its author's +, in the POST
+    assert sub["votes"] == [{"voterId": sub["authorId"], "dir": 1, "phase": 0}]  # placed with its author's +, in the POST
     assert c.post("/api/submissions", json=SUB, headers=a).status_code == 201  # the author's retry: acknowledged as saved
     assert c.post("/api/submissions", json={**SUB, "widthM": 2}, headers=a).status_code == 409  # another drawing under that id
     assert c.post("/api/submissions", json=SUB, headers=b).status_code == 409  # someone else's
@@ -329,7 +329,7 @@ def test_a_failed_name_lookup_after_the_commit_still_answers_201(tmp_path, monke
 
     monkeypatch.setattr(api, "row_of", unreachable)
     r = c.post("/api/submissions", json=SUB, headers=A)
-    assert r.status_code == 201 and r.json()["votes"] == [{"voterId": r.json()["authorId"], "dir": 1, "phase": 1}]
+    assert r.status_code == 201 and r.json()["votes"] == [{"voterId": r.json()["authorId"], "dir": 1, "phase": 0}]
     assert c.post("/api/submissions", json=SUB, headers=A).status_code == 201
     assert len(c.get("/api/submissions").json()) == 1
 

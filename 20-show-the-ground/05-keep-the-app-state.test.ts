@@ -63,7 +63,7 @@ describe("the selection set", () => {
 describe("the new state and its setters", () => {
   it("starts with the contract's defaults", () => {
     const s = new App().state;
-    expect(s).toMatchObject({ groupMode: false, myPhase: 1, mapPhase: null, showAll: false, topMap: null, suggestion: null });
+    expect(s).toMatchObject({ groupMode: false, myPhase: 0, mapPhase: null, showAll: false, topMap: null, suggestion: null });
   });
 
   it("emits group-mode, my-phase, map-phase, show-all, top-map and suggestion only on change", () => {

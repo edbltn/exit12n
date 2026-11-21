@@ -297,3 +297,7 @@ describe("× is Back (Eric, 2026-11-20: \"clicking X is the same as back; it rev
     expect(heard).toEqual(["menu:open", "blank:pop", "menu:open", "blank:open"]);
   });
 });
+
+it("keeps an admin's turn-zero address", () => {
+  expect(viewOfAddress("?panel=top&phase=0", () => null)).toEqual({ kind: "top", phase: 0 });
+});

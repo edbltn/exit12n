@@ -36,21 +36,21 @@ describe("the debug panel", () => {
   const lines = debugLines({ me: me(), myPhase: 4, mapPhase: 1, maxPhase: 2, pageBuild: "abc123, release 7", apiBuild: "def456" });
   it("says my phase (the live one), what I placed and voted for, who I am, both builds and the map's phase of how many", () => {
     expect(lines).toEqual([
-      ["Phase", "4"], ["Objects placed", "2"], ["Votes cast", "5"], ["User id", "u-123"], ["Email", "boss@example.org"],
-      ["Page build", "abc123, release 7"], ["API build", "def456"], ["Map phase", "1 of 2"],
+      ["Turn", "4"], ["Objects placed", "2"], ["Votes cast", "5"], ["User id", "u-123"], ["Email", "boss@example.org"],
+      ["Page build", "abc123, release 7"], ["API build", "def456"], ["Map turn", "1 of 2"],
     ]);
   });
   it("says so where something is not known", () => {
     const l = debugLines({ me: me({ email: null }), myPhase: 1, mapPhase: null, maxPhase: null, pageBuild: "dev", apiBuild: null });
     expect(l.find(([k]: [string, string]) => k === "Email")![1]).toBe("none");
     expect(l.find(([k]: [string, string]) => k === "API build")![1]).toBe("not known");
-    expect(l.find(([k]: [string, string]) => k === "Map phase")![1]).toBe("not chosen yet");
+    expect(l.find(([k]: [string, string]) => k === "Map turn")![1]).toBe("not chosen yet");
   });
   it("is a list at its id, its words escaped", () => {
-    const html = debugHtml([["User id", "<u>"], ["Phase", "4"]]);
+    const html = debugHtml([["User id", "<u>"], ["Turn", "4"]]);
     expect(html).toMatch(/^<dl id="admin-debug"/);
     expect(html).toContain("<dt>User id</dt><dd>&lt;u&gt;</dd>");
-    expect(html).toContain("<dt>Phase</dt><dd>4</dd>");
+    expect(html).toContain("<dt>Turn</dt><dd>4</dd>");
   });
 });
 

@@ -234,6 +234,8 @@ const cellKey = (cx: number, cy: number) => (cx + 32768) * 65536 + (cy + 32768);
 /** The overlap of every pair of proposals that overlap at all, kept across runs by id and geometry key. */
 export class OverlapTable {
   private entries = new Map<string, Entry>();
+  private revision = 0;
+  private graphCache: { revision: number; theta: number; ids: string[]; removals: boolean[]; graph: number[][] } | null = null;
   private grid = new Map<number, string[]>();
   /** How many pairs have been measured exactly (for tests and the timing check). */
   measured = 0;
@@ -241,6 +243,28 @@ export class OverlapTable {
   /** Bring every given proposal up to date; ids not given are kept until forgotten. */
   sync(proposals: readonly TopProposal[]): void {
     for (const p of proposals) this.ensure(p);
+  }
+
+  /** Votes and turns can change without changing footprints. Reuse the graph only when geometry,
+   *  candidate order, removal flags and threshold all match; keep just the most recent graph. */
+  conflictGraph(proposals: readonly TopProposal[], index: ReadonlyMap<string, number>, theta: number): number[][] {
+    this.sync(proposals);
+    const old = this.graphCache;
+    if (old && old.revision === this.revision && old.theta === theta && old.ids.length === proposals.length &&
+        proposals.every((p, i) => p.id === old.ids[i] && !!p.removal === old.removals[i])) return old.graph;
+    const graph: number[][] = proposals.map(() => []);
+    const areas = proposals.map(p => this.area(p.id));
+    for (let i = 0; i < proposals.length; i++) {
+      if (proposals[i]!.removal) continue;
+      for (const [q, m2] of this.neighbours(proposals[i]!.id)) {
+        const k = index.get(q);
+        if (k === undefined || k <= i || proposals[k]!.removal) continue;
+        if (conflicts(m2, areas[i]!, areas[k]!, theta)) { graph[i]!.push(k); graph[k]!.push(i); }
+      }
+    }
+    for (const edges of graph) edges.sort((a, b) => a - b);
+    this.graphCache = { revision: this.revision, theta, ids: proposals.map(p => p.id), removals: proposals.map(p => !!p.removal), graph };
+    return graph;
   }
 
   /** The shared area of two proposals in m², measured once and kept. */
@@ -270,6 +294,7 @@ export class OverlapTable {
   forget(id: string): void {
     const e = this.entries.get(id);
     if (!e) return;
+    this.revision++;
     for (const c of e.cells) {
       const ids = this.grid.get(c)!;
       const i = ids.indexOf(id);
@@ -284,6 +309,7 @@ export class OverlapTable {
     const e = this.entries.get(p.id);
     if (e && e.key === p.geometryKey) return;
     if (e) this.forget(p.id);
+    this.revision++;
     const fp = footprintOf(p);
     const entry: Entry = { key: p.geometryKey, fp, cells: [], nb: new Map() };
     this.entries.set(p.id, entry);
