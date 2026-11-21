@@ -54,6 +54,7 @@ class Oracle:
         self.rng = random.Random(seed)
         self.serial = 0
         self.previous_me = {}
+        self.last_vote = {}
 
     def request(self, method, path, who, body=None):
         req = urllib.request.Request(self.api + path, method=method,
@@ -127,14 +128,19 @@ class Oracle:
         self.observe(step)
 
     def votes(self, direction, step):
-        jobs = [(who, self.rng.choice(list(self.rows))) for who in self.people]
+        jobs = [(who, self.last_vote.get(who) if direction == 0 and who in self.last_vote else self.rng.choice(list(self.rows))) for who in self.people]
         with futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             answers = list(pool.map(lambda x: self.request('POST', '/submissions/' + x[1] + '/vote', x[0], {'dir': direction}), jobs))
         for (who, sid), (status, row) in zip(jobs, answers):
             assert status == 200, (status, row)
+            self.trace.append({'step': step, 'visitor': who, 'method': 'POST', 'path': '/submissions/' + sid + '/vote', 'body': {'dir': direction}, 'response': row})
             if direction:
+                self.last_vote[who] = sid
                 vote = next(v for v in row['votes'] if v['voterId'] == self.author[who])
                 self.check('R4', vote.get('phase') == self.phase[who], step, vote, self.phase[who])
+            else:
+                self.check('R7', all(v['voterId'] != self.author[who] for v in row['votes']), step, row['votes'], 'removed this voter’s vote without changing phase')
+                self.last_vote.pop(who, None)
         self.observe(step)
 
     def run(self):
