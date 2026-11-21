@@ -144,3 +144,5 @@ Also here: `models/trees/` (City Edit's five tree models and their `lod/` levels
 Exit 12N place names are drawn only for on-board anchors and names that fit in full. Long or already truncated names are omitted.
 
 Outside the distance texture, Exit 12N evaluates actual edge distances. The former sentinel jump produced false cyan lines through derivative-based anti-aliasing.
+
+Phone coarsening runs in a short-lived worker using `31-coarsen-ground-buffers.ts`, allowing the rest of startup to continue. It retains shared edge midpoints to avoid cracks. The two coarse planes are within 2.5 cm of both the source and the retained-edge triangles, proving a 5 cm difference bound.

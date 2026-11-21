@@ -552,3 +552,5 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - Exit 12N no longer draws faint cyan marks beyond the board: shader distances stay continuous outside the coarse field (Eric, 11/21).
 
 - W 125th Street and Saint Clair Place are whole local road corridors on the restored board, with on-board voice destinations (Eric, 11/21).
+
+- Phone ground simplification retains shared edge vertices to prevent seams and runs off the main loading thread (Eric, 11/21).

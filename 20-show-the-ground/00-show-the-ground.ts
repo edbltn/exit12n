@@ -17,7 +17,7 @@ import { AREA, AREA_KEY, FEATURES, type Area } from "./12-know-the-area";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { COMPACT_STARTUP, GROUND_PHOTO } from "./15-read-the-data-files";
-import { coarsenPhoneGround } from "./31-coarsen-phone-ground";
+import { coarsenPhoneGroundOffThread } from "./31-coarsen-phone-ground";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { boardSkirtForArea } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
@@ -409,8 +409,12 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const raiseOnce = (): Promise<Structures> => (raising ??= raise());
   void (async () => {
     const textured = profile.time("textures", textureTheSurfaces(shared));
-    const laid = profile.time("streets", layTheStreets(shared)).then((l) => {
-      if (COMPACT_STARTUP && !GROUND_PHOTO) profile.timeSync("coarsen phone ground", () => coarsenPhoneGround(terrain.sets.flatMap((s) => s.tiles)));
+    const laid = profile.time("streets", layTheStreets(shared)).then(COMPACT_STARTUP && !GROUND_PHOTO ? async (l) => {
+      await profile.time("coarsen phone ground", coarsenPhoneGroundOffThread(terrain.sets.flatMap((s) => s.tiles)));
+      streets = l;
+      if (l) terrain.group.add(l.group);
+      app.state.streetsLoaded = true;
+    } : (l) => {
       streets = l;
       if (l) terrain.group.add(l.group);
       app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
@@ -507,8 +511,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     shadeStructures(raised.group);
     scene.add(raised.group);
     chromeParts.setCounts(raised.counts);
-    const places = namedPlaces(raised.site.features, region.landmarks);
-    groundText.setPlaces(COMPACT_STARTUP ? boardPlaceNames(places, (x, y) => region.contains(x, y)) : places);
+    groundText.setPlaces(COMPACT_STARTUP ? boardPlaceNames(namedPlaces(raised.site.features, region.landmarks), (x, y) => region.contains(x, y)) : namedPlaces(raised.site.features, region.landmarks));
     app.state.structuresLoaded = true;
     return raised;
   }
