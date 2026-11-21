@@ -22,7 +22,7 @@
   --plate-sheen: rgba(255, 255, 255, .07);
   --plate-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .08);
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
-  --control-height: 44px; --control-compact: 32px; --font-title: 15px; --label-column: 56px; --float-gutter: 10px; --panel-rail: 380px; --map-control-cell: 28px; --tool-size: 22px;
+  --control-height: 44px; --bar-control: 44px; --bar-radius: 4px; --bar-icon: 18px; --control-compact: 32px; --font-title: 15px; --label-column: 56px; --float-gutter: 10px; --panel-rail: 380px; --map-control-cell: 28px; --tool-size: 22px;
   --heat-gradient: linear-gradient(90deg, rgb(92,118,250), rgb(74,84,190) 18%, rgb(96,56,120) 25%, rgb(196,96,56) 51%, rgb(232,154,54) 74%, rgb(250,214,120) 89%, rgb(252,240,203));
   --z-map: 1; --z-overlay: 100; --z-chrome: 600; --z-dropdown: 700; --z-modal: 1000;
 }
@@ -757,7 +757,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .toolbar .logo { min-width: 0; }
   .toolbar .logo b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #bar-end .voice-slot, #bar-end .voice-slot:empty { display: inline-flex; flex: none; width: var(--control-height); }
-  #layers-button svg, .voice-mic svg, .voice-send svg, .dock-button.icon svg { width: 22px; height: 22px; }
+  #layers-button svg, .dock-button.icon svg { width: 22px; height: 22px; }
 
   /* the messages: rows of the bar's width, one look, the row with buttons first */
   #chrome > .status, #chrome > #voice-says { flex: 1 1 100%; max-width: none; box-sizing: border-box; }
@@ -937,13 +937,28 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .suggest-slot { left: 0; right: 0; max-width: none; bottom: var(--panel-inset-bottom, 0px); border-top: 1px solid var(--hairline); }
 }
 
+/* ── the one button (Eric, 2026-11-21: "make all buttons have similar branding / style"; 66-draw-a-map-button.ts) ───
+   An icon button on the map, in the bar, the cluster and voice mode, in both areas: 44 px square, an 18 px icon, 4 px
+   corners (--bar-radius), the plate's background and hairline. Pressed: the plate lifted and the ink's hairline.
+   Primary: the accent, once on a surface (data-primary). The page's one focus ring (:focus-visible, above) is its own. */
+.map-button { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: var(--bar-control); min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0;
+  border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
+  color: var(--ink-strong); font: inherit; line-height: 1; cursor: pointer; }
+.map-button svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
+.map-button:hover:not(:disabled) { background: var(--plate-tint); }
+.map-button[aria-pressed="true"] { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); color: var(--ink-strong); }
+.map-button[data-primary="true"] { border-color: var(--accent); background: var(--accent); color: #1b1b1b; }
+.map-button[data-primary="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--ink-strong)); }
+.map-button:disabled { opacity: .45; cursor: default; }
+.map-button .slash { display: none; }
+
 /* ── the one bar (Eric, 2026-11-20; 71-keep-one-bar.ts) ─────────────────────────────────────────────────────────────
    Only where the area has it (body[data-one-bar]: Exit 12N; every rule here starts with it, so Riverside's page is as it
    was). On screen, at every width: the name with the hamburger beside it, Add and the microphone. Every other control
    is a worded row of the hamburger, in three groups a gap apart. On the map: one cluster, bottom right, clear of the
    panel, and one line at its foot. One style for the bar and the cluster: 44 px high, 18 px icons, 8 px apart, 4 px
    corners, one border, one pressed state. */
-body[data-one-bar] { --bar-cap: 390px; --bar-control: 44px; --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; --bar-radius: 4px; --bar-icon: 18px; }
+body[data-one-bar] { --bar-cap: 390px; --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; }
 body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
 body[data-one-bar] .one-bar .logo, body[data-one-bar] .one-bar .bar-control { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box; min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0 var(--space-3); overflow: hidden; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -955,30 +970,25 @@ body[data-one-bar] .one-bar #tools { display: inline-flex; flex: none; min-width
 body[data-one-bar] .one-bar #voice-slot, body[data-one-bar] .one-bar #voice-slot:empty { display: inline-flex; flex: none; min-width: var(--bar-control); height: var(--bar-control); }
 
 /* the one control */
-body[data-one-bar] .one-bar .tool, body[data-one-bar] .map-button, body[data-one-bar] #map-line .tool, body[data-one-bar] .one-bar .voice-mic {
+body[data-one-bar] .one-bar .tool, body[data-one-bar] #map-line .tool {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box;
   width: auto; min-width: var(--bar-control); max-width: none; height: var(--bar-control); min-height: 0; margin: 0; padding: 0 var(--space-3); overflow: visible;
   border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong);
   font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; white-space: nowrap; cursor: pointer; }
 body[data-one-bar] .one-bar .tool[hidden] { display: none; }
-body[data-one-bar] #layers-button, body[data-one-bar] .map-button, body[data-one-bar] .one-bar .voice-mic { width: var(--bar-control); min-width: var(--bar-control); padding: 0; }
-body[data-one-bar] .map-button { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
-body[data-one-bar] .one-bar svg, body[data-one-bar] #layers-button svg, body[data-one-bar] .map-button svg, body[data-one-bar] .one-bar .voice-mic svg, body[data-one-bar] #map-cluster .voice-mic svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
+body[data-one-bar] #layers-button { width: var(--bar-control); min-width: var(--bar-control); padding: 0; }
+body[data-one-bar] .one-bar svg, body[data-one-bar] #layers-button svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 body[data-one-bar] .one-bar #city-edit svg { width: 36px; height: 22px; }
 body[data-one-bar] .one-bar .tool .glyph, body[data-one-bar] #map-line .tool .glyph { display: inline-block; width: var(--bar-icon); font-size: var(--bar-icon); line-height: 1; text-align: center; }
 body[data-one-bar] .one-bar .tool .preset-icon { width: var(--bar-icon); height: var(--bar-icon); }
-body[data-one-bar] .one-bar .tool:hover:not(:disabled), body[data-one-bar] .one-bar .voice-mic:hover { background: var(--hover-bg); }
-body[data-one-bar] .map-button:hover { background: var(--plate-tint); }
+body[data-one-bar] .one-bar .tool:hover:not(:disabled) { background: var(--hover-bg); }
 body[data-one-bar] .one-bar .tool.active, body[data-one-bar] .one-bar .tool[aria-pressed="true"] { background: var(--hover-bg-strong); border-color: var(--ink); color: var(--ink-strong); }
-body[data-one-bar] .map-button[aria-pressed="true"], body[data-one-bar] #locate[aria-pressed="true"] { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); color: var(--ink-strong); }
+body[data-one-bar] #locate[aria-pressed="true"] { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); color: var(--ink-strong); }
 body[data-one-bar] .one-bar .tool:disabled { opacity: .45; cursor: default; }
 /* the live dot is a word, not a control */
 body[data-one-bar] .one-bar .tool.live { min-width: 0; padding: 0 var(--space-1); border: 0; cursor: default; }
 body[data-one-bar] .one-bar .tool.live[hidden] { display: none; }
 /* the microphone at rest is the bar's button; in voice mode it is the stage's circle, as before */
-body[data-one-bar] .one-bar .voice { gap: 0; width: var(--bar-control); height: var(--bar-control); }
-body[data-one-bar] .one-bar .voice-mic::before { display: none; }
-body[data-one-bar] .one-bar .voice-mic.gliding { background: var(--accent); border-color: var(--accent); border-radius: 50%; color: var(--paper); }
 /* Add yields its word before the name; barWordsAt holds the policy in one place. */
 body[data-one-bar] .one-bar .tool.add { justify-content: flex-start; }
 body[data-one-bar] .one-bar[data-bar-words="name"] .tool.add, body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add { width: var(--bar-control); padding: 0; }
@@ -1011,6 +1021,8 @@ body[data-one-bar] #layers .view-head .tool.switch + .tool.switch { border-left:
 body[data-one-bar] #map-cluster { position: absolute; z-index: var(--z-chrome); right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); bottom: var(--float-gutter); display: flex; flex-direction: column; gap: var(--bar-gap); }
 body[data-one-bar] #map-line { position: absolute; z-index: var(--z-chrome); left: calc(var(--panel-inset-left, 0px) + (100% - var(--panel-inset-left, 0px) - var(--panel-inset-right, 0px)) / 2); bottom: var(--float-gutter); transform: translateX(-50%); display: flex; pointer-events: none; }
 body[data-one-bar] #map-line > * { pointer-events: auto; }
+/* while voice mode is up, its Send is the one primary on the screen: the line's accent steps back to the plain button */
+body[data-one-bar]:has(#voice-stage:not([hidden])) #map-line .tool.here { border-color: var(--plate-line); background: none; color: var(--ink-strong); font-weight: var(--weight-body); }
 body[data-one-bar] #map-line #tool-here-slot { display: flex; }
 body[data-one-bar] #map-line .tool.here { border-color: var(--accent); background: var(--accent); color: #1b1b1b; font-weight: var(--weight-strong); }
 body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--bar-control) + var(--bar-gap)); }
@@ -1077,7 +1089,7 @@ body[data-one-bar] .one-bar #tools .tool.add { justify-content: center; }
 body[data-one-bar] .one-bar #account-bar-slot { order: 6; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
 body[data-one-bar] .one-bar #bar-account-button { overflow: hidden; font-size: 0; }
 body[data-one-bar] #map-cluster #voice-slot { display: flex; width: var(--bar-control); height: var(--bar-control); }
-body[data-one-bar] #map-cluster #voice-slot .voice-mic { width: var(--bar-control); height: var(--bar-control); padding: 0; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: var(--plate-bg); }
+body[data-one-bar] #map-cluster .voice { gap: 0; }
 /* Riverside keeps its existing bar, with the same compact first mark. */
 body:not([data-one-bar]) #toolbar .city-edit.area-mark { display: inline-flex; align-items: center; justify-content: center; width: 79px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-strong); }
 body:not([data-one-bar]) #toolbar .city-edit.area-mark svg { width: 79px; height: 44px; }

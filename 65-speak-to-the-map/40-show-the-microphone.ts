@@ -1,11 +1,13 @@
-// The microphone: a circle in whatever slot the chrome gives it (the top bar's right end), mounted by one call
-// (`speakToTheMap`). Tap it and it glides down to the bottom of the screen and listens: that is voice mode (Eric,
-// 2026-11-16). A second circle of the same size stands beside it, with an arrow. What is heard shows in full over the
-// map, like subtitles: no box, as many lines as it needs, above the circles. A tap on the voice circle mutes the
-// microphone and stays in voice mode; another tap unmutes it. If the recognizer ends by itself (a pause), it is started
-// again and the words go on from where they were. Nothing is acted on until the arrow is tapped: then the circle
-// glides back up to the bar and everything heard in this voice mode goes, as one line, to the flow (30), which does
-// one thing from the closed list (10) or asks for one tap on Confirm. The arrow with nothing heard just leaves.
+// The microphone: a button in whatever slot the chrome gives it (the map's cluster, bottom right: the one button
+// style, drawn by 20-show-the-ground/66), mounted by one call (`speakToTheMap`). Tap it and that is voice mode, and the
+// microphone stays exactly where it is, pressed (Eric, 2026-11-21; before it glided down to the bottom of the screen).
+// A second control stands in the middle of the map for as long as the mode lasts, of the same buttons: mute, send
+// (the primary) and leave. What is heard shows in full over the map, like subtitles: no box, as many lines as it
+// needs, above the buttons. The mute switch mutes the microphone and stays in voice mode; pressed again it unmutes. If
+// the recognizer ends by itself (a pause), it is started again and the words go on from where they were. Nothing is acted
+// on until send is tapped: then the live controls go and everything heard in this voice mode goes, as one line, to the
+// flow (30), which does one thing from the closed list (10) or asks for one tap on Confirm. Send with nothing heard
+// just leaves, and so does leave (or a tap on the pressed microphone) with something heard: that is thrown away.
 // What the flow says back (a question, a failure) shows where `says` names, under the bar; so does the line to type
 // in. The browser's own speech recognition does the listening (the Web Speech API); this page never touches the audio
 // and stores none. Where the browser has no speech recognition (Chrome on an iPhone, Firefox) or the microphone is
@@ -14,7 +16,9 @@
 import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
+import { iconSvg, mapButtonHtml } from "@show-the-ground/66-draw-a-map-button";
 import { askForADecision, askForAPlace, askForRouteEnds } from "./20-ask-for-a-decision";
+import { voiceControls } from "./39-pick-the-voice-controls";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
 import { NOTICE, TOLD_KEY, type Turn, type TurnLog } from "./35-record-each-turn";
 import { endTheListening, heardIn, joinWords, type HeardResult } from "./38-gather-the-words";
@@ -55,17 +59,17 @@ const LINE_MS = 5000;
 /** How long the sentence about the voice log stays, the first time the microphone is tapped on a device. */
 const NOTICE_MS = 12_000;
 
-/** How long the circle's glide takes, down to the bottom and back up to the bar (none when the motion is reduced). */
-const GLIDE_MS = 200;
 /** A listening that ends this soon with nothing heard, three times running, is not a pause: the microphone is muted. */
 const QUICK_END_MS = 400;
-/** Voice mode's circles (px across) and one line of its words (px high), as the stylesheet draws them (45). */
-const CIRCLE_PX = 60, LINE_PX = 26;
+/** Voice mode's buttons (px high: the one button, 90's --bar-control) and one line of its words (px high), as the stylesheet draws them (45). */
+const BUTTON_PX = 44, LINE_PX = 26;
 
-/** The microphone, struck through while it is muted. */
-const MIC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11h-2z"/><path class="slash" d="M4 3l16 18" stroke="currentColor" stroke-width="2" fill="none"/></svg>`;
+/** The microphone (24-unit drawing), struck through while it is muted. */
+const MIC = iconSvg(`<path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11h-2z"/><path class="slash" d="M4 3l16 18" stroke="currentColor" stroke-width="2" fill="none"/>`, 24);
 /** An arrow, up: send what was said. */
-const ARROW = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 19V6M6 12l6-6 6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ARROW = iconSvg(`<path d="M12 19V6M6 12l6-6 6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`, 24);
+/** A cross: leave voice mode, nothing sent. */
+const CROSS = iconSvg(`<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>`, 24);
 
 function plainLine(error: string): string {
   if (error === "no-speech") return "Didn't catch that";
@@ -90,7 +94,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   let typing = !Rec;
   const root = document.createElement("div");
   root.className = "voice";
-  root.innerHTML = `<button type="button" class="voice-mic" id="voice-mic" aria-pressed="false">${MIC}</button>`
+  root.innerHTML = mapButtonHtml({ id: "voice-mic", label: "Speak a command", icon: MIC, pressed: false, className: "voice-mic" })
     + `<p class="voice-line" id="voice-line" aria-live="polite" hidden><span class="voice-words"></span>`
     + `<button type="button" class="voice-confirm" id="voice-confirm" hidden>Confirm</button>`
     + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>×</button></p>`
@@ -98,16 +102,21 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     + ` aria-label="Type a command" placeholder="Where to? e.g. the 96th St steps" maxlength="200"><button type="submit">Go</button></form>`
     + `<p class="voice-note" id="voice-note" hidden></p>`;
   host.append(root);
-  // voice mode's stage, over the page: the subtitles, then the two circles side by side (the voice circle comes to
-  // `.voice-mic-place` while the mode lasts). Above the bottom bar, which does not move.
+  // voice mode's stage, over the page: the subtitles, then the live controls in the middle of the map (mute, send, leave:
+  // the one button, as the cluster's). Above the bottom bar, which does not move. The microphone itself stays in its slot.
   const stage = document.createElement("div");
   stage.className = "voice-stage"; stage.id = "voice-stage"; stage.hidden = true;
   stage.innerHTML = `<p class="voice-subtitles" id="voice-subtitles" aria-live="polite"></p>`
-    + `<div class="voice-circles"><span class="voice-mic-place"></span><button type="button" class="voice-send" id="voice-send" aria-label="Send what you said">${ARROW}</button></div>`;
+    + `<div class="voice-live" id="voice-live" role="group" aria-label="Voice mode">`
+    + mapButtonHtml({ id: "voice-mute", label: "Mute the microphone", icon: MIC, pressed: false, className: "voice-mute" })
+    + mapButtonHtml({ id: "voice-send", label: "Send what you said", icon: ARROW, primary: true, className: "voice-send" })
+    + mapButtonHtml({ id: "voice-close", label: "Leave voice mode", icon: CROSS, className: "voice-close" })
+    + `</div>`;
   document.body.append(stage);
   const subtitles = stage.querySelector<HTMLElement>(".voice-subtitles")!;
-  const micPlace = stage.querySelector<HTMLElement>(".voice-mic-place")!;
+  const muteButton = stage.querySelector<HTMLButtonElement>(".voice-mute")!;
   const arrow = stage.querySelector<HTMLButtonElement>(".voice-send")!;
+  const closeButton = stage.querySelector<HTMLButtonElement>(".voice-close")!;
   const turns = opts.turns;
   const note = root.querySelector<HTMLElement>(".voice-note")!;
   note.textContent = NOTICE;
@@ -135,7 +144,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   const openTyping = () => { form.hidden = false; line.hidden = true; input.focus(); };
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // ── voice mode: from the tap on the circle to the arrow ──
+  // ── voice mode: from the tap on the microphone to send (or leave) ──
   let inVoice = false, muted = false, sending = false;
   /** The words of the listenings that have ended, and of the one under way. */
   let committed = "", session = "";
@@ -146,10 +155,15 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   const heardSoFar = () => joinWords(committed, session);
 
   const paint = () => {
+    const c = voiceControls({ inVoice, muted, typing });
     root.dataset.mode = inVoice ? "voice" : "rest";
-    mic.dataset.muted = String(inVoice && muted);
-    mic.setAttribute("aria-pressed", String(inVoice && !muted));
-    mic.setAttribute("aria-label", typing ? "Type a command" : !inVoice ? "Speak a command" : muted ? "Turn the microphone back on" : "Mute the microphone");
+    mic.setAttribute("aria-pressed", String(c.mic.pressed));
+    mic.setAttribute("aria-label", c.mic.label);
+    mic.title = c.mic.label;
+    muteButton.setAttribute("aria-pressed", String(c.mute.pressed));
+    muteButton.setAttribute("aria-label", c.mute.label);
+    muteButton.title = c.mute.label;
+    stage.hidden = !c.live;
     const said = heardSoFar();
     subtitles.textContent = said || (muted ? "The microphone is muted" : "Listening…");
     subtitles.dataset.waiting = String(!said);
@@ -178,21 +192,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (text) void flow.heard(text, turns?.begin("typed") ?? null);
   });
 
-  const reduced = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
-  /** The circle has just been put somewhere else: draw it from where it was to where it is, in a fifth of a second. */
-  const glide = (from: DOMRect) => {
-    const to = mic.getBoundingClientRect();
-    if (reduced() || typeof mic.animate !== "function" || !from.width || !to.width) return;
-    const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
-    // on its way it looks as it does in voice mode (the bar's thin ring cannot be seen over the map), until it lands
-    mic.classList.add("gliding");
-    flight?.cancel(); // one flight at a time: a way back that starts before the way down has landed takes over from it
-    const mine = flight = mic.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: "ease-out" });
-    const landed = () => { if (flight === mine) { flight = null; mic.classList.remove("gliding"); } };
-    mine.finished.then(landed, landed);
-  };
-  let flight: Animation | null = null;
-  /** The circles stand just above whatever is at the bottom of the screen: the bottom bar and, on a phone, the line
+  /** The live controls stand just above whatever is at the bottom of the screen: the bottom bar and, on a phone, the line
    *  above it (the hint, "Put it where I'm standing"), or a sheet that is up (a card, the menu). Nothing moves for
    *  them, and they and the words above them cover no control. Kept up to date while the mode lasts. */
   const standTheStage = () => {
@@ -206,19 +206,21 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     const dock = document.getElementById("dock");
     see(dock, phone && dock ? dock.getBoundingClientRect().height + 8 : 0);
     // with the one bar there is no dock: on a phone the map's cluster and its line stand at the bottom
-    if (phone) { see(document.getElementById("map-cluster")); see(document.getElementById("map-line")); }
-    // (on a phone these are the one sheet; on a desk they are windows beside the map, and the circles keep clear of the bar alone)
+    if (phone) { see(document.getElementById("map-cluster")); see(document.getElementById("map-line")); see(document.querySelector("#map-line .first-hint")); }
+    // (on a phone these are the one sheet; on a desk they are windows beside the map, and the live controls keep clear of the bar alone)
     if (phone) for (const sheet of document.querySelectorAll(SHEETS)) see(sheet);
-    // Between the top bar and whatever is at the bottom there must be room for the circles and a line of words. Where a
-    // tall sheet leaves less (a card with Details open on a small phone, a phone on its side), the circles stand at the
+    // the tip about moving the view stands along the bottom on a desk, and the controls stand above it
+    see(document.getElementById("camera-tip"));
+    // Between the top bar and whatever is at the bottom there must be room for the live controls and a line of words. Where a
+    // tall sheet leaves less (a card with Details open on a small phone, a phone on its side), the controls stand at the
     // bottom edge instead, over the sheet's foot: they cover it for as long as he speaks, but never the top bar.
     const bar = document.getElementById("toolbar")?.getBoundingClientRect().bottom ?? 0;
-    const room = top - 12 - bar - 8, need = CIRCLE_PX + 12 + LINE_PX;
+    const room = top - 12 - bar - 8, need = BUTTON_PX + 12 + LINE_PX;
     const fits = top < window.innerHeight && room >= need;
     const bottom = fits ? `${Math.round(window.innerHeight - top + 12)}px` : "";
     if (stage.style.bottom !== bottom) stage.style.bottom = bottom;
-    // the words take what room is left above the circles, and keep the latest lines in view
-    const words = `${Math.max(LINE_PX, Math.round((fits ? room : window.innerHeight - bar - 8 - 16) - CIRCLE_PX - 12))}px`;
+    // the words take what room is left above the controls, and keep the latest lines in view
+    const words = `${Math.max(LINE_PX, Math.round((fits ? room : window.innerHeight - bar - 8 - 16) - BUTTON_PX - 12))}px`;
     if (stage.style.getPropertyValue("--words-room") !== words) stage.style.setProperty("--words-room", words);
   };
   let standing: ReturnType<typeof setInterval> | null = null;
@@ -266,7 +268,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       if (!inVoice || muted) { paint(); return; }
       // it ended by itself (a pause, the phone's own limit): voice mode stays and it listens again. An ending that
       // keeps coming at once with nothing heard (no connection, a phone that will not start unless tapped) mutes
-      // the microphone instead, and a tap on the circle starts it again.
+      // the microphone instead, and a tap on the mute switch starts it again.
       quickEnds = !any && performance.now() - began < QUICK_END_MS ? quickEnds + 1 : 0;
       if (lastError === "network" || quickEnds >= 3) muted = true;
       else { try { listen(); } catch { muted = true; } }
@@ -279,17 +281,12 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   const enter = () => {
     inVoice = true; muted = false; sending = false; committed = ""; session = ""; confidence = null; lastError = ""; quickEnds = 0;
     turn = turns?.begin("speech", navigator.language || "en-US") ?? null;
-    const from = mic.getBoundingClientRect();
     standTheStage();
     if (standing === null) standing = setInterval(standTheStage, 250);
-    stage.hidden = false;
-    micPlace.append(mic);
     stage.prepend(note); // the first-use sentence, when it is showing, reads where the subtitles do
     flow.listening();
-    paint();
-    glide(from);
-    // The listening is started from the tap itself, while the circle is still on its way down: a phone starts its
-    // microphone only from a tap, and 200 ms later is no longer one.
+    paint(); // the live controls appear; the microphone stays where it is, pressed
+    // The listening is started from the tap itself: a phone starts its microphone only from a tap.
     try { listen(); } catch (e) {
       console.warn("Starting speech recognition", e);
       const t = turn;
@@ -302,14 +299,10 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (!inVoice) return;
     inVoice = false; muted = false; sending = false;
     if (standing !== null) { clearInterval(standing); standing = null; }
-    const from = mic.getBoundingClientRect();
-    root.prepend(mic);
-    stage.hidden = true;
     says.append(note);
-    paint();
-    glide(from);
+    paint(); // the live controls go; the microphone is at rest
   };
-  /** The arrow: the recognizer hands over its last words, the circle goes back up, and the whole line is acted on. */
+  /** Send: the recognizer hands over its last words, the live controls go, and the whole line is acted on. */
   const send = () => {
     if (!inVoice) return;
     if (rec) {
@@ -333,15 +326,31 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   };
   arrow.addEventListener("click", send);
 
+  /** Leave voice mode with nothing sent: what was heard is thrown away, and its record says so. */
+  const close = () => {
+    if (!inVoice || sending) return;
+    const r = rec;
+    rec = null; // so its end, which a stop brings, is not heard
+    if (r) { try { r.abort(); } catch { /* already gone */ } }
+    const t = turn;
+    turn = null;
+    leave();
+    flow.idle();
+    void t?.end({ did: "error", action: null, line: "", error: "left voice mode" });
+  };
+  closeButton.addEventListener("click", close);
+
+  /** Mute and unmute: the mode stays, and so do the words. */
+  muteButton.addEventListener("click", () => {
+    if (!inVoice || sending) return;
+    muted = !muted;
+    if (muted) { const r = rec; if (r) endTheListening(r, () => rec !== r, () => r.onend?.()); } // muted is not listening: one that will not stop is aborted
+    else { quickEnds = 0; lastError = ""; try { listen(); } catch { muted = true; } }
+    paint();
+  });
+
   mic.addEventListener("click", () => {
-    if (inVoice) { // mute and unmute; the mode stays, and so do the words
-      if (sending) return;
-      muted = !muted;
-      if (muted) { const r = rec; if (r) endTheListening(r, () => rec !== r, () => r.onend?.()); } // muted is not listening: one that will not stop is aborted
-      else { quickEnds = 0; lastError = ""; try { listen(); } catch { muted = true; } }
-      paint();
-      return;
-    }
+    if (inVoice) { close(); return; } // the pressed microphone is a switch: pressed again, voice mode is left
     tellOnce();
     if (typing || !Rec) { if (form.hidden) openTyping(); else form.hidden = true; return; }
     enter();

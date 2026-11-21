@@ -293,7 +293,7 @@ try {
         const parts = ["voice-subtitles", "voice-note"].map((id) => { const el = document.getElementById(id), r = el?.getBoundingClientRect(); return { id, shown: shown(el), inSays: !!el && stage.contains(el), top: r?.top, bottom: r?.bottom, text: el?.innerText.trim().slice(0, 90) }; });
         const top = (id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === el || el.contains(hit)); };
         return { barBottom: bar.bottom, parts, micOnTop: top("voice-mic"), moreOnTop: top("layers-button"), pressed: document.getElementById("voice-mic").getAttribute("aria-pressed"), focused: document.activeElement?.id || document.activeElement?.tagName,
-          micTop: document.getElementById("voice-mic").getBoundingClientRect().top };
+          liveTop: document.getElementById("voice-send").getBoundingClientRect().top };
       });
       scales.push(await scale(page));
       await shot(page, "3-microphone-in-use");
@@ -307,8 +307,8 @@ try {
       const after = await page.evaluate(() => ({ ...window.exit12n.state.layers }));
       const shownParts = use.parts.filter((x) => x.shown);
       // the first-use sentence is there only where the build keeps a voice log (Riverside and staging; not Exit 12N)
-      const ok = use.pressed === "true" && shownParts.some((x) => x.id === "voice-subtitles") && shownParts.every((x) => x.inSays && x.top >= use.barBottom - 1 && x.bottom <= use.micTop + 1) && use.micOnTop && use.moreOnTop && scales.every((s) => s === 1) && before.trees && !after.trees;
-      say("Microphone in use", ok, `${shownParts.map((x) => `"${x.text}"`).join(" and ")} over the map, above the circle (which is ${Math.round(use.micTop)} px down) and under the bar, the hamburger uncovered, nothing focused but ${use.focused}; scale ${scales.join(", ")} through the turn; "hide the trees" hid them${view.line ? ` ("${view.line}")` : ", with no narration"}`, JSON.stringify({ use, scales, view, before, after }));
+      const ok = use.pressed === "true" && shownParts.some((x) => x.id === "voice-subtitles") && shownParts.every((x) => x.inSays && x.top >= use.barBottom - 1 && x.bottom <= use.liveTop + 1) && use.micOnTop && use.moreOnTop && scales.every((s) => s === 1) && before.trees && !after.trees;
+      say("Microphone in use", ok, `${shownParts.map((x) => `"${x.text}"`).join(" and ")} over the map, above the live controls (which are ${Math.round(use.liveTop)} px down) and under the bar, the hamburger uncovered, nothing focused but ${use.focused}; scale ${scales.join(", ")} through the turn; "hide the trees" hid them${view.line ? ` ("${view.line}")` : ", with no narration"}`, JSON.stringify({ use, scales, view, before, after }));
       await page.evaluate(() => window.exit12n.voice.hear("show the trees")).catch(() => undefined);
     });
     await page.context().close();

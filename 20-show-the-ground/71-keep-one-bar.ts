@@ -8,10 +8,11 @@
 // the rest (Your name, How to move the view, About this map, Export). A control keeps its id as a row.
 // The bottom dock is gone. On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home,
 // Show where I am (a phone: Home and Show where I am, since a pinch zooms), and one line at the bottom for "Put it
-// where I'm standing" and the first visit's hint. One style for the bar and the cluster (90-style-the-page.css, "the
-// one bar"): 44 px high, 18 px icons, 8 px apart, 4 px corners.
+// where I'm standing" and the first visit's hint. One style for the bar, the cluster and voice mode's buttons (66-draw-a-map-button.ts, and 90-style-the-page.css, "the one
+// button" and "the one bar"): 44 px high, 18 px icons, 4 px corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
+import { iconSvg, mapButtonHtml } from "./66-draw-a-map-button";
 
 /** What stays on screen in the bar, after City Edit and the hamburger. */
 export const ON_SCREEN = ["back", "forward", "undo", "redo", "add", "account"] as const;
@@ -48,7 +49,7 @@ export interface OneBar {
   line: HTMLElement;
 }
 
-const svg = (body: string) => `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">${body}</svg>`;
+const svg = (body: string) => iconSvg(body);
 const PLUS = svg(`<path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.6" fill="none"/>`);
 const MINUS = svg(`<path d="M3 9h12" stroke="currentColor" stroke-width="1.6" fill="none"/>`);
 const HOME = svg(`<path d="M2.5 8.5 9 3l6.5 5.5M4.5 7.5V15h3.5v-4h2v4h3.5V7.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
@@ -135,9 +136,9 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   const cluster = Object.assign(document.createElement("div"), { id: "map-cluster" });
   cluster.setAttribute("role", "group");
   cluster.setAttribute("aria-label", "The map");
-  cluster.innerHTML = `<button type="button" class="map-button" id="zoom-in" data-zoom="in" title="Zoom in" aria-label="Zoom in">${PLUS}</button>`
-    + `<button type="button" class="map-button" id="zoom-out" data-zoom="out" title="Zoom out" aria-label="Zoom out">${MINUS}</button>`
-    + `<button type="button" class="map-button" id="zoom-home" data-zoom="home" title="Home view" aria-label="Home view">${HOME}</button>`;
+  cluster.innerHTML = mapButtonHtml({ id: "zoom-in", label: "Zoom in", icon: PLUS, data: { zoom: "in" } })
+    + mapButtonHtml({ id: "zoom-out", label: "Zoom out", icon: MINUS, data: { zoom: "out" } })
+    + mapButtonHtml({ id: "zoom-home", label: "Home view", icon: HOME, data: { zoom: "home" } });
   cluster.querySelectorAll<HTMLButtonElement>("button[data-zoom]").forEach((b) => b.addEventListener("click", () => hooks.zoom(b.dataset.zoom as "in" | "out" | "home")));
   const line = Object.assign(document.createElement("div"), { id: "map-line" });
   document.body.append(line, cluster);

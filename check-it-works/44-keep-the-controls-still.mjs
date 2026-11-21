@@ -7,14 +7,14 @@
 //   Still: every persistent control (the top bar's, the bottom bar's, the location button) has the same rectangle,
 //     within half a pixel, in every state in which it shows. A state in which a sheet covers the bottom bar on purpose
 //     is named in COVERS below; there the bottom bar's controls may be hidden, never somewhere else, and they are back
-//     where they were when the sheet closes. The top bar's are never hidden or covered once the map is up. The voice
-//     circle leaves the bar in voice mode because he tapped it: the one named exception.
+//     where they were when the sheet closes. The top bar's are never hidden or covered once the map is up. The microphone
+//     does not move in voice mode either (Eric, 2026-11-21): the live controls come to the middle of the map.
 //   No shift: through every transition the browser reports no layout shift inside the bars (Chromium's layout-shift
 //     entries), so nothing in them changes size when a label or an icon changes.
 //   Aligned: in each bar the controls share a height and a top edge; the quick buttons (the trees, the location
 //     button, Add) are evenly spaced, and Top proposals stands clear of them; the left and right margins match each
 //     other and the other bar's; the two bars' controls are one height; every margin and gap is a whole number of
-//     4 px steps; the two voice circles are one size, side by side, centred.
+//     4 px steps; the three live voice buttons are one size, side by side, centred.
 //   One sheet: the menu, the Add window, a proposal's card (Details open or not), the Top proposals, the hotspots, the
 //     name plate, the tip and About all come up as the same sheet: the same left, right and bottom edges, under the top
 //     bar, never over it, and one at a time (the tip opened over a card puts the card away while it is up).
@@ -184,7 +184,7 @@ const COLLECT = () => {
     controls.push({ key: el.id || `${regionOf(el)} ${el.tagName.toLowerCase()} "${text}"`, id: el.id || null, text, region: regionOf(el), top, under: top ? null : (hit ? hit.id || String(hit.className).split(" ")[0] || hit.tagName.toLowerCase() : "nothing"), ...box(el), ...seen(el) });
   }
   const regions = {};
-  for (const sel of [...REGIONS, "#voice-subtitles", ".voice-circles", "#voice-send", "#first-hint", "#you-are-here", "#tool-here", "#toolbar .logo", ".dock-start", ".dock-end", "#voice-line", "#voice-note"]) {
+  for (const sel of [...REGIONS, "#voice-subtitles", ".voice-live", "#voice-mute", "#voice-send", "#voice-close", "#first-hint", "#you-are-here", "#tool-here", "#toolbar .logo", ".dock-start", ".dock-end", "#voice-line", "#voice-note"]) {
     const el = document.querySelector(sel);
     if (el && shown(el)) regions[sel] = box(el);
   }
@@ -368,7 +368,7 @@ async function walk(size, shotDir, nth = 0) {
   // voice mode
   await capture("voice-listening", async () => { await tapAt(page, "#voice-mic"); await page.waitForFunction(() => window.exit12n.voice.mode().on && !!window.__listening, null, { timeout: 5_000 }); }, { rest: false });
   await capture("voice-three-lines", async () => { await page.evaluate(() => window.__say("put a bench by the 96th Street steps and turn it to face the river so people can watch the boats")); }, { rest: false });
-  await capture("voice-muted", async () => { await tapAt(page, "#voice-mic"); await page.waitForFunction(() => window.exit12n.voice.mode().muted, null, { timeout: 5_000 }); });
+  await capture("voice-muted", async () => { await tapAt(page, "#voice-mute"); await page.waitForFunction(() => window.exit12n.voice.mode().muted, null, { timeout: 5_000 }); });
   const sayAndSend = async (text) => {
     await tapAt(page, "#voice-mic");
     await page.waitForFunction(() => !!window.__listening, null, { timeout: 5_000 });
@@ -424,9 +424,8 @@ function judge(size, snaps) {
     for (const s of snaps) {
       if (s.state === "rest" || s.error) continue;
       const c = find(s, key);
-      const mayHide = s.state === "loading" || (COVERS.has(s.state) && !TOP_BAR.has(key)), movedByHim = key === "voice-mic" && VOICE.has(s.state);
-      if (!c) { if (!mayHide && !movedByHim) still.push(`${key} is gone in ${s.state}`); continue; }
-      if (movedByHim) continue;
+      const mayHide = s.state === "loading" || (COVERS.has(s.state) && !TOP_BAR.has(key));
+      if (!c) { if (!mayHide) still.push(`${key} is gone in ${s.state}`); continue; }
       if (!sameBox(c, at)) still.push(`${key} is at ${fmt(c)} in ${s.state}, ${fmt(at)} at rest`);
       else if (!c.top && !mayHide) still.push(`${key} is under ${c.under} in ${s.state}`);
     }
@@ -461,14 +460,15 @@ function judge(size, snaps) {
   if (bar && top.length && !near(top[top.length - 1].x + top[top.length - 1].w, bar.x + bar.w, 1.5)) aligned.push(`the hamburger ends at ${top[top.length - 1].x + top[top.length - 1].w}, the bar at ${bar.x + bar.w}`);
   const listening = snaps.find((s) => s.state === "voice-listening" && !s.error);
   if (listening) {
-    const mic = find(listening, "voice-mic"), send = find(listening, "voice-send");
-    if (!mic || !send) aligned.push("voice mode: the two circles are not both on screen");
+    const mute = find(listening, "voice-mute"), send = find(listening, "voice-send"), close = find(listening, "voice-close"), mic = find(listening, "voice-mic");
+    if (!mute || !send || !close) aligned.push("voice mode: mute, send and leave are not all on screen");
     else {
-      if (!near(mic.w, send.w) || !near(mic.h, send.h) || !near(mic.w, mic.h)) aligned.push(`the voice circles are ${mic.w}×${mic.h} and ${send.w}×${send.h}`);
-      if (!near(mic.y, send.y)) aligned.push(`the voice circles sit at ${mic.y} and ${send.y}`);
-      if (!near((mic.x + send.x + send.w) / 2, listening.vw / 2, 1)) aligned.push(`the voice circles are centred on ${(mic.x + send.x + send.w) / 2}, the screen on ${listening.vw / 2}`);
-      if (bottom.length && mic.y + mic.h > bottom[0].y) aligned.push("the voice circles reach into the bottom bar");
+      for (const c of [mute, send, close]) if (!near(c.w, 44) || !near(c.h, 44)) aligned.push(`a live control is ${c.w}×${c.h}, not 44×44`);
+      if (!near(mute.y, send.y) || !near(send.y, close.y)) aligned.push(`the live controls sit at ${mute.y}, ${send.y} and ${close.y}`);
+      if (!near((mute.x + close.x + close.w) / 2, listening.vw / 2, 1)) aligned.push(`the live controls are centred on ${(mute.x + close.x + close.w) / 2}, the screen on ${listening.vw / 2}`);
+      if (bottom.length && send.y + send.h > bottom[0].y) aligned.push("the live controls reach into the bottom bar");
     }
+    if (mic && !sameBox(mic, find(rest, "voice-mic"))) aligned.push(`voice mode: the microphone is at ${fmt(mic)}, ${fmt(find(rest, "voice-mic"))} at rest`);
   }
   // One sheet
   const edges = [];

@@ -1,5 +1,5 @@
 /* The microphone and its one line (40-show-the-microphone.ts), in the page's own tokens (20-show-the-ground/90-style-the-page.css).
-   It sits in the top bar's #voice-slot (a circle in a cell the size of the bar's other button), and what it says goes
+   It sits in #voice-slot (the map's cluster, as a button of the same size as the others), and what it says goes
    under the bar (#voice-says, laid out in the page's stylesheet). */
 .voice { display: flex; align-items: center; gap: var(--space-2); pointer-events: auto; }
 .voice-type { display: flex; gap: var(--space-1); margin: 0; }
@@ -7,9 +7,6 @@
 .voice-type input { width: min(62vw, 300px); min-height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: 0;
   background: var(--paper); color: var(--ink-strong); font: inherit; font-size: 16px; } /* 16px: Safari zooms the page into a smaller field */
 .voice-type button { min-height: var(--control-compact); padding: 0 var(--space-3); border: 0; background: var(--accent); color: var(--paper); font: inherit; font-weight: var(--weight-strong); cursor: pointer; }
-.voice-mic { width: var(--control-height); height: var(--control-height); flex: none; display: grid; place-items: center; padding: 0; border-radius: 50%;
-  border: 1px solid var(--plate-line); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); color: var(--ink); cursor: pointer; }
-.voice-mic:hover { color: var(--ink-strong); }
 /* the line is text, not a panel: the page's own plain background behind it, for legibility over the map */
 .voice-line { display: flex; align-items: center; gap: var(--space-2); margin: 0; max-width: min(70vw, 360px); min-height: var(--control-compact); padding: 0 var(--space-2);
   background: var(--paper); color: var(--ink-strong); font-size: var(--font-secondary); }
@@ -23,16 +20,21 @@
 .voice-note { position: absolute; top: calc(100% + var(--space-1)); left: 0; width: min(78vw, 340px); margin: 0; padding: var(--space-1) var(--space-2);
   background: var(--paper); color: var(--ink-strong); font-size: var(--font-secondary); line-height: 1.5; }
 .voice-note[hidden] { display: none; }
-/* in the top bar: the button is the bar's cell (a finger's full target), the circle is drawn inside it; the cell keeps
-   its place while the circle is away in voice mode, so nothing in the bar moves */
+/* The microphone and every button of voice mode are the one button (.map-button: 20-show-the-ground/66, 90's "the one
+   button"); nothing of their look is set here. The microphone sits in the map's cluster, where it stays in voice mode
+   (pressed). In Riverside's top bar it is the bar's cell, the button drawn inside it with the cell's hairlines, the same
+   corners. */
 .toolbar .voice { gap: 0; width: var(--control-height); height: var(--control-height); }
-.toolbar .voice-mic { position: relative; width: var(--control-height); height: var(--control-height); border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: 50%; }
+.toolbar .voice-mic { position: relative; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.toolbar .voice-mic:hover:not(:disabled) { background: var(--hover-bg); }
+.toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); }
+.toolbar .voice-mic[aria-pressed="true"] { background: none; }
+.toolbar .voice-mic[aria-pressed="true"]::before { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); }
 .toolbar .voice-mic svg { position: relative; }
-/* voice mode (Eric, 2026-11-16): the voice circle and the arrow's circle, the same size, side by side at the bottom
-   centre, above the bottom bar (40 sets `bottom` from where the bar is); over them what is heard, in full, like
-   subtitles: no box, white letters with a dark edge so they read on grass, paving and water, as many lines as they
-   need, the latest kept in view. The stage takes no taps but the circles'. */
+/* voice mode (Eric, 2026-11-16, and 2026-11-21: the microphone stays where it is): the live controls, three of the one
+   button, stand in the middle of the map at the bottom, above the bottom bar (40 sets `bottom` from where the bar is);
+   over them what is heard, in full, like subtitles: no box, white letters with a dark edge so they read on grass, paving
+   and water, as many lines as they need, the latest kept in view. The stage takes no taps but the controls'. */
 .voice-stage { position: fixed; left: 0; right: 0; bottom: calc(var(--safe-bottom, 0px) + 16px); z-index: var(--z-modal); display: flex; flex-direction: column; align-items: center;
   gap: var(--space-3); padding: 0 var(--space-4); pointer-events: none; touch-action: pan-x pan-y; }
 .voice-stage[hidden] { display: none; }
@@ -41,17 +43,9 @@
 .voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: min(45vh, var(--words-room, 45vh)); overflow: hidden; font-size: 18px; line-height: 1.45; font-weight: var(--weight-medium); }
 .voice-subtitles[data-waiting="true"] { opacity: .85; }
 .voice-stage .voice-note { font-size: var(--font-secondary); line-height: 1.5; }
-.voice-circles { display: flex; align-items: center; gap: var(--space-4); pointer-events: auto; }
-.voice-mic-place { display: inline-flex; }
-.voice-stage .voice-mic, .voice-send { width: 60px; height: 60px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--accent); border-radius: 50%; cursor: pointer; touch-action: pan-x pan-y; }
-/* live: filled; muted: hollow and struck through */
-.voice-stage .voice-mic { background: var(--accent); color: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.voice-stage .voice-mic[data-muted="true"] { background: var(--paper); border-color: var(--plate-line); color: var(--ink); }
-.voice-mic .slash { display: none; }
-.voice-mic[data-muted="true"] .slash { display: inline; }
-.voice-send { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); animation: voice-send-arrives .2s ease-out; }
-@keyframes voice-send-arrives { from { opacity: 0; transform: scale(.6); } }
-@media (prefers-reduced-motion: reduce) { .voice-send { animation: none; } }
-/* the circle on its way between the bar and the bottom of the screen: filled, as in voice mode, so it can be seen over the map */
-.toolbar .voice-mic.gliding { color: var(--paper); z-index: 1; }
-.toolbar .voice-mic.gliding::before { background: var(--accent); border-color: var(--accent); }
+.voice-live { display: flex; align-items: center; gap: var(--bar-gap); pointer-events: auto; animation: voice-live-arrives .2s ease-out; }
+.voice-live .map-button { touch-action: pan-x pan-y; }
+/* muted: the switch is pressed and the microphone struck through */
+.voice-mute[aria-pressed="true"] .slash { display: inline; }
+@keyframes voice-live-arrives { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .voice-live { animation: none; } }
