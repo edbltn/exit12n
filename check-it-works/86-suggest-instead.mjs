@@ -86,10 +86,11 @@ async function run(kind) {
     return { shown: !!el && !!strip && !strip.hidden && r.width > 0, text: el?.innerText ?? "", right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, stripTop: sb?.top, stripLeft: sb?.left, stripWidth: sb?.width, stripBottom: sb?.bottom, barBottom: bb.bottom, barLeft: bb.left, barWidth: bb.width,
       railTop: rail.top, railBottom: rail.bottom, railLeft: rail.left, railShown: !document.getElementById("rail").dataset.closed,
       nearby: !!document.getElementById("suggest-take") || !!document.getElementById("suggest-link"), take: !!document.getElementById("suggest-take"), close: !!document.getElementById("suggest-close"), inRail: !!document.getElementById("rail").querySelector("#suggest-slot"),
-      suggestion: s ? { mine: s.mineId, target: s.targetId } : null, scrollW: document.documentElement.scrollWidth, w: innerWidth };
+      suggestion: s ? { mine: s.mineId, target: s.targetId } : null, boxes: document.querySelectorAll("#suggestions").length, scrollW: document.documentElement.scrollWidth, w: innerWidth };
   });
-  // Keep mine: the X of the first answer, then the X of the next ("Link your vote to the nearby proposal"): both closed, the offer is over
-  const closeBoth = async () => { for (let i = 0; i < 3; i++) { await page.evaluate(() => document.getElementById("suggest-close")?.click()); await page.waitForTimeout(250); } };
+  // Keep mine: the X of the first answer, then the X of the next ("Link your vote to the nearby proposal"), then, for each other proposal
+  // near mine (nearest first, one at a time: 2026-11-21), the X of its two answers: all closed, the offer is over
+  const closeBoth = async () => { for (let i = 0; i < 12 && await page.evaluate(() => !!document.getElementById("suggest-close")); i++) { await page.evaluate(() => document.getElementById("suggest-close")?.click()); await page.waitForTimeout(250); } };
   const p0 = await myPhase();
   const innerHeightOf = () => page.viewportSize().height;
   let mineId = null;
@@ -103,7 +104,7 @@ async function run(kind) {
     // come one at a time, the first "Support the nearby proposal instead" with its button; its X is Keep mine
     const answers = /Support the nearby proposal instead/.test(s.text) && /Vote there instead/.test(s.text) && s.take && s.nearby && s.close && !s.inRail;
     const placed = Math.abs(s.stripLeft - s.barLeft) < 1.5 && Math.abs(s.stripWidth - s.barWidth) < 1.5 && s.stripTop >= s.barBottom - 1 && s.stripTop - s.barBottom <= 12 && (!s.railShown || phone || s.railTop >= s.stripBottom - 0.5);
-    const ok = s.shown && words && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w;
+    const ok = s.shown && words && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w && s.boxes === 1;   // one suggestion at a time: never a second box
     say(`${kind}: Suggestion`, ok, `the strip under the bar says "${s.text.split("\n").find((l) => /nearby|Someone/.test(l)) ?? s.text.split("\n")[0]}" with its button and its X (Keep mine), as wide as the bar, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
   });
 

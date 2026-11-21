@@ -107,6 +107,8 @@ export interface DrawTools {
   /** The suggestion's two answers (the panel's modal calls them): "Vote for this instead" and "Keep mine". */
   takeInstead(mineId: string, targetId: string): Promise<void>;
   dismissSuggestion(): void;
+  /** Keep mine: the next offer near the placement takes its place, or the offer ends. */
+  nextSuggestion(): void;
   /** The proposals the window's suggestions are about (68): the map outlines them, dotted, while they show. */
   outlineSuggested(ids: readonly string[]): void;
   /** The top map now, and a recompute (the switches or the phase changed). */
@@ -1100,7 +1102,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
     voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
-    takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(), outlineSuggested: (ids) => tool.outlineSuggested(ids),
+    takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(), nextSuggestion: () => tool.nextSuggestion(), outlineSuggested: (ids) => tool.outlineSuggested(ids),
     topMap: () => app.state.topMap, recomputeTopMap, me: () => me,
     setFlight(fly) { flyThere = fly; tool.setFlight(FEATURES.undoFlight ? fly : null); },
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),

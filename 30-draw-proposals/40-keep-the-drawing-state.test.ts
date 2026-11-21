@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
-import { CUSTOM_TYPE_ID, TYPES_BY_ID, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, boxHits, suggestionFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID, TYPE_DEFAULTS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
+import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, boxHits, suggestionFor, suggestionsFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -1752,12 +1752,13 @@ describe("the suggestion: Vote for this instead", () => {
     expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "hammock")], "me", 0)?.targetId).toBe("t");
     expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)).toBeNull();
   });
-  it("prefers the most votes, then the nearest, then the older", () => {
+  it("prefers the nearest (the votes only break a tie), then the older", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 4 });
     const many = bench("many", 1.5, 0, { votes: [{ voterId: "a", dir: 1 }, { voterId: "b", dir: 1 }] });
     const nearer = bench("nearer", 0.5, 0), farther = bench("farther", 1, 0);
-    expect(suggestionFor(mineB, [nearer, farther, many], "me", 0)?.targetId).toBe("many");
+    expect(suggestionFor(mineB, [nearer, farther, many], "me", 0)?.targetId).toBe("nearer");
     expect(suggestionFor(mineB, [farther, nearer], "me", 0)?.targetId).toBe("nearer");
+    expect(suggestionFor(mineB, [many, bench("same", 1.5, 0)], "me", 0)?.targetId).toBe("many");
   });
   it("skips one I am already for", () => {
     const mineB = bench("m", 0, 0, { authorId: "me" });
@@ -2638,5 +2639,113 @@ describe("the turn follows my placements (Eric, 11/21: place, remove, place did 
     release();
     await placing;
     expect(t.myPhase()).toBe(1);
+  });
+});
+
+describe("a placement near others of its kind is asked to vote for those instead, one at a time, nearest first (Eric, 11/21)", () => {
+  const BRIDGE = "add-pedestrian-bridge";
+  const real = TYPE_DEFAULTS[BRIDGE]!;
+  /** A bridge as the type's own defaults draw it (a 10 m circle), or a rectangle of the length and width given. */
+  const bridge = (id: string, x: number, y: number, over: Partial<Submission> = {}): Submission => ({ id, kind: "point", typeId: BRIDGE, widthM: real.widthM, shape: real.shape ?? "circle", color: "#000", coords: [[x, y, 0]], authorId: "them", votes: [{ voterId: "them", dir: 1 }], createdAt: 1, ...over });
+  const span = (id: string, x: number, y: number, over: Partial<Submission> = {}) => bridge(id, x, y, { shape: "square", widthM: 4, lengthM: 30, ...over });
+  const myBridge = (over: Partial<Submission> = {}) => bridge("m", 0, 0, { authorId: "me", votes: [{ voterId: "me", dir: 1 }], ...over });
+
+  it("finds a bridge that is not touching mine but a few metres to tens of metres off (the gap between their edges, not centre to edge against half my size)", () => {
+    for (const [name, x] of [["3 m", 13], ["8 m", 18], ["10 m", 20]] as const) expect(suggestionFor(myBridge(), [bridge("n", x, 0)], "me", 0), `a default bridge ${name} off`).toMatchObject({ targetId: "n", distanceM: x - 10 });
+    expect(suggestionFor(myBridge(), [bridge("far", 45, 0)], "me", 0), "a bridge 35 m off is not near").toBeNull();
+  });
+  it("finds long rectangles by their edges: side by side, end to end, crossing, turned", () => {
+    const mineR = myBridge({ shape: "square", widthM: 4, lengthM: 30 });
+    expect(suggestionFor(mineR, [span("side", 9, 0)], "me", 0)).toMatchObject({ targetId: "side", distanceM: 5 });
+    expect(suggestionFor(mineR, [span("end", 0, 40)], "me", 0)).toMatchObject({ targetId: "end", distanceM: 10 });
+    expect(suggestionFor(mineR, [span("cross", 0, 3, { rotationDeg: 90 })], "me", 0)).toMatchObject({ targetId: "cross", distanceM: 0 });
+    expect(suggestionFor(mineR, [span("turned", 0, 40, { rotationDeg: 90 })], "me", 0), "turned: its length lies across mine, 40 − 15 − 2 = 23 m").toMatchObject({ distanceM: 23 });
+    expect(suggestionFor(mineR, [span("turned-far", 0, 60, { rotationDeg: 90 })], "me", 0), "turned and 43 m off").toBeNull();
+    expect(suggestionFor(mineR, [span("far", 60, 0)], "me", 0)).toBeNull();
+  });
+  it("answers to the same type id for the family's synonyms (footbridge, overpass and skybridge are this one type): no other type", () => {
+    expect(suggestionFor(myBridge(), [bridge("t", 12, 0, { typeId: "add-tree" })], "me", 0)).toBeNull();
+    expect(suggestionFor(myBridge(), [bridge("p", 12, 0, { typeId: "add-pedestrian-plaza" })], "me", 0)).toBeNull();
+  });
+  it("lists every near one, nearest first (the gap, then the centres, then the votes, then the older)", () => {
+    const list = suggestionsFor(myBridge(), [bridge("c", 20, 0), bridge("a", 12, 0), bridge("b", 12, 3, { votes: [{ voterId: "x", dir: 1 }, { voterId: "y", dir: 1 }] }), bridge("a2", 0, 12, { createdAt: 0 }), bridge("mine-too", 12, 0, { authorId: "me" }), bridge("far", 45, 0)], "me", 0);
+    expect(list.map((s) => s.targetId)).toEqual(["a2", "a", "b", "c"]);   // a2 and a: the same gap and centre distance, a2 the older
+    expect(list.map((s) => s.distanceM)).toEqual([2, 2, expect.closeTo(2.37, 1), 10]);
+    expect(suggestionsFor(myBridge(), [], "me", 0)).toEqual([]);
+  });
+
+  afterEach(() => { vi.useRealTimers(); });
+  async function placing(opts: { others: { id: string; x: number; y: number; over?: Partial<Submission> }[]; filterPhase?: number }) {
+    const { t, store, suggestions } = mine();
+    for (const o of opts.others) { await store.add(bridge(o.id, o.x, o.y, { votes: [], ...o.over })); await store.vote(o.id, "them", 1); }
+    t.absorb((await store.list()).map((s) => { const o = opts.others.find((x) => x.id === s.id); return o?.over?.phase === undefined ? s : { ...s, phase: o.over.phase }; }));   // (the store gives its own phases)
+    if (opts.filterPhase !== undefined) t.setTopFilter({ selected: new Set(), phase: opts.filterPhase });
+    t.setMode("place"); await t.setStyle({ typeId: BRIDGE });
+    return { t, store, suggestions };
+  }
+  it("offers a bridge placed 14 m from another: the tool's own placement, with the type's own footprint", async () => {
+    const { t } = await placing({ others: [{ id: "t1", x: 24, y: 20 }] });
+    const m = await t.placeDot(at(10, 20));
+    expect(t.suggestion).toMatchObject({ mineId: m.id, targetId: "t1", distanceM: 4 });
+  });
+  it("offers only what the visitor's turn lets them see: a proposal of a later turn is not offered", async () => {
+    const hidden = await placing({ others: [{ id: "t1", x: 24, y: 20, over: { phase: 3 } }], filterPhase: 1 });
+    await hidden.t.placeDot(at(10, 20));
+    expect(hidden.t.suggestion).toBeNull();
+    const seen = await placing({ others: [{ id: "t1", x: 24, y: 20 }], filterPhase: 1 });
+    await seen.t.placeDot(at(10, 20));
+    expect(seen.t.suggestion).toMatchObject({ targetId: "t1" });
+  });
+  it("offers them one at a time, nearest first: Keep mine brings the next, the last one ends the offer", async () => {
+    const { t, suggestions } = await placing({ others: [{ id: "far", x: 30, y: 20 }, { id: "near", x: 22, y: 20 }, { id: "mid", x: 10, y: 33 }] });
+    await t.placeDot(at(10, 20));
+    expect(t.suggestion?.targetId).toBe("near");
+    t.nextSuggestion();
+    expect(t.suggestion?.targetId).toBe("mid");
+    t.nextSuggestion();
+    expect(t.suggestion?.targetId).toBe("far");
+    t.nextSuggestion();
+    expect(t.suggestion).toBeNull();
+    expect(suggestions.filter(Boolean).map((s) => s!.targetId)).toEqual(["near", "mid", "far"]);
+    expect(suggestions.at(-1)).toBeNull();
+  });
+  it("skips a queued one I have voted for meanwhile, and any other action drops the whole queue", async () => {
+    const a = await placing({ others: [{ id: "near", x: 22, y: 20 }, { id: "mid", x: 10, y: 33 }, { id: "far", x: 30, y: 20 }] });
+    await a.t.placeDot(at(10, 20));
+    await a.store.vote("mid", "me", 1); a.t.absorb(await a.store.list());
+    a.t.nextSuggestion();
+    expect(a.t.suggestion?.targetId).toBe("far");
+    const b = await placing({ others: [{ id: "near", x: 22, y: 20 }, { id: "far", x: 30, y: 20 }] });
+    await b.t.placeDot(at(10, 20));
+    b.t.select(null);
+    expect(b.t.suggestion).toBeNull();
+    b.t.nextSuggestion();
+    expect(b.t.suggestion).toBeNull();
+  });
+  it("never lets a late save put an older placement's offer over a newer one's", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryStore("me");
+    for (const [id, x, y] of [["t1", 24, 20], ["t2", 64, 20]] as const) { await store.add(bridge(id, x, y, { votes: [] })); await store.vote(id, "them", 1); }
+    const add = store.add.bind(store);
+    store.add = async (s) => { if (s.coords[0]![0] === 10) await new Promise((r) => setTimeout(r, 5000)); return add(s); };   // the first placement's save is slow; the writes go in order
+    const { t, suggestions } = mine({ store });
+    t.absorb(await store.list());
+    t.setMode("place"); await t.setStyle({ typeId: BRIDGE });
+    const first = t.placeDot(at(10, 20));
+    t.setMode("place");
+    const second = t.placeDot(at(50, 20));
+    await vi.advanceTimersByTimeAsync(5000);
+    await first;
+    const m2 = await second;
+    expect(t.suggestion, "the first one's offer came late: the newer placement's is the one").toMatchObject({ mineId: m2.id, targetId: "t2" });
+    expect(suggestions.filter(Boolean).map((s) => s!.targetId)).toEqual(["t2"]);
+  });
+  it("is replaced by the next placement's own offer while one is showing", async () => {
+    const { t } = await placing({ others: [{ id: "t1", x: 24, y: 20 }, { id: "t2", x: 64, y: 20 }] });
+    const m1 = await t.placeDot(at(10, 20));
+    expect(t.suggestion).toMatchObject({ mineId: m1.id, targetId: "t1" });
+    t.setMode("place"); await t.setStyle({ typeId: BRIDGE });
+    const m2 = await t.placeDot(at(50, 20));
+    expect(t.suggestion).toMatchObject({ mineId: m2.id, targetId: "t2" });
   });
 });

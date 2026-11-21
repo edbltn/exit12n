@@ -58,6 +58,8 @@ interface PanelTools {
   joints?(): readonly Joint[];
   takeInstead?(mineId: string, targetId: string): Promise<void>;
   dismissSuggestion?(): void;
+  /** Keep mine on a placement's offer: the next proposal near it is offered in its place (nearest first), or the offer ends. */
+  nextSuggestion?(): void;
   outlineSuggested?(ids: readonly string[]): void;
   linkVote?(mineId: string, targetId: string): Promise<void>;
   topMap?(): TopMapLike | null;
@@ -575,8 +577,9 @@ function wireThePanel(w: PanelWiring): Visits {
       failed: (e) => report(e, "Voting on a nearby proposal"),
       outline: (ids) => tools.outlineSuggested?.(ids),
     });
-    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after. */
-    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); tools.dismissSuggestion?.(); };
+    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after; the next
+     *  proposal near mine (nearest first) is offered in its place, one at a time, until none is left. */
+    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); if (tools.nextSuggestion) tools.nextSuggestion(); else tools.dismissSuggestion?.(); };
     const at = new Vector3();
     /** Where a point of the ground is on the screen, or null behind the camera. */
     const screenAt = (x: number, y: number) => {

@@ -573,8 +573,11 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
   not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
-  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
-  thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
+  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place on or near someone's same
+  thing (the gap between the two footprints no more than my larger side, whatever their shapes and turns; only what my turn
+  lets me see), that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine",
+  then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
+  replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
   X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
   function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
