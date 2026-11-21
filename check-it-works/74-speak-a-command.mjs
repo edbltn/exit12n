@@ -60,6 +60,8 @@ try {
     page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
     await page.addInitScript(init);
     await page.addInitScript(() => { try { localStorage.setItem("exit12n.name", "Voice check"); } catch { /* storage off */ } });
+    // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+    await page.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
     await page.goto(url.toString(), { waitUntil: "load" });
     await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
     const skip = page.locator("#name-skip");
@@ -144,8 +146,8 @@ try {
   const listShown = await page.locator(panelled ? "#panel-top" : "#top-list").isVisible().catch(() => false);
   say("Top proposals", panelled ? view === "top" && listShown && !listed : listed === "top" && listShown,
     panelled ? `the panel's view ${view}, its Top ${listShown ? "shown" : "not shown"}, menu ${listed}; by ${r.decided.by}` : `menu ${listed}, the list ${listShown ? "shown" : "not shown"}; by ${r.decided.by}`);
-  // put it away again: the dock's Top closes the panel on a phone; the old list has its close
-  if (panelled) { if (view === "top") await page.locator("#top-button").click().catch(() => {}); }
+  // put it away again: the panel's own × (the dock's Top did it before the one bar, where Top is a row of the hamburger); the old list has its close
+  if (panelled) { if (view === "top") await page.evaluate(() => { const r = document.getElementById("rail"); if (r && !r.dataset.closed) document.getElementById("panel-close")?.click(); }); }
   else await page.evaluate(() => window.exit12n.state && document.getElementById("top-list-close")?.click());
 
   r = await speak("go back to the first view");

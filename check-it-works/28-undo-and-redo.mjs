@@ -6,7 +6,8 @@
 //   Buttons: ↶ Undo and ↷ Redo stand in the toolbar (#toolbar) right after Select and before More (Mine went under More
 //     on 2026-11-10), 32 px icon buttons
 //     on the toolbar's row; Redo is disabled with nothing to redo,
-//     and Undo's title says what it will undo ("Undo: place Bench").
+//     and Undo's title says what it will undo ("Undo: place Bench"). With the one bar (Exit 12N since 2026-11-20) they
+//     are worded rows of the hamburger instead, read with it open, and pressed there.
 //   Selection: a planter and a bench of mine put down (the bench selected), a click on the planter selects it, and
 //     Undo still reads "Undo: place Bench": the selection is not an action.
 //   Placement: Undo again hides the bench the way − does (my + taken back in the API's row, the row kept, off the map).
@@ -48,6 +49,8 @@ let me = null, page;
 try {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); // not a first visit: the name plate's question (20/80) is check 42's
+  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+  await page.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   page.on("response", (r) => {
     if (r.request().method() !== "POST" || !/\/submissions$/.test(new URL(r.url()).pathname) || r.status() >= 300) return;
@@ -96,7 +99,19 @@ try {
     const edge = (id) => { const b = document.getElementById(id)?.getBoundingClientRect(); return b ? { left: b.left, right: b.right, top: b.top, bottom: b.bottom } : null; };
     return { undo: at("undo-action"), redo: at("redo-action"), select: edge("tool-select"), mine: edge("layers-button") };
   });
-  const press = async (which) => { await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000); await page.click(`#${which}-action`); };
+  // Undo and Redo wherever the page keeps them: in the toolbar, or (the one bar, Exit 12N since 2026-11-20) as worded rows
+  // of the hamburger, which is opened to reach them and put away after the press
+  const oneBar = () => page.evaluate(() => document.body.hasAttribute("data-one-bar"));
+  const menuOpen = () => page.evaluate(() => { const m = document.getElementById("layers"); return !!m && !m.hidden; });
+  const openMenu = async () => { if (!(await menuOpen())) { await page.click("#layers-button"); await need("the hamburger open", () => document.getElementById("layers")?.hidden === false, null, 5_000); } };
+  const closeMenu = async () => { if (await menuOpen()) { await page.click("#layers-button"); await need("the hamburger closed", () => document.getElementById("layers")?.hidden !== false, null, 5_000); } };
+  const press = async (which) => {
+    await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000);
+    const inMenu = await page.evaluate((id) => !!document.getElementById(id)?.closest("#layers"), `${which}-action`);
+    if (inMenu) await openMenu();
+    await page.click(`#${which}-action`);
+    if (inMenu) await closeMenu();
+  };
   const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 15_000 }).catch(() => {});
 
   // a planter of mine, then a bench of mine 8 m east of it (the bench selected, as a placement leaves it), both
@@ -104,17 +119,19 @@ try {
   const pair = await step("Setup", () => page.evaluate(async () => {
     const { tools, grid, rig } = window.exit12n;
     const { x: fx, y: fy } = rig.pose;
-    rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: 45 }, false);
+    // each type has its own largest size since 2026-11-20 (a planter 2 m, a bench 2.4 m): both go down under it, so the
+    // bench's corner can still be dragged out, and the camera stands 18 m away so the smaller box's corners stand apart
+    rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: 18 }, false);
     tools.setMode("place");
     // sized before each goes down, so the placement is the action on top (a resize after it would be one more)
     await tools.setStyle({ typeId: "add-planter-boxes" });
-    await tools.setStyle({ widthM: 4 });
+    await tools.setStyle({ widthM: 1.5 });
     const a = await tools.placeDot(grid.local.toLatLon(fx - 4, fy));
     tools.select(null);
     const [x, y] = a.coords[0];
     tools.setMode("place");
     await tools.setStyle({ typeId: "add-bench" });
-    await tools.setStyle({ widthM: 4 });
+    await tools.setStyle({ widthM: 1.6 });
     const b = await tools.placeDot(grid.local.toLatLon(x + 8, y));
     return { a: a.id, b: b.id, x, y, bx: b.coords[0][0], by: b.coords[0][1] };
   }));
@@ -127,6 +144,18 @@ try {
     await page.mouse.click(s.x, s.y);
     await need("the planter selected by the click", (id) => window.exit12n.tools.selected()?.id === id, pair.a, 10_000);
     await settle();
+    if (await oneBar()) {
+      // the one bar: Undo and Redo are worded rows of the hamburger, each saying what it is, Redo disabled
+      await openMenu();
+      const inMenu = await page.evaluate(() => ["undo-action", "redo-action"].map((id) => { const e = document.getElementById(id), b = e?.getBoundingClientRect(); return { id, row: !!e?.closest("#layers"), shown: !!b && b.width > 0 && b.height > 0, text: e?.textContent.trim() ?? "", title: e?.title ?? "", disabled: !!e?.disabled, h: Math.round(b?.height ?? 0) }; }));
+      await shot("buttons");
+      await closeMenu();
+      const [u, r] = inMenu;
+      say("Buttons", u.row && r.row && u.shown && r.shown && /undo/i.test(u.text) && /redo/i.test(r.text) && u.title === "Undo: place Bench" && r.disabled && !u.disabled,
+        `rows of the hamburger, worded "${u.text}" and "${r.text}", Undo's title "${u.title}", Redo disabled`, JSON.stringify(inMenu));
+      say("Selection", u.title === "Undo: place Bench", `the planter selected, Undo still reads "${u.title}"`, `Undo reads "${u.title}"`);
+      return;
+    }
     const before = await buttons();
     await shot("buttons");
     const { undo: u, redo: r, select: sel, mine } = before;
@@ -245,7 +274,7 @@ try {
     const pressed = () => page.evaluate(() => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed"));
     const was = await pressed();
     const before = (await buttons()).undo?.title;
-    await page.click("#layers-button");
+    await openMenu();
     await page.click("#view-panel-mine");
     await need("Mine switched", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
     const title = (await buttons()).undo?.title;

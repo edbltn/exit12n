@@ -196,6 +196,8 @@ async function newPhone(size, { first = false, insets = false, landscape = false
   await writeNothingOnLive(context);
   await context.addInitScript(STAND_INS);
   if (!first) await context.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
+  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+  await context.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   await context.addInitScript(() => { try { localStorage.setItem("exit12n.voiceTold", "1"); } catch { /* storage off */ } });
   if (insets) await context.addInitScript((i) => {
     const set = () => { const s = document.documentElement?.style; if (!s) return; s.setProperty("--safe-top", `${i.top}px`); s.setProperty("--safe-bottom", `${i.bottom}px`); s.setProperty("--safe-left", `${i.left}px`); s.setProperty("--safe-right", `${i.right}px`); };

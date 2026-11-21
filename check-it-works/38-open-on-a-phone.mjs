@@ -10,7 +10,10 @@
 //   Roadbed: on the first view with the trees on, the off-ramp's centreline, projected and sampled every 10 m, shows
 //     the same colour as with the trees off on most samples (the crowns in the way are left out until the first move).
 //   Bar: the top bar holds the name and at most three controls and never says "Live"; every control in it and in the
-//     dock is at least 44 px both ways; the dock sits in the lower half; nothing covers the middle of the map.
+//     dock is at least 44 px both ways; the dock sits in the lower half; nothing covers the middle of the map. With the
+//     one bar (Exit 12N since 2026-11-20) the three are the hamburger, Add and the microphone, the dock is gone and the
+//     map's cluster (Home, Show where I am) is what sits low; Top proposals and Show existing objects are rows of the
+//     hamburger, which every tap below opens to reach them.
 //   Tap: a tap on a proposal (seeded by this check) opens its card with − and + and the count between them.
 //   Vote: + raises the count by one and shows pressed; pressed again takes it back.
 //   Address: the address carries the proposal (?p=<short id>-<slug>); reloading it reopens the card.
@@ -61,6 +64,8 @@ async function phone(device, extra = {}, asked = true) {
   await context.addInitScript(() => { navigator.share = (d) => { window.__shared = d; return Promise.resolve(); }; });
   // a first visit is asked its name (80); only the first page here is one, the others have answered
   if (asked) await context.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
+  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+  await context.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   const p = await context.newPage();
   p.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -81,14 +86,30 @@ const swipe = async (p, sel, dx) => {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 };
-const tapAt = async (p, sel) => { const b = await p.locator(sel).boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+// A tap on a control wherever the page keeps it. With the one bar (Exit 12N since 2026-11-20) only the name, the hamburger,
+// Add and the microphone are on screen; Top proposals, Show existing objects and the rest are worded rows of the hamburger
+// (#layers, opened by #layers-button): a control that is not on screen is reached by opening the hamburger, and the
+// hamburger is put away after the tap.
+const tapOn = async (p, sel) => { const l = p.locator(sel).first(); await l.scrollIntoViewIfNeeded().catch(() => {}); const b = await l.boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+const onScreen = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && !e.closest("[hidden]"); }, sel);
+const menuOpen = (p) => p.evaluate(() => { const m = document.getElementById("layers"); return !!m && !m.hidden; });
+const tapAt = async (p, sel) => {
+  let viaMenu = false;
+  if (sel !== "#layers-button" && !(await onScreen(p, sel)) && await p.evaluate((sel) => !!document.querySelector(sel)?.closest("#layers"), sel)) {
+    if (!(await menuOpen(p))) { await tapOn(p, "#layers-button"); await p.waitForTimeout(250); }
+    viaMenu = true;
+  }
+  await tapOn(p, sel);
+  if (viaMenu) { await p.waitForTimeout(250); if (await menuOpen(p)) { await tapOn(p, "#layers-button"); await p.waitForTimeout(250); } }
+};
 
 /** The bar, the dock and the middle of the map, as a visitor's thumb meets them. */
 async function barFacts(p) {
   return p.evaluate(() => {
     const shown = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const controls = (root) => [...(root?.querySelectorAll("button, a, input") ?? [])].filter(shown);
-    const bar = document.getElementById("toolbar"), dock = document.getElementById("dock");
+    // what sits low on the map: the dock, or with the one bar the map's cluster (Home, Show where I am)
+    const bar = document.getElementById("toolbar"), dock = document.getElementById("dock") ?? document.getElementById("map-cluster");
     const small = [...controls(bar), ...controls(dock)].map((c) => ({ id: c.id || c.textContent.trim().slice(0, 20), r: c.getBoundingClientRect() })).filter((c) => c.r.width < 44 || c.r.height < 44).map((c) => `${c.id} ${Math.round(c.r.width)}×${Math.round(c.r.height)}`);
     const dockControls = controls(dock), mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
     return { barText: bar.innerText.replace(/\s+/g, " ").trim(), barControls: controls(bar).length, small,
@@ -289,7 +310,7 @@ try {
         walked += len;
       }
       const top = document.getElementById("toolbar").getBoundingClientRect().bottom + 6;
-      const dock = Math.min(...[...document.querySelectorAll("#dock button, #first-hint")].map((e) => e.getBoundingClientRect().top).filter((v) => v > 0)) - 6;
+      const dock = Math.min(...[...document.querySelectorAll("#dock button, #map-cluster button, #first-hint")].map((e) => e.getBoundingClientRect().top).filter((v) => v > 0)) - 6;
       return out.map(([x, y]) => d.screenOf(x, y)).filter((p) => p.x > 4 && p.x < innerWidth - 4 && p.y > top && p.y < dock).map((p) => [Math.round(p.x), Math.round(p.y)]);
     });
     /** The colours at the points, from a screenshot decoded in the page (CSS pixels). */
