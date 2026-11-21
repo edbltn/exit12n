@@ -548,6 +548,18 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   phone the vote is the sheet's foot and does not move when the sheet or Details opens.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
   empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
+- Suggested actions stand in the window's slot, between its header and its view, on the views about the map
+  (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
+  for, else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
+  proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
+  map outlines what they are about; a phone's peek shows the first on one line.
+- A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
+  visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes, Hotspots).
+- A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).
+  The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline.
+- A flight frames a proposal in the map the window leaves: at its right on a desk, above the sheet on a phone (the
+  shift's sense had been reversed; 80's test projects through the rig's camera). The Sign in view that opens by itself
+  on a desk stands over Top proposals. The map's cluster stays on a phone (a leftover rule hid it).
 - Verify: `npx vitest run 20-show-the-ground/78-build-a-pane.test.ts 20-show-the-ground/68-order-the-menu.test.ts`
   and each view's own test (`paneFaults` holds a view to the system's parts), then checks 84 to 90 on an isolated stack.
 
