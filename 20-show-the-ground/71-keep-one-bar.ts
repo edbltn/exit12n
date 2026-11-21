@@ -2,22 +2,26 @@
 // "move every control into the hamburger menu"; 2026-11-21: "we're going to add a second row. simply enlarge City Edit,
 // but shrink the buttons to squares"). Where the area has it (`FEATURES.oneBar`: Exit 12N; Riverside keeps the bar and the
 // dock it had), the bar is two rows inside a 390 px cap, at the left of the screen. City Edit's mark stands at the left
-// across both rows; every button is one square. Row 1: the menu, Back, Forward, Undo, Redo, Add, the person. Row 2: grab
-// and the pointer (select and move, select several: 66), the microphone, the eye (what shows: 67). Everything else is a
+// across both rows; every button is one square but Add. Row 1: the menu, Back, Forward, Undo, Redo, the person. Row 2: grab
+// and the pointer (select and move, select several: 66), the microphone, the eye (what shows: 67), then Add, a rectangle
+// of two columns (the + and its word) that ends where the person ends (Eric, 11/21). Everything else is a
 // worded row of the menu (68), a control keeping its id as a row. The sizes are `barSizesAt`'s, one tested function.
 // On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home, Show where I am (a phone: Home
 // and Show where I am, since a pinch zooms), and one line at the bottom for "Put it where I'm standing" and the first
 // visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, 4 px corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
+import { mountTheStrip, type Strip } from "./81-keep-the-strip";
 import { FEATURES } from "./12-know-the-area";
 
 /** What stays on screen in the bar's first row, after City Edit and the hamburger. */
-export const ON_SCREEN = ["back", "forward", "undo", "redo", "add", "account"] as const;
+export const ON_SCREEN = ["back", "forward", "undo", "redo", "account"] as const;
 /** Row 1, left to right (City Edit stands at the left of both rows), and row 2: grab and pointer (the two states of
- *  one choice), the microphone, the eye. */
+ *  one choice), the microphone, the eye, and Add, which spans the last two columns. */
 export const ROW_ONE = ["menu", ...ON_SCREEN] as const;
-export const ROW_TWO = ["grab", "pointer", "mic", "eye"] as const;
+export const ROW_TWO = ["grab", "pointer", "mic", "eye", "add"] as const;
+/** Columns of squares beside City Edit's mark: row 1 fills them (six), row 2 is four squares and Add over two. */
+export const BAR_COLUMNS = 6;
 export type BarSlot = (typeof ON_SCREEN)[number] | (typeof ROW_TWO)[number] | "history";
 /** Px between two controls, across and down. */
 export const BAR_GAP = 4;
@@ -26,23 +30,27 @@ export const BAR_CAP = 390;
 /** City Edit's mark, wide to tall: four columns of cells by two rows, 72 by 40. */
 export const LOGO_ASPECT = 72 / 40;
 const SMALLEST_SQUARE = 32;
+/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 6 px between, "Add" at 13 px (about 26 px)
+ *  and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
+const ADD_WITH_WORD = 64;
+export const addShowsItsWord = (rectangleWidth: number): boolean => rectangleWidth >= ADD_WITH_WORD;
 /** The bar's inside padding, and the screen's margin beside it (a narrow phone has less of both). */
 const PADDING = 8;
 const marginAt = (width: number) => (width <= 375 ? 4 : 8);
 
 /** The two-row arithmetic: the viewport's width in; out the one square every button is (width = height), the gap
  *  between any two (across and down), and the box of City Edit's mark, which stands at the left across both rows.
- *  Seven columns of squares stand beside it (row 1 fills them; row 2 uses the first four). The squares are as large
+ *  Six columns of squares stand beside it (row 1 fills them; row 2 is four squares, then Add over the last two). The squares are as large
  *  as the bar holds while the mark still spans both rows' height at its own aspect ratio, and never under 32 px; where
  *  that does not fit (every phone), the squares keep 32 and the mark gives way, smaller at its aspect ratio. */
 export function barSizesAt(width: number, cap: number = BAR_CAP): { square: number; gap: number; logoWidth: number; logoHeight: number } {
   const gap = BAR_GAP;
   const inside = Math.min(cap, width - 2 * marginAt(width)) - 2 * PADDING;
   const natural = (square: number) => LOGO_ASPECT * (2 * square + gap);
-  const fits = (square: number) => natural(square) + 7 * square + 7 * gap <= inside + 1e-9;
+  const fits = (square: number) => natural(square) + BAR_COLUMNS * square + BAR_COLUMNS * gap <= inside + 1e-9;
   let square = SMALLEST_SQUARE;
   while (fits(square + 1)) square += 1;
-  const logoWidth = Math.max(0, Math.min(inside - 7 * square - 7 * gap, natural(square)));
+  const logoWidth = Math.max(0, Math.min(inside - BAR_COLUMNS * square - BAR_COLUMNS * gap, natural(square)));
   return { square, gap, logoWidth, logoHeight: logoWidth / LOGO_ASPECT };
 }
 
@@ -61,6 +69,8 @@ export interface OneBar {
   cluster: HTMLElement;
   /** The line at the bottom of the map: "Put it where I'm standing", the first visit's hint. */
   line: HTMLElement;
+  /** The strip directly under the bar: the status notices and the suggested action (81). */
+  strip: Strip;
 }
 
 const svg = (body: string) => `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">${body}</svg>`;
@@ -110,6 +120,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     toolbar.style.setProperty("--bar-square", `${sizes.square}px`);
     toolbar.style.setProperty("--bar-logo-w", `${sizes.logoWidth}px`);
     toolbar.style.setProperty("--bar-logo-h", `${sizes.logoHeight}px`);
+    toolbar.dataset.addWord = String(addShowsItsWord(2 * sizes.square + sizes.gap));
     cityEdit.className = "bar-control city-edit";
     if (cityEdit.parentElement !== toolbar) toolbar.prepend(cityEdit);
   };
@@ -118,11 +129,9 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   if (!document.getElementById("voice-says")) toolbar.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
   document.getElementById("dock")?.remove(); // the dock is gone: its controls are rows of the hamburger, or in the cluster
   document.getElementById("zoom")?.remove();
-  // the panel and the popovers hang 8 px under the bar, however tall it is
-  const top = () => document.documentElement.style.setProperty("--windows-top", `${Math.round(toolbar.getBoundingClientRect().bottom + BAR_GAP)}px`);
-  new ResizeObserver(top).observe(toolbar);
-  window.addEventListener("resize", top);
-  top();
+  // the strip under the bar holds the notices and the suggestion (81); the panel and the popovers hang 8 px under the
+  // bar, or under the strip where it is there, however tall either is (81 keeps --windows-top)
+  const strip = mountTheStrip(toolbar);
 
   // ── the menu's rows: each is stood in its named section (68) as it arrives, whoever puts it there. The sections are
   // drawn by the chrome a little later (70's menuWindowHtml, in this same element): until then a row waits where it is ──
@@ -159,11 +168,10 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   const bar: OneBar = {
     place(slot, el) {
       el.dataset.slot = slot;
-      // Row 1: logo (across both rows), Menu, Back, Forward, Undo, Redo, Add and the person. Row 2: grab and pointer (a
-      // pair), the microphone, the eye. The CSS grid (90) puts each in its cell; here is the DOM order (the keyboard's).
-      if (slot === "add") accountSlot.before(el);
-      else if ((ROW_TWO as readonly string[]).includes(slot)) {
-        // row 2 in its order (grab, pointer, microphone, eye), after the person, whatever order the steps arrive in
+      // Row 1: logo (across both rows), Menu, Back, Forward, Undo, Redo and the person. Row 2: grab and pointer (a
+      // pair), the microphone, the eye, Add. The CSS grid (90) puts each in its cell; here is the DOM order (the keyboard's).
+      if ((ROW_TWO as readonly string[]).includes(slot)) {
+        // row 2 in its order (grab, pointer, microphone, eye, Add), after the person, whatever order the steps arrive in
         const earlier = ROW_TWO.slice(0, ROW_TWO.indexOf(slot as (typeof ROW_TWO)[number])).map((n) => toolbar.querySelector<HTMLElement>(`:scope > [data-slot="${n}"]`)).filter((e): e is HTMLElement => !!e && e !== el);
         (earlier[earlier.length - 1] ?? accountSlot).after(el);
       }
@@ -189,7 +197,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
       bar.row(row, el);
       return el;
     },
-    cluster, line,
+    cluster, line, strip,
   };
   bar.place("account", accountSlot);
   bar.place("mic", voiceSlot);

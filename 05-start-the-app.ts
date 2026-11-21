@@ -33,6 +33,8 @@ import type { Voice } from "@speak-to-the-map/40-show-the-microphone";
 /** What the headless checks in check-it-works/ read and drive; filled in as the steps come up. */
 export interface DebugHandle {
   state: AppState;
+  /** The app, for probes that say a line in the notices under the bar (`app.status(text)`, `app.clearStatus()`; check 93). */
+  app?: App;
   grid?: GroundGrid;
   grids?: GroundGrids;
   region?: Region;
@@ -149,7 +151,7 @@ async function main(app: App, debug: DebugHandle) {
   // on the ground under the camera (20/73), so the corner's scale is the bar alone and where the phone is is a pin.
   const cameraFigure = FEATURES.oneBar;
   standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N", cameraFigure ? "pin" : "person"); // the locate button, and the opening view (39)
-  showTheScale(ground, { bar: false, figure: false }); // the map figure is the one scale cue; leave the corner clear (20/72)
+  showTheScale(ground, { figure: !cameraFigure }); // the scale bar, and the standing figure beside it where no person stands on the map (20/72)
   if (cameraFigure) showWhereTheCameraIs(ground);
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, performanceSnapshot: ground.performanceSnapshot, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
   if (new URLSearchParams(location.search).get("perf") === "1") window.__x12perf = { snapshot: ground.performanceSnapshot, requestRender: ground.requestRender, frameStats: ground.frameStats };
@@ -219,7 +221,7 @@ async function main(app: App, debug: DebugHandle) {
 const started = startOnce(window as unknown as Starts, () => {
   wearItsOwnStyle(BOOT);
   const app = new App();
-  const debug: DebugHandle = { state: app.state };
+  const debug: DebugHandle = { state: app.state, app };
   window.exit12n = debug;
   main(app, debug).catch((err: unknown) => {
     app.setPhase("failed");

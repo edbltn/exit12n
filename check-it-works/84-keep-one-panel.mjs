@@ -8,6 +8,8 @@
 //     selection of several is there (Track D), the joint ("N selected", Vote for all together).
 //   History: ‹ and › are the browser's Back and Forward: opened Top, then A, then B, ‹ shows A, the browser's Back shows
 //     Top, › and the browser's Forward come back; the address carries ?p= and ?panel=.
+//   History of states (2026-11-21): one view at a time; × shows the bare map from every view; Back brings back what was closed,
+//     then the one before it, Forward goes the other way, and › is dimmed with nothing forward: Menu, Top from it, ×, ‹, ‹, ›, ×.
 //   Detents (phone): a proposal peeks (its title and vote row inside the panel, the map above it usable), the handle opens
 //     it to about 60 % of the height and back; Top opens; a drag of the handle moves it.
 //   Select several: on a desk only the panel's own button shows; on a phone with the panel closed the dock's (44 px or
@@ -251,6 +253,30 @@ async function run(kind, spots) {
     await settled(page);
   });
 
+  // one view at a time, × shows the bare map from every view, and the closed map is a state of the history (Eric, 2026-11-21)
+  await step(`${kind}: History of states`, async () => {
+    const now = () => page.evaluate(() => { const r = document.getElementById("rail"); return r.dataset.closed ? "closed" : r.dataset.view; });
+    const fwd = () => page.evaluate(() => document.getElementById("panel-forward").disabled);
+    const bck = () => page.evaluate(() => document.getElementById("panel-back").disabled);
+    const trail = [];
+    const is = async (name, want, extra = true) => { await need(page, name, (w) => { const r = document.getElementById("rail"); return (r.dataset.closed ? "closed" : r.dataset.view) === w; }, want, 10_000); await settled(page); trail.push([name, (await now()) === want && extra]); };
+    await page.evaluate(() => window.exit12n.tools.select(null));
+    await is("a bare map to start from", "closed");
+    await press(page, "#layers-button", touch); await is("Menu opens", "menu");
+    await press(page, "#top-button", touch); await is("Top opens from it, in its place", "top", (await page.evaluate(() => document.querySelectorAll("#rail .panel-view:not([hidden])").length)) === 1);
+    await press(page, "#panel-close", touch); await is("× shows the bare map", "closed", (await fwd()) === true && (await bck()) === false);
+    await press(page, "#panel-back", touch); await is("Back reopens Top", "top");
+    await press(page, "#panel-back", touch); await is("Back again shows the Menu", "menu");
+    await press(page, "#panel-forward", touch); await is("Forward shows Top", "top", (await fwd()) === false);
+    await press(page, "#panel-close", touch); await is("× from there shows the bare map", "closed", (await fwd()) === true);
+    await page.keyboard.press("Escape"); await settled(page);
+    trail.push(["Escape on a bare map changes nothing", (await now()) === "closed"]);
+    await press(page, "#layers-button", touch); await is("Menu again", "menu");
+    await press(page, "#top-button", touch); await is("Top again", "top");
+    if (!touch) { await page.keyboard.press("Escape"); await is("Escape does what × does", "closed"); }
+    say(`${kind}: History of states`, trail.every(([, ok]) => ok), "Menu, Top from it in its place, × the bare map with › dimmed, ‹ Top, ‹ Menu, › Top, × the bare map again; Escape does what × does", JSON.stringify(trail));
+  });
+
   // Mine is part of who I am (2026-11-21): the bar's person opens the one view, signed in here, with my placements and my votes
   await step(`${kind}: Mine view`, async () => {
     await page.evaluate(() => document.getElementById("bar-account-button").click());
@@ -351,7 +377,10 @@ async function run(kind, spots) {
   // What is on screen stays where it is when the panel closes or opens: the bar's controls keep their rectangles, and the
   // map's cluster keeps clear of the panel (with the dock of before: its buttons, centred once beside the open panel)
   if (!phone) await step("desk: Dock stays still", async () => {
+    // tapping the empty map deselects, and that closes the proposal's view to the bare map (2026-11-21); the Top view is opened by its own row
     await page.evaluate(() => window.exit12n.tools.select(null));
+    await need(page, "the panel closed by the deselection", () => !!document.getElementById("rail").dataset.closed, null, 10_000);
+    await press(page, "#top-button", false);
     await need(page, "the Top view", () => document.getElementById("rail").dataset.view === "top" && !document.getElementById("rail").dataset.closed, null, 10_000);
     await settled(page);
     const oneBar = await page.evaluate(() => document.body.hasAttribute("data-one-bar"));
@@ -359,11 +388,9 @@ async function run(kind, spots) {
     const rect = () => page.evaluate((ids) => ids.map((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? [id, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : [id]; }), ids);
     const clear = () => page.evaluate(() => { const c = document.getElementById("map-cluster")?.getBoundingClientRect(), r = document.getElementById("rail"), p = r.getBoundingClientRect(); return !c || !!r.dataset.closed || c.right <= p.left + 1 || c.left >= p.right - 1 || c.bottom <= p.top + 1 || c.top >= p.bottom - 1; });
     const open = await rect(), clearOpen = await clear();
-    // × is Back since the menu became a view (2026-11-20): it shows the view before, and closes the panel when there is none
-    // (this check has opened a dozen views by now, and × walks back through each)
-    const walked = [];
-    for (let i = 0; i < 40 && !(await page.evaluate(() => !!document.getElementById("rail").dataset.closed)); i++) { walked.push(await page.evaluate(() => document.getElementById("rail").dataset.view)); await page.click("#panel-close"); await settled(page); }
-    if (!(await page.evaluate(() => !!document.getElementById("rail").dataset.closed))) throw new Error(`× did not close the panel after ${walked.length} presses (views: ${walked.join(", ")})`);
+    // × shows the bare map from whatever view is open, in one press (2026-11-21)
+    await page.click("#panel-close"); await settled(page);
+    if (!(await page.evaluate(() => !!document.getElementById("rail").dataset.closed))) throw new Error("× did not close the panel in one press");
     await need(page, "the panel closed", () => !!document.getElementById("rail").dataset.closed, null, 10_000);
     await settled(page);
     const closed = await rect();
@@ -387,20 +414,25 @@ async function run(kind, spots) {
     await need(page, "the proposal view", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.a.id);
     await settled(page);
     const before = await look(page);
-    // How to move the view is a view of the window (2026-11-21), not a plate over it: it opens over the proposal and its close goes back to it
+    // How to move the view is a view of the window (2026-11-21), not a plate over it: it opens in place of the proposal, its × shows the bare map, and Back brings back the help and then the proposal
     await page.evaluate(() => document.getElementById("help-button").click());
     await need(page, "How to move the view", () => document.getElementById("rail").dataset.view === "help", null, 10_000);
     await settled(page);
     const during = await look(page);
     const x = await page.locator("#panel-close").boundingBox();
     await page.evaluate(() => document.getElementById("panel-close").click());
+    await need(page, "the bare map", () => !!document.getElementById("rail").dataset.closed && window.exit12n.state.selectedSubmissionId === null, null, 10_000);
+    const bare = await look(page);
+    await press(page, "#panel-back", touch);
+    await need(page, "How to move the view again", () => document.getElementById("rail").dataset.view === "help", null, 10_000);
+    await press(page, "#panel-back", touch);
     await need(page, "the proposal again", (v) => document.getElementById("rail").dataset.view === v, before.rail.view, 10_000);
     await settled(page);
     const after = await look(page);
     const target = !!x && (!phone || (x.width >= 44 && x.height >= 44));
-    const cameBack = after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title;
+    const cameBack = bare.rail.closed && after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title;
     say(`${kind}: Tip over the panel`, target && cameBack && during.rail.shown && during.title === "How to move the view" && !(await page.evaluate(() => !!document.getElementById("camera-tip") && !document.getElementById("camera-tip").hidden && document.getElementById("camera-tip").classList.contains("plate"))),
-      `How to move the view opened in the window over the proposal, and its close${phone ? " (44 px or more)" : ""} went back to the proposal as it was (same view, detent, title)`, JSON.stringify({ x, before: before.rail, during: { ...during.rail, title: during.title }, after: after.rail }));
+      `How to move the view opened in the window in place of the proposal, its close${phone ? " (44 px or more)" : ""} showed the bare map, and Back twice (the help, then the proposal) brought the proposal back as it was (same view, detent, title)`, JSON.stringify({ x, before: before.rail, during: { ...during.rail, title: during.title }, after: after.rail }));
   });
 
   await step(`${kind}: No horizontal scroll`, async () => {

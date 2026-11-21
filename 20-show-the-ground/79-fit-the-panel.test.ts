@@ -82,3 +82,19 @@ describe("the panes never scroll sideways", () => {
     expect(r).toContain("min-width: 0");
   });
 });
+
+// The phone's sheet starts with its header, and sections stand one step closer (Eric, 2026-11-21: "remove the top – white
+// bar at top of the pane for the mobile panes. It's gobbling up unnecessary space. also reduce the spacing between sections").
+describe("the sheet's top and the gap between sections", () => {
+  it("has no grab bar and no strip for one: the header is the first thing in the sheet", () => {
+    for (const sel of [".panel-grabber", ".panel-handle", ".pane-grab"]) {
+      expect(css.includes(sel), sel).toBe(false);
+      expect(panes.includes(sel), sel).toBe(false);
+    }
+  });
+  it("puts 16 px (--space-4, one step under 24) between two sections, still more than 0 between two rows", () => {
+    expect(panes).toMatch(/--pane-gap: var\(--space-4\)/);
+    expect(css).toMatch(/--space-4: 16px/);
+    expect(panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
+  });
+});

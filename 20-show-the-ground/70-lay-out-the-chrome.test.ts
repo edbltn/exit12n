@@ -192,12 +192,12 @@ describe("a press outside the More window closes it (Morwenna, 2026-11-19: closi
 });
 
 describe("the menu, as a view of the window in the panes' one system (Eric, 2026-11-21: clearer hierarchy and sections)", () => {
-  it("is the five named sections in their order, and nothing that is not a section", async () => {
+  it("is the four sections in their order, and nothing that is not a section", async () => {
     const { menuWindowHtml } = await import("./70-lay-out-the-chrome");
     const { paneFaults, paneOutline } = await import("./78-build-a-pane");
     const rows = /<div id="more-actions"[^>]*>([\s\S]*)<\/div><div id="view-proposals-list" hidden><\/div>$/.exec(menuWindowHtml())?.[1] ?? "";
     expect(paneFaults(rows)).toEqual([]);
-    expect(paneOutline(rows).map((p) => p.id)).toEqual(["menu-you", "menu-make", "menu-see", "menu-colours", "menu-help"]);
+    expect(paneOutline(rows).map((p) => p.id)).toEqual(["menu-you", "menu-propose", "menu-colours", "menu-help"]);
     expect(rows).not.toMatch(/<details|view-group|eyebrow|view-head/);
   });
   it("holds no layer and no switch of whose proposals show: they are the eye's (67)", async () => {

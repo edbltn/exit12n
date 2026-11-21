@@ -1,7 +1,7 @@
 // The menu's sections and what stands in each (Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual
-// hierarchy and sections"). Six named sections in the order a newcomer scans: You (who I am: one row, my name, which
-// opens the account view), Make (Add a proposal), See (Top proposals), Colours (the family key) and Help and
-// about (How to move the view, About this map, the download); the build line stands last. Nothing in the menu is not a
+// hierarchy and sections"). Four sections in the order a newcomer scans: You (who I am: one row, my name, which
+// opens the account view), then Add a proposal and Top proposals together under no label (Eric, 2026-11-21: they are
+// the only ones in their section; "Make" and "See" are gone), Colours (the family key) and Help and about (How to move the view, About this map, the download); the build line stands last. Nothing in the menu is not a
 // menu row: Undo and Redo, grab and the pointer (Select and move, Select several) and the eye's four switches (Trees,
 // Buildings, Others' proposals, Mine) are the bar's, my votes, Log out and Admin are the account view's, and the list
 // of every proposal is a section of Top proposals. Pure: the order, which row an element is, where a row goes among those already there,
@@ -9,8 +9,7 @@
 
 export const MENU_SECTIONS = [
   { key: "you", label: "You", rows: ["account"] },
-  { key: "make", label: "Make", rows: ["add"] },
-  { key: "see", label: "See", rows: ["top"] },
+  { key: "propose", label: "", rows: ["add", "top"] },
   { key: "colours", label: "Colours", rows: ["key"] },
   { key: "help", label: "Help and about", rows: ["help", "about", "export"] },
 ] as const;
@@ -49,5 +48,5 @@ export function afterWhich(row: string, present: readonly string[]): string | nu
  *  79), or starting with what the caller stands in it (`within`: the layers' place, the colour key's). The build line
  *  is put after the frame by the step that knows the build (16). */
 export function menuFrameHtml(within: Partial<Record<MenuSectionKey, string>> = {}): string {
-  return MENU_SECTIONS.map((s) => `<section class="pane-section" id="menu-${s.key}" data-section="${s.key}"><h3 class="pane-label">${s.label}</h3>${within[s.key] ?? ""}</section>`).join("");
+  return MENU_SECTIONS.map((s) => `<section class="pane-section" id="menu-${s.key}" data-section="${s.key}">${s.label ? `<h3 class="pane-label">${s.label}</h3>` : ""}${within[s.key] ?? ""}</section>`).join("");
 }
