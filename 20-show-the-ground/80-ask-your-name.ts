@@ -75,6 +75,18 @@ export function accountRowsHtml(o: { enabled: boolean; signedIn: boolean; name: 
     : `<button type="button" class="tool" id="sign-in-google" title="Sign in with your Google account: your votes follow you to every device">Sign in with Google</button>`;
 }
 
+/** Whether a load offers sign-in under the bar (Eric, 2026-11-20: "when he refreshes, it must offer him a sign-in"; the
+ *  hamburger's row alone he never saw): signed out, on a page with accounts, where the server can sign in. */
+export function signInPromptShows(o: { accounts: boolean; enabled: boolean; signedIn: boolean }): boolean {
+  return o.accounts && o.enabled && !o.signedIn;
+}
+/** The prompt: why, Sign in with Google, and Not now (which puts it away until the next load). A phone shows the short
+ *  line: the button beside it says the rest. */
+export function signInPromptHtml(): string {
+  return `<span class="prompt-words"><span class="wide">Sign in with Google to keep your votes on every device</span><span class="narrow">Keep your votes on every device</span></span>`
+    + `<span class="prompt-actions"><button type="button" class="textbtn primary" id="prompt-sign-in">Sign in with Google</button><button type="button" class="textbtn" id="prompt-not-now">Not now</button></span>`;
+}
+
 export interface NamePlate {
   /** Open the plate (the chip does this). */
   open(): void;
@@ -122,6 +134,17 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
     rows.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
     (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(rows);
+  }
+
+  // and on every load while signed out, the same offer under the bar, where it is seen: one quiet row, never over a control
+  if (FEATURES.oneBar && signInPromptShows({ accounts: FEATURES.accounts, enabled: session.enabled, signedIn: people.signedIn })) {
+    const prompt = Object.assign(document.createElement("div"), { className: "plate sign-in-prompt", id: "sign-in-prompt", innerHTML: signInPromptHtml() });
+    prompt.setAttribute("role", "region");
+    prompt.setAttribute("aria-label", "Sign in");
+    const here = () => location.href.split("#")[0]!;
+    prompt.querySelector("#prompt-sign-in")!.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+    prompt.querySelector("#prompt-not-now")!.addEventListener("click", () => prompt.remove()); // until the next load
+    (document.getElementById("chrome") ?? document.body).appendChild(prompt);
   }
 
   const plate = document.createElement("div");

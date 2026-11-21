@@ -1092,3 +1092,21 @@ body[data-one-bar] #rail[data-panel] #layers #layers-title { position: absolute;
 body[data-one-bar] #rail[data-panel] #layers .view-head { justify-content: flex-start; }
 body[data-one-bar] #rail[data-panel] #more-actions { margin: 0 calc(-1 * var(--space-3)) var(--space-3); }
 @media (max-width: 900px) { body[data-one-bar] #rail[data-detent="peek"] #layers > :not(.view-head) { display: none; } }
+/* a row that is on says so with a tick at its right end (in the panel the rows' left edge is the panel's own, and the
+   popover's bar of accent along it was cut off there) */
+body[data-one-bar] #rail[data-panel] #more-actions .tool[aria-pressed="true"], body[data-one-bar] #rail[data-panel] #dock-select-several[aria-pressed="true"] { box-shadow: none; }
+body[data-one-bar] #rail[data-panel] #more-actions :is(.tool, #dock-select-several)[aria-pressed="true"]::after { content: "✓"; margin-left: auto; padding-left: var(--space-2); color: var(--accent); }
+
+/* ── the sign-in prompt (Eric, 2026-11-20; 80-ask-your-name.ts): one row under the bar on every load while signed out,
+   the last of the bar's rows, never over a control. A desk: one line. A phone: its short line, then the two buttons. */
+body[data-one-bar] .sign-in-prompt { order: 9; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); box-sizing: border-box; max-width: 100%; padding: var(--space-2) var(--space-3); font-size: var(--font-secondary); line-height: 1.4; }
+body[data-one-bar] .sign-in-prompt .prompt-words .narrow { display: none; }
+body[data-one-bar] .sign-in-prompt .prompt-actions { display: flex; gap: var(--space-2); flex: none; }
+body[data-one-bar] .sign-in-prompt .textbtn { min-height: var(--control-compact); }
+body[data-one-bar] .sign-in-prompt .textbtn.primary { border-color: var(--accent); color: var(--accent); font-weight: var(--weight-body); }
+@media (max-width: 900px) {
+  body[data-one-bar] .sign-in-prompt { flex: 1 1 100%; }
+  body[data-one-bar] .sign-in-prompt .prompt-words { flex: 1 1 100%; }
+  body[data-one-bar] .sign-in-prompt .prompt-words .wide { display: none; }
+  body[data-one-bar] .sign-in-prompt .prompt-words .narrow { display: inline; }
+}

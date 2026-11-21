@@ -3,9 +3,9 @@
 // standalone button on screen, like the voice input button"). Where the area has it (`FEATURES.oneBar`: Exit 12N;
 // Riverside keeps the bar and the dock it had), the bar holds the name with the hamburger beside it (Morwenna: "so
 // people notice it"), Add and the microphone, at every width. Everything else is a worded row of the hamburger, in
-// three groups a gap apart: make (Select, Undo, Redo, Select several), see (Top proposals, Mine, Hotspots, the switch
-// "Show existing objects"), then the account (Sign in with Google, or the name and Log out; Admin, for the admin
-// alone) with the rest (Your name, How to move the view, About this map, Export). A control keeps its id as a row.
+// four groups a gap apart: the account (Sign in with Google, or the name and Log out; Admin, for the admin alone), make
+// (Select, Undo, Redo, Select several), see (Top proposals, Mine, Hotspots, the switch "Show existing objects"), then
+// the rest (Your name, How to move the view, About this map, Export). A control keeps its id as a row.
 // The bottom dock is gone. On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home,
 // Show where I am (a phone: Home and Show where I am, since a pinch zooms), and one line at the bottom for "Put it
 // where I'm standing" and the first visit's hint. One style for the bar and the cluster (90-style-the-page.css, "the
@@ -18,11 +18,13 @@ export type BarSlot = (typeof ON_SCREEN)[number];
 /** Px between two controls. */
 export const BAR_GAP = 8;
 
-/** The hamburger's rows in their order, a gap between two groups: make, see, the account and the rest. */
+/** The hamburger's rows in their order, a gap between two groups: the account first (Eric, 2026-11-20: sign-in was where
+ *  he never saw it; on a phone it is on the menu's first screen), then make, see, and the rest. */
 export const MENU_GROUPS = [
+  ["account", "admin"],
   ["select", "history", "several"],
   ["top", "mine", "hotspots", "existing"],
-  ["account", "admin", "name", "help", "about", "export"],
+  ["name", "help", "about", "export"],
 ] as const;
 export type MenuRow = (typeof MENU_GROUPS)[number][number];
 /** A row's place among the hamburger's rows (a group's rows are ten apart from the next group's); a row nobody listed is last. */
@@ -84,9 +86,19 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   // ── the hamburger's rows: each takes its place as it arrives, whoever puts it there ──
   const rows = document.getElementById("more-actions") ?? document.getElementById("layers")!;
   const order = (el: HTMLElement) => { const o = String(menuOrderOf(rowOf({ id: el.id, row: el.dataset.row }))); if (el.style.order !== o) el.style.order = o; };
-  for (const at of GAP_ORDERS) { const gap = Object.assign(document.createElement("div"), { className: "more-gap" }); gap.style.order = String(at); gap.dataset.gap = "1"; rows.appendChild(gap); }
-  const orderAll = () => { for (const el of rows.children) if (el instanceof HTMLElement && !el.dataset.gap) order(el); };
-  new MutationObserver(orderAll).observe(rows, { childList: true });
+  const gaps = GAP_ORDERS.map((at) => { const gap = Object.assign(document.createElement("div"), { className: "more-gap" }); gap.style.order = String(at); gap.dataset.gap = "1"; rows.appendChild(gap); return gap; });
+  const orderAll = () => {
+    const there: number[] = [];
+    for (const el of rows.children) {
+      if (!(el instanceof HTMLElement) || el.dataset.gap) continue;
+      order(el);
+      // a slot with nothing in it (no account rows with accounts off, no Admin for most people) is not a row
+      if (!(el.classList.contains("row-slot") && el.childElementCount === 0)) there.push(Number(el.style.order));
+    }
+    // a gap follows a group only when the group has a row: the menu does not start with an empty space
+    gaps.forEach((gap, g) => { const from = (g + 1) * 10, any = there.some((o) => o >= from && o < from + 9); if (gap.hidden === any) gap.hidden = !any; });
+  };
+  new MutationObserver(orderAll).observe(rows, { childList: true, subtree: true });
   orderAll();
 
   // ── the cluster on the map, and the line at its foot ──
