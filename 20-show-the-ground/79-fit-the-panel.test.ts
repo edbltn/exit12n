@@ -22,7 +22,7 @@ describe("the panel window", () => {
     const r = rule("body[data-one-bar] #rail[data-panel]");
     expect(r).toMatch(/height: auto/);
     expect(r).toMatch(/bottom: auto/);
-    expect(r).toMatch(/max-height: calc\(100% - var\(--windows-top, 64px\) - 2 \* var\(--float-gutter\)\)/);
+    expect(r).toMatch(/max-height: calc\(100% - var\(--windows-top, 64px\) - 2 \* var\(--float-gutter\) - var\(--scale-strip\)\)/);
   });
   it("is as tall as its content on a phone, capped at the sheet's 60 vh", () => {
     const r = rule("body[data-one-bar] #rail[data-panel][data-detent]");
@@ -103,12 +103,13 @@ describe("the sheet's top and the gap between sections", () => {
 // on its top edge sits at inset + safe + gutter: touching (Eric, 2026-11-21: "on mobile, add a tiny gap between the top of
 // the bottom pane modal and the home and location icons"). One control gap (--space-2, 8 px) goes into that one calc.
 describe("the gap between the sheet's top and what stands on it", () => {
-  const stand = "calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--space-2))";
+  const stand = "calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2))"; // the sheet stands on the ruler's strip (--scale-strip), the buttons a control gap above it
   it("lifts the map's buttons and the line by the control gap", () => {
     expect(rule("body[data-one-bar] #map-cluster")).toContain(`bottom: ${stand}`);
     expect(rule("body[data-one-bar] #map-line")).toContain(`bottom: ${stand}`);
   });
-  it("lifts the scale bar the same way under the one bar", () => {
-    expect(rule("body[data-one-bar] .scale")).toContain("bottom: calc(var(--sheet-height, 40vh) + var(--safe-bottom) + var(--float-gutter) + var(--space-2))");
+  it("keeps the sheet and the window above the ruler's own strip, and the ruler where it is", () => {
+    expect(rule("body[data-one-bar] #rail[data-panel]")).toContain("bottom: calc(var(--safe-bottom) + var(--float-gutter) + var(--scale-strip))");
+    expect(css).not.toMatch(/body\[data-one-bar\] \.scale \{/);
   });
 });
