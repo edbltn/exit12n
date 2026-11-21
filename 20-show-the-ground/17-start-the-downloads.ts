@@ -6,7 +6,8 @@
 // everything else, and each step takes what has come (15-read-the-data-files' `downloadEarly`). The photos and textures are
 // images, started the way a page preloads one: the browser holds the request and the step's own request for the same address
 // joins it.
-import { COMPACT_STARTUP, GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
+import { COMPACT_STARTUP, GROUND_PHOTO, GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
+import { streetWireName } from "./22-restore-street-buffers";
 import { startTheTextures } from "./42-texture-the-surfaces";
 import { startTheTreeModels } from "./55-raise-the-structures";
 
@@ -29,6 +30,7 @@ function startTheGrid(metaFile: string): Promise<unknown> {
     if (d.status !== 200 || d.type.includes("text/html")) return Promise.resolve();
     const m = JSON.parse(new TextDecoder().decode(d.bytes)) as { heightsFile: string; int16?: { file: string }; orthoFile: string; orthoWebFile?: string; coarserFiles?: string[] };
     const heights = downloadEarly(GROUND_DATA_URL + (m.int16 ? `${m.int16.file}.gz` : m.heightsFile), "high");
+    if (!GROUND_PHOTO) return Promise.allSettled([heights, ...(m.coarserFiles ?? []).map(startTheGrid)]);
     // the photo as the step's loader asks for it (three's loaders ask anonymously), so the two requests are one
     const photo = new Image(), came = new Promise<void>((resolve) => { photo.onload = photo.onerror = () => { const i = held.indexOf(photo); if (i >= 0) held.splice(i, 1); resolve(); }; });
     photo.crossOrigin = "anonymous";
@@ -58,7 +60,7 @@ export function startTheDownloads(): void {
   const first = Promise.allSettled([startTheGrid("heights.json"), downloadEarly(GROUND_DATA_URL + "region.json", "high")]);
   const second = () => {
     for (const f of GROUND_FILES.slice(1)) void downloadEarly(GROUND_DATA_URL + f, "low");
-    for (const f of SCAN_FILES) void downloadEarly(SCAN_DATA_URL + f, "low");
+    for (const f of SCAN_FILES) void downloadEarly(SCAN_DATA_URL + (COMPACT_STARTUP && import.meta.env.PROD ? streetWireName(f) : f), "low");
     void startTheTextures();
     startTheTreeModels();
   };

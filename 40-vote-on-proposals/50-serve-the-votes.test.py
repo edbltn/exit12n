@@ -339,7 +339,7 @@ def _import_in_a_subprocess(env: dict) -> "subprocess.CompletedProcess":
     import subprocess
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     base = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
-            "PYTHONPATH": os.pathsep.join(os.path.join(root, d) for d in ("10-fetch-the-ground", "40-vote-on-proposals", "60-describe-hotspots"))}
+            "PYTHONPATH": os.pathsep.join(os.path.join(root, d) for d in ("10-fetch-the-ground", "40-vote-on-proposals"))}
     return subprocess.run([sys.executable, "-c", "import serve_the_votes"], env={**base, **env}, capture_output=True, text=True, timeout=60)
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Start everything: build ground data if missing, then the Python API, the local fake Tales room, and the Vite dev server.
-# Ports: EXIT12N_API_PORT (default 5112), EXIT12N_WEB_PORT (default 5173), the fake room's TALES_FAKE_PORT (5151).
+# Start everything: build ground data if missing, then the Python API and the Vite dev server.
+# Ports: EXIT12N_API_PORT (default 5112), EXIT12N_WEB_PORT (default 5173).
 # EXIT12N_NEIGHBOURS (default 3, 0 for none) simulated neighbours circle the ramp on the live channel, presence only
 # (check-it-works/60-simulate-the-neighbours.py), so their ghosts are on the map from the start. Local only: the
 # build and deploy paths never run this script. A SIGTERM or Ctrl-C to the script stops every child it started.
@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 if [ -f .env ]; then CALLER_ENV="$(export -p)"; set -a; . ./.env; set +a; eval "$CALLER_ENV"; fi
-export PYTHONPATH="$ROOT/10-fetch-the-ground:$ROOT/15-scan-the-structures:$ROOT/40-vote-on-proposals:$ROOT/60-describe-hotspots${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT/10-fetch-the-ground:$ROOT/15-scan-the-structures:$ROOT/40-vote-on-proposals${PYTHONPATH:+:$PYTHONPATH}"
 PY="$ROOT/.venv/bin/python"
 [ -x "$PY" ] || { echo "No .venv: run  uv venv --python 3.12 && uv pip install -r 00-set-up/requirements.txt"; exit 1; }
 "$ROOT/00-set-up/10-install-the-hook.sh" "$PY" >/dev/null
@@ -20,8 +20,6 @@ if [ ! -f 10-fetch-the-ground/data/site.json ]; then
 fi
 PORT="${EXIT12N_API_PORT:-5112}"
 export EXIT12N_WEB_PORT="${EXIT12N_WEB_PORT:-5173}"
-TALES_PORT="${TALES_FAKE_PORT:-5151}"
-export TALES_BASE_URL="${TALES_BASE_URL:-http://localhost:$TALES_PORT}"
 
 # Something already accepts connections on this port (IPv4 or IPv6 loopback).
 taken() { nc -z 127.0.0.1 "$1" 2>/dev/null || nc -z ::1 "$1" 2>/dev/null; }
@@ -45,8 +43,6 @@ wait_healthy() { # name pid url
 
 refuse_taken API "$PORT" "EXIT12N_API_PORT=..."
 refuse_taken "Vite dev server" "$EXIT12N_WEB_PORT" "EXIT12N_WEB_PORT=..."
-FAKE_TALES=0
-if [ "$TALES_BASE_URL" = "http://localhost:$TALES_PORT" ]; then FAKE_TALES=1; refuse_taken "fake Tales room" "$TALES_PORT" "TALES_FAKE_PORT=... and TALES_BASE_URL=http://localhost:..."; fi
 
 PIDS=()
 # Stop every child and its descendants (npm's vite and esbuild, uvicorn's workers), not only the direct children:
@@ -65,12 +61,6 @@ trap 'exit 130' INT
 PIDS+=($!)
 wait_healthy API "$!" "http://127.0.0.1:$PORT/api/health"
 echo "== API on http://127.0.0.1:$PORT"
-if [ "$FAKE_TALES" = 1 ]; then
-  EXIT12N_API_URL="http://127.0.0.1:$PORT" TALES_FAKE_PORT="$TALES_PORT" TALES_NAMESPACE=exit12n:local "$PY" 60-describe-hotspots/20-fake-a-tales-room.py &
-  PIDS+=($!)
-  wait_healthy "fake Tales room" "$!" "http://127.0.0.1:$TALES_PORT/_fake/state"
-  echo "== fake Tales room on $TALES_BASE_URL (local only)"
-fi
 NEIGHBOURS="${EXIT12N_NEIGHBOURS:-3}"
 if [ "$NEIGHBOURS" != 0 ]; then
   "$PY" check-it-works/60-simulate-the-neighbours.py --url "ws://127.0.0.1:$PORT/api/live" --agents "$NEIGHBOURS" >/dev/null &

@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const url = process.env.PHASE_UI_URL;
-if (!url || !/^http:\/\/127\.0\.0\.1:535[0-9]\/$/.test(url)) throw new Error('assigned local frozen stack required');
+if (!url || !/^http:\/\/127\.0\.0\.1:(?:527|535)[0-9]\/$/.test(url)) throw new Error('assigned local frozen stack required');
 if (!process.env.PHASE_ADMIN_TOKEN) throw new Error('seed a real local admin session first');
 const shots = process.env.PHASE_UI_SHOTS;
 if (!shots) throw new Error('PHASE_UI_SHOTS required');

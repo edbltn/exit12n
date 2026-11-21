@@ -1,11 +1,11 @@
-// Choose the next useful action from viewport proposals, indexed hotspots and a nearby placement. Pure.
+// Choose the next useful action from viewport proposals, the areas that hold proposals and a nearby placement. Pure.
 import type { Suggestion } from "./66-word-a-suggestion";
 import { suggestionWords, linkedVoteWords } from "./63-suggest-instead";
 
 export interface SuggestionInput {
   /** Only proposals actually in the viewport, with the top map's displayed counts when available. */
   visible: readonly { id: string; name: string; votes: number; alreadyVoted?: boolean }[];
-  /** Existing hotspot clusters; exclude every cluster intersecting the viewport via currentAreaIds. */
+  /** Areas of the map that hold proposals; exclude every cluster intersecting the viewport via currentAreaIds. */
   areas: readonly { id: string; name: string; proposalIds: readonly string[]; distanceM: number }[];
   currentAreaIds: readonly string[];
   nearby?: { mineId: string; targetId: string; targetName: string; distanceM: number; targetVotes: number; identical: boolean } | null;

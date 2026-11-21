@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NODE_PX, handleSizes, squaresFor, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
+import { NODE_PX, SELECT_BOX_CSS, handleSizes, squaresFor, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
 describe("the selection box's squares are a fingertip's, not the object's (Eric, 2026-11-16: far too big)", () => {
@@ -54,5 +54,22 @@ describe("a path's node says in words what a drag there does (2026-11-02 call; n
     expect(nodeMark("node")).toBe("dot");
     expect(nodeMark("bend")).toBe("x");
     expect(nodeMark("end")).toBe("tick");
+  });
+});
+
+describe("the multi-select box (Eric, 2026-11-21: a white box like the Mac's, not a dotted line)", () => {
+  it("is a thin solid white border", () => {
+    expect(SELECT_BOX_CSS).toMatch(/border:\s*1px solid #fff\b/i);
+    expect(SELECT_BOX_CSS).not.toMatch(/dashed|dotted/);
+  });
+  it("has a faint translucent white fill", () => {
+    const alpha = /background:\s*rgba\(255,\s*255,\s*255,\s*(0?\.\d+)\)/.exec(SELECT_BOX_CSS)?.[1];
+    expect(alpha).toBeDefined();
+    expect(Number(alpha)).toBeGreaterThan(0.05);
+    expect(Number(alpha)).toBeLessThanOrEqual(0.3);
+  });
+  it("never takes the pointer, and stands over the map", () => {
+    expect(SELECT_BOX_CSS).toContain("pointer-events:none");
+    expect(SELECT_BOX_CSS).toContain("position:fixed");
   });
 });

@@ -71,7 +71,7 @@ def test_legacy_phase_backfill_starts_at_zero_and_counts_prior_placements(legacy
         import sys
         from pathlib import Path
         raw_before = Path(store.path).read_bytes()
-        subprocess.run([sys.executable, str(Path(kv.__file__).with_name('47-backfill-the-turns.py')),
+        subprocess.run([sys.executable, str(Path(kv.__file__).resolve().with_name('47-backfill-the-turns.py')),
                         '--sqlite', str(store.path), '--dry-run'], check=True, capture_output=True)
         assert Path(store.path).read_bytes() == raw_before
     store.migrate()
