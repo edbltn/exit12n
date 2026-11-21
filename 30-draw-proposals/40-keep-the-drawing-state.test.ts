@@ -1916,6 +1916,19 @@ describe("the flight and the fade of an undo", () => {
     expect(t.visible()).toEqual([]);
     expect((await store.list()).find((s) => s.id === a.id)!.votes).toEqual([]);
   });
+  it("holds an undone placement through its flight when the phase becomes empty", async () => {
+    const { t } = setup();
+    const a = await t.placeDot(at(10, 20));
+    t.select(null);
+    const out = await t.history.undo();
+    t.setTopFilter({ selected: new Set(), phase: 1 });
+    expect(t.visible().map((s) => s.id)).toContain(a.id);
+    expect(t.objectStrength(t.subs.get(a.id)!)).toBe(1);
+    const playing = t.playOutcome(out);
+    await vi.advanceTimersByTimeAsync(FADE_MS * 2);
+    await playing;
+    expect(t.visible()).toEqual([]);
+  });
   it("a touch that stops the flight leaves the change applied: no fade, gone at once", async () => {
     const { t, stop } = setup();
     const a = await t.placeDot(at(10, 20));
