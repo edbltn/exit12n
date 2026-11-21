@@ -12,7 +12,6 @@
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
 import { mountTheStrip, type Strip } from "./81-keep-the-strip";
-import { FEATURES } from "./12-know-the-area";
 
 /** What stays on screen in the bar's first row, after City Edit and the hamburger. */
 export const ON_SCREEN = ["back", "forward", "undo", "redo", "account"] as const;
@@ -95,7 +94,7 @@ export function installCityMark(toolbar: HTMLElement): HTMLAnchorElement {
 
 /** Make index.html's toolbar the one bar. The hamburger (`#layers-button`, its old id) goes beside the name; the
  *  microphone's slot (`#voice-slot`) is placed, and what it says (`#voice-says`) is the row under the bar, as before. */
-export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom">): OneBar {
+export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom">, has: { several: boolean } = { several: true }): OneBar {
   document.body.dataset.oneBar = "on";
   toolbar.classList.add("one-bar");
   // Keep the old toolbar from flashing before this bar has all eight final controls. Visibility reserves its final
@@ -202,7 +201,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   bar.place("account", accountSlot);
   bar.place("mic", voiceSlot);
   // all eleven controls, so the bar is drawn once, in its final state (Select several's pointer only where the area has it)
-  const required = ["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button", "tool-select", ...(FEATURES.multiSelect ? ["dock-select-several"] : []), "voice-mic", "eye-button"];
+  const required = ["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button", "tool-select", ...(has.several ? ["dock-select-several"] : []), "voice-mic", "eye-button"];
   const finalize = () => {
     if (required.every((id) => !!toolbar.querySelector(`#${id}`))) {
       toolbar.dataset.finalized = "true";

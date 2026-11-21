@@ -10,7 +10,6 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import type { OneBar } from "@show-the-ground/71-keep-one-bar";
 import { buildLine } from "@show-the-ground/13-know-the-build";
-import { FEATURES } from "@show-the-ground/12-know-the-area";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import type { Me, Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import type { Action, Replayed } from "./45-remember-the-actions";
@@ -120,6 +119,8 @@ const UNDO_LINE_MS = 10_000;
 export function clearUpAsAdmin(o: {
   app: App; bar: OneBar; tools: AdminTools; panel: Panel; actions: HTMLElement;
   byId(id: string): Submission | null; nameOf(s: Submission): string;
+  /** Whether the area has turns (the caller reads the area: 35's guard lists the files that may). */
+  phases: boolean;
 }): { decorate(): void } {
   const { app, tools } = o;
   const storage = ((): Storage | null => { try { return window.localStorage; } catch { return null; } })();
@@ -134,7 +135,7 @@ export function clearUpAsAdmin(o: {
     if (!me?.admin) { if (slot.innerHTML) slot.innerHTML = ""; return; }
     const map = app.state.topMap;
     const lines = debugLines({ me, myPhase: app.state.myPhase, mapPhase: map?.phase ?? null, maxPhase: map?.maxPhase ?? null, pageBuild: buildLine(), apiBuild });
-    renderKeepingFocus(slot, adminViewHtml({ on: app.state.adminOn, lines, phases: FEATURES.phases, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, showAll: !!app.state.showAll }));
+    renderKeepingFocus(slot, adminViewHtml({ on: app.state.adminOn, lines, phases: o.phases, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, showAll: !!app.state.showAll }));
     slot.querySelector("#admin-toggle")!.addEventListener("click", () => { const next = !app.state.adminOn; keepAdmin(storage, next); app.setAdminOn(next); });
     // the turns change only the view; the server refuses an admin's data to anyone else whatever the page shows
     const step = (d: 1 | -1) => { if (!app.state.me?.admin) return; const m = app.state.topMap; app.setMapPhase(Math.max(0, Math.min(m?.maxPhase ?? 0, (m?.phase ?? 0) + d))); };
