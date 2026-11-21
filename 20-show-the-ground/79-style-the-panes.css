@@ -11,7 +11,7 @@
   --type-body: var(--font-body);         /* 15 (16 under a finger): rows, names, sentences, buttons, fields */
   --type-quiet: var(--font-caption);     /* 11 (14 under a finger): section labels, explanations, units, the place's name */
   /* three inks: --ink-strong, --ink and this */
-  --ink-quiet: color-mix(in srgb, var(--ink) 62%, transparent);
+  --ink-quiet: color-mix(in srgb, var(--ink) 80%, transparent);   /* 62 % was 2.8:1 over a pale ground through the see-through plate */
   /* one spacing scale: --space-1, 2, 3, 4 and 6 (4, 8, 12, 16, 24) */
   --pane-inset: var(--space-2);          /* the bar's own padding: the title stands under the logo's left edge */
   --pane-row: var(--control-compact);    /* 32 (48 under a finger) */

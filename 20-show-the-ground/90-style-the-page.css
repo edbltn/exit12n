@@ -1041,7 +1041,7 @@ body[data-one-bar] .one-bar .panel-arrow { order: 2; }
 body[data-one-bar] .one-bar #panel-forward { order: 3; }
 body[data-one-bar] .one-bar #tool-history { order: 4; display: inline-flex; gap: var(--bar-gap); }
 body[data-one-bar] .one-bar #tool-history .tool { flex: none; }
-body[data-one-bar] .one-bar #tool-history .word, body[data-one-bar] .one-bar #tools .tool.add :is(.word, .caret) { display: none; }
+body[data-one-bar] .one-bar #tool-history .word, body[data-one-bar] .one-bar #tools .tool.add :is(.word, .caret, .armed:empty) { display: none; }
 body[data-one-bar] .one-bar #tools { order: 5; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
 body[data-one-bar] .one-bar #tools .tool.add { justify-content: center; }
 body[data-one-bar] .one-bar #account-bar-slot { order: 6; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
@@ -1057,17 +1057,18 @@ body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
 body[data-one-bar] #rail[data-panel] > #suggest-slot { position: static; display: block; flex: none; max-width: none; padding: 0; margin: 0 0 var(--space-4); border: 0; background: none; box-sizing: border-box; }
 body[data-one-bar] #rail[data-panel] > #suggest-slot:empty { display: none; }
 body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="menu"], [data-view="about"], [data-view="help"], [data-view="admin"], [data-view="mine"]) > #suggest-slot { display: none; }
+/* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
+body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
 @media (min-width: 901px) {
   body[data-one-bar] #chrome { right: var(--float-gutter); }
-  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: var(--float-gutter); width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
-  body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto; bottom: auto; max-height: 60vh; }
+  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: auto; height: auto; width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
   body[data-one-bar] #map-cluster { right: var(--float-gutter); }
   body[data-one-bar] .camera-tip { left: calc(390px + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - 390px - 3 * var(--float-gutter)); }
 }
 @media (max-width: 900px) {
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
   body[data-one-bar] .one-bar #tool-history { display: inline-flex !important; border-top: 0; }
-  body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto !important; max-height: 60vh; }
+  body[data-one-bar] #rail[data-panel][data-detent] { height: auto; max-height: 60vh; }   /* the sheet is as tall as its content, up to the open sheet's 60 vh */
   body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
 }
 @media (max-width: 375px) { body[data-one-bar] { --float-gutter: 4px; } }
