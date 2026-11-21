@@ -175,6 +175,11 @@ async function runAt(kind) {
     await shot(page, tag("3-admin-toggle"));
     await closeMenu(page);
     await openTop();
+    // New admins also start at zero. Browse turn 1 to inspect others' first placements,
+    // using the real control without changing the admin's stored placement count.
+    await page.locator("#phase-next").click();
+    await need(page, "the admin viewing turn 1", () => window.exit12n.tools.topMap()?.phase === 1);
+    if ((await session(page)).me.phase !== me.phase) throw new Error("viewing another turn changed the stored turn");
     const debug = await page.evaluate(() => document.getElementById("admin-debug")?.textContent ?? "");
     const rows = await page.evaluate(() => [...document.querySelectorAll("#panel-top .top-row")].map((r) => r.dataset.id));
     const trashed = await page.evaluate(() => [...document.querySelectorAll("#panel-top .admin-trash")].map((b) => b.dataset.id));
