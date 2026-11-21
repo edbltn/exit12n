@@ -4,8 +4,11 @@
 // window closed. Each time: the bar is drawn, inside the viewport, clear of the window and of the map's own controls
 // (the line, the cluster, the zoom, the top bar), its label is a round length that matches the camera's metres per
 // pixel within 5 %, and after zooming out the label is longer and still true. On a desk where the window covers the
-// bottom-left of the map is the ruler's own place (--scale-strip, 90-style-the-page.css): the window, the phone's sheet
-// and the map's line and cluster stand above it, so the bar is always bottom left, never moved, with its metres.
+// bottom-left of the map is the ruler's own place. On a desk (--scale-strip, 90-style-the-page.css) the window stands above
+// it and the ruler's bottom is the map cluster's bottom. On a phone (Eric, 11/21: "move the ruler so it is flush with the
+// bottom of those two buttons") the ruler rides with the buttons on one floor (--map-stand): in every state its bottom and
+// #map-cluster's are the same y (within 1 px), it is never under the sheet, the buttons stand 8 px above the sheet's top, and
+// with no sheet both sit at the foot (safe-bottom + gutter), not lifted.
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 
@@ -46,6 +49,7 @@ async function read(page) {
       window: open ? rect(rail) : null,
       others: Object.fromEntries(["map-line", "map-cluster", "zoom", "toolbar", "chrome"].map((id) => [id, rect(document.getElementById(id))]).concat([["first-hint", rect(document.querySelector(".first-hint"))]])),
       vw: window.innerWidth, vh: window.innerHeight,
+      safeBottom: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-bottom")) || 0, safeLeft: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-left")) || 0,
     };
   });
 }
@@ -58,10 +62,15 @@ async function judge(page, tag, size, r) {
   const inside = !!r.scale && r.scale.left >= 0 && r.scale.top >= 0 && r.scale.right <= r.vw && r.scale.bottom <= r.vh;
   const clash = Object.entries(r.others).filter(([, o]) => intersects(r.scale, o)).map(([k]) => k);
   const winClash = intersects(r.scale, r.window);
-  // the ruler has its own place, bottom left, which the window, the sheet and the map's controls keep clear of: it never moves
-  const place = r.scale && r.scale.left <= 12 && r.scale.bottom >= r.vh - 12 ? (!r.window || r.window.bottom <= r.scale.top ? "in its own place, bottom left, the window above it" : "NOT clear of the window") : "NOT in its place";
-  const ok = !!r.scale && inside && !winClash && !clash.length && !place.startsWith("NOT") && Number.isFinite(m) && round(m) && Math.abs(r.barPx * r.mpp - m) <= 0.05 * m;
-  verdict(`${size.width} ${tag}`, ok, `view ${r.view}, window ${JSON.stringify(box(r.window))}, scale ${JSON.stringify(box(r.scale))} says ${r.label} (bar ${r.barPx.toFixed(0)} px × ${r.mpp.toFixed(3)} = ${(r.barPx * r.mpp).toFixed(1)} m), ${place}${clash.length ? `, under ${clash.join(", ")}` : ""}${inside ? "" : ", OUTSIDE the viewport"}`);
+  const cl = r.others["map-cluster"];
+  // the cluster is hidden (not measured) while a menu popover or the tip is up; then only the foot is checked
+  const flush = !r.scale ? "NOT drawn" : cl ? (Math.abs(r.scale.bottom - cl.bottom) <= 1 ? `flush with the buttons (${Math.round(r.scale.bottom)} / ${Math.round(cl.bottom)})` : `NOT flush with the buttons (ruler bottom ${Math.round(r.scale.bottom)}, buttons ${Math.round(cl.bottom)})`) : "buttons hidden";
+  const foot = phone && !r.window && r.scale ? (r.vh - r.scale.bottom <= 10 + 1 + r.safeBottom ? "at the foot" : `NOT at the foot, lifted ${Math.round(r.vh - r.scale.bottom)} px`) : "";
+  const gap = phone && r.window && cl ? (Math.abs(r.window.top - cl.bottom - 8) <= 1 ? "8 px above the sheet" : `NOT 8 px above the sheet (${Math.round(r.window.top - cl.bottom)})`) : "";
+  // on a desk the ruler's own place is bottom left, the window above it; on a phone the buttons' floor, left
+  const place = r.scale && r.scale.left <= 12 + r.safeLeft && (phone || r.scale.bottom >= r.vh - 12) ? (!r.window || r.window.bottom <= r.scale.top || (phone && r.window.top >= r.scale.bottom) ? "in its place, the window clear of it" : "NOT clear of the window") : "NOT in its place";
+  const ok = !!r.scale && inside && !winClash && !clash.length && ![place, flush, foot, gap].some((t) => t.startsWith("NOT")) && Number.isFinite(m) && round(m) && Math.abs(r.barPx * r.mpp - m) <= 0.05 * m;
+  verdict(`${size.width} ${tag}`, ok, `view ${r.view}, window ${JSON.stringify(box(r.window))}, scale ${JSON.stringify(box(r.scale))} says ${r.label} (bar ${r.barPx.toFixed(0)} px × ${r.mpp.toFixed(3)} = ${(r.barPx * r.mpp).toFixed(1)} m), ${place}, ${flush}${foot ? `, ${foot}` : ""}${gap ? `, ${gap}` : ""}${clash.length ? `, under ${clash.join(", ")}` : ""}${inside ? "" : ", OUTSIDE the viewport"}`);
   return m;
 }
 
