@@ -5,7 +5,7 @@ import { chooseSuggestions } from "./67-choose-the-suggestions";
 import { actionOf, areaName, dismissedThisSession, inputFrom, listKey, seenAt, suggestionsHtml, type MapFacts } from "./68-show-the-suggestions";
 
 const frame = { left: 0, top: 0, right: 1280, bottom: 800, covered: { left: 8, top: 60, right: 398, bottom: 700 } };
-const noop = { vote() {}, visitArea() {}, takeInstead() {}, link() {} };
+const noop = { random: () => 0, vote() {}, visitArea() {}, takeInstead() {}, link() {} };
 const facts = (over: Partial<MapFacts> = {}): MapFacts => ({ proposals: [], areas: [], frame, nearby: null, openIds: [], dismissed: [], ...over });
 
 describe("what of the map can be seen (Eric, 2026-11-21: \"vote on most voted visible proposal\")", () => {
@@ -27,12 +27,12 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
   const behind = { id: "behind", name: "Lamp", votes: 40, voted: false, at: null };
   const mine = { id: "mine", name: "Path", votes: 50, voted: true, at: { x: 700, y: 300 } };
 
-  it("offers only the proposals in view: the most voted I have not voted for is the one suggested", () => {
+  it("offers only the proposals in view: one I have not voted for is drawn, not the most voted", () => {
     const input = inputFrom(facts({ proposals: [bench, tree, hidden, behind, mine] }));
     expect(input.visible.map((p) => p.id)).toEqual(["bench", "tree", "mine"]);
     expect(input.visible.find((p) => p.id === "mine")?.alreadyVoted).toBe(true);
-    const [first] = chooseSuggestions({ ...input, ...noop });
-    expect(first).toMatchObject({ id: "vote:tree", kind: "vote-top-visible", proposalIds: ["tree"] });
+    const [first] = chooseSuggestions({ ...input, ...noop, random: () => 0.99 });
+    expect(first).toMatchObject({ id: "vote:tree", kind: "vote-in-view", proposalIds: ["tree"] });
   });
   it("leaves the proposal open in the window to its own vote: the next one is suggested", () => {
     const input = inputFrom(facts({ proposals: [bench, tree], openIds: ["tree"] }));
@@ -78,7 +78,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
 });
 
 describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on XYZ with + and −, else Move to XYZ)", () => {
-  const s = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-top-visible", name: "Tree", title: "Vote on Tree", body: "It is the most voted in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
+  const s = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "A proposal in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
   const move = s({ id: "area:a", kind: "go-elsewhere", name: "an area 240 m away", title: "Move to an area 240 m away", body: "Nothing in view.", actionLabel: "Go there", against: undefined });
   const instead = s({ id: "instead:m:b", kind: "vote-identical-instead", title: "Support the nearby proposal instead", body: "Someone proposed a bench 3 m away.", actionLabel: "Vote there instead", against: undefined });
   const link = s({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", body: "Your vote here is only cast if that proposal wins.", actionLabel: "Link my vote", against: undefined });
@@ -181,7 +181,7 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
 
 describe("what a press on the strip does", () => {
   const calls: string[] = [];
-  const make = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-top-visible", name: "Tree", title: "Vote on Tree", body: "", actionLabel: "Add my vote", proposalIds: ["t"], run: () => { calls.push("plus"); }, against: () => { calls.push("minus"); }, ...over });
+  const make = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "", actionLabel: "Add my vote", proposalIds: ["t"], run: () => { calls.push("plus"); }, against: () => { calls.push("minus"); }, ...over });
   it("runs the + for the + and the − for the −: the vote path the proposal's own buttons take", async () => {
     calls.length = 0;
     const list = [make({})];

@@ -286,6 +286,11 @@ export function insetOf(o: { phone: boolean; shown: boolean; side?: "left" | "ri
   return o.side === "left" ? { left: w, right: 0, bottom: 0 } : { left: 0, right: w, bottom: 0 };
 }
 
+/** 1 while a sheet covers the foot of the map, else 0: the control gap above a sheet's top edge exists only then (--panel-up, 90). */
+export function panelUp(inset: { left: number; right: number; bottom: number }): 0 | 1 {
+  return inset.bottom > 0 ? 1 : 0;
+}
+
 /** The panel's title for a view (a proposal's is its name, which the caller knows). */
 export function panelTitle(view: PanelView | null, name: string | null): string {
   if (!view) return "";
@@ -383,6 +388,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     root.setProperty("--panel-inset-left", `${i.left}px`);
     root.setProperty("--panel-inset-right", `${i.right}px`);
     root.setProperty("--panel-inset-bottom", `${i.bottom}px`);
+    root.setProperty("--panel-up", `${panelUp(i)}`);
   };
   new ResizeObserver(publishInset).observe(rail);
 

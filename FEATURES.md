@@ -302,7 +302,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
 - A scale bar (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a quarter of the view
   ("50 m"), black with a 1 px white edge; an area without the camera's figure on the map (Riverside) also has a 1.75 m
-  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, with its own reserved place at the map's foot (`--scale-strip`) that the panel's window, the phone's sheet, the tip and the map's buttons stand above. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
+  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, with its own place bottom left: on a desk the panel's window stands above it (`--scale-strip`); on a phone it rides with Home and Show where I am on one floor (`--map-stand`), its bottom their bottom (Eric 11/21: "flush with the bottom of those two buttons"), 8 px above the sheet's top and at the foot with no sheet. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
 - Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
   on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
 - Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
@@ -580,8 +580,9 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
   empty list says what to do; the admin's stepper and Show every proposal are in the account view's Admin section, not here.
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
-  (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
-  for, else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
+  (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): a proposal in view I have not voted on, drawn at
+  random (every eligible one equally likely whatever its votes; the draw holds still while it is eligible, also through a
+  reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
   proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
   map outlines what they are about; a phone's peek shows the first on one line.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
@@ -655,7 +656,7 @@ The latest-phase opening and its automatic follow-up fix are superseded by the 1
 
 ## The 11/21 linked-vote rules (integrated locally)
 
-Suggestions share one format: vote for the most voted eligible proposal in the viewport; if none is visible, visit another part of the map that holds proposals; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
+Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
 
 Reciprocal linking makes both votes conditional in one API transaction and preserves zero-cast proposals in the feed, map, lists and admin. Undo restores prior votes. A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 
@@ -664,3 +665,5 @@ Conflicting top-map ties go back to the spec's search (Eric, 11/21 16:53, replac
 Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, placement Undo goes back and Redo advances again; unvoting does neither. The map admits own placements and other people’s earlier placements, ranked using votes up to the viewed turn. Only admins have turn navigation or Show all. The backfill is migration 101, with a read-only local rehearsal command.
 
 - Exit 12N group selection takes precedence over an overlapping box handle, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.
+- A clicked object comes to the centre of the screen, not the top (Eric, 11/21: "move them to the *center* of screen"): a visit puts the object's focus at the screen's centre on a phone and a desk (the desk's left window and a phone's short sheet leave it uncovered); only where a pane covers the centre (a tall sheet, a wide window) does it go to the centre of the map left over, so it is never hidden (30-draw-proposals/80).
+- Clicking a path does not centre the whole path (Eric, 11/21: "just center on closest point on the path to the viewing angle"): the camera keeps its zoom and heading and brings the point of the path nearest where it is looking to the centre of the screen; if that point is already in the middle fifth, it does not move. A path's row in a list does the same (30-draw-proposals/80, 86).
