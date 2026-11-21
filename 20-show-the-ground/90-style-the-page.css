@@ -976,6 +976,7 @@ body[data-one-bar] .one-bar .logo, body[data-one-bar] .one-bar .bar-control { di
 body[data-one-bar] .one-bar .logo { flex: 1 1 0; padding: 0 4px; }
 body[data-one-bar] .one-bar .bar-control { width: 56px; padding: 0; }
 body[data-one-bar] .one-bar[data-bar-tight="true"] .bar-control { width: var(--bar-control); }
+body[data-one-bar] .one-bar[data-bar-tight="true"] .logo { padding-inline: 2px; }
 body[data-one-bar] .one-bar #tools { display: inline-flex; flex: none; min-width: 0; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); }
 body[data-one-bar] .one-bar #voice-slot, body[data-one-bar] .one-bar #voice-slot:empty { display: inline-flex; flex: none; min-width: var(--bar-control); height: var(--bar-control); }
 

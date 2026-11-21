@@ -53,8 +53,11 @@ for (const w of widths) {
       return { id: e.id || e.className || e.tagName, tag: e.tagName, type: e.getAttribute("type"), in: where(e), ...b, radius: s.borderRadius, icon: sb ? [sb.width, sb.height] : null, glyph: glyph ? [glyph.width, glyph.height] : null, textBox: [t.width, t.height], reach: !!at && (at === e || e.contains(at) || at.contains(e)), cut, words, bordered, text: (e.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30) };
     });
     const tb = document.getElementById("toolbar"), rail = document.getElementById("rail");
-    const name = tb.querySelector(".logo");
-    return { controls, toolbar: { ...box(tb), scroll: tb.scrollWidth, client: tb.clientWidth, name: name ? { scroll: name.scrollWidth, client: name.clientWidth } : null }, rail: shows(rail) ? box(rail) : null, cluster: document.getElementById("map-cluster") ? box(document.getElementById("map-cluster")) : null,
+    const name = tb.querySelector(".logo"), nameText = name?.querySelector("b");
+    const nameRange = document.createRange(); if (nameText?.firstChild) nameRange.selectNode(nameText.firstChild);
+    const nameStyle = name ? getComputedStyle(name) : null, nameRect = nameRange.getBoundingClientRect();
+    const nameContent = name && nameStyle ? name.clientWidth - parseFloat(nameStyle.paddingLeft) - parseFloat(nameStyle.paddingRight) : 0;
+    return { controls, toolbar: { ...box(tb), scroll: tb.scrollWidth, client: tb.clientWidth, name: name ? { text: nameText?.textContent ?? "", range: nameRect.width, content: nameContent } : null }, rail: shows(rail) ? box(rail) : null, cluster: document.getElementById("map-cluster") ? box(document.getElementById("map-cluster")) : null,
       barOrder: [...tb.children].filter(shows).map((e) => e.id || e.className),
       rows: [...document.querySelectorAll("#more-actions button")].filter(shows).map((e) => ({ id: e.id, y: e.getBoundingClientRect().top, text: (e.textContent || "").trim().replace(/\s+/g, " ") })).sort((a, b) => a.y - b.y),
       dotted: [...document.querySelectorAll("svg [stroke-dasharray]")].filter((e) => shows(e.closest("svg"))).length, headSeveral: !!document.getElementById("select-several"),
@@ -74,7 +77,7 @@ for (const w of widths) {
     say(!icons.length, `${k} ${state}: every standard icon is 18 px (City Edit's letter mark is deliberately larger)`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
     const rows = new Set(bar.map((c) => Math.round(c.y)));
     say(rows.size === 1 && s.toolbar.h <= 62.5 && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is one row, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
-    say(!!s.toolbar.name && s.toolbar.name.scroll <= s.toolbar.name.client, `${k} ${state}: the area name is never ellipsised`, `name ${s.toolbar.name ? `${s.toolbar.name.scroll}/${s.toolbar.name.client}` : "missing"}`);
+    say(!!s.toolbar.name && s.toolbar.name.text.includes("EXIT 12N") && s.toolbar.name.range <= s.toolbar.name.content + 0.5, `${k} ${state}: the area name is never ellipsised`, `name ${s.toolbar.name ? `${s.toolbar.name.range.toFixed(1)}/${s.toolbar.name.content.toFixed(1)}` : "missing"}`);
     const packed = bar.slice().sort((a, b) => a.x - b.x);
     const gaps = packed.slice(1).map((c, i) => c.x - (packed[i].x + packed[i].w));
     say(gaps.length === 4 && gaps.every((g) => Math.abs(g - gaps[0]) <= 1), `${k} ${state}: the four bar gaps are equal within 1 px`, `gaps ${gaps.map((g) => g.toFixed(1)).join(", ")}`);
