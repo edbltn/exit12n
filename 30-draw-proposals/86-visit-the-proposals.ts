@@ -287,14 +287,18 @@ function wireThePanel(w: PanelWiring): Visits {
   // the address's words: a proposal's link and back
   chrome.panelLinks.linkOf = (id) => { const s = byId(id); return s ? linkParam(s, nameOf(s), subs()) : null; };
   chrome.panelLinks.idOf = (link) => findLinked(link, subs())?.id ?? null;
+  // a view still stands while its proposal does (a here-today thing has its own card; a joint while two of its proposals are there): Back and Forward skip the rest
+  chrome.panelLinks.exists = (v) => v.kind === "proposal" ? v.id.startsWith("thing:") || !!byId(v.id) : v.kind === "joint" ? v.ids.filter((id) => !!byId(id)).length >= 2 : true;
   const labels = new Map<string, string>();
   nameThePanelWith((id) => { const s = byId(id); return s ? nameOf(s) : labels.get(id) ?? null; });
 
   // ── the selection to the panel, and the panel to the selection ──
   let quiet = false;
   const selectQuietly = (ids: readonly string[]) => { quiet = true; try { selectIds(ids); } finally { quiet = false; } };
+  // a desk's page opens on the top proposals (its first entry); nothing else opens a view by itself
   const home = (): PanelView | null => (phone() ? null : { kind: "top", phase: AREA ? null : app.state.mapPhase });
-  const leaveSelection = () => { const v = panel.current(); if (v && (v.kind === "proposal" || v.kind === "joint")) panel.open(home()); };
+  // tapping the empty map deselects, and that closes the selection's view to the bare map, as the × does (Eric, 2026-11-21)
+  const leaveSelection = () => { const v = panel.current(); if (v && (v.kind === "proposal" || v.kind === "joint")) panel.dismiss(); };
   app.on("selection", (ids) => {
     if (quiet) return;
     if (ids.length === 1) { panel.open({ kind: "proposal", id: ids[0]! }); return; }
@@ -384,6 +388,13 @@ function wireThePanel(w: PanelWiring): Visits {
     }
   }
   window.addEventListener("popstate", () => stack.pop());
+  // Escape does what the × does, unless something took it first (a field, a menu or list that stopped it)
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !panel.current()) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    panel.dismiss();
+  });
 
   // a rename of a proposal changes its slug and its title; the address follows in place
   app.on("submissions", () => { stack.resync(); shell.refresh(); renderViews(); });

@@ -1,9 +1,10 @@
 // The one panel (panel+phases, 2026-11-19; contract section 8). The windows of before (the Hotspots list, the drawing's
 // card, the top list's popover) are views of one panel: a proposal, a joint (two or more proposals selected together),
 // the top proposals, Mine (what I voted for, and my phase), the hotspots, and with the one bar the menu (the hamburger's
-// rows; Eric, 2026-11-20: "More is itself a side panel"). The × of every view is Back: it reveals the view that was
-// there before, and with none before it the panel closes (a blank map is a state too). On a desk it is 380 px at the right under
-// the toolbar; on a phone it is a bottom panel with two detents, peek (the title and the vote row, the map usable) and
+// rows; Eric, 2026-11-20: "More is itself a side panel"). One view is open at a time: opening one replaces the one that
+// was there, nothing is underneath. The × of every view (and Escape) closes the window to the bare map, and "closed" is
+// a state of the history like a view: Back reopens the view that was closed, Forward goes the other way (Eric,
+// 2026-11-21). On a desk it is 380 px at the left under the bar; on a phone it is a bottom panel with two detents, peek (the title and the vote row, the map usable) and
 // open (60 % of the height), dragged by its handle.
 //
 // Every change of view is an entry of the browser's own history, carrying its index and the view in `history.state`
@@ -12,8 +13,8 @@
 // history.forward(); the panel knows whether forward exists from the highest index it pushed. The camera's own `?view=`
 // is never touched.
 //
-// Pure and tested here: the address of each view (`addressOf`, `viewOfAddress`), the stack (`PanelStack`, over any
-// history), the detents and what the panel covers of the map. The DOM (`mountPanel`) sits on the rail (#rail), which
+// Pure and tested here: the address of each view (`addressOf`, `viewOfAddress`), the trail (`openIn`, `closeIn`, `backIn`,
+// `forwardIn`), the stack (`PanelStack`, over any history), the detents and what the panel covers of the map. The DOM (`mountPanel`) sits on the rail (#rail), which
 // is the panel's element: it keeps the place, the sheet height the map's controls stand over, and the cards inside it.
 
 import { paneHeadHtml } from "@show-the-ground/78-build-a-pane";
@@ -40,7 +41,7 @@ export interface Panel {
   open(view: PanelView | null, how?: { push?: boolean }): void;
   current(): PanelView | null;
   back(): void; forward(): void; canBack(): boolean; canForward(): boolean;
-  /** The ×: Back to the view that was there before; with none before it, the panel closes (a blank map is a state too). */
+  /** The ×: the window closes to the bare map, whatever was open before; Back brings that view back. */
   dismiss(): void;
   /** Phone: "peek" or "open"; desk: always "open". */
   detent(): "peek" | "open";
@@ -90,12 +91,52 @@ export function viewOfAddress(search: string, idOf: (link: string) => string | n
   return null;
 }
 
+// ── the history: a list of visited states, "closed" one of them ───────────────────────────────────
+/** The states visited, in order (a view, or null for the bare map), and which is shown. A state before the page's own
+ *  start is `undefined` (a reload kept the entry's place, not what was before it): taken as there until it is reached. */
+export interface Trail { entries: (PanelView | null | undefined)[]; at: number }
+/** Whether a view still stands: a proposal that was deleted does not (null, the bare map, always does). */
+export type Exists = (view: PanelView) => boolean;
+
+export const startTrail = (view: PanelView | null): Trail => ({ entries: [view], at: 0 });
+/** Opening a view replaces what is shown: one state at a time, nothing underneath. What was ahead is dropped, as a
+ *  browser does; the view already shown changes nothing (two visits in a row are one). */
+export function openIn(t: Trail, view: PanelView | null): Trail {
+  if (sameView(view, t.entries[t.at] ?? null)) return t;
+  return { entries: [...t.entries.slice(0, t.at + 1), view], at: t.at + 1 };
+}
+/** The ×: the state closed, pushed (so Back brings the closed view back); on the bare map already, nothing. */
+export const closeIn = (t: Trail): Trail => openIn(t, null);
+/** The shown state replaced in place (a run of Shift-clicks, an id's swap, the page's own first view): the place stays. */
+export function replaceIn(t: Trail, view: PanelView | null): Trail {
+  if (sameView(view, t.entries[t.at] ?? null)) return t;
+  const entries = [...t.entries]; entries[t.at] = view;
+  return { entries, at: t.at };
+}
+/** The nearest state that way a step can land on: not one whose proposal is gone, not the view already shown. */
+export function stepIn(t: Trail, dir: -1 | 1, exists: Exists): number | null {
+  const here = t.entries[t.at] ?? null;
+  for (let i = t.at + dir; i >= 0 && i < t.entries.length; i += dir) {
+    const e = t.entries[i];
+    if (e === undefined) return i;
+    if (e !== null && !exists(e)) continue;
+    if (sameView(e, here)) continue;
+    return i;
+  }
+  return null;
+}
+export const canGoIn = (t: Trail, dir: -1 | 1, exists: Exists): boolean => stepIn(t, dir, exists) !== null;
+const goIn = (t: Trail, dir: -1 | 1, exists: Exists): Trail | null => { const i = stepIn(t, dir, exists); return i === null ? null : { entries: t.entries, at: i }; };
+export const backIn = (t: Trail, exists: Exists): Trail | null => goIn(t, -1, exists);
+export const forwardIn = (t: Trail, exists: Exists): Trail | null => goIn(t, 1, exists);
+
 /** What `history` offers the stack (the browser's, or a fake). */
 export interface HistoryLike {
   readonly state: unknown;
   pushState(state: unknown, title: string, url?: string): void;
   replaceState(state: unknown, title: string, url?: string): void;
   back(): void; forward(): void;
+  go(delta: number): void;
 }
 interface Kept { x12: { idx: number; view: PanelView | null } }
 const keptOf = (state: unknown): Kept["x12"] | null => {
@@ -105,58 +146,72 @@ const keptOf = (state: unknown): Kept["x12"] | null => {
 
 type Listener = (view: PanelView | null, cause: "open" | "pop") => void;
 
-/** The panel's views as entries of the session history: an index and a view on each, so Back, Forward and the panel's
- *  ‹ › are one stack. `pop()` is for the page's popstate. */
+/** The panel's states as entries of the session history: an index and a view on each, so Back, Forward and the bar's
+ *  ‹ › are one stack. The × is a state of its own (the bare map), never a step back. `pop()` is for the page's popstate. */
 export class PanelStack {
-  private idx = 0;
-  private max = 0;
-  private view: PanelView | null = null;
+  private trail: Trail = startTrail(null);
   private readonly listeners: Listener[] = [];
-  constructor(private readonly hist: HistoryLike, private readonly where: { href(): string; linkOf(id: string): string | null; idOf(link: string): string | null }) {}
+  private readonly exists: Exists;
+  constructor(private readonly hist: HistoryLike, private readonly where: { href(): string; linkOf(id: string): string | null; idOf(link: string): string | null; exists?: Exists }) { this.exists = (v) => this.where.exists?.(v) ?? true; }
 
-  current(): PanelView | null { return this.view; }
-  canBack(): boolean { return this.idx > 0; }
-  canForward(): boolean { return this.idx < this.max; }
-  index(): number { return this.idx; }
+  current(): PanelView | null { return this.trail.entries[this.trail.at] ?? null; }
+  canBack(): boolean { return canGoIn(this.trail, -1, this.exists); }
+  canForward(): boolean { return canGoIn(this.trail, 1, this.exists); }
+  index(): number { return this.trail.at; }
   on(l: Listener): () => void { this.listeners.push(l); return () => { const i = this.listeners.indexOf(l); if (i >= 0) this.listeners.splice(i, 1); }; }
-  private emit(cause: "open" | "pop"): void { for (const l of [...this.listeners]) l(this.view, cause); }
+  private emit(cause: "open" | "pop"): void { const v = this.current(); for (const l of [...this.listeners]) l(v, cause); }
 
   /** On start-up: the page's own entry takes an index (a reload keeps the one it had), and the view it holds, or the
    *  address names, is current. Does not emit: the caller reads the answer. */
   start(): PanelView | null {
     const kept = keptOf(this.hist.state);
-    if (kept) { this.idx = kept.idx; this.max = kept.idx; this.view = kept.view; return this.view; }
-    this.idx = 0; this.max = 0;
-    this.view = viewOfAddress(new URL(this.where.href()).search, this.where.idOf);
-    this.hist.replaceState({ x12: { idx: 0, view: this.view } } satisfies Kept, "");
-    return this.view;
+    if (kept) { this.trail = { entries: [...Array<undefined>(kept.idx).fill(undefined), kept.view], at: kept.idx }; return kept.view; }
+    const view = viewOfAddress(new URL(this.where.href()).search, this.where.idOf);
+    this.trail = startTrail(view);
+    this.hist.replaceState({ x12: { idx: 0, view } } satisfies Kept, "");
+    return view;
   }
 
   open(view: PanelView | null, how: { push?: boolean } = {}): void {
-    if (sameView(view, this.view)) return;
+    if (sameView(view, this.current())) return;
     const url = addressOf(view, this.where.href(), this.where.linkOf);
-    if (how.push === false) { this.hist.replaceState({ x12: { idx: this.idx, view } } satisfies Kept, "", url); }
-    else { this.idx += 1; this.max = this.idx; this.hist.pushState({ x12: { idx: this.idx, view } } satisfies Kept, "", url); }
-    this.view = view;
+    if (how.push === false) { this.trail = replaceIn(this.trail, view); this.hist.replaceState({ x12: { idx: this.trail.at, view } } satisfies Kept, "", url); }
+    else { this.trail = openIn(this.trail, view); this.hist.pushState({ x12: { idx: this.trail.at, view } } satisfies Kept, "", url); }
     this.emit("open");
   }
   /** The current view's address again (a rename changed its slug), in place: no new entry. */
   resync(): void {
-    const url = addressOf(this.view, this.where.href(), this.where.linkOf);
-    if (url !== this.where.href()) this.hist.replaceState({ x12: { idx: this.idx, view: this.view } } satisfies Kept, "", url);
+    const url = addressOf(this.current(), this.where.href(), this.where.linkOf);
+    if (url !== this.where.href()) this.hist.replaceState({ x12: { idx: this.trail.at, view: this.current() } } satisfies Kept, "", url);
   }
-  back(): void { this.hist.back(); }
-  forward(): void { this.hist.forward(); }
-  /** The ×, the same for every view (Eric, 2026-11-20: "clicking X is the same as back; it reveals the panel that was
-   *  there before, until there was no panel before; blank state is also a valid state"): a step back when an entry came
-   *  before this one, else the panel closes, the blank map an entry of its own. */
-  dismiss(): void { if (this.canBack()) this.back(); else this.open(null); }
+  back(): void { this.step(-1); }
+  forward(): void { this.step(1); }
+  private step(dir: -1 | 1): void { const i = stepIn(this.trail, dir, this.exists); if (i !== null) this.hist.go(i - this.trail.at); }
+  /** The ×, the same for every view (Eric, 2026-11-21: "opening left hand panes should close the one that was there, so
+   *  that closing always reveals the map, not what was there before; make the one that was there before accessible
+   *  through forward/backward"): the window closes to the bare map, a state of the history, so Back brings it back. */
+  dismiss(): void { this.open(null); }
 
-  /** The browser moved (popstate): the entry it landed on says where the stack is and what to show. */
+  /** The browser moved (popstate): the entry it landed on says where the stack is and what to show. An entry whose
+   *  proposal is gone (or that shows what was shown) is passed over, on in the direction it was going; with nothing
+   *  to land on that way it goes back where it was. */
   pop(): void {
     const kept = keptOf(this.hist.state);
-    if (kept) { this.idx = kept.idx; this.max = Math.max(this.max, kept.idx); this.view = kept.view; }
-    else { this.idx = 0; this.view = viewOfAddress(new URL(this.where.href()).search, this.where.idOf); }
+    const from = this.trail.at, to = kept ? kept.idx : 0;
+    const view = kept ? kept.view : viewOfAddress(new URL(this.where.href()).search, this.where.idOf);
+    if (to !== from) {
+      const here = this.current();
+      if ((view !== null && !this.exists(view)) || sameView(view, here)) {
+        const dir = to > from ? 1 : -1, last = this.trail.entries.length - 1;
+        if (to + dir >= 0 && to + dir <= last) this.hist.go(dir); else this.hist.go(from - to);
+        return;
+      }
+    }
+    if (to === from && sameView(view, this.current())) return;
+    const entries = [...this.trail.entries];
+    while (entries.length <= to) entries.push(undefined);
+    entries[to] = view;
+    this.trail = { entries, at: to };
     this.emit("pop");
   }
 }
@@ -311,7 +366,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
 
   back.addEventListener("click", () => stack.back());
   fwd.addEventListener("click", () => stack.forward());
-  close.addEventListener("click", () => stack.dismiss()); // × is Back, for every view
+  close.addEventListener("click", () => stack.dismiss()); // × shows the bare map, for every view
 
   // the handle: a tap toggles the detents, a drag follows the finger and settles on the nearer
   const phoneDetent = (d: Detent) => { detent = d; userDetent = d; paint(); };

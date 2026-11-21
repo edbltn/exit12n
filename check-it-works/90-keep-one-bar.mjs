@@ -202,7 +202,7 @@ for (const w of widths) {
   await press("#group-mode-done");
   s = await read();
   say(s.groupMode === false && s.groupLine === null, `${k}: Done ends the mode and the line goes`, `${s.groupMode} "${s.groupLine}"`);
-  // ── the menu is a view of the panel: × is Back through a chain of three views to the blank map, and so is the browser's Back ──
+  // ── the menu is a view of the panel: one view at a time, × shows the bare map whatever was open, and the closed map is a state of the history ──
   const view = () => page.evaluate(() => document.getElementById("rail").dataset.view);
   const blank = async () => { for (let i = 0; i < 12 && (await view()) !== "closed"; i++) { await page.evaluate(() => document.getElementById("panel-close").click()); await page.waitForTimeout(350); } return view(); };
   const settle = () => page.waitForTimeout(450);
@@ -216,26 +216,26 @@ for (const w of widths) {
   await page.waitForTimeout(900);
   await page.evaluate(() => window.exit12n.tools.select(null)); await settle();
   await blank();
-  const walk = async (backBy, shots) => {
-    const seen = [await view()];
-    const note = async (name) => { seen.push(await view()); if (shots && name) await shot(name); };
-    await press("#layers-button"); await note("7-menu");
-    await press("#top-button"); await settle(); await note("8-top-from-menu");
-    const hadRow = await page.evaluate((id) => { const r = document.querySelector(`#top-view .top-row[data-id="${id}"]`); r?.click(); return !!r; }, chainId);
-    if (!hadRow) console.log(`NOTE  ${k}: Top has no row for the chain's tree`);
-    await page.waitForFunction(() => document.getElementById("rail").dataset.view === "proposal", null, { timeout: 30000 }).catch(() => {});
-    await settle(); await note(null);
-    const before = await page.evaluate(() => history.length);
-    for (const name of [null, "9-back-to-menu", "10-blank"]) { await backBy(); await settle(); await note(name); }
-    return { seen, grew: (await page.evaluate(() => history.length)) - before };
-  };
-  const byX = await walk(() => page.evaluate(() => document.getElementById("panel-close").click()), true);
-  const chain = ["closed", "menu", "top", "proposal", "top", "menu", "closed"];
-  say(JSON.stringify(byX.seen) === JSON.stringify(chain) && byX.grew === 0, `${k}: × walks back through the proposal, Top and the menu to the blank map, adding no entry`, `${byX.seen.join(" > ")} (+${byX.grew} entries)`);
+  const seen = [await view()];
+  const note = async (name) => { seen.push(await view()); if (name) await shot(name); };
+  await press("#layers-button"); await note("7-menu");
+  await press("#top-button"); await settle(); await note("8-top-from-menu");
+  const hadRow = await page.evaluate((id) => { const r = document.querySelector(`#top-view .top-row[data-id="${id}"]`); r?.click(); return !!r; }, chainId);
+  if (!hadRow) console.log(`NOTE  ${k}: Top has no row for the chain's tree`);
+  await page.waitForFunction(() => document.getElementById("rail").dataset.view === "proposal", null, { timeout: 30000 }).catch(() => {});
+  await settle(); await note(null);
+  const before = await page.evaluate(() => history.length);
+  await page.evaluate(() => document.getElementById("panel-close").click()); await settle(); await note("9-x-shows-the-map");
+  const grew = (await page.evaluate(() => history.length)) - before;
+  say(JSON.stringify(seen) === JSON.stringify(["closed", "menu", "top", "proposal", "closed"]) && grew === 1, `${k}: × shows the bare map from the proposal opened over Top over the menu, as one entry of its own`, `${seen.join(" > ")} (+${grew} entries)`);
   s = await read();
   say(s.rail === null && s.view === "closed", `${k}: the blank map is a state: no panel shows`, `rail ${JSON.stringify(s.rail)}`);
-  const byBack = await walk(() => page.evaluate(() => history.back()), false);
-  say(JSON.stringify(byBack.seen) === JSON.stringify(chain), `${k}: the browser's Back walks the same way as ×`, byBack.seen.join(" > "));
+  // Back after the × brings back what was closed, then each view before it; Forward goes the other way (the browser's own buttons: the bar's are the same history)
+  const walkBy = async (go, n) => { const out = []; for (let i = 0; i < n; i++) { await page.evaluate(go); await settle(); out.push(await view()); } return out; };
+  const backs = await walkBy(() => history.back(), 4);
+  say(JSON.stringify(backs) === JSON.stringify(["proposal", "top", "menu", "closed"]), `${k}: Back after × reopens the proposal, then Top, then the menu, then the bare map`, backs.join(" > "));
+  const forwards = await walkBy(() => history.forward(), 4);
+  say(JSON.stringify(forwards) === JSON.stringify(["menu", "top", "proposal", "closed"]), `${k}: Forward goes the same way, ending on the bare map the × made`, forwards.join(" > "));
   // the hamburger pressed while the menu is open is the same as its ×; a toggle leaves the menu open
   await press("#layers-button");
   const kept = await page.evaluate(async () => { document.getElementById("trees-buildings").click(); await new Promise((r) => setTimeout(r, 300)); const v = document.getElementById("rail").dataset.view; document.getElementById("trees-buildings").click(); await new Promise((r) => setTimeout(r, 300)); return v; });

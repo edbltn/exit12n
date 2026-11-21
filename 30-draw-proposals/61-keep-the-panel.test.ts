@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PanelStack, addressOf, detentAfterDrag, insetOf, panelTitle, sameView, viewOfAddress, defaultDetent, type HistoryLike, type PanelView } from "./61-keep-the-panel";
+import { PanelStack, addressOf, backIn, canGoIn, closeIn, forwardIn, openIn, replaceIn, startTrail, type Trail, detentAfterDrag, insetOf, panelTitle, sameView, viewOfAddress, defaultDetent, type HistoryLike, type PanelView } from "./61-keep-the-panel";
 
 /** A browser's session history in a few lines: entries with a state and a url, a position, popstate on back/forward. */
 class FakeHistory implements HistoryLike {
@@ -13,6 +13,7 @@ class FakeHistory implements HistoryLike {
   replaceState(state: unknown, _t: string, url?: string) { this.entries[this.at] = { state, url: url ?? this.href }; }
   back() { if (this.at > 0) { this.at--; this.onpop?.(); } }
   forward() { if (this.at < this.entries.length - 1) { this.at++; this.onpop?.(); } }
+  go(n: number) { const to = this.at + n; if (to < 0 || to > this.entries.length - 1 || n === 0) return; this.at = to; this.onpop?.(); }
 }
 
 const linkOf = (id: string) => (id.startsWith("thing:") ? null : `${id}-name`);
@@ -261,48 +262,186 @@ describe("the menu is a view of the panel (Eric, 2026-11-20: \"More is itself a 
   });
 });
 
-describe("× is Back (Eric, 2026-11-20: \"clicking X is the same as back; it reveals the panel that was there before, until there was none: a blank map is a valid state\")", () => {
-  const start = () => {
+describe("× closes the window to the bare map, from every view (Eric, 2026-11-21: \"closing always reveals the map, not what was there before\")", () => {
+  const start = (exists?: (v: PanelView) => boolean) => {
     const hist = new FakeHistory();
-    const stack = new PanelStack(hist, { href: () => hist.href, linkOf: (id) => id, idOf: (l) => l });
+    const stack = new PanelStack(hist, { href: () => hist.href, linkOf: (id) => id, idOf: (l) => l, exists });
     hist.onpop = () => stack.pop();
     stack.start();
     return { hist, stack };
   };
-  it("walks back through a chain of three views to the blank map, as the browser's Back does", () => {
-    const { hist, stack } = start(); // a phone: nothing open
-    stack.open({ kind: "menu" });
-    stack.open({ kind: "top", phase: null });
-    stack.open({ kind: "proposal", id: "bench" });
-    stack.dismiss();
-    expect(stack.current()).toEqual({ kind: "top", phase: null });
-    stack.dismiss();
-    expect(stack.current()).toEqual({ kind: "menu" });
+  const menu: PanelView = { kind: "menu" }, top: PanelView = { kind: "top", phase: null };
+  it("shows the bare map, whatever was open before, and Back brings the closed view back, then the one before it", () => {
+    const { stack } = start();
+    stack.open(menu); stack.open(top);
     stack.dismiss();
     expect(stack.current()).toBeNull();
-    expect(hist.at).toBe(0); // the same place the browser's Back would be: no entry added
-    // and the way forward is still there
+    expect(stack.canForward()).toBe(false);
+    stack.back();
+    expect(stack.current()).toEqual(top);
+    stack.back();
+    expect(stack.current()).toEqual(menu);
     stack.forward();
-    expect(stack.current()).toEqual({ kind: "menu" });
+    expect(stack.current()).toEqual(top);
+    stack.forward();
+    expect(stack.current()).toBeNull(); // the closed map is a state of the history too
+    expect(stack.canForward()).toBe(false);
   });
-  it("closes the panel when no view came before it (a desk's first view, a shared link): the blank map is an entry too", () => {
+  it("closing again from a bare map does nothing, and no view reopens by itself after the ×", () => {
     const { hist, stack } = start();
-    stack.open({ kind: "top", phase: null }, { push: false }); // a desk opens on Top, in the page's own entry
+    stack.open(P("a1"));
+    stack.dismiss();
+    const at = hist.entries.length;
+    stack.dismiss();
+    expect(hist.entries).toHaveLength(at);
+    expect(stack.current()).toBeNull();
+  });
+  it("a desk's first view, opened in the page's own entry, closes to the bare map too, and Back shows it again", () => {
+    const { hist, stack } = start();
+    stack.open(top, { push: false });
     stack.dismiss();
     expect(stack.current()).toBeNull();
     expect(hist.at).toBe(1);
     stack.back();
-    expect(stack.current()).toEqual({ kind: "top", phase: null }); // Back from the blank map shows it again
+    expect(stack.current()).toEqual(top);
   });
-  it("says what happened to whoever listens: a step back, or a close", () => {
+  it("a × from a past state drops what was forward, as opening a view does", () => {
+    const { stack } = start();
+    stack.open(menu); stack.open(top); stack.back();
+    stack.dismiss();
+    expect(stack.current()).toBeNull();
+    expect(stack.canForward()).toBe(false);
+    stack.back();
+    expect(stack.current()).toEqual(menu);
+  });
+  it("says what happened to whoever listens: an open, or a close", () => {
     const { stack } = start();
     const heard: string[] = [];
     stack.on((v, cause) => heard.push(`${v?.kind ?? "blank"}:${cause}`));
-    stack.open({ kind: "menu" });
+    stack.open(menu);
     stack.dismiss();
-    stack.open({ kind: "menu" }, { push: false });
+    stack.back();
+    expect(heard).toEqual(["menu:open", "blank:open", "menu:pop"]);
+  });
+  it("the sign-in view that opens by itself on load is one entry; its × shows the map and Back brings it back", () => {
+    const { hist, stack } = start();
+    stack.open({ kind: "sign-in" }, { push: false });
+    expect(stack.canBack()).toBe(false);
     stack.dismiss();
-    expect(heard).toEqual(["menu:open", "blank:pop", "menu:open", "blank:open"]);
+    expect(stack.current()).toBeNull();
+    expect(hist.entries).toHaveLength(2);
+    stack.back();
+    expect(stack.current()).toEqual({ kind: "sign-in" });
+  });
+  it("Back and Forward skip a proposal that is gone, in the stack's own steps and in the browser's", () => {
+    let gone = false;
+    const { hist, stack } = start((v) => !(gone && v.kind === "proposal" && v.id === "b2"));
+    stack.open(P("a1")); stack.open(P("b2")); stack.open(menu);
+    gone = true;
+    stack.back();
+    expect(stack.current()).toEqual(P("a1"));
+    stack.forward();
+    expect(stack.current()).toEqual(menu);
+    hist.back(); // the browser's own Back lands on the gone entry and goes on to the one before it
+    expect(stack.current()).toEqual(P("a1"));
+    expect(stack.index()).toBe(1);
+  });
+  it("the browser's Back with nothing but gone entries before it stays where it was", () => {
+    let gone = false;
+    const { hist, stack } = start((v) => !(gone && v.kind === "proposal"));
+    stack.open(P("a1"), { push: false }); stack.open(menu);
+    gone = true;
+    hist.back();
+    expect(stack.current()).toEqual(menu);
+    expect(hist.at).toBe(1);
+    expect(stack.canBack()).toBe(false);
+  });
+});
+
+describe("the history as a list of visited states (Eric, 2026-11-21: \"closed\" is a state too)", () => {
+  const A = P("a"), B = P("b"), C = P("c"), M: PanelView = { kind: "menu" };
+  const all = () => true;
+  const trail = (...views: (PanelView | null)[]): Trail => views.slice(1).reduce((t, v) => openIn(t, v), startTrail(views[0] ?? null));
+  const shown = (t: Trail) => t.entries[t.at];
+
+  it("starts with one state, nothing to go to either way", () => {
+    const t = startTrail(null);
+    expect(t).toEqual({ entries: [null], at: 0 });
+    expect(canGoIn(t, -1, all)).toBe(false);
+    expect(canGoIn(t, 1, all)).toBe(false);
+  });
+  it("opening a view replaces what is shown: one state shown at a time, none underneath", () => {
+    const t = trail(null, M, A);
+    expect(shown(t)).toEqual(A);
+    expect(t.entries).toEqual([null, M, A]);
+  });
+  it("opening the view already shown changes nothing (two visits in a row are one)", () => {
+    const t = trail(null, A);
+    expect(openIn(t, A)).toBe(t);
+    expect(openIn(t, P("a"))).toBe(t);
+  });
+  it("a × is the state closed, pushed; a × on the bare map is nothing", () => {
+    const t = closeIn(trail(null, M, A));
+    expect(t.entries).toEqual([null, M, A, null]);
+    expect(shown(t)).toBeNull();
+    expect(closeIn(t)).toBe(t);
+  });
+  it("Back goes to the state before, Forward the other way", () => {
+    let t = closeIn(trail(null, M, A));
+    t = backIn(t, all)!; expect(shown(t)).toEqual(A);
+    t = backIn(t, all)!; expect(shown(t)).toEqual(M);
+    t = forwardIn(t, all)!; expect(shown(t)).toEqual(A);
+    t = forwardIn(t, all)!; expect(shown(t)).toBeNull();
+    expect(forwardIn(t, all)).toBeNull();
+    expect(canGoIn(t, 1, all)).toBe(false);
+  });
+  it("the first state has no Back", () => {
+    const t = trail(null, M);
+    expect(backIn(backIn(t, all)!, all)).toBeNull();
+  });
+  it("opening from a past state drops the forward part, as a browser does", () => {
+    let t = trail(null, M, A, B);
+    t = backIn(backIn(t, all)!, all)!;
+    expect(shown(t)).toEqual(M);
+    t = openIn(t, C);
+    expect(t.entries).toEqual([null, M, C]);
+    expect(canGoIn(t, 1, all)).toBe(false);
+  });
+  it("a × from a past state also drops the forward part", () => {
+    let t = backIn(trail(null, M, A), all)!;
+    t = closeIn(t);
+    expect(t.entries).toEqual([null, M, null]);
+  });
+  it("replacing keeps the place and the forward part", () => {
+    let t = backIn(trail(null, M, A), all)!;
+    t = replaceIn(t, B);
+    expect(t.entries).toEqual([null, B, A]);
+    expect(t.at).toBe(1);
+  });
+  it("a state whose proposal no longer exists is skipped, both ways", () => {
+    const exists = (v: PanelView) => !(v.kind === "proposal" && v.id === "b");
+    let t = trail(null, A, B, M);
+    t = backIn(t, exists)!;
+    expect(shown(t)).toEqual(A);
+    t = forwardIn(t, exists)!;
+    expect(shown(t)).toEqual(M);
+    expect(canGoIn(t, -1, exists)).toBe(true);
+  });
+  it("Back is dimmed when only gone states lie that way", () => {
+    const exists = (v: PanelView) => !(v.kind === "proposal");
+    const t = trail(A, B, M);
+    expect(canGoIn(t, -1, exists)).toBe(false);
+    expect(backIn(t, exists)).toBeNull();
+  });
+  it("a step never lands on the view already shown (a skipped entry between two visits)", () => {
+    const exists = (v: PanelView) => !(v.kind === "proposal" && v.id === "b");
+    const t = trail(null, A, B, A);
+    expect(backIn(t, exists)!.entries[backIn(t, exists)!.at]).toBeNull();
+  });
+  it("the bare map always exists, however many proposals went", () => {
+    const none = (v: PanelView) => v.kind !== "proposal" && v.kind !== "joint";
+    const t = trail(null, A, B);
+    expect(shown(backIn(t, none)!)).toBeNull();
   });
 });
 

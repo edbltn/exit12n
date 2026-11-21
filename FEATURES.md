@@ -530,6 +530,15 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - One window, and everything opens in it: Menu, Top proposals, a proposal, several selected, Sign in or Account,
   Hotspots, About this map, How to move the view, Admin. Each has the same header: its title, EXIT 12N on the title's
   line (it gives way to a long title), and the close, an X at the far end. Back and Forward are the bar's.
+- One view is open at a time. Opening one replaces the one that was there; the X (and Escape) always shows the bare
+  map, from every view, on a phone and on a desk, and nothing reopens by itself. The history is a list of visited
+  states and the bare map is one of them: Back after an X reopens the view that was closed, then the one before it;
+  Forward goes the other way, and a view opened from a past state drops what was forward. Back and Forward (the bar's)
+  are dimmed, never hidden, when nothing is that way, and skip a proposal that no longer exists. Tapping the empty map
+  deselects, and that closes the proposal's view like an X. The Sign in view that opens by itself on a signed-out load
+  is the first entry; its X shows the map. staged. Verify: open Menu, Top proposals from it, X (the map is bare), Back
+  (Top proposals), Back (Menu), Forward, Forward; `84-keep-one-panel.mjs` ("History of states") and
+  `90-keep-one-bar.mjs`.
 - A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
   `79-style-the-panes.css`): a section is a quiet label and its rows, 24 px before it and none between its rows, no
   line between two; five rows of one layout (go, do, switch, value, proposal); controls are the only things with a

@@ -486,7 +486,7 @@ export interface Windows {
 }
 
 /** The two ways the panel's address names a proposal: its link for an id, and the id for a link (null: not known). */
-export interface PanelLinks { linkOf(id: string): string | null; idOf(link: string): string | null }
+export interface PanelLinks { linkOf(id: string): string | null; idOf(link: string): string | null; /** Whether a view still stands (a deleted proposal's does not): Back and Forward skip what is gone. */ exists(view: PanelView): boolean }
 
 /** What the card's window says to the panel: it is there (a proposal or a thing that is there, `key`), or it is gone. */
 export interface CardWindow { onChange(listener: (present: boolean, key: string | null, label: string | null) => void): void; present(): boolean }
@@ -786,10 +786,10 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   instantTips();
   const setYoursHidden = yoursHiddenLine(rail);
   // the panel: the rail with its views, where the area has it (Exit 12N); else the windows of before
-  const links: PanelLinks = { linkOf: () => null, idOf: () => null };
-  const panelLinks: PanelLinks = { linkOf: (id) => links.linkOf(id), idOf: (l) => links.idOf(l) };
+  const links: PanelLinks = { linkOf: () => null, idOf: () => null, exists: () => true };
+  const panelLinks: PanelLinks = { linkOf: (id) => links.linkOf(id), idOf: (l) => links.idOf(l), exists: (v) => links.exists(v) };
   const shell = FEATURES.panel ? mountPanel(rail, {
-    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf }),
+    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf, exists: panelLinks.exists }),
     phone: () => window.matchMedia(NARROW_WINDOWS).matches,
     nameOf: (id) => panelNames(id),
     place: document.querySelector<HTMLElement>("#toolbar .logo b")?.textContent?.trim() || null,
@@ -808,12 +808,11 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     for (const kind of ["about", "help", "admin"] as const) window.addEventListener(`exit12n-open-${kind}`, () => shell.panel.open({ kind }));
     shell.hosts.about.innerHTML = aboutViewHtml();
     app.on("menu", (m) => { if (m === "about") { app.setMenu(null); shell.panel.open({ kind: "about" }); } });
-    // the one that opens by itself on a signed-out load stands over a desk's resting view (Top proposals), so its close
-    // goes back there and not to a bare map; a phone rests closed, and so does the person's own tap on a closed window
+    // the one that opens by itself on a signed-out load is one entry like any other: it takes the page's own entry when
+    // nothing is open yet (no bare map is visited first; a reload that kept a later entry pushes), and its × shows the map
     const openSignInAtLoad = () => {
       delete document.body.dataset.openSignIn;
-      if (!shell.panel.current() && !window.matchMedia(NARROW_WINDOWS).matches) shell.panel.open({ kind: "top", phase: null }, { push: false });
-      openSignIn();
+      shell.panel.open({ kind: "sign-in" }, { push: !!shell.panel.current() || shell.panel.canBack() });
     };
     window.addEventListener("exit12n-open-sign-in", () => { if (document.body.dataset.openSignIn === "1") openSignInAtLoad(); else openSignIn(); });
     window.addEventListener("exit12n-open-account", openAccount);
