@@ -2,8 +2,8 @@
 // The bar's second row (Eric, 2026-11-21: "we're going to add a second row; enlarge City Edit, shrink the buttons to
 // squares; grab and pointer; the microphone; an eye"), read in a headless page at five widths:
 //   - two rows inside the 390 px cap: City Edit's mark across both rows at its aspect ratio; eleven buttons, each one
-//     square of the same size (never under 32 px); row 1 menu, Back, Forward, Undo, Redo, Add, the person (rightmost); row 2
-//     grab, pointer, microphone, eye, in the first four columns; every gap, across and down, the same 4 px; nothing blank
+//     square of the same size (never under 32 px); row 1 menu, Back, Forward, Undo, Redo, the person (rightmost); row 2
+//     grab, pointer, microphone, eye, then Add (the + and the word, two columns wide, ending flush with the person); every gap, across and down, the same 4 px; nothing blank
 //     or clipped, no horizontal scroll; the bar drawn once, in its final state (never seen with a control missing);
 //   - grab and the pointer: one pressed at a time, the pointer turns Select several on and grab off;
 //   - the white box: a thin solid white border and a faint translucent white fill, mid-drag, not dotted;
@@ -23,8 +23,8 @@ const verdicts = [];
 const say = (ok, what, detail = "") => { verdicts.push({ ok, what, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${what}${detail ? `  (${detail})` : ""}`); };
 const near = (a, b, tol = 0.6) => Math.abs(a - b) <= tol;
 
-const ROW1 = ["layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button"];
-const ROW2 = ["tool-select", "dock-select-several", "voice-mic", "eye-button"];
+const ROW1 = ["layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "bar-account-button"];
+const ROW2 = ["tool-select", "dock-select-several", "voice-mic", "eye-button", "tool-add"];
 
 const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
 const table = [];
@@ -60,23 +60,27 @@ try {
       return { row1: row1.map(one), row2: row2.map(one), bar: box(bar), city: box(city), logo: box(logo), logoViewBox: logo?.getAttribute("viewBox"),
         vars: { w: bar.style.getPropertyValue("--bar-logo-w"), h: bar.style.getPropertyValue("--bar-logo-h"), sq: bar.style.getPropertyValue("--bar-square") },
         scroll: document.documentElement.scrollWidth, vw: innerWidth, micInBar: !!bar.querySelector("#voice-mic"), micInCluster: !!document.querySelector("#map-cluster #voice-mic"),
+        add: (() => { const a = document.getElementById("tool-add"), wd = a?.querySelector(".word"), g = a?.querySelector(".glyph"); const b = (e) => { const r = e?.getBoundingClientRect(); return r ? { x: r.x, r: r.right, w: r.width } : null; };
+          return { word: wd?.textContent.trim() === "Add" && getComputedStyle(wd).display !== "none", wordBox: b(wd), glyphBox: b(g), scrollW: a?.scrollWidth, clientW: a?.clientWidth, overflow: wd ? getComputedStyle(wd).textOverflow : "" }; })(),
         load: window.__barLoad };
     }, [ROW1, ROW2]);
     const all = [...read.row1, ...read.row2];
-    const s = all[0].w;
+    const s = all[0].w, add = read.row2[4], squares = all.filter((c) => c.id !== "tool-add");
     say(all.every((c) => c.shows), `${k}: all eleven buttons show`, all.filter((c) => !c.shows).map((c) => c.id).join(","));
-    say(all.every((c) => near(c.w, s) && near(c.h, s)) && s >= 31.5, `${k}: every button is one square, at least 32 px`, `${s.toFixed(1)} px`);
+    say(squares.every((c) => near(c.w, s) && near(c.h, s)) && s >= 31.5 && near(add.h, s) && near(add.w, 2 * s + 4), `${k}: every button is one square, at least 32 px, and Add is two squares and the gap wide`, `${s.toFixed(1)} px; Add ${add.w.toFixed(1)} x ${add.h.toFixed(1)}`);
     say(read.row1.every((c) => near(c.y, read.row1[0].y)) && read.row2.every((c) => near(c.y, read.row2[0].y)), `${k}: two rows, each on one line`);
     const across = (row) => row.slice(1).map((c, i) => c.x - (row[i].x + row[i].w));
     const gaps = [...across(read.row1), ...across(read.row2), read.row2[0].y - (read.row1[0].y + read.row1[0].h)];
     say(gaps.every((g) => near(g, 4, 0.6)), `${k}: every gap, across and down, is 4 px`, gaps.map((g) => g.toFixed(1)).join(" "));
-    say(read.row2.every((c, i) => near(c.x, read.row1[i].x)), `${k}: row 2 stands under the first four of row 1`);
-    say(read.row1[6].r >= Math.max(...all.map((c) => c.r)) - 0.5, `${k}: the person is rightmost`);
+    say(read.row2.slice(0, 4).every((c, i) => near(c.x, read.row1[i].x)) && near(add.x, read.row1[4].x), `${k}: row 2 stands under row 1 from the left; Add starts in the fifth column`);
+    say(near(add.r, read.row1[5].r, 1) && near(read.row1[5].r, Math.max(...all.map((c) => c.r)), 1), `${k}: Add ends flush with the person: both rows end at the same right edge (within 1 px)`, `${add.r.toFixed(2)} vs ${read.row1[5].r.toFixed(2)}`);
     const span = read.row2[0].b - read.row1[0].y;
     say(read.logo.h <= span + 0.5 && read.logo.y >= read.row1[0].y - 0.5 && read.logo.b <= read.row2[0].b + 0.5 && near(read.logo.w / read.logo.h, 72 / 40, 0.02) && read.logoViewBox === "0 0 72 40",
       `${k}: City Edit stands across both rows at its aspect ratio`, `${read.logo.w.toFixed(1)} x ${read.logo.h.toFixed(1)} of ${span.toFixed(1)} tall; vars ${read.vars.w} x ${read.vars.h}`);
     say(near(read.logo.w, parseFloat(read.vars.w), 1) && near(read.logo.h, parseFloat(read.vars.h), 1), `${k}: the logo is the sizing function's box`);
-    say(all.every((c) => c.icon && c.icon.w > 4 && c.icon.h > 4) && all.every((c) => c.text === ""), `${k}: every button shows an icon (none blank, none worded)`);
+    say(squares.every((c) => c.icon && c.icon.w > 4 && c.icon.h > 4 && c.text === ""), `${k}: every square shows an icon, none worded`, squares.filter((c) => !(c.icon && c.icon.w > 4 && c.icon.h > 4 && c.text === "")).map((c) => `${c.id}:${c.text}:${c.icon ? c.icon.w : "no icon"}`).join(","));
+    say(read.add.word && read.add.wordBox.w > 0 && read.add.wordBox.x >= add.x + 1 && read.add.wordBox.r <= add.r - 1 && read.add.scrollW <= read.add.clientW && read.add.overflow !== "ellipsis" && Math.abs((read.add.wordBox.r + read.add.glyphBox.x) / 2 - (add.x + add.r) / 2) <= 1.5,
+      `${k}: Add holds the + and the word "Add" centred together, nothing clipped, no ellipsis`, JSON.stringify(read.add));
     say(read.bar.w <= 390.5 && read.bar.x >= -0.5 && read.bar.r <= read.vw + 0.5, `${k}: the bar is inside the 390 px cap and the screen`, `${read.bar.w.toFixed(1)} px`);
     say(all.every((c) => c.x >= read.bar.x && c.r <= read.bar.r && c.y >= read.bar.y && c.b <= read.bar.b), `${k}: nothing clipped by the bar's edge`);
     say(read.scroll <= read.vw, `${k}: no horizontal scroll`, `${read.scroll} vs ${read.vw}`);

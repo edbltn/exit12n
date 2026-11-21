@@ -551,8 +551,12 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   left it for the bar's second row (below).
 - The bar has two rows (Eric, 11/21: "enlarge City Edit, shrink the buttons to squares"; `71-keep-one-bar.ts`, in the
   top left inside a 390 px cap). City Edit's mark stands across both rows at its aspect ratio; every button is one
-  square of 32 px or more with 4 px between any two. Row 1: the menu, Back, Forward, Undo, Redo, Add, the person
-  (rightmost). Row 2: grab (select and move), the pointer (select several), the microphone, the eye. Grab and the
+  square of 32 px or more with 4 px between any two, except Add. Row 1: the menu, Back, Forward, Undo, Redo, the
+  person (rightmost). Row 2: grab (select and move), the pointer (select several), the microphone, the eye, then Add
+  (Eric, 11/21: "bring the plus down one row, and expand to a rectangle with 'Add' so that it aligns with the top row
+  buttons"): a rectangle of two columns holding the + and the word, ending where the person ends, so the two rows are
+  the same width. Where the rectangle cannot hold the word it shows the + alone; armed with a type it shows the + and
+  the type's icon, as before. Grab and the
   pointer are one choice, the chosen one pressed (`66-choose-how-to-select.ts`; they keep the ids `tool-select` and
   `dock-select-several`). The box a drag draws in select several is a thin solid white line with a faint white fill,
   as the Mac draws its own, not a dotted line. The eye drops a small plate (`67-pick-what-shows.ts`): Trees, Buildings,
