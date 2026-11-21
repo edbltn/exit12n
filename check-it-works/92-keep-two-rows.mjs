@@ -82,6 +82,10 @@ try {
     say(read.scroll <= read.vw, `${k}: no horizontal scroll`, `${read.scroll} vs ${read.vw}`);
     say(read.micInBar && !read.micInCluster, `${k}: the microphone is in the bar, not the map's cluster`);
     say(read.load.early === 0 && read.load.frames > 0, `${k}: the bar was never seen with a control missing`, `${read.load.frames} frames`);
+    // a first visit (nothing kept) shows the trees and not the buildings, and the eye's switches say so (Eric, 2026-11-21: no trees in the first view)
+    await page.waitForFunction(() => window.exit12n.structures?.group?.getObjectByName("trees"), null, { timeout: 60000 }).catch(() => {});
+    const first = await page.evaluate(() => ({ layers: { ...window.exit12n.state.layers }, trees: window.exit12n.structures?.group?.getObjectByName("trees")?.visible, boxes: Object.fromEntries([...document.querySelectorAll("#eye-plate input[data-layer]")].map((i) => [i.dataset.layer, i.checked])), kept: [localStorage.getItem("exit12n.layers.trees"), localStorage.getItem("exit12n.layers.buildings")] }));
+    say(first.layers.trees === true && first.layers.buildings === false && first.trees === true && first.boxes.trees === true && first.boxes.buildings === false, `${k}: a first visit shows the trees (on by default) and not the buildings, and the eye's switches say so`, JSON.stringify(first));
     say(errors.length === 0, `${k}: no page errors`, errors.join(" | "));
     table.push({ width: w, square: s, gap: gaps[0], logo: `${read.logo.w.toFixed(1)}x${read.logo.h.toFixed(1)}`, bar: read.bar.w });
     await page.screenshot({ path: `${out}/bar-${w}.png`, clip: { x: 0, y: 0, width: Math.min(w, 460), height: 150 } });

@@ -35,7 +35,7 @@ console.log(`${new Date().toISOString()} 93-keep-the-strip started`);
 const read = (page) => page.evaluate(() => {
   const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height } : null; };
   const strip = document.getElementById("notice-strip"), rail = document.getElementById("rail");
-  const rows = [...document.querySelectorAll("#strip-notices > *")].filter((e) => !e.hidden).sort((a, b) => Number(a.style.order) - Number(b.style.order)).map((e) => ({ id: e.id, text: e.textContent.trim(), lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || "20")), h: e.getBoundingClientRect().height }));
+  const rows = [...document.querySelectorAll("#strip-notices > *")].filter((e) => !e.hidden).sort((a, b) => Number(a.style.order) - Number(b.style.order)).map((e) => ({ id: e.id, text: e.textContent.trim(), lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || "20")), h: e.getBoundingClientRect().height, box: box(e) }));
   const sug = document.getElementById("suggestions");
   return {
     strip: strip && !strip.hidden ? box(strip) : null, bar: box(document.getElementById("toolbar")), rail: rail && !rail.dataset.closed ? box(rail) : null, canvas: box(document.querySelector("#scene canvas")),
@@ -44,6 +44,8 @@ const read = (page) => page.evaluate(() => {
     view: rail?.dataset.view ?? null, scrollW: document.documentElement.scrollWidth, w: innerWidth, h: innerHeight,
   };
 });
+/** Every box of the strip's rows and of its suggestion, pairwise: none touches another (Eric, 2026-11-21: "the Failed to fetch message got blended onto the tool tip modal. Instead it should have moved it down"). */
+const stacked = (r) => { const boxes = [...r.rows.map((x) => [x.id, x.box]), ["suggestion", r.suggestion?.box ?? null]].filter(([, b]) => b); const bad = []; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (!clear(boxes[i][1], boxes[j][1])) bad.push(`${boxes[i][0]} x ${boxes[j][0]}`); return { bad, count: boxes.length }; };
 const clear = (a, b) => !a || !b || a.b <= b.t + 0.5 || b.b <= a.t + 0.5 || a.r <= b.l + 0.5 || b.r <= a.l + 0.5;
 const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 250)))));
 const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
@@ -94,6 +96,8 @@ for (const w of widths) {
     const v1 = await read(page);
     const bar = v1.bar, strip = v1.strip, sug = v1.suggestion;
     say(!!sug && /^Vote on /.test(sug.text) && sug.plus && sug.minus && sug.close && !sug.go, `${kind}: after one placement the strip says "${sug?.text}" with + and − and an X`, JSON.stringify(sug && { ...sug, box: undefined }));
+    const one = stacked(v1);
+    say(one.bad.length === 0, `${kind}: with no notice the suggestion is the strip's one box`, JSON.stringify(one));
     say(!!strip && Math.abs(strip.l - bar.l) < 1.5 && Math.abs(strip.w - bar.w) < 1.5 && strip.t >= bar.b - 1 && strip.t - bar.b <= 12, `${kind}: the strip is as wide as the bar and directly under it`, JSON.stringify({ bar: [bar.l, bar.b, bar.w], strip: strip && [strip.l, strip.t, strip.w] }));
     say(!!sug?.box && sug.box.h <= 56 && v1.scrollW <= v1.w, `${kind}: the suggestion is one line (${sug?.box?.h} px high)`);
     say(clear(v1.rail, v1.strip) && clear(v1.strip, v1.bar), `${kind}: the window does not touch the strip`, JSON.stringify({ rail: v1.rail && [v1.rail.t, v1.rail.b], strip: v1.strip && [v1.strip.t, v1.strip.b] }));
@@ -117,6 +121,7 @@ for (const w of widths) {
     const n1 = await read(page);
     say(n1.rows.length === 1 && n1.rows[0].text === "Signed in" && n1.rows[0].lines <= 1, `${kind}: a notice is one line in the strip`, JSON.stringify(n1.rows));
     say(!!n1.strip && !!n1.suggestion?.box && n1.rows.length === 1 && n1.suggestion.box.t >= n1.strip.t && n1.strip.b > before.strip.b, `${kind}: the strip grew to hold the notice above the suggestion`, JSON.stringify({ was: before.strip.b, now: n1.strip.b }));
+    say(stacked(n1).bad.length === 0, `${kind}: with one notice up it and the suggestion do not touch`, JSON.stringify(stacked(n1)));
     say(Math.abs(n1.strip.b - before.strip.b - (n1.rows[0]?.h ?? 0)) < 2, `${kind}: it grew by the notice's own height`);
     if (!phone && before.rail && n1.rail) say(Math.abs(n1.rail.t - before.rail.t - (n1.strip.b - before.strip.b)) < 2 && clear(n1.rail, n1.strip), `${kind}: the window moved down with the strip, no overlap`, JSON.stringify({ was: before.rail.t, now: n1.rail.t }));
     say(JSON.stringify(n1.canvas) === JSON.stringify(before.canvas), `${kind}: the map did not move or resize`);
@@ -135,6 +140,18 @@ for (const w of widths) {
     const n3 = await read(page);
     say(n3.rows[0]?.id === "status" && n3.rows[0].text === "Votes counted", `${kind}: a notice that says something new goes to the top`, JSON.stringify(n3.rows.map((r) => r.id)));
     await shot(page, `${kind}-4-two-notices`);
+    const two = stacked(n3);
+    say(two.bad.length === 0 && n3.rows.length === 2 && !!n3.suggestion, `${kind}: with two notices up no notice and no suggestion touch another`, JSON.stringify(two));
+    // a third notice (Select several's line): all three rows and the suggestion stand one above the other
+    await page.evaluate(() => window.exit12n.app.setGroupMode?.(true));
+    await settled(page);
+    const n5 = await read(page);
+    const three = stacked(n5);
+    say(n5.rows.length === 3 && three.bad.length === 0 && !!n5.suggestion && n5.strip.b >= n5.suggestion.box.b - 0.5, `${kind}: with three notices up none touches another and the suggestion is the last row`, JSON.stringify({ ids: n5.rows.map((r) => r.id), ...three }));
+    if (!phone && n5.rail) say(clear(n5.rail, n5.strip), `${kind}: the window clears three notices and the suggestion`);
+    await shot(page, `${kind}-4b-three-notices`);
+    await page.evaluate(() => window.exit12n.app.setGroupMode?.(false));
+    await settled(page);
     // the conditions end: the notices go and the strip falls back to the suggestion alone, the window up with it
     await page.evaluate(() => { window.exit12n.app.clearStatus(); document.getElementById("undo")?.click(); });
     await page.waitForTimeout(800);
