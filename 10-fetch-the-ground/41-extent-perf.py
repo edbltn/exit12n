@@ -25,6 +25,16 @@ def fit(streets, ids):
     _, _, v = np.linalg.svd(points - center, full_matrices=False)
     return center, v[0]
 
+def named_street_axis(streets, name):
+    points = np.array([p for w in streets['ways']
+                       if w.get('name') == name and w.get('kind') not in ('footway', 'steps')
+                       for p in w['pts']])
+    if len(points) < 2:
+        raise ValueError(f'missing {name} source ways')
+    center = points.mean(axis=0)
+    _, _, vectors = np.linalg.svd(points - center, full_matrices=False)
+    return center, vectors[0]
+
 def street_cuts(streets):
     # 116th west of Broadway; 125th east of Broadway before its westward bend;
     # Broadway segments between the intersections. The lines are extended.
@@ -47,6 +57,7 @@ def build(inputs=None):
     pts = np.array(wedge_ring + [p for r in campuses for p in r]); lo = np.floor((pts.min(0)-100)/2)*2; hi = pts.max(0)+100
     R = Raster(*lo, 2., *np.ceil((hi-lo)/2).astype(int)); X,Y=R.centres()
     south,north,broadway=street_cuts(d['streets'])
+    w114 = named_street_axis(d['streets'], 'West 114th Street')
     band=side(X,Y,south,north[0]) & side(X,Y,north,south[0])
     west=side(X,Y,broadway,np.array([-1000.,0.]))
     campus=R.fill([[r] for r in campuses]) & band & west
@@ -67,8 +78,13 @@ def build(inputs=None):
     roads &= (to_campus <= 100) & (to_land <= 100)
     park_all=R.fill([[[local_xy(lat,lon,origin) for lon,lat in ring] for ring in poly] for p in d['pieces']['parks'] if p['id']=='M071' for poly in p['polygons']])
     extent=campus | wedge | protected | roads
-    # Seal corner contacts for robust four-connected terrain and drawing.
-    extent=ndimage.binary_closing(extent,structure=np.ones((3,3))) | wedge | protected | campus
+    # Release 14's shipped footprint, rather than this script's older
+    # candidate reconstruction, is the source of truth for this cut.
+    old_mask = even_odd(R, old['neighbourhood']['outlines'])
+    old_y, old_x = np.where(old_mask)
+    old_centre = np.array([X[old_y, old_x].mean(), Y[old_y, old_x].mean()])
+    north_w114 = side(X, Y, w114, old_centre)
+    extent = old_mask & west & north_w114
     rings=outlines(R,extent,0,tol=1.0)
     region=copy.deepcopy(old); hood=region['neighbourhood']; hood['outlines']=rings
     coords=np.array([p for ring in rings for p in ring]); low=coords.min(0); high=coords.max(0)
@@ -77,12 +93,12 @@ def build(inputs=None):
     sw=lon_lat_of(*low,origin); ne=lon_lat_of(*high,origin)
     hood['bboxLonLat']=[*sw,*ne]; hood['areaKm2']=round(float(extent.sum()*R.cell**2/1e6),4)
     hood['pieces']=[{'name':'Offline Exit 12N extent candidate','source':'wedge, Columbia landmarks and named streets; see handoff','cells':int(extent.sum()),'touchesOthers':True}]
-    for key, name, cut in [('southEdge','W 116th Street extended (campus only)',south),('northEdge','W 125th Street extended (campus only)',north)]:
+    for key, name, cut in [('southEdge','W 114th Street (release 14 limit)',w114),('northEdge','W 125th Street extended (campus only)',north)]:
         hood[key]={'name':name,'through':cut[0].tolist(),'direction':cut[1].tolist()}
     for lm in region['landmarks']:
         lm['tier']=0 if point_in_polygons((lm['x'],lm['y']),region['easement']['outlines']) else 1 if point_in_polygons((lm['x'],lm['y']),rings) else 2
     park=park_all & wedge
-    return {'region':region,'raster':R,'masks':{'extent':extent,'wedge':wedge,'editable':editable,'campus':campus,'band':band,'west_broadway':west,'park':park,'old':even_odd(R,old['neighbourhood']['outlines'])},'data':d,'roads':roads}
+    return {'region':region,'raster':R,'masks':{'extent':extent,'wedge':wedge,'editable':editable,'campus':campus,'band':band,'west_broadway':west,'north_w114':north_w114,'park':park,'old':old_mask},'data':d,'roads':roads}
 
 def main():
     parser=argparse.ArgumentParser(); parser.add_argument('--out',type=Path,required=True); args=parser.parse_args(); args.out.mkdir(parents=True,exist_ok=True)

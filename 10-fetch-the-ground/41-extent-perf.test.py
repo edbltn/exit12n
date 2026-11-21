@@ -18,3 +18,10 @@ def test_road_connector_stays_near_both_retained_areas():
     to_campus = ndimage.distance_transform_edt(~masks['campus']) * cell
     to_land = ndimage.distance_transform_edt(~(masks['wedge'] | masks['editable'])) * cell
     assert not np.any(result['roads'] & ((to_campus > 100) | (to_land > 100)))
+
+
+def test_board_is_strictly_west_of_broadway_and_not_south_of_w114():
+    result = mod.build()
+    masks = result['masks']
+    assert not np.any(masks['extent'] & ~masks['west_broadway'])
+    assert not np.any(masks['extent'] & ~masks['north_w114'])
