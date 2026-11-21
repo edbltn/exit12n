@@ -72,6 +72,13 @@ describe("where the scale stands", () => {
     const sheet = { left: 10, top: 500, right: 380, bottom: 834 };
     expect(scaleSpot({ viewWidth: 390, viewHeight: 844, gutter: 10, gap: 8, phone: true, size: scale, window: sheet, avoid: [] })).toEqual({ left: 10, bottom: 354 });
   });
+  it("takes its floor from the cluster's bottom edge, so the line and the buttons' bottoms are equal", () => {
+    const cluster = { left: 300, top: 780, right: 380, bottom: 826 }; // a phone: 8 px above the sheet's top, wherever that is
+    const sheet = { left: 10, top: 834 - 40, right: 380, bottom: 834 };
+    const spot = scaleSpot({ viewWidth: 390, viewHeight: 844, gutter: 10, gap: 8, phone: true, size: scale, window: sheet, avoid: [], flush: cluster.bottom });
+    expect(844 - spot.bottom).toBe(cluster.bottom);
+    expect(scaleSpot({ ...view, phone: false, size: scale, window: null, avoid: [], flush: 790 })).toEqual({ left: 10, bottom: 10 });
+  });
   it("stands above a control it would otherwise sit under", () => {
     const line = { left: 10, top: 790, right: 280, bottom: 834 };
     expect(scaleSpot({ viewWidth: 390, viewHeight: 844, gutter: 10, gap: 8, phone: true, size: scale, window: null, avoid: [line] })).toEqual({ left: 10, bottom: 844 - 790 + 8 });

@@ -64,14 +64,15 @@ const crosses = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.
 
 /** Where the scale stands, as its left and its bottom offset in the map's box: the bottom left corner; where the panel's
  *  window covers that corner, just right of it on a desk and above the sheet on a phone; and above any control in
- *  `avoid` (the map's line, its cluster) it would otherwise stand under. Never under a plate, never off the map. */
-export function scaleSpot(o: { phone: boolean; viewWidth: number; viewHeight: number; gutter: number; gap: number; size: { width: number; height: number }; window: Rect | null; avoid: Rect[] }): { left: number; bottom: number } {
+ *  `avoid` (the map's line, its cluster) it would otherwise stand under. With `flush` (the cluster's bottom edge) its line
+ *  starts on that same floor, so it never drifts from the buttons' bottom. Never under a plate, never off the map. */
+export function scaleSpot(o: { phone: boolean; viewWidth: number; viewHeight: number; gutter: number; gap: number; size: { width: number; height: number }; window: Rect | null; avoid: Rect[]; flush?: number }): { left: number; bottom: number } {
   const { size, gutter, gap } = o;
   const at = (left: number, floor: number): Rect => ({ left, right: left + size.width, bottom: floor, top: floor - size.height });
-  let left = gutter, floor = o.viewHeight - gutter;
+  let left = gutter, floor = o.flush ?? o.viewHeight - gutter; // `flush`: the map cluster's bottom edge, so the line and its buttons share one floor
   const w = o.window;
   if (w && crosses(at(left, floor), w)) {
-    if (o.phone) floor = Math.min(floor, w.top - gutter);
+    if (o.phone) { if (o.flush === undefined) floor = Math.min(floor, w.top - gutter); } // the cluster already stands clear of the sheet
     else left = w.right + gutter;
   }
   for (let pass = 0; pass < o.avoid.length; pass++) {
@@ -145,8 +146,9 @@ export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): ()
     const rail = document.getElementById("rail");
     const window_ = rail && !rail.hidden && !("closed" in rail.dataset) ? rectOf(rail, origin) : null;
     const avoid = ["#map-line", "#map-cluster", "#zoom", ".first-hint"].map((q) => rectOf(document.querySelector(q), origin)).filter((r): r is Rect => !!r);
+    const cluster = rectOf(document.getElementById("map-cluster"), origin);
     const gutter = parseFloat(getComputedStyle(box).getPropertyValue("--float-gutter")) || 10;
-    const spot = scaleSpot({ phone, viewWidth: origin.width, viewHeight: origin.height, gutter, gap: 8, size: { width: mine.width, height: mine.height }, window: window_, avoid });
+    const spot = scaleSpot({ phone, viewWidth: origin.width, viewHeight: origin.height, gutter, gap: 8, size: { width: mine.width, height: mine.height }, window: window_, avoid, flush: cluster?.bottom });
     box.style.left = `${spot.left}px`;
     box.style.bottom = `${spot.bottom}px`;
   };
