@@ -963,7 +963,7 @@ body[data-one-bar] .one-bar .tool, body[data-one-bar] .map-button, body[data-one
 body[data-one-bar] .one-bar .tool[hidden] { display: none; }
 body[data-one-bar] #layers-button, body[data-one-bar] .map-button, body[data-one-bar] .one-bar .voice-mic { width: var(--bar-control); min-width: var(--bar-control); padding: 0; }
 body[data-one-bar] .map-button { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
-body[data-one-bar] .one-bar svg, body[data-one-bar] #layers-button svg, body[data-one-bar] .map-button svg, body[data-one-bar] .one-bar .voice-mic svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
+body[data-one-bar] .one-bar svg, body[data-one-bar] #layers-button svg, body[data-one-bar] .map-button svg, body[data-one-bar] .one-bar .voice-mic svg, body[data-one-bar] #map-cluster .voice-mic svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 body[data-one-bar] .one-bar #city-edit svg { width: 36px; height: 22px; }
 body[data-one-bar] .one-bar .tool .glyph, body[data-one-bar] #map-line .tool .glyph { display: inline-block; width: var(--bar-icon); font-size: var(--bar-icon); line-height: 1; text-align: center; }
 body[data-one-bar] .one-bar .tool .preset-icon { width: var(--bar-icon); height: var(--bar-icon); }

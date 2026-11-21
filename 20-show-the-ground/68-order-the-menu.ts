@@ -12,7 +12,7 @@ export const MENU_SECTIONS = [
   { key: "make", label: "Make", rows: ["add", "select", "several"] },
   { key: "see", label: "See", rows: ["top", "hotspots"] },
   /** `layer`: a switch a later step adds (any number, in the order they come). */
-  { key: "map", label: "On the map", rows: ["mine", "others", "trees", "buildings", "bridges", "layer"] },
+  { key: "map", label: "On the map", rows: ["mine", "others", "existing", "trees", "buildings", "bridges", "layer"] },
   { key: "colours", label: "Colours", rows: ["key"] },
   { key: "help", label: "Help and about", rows: ["help", "about", "export"] },
 ] as const;
@@ -29,7 +29,7 @@ export function placeOf(row: string): { section: MenuSectionKey; at: number } | 
  *  and export, 75's tip, 85's About, 70's two switches). */
 const ROW_IDS: Record<string, MenuRowKey> = {
   "name-chip": "account", "menu-add": "add", "tool-select-slot": "select", "dock-select-several": "several", "top-button": "top", "more-hotspots": "hotspots",
-  "view-panel-mine": "mine", "view-panel-others": "others", "help-button": "help", "about-button": "about", "more-export": "export",
+  "view-panel-mine": "mine", "view-panel-others": "others", "trees-buildings": "existing", "help-button": "help", "about-button": "about", "more-export": "export",
 };
 /** Which row an element of the menu is: the one it was placed as, else the one its id names, else none. */
 export function menuRowOf(el: { id: string; row?: string }): MenuRowKey | null {

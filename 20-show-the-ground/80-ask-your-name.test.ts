@@ -128,6 +128,14 @@ describe("the sign-in panel view", () => {
     expect(signInPromptShows({ accounts: true, enabled: false, signedIn: false })).toBe(false); // the server cannot sign in
     expect(signInPromptShows({ accounts: false, enabled: true, signedIn: false })).toBe(false); // Riverside
   });
+  it("stays away when the address names a proposal or several: a shared link opens on what it links to", async () => {
+    const { signInPromptShows } = await import("./80-ask-your-name");
+    const on = { accounts: true, enabled: true, signedIn: false };
+    expect(signInPromptShows({ ...on, search: "?p=bench-1a2b" })).toBe(false);
+    expect(signInPromptShows({ ...on, search: "?view=ramp&j=a.b" })).toBe(false);
+    expect(signInPromptShows({ ...on, search: "?view=ramp" })).toBe(true);
+    expect(signInPromptShows({ ...on, search: "" })).toBe(true);
+  });
   it("has one plain Sign in action", async () => {
     const { signInPromptHtml } = await import("./80-ask-your-name");
     const html = signInPromptHtml();

@@ -12,7 +12,10 @@ describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)
     expect(MENU_SECTIONS.find((s) => s.key === "you")!.rows).toEqual(["account"]);
     expect(MENU_SECTIONS.find((s) => s.key === "make")!.rows).toEqual(["add", "select", "several"]);
     expect(MENU_SECTIONS.find((s) => s.key === "see")!.rows).toEqual(["top", "hotspots"]);
-    expect(MENU_SECTIONS.find((s) => s.key === "map")!.rows).toEqual(["mine", "others", "trees", "buildings", "bridges", "layer"]);
+    expect(MENU_SECTIONS.find((s) => s.key === "map")!.rows).toEqual(["mine", "others", "existing", "trees", "buildings", "bridges", "layer"]);
+    // the one switch for the trees and the buildings together keeps its place and its id (every control keeps its id)
+    expect(menuRowOf({ id: "trees-buildings" })).toBe("existing");
+    expect(afterWhich("existing", ["mine", "others", "trees"])).toBe("others");
     expect(MENU_SECTIONS.find((s) => s.key === "help")!.rows).toEqual(["help", "about", "export"]);
   });
   it("no longer hold what has another home: Undo and Redo (the bar), my votes, Log out and Admin (the account view), the list of every proposal (Top proposals)", () => {
@@ -49,7 +52,7 @@ describe("where a row stands", () => {
     expect(afterWhich("several", ["add", "select"])).toBe("select");
     expect(afterWhich("export", [])).toBeNull();
     // several layers stand in the order they came, after the three the map always has
-    expect(afterWhich("layer", ["mine", "others", "trees", "buildings", "bridges", "layer"])).toBe("layer");
+    expect(afterWhich("layer", ["mine", "others", "existing", "trees", "buildings", "bridges", "layer"])).toBe("layer");
   });
 });
 

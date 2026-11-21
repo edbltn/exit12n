@@ -694,10 +694,12 @@ const TREES_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden
  *  show. The dock's is the glyph alone; the one bar's reads "Show existing objects" (Eric, 2026-11-20). */
 function treesAndBuildingsSwitch(app: App, hooks: ChromeHooks, inTheBar: boolean): HTMLButtonElement {
   const both = document.createElement("button");
-  both.type = "button"; both.className = inTheBar ? "tool" : "dock-button icon"; both.id = "trees-buildings";
+  const inWindow = inTheBar && FEATURES.panel;   // a switch row of the window's menu, under On the map (68)
+  both.type = "button"; both.className = inWindow ? "" : inTheBar ? "tool" : "dock-button icon"; both.id = "trees-buildings";
   both.title = inTheBar ? "Show or hide the trees and buildings that are there today" : "Show or hide the trees and buildings";
   both.setAttribute("aria-label", inTheBar ? "Show existing objects" : "Trees and buildings");
   both.innerHTML = inTheBar ? `${TREES_GLYPH}<span class="word">Show existing objects</span>` : TREES_GLYPH;
+  if (inWindow) dressRow(both, "switch", { label: "Existing objects", hint: "Trees and buildings together" });
   const paint = () => both.setAttribute("aria-pressed", String(app.state.layers.trees && app.state.layers.buildings));
   both.addEventListener("click", () => {
     const on = bothLayersNext(app.state.layers);
@@ -765,7 +767,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     // Add's slot is index.html's #tools; the switch, a row of the hamburger, reads "Show existing objects"; the cluster
     // has Home, so More needs no row for it
     bar.place("add", document.getElementById("tools")!);
-    if (!FEATURES.panel) bar.row("existing", treesAndBuildingsSwitch(app, hooks, true));
+    bar.row("existing", treesAndBuildingsSwitch(app, hooks, true));
     const hint = firstHint(app);
     if (hint) bar.line.append(hint);
   } else {
