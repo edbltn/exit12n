@@ -12,7 +12,7 @@ export const MENU_SECTIONS = [
   { key: "make", label: "Make", rows: ["add", "select", "several"] },
   { key: "see", label: "See", rows: ["top", "hotspots"] },
   /** `layer`: a switch a later step adds (any number, in the order they come). */
-  { key: "map", label: "On the map", rows: ["mine", "others", "existing", "trees", "buildings", "bridges", "layer"] },
+  { key: "map", label: "On the map", rows: ["mine", "others", "trees", "buildings", "bridges", "existing", "layer"] },
   { key: "colours", label: "Colours", rows: ["key"] },
   { key: "help", label: "Help and about", rows: ["help", "about", "export"] },
 ] as const;

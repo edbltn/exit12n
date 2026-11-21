@@ -36,8 +36,9 @@ export interface MapFacts {
   areas: readonly { id: string; proposalIds: readonly string[]; at: Point | null; outline: readonly (Point | null)[]; distanceM: number }[];
   frame: Frame;
   nearby: SuggestionInput["nearby"];
-  /** The proposal open in the window: its vote is the view's own, so it is not the one suggested. */
-  openId: string | null;
+  /** The proposal open in the window, or the several selected: their votes are the view's own, so none of them is
+   *  the one suggested. */
+  openIds: readonly string[];
   dismissed: readonly string[];
 }
 /** What the chooser asks for, without its callbacks: only the proposals that can be seen; the areas that hold a
@@ -45,7 +46,7 @@ export interface MapFacts {
  *  its answers stand alone: the most voted proposal in view is then that same one, and a third way to back it says
  *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
-  const dismissedIds = f.openId ? [...f.dismissed, `vote:${f.openId}`] : [...f.dismissed];
+  const dismissedIds = [...f.dismissed, ...f.openIds.map((id) => `vote:${id}`)];
   if (f.nearby) return { visible: [], areas: [], currentAreaIds: [], nearby: f.nearby, dismissedIds };
   const areas = f.areas.filter((a) => a.proposalIds.length);
   return {
