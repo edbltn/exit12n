@@ -347,6 +347,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   stands whole and opaque with the ground cut out under its base and no footprint colour (check 72); squares can be
   rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
   24, 27, 72 and 20's box steps.
+- Phone navigation (11/21): a one-finger drag always pans the map, including from a selected proposal's body; the box's
+  top-edge grip moves it, corners and remaining edges resize it, and its stem turns it. Page scale is locked through the
+  viewport, touch-action and WebKit gesture-default prevention, while the map retains its own pinch and twist. Verify:
+  `39-steer-on-a-phone.mjs`.
 - The Tales "Add description" is gone from the hotspots view (11/4, "people can just add a note when they create the
   proposal"): step 60 stays in the tree, unwired. deploy after the workshop.
 - Hover text fires at once (11/4): a small plate under any control the moment the pointer enters it, the control's own

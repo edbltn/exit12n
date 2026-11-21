@@ -8,7 +8,8 @@
 // along it, and on its bends and ends: a bend made or moved there, an end moved, its leg
 // re-routed) or a kite, and click a bend to
 // remove it; move a placed shape by dragging it, resize it by its selection box's corners and
-// turn it by its stem, and only so (no wheel, pinch or key turns or sizes it). Every
+// turn it by its stem, move it by the selection box's top-edge grip, and only so (no wheel, pinch or key turns or sizes it).
+// Every
 // drawing is a Submission, saved with its author's + the moment it is put down. A refused point
 // flashes the boundary near it. My drawings answer a drag whoever has voted on them; someone
 // else's once it is selected, the change saved as a new drawing of mine with my + (a fork);
@@ -526,17 +527,17 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (tool.mode !== "select") return;
-    const p = ground.pick(ev.clientX, ev.clientY);
-    const target = p ? grabbable(ev.clientX, ev.clientY, p) : null;
-    if (!p || !target) return;
-    // a line of mine is grabbed at the node under the press; a place of mine once it is selected
-    if (target.kind === "point") { if (target.id === tool.selectedId && tool.beginMove(target.id)) take(ev, "move", target.id); }
-    else if (tool.beginReshape(target.id, p, grabM(p))) take(ev, "reshape", target.id);
+    // The canvas is always the map, including a selected drawing's body. Point and line edits begin at their
+    // selection-box or waypoint handles, which stop propagation before this listener sees the press.
   }, { capture: true });
   function startHandleDrag(ev: PointerEvent, subId: string, kind: HandleKind, index: number): void {
     if (ev.button !== 0 || gesture) return;
     const s = tool.subs.get(subId);
     if (!s) return;
+    if (kind === "move") {
+      if (tool.beginMove(subId)) take(ev, "move", subId);
+      return;
+    }
     if (kind === "start" || kind === "end" || kind === "bend") {
       if (tool.mode !== "select") tool.setMode("select"); // a hovered line's kite, with Draw path armed
       const w = s.waypoints?.[kind === "start" ? 0 : kind === "end" ? s.waypoints.length - 1 : index];
