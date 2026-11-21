@@ -12,6 +12,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
 import { LocalMetres } from "./10-measure-in-metres";
+import { AREA_KEY } from "./12-know-the-area";
 import {
   GROUND_DATA_URL, SCAN_DATA_URL, buildingsIndexSchema, buildingsWebSchema, decksFileSchema, fetchBinary, fetchOptionalJson, piersFileSchema,
   scanSummarySchema, siteSchema, treesFileSchema, treesTableSchema, type Deck, type Landmark, type Pier, type ShoreLine, type Site, type SiteFeature, type TreeRow,
@@ -53,17 +54,20 @@ export interface Structures {
   leaveOutTrees(drop: ((t: PlacedTree) => boolean) | null): number;
 }
 
-/** City Edit's five tree models, the originals (1.05 MB) and their medium decimations (0.23 MB; ./models/trees, see
- *  BORROWED.md), in the same order, loaded once, after the ground. */
+/** Riverside's five City Edit models and medium decimations, loaded in matching order (see BORROWED.md).
+ *  Exit 12N instead loads only its two lowest-poly distinct designs below. */
 const byName = (urls: Record<string, string>) => Object.keys(urls).sort().map((k) => urls[k]!);
 const TREE_MODEL_URLS = {
   full: byName(import.meta.glob<string>("./models/trees/tree*_cityedit.glb", { eager: true, query: "?url", import: "default" })),
   medium: byName(import.meta.glob<string>("./models/trees/lod/tree*_cityedit-medium.glb", { eager: true, query: "?url", import: "default" })),
 };
+// Two distinct lowest-triangle City Edit designs (92 and 240 triangles). Riverside retains its original models.
+const EXIT12N_LOW_TREES = byName(import.meta.glob<string>(["./models/trees/lod/tree1_cityedit-low.glb", "./models/trees/lod/tree2_cityedit-low.glb"], { eager: true, query: "?url", import: "default" }));
 let treeModels: Promise<TreeLevels> | null = null;
 function loadTreeVariants(): Promise<TreeLevels> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const load = (urls: string[]) => Promise.all(urls.map((url) => loader.loadAsync(url).then((g) => treeVariant(g.scene))));
+  if (!AREA_KEY) return (treeModels ??= load(EXIT12N_LOW_TREES).then((full) => ({ full, medium: full })));
   return (treeModels ??= Promise.all([load(TREE_MODEL_URLS.full), load(TREE_MODEL_URLS.medium)]).then(([full, medium]) => ({ full, medium })));
 }
 
@@ -175,13 +179,13 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     const trees = zoomM < TREES_FULL_M ? 2 : zoomM < TREES_HIDDEN_M ? 1 : 0, labels = zoomM < LABELS_HIDDEN_M;
     if (!force && trees === shown.trees && labels === shown.labels) return false;
     shown = { trees, labels };
-    // near: the tree models and the conifers; further: every crown; far: none (the far trunks never show
-    // when the models load; without them, near falls back to trunks and crowns)
+    // Riverside changes from models to crowns; Exit 12N keeps its two low-poly models at all visible distances.
+    // If model loading failed, fall back to the simple trunks and crowns.
     const models = layers.trees.getObjectByName("near");
     for (const m of layers.trees.children) {
-      if (m.name === "near") m.visible = trees === 2;
+      if (m.name === "near") m.visible = AREA_KEY ? trees === 2 : trees > 0;
       else if (m.name === "trunks") m.visible = trees === 2 && !models;
-      else m.visible = trees === 1 || (trees === 2 && !models);
+      else m.visible = AREA_KEY ? trees === 1 || (trees === 2 && !models) : trees > 0 && !models;
     }
     for (const l of layers.features.children) l.visible = labels;
     return true;
@@ -221,14 +225,14 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     const levels = await loadTreeVariants().catch((e: unknown) => { app.report(e, "The tree models"); return null; });
     // the far crowns in the models' canopy green, so the switch at TREES_FULL_M changes the detail, not the colour
     const canopy = levels?.full.length ? canopyOf(levels.full) : undefined;
-    layers.trees.add(...treeMeshes(trees, census, h, canopy));
+    if (AREA_KEY || !levels?.full.length) layers.trees.add(...treeMeshes(trees, census, h, canopy));
     chunks = null;
     if (levels?.full.length) {
       const near = new Group();
       near.name = "near";
-      const conifers = treeMeshes(trees.filter((t) => isConifer(t[6])), [], h);
+      const conifers = AREA_KEY ? treeMeshes(trees.filter((t) => isConifer(t[6])), [], h) : [];
       for (const m of conifers) m.name = `conifer-${m.name}`;
-      chunks = modelledTrees(trees, census, h, levels, 150, canopy);
+      chunks = modelledTrees(trees, census, h, levels, 150, canopy, { allModels: !AREA_KEY });
       if (leftOut) chunks.leaveOut(leftOut);
       near.add(chunks, ...conifers);
       layers.trees.add(near);

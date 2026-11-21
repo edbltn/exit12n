@@ -70,6 +70,16 @@ describe("modelledTrees", () => {
     expect(instancesOf(g, "medium")).toBe(4);
     expect(g.chunks.reduce((n, c) => n + (c.levels.crowns.children[0] as InstancedMesh).count, 0)).toBe(4);
   });
+  it("can use two instanced models for every tree at every distance, including conifers", () => {
+    const trees: TreeRow[] = Array.from({ length: 40 }, (_, i) => [i * 3.7, i * 1.3, 0, 10, 2, null, i === 0 ? "Pinus strobus" : null]);
+    const g = modelledTrees(trees, [], () => 0, levels(variant(4, 6), variant(5, 7)), 1e4, undefined, { allModels: true });
+    expect(instancesOf(g, "full")).toBe(40);
+    expect(g.chunks[0]!.levels.full.children.length).toBe(2);
+    g.update(new Vector3(0, 50, 0));
+    g.update(new Vector3(5000, 50, 0));
+    expect(g.chunks[0]!.levels.full.visible).toBe(true);
+    expect(g.chunks[0]!.levels.crowns.children).toHaveLength(0);
+  });
   it("shows each chunk at the level its distance calls for, and holds it until it is well past the line", () => {
     const g = modelledTrees([[0, 0, 0, 10, 2, null, null], [1000, 0, 0, 10, 2, null, null]], [], () => 0, levels(variant(4, 6)), 150);
     const near = g.chunks.find((c) => c.box.min.x < 100)!, far = g.chunks.find((c) => c.box.min.x > 100)!;
