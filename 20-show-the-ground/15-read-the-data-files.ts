@@ -8,6 +8,8 @@ import { dataUrl, groundViewName } from "./12-know-the-area";
 
 /** Exit 12N's lossless loading profile. A build-time constant keeps other areas' shipped code unchanged. */
 export const COMPACT_STARTUP = !import.meta.env.VITE_AREA;
+/** The aerial photo contributes to the desktop picture; Exit 12N phones keep only the tiled ground. */
+export const GROUND_PHOTO = !COMPACT_STARTUP || !(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
 
 /** Where the data folders are served: under the app's base path, in dev and in a build (an area's own files are in a folder of its key). */
 export const GROUND_DATA_URL = dataUrl("10-fetch-the-ground");

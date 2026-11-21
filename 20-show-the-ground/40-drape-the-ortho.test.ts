@@ -1,16 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The loader stands in for the network: `outcome` says whether the next ortho arrives or fails.
-const loader = vi.hoisted(() => ({ outcome: "fail" as "fail" | "ok" }));
+const loader = vi.hoisted(() => ({ outcome: "fail" as "fail" | "ok", calls: 0, photo: true }));
 vi.mock("three", async (importOriginal) => {
   const three = await importOriginal<typeof import("three")>();
   class TextureLoader {
     load(_url: string, onLoad: (t: InstanceType<typeof three.Texture>) => void, _p: unknown, onError: (e: unknown) => void) {
+      loader.calls++;
       queueMicrotask(() => (loader.outcome === "ok" ? onLoad(new three.Texture()) : onError({ type: "error" })));
     }
   }
   return { ...three, TextureLoader };
 });
+
+vi.mock("./15-read-the-data-files", async (original) => ({ ...await original<typeof import("./15-read-the-data-files")>(), get GROUND_PHOTO() { return loader.photo; } }));
 
 const { terrainMaterial } = await import("./40-drape-the-ortho");
 type Shared = Parameters<typeof terrainMaterial>[1]["shared"];
@@ -55,4 +58,17 @@ it("clips bridge fragments to the board without changing ordinary structure mate
   expect(a.fragmentShader).toContain("if (tierDistances(localOf(vExitWorld)).g > 0.0) discard;");
   expect(b.fragmentShader).not.toContain("if (tierDistances(localOf(vExitWorld)).g > 0.0) discard;");
   expect(bridge.customProgramCacheKey()).not.toBe(regular.customProgramCacheKey());
+});
+
+it("omits photo loading and photo sampling on the phone, while retaining tiled grain", async () => {
+  loader.photo = false; loader.calls = 0;
+  try {
+    const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0,0,1,1] });
+    await mat.ready;
+    expect(loader.calls).toBe(0);
+    expect(mat.fragmentShader).not.toContain("texture2D(uOrtho");
+    expect(mat.fragmentShader).not.toContain("texture2D(uDetailFine");
+    expect(mat.fragmentShader).toContain("tiled(uTexGrass");
+    expect(mat.fragmentShader).toContain("tiled(uTexLitter");
+  } finally { loader.photo = true; }
 });
