@@ -34,25 +34,26 @@ describe('support inference',()=>{
     const way=streets.ways.find((w:{pts:XY[]})=>JSON.stringify(w.pts)===JSON.stringify(ramp));
     expect(way).toBeDefined();
     const shift=(p:XY):XY=>[p[0]+550,p[1]+820];
-    const domain=inferDomain({features:[{id:`way:${way.id}`,points:way.pts.map(shift),widthM:way.lanes*3.5}],board:[[[0,0],[600,0],[600,900],[0,900]]],forbidden:[]},shift([-521.1,-789.1]),shift([-24.2,-15.8]),1.5);
+    const domain=inferDomain({features:[{id:`way:${way.id}`,points:way.pts.map(shift),widthM:way.lanes*3.5}],board:[[[0,0],[600,0],[600,900],[0,900]]],forbidden:[]},shift([-490.3,-740.77]),shift([-24.2,-15.8]),1.5);
     const f:HeightField={width:600,height:900,cellEastM:1,cellNorthM:1,heights:new Float32Array(600*900)};
-    // Also include the actual board, building/water footprints and raised roads.
+    // The retained off-ramp starts inside the compact board; include its real board, buildings, water and raised roads.
     const site=JSON.parse(readFileSync('10-fetch-the-ground/data/site.json','utf8'));
     const full=surfaceMapFromData(region.neighbourhood.outlines,site,streets);
-    const localDomain=inferDomain(full,[-521.1,-789.1],[-24.2,-15.8],1.5);
+    const localDomain=inferDomain(full,[-490.3,-740.77],[-24.2,-15.8],1.5);
+    expect(domainAllows(localDomain,-521.1,-789.1)).toBe(false); // the removed mainline taper is off the new board
     domain.board=localDomain.board!.map(r=>r.map(shift));
     domain.forbidden=localDomain.forbidden!.map(rs=>rs.map(r=>r.map(shift)));
-    const t=performance.now();const path=shortestSurfacePath(f,shift([-521.1,-789.1]),shift([-24.2,-15.8]),domain);
+    const t=performance.now();const path=shortestSurfacePath(f,shift([-490.3,-740.77]),shift([-24.2,-15.8]),domain);
     const points=densify(f,path.cells,.25);
     const worst=Math.max(...points.map(([x,y])=>lineDistance(x,y,domain.corridor!.points)));
     expect(worst).toBeLessThanOrEqual((7-1.5)/2);expect(points.every(([x,y])=>domainAllows(domain,x,y))).toBe(true);
-    expect(points[0]!.slice(0,2)).toEqual(shift([-521.1,-789.1]));
+    expect(points[0]!.slice(0,2)).toEqual(shift([-490.3,-740.77]));
     expect(points.at(-1)!.slice(0,2)).toEqual(shift([-24.2,-15.8]));
     console.info(`actual ramp: ${path.lengthM.toFixed(2)} m, max deviation ${worst.toFixed(3)} m, ${(performance.now()-t).toFixed(0)} ms`);
     const meta=JSON.parse(readFileSync('10-fetch-the-ground/data/heights.json','utf8'));
     const raw=gunzipSync(readFileSync('10-fetch-the-ground/data/heights.i16.gz'));
     const grid=new GroundGrid(meta,decodeInt16(new Int16Array(raw.buffer,raw.byteOffset,raw.byteLength/2),meta.int16.scale,meta.int16.offset,meta.int16.noData));
-    const ends=([-521.1,-789.1] as XY);
+    const ends=([-490.3,-740.77] as XY);
     const from=grid.local.toLatLon(...ends),to=grid.local.toLatLon(-24.2,-15.8);
     const terrain:HeightField={...meta,heights:grid.heights};
     const realDomain=domainOnGrid(grid,localDomain);

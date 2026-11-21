@@ -9,11 +9,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 from draw_the_study_areas import Raster, even_odd, outlines
-from measure_in_local_metres import local_xy, lon_lat_of, point_in_polygons
-from pick_the_area import EXIT12N_ORIGIN
+from measure_in_local_metres import ORIGIN, local_xy, lon_lat_of, point_in_polygons
 
 HERE = Path(__file__).resolve().parent
-ORIGIN = EXIT12N_ORIGIN
 
 def load_inputs():
     read = lambda p: json.loads(p.read_text())
