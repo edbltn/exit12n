@@ -1,13 +1,13 @@
-// The one panel (panel+phases, 2026-11-19; contract section 8). The windows of before (the Hotspots list, the drawing's
+// The one panel (panel+phases, 2026-11-19; contract section 8). The windows of before (the drawing's
 // card, the top list's popover) are views of one panel: a proposal, a joint (two or more proposals selected together),
-// the top proposals, Mine (what I voted for, and my phase), the hotspots, and with the one bar the menu (the hamburger's
+// the top proposals, Mine (what I voted for, and my phase), and with the one bar the menu (the hamburger's
 // rows; Eric, 2026-11-20: "More is itself a side panel"). The × of every view is Back: it reveals the view that was
 // there before, and with none before it the panel closes (a blank map is a state too). On a desk it is 380 px at the right under
 // the toolbar; on a phone it is a bottom panel with two detents, peek (the title and the vote row, the map usable) and
 // open (60 % of the height), dragged by its handle.
 //
 // Every change of view is an entry of the browser's own history, carrying its index and the view in `history.state`
-// (`{ x12: { idx, view } }`) and its address (`?p=`, `?j=`, `?panel=top|mine|hotspots|menu`, `&phase=`), so the panel's ‹ and
+// (`{ x12: { idx, view } }`) and its address (`?p=`, `?j=`, `?panel=top|mine|menu`, `&phase=`), so the panel's ‹ and
 // ›, the browser's Back and a phone's back gesture are one stack, as `?p=` was alone before. ‹ › are history.back() and
 // history.forward(); the panel knows whether forward exists from the highest index it pushed. The camera's own `?view=`
 // is never touched.
@@ -23,7 +23,6 @@ export type PanelView =
   | { kind: "joint"; ids: string[] }
   | { kind: "top"; phase: number | null }
   | { kind: "mine" }
-  | { kind: "hotspots" }
   /** A signed-out visitor's account action; it is a panel view so its head has the same ×. */
   | { kind: "sign-in" }
   /** A signed-in visitor's name, Mine shortcut, account actions and (where allowed) Admin. */
@@ -86,7 +85,7 @@ export function viewOfAddress(search: string, idOf: (link: string) => string | n
   if (p) { const id = idOf(p); return id ? { kind: "proposal", id } : null; }
   const panel = q.get("panel");
   if (panel === "top") { const n = Number(q.get("phase")); return { kind: "top", phase: q.has("phase") && Number.isInteger(n) && n >= 0 ? n : null }; }
-  if (panel === "mine" || panel === "hotspots" || panel === "menu" || panel === "sign-in" || panel === "account" || panel === "about" || panel === "help" || panel === "admin") return { kind: panel };
+  if (panel === "mine" || panel === "menu" || panel === "sign-in" || panel === "account" || panel === "about" || panel === "help" || panel === "admin") return { kind: panel };
   return null;
 }
 
@@ -191,7 +190,6 @@ export function panelTitle(view: PanelView | null, name: string | null): string 
   if (!view) return "";
   if (view.kind === "top") return "Top proposals";
   if (view.kind === "mine") return "Mine";
-  if (view.kind === "hotspots") return "Hotspots";
   if (view.kind === "menu") return "Menu";
   if (view.kind === "sign-in") return "Sign in";
   if (view.kind === "account") return "Account";
@@ -238,7 +236,7 @@ export function panelHeadHtml(place: string | null): string {
     + `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
     + paneHeadHtml({ title: "", place, ids: { title: "panel-title", place: "panel-place", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
 }
-const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu", "sign-in", "account", "about", "help", "admin"];
+const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "menu", "sign-in", "account", "about", "help", "admin"];
 
 /** Make the rail the panel: a head (‹ ›, the title, a slot, ×; on a phone a handle), one container per view, and the
  *  detents. The rail stays `#rail`, so the map's controls that stand over its height keep doing so. */

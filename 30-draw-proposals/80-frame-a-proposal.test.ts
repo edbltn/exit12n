@@ -74,7 +74,7 @@ describe("framing a proposal", () => {
     expect(framePose(point({ widthM: 0.3 }), { heightAt: flat }).distance).toBeGreaterThanOrEqual(130);
     expect(framePose(point({ widthM: 1.5 }), { heightAt: flat }).distance).toBe(framePose(point({ widthM: 1.8 }), { heightAt: flat }).distance); // every small object the same
   });
-  it("leaves the hotspot's ground label (3 m letters, Red Hat Mono) under 60 % of a phone's width at that distance", () => {
+  it("leaves a ground label (3 m letters, Red Hat Mono) under 60 % of a phone's width at that distance", () => {
     const d = framePose(point({ widthM: 1.6 }), { heightAt: flat }).distance;
     const text = "Drinking fountain +1";
     const labelM = text.length * 3 * 0.6; // 0.6 em a letter

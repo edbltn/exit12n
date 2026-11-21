@@ -1,6 +1,6 @@
 // Show the suggestions (Eric, 2026-11-21: "room for suggested actions up top ... default to vote on most voted visible
 // proposal. if there is no visible proposal, default to moving to a different ... indexed area than the current
-// viewport"): gather what the chooser (67) asks for from the map as it stands (which proposals can be seen, the hotspot
+// viewport"): gather what the chooser (67) asks for from the map as it stands (which proposals can be seen, the
 // areas and which of those are in view, the nearby proposal a placement found, what I closed), and draw what it chooses
 // in the window's slot in the panes' one system (78): the first whole (what to do, what happens, its one plain button),
 // the rest a row each, and Keep mine after a nearby proposal's. Pure but for `mountSuggestions`, the slot's listeners.
@@ -31,7 +31,7 @@ export interface MapFacts {
   /** Every proposal the map shows, with its displayed count, whether my vote is on it, and where its middle is on the
    *  screen (null: behind the camera). */
   proposals: readonly { id: string; name: string; votes: number; voted: boolean; at: Point | null }[];
-  /** The hotspot areas: the proposals each holds, where its middle and its outline are on the screen, and how far its
+  /** The areas of the map that hold proposals (69): the proposals each holds, where its middle and its outline are on the screen, and how far its
    *  middle is from the middle of the view (m). */
   areas: readonly { id: string; proposalIds: readonly string[]; at: Point | null; outline: readonly (Point | null)[]; distanceM: number }[];
   frame: Frame;

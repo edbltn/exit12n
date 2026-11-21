@@ -26,7 +26,7 @@ export interface FrameContext {
 export const FRAMING = {
   minM: 60, maxM: 450,
   /** A place is never framed nearer than this (m): a fountain or a bench is 1.5 m across, and a view fitted to that stands inside the tree
-   *  crowns with the hotspot's ground label (3 m letters) across the screen; this shows where it is, and its pin marks it (2026-11-16). */
+   *  crowns with a ground label (3 m letters) across the screen; this shows where it is, and its pin marks it (2026-11-16). */
   pointMinM: 140,
   /** A place: this many times its longer side, plus `pointPadM`; a path: `lineShare` of its length plus `linePadM`. */
   pointTimes: 2.6, pointPadM: 45, lineShare: 0.9, linePadM: 40,

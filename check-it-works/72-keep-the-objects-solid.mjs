@@ -4,7 +4,7 @@
 // object ... Whatever is happening here should ALWAYS be toggled. objects should never bleed into their texture").
 // Two verdicts:
 //   No ring: from `?view=ramp`, a bench placed on bare ground in the easement (as check 70 places it), let go, with the
-//     hotspots off (Others' off, so no heat) and the objects hidden: every ground pixel within the bench's footprint and
+//     Others' off and the objects hidden: every ground pixel within the bench's footprint and
 //     20 px round it matches the shot before the bench, within 2 per channel. The footprint paint used to tint it.
 //   Solid body: two bandshells (performance-stage, 10 m and 14 m; the wider one over the narrower fades in the view, the
 //     case that stood as a translucent ghost on a slab of its type's colour until it was selected) on the slope by the
@@ -44,12 +44,12 @@ try {
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
   await page.goto(url.toString(), { waitUntil: "load" });
-  await page.waitForFunction(() => !!window.exit12n?.tools && !!window.exit12n.hotspots && window.exit12n.state.terrainLoaded && (window.exit12n.state.structuresLoaded || !!window.exit12n.state.error), null, { timeout: 180_000 });
+  await page.waitForFunction(() => !!window.exit12n?.tools && !!window.exit12n.views && window.exit12n.state.terrainLoaded && (window.exit12n.state.structuresLoaded || !!window.exit12n.state.error), null, { timeout: 180_000 });
   me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
   if (!api) api = new URL("/api", url).toString();
   if (/:5112(\/|$)/.test(api) && !allowShared) throw new Error(`refusing the shared API (${api}): this run saves two drawings; pass --api for your own, or --allow-shared`);
   await page.addStyleTag({ content: "body > *:not(#scene), #scene > *:not(canvas) { visibility: hidden !important; }" });
-  await page.evaluate(() => window.exit12n.hotspots.setPair({ mine: true, others: false })); // no heat on the ground
+  await page.evaluate(() => window.exit12n.views.setPair({ mine: true, others: false }));
 
   async function frames(k = 3) {
     for (let i = 0; i < k; i++) {

@@ -4,7 +4,7 @@
 // Riverside keeps the bar and the dock it had), the bar holds the name with the hamburger beside it (Morwenna: "so
 // people notice it"), Add and the microphone, at every width. Everything else is a worded row of the hamburger, in
 // four groups a gap apart: the account (Sign in with Google, or the name and Log out; Admin, for the admin alone), make
-// (Select, Undo, Redo, Select several), see (Top proposals, Mine, Hotspots, the switch "Show existing objects"), then
+// (Select, Undo, Redo, Select several), see (Top proposals, Mine, the switch "Show existing objects"), then
 // the rest (Your name, How to move the view, About this map, Export). A control keeps its id as a row.
 // The bottom dock is gone. On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home,
 // Show where I am (a phone: Home and Show where I am, since a pinch zooms), and one line at the bottom for "Put it
