@@ -10,6 +10,7 @@ the lead's decisions log (decisions-2026-11-03.html, published as a private arti
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
+- The board is one full rectangle on the street grid: half an avenue block west and east of release 14, half a cross-street block north and then one block more into the Manhattanville campus, south at release 14's southernmost point, everything inside on the board (Eric, 11/21). Implemented locally; results-rect.md. Tests: step 43 corners, containment, no hole; voice destinations stay on the board.
 - Restore Sakura Park, Grant’s Tomb, the west half of Columbia from W 114th to W 120th, the parkway, Cherry Walk and the piers with a narrow Hudson strip (Eric, 11/21). Implemented locally; verification recorded in results-board.md. Tests: step 42 boundary containment and step 64 measured context; first view and Home retain the poster pose.
 - Three areas (10/23): the easement highlighted and editable; the neighbourhood (Riverside Park from 96th St, Grant's
   Tomb, Sakura Park, both Columbia campuses, the blocks between, the Hudson to the state line) greyed but editable;

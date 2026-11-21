@@ -53,7 +53,7 @@ import numpy as np
 from clean_the_bare_earth import clean_dem
 from draw_the_park_area import build_park_area
 from draw_the_study_areas import build_study_area
-from restore_the_board import build as build_restored_board
+from square_the_board import build as build_square_board
 from fetch_the_surfaces import fetch_streets, fetch_surfaces, write_planimetrics, write_streets
 from find_what_is_in_the_park import find_what_is_in_the_park
 from gather_the_site import build_site
@@ -149,18 +149,18 @@ def middle_grid_files(area, inner: Box, board_bbox: list[float]) -> list[str]:
 
 
 def compact_exit12n_region(region: dict, pieces: dict, streets: dict | None) -> dict:
-    """Restore the requested Exit 12N surroundings using pinned source linework."""
+    """Square the Exit 12N board on the street grid (step 43), using pinned source linework."""
     origin = region["origin"]
     if (origin["lat"], origin["lon"]) != EXIT12N_ORIGIN:
         raise ValueError("compact Exit 12N extent requires its original coordinate origin")
     # The rough fetch pass precedes live street fetching; the repository's checked-in linework supplies its cuts.
     lines = streets if streets is not None else json.loads((HERE / "data" / "streets.json").read_text())
-    # Pin the campus cuts and the complete waterfront linework so a
+    # Pin the campus cuts, the complete waterfront and the grid streets the rectangle is measured on, so a
     # later full fetch or --region-only does not lose its own boundary after writing a narrower streets.json.
-    reference = json.loads((HERE / "42-board-lines.json").read_text())["ways"]
+    reference = [way for name in ("42-board-lines.json", "43-grid-lines.json") for way in json.loads((HERE / name).read_text())["ways"]]
     ids = {way["id"] for way in reference}
     lines = {**lines, "ways": [way for way in lines["ways"] if way["id"] not in ids] + reference}
-    return build_restored_board(region, pieces, lines)["region"]
+    return build_square_board(region, pieces, lines)["region"]
 
 
 def draw_study_areas(ramp: dict, pieces: dict, origin: tuple[float, float], margin_m: float, planimetrics: list[dict], streets: dict | None,

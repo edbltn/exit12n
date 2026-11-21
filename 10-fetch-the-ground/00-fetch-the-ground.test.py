@@ -30,11 +30,14 @@ def test_compact_region_rejects_a_different_coordinate_origin():
 
 def test_compact_region_keeps_pinned_street_cuts_when_live_fetch_is_narrow(monkeypatch):
     captured = []
-    monkeypatch.setattr(fetch, "build_restored_board", lambda region, pieces, streets: captured.append(streets) or {"region": region})
+    monkeypatch.setattr(fetch, "build_square_board", lambda region, pieces, streets: captured.append(streets) or {"region": region})
     origin = {"lat": 40.81765, "lon": -73.961037}
     fetch.compact_exit12n_region({"origin": origin}, {}, {"ways": []})
-    ids = {way["id"] for way in captured[0]["ways"]}
-    assert {387468092, 726177750, 1504591212} <= ids
+    ways = captured[0]["ways"]
+    assert {387468092, 726177750, 1504591212} <= {way["id"] for way in ways}
+    # The grid streets and both avenues the rectangle is measured on survive a narrow live fetch.
+    names = {way.get("name") for way in ways}
+    assert {"Amsterdam Avenue", "Broadway", "West 110th Street", "West 123rd Street", "Cherry Walk", "Henry Hudson Parkway"} <= names
 
 
 def test_middle_grid_only_skipped_when_exit12n_board_fits_with_margin():

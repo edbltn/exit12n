@@ -386,6 +386,11 @@ def build(key: str, root: Path = ROOT) -> dict:
             d, cx, cy = min((math.hypot(p[0] - q[0], p[1] - q[1]), p[0], p[1]) for p in pts for q in drive)
             if d < 60:
                 x, y = cx, cy
+        if not places.inside(x, y):
+            # the street's end is off the board (W 125th St's at the river, north of the rectangle): its westernmost point on it
+            on = [p for p in pts if places.inside(*p)]
+            if on:
+                x, y = grid.west_end(on)
         street_ends[n] = (x, y)
         said = street_names(n)
         aka = said + [f"{s} entrance" for s in said[1:3]] + [f"riverside drive and {n}{suffix(n)}", f"{n}{suffix(n)} and riverside"]
