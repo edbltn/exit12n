@@ -55,24 +55,30 @@ describe("the figure's size", () => {
 });
 
 describe("the figure", () => {
-  it("is one white low-poly mesh, feet on 0 and 1.75 m tall, with a front", () => {
+  it("is one grey low-poly mesh, feet on 0 and 1.75 m tall, with a front", () => {
     const g = pegman();
     g.computeBoundingBox();
     const box = g.boundingBox!;
     expect(box.min.y).toBeCloseTo(0, 6);
     expect(box.max.y).toBeCloseTo(MARKER.heightM, 6);
-    expect(g.index!.count / 3).toBeLessThan(300);
+    expect(g.index!.count / 3).toBeLessThan(200);   // a pegman's outline: legs, a body, a head and a nose, on its disc; no arms
     // the nose: the furthest thing forward at head height, nothing as far back
     const pos = g.getAttribute("position"), col = g.getAttribute("color");
-    let front = 0, back = 0, dark = 0;
+    let front = 0, back = 0, pale = 0, widest = 0;
+    const grey = Math.fround(MARKER.grey);
     for (let i = 0; i < pos.count; i++) {
       const high = pos.getY(i) > MARKER.baseM + 1e-6;
       if (pos.getY(i) > 1.4) { front = Math.max(front, pos.getZ(i)); back = Math.max(back, -pos.getZ(i)); }
-      // white all the way up; only the low disc it stands on is dark (so it reads on pale paving, and from straight above)
-      if (high) expect([col.getX(i), col.getY(i), col.getZ(i)]).toEqual([1, 1, 1]); else if (col.getX(i) < 0.5) dark++;
+      if (pos.getY(i) > 0.85 && pos.getY(i) < 1.35) widest = Math.max(widest, Math.abs(pos.getX(i)));
+      // one mid grey all the way up (Eric, 2026-11-20: "google streetview style (but gray)"); only the low disc it stands
+      // on is pale, so the grey reads on grass and on dark ground, and from straight above
+      if (high) expect([col.getX(i), col.getY(i), col.getZ(i)]).toEqual([grey, grey, grey]); else if (col.getX(i) > 0.8) pale++;
     }
+    expect(MARKER.grey).toBeGreaterThan(0.3);
+    expect(MARKER.grey).toBeLessThan(0.6);
+    expect(widest).toBeLessThanOrEqual(0.27);   // nothing beside the body: no arms
     expect(front).toBeGreaterThan(back);
-    expect(dark).toBeGreaterThan(0);
+    expect(pale).toBeGreaterThan(0);
     // drawn in front of the trees, so in its own order, from the ground up: the disc first, the head last
     const index = g.index!, yOf = (k: number) => pos.getY(index.getX(k));
     expect(yOf(0)).toBeLessThanOrEqual(MARKER.baseM);
@@ -82,10 +88,12 @@ describe("the figure", () => {
 });
 
 describe("where the marker stands", () => {
-  it("reads ?marker=focus, else the camera", () => {
-    expect(markerAtFrom("")).toBe("camera");
+  it("is the point the camera looks at, the middle of the view, unless the address says ?marker=camera", () => {
+    // Eric, 2026-11-20: under the camera itself the figure is off screen in the usual view, and he never saw it
+    expect(markerAtFrom("")).toBe("focus");
     expect(markerAtFrom("?marker=focus")).toBe("focus");
-    expect(markerAtFrom("?marker=else")).toBe("camera");
+    expect(markerAtFrom("?marker=else")).toBe("focus");
+    expect(markerAtFrom("?marker=camera")).toBe("camera");
   });
 });
 
