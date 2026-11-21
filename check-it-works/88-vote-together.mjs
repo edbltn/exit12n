@@ -48,6 +48,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const made = new Map(); // row id -> the device that owns it
 const contexts = [];
+const sessions = new Map();
+const headers = who => ({ "Content-Type": "application/json", "X-Voter-Id": who, ...(sessions.has(who) ? { Authorization: `Bearer ${sessions.get(who)}` } : {}) });
 const run = Math.random().toString(36).slice(2, 8);
 
 async function open(label, query = "", deviceId = null) {
@@ -67,6 +69,7 @@ async function open(label, query = "", deviceId = null) {
   await page.waitForFunction(() => !!localStorage.getItem("exit12n.session") && window.exit12n?.state.phase === "ready" && window.exit12n.tools.me()?.admin, null, { timeout: 60_000 });
   await page.evaluate(() => { window.exit12n.state.mapPhase = 1; window.exit12n.tools.recomputeTopMap(); });
   const device = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+  sessions.set(device, await page.evaluate(() => localStorage.getItem("exit12n.session")));
   log(`${label}: page up`);
   return { page, device };
 }
@@ -74,12 +77,12 @@ async function open(label, query = "", deviceId = null) {
 /** A row by another person (their own device id), through the API as a page would send it. */
 async function seed(who, id, x, y, z) {
   const body = { id, kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#8a8a8a", rotationDeg: 0, coords: [[x, y, z]], authorId: who, votes: [], createdAt: Date.now(), note: null };
-  const r = await fetch(`${api}/submissions`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": who }, body: JSON.stringify(body) });
+  const r = await fetch(`${api}/submissions`, { method: "POST", headers: headers(who), body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`seeding ${id}: ${r.status} ${(await r.text()).slice(0, 120)}`);
   made.set(id, who);
   return r.json();
 }
-const castAs = (who, id, dir = 1) => fetch(`${api}/submissions/${id}/vote`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": who }, body: JSON.stringify({ dir }) }).then((r) => { if (!r.ok) throw new Error(`vote on ${id}: ${r.status}`); });
+const castAs = (who, id, dir = 1) => fetch(`${api}/submissions/${id}/vote`, { method: "POST", headers: headers(who), body: JSON.stringify({ dir }) }).then((r) => { if (!r.ok) throw new Error(`vote on ${id}: ${r.status}`); });
 const jointsNow = () => fetch(`${api}/joints`).then((r) => r.json());
 
 try {
@@ -226,7 +229,7 @@ try {
 } finally {
   const cleaned = { deleted: 0, of: made.size, left: [] };
   for (const [id, who] of made) {
-    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": who } }).then((r) => r.status, () => 0);
+    const status = await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: headers(who) }).then((r) => r.status, () => 0);
     if (status === 204 || status === 404) cleaned.deleted++; else cleaned.left.push(`${id} (${status})`);
   }
   console.log("cleaned:", JSON.stringify(cleaned));
