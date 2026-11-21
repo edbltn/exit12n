@@ -60,6 +60,11 @@ def build(inputs=None):
         if w['name'] in ('Broadway','West 125th Street','Riverside Drive') and w['kind'] in ('primary','secondary','tertiary'):
             draw.line([((p[0]-R.x0)/R.cell,(p[1]-R.y0)/R.cell) for p in w['pts']],fill=1,width=15)
     roads=np.array(image,dtype=bool) & band & west
+    # Keep roads within 100 m of both areas: this retains their mapped connection
+    # while cutting distant spurs. The component test guards the chosen bound.
+    to_campus=ndimage.distance_transform_edt(~campus)*R.cell
+    to_land=ndimage.distance_transform_edt(~(wedge | editable))*R.cell
+    roads &= (to_campus <= 100) & (to_land <= 100)
     park_all=R.fill([[[local_xy(lat,lon,origin) for lon,lat in ring] for ring in poly] for p in d['pieces']['parks'] if p['id']=='M071' for poly in p['polygons']])
     extent=campus | wedge | protected | roads
     # Seal corner contacts for robust four-connected terrain and drawing.
