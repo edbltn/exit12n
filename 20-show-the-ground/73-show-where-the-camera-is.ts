@@ -37,11 +37,11 @@ export function markerAtFrom(search: string): MarkerAt {
   return new URLSearchParams(search).get("marker") === "camera" ? "camera" : "focus";
 }
 
-/** The shipped smaller person is A. `before` and B are comparison models, reachable only by the debug address. */
-export type FigureVariant = "before" | "a" | "b";
+/** The shipped smaller person is A. `before` remains only for the regression comparison. */
+export type FigureVariant = "before" | "a";
 export function figureVariantFrom(search: string): FigureVariant {
   const figure = new URLSearchParams(search).get("figure");
-  return figure === "before" || figure === "b" ? figure : "a";
+  return figure === "before" ? figure : "a";
 }
 
 const forward = new Vector3(), up = new Vector3();
@@ -73,11 +73,11 @@ function tinted<G extends BufferGeometry>(g: G, colour: Color): G {
   return g.setAttribute("color", new BufferAttribute(new Float32Array(g.getAttribute("position").count * 3).map((_, i) => [colour.r, colour.g, colour.b][i % 3]!), 3));
 }
 
-/** The figure in metres, feet on 0, facing +Z: its shipped A form loses the tiny nose and plinth, leaving five shapes. B keeps
- *  the same silhouette with fewer sides. `before` exists only to make the reduction reviewable. Each is made once. */
+/** The figure in metres, feet on 0, facing +Z: its shipped A form loses the tiny nose and plinth, leaving five shapes.
+ *  `before` exists only to make the reduction reviewable. Each is made once. */
 export function pegman(variant: FigureVariant = "a"): BufferGeometry {
   if (made[variant]) return made[variant]!;
-  const segments = variant === "b" ? { body: 6, arm: 4, headWidth: 6, headHeight: 4, base: 8 } : { body: 8, arm: 5, headWidth: 8, headHeight: 6, base: 10 };
+  const segments = { body: 8, arm: 5, headWidth: 8, headHeight: 6, base: 10 };
   const flat = 0.62;
   const legs = new CylinderGeometry(0.17, 0.09, 0.8, segments.body).scale(1, 1, flat).translate(0, 0.4, 0);
   const body = new CylinderGeometry(0.26, 0.17, 0.6, segments.body).scale(1, 1, flat).translate(0, 1.1, 0);
@@ -89,7 +89,7 @@ export function pegman(variant: FigureVariant = "a"): BufferGeometry {
   // In the order it is drawn (no depth test: see the mesh), from the ground up and the nose before the head. The
   // camera is always behind and above the figure (it faces the way the camera looks), so this order is the right one.
   const person = [legs, body, arm(-1), arm(1), ...(variant === "before" ? [nose] : []), head];
-  const grey = new Color().setScalar(MARKER.grey), blue = new Color(palette.study.line);
+  const grey = new Color().setScalar(MARKER.grey), blue = new Color(palette.study.line).lerp(new Color(0xffffff), 0.45);
   const parts = variant === "before"
     ? [tinted(new CylinderGeometry(MARKER.baseRadiusM, MARKER.baseRadiusM, MARKER.baseM, segments.base).translate(0, MARKER.baseM / 2, 0), new Color().setScalar(MARKER.baseGrey)), ...person.map((p) => tinted(p, grey))]
     : person.map((p) => tinted(p, blue));
@@ -115,7 +115,7 @@ export function showWhereTheCameraIs(ground: MarkerGround, at: MarkerAt = marker
   // no depth test, and after everything else: in front of the crowns, the buildings and the ground between
   const material = figure === "before"
     ? new MeshLambertMaterial({ color: MARKER.colour, vertexColors: true, flatShading: true, depthTest: false, depthWrite: false, transparent: true })
-    : new MeshBasicMaterial({ color: palette.study.line, vertexColors: true, depthTest: false, depthWrite: false, transparent: true, opacity: 0.72 });
+    : new MeshBasicMaterial({ color: new Color(palette.study.line).lerp(new Color(0xffffff), 0.45), vertexColors: true, depthTest: false, depthWrite: false, transparent: true, opacity: 0.55 });
   const mesh = new Mesh(pegman(figure), material);
   mesh.name = MARKER.name;
   mesh.renderOrder = 1000;
