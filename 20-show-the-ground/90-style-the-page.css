@@ -860,6 +860,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-nav { display: flex; flex: none; }
 .panel-title { flex: 1; min-width: 0; margin: 0; font-size: var(--font-title); font-weight: var(--weight-strong); color: var(--ink-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-left: auto; }
+.panel-actions:empty { display: none; }
 .panel-actions .textbtn { min-height: var(--control-compact); padding: 0 var(--space-2); font-size: var(--font-caption); text-transform: none; letter-spacing: 0; }
 .panel-actions .textbtn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .panel-actions .ss-glyph { display: none; }
@@ -969,7 +970,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
    is a worded row of the hamburger, in three groups a gap apart. On the map: one cluster, bottom right, clear of the
    panel, and one line at its foot. One style for the bar and the cluster: 44 px high, 18 px icons, 8 px apart, 4 px
    corners, one border, one pressed state. */
-body[data-one-bar] { --bar-cap: 390px; --bar-control: 44px; --bar-gap: 8px; --bar-radius: 4px; --bar-icon: 18px; }
+body[data-one-bar] { --bar-cap: 390px; --bar-control: 44px; --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; --bar-radius: 4px; --bar-icon: 18px; }
 body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
 body[data-one-bar] .one-bar .logo, body[data-one-bar] .one-bar .bar-control { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box; min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0 var(--space-3); overflow: hidden; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -1084,27 +1085,51 @@ body[data-one-bar] .admin-trash:hover { background: var(--hover-bg); color: var(
 body[data-one-bar] .panel-view li:has(> .admin-trash) { display: flex; align-items: center; gap: var(--space-1); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-open) { flex: 1 1 auto; width: auto; min-width: 0; margin-right: 0; }
 
-/* ── left floating panel + eight-control bar (Eric, 2026-11-21) ─────────────────────────────── */
-body[data-one-bar] .toolbar.one-bar { gap: var(--bar-gap); }
-body[data-one-bar] .one-bar[data-bar-name="panel"] .logo { display: none; }
-body[data-one-bar] .one-bar #account-bar-slot, body[data-one-bar] .one-bar #tool-history { display: inline-flex; align-items: center; gap: var(--bar-gap); flex: none; }
-body[data-one-bar] .one-bar #account-bar-slot { width: var(--bar-control); min-width: var(--bar-control); }
-body[data-one-bar] .one-bar #bar-account-button { width: var(--bar-control); min-width: var(--bar-control); padding: 0 2px; overflow: hidden; font-size: 11px; }
-body[data-one-bar] .one-bar #tool-history .tool { width: var(--bar-control); min-width: var(--bar-control); padding: 0; }
-body[data-one-bar] .one-bar #tool-history .word { display: none; }
-body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add { width: var(--bar-control); padding: 0; }
-body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add .word, body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add .caret { display: none; }
+/* ── left floating panel + final one-row bar (Eric, 2026-11-21) ─────────────────────────────── */
+body[data-one-bar] .toolbar.one-bar { display: flex; flex-wrap: nowrap; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; gap: var(--bar-gap); padding: 8px; align-items: center; }
+body[data-one-bar] .toolbar.one-bar[data-finalized="false"] { visibility: hidden; pointer-events: none; }
+body[data-one-bar] .one-bar .city-edit { order: 0; width: var(--bar-logo-w); min-width: var(--bar-logo-w); height: var(--bar-control); padding: 0; border: 0; border-radius: 0; }
+body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-logo-w); height: var(--bar-logo-h); }
+body[data-one-bar] .one-bar .logo { display: none; }
+body[data-one-bar] .one-bar #layers-button { order: 1; width: var(--bar-button); min-width: var(--bar-button); height: var(--bar-control); }
+body[data-one-bar] .one-bar .panel-arrow, body[data-one-bar] .one-bar #tool-history .tool, body[data-one-bar] .one-bar #tools .tool.add, body[data-one-bar] .one-bar #bar-account-button { width: var(--bar-button); min-width: var(--bar-button); height: var(--bar-control); padding: 0; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); }
+body[data-one-bar] .one-bar .panel-arrow { order: 2; }
+body[data-one-bar] .one-bar #panel-forward { order: 3; }
+body[data-one-bar] .one-bar #tool-history { order: 4; display: inline-flex; gap: var(--bar-gap); }
+body[data-one-bar] .one-bar #tool-history .tool { flex: none; }
+body[data-one-bar] .one-bar #tool-history .word, body[data-one-bar] .one-bar #tools .tool.add :is(.word, .caret) { display: none; }
+body[data-one-bar] .one-bar #tools { order: 5; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
+body[data-one-bar] .one-bar #tools .tool.add { justify-content: center; }
+body[data-one-bar] .one-bar #account-bar-slot { order: 6; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
+body[data-one-bar] .one-bar #bar-account-button { overflow: hidden; font-size: 0; }
+body[data-one-bar] #map-cluster #voice-slot { display: flex; width: var(--bar-control); height: var(--bar-control); }
+body[data-one-bar] #map-cluster #voice-slot .voice-mic { width: var(--bar-control); height: var(--bar-control); padding: 0; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: var(--plate-bg); }
+/* Riverside keeps its existing bar, with the same compact first mark. */
+body:not([data-one-bar]) #toolbar .city-edit.area-mark { display: inline-flex; align-items: center; justify-content: center; width: 79px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-strong); }
+body:not([data-one-bar]) #toolbar .city-edit.area-mark svg { width: 79px; height: 44px; }
 body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
 body[data-one-bar] #rail[data-panel] > #suggest-slot { position: static; display: block; flex: none; min-height: 76px; max-width: none; padding: 0 0 var(--space-3); margin-bottom: var(--space-3); border-bottom: 1px solid var(--hairline); background: none; box-sizing: border-box; }
 body[data-one-bar] #rail[data-panel] > #suggest-slot:empty::before { content: "EXIT 12N"; display: block; padding-top: var(--space-1); font-size: var(--font-caption); font-weight: var(--weight-strong); letter-spacing: .06em; }
 body[data-one-bar] #rail[data-panel] > #suggest-slot .suggest-actions { display: flex; gap: var(--space-2); }
 body[data-one-bar] #rail[data-panel] > #suggest-slot .textbtn { min-height: var(--bar-control); }
+body[data-one-bar] #rail[data-panel] > #suggest-slot .panel-close { float: right; }
+/* Sign in needs no duplicate area label: its title and single action say all that is needed. */
+body[data-one-bar] #rail[data-panel][data-view="sign-in"] > #suggest-slot { display: none; }
 @media (min-width: 901px) {
   body[data-one-bar] #chrome { right: var(--float-gutter); }
-  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: var(--float-gutter); width: var(--bar-cap); max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
+  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: var(--float-gutter); width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
+  body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto; bottom: auto; max-height: 60vh; }
   body[data-one-bar] #map-cluster { right: var(--float-gutter); }
+  body[data-one-bar] .camera-tip { left: calc(390px + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - 390px - 3 * var(--float-gutter)); }
 }
 @media (max-width: 900px) {
+  body[data-one-bar] .one-bar #tool-history { display: inline-flex !important; }
+  body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto !important; max-height: 60vh; }
+  body[data-one-bar] #rail[data-panel][data-view="sign-in"] > #suggest-slot { display: none; }
+  body[data-one-bar] #rail[data-panel][data-view="sign-in"] .panel-head { display: grid; grid-template-columns: minmax(0, 1fr) var(--control-compact); column-gap: var(--space-2); }
+  body[data-one-bar] #rail[data-panel][data-view="sign-in"] .panel-grabber { grid-column: 1 / -1; grid-row: 1; }
+  body[data-one-bar] #rail[data-panel][data-view="sign-in"] .panel-title { grid-column: 1; grid-row: 2; }
+  body[data-one-bar] #rail[data-panel][data-view="sign-in"] .panel-close { grid-column: 2; grid-row: 2; }
   body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--space-4) var(--space-3); }
   body[data-one-bar] #rail[data-panel] > #suggest-slot { min-height: 68px; }
 }
@@ -1124,8 +1149,7 @@ body[data-one-bar] #rail[data-panel] #more-actions { margin: 0 calc(-1 * var(--s
 body[data-one-bar] #rail[data-panel] #more-actions .tool[aria-pressed="true"], body[data-one-bar] #rail[data-panel] #dock-select-several[aria-pressed="true"] { box-shadow: none; }
 body[data-one-bar] #rail[data-panel] #more-actions :is(.tool, #dock-select-several)[aria-pressed="true"]::after { content: "✓"; margin-left: auto; padding-left: var(--space-2); color: var(--accent); }
 
-/* ── the sign-in prompt (Eric, 2026-11-20; 80-ask-your-name.ts): one row under the bar on every load while signed out,
-   the last of the bar's rows, never over a control. A desk: one line. A phone: its short line, then the two buttons. */
+/* Retained compatibility selectors for a host that may still render the former sign-in prompt. Exit 12N uses a panel view. */
 body[data-one-bar] .sign-in-prompt { order: 9; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); box-sizing: border-box; max-width: 100%; padding: var(--space-2) var(--space-3); font-size: var(--font-secondary); line-height: 1.4; }
 body[data-one-bar] .sign-in-prompt .prompt-words .narrow { display: none; }
 body[data-one-bar] .sign-in-prompt .prompt-actions { display: flex; gap: var(--space-2); flex: none; }

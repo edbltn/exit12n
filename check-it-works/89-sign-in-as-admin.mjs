@@ -2,9 +2,9 @@
 // Sign in with Google, Log out and admin mode (contract 2), at 1280 px and 390 px (an iPhone 13), on a local stack whose
 // API runs with EXIT12N_FAKE_AUTH=1 and EXIT12N_ADMIN_EMAILS=boss@example.org (the page's own Sign in button then goes
 // through the API's stand-in for Google, as who the address names: ?fakeSub=, ?fakeEmail=).
-//   Prompt: signed out, an offer stands under the bar on every load (Sign in with Google, Not now); Not now puts it away
-//     until the next load.
-//   Signed out: "Sign in with Google" is offered; no Log out, no Admin, no debug panel, no trash anywhere.
+//   Prompt: signed out, the panel opens its closeable Sign in view once on every load; closing it leaves the browser
+//     signed out until the next reload.
+//   Signed out: "Sign in" is offered; no Log out, no Admin, no debug panel, no trash anywhere.
 //   Carried over: I place a bench signed out, then sign in as a new account: the same user, the same phase, the bench
 //     still mine ("the logged-out state carried over to a new account").
 //   Not an admin: signed in with another address, Log out shows and Admin does not; the API refuses my delete (403).
@@ -14,7 +14,7 @@
 //   Trash: the trash on another voter's proposal (with two more votes) removes it from the map's list and the API.
 //   Undo: Undo puts it back with every vote as it was (the API's row equal to the one before); Redo removes it again;
 //     Undo once more restores it.
-//   Log out: back to "Sign in with Google"; Admin, the debug panel and the trash are gone, and the API refuses the old
+//   Log out: back to "Sign in"; Admin, the debug panel and the trash are gone, and the API refuses the old
 //     session.
 //   Phone: every one of these controls that shows is at least 44 px in both directions.
 //   No horizontal scroll at either width.
@@ -87,8 +87,9 @@ async function open(ctx, who) {
   return page;
 }
 async function signIn(page) {
-  if (!(await reach(page, "sign-in-google"))) throw new Error("no Sign in with Google to press");
-  await page.evaluate(() => document.getElementById("sign-in-google").click());
+  await page.evaluate(() => document.getElementById("bar-account-button")?.click());
+  await need(page, "the Sign in panel", () => document.getElementById("rail")?.dataset.view === "sign-in" && !!document.getElementById("panel-sign-in-button"));
+  await page.evaluate(() => document.getElementById("panel-sign-in-button")?.click());
   await need(page, "a session after the round trip", () => !!localStorage.getItem("exit12n.session"), null, 60_000);
   await page.waitForFunction(READY, null, { timeout: 240_000 });
   await settled(page);
@@ -113,23 +114,22 @@ async function runAt(kind) {
   const ctxA = await context();
   let page = await open(ctxA, { sub: `${kind}-newcomer`, email: `newcomer-${run}@example.org` });
   await step(tag("Prompt"), async () => {
-    // signed out, the offer stands under the bar on every load; Not now puts it away until the next load
-    const facts = () => page.evaluate(() => { const e = document.getElementById("sign-in-prompt"), r = e?.getBoundingClientRect(), bar = document.getElementById("toolbar").getBoundingClientRect(); const size = (id) => { const b = document.getElementById(id)?.getBoundingClientRect(); return b ? [Math.round(b.width), Math.round(b.height)] : null; }; return { shown: !!r && r.width > 0 && r.height > 0 && !e.hidden, under: !!r && r.top >= bar.bottom - 1, inside: !!r && r.left >= 0 && r.right <= innerWidth, signIn: size("prompt-sign-in"), notNow: size("prompt-not-now") }; });
+    const facts = () => page.evaluate(() => { const rail = document.getElementById("rail"), b = document.getElementById("panel-sign-in-button")?.getBoundingClientRect(); return { shown: rail?.dataset.view === "sign-in" && !!b && b.width > 0, signIn: b ? [Math.round(b.width), Math.round(b.height)] : null }; });
     const first = await facts();
-    if (phone) for (const [id, b] of [["prompt-sign-in", first.signIn], ["prompt-not-now", first.notNow]]) if (b && (b[0] < 44 || b[1] < 44)) small.push(`${id} ${b[0]}x${b[1]}`);
+    if (phone && first.signIn && (first.signIn[0] < 44 || first.signIn[1] < 44)) small.push(`panel-sign-in-button ${first.signIn[0]}x${first.signIn[1]}`);
     await shot(page, tag("0-prompt"));
-    await page.evaluate(() => document.getElementById("prompt-not-now")?.click()); await settled(page);
+    await page.evaluate(() => document.getElementById("panel-close")?.click()); await settled(page);
     const away = await facts();
     await page.reload({ waitUntil: "load" }); await page.waitForFunction(READY, null, { timeout: 240_000 }); await settled(page);
     const again = await facts();
-    say(tag("Prompt"), first.shown && first.under && first.inside && !!first.signIn && !!first.notNow && !away.shown && again.shown, "signed out, Sign in with Google and Not now stand under the bar; Not now puts the offer away, and the next load shows it again", JSON.stringify({ first, away, again }));
+    say(tag("Prompt"), first.shown && !!first.signIn && !away.shown && again.shown, "signed out, a closeable Sign in panel opens once; closing it stays signed out, and a reload opens it again", JSON.stringify({ first, away, again }));
   });
   await step(tag("Signed out"), async () => {
     const has = await reach(page, "sign-in-google"), bits = await adminBits(page), out = await page.evaluate(() => !!document.getElementById("log-out"));
     if (phone && has) { const b = await box(page, "sign-in-google"); if (b && (b.w < 44 || b.h < 44)) small.push(`sign-in-google ${b.w}x${b.h}`); }
     await shot(page, tag("1-signed-out"));
     await closeMenu(page);
-    say(tag("Signed out"), has && !out && !bits.toggle && !bits.debug && bits.trash === 0, "Sign in with Google offered; no Log out, Admin, debug panel or trash", `sign-in ${has}, log-out ${out}, ${JSON.stringify(bits)}`);
+    say(tag("Signed out"), has && !out && !bits.toggle && !bits.debug && bits.trash === 0, "Sign in offered; no Log out, Admin, debug panel or trash", `sign-in ${has}, log-out ${out}, ${JSON.stringify(bits)}`);
   });
   await step(tag("Carried over"), async () => {
     const before = (await session(page)).me, voter = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
@@ -149,8 +149,8 @@ async function runAt(kind) {
     await closeMenu(page);
     // only ever a row this check made (its own bench): a refusal is expected, and no one else's proposal is ever named
     const own = [...created.keys()][0], refused = own ? await asMe(page, "DELETE", `/admin/submissions/${own}`) : 403;
-    const prompt = await page.evaluate(() => { const e = document.getElementById("sign-in-prompt"); return !!e && !e.hidden && e.getBoundingClientRect().width > 0; });
-    if (prompt) say(tag("Prompt"), false, "", "the offer to sign in still shows to someone signed in");
+    const prompt = await page.evaluate(() => document.getElementById("rail")?.dataset.view === "sign-in");
+    if (prompt) say(tag("Prompt"), false, "", "the Sign in view still shows to someone signed in");
     say(tag("Not an admin"), out && !bits.toggle && !bits.debug && bits.trash === 0 && refused === 403, "Log out shows, no Admin, no trash; the API refuses a delete with 403", `log-out ${out}, ${JSON.stringify(bits)}, delete ${refused}`);
   });
   await ctxA.close();
@@ -219,9 +219,9 @@ async function runAt(kind) {
     await closeMenu(page);
     const refused = await fetch(`${api}/admin/submissions/${truck.id}`, { method: "DELETE", headers: { "X-Voter-Id": "check89-old-session", Authorization: `Bearer ${old}` } }).then((r) => r.status);
     await shot(page, tag("8-logged-out"));
-    say(tag("Log out"), has && !bits.toggle && !bits.debug && bits.trash === 0 && refused === 401 && (await there()), "Sign in with Google is back; no Admin, debug panel or trash; the old session is refused (401)", `sign-in ${has}, ${JSON.stringify(bits)}, old session ${refused}`);
+    say(tag("Log out"), has && !bits.toggle && !bits.debug && bits.trash === 0 && refused === 401 && (await there()), "Sign in is back; no Admin, debug panel or trash; the old session is refused (401)", `sign-in ${has}, ${JSON.stringify(bits)}, old session ${refused}`);
   });
-  if (phone) say(tag("Targets"), small.length === 0, "Sign in with Google, Log out, Admin and the trash are each at least 44 px both ways", small.join(", "));
+  if (phone) say(tag("Targets"), small.length === 0, "Sign in, Log out, Admin and the trash are each at least 44 px both ways", small.join(", "));
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   say(tag("No horizontal scroll"), scroll <= 0, `the page is ${scroll <= 0 ? "no wider than" : "wider than"} the window`, `${scroll} px wider`);
   await ctxB.close();

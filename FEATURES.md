@@ -513,10 +513,12 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   production is only read). With them a newcomer at phase 1 opens on an empty Top ("Phase 1 of 29"): Eric's call below.
 
 ## The 11/21 left-panel pass (Exit 12N only)
-- The panel is a floating left-hand window below the capped bar (and a margined bottom window on phones), with its
-  reserved suggestion slot above the current view. Undo and Redo are permanent 44 px bar controls after Add; account
-  is the rightmost bar control and opens the Menu account rows. `barWordsAt` records the 390/360/320 collapse order;
-  Riverside remains untouched. Local preview: `preview.md`. Verify: 71's unit test, then the locked 84/89/90 browser checks.
+- The panel is a floating left-hand window below Exit 12N's one-row bar (and a margined bottom window on phones), with
+  its reserved suggestion slot above the current view. The row is compact City Edit logo, Menu, Back, Forward, Undo,
+  Redo, Add and profile; voice moved to the map cluster. Signed out and signed in both show the person icon (opening
+  Sign in or Account); Account has editable name, Mine shortcut, Log out and Admin when permitted. `barWordsAt` sizes
+  all controls at 320–1280. Riverside also has the compact first mark, retaining its remaining bar and dock. Local
+  preview: `preview.md`. Verify: 71's unit test, then locked 84/89/90 browser checks.
 
 ## Open decisions for Eric
 - Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in

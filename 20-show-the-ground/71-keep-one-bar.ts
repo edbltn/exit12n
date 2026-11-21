@@ -13,19 +13,21 @@
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 
 /** What stays on screen in the bar, after City Edit and the hamburger. */
-export const ON_SCREEN = ["add", "undo", "redo", "mic", "account"] as const;
-export type BarSlot = (typeof ON_SCREEN)[number] | "history";
+export const ON_SCREEN = ["back", "forward", "undo", "redo", "add", "account"] as const;
+export type BarSlot = (typeof ON_SCREEN)[number] | "history" | "mic";
 /** Px between two controls. */
 export const BAR_GAP = 8;
 /** The one bar is a phone-wide object even on a wide desktop. */
 export const BAR_CAP = 390;
 
-/** The one collapse order, kept here so the browser check and the CSS have one policy to read.
- * Seven 44 px controls fit at the 390 px cap (356 px with six 8 px gaps); Add's word and the
- * Exit 12N wordmark therefore yield before the cap, and City Edit yields only at 320 px. */
-export function barWordsAt(width: number): { add: boolean; name: boolean; cityEdit: boolean; gap: 4 | 8 } {
-  const available = Math.min(width, BAR_CAP);
-  return { add: false, name: false, cityEdit: available > 320, gap: available <= 360 ? 4 : 8 };
+/** One-row arithmetic, keeping seven equal controls at least 32 px wide beside the compact mark. */
+export function barWordsAt(width: number): { button: number; gap: 4; logoWidth: number; logoHeight: number } {
+  const gutter = width <= 375 ? 4 : 8;
+  const inside = Math.min(BAR_CAP, width - 2 * gutter) - 16;
+  const gap = 4, naturalLogo = 79;
+  const button = Math.max(32, Math.min(44, Math.floor((inside - 7 * gap - naturalLogo) / 7)));
+  const logoWidth = Math.max(0, inside - 7 * button - 7 * gap);
+  return { button, gap, logoWidth, logoHeight: Math.min(44, logoWidth / 1.8) };
 }
 
 /** The hamburger's rows in their order, a gap between two groups: the account first (Eric, 2026-11-20: sign-in was where
@@ -72,14 +74,28 @@ const MINUS = svg(`<path d="M3 9h12" stroke="currentColor" stroke-width="1.6" fi
 const HOME = svg(`<path d="M2.5 8.5 9 3l6.5 5.5M4.5 7.5V15h3.5v-4h2v4h3.5V7.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
 /** Three lines: the hamburger. */
 const MENU = svg(`<path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/>`);
-/** City Edit's crossword lettering, inlined from its logo so the bar makes no extra request. */
-const CITY_EDIT = `<svg width="36" height="22" viewBox="0 0 72 40" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4">${[0, 18, 36, 54].map((x) => `<rect x="${x + 1}" y="1" width="16" height="16"/><rect x="${x + 1}" y="23" width="16" height="16"/>`).join("")}</g><g fill="currentColor" font-family="ui-monospace, monospace" font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central"><text x="9" y="9">C</text><text x="27" y="9">I</text><text x="45" y="9">T</text><text x="63" y="9">Y</text><text x="9" y="31">E</text><text x="27" y="31">D</text><text x="45" y="31">I</text><text x="63" y="31">T</text></g></svg>`;
+/** City Edit's compact CITY-over-EDIT crossword mark. */
+const CITY_EDIT = `<svg viewBox="0 0 72 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4">${[0,18,36,54].map((x) => `<rect x="${x + 1}" y="1" width="16" height="16"/><rect x="${x + 1}" y="23" width="16" height="16"/>`).join("")}</g><g fill="currentColor" font-family="ui-monospace,monospace" font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central"><text x="9" y="9">C</text><text x="27" y="9">I</text><text x="45" y="9">T</text><text x="63" y="9">Y</text><text x="9" y="31">E</text><text x="27" y="31">D</text><text x="45" y="31">I</text><text x="63" y="31">T</text></g></svg>`;
+
+export function installCityMark(toolbar: HTMLElement): HTMLAnchorElement {
+  const existing = toolbar.querySelector<HTMLAnchorElement>("#city-edit");
+  if (existing) return existing;
+  const mark = document.createElement("a");
+  mark.id = "city-edit"; mark.className = "bar-control city-edit area-mark";
+  mark.href = "https://cityedit.org"; mark.target = "_blank"; mark.rel = "noopener";
+  mark.setAttribute("aria-label", "City Edit"); mark.title = "City Edit"; mark.innerHTML = CITY_EDIT;
+  toolbar.prepend(mark);
+  return mark;
+}
 
 /** Make index.html's toolbar the one bar. The hamburger (`#layers-button`, its old id) goes beside the name; the
  *  microphone's slot (`#voice-slot`) is placed, and what it says (`#voice-says`) is the row under the bar, as before. */
 export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom">): OneBar {
   document.body.dataset.oneBar = "on";
   toolbar.classList.add("one-bar");
+  // Keep the old toolbar from flashing before this bar has all eight final controls. Visibility reserves its final
+  // space, so the map never jumps; the observer below releases it once every slot is populated.
+  toolbar.dataset.finalized = "false";
   const logo = toolbar.querySelector<HTMLElement>(".logo")!;
   logo.setAttribute("role", "button");
   logo.tabIndex = 0;
@@ -87,16 +103,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   const about = () => document.getElementById("about-button")?.click();
   logo.addEventListener("click", about);
   logo.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); about(); } });
-  const cityEdit = document.createElement("a");
-  cityEdit.id = "city-edit";
-  cityEdit.className = "bar-control city-edit";
-  cityEdit.href = "https://cityedit.org";
-  cityEdit.target = "_blank";
-  cityEdit.rel = "noopener";
-  cityEdit.setAttribute("aria-label", "City Edit");
-  cityEdit.title = "City Edit";
-  cityEdit.innerHTML = CITY_EDIT;
-  toolbar.prepend(cityEdit);
+  const cityEdit = installCityMark(toolbar);
   const more = document.getElementById("layers-button")!;
   more.innerHTML = MENU;
   more.setAttribute("aria-label", "More");
@@ -104,14 +111,15 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   logo.after(more);
   const setWords = () => {
     const words = barWordsAt(window.innerWidth);
-    toolbar.dataset.barWords = words.add ? "all" : "icons";
-    toolbar.dataset.barName = words.name ? "shown" : "panel";
-    toolbar.dataset.barCity = words.cityEdit ? "shown" : "menu";
+    toolbar.dataset.barWords = "icons";
+    toolbar.dataset.barName = "panel";
+    toolbar.dataset.barCity = "shown";
     toolbar.style.setProperty("--bar-gap", `${words.gap}px`);
-    const rows = document.getElementById("more-actions") ?? document.getElementById("layers")!;
-    cityEdit.className = words.cityEdit ? "bar-control city-edit" : "tool city-edit";
-    if (words.cityEdit) toolbar.prepend(cityEdit);
-    else if (cityEdit.parentElement !== rows) rows.appendChild(cityEdit); // 320 px: City Edit is the menu's foot, never a blank square
+    toolbar.style.setProperty("--bar-button", `${words.button}px`);
+    toolbar.style.setProperty("--bar-logo-w", `${words.logoWidth}px`);
+    toolbar.style.setProperty("--bar-logo-h", `${words.logoHeight}px`);
+    cityEdit.className = "bar-control city-edit";
+    if (cityEdit.parentElement !== toolbar) toolbar.prepend(cityEdit);
   };
   window.addEventListener("resize", setWords);
   setWords();
@@ -158,10 +166,17 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   const bar: OneBar = {
     place(slot, el) {
       el.dataset.slot = slot;
-      // Add, Undo and Redo follow More; the microphone and account are at the far end.
-      if (slot === "add") more.after(el);
-      else if (slot === "history") voiceSlot.before(el);
-      else if (slot === "account") accountSlot.append(el);
+      // Logo, Menu, Back, Forward, Undo, Redo, Add and profile are one row; voice joins the map cluster.
+      if (slot === "add") accountSlot.before(el);
+      else if (slot === "history") more.after(el);
+      else if (slot === "back") more.after(el);
+      else if (slot === "forward") (toolbar.querySelector('[data-slot="back"]')?.after(el) ?? more.after(el));
+      else if (slot === "account") {
+        // The initial placement is the slot itself. Appending an element to itself throws and aborts all later start-up.
+        if (el === accountSlot) toolbar.append(accountSlot);
+        else accountSlot.append(el);
+      }
+      else if (slot === "mic") cluster.append(el);
       else toolbar.append(el);
     },
     row(row, el) {
@@ -178,5 +193,16 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   };
   bar.place("mic", voiceSlot);
   bar.place("account", accountSlot);
+  const required = ["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button"];
+  const finalize = () => {
+    if (required.every((id) => !!toolbar.querySelector(`#${id}`))) {
+      toolbar.dataset.finalized = "true";
+      toolbar.style.visibility = "";
+      ready.disconnect();
+    }
+  };
+  const ready = new MutationObserver(finalize);
+  ready.observe(toolbar, { childList: true, subtree: true });
+  finalize();
   return bar;
 }

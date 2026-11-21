@@ -1,8 +1,8 @@
 // node check-it-works/90-keep-one-bar.mjs --url http://127.0.0.1:<vite>/ [--shots dir] [--widths 360,390,...] [--query "..."]
 // The one bar (Exit 12N since 2026-11-20; Track C's probe, kept here as a check), read at seven widths from 360 to
-// 1280 px in five states: one row, one size (44 px controls, 18 px icons, 4 px corners, 8 px apart), nothing
-// overlapping among the bar, the map's cluster, the line and the panel; on screen only City Edit, the name, the
-// hamburger, Add and the microphone; every other control a worded row of the hamburger, which is a view of the panel; a phone's
+// 1280 px in five states: one adaptive row, nothing overlapping among the bar, the map's cluster, the line
+// and the panel; the bar is City Edit, Menu, Back, Forward, Undo, Redo, Add and profile; microphone joins the map cluster;
+// every other control is a worded row of the hamburger, which is a view of the panel; a phone's
 // targets at least 44 px; Top, Undo, Redo and the switches working from where they are. It places two proposals per
 // width (deleted at the end of each) and reads Top after them, so it refuses anything but an empty scratch stack.
 // An area without the one bar (Riverside) is not what this reads: it says so and passes nothing.
@@ -71,16 +71,14 @@ for (const w of widths) {
     const one = [...bar, ...cl, ...line];
     const tall = one.filter((c) => Math.abs(c.h - 44) > 0.5);
     say(!tall.length, `${k} ${state}: every control of the bar, the cluster and the line is 44 px high`, tall.map((c) => `${c.id} ${c.h}`).join(", "));
-    const round = one.filter((c) => c.radius !== "4px");
+    const round = one.filter((c) => c.id !== "city-edit" && c.radius !== "4px");
     say(!round.length, `${k} ${state}: each has 4 px corners`, round.map((c) => `${c.id} ${c.radius}`).join(", "));
     const icons = one.filter((c) => c.id !== "city-edit" && c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
     say(!icons.length, `${k} ${state}: every standard icon is 18 px (City Edit's letter mark is deliberately larger)`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
     const rows = new Set(bar.map((c) => Math.round(c.y)));
     say(rows.size === 1 && s.toolbar.h <= 62.5 && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is one row, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
-    say(!!s.toolbar.name && s.toolbar.name.text.includes("EXIT 12N") && s.toolbar.name.range <= s.toolbar.name.content + 0.5, `${k} ${state}: the area name is never ellipsised`, `name ${s.toolbar.name ? `${s.toolbar.name.range.toFixed(1)}/${s.toolbar.name.content.toFixed(1)}` : "missing"}`);
-    const packed = bar.slice().sort((a, b) => a.x - b.x);
-    const gaps = packed.slice(1).map((c, i) => c.x - (packed[i].x + packed[i].w));
-    say(gaps.length === 4 && gaps.every((g) => Math.abs(g - gaps[0]) <= 1), `${k} ${state}: the four bar gaps are equal within 1 px`, `gaps ${gaps.map((g) => g.toFixed(1)).join(", ")}`);
+    const row = bar.slice().sort((a, b) => a.x - b.x), buttonWidths = row.slice(1).map((c) => c.w), gaps = row.slice(1).map((c, i) => c.x - (row[i].x + row[i].w));
+    say(row.map((c) => c.id).join(",") === "city-edit,layers-button,panel-back,panel-forward,undo-action,redo-action,tool-add,bar-account-button" && buttonWidths.every((n) => n >= 31.5 && Math.abs(n - buttonWidths[0]) < 1) && gaps.every((n) => n >= 3.5 && Math.abs(n - gaps[0]) < 1), `${k} ${state}: eight controls share one top; seven buttons and their gaps are equal`, `${row.map((c) => `${c.id}:${Math.round(c.w)}`).join(",")} gaps ${gaps.map((n) => n.toFixed(1)).join(",")}`);
     const blank = bar.filter((c) => c.textBox[0] < 0.5 && !c.icon && !(c.glyph?.[0] > 0 && c.glyph?.[1] > 0));
     say(!blank.length, `${k} ${state}: every bar control has visible words or a non-zero icon`, blank.map((c) => c.id).join(", "));
     const shown = s.controls.filter((c) => c.in !== "other" || true);
@@ -117,14 +115,14 @@ for (const w of widths) {
   // ── the first view ──
   let s = await read();
   say(!s.dock && !s.zoom, `${k}: the dock and the old zoom cluster are gone`);
-  say(JSON.stringify(s.barOrder.slice(0, 5)) === JSON.stringify(["city-edit", "logo", "layers-button", "tools", "voice-slot"]), `${k}: City Edit, the name, menu, Add and microphone are in order`, s.barOrder.join(" "));
+  say(JSON.stringify(s.barOrder.filter((id) => ["city-edit", "layers-button", "tools", "account-bar-slot"].includes(id))) === JSON.stringify(["city-edit", "layers-button", "tools", "account-bar-slot"]), `${k}: City Edit, Menu, history, Add and profile stay in one row`, s.barOrder.join(" "));
   const inBar = s.controls.filter((c) => c.in === "bar").map((c) => c.id);
-  say(JSON.stringify(inBar) === JSON.stringify(["city-edit", "logo", "layers-button", "tool-add", "voice-mic"]), `${k}: on screen in the bar are City Edit, the name, hamburger, Add and microphone, and nothing else`, inBar.join(" "));
-  const city = await page.evaluate(() => { const el = document.getElementById("city-edit"); return { href: el?.getAttribute("href"), target: el?.getAttribute("target"), rel: el?.getAttribute("rel"), label: el?.getAttribute("aria-label"), svg: !!el?.querySelector("svg") }; });
-  say(city.href === "https://cityedit.org" && city.target === "_blank" && city.rel === "noopener" && city.label === "City Edit" && city.svg, `${k}: City Edit is an inline-mark link with its safe new-tab contract`, JSON.stringify(city));
+  say(JSON.stringify(inBar) === JSON.stringify(["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button"]), `${k}: all eight required controls remain visible in one bar row`, inBar.join(" "));
+  const city = await page.evaluate(() => { const el = document.getElementById("city-edit"), svg = el?.querySelector("svg"), r = el?.getBoundingClientRect(), s = svg?.getBoundingClientRect(); return { href: el?.getAttribute("href"), target: el?.getAttribute("target"), rel: el?.getAttribute("rel"), label: el?.getAttribute("aria-label"), viewBox: svg?.getAttribute("viewBox"), border: getComputedStyle(el).borderWidth, w: r?.width, h: r?.height, sw: s?.width, sh: s?.height }; });
+  say(city.href === "https://cityedit.org" && city.target === "_blank" && city.rel === "noopener" && city.label === "City Edit" && city.viewBox === "0 0 72 40" && city.border === "0px" && city.h === 44 && Math.abs(city.sw - city.w) < 1 && city.sh <= 44.5, `${k}: City Edit uses the compact inline mark, borderless and sized by the one-row arithmetic`, JSON.stringify(city));
   say(s.dotted === 0 && !s.headSeveral, `${k}: the dotted Select several box is nowhere on screen, the panel's head included`, `dotted ${s.dotted} head ${s.headSeveral}`);
   const clusterIds = s.controls.filter((c) => c.in === "cluster").map((c) => c.id);
-  say(JSON.stringify(clusterIds) === JSON.stringify(phone ? ["zoom-home", "locate"] : ["zoom-in", "zoom-out", "zoom-home", "locate"]), `${k}: the cluster holds ${phone ? "Home and Show where I am" : "zoom in, zoom out, Home and Show where I am"}`, clusterIds.join(" "));
+  say(JSON.stringify(clusterIds) === JSON.stringify(phone ? ["zoom-home", "voice-mic", "locate"] : ["zoom-in", "zoom-out", "zoom-home", "voice-mic", "locate"]), `${k}: the cluster holds navigation, microphone and Show where I am`, clusterIds.join(" "));
   say(!!s.cluster && s.cluster.x + s.cluster.w > s.vw - (s.rail && !phone ? s.rail.w : 0) - 24 && s.cluster.y + s.cluster.h > s.vh - 24, `${k}: the cluster is at the bottom right of the map`, JSON.stringify(s.cluster));
   judge("first view", s); await shot("1-first");
   const ids = await page.evaluate(() => ["top-button", "locate", "layers-button", "voice-mic", "undo-action", "redo-action", "tool-add", "tool-select", "map-cluster"].filter((id) => !document.getElementById(id)));
