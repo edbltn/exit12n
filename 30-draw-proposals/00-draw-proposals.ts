@@ -42,6 +42,7 @@ import { deleteAction } from "./85-clear-up-as-admin";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
+import { pickWhereTheFigureStands } from "./16-place-where-the-figure-stands";
 import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type OtherHere, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
 import { loadParkThings } from "./66-find-the-park-things";
@@ -207,8 +208,6 @@ const DRAG_PX = 5;
 const GRAB_PX = 8;
 /** How far from a tap a tree still takes a report on it (m). */
 const SNAP_TO_TREE_M = 10;
-/** The worst position error (m) "Put it where I'm standing" will place from; worse, and the map is for tapping. */
-const MAX_FIX_ERROR_M = 50;
 /** Said when a drawing's first save failed: it is kept, and saved when the API answers. */
 const NOT_SAVED_YET = "Not saved yet: the votes API did not answer. It stays on the map and is saved when it does";
 
@@ -329,7 +328,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   chrome.setOthersHere(stackMates);
   chrome.onCopy = (s) => beginCopy(s);
   chrome.onCancelCopy = () => cancelCopy();
-  chrome.onHere = () => placeWhereIStand();
+  chrome.onHere = () => placeWhereTheFigureStands();
   const undoButtons = new UndoButtons(app, tool, act);
   changes = new ChangeObjects(ground, objects.kit);
   // the things already there load beside the structures (the same tree table, the play areas, the walk paths)
@@ -675,23 +674,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const ll = grids.inner.local.toLatLon(tree.x, tree.y);
     return { ...p, lat: ll.lat, lon: ll.lon, x: tree.x, y: tree.y, z: grids.heightAtLocal(tree.x, tree.y) };
   }
-  /** "Put it where I'm standing": the armed type at the phone's position (the browser's location, which needs this page to
-   *  be https or localhost). Off, denied or unavailable, or standing outside the board: said in words, and the map is for tapping. */
-  let locating = false;
-  function placeWhereIStand(): void {
-    if (!navigator.geolocation) { app.status("This browser cannot tell where you are: tap the map instead", "info"); return; }
-    if (locating) return; // a second tap while the first is still finding the position places nothing twice
-    locating = true;
-    app.status("Finding where you are…", "busy");
-    navigator.geolocation.getCurrentPosition((pos) => {
-      locating = false;
-      if (pos.coords.accuracy > MAX_FIX_ERROR_M) { app.status(`Your phone cannot tell where you are to better than ${Math.round(pos.coords.accuracy)} m: tap the map where you are instead`, "info"); return; }
-      const [x, y, z] = grids.toLocal(pos.coords.latitude, pos.coords.longitude);
-      const tier = region.tierAt(x, y);
-      if (tier > 1) { app.status("You are outside the park board: tap the map to place it inside", "info"); return; }
-      place({ lat: pos.coords.latitude, lon: pos.coords.longitude, x, y, z, tier, inRegion: true });
-    }, (err) => { locating = false; app.status(err.code === err.PERMISSION_DENIED ? "Location is off for this page: tap the map where you are instead" : "Could not find where you are: tap the map instead", "info"); },
-    { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 });
+  /** "Place here": the armed type where the blue figure stands, the view's focus (20/73); the browser's location is not
+   *  asked. Outside the drawable area it is refused in the usual words, as a tap there would be. */
+  function placeWhereTheFigureStands(): void {
+    place(pickWhereTheFigureStands(ground.rig.pose, { toLatLon: (x, y) => grids.inner.local.toLatLon(x, y), heightAt: (x, y) => grids.heightAtLocal(x, y), tierAt: (x, y) => region.tierAt(x, y) }));
   }
   /** Put the armed preset down at a point, as the ghost showed it (refused outside the drawable area). A save that
    *  fails keeps it on the map: said so, and tried again. */

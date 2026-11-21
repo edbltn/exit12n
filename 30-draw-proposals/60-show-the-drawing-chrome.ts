@@ -450,7 +450,7 @@ export class DrawingChrome {
   /** The card's Copy: 00 arms the placement of a copy of the drawing. */
   onCopy: ((s: Submission) => void) | null = null;
   /** The one line shown while a copy is being placed ("Placing a copy of Bench. Tap on the map to put it down."), or null. While
-   *  it is, the chrome looks as it did before the Copy was tapped: no armed Add, no "Put it where I'm standing", no Add window. */
+   *  it is, the chrome looks as it did before the Copy was tapped: no armed Add, no "Place here", no Add window. */
   copyLine: string | null = null;
   onCancelCopy: (() => void) | null = null;
   setCopyLine(line: string | null): void {
@@ -460,7 +460,7 @@ export class DrawingChrome {
     this.renderTools();
     this.renderNotice();
   }
-  /** "Put it where I'm standing" (an area with its own menu): place the armed type at the phone's position (00 sets it). */
+  /** "Place here" (an area with its own menu): place the armed type at the phone's position (00 sets it). */
   onHere: (() => void) | null = null;
   /** The card's Share, and its Previous and Next (a swipe across it too): the proposals' visits (86) set them. */
   onShare: ((s: Submission) => void) | null = null;
@@ -470,7 +470,7 @@ export class DrawingChrome {
   /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
   private readonly photos = new PhotoClient(() => identifyTheVoter().id);
   private photoBusy: string | null = null;
-  /** With the one bar: grab and the pointer in its second row (66), and the slot on the map's line for "Put it where I'm standing". */
+  /** With the one bar: grab and the pointer in its second row (66), and the slot on the map's line for "Place here". */
   private selectSlot: HTMLElement | null = null;
   private severalSlot: HTMLElement | null = null;
   private hereSlot: HTMLElement | null = null;
@@ -670,11 +670,11 @@ export class DrawingChrome {
         <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
     const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
-    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : "";
+    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it where the blue figure stands" aria-label="Place here"><span class="glyph" aria-hidden="true">◎</span> Place here</button>` : "";
     const tools = this.ground.controls.tools;
     if (this.selectSlot && this.hereSlot) {
-      // the one bar: Add in the bar's first row, grab and the pointer in its second (the pair: 66), and "Put it where
-      // I'm standing" on the line at the foot of the map
+      // the one bar: Add in the bar's first row, grab and the pointer in its second (the pair: 66), and "Place here"
+      // on the line at the foot of the map
       const way = modeButtonsHtml({ mode: t.mode, groupMode: !!this.app.state.groupMode });
       renderKeepingFocus(tools, add);
       renderKeepingFocus(this.selectSlot, way.grab);
