@@ -143,7 +143,7 @@ export interface ProposalRowOptions {
   by?: string;
   /** A quiet word or two after the name (a place's net). */
   detail?: string;
-  /** Its count as words ("+3", "+5, 2 inherited", "4 people"). */
+  /** Its count as words ("+3", "+5, 2 linked", "4 people"). */
   count: string;
   /** My mark after the count, as markup. */
   markHtml?: string;
