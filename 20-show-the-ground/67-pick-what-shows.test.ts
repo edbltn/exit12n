@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EYE_BUTTON, eyePlateHtml, keepTheDrop, pressClosesTheEye } from "./67-pick-what-shows";
 
@@ -57,5 +59,15 @@ describe("the drop (it is a plate: it closes by the eye, the X, Escape and a pre
     d.press(false);
     expect(d.isOpen()).toBe(false);
     expect(seen).toEqual([true, false]);
+  });
+});
+
+describe("the eye's plate is the app's plate (Eric, 2026-11-21: 'not styled like the others: opaque gray')", () => {
+  it("takes the bar's and the panel's background and blur, not the pane's opaque paper", () => {
+    const css = readFileSync(join(__dirname, "90-style-the-page.css"), "utf8");
+    const rule = css.match(/body\[data-one-bar\] #eye-plate \{[^}]*\}/)![0];
+    expect(rule).toContain("background: var(--plate-bg)");
+    expect(rule).toContain("backdrop-filter: var(--plate-blur)");
+    expect(rule).toContain("border: 1px solid var(--plate-line)");
   });
 });
