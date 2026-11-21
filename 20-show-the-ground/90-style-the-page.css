@@ -1071,7 +1071,7 @@ body[data-one-bar] .one-bar .panel-arrow { order: 2; }
 body[data-one-bar] .one-bar #panel-forward { order: 3; }
 body[data-one-bar] .one-bar #tool-history { order: 4; display: inline-flex; gap: var(--bar-gap); }
 body[data-one-bar] .one-bar #tool-history .tool { flex: none; }
-body[data-one-bar] .one-bar #tool-history .word, body[data-one-bar] .one-bar #tools .tool.add :is(.word, .caret) { display: none; }
+body[data-one-bar] .one-bar #tool-history .word, body[data-one-bar] .one-bar #tools .tool.add :is(.word, .caret, .armed:empty) { display: none; }
 body[data-one-bar] .one-bar #tools { order: 5; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
 body[data-one-bar] .one-bar #tools .tool.add { justify-content: center; }
 body[data-one-bar] .one-bar #account-bar-slot { order: 6; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
