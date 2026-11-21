@@ -6,7 +6,7 @@
 // everything else, and each step takes what has come (15-read-the-data-files' `downloadEarly`). The photos and textures are
 // images, started the way a page preloads one: the browser holds the request and the step's own request for the same address
 // joins it.
-import { GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
+import { GROUND_DATA_URL, SCAN_DATA_URL, asked, downloadEarly, groundFileList } from "./15-read-the-data-files";
 import { startTheTextures } from "./42-texture-the-surfaces";
 import { startTheTreeModels } from "./55-raise-the-structures";
 
@@ -32,7 +32,7 @@ function startTheGrid(metaFile: string): Promise<unknown> {
     // the photo as the step's loader asks for it (three's loaders ask anonymously), so the two requests are one
     const photo = new Image(), came = new Promise<void>((resolve) => { photo.onload = photo.onerror = () => { const i = held.indexOf(photo); if (i >= 0) held.splice(i, 1); resolve(); }; });
     photo.crossOrigin = "anonymous";
-    photo.src = GROUND_DATA_URL + (m.orthoWebFile ?? m.orthoFile);
+    photo.src = asked(GROUND_DATA_URL + (m.orthoWebFile ?? m.orthoFile)); // the same URL as the ground's texture asks (40)
     held.push(photo); // kept until it has come, so the request is not let go before the step's own joins it
     return Promise.allSettled([heights, came, ...(m.coarserFiles ?? []).map(startTheGrid)]);
   }).catch(() => { /* the step that needs it says so */ });

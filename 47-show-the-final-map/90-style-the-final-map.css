@@ -28,3 +28,7 @@
   .final-card { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: none; max-height: 55vh; overflow: auto;
     padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
 }
+/* the ruler on a phone too (the editor leaves it off there for its dock and sheet; the final map has neither) */
+@media (max-width: 900px) {
+  body[data-view="final"] .scale { display: flex; bottom: calc(env(safe-area-inset-bottom) + var(--float-gutter)); }
+}

@@ -4,12 +4,21 @@
 // file that does not match fails loudly with its name and the field. Binaries are fetched
 // from their `.gz` sibling and inflated in the browser when the server did not do it.
 import { z } from "zod";
-import { dataUrl, groundViewName } from "./12-know-the-area";
+import { VIEW, dataUrl, groundViewName, type View } from "./12-know-the-area";
 
 /** Where the data folders are served: under the app's base path, in dev and in a build (an area's own files are in a folder of its key). */
 export const GROUND_DATA_URL = dataUrl("10-fetch-the-ground");
 export const SCAN_DATA_URL = dataUrl("15-scan-the-structures");
 export const groundViewUrl = (file: "site.json" | "streets.json") => GROUND_DATA_URL + groundViewName(file);
+
+/** A data file's URL as the page asks the network for it. The data files keep their names from build to build and the
+ *  site caches them ten minutes, so on the final map (47) each request names the build: a republish is never answered
+ *  from the cache of the build before (seen 11/21: the new script drew the old board's data). The editor's URLs, and
+ *  a page with no build name (the dev server), are left as they are. The early downloads are kept under the plain URL. */
+export function asked(url: string, view: View = VIEW, build: string = ((import.meta.env?.VITE_BUILD_ID as string | undefined) ?? "").trim()): string {
+  if (view !== "final" || !build || build === "dev") return url;
+  return `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(build)}`;
+}
 export const groundFileList = (key?: string) => ["region.json", groundViewName("site.json", key), groundViewName("streets.json", key)];
 
 const xy = z.tuple([z.number(), z.number()]);
@@ -168,7 +177,7 @@ const early = new Map<string, Promise<Early>>();
 export function downloadEarly(url: string, priority: "high" | "low" = "low"): Promise<Early> {
   let p = early.get(url);
   if (!p) {
-    p = fetch(url, { priority }).then(async (r) => ({ status: r.status, statusText: r.statusText, type: r.headers.get("content-type") ?? "", bytes: await r.arrayBuffer() }));
+    p = fetch(asked(url), { priority }).then(async (r) => ({ status: r.status, statusText: r.statusText, type: r.headers.get("content-type") ?? "", bytes: await r.arrayBuffer() }));
     p.catch(() => { if (early.get(url) === p) early.delete(url); });
     early.set(url, p);
   }
@@ -178,7 +187,7 @@ export function downloadEarly(url: string, priority: "high" | "low" = "low"): Pr
 async function fetchPresent(url: string): Promise<Response> {
   const e = early.get(url);
   early.delete(url); // one reader takes it; a second read (a reload, another step) asks again, and the browser's cache answers
-  const r = e ? await e.then((d) => new Response(d.bytes, { status: d.status, statusText: d.statusText, headers: { "content-type": d.type } }), () => fetch(url)) : await fetch(url);
+  const r = e ? await e.then((d) => new Response(d.bytes, { status: d.status, statusText: d.statusText, headers: { "content-type": d.type } }), () => fetch(asked(url))) : await fetch(asked(url));
   if (r.status === 404 || (r.ok && (r.headers.get("content-type") ?? "").includes("text/html"))) throw new MissingFile(url, r.status);
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
   return r;
