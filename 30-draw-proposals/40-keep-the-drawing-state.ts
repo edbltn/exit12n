@@ -155,9 +155,11 @@ type TopSub = Pick<Submission, "id" | "phase" | "authorId">;
 /** What the top map lets a proposal show: the top map's choice at the phase, and the filter's phase. */
 export interface TopFilter { selected: ReadonlySet<string>; phase: number }
 /** How strongly the top map shows a proposal: 1 if it was chosen, mine or protected (the selection, a suggestion's
- *  target); this phase's losers faint; everything else (earlier losers, later phases) 0. No filter shows all. */
+ *  target); this phase's losers faint; everything else (earlier losers, later phases) 0. An empty selected set is blank;
+ *  no filter shows all. */
 export function topShows(s: TopSub, filter: TopFilter | null, ctx: { mine(s: TopSub): boolean; protectedIds: ReadonlySet<string> }): number {
   if (!filter) return 1;
+  if (filter.selected.size === 0) return 0;
   if (filter.selected.has(s.id) || ctx.protectedIds.has(s.id) || ctx.mine(s)) return 1;
   return (s.phase ?? 1) === filter.phase ? FAINT : 0;
 }
@@ -330,6 +332,7 @@ export class DrawingTool {
    *  after an undo or a redo by its fade; otherwise the hotspot step's view and width fade, and the top map's (this
    *  phase's losers faint, the rest hidden). */
   strength(s: Submission): number {
+    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
     if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
@@ -338,6 +341,7 @@ export class DrawingTool {
   /** How strongly an object stands (a translucent copy while it fades in or out, or is a faint loser on the top map):
    *  1 unless it is fading, and not the hotspot step's fade (their objects stay whole). */
   objectStrength(s: Submission): number {
+    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
     if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
@@ -349,7 +353,11 @@ export class DrawingTool {
     const same = f === this.topFilter || (!!f && !!this.topFilter && f.phase === this.topFilter.phase && f.selected.size === this.topFilter.selected.size && [...f.selected].every((id) => this.topFilter!.selected.has(id)));
     if (same) return;
     this.topFilter = f;
-    this.deps.onChange({ paint: true, handles: true, chrome: true });
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+  }
+  /** The phase-filtered source shared with the hotspot finder, independent of its opacity. */
+  phaseRows(): Submission[] {
+    return this.submissions().filter((s) => this.objectStrength(s) > 0);
   }
   private get protectedIds(): ReadonlySet<string> { return new Set(this.suggestion ? [this.suggestion.targetId] : []); }
   style: Style = styleOf(defaultTypeFor("point"));

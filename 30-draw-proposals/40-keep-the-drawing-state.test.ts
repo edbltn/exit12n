@@ -6,6 +6,8 @@ import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, boxHits, suggestionFor, topS
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
+import { findHotspots } from "@find-hotspots/00-find-hotspots";
+import { withFamilies } from "@show-hotspots/00-show-hotspots";
 import { chooseTopMap, topInputOf } from "@choose-the-top-map/00-choose-the-top-map";
 
 /** Votes as the tests mean them: who and which way (the phase a vote carries is the stores' own business). */
@@ -1987,12 +1989,52 @@ describe("the top map decides what the map shows", () => {
     expect(k).toBeGreaterThan(0);
     expect(k).toBeLessThan(0.5);
   });
+  it("keeps the outline of a same-phase loser drawn faint", () => {
+    const { t } = mine();
+    const winner = sub("winner", { coords: [[10, 10, 0]] });
+    const loop = sub("jogging-loop", { typeId: "jogging-loop", coords: [[30, 10, 0]] });
+    t.absorb([winner, loop]);
+    t.setTopFilter(filter([winner.id], 1));
+    expect(t.strength(loop)).toBeGreaterThan(0);
+    expect(t.strength(loop)).toBeLessThan(1);
+    const result = findHotspots(withFamilies(t.phaseRows()), { cellM: 1, bounds: { minX: 0, minY: 0, maxX: 50, maxY: 30 } });
+    expect(result?.hotspots.flatMap((h) => h.memberIds)).toContain(loop.id);
+  });
   it("always shows mine, and what is protected (the selection, the suggestion's target)", () => {
-    expect(topShows(sub("m", { authorId: "me", phase: 5 }), filter([], 1), { ...ctx, mine: (s) => s.authorId === "me" })).toBe(1);
-    expect(topShows(sub("p", { phase: 5 }), filter([], 1), { ...ctx, protectedIds: new Set(["p"]) })).toBe(1);
+    expect(topShows(sub("m", { authorId: "me", phase: 5 }), filter(["chosen"], 1), { ...ctx, mine: (s) => s.authorId === "me" })).toBe(1);
+    expect(topShows(sub("p", { phase: 5 }), filter(["chosen"], 1), { ...ctx, protectedIds: new Set(["p"]) })).toBe(1);
   });
   it("with no filter (Show all) everything shows as it did", () => {
     expect(topShows(sub("z"), null, ctx)).toBe(1);
+  });
+  it("feeds phase-visible drawings to outlines, including an empty phase and Show all", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "jogging-loop", 10, 10, { typeId: "jogging-loop", kind: "line", coords: [[10, 10, 0], [15, 10, 0]] });
+    await theirBench(store, "later", 30, 10);
+    t.absorb(await store.list());
+    const outlines = () => findHotspots(withFamilies(t.phaseRows()), { cellM: 1, bounds: { minX: 0, minY: 0, maxX: 50, maxY: 30 } })?.hotspots.flatMap((h) => h.memberIds) ?? [];
+    t.setTopFilter({ selected: new Set(["later"]), phase: 2 });
+    expect(outlines()).not.toContain("jogging-loop");
+    expect(outlines()).toContain("later");
+    expect(t.phaseRows().map((s) => s.id)).toEqual(["later"]);
+    expect(t.visible().map((s) => s.id)).toEqual(["later"]);
+    t.setTopFilter({ selected: new Set(), phase: 2 });
+    expect(t.phaseRows()).toEqual([]);
+    expect(outlines()).toEqual([]);
+    expect(t.visible()).toEqual([]);
+    t.setTopFilter(null);
+    expect(t.phaseRows().map((s) => s.id).sort()).toEqual(["jogging-loop", "later"]);
+    expect(outlines().sort()).toEqual(["jogging-loop", "later"]);
+  });
+  it("shares a temporarily selected drawing with the hotspot source", async () => {
+    const { t, store } = mine();
+    await theirBench(store, "chosen", 10, 10); await theirBench(store, "selected", 30, 10);
+    t.absorb(await store.list());
+    t.setTopFilter({ selected: new Set(["chosen"]), phase: 9 });
+    expect(t.phaseRows().map((s) => s.id)).not.toContain("selected");
+    t.select("selected");
+    expect(t.visible().map((s) => s.id)).toContain("selected");
+    expect(t.phaseRows().map((s) => s.id)).toContain("selected");
   });
   it("the tool applies it to visible(), to hit tests, and keeps submissions() whole", async () => {
     const { t, store } = mine();
@@ -2009,7 +2051,7 @@ describe("the top map decides what the map shows", () => {
     const { t, store } = mine();
     await theirBench(store, "t1", 10, 20); await store.vote("t1", "them", 1);
     t.absorb(await store.list());
-    t.setTopFilter({ selected: new Set(), phase: 9 });
+    t.setTopFilter({ selected: new Set(["other"]), phase: 9 });
     t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
     await t.placeDot(at(10.5, 20));
     expect(t.suggestion?.targetId).toBe("t1");

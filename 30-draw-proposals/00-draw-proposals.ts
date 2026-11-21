@@ -175,6 +175,7 @@ export interface DrawTools {
   remember(label: string, undo: () => void, redo: () => void): void;
   /** The drawings on the map now (the checks: a placement undone is off it). */
   visible(): Submission[];
+  phaseRows(): Submission[];
   /** How many store writes are on their way. */
   writesInFlight(): number;
   /** The card's Share and its Previous and Next (86 sets them; the card shows them once set). */
@@ -256,7 +257,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       const tagged = tool.selectedThing ?? painter?.hoverThing ?? null;
       changes?.setTag(tagged, !!tagged && tool.removalLeads(tagged));
     }
-    if (c.submissions) app.setSubmissions(tool.submissions());
+    if (c.submissions || (FEATURES.topMap && c.selection)) app.setSubmissions(tool.submissions());
     if (c.submissions || c.joints) scheduleTopMap();
     // the rail's "Yours, hidden: N" line (20/70): my drawings left with no +, each brought back with my +
     // the rail's "Yours, hidden · Show again" line is gone (Eric, 2026-11-04): the View window's Proposals list carries them
@@ -270,7 +271,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     inRegion: (x, y) => region.contains(x, y),
     onChange, onError: (e, what) => app.report(e, what),
     suggest: FEATURES.suggestInstead,
-    onSuggestion: (sg) => { app.setSuggestion(sg); if (sg) void flyThere?.([sg.mineId, sg.targetId]); },
+    onSuggestion: (sg) => { app.setSuggestion(sg); if (FEATURES.topMap) app.setSubmissions(tool.submissions()); if (sg) void flyThere?.([sg.mineId, sg.targetId]); },
     onPhase: (n) => app.setMyPhase(n),
   });
   // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10)
@@ -1021,7 +1022,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return action;
     },
     history: tool.history, remember: (label, undo, redo) => tool.remember(label, undo, redo),
-    visible: () => tool.visible(), writesInFlight: () => tool.writesInFlight(),
+    visible: () => tool.visible(), phaseRows: () => tool.phaseRows(), writesInFlight: () => tool.writesInFlight(),
     setCardActions(a) { chrome!.onShare = a.share; chrome!.onStep = a.step; chrome!.render(); },
   };
 }

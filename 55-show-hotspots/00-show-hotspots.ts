@@ -86,6 +86,8 @@ export interface HotspotView {
 }
 
 export interface HotspotOptions {
+  /** Drawing step's phase-filtered source; absent in areas without the top map. */
+  phaseRows?: () => Submission[];
   /** Who I am, for the Mine view (without it nothing counts as mine). */
   me?: Me;
   /** Select a drawing the way a click on it does (opens its panel): a leaderboard row selects its cluster's top proposal. */
@@ -387,7 +389,8 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
       const options = finderOptions();
       // which clusters agree is scored over every drawing, whatever the switches (the lead, 2026-11-04)
       if (allStale) { widthFade = fadeTheWider(allSubs); allResult = null; allStale = false; }
-      const all = allSubs, p = pair;
+      const phaseIds = opts.phaseRows ? new Set(opts.phaseRows().map((s) => s.id)) : null;
+      const all = phaseIds ? allSubs.filter((s) => phaseIds.has(s.id)) : allSubs, p = pair;
       let findMs = 0;
       if (!allResult && all.length) { const r = await find(all, options, false); allResult = r.result; findMs += r.findMs; }
       const viewFilter = filterThePair(p, all, opts.me ?? null, allResult);

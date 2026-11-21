@@ -170,11 +170,12 @@ try {
   await step("Joint vote undone", async () => {
     await settle();
     const title = await page.evaluate(() => document.getElementById("undo-action")?.title);
-    await page.click("#undo-action");
+    // the history itself, not its buttons: with the one bar they are rows of the hamburger (check 28 reads them there)
+    await page.evaluate(() => window.exit12n.tools.history.undo());
     await page.waitForFunction(async () => (await window.exit12n.tools.history) && true, null).catch(() => {});
     await settle();
     const after = (await jointsNow()).find((j) => j.members.includes(ids.X) && j.members.includes(ids.Z))?.votes.length ?? -1;
-    await page.click("#redo-action");
+    await page.evaluate(() => window.exit12n.tools.history.redo());
     await settle();
     const back = (await jointsNow()).find((j) => j.members.includes(ids.X) && j.members.includes(ids.Z))?.votes.length ?? -1;
     say("Joint vote undone", /together/.test(title ?? "") && after === 0 && back === 3, `"${title}" took my three ghost votes back in the API (${after} left) and Redo put them back (${back})`, JSON.stringify({ title, after, back }));

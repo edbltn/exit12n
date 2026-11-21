@@ -160,7 +160,7 @@ async function main(app: App, debug: DebugHandle) {
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  const hotspots = showHotspots(app, ground, { me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
+  const hotspots = showHotspots(app, ground, { phaseRows: FEATURES.topMap ? () => tools.phaseRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
   tools.setOthersHere((id) => hotspots.othersHere(id)); // the card's "Here too" rows (Eric, 11/4)

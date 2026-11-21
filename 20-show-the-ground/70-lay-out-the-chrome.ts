@@ -113,15 +113,16 @@ export function viewSwitchesHtml(pair: ViewSwitches, idPrefix: string): string {
  *  rows' slot (index.html's #more-actions goes there), then Proposals, What's there and Colours, each a group that
  *  folds (Proposals folded on a phone: it is long). The ids are the checks' (and the CSS's): `#layers-list` the layers,
  *  `#layers-key` the key. */
-export function viewWindowHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[], proposalsOpen = true): string {
+export function viewWindowHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[], proposalsOpen = true, layersAtBottom = false): string {
   const group = (id: string, title: string, body: string, open = true) =>
     `<details class="view-group" id="view-${id}"${open ? " open" : ""}><summary class="eyebrow" id="view-${id}-title">${title}</summary>${body}</details>`;
+  const layerList = () => `<div role="group" id="layers-list" ${layersAtBottom ? 'aria-label="Map layers"' : 'aria-labelledby="view-there-title"'}>${layers.map((l) => `<label class="layer"><input type="checkbox" data-layer="${l.layer}" ${l.on ? "checked" : ""}> ${l.label} <span class="muted" data-count="${l.count}">…</span></label>`).join("")}</div>`;
   return `<div class="view-head"><div class="eyebrow" id="layers-title">More</div><div class="view-switches" role="group" aria-label="Whose drawings show"></div></div>`
     + `<div id="more-actions-slot"></div>`
     + group("proposals", "Proposals", `<div id="view-proposals-list"></div>`, proposalsOpen)
-    + group("there", "What's there", `<div role="group" id="layers-list" aria-labelledby="view-there-title">${layers.map((l) =>
-      `<label class="layer"><input type="checkbox" data-layer="${l.layer}" ${l.on ? "checked" : ""}> ${l.label} <span class="muted" data-count="${l.count}">…</span></label>`).join("")}</div>`)
-    + group("colours", "Colours", `<div id="layers-key"></div>`);
+    + (layersAtBottom ? "" : group("there", "What's there", layerList()))
+    + group("colours", "Colours", `<div id="layers-key"></div>`)
+    + (layersAtBottom ? layerList() : "");
 }
 
 /** "Yours, hidden: 3 (Bench, Tree and 1 more)"; empty for none. */
@@ -208,7 +209,7 @@ function viewWindow(app: App, hooks: ChromeHooks, inThePanel = false): HTMLEleme
   box.setAttribute("aria-labelledby", "layers-title");
   // the rows other steps have put in (index.html's #more-actions) stay, under the head
   const rows = box.querySelector<HTMLElement>("#more-actions") ?? Object.assign(document.createElement("div"), { id: "more-actions" });
-  box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })), !window.matchMedia(NARROW_WINDOWS).matches);
+  box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })), !window.matchMedia(NARROW_WINDOWS).matches, inThePanel);
   box.querySelector("#more-actions-slot")!.replaceWith(rows);
   box.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => input.addEventListener("change", () => {
     const layer = input.dataset.layer as LayerName;
@@ -719,7 +720,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     // Add's slot is index.html's #tools; the switch, a row of the hamburger, reads "Show existing objects"; the cluster
     // has Home, so More needs no row for it
     bar.place("add", document.getElementById("tools")!);
-    bar.row("existing", treesAndBuildingsSwitch(app, hooks, true));
+    if (!FEATURES.panel) bar.row("existing", treesAndBuildingsSwitch(app, hooks, true));
     const hint = firstHint(app);
     if (hint) bar.line.append(hint);
   } else {

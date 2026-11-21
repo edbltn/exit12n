@@ -121,25 +121,28 @@ try {
   const pair = await step("Setup", () => page.evaluate(async () => {
     const { tools, grid, rig } = window.exit12n;
     const { x: fx, y: fy } = rig.pose;
-    // each type has its own largest size since 2026-11-20 (a planter 2 m, a bench 2.4 m): both go down under it, so the
-    // bench's corner can still be dragged out, and the camera stands 30 m away (not 45) so the smaller box's corners
-    // stand apart (closer than that, at this spot, a building's roof comes between)
-    rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: 30 }, false);
+    // each type has its own smallest and largest size since 2026-11-20 (a bench at most 2.4 m), so the pair is two
+    // types that may be 4 and 5 m across and still grow: market stalls and a picnic area, both squares. The verdicts
+    // below still call them "the planter" and "the bench", which is what they were; the names Undo says are read off the page.
+    rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: 45 }, false);
     tools.setMode("place");
     // sized before each goes down, so the placement is the action on top (a resize after it would be one more)
-    await tools.setStyle({ typeId: "add-planter-boxes" });
-    await tools.setStyle({ widthM: 1.5 });
+    await tools.setStyle({ typeId: "market-stalls" });
+    await tools.setStyle({ widthM: 4 });
     const a = await tools.placeDot(grid.local.toLatLon(fx - 4, fy));
     tools.select(null);
     const [x, y] = a.coords[0];
     tools.setMode("place");
-    await tools.setStyle({ typeId: "add-bench" });
-    await tools.setStyle({ widthM: 1.6 });
+    await tools.setStyle({ typeId: "picnic-area" });
+    await tools.setStyle({ widthM: 5 });
     const b = await tools.placeDot(grid.local.toLatLon(x + 8, y));
     return { a: a.id, b: b.id, x, y, bx: b.coords[0][0], by: b.coords[0][1] };
   }));
   if (!pair) throw new Error("no drawings to work with");
   voter = (await rowUntil("the bench's own +", pair.b, (r) => r?.votes?.length === 1)).votes[0].voterId;
+  // what Undo calls the second one ("Undo: place Picnic area"): every title below is read against it
+  const NAME = ((await buttons()).undo?.title ?? "").replace(/^Undo: place /, "");
+  if (!NAME) throw new Error("Undo's title does not say what was placed");
   await frames(3);
 
   await step("Selection", async () => {
@@ -154,9 +157,9 @@ try {
       await shot("buttons");
       await closeMenu();
       const [u, r] = inMenu;
-      say("Buttons", u.row && r.row && u.shown && r.shown && /undo/i.test(u.text) && /redo/i.test(r.text) && u.title === "Undo: place Bench" && r.disabled && !u.disabled,
+      say("Buttons", u.row && r.row && u.shown && r.shown && /undo/i.test(u.text) && /redo/i.test(r.text) && u.title === `Undo: place ${NAME}` && r.disabled && !u.disabled,
         `rows of the hamburger, worded "${u.text}" and "${r.text}", Undo's title "${u.title}", Redo disabled`, JSON.stringify(inMenu));
-      say("Selection", u.title === "Undo: place Bench", `the planter selected, Undo still reads "${u.title}"`, `Undo reads "${u.title}"`);
+      say("Selection", u.title === `Undo: place ${NAME}`, `the planter selected, Undo still reads "${u.title}"`, `Undo reads "${u.title}"`);
       return;
     }
     const before = await buttons();
@@ -166,9 +169,9 @@ try {
     const placed = !!u?.shown && !!r?.shown && u.inToolbar && r.inToolbar && !!sel && !!mine
       && u.left >= sel.right - 1 && r.left >= u.right - 1 && mine.left >= r.right - 1
       && Math.abs(u.top - sel.top) < 2 && Math.abs(r.top - sel.top) < 2 && [u.width, r.width].every((w) => w >= 31 && w <= 41);
-    say("Buttons", placed && before.undo.title === "Undo: place Bench" && before.redo.disabled === true && !before.undo.disabled,
+    say("Buttons", placed && before.undo.title === `Undo: place ${NAME}` && before.redo.disabled === true && !before.undo.disabled,
       `in the toolbar between Select and More, ${Math.round(u.width)} px, Undo's title "${before.undo?.title}", Redo disabled`, JSON.stringify(before));
-    say("Selection", before.undo?.title === "Undo: place Bench", `the planter selected, Undo still reads "${before.undo?.title}"`, `Undo reads "${before.undo?.title}"`);
+    say("Selection", before.undo?.title === `Undo: place ${NAME}`, `the planter selected, Undo still reads "${before.undo?.title}"`, `Undo reads "${before.undo?.title}"`);
   });
 
   await step("Placement", async () => {
@@ -180,7 +183,7 @@ try {
     // since 2026-11-19 the undo flies there and fades the bench out (about half a second) before it leaves the map
     const onMap = await page.waitForFunction((id) => !window.exit12n.tools.visible?.().some((s) => s.id === id), pair.b, { timeout: 8_000 }).then(() => false, () => true);
     const after = await buttons();
-    say("Placement", title === "Undo: place Bench" && onMap === false && !!r && r.votes.length === 0 && after.redo?.title === "Redo: place Bench",
+    say("Placement", title === `Undo: place ${NAME}` && onMap === false && !!r && r.votes.length === 0 && after.redo?.title === `Redo: place ${NAME}`,
       `"${title}" hid the bench (row kept, no + of mine), Redo reads "${after.redo?.title}"`, JSON.stringify({ title, onMap, votes: r?.votes, redo: after.redo }));
   });
 
@@ -211,7 +214,7 @@ try {
     await page.keyboard.press("Control+z");
     await rowUntil("Ctrl+Z put the + back again", pair.b, (r) => myVote(r) === 1);
     await settle();
-    say("Switch", title === "Undo: vote against Bench", `− (my vote −1, "${title}"), one Undo (+1 in the API), Ctrl+Shift+Z (−1), Ctrl+Z (+1)`, `undo title "${title}"`);
+    say("Switch", title === `Undo: vote against ${NAME}`, `− (my vote −1, "${title}"), one Undo (+1 in the API), Ctrl+Shift+Z (−1), Ctrl+Z (+1)`, `undo title "${title}"`);
   });
 
   await step("Resize", async () => {
@@ -232,7 +235,7 @@ try {
     const title = (await buttons()).undo?.title;
     await press("undo");
     const back = await rowUntil("Undo put the old size back", pair.b, (r) => Math.abs(r.widthM - w0) < 1e-6);
-    say("Resize", title === "Undo: resize Bench", `${w0} m → ${grown.widthM.toFixed(2)} m, "${title}" → ${back.widthM} m in the API`, JSON.stringify({ w0, grown: grown.widthM, title }));
+    say("Resize", title === `Undo: resize ${NAME}`, `${w0} m → ${grown.widthM.toFixed(2)} m, "${title}" → ${back.widthM} m in the API`, JSON.stringify({ w0, grown: grown.widthM, title }));
   });
 
   await step("Move", async () => {
@@ -255,7 +258,7 @@ try {
     await press("undo");
     const back = await rowUntil("Undo put it back", pair.b, (r) => Math.hypot(r.coords[0][0] - c0[0], r.coords[0][1] - c0[1]) < 0.01);
     const d = Math.hypot(moved.coords[0][0] - c0[0], moved.coords[0][1] - c0[1]);
-    say("Move", title === "Undo: move Bench" && !!back, `dragged ${d.toFixed(1)} m, "${title}" put it back in the API`, JSON.stringify({ title, d }));
+    say("Move", title === `Undo: move ${NAME}` && !!back, `dragged ${d.toFixed(1)} m, "${title}" put it back in the API`, JSON.stringify({ title, d }));
   });
 
   await step("Text field", async () => {

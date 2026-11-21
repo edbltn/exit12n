@@ -1,0 +1,243 @@
+// node check-it-works/90-keep-one-bar.mjs --url http://127.0.0.1:<vite>/ [--shots dir] [--widths 360,390,...] [--query "..."]
+// The one bar (Exit 12N since 2026-11-20; Track C's probe, kept here as a check), read at seven widths from 360 to
+// 1600 px in five states: one row, one size (44 px controls, 18 px icons, 4 px corners, 8 px apart), nothing
+// overlapping among the bar, the map's cluster, the line and the panel; on screen only the name, the hamburger, Add
+// and the microphone; every other control a worded row of the hamburger, which is a view of the panel; a phone's
+// targets at least 44 px; Top, Undo, Redo and the switches working from where they are. It places two proposals per
+// width (deleted at the end of each) and reads Top after them, so it refuses anything but an empty scratch stack.
+// An area without the one bar (Riverside) is not what this reads: it says so and passes nothing.
+// Run it under the machine-wide lock, on a scratch stack:
+//   lockf -k -t 1800 /tmp/exit12n-headless.lock node --import ./check-it-works/03-use-the-gpu.mjs check-it-works/90-keep-one-bar.mjs --url …
+import { chromium, devices } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
+const url = arg("url", "http://localhost:5173/"), out = arg("shots", arg("out", "shots/90-keep-one-bar")), widths = arg("widths", "360,390,430,768,1024,1280,1600").split(",").map(Number);
+const query = arg("query", "name=Probe&tip=0");
+mkdirSync(out, { recursive: true });
+// It places two proposals per width and reads Top after them, so it wants a map of its own: an empty scratch stack on
+// this machine. Anything else (the shared API, staging, a map with proposals on it) is refused.
+if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url) || /:5112\b|:5173\b/.test(url)) { console.error("90-keep-one-bar places proposals and wants an empty scratch stack on this machine (not :5173 or :5112, not a deployed site)"); process.exit(2); }
+{ const have = await fetch(`${new URL(url).origin}/api/submissions`).then((r) => r.json()).catch(() => null); if (!Array.isArray(have) || have.length) { console.error(`90-keep-one-bar wants an empty map: this one ${Array.isArray(have) ? `holds ${have.length} proposals` : "did not answer"}`); process.exit(2); } }
+const verdicts = [];
+const say = (ok, what, detail = "") => { verdicts.push({ ok, what, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${what}${detail ? `  (${detail})` : ""}`); };
+
+const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+for (const w of widths) {
+  const phone = w <= 900, h = phone ? 844 : w >= 1600 ? 1000 : 800;
+  const ctx = await browser.newContext(phone
+    ? { viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent }
+    : { viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${url}?${query}`);
+  await page.waitForFunction(() => window.exit12n?.tools && window.exit12n.state.phase === "ready" && document.getElementById("voice-mic") && document.getElementById("top-button"), null, { timeout: 180000 });
+  await page.waitForTimeout(1000);
+  const k = `${w}`;
+
+  /** Everything a finger or a pointer can press that shows, with where it is. */
+  const read = () => page.evaluate(() => {
+    const shows = (e) => { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; for (let p = e; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.display === "none" || s.visibility === "hidden") return false; } return true; };
+    const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+    const where = (e) => (e.closest("#toolbar") ? "bar" : e.closest("#map-cluster") ? "cluster" : e.closest("#map-line") ? "line" : e.closest("#layers") ? "menu" : e.closest("#rail") ? "panel" : e.closest("#presets") ? "add" : "other");
+    const controls = [...document.querySelectorAll("button, input, select, a[href], [role=button]")].filter(shows).map((e) => {
+      const b = box(e), s = getComputedStyle(e), svg = e.querySelector("svg"), sb = svg ? svg.getBoundingClientRect() : null;
+      const at = document.elementFromPoint(b.x + b.w / 2, b.y + b.h / 2);
+      // its words: cut short anywhere inside it, and how far they stand from its own edges
+      const cut = [e, ...e.querySelectorAll("*")].some((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible" && n.clientWidth > 0);
+      const range = document.createRange(); range.selectNodeContents(e); const t = range.getBoundingClientRect();
+      const words = (e.textContent || "").trim() ? Math.min(t.left - b.x, b.x + b.w - t.right) : null;
+      const bordered = parseFloat(s.borderLeftWidth) > 0 && parseFloat(s.borderRightWidth) > 0;
+      return { id: e.id || e.className || e.tagName, tag: e.tagName, type: e.getAttribute("type"), in: where(e), ...b, radius: s.borderRadius, icon: sb ? [sb.width, sb.height] : null, reach: !!at && (at === e || e.contains(at) || at.contains(e)), cut, words, bordered, text: (e.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30) };
+    });
+    const tb = document.getElementById("toolbar"), rail = document.getElementById("rail");
+    return { controls, toolbar: { ...box(tb), scroll: tb.scrollWidth, client: tb.clientWidth }, rail: shows(rail) ? box(rail) : null, cluster: document.getElementById("map-cluster") ? box(document.getElementById("map-cluster")) : null,
+      barOrder: [...tb.children].filter(shows).map((e) => e.id || e.className),
+      rows: [...document.querySelectorAll("#more-actions button")].filter(shows).map((e) => ({ id: e.id, y: e.getBoundingClientRect().top, text: (e.textContent || "").trim().replace(/\s+/g, " ") })).sort((a, b) => a.y - b.y),
+      dotted: [...document.querySelectorAll("svg [stroke-dasharray]")].filter((e) => shows(e.closest("svg"))).length, headSeveral: !!document.getElementById("select-several"),
+      title: document.getElementById("panel-title")?.textContent ?? "", menuInPanel: !!document.getElementById("layers")?.closest("#panel-menu"), entries: history.length,
+      groupLine: (() => { const l = document.getElementById("group-mode-line"); return l && shows(l) ? l.textContent.trim() : null; })(), groupMode: window.exit12n.state.groupMode, dock: !!document.getElementById("dock"), zoom: !!document.getElementById("zoom"), view: rail.dataset.view, vw: innerWidth, vh: innerHeight, pageScroll: document.documentElement.scrollWidth };
+  });
+  const overlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+  const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
+  const judge = (state, s) => {
+    const bar = s.controls.filter((c) => c.in === "bar"), cl = s.controls.filter((c) => c.in === "cluster"), line = s.controls.filter((c) => c.in === "line");
+    const one = [...bar, ...cl, ...line];
+    const tall = one.filter((c) => Math.abs(c.h - 44) > 0.5);
+    say(!tall.length, `${k} ${state}: every control of the bar, the cluster and the line is 44 px high`, tall.map((c) => `${c.id} ${c.h}`).join(", "));
+    const round = one.filter((c) => c.radius !== "4px");
+    say(!round.length, `${k} ${state}: each has 4 px corners`, round.map((c) => `${c.id} ${c.radius}`).join(", "));
+    const icons = one.filter((c) => c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
+    say(!icons.length, `${k} ${state}: every icon is 18 px`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
+    const rows = new Set(bar.map((c) => Math.round(c.y)));
+    say(rows.size === 1 && s.toolbar.h <= 62.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is one row and nothing runs out of it`, `tops ${[...rows]} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
+    const gaps = bar.slice().sort((a, b) => a.x - b.x).map((c, i, l) => (i ? Math.round(c.x - (l[i - 1].x + l[i - 1].w)) : 8)).filter((g) => g < 8);
+    say(!gaps.length, `${k} ${state}: the bar's controls are at least 8 px apart`, `gaps ${gaps}`);
+    const shown = s.controls.filter((c) => c.in !== "other" || true);
+    const hits = [];
+    const groups = [...bar, ...cl, ...line, ...s.controls.filter((c) => c.in === "panel" && c.tag === "BUTTON" && c.reach)];
+    for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) if (overlap(groups[i], groups[j]) && !inside(groups[i], groups[j]) && !inside(groups[j], groups[i])) hits.push(`${groups[i].id} x ${groups[j].id}`);
+    say(!hits.length, `${k} ${state}: nothing overlaps (bar, cluster, line, panel)`, hits.slice(0, 6).join("; "));
+    const off = one.filter((c) => c.x < -0.5 || c.y < -0.5 || c.x + c.w > s.vw + 0.5 || c.y + c.h > s.vh + 0.5);
+    say(!off.length && s.pageScroll <= s.vw, `${k} ${state}: every control is on the screen and the page does not scroll sideways`, off.map((c) => c.id).join(", "));
+    if (s.rail && s.cluster) say(!overlap(s.cluster, s.rail), `${k} ${state}: the cluster is clear of the panel`, `cluster ${JSON.stringify(s.cluster)} panel ${JSON.stringify(s.rail)}`);
+    const covered = one.filter((c) => !c.reach);
+    say(!covered.length, `${k} ${state}: every control of the bar and the cluster can be pressed (nothing lies over it)`, covered.map((c) => c.id).join(", "));
+    // a sheet or a popover (the hamburger, Add's list): nothing of it past the screen, no words cut, and words clear of their border
+    const sheet = s.controls.filter((c) => (c.in === "menu" || c.in === "add") && c.tag === "BUTTON");
+    if (sheet.length) {
+      const past = sheet.filter((c) => c.x < -0.5 || c.x + c.w > s.vw + 0.5);
+      say(!past.length, `${k} ${state}: no control of the sheet runs past the screen`, past.map((c) => `${c.id} ${Math.round(c.x)}..${Math.round(c.x + c.w)}`).join(", "));
+      // (a row of the Proposals list is data, not a control's own words: a long name and its author end in an ellipsis,
+      // as in any list, once the map holds real proposals)
+      const cut = sheet.filter((c) => c.cut && !/^proposal-open-/.test(c.id));
+      say(!cut.length, `${k} ${state}: no control of the sheet has its words cut short`, cut.map((c) => `${c.id} "${c.text}"`).join(", "));
+      const tight = sheet.filter((c) => c.bordered && c.words !== null && c.words < 7.5);
+      say(!tight.length, `${k} ${state}: a bordered control of the sheet keeps 8 px between its words and its border`, tight.map((c) => `${c.id} ${c.words.toFixed(1)}`).join(", "));
+    }
+    if (phone) {
+      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && !String(c.id).includes("object-pin") && (c.w < 43.5 || c.h < 43.5));
+      say(!small.length, `${k} ${state}: every button a finger can reach is at least 44 px`, small.slice(0, 8).map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
+    }
+  };
+  const press = async (sel) => { await page.evaluate((s) => document.querySelector(s)?.click(), sel); await page.waitForTimeout(450); };
+  // a shot that cannot be taken in time (a loaded machine) is said and skipped: the verdicts do not depend on it
+  const shot = (state) => page.screenshot({ path: `${out}/w${w}-${state}.png`, timeout: 90_000 }).catch((e) => console.log(`NOTE  ${k}: shot ${state} skipped (${String(e.message).split("\n")[0]})`));
+
+  // ── the first view ──
+  let s = await read();
+  say(!s.dock && !s.zoom, `${k}: the dock and the old zoom cluster are gone`);
+  say(s.barOrder[0] === "logo" && s.barOrder[1] === "layers-button", `${k}: the hamburger is beside the name, at the left`, s.barOrder.join(" "));
+  const inBar = s.controls.filter((c) => c.in === "bar").map((c) => c.id);
+  say(JSON.stringify(inBar) === JSON.stringify(["layers-button", "tool-add", "voice-mic"]) && s.barOrder[0] === "logo", `${k}: on screen in the bar are the name, the hamburger, Add and the microphone, and nothing else`, inBar.join(" "));
+  say(s.dotted === 0 && !s.headSeveral, `${k}: the dotted Select several box is nowhere on screen, the panel's head included`, `dotted ${s.dotted} head ${s.headSeveral}`);
+  const clusterIds = s.controls.filter((c) => c.in === "cluster").map((c) => c.id);
+  say(JSON.stringify(clusterIds) === JSON.stringify(phone ? ["zoom-home", "locate"] : ["zoom-in", "zoom-out", "zoom-home", "locate"]), `${k}: the cluster holds ${phone ? "Home and Show where I am" : "zoom in, zoom out, Home and Show where I am"}`, clusterIds.join(" "));
+  say(!!s.cluster && s.cluster.x + s.cluster.w > s.vw - (s.rail && !phone ? s.rail.w : 0) - 24 && s.cluster.y + s.cluster.h > s.vh - 24, `${k}: the cluster is at the bottom right of the map`, JSON.stringify(s.cluster));
+  judge("first view", s); await shot("1-first");
+  const ids = await page.evaluate(() => ["top-button", "trees-buildings", "locate", "layers-button", "voice-mic", "undo-action", "redo-action", "tool-add", "tool-select", "map-cluster"].filter((id) => !document.getElementById(id)));
+  say(!ids.length, `${k}: every id is still there (in the bar, the cluster or the hamburger)`, ids.join(" "));
+  say(await page.evaluate(() => document.getElementById("trees-buildings").textContent.trim() === "Show existing objects"), `${k}: the switch reads "Show existing objects"`);
+
+  // ── the hamburger ──
+  await press("#layers-button");
+  s = await read();
+  say(s.view === "menu" && s.menuInPanel && s.title === "Menu" && s.rail !== null, `${k}: the hamburger opens the menu as a view of the side panel, titled Menu`, `view ${s.view} in panel ${s.menuInPanel} title "${s.title}"`);
+  const want = ["tool-select", "undo-action", "redo-action", "dock-select-several", "top-button", "more-mine", "more-hotspots", "trees-buildings", "name-chip", "about-button", "more-export"];
+  const rows = s.rows.map((r) => r.id).filter((id) => want.includes(id));
+  say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every other control is a row of the hamburger, in its order (make, see, the account and the rest)`, rows.join(" "));
+  const worded = s.rows.filter((r) => want.includes(r.id) && r.text.replace(/[^A-Za-z]/g, "").length < 4);
+  say(!worded.length, `${k}: every row has its words`, worded.map((r) => `${r.id} "${r.text}"`).join(", "));
+  const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("undo-action") - yOf("tool-select");
+  say(yOf("top-button") - yOf("dock-select-several") > rowH + 8 && yOf("name-chip") - yOf("trees-buildings") > rowH + 8 && Math.abs(yOf("redo-action") - yOf("undo-action") - rowH) < 1, `${k}: a gap stands between the groups, and none inside one`, `row ${rowH} make→see ${yOf("top-button") - yOf("dock-select-several")} see→rest ${yOf("name-chip") - yOf("trees-buildings")}`);
+  judge("the hamburger", s); await shot("2-more");
+  // a control in the hamburger works: the switch hides the trees and buildings, and shows them again
+  const sw = await page.evaluate(async () => { const b = document.getElementById("trees-buildings"), st = window.exit12n.state; const before = st.layers.trees; b.click(); await new Promise((r) => setTimeout(r, 400)); const mid = st.layers.trees; b.click(); await new Promise((r) => setTimeout(r, 400)); return [before, mid, st.layers.trees, b.getAttribute("aria-pressed")]; });
+  say(sw[0] === true && sw[1] === false && sw[2] === true && sw[3] === "true", `${k}: "Show existing objects" hides and shows the trees and buildings from where it is`, sw.join(" "));
+  if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
+
+  // ── Top proposals, from wherever it is ──
+  await page.evaluate(() => document.getElementById("panel-close")?.click()); await page.waitForTimeout(300);
+  await press("#layers-button");
+  await press("#top-button"); await page.waitForTimeout(500);
+  s = await read();
+  say(s.view === "top" && !s.controls.some((c) => c.in === "menu"), `${k}: the hamburger's Top proposals opens the panel's Top view and closes the hamburger`, s.view);
+  judge("Top open", s); await shot("3-top");
+  if (phone) { await page.evaluate(() => document.getElementById("panel-close")?.click()); await page.waitForTimeout(300); }
+
+  // ── Add armed, then a proposal placed, undone and redone from where Undo and Redo are ──
+  const placed = await page.evaluate(async () => {
+    const x = window.exit12n, [fx, fy] = x.rig.state().focus;
+    x.tools.select(null); x.tools.setMode("place"); await x.tools.setStyle({ typeId: "add-bench" });
+    return true;
+  });
+  await page.waitForTimeout(400);
+  s = await read();
+  say(s.controls.some((c) => c.id === "tool-here" && c.in === "line"), `${k}: "Put it where I'm standing" is on the map's line while placing`, s.controls.filter((c) => c.in === "line").map((c) => c.id).join(" "));
+  judge("placing", s); await shot("4-placing");
+  const id = await page.evaluate(async (dx) => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; const sub = await x.tools.placeDot(x.grid.local.toLatLon(fx + dx, fy + dx / 2)); x.tools.setMode("select"); return sub.id; }, (widths.indexOf(w) - 3) * 14 + Number(arg("shift", "0")));
+  await page.waitForTimeout(900);
+  s = await read();
+  judge("a proposal open", s); await shot("5-proposal");
+  const inMenu = true;
+  await press("#layers-button");
+  const undo = await page.evaluate(async (id) => {
+    const x = window.exit12n, u = document.getElementById("undo-action"), r = document.getElementById("redo-action");
+    const on = () => x.tools.visible().some((p) => p.id === id);
+    const h = x.tools.history;
+    const before = [on(), u.disabled];
+    const labels = [h.undoLabel()];
+    // the change is applied at the press; the camera then flies there and the placement fades, so wait for the map
+    const until = async (want) => { for (let i = 0; i < 80 && on() !== want; i++) await new Promise((res) => setTimeout(res, 100)); };
+    u.click(); await until(false);
+    const mid = [on(), r.disabled];
+    labels.push(h.redoLabel(), document.getElementById("status")?.textContent ?? "");
+    r.click(); await until(true);
+    return { before, mid, after: on(), labels };
+  }, id);
+  say(undo.before[0] && !undo.before[1] && !undo.mid[0] && !undo.mid[1] && undo.after, `${k}: Undo takes the placement off the map and Redo puts it back${inMenu ? " (from the hamburger)" : ""}`, JSON.stringify(undo));
+  // after the undo and the redo the bench is on the top map again: Top lists it at the phase shown (ce5fcdb)
+  await press("#top-button"); await page.waitForTimeout(600);
+  const listed = await page.evaluate((id) => ({ row: !!document.querySelector(`#top-view .top-row[data-id="${id}"]`), words: document.querySelector(".phase-words")?.textContent ?? "", view: document.getElementById("rail").dataset.view }), id);
+  say(listed.view === "top" && listed.row, `${k}: after Undo and Redo, Top lists the bench again`, `${listed.words}, row ${listed.row}`);
+  // ── Select several: the hamburger's row turns it on, a line under the bar says so, and Done ends it ──
+  if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
+  await page.evaluate(() => window.exit12n.tools.select(null)); await page.waitForTimeout(300);
+  await press("#layers-button"); await press("#dock-select-several");
+  s = await read();
+  say(s.groupMode === true && !!s.groupLine && /^Selecting several: (tap|click) proposals, or drag a box\. ?Done$/.test(s.groupLine) && s.view === "menu", `${k}: the row Select several turns the mode on, a line under the bar says so with Done, and the menu stays open (a toggle)`, `${s.groupMode} "${s.groupLine}" view ${s.view}`);
+  say(s.dotted === 0, `${k}: no dotted box shows while selecting several`, `${s.dotted}`);
+  judge("selecting several", s); await shot("6-several");
+  await press("#group-mode-done");
+  s = await read();
+  say(s.groupMode === false && s.groupLine === null, `${k}: Done ends the mode and the line goes`, `${s.groupMode} "${s.groupLine}"`);
+  // ── the menu is a view of the panel: × is Back through a chain of three views to the blank map, and so is the browser's Back ──
+  const view = () => page.evaluate(() => document.getElementById("rail").dataset.view);
+  const blank = async () => { for (let i = 0; i < 12 && (await view()) !== "closed"; i++) { await page.evaluate(() => document.getElementById("panel-close").click()); await page.waitForTimeout(350); } return view(); };
+  const settle = () => page.waitForTimeout(450);
+  // (a bench of its own for the chain: after the undo and redo above, Top at the phase shown lists nothing)
+  const chainId = await page.evaluate(async (dx) => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; x.tools.select(null); x.tools.setMode("place"); await x.tools.setStyle({ typeId: "add-tree" }); const sub = await x.tools.placeDot(x.grid.local.toLatLon(fx - 25 - dx, fy + 20)); x.tools.setMode("select"); return sub.id; }, widths.indexOf(w) * 9);
+  await page.waitForTimeout(900);
+  await page.evaluate(() => window.exit12n.tools.select(null)); await settle();
+  await blank();
+  const walk = async (backBy, shots) => {
+    const seen = [await view()];
+    const note = async (name) => { seen.push(await view()); if (shots && name) await shot(name); };
+    await press("#layers-button"); await note("7-menu");
+    await press("#top-button"); await settle(); await note("8-top-from-menu");
+    const hadRow = await page.evaluate((id) => { const r = document.querySelector(`#top-view .top-row[data-id="${id}"]`); r?.click(); return !!r; }, chainId);
+    if (!hadRow) console.log(`NOTE  ${k}: Top has no row for the chain's tree`);
+    await page.waitForFunction(() => document.getElementById("rail").dataset.view === "proposal", null, { timeout: 30000 }).catch(() => {});
+    await settle(); await note(null);
+    const before = await page.evaluate(() => history.length);
+    for (const name of [null, "9-back-to-menu", "10-blank"]) { await backBy(); await settle(); await note(name); }
+    return { seen, grew: (await page.evaluate(() => history.length)) - before };
+  };
+  const byX = await walk(() => page.evaluate(() => document.getElementById("panel-close").click()), true);
+  const chain = ["closed", "menu", "top", "proposal", "top", "menu", "closed"];
+  say(JSON.stringify(byX.seen) === JSON.stringify(chain) && byX.grew === 0, `${k}: × walks back through the proposal, Top and the menu to the blank map, adding no entry`, `${byX.seen.join(" > ")} (+${byX.grew} entries)`);
+  s = await read();
+  say(s.rail === null && s.view === "closed", `${k}: the blank map is a state: no panel shows`, `rail ${JSON.stringify(s.rail)}`);
+  const byBack = await walk(() => page.evaluate(() => history.back()), false);
+  say(JSON.stringify(byBack.seen) === JSON.stringify(chain), `${k}: the browser's Back walks the same way as ×`, byBack.seen.join(" > "));
+  // the hamburger pressed while the menu is open is the same as its ×; a toggle leaves the menu open
+  await press("#layers-button");
+  const kept = await page.evaluate(async () => { document.getElementById("trees-buildings").click(); await new Promise((r) => setTimeout(r, 300)); const v = document.getElementById("rail").dataset.view; document.getElementById("trees-buildings").click(); await new Promise((r) => setTimeout(r, 300)); return v; });
+  await press("#layers-button"); await settle();
+  say(kept === "menu" && (await view()) === "closed", `${k}: a toggle leaves the menu open, and the hamburger pressed again closes it as × does`, `after the toggle ${kept}, after the hamburger ${await view()}`);
+  if (errors.length) say(false, `${k}: no page errors`, errors.slice(0, 3).join(" | "));
+  // the two proposals this width placed (as this page's own voter) are deleted again
+  const left = await page.evaluate(async (ids) => {
+    const voter = localStorage.getItem("exit12n.deviceId"), out = [];
+    for (const id of ids) { const r = await fetch(`/api/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": voter } }).catch(() => null); if (!r || (r.status !== 204 && r.status !== 404)) out.push(`${id} ${r?.status ?? "no answer"}`); }
+    return out;
+  }, [id, chainId].filter(Boolean)).catch((e) => [String(e).slice(0, 80)]);
+  if (left.length) console.log(`NOTE  ${k}: not deleted: ${left.join(", ")}`);
+  await ctx.close();
+}
+await browser.close();
+writeFileSync(`${out}/verdicts.json`, JSON.stringify({ verdicts }, null, 1));
+const failed = verdicts.filter((v) => !v.ok).length;
+console.log(`\n${verdicts.length - failed} of ${verdicts.length} pass`);
+process.exit(failed ? 1 : 0);
