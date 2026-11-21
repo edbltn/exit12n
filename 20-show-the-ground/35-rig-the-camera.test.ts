@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector2, Vector3 } from "three";
 import { CameraRig, RIG, buttonToLetGo, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, touchPressIs, type Pose, isDoublePress, pressTurns } from "./35-rig-the-camera";
+import { FIRST_VIEW } from "./36-open-at-the-ramp";
 
 const flat = () => 0;
 const slope = (x: number, y: number) => 0.05 * x + 0.02 * y;
 const BOUNDS: [number, number, number, number] = [-5000, -5000, 5000, 5000];
+const exit12nBounds = JSON.parse(readFileSync(join(__dirname, "..", "10-fetch-the-ground", "data", "region.json"), "utf8")) as { neighbourhood: { bounds: [number, number, number, number] } };
 
 function camera(): PerspectiveCamera {
   const c = new PerspectiveCamera(RIG.fovDeg, 1280 / 800, 1, 1000);
@@ -103,6 +107,18 @@ describe("the rig", () => {
     rig.zoomBy(1e-6);
     while (rig.update(1 / 60)) { /* settle */ }
     expect(rig.pose.distance).toBe(RIG.minDistanceM);
+  });
+  it("uses the shipped compact board for Exit 12N's first view and its clamp", () => {
+    const bounds = exit12nBounds.neighbourhood.bounds;
+    const rig = new CameraRig(camera(), { heightAt: flat, bounds });
+    rig.goTo(FIRST_VIEW, false);
+    expect(rig.pose.x).toBeGreaterThanOrEqual(bounds[0]);
+    expect(rig.pose.x).toBeLessThanOrEqual(bounds[2]);
+    expect(rig.pose.y).toBeGreaterThanOrEqual(bounds[1]);
+    expect(rig.pose.y).toBeLessThanOrEqual(bounds[3]);
+    rig.goTo({ ...FIRST_VIEW, x: bounds[2] + 1000, y: bounds[1] - 1000 }, false);
+    expect(rig.pose.x).toBe(bounds[2]);
+    expect(rig.pose.y).toBe(bounds[1]);
   });
   it("keeps the camera clear of ground that rises behind it near the minimum zoom", () => {
     const bluff = (_x: number, y: number) => (y < -10 ? 40 : 0); // a 40 m bluff 10 m south of the focus
