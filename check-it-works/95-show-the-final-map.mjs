@@ -27,6 +27,15 @@ const vote = flag("--vote"), allowWrites = flag("--allow-writes");
 const targetId = opt("--target", null), press = opt("--press", "for");
 const sizes = (opt("--sizes", "phone,desktop")).split(",");
 console.log(`[95] ${new Date().toISOString()} start`);
+/** Every wait and every call into the page ends within this (a page that hangs fails the check, never holds the lock). */
+const STEP_MS = 60_000;
+/** And the whole run within ten minutes: the browser goes with the process. */
+setTimeout(() => { console.log(`FAIL [95] the run took over 10 minutes: stopped (${new Date().toISOString()})`); process.exit(3); }, 600_000).unref();
+/** A promise, or a failure naming the step once STEP_MS have gone by. */
+function within(promise, what, ms = STEP_MS) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what}: no answer in ${ms / 1000} s (the page may be frozen)`)), ms); })]).finally(() => clearTimeout(timer));
+}
 if (shots) mkdirSync(shots, { recursive: true });
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
@@ -60,6 +69,9 @@ async function serve(dist, target) {
   return { server, url: `http://127.0.0.1:${server.address().port}/final/` };
 }
 
+/** page.evaluate within the step's limit. */
+const ev = (page, fn, arg) => within(page.evaluate(fn, arg), "a call into the page");
+
 let served = null;
 let pageUrl = opt("--url", null);
 if (!pageUrl) {
@@ -72,9 +84,21 @@ const verdicts = [];
 const verdict = (size, name, ok, detail = "") => { verdicts.push({ size, name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"} [${size}] ${name}${detail ? `: ${detail}` : ""}`); };
 const report = { url: pageUrl, at: new Date().toISOString(), sizes: {} };
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await within(chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), "starting the browser");
 try {
   for (const size of sizes) {
+    try { await oneSize(size); } catch (e) {
+      verdict(size, "the run", false, String(e?.message ?? e).split("\n")[0]);
+      for (const c of browser.contexts()) await within(c.close(), "closing the page", 10_000).catch(() => {});
+    }
+  }
+} finally {
+  await within(browser.close(), "closing the browser", 15_000).catch(() => {});
+  served?.server.close();
+}
+
+async function oneSize(size) {
+  {
     const phone = size === "phone";
     const ctx = await browser.newContext(phone
       ? { ...devices["iPhone 15"], deviceScaleFactor: 1, viewport: { width: 390, height: 844 } }
@@ -87,11 +111,17 @@ try {
     const cdp = await ctx.newCDPSession(page);
     if (phone) await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
     const t0 = Date.now();
-    await page.goto(pageUrl + (pageUrl.includes("?") ? "&" : "?") + "tip=0", { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.exit12n?.state?.phase === "ready" && window.exit12n?.final?.top(), null, { timeout: 240_000, polling: 500 });
+    await page.goto(pageUrl + (pageUrl.includes("?") ? "&" : "?") + "tip=0", { waitUntil: "domcontentloaded", timeout: STEP_MS });
+    try {
+      await page.waitForFunction(() => window.exit12n?.state?.phase === "ready" && window.exit12n?.final?.top(), null, { timeout: STEP_MS, polling: 500 });
+    } catch (e) {
+      const said = await ev(page, () => ({ phase: window.exit12n?.state?.phase, status: document.querySelector("#status")?.textContent?.trim() })).catch((x) => ({ frozen: String(x.message) }));
+      if (shots) await page.screenshot({ path: join(shots, `${size}-not-ready.png`), timeout: 10_000 }).catch(() => {});
+      throw new Error(`not ready in ${STEP_MS / 1000} s: ${JSON.stringify(said)}; console errors: ${errors.slice(0, 3).join(" | ")}`);
+    }
     const readyS = (Date.now() - t0) / 1000;
     await page.waitForTimeout(1500);
-    const info = await page.evaluate(() => {
+    const info = await ev(page, () => {
       const f = window.exit12n.final, top = f.top(), tool = window.exit12n.tool;
       const drawn = tool.visible().map((s) => s.id).concat(tool.visibleChanges().map((s) => s.id));
       return { selected: top.selected.length, proposals: tool.submissions().length, phase: top.phase, maxPhase: top.maxPhase, approximate: top.approximate,
@@ -101,7 +131,7 @@ try {
     if (shots) await page.screenshot({ path: join(shots, `${size}-map.png`) });
 
     // 2. no placing control, and the editor's shortcuts do nothing
-    const controls = await page.evaluate(() => {
+    const controls = await ev(page, () => {
       const names = [...document.querySelectorAll("button, [role=button], input, select, textarea")].filter((e) => e.offsetParent !== null || e.getClientRects().length > 0)
         .map((e) => (e.getAttribute("aria-label") || e.textContent || e.id || "").trim().replace(/\s+/g, " ")).filter(Boolean);
       const tools = document.getElementById("tools")?.children.length ?? 0;
@@ -111,15 +141,15 @@ try {
     const placing = controls.names.filter((n) => /^(\+|add\b|add proposal|place|draw|undo|redo|copy|paste|delete|edit|move|select several|speak|microphone|mic)/i.test(n));
     verdict(size, "no placing control", placing.length === 0 && controls.tools === 0 && controls.editor.length === 0, `controls: ${JSON.stringify(controls.names)}${controls.editor.length ? `; editor parts: ${controls.editor}` : ""}`);
     const before = requests.length;
-    const count = await page.evaluate(() => window.exit12n.tool.submissions().length);
+    const count = await ev(page, () => window.exit12n.tool.submissions().length);
     for (const k of ["Meta+v", "Control+v", "Delete", "Backspace", "Meta+z", "Control+z", "a", "p"]) await page.keyboard.press(k);
     await page.waitForTimeout(800);
-    const after = await page.evaluate(() => window.exit12n.tool.submissions().length);
+    const after = await ev(page, () => window.exit12n.tool.submissions().length);
     const writes = requests.slice(before).filter((r) => r.method !== "GET");
     verdict(size, "shortcuts change nothing", after === count && writes.length === 0, `${count} → ${after} proposals, ${writes.length} writes`);
 
     // 3. a tap on a shown proposal opens its card
-    const target = await page.evaluate(async (wanted) => {
+    const target = await ev(page, async (wanted) => {
       const f = window.exit12n.final, tool = window.exit12n.tool, top = f.top();
       const subs = top.selected.map((id) => tool.subs.get(id)).filter((s) => s && s.kind === "point" && !/^(remove|move)-/.test(s.typeId));
       const s = (wanted && tool.subs.get(wanted)) || subs.sort((a, b) => b.widthM - a.widthM)[0] || tool.subs.get(top.selected[0]);
@@ -130,12 +160,12 @@ try {
       return { id: s.id, typeId: s.typeId, at: f.screenOfProposal(s.id) };
     }, targetId);
     await page.waitForTimeout(1200);
-    const at = await page.evaluate((id) => window.exit12n.final.screenOfProposal(id), target.id);
+    const at = await ev(page, (id) => window.exit12n.final.screenOfProposal(id), target.id);
     if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
     let opened = await page.waitForFunction((id) => window.exit12n.final.openId() === id, target.id, { timeout: 15_000 }).then(() => true, () => false);
     let how = "a tap";
-    if (!opened) { how = "final.open (the tap missed)"; opened = await page.evaluate((id) => window.exit12n.final.open(id), target.id); }
-    const card = await page.evaluate(() => { const c = document.getElementById("final-card"); return c && !c.hidden ? { text: c.innerText.replace(/\s+/g, " "), buttons: [...c.querySelectorAll("button.final-vote")].map((b) => b.textContent) } : null; });
+    if (!opened) { how = "final.open (the tap missed)"; opened = await ev(page, (id) => window.exit12n.final.open(id), target.id); }
+    const card = await ev(page, () => { const c = document.getElementById("final-card"); return c && !c.hidden ? { text: c.innerText.replace(/\s+/g, " "), buttons: [...c.querySelectorAll("button.final-vote")].map((b) => b.textContent) } : null; });
     verdict(size, "a shown proposal opens with For and Against", !!card && how === "a tap" && card.buttons.join(",") === "For,Against", `${target.typeId} by ${how}: ${card?.text ?? "no card"}`);
     if (shots) await page.screenshot({ path: join(shots, `${size}-card.png`) });
 
@@ -146,11 +176,11 @@ try {
       if (!allowWrites || health?.store !== "sqlite") verdict(size, "vote", false, `refused: --vote needs --allow-writes and a local (sqlite) API, this one says ${JSON.stringify(health)}`);
       else {
         const btn = `#final-card .final-${press}`;
-        const was = await page.evaluate(() => ({ text: document.querySelector("#final-card .final-votes")?.textContent, top: window.exit12n.final.top() }));
+        const was = await ev(page, () => ({ text: document.querySelector("#final-card .final-votes")?.textContent, top: window.exit12n.final.top() }));
         await page.click(btn);
         await page.waitForFunction(([b, t]) => document.querySelector(b)?.getAttribute("aria-pressed") === "true" && document.querySelector("#final-card .final-votes")?.textContent !== t, [btn, was.text], { timeout: 15_000 }).catch(() => {});
         await page.waitForTimeout(500);
-        const now = await page.evaluate((b) => ({ text: document.querySelector("#final-card .final-votes")?.textContent, pressed: document.querySelector(b)?.getAttribute("aria-pressed"), top: window.exit12n.final.top(), state: document.querySelector("#final-card .final-state")?.textContent }), btn);
+        const now = await ev(page, (b) => ({ text: document.querySelector("#final-card .final-votes")?.textContent, pressed: document.querySelector(b)?.getAttribute("aria-pressed"), top: window.exit12n.final.top(), state: document.querySelector("#final-card .final-state")?.textContent }), btn);
         const swapped = was.top.selected.filter((id) => !now.top.selected.includes(id)).concat(now.top.selected.filter((id) => !was.top.selected.includes(id)));
         verdict(size, "a vote counts and the map chooses again", now.pressed === "true" && now.text !== was.text && now.top !== was.top, `${press}: ${was.text} → ${now.text}; changed on the map: ${swapped.join(", ") || "none"}; card: "${now.state}"`);
         // put it back, so the next size starts from the same map
@@ -169,14 +199,19 @@ try {
     verdict(size, "no console errors", errors.length === 0, errors.slice(0, 5).join(" | "));
 
     // 6. the timing
-    const timing = await page.evaluate((n) => window.exit12n.final.time(n), runs);
+    // in batches of 20, so no single call into the page comes near the step's limit
+    const cold = [], warm = [];
+    let timing = null;
+    for (let done = 0; done < runs; done += 20) {
+      const t = await ev(page, (n) => window.exit12n.final.time(n), Math.min(20, runs - done));
+      cold.push(...t.samples.cold); warm.push(...t.samples.warm); timing = t;
+    }
+    const stat = (ms) => { const a = [...ms].sort((x, y) => x - y); return { median: a[Math.floor(a.length / 2)], worst: a[a.length - 1] }; };
+    timing = { ...timing, cold: stat(cold), warm: stat(warm), samples: undefined };
     console.log(`TIME [${size}${phone ? ", 4x CPU" : ""}] ${timing.proposals} proposals, ${timing.selected} shown, ${runs} runs: cold median ${timing.cold.median.toFixed(2)} ms, worst ${timing.cold.worst.toFixed(2)} ms; warm median ${timing.warm.median.toFixed(2)} ms, worst ${timing.warm.worst.toFixed(2)} ms`);
     report.sizes[size] = { readyS, info, controls: controls.names, card, requests, apiCalls, timing };
-    await ctx.close();
+    await within(ctx.close(), "closing the page", 10_000).catch(() => {});
   }
-} finally {
-  await browser.close();
-  served?.server.close();
 }
 report.verdicts = verdicts;
 if (outFile) writeFileSync(outFile, JSON.stringify(report, null, 1));

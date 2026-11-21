@@ -12,7 +12,7 @@ The page is the app's own bundle built with `VITE_VIEW=final` (`05-start-the-app
 
 `15-ask-the-votes-api.ts` makes the page's three calls, the ones production has always served: GET /me (the counting id, to show my vote), GET /submissions and POST /submissions/{id}/vote with `{dir}`, each with the browser's voter id (the editor's own, kept in this origin's storage) and nothing else.
 
-`00-show-the-final-map.ts` puts the ground up as the editor does (step 20: the board, the streets, the structures, the one bar with its menu of views), and on it only the final map's proposals, drawn by step 30's painter and objects (changes to what is there by step 30's change objects) under a filter of exactly the selection: no faint losers, nothing kept for being one's own. The drawing tool is there to hold and draw the proposals only: its store takes votes and refuses everything else, nothing is placeable anywhere, no handle is drawn, and no pointer gesture, key, voice line or address reaches a write but the card's two buttons. A tap (not a drag) takes the shown proposal under it, an object standing in front first, then a footprint, a change's too; a pin over a small one does the same. The proposals are read again every 5 s while the tab is shown. A vote's answer is taken at once and the map chooses again.
+`00-show-the-final-map.ts` puts the ground up as the editor does (step 20: the board, the streets, the structures, the one bar with its menu of views), and on it only the final map's proposals, drawn by step 30's painter and objects (changes to what is there by step 30's change objects) under a filter of exactly the selection: no faint losers, nothing kept for being one's own. The drawing tool is there to hold and draw the proposals only: its store takes votes and refuses everything else, nothing is placeable anywhere, no handle is drawn, and no pointer gesture, key, voice line or address reaches a write but the card's two buttons. A tap (not a drag) takes the shown proposal under it, an object standing in front first, then a footprint, a change's too; a pin over a small one does the same. The map is chosen again (12) once per burst of changes, and only when the proposals or their votes changed. The proposals are read again every 5 s while the tab is shown; a list asked for before my last vote landed is dropped. A vote's answer is taken at once and the map chooses again.
 
 `20-open-a-proposal.ts` is the card: the name, what it is, its note, "N for · M against", For and Against (the one pressed is filled; pressing it again takes the vote back), and whether it is on the final map now. On a phone it is a sheet at the bottom; on a desk a plate at the right.
 
@@ -22,9 +22,12 @@ The page is the app's own bundle built with `VITE_VIEW=final` (`05-start-the-app
 
 - `00-show-the-final-map.ts`: The front door of the page at /final/: the ground, the final map's proposals only, a tap opens a card, a vote recomputes; the store takes votes only (`voteOnly`).
 - `10-choose-the-final-map.ts`: The one function: the top map at the last phase (`chooseTheFinalMap`) and its rows for the results page (`finalMapOf`, `alongTheRamp`, `coverUnder`) (test beside it).
+- `12-keep-the-map-chosen.ts`: Choose the map once per burst of changes and only when the proposals or their votes changed, never for its own filter (the 11/21 freeze: a filter with phase NaN was never the same filter, so the page chose again forever) (test beside it, on production's proposals of 11/21 in `fixtures/`).
 - `15-ask-the-votes-api.ts`: The page's three calls to the votes API, production's routes, the voter id and nothing else (test beside it).
 - `20-open-a-proposal.ts`: The card: name, kind, note, votes for and against, For and Against.
 - `30-share-the-top-proposals.ts`: The results page's module (`top-proposals.js`): the feed, the page's own selection, the rows placed on the ground file (test beside it).
 - `35-build-the-module.config.ts`: Vite's library build of that module.
 - `40-write-the-final-files.ts`: Write `final-ground.json` (ramp and land cover) and `top-proposals.json` (the snapshot) beside the page.
 - `90-style-the-final-map.css`: The line under the bar and the card, in the editor's look.
+
+Also here: `fixtures/production-2026-11-21.json` (production's 104 proposals as read on 11/21, voter and author hashes replaced by p1, p2, …).

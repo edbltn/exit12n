@@ -27,6 +27,7 @@ import { FinalApi } from "./15-ask-the-votes-api";
 import type { Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { OverlapTable, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { chooseTheFinalMap, finalMapOf, type FinalMap } from "./10-choose-the-final-map";
+import { FinalChooser } from "./12-keep-the-map-chosen";
 import { FinalCard } from "./20-open-a-proposal";
 import "./90-style-the-final-map.css";
 
@@ -55,7 +56,7 @@ export interface FinalDebug {
   /** Where a proposal's middle is on screen now (client px), for a check's tap; null when it is not on the map. */
   screenOfProposal(id: string): { x: number; y: number } | null;
   /** Time the final map's computation on the proposals loaded: `runs` cold (a new overlap table each) and warm. */
-  time(runs: number): { cold: { median: number; worst: number }; warm: { median: number; worst: number }; proposals: number; selected: number };
+  time(runs: number): { cold: { median: number; worst: number }; warm: { median: number; worst: number }; proposals: number; selected: number; samples: { cold: number[]; warm: number[] } };
 }
 
 export async function showTheFinalMap(app: App, debug: Record<string, unknown>): Promise<void> {
@@ -77,13 +78,14 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
   const { grid, grids, region } = ground;
   let painter: DrawingPainter | null = null, objects: DrawingObjects | null = null, changes: ChangeObjects | null = null, card: FinalCard | null = null;
   const overlaps = new OverlapTable();
-  let top: TopResult | null = null, queued = false;
-  const choose = () => {
-    queued = false;
-    top = chooseTheFinalMap(tool.submissions(), [], overlaps);
-    // only the chosen: no faint losers, none of "mine" (NOBODY), only the open card's proposal kept while its vote lands
-    tool.setTopFilter({ selected: new Set(top.selected), phase: Number.NaN });
-    app.setTopMap(top);
+  let top: TopResult | null = null;
+  // chosen once per burst of changes and only when the proposals or their votes changed (12: never for its own filter);
+  // only the chosen are drawn: no faint losers, none of "mine" (NOBODY)
+  let chooser: FinalChooser | null = null;
+  const choose = () => chooser!.choose();
+  const chosen = (t: TopResult) => {
+    top = t;
+    app.setTopMap(t);
     app.setSubmissions(tool.submissions());
     setCount();
   };
@@ -96,13 +98,14 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
     onChange: (c) => {
       if (c.paint) { painter?.paint(); objects?.render(); changes?.render(tool.visibleChanges()); }
       if (c.handles) { painter?.renderHandles(); objects?.render(); }
-      if (c.submissions && !queued) { queued = true; queueMicrotask(() => { try { choose(); } catch (e) { app.report(e, "Choosing the final map"); } }); }
+      if (c.submissions) chooser?.changed();
       const open = card?.openId();
       if (open) card!.update(tool.subs.get(open) ?? null);
     },
     onError: (e, what) => app.report(e, what),
   });
   tool.forksOthers = () => false;
+  chooser = new FinalChooser(tool, overlaps, chosen, (f) => queueMicrotask(() => { try { f(); } catch (e) { app.report(e, "Choosing the final map"); } }));
   painter = new DrawingPainter(ground, tool, () => { /* no handles here */ });
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);
@@ -201,7 +204,7 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
         const t0 = performance.now(); selected = chooseTheFinalMap(subs, [], new OverlapTable()).selected.length; cold.push(performance.now() - t0);
         const t1 = performance.now(); chooseTheFinalMap(subs, [], kept); warm.push(performance.now() - t1);
       }
-      return { cold: stats(cold), warm: stats(warm), proposals: subs.length, selected };
+      return { cold: stats(cold), warm: stats(warm), proposals: subs.length, selected, samples: { cold, warm } };
     },
   };
   Object.assign(debug, { final, objects, painter, tool });
