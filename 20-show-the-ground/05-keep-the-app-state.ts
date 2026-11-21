@@ -1,8 +1,7 @@
 // The app's one shared object: typed state every step reads, typed events every step
 // subscribes to, and a lifecycle (starting → ground → ready, or failed). 05-start-the-app.ts
 // creates it and hands it to each step, so steps never call each other's closures: the
-// drawing step announces that the submissions changed, the hotspot step listens; the
-// hotspot step announces a selection, the describe step listens.
+// drawing step announces that the submissions changed, and step 55 listens.
 import type { Me, Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import type { Tier } from "./25-mark-the-region";
@@ -60,7 +59,6 @@ export interface AppState {
   me: Me | null;
   /** Admin mode is on: only ever true for an admin (30-draw-proposals/85-clear-up-as-admin.ts keeps it, per browser). */
   adminOn: boolean;
-  selectedHotspotId: string | null;
   /** The study-area tier under the cursor while a drawing tool is armed (null otherwise). */
   cursorTier: Tier | null;
   layers: Record<LayerName, boolean>;
@@ -87,7 +85,6 @@ export interface AppEvents {
   suggestion: Suggestion | null;
   me: Me | null;
   admin: boolean;
-  "hotspot-selected": string | null;
   layer: { layer: LayerName; on: boolean };
   "cursor-tier": Tier | null;
   menu: MenuName | null;
@@ -101,7 +98,7 @@ export class App {
   readonly state: AppState = {
     phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false,
     vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 0, mapPhase: null, showAll: false, topMap: null, suggestion: null, me: null, adminOn: false,
-    selectedHotspotId: null, cursorTier: null,
+    cursorTier: null,
     layers: { trees: true, buildings: true, bridges: true, piers: true, features: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,
   };
@@ -154,10 +151,12 @@ export class App {
   }
   setMe(me: Me | null): void { this.state.me = me; this.emit("me", me); }
   setAdminOn(on: boolean): void { if (on === this.state.adminOn) return; this.state.adminOn = on; this.emit("admin", on); }
-  selectHotspot(id: string | null): void { this.state.selectedHotspotId = id; this.emit("hotspot-selected", id); }
+  /** A layer on or off. The buildings carry the bridges: their decks, their piers and the site's outlines follow the
+   *  Buildings switch (Eric, 2026-11-21: "include bridges as buildings"), whoever turns it (the eye, the voice, a URL). */
   setLayer(layer: LayerName, on: boolean): void {
     this.state.layers[layer] = on;
     this.emit("layer", { layer, on });
+    if (layer === "buildings") for (const carried of ["bridges", "piers", "features"] as const) this.setLayer(carried, on);
   }
   setCursorTier(tier: Tier | null): void {
     if (tier === this.state.cursorTier) return;

@@ -15,7 +15,7 @@
 //     button, Add) are evenly spaced, and Top proposals stands clear of them; the left and right margins match each
 //     other and the other bar's; the two bars' controls are one height; every margin and gap is a whole number of
 //     4 px steps; the two voice circles are one size, side by side, centred.
-//   One sheet: the menu, the Add window, a proposal's card (Details open or not), the Top proposals, the hotspots, the
+//   One sheet: the menu, the Add window, a proposal's card (Details open or not), the Top proposals, the
 //     name plate, the tip and About all come up as the same sheet: the same left, right and bottom edges, under the top
 //     bar, never over it, and one at a time (the tip opened over a card puts the card away while it is up).
 //   Clear: no control overlaps another; every touch target is at least 44 by 44 px; with a phone's safe-area insets set
@@ -96,13 +96,13 @@ const PERSISTENT = ["voice-mic", "layers-button", "top-button", "trees-buildings
 const TOP_BAR = new Set(["voice-mic", "layers-button"]);
 /** States in which a sheet covers the bottom bar on purpose (or the map has not shown yet): there its controls may be
  *  hidden or covered. Covering is the only exception to Still, and `rest-again` shows they came back where they were. */
-const COVERS = new Set(["loading", "first-visit-name", "menu", "your-name", "how-to-move", "about", "hotspots", "add-window", "add-search", "selected", "details", "details-short-note",
+const COVERS = new Set(["loading", "first-visit-name", "menu", "your-name", "how-to-move", "about", "add-window", "add-search", "selected", "details", "details-short-note",
   "details-long-note", "another's", "voted", "top-list", "from-the-list", "tip-over-a-card", "voice-over-a-card",
   "copy"]); // Copy is tapped on a card, over the bar: the bar stays as it was, hidden, until the copy is down (check 82), so nothing appears
 /** He tapped the voice circle and it went to the bottom centre: the one control that moves, in these states only. */
 const VOICE = new Set(["voice-listening", "voice-three-lines", "voice-muted", "voice-over-a-card"]);
 /** The sheet each covering state shows, for One sheet. */
-const SHEETS = { "first-visit-name": "#name-plate", menu: "#layers", "your-name": "#name-plate", "how-to-move": "#camera-tip", about: ".about-plate", hotspots: "#rail", "add-window": "#presets",
+const SHEETS = { "first-visit-name": "#name-plate", menu: "#layers", "your-name": "#name-plate", "how-to-move": "#camera-tip", about: ".about-plate", "add-window": "#presets",
   selected: "#rail", details: "#rail", "details-long-note": "#rail", "another's": "#rail", "top-list": "#top-list", "from-the-list": "#rail" };
 
 // ── in the page ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -171,7 +171,7 @@ const COLLECT = () => {
     for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const s = getComputedStyle(n); if (s.display === "none" || s.visibility === "hidden" || s.opacity === "0") return false; }
     return true;
   };
-  const REGIONS = ["#toolbar", "#dock", "#layers", "#presets", "#top-list", "#draw-card", "#hotspot-card", "#name-plate", "#camera-tip", ".about-plate", "#voice-stage", "#voice-says", "#status", "#draw-notice", "#pick-list", "#rail"];
+  const REGIONS = ["#toolbar", "#dock", "#layers", "#presets", "#top-list", "#draw-card", "#name-plate", "#camera-tip", ".about-plate", "#voice-stage", "#voice-says", "#status", "#draw-notice", "#pick-list", "#rail"];
   const regionOf = (el) => { for (const sel of REGIONS) if (el.closest(sel)) return sel; return "(map)"; };
   const controls = [];
   for (const el of document.querySelectorAll("button, a[href], input, select, textarea, summary, [role=button], label.layer, label.forever")) {
@@ -233,7 +233,6 @@ const toRest = async (p) => {
     if (e.state.menu) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     if (e.state.menu && document.getElementById("layers-button")) document.getElementById("layers-button").click();
     e.tools?.setMode("select"); e.tools?.select(null); e.tools?.selectThing?.(null);
-    const hot = document.getElementById("hotspot-card"); if (hot && !hot.hidden) document.getElementById("window-minimize-hotspots")?.click();
   });
   await quiet(p, 350);
 };
@@ -304,7 +303,6 @@ async function walk(size, shotDir, nth = 0) {
   await capture("your-name", async () => { await openMenu(); await tapAt(page, "#name-chip"); await page.waitForSelector("#name-plate:not([hidden])", { timeout: 5_000 }); });
   await capture("how-to-move", async () => { await openMenu(); await tapAt(page, "#help-button"); await page.waitForSelector("#camera-tip:not([hidden])", { timeout: 5_000 }); });
   await capture("about", async () => { await openMenu(); await tapAt(page, "#about-button"); await page.waitForSelector(".about-plate:not([hidden])", { timeout: 5_000 }); });
-  await capture("hotspots", async () => { await openMenu(); await tapAt(page, "#more-hotspots"); await page.waitForSelector("#hotspot-card:not([hidden])", { timeout: 5_000 }); });
 
   // another voter's proposal, for the list and a vote (made through a page of its own, at desk size)
   let theirs = null;

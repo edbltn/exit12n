@@ -146,3 +146,27 @@ describe("who I am, and admin mode (contract 2, 2026-11-20)", () => {
     expect(heard).toEqual([{ text: "Deleted the bench.", label: "Undo" }, { text: "Signed in", label: undefined }]);
   });
 });
+
+describe("the Buildings switch carries the bridges (Eric, 2026-11-21: \"include bridges as buildings\")", () => {
+  it("hides and shows the decks, the piers and the site's outlines with the buildings, however the switch was reached", () => {
+    const app = new App();
+    app.setLayer("buildings", false);
+    expect(app.state.layers).toMatchObject({ buildings: false, bridges: false, piers: false, features: false, trees: true });
+    app.setLayer("buildings", true);
+    expect(app.state.layers).toMatchObject({ buildings: true, bridges: true, piers: true, features: true });
+  });
+  it("tells each layer that moved, once, so the structures redraw", () => {
+    const app = new App();
+    const heard: string[] = [];
+    app.on("layer", ({ layer, on }) => heard.push(`${layer} ${on}`));
+    app.setLayer("buildings", false);
+    expect(heard).toEqual(["buildings false", "bridges false", "piers false", "features false"]);
+  });
+  it("leaves the trees alone, and the bridges' own switch (the URL's ?bridges=0) as it was", () => {
+    const app = new App();
+    app.setLayer("trees", false);
+    expect(app.state.layers).toMatchObject({ trees: false, buildings: true, bridges: true });
+    app.setLayer("bridges", false);
+    expect(app.state.layers).toMatchObject({ buildings: true, bridges: false });
+  });
+});

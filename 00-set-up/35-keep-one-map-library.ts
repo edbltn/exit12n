@@ -73,7 +73,7 @@ export function areaForks(root: string, keys: string[] = areaKeys(root)): string
 }
 
 /** The interface's folders: what a visitor presses, reads and is told. */
-export const INTERFACE_FOLDERS = ["20-show-the-ground", "30-draw-proposals", "40-vote-on-proposals", "55-show-hotspots"];
+export const INTERFACE_FOLDERS = ["20-show-the-ground", "30-draw-proposals", "40-vote-on-proposals", "55-show-the-proposals"];
 
 /** The only interface files that may read the area. Each takes something an area's file says: its name (the page's
  *  title and logo, the name a place is called by), its views, its vote types and their help. None of them decides how

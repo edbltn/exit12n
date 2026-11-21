@@ -1,7 +1,7 @@
 // Names laid on the ground, as Google Earth letters its map: the streets' names along each
 // street (one per ~300 m of it, fewer as the camera draws back), the parks', campuses' and
 // memorials' at their middles but only within 500 m of where the camera looks, and whatever
-// later steps letter through `set` (the hotspots' labels). Each is flat text (troika's SDF
+// later steps letter through `set`. Each is flat text (troika's SDF
 // text, Red Hat Mono) draped at the ground's height under it and tilted with the street's
 // grade and the ground's fall across it, lifted just clear of the highest ground under its
 // footprint so no street, curb or hillside covers it, drawn after the streets with a polygon
@@ -231,7 +231,7 @@ export interface LetterOptions {
 let live: GroundText | null = null;
 const pending = new Map<string, GroundLabel | null>();
 
-/** The ground's text for other steps (the hotspots' cluster labels): `set` and `remove` reach the viewer's lettering,
+/** The ground's text for other steps (a step's labels): `set` and `remove` reach the viewer's lettering,
  *  or wait for it when it is not made yet. */
 export const groundText: Pick<GroundText, "set" | "remove"> = {
   set(id, l) { if (live) live.set(id, l); else pending.set(id, l); },

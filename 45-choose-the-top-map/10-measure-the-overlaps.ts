@@ -2,14 +2,14 @@
 //
 // A circle (as a 64-gon of the circle's own area) and a turned rectangle are convex: two of them are clipped exactly
 // (Sutherland–Hodgman) and the overlap is the clipped polygon's shoelace area. A pair with a path is measured by
-// scanline: along each row the shapes' spans are exact (the path's strokeOutline from 50-find-hotspots under nonzero
+// scanline: along each row the shapes' spans are exact (the path's strokeOutline from 50-find-proposal-areas under nonzero
 // winding, so a path that doubles back covers its ground once), and the rows are summed by the midpoint rule, spaced at
 // most an eighth of the thinnest shape's width. A path's own area is measured the same way, so its area and its
 // overlaps agree. The table finds candidate pairs on a uniform 10 m grid and keeps each pair's area under the two ids
 // and geometry keys, so a placement or an edit costs one proposal's neighbours.
 
 import type { TopProposal, XY } from "./05-define-the-contract";
-import { simplify, strokeOutline } from "../50-find-hotspots/07-measure-geometry";
+import { simplify, strokeOutline } from "../50-find-proposal-areas/07-measure-geometry";
 
 export interface Footprint {
   kind: "circle" | "rect" | "path";
@@ -41,7 +41,7 @@ const ROWS_PER_WIDTH = 8;
 const MIN_ROWS = 128;
 const MAX_ROWS = 16384;
 const CELL_M = 10;
-/** Widths are clamped as the hotspot finder clamps them: one mistyped width must not cover the map. */
+/** Widths are clamped as the area finder clamps them: one mistyped width must not cover the map. */
 const clampWidth = (w: number) => Math.min(100, Math.max(0.05, w));
 
 /** The proposal's footprint, or null when it has none (no finite coordinates, a line of fewer than 2 points). */

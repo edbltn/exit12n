@@ -183,7 +183,9 @@ export class VoiceFlow {
     if (looked && quick) turn?.placed(quick, looked[1], false);
     if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true }; // a newer line was heard meanwhile
     // "the skate park" names the one already there, not a new one: a new proposal needs a word for adding
-    if (action?.kind === "add" && quick?.how === "named" && !ADDING.test(said)) action = null;
+    // Exit 12N's Saint Clair Place contains the verb "place": an explicit move still means navigation.
+    if (action?.kind === "add" && quick?.how === "named" && (!ADDING.test(said)
+      || (!import.meta.env.VITE_AREA && /^(?:please\s+)?(?:go to|take me to|show me)\b/i.test(said)))) action = null;
     let found = quick;
     const wantsPlace = !action || action.kind === "add" || ((action.kind === "go-place" || action.kind === "go-proposal") && d.by !== "local");
     if (find && found?.status === "none" && wantsPlace) {

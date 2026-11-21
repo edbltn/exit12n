@@ -1,10 +1,11 @@
-Edit the street in 3D: place proposals and draw surface-following paths on a leaf-off model of the Exit 12N area, vote on them, find the hotspots, and describe each hotspot in Tales.
+Edit the street in 3D: place proposals and draw surface-following paths on a leaf-off model of the Exit 12N area, and vote on them.
 
 # exit12n
 
 A 3D, street-level sibling of [City Edit](https://cityedit.org): one level more granular than a block, in City Edit's look. It is about the Henry Hudson Parkway exit 12N easement: the off-ramp to W 125th St and the on-ramp back, about 850 m of ramp along Riverside Park in Manhattan (origin 40.81765, -73.961037). Three study areas frame it. The easement, the land a closed off-ramp would return to the public (the ramp's own roadbed and a 3 m margin, about 11,000 m²; the on-ramp back is open and not in it), shows in full colour, edged by one crisp cyan line. The neighbourhood around it, Riverside Park north of W 96th St, Morningside Heights, Manhattanville-West Harlem and the Hudson out to the New Jersey line, is the game board, slightly greyed. People draw and vote on both. Beyond the board nothing is drawn: it ends at its outline with a slate skirt, like a model on a table.
 
-Run it with one command (see `00-set-up/`), open the printed `http://localhost:<port>/`, and you get: the board, its streets drawn as a city builder draws them (asphalt with lane lines, zebras and stop bars, sidewalks on a curb, medians, footways, lawns, the river) over leaf-off terrain textured as grass and leaf litter with the ortho as a detail, the measured trees (City Edit's models up close), buildings, bridges and piers raised on it under a soft sun (each a toggle) one menu at a time: a toolbar to place proposals from a preset menu (each a low-poly object fixed to the map, shaped in a popup: circle or square, radius, turn) and to draw paths by pressing and dragging over the terrain's shortest way, reshaped by dragging; proposal types with sensible defaults, notes, up/down votes from the moment a drawing exists, a hover card of every proposal grouped there, a heatmap of where people agree, in the colours of what they placed, with every cluster outlined and labelled, a contested-first sort, GeoJSON export, and a Tales room per hotspot.
+Run it with one command (see `00-set-up/`), open the printed `http://localhost:<port>/`, and you get: the board, its streets drawn as a city builder draws them (asphalt with lane lines, zebras and stop bars, sidewalks on a curb, medians, footways, lawns, the river) over leaf-off terrain textured as grass and leaf litter with the ortho as a desktop detail (phones keep only the tiled textures), the measured trees (City Edit's models up close), buildings, bridges and piers raised on it under a soft sun (each a toggle) one menu at a time: a toolbar to place proposals from a preset menu (each a low-poly object fixed to the map, shaped in a popup: circle or square, radius, turn) and to draw paths by pressing and dragging over the terrain's shortest way, reshaped by dragging; proposal types with sensible defaults, notes, up/down votes from the moment a drawing exists, a hover card of every proposal grouped there, a heatmap of where people agree, in the colours of what they placed, with every cluster outlined and labelled, a contested-first sort, GeoJSON export, and a Tales room per hotspot.
+Run it with one command (see `00-set-up/`), open the printed `http://localhost:<port>/`, and you get: the board, its streets drawn as a city builder draws them (asphalt with lane lines, zebras and stop bars, sidewalks on a curb, medians, footways, lawns, the river) over leaf-off terrain textured as grass and leaf litter with the ortho as a detail, the measured trees (City Edit's models up close), buildings, bridges and piers raised on it under a soft sun (each a toggle) one menu at a time: a toolbar to place proposals from a preset menu (each a low-poly object fixed to the map, shaped in a popup: circle or square, radius, turn) and to draw paths by pressing and dragging over the terrain's shortest way, reshaped by dragging; proposal types with sensible defaults, notes, up/down votes from the moment a drawing exists, a contested-first sort and a GeoJSON export.
 
 ## How it works
 
@@ -34,14 +35,11 @@ Give each drawing a proposal type (City Edit's NYC list and the meeting's own pr
 ### 45-choose-the-top-map
 Choose the top map: of the proposals competing for the same ground, show the most voted set that fits together, phase by phase (a phase is each person's next placement), counting linked votes when another member wins. Conflicting ties prefer pending linked support, then a stable visitor/phase draw; zero-cast linked proposals remain eligible and selected counts include their linked support.
 
-### 50-find-hotspots
-Stamp every drawing's footprint on one grid, carve each patch of overlapping drawings into clusters by its most voted types, paint the heat as agreement within a family, rank the clusters fairly, and give each an outline, a label and a vote summary.
+### 50-find-proposal-areas
+Stamp every drawing's footprint on one grid, carve each patch of overlapping drawings into clusters by its most voted types, rank the clusters fairly and give each an outline, so the suggestions can offer another part of the map that holds proposals; nothing of it is drawn.
 
-### 55-show-hotspots
-Paint the heat in the colour of the placed objects (each cell its dominant proposal, opacity by votes), outline and label every cluster, lift the cluster under the pointer with every vote allocated to it, list them ranked or contested-first, and ramp new drawings in.
-
-### 60-describe-hotspots
-Open a Tales description room tied to a hotspot, pre-filled with the hotspot's vote summary (locally; the public prototype has no Tales).
+### 55-show-the-proposals
+Choose what the map shows: the Mine and Others' switches, the list of every proposal with an eye that hides one for this viewer, the colour key and the GeoJSON download.
 
 ### 65-speak-to-the-map
 Let a visitor tap a microphone and say what the map should do (go to a proposal or place, open the top proposals, vote, hide the trees or buildings, add a proposal here, go back), decided by the shared, cheap decision endpoint, with one tap to confirm anything that writes.
@@ -55,13 +53,15 @@ Put the prototype on the web for the workshop: the votes API on Cloud Run with i
 
 ## Checks
 
-`check-it-works/` holds the headless checks that drive the running app (screenshots, drawing, hotspots, Tales round trip): outside the story, but proving each step of it. `05-serve-the-build.mjs` runs them against the production bundle served as a static host would, and measures the first paint: 6.79 MB on 2026-10-24 as a game board (11.05 MB after the redesign of 2026-10-23), the ground first and the structures, streets and models after it (11.52 MB). Unit tests sit beside the code they check.
+`check-it-works/` holds the headless checks that drive the running app (screenshots, drawing, voting, the panel and the bar): outside the story, but proving each step of it. `05-serve-the-build.mjs` runs them against the production bundle served as a static host would, and measures the first paint: 6.79 MB on 2026-10-24 as a game board (11.05 MB after the redesign of 2026-10-23), the ground first and the structures, streets and models after it (11.52 MB). Unit tests sit beside the code they check.
 
 ## How the pieces talk
 
+Production Exit 12N data is packed without changing its values: `25-pack-height-differences.ts` compresses height differences, `26-pack-json-data.ts` adds gzip JSON copies, and `27-pack-street-buffers.ts` groups matching street bytes before gzip. The loader inflates those copies before parsing them.
+
 A published page starts with `03-load-the-build.ts`, written into `index.html`: it finds out which build is live (the fast lane's signed pointer where an environment has one, else `build.json` beside the page, else the build the page was published with) and loads it under its integrity; the dev server loads the entry directly.
 
-The entry, `05-start-the-app.ts`, makes one `App` (`20-show-the-ground/05-keep-the-app-state.ts`) with typed state and typed events, and hands it to each step in story order: the drawing step announces that the submissions, the selection or the drawing under the pointer changed, the hotspot step listens (and shows the hover card) and announces the selected hotspot, the describe step listens for that; the chrome says which one menu is open, and the rail and the shape popup step aside while one is. Every caught error goes through the app to the status line in the chrome. Every data file is checked against a pydantic model when Python writes it and a zod schema when the viewer reads it. The votes API keeps its rows behind one storage interface: SQLite locally, Postgres when `EXIT12N_DATABASE_URL` is set. `npm run build` (with `VITE_BASE_PATH` and `VITE_API_URL`) makes a static bundle with the web copies of the data next to it.
+The entry, `05-start-the-app.ts`, makes one `App` (`20-show-the-ground/05-keep-the-app-state.ts`) with typed state and typed events, and hands it to each step in story order: the drawing step announces that the submissions, the selection or the drawing under the pointer changed, the views step listens and tells the drawing step how strongly to paint each drawing; the chrome says which one menu is open, and the rail and the shape popup step aside while one is. Every caught error goes through the app to the status line in the chrome. Every data file is checked against a pydantic model when Python writes it and a zod schema when the viewer reads it. The votes API keeps its rows behind one storage interface: SQLite locally, Postgres when `EXIT12N_DATABASE_URL` is set. `npm run build` (with `VITE_BASE_PATH` and `VITE_API_URL`) makes a static bundle with the web copies of the data next to it.
 
 ## Conventions
 

@@ -1,12 +1,11 @@
-// node check-it-works/05-serve-the-build.mjs [--skip-build] [--port 5180] [--base /exit12n/] [--api-port 5182] [--tales-port 5183] [--dist FOLDER] [--lock /tmp/exit12n-headless.lock] [--gl metal]
-// node check-it-works/05-serve-the-build.mjs --api http://127.0.0.1:<port>/api --tales http://localhost:<port>/ [--db <its votes.sqlite>] [--allow-shared]
+// node check-it-works/05-serve-the-build.mjs [--skip-build] [--port 5180] [--base /exit12n/] [--api-port 5182] [--dist FOLDER] [--lock /tmp/exit12n-headless.lock] [--gl metal]
+// node check-it-works/05-serve-the-build.mjs --api http://127.0.0.1:<port>/api [--db <its votes.sqlite>] [--allow-shared]
 // Builds the production bundle (VITE_BASE_PATH, VITE_API_URL), serves dist/ as a static host would
 // (GitHub Pages: no compression, .gz files sent as they are), measures what the first paint and the
-// structures cost in bytes and time, then runs the headless checks (10, 12, 20, 22, 24, 25, 27, 28, 30, 32, 34, 36, 38, 39, 41, 42, 43, 44, 70, 72, 74, 76, 77) against the built bundle.
+// structures cost in bytes and time, then runs the headless checks (10, 12, 20, 22, 24, 25, 27, 28, 32, 36, 38, 39, 41, 42, 43, 44, 70, 72, 74, 76, 77) against the built bundle.
 // By default it brings up its own votes API on a throwaway SQLite database (EXIT12N_DB_PATH in a temp directory) and
-// its own fake Tales room, on --api-port and --tales-port, and stops them and removes the database at the end: it
-// never writes to anyone's drawings, and passes on an empty database. With --api it uses that API (and --tales, the
-// fake room that posts back to it) instead, refusing the shared one (:5112) unless --allow-shared. Either way it says
+// on --api-port, and stops it and removes the database at the end: it
+// never writes to anyone's drawings, and passes on an empty database. With --api it uses that API instead, refusing the shared one (:5112) unless --allow-shared. Either way it says
 // at the end whether the checks left any drawing behind. Vite's dev server is not used.
 import { spawnSync, spawn } from "node:child_process";
 import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -33,9 +32,8 @@ async function withTheLock(run) {
   try { return await run(); } finally { holder.stdin.end("\n"); await new Promise((r) => holder.once("exit", r)); }
 }
 const own = !args.includes("--api");
-const apiPort = Number(opt("--api-port", "5182")), talesPort = Number(opt("--tales-port", "5183"));
+const apiPort = Number(opt("--api-port", "5182"));
 const api = own ? `http://127.0.0.1:${apiPort}/api` : opt("--api", null);
-const tales = own ? `http://localhost:${talesPort}/` : opt("--tales", "http://localhost:5151/");
 // the key 77 reads the voice log back with: its own API's, or --voice-log-key for the API named with --api (without it 77 is skipped)
 const voiceLogKey = own ? "serve-the-build-voice-log-key" : opt("--voice-log-key", "");
 const children = [];
@@ -62,23 +60,20 @@ function start(name, cmd, argv, env) {
 try {
   if (!api) throw new Error("--api needs a URL");
   if (!own && new URL(api).port === "5112" && !args.includes("--allow-shared")) throw new Error(`refusing the shared API (${api}): its database holds Eric's drawings; run without --api (its own API and Tales room), or pass --allow-shared`);
-  for (const p of [port, ...(own ? [apiPort, talesPort] : [])]) if (await taken(p)) throw new Error(`port ${p} is already in use: stop that process or pick another (--port, --api-port, --tales-port)`);
+  for (const p of [port, ...(own ? [apiPort] : [])]) if (await taken(p)) throw new Error(`port ${p} is already in use: stop that process or pick another (--port, --api-port)`);
 
-  // ── its own API on a throwaway database, and its own fake Tales room that posts back to it ──
+  // ── its own API on a throwaway database, ──
   if (own) {
     tmp = mkdtempSync(join(tmpdir(), "exit12n-05-"));
     db = join(tmp, "votes.sqlite");
     const py = join(root, ".venv/bin/python");
     if (!existsSync(py)) throw new Error("no .venv: run  uv venv --python 3.12 && uv pip install -r 00-set-up/requirements.txt");
-    const pythonPath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals", "60-describe-hotspots"].map((d) => join(root, d)).join(":");
+    const pythonPath = ["10-fetch-the-ground", "15-scan-the-structures", "40-vote-on-proposals"].map((d) => join(root, d)).join(":");
     const a = start("votes API", py, ["-m", "uvicorn", "serve_the_votes:app", "--port", String(apiPort), "--host", "127.0.0.1", "--app-dir", "40-vote-on-proposals", "--ws", "websockets", "--log-level", "warning"],
-      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, TALES_BASE_URL: `http://localhost:${talesPort}`, EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: voiceLogKey, EXIT12N_VOICE_LOG: "on",
+      { PYTHONPATH: pythonPath, EXIT12N_DB_PATH: db, EXIT12N_DATABASE_URL: "", VOICE_LOG_READ_KEY: voiceLogKey, EXIT12N_VOICE_LOG: "on",
         DECIDE_PER_CLIENT_PER_MIN: "600" }); // the voice checks say more than 30 lines a minute between them when they run on the GPU
     await healthy("votes API", a.child, `http://127.0.0.1:${apiPort}/api/health`, a.log);
-    const t = start("fake Tales room", py, ["60-describe-hotspots/20-fake-a-tales-room.py"],
-      { PYTHONPATH: pythonPath, TALES_NAMESPACE: "exit12n:local", TALES_FAKE_PORT: String(talesPort), EXIT12N_API_URL: `http://127.0.0.1:${apiPort}` });
-    await healthy("fake Tales room", t.child, `http://127.0.0.1:${talesPort}/_fake/state`, t.log);
-    console.log(`own API at ${api} (database ${db}), own fake Tales room at ${tales}`);
+    console.log(`own API at ${api} (database ${db})`);
   }
 
   if (!args.includes("--skip-build")) {
@@ -146,13 +141,13 @@ try {
   } finally { await browser.close(); }
   });
 
-  // ── the checks against the build, one at a time, each pointed at this API (and 40 at its Tales room) ──
+  // ── the checks against the build, one at a time, each pointed at this API ──
   const before = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "13-place-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "30-find-hotspots.mjs", "32-list-the-proposals.mjs", "34-minimise-the-windows.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "39-steer-on-a-phone.mjs", "41-find-me-on-a-phone.mjs", "42-hold-it-in-the-hand.mjs", "43-speak-in-voice-mode.mjs", "44-keep-the-controls-still.mjs", "45-open-while-the-api-sleeps.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs", "83-speak-a-curved-path.mjs", ...(voiceLogKey ? ["77-log-what-was-said.mjs"] : [])] // 38 (11/10) on an emulated phone, 39 and 41 (11/15) with touch gestures and the visitor's location; 40 (the Tales room) is not run: the room is no longer offered (11/4); // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
+  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "13-place-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "32-list-the-proposals.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "39-steer-on-a-phone.mjs", "41-find-me-on-a-phone.mjs", "42-hold-it-in-the-hand.mjs", "43-speak-in-voice-mode.mjs", "44-keep-the-controls-still.mjs", "45-open-while-the-api-sleeps.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs", "83-speak-a-curved-path.mjs", ...(voiceLogKey ? ["77-log-what-was-said.mjs"] : [])] // 38 (11/10) on an emulated phone, 39 and 41 (11/15) with touch gestures and the visitor's location; // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
   ok = budgetOk;
   for (const c of checks) {
     const outShot = `shots/build-${c.replace(/\.mjs$/, "")}.png`;
-    const extra = c.startsWith("40-") ? ["--tales", tales, ...(db ? ["--db", db] : [])] : c.startsWith("77-") ? ["--key", voiceLogKey] : [];
+    const extra = c.startsWith("77-") ? ["--key", voiceLogKey] : [];
     const shared = args.includes("--allow-shared") ? ["--allow-shared"] : [];
     let text = "";
     const code = await withTheLock(() => {

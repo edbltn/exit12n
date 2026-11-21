@@ -15,8 +15,10 @@ HERE = Path(__file__).resolve().parent
 
 def load_inputs():
     read = lambda p: json.loads(p.read_text())
+    region = read(HERE/'data/region.json')
+    region['neighbourhood'] = read(HERE/'42-board-before.json')['neighbourhood']
     return {'pieces': read(HERE/'study-area-pieces.json'), 'streets': read(HERE/'data/streets.json'),
-            'ease': read(HERE/'easement.geojson'), 'region': read(HERE/'data/region.json')}
+            'ease': read(HERE/'easement.geojson'), 'region': region}
 
 def fit(streets, ids):
     points = np.array([p for w in streets['ways'] if w['id'] in ids for p in w['pts']])

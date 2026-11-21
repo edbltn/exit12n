@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { missingRequiredFiles, webDataFiles } from "./20-carry-the-data";
+import { streetWireName } from "../20-show-the-ground/22-restore-street-buffers";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 // The build refuses to run without the required data (that refusal is tested through missingRequiredFiles below).
@@ -52,9 +53,11 @@ describe.skipIf(!HAS_DATA)("a build into an absolute --outDir", () => {
       await build({ configFile: join(ROOT, "vite.config.ts"), root: ROOT, logLevel: "silent", build: { outDir: out, emptyOutDir: true } });
       const ground = "10-fetch-the-ground/data/";
       for (const f of webDataFiles()) {
-        // Production height metadata names the losslessly packed wire copy.
+        // Production metadata and prefetch name the losslessly packed wire copies.
         const packedHeight = f.startsWith(ground) && /heights.*\.i16\.gz$/.test(f);
-        expect(existsSync(join(out, packedHeight ? f.replace(".i16.gz", ".delta.i16.gz") : f)), f).toBe(true);
+        const wire = packedHeight ? f.replace(".i16.gz", ".delta.i16.gz") : f.replace(/[^/]+$/, streetWireName(f.split("/").at(-1)!));
+        expect(existsSync(join(out, wire)), f).toBe(true);
+        if (f.endsWith(".json")) expect(existsSync(join(out, f + ".gz")), f + ".gz").toBe(true);
       }
       const meta = JSON.parse(readFileSync(join(out, ground, "heights.json"), "utf8"));
       expect(existsSync(join(out, ground, meta.int16.file + ".gz"))).toBe(true);

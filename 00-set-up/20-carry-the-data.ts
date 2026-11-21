@@ -7,6 +7,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import type { Plugin } from "vite";
 import { packHeightDifferences } from "./25-pack-height-differences";
+import { packJsonData } from "./26-pack-json-data";
+import { packStreetBuffers } from "./27-pack-street-buffers";
 
 /** A path under the project root. */
 const here = (p: string) => fileURLToPath(new URL(`../${p.replace(/^\.\//, "")}`, import.meta.url));
@@ -69,7 +71,11 @@ export function copyTheData(): Plugin {
         mkdirSync(dirname(to), { recursive: true });
         cpSync(here(`./${f}`), to);
       }
-      if (!areaOfTheBuild()) packHeightDifferences(join(dest, "10-fetch-the-ground/data"));
+      if (!areaOfTheBuild()) {
+        packHeightDifferences(join(dest, "10-fetch-the-ground/data"));
+        packStreetBuffers(join(dest, "15-scan-the-structures/data"));
+        for (const step of ["10-fetch-the-ground", "15-scan-the-structures"]) packJsonData(join(dest, step, "data"));
+      }
       // The site's digitisation is optional; a static host answers a missing file with a 404 the
       // console reports, so the build always carries one (empty when there is none).
       const digitised = join(dest, `10-fetch-the-ground/data${areaOfTheBuild() ? `/${areaOfTheBuild()}` : ""}/site-features.geojson`);

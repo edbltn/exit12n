@@ -8,7 +8,7 @@
 // 70-deploy-the-prototype/75-keep-the-releases.mjs makes it). Everything else is real: the release key's signature is
 // checked by the loader, the script, stylesheet, workers and data come from the builds service under their integrity,
 // and the page talks to the live API (it only reads). It must load from the service, show the build and the release in
-// the More menu, start both workers (a route comes back from the routing worker; the hotspots were found in theirs),
+// the More menu, start the routing worker (a route comes back from it),
 // and log no error.
 //
 // With --fail-the-stylesheet the service refuses the build's stylesheet: the app must still start, once (one canvas, one
@@ -123,12 +123,9 @@ try {
     say(`Loaded from "${want}"`, boot?.source === want && !state.error, `source ${boot?.source}, build ${boot?.build}; notes ${JSON.stringify(boot?.notes)}${state.error ? `; ${state.error}` : ""}`);
   }
 
-  // ── both workers start ──
+  // ── the routing worker starts ──
   const routed = await page.evaluate(() => window.exit12n.tryARoute().then((n) => ({ n }), (e) => ({ error: String(e?.message ?? e) })));
   say("The routing worker started", routed.n > 1, routed.n ? `a 35 m leg came back with ${routed.n} points` : routed.error);
-  const found = await page.waitForFunction(() => { const s = window.exit12n.hotspots?.stats; return s && s.recomputes >= 1 ? { recomputes: s.recomputes, worker: s.worker } : null; }, null, { timeout: 30_000 })
-    .then((h) => h.jsonValue(), () => null);
-  say("The hotspot worker started", !!found && found.worker === true, found ? `${found.recomputes} recompute(s), in the worker: ${found.worker}` : "no recompute in 30 s");
 
   // ── the build, small, at the foot of the More menu ──
   const line = await page.evaluate(() => document.getElementById("build-id")?.textContent ?? null);
