@@ -150,6 +150,11 @@ async function run(kind, spots) {
     const rows = await page.evaluate(() => [...document.querySelectorAll("#top-view .top-row")].map((b) => b.dataset.id));
     const ok = f.viewShown === "top" && f.title === "Top proposals" && rows.length >= 2 && rows[0] === spots.a.id && f.scrollW <= f.w && (!phone || f.rail.detent === "open");
     say(`${kind}: Top view`, ok, `${rows.length} rows, the better-voted first${phone ? ", open" : ""}`, JSON.stringify({ rows, f }));
+    // a phone's list is five rows tall (84's PHONE_TOP_ROWS; the rest scrolls inside it): the window shows no more, and it is no taller than they are
+    if (phone) {
+      const win = await page.evaluate(() => { const w = document.querySelector("#top-view .top-scroll"), r = document.querySelector("#top-view .top-row"); return w && r ? { h: w.getBoundingClientRect().height, row: r.getBoundingClientRect().height, rows: w.querySelectorAll(".top-row").length, scrolls: w.scrollHeight > w.clientHeight + 1 } : null; });
+      say(`${kind}: Top view, five rows`, !!win && win.h <= 5 * win.row + 1 && (win.rows <= 5 || win.scrolls), JSON.stringify(win));
+    }
     await shot(page, tag("2-top"));
   });
 

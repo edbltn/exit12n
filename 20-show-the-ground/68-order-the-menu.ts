@@ -7,6 +7,11 @@
 // of every proposal is a section of Top proposals. Pure: the order, which row an element is, where a row goes among those already there,
 // and the frame's markup (78's sections, each empty until the steps bring their rows).
 
+/** The most a phone's menu sheet takes of the screen's height, in vh; what does not fit scrolls inside it (Eric, 11/21:
+ *  "make the menu smaller too"; the 40 is the shepherd's reading of "smaller": change it here, 61 publishes it as
+ *  --menu-sheet-max and 79 holds the sheet to it). */
+export const MENU_SHEET_VH = 40;
+
 export const MENU_SECTIONS = [
   { key: "you", label: "You", rows: ["account"] },
   { key: "propose", label: "", rows: ["add", "top"] },

@@ -18,6 +18,11 @@
 // is the panel's element: it keeps the place, the sheet height the map's controls stand over, and the cards inside it.
 
 import { paneHeadHtml } from "@show-the-ground/78-build-a-pane";
+import { MENU_SHEET_VH } from "@show-the-ground/68-order-the-menu";
+import { PHONE_TOP_ROWS } from "./84-list-the-top-proposals";
+
+/** The two phone sheet sizes the views own, as the CSS custom properties 79 reads (published on the page's root). */
+export const sheetSizes = () => ({ "--top-rows": String(PHONE_TOP_ROWS), "--menu-sheet-max": `${MENU_SHEET_VH}vh` });
 
 export type PanelView =
   | { kind: "proposal"; id: string }
@@ -390,6 +395,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     root.setProperty("--panel-inset-bottom", `${i.bottom}px`);
     root.setProperty("--panel-up", `${panelUp(i)}`);
   };
+  for (const [k, v] of Object.entries(sheetSizes())) document.documentElement.style.setProperty(k, v);
   new ResizeObserver(publishInset).observe(rail);
 
   const paint = () => {

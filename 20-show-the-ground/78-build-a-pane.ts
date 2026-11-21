@@ -205,7 +205,7 @@ const VOID = new Set(["input", "img", "br", "hr", "path", "circle", "rect", "lin
  *  markup is this app's own (well nested, attributes quoted); text and comments are passed over. */
 export function paneOutline(html: string): OutlinePart[] {
   const top: OutlinePart[] = [];
-  const stack: { part: OutlinePart | null; tag: string }[] = [];
+  const stack: { part: OutlinePart | null; tag: string; through?: boolean }[] = [];
   const tagRe = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*)\s*(\/?)>/g;
   let m: RegExpExecArray | null;
   while ((m = tagRe.exec(html))) {
@@ -216,11 +216,13 @@ export function paneOutline(html: string): OutlinePart[] {
     if (!m[2]) continue;
     const tag = m[2].toLowerCase(), attrs = m[3] ?? "";
     const cls = /\bclass\s*=\s*"([^"]*)"/.exec(attrs)?.[1]?.trim().split(/\s+/)[0] ?? "", id = /\bid\s*=\s*"([^"]*)"/.exec(attrs)?.[1];
-    const depth = stack.length;
+    // a window (the phone's scrolling list, `top-scroll`) is the section's own: what stands in it stands in the section
+    const through = tag === "div" && cls === "top-scroll" && stack.length === 1 && stack[0]!.part?.cls === "pane-section";
+    const depth = stack.filter((e) => !e.through).length;
     let part: OutlinePart | null = null;
     if (depth === 0) { part = { tag, cls, ...(id ? { id } : {}) }; top.push(part); }
-    else if (depth === 1 && stack[0]!.part?.cls === "pane-section") { part = { tag, cls, ...(id ? { id } : {}) }; (stack[0]!.part.parts ??= []).push(part); }
-    if (!m[4] && !VOID.has(tag)) stack.push({ part, tag });
+    else if (!through && depth === 1 && stack.find((e) => !e.through)!.part?.cls === "pane-section") { part = { tag, cls, ...(id ? { id } : {}) }; (stack.find((e) => !e.through)!.part!.parts ??= []).push(part); }
+    if (!m[4] && !VOID.has(tag)) stack.push({ part, tag, ...(through ? { through } : {}) });
   }
   return top;
 }
