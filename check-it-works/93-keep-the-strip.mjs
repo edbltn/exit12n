@@ -40,7 +40,7 @@ const read = (page) => page.evaluate(() => {
   return {
     strip: strip && !strip.hidden ? box(strip) : null, bar: box(document.getElementById("toolbar")), rail: rail && !rail.dataset.closed ? box(rail) : null, canvas: box(document.querySelector("#scene canvas")),
     rows, windowsTop: getComputedStyle(document.documentElement).getPropertyValue("--windows-top"),
-    suggestion: sug ? { text: sug.querySelector("#suggest-words")?.textContent ?? "", plus: !!sug.querySelector("#suggest-plus"), minus: !!sug.querySelector("#suggest-minus"), go: !!sug.querySelector("#suggest-go"), close: !!sug.querySelector("#suggest-close"), box: box(sug), w: innerWidth } : null,
+    suggestion: sug ? { text: sug.querySelector("#suggest-words")?.textContent ?? "", plus: !!sug.querySelector("#suggest-plus"), minus: !!sug.querySelector("#suggest-minus"), go: !!sug.querySelector("#suggest-go"), close: !!sug.querySelector("#suggest-close"), words: (() => { const e = sug.querySelector("#suggest-words"); const r = e?.getBoundingClientRect(); return r ? { w: r.width, whole: e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1, visible: getComputedStyle(e).visibility !== "hidden" && !!e.textContent.trim() } : null; })(), box: box(sug), w: innerWidth } : null,
     view: rail?.dataset.view ?? null, scrollW: document.documentElement.scrollWidth, w: innerWidth, h: innerHeight,
   };
 });
@@ -96,6 +96,7 @@ for (const w of widths) {
     const v1 = await read(page);
     const bar = v1.bar, strip = v1.strip, sug = v1.suggestion;
     say(!!sug && /^Vote on /.test(sug.text) && sug.plus && sug.minus && sug.close && !sug.go, `${kind}: after one placement the strip says "${sug?.text}" with + and − and an X`, JSON.stringify(sug && { ...sug, box: undefined }));
+    say(!!sug?.words && sug.words.w > 40 && sug.words.visible && sug.words.whole, `${kind}: the suggestion's words have a width (${Math.round(sug?.words?.w ?? 0)} px) and show`, JSON.stringify(sug?.words));
     const one = stacked(v1);
     say(one.bad.length === 0, `${kind}: with no notice the suggestion is the strip's one box`, JSON.stringify(one));
     say(!!strip && Math.abs(strip.l - bar.l) < 1.5 && Math.abs(strip.w - bar.w) < 1.5 && strip.t >= bar.b - 1 && strip.t - bar.b <= 12, `${kind}: the strip is as wide as the bar and directly under it`, JSON.stringify({ bar: [bar.l, bar.b, bar.w], strip: strip && [strip.l, strip.t, strip.w] }));

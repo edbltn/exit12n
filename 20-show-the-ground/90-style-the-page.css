@@ -1096,8 +1096,8 @@ body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: bl
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
 body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
 body[data-one-bar] .strip-label { flex: 1 1 100%; margin: 0; }
-body[data-one-bar] .strip-words { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: var(--space-2); }
+body[data-one-bar] .strip-words { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: auto; padding-top: var(--space-1); }
 body[data-one-bar] .strip-actions .pane-vote { margin-top: 0; }
 body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; }
 /* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
