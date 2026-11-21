@@ -208,9 +208,10 @@
    "expect": {
     "selected": [
      "A",
-     "E"
+     "C",
+     "D"
     ],
-    "votesPlaced": 5,
+    "votesPlaced": 6,
     "scores": {
      "A": 3,
      "B": 3,
@@ -277,7 +278,8 @@
     "phase": 2,
     "selected": [
      "A",
-     "E"
+     "C",
+     "D"
     ]
    },
    "ghosts": false
@@ -293,7 +295,8 @@
     "phase": 2,
     "selected": [
      "A",
-     "E"
+     "C",
+     "D"
     ]
    },
    "ghosts": false
@@ -309,7 +312,8 @@
     "phase": 2,
     "selected": [
      "F",
-     "E"
+     "C",
+     "D"
     ]
    },
    "ghosts": false
@@ -340,7 +344,8 @@
     "phase": 1,
     "selected": [
      "A",
-     "E"
+     "C",
+     "D"
     ]
    },
    "ghosts": false

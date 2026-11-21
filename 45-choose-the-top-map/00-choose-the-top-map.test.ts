@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TopGhost, TopOptions, TopProposal, TopVote } from "./05-define-the-contract";
+import { DEFAULT_TOP_OPTIONS } from "./05-define-the-contract";
 import { chooseTopMap, topInputOf } from "./00-choose-the-top-map";
 import { OverlapTable } from "./10-measure-the-overlaps";
 import fixture from "./fixtures/worked-example.json";
@@ -49,8 +50,8 @@ describe("the worked example (plan section 5)", () => {
     const [proposals, votes] = inputs({ ghosts: false, phase2: false });
     const moveD = (x: number) => proposals.map((p) => (p.id === "D" ? { ...p, coords: [[x, 0, 0] as const], geometryKey: `D at ${x}` } : p));
     // D (1 vote) beside C (2): when they do not conflict both show; when they do, C wins and D goes
-    expect(chooseTopMap(moveD(11.8).filter(p => p.id === "C" || p.id === "D"), votes, []).selected).toContain("D");
-    expect(chooseTopMap(moveD(11.79).filter(p => p.id === "C" || p.id === "D"), votes, []).selected).not.toContain("D");
+    expect(chooseTopMap(moveD(11.8), votes, []).selected).toContain("D");
+    expect(chooseTopMap(moveD(11.79), votes, []).selected).not.toContain("D");
   });
 });
 
@@ -120,13 +121,13 @@ describe("the front door", () => {
       ({ id, createdAt: t, phase: 1, kind: "point", shape: "square", widthM: 4, coords: [[0, 0, 0]], removal, geometryKey: "sq4" });
     const props = [sq("plaza", false, 1), sq("road-gone", true, 2), sq("bench", false, 3)];
     const votes: TopVote[] = ["plaza", "road-gone", "bench"].map((proposalId, i) => ({ userId: `u${i}`, proposalId, dir: 1, phase: 1 }));
-    expect(chooseTopMap(props, votes, []).selected).toEqual(["bench", "road-gone"]);
+    expect(chooseTopMap(props, votes, []).selected).toEqual(["plaza", "road-gone"]);
   });
 
   it("drops an id that arrives twice, keeping the newest copy", () => {
     const [proposals, votes] = inputs({ ghosts: false, phase2: false });
     const older = { ...proposals[2]!, id: "A", createdAt: -5, coords: [[50, 50, 0] as const], geometryKey: "old A" };
-    expect(chooseTopMap([older, ...proposals], votes, []).selected).toEqual(chooseTopMap(proposals, votes, []).selected);
+    expect(chooseTopMap([older, ...proposals], votes, []).selected).toEqual(["A", "C", "D"]);
   });
 
   it("gives the same output for any input order", () => {
@@ -202,28 +203,36 @@ describe("the adapter", () => {
   });
 });
 
-describe("linked support and the visitor draw (Eric, 11/21)", () => {
+describe("linked support and the DFS tie (Eric, 11/21 16:53)", () => {
   const proposals: TopProposal[] = ["a", "b", "c"].map((id, i) => ({ id, createdAt: i, phase: 1, kind: "point", shape: "square", widthM: 2, coords: [[0, 0, 0]], removal: false, geometryKey: id }));
   const ghost = (proposalId: string, userId: string): TopGhost => ({ proposalId, userId, jointId: "j", members: ["a", "b", "c"], phase: 1 });
+  const direct: TopVote[] = proposals.map(p => ({ proposalId: p.id, userId: "direct", dir: 1, phase: 1 }));
   it("lets zero-cast linked proposals win and includes their pending support in the displayed count", () => {
-    const r = chooseTopMap(proposals, [], [ghost("b", "u"), ghost("b", "v"), ghost("a", "w")], { seed: "visitor" });
+    const r = chooseTopMap(proposals, [], [ghost("b", "u"), ghost("b", "v"), ghost("a", "w")]);
     expect(r.selected).toEqual(["b"]); expect(r.scores.b).toBe(2); expect(r.inherited.b).toBe(2);
   });
-  it("prefers pending linked votes after cast votes, not a lucky draw", () => {
-    const votes: TopVote[] = proposals.map(p => ({ proposalId: p.id, userId: "direct", dir: 1, phase: 1 }));
-    for (let seed = 0; seed < 50; seed++) expect(chooseTopMap(proposals, votes, [ghost("b", "u")], { seed: String(seed) }).selected).toEqual(["b"]);
+  it("breaks a cast-vote tie toward the proposal whose map shows more votes, its pending linked support included", () => {
+    const r = chooseTopMap(proposals, direct, [ghost("b", "u")]);
+    expect(r.selected).toEqual(["b"]); expect(r.scores.b).toBe(2); expect(r.branchPoints).toBe(1);
   });
-  it("is stable across reloads/input order and gives every tied proposal a fair chance", () => {
-    const votes: TopVote[] = proposals.map(p => ({ proposalId: p.id, userId: "direct", dir: 1, phase: 1 }));
-    const wins: Record<string, number> = { a: 0, b: 0, c: 0 };
-    for (let seed = 0; seed < 900; seed++) {
-      const opts = { seed: String(seed) };
-      const r = chooseTopMap(proposals, votes, [], opts);
-      expect(chooseTopMap([...proposals].reverse(), votes, [], opts)).toEqual(r);
-      wins[r.selected[0]!]!++;
+  it("gives a full tie to the earliest proposal, whoever looks: no seed or browser id reaches the selection", () => {
+    expect(Object.keys(DEFAULT_TOP_OPTIONS)).not.toContain("seed");
+    const first = chooseTopMap(proposals, direct, []);
+    expect(first.selected).toEqual(["a"]);
+    for (let i = 0; i < 50; i++) {
+      // a stray seed (what the page used to pass: the browser's voter id) changes nothing
+      const opts = { seed: `browser-${i}` } as TopOptions;
+      expect(chooseTopMap(proposals, direct, [], opts)).toEqual(first);
+      expect(chooseTopMap([...proposals].reverse(), [...direct].reverse(), [], opts)).toEqual(first);
     }
-    for (const n of Object.values(wins)) expect(n).toBeGreaterThan(230);
-    for (const n of Object.values(wins)) expect(n).toBeLessThan(370);
+  });
+  it("shows two visitors with the same turn and the same data the same map", () => {
+    const theirs = proposals.map(p => ({ ...p, authorId: `author-${p.id}`, phase: 0 }));
+    const votes = direct.map(v => ({ ...v, phase: 0 }));
+    const maps = Array.from({ length: 40 }, (_, i) =>
+      chooseTopMap(theirs, votes, [], { viewerId: `visitor-${i}`, viewerOwnIds: [], phase: 1, seed: `device-${i}` } as TopOptions));
+    for (const m of maps) expect(m.selected).toEqual(["a"]);
+    for (const m of maps) expect(m).toEqual(maps[0]);
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResolvedOptions, TopGhost, TopVote } from "./05-define-the-contract";
 import { DEFAULT_TOP_OPTIONS } from "./05-define-the-contract";
 import { VoteBook } from "./20-count-the-votes";
-import { chooseOnGraph, drawRank } from "./30-place-the-proposals";
+import { chooseOnGraph } from "./30-place-the-proposals";
 import { rng } from "./check-it-works/05-make-random-maps";
 
 interface Case {
@@ -41,7 +41,10 @@ function randomCase(seed: number, n: number, opts: { phases?: number; density?: 
   return { n, ids, conflicts, phaseOf, votes, ghosts };
 }
 
-/** Independent reference: recompute raw votes and pending support at every step, without incremental caches. */
+/** The definition, by brute force: scores recomputed from the raw votes, every tie branched, no split, no memo.
+ *  Today's rules on top of the 11/19 spec (Eric, 11/21): a proposal at zero with linked support still pending stays
+ *  eligible, and a branch is worth the votes its map shows: each placed proposal's count with all its linked support
+ *  (what a selected proposal displays), so pending support counts in the search, not as a separate rule. */
 function reference(c: Case, k: number, o: ResolvedOptions): Set<number> {
   const counted = (ph: number, j: number) => (o.phaseVotes === "upto" ? ph <= j : ph === j);
   const conflict = (a: number, b: number) => c.conflicts[a]!.includes(b);
@@ -82,11 +85,14 @@ function reference(c: Case, k: number, o: ResolvedOptions): Set<number> {
           R = R.filter((q) => q !== p && !conflict(p, q));
           continue;
         }
-        T.sort((a, b) => pending(b) - pending(a) || drawRank(o.seed, j, c.ids[a]!) - drawRank(o.seed, j, c.ids[b]!) || c.ids[a]!.localeCompare(c.ids[b]!));
-        const p = T[0]!;
-        S = new Set(S).add(p);
-        added = [...added, p];
-        R = R.filter(q => q !== p && !conflict(p, q));
+        let best: Out | null = null;
+        let bestV = -Infinity;
+        for (const t of T) {
+          const out = run(new Set(S).add(t), R.filter((q) => q !== t && !conflict(t, q)), [...added, t]);
+          const v = out.added.reduce((s, p) => s + score(p, out.S, j, true), 0);
+          if (v > bestV || (v === bestV && out.added.length > best!.added.length)) (best = out), (bestV = v);
+        }
+        return best!;
       }
     };
     return run(new Set(S0), R0, []).S;
@@ -107,7 +113,7 @@ const run = (c: Case, k: number, o: Partial<ResolvedOptions> = {}) => {
 const sorted = (s: Iterable<number>) => [...s].sort((a, b) => a - b);
 
 describe("placing on a conflict graph", () => {
-  it("equals the raw-vote reference for N ≤ 10, under every switch", () => {
+  it("equals the exhaustive search for N ≤ 10, under every switch", () => {
     let branched = 0;
     for (let seed = 1; seed <= 300; seed++) {
       const n = 3 + (seed % 8);
@@ -126,7 +132,7 @@ describe("placing on a conflict graph", () => {
     expect(branched).toBeGreaterThan(100); // the cases really do tie
   });
 
-  it("equals the raw-vote reference on tie-heavy cases with many joints", () => {
+  it("equals the exhaustive search on tie-heavy cases with many joints", () => {
     // one + per proposal from its own author, so nearly everything ties; joints so placed members gain ghost votes
     for (let seed = 5000; seed < 7000; seed++) {
       const c = randomCase(seed, 5 + (seed % 6), { density: 0.45, joints: 4 });
@@ -138,18 +144,73 @@ describe("placing on a conflict graph", () => {
     }
   });
 
-  it("prefers conditional support without looking ahead to a later partner", () => {
-    // X and A tie (2) and conflict; C and B tie (1) and conflict. g voted for {A, B} together, on A only. Branch X: A is
-    // out, C and B are equal, C (earlier) wins: 3 votes. Branch A: placing B lifts A to 3, so B wins: 4 votes. The tie
-    // between C and B looks the same in both branches unless A's state is part of what is remembered.
-    const ids = ["X", "A", "C", "B"];
-    const c: Case = {
-      n: 4, ids, conflicts: [[1], [0], [3], [2]], phaseOf: [1, 1, 1, 1],
-      votes: [["u1", "X"], ["u2", "X"], ["u3", "A"], ["u4", "A"], ["u5", "C"], ["u6", "B"]].map(([userId, proposalId]) => ({ userId: userId!, proposalId: proposalId!, dir: 1 as const, phase: 1 })),
-      ghosts: [{ userId: "g", proposalId: "A", jointId: "j", members: ["A", "B"], phase: 1 }],
-    };
-    expect(run(c, 1).selected).toContain(1);
-    expect(sorted(run(c, 1).selected)).toEqual(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS)));
+  const named = (ids: string[], conflicts: number[][], votes: [string, string][], ghosts: TopGhost[] = []): Case => ({
+    n: ids.length, ids, conflicts, phaseOf: ids.map(() => 1), ghosts,
+    votes: votes.map(([userId, proposalId]) => ({ userId, proposalId, dir: 1 as const, phase: 1 })),
+  });
+
+  it("searches a tie through its cascade: placing A lifts B over C's score, and B leaves room for D", () => {
+    // X and A tie (3) and conflict. C (2) conflicts with B and D; g voted for {A, B} together, on B only, so B is 1
+    // until A is in. Branch X: C goes in and shuts out B and D, 5 votes. Branch A: B rises to 2 and ties with C; B's
+    // branch lets D in too: A 3 + B 2 + D 1 = 6. The earlier X loses to A.
+    const c = named(["X", "A", "C", "B", "D"], [[1], [0], [3, 4], [2], [2]],
+      [["u1", "X"], ["u2", "X"], ["u9", "X"], ["u3", "A"], ["u4", "A"], ["u10", "A"], ["u5", "C"], ["u6", "C"], ["u7", "B"], ["u8", "D"]],
+      [{ userId: "g", proposalId: "B", jointId: "j", members: ["A", "B"], phase: 1 }]);
+    expect(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS))).toEqual([1, 3, 4]);
+    expect(sorted(run(c, 1).selected)).toEqual([1, 3, 4]);
+    expect(run(c, 1).branchPoints).toBeGreaterThanOrEqual(2);
+  });
+
+  it("takes pending linked support into the tie: a conflicting tie goes to the one whose map shows more votes", () => {
+    // P and Q tie on cast votes (2) and conflict; g's vote on P is linked with Z, which Y (3) shuts out, so it never
+    // switches on in the ranking. Placed, P shows 3 (2 + g's linked vote), Q 2: the map with P shows more.
+    const c = named(["Q", "P", "Y", "Z"], [[1], [0], [3], [2]],
+      [["u1", "Q"], ["u2", "Q"], ["u3", "P"], ["u4", "P"], ["u5", "Y"], ["u6", "Y"], ["u7", "Y"], ["u8", "Z"]],
+      [{ userId: "g", proposalId: "P", jointId: "j", members: ["P", "Z"], phase: 1 }, { userId: "g", proposalId: "Z", jointId: "j", members: ["P", "Z"], phase: 1 }]);
+    expect(sorted(run(c, 1).selected)).toEqual([1, 2]);
+    expect(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS))).toEqual([1, 2]);
+  });
+
+  it("weighs pending support against the rest of the map, not before it: more votes placed elsewhere win the tie", () => {
+    // P (2, and 1 linked vote pending) and Q (2) tie and conflict; P also shuts out R and S (1 each). Branch P shows
+    // 3 votes, branch Q shows 2 + 1 + 1 = 4. The 13:00 rule (pending support first) would have taken P.
+    const c = named(["P", "Q", "R", "S", "Z", "Y"], [[1, 2, 3], [0], [0], [0], [5], [4]],
+      [["u1", "P"], ["u2", "P"], ["u3", "Q"], ["u4", "Q"], ["u5", "R"], ["u6", "S"], ["u7", "Y"], ["u8", "Y"], ["u9", "Y"]],
+      [{ userId: "g", proposalId: "P", jointId: "j", members: ["P", "Z"], phase: 1 }, { userId: "g", proposalId: "Z", jointId: "j", members: ["P", "Z"], phase: 1 }]);
+    expect(sorted(run(c, 1).selected)).toEqual([1, 2, 3, 5]);
+    expect(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS))).toEqual([1, 2, 3, 5]);
+  });
+
+  it("never lets pending support beat cast votes: it only weighs inside a tie", () => {
+    // X (2 cast) against Y (1 cast and 3 linked votes pending, their partner shut out): X has the higher score
+    const c = named(["X", "Y", "W", "Z"], [[1], [0], [3], [2]],
+      [["u1", "X"], ["u2", "X"], ["u3", "Y"], ["u4", "W"], ["u5", "W"]],
+      ["g1", "g2", "g3"].flatMap((userId) => ["Y", "Z"].map((proposalId) => ({ userId, proposalId, jointId: "j", members: ["Y", "Z"], phase: 1 }))));
+    expect(sorted(run(c, 1).selected)).toEqual([0, 2]);
+  });
+
+  it("keeps a zero-vote proposal with pending linked support eligible, and leaves an unsupported one out", () => {
+    // A and B have no cast votes; h's vote is linked on {A, C}; C (1) conflicts with D (2), so C is out and h's vote
+    // on A never switches on. A still goes in (its map shows h's vote); B, with nothing, does not.
+    const c = named(["A", "B", "C", "D"], [[], [], [3], [2]], [["u1", "C"], ["u2", "D"], ["u3", "D"]],
+      [{ userId: "h", proposalId: "A", jointId: "j", members: ["A", "C"], phase: 1 }, { userId: "h", proposalId: "C", jointId: "j", members: ["A", "C"], phase: 1 }]);
+    expect(sorted(run(c, 1).selected)).toEqual([0, 3]);
+    expect(sorted(reference(c, 1, DEFAULT_TOP_OPTIONS))).toEqual([0, 3]);
+  });
+
+  it("equals the exhaustive search on parts big enough for the score buckets (24 members and more)", () => {
+    let big = 0;
+    for (let seed = 9000; seed < 9060; seed++) {
+      const c = randomCase(seed, 26 + (seed % 20), { density: 0.07, joints: 3 });
+      for (const ghosts of ["after", "always"] as const) {
+        const o = { ...DEFAULT_TOP_OPTIONS, ghosts, phases: "pool" as const };
+        const got = run(c, 1, o);
+        big += got.branchPoints;
+        expect(sorted(got.selected), `seed ${seed} ${ghosts}`).toEqual(sorted(reference(c, 1, o)));
+        expect(sorted(run(c, 1, { ...o, split: false }).selected), `seed ${seed} ${ghosts} unsplit`).toEqual(sorted(got.selected));
+      }
+    }
+    expect(big).toBeGreaterThan(20);
   });
 
   it("gives the same answer split into unlinked parts as unsplit", () => {
@@ -168,11 +229,11 @@ describe("placing on a conflict graph", () => {
     const c: Case = { n: 4, ids: ["a", "b", "c", "d"], conflicts: [[1], [0], [3], [2]], phaseOf: [1, 1, 1, 1], ghosts: [],
       votes: ["a", "b", "c", "d"].map((id) => ({ userId: "u", proposalId: id, dir: 1 as const, phase: 1 })) };
     expect(run(c, 1).branchPoints).toBe(2);
-    expect(run(c, 1).selected).toHaveLength(2);
-    expect(sorted(run(c, 1, { split: false }).selected)).toEqual(sorted(run(c, 1).selected));
+    expect(sorted(run(c, 1).selected)).toEqual([0, 2]);
+    expect(sorted(run(c, 1, { split: false }).selected)).toEqual([0, 2]);
   });
 
-  it("needs no DFS budget on a dense grid and stays deterministic", () => {
+  it("falls back past the budget, says so, and is deterministic", () => {
     // a 12 × 12 grid of tied proposals, each conflicting with its four neighbours: far more states than the budget
     const side = 12;
     const n = side * side;
@@ -190,7 +251,7 @@ describe("placing on a conflict graph", () => {
     const a = run(c, 1);
     const ms = performance.now() - t0;
     const b = run(c, 1);
-    expect(a.approximate).toBe(false);
+    expect(a.approximate).toBe(true);
     expect(a.selected).toEqual(b.selected);
     expect(ms).toBeLessThan(2000);
     // still a valid top map: nothing selected conflicts, and everything left out conflicts with something selected
@@ -199,7 +260,7 @@ describe("placing on a conflict graph", () => {
     for (let p = 0; p < n; p++) if (!on.has(p)) expect(conflicts[p]!.some((q) => on.has(q))).toBe(true);
     // a tiny budget too
     const tiny = run(c, 1, { budget: 3 });
-    expect(tiny.approximate).toBe(false);
+    expect(tiny.approximate).toBe(true);
     expect(run(c, 1, { budget: 3 }).selected).toEqual(tiny.selected);
   });
 });
