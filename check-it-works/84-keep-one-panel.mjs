@@ -346,8 +346,8 @@ async function run(kind, spots) {
     const touchAction = await page.evaluate(() => getComputedStyle(document.getElementById("draw-card")).touchAction);
     const cdp = await page.context().newCDPSession(page);
     const swipe = async (dx) => {
-      // (the proposal's name is the window's title since 2026-11-21: the card's own first line is what it is)
-      const b = await page.locator("#draw-card #card-what, #draw-card .name").first().boundingBox();
+      // (the proposal's name is the window's title since 2026-11-21: the card's own first line is what it is, or its family and author)
+      const b = await page.locator("#draw-card #card-what, #draw-card #card-meta, #draw-card .name").first().boundingBox();
       const x = b.x + b.width / 2, y = b.y + b.height / 2, send = (type, px) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: px, y }] });
       await send("touchStart", x); for (let i = 1; i <= 8; i++) await send("touchMove", x + (dx * i) / 8); await send("touchEnd", x);
     };

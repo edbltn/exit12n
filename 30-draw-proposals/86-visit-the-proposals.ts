@@ -639,5 +639,8 @@ function wireThePanel(w: PanelWiring): Visits {
     step: (dir) => { const next = stepThrough(top().map((s) => s.id), app.state.selectedSubmissionId, dir); if (next) void visit(next).catch((e: unknown) => report(e, "Opening the proposal")); },
   });
   void escapeHtml; void sameView; void _PanelStack; void onMap;
+  // the view the page opened on may be the person's other one (an address kept from before signing in: ?panel=sign-in
+  // once signed in): 80 drew before this step listened, so land it now
+  if (chrome.bar) landMine();
   return { visit, flyTo, top: () => top().map((s) => s.id), linkTo: w.linkTo, get lastFlight() { return w.lastFlight(); } };
 }
