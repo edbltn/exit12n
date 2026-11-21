@@ -142,9 +142,10 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .segs { display: flex; }
 .card .segs { flex: 1; }
 /* one surface for every control: the plate's own background and a hairline; the primary action a stronger line */
-.primary { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--ink); background: none; color: var(--ink-strong); font-weight: var(--weight-strong); cursor: pointer; white-space: nowrap; flex: none; }
+.primary { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--accent); border-radius: var(--bar-radius); background: none; color: var(--accent); cursor: pointer; white-space: nowrap; flex: none; }
 .primary:hover { background: var(--hover-bg); }
-.seg { height: var(--control-compact); padding: 0 10px; border: 1px solid var(--hairline); background: none; cursor: pointer; white-space: nowrap; }
+.seg { height: var(--control-compact); padding: 0 10px; border: 1px solid var(--plate-line); border-radius: 0; background: none; cursor: pointer; white-space: nowrap; }
+.seg:first-child { border-radius: var(--bar-radius) 0 0 var(--bar-radius); } .seg:last-child { border-radius: 0 var(--bar-radius) var(--bar-radius) 0; }
 .card .seg { flex: 1; }
 .seg:hover { background: var(--hover-bg); }
 .seg + .seg { border-left: 0; }
@@ -164,8 +165,9 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .cast .down { color: var(--color-end); } .cast .up { color: var(--color-start); }
 .cast .down:hover { background: var(--color-end-wash); } .cast .up:hover { background: var(--color-start-wash); }
 .cast .down[aria-pressed="true"] { background: var(--color-end); color: var(--paper); } .cast .up[aria-pressed="true"] { background: var(--color-start); color: var(--paper); }
-.textbtn { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--hairline); background: none; cursor: pointer; font-size: var(--font-secondary); white-space: nowrap; flex: none; }
+.textbtn { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; cursor: pointer; font-size: var(--font-secondary); white-space: nowrap; flex: none; }
 .textbtn:hover { background: var(--hover-bg); }
+.textbtn.primary { border-color: var(--accent); color: var(--accent); }
 
 /* the hotspot card (55) on the selection card's system: the same head (its tools 28 px icon buttons), blocks 12 apart,
    the ranked list as 32 px rows, Export and Back on the grid */
@@ -211,7 +213,7 @@ a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; c
 #draw-card .caption { font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; opacity: .55; }
 #draw-card .field .grow { flex: 1; }
 /* × closes: 28 px, no border, on the head's middle line */
-.card .head .close, .plate .close { width: 28px; height: 28px; flex: none; padding: 0; border: 0; background: none; cursor: pointer; font-size: var(--font-title); line-height: 1; color: var(--ink); }
+.card .head .close, .plate .close { width: 28px; height: 28px; flex: none; padding: 0; border: 0; border-radius: var(--bar-radius); background: none; cursor: pointer; font-size: var(--font-title); line-height: 1; color: var(--ink); }
 .plate .close { width: 44px; height: 44px; }   /* a 44 px target; the × is drawn at its own size in the middle */
 .plate .plate-head .close { margin: -8px -8px -8px 0; }
 .card .head .close:hover, .plate .close:hover { background: var(--hover-bg); color: var(--ink-strong); }
@@ -692,8 +694,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
    words, and "Put it where I'm standing" as wide as the screen. The same for every area: it follows the device's
    pointer, not the area (2026-11-15: one interface for both sites). */
 @media (pointer: coarse) { body { --control-height: 52px; --control-compact: 48px; --font-secondary: 16px; --font-caption: 14px; } }
-.tool.here { font-weight: var(--weight-strong); background: var(--accent); color: #1b1b1b; justify-content: center; }
-.tool.here:hover { background: color-mix(in srgb, var(--accent) 88%, white); }
+.tool.here { border-color: var(--accent); background: var(--plate-bg); color: var(--accent); justify-content: center; }
+.tool.here:hover { background: var(--plate-tint); }
 .caption.help { margin: 6px 0; line-height: 1.45; }
 .photo-img { display: block; max-width: 100%; max-height: 260px; margin: 4px 0 8px; }
 .photo-add .textbtn { display: inline-block; min-height: var(--control-compact); line-height: var(--control-compact); cursor: pointer; }
@@ -867,7 +869,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-actions .ss-glyph { display: none; }
 /* a proposal's card names it already (icon, name, its line): the panel's own title stays for a screen reader only */
 #rail[data-view="proposal"] .panel-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.panel-arrow, .panel-close { flex: none; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.panel-arrow, .panel-close { flex: none; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; border-radius: var(--bar-radius); background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 .panel-arrow:hover:not(:disabled), .panel-close:hover { background: var(--hover-bg); }
 .panel-arrow:disabled { opacity: .25; cursor: default; }
 .panel-grabber { display: none; }
@@ -940,15 +942,14 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 /* ── the one button (Eric, 2026-11-21: "make all buttons have similar branding / style"; 66-draw-a-map-button.ts) ───
    An icon button on the map, in the bar, the cluster and voice mode, in both areas: 44 px square, an 18 px icon, 4 px
    corners (--bar-radius), the plate's background and hairline. Pressed: the plate lifted and the ink's hairline.
-   Primary: the accent, once on a surface (data-primary). The page's one focus ring (:focus-visible, above) is its own. */
+   Primary: the accent's hairline and ink, once on a surface (data-primary), as the panel's .btn.primary. The page's one focus ring (:focus-visible, above) is its own. */
 .map-button { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: var(--bar-control); min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0;
   border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
   color: var(--ink-strong); font: inherit; line-height: 1; cursor: pointer; }
 .map-button svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 .map-button:hover:not(:disabled) { background: var(--plate-tint); }
 .map-button[aria-pressed="true"] { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); color: var(--ink-strong); }
-.map-button[data-primary="true"] { border-color: var(--accent); background: var(--accent); color: #1b1b1b; }
-.map-button[data-primary="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--ink-strong)); }
+.map-button[data-primary="true"] { border-color: var(--accent); color: var(--accent); }
 .map-button:disabled { opacity: .45; cursor: default; }
 .map-button .slash { display: none; }
 
@@ -1022,9 +1023,10 @@ body[data-one-bar] #map-cluster { position: absolute; z-index: var(--z-chrome); 
 body[data-one-bar] #map-line { position: absolute; z-index: var(--z-chrome); left: calc(var(--panel-inset-left, 0px) + (100% - var(--panel-inset-left, 0px) - var(--panel-inset-right, 0px)) / 2); bottom: var(--float-gutter); transform: translateX(-50%); display: flex; pointer-events: none; }
 body[data-one-bar] #map-line > * { pointer-events: auto; }
 /* while voice mode is up, its Send is the one primary on the screen: the line's accent steps back to the plain button */
-body[data-one-bar]:has(#voice-stage:not([hidden])) #map-line .tool.here { border-color: var(--plate-line); background: none; color: var(--ink-strong); font-weight: var(--weight-body); }
+body[data-one-bar]:has(#voice-stage:not([hidden])) #map-line .tool.here { border-color: var(--plate-line); color: var(--ink-strong); }
 body[data-one-bar] #map-line #tool-here-slot { display: flex; }
-body[data-one-bar] #map-line .tool.here { border-color: var(--accent); background: var(--accent); color: #1b1b1b; font-weight: var(--weight-strong); }
+body[data-one-bar] #map-line .tool.here { border-color: var(--accent); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); color: var(--accent); }
+body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
 body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--bar-control) + var(--bar-gap)); }
 
 @media (min-width: 901px) {
@@ -1066,7 +1068,7 @@ body[data-one-bar] .admin-debug { margin: 0; padding: var(--space-1) var(--space
 body[data-one-bar] .admin-debug > div { display: flex; justify-content: space-between; gap: var(--space-3); }
 body[data-one-bar] .admin-debug dt { flex: none; opacity: .7; }
 body[data-one-bar] .admin-debug dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; color: var(--ink-strong); -webkit-user-select: text; user-select: text; }
-body[data-one-bar] .admin-trash { flex: none; display: inline-grid; place-items: center; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+body[data-one-bar] .admin-trash { flex: none; display: inline-grid; place-items: center; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; border-radius: var(--bar-radius); background: none; color: var(--ink); cursor: pointer; }
 body[data-one-bar] .admin-trash:hover { background: var(--hover-bg); color: var(--ink-strong); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) { display: flex; align-items: center; gap: var(--space-1); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-open) { flex: 1 1 auto; width: auto; min-width: 0; margin-right: 0; }
