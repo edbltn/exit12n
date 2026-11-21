@@ -92,6 +92,32 @@ export interface AppEvents {
   status: Status;
 }
 
+
+/** How long the server may stay unreachable before the page says so (one calm line, once). */
+export const OUTAGE_MS = 20_000;
+export const NO_SERVER = "Can't reach the server. Your changes are kept and will be sent when it's back.";
+/** A request that never got an answer: the browser's own wording differs (Chrome "Failed to fetch", Safari "Load failed",
+ *  Firefox "NetworkError…"), and the store's own timeout says "no answer in 8 s". */
+export function isNetworkFailure(e: unknown): boolean {
+  return e instanceof Error && (e.name === "NoAnswerError" || /failed to fetch|load failed|networkerror|network request failed|no answer in/i.test(e.message));
+}
+/** When the next try is, after this many failed tries in a row: 3 s, 3 s, 6 s, 12 s, then every 15 s. */
+export function retryDelayMs(failures: number): number { return Math.min(15_000, 3_000 * 2 ** Math.max(0, failures - 1)); }
+/** Work nobody asked for: a failed attempt is counted toward an outage and says nothing. */
+const BACKGROUND = new Set(["Refreshing the drawings", "Connecting to the votes API", "The live channel", "Photos", "What is there", "Choosing the top map", "Asking your name", "The tree models"]);
+/** What a visitor just did, said in words about it: what happens next. */
+const KEPT = "Your drawing is kept on this device and will be saved when the server is back.";
+const AGAIN = "That didn't go through. Please try again.";
+const ACTION_WORDS: Record<string, string> = {
+  "Saving the drawing": KEPT, "Drawing the path": KEPT, "Saving the line": KEPT, "Moving the shape": KEPT, "Resizing the shape": KEPT,
+  "Turning the shape": KEPT, "Shaping the shape": KEPT, "Reshaping the line": KEPT, "Copying the proposal": KEPT,
+  "Voting together": "Your vote didn't go through. Please try again.", "Voting on a nearby proposal": "Your vote didn't go through. Please try again.",
+  "Taking your + back": "Your + was not taken back. Please try again.",
+  "Saving your name": "Your name was not saved. Please try again.",
+  "Signing in": "Couldn't sign you in. Please try again.", "Signing out": "Couldn't sign you out. Please try again.", "Logging out": "Couldn't sign you out. Please try again.",
+  "Deleting the proposal": "The proposal was not deleted. Please try again.",
+};
+
 type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;
 
 export class App {
@@ -116,6 +142,7 @@ export class App {
 
   private emit<K extends keyof AppEvents>(event: K, value: AppEvents[K]): void {
     // A listener that throws is reported, and the others still hear the event.
+    if (event === "status") this.lastLine = (value as Status).text;
     for (const listener of this.listeners.get(event) ?? []) {
       try { (listener as Listener<K>)(value); } catch (e) { if (event === "status") console.error(e); else this.report(e, `while handling "${event}"`); }
     }
@@ -182,8 +209,37 @@ export class App {
   status(text: string, level: Status["level"] = "info", action?: Status["action"]): void { this.emit("status", action ? { level, text, action } : { level, text }); }
   clearStatus(): void { this.emit("status", { level: "info", text: "" }); }
 
-  /** Every caught error ends here: the console, the state (for the checks) and the status line. */
+  private outageTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastLine = "";
+  /** The line the network's trouble put up (the outage's, or an action's), so recovery clears that and no other. */
+  private netLine: string | null = null;
+
+  /** A request got no answer. Counted toward an outage: if nothing answers for OUTAGE_MS, one calm line says so. */
+  requestFailed(): void {
+    if (this.outageTimer) return;
+    this.outageTimer = setTimeout(() => { this.netLine = NO_SERVER; this.emit("status", { level: "error", text: NO_SERVER }); }, OUTAGE_MS);
+  }
+  /** The server answered: the outage's count ends and its line, if it is still the one shown, goes. */
+  requestAnswered(): void {
+    if (this.outageTimer) { clearTimeout(this.outageTimer); this.outageTimer = null; }
+    const line = this.netLine; this.netLine = null;
+    if (line && this.lastLine === line) this.clearStatus();
+  }
+
+  /** Every caught error ends here: the console, the state (for the checks) and the status line. A request that got no
+   *  answer never shows the browser's words: work nobody asked for is counted quietly, and what the visitor just did
+   *  is said in words about it. */
   report(error: unknown, context: string): void {
+    if (isNetworkFailure(error)) {
+      console.warn(`${context}: ${(error as Error).message}`);
+      this.requestFailed();
+      if (BACKGROUND.has(context)) return;
+      const text = ACTION_WORDS[context] ?? AGAIN;
+      this.state.error = `${context}: ${(error as Error).message}`;
+      this.netLine = text;
+      this.emit("status", { level: "error", text });
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     const text = `${context}: ${message}`;
     console.error(text, error);

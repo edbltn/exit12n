@@ -525,8 +525,7 @@ function wireThePanel(w: PanelWiring): Visits {
     jointHost.querySelectorAll<HTMLButtonElement>("[data-cond]").forEach((b) => b.addEventListener("click", () => cast([b.dataset.cond!], b.getAttribute("aria-pressed") === "true" ? 0 : 1)));
     jointHost.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.open!).catch((e: unknown) => report(e, "Opening the proposal")); }));
   }
-  /** Under the card's vote row, a quiet line when my vote on this proposal is conditional ("Your vote here is conditional:
-   *  in a group of 3"; the vote row itself says not voted); tapping it selects that group. The card re-renders whole, so
+  /** Under the card's vote row, a quiet line when my vote on this proposal is conditional ("Linked to Food truck: counts if it wins"; the vote row itself says not voted); tapping it selects that group. The card re-renders whole, so
    *  the line is put back after each render. */
   const cardEl = document.getElementById("draw-card");
   let painting = false;
@@ -542,7 +541,7 @@ function wireThePanel(w: PanelWiring): Visits {
       const note = got.note;
       if (note?.kind !== "conditional-in" || got.marks[id]?.kind === "direct") return;
       const group = joints.find((j) => j.id === note.jointId);
-      const line = Object.assign(document.createElement("button"), { type: "button", className: "my-note", id: "my-note", textContent: noteWords(note), title: "Select the group" });
+      const line = Object.assign(document.createElement("button"), { type: "button", className: "my-note", id: "my-note", textContent: noteWords(note, (i) => { const o = byId(i); return o ? nameOf(o) : undefined; }), title: "Select the linked proposals" });
       line.addEventListener("click", () => { if (group) selectIds(group.members); });
       vote.after(line);
     } finally { painting = false; noteObserver?.takeRecords(); }
@@ -567,7 +566,7 @@ function wireThePanel(w: PanelWiring): Visits {
         if ((s.kind === "vote-identical-instead" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "vote-identical-instead" || x.kind === "link-my-vote"))) keepMine();
         suggest();
       },
-      failed: (e, s) => report(e, s.title),
+      failed: (e) => report(e, "Voting on a nearby proposal"),
       outline: (ids) => tools.outlineSuggested?.(ids),
     });
     /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after. */

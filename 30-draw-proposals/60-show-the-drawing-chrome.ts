@@ -314,6 +314,23 @@ function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => str
   return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button>`)
     + (f.typesShown ? `<div class="${as === "pane" ? "pane-part " : ""}type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
 }
+/** The values a size slider can take: from `min` to `max`, 0.1 m apart under 5 m and 0.5 m apart above, the last one the
+ *  maximum itself. The slider moves over these by index (its own step is 1), so the arrow keys take one stop each. */
+export function sizeStops(min: number, max: number): number[] {
+  const out: number[] = [];
+  for (let v = min; v < max - 1e-9; v = Math.round((v + (v < 5 - 1e-9 ? 0.1 : 0.5)) * 10) / 10) out.push(v);
+  out.push(max);
+  return out;
+}
+/** A size slider (the line Width's look) with its value beside it in metres; the value is a number field, so tapping it
+ *  types an exact size. The slider's index runs over `sizeStops`; `data-min` and `data-max` are the type's own limits. */
+function sizeSlider(id: string, label: string, v: number, lim: { min: number; max: number }): string {
+  const stops = sizeStops(lim.min, lim.max);
+  let at = 0;
+  stops.forEach((s, i) => { if (Math.abs(s - v) < Math.abs(stops[at]! - v)) at = i; });
+  return `<input id="${id}" class="size" type="range" min="0" max="${stops.length - 1}" step="1" value="${at}" data-min="${lim.min}" data-max="${lim.max}" aria-label="${label} in metres" aria-valuetext="${v.toFixed(1)} m">`
+    + `<span class="qty"><input id="${id}-n" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${v.toFixed(1)}" aria-label="${label} in metres, exact">&nbsp;m</span>`;
+}
 /** The shaping rows: its type, and a place's shape (two equal halves) or a line's width (a slider from 0.1 m, its value
  *  at the right); a place's size and angle are the selection box's on the map, with its own readouts. On someone
  *  else's drawing a change is saved as my own version. */
@@ -329,8 +346,9 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
   const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
-  const metres = (id: string, label: string, v: number) => `<label class="qty" for="${id}">${label}&nbsp;<input id="${id}" type="number" inputmode="decimal" min="${lim.min}" max="${lim.max}" step="0.1" value="${+v.toFixed(1)}" aria-label="${label === "W" ? "Width" : "Length"} in metres">&nbsp;m</label>`;
-  const size = s.shape === "square" ? fieldRow("Size", `${metres("pop-w", "W", s.widthM)} · ${metres("pop-l", "L", lengthOf(s))}`) : "";
+  const size = s.shape === "square"
+    ? fieldRow("Width", sizeSlider("pop-w", "Width", s.widthM, lim), { forId: "pop-w" }) + fieldRow("Length", sizeSlider("pop-l", "Length", lengthOf(s), lim), { forId: "pop-l" })
+    : fieldRow("Size", sizeSlider("pop-s", "Size", s.widthM, lim), { forId: "pop-s" }); // a circle has one dimension: one slider
   return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
     { attrs: `role="radiogroup" aria-label="Shape"` }) + size;
 }
@@ -944,10 +962,35 @@ export class DrawingChrome {
       if (widthTimer) clearTimeout(widthTimer);
       widthTimer = setTimeout(() => style({ widthM: +width.value }), 400);
     });
-    // a square's W and L: each saved when it changes (Enter or leaving the field), about its centre
-    const w = card.querySelector<HTMLInputElement>("#pop-w"), l = card.querySelector<HTMLInputElement>("#pop-l");
-    const extent = () => { if (w && l && +w.value > 0 && +l.value > 0) this.act(t.setExtent({ widthM: +w.value, lengthM: +l.value, centre: null }), "Sizing the drawing"); };
-    w?.addEventListener("change", extent); l?.addEventListener("change", extent);
+    // a place's size sliders (W and L of a square, the one size of a circle): the object on the map follows the thumb (a
+    // quiet preview); letting go saves once, one history entry per drag; a run of arrow keys is saved once it rests; the
+    // value beside the slider takes an exact number, saved when it changes
+    const sized = (range: HTMLInputElement | null, apply: (quiet: boolean) => void) => {
+      const num = card.querySelector<HTMLInputElement>(`#${range?.id}-n`);
+      if (!range || !num) return;
+      const stops = sizeStops(+range.dataset.min!, +range.dataset.max!);
+      let dragging = false, timer: ReturnType<typeof setTimeout> | null = null;
+      range.addEventListener("pointerdown", () => { dragging = true; });
+      range.addEventListener("input", () => {
+        num.value = stops[+range.value]!.toFixed(1); range.setAttribute("aria-valuetext", `${num.value} m`);
+        apply(true);
+      });
+      range.addEventListener("change", () => {
+        if (timer) clearTimeout(timer);
+        if (dragging) { dragging = false; apply(false); } else timer = setTimeout(() => apply(false), 400);
+      });
+      num.addEventListener("change", () => {
+        const v = Math.min(+range.dataset.max!, Math.max(+range.dataset.min!, +num.value));
+        if (!(v > 0)) { num.value = stops[+range.value]!.toFixed(1); return; }
+        num.value = v.toFixed(1);
+        range.value = String(stops.reduce((at, s, i) => Math.abs(s - v) < Math.abs(stops[at]! - v) ? i : at, 0));
+        apply(false);
+      });
+    };
+    const val = (id: string) => +card.querySelector<HTMLInputElement>(`#${id}-n`)!.value;
+    const extent = (quiet: boolean) => this.act(t.setExtent({ widthM: val("pop-w"), lengthM: val("pop-l"), centre: null }, quiet), "Sizing the drawing");
+    sized(card.querySelector("#pop-w"), extent); sized(card.querySelector("#pop-l"), extent);
+    sized(card.querySelector("#pop-s"), (quiet) => this.act(t.setStyle({ widthM: val("pop-s") }, quiet), "Sizing the drawing"));
     const name = card.querySelector<HTMLInputElement>("#pop-name");
     name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
     name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
