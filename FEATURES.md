@@ -520,6 +520,33 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   all controls at 320–1280. Riverside also has the compact first mark, retaining its remaining bar and dock. Local
   preview: `preview.md`. Verify: 71's unit test, then locked 84/89/90 browser checks.
 
+## The 11/21 panes pass: one system for the menu and every pane (Exit 12N only)
+Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual hierarchy and sections ... redesign the panes
+to all look the same ... consistent visual hierarchy and sectioning". Riverside has no panel and is as it was.
+- One window, and everything opens in it: Menu, Top proposals, a proposal, several selected, Sign in or Account,
+  Hotspots, About this map, How to move the view, Admin. Each has the same header: its title, EXIT 12N on the title's
+  line (it gives way to a long title), and the close, an X at the far end. Back and Forward are the bar's.
+- A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
+  `79-style-the-panes.css`): a section is a quiet label and its rows, 24 px before it and none between its rows, no
+  line between two; five rows of one layout (go, do, switch, value, proposal); controls are the only things with a
+  line round them. Four type sizes, three inks, one accent (links and a view's primary action); the family swatches
+  are data. "On" is said one way, the drawn switch; my vote in a list is a word.
+- The menu is six named sections in the order a newcomer scans (`68-order-the-menu.ts`): You (one row: my name, with
+  Sign in or Account), Make (Add a proposal, Select and move, Select several), See (Top proposals, Hotspots), On the
+  map (Mine, Others', Trees, Buildings, Bridges, each a switch), Colours (the key), Help and about (How to move the
+  view, About this map, the download), and the build line last. The list of every proposal left it for Top proposals
+  (All proposals, with the eye that hides one).
+- Who I am is one view (supersedes the Mine shortcut above): signed out it is Sign in (one button, no sentence of why)
+  and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
+  my votes; Account adds Log out and Admin. `?panel=mine` lands there.
+- A proposal: the window's title is its name; then what it is, its family and author, the vote (− plain, + in the
+  accent, the tally beside it), Share, Copy, Details, and behind Details What it is, People, Other proposals here. On a
+  phone the vote is the sheet's foot and does not move when the sheet or Details opens.
+- Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
+  empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
+- Verify: `npx vitest run 20-show-the-ground/78-build-a-pane.test.ts 20-show-the-ground/68-order-the-menu.test.ts`
+  and each view's own test (`paneFaults` holds a view to the system's parts), then checks 84 to 90 on an isolated stack.
+
 ## Open decisions for Eric
 - Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in
   the 11/1 parkitecture report); until then the square is the outline and the stamp, the model paves the true rectangle.
