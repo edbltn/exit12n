@@ -135,7 +135,7 @@ try {
   say("The line", asleepLine === CONNECTING && wrong.length === 0,
     `with the map shown and the API still asleep the line says ${JSON.stringify(asleepLine)}${wrong.length ? `; it also said ${JSON.stringify(wrong)}` : "; it never said that part of the map is missing"}`);
   const last = every.at(-1);
-  say("Controls join", joined && last !== CONNECTING && !/Part of the map|did not load|not reachable/.test(last),
+  say("Controls join", joined && last !== CONNECTING && !/Part of the map|did not load|not reachable|Can't reach the server/.test(last),
     `${joined ? `the tools are in ${secs(after.seen.toolsAt - during.now)} after the API wakes` : "the tools, Add or the microphone did not come in"}; the bottom bar holds ${JSON.stringify(after.dock)}; the line ends as ${JSON.stringify(last)}`);
   const moved = Object.keys(during.rects).filter((k) => after.rects[k] !== during.rects[k]).map((k) => `${k}: ${during.rects[k]} → ${after.rects[k] ?? "gone"}`);
   say("Nothing moves", moved.length === 0, moved.length ? moved.join("; ") : `${Object.keys(during.rects).length} control(s) on screen before the API woke, each where it was after (${Object.keys(during.rects).join(", ")})`);
