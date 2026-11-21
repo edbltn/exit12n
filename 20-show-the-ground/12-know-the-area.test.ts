@@ -118,3 +118,16 @@ describe("the top map's switches", () => {
     expect(topMapSwitchesOf(null, "?phaseVotes=sometimes&ghosts=")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "stack" });
   });
 });
+
+describe("the final map's view (47-show-the-final-map)", () => {
+  it("is built by VITE_VIEW=final alone", async () => {
+    const { viewOf } = await import("./12-know-the-area");
+    expect(viewOf("final")).toBe("final");
+    expect(viewOf(undefined)).toBe("map");
+    expect(viewOf("Final")).toBe("map");
+  });
+  it("turns on the one bar and the top map, and nothing that places, selects several, signs in, suggests, phases or undoes", async () => {
+    const { FINAL_FEATURES } = await import("./12-know-the-area");
+    expect(Object.entries(FINAL_FEATURES).filter(([, on]) => on).map(([n]) => n).sort()).toEqual(["oneBar", "topMap"]);
+  });
+});

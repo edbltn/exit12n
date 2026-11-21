@@ -230,7 +230,11 @@ const started = startOnce(window as unknown as Starts, () => {
   const app = new App();
   const debug: DebugHandle = { state: app.state };
   window.exit12n = debug;
-  main(app, debug).catch((err: unknown) => {
+  // the static final map at /final/ (47) is the same bundle built with VITE_VIEW=final: its own front door, no editor
+  // (imported only in that branch, so the editor's own bundle carries none of it, not even its stylesheet)
+  (import.meta.env.VITE_VIEW === "final"
+    ? import("@show-the-final-map/00-show-the-final-map").then((m) => m.showTheFinalMap(app, debug as unknown as Record<string, unknown>))
+    : main(app, debug)).catch((err: unknown) => {
     app.setPhase("failed");
     app.report(err, "Failed to start");
   });

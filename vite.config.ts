@@ -24,6 +24,7 @@ export const storyAliases = {
   "@draw-proposals": here("./30-draw-proposals"),
   "@vote-on-proposals": here("./40-vote-on-proposals"),
   "@choose-the-top-map": here("./45-choose-the-top-map"),
+  "@show-the-final-map": here("./47-show-the-final-map"),
   "@find-hotspots": here("./50-find-hotspots"),
   "@show-hotspots": here("./55-show-hotspots"),
   "@describe-hotspots": here("./60-describe-hotspots"),

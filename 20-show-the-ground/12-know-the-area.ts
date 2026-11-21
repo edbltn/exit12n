@@ -106,8 +106,16 @@ export function featuresOf(area: Area | null): Features {
   if (!f.jointVotes) f.conditionalMarker = false;
   return f;
 }
+/** What this page is built as (VITE_VIEW): the editor ("map"), or the static final map served at /final/ ("final",
+ *  47-show-the-final-map: the map once every vote is counted, nothing to place, vote only). */
+export type View = "map" | "final";
+export function viewOf(value: string | undefined): View { return value === "final" ? "final" : "map"; }
+export const VIEW: View = viewOf(import.meta.env?.VITE_VIEW as string | undefined);
+/** The final map's features: the one bar (the editor's look) and the top map; nothing that places, selects several,
+ *  signs in, suggests, phases or undoes. */
+export const FINAL_FEATURES: Features = { ...Object.fromEntries(FEATURE_NAMES.map((n) => [n, false])) as Features, oneBar: true, topMap: true };
 /** This page's features. */
-export const FEATURES: Features = featuresOf(AREA);
+export const FEATURES: Features = VIEW === "final" ? { ...FINAL_FEATURES } : featuresOf(AREA);
 
 /** The top map's switches: Eric's answers (votes up to the phase, joint votes pending, phases stacked), then the area's
  *  defaults, then the address's `phaseVotes`, `ghosts` and `phases` (a value not known is ignored). */

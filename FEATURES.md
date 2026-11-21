@@ -510,6 +510,11 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - Staging holds a copy of production's proposals and votes (`70-deploy-the-prototype/65-copy-production-to-staging.sh`;
   production is only read). With them a newcomer at phase 1 opens on an empty Top ("Phase 1 of 29"): Eric's call below.
 
+## The static final map (11/21, Slack ts 1795298036.982509: "Deploy to prod, check it on a phone, and post the URL here")
+- A static final map at https://exit12n.org/final/ (11/21): the top map at the max phase (every proposal and vote counted), no placing, vote only; the map chooses again after a vote. Phone first. 47-show-the-final-map, published by `70-deploy-the-prototype/32-publish-the-final-map.sh` into its own folder of edbltn/exit12n-site (the root page and results/ untouched). Verify: `check-it-works/95-show-the-final-map.mjs --url https://exit12n.org/final/` (390 px and desktop: the map shows, no placing control, a tap opens For and Against, the API calls are GET /me, GET /submissions only).
+- The DFS tiebreak (11/21): ties among conflicting proposals go to the selection that lets the most votes show, joint votes cascading; no random draw. Already step 45's search on this lineage; confirmed by `47-show-the-final-map/10-choose-the-final-map.test.ts`.
+- One source for the results page (11/21 addendum): `https://exit12n.org/final/top-proposals.js` (`topProposals()`, the page's own function on the live feed) and `top-proposals.json` (the snapshot at publish), each row with id, title and type, place or path in local metres and lat/lon, footprint area, position along the ramp, land cover, votes for and against.
+
 ## Open decisions for Eric
 - Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in
   the 11/1 parkitecture report); until then the square is the outline and the stamp, the model paves the true rectangle.

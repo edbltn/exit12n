@@ -34,6 +34,9 @@ Give each drawing a proposal type (City Edit's NYC list and the meeting's own pr
 ### 45-choose-the-top-map
 Choose the top map: of the proposals competing for the same ground, show the most voted set that fits together, phase by phase (a phase is each person's next placement), counting a vote cast for several proposals together once one of them is in.
 
+### 47-show-the-final-map
+Show the final map at https://exit12n.org/final/: the top map at the last phase, every proposal and vote counted and its ties searched, where a visitor can only open a shown proposal and vote for or against it, and the same selection read only (a module and a snapshot beside the page) for the results page.
+
 ### 50-find-hotspots
 Stamp every drawing's footprint on one grid, carve each patch of overlapping drawings into clusters by its most voted types, paint the heat as agreement within a family, rank the clusters fairly, and give each an outline, a label and a vote summary.
 

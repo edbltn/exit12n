@@ -1,0 +1,30 @@
+/* The final map's own pieces (47): the line under the bar and a proposal's card. The editor's look (the plates of
+   20-show-the-ground/90-style-the-page.css): cyan for, red against. */
+.final-line {
+  position: fixed; left: var(--float-gutter); top: calc(var(--float-gutter) + var(--control-height) + var(--space-3)); z-index: var(--z-overlay);
+  margin: 0; max-width: min(520px, calc(100vw - 2 * var(--float-gutter))); font-size: var(--font-secondary); color: var(--ink);
+  text-shadow: 0 0 3px var(--paper), 0 0 6px var(--paper); pointer-events: none;
+}
+.final-card {
+  position: fixed; z-index: var(--z-dropdown); right: var(--float-gutter); top: calc(var(--float-gutter) + var(--control-height) + var(--space-3));
+  width: 340px; max-width: calc(100vw - 2 * var(--float-gutter)); box-sizing: border-box; padding: var(--space-4); -webkit-user-select: text; user-select: text;
+}
+.final-card[hidden] { display: none; }
+.final-card .final-close { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: none; border: 0; font-size: 22px; cursor: pointer; }
+.final-card .final-close:hover { background: var(--hover-bg); color: var(--ink-strong); }
+.final-card .final-title { margin: 0 40px var(--space-1) 0; font-size: var(--font-heading); font-weight: var(--weight-strong); color: var(--ink-strong); line-height: 1.3; }
+.final-card .final-kind, .final-card .final-state { margin: 0 0 var(--space-3); font-size: var(--font-secondary); color: color-mix(in srgb, var(--ink) 75%, transparent); }
+.final-card .final-note { margin: 0 0 var(--space-3); line-height: 1.5; }
+.final-card .final-votes { margin: 0 0 var(--space-3); }
+.final-card .final-state { margin: var(--space-3) 0 0; }
+.final-card .final-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.final-card .final-vote { height: var(--control-height); background: none; border: 1px solid var(--plate-line); cursor: pointer; font-weight: var(--weight-medium); }
+.final-card .final-for { color: var(--color-start); border-color: var(--color-start); }
+.final-card .final-against { color: var(--color-end); border-color: var(--color-end); }
+.final-card .final-for[aria-pressed="true"] { background: var(--color-start); color: var(--paper); }
+.final-card .final-against[aria-pressed="true"] { background: var(--color-end); color: var(--paper); }
+.final-card .final-vote:disabled { opacity: .6; cursor: progress; }
+@media (max-width: 900px) {
+  .final-card { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: none; max-height: 55vh; overflow: auto;
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
+}
