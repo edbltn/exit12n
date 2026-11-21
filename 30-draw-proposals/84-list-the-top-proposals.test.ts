@@ -42,16 +42,16 @@ import { paneFaults, paneOutline } from "@show-the-ground/78-build-a-pane";
 describe("the Top view", () => {
   const rows = [{ id: "a", name: "Bench", net: 5, inherited: 2, color: "#0a0" }, { id: "b", name: "Tree", net: 1, inherited: 0, color: "#0a0" }];
   const view = (o: Partial<Parameters<typeof topViewHtml>[0]> = {}) => topViewHtml({ rows, current: null, phase: 3, maxPhase: 5, phases: true, approximate: false, admin: false, ...o });
-  it("says a count with its inherited votes: +5, 2 inherited", () => {
-    expect(inheritedWords(5, 2)).toBe("+5, 2 inherited");
+  it("says a count with its inherited votes: +5, 2 linked", () => {
+    expect(inheritedWords(5, 2)).toBe("+5, 2 linked");
     expect(inheritedWords(5, 0)).toBe("+5");
-    expect(inheritedWords(0, 1)).toBe("0, 1 inherited");
+    expect(inheritedWords(0, 1)).toBe("0, 1 linked");
   });
   it("lists the rows, ranked, each opening its proposal", () => {
     const html = view({ current: "b" });
     expect(html).toMatch(/id="top-row-1"[^>]*data-id="a"/);
     expect(html).toMatch(/data-id="b"[^>]*aria-current="true"/);
-    expect(html).toContain("+5, 2 inherited");
+    expect(html).toContain("+5, 2 linked");
     expect(html).toMatch(/<button type="button" class="pane-row top-row" data-kind="proposal" id="top-row-1" data-id="a">/);
     expect(html).toMatch(/<span class="rank">1\.<\/span>/);
   });
