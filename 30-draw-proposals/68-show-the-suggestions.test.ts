@@ -5,7 +5,7 @@ import { areaName, inputFrom, listKey, seenAt, suggestionsHtml, type MapFacts } 
 
 const frame = { left: 0, top: 0, right: 1280, bottom: 800, covered: { left: 8, top: 60, right: 398, bottom: 700 } };
 const noop = { vote() {}, visitArea() {}, takeInstead() {}, link() {} };
-const facts = (over: Partial<MapFacts> = {}): MapFacts => ({ proposals: [], areas: [], frame, nearby: null, openId: null, dismissed: [], ...over });
+const facts = (over: Partial<MapFacts> = {}): MapFacts => ({ proposals: [], areas: [], frame, nearby: null, openIds: [], dismissed: [], ...over });
 
 describe("what of the map can be seen (Eric, 2026-11-21: \"vote on most voted visible proposal\")", () => {
   it("is a point inside the map's frame and not under the window", () => {
@@ -34,8 +34,10 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     expect(first).toMatchObject({ id: "vote:tree", kind: "vote-top-visible", proposalIds: ["tree"] });
   });
   it("leaves the proposal open in the window to its own vote: the next one is suggested", () => {
-    const input = inputFrom(facts({ proposals: [bench, tree], openId: "tree" }));
+    const input = inputFrom(facts({ proposals: [bench, tree], openIds: ["tree"] }));
     expect(chooseSuggestions({ ...input, ...noop })[0]).toMatchObject({ id: "vote:bench" });
+    // and so are the several selected: "Vote for all together" is that view's own action
+    expect(chooseSuggestions({ ...inputFrom(facts({ proposals: [bench, tree], openIds: ["tree", "bench"] })), ...noop })).toEqual([]);
   });
   it("with nothing in view, sends me to the nearest area with proposals that is not in view", () => {
     const areas = [

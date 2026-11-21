@@ -4,14 +4,13 @@
 // the hamburger's menu, under On the map; before, all of it was one "View" window. The list holds every proposal my turn
 // lets me see by net votes, each with an eye that hides it for this viewer. Seeds
 // three places of its own (each saved with its author's +), lifts one to +2 and brings one to 0 as another voter through
-// the API, reloads, and checks, through the page itself (both switches on, so the hotspots show; one + is enough for a
-// hotspot, and the drawing at 0, my + and one −, is contested, so never in the heat):
+// the API, reloads, and checks, through the page itself (both switches on):
 //   Window:    Top proposals holds the list (All proposals, with its count); the menu's sections are named, in order.
 //   Order:     the three rows come in net order (+2, +1, 0) in the list.
-//   Hide:      the +1's eye hides it: its object leaves the scene, it leaves the heat (no cluster holds it), its row
+//   Hide:      the +1's eye hides it: its object leaves the scene, its row
 //              stays, greyed, and its id is kept under `exit12n.hidden`.
-//   Reload:    after a reload it is still hidden (object, heat, greyed row).
-//   Show all:  the list's row "Show the 1 hidden" brings it back (object, heat, row) and empties the kept set.
+//   Reload:    after a reload it is still hidden (object, greyed row).
+//   Show all:  the list's row "Show the 1 hidden" brings it back (object, row) and empties the kept set.
 //   Switches:  the menu's Mine row, pressed with the menu open, turns Mine off (the pair says so, the status line says
 //              nothing is shown, my objects go, the menu stays open) and on again (they come back).
 //   Eyes:      (the name is from before) each of the two is a switch row: "on" is the drawn switch, in step with
@@ -52,17 +51,17 @@ try {
     if (r.request().method() !== "POST" || !/\/submissions$/.test(new URL(r.url()).pathname) || r.status() >= 300) return;
     pendingSeen.push(r.json().then((s) => { if (s?.id) created.add(s.id); }, () => {}));
   });
-  const ready = () => page.waitForFunction(() => !!window.exit12n?.tools && !!window.exit12n?.hotspots && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+  const ready = () => page.waitForFunction(() => !!window.exit12n?.tools && !!window.exit12n?.views && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
   await page.goto(url.toString(), { waitUntil: "load", timeout: 180_000 });
   await ready();
   me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
 
-  // three places of mine, far enough apart to be three clusters; both switches on (the hotspots show only with Others' on)
+  // three places of mine, far enough apart to be three separate proposals; both switches on
   // (three spots of editable ground far apart: the area is a strip along the parkway since 2026-11-21)
   const spots = (await spotsApart(page, 3, 110, 4)).map(({ lat, lon }) => ({ lat, lon }));
   const ids = await page.evaluate(async (spots) => {
-    const { tools, hotspots } = window.exit12n;
-    hotspots.setPair({ mine: true, others: true });
+    const { tools, views } = window.exit12n;
+    views.setPair({ mine: true, others: true });
     const place = async (typeId, p) => { tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId }); return (await tools.placeDot(p)).id; };
     const top = await place("add-tree", spots[0]);
     const mid = await place("add-bench", spots[1]);
@@ -75,13 +74,12 @@ try {
   await vote(ids.low, other, -1); // 0
   console.log(`seeded ${Object.keys(ids).length} places; ${JSON.stringify(ids)}`);
 
-  /** What the page says about the seeded drawings: the Proposals rows (order, greyed), objects standing there, heat. */
+  /** What the page says about the seeded drawings: the Proposals rows (order, greyed), objects standing there. */
   const look = () => page.evaluate((ids) => {
-    const { tools, hotspots, scene } = window.exit12n;
+    const { tools, scene } = window.exit12n;
     const subs = new Map(tools.submissions().map((s) => [s.id, s]));
     const group = scene.getObjectByName("proposals");
     const objectAt = (id) => { const s = subs.get(id); if (!s || !group) return false; const [x, y] = s.coords[0]; return group.children.some((o) => Math.hypot(o.position.x - x, o.position.z + y) < 0.5); };
-    const inHeat = (id) => (hotspots.result?.hotspots ?? []).some((h) => h.memberIds.includes(id) || h.allocatedIds.includes(id));
     const rows = [...document.querySelectorAll("#all-proposals .proposal-open[data-id]")].map((r) => ({ id: r.dataset.id, hidden: r.classList.contains("hidden-for-me"), eye: document.getElementById(`proposal-eye-${r.dataset.id}`)?.getAttribute("aria-pressed") }));
     const seeded = Object.values(ids);
     let kept = null; try { kept = JSON.parse(localStorage.getItem("exit12n.hidden") ?? "null"); } catch { kept = "unreadable"; }
@@ -89,19 +87,16 @@ try {
       order: rows.filter((r) => seeded.includes(r.id)).map((r) => Object.keys(ids).find((k) => ids[k] === r.id)),
       rows: Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, rows.find((r) => r.id === id) ?? null])),
       objects: Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, objectAt(id)])),
-      heat: Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, inHeat(id)])),
       kept, showAll: !!document.querySelector("#all-proposals #show-all-proposals"),
     };
   }, ids);
-  /** The hotspots and the objects have caught up with the seeded drawings (each standing and in the heat, or hidden). */
-  const settle = (hiddenKey) => page.waitForFunction(({ ids, hiddenKey }) => {
-    const { tools, hotspots } = window.exit12n;
+  /** The page has caught up with the seeded drawings (each in the list the tool holds). */
+  const settle = () => page.waitForFunction(({ ids }) => {
+    const { tools } = window.exit12n;
     const subs = tools.submissions();
     if (!Object.values(ids).every((id) => subs.some((s) => s.id === id))) return false;
-    const inHeat = (id) => (hotspots.result?.hotspots ?? []).some((h) => h.memberIds.includes(id) || h.allocatedIds.includes(id));
-    // the 0 (my + and one −) is contested: never in the heat
-    return Object.entries(ids).every(([k, id]) => (k === hiddenKey || k === "low" ? !inHeat(id) : inHeat(id)));
-  }, { ids, hiddenKey }, { timeout: 60_000 }).then(() => page.evaluate(() => window.exit12n.tools.modelsSettled())).then(() => page.waitForTimeout(300));
+    return true;
+  }, { ids }, { timeout: 60_000 }).then(() => page.evaluate(() => window.exit12n.tools.modelsSettled())).then(() => page.waitForTimeout(300));
   /** The objects have caught up: each seeded drawing's object stands (true) or is gone (false) as `want` says. They
    *  follow the state on a later frame and a re-raised model loads asynchronously, so this polls up to 15 s. */
   const untilObjects = (want) => page.waitForFunction(({ ids, want }) => {
@@ -121,7 +116,7 @@ try {
 
   await page.reload({ waitUntil: "load", timeout: 180_000 });
   await ready();
-  await settle(null);
+  await settle();
   // the list, in the window's Top proposals view; and the menu, through the bar's own button
   const viewNow = () => page.evaluate(() => { const r = document.getElementById("rail"); return r?.dataset.closed ? "closed" : r?.dataset.view ?? null; });
   // the Mine, Others', Trees and Buildings switches are the eye's since 2026-11-21 (the bar's second row; they were the menu's "On the map")
@@ -147,35 +142,35 @@ try {
 
   // hide the +1 with its eye
   await click(`#proposal-eye-${ids.mid}`);
-  await settle("mid");
+  await settle();
   const hidden = await look();
   await shot(out.replace(/\.png$/, "-hidden.png"));
-  const hideOk = !hidden.objects.mid && hidden.objects.top && hidden.objects.low && !hidden.heat.mid && hidden.heat.top && !hidden.heat.low
+  const hideOk = !hidden.objects.mid && hidden.objects.top && hidden.objects.low
     && hidden.rows.mid?.hidden === true && hidden.rows.mid?.eye === "true" && Array.isArray(hidden.kept) && hidden.kept.includes(ids.mid) && hidden.showAll;
-  verdict("Hide", hideOk, `object ${hidden.objects.mid}, in heat ${hidden.heat.mid}, row ${JSON.stringify(hidden.rows.mid)}, kept ${JSON.stringify(hidden.kept)}, Show all ${hidden.showAll}; the others: objects ${hidden.objects.top}/${hidden.objects.low}, heat ${hidden.heat.top}/${hidden.heat.low}`);
+  verdict("Hide", hideOk, `object ${hidden.objects.mid}, row ${JSON.stringify(hidden.rows.mid)}, kept ${JSON.stringify(hidden.kept)}, Show all ${hidden.showAll}; the others: objects ${hidden.objects.top}/${hidden.objects.low}, heat ${hidden.heat.top}/${hidden.heat.low}`);
 
   await page.reload({ waitUntil: "load", timeout: 180_000 });
   await ready();
-  await settle("mid");
+  await settle();
   await openView();
   const reloaded = await look();
-  verdict("Reload", !reloaded.objects.mid && !reloaded.heat.mid && reloaded.rows.mid?.hidden === true && reloaded.objects.top,
-    `object ${reloaded.objects.mid}, in heat ${reloaded.heat.mid}, row ${JSON.stringify(reloaded.rows.mid)}`);
+  verdict("Reload", !reloaded.objects.mid && reloaded.rows.mid?.hidden === true && reloaded.objects.top,
+    `object ${reloaded.objects.mid}, row ${JSON.stringify(reloaded.rows.mid)}`);
 
   await click("#all-proposals #show-all-proposals");
-  await settle(null);
+  await settle();
   await untilObjects({ top: true, mid: true, low: true });
   const back = await look();
   await shot(out);
-  verdict("Show all", back.objects.mid && back.heat.mid && back.rows.mid?.hidden === false && (back.kept === null || (Array.isArray(back.kept) && back.kept.length === 0)) && !back.showAll,
-    `object ${back.objects.mid}, in heat ${back.heat.mid}, row ${JSON.stringify(back.rows.mid)}, kept ${JSON.stringify(back.kept)}`);
+  verdict("Show all", back.objects.mid && back.rows.mid?.hidden === false && (back.kept === null || (Array.isArray(back.kept) && back.kept.length === 0)) && !back.showAll,
+    `object ${back.objects.mid}, row ${JSON.stringify(back.rows.mid)}, kept ${JSON.stringify(back.kept)}`);
 
   // the Mine switch at the More window's head (the toolbar's copy went on 2026-11-10), pressed with the window open (it
   // stays open: the switches are part of it); from only Mine, so one press shows nothing
-  await page.evaluate(() => window.exit12n.hotspots.setPair({ mine: true, others: false }));
+  await page.evaluate(() => window.exit12n.views.setPair({ mine: true, others: false }));
   await openEye();
   await click("#view-panel-mine");
-  await page.waitForFunction(() => { const p = window.exit12n.hotspots.pair(); return !p.mine && !p.others; }, null, { timeout: 10_000 });
+  await page.waitForFunction(() => { const p = window.exit12n.views.pair(); return !p.mine && !p.others; }, null, { timeout: 10_000 });
   await page.waitForTimeout(500);
   await untilObjects({ top: false, mid: false, low: false });
   const off = await look();
@@ -185,11 +180,11 @@ try {
     return [id, [b?.getAttribute("aria-pressed") ?? null, b?.dataset.kind === "switch" && !!b.querySelector(".sw"), !!b?.querySelector(".eye")]];
   })));
   const offEyes = await eyes();
-  const offState = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", eye: document.getElementById("eye-plate")?.hidden === false, menu: document.getElementById("rail")?.dataset.view ?? null }));
+  const offState = await page.evaluate(() => ({ pair: window.exit12n.views.pair(), pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", eye: document.getElementById("eye-plate")?.hidden === false, menu: document.getElementById("rail")?.dataset.view ?? null }));
   await shot(out.replace(/\.png$/, "-mine-off.png"));
   await openEye();
   await click("#view-panel-mine");
-  await page.waitForFunction(() => window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 }); // only Mine: no hotspots, my objects back
+  await page.waitForFunction(() => window.exit12n.views.pair().mine, null, { timeout: 10_000 }); // only Mine: my objects back
   await untilObjects({ top: true, mid: true, low: true });
   const on = await look();
   const onEyes = await eyes();
@@ -197,17 +192,17 @@ try {
   verdict("Eyes", eyesFollow(offEyes) && eyesFollow(onEyes) && offEyes["view-panel-mine"][0] === "false" && onEyes["view-panel-mine"][0] === "true",
     `Mine off: ${JSON.stringify(offEyes)}; on again: ${JSON.stringify(onEyes)}`);
   verdict("Switches", Object.values(off.objects).every((v) => !v) && offState.pressed === "false" && /Nothing shown/.test(offState.status) && Object.values(on.objects).every(Boolean)
-    && offState.eye && (await page.evaluate(() => window.exit12n.hotspots.pair().mine)),
+    && offState.eye && (await page.evaluate(() => window.exit12n.views.pair().mine)),
     `Mine off: pair ${JSON.stringify(offState.pair)}, pressed ${offState.pressed}, status "${offState.status}", the eye's plate ${offState.eye ? "open" : "closed"}, objects ${JSON.stringify(off.objects)}; on again: objects ${JSON.stringify(on.objects)}`);
 
   // a placement of mine that lands while Mine is off turns Mine back on and says so
   await openEye();
   await click("#view-panel-mine");
-  await page.waitForFunction(() => !window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 });
+  await page.waitForFunction(() => !window.exit12n.views.pair().mine, null, { timeout: 10_000 });
   const fourth = await nearestEditable(page, { lat: 40.8178, lon: -73.9615 }, 2).then(({ lat, lon }) => ({ lat, lon }));
   await page.evaluate(async (spot) => { const { tools } = window.exit12n; tools.select(null); tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" }); await tools.placeDot(spot); tools.select(null); }, fourth);
-  const back2 = await page.waitForFunction(() => window.exit12n.hotspots.pair().mine && /Mine switched on/.test(document.querySelector("#status")?.innerText ?? ""), null, { timeout: 20_000 }).then(() => true, () => false);
-  const landed = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), status: document.querySelector("#status")?.innerText ?? "", pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed") }));
+  const back2 = await page.waitForFunction(() => window.exit12n.views.pair().mine && /Mine switched on/.test(document.querySelector("#status")?.innerText ?? ""), null, { timeout: 20_000 }).then(() => true, () => false);
+  const landed = await page.evaluate(() => ({ pair: window.exit12n.views.pair(), status: document.querySelector("#status")?.innerText ?? "", pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed") }));
   verdict("Mine back on", back2 && landed.pressed === "true", `pair ${JSON.stringify(landed.pair)}, pressed ${landed.pressed}, status "${landed.status}"`);
 
   // What's there: the Trees box

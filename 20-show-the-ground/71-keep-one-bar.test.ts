@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BAR_CAP, barSizesAt, LOGO_ASPECT, ON_SCREEN, ROW_ONE, ROW_TWO, type MenuRow } from "./71-keep-one-bar";
 import { MENU_SECTIONS } from "./68-order-the-menu";
@@ -50,5 +52,12 @@ describe("the menu's rows", () => {
     // what has another home is not a menu row: Undo and Redo are in the bar itself
     expect(ON_SCREEN).toContain("undo");
     expect(every as string[]).not.toContain("history");
+  });
+});
+
+describe("the one bar's Add is the + alone, centred (Eric, 2026-11-21: 'Make the \"+\" for add centered on its button')", () => {
+  it("hides the empty armed slot, so its flex gap no longer pushes the + left of centre", () => {
+    const css = readFileSync(join(__dirname, "90-style-the-page.css"), "utf8");
+    expect(css).toMatch(/body\[data-one-bar\] \.one-bar :is\(#tool-add\) :is\(\.word, \.caret, \.armed:empty\)[^{]*\{ display: none; \}/);
   });
 });

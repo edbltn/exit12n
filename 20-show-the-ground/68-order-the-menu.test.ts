@@ -11,7 +11,7 @@ describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)
     expect(new Set(all).size).toBe(all.length);
     expect(MENU_SECTIONS.find((s) => s.key === "you")!.rows).toEqual(["account"]);
     expect(MENU_SECTIONS.find((s) => s.key === "make")!.rows).toEqual(["add"]);
-    expect(MENU_SECTIONS.find((s) => s.key === "see")!.rows).toEqual(["top", "hotspots"]);
+    expect(MENU_SECTIONS.find((s) => s.key === "see")!.rows).toEqual(["top"]);
     expect(MENU_SECTIONS.find((s) => s.key === "help")!.rows).toEqual(["help", "about", "export"]);
   });
   it("no longer hold what has another home: Undo and Redo, grab and the pointer, the eye's four switches and their section (the bar), my votes, Log out and Admin (the account view), the list of every proposal (Top proposals)", () => {
@@ -32,7 +32,6 @@ describe("where a row stands", () => {
   it("knows the rows other steps make by their ids, and a row placed by name", () => {
     expect(menuRowOf({ id: "name-chip" })).toBe("account");
     expect(menuRowOf({ id: "top-button" })).toBe("top");
-    expect(menuRowOf({ id: "more-hotspots" })).toBe("hotspots");
     expect(menuRowOf({ id: "help-button" })).toBe("help");
     expect(menuRowOf({ id: "about-button" })).toBe("about");
     expect(menuRowOf({ id: "more-export" })).toBe("export");
@@ -41,8 +40,7 @@ describe("where a row stands", () => {
     expect(menuRowOf({ id: "who-knows" })).toBeNull();
   });
   it("says which row already there a new one goes after, whatever order the steps arrive in", () => {
-    expect(afterWhich("hotspots", ["top"])).toBe("top");
-    expect(afterWhich("top", ["hotspots"])).toBeNull(); // first in its section
+    expect(afterWhich("top", [])).toBeNull(); // first in its section
     expect(afterWhich("help", ["about"])).toBeNull();
     expect(afterWhich("about", ["help"])).toBe("help");
     expect(afterWhich("export", [])).toBeNull();

@@ -61,7 +61,7 @@ export const areaSchema = z.object({
   views: z.record(z.string(), pose).refine((v) => "start" in v, "an area's views name a `start`"),
   /** The ids of the proposal types the Add menu offers (40-vote-on-proposals/10-define-proposal-types.ts); absent, all of them. */
   placeable: z.array(z.string()).optional(),
-  /** Types of its own, and the families they group under in the hotspots. */
+  /** Types of its own, and the families they group under. */
   types: z.array(areaType).optional(),
   families: z.array(areaFamily).optional(),
   /** Whether the things that are one real object (a bench, a fountain, a bin, a sign: the FIXED_SIZE_TYPES of

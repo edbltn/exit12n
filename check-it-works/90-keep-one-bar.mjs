@@ -137,7 +137,7 @@ for (const w of widths) {
   s = await read();
   say(s.view === "menu" && s.menuInPanel && s.title === "Menu" && s.rail !== null, `${k}: the hamburger opens the menu as a view of the side panel, titled Menu`, `view ${s.view} in panel ${s.menuInPanel} title "${s.title}"`);
   // the menu's named sections (2026-11-21): You (who I am, one row), Make, See, Colours, Help and about (what shows is the eye's)
-  const want = ["name-chip", "menu-add", "top-button", "more-hotspots", "about-button", "more-export"];
+  const want = ["name-chip", "menu-add", "top-button", "about-button", "more-export"];
   const rows = s.rows.map((r) => r.id).filter((id) => want.includes(id));
   say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every control that is not in the bar is a row of the hamburger, in its sections' order (you, make, see, help and about)`, rows.join(" "));
   const sections = await page.evaluate(() => [...document.querySelectorAll("#more-actions .pane-label")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.textContent.trim()));

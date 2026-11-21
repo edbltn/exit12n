@@ -33,7 +33,6 @@ describe("the address of each view", () => {
     expect(addressOf({ kind: "top", phase: null }, base, linkOf)).toBe("https://x.test/exit12n/?view=viaduct&name=Ann&panel=top");
     expect(addressOf({ kind: "top", phase: 3 }, base, linkOf)).toBe("https://x.test/exit12n/?view=viaduct&name=Ann&panel=top&phase=3");
     expect(addressOf({ kind: "mine" }, base, linkOf)).toContain("panel=mine");
-    expect(addressOf({ kind: "hotspots" }, base, linkOf)).toContain("panel=hotspots");
     expect(addressOf({ kind: "sign-in" }, base, linkOf)).toContain("panel=sign-in");
     expect(addressOf({ kind: "account" }, base, linkOf)).toContain("panel=account");
   });
@@ -51,7 +50,7 @@ describe("the address of each view", () => {
     expect(viewOfAddress("?panel=top", idOf)).toEqual({ kind: "top", phase: null });
     expect(viewOfAddress("?panel=top&phase=4", idOf)).toEqual({ kind: "top", phase: 4 });
     expect(viewOfAddress("?panel=mine", idOf)).toEqual({ kind: "mine" });
-    expect(viewOfAddress("?panel=hotspots&view=ramp", idOf)).toEqual({ kind: "hotspots" });
+    expect(viewOfAddress("?panel=hotspots&view=ramp", idOf)).toBeNull(); // an old link to the view that is gone lands on the map
     expect(viewOfAddress("?panel=sign-in", idOf)).toEqual({ kind: "sign-in" });
     expect(viewOfAddress("?panel=account", idOf)).toEqual({ kind: "account" });
     expect(viewOfAddress("?view=ramp", idOf)).toBeNull();
@@ -205,7 +204,6 @@ describe("the phone's detents", () => {
     expect(defaultDetent({ kind: "joint", ids: ["a", "b"] }, true)).toBe("peek");
     expect(defaultDetent({ kind: "top", phase: null }, true)).toBe("open");
     expect(defaultDetent({ kind: "mine" }, true)).toBe("open");
-    expect(defaultDetent({ kind: "hotspots" }, true)).toBe("open");
     expect(defaultDetent(P("a"), false)).toBe("open");
   });
   it("a drag of the handle goes to the nearer detent; a flick decides; a tap toggles", () => {
@@ -239,7 +237,6 @@ describe("the title", () => {
   it("names each view", () => {
     expect(panelTitle({ kind: "top", phase: null }, null)).toBe("Top proposals");
     expect(panelTitle({ kind: "mine" }, null)).toBe("Mine");
-    expect(panelTitle({ kind: "hotspots" }, null)).toBe("Hotspots");
     expect(panelTitle({ kind: "sign-in" }, null)).toBe("Sign in");
     expect(panelTitle({ kind: "account" }, null)).toBe("Account");
     expect(panelTitle({ kind: "joint", ids: ["a", "b", "c"] }, null)).toBe("3 selected");

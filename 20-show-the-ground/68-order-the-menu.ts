@@ -1,6 +1,6 @@
 // The menu's sections and what stands in each (Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual
 // hierarchy and sections"). Six named sections in the order a newcomer scans: You (who I am: one row, my name, which
-// opens the account view), Make (Add a proposal), See (Top proposals, Hotspots), Colours (the family key) and Help and
+// opens the account view), Make (Add a proposal), See (Top proposals), Colours (the family key) and Help and
 // about (How to move the view, About this map, the download); the build line stands last. Nothing in the menu is not a
 // menu row: Undo and Redo, grab and the pointer (Select and move, Select several) and the eye's four switches (Trees,
 // Buildings, Others' proposals, Mine) are the bar's, my votes, Log out and Admin are the account view's, and the list
@@ -10,7 +10,7 @@
 export const MENU_SECTIONS = [
   { key: "you", label: "You", rows: ["account"] },
   { key: "make", label: "Make", rows: ["add"] },
-  { key: "see", label: "See", rows: ["top", "hotspots"] },
+  { key: "see", label: "See", rows: ["top"] },
   { key: "colours", label: "Colours", rows: ["key"] },
   { key: "help", label: "Help and about", rows: ["help", "about", "export"] },
 ] as const;
@@ -25,7 +25,7 @@ export function placeOf(row: string): { section: MenuSectionKey; at: number } | 
 
 /** The rows other steps make, by their ids (80's name, 86's Top proposals, 55's Hotspots and export, 75's tip, 85's About). */
 const ROW_IDS: Record<string, MenuRowKey> = {
-  "name-chip": "account", "menu-add": "add", "top-button": "top", "more-hotspots": "hotspots",
+  "name-chip": "account", "menu-add": "add", "top-button": "top",
   "help-button": "help", "about-button": "about", "more-export": "export",
 };
 /** Which row an element of the menu is: the one it was placed as, else the one its id names, else none. */

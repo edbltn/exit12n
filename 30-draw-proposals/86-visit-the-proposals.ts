@@ -28,6 +28,7 @@ import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
+import { AreasOf } from "./69-find-the-areas";
 
 /** Said when a link names a proposal that is no longer on the map (cleared after a while). */
 /** Where the link points: the area's name, else Exit 12N. */
@@ -62,7 +63,7 @@ interface PanelTools {
   me?(): Me | null;
 }
 
-/** The parts of a hotspot (50's `Hotspot`) the suggestions read: an area of the map with proposals in it. */
+/** The parts of an area (50's `Area`) the suggestions read: a part of the map with proposals in it. */
 export interface AreaLike { id: string; center: readonly [number, number, number]; footprint: readonly (readonly [number, number])[]; allocatedIds: readonly string[] }
 
 /** How often, at most, the suggestions look at the map again while the camera moves (ms). */
@@ -77,7 +78,7 @@ const SELECT_SEVERAL_GLYPH = `<svg viewBox="0 0 24 24" width="22" height="22" fi
 /** A phone's peek: the panel's height before it has been measured (px), and a desk's width. */
 const PEEK_PX = 150, DESK_PX = 398;
 
-export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string; areas?: () => readonly AreaLike[] }): Visits {
+export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string }): Visits {
   const byId = (id: string) => tools.submissions().find((s) => s.id === id) ?? null;
   const onMap = (): Submission[] => { const shown = new Set(tools.visible().map((s) => s.id)); return tools.submissions().filter((s) => shown.has(s.id)); };
   const top = () => topProposals(onMap());
@@ -115,7 +116,9 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
     return { landed };
   }
   const shell = ground.controls.panel;
-  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, areas: opts.areas ?? (() => []), lastFlight: () => lastFlight });
+  // the parts of the map that hold proposals, for the suggestion to go to another part of the map when none is in view (69)
+  const [west, south, east, north] = ground.region.bounds(), areasOf = new AreasOf({ minX: west, minY: south, maxX: east, maxY: north });
+  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, areas: () => areasOf.of(onMap()), lastFlight: () => lastFlight });
 
   // ── the address bar follows the selection; Back and Forward follow the address ──
   /** True while the selection changes because of the address (it is not pushed back onto it). */
@@ -415,7 +418,6 @@ function wireThePanel(w: PanelWiring): Visits {
   if (menuButton) {
     menuButton.setAttribute("aria-controls", "panel-menu");
     menuButton.addEventListener("click", () => { if (panel.current()?.kind === "menu") panel.dismiss(); else panel.open({ kind: "menu" }); });
-    // any other route to it (the hotspots' "see the list") lands in the same view
     app.on("menu", (m) => { if (m === "layers") { app.setMenu(null); panel.open({ kind: "menu" }); } });
   }
 
@@ -568,7 +570,7 @@ function wireThePanel(w: PanelWiring): Visits {
     };
     const middle = (s: Submission) => { let x = 0, y = 0; for (const c of s.coords) { x += c[0]; y += c[1]; } const n = Math.max(1, s.coords.length); return screenAt(x / n, y / n); };
     /** The views the map's suggestions stand over: the ones about the map (not the menu, who I am, or the pages of words). */
-    const aboutTheMap = (v: PanelView | null) => !!v && (v.kind === "top" || v.kind === "proposal" || v.kind === "joint" || v.kind === "hotspots");
+    const aboutTheMap = (v: PanelView | null) => !!v && (v.kind === "top" || v.kind === "proposal" || v.kind === "joint");
     function suggest(): void {
       const view = panel.current();
       if (!aboutTheMap(view)) { slot.show([]); return; }
@@ -587,7 +589,7 @@ function wireThePanel(w: PanelWiring): Visits {
             outline: a.footprint.map(([x, y]) => screenAt(x, y)), distanceM: Math.hypot(a.center[0] - pose.x, a.center[1] - pose.y) })),
           frame: { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom, covered: rail && rail.width > 0 ? rail : null },
           nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: true } : null,
-          openId: view?.kind === "proposal" ? view.id : null,
+          openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
           dismissed: [...dismissed],
         }),
         vote: (id) => tools.voteOn(id, 1),

@@ -90,7 +90,7 @@ def main() -> None:
     if sha:
         print(f"exit12n: running bundle {sha[:16]} (fetched and checked in {time.monotonic() - started:.2f} s)", flush=True)
     os.environ["EXIT12N_RUNNING_BUNDLE"] = sha
-    os.environ["PYTHONPATH"] = f"{root}/40-vote-on-proposals:{root}/60-describe-hotspots"
+    os.environ["PYTHONPATH"] = f"{root}/40-vote-on-proposals"
     os.chdir(root)
     # Behind Cloud Run's front end: trust its X-Forwarded-For so the ip hash sees the participant, not the proxy. The live
     # socket (/api/live) runs on the websockets library, named so a missing one fails at start rather than refusing upgrades.

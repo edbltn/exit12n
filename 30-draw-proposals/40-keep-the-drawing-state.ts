@@ -217,7 +217,7 @@ export const OUTSIDE = "outside the editable area";
 export const HIDDEN_KEY = "exit12n.hidden";
 /** The drawings this viewer hid for themself: one more filter on what is shown (object, footprint, heat), nothing
  *  written to the store. Every change is announced as a change to the submissions, so the painter, the objects and the
- *  hotspots refresh as they do for a withdrawal. */
+ *  the views refresh as they do for a withdrawal. */
 export interface ViewerHidden {
   has(id: string): boolean;
   hide(id: string): void;
@@ -311,7 +311,7 @@ export class DrawingTool {
   private ownPlacedIds = new Set<string>();
   placementIds(): readonly string[] { return [...this.ownPlacedIds]; }
   setPlacements(ids: readonly string[]): void { this.ownPlacedIds = new Set(ids); }
-  /** The drawings this viewer hid (kept under HIDDEN_KEY): not shown unless selected, and out of the hotspots' input. */
+  /** The drawings this viewer hid (kept under HIDDEN_KEY): not shown unless selected, and out of the width fade's input. */
   private readonly hiddenIds = keptHidden();
   readonly viewerHidden: ViewerHidden = {
     has: (id) => this.hiddenIds.has(id),
@@ -329,10 +329,10 @@ export class DrawingTool {
     rememberHidden(this.hiddenIds);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
   }
-  /** How strongly each drawing shows, from the hotspot step's view and width fade: 0 hidden, under 1 fainter. */
+  /** How strongly each drawing shows, from step 55's view and width fade: 0 hidden, under 1 fainter. */
   opacityOf: (s: Submission) => number = () => 1;
   /** How strongly a drawing shows: the selection, a drawing being placed and a suggestion's target in full; one fading
-   *  after an undo or a redo by its fade; otherwise the hotspot step's view and width fade, and the top map's (this
+   *  after an undo or a redo by its fade; otherwise step 55's view and width fade, and the top map's (this
    *  phase's losers faint, the rest hidden). */
   strength(s: Submission): number {
     const l = this.lingering.get(s.id);
@@ -342,7 +342,7 @@ export class DrawingTool {
     return this.opacityOf(s) * topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId || this.ownPlacedIds.has(x.id), protectedIds: this.protectedIds });
   }
   /** How strongly an object stands (a translucent copy while it fades in or out, or is a faint loser on the top map):
-   *  1 unless it is fading, and not the hotspot step's fade (their objects stay whole). */
+   *  1 unless it is fading, and not the width fade (their objects stay whole). */
   objectStrength(s: Submission): number {
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
@@ -358,7 +358,7 @@ export class DrawingTool {
     this.topFilter = f;
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
   }
-  /** The phase-filtered source shared with the hotspot finder, independent of its opacity. */
+  /** The phase-filtered source shared with the area finder, independent of its opacity. */
   phaseRows(): Submission[] {
     return this.submissions().filter((s) => this.objectStrength(s) > 0);
   }

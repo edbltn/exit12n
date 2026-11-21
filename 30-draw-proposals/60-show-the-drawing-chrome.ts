@@ -147,7 +147,7 @@ export interface CardView {
 export interface CardNav { share: boolean; steps: boolean; detailsOpen: boolean }
 const NO_NAV: CardNav = { share: false, steps: false, detailsOpen: true };
 /** One of the other proposals at a selected drawing's spot (Eric, 2026-11-04: the cluster's others belong in the
- *  proposal's card, not in a hotspots view). */
+ *  proposal's card). */
 export interface OtherHere { id: string; name: string; net: number; color: string }
 /** The "Other proposals" rows: each a button that selects that drawing; "" when there is none. */
 export function othersHereHtml(others: readonly OtherHere[], as: CardStyle = "card"): string {
@@ -481,7 +481,7 @@ export class DrawingChrome {
     }
     ground.rail.appendChild(this.card);
     // the drawing's card is a window (70's windows), on top of the stack, there while something is selected; opening, it
-    // minimises the others (the hotspots) and closing brings them back
+    // minimises the others and closing brings them back
     ground.controls.windows.register("drawing", "Drawing", this.card, { present: false, modal: true, order: 1 });
     (document.getElementById("chrome") ?? document.body).appendChild(this.notice);
     this.presets.hidden = true;
@@ -878,7 +878,7 @@ export class DrawingChrome {
     card.querySelector("#cast-up")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === 1 ? 0 : 1), "Voting"));
     card.querySelector("#cast-down")?.addEventListener("click", () => this.act(t.voteOnThing(thing, mine === -1 ? 0 : -1), "Voting"));
   }
-  /** The other proposals at a drawing's spot (the hotspot step's clusters and the footprint overlaps; set by 00). */
+  /** The other proposals at a drawing's spot (the stack at its pin and the footprint overlaps; set by 00). */
   private othersHere: (id: string) => OtherHere[] = () => [];
   setOthersHere(fn: (id: string) => OtherHere[]): void { this.othersHere = fn; if (this.tool.selected()) this.renderCard(); }
   private cardHtml(sel: Submission): string {

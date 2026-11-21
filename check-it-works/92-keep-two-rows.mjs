@@ -132,14 +132,14 @@ try {
       st = await layers();
       say(!st.trees && st.buildings && st.bridges, `${k}: Trees off hides the trees alone`);
       await page.click('#eye-plate input[data-layer="trees"]', { force: true });
-      const pair = () => page.evaluate(() => window.exit12n.hotspots.pair());
+      const pair = () => page.evaluate(() => window.exit12n.views.pair());
       const was = await pair();
       await page.click("#view-panel-mine"); await page.waitForTimeout(400);
       const afterMine = await pair();
-      say(afterMine.mine === !was.mine && afterMine.others === was.others, `${k}: Mine drives the hotspots' pair`, JSON.stringify(afterMine));
+      say(afterMine.mine === !was.mine && afterMine.others === was.others, `${k}: Mine drives the views' pair`, JSON.stringify(afterMine));
       await page.click("#view-panel-others"); await page.waitForTimeout(400);
       const afterOthers = await pair();
-      say(afterOthers.others === !was.others && afterOthers.mine === afterMine.mine, `${k}: Others' proposals drives the hotspots' pair`, JSON.stringify(afterOthers));
+      say(afterOthers.others === !was.others && afterOthers.mine === afterMine.mine, `${k}: Others' proposals drives the views' pair`, JSON.stringify(afterOthers));
       await page.click("#view-panel-others"); await page.click("#view-panel-mine"); await page.waitForTimeout(300);
       // it closes four ways
       const open = () => page.evaluate(() => document.getElementById("eye-plate").hidden === false);

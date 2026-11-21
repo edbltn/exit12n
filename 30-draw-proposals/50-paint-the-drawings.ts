@@ -66,7 +66,7 @@ export function withAlpha(hex: string, a: number): string {
 /** What a layer paint is: a drawing, a change, the selected thing, the thing being moved or the path being pressed out. */
 interface Item extends Painted { paint(layer: OverlayLayer): void }
 /** A highlight's line: closed or open, in local metres; its colour, width (screen px) and dash (metres, 0 solid). Opaque, so
- *  it shares the hotspot outlines' shader program and a first hover compiles nothing. */
+ *  it shares the line shader program and a first hover compiles nothing. */
 interface Stroke { pts: [number, number][]; closed: boolean; color: string; widthPx: number; dashM: number; over?: boolean }
 
 /** Screen pixels of slack around a dirty box (a stroke's half width, the antialiasing). */

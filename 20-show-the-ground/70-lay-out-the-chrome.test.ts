@@ -71,42 +71,42 @@ describe("the View window", () => {
 describe("the windows (2026-11-04)", () => {
   const fresh = () => {
     const w = new WindowStates();
-    w.add("hotspots");
+    w.add("list");
     w.add("drawing", { present: false, modal: true });
     return w;
   };
-  it("opens a modal maximised over the hotspots and brings them back when it closes", () => {
+  it("opens a modal maximised over the others and brings them back when it closes", () => {
     const w = fresh();
-    expect(w.shown("hotspots")).toBe(true);
+    expect(w.shown("list")).toBe(true);
     expect(w.shown("drawing")).toBe(false);
-    expect(w.setPresent("drawing", true, "a").sort()).toEqual(["hotspots"]);
+    expect(w.setPresent("drawing", true, "a").sort()).toEqual(["list"]);
     expect(w.shown("drawing")).toBe(true);
-    expect(w.shown("hotspots")).toBe(false);
-    expect(w.setPresent("drawing", false)).toEqual(["hotspots"]);
-    expect(w.shown("hotspots")).toBe(true);
+    expect(w.shown("list")).toBe(false);
+    expect(w.setPresent("drawing", false)).toEqual(["list"]);
+    expect(w.shown("list")).toBe(true);
   });
-  it("leaves the hotspots minimised after the card when the person had minimised them", () => {
+  it("leaves the others minimised after the card when the person had minimised them", () => {
     const w = fresh();
-    w.set("hotspots", false, { byUser: true, single: false });
+    w.set("list", false, { byUser: true, single: false });
     expect(w.setPresent("drawing", true, "a")).toEqual([]);
     expect(w.setPresent("drawing", false)).toEqual([]);
-    expect(w.shown("hotspots")).toBe(false);
+    expect(w.shown("list")).toBe(false);
   });
   it("keeps the person's toggle during the card: maximised then, it stays; and a new selection minimises it again", () => {
     const w = fresh();
     w.setPresent("drawing", true, "a");
-    w.set("hotspots", true, { byUser: true, single: false });
-    expect(w.shown("hotspots") && w.shown("drawing")).toBe(true);
+    w.set("list", true, { byUser: true, single: false });
+    expect(w.shown("list") && w.shown("drawing")).toBe(true);
     expect(w.setPresent("drawing", true, "a")).toEqual([]); // a re-render of the same selection changes nothing
-    expect(w.setPresent("drawing", true, "b")).toEqual(["hotspots"]);
+    expect(w.setPresent("drawing", true, "b")).toEqual(["list"]);
     w.set("drawing", false, { byUser: true, single: false });
     expect(w.setPresent("drawing", true, "c")).toEqual(["drawing"]); // a new selection opens its card again
-    expect(w.setPresent("drawing", false)).toEqual(["hotspots"]);
+    expect(w.setPresent("drawing", false)).toEqual(["list"]);
   });
   it("keeps one window maximised at a time on the bottom sheet", () => {
     const w = fresh();
     w.setPresent("drawing", true, "a");
-    expect(w.set("hotspots", true, { byUser: true, single: true }).sort()).toEqual(["drawing", "hotspots"]);
+    expect(w.set("list", true, { byUser: true, single: true }).sort()).toEqual(["drawing", "list"]);
     expect(w.shown("drawing")).toBe(false);
     expect(w.get("drawing")!.present).toBe(true);
   });

@@ -4,7 +4,7 @@
 //     on a desk it is a 390 px floating panel at the left below the two-row bar and opens on Top proposals; on a phone it is closed
 //     until a view is opened, then a bottom panel.
 //   Views: a proposal (the card, in the panel's proposal view), Top (rows, the stepper where there is more than one
-//     phase), Mine ("N objects placed · turn N"), Hotspots (the list's card in the hotspots view), and, where the
+//     phase), Mine ("N objects placed · turn N"), and, where the
 //     selection of several is there (Track D), the joint ("N selected", Vote for all together).
 //   History: ‹ and › are the browser's Back and Forward: opened Top, then A, then B, ‹ shows A, the browser's Back shows
 //     Top, › and the browser's Forward come back; the address carries ?p= and ?panel=.
@@ -262,19 +262,6 @@ async function run(kind, spots) {
     const ok = f.viewShown === "account" && f.title === "Account" && (/\d+ objects? placed|No objects placed/.test(line)) && /turn \d+/.test(line) && /my votes/i.test(text) && f.search.includes("panel=account") && f.scrollW <= f.w;
     say(`${kind}: Mine view`, ok, `the person's view (Account) says "${line}" and lists my votes, address ?panel=account`, JSON.stringify({ text: text.slice(0, 200), f }));
     await shot(page, tag("4-mine"));
-  });
-
-  // Hotspots, through More
-  await step(`${kind}: Hotspots view`, async () => {
-    await press(page, "#layers-button", touch);
-    await need(page, "More open", () => !document.getElementById("layers").hidden);
-    await press(page, "#more-hotspots", touch);
-    await need(page, "the hotspots view", () => document.getElementById("rail").dataset.view === "hotspots");
-    await settled(page);
-    const f = await look(page);
-    const inside = await page.evaluate(() => { const c = document.querySelector("#panel-hotspots #hotspot-card"); return !!c && c.getBoundingClientRect().width > 0; });
-    say(`${kind}: Hotspots view`, f.viewShown === "hotspots" && f.title === "Hotspots" && inside && f.scrollW <= f.w, "the Hotspots card in the panel's hotspots view", JSON.stringify(f));
-    await shot(page, tag("5-hotspots"));
   });
 
   // the joint, where Track D's selection of several is there

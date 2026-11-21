@@ -16,8 +16,8 @@ export function layerRowHtml(l: { layer: string; label: string; count: string; o
   return switchInputRow({ label: l.label, checked: l.on, inputAttrs: `data-layer="${l.layer}"`, valueHtml: `<span data-count="${l.count}">…</span>` });
 }
 
-/** The plate's inside: the header with its X, then the layers' switches (Trees, Buildings) and the empty slot the hotspot
- *  step's two views' switches fill (Others' proposals, then Mine: 70's `addViewSwitches`). */
+/** The plate's inside: the header with its X, then the layers' switches (Trees, Buildings) and the empty slot the two
+ *  views' switches fill (Others' proposals, then Mine: 70's `addViewSwitches`). */
 export function eyePlateHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[]): string {
   return paneHeadHtml({ title: "What shows", ids: { title: "eye-title", close: "eye-close" }, closeLabel: "Close what shows" })
     + `<div class="pane-body"><div class="pane-part" id="layers-list" role="group" aria-label="Map layers">${layers.map(layerRowHtml).join("")}</div>`
