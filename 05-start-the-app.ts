@@ -165,7 +165,7 @@ async function main(app: App, debug: DebugHandle) {
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
   tools.setOthersHere((id) => hotspots.othersHere(id)); // the card's "Here too" rows (Eric, 11/4)
   // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)
-  debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId });
+  debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId, areas: () => hotspots.result?.hotspots ?? [] });
   tools.setFlight(debug.visits.flyTo); // undo and the suggestion fly through the visits, framing inside what the panel leaves (contract 9)
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {

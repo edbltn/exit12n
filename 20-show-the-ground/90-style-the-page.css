@@ -881,9 +881,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 /* the primary action and the links: the one accent colour */
 .panel-view .primary { color: var(--accent); border: 1px solid var(--accent); background: none; min-height: var(--control-compact); padding: 0 var(--space-3); font: inherit; cursor: pointer; }
 .panel-view .primary:hover { background: var(--hover-bg); }
-/* the suggestion's one primary answer takes the page's one accent, the cyan of a vote for; Keep mine stays neutral */
-#suggest-slot #suggest-take { color: var(--color-start); border: 1px solid var(--color-start); background: none; font: inherit; }
-#suggest-slot #suggest-take:hover { background: var(--hover-bg); }
 .panel-view .primary[aria-pressed="true"] { color: var(--ink); border-color: var(--hairline); }
 .my-note, .panel-view .link { display: block; margin: var(--space-2) 0 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--font-secondary); text-align: left; cursor: pointer; }
 .my-note:hover { text-decoration: underline; }

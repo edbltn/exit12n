@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { suggestionHtml, suggestionWords } from "./63-suggest-instead";
-
-const css = readFileSync(new URL("../20-show-the-ground/90-style-the-page.css", import.meta.url), "utf8");
+import { suggestionWords } from "./63-suggest-instead";
 
 describe("the suggestion's words", () => {
   it("says what is nearby, how far and how many are for it", () => {
@@ -30,24 +27,5 @@ describe("the suggestion names the thing, not the menu entry", () => {
   it("keeps a name a person typed as they typed it, apart from a capital first letter", () => {
     expect(said("Reading garden")).toMatch(/proposed a reading garden /);
     expect(said("BBQ pit")).toMatch(/proposed a BBQ pit /);
-  });
-});
-
-describe("the suggestion's DOM", () => {
-  const html = suggestionHtml({ targetName: "Bench <b>", distanceM: 3, targetVotes: 2 });
-  it("has the two answers, the primary one named as Eric worded it", () => {
-    expect(html).toMatch(/id="suggest-take"[^>]*>Vote for this instead</);
-    expect(html).toMatch(/id="suggest-keep"[^>]*>Keep mine</);
-  });
-  it("escapes the name and is a status for a screen reader", () => {
-    expect(html).toContain("bench &lt;b&gt;");
-    expect(html).toMatch(/role="status"|aria-live/);
-  });
-  it("gives the primary answer the page's one accent, not its own colour", () => {
-    expect(css).toMatch(/#suggest-slot #suggest-take\s*\{[^}]*var\(--color-start\)/);
-    expect(css).not.toMatch(/#suggest-slot \.primary[^{]*\{[^}]*var\(--accent\)/);
-  });
-  it("is plain: no card, badge or shadow class", () => {
-    expect(html).not.toMatch(/class="[^"]*\b(card|badge|plate)\b/);
   });
 });

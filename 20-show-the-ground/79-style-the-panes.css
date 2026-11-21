@@ -231,11 +231,12 @@ body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; mar
 #account-votes > #mine-content > .pane-lead { margin-top: var(--space-2); font-size: var(--type-quiet); color: var(--ink-quiet); }
 #account-votes:not(:empty) { display: block; margin-top: 0; }
 
-/* ── the suggestion, the window's own slot (63's markup): what to do, then plain buttons; the accent stays with the view ── */
-body[data-one-bar] #rail[data-panel] > #suggest-slot::before { content: "Suggested"; display: block; margin: 0 0 var(--space-1); font-size: var(--type-quiet); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-quiet); }
-#rail[data-panel] > #suggest-slot .suggest-words { margin: 0 0 var(--space-2); font-size: var(--type-body); color: var(--ink-strong); }
-#rail[data-panel] > #suggest-slot .suggest-actions { display: flex; gap: var(--space-2); }
-#rail[data-panel] > #suggest-slot .suggest-actions .textbtn, #rail[data-panel] > #suggest-slot #suggest-take { min-height: var(--pane-row); height: auto; padding: 0 var(--space-3); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; }
+/* ── the suggestions, the window's own slot (68's markup, the block above): the first whole, the rest rows; on a
+   phone's peek they wait for the sheet to be opened ── */
+#rail[data-panel] > #suggest-slot .pane-suggest { margin: 0; }
+#rail[data-panel] > #suggest-slot .pane-row { margin-top: var(--space-1); }
+#rail[data-panel] > #suggest-slot .pane-row .sub { white-space: normal; }
+#rail[data-panel][data-detent="peek"] > #suggest-slot { display: none; }
 
 /* ── About this map (85's aboutViewHtml): its labels are long, its providers stand one under another ── */
 #about-sources { --pane-key: 11ch; }

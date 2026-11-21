@@ -29,6 +29,7 @@ import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-o
 import { familiesInUse, familyKey } from "@show-the-ground/74-key-the-colours";
 import { doRow, proposalRow, sectionHtml, valueRow } from "@show-the-ground/78-build-a-pane";
 import { GROUND_CLICK, GROUND_HOVER, type GroundPoint } from "@draw-proposals/00-draw-proposals";
+import { rankSelectProposals } from "@draw-proposals/84-list-the-top-proposals";
 import { fadeTheWider, hotspotAt, summarizeHotspot, type Hotspot, type HotspotOptions as FinderOptions, type HotspotResult, type HotspotSummary } from "@find-hotspots/00-find-hotspots";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { TYPES_BY_ID, iconFor, nameOf } from "@vote-on-proposals/10-define-proposal-types";
@@ -729,7 +730,9 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     const hidden = opts.hidden;
     const mineHidden = new Set((opts.hiddenOfMine?.() ?? []).map((s) => s.id));
     const have = new Set(listed.map((s) => s.id));
-    const rows = byVotes([...listed, ...(opts.hiddenOfMine?.() ?? []).filter((s) => !have.has(s.id)) as typeof listed]);
+    const every = [...listed, ...(opts.hiddenOfMine?.() ?? []).filter((s) => !have.has(s.id)) as typeof listed];
+    // in the window, the list every proposal can be picked from is in Select's order (84: votes for minus votes against, then as placed)
+    const rows = ground.controls.panel ? rankSelectProposals(every) : byVotes(every);
     const nHidden = rows.filter((s) => hidden?.has(s.id) || mineHidden.has(s.id)).length;
     const toggleEye = (id: string) => { if (mineHidden.has(id)) { void opts.showAgain?.(id); return; } if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); };
     // where the chrome keeps the one panel, the list is a section of Top proposals (86 stands the slot there), in the panes' system

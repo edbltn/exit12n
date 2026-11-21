@@ -1313,6 +1313,13 @@ export class DrawingTool {
     this.deps.onSuggestion?.(s);
     this.deps.onChange({ paint: true, handles: true, chrome: true });
   }
+  /** The proposals a suggestion in the window is about (68): each wears the suggestion's dotted ring while it shows. */
+  suggested: readonly string[] = [];
+  outlineSuggested(ids: readonly string[]): void {
+    if (ids.length === this.suggested.length && ids.every((id, i) => id === this.suggested[i])) return;
+    this.suggested = [...ids];
+    this.deps.onChange({ paint: true });
+  }
   /** Keep mine (or any other action, or 12 s): the suggestion goes, and what was placed stays. */
   dismissSuggestion(): void { if (this.suggestion) this.setSuggestion(null); }
   /** Take the suggestion: mine is converted in one write (hidden, never deleted; my + and my phase go to the other), the

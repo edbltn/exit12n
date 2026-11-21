@@ -22,11 +22,12 @@ import type { DrawTools } from "./00-draw-proposals";
 import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
-import { mountSuggestionSlot } from "./63-suggest-instead";
+import { chooseSuggestions } from "./67-choose-the-suggestions";
+import { inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
-import { stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
+import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
 
 /** Said when a link names a proposal that is no longer on the map (cleared after a while). */
 /** Where the link points: the area's name, else Exit 12N. */
@@ -55,9 +56,17 @@ interface PanelTools {
   joints?(): readonly Joint[];
   takeInstead?(mineId: string, targetId: string): Promise<void>;
   dismissSuggestion?(): void;
+  outlineSuggested?(ids: readonly string[]): void;
+  linkVote?(mineId: string, targetId: string): Promise<void>;
   topMap?(): TopMapLike | null;
   me?(): Me | null;
 }
+
+/** The parts of a hotspot (50's `Hotspot`) the suggestions read: an area of the map with proposals in it. */
+export interface AreaLike { id: string; center: readonly [number, number, number]; footprint: readonly (readonly [number, number])[]; allocatedIds: readonly string[] }
+
+/** How often, at most, the suggestions look at the map again while the camera moves (ms). */
+const SUGGEST_EVERY_MS = 350;
 
 /** The parts of Track A's result (`TopResult`) the Top view reads. */
 interface TopMapLike { selected: readonly string[]; scores: Record<string, number>; inherited: Record<string, number>; approximate: boolean; phase: number; maxPhase: number }
@@ -68,7 +77,7 @@ const SELECT_SEVERAL_GLYPH = `<svg viewBox="0 0 24 24" width="22" height="22" fi
 /** A phone's peek: the panel's height before it has been measured (px), and a desk's width. */
 const PEEK_PX = 150, DESK_PX = 380;
 
-export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string }): Visits {
+export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string; areas?: () => readonly AreaLike[] }): Visits {
   const byId = (id: string) => tools.submissions().find((s) => s.id === id) ?? null;
   const onMap = (): Submission[] => { const shown = new Set(tools.visible().map((s) => s.id)); return tools.submissions().filter((s) => shown.has(s.id)); };
   const top = () => topProposals(onMap());
@@ -104,7 +113,7 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
     return { landed };
   }
   const shell = ground.controls.panel;
-  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, lastFlight: () => lastFlight });
+  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, areas: opts.areas ?? (() => []), lastFlight: () => lastFlight });
 
   // ── the address bar follows the selection; Back and Forward follow the address ──
   /** True while the selection changes because of the address (it is not pushed back onto it). */
@@ -254,6 +263,7 @@ interface PanelWiring {
   byId(id: string): Submission | null; onMap(): Submission[]; top(): Submission[]; linkTo(id: string): string | null;
   flyTo(ids: readonly string[]): Promise<{ landed: boolean }>;
   voterId: string | undefined;
+  areas(): readonly AreaLike[];
   lastFlight(): Visits["lastFlight"];
 }
 
@@ -450,7 +460,7 @@ function wireThePanel(w: PanelWiring): Visits {
     if (view?.kind !== "top") return;
     const map = tools.topMap?.() ?? null;
     const rows = map
-      ? map.selected.map(byId).filter((s): s is Submission => !!s).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s) }))
+      ? rankTopMapProposals(subs(), map).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s) }))
       : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s) }));
     renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
     topHost.querySelectorAll<HTMLButtonElement>(".top-row[data-id]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.id!).catch((e: unknown) => report(e, "Opening the proposal")); }));
@@ -523,13 +533,68 @@ function wireThePanel(w: PanelWiring): Visits {
   for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection", "me"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
   paintButton(); paintMenu(); renderViews();
 
-  // ── the suggestion's slot ──
+  // ── the suggestions, in the window's slot: 67 chooses from the map as it stands, 68 draws them ──
   if (FEATURES.suggestInstead) {
-    const slot = mountSuggestionSlot({ take: (m, t) => { void (tools.takeInstead?.(m, t) ?? Promise.resolve()).catch((e: unknown) => report(e, "Taking the suggestion")); }, keep: () => tools.dismissSuggestion?.() }, shell.suggestions);
-    app.on("suggestion", (s) => {
-      const target = s ? byId(s.targetId) : null;
-      slot.show(s && target ? { mineId: s.mineId, targetId: s.targetId, targetName: nameOf(target), distanceM: s.distanceM, targetVotes: s.targetVotes } : null);
+    const dismissed = new Set<string>();
+    const slot = mountSuggestions(shell.suggestions, {
+      dismiss: (list) => { for (const s of list) dismissed.add(s.id); if (app.state.suggestion) tools.dismissSuggestion?.(); suggest(); },
+      keep: () => { if (app.state.suggestion) tools.dismissSuggestion?.(); else suggest(); },
+      failed: (e, s) => report(e, s.title),
+      outline: (ids) => tools.outlineSuggested?.(ids),
     });
+    const at = new Vector3();
+    /** Where a point of the ground is on the screen, or null behind the camera. */
+    const screenAt = (x: number, y: number) => {
+      at.set(x, ground.surfaceHeightAt(x, y), -y).project(ground.camera);
+      if (at.z < -1 || at.z > 1) return null;
+      const r = ground.canvas.getBoundingClientRect();
+      return { x: r.left + ((at.x + 1) / 2) * r.width, y: r.top + ((1 - at.y) / 2) * r.height };
+    };
+    const middle = (s: Submission) => { let x = 0, y = 0; for (const c of s.coords) { x += c[0]; y += c[1]; } const n = Math.max(1, s.coords.length); return screenAt(x / n, y / n); };
+    /** The views the map's suggestions stand over: the ones about the map (not the menu, who I am, or the pages of words). */
+    const aboutTheMap = (v: PanelView | null) => !!v && (v.kind === "top" || v.kind === "proposal" || v.kind === "joint" || v.kind === "hotspots");
+    function suggest(): void {
+      const view = panel.current();
+      if (!aboutTheMap(view)) { slot.show([]); return; }
+      const me = myId(), who = tools.me?.() ?? null, mine = new Set(who?.placementIds ?? []);
+      const map = tools.topMap?.() ?? null, joints = tools.joints?.() ?? [];
+      const linked = new Set(joints.flatMap((j) => j.votes.filter((v) => v.voterId === me).map((v) => v.submissionId)));
+      const shown = onMap(), ids = new Set(shown.map((s) => s.id));
+      const canvas = ground.canvas.getBoundingClientRect(), rail = shell.suggestions.parentElement?.getBoundingClientRect();
+      const near = app.state.suggestion, target = near ? byId(near.targetId) : null;
+      const pose = ground.rig.pose;
+      const list = chooseSuggestions({
+        ...inputFrom({
+          proposals: shown.map((s) => ({ id: s.id, name: nameOf(s), votes: map?.scores[s.id] ?? netOf(s), at: middle(s),
+            voted: mine.has(s.id) || linked.has(s.id) || (!!who && s.authorId === who.authorId) || s.votes.some((v) => v.voterId === me) })),
+          areas: w.areas().map((a) => ({ id: a.id, proposalIds: a.allocatedIds.filter((id) => ids.has(id)), at: screenAt(a.center[0], a.center[1]),
+            outline: a.footprint.map(([x, y]) => screenAt(x, y)), distanceM: Math.hypot(a.center[0] - pose.x, a.center[1] - pose.y) })),
+          frame: { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom, covered: rail && rail.width > 0 ? rail : null },
+          nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: true } : null,
+          openId: view?.kind === "proposal" ? view.id : null,
+          dismissed: [...dismissed],
+        }),
+        vote: (id) => tools.voteOn(id, 1),
+        visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
+        takeInstead: (m, t) => tools.takeInstead?.(m, t),
+        link: (m, t) => tools.linkVote?.(m, t),
+      });
+      slot.show(list);
+    }
+    // the map as it stands changes with the camera (looked at again a few times a second while it moves), the
+    // proposals and my votes, the placement's nearby proposal, who I am, and the window's view
+    let looked = 0, last = "";
+    ground.onFrame(() => {
+      const now = performance.now();
+      if (now - looked < SUGGEST_EVERY_MS) return;
+      const p = ground.rig.pose, key = `${p.x.toFixed(1)}/${p.y.toFixed(1)}/${p.distance.toFixed(1)}/${p.headingDeg.toFixed(1)}/${window.innerWidth}/${window.innerHeight}`;
+      if (key === last) return;
+      looked = now; last = key;
+      suggest();
+    });
+    app.on("submissions", suggest); app.on("suggestion", suggest); app.on("me", suggest); app.on("selection", suggest);
+    panel.on(suggest);
+    suggest();
   }
 
   // ── a visit: fly there, then select it (which opens its view and adds its entry) ──

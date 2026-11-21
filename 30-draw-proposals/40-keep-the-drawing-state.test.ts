@@ -2204,3 +2204,19 @@ it("undoes and redoes reciprocal linking without erasing prior conditional suppo
   expect((await store.list()).find(s => s.id === a.id)?.votes).toEqual([]);
   expect((await store.joints())[0]?.votes).toHaveLength(2);
 });
+
+describe("the proposals a suggestion in the window is about (68)", () => {
+  it("are kept for the painter's dotted ring, and a change of them asks for a repaint: the same ones again do not", () => {
+    const { t, changes } = tool();
+    expect(t.suggested).toEqual([]);
+    changes.length = 0;
+    t.outlineSuggested(["a", "b"]);
+    expect(t.suggested).toEqual(["a", "b"]);
+    expect(changes).toEqual([{ paint: true }]);
+    t.outlineSuggested(["a", "b"]);
+    expect(changes).toHaveLength(1);
+    t.outlineSuggested([]);
+    expect(t.suggested).toEqual([]);
+    expect(changes).toHaveLength(2);
+  });
+});

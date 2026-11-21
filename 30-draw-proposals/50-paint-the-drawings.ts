@@ -285,6 +285,8 @@ export class DrawingPainter {
     // "Vote for this instead": the other proposal, dotted in the accent colour while the suggestion is up
     const target = this.tool.suggestion ? this.tool.subs.get(this.tool.suggestion.targetId) : undefined;
     if (target) ring(target, SUGGEST_COLOUR, 3, SUGGEST_DOT_M);
+    // and the proposals the window's suggestions are about (68), the same dotted ring: "Vote for Bench" says which bench
+    for (const id of this.tool.suggested) { const s = this.tool.subs.get(id); if (s && s !== target && !chosen.includes(id)) ring(s, SUGGEST_COLOUR, 3, SUGGEST_DOT_M); }
     const hover = this.hoverId && !chosen.includes(this.hoverId) ? this.tool.subs.get(this.hoverId) : undefined;
     if (hover && (this.tool.visible().includes(hover) || this.tool.visibleChanges().includes(hover))) ring(hover, "#e6e6e6", 2);
     const box = this.boxed();
