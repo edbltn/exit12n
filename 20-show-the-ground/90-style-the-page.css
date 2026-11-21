@@ -1095,7 +1095,8 @@ body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="accou
   body[data-one-bar] .camera-tip { left: calc(390px + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - 390px - 3 * var(--float-gutter)); }
 }
 @media (max-width: 900px) {
-  body[data-one-bar] .one-bar #tool-history { display: inline-flex !important; }
+  /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
+  body[data-one-bar] .one-bar #tool-history { display: inline-flex !important; border-top: 0; }
   body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto !important; max-height: 60vh; }
   body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
 }
