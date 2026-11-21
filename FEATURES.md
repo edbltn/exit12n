@@ -494,6 +494,9 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   of type keeps the size set (Brook 3). staged.
 - Surfaces and ground (Brook 1, 2, 4; Morwenna 3): draped surfaces no longer fight for depth, the ground no longer
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
+- Overlap you can read (Morwenna 10, 11/21): the selected drawing's draped surface, and the one under the pointer, lie
+  over the others of their kind (a path still over a lawn, the highlights over both); only the draw order changes, nothing
+  moves or changes colour. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal` ("lie over the others").
 - A grey 3D person on the map at the middle of the view (a Street View pegman's outline, the same on a desk and a
   phone; `?marker=camera` stands it under the camera instead), and no person in the corner (Eric, 11/20); Escape leaves Select
   several, so a drag pans again. next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,

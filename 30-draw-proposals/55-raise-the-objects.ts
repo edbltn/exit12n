@@ -36,7 +36,7 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, asShown, nameOf, withinLimits, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped } from "@vote-on-proposals/15-model-each-proposal";
+import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped, type Front } from "@vote-on-proposals/15-model-each-proposal";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 import type { ShownPin } from "./57-pin-every-proposal";
@@ -581,7 +581,7 @@ export function solidBaseOf(s: Submission, obj: Object3D): SolidBase | null {
 export class DrawingObjects {
   readonly group = new Group();
   readonly kit = new ModelKit();
-  private readonly built = new Map<string, { key: string; obj: Object3D; topM?: number }>();
+  private readonly built = new Map<string, { key: string; obj: Object3D; topM?: number; front?: Front }>();
   private label: CSS2DObject | null = null;
   private queued = false;
   private ghostObj: { key: string; obj: Object3D } | null = null;
@@ -709,6 +709,15 @@ export class DrawingObjects {
         this.built.set(s.id, b);
         this.group.add(b.obj);
       }
+    }
+    // the selected drawings' draped surfaces lie over the others of their kind, the one under the pointer next
+    // (15's drapeOrder): the order only, nothing moves or changes colour
+    const chosen = new Set(this.tool.selectedIds());
+    for (const [id, b] of this.built) {
+      const front: Front | undefined = chosen.has(id) ? "selected" : id === this.hoverId ? "hovered" : undefined;
+      if (b.front === front) continue;
+      b.front = front;
+      stackDraped(b.obj, id, front);
     }
     // the cut mask's bases: every solid object placed and shown, selected or not, faint or not (a ghost cuts nothing)
     solidBases.clear();
