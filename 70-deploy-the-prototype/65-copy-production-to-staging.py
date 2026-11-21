@@ -79,9 +79,14 @@ def derive(data: dict) -> dict:
     for mine in by_author.values():
         placements.extend(mine)
     placed = {p["submission_id"]: p["phase"] for p in placements}
-    before = lambda user, at: sum(1 for p in by_author.get(user, []) if p["at"] < at)  # noqa: E731
+    before = lambda user, at, but=None: sum(1 for p in by_author.get(user, []) if p["at"] < at and p["submission_id"] != but)  # noqa: E731
     sub_phase = {s["id"]: placed.get(s["id"], 1 + before(s["author_id"], s["created_at"])) for s in data["submissions"]}
-    vote_phase = {(v["submission_id"], v["device_id"]): (None if v["cast_at"] is None or v["cast_at"] <= 0 else 1 + before(v["device_id"], v["cast_at"])) for v in data["votes"]}
+    # the + that came with a placement is of that placement's phase: a proposal's created_at is the browser's clock and
+    # its author's + the server's, a moment later (the row's updated_at until an edit), so that placement is not counted
+    # as made before it; a + given again later is. The same rule as change 99's backfill.
+    updated = {s["id"]: s["updated_at"] for s in data["submissions"]}
+    came_with = lambda v: v["submission_id"] if v["cast_at"] <= updated[v["submission_id"]] else None  # noqa: E731
+    vote_phase = {(v["submission_id"], v["device_id"]): (None if v["cast_at"] is None or v["cast_at"] <= 0 else 1 + before(v["device_id"], v["cast_at"], came_with(v))) for v in data["votes"]}
     first: dict[str, int] = {}
     for user, at in [(s["author_id"], s["created_at"]) for s in data["submissions"]] + [(v["device_id"], v["cast_at"]) for v in data["votes"]] + [(p["device_id"], p["updated_at"]) for p in data["people"]]:
         first[user] = min(first.get(user, at), at)
