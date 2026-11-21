@@ -15,3 +15,4 @@ scikit-image
 psycopg[binary,pool]
 websockets
 pgserver
+shapely

@@ -10,6 +10,8 @@ the lead's decisions log (decisions-2026-11-03.html, published as a private arti
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
+- The board is one full rectangle on the street grid: half an avenue block west and east of release 14, half a cross-street block north and then one block more into the Manhattanville campus, south at release 14's southernmost point, everything inside on the board (Eric, 11/21). Implemented locally; results-rect.md. Tests: step 43 corners, containment, no hole; voice destinations stay on the board.
+- Restore Sakura Park, Grant’s Tomb, the west half of Columbia from W 114th to W 120th, the parkway, Cherry Walk and the piers with a narrow Hudson strip (Eric, 11/21). Implemented locally; verification recorded in results-board.md. Tests: step 42 boundary containment and step 64 measured context; first view and Home retain the poster pose.
 - Three areas (10/23): the easement highlighted and editable; the neighbourhood (Riverside Park from 96th St, Grant's
   Tomb, Sakura Park, both Columbia campuses, the blocks between, the Hudson to the state line) greyed but editable;
   nothing beyond. done, live. Verify: `?view=overview`; the greyed wedge ends at the board edge; `window.exit12n.region.tierAt(x,y)`
@@ -594,10 +596,36 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - Smaller height downloads (Eric, 11/21): production Exit 12N grids use lossless two-dimensional differences before gzip; every source height survives exactly. Riverside and source data are unchanged. Verify: `25-pack-height-differences.test.ts`, production five-sample startup measurements.
 - An icon for every type, on a pin, at every zoom (Eric, 11/21: "The circles for zoomed out proposals look a bit ugly. And disappear when I zoom in, shouldn't. Instead use icons for each ... not a black background circle ... more like a pin"). 101 types, 100 drawings in one set (24 px grid, one stroke, read at 16 px); the pin takes the family's colour from the key; selected, my vote, a conditional vote, faint and stacked are told by the pin. Places, paths and changes all wear one; crowded pins stand in one with a count; a tap selects. One 2D canvas over the map, no extra WebGL draw call. Riverside wears them too: its five report types have icons. Verify: `56-design-the-pins.test.ts`, `57-pin-every-proposal.test.ts`, checks 80 and 92 (the sheet). Not on staging or production.
 
-## The 11/21 linked-vote rules (local, awaiting integration)
+- Exit 12N phones retain the random tiled ground textures without fetching or sampling the aerial photograph (Eric, 11/21). Desktop retains its photographic classification and detail; Riverside is unchanged.
+
+- Exit 12N phones merge flat terrain patches within a tested 5 cm height tolerance; original support heights remain unchanged (Eric, 11/21).
+
+- Exit 12N omits off-board place labels and names that would need an ellipsis (Eric, 11/21).
+
+- Exit 12N no longer draws faint cyan marks beyond the board: shader distances stay continuous outside the coarse field (Eric, 11/21).
+
+- W 125th Street and Saint Clair Place are whole local road corridors on the restored board, with on-board voice destinations (Eric, 11/21).
+
+- Phone ground simplification retains shared edge vertices to prevent seams and runs off the main loading thread (Eric, 11/21).
+
+- Ground behind Saint Clair Stairs closes the first view's background cut, within the measured 150 kB / 3% phone limits (Eric, 11/21).
+
+The latest-phase opening and its automatic follow-up fix are superseded by the 11/21 turn rules R1/R9: newcomers start at turn 0 and no latest-phase override is installed. Placement Undo/Redo follows the visitor's own turn.
+
+- Exit 12N's renderer and picker share immutable startup downloads instead of fetching the larger restored site/street data repeatedly; each reader still gets its own data, and failed downloads retry (Eric, 11/21).
+
+- Exit 12N production JSON downloads use lossless gzip copies; early metadata and later readers receive the exact original data, with no geography or picture change. Development and Riverside keep their existing transport (Eric, 11/21).
+
+- Exit 12N production street buffers group matching bytes before gzip and restore the original buffers before drawing. Every vertex, triangle, class and delta survives unchanged; prefetch uses the packed filenames (Eric, 11/21).
+
+- Exit 12N bridge coverage skips distant deck polygons and stops once the existing 10 m threshold is satisfied, preserving all bridge/deck choices while shortening startup (Eric, 11/21).
+
+## The 11/21 linked-vote rules (integrated locally)
 
 Suggestions share one format: vote for the most voted eligible proposal in the viewport; if none is visible, visit another proposal-bearing hotspot; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
 
 Reciprocal linking makes both votes conditional in one API transaction and preserves zero-cast proposals in the feed, map, lists and admin. Undo restores prior votes. Conflicting top-map ties prefer more pending linked votes, then a draw keyed by browser voter id, phase and proposal id. This replaces the old DFS preference for eventual total votes. A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 
 Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, placement Undo goes back and Redo advances again; unvoting does neither. The map admits own placements and other people’s earlier placements, ranked using votes up to the viewed turn. Only admins have turn navigation or Show all. The backfill is migration 101, with a read-only local rehearsal command.
+
+- Exit 12N group selection takes precedence over an overlapping move grip, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.

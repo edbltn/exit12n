@@ -282,7 +282,7 @@ def test_real_api_phase_rules_on_disposable_postgres():
     simulator = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = simulator
     spec.loader.exec_module(simulator)
-    with stack(root, 5350) as api:
+    with stack(root, int(os.environ.get('EXIT12N_PHASE_PORT', '5350'))) as api:
         result = Oracle(api, 0, 12, simulator).run()
     assert not result['failures'], result['failures'][:12]
 
@@ -297,8 +297,8 @@ def main():
     parser.add_argument('--port', type=int, default=5350)
     parser.add_argument('--client-tests', action='store_true', help='run production selectors and UI undo against the archived target on seed zero')
     args = parser.parse_args()
-    if not 5350 <= args.port <= 5359:
-        parser.error('use an assigned isolated port 5350–5359')
+    if not (5270 <= args.port <= 5279 or 5350 <= args.port <= 5359):
+        parser.error('use an assigned isolated port 5270–5279 or 5350–5359')
     spec = importlib.util.spec_from_file_location('phase_simulator', Path(__file__).with_name('60-simulate-the-neighbours.py'))
     simulator = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = simulator

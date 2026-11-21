@@ -515,6 +515,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   container.addEventListener("pointerdown", (ev) => {
     pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
     secondFinger(ev);
+    // Exit 12N's move grip can overlap a neighbour on a phone. In Select several, that press belongs to the
+    // selection beneath the grip, not to editing the selected drawing. Keep the existing area builds unchanged.
+    if (!import.meta.env.VITE_AREA && FEATURES.multiSelect && app.state.groupMode && tool.mode === "select" && !app.state.menu
+      && ev.button === 0 && ev.isPrimary && !gesture && ev.target instanceof Element && ev.target.closest(".handle")) {
+      take(ev, "box", null);
+      return;
+    }
     if (ev.target !== canvas || ev.button !== 0 || !ev.isPrimary || gesture) return;
     // a selection box: Shift, Ctrl or Cmd held, or "Select several" on (a tap toggles, a drag draws it); otherwise the camera has the press
     if (FEATURES.multiSelect && tool.mode === "select" && (modified(ev) || app.state.groupMode) && !app.state.menu) {

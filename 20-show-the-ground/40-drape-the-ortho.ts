@@ -12,6 +12,7 @@
 // flash for a moment. The shading is a GLSL chunk shared with the streets and the skirt; the
 // tier shading alone is patched into the structures' and the objects' materials too.
 import { Color, DataTexture, LinearSRGBColorSpace, RGBAFormat, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
+import { COMPACT_STARTUP, GROUND_PHOTO } from "./15-read-the-data-files";
 import { glslColour, palette, toSun } from "./38-choose-the-palette";
 import { HEX_TILING_GLSL, tilingDefines } from "./41-hide-the-tiling";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
@@ -161,7 +162,7 @@ float exactSigned(vec2 p, int start, int count) {
 // texture, exact within a few texels of an edge.
 vec2 tierDistances(vec2 p) {
   vec2 uv = (p - uDistBounds.xy) / (uDistBounds.zw - uDistBounds.xy);
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec2(1e5);
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return ${COMPACT_STARTUP ? "vec2(exactSigned(p, uEaseStart, uEaseSegs), exactSigned(p, 0, uHoodSegs))" : "vec2(1e5)"};
   vec2 d = texture2D(uDist, uv).rg;
   if (abs(d.r) < 14.0) d.r = exactSigned(p, uEaseStart, uEaseSegs);
   if (abs(d.g) < 14.0) d.g = exactSigned(p, 0, uHoodSegs);
@@ -362,7 +363,12 @@ export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.
     uGreen: { value: green },
     uShade: { value: shade },
   });
-  const mat = new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true, alphaToCoverage: true, defines: tilingDefines() }) as ShaderMaterial & { ready: Promise<Texture | null> };
+  const mat = new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: GROUND_PHOTO ? FRAG : withoutGroundPhoto(FRAG), lights: true, alphaToCoverage: true, defines: tilingDefines() }) as ShaderMaterial & { ready: Promise<Texture | null> };
+  if (!GROUND_PHOTO) {
+    uniforms.uOrtho!.value = orthoStandIn();
+    mat.ready = Promise.resolve(orthoStandIn());
+    return mat;
+  }
   // the ortho is the ground's photo: when it does not come (a 404, a dropped connection) the ground is still the
   // ground, so this resolves to null over the stand-in rather than failing the start-up
   mat.ready = new Promise<Texture | null>((resolve) => {
@@ -379,7 +385,7 @@ export function terrainMaterial(orthoUrl: string, { shared, uvBounds, green = 0.
 }
 
 /** GLSL for the materials that draw on the ground beside the terrain (the streets): the shared chunks. */
-export const GROUND_SHADING = `${SURFACE_PARS}\n${GROUND_PARS}`;
+export const GROUND_SHADING = GROUND_PHOTO ? `${SURFACE_PARS}\n${GROUND_PARS}` : withoutGroundPhoto(`${SURFACE_PARS}\n${GROUND_PARS}`);
 
 
 /** Patch a structure's or an object's material (Lambert, instanced or not) so it takes the tiers' look: greyed on the
@@ -417,4 +423,11 @@ export function shadeByTier(root: Object3D, shared: SurfaceUniforms, saturation 
     if (!mesh.isMesh || mesh.userData.ghost) return;
     for (const mat of ([] as Material[]).concat(mesh.material)) patchTierMaterial(mat, shared, saturation, clipToBoard);
   });
+}
+
+/** Remove aerial-photo samples from phone terrain and street shaders; the stochastic tiling stays. */
+function withoutGroundPhoto(shader: string): string {
+  return shader.replace("texture2D(uOrtho, vUv).rgb", "vec3(0.42)")
+    .replace(/vec3 detailOf\(vec3 ortho\) \{[^}]+\}/, "vec3 detailOf(vec3 ortho) { return vec3(1.0); }")
+    .replace(/vec3 orthoAt\(vec2 p\) \{[\s\S]*?\n\}/, "vec3 orthoAt(vec2 p) { return vec3(0.42); }");
 }

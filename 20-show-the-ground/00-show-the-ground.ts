@@ -16,6 +16,8 @@ import type { App, LayerName } from "./05-keep-the-app-state";
 import { AREA, AREA_KEY, FEATURES, type Area } from "./12-know-the-area";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
+import { COMPACT_STARTUP, GROUND_PHOTO } from "./15-read-the-data-files";
+import { coarsenPhoneGroundOffThread } from "./31-coarsen-phone-ground";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
 import { boardSkirtForArea } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
@@ -26,7 +28,7 @@ import { chooseTiling, rendererOf, tiling } from "./41-hide-the-tiling";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
 import { layTheStreets, type Streets } from "./44-lay-the-streets";
 import { Overlay } from "./45-paint-the-overlay";
-import { namedPlaces } from "./60-outline-the-site";
+import { boardPlaceNames, namedPlaces } from "./60-outline-the-site";
 import { letterTheGround, type GroundText } from "./62-letter-the-ground";
 import { raiseStructures, type Structures } from "./55-raise-the-structures";
 import { buildingsStartOn } from "./69-default-buildings";
@@ -407,7 +409,12 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const raiseOnce = (): Promise<Structures> => (raising ??= raise());
   void (async () => {
     const textured = profile.time("textures", textureTheSurfaces(shared));
-    const laid = profile.time("streets", layTheStreets(shared)).then((l) => {
+    const laid = profile.time("streets", layTheStreets(shared)).then(COMPACT_STARTUP && !GROUND_PHOTO ? async (l) => {
+      await profile.time("coarsen phone ground", coarsenPhoneGroundOffThread(terrain.sets.flatMap((s) => s.tiles)));
+      streets = l;
+      if (l) terrain.group.add(l.group);
+      app.state.streetsLoaded = true;
+    } : (l) => {
       streets = l;
       if (l) terrain.group.add(l.group);
       app.state.streetsLoaded = true; // laid, or none to lay (no step 15 data)
@@ -504,7 +511,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     shadeStructures(raised.group);
     scene.add(raised.group);
     chromeParts.setCounts(raised.counts);
-    groundText.setPlaces(namedPlaces(raised.site.features, region.landmarks));
+    groundText.setPlaces(COMPACT_STARTUP ? boardPlaceNames(namedPlaces(raised.site.features, region.landmarks), (x, y) => region.contains(x, y)) : namedPlaces(raised.site.features, region.landmarks));
     app.state.structuresLoaded = true;
     return raised;
   }
