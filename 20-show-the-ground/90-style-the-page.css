@@ -1084,6 +1084,32 @@ body[data-one-bar] .admin-trash:hover { background: var(--hover-bg); color: var(
 body[data-one-bar] .panel-view li:has(> .admin-trash) { display: flex; align-items: center; gap: var(--space-1); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-open) { flex: 1 1 auto; width: auto; min-width: 0; margin-right: 0; }
 
+/* ── left floating panel + eight-control bar (Eric, 2026-11-21) ─────────────────────────────── */
+body[data-one-bar] .toolbar.one-bar { gap: var(--bar-gap); }
+body[data-one-bar] .one-bar[data-bar-name="panel"] .logo { display: none; }
+body[data-one-bar] .one-bar #account-bar-slot, body[data-one-bar] .one-bar #tool-history { display: inline-flex; align-items: center; gap: var(--bar-gap); flex: none; }
+body[data-one-bar] .one-bar #account-bar-slot { width: var(--bar-control); min-width: var(--bar-control); }
+body[data-one-bar] .one-bar #bar-account-button { width: var(--bar-control); min-width: var(--bar-control); padding: 0 2px; overflow: hidden; font-size: 11px; }
+body[data-one-bar] .one-bar #tool-history .tool { width: var(--bar-control); min-width: var(--bar-control); padding: 0; }
+body[data-one-bar] .one-bar #tool-history .word { display: none; }
+body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add { width: var(--bar-control); padding: 0; }
+body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add .word, body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add .caret { display: none; }
+body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
+body[data-one-bar] #rail[data-panel] > #suggest-slot { position: static; display: block; flex: none; min-height: 76px; max-width: none; padding: 0 0 var(--space-3); margin-bottom: var(--space-3); border-bottom: 1px solid var(--hairline); background: none; box-sizing: border-box; }
+body[data-one-bar] #rail[data-panel] > #suggest-slot:empty::before { content: "EXIT 12N"; display: block; padding-top: var(--space-1); font-size: var(--font-caption); font-weight: var(--weight-strong); letter-spacing: .06em; }
+body[data-one-bar] #rail[data-panel] > #suggest-slot .suggest-actions { display: flex; gap: var(--space-2); }
+body[data-one-bar] #rail[data-panel] > #suggest-slot .textbtn { min-height: var(--bar-control); }
+@media (min-width: 901px) {
+  body[data-one-bar] #chrome { right: var(--float-gutter); }
+  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: var(--float-gutter); width: var(--bar-cap); max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
+  body[data-one-bar] #map-cluster { right: var(--float-gutter); }
+}
+@media (max-width: 900px) {
+  body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--space-4) var(--space-3); }
+  body[data-one-bar] #rail[data-panel] > #suggest-slot { min-height: 68px; }
+}
+@media (max-width: 375px) { body[data-one-bar] { --float-gutter: 4px; } }
+
 /* ── the menu is a view of the panel (Eric, 2026-11-20: "More is itself a side panel"; 61-keep-the-panel.ts, 86) ──
    The hamburger's window (#layers, its old id) stands in the panel's body, not as a plate of its own: the panel has the
    title (Menu), the ‹ › and the ×. In a phone's peek it shows its head alone (the Mine and Others' switches). */

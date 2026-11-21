@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BAR_CAP, barWordsAt, ON_SCREEN, MENU_GROUPS, GAP_ORDERS, menuOrderOf, rowOf, type MenuRow } from "./71-keep-one-bar";
 
-describe("what stays on screen (Eric, 2026-11-20: every control into the hamburger; the one exception is Add, like the voice button)", () => {
-  it("is Add and the microphone, beside the name and the hamburger, and nothing else", () => {
-    expect([...ON_SCREEN]).toEqual(["add", "mic"]);
+describe("what stays on screen (Eric, 2026-11-21: Undo and Redo join Add, the microphone and account)", () => {
+  it("keeps Add, Undo, Redo, the microphone and account in the bar", () => {
+    expect([...ON_SCREEN]).toEqual(["add", "undo", "redo", "mic", "account"]);
   });
 });
 
@@ -11,23 +11,24 @@ describe("the compact one bar (Eric, 2026-11-21: one consistent bar, limited to 
   it("caps the bar at one named phone width", () => {
     expect(BAR_CAP).toBe(390);
   });
-  it("drops Add's word but never leaves the area-name control blank", () => {
-    expect(barWordsAt(390)).toEqual({ add: true, name: true });
-    expect(barWordsAt(360)).toEqual({ add: false, name: true });
-    expect(barWordsAt(320)).toEqual({ add: false, name: true });
+  it("states the whole collapse order: Add's word, then Exit 12N, then City Edit", () => {
+    expect(barWordsAt(1280)).toEqual({ add: false, name: false, cityEdit: true, gap: 8 });
+    expect(barWordsAt(390)).toEqual({ add: false, name: false, cityEdit: true, gap: 8 });
+    expect(barWordsAt(360)).toEqual({ add: false, name: false, cityEdit: true, gap: 4 });
+    expect(barWordsAt(320)).toEqual({ add: false, name: false, cityEdit: false, gap: 4 });
   });
 });
 
 describe("the hamburger's rows", () => {
   const all = MENU_GROUPS.flat() as MenuRow[];
-  it("hold every other control: Select, Undo and Redo, Select several, Top proposals, Mine, Hotspots, the switch, the account, Admin, the name, the tip, About, Export", () => {
-    expect([...all].sort()).toEqual(["about", "account", "admin", "existing", "export", "help", "history", "hotspots", "mine", "name", "select", "several", "top"].sort());
+  it("hold every other control: the account rows and Admin; Select and Select several; Top proposals, Mine, Hotspots, the switch, the name, the tip, About, Export", () => {
+    expect([...all].sort()).toEqual(["about", "account", "admin", "existing", "export", "help", "hotspots", "mine", "name", "select", "several", "top"].sort());
     expect(new Set(all).size).toBe(all.length);
   });
   it("come in four groups: the account first (on a phone's first screen), then make, see, and the rest", () => {
     expect(MENU_GROUPS.map((g) => [...g])).toEqual([
       ["account", "admin"],
-      ["select", "history", "several"],
+      ["select", "several"],
       ["top", "mine", "hotspots", "existing"],
       ["name", "help", "about", "export"],
     ]);
@@ -50,7 +51,6 @@ describe("the hamburger's rows", () => {
     expect(rowOf({ id: "name-chip" })).toBe("name");
     expect(rowOf({ id: "about-button" })).toBe("about");
     expect(rowOf({ id: "dock-select-several" })).toBe("several");
-    expect(rowOf({ id: "tool-history", row: "history" })).toBe("history"); // a row placed by name says so itself
     expect(rowOf({ id: "something-new" })).toBeNull();
     expect(menuOrderOf(null)).toBeGreaterThan(Math.max(...all.map(menuOrderOf)));
   });

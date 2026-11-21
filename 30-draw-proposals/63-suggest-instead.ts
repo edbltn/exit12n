@@ -37,15 +37,12 @@ export interface SuggestionSlot {
 }
 
 /** The slot: a region in the page that the stylesheet stands at the map's bottom edge, inside the panel's inset. */
-export function mountSuggestionSlot(host: { take(mineId: string, targetId: string): void; keep(): void }): SuggestionSlot {
-  const slot = Object.assign(document.createElement("div"), { className: "suggest-slot", id: "suggest-slot" });
-  slot.hidden = true;
-  document.body.appendChild(slot); // the page is the slot's frame: it stands at the map's bottom, not at the chrome's top
+export function mountSuggestionSlot(host: { take(mineId: string, targetId: string): void; keep(): void }, slot: HTMLElement = Object.assign(document.createElement("div"), { className: "suggest-slot", id: "suggest-slot" })): SuggestionSlot {
+  if (!slot.parentElement) document.body.appendChild(slot);
   return {
     show(f) {
-      if (!f) { slot.hidden = true; slot.innerHTML = ""; return; }
+      if (!f) { slot.innerHTML = ""; return; }
       slot.innerHTML = suggestionHtml(f);
-      slot.hidden = false;
       slot.querySelector("#suggest-take")!.addEventListener("click", () => host.take(f.mineId, f.targetId));
       slot.querySelector("#suggest-keep")!.addEventListener("click", () => host.keep());
     },

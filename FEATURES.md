@@ -512,6 +512,12 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - Staging holds a copy of production's proposals and votes (`70-deploy-the-prototype/65-copy-production-to-staging.sh`;
   production is only read). With them a newcomer at phase 1 opens on an empty Top ("Phase 1 of 29"): Eric's call below.
 
+## The 11/21 left-panel pass (Exit 12N only)
+- The panel is a floating left-hand window below the capped bar (and a margined bottom window on phones), with its
+  reserved suggestion slot above the current view. Undo and Redo are permanent 44 px bar controls after Add; account
+  is the rightmost bar control and opens the Menu account rows. `barWordsAt` records the 390/360/320 collapse order;
+  Riverside remains untouched. Local preview: `preview.md`. Verify: 71's unit test, then the locked 84/89/90 browser checks.
+
 ## Open decisions for Eric
 - Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in
   the 11/1 parkitecture report); until then the square is the outline and the stamp, the model paves the true rectangle.

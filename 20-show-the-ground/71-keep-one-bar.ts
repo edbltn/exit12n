@@ -12,25 +12,27 @@
 // one bar"): 44 px high, 18 px icons, 8 px apart, 4 px corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 
-/** What stays on screen in the bar, after the name and the hamburger. */
-export const ON_SCREEN = ["add", "mic"] as const;
-export type BarSlot = (typeof ON_SCREEN)[number];
+/** What stays on screen in the bar, after City Edit and the hamburger. */
+export const ON_SCREEN = ["add", "undo", "redo", "mic", "account"] as const;
+export type BarSlot = (typeof ON_SCREEN)[number] | "history";
 /** Px between two controls. */
 export const BAR_GAP = 8;
 /** The one bar is a phone-wide object even on a wide desktop. */
 export const BAR_CAP = 390;
 
-/** Which optional words fit in the bar. Add yields before the area's name. */
-export function barWordsAt(width: number): { add: boolean; name: boolean } {
-  if (width < 376) return { add: false, name: true };
-  return { add: true, name: true };
+/** The one collapse order, kept here so the browser check and the CSS have one policy to read.
+ * Seven 44 px controls fit at the 390 px cap (356 px with six 8 px gaps); Add's word and the
+ * Exit 12N wordmark therefore yield before the cap, and City Edit yields only at 320 px. */
+export function barWordsAt(width: number): { add: boolean; name: boolean; cityEdit: boolean; gap: 4 | 8 } {
+  const available = Math.min(width, BAR_CAP);
+  return { add: false, name: false, cityEdit: available > 320, gap: available <= 360 ? 4 : 8 };
 }
 
 /** The hamburger's rows in their order, a gap between two groups: the account first (Eric, 2026-11-20: sign-in was where
  *  he never saw it; on a phone it is on the menu's first screen), then make, see, and the rest. */
 export const MENU_GROUPS = [
   ["account", "admin"],
-  ["select", "history", "several"],
+  ["select", "several"],
   ["top", "mine", "hotspots", "existing"],
   ["name", "help", "about", "export"],
 ] as const;
@@ -101,10 +103,15 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   more.title = "More";
   logo.after(more);
   const setWords = () => {
-    const width = Math.min(window.innerWidth, BAR_CAP);
-    const words = barWordsAt(width);
-    toolbar.dataset.barWords = words.add ? "all" : "name";
-    toolbar.dataset.barTight = width < 344 ? "true" : "false";
+    const words = barWordsAt(window.innerWidth);
+    toolbar.dataset.barWords = words.add ? "all" : "icons";
+    toolbar.dataset.barName = words.name ? "shown" : "panel";
+    toolbar.dataset.barCity = words.cityEdit ? "shown" : "menu";
+    toolbar.style.setProperty("--bar-gap", `${words.gap}px`);
+    const rows = document.getElementById("more-actions") ?? document.getElementById("layers")!;
+    cityEdit.className = words.cityEdit ? "bar-control city-edit" : "tool city-edit";
+    if (words.cityEdit) toolbar.prepend(cityEdit);
+    else if (cityEdit.parentElement !== rows) rows.appendChild(cityEdit); // 320 px: City Edit is the menu's foot, never a blank square
   };
   window.addEventListener("resize", setWords);
   setWords();
@@ -147,11 +154,15 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   document.body.append(line, cluster);
 
   const voiceSlot = Object.assign(document.createElement("span"), { className: "voice-slot", id: "voice-slot" });
+  const accountSlot = document.getElementById("account-bar-slot") ?? Object.assign(document.createElement("span"), { id: "account-bar-slot" });
   const bar: OneBar = {
     place(slot, el) {
       el.dataset.slot = slot;
-      // Add right after the hamburger, the microphone at the bar's end
-      if (slot === "add") more.after(el); else toolbar.append(el);
+      // Add, Undo and Redo follow More; the microphone and account are at the far end.
+      if (slot === "add") more.after(el);
+      else if (slot === "history") voiceSlot.before(el);
+      else if (slot === "account") accountSlot.append(el);
+      else toolbar.append(el);
     },
     row(row, el) {
       el.dataset.row = row;
@@ -166,5 +177,6 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     cluster, line,
   };
   bar.place("mic", voiceSlot);
+  bar.place("account", accountSlot);
   return bar;
 }

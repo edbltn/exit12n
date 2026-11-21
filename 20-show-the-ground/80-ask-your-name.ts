@@ -12,7 +12,7 @@
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { FEATURES } from "./12-know-the-area";
-import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
+import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, shortName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
 /** Whether a first visit is asked what to call it: the area's own choice (its file's `askName`). Exit 12N, which has no
  *  file, asks nobody. */
@@ -124,7 +124,7 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     paint();
   }
 
-  // the account's rows in the hamburger (the one bar): Sign in with Google, or who is signed in and Log out
+  // The account's button is one of the one bar's controls. Its click opens these account rows in the Menu view.
   if (FEATURES.accounts && FEATURES.oneBar && session.enabled) {
     const rows = Object.assign(document.createElement("span"), { id: "account-rows", className: "row-slot" });
     rows.dataset.row = "account"; // the bar gives it its place among the rows (71)
@@ -134,6 +134,19 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
     rows.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
     (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(rows);
+    const account = document.getElementById("bar-account-button") instanceof HTMLButtonElement
+      ? document.getElementById("bar-account-button") as HTMLButtonElement
+      : Object.assign(document.createElement("button"), { type: "button", className: "tool", id: "bar-account-button" }) as HTMLButtonElement;
+    account.textContent = people.signedIn ? shortName(people.myName) : "Sign in";
+    account.title = people.signedIn ? `Account: ${people.myName}` : "Sign in";
+    account.setAttribute("aria-label", account.title);
+    account.onclick = () => document.getElementById("layers-button")?.click();
+    (document.getElementById("account-bar-slot") ?? document.getElementById("toolbar")!).appendChild(account);
+    // The local-only stand-in accepts an explicit preview identity. A shared preview URL can therefore land already
+    // signed in, while a real Auth0 tenant (where `fake` is false) never takes this path.
+    if (session.fake && !people.signedIn && new URLSearchParams(location.search).has("fakeEmail")) {
+      void people.signInUrl(here(), "google").then((url) => location.replace(url), (e: unknown) => app.report(e, "Signing in"));
+    }
   }
 
   // and on every load while signed out, the same offer under the bar, where it is seen: one quiet row, never over a control

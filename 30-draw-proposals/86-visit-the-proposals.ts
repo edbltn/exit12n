@@ -511,7 +511,7 @@ function wireThePanel(w: PanelWiring): Visits {
 
   // ── the suggestion's slot ──
   if (FEATURES.suggestInstead) {
-    const slot = mountSuggestionSlot({ take: (m, t) => { void (tools.takeInstead?.(m, t) ?? Promise.resolve()).catch((e: unknown) => report(e, "Taking the suggestion")); }, keep: () => tools.dismissSuggestion?.() });
+    const slot = mountSuggestionSlot({ take: (m, t) => { void (tools.takeInstead?.(m, t) ?? Promise.resolve()).catch((e: unknown) => report(e, "Taking the suggestion")); }, keep: () => tools.dismissSuggestion?.() }, shell.suggestions);
     app.on("suggestion", (s) => {
       const target = s ? byId(s.targetId) : null;
       slot.show(s && target ? { mineId: s.mineId, targetId: s.targetId, targetName: nameOf(target), distanceM: s.distanceM, targetVotes: s.targetVotes } : null);

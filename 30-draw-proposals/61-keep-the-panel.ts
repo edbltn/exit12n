@@ -187,6 +187,8 @@ export function panelTitle(view: PanelView | null, name: string | null): string 
 export interface PanelShell {
   panel: Panel;
   stack: PanelStack;
+  /** The always-reserved suggestion slot, above the current panel view. */
+  suggestions: HTMLElement;
   /** Each view's container in the panel's body; a card another step owns is moved into it (`adopt`). */
   hosts: Record<ViewKind, HTMLElement>;
   adopt(kind: ViewKind, element: HTMLElement): void;
@@ -219,6 +221,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   rail.setAttribute("role", "complementary");
   rail.setAttribute("aria-label", "Panel");
   const head = Object.assign(document.createElement("div"), { className: "panel-head", id: "panel-head", innerHTML: HEAD_HTML });
+  const suggestions = Object.assign(document.createElement("section"), { className: "suggest-slot", id: "suggest-slot", "aria-label": "Suggested action" });
   const body = Object.assign(document.createElement("div"), { className: "panel-body", id: "panel-body" });
   const hosts = {} as Record<ViewKind, HTMLElement>;
   for (const k of KINDS) {
@@ -226,7 +229,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     s.dataset.view = k; s.hidden = true;
     hosts[k] = s; body.appendChild(s);
   }
-  rail.prepend(body); rail.prepend(head);
+  rail.prepend(body); rail.prepend(suggestions); rail.prepend(head);
   const $ = <T extends HTMLElement>(id: string) => head.querySelector<T>(`#${id}`)!;
   const back = $<HTMLButtonElement>("panel-back"), fwd = $<HTMLButtonElement>("panel-forward"), title = $("panel-title"), handle = $<HTMLButtonElement>("panel-handle"), close = $<HTMLButtonElement>("panel-close");
   let detent: Detent = "open", userDetent: Detent | null = null;
@@ -301,7 +304,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   };
   paint();
   return {
-    panel, stack, hosts,
+    panel, stack, suggestions, hosts,
     adopt(kind, element) { if (element.parentElement !== hosts[kind]) hosts[kind].appendChild(element); element.hidden = false; },
     actions: $("panel-actions"),
     refresh: paint,

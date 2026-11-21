@@ -371,7 +371,7 @@ function historySlot(bar: OneBar | null = null): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "tool-history";
   slot.id = "tool-history";
-  if (bar) { bar.row("history", slot); return slot; } // the one bar: Undo and Redo are rows of the hamburger
+  if (bar) { bar.place("history", slot); return slot; } // the one bar: Undo and Redo stay beside Add
   const tools = document.getElementById("tools");
   if (tools?.parentElement) tools.after(slot); else document.getElementById("toolbar")?.appendChild(slot);
   return slot;
