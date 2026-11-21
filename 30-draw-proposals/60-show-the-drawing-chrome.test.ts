@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { sizeFields, sizeStops, noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { castPress, sizeFields, sizeStops, noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
 import { WIDTH_LIMITS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -437,6 +437,41 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
     expect(html).toMatch(/<div class="head">/);
     expect(html).toMatch(/<div class="vote" id="cast"/);
     expect(html).not.toContain("pane-row");
+  });
+});
+
+describe("+ on an object I placed asks Remove your vote? before it takes the vote back (Eric, 2026-11-21)", () => {
+  const bench: Submission = { id: "b1", kind: "point", typeId: "food-truck", widthM: 7, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+    authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 };
+  const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  const nav = { share: true, steps: false, detailsOpen: true };
+
+  it("what a press does: + on mine with my + on it (or not saved yet) asks first; every other press is as before", () => {
+    expect(castPress("up", { mine: true, myVote: 1, provisional: false })).toEqual({ do: "ask" });
+    expect(castPress("up", { mine: true, myVote: 0, provisional: true })).toEqual({ do: "ask" });
+    expect(castPress("down", { mine: true, myVote: 1, provisional: false })).toEqual({ do: "withdraw", dir: -1 });
+    expect(castPress("down", { mine: true, myVote: 0, provisional: true })).toEqual({ do: "withdraw", dir: 0 });
+    // someone else's, or mine with my + already gone: a vote, never a question
+    expect(castPress("up", { mine: false, myVote: 1, provisional: false })).toEqual({ do: "cast", dir: 0 });
+    expect(castPress("up", { mine: false, myVote: 0, provisional: false })).toEqual({ do: "cast", dir: 1 });
+    expect(castPress("up", { mine: true, myVote: -1, provisional: false })).toEqual({ do: "cast", dir: 1 });
+    expect(castPress("down", { mine: false, myVote: -1, provisional: false })).toEqual({ do: "cast", dir: 0 });
+    expect(castPress("down", { mine: false, myVote: 0, provisional: false })).toEqual({ do: "cast", dir: -1 });
+  });
+  it("asks in the card, in its pane style: the question, then Remove and Keep, under the vote", () => {
+    for (const as of ["pane", "card"] as const) {
+      const html = proposalCardHtml(bench, { ...mineFacts, confirmRemove: true }, () => "", nav, as);
+      expect(html, as).toContain("Remove your vote?");
+      expect(html, as).toMatch(/<button[^>]*id="remove-vote-yes"[^>]*>Remove<\/button>/);
+      expect(html, as).toMatch(/<button[^>]*id="remove-vote-no"[^>]*>Keep<\/button>/);
+      expect(html.indexOf('id="cast"'), as).toBeLessThan(html.indexOf("Remove your vote?"));
+      expect(html, as).not.toMatch(/confirm\(|alert\(/);
+    }
+    expect(paneFaults(proposalCardHtml(bench, { ...mineFacts, confirmRemove: true }, () => "", nav, "pane"))).toEqual([]);
+  });
+  it("is not there unless asked for", () => {
+    expect(proposalCardHtml(bench, mineFacts, () => "", nav, "pane")).not.toMatch(/Remove your vote|remove-vote/);
+    expect(proposalCardHtml(bench, mineFacts, () => "", nav, "card")).not.toMatch(/Remove your vote|remove-vote/);
   });
 });
 
