@@ -75,3 +75,41 @@ def test_joint_bad_requests_and_missing_ids(client):
     for members in [[SUB["id"], SUB["id"]], [SUB["id"], "missing"], [str(i) for i in range(51)]]:
         assert c.post("/api/joints", json={"members": members}, headers=A).status_code == 400
     assert c.put("/api/joints/unknown/votes", json={"submissionIds": [], "dir": 1}, headers=A).status_code == 404
+
+
+def test_link_replaces_my_direct_vote_atomically_and_preserves_zero_vote_proposals(client):
+    c, api = client
+    c.post('/api/submissions', json=SUB, headers=A)
+    c.post('/api/submissions', json={**SUB, 'id': 'proposal-0002'}, headers=B)
+    result = c.post('/api/submissions/proposal-0001/link', json={'target': 'proposal-0002'}, headers=A)
+    assert result.status_code == 200, result.text
+    data = result.json()
+    assert data['mine']['votes'] == []
+    assert {v['submissionId'] for v in data['joint']['votes']} == {'proposal-0001', 'proposal-0002'}
+    assert all(v['voterId'] == data['mine']['authorId'] for v in data['joint']['votes'])
+    assert len(c.get('/api/submissions').json()) == 2
+    assert c.get('/api/me', headers=A).json()['phase'] == 2
+    assert c.post('/api/submissions/proposal-0001/link', json={'target': 'proposal-0002'}, headers=A).json() == data
+    assert c.get('/api/joints').json() == [data['joint']]
+
+
+@pytest.mark.parametrize('target,headers,status', [('missing', A, 404), ('proposal-0001', A, 400), ('proposal-0002', B, 409)])
+def test_link_guards_are_atomic(client, target, headers, status):
+    c, api = client
+    c.post('/api/submissions', json=SUB, headers=A)
+    c.post('/api/submissions', json={**SUB, 'id': 'proposal-0002'}, headers=B)
+    before = c.get('/api/submissions').json()
+    assert c.post('/api/submissions/proposal-0001/link', json={'target': target}, headers=headers).status_code == status
+    assert c.get('/api/submissions').json() == before
+    assert c.get('/api/joints').json() == []
+
+
+def test_link_makes_both_of_my_votes_conditional(client):
+    c, api = client
+    mine = c.post('/api/submissions', json=SUB, headers=A).json()
+    c.post('/api/submissions', json={**SUB, 'id': 'proposal-0002'}, headers=B)
+    c.post('/api/submissions/proposal-0002/vote', json={'dir': 1}, headers=A)
+    result = c.post('/api/submissions/proposal-0001/link', json={'target': 'proposal-0002'}, headers=A).json()
+    for row in [result['mine'], result['target']]:
+        assert not any(v['voterId'] == mine['authorId'] for v in row['votes'])
+        assert row['conditionalVotes'] == 1

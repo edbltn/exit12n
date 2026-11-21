@@ -68,6 +68,7 @@ def contract(store) -> None:
     forks(store)
     owner_in_the_write(store)
     whole_snapshot(store)
+    linked_support(store)
     duplicate_at_once(store, barrier=store.kind == "postgres")
     if any(SCHEMA_CHANGES_DIR.glob("90-*.sql")):  # until the api-store worker lands audit/needs-move-remove-api.md
         changes(store)
@@ -114,6 +115,21 @@ def owner_in_the_write(store) -> None:
     store.delete_submission("own-000002", "author-a")
     assert store.get_submission("own-000002") is None
     store.delete_submission("own-000002", "dev-b")  # gone: nothing to refuse
+
+
+def linked_support(store) -> None:
+    """The same reciprocal-link transaction and zero feed count on SQLite and PostgreSQL."""
+    mine, target = "linked-00001", "linked-00002"
+    store.add_submission({**SUB, "id": mine}, "link-author", "link-ip", 11000)
+    store.add_submission({**SUB, "id": target}, "link-other", "other-ip", 11001)
+    result = store.link_proposal(mine, target, "link-author", 11002)
+    assert result["mine"]["votes"] == []
+    assert result["mine"]["conditionalVotes"] == 1
+    assert len(result["joint"]["votes"]) == 2
+    assert store.link_proposal(mine, target, "link-author", 11003) == result
+    assert next(s for s in store.list_submissions() if s["id"] == mine)["conditionalVotes"] == 1
+    store.vote_joint(result["joint"]["id"], [mine, target], "link-author", 0, 11004)
+    assert store.get_submission(mine)["conditionalVotes"] == 0
 
 
 def whole_snapshot(store) -> None:

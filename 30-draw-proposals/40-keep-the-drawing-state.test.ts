@@ -2176,3 +2176,33 @@ describe("a placement undone and redone is on the top map again (the shepherd, 2
     expect(top()).toMatchObject({ selected: [bench.id], phase: 2, maxPhase: 2 });
   });
 });
+
+describe("linking a placement (Eric, 11/21)", () => {
+  it("keeps the linked zero-vote proposal visible after deselection and a fresh feed", async () => {
+    const { t, store } = mine();
+    const a = await t.placeDot(at(10, 20));
+    const b = await theirBench(store, "neighbour", 11, 20);
+    t.absorb(await store.list());
+    await t.linkVote(a.id, b.id);
+    t.selectIds([]);
+    expect(t.submissions().find(s => s.id === a.id)?.votes).toEqual([]);
+    expect(t.visible().map(s => s.id)).toContain(a.id);
+    expect(t.hiddenOfMine().map(s => s.id)).not.toContain(a.id);
+    const fresh = mine(); fresh.t.absorb(await store.list()); fresh.t.absorbJoints(await store.joints());
+    expect(fresh.t.visible().map(s => s.id)).toContain(a.id);
+  });
+});
+
+it("undoes and redoes reciprocal linking without erasing prior conditional support", async () => {
+  const { t, store } = mine();
+  const a = await t.placeDot(at(10, 20)), b = await theirBench(store, "neighbour", 11, 20);
+  t.absorb(await store.list());
+  await t.voteJoint([a.id, b.id], [b.id], 1);
+  await t.linkVote(a.id, b.id);
+  await t.history.undo();
+  expect((await store.list()).find(s => s.id === a.id)?.votes.some(v => v.voterId === "me" && v.dir === 1)).toBe(true);
+  expect((await store.joints())[0]?.votes.map(v => v.submissionId)).toEqual([b.id]);
+  await t.history.redo();
+  expect((await store.list()).find(s => s.id === a.id)?.votes).toEqual([]);
+  expect((await store.joints())[0]?.votes).toHaveLength(2);
+});

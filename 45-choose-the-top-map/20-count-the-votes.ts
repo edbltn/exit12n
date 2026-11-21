@@ -45,7 +45,7 @@ export class VoteBook {
   readonly lastPhase: Int32Array;
 
   /** ids: the proposals, in the order their indices follow. Votes on other ids are ignored. */
-  constructor(ids: readonly string[], votes: readonly TopVote[], ghosts: readonly TopGhost[], index?: ReadonlyMap<string, number>) {
+  constructor(readonly ids: readonly string[], votes: readonly TopVote[], ghosts: readonly TopGhost[], index?: ReadonlyMap<string, number>) {
     this.n = ids.length;
     if (!index) {
       const m = new Map<string, number>();

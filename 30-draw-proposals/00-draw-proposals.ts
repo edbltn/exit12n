@@ -29,6 +29,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
+import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
@@ -92,6 +93,7 @@ export interface DrawTools {
   /** Vote on any proposal by id (the panel's rows): recorded in the history, like vote(). */
   voteOn(id: string, dir: 1 | -1 | 0): Promise<void>;
   /** Joint votes: the joint of exactly `ids` is made if needed; dir 1 sets, 0 clears my conditional votes on `members`. */
+  linkVote(mineId: string, targetId: string): Promise<void>;
   voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void>;
   joints(): readonly Joint[];
   /** The suggestion's two answers (the panel's modal calls them): "Vote for this instead" and "Keep mine". */
@@ -902,12 +904,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
 
   // ── the top map: which proposals the map shows at the phase (step 45), recomputed when votes, joints or the phase change ──
   const overlaps = new OverlapTable();
+  const tieSeed = identifyTheVoter().id;
   const switches = topMapSwitchesOf(AREA, window.location.search);
   let topQueued = false;
   function recomputeTopMap(): TopResult | null {
     if (!FEATURES.topMap) { tool.setTopFilter(null); return null; }
     const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
-    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, phase: app.state.mapPhase ?? app.state.myPhase, overlaps });
+    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, seed: tieSeed, phase: app.state.mapPhase ?? app.state.myPhase, overlaps });
     app.setTopMap(top);
     tool.setTopFilter(app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
     return top;
@@ -977,7 +980,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
-    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), joints: () => tool.joints(),
+    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
     takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(),
     topMap: () => app.state.topMap, recomputeTopMap, me: () => me,
     setFlight(fly) { flyThere = fly; tool.setFlight(FEATURES.undoFlight ? fly : null); },

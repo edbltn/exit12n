@@ -180,6 +180,7 @@ class SubmissionOut(BaseModel):
     authorId: str
     createdAt: int
     votes: list[VoteOut]
+    conditionalVotes: int = 0
     note: str | None
     rotationDeg: float | None = None
     label: str | None = None

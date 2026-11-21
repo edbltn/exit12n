@@ -28,6 +28,7 @@ export function chooseTopMap(
   opts: TopOptions = {},
 ): TopResult {
   const o: ResolvedOptions = {
+    seed: opts.seed ?? DEFAULT_TOP_OPTIONS.seed,
     theta: opts.theta ?? DEFAULT_TOP_OPTIONS.theta,
     phaseVotes: opts.phaseVotes ?? DEFAULT_TOP_OPTIONS.phaseVotes,
     ghosts: opts.ghosts ?? DEFAULT_TOP_OPTIONS.ghosts,
@@ -90,7 +91,7 @@ export function chooseTopMap(
   const inherited: Record<string, number> = {};
   for (let i = 0; i < list.length; i++) {
     if (phaseOf[i]! > k) continue;
-    const s = book.score(i, inS, k, o.phaseVotes, o.ghosts);
+    const s = book.score(i, inS, k, o.phaseVotes, inS[i] ? "always" : o.ghosts);
     scores[ids[i]!] = s.score;
     inherited[ids[i]!] = s.inherited;
   }

@@ -30,6 +30,8 @@ export interface ExistingFootprint { x: number; y: number; radiusM: number; ring
 export interface Existing { kind: ExistingKind; id: string; footprint: ExistingFootprint }
 
 export interface Submission {
+  /** Linked support remains a proposal even before any of these votes are cast. */
+  conditionalVotes?: number;
   phase?: number;
   id: string;
   kind: Kind;
@@ -97,6 +99,7 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   waypoints: z.array(xyz).nullish().transform((v) => v ?? undefined),
   authorId: z.string(),
   authorName: z.string().nullish().transform((v) => v ?? undefined),
+  conditionalVotes: z.number().int().nonnegative().optional(),
   votes: z.array(z.object({ voterId: z.string(), dir: z.union([z.literal(1), z.literal(-1)]), phase: z.number().int().nullish().transform(absent), name: z.string().nullish().transform((v) => v ?? undefined) })),
   phase: z.number().int().nullish().transform(absent),
   createdAt: z.number(),
@@ -135,6 +138,7 @@ export function jointOf(joints: readonly Joint[], ids: readonly string[]): Joint
 export interface SubmissionStore {
   joints(): Promise<Joint[]>;
   saveJoint(members: readonly string[]): Promise<Joint>;
+  link?(mineId: string, targetId: string): Promise<InsteadPair & { joint: Joint }>;
   voteJoint(jointId: string, submissionIds: readonly string[], dir: 1 | 0): Promise<Joint>;
   instead(mineId: string, targetId: string): Promise<InsteadPair>;
   undoInstead(mineId: string, targetId: string): Promise<InsteadPair>;
@@ -162,8 +166,8 @@ export function netVotes(s: { readonly votes: readonly { readonly dir: number }[
 
 /** Whether a drawing stands on the map: someone (at first its author, whose + places it) is for it. A drawing
  *  whose last + is taken back is hidden from the map and the hotspots, but kept (the rail and exports list it). */
-export function hasSupport(s: { votes: readonly { dir: number }[] }): boolean {
-  return s.votes.some((v) => v.dir === 1);
+export function hasSupport(s: { conditionalVotes?: number; votes: readonly { dir: number }[] }): boolean {
+  return (s.conditionalVotes ?? 0) > 0 || s.votes.some((v) => v.dir === 1);
 }
 
 /** Whether someone besides its author has voted on a drawing, either way. The API's word when it gives one; else the
@@ -201,7 +205,7 @@ export class MemoryStore implements SubmissionStore {
   }
   private drawing(s: Submission): string {
     // Server-owned properties never make a create retry a different drawing.
-    const { votes: _votes, phase: _phase, othersVoted: _others, authorName: _name, createdAt: _createdAt, ...rest } = s;
+    const { conditionalVotes: _linked, votes: _votes, phase: _phase, othersVoted: _others, authorName: _name, createdAt: _createdAt, ...rest } = s;
     return JSON.stringify(Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)));
   }
   async me(): Promise<Me> {
@@ -288,7 +292,25 @@ export class MemoryStore implements SubmissionStore {
       if (dir === 0 && index >= 0) votes.splice(index, 1);
       else if (dir === 1 && index < 0) votes.push({ voterId: userId, submissionId: id, phase: this.phase(userId) });
     }
-    const next = { ...joint, votes }; this.groups.set(jointId, next); return next;
+    const next = { ...joint, votes }; this.groups.set(jointId, next);
+    for (const id of ids) {
+      const users = new Set([...this.groups.values()].flatMap(j => j.votes.filter(v => v.submissionId === id).map(v => v.voterId)));
+      this.subs.set(id, { ...this.row(id), conditionalVotes: users.size });
+    }
+    return next;
+  }
+  async link(mineId: string, targetId: string): Promise<InsteadPair & { joint: Joint }> {
+    const { mine } = this.pair(mineId, targetId), user = this.userId ?? "memory";
+    if (mineId === targetId) this.fail(400, "choose another proposal");
+    if (mine.authorId !== user) this.fail(409, "only your own proposal can be linked this way");
+    const joint = await this.saveJoint([mineId, targetId]);
+    const voted = await this.voteJoint(joint.id, joint.members, 1);
+    for (const id of joint.members) this.cast(id, user, 0, this.phase(user));
+    for (const id of joint.members) {
+      const users = new Set([...this.groups.values()].flatMap(j => j.votes.filter(v => v.submissionId === id).map(v => v.voterId)));
+      this.subs.set(id, { ...this.row(id), conditionalVotes: users.size });
+    }
+    return { ...this.pair(mineId, targetId), joint: voted };
   }
   private pair(mineId: string, targetId: string): InsteadPair { return { mine: this.row(mineId), target: this.row(targetId) }; }
   private recompute(id: string) {

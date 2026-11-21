@@ -1224,15 +1224,52 @@ export class DrawingTool {
   absorbJoints(list: readonly Joint[]): void {
     if (JSON.stringify(list) === JSON.stringify(this.jointList)) return;
     this.jointList = [...list];
-    this.deps.onChange({ chrome: true, joints: true });
+    this.refreshLinkedSupport();
+  }
+  private refreshLinkedSupport(): void {
+    const counts = new Map<string, Set<string>>();
+    for (const j of this.jointList) for (const v of j.votes) {
+      const users = counts.get(v.submissionId) ?? new Set<string>();
+      users.add(v.voterId); counts.set(v.submissionId, users);
+    }
+    for (const [id, sub] of this.subs) this.subs.set(id, { ...sub, conditionalVotes: counts.get(id)?.size ?? 0 });
+    this.deps.onChange({ chrome: true, joints: true, paint: true });
   }
   private keepJoint(j: Joint): void {
     const i = this.jointList.findIndex((x) => x.id === j.id);
     if (i >= 0) this.jointList[i] = j; else this.jointList.push(j);
-    this.deps.onChange({ chrome: true, joints: true });
+    this.refreshLinkedSupport();
   }
-  /** Vote together: the joint of exactly `ids` is made if need be, and my conditional + is set (`dir` 1) or cleared (0) on
-   *  `members` of it. One entry in the history, its undo the members it changed set back (the others stay). */
+  /** Link both votes in one write, preserving the former votes for Undo. */
+  async linkVote(mineId: string, targetId: string): Promise<void> {
+    const link = this.deps.store.link;
+    if (!link) throw new Error("Linking votes needs an updated votes API");
+    const ids = [mineId, targetId];
+    if (ids.some(id => !this.subs.has(id))) throw new Error("That proposal is no longer available");
+    const before = ids.map(id => this.subs.get(id)?.votes.find(v => v.voterId === this.deps.authorId)?.dir ?? 0);
+    const prior = this.jointList.find(j => j.members.length === 2 && ids.every(id => j.members.includes(id)));
+    const had = new Set(prior?.votes.filter(v => v.voterId === this.deps.authorId).map(v => v.submissionId));
+    const apply = async () => {
+      const result = await this.writing(() => link.call(this.deps.store, mineId, targetId));
+      this.subs.set(result.mine.id, result.mine); this.subs.set(result.target.id, result.target);
+      this.keepJoint(result.joint); this.dismissSuggestion();
+      this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
+      return result;
+    };
+    const done = apply();
+    this.rememberWrite(done, "link your votes", async (result): Promise<Replayed> => {
+      this.keepJoint(await this.writing(() => this.deps.store.voteJoint(result.joint.id, ids.filter(id => !had.has(id)), 0)));
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i]!;
+        this.subs.set(id, await this.writing(() => this.deps.store.vote(id, this.deps.voterId, before[i]!)));
+      }
+      this.refreshLinkedSupport();
+      this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
+      return "done";
+    }, async (): Promise<Replayed> => { await apply(); return "done"; }, { kind: "joint-vote", ids });
+    await done;
+  }
+  /** Vote together: the joint of exactly `ids` is made if needed; conditional votes remain distinct from direct ones. */
   async voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void> {
     this.dismissSuggestion();
     const joint = await this.writing(() => this.deps.store.saveJoint(ids));

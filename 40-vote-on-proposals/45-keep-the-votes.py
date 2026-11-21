@@ -59,6 +59,7 @@ class Store(Protocol):
     def user_state(self, user: str, now: int = 0) -> Row: ...
     def list_joints(self) -> list[Row]: ...
     def save_joint(self, ids: list[str], now: int) -> Row: ...
+    def link_proposal(self, mine: str, target: str, user: str, now: int) -> Row: ...
     def vote_joint(self, jid: str, ids: list[str], user: str, direction: int, now: int) -> Row: ...
     def take_instead(self, mine: str, target: str, user: str, ip: str, now: int) -> Row: ...
     def undo_instead(self, mine: str, target: str, user: str, ip: str, now: int) -> Row: ...
@@ -189,7 +190,7 @@ class SqlStore(Turns, Joints, Removals):
         return {
             "id": r["id"], "kind": r["kind"], "typeId": r["type_id"], "widthM": r["width_m"], "shape": r["shape"],
             "color": r["color"], "coords": json.loads(r["coords"]), "waypoints": json.loads(r["waypoints"]) if r["waypoints"] else None,
-            "authorId": r["author_id"], "createdAt": r["created_at"], "phase": r.get("phase"), "votes": votes, "note": r["note"],
+            "authorId": r["author_id"], "createdAt": r["created_at"], "phase": r.get("phase"), "votes": votes, "conditionalVotes": r.get("conditional_votes", 0), "note": r["note"],
             "rotationDeg": r["rotation_deg"], "label": r["label"], "lengthM": r.get("length_m"),
             "othersVoted": bool(devices - {r["author_id"]}), "forkedFrom": r.get("forked_from"),
             # a change to what's there (schema change 90): the thing it is about, and for a move where it stands today
@@ -198,7 +199,7 @@ class SqlStore(Turns, Joints, Removals):
         }
 
     def _get(self, cur: Any, sid: str) -> Row | None:
-        r = self._one(cur, "SELECT * FROM submissions WHERE id = ?", (sid,))
+        r = self._one(cur, "SELECT submissions.*, (SELECT COUNT(DISTINCT user_id) FROM joint_votes WHERE submission_id=submissions.id) AS conditional_votes FROM submissions WHERE id = ?", (sid,))
         if not r:
             return None
         votes, devices = self._votes(cur, [sid])
@@ -207,6 +208,10 @@ class SqlStore(Turns, Joints, Removals):
     def list_submissions(self) -> list[Row]:
         with self._tx(snapshot=True) as cur:
             rows = self._all(cur, "SELECT * FROM submissions ORDER BY created_at")
+            # One grouped scan for the whole feed, within the same snapshot as drawings and direct votes.
+            linked = {r["submission_id"]: r["n"] for r in self._all(cur, "SELECT submission_id,COUNT(DISTINCT user_id) AS n FROM joint_votes GROUP BY submission_id")}
+            for row in rows:
+                row["conditional_votes"] = linked.get(row["id"], 0)
             votes, devices = self._votes(cur, [r["id"] for r in rows])
             return [self._sub(r, votes.get(r["id"], []), devices.get(r["id"], set())) for r in rows]
 

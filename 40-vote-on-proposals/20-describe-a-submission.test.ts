@@ -263,3 +263,10 @@ describe("admin mode in the store (contract 2): who I am, and a removal that res
     await expect(st.add(drawing("theirs", "someone-else", { createdAt: before.find((s) => s.id === "theirs")!.createdAt }))).resolves.toMatchObject({ id: "theirs" });
   });
 });
+
+it("accepts a create retry from a feed row carrying derived linked support", async () => {
+  const store = new MemoryStore("a");
+  await store.add(sub("retry-linked"));
+  const [row] = await store.list();
+  await expect(store.add({ ...row!, conditionalVotes: 0 })).resolves.toMatchObject({ id: "retry-linked" });
+});

@@ -35,6 +35,30 @@ class Joints:
             cur.execute(self._q("INSERT INTO joints (id,members,created_at) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING"), (jid, json.dumps(members), now))
             return self._joint(cur, jid)
 
+    def link_proposal(self, mine: str, target: str, user: str, now: int) -> dict:
+        """Replace my direct vote here with reciprocal conditional votes, in one write."""
+        from keep_the_votes import Missing
+        from count_the_turns import Conflict
+        if mine == target:
+            raise BadJoint("choose another proposal")
+        members = sorted([mine, target])
+        jid = "j" + hashlib.sha256("\n".join(members).encode()).hexdigest()[:16]
+        with self._tx(write=True) as cur:
+            phase = self._phase(cur, user, now)
+            rows = {}
+            for sid in members:
+                rows[sid] = self._one(cur, "SELECT * FROM submissions WHERE id=?" + self.row_lock, (sid,))
+                if rows[sid] is None:
+                    raise Missing(sid)
+            if rows[mine]["author_id"] != user:
+                raise Conflict("only your own proposal can be linked this way")
+            cur.execute(self._q("INSERT INTO joints (id,members,created_at) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING"), (jid, json.dumps(members), now))
+            for sid in members:
+                cur.execute(self._q("INSERT INTO joint_votes (joint_id,user_id,submission_id,phase,cast_at) VALUES (?,?,?,?,?) ON CONFLICT(joint_id,user_id,submission_id) DO NOTHING"), (jid, user, sid, phase, now))
+            for sid in members:
+                cur.execute(self._q("DELETE FROM votes WHERE submission_id=? AND device_id=?"), (sid, user))
+            return {"mine": self._get(cur, mine), "target": self._get(cur, target), "joint": self._joint(cur, jid)}
+
     def vote_joint(self, jid: str, ids: list[str], user: str, direction: int, now: int) -> dict:
         from keep_the_votes import Missing
         with self._tx(write=True) as cur:
@@ -122,3 +146,26 @@ def cast_joint_votes(jid: str, body: JointVotesIn, request: Request, x_voter_id:
     api.changed_here(request)
     api.announce(request, {"t": "changed", "kind": "joint-vote", "id": jid})
     return joint
+
+
+class LinkIn(BaseModel):
+    target: str
+
+
+@router.post("/submissions/{sid}/link")
+def link_proposal(sid: str, body: LinkIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    import serve_the_votes as api
+    from keep_the_votes import Missing
+    from count_the_turns import Conflict
+    user, _ = api.identity(request, x_voter_id)
+    try:
+        result = request.app.state.store.link_proposal(sid, body.target, user, api.now_ms())
+    except Missing:
+        raise HTTPException(404, "unknown proposal") from None
+    except BadJoint as e:
+        raise HTTPException(400, str(e)) from None
+    except Conflict as e:
+        raise HTTPException(409, str(e)) from None
+    api.changed_here(request)
+    api.announce(request, {"t": "changed", "kind": "joint-vote", "id": result["joint"]["id"]})
+    return result

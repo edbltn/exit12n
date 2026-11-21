@@ -115,14 +115,14 @@ describe("the edges", () => {
 
 describe("the words", () => {
   it("name each note and mark", () => {
-    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: false })).toBe("Your vote here is conditional: in a group of 3");
+    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: false })).toBe("Your vote here is only cast if another proposal in this group wins.");
     expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: true })).toBe("Inherited from your group of 3");
     expect(noteWords({ kind: "together-on", jointId: "j", count: 3 })).toBe("You voted together on 3 of these");
     expect(noteWords(null)).toBe("");
     expect(markWords({ kind: "none" })).toBe("Not voted");
     expect(markWords({ kind: "direct", dir: 1 })).toBe("You voted +");
     expect(markWords({ kind: "direct", dir: -1 })).toBe("You voted −");
-    expect(markWords({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false })).toBe("Your + is conditional on the other 2");
+    expect(markWords({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false })).toBe("Your vote is only cast if another proposal in this group wins");
   });
 });
 
@@ -136,7 +136,7 @@ describe("the vote's mark", () => {
     expect(c).toMatch(/>\+</);
     expect(c).toMatch(/class="mark conditional"/);
     expect(c).not.toMatch(/circle/);
-    expect(c).toMatch(/Your \+ is conditional on the other 2/);
+    expect(c).toMatch(/Your vote is only cast if another proposal in this group wins/);
     expect(markHtml({ kind: "none" }, false)).toBe("");
   });
   it("draws the conditional + in a circle outline only when the flag is on", () => {
@@ -178,7 +178,7 @@ describe("the joint view", () => {
   it("says a note under the title when there is one, and says what a conditional vote is", () => {
     const html = jointViewHtml({ rows: [...rows], note: { kind: "together-on", jointId: "j", count: 3 }, allVoted: false, circle: false });
     expect(html).toContain("You voted together on 3 of these");
-    expect(html).toMatch(/counts once one of them is on the top map/i);
+    expect(html).toMatch(/only cast if another proposal in this group wins/i);
   });
 });
 
@@ -222,4 +222,8 @@ describe("the line that says Select several is on (Eric, 2026-11-20: nobody is l
     expect(html).toContain(`<span id="group-mode-words">Selecting several: tap proposals, or drag a box.</span>`);
     expect(html).toContain(`<button type="button" class="textbtn" id="group-mode-done">Done</button>`);
   });
+});
+
+it("explains which proposal must win in the conditional note", () => {
+  expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 2, inherited: false })).toContain("only cast if the other proposal wins");
 });

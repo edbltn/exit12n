@@ -1,65 +1,40 @@
-Choose the top map: of the proposals competing for the same ground, show the most voted set that fits together, phase by phase, counting a vote cast for several proposals together once one of them is in.
+Choose the top map: show the most voted proposals that fit together, phase by phase, with linked support and a stable draw for conflicting ties.
 
 # 45-choose-the-top-map
 
-Pure TypeScript, no DOM, no dependencies; the same answer for any input order. The definition is section 5 of the panel+phases plan and the interface is section 5 of its contract. Import it through the root alias:
+Pure TypeScript. The same proposals, votes and seed produce the same result in any input order.
 
 ```ts
-import { chooseTopMap, topInputOf, OverlapTable } from "@choose-the-top-map/00-choose-the-top-map";
-
-const overlaps = new OverlapTable();                        // keep it: later runs measure only what changed
 const { proposals, votes, ghosts } = topInputOf(submissions, joints);
-const top = chooseTopMap(proposals, votes, ghosts, { phaseVotes, ghosts: ghostRule, phases, overlaps });
-// top.selected (in the order placed), top.scores, top.inherited, top.phase, top.maxPhase, top.approximate
-```
-
-Run the checks from the project root:
-
-```sh
-npx vitest run 45-choose-the-top-map                                 # the tests and the timing gate
-npx vite-node 45-choose-the-top-map/check-it-works/10-time-it.ts     # the timing numbers, every switch
+const top = chooseTopMap(proposals, votes, ghosts, { seed: browserVoterId, phase, overlaps });
 ```
 
 ## How it works
 
-Two proposals conflict when they share more than θ (10 %) of the smaller one's area; exactly 10 % is not a conflict. A removal conflicts with nothing: a road taken away under a new plaza is the plaza's ground, not its rival. A move competes at its new place.
+Two proposals conflict when their footprints overlap by more than 10% of the smaller area. Exactly 10% is allowed. Removals conflict with nothing; moves compete at their new location. `OverlapTable` indexes candidate neighbours on a 10 m grid and caches measured areas by geometry key. Convex pairs are clipped; paths use scanline measurement.
 
-`10-measure-the-overlaps.ts` measures the overlaps. Circles (as a 64-gon with the circle's own area) and turned rectangles are convex, so two of them are clipped exactly with Sutherland–Hodgman and measured with the shoelace formula. A pair with a path is measured by scanline. Along each row the spans of both shapes are exact: the path's stroke outline (`strokeOutline` from 50-find-hotspots) under nonzero winding, so a path that doubles back covers its ground once, and the circle or rectangle exactly. The rows are summed by the midpoint rule, at most an eighth of the thinnest shape's width apart. A path's own area is measured the same way, so its area and its overlaps agree. Tests hold paths within 2 % of a fine raster on fixed and random cases, including long thin diagonals and a hairpin.
+Votes are counted once per person per proposal. A counted direct vote, positive or negative, overrides that person's conditional votes. Several conditional votes through different groups count once. Conditional votes enter the ranking when another member wins (`ghosts: after`); `always` counts them from the start. Phase votes accumulate through the phase (`upto`) or count only that phase (`exact`).
 
-`OverlapTable` finds candidate pairs on a 10 m grid and keeps every overlapping pair's area under the two ids and their geometry keys. A run brings it up to date, so an edit or a new proposal costs only that proposal's neighbours; ids stay until `forget(id)`.
+Stacked phases preserve earlier selections and reconsider earlier unselected proposals when their votes can change. Pooled phases consider everything up to the displayed phase together. Each phase splits candidates into independent parts joined by conflicts or pending votes. Within each part, highest cast count wins and activates linked votes on other proposals. Zero cast votes with pending conditional support remain eligible; unsupported zero and negative scores do not.
 
-`20-count-the-votes.ts` counts the votes. A user's say on a proposal is one count. Their direct votes sum to a sign. Without a counted direct vote there, their joint votes (through any number of joints) are one +1, but only once another member of that joint is on the map, or at once when the ghost rule is `always`. A direct vote either way beats every joint vote. A vote counts for phase j when it was cast in a phase up to j (`upto`) or exactly j (`exact`).
+When top-count proposals conflict, more pending conditional votes wins. Remaining ties use an avalanche hash of visitor seed, phase and proposal id; the lowest draw wins. Nonconflicting tied proposals still go first in canonical order. This replaces the 11/19 DFS preference for eventual total votes and proposal count at conflicting ties. No exponential search or approximate fallback remains. `budget` is accepted for compatibility; `approximate` is always false and `branchPoints` counts conflicting tie decisions.
 
-`30-place-the-proposals.ts` places the proposals. Stacked, each phase places on top of the last: phase 1's proposals first, then phase 2's among what is left, and so on up to the phase shown. Pooled, everything up to that phase competes at once.
+The page supplies its persistent browser voter id as seed. The draw remains stable on reload with unchanged inputs; different visitors can see different tied winners. If browser storage is unavailable, the identity lasts for the page. The pure API defaults to the seed `default` for deterministic nonbrowser callers.
 
-Within a phase, the candidates that conflict with nothing placed split into parts that neither a conflict nor a joint connects, and each part is solved alone, which is exact. In a part the highest score goes in, its conflicts go out, and its joints switch on the other members' joint votes, which can lift them. When several tie at the top and all conflict among themselves, the search tries each in order (createdAt, then id) and keeps the branch that ends with the most votes placed, then the most proposals, then the earlier. A tie is weighed only over its region, what a conflict or a pending joint vote still connects to it, and regions already solved from the same local state are remembered. The budget is 5,000 branch points per run and, because a branch point over a large region costs far more than one over a pair, 200 scanned members per budgeted point. Past either, each open tie takes the member with the fewest conflicts left, then the earlier, and the result says `approximate`. Nothing is shown to visitors.
+Displayed scores are computed at the displayed phase after selection. Selected proposals receive all eligible conditional support, even if their linked partners lost; this affects display only. Unselected proposals receive only conditional votes activated by a winning partner. Counts remain deduplicated and direct votes retain precedence. `inherited` is the linked part of the displayed score. The default phase is the highest proposal phase with support; the page explicitly supplies its viewer phase.
 
-The front door, `00-choose-the-top-map.ts`, orders the proposals (the feed already arrives in created_at order, so usually there is nothing to sort), brings the overlap table up to date, runs the phases, and scores every proposal up to the phase shown under the final map: `scores` is direct plus inherited, `inherited` the joint part. Callers pass one copy per id; a repeated id keeps the newer createdAt, then the later given. The phase defaults to the highest phase of a proposal someone is for (its votes in every phase come to more than zero); `maxPhase` is the highest there is, for the stepper. `topInputOf` turns the feed and the joints into this input: a missing phase is 1, a `remove-` type is a removal, and the geometry key covers exactly what the footprint depends on.
+## Checks
 
-## Switches
+Run `npx vitest run 45-choose-the-top-map`. Tests compare incremental selection with an independent raw-vote reference under every phase/joint switch, exercise zero-cast proposals and selected counts, check conditional precedence and distribution over 900 seeds, and preserve overlap and phase tests. The worked fixture now reflects the seeded rule: without joints, default seed selects A and E, rather than DFS's A, C and D; the joint example still selects A, D and C.
 
-| Option | Values (default first) | Meaning |
-|---|---|---|
-| `phaseVotes` | `upto`, `exact` | a vote counts for a phase when cast up to it, or in it |
-| `ghosts` | `after`, `always` | a joint vote counts once a fellow member is in, or from the start |
-| `phases` | `stack`, `pool` | phase on phase (each phase weighs its own proposals and the earlier ones not on the map yet, and what an earlier phase placed stays), or all at once |
-| `theta` | 0.10 | the share of the smaller area that makes a conflict |
-| `budget` | 5000 | branch points per run before the fallback |
-| `phase` | the highest anyone is for | the phase to show |
-| `overlaps` | one kept by the module | the caller's warm table |
-
-## Tests and speed
-
-The worked example of plan section 5 is `fixtures/worked-example.json`, every case with its expected result; tracks C and D may import it. Its tests cover both components alone, the joint {A, D} with A showing 3 direct and 2 inherited, zero branch points under `always`, and the four phase cases with F. Beside them: the 10 % boundary (D at 11.8 and 11.79), circles against the closed-form lens, paths against a fine raster, one count per user, direct beating joint votes, the phase filters, any input order giving the same result, split against unsplit, the search against a brute-force search of the definition for N ≤ 10 under every switch and on tie-heavy cases with joints, a remembered tie that must tell a placed joint partner from a dead one, and the budget fallback (flagged, deterministic, still a valid map).
-
-The timing gate (`check-it-works/10-time-it.test.ts`) runs N = 1,000 proposals, 5,000 votes and 1,000 joint votes on a busy street with the table warm, in the shape `topInputOf` hands over, and needs a median under 1.5 ms (the best of up to five medians, because the dev machine is shared). On the dev machine the default (`upto`, `after`, `stack`) runs at about 1.0 to 1.4 ms depending on load, pooled runs at about 2.2 to 2.8 ms, and a cold table (every pair measured) takes 35 to 60 ms once. The hardest case found is a dense fresh map, four times the gate's density with one vote each: 2 to 4 ms stacked and about 6 ms pooled, and pooled with joints linking proposals across the map it reaches the work budget at about 14 to 19 ms and says `approximate`.
+The timing gate uses 1,000 proposals, 5,000 votes and 1,000 conditional votes, a warm overlap table, and requires a median below 1.5 ms. `npx vite-node 45-choose-the-top-map/check-it-works/10-time-it.ts` prints timings for every switch.
 
 ## Files
 
-- `00-choose-the-top-map.ts`: The front door: order the proposals, bring the overlap table up to date, run the phases (stacked or pooled), score every proposal up to the phase shown under the final map, and turn the feed and the joints into the input (`topInputOf`) (test beside it).
-- `05-define-the-contract.ts`: The input and output types of contract section 5 (`TopProposal`, `TopVote`, `TopGhost`, `TopOptions`, `TopResult`).
-- `10-measure-the-overlaps.ts`: Measure the overlaps: convex pairs clipped exactly, pairs with a path by scanline under nonzero winding, kept in `OverlapTable` on a 10 m grid by id and geometry key (test beside it).
-- `20-count-the-votes.ts`: Count the votes: one say per user per proposal, direct beating joint, joint votes counted once a fellow member is in (or at once), filtered by phase (test beside it).
-- `30-place-the-proposals.ts`: Place the proposals: split into unconnected parts, place the highest score, switch on the joint votes it brings, search the ties over their region with a memo and a work budget, and fall back deterministically past it (test beside it).
+- `00-choose-the-top-map.ts`: Order inputs, measure conflicts, run phases, compute displayed counts and adapt submission/joint feeds (test beside it).
+- `05-define-the-contract.ts`: Inputs, result fields and options, including visitor seed.
+- `10-measure-the-overlaps.ts`: Footprint measurements and cached spatial lookup (test beside it).
+- `20-count-the-votes.ts`: Direct and conditional support, phase filtering and per-person deduplication (test beside it).
+- `30-place-the-proposals.ts`: Greedy placement, incremental cascades, pending-vote precedence and seeded conflicting ties (test beside it).
 
-Also here: `fixtures/worked-example.json` (the plan's worked example with every case's expected result) and `check-it-works/10-time-it.ts` with its test (the timing gate and the numbers for every switch).
+Also here: `fixtures/worked-example.json` and `check-it-works/10-time-it.ts` with its timing test.

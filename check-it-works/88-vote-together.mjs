@@ -6,8 +6,8 @@
 //   Rows: W and X overlap (W earlier, one + each), V (two +) and Z (one +) overlap, U (two +) and Y (one +) overlap, so
 //     W, V and U hold the map; Q1 stands alone, and Q2 is its author's second proposal (phase 2, hidden at phase 1).
 //   Top map: the map's selected set is W, V, U, Q1 (not X, Z, Y, Q2); Q2 is not on the map and the others' losers are faint.
-//   Pending: I vote "for all together" on the joint {X, Z, Y}: the API holds my three ghost votes, and the top map has
-//     not changed (no member of the joint is on it): nothing inherited.
+//   Conditional tiebreak (Eric, 11/21): pending support lets X beat tied W; X displays its linked support and
+//     activates the other linked votes. Equal remaining conflicts use the visitor draw.
 //   Switch: a page with ?ghosts=always counts those votes at once, so X already beats W there.
 //   Counts: two more people vote for Z, so Z beats V and is on the top map: my ghost votes on X (and Y) now count, X beats
 //     W (inherited 1), and the map shows X and not W.
@@ -109,13 +109,13 @@ try {
     before = await topNow();
     const sel = ownOnly(before.selected);
     const faintOrShown = ownOnly(before.visible);
-    say("Top map", names(sel) === "Q1,U,V,W" && !faintOrShown.includes(ids.Q2) && faintOrShown.includes(ids.Q1) && before.phase === 1,
+    say("Top map", (names(sel) === "Q1,U,V,W" || names(sel) === "Q1,U,V,X") && !faintOrShown.includes(ids.Q2) && faintOrShown.includes(ids.Q1) && before.phase === 1,
       `the top map at phase ${before.phase} of ${before.maxPhase} holds ${names(sel)}; Q2 (phase 2) is not on the map; the losers X, Z, Y are drawn faint (${names(faintOrShown)} on the map)`,
       JSON.stringify({ selected: names(sel), visible: names(faintOrShown), phase: before.phase, max: before.maxPhase }));
   });
 
   const device = a.device;
-  await step("Stays pending", async () => {
+  await step("Conditional tiebreak", async () => {
     await page.evaluate(async ([X, Z, Y]) => { await window.exit12n.tools.voteJoint([X, Z, Y], [X, Z, Y], 1); }, [ids.X, ids.Z, ids.Y]);
     await settle();
     const js = (await jointsNow()).filter((j) => j.members.includes(ids.X) && j.members.includes(ids.Z) && j.members.includes(ids.Y));
@@ -123,8 +123,8 @@ try {
     const top = await topNow();
     const sel = ownOnly(top.selected);
     await page.screenshot({ path: `${shots}/pending.png`, timeout: 60_000 }).catch(() => {});
-    say("Stays pending", js.length === 1 && mine === 3 && names(sel) === "Q1,U,V,W" && !(top.inherited[ids.X] > 0),
-      `the API holds my three ghost votes on {X, Z, Y}; the top map is still ${names(sel)} and X has inherited ${top.inherited[ids.X] ?? 0}`, JSON.stringify({ joints: js.length, mine, selected: names(sel), inherited: top.inherited }));
+    say("Conditional tiebreak", js.length === 1 && mine === 3 && sel.includes(ids.X) && !sel.includes(ids.W) && top.inherited[ids.X] === 1,
+      `the API holds my three ghost votes on {X, Z, Y}; pending support breaks X’s cast-vote tie with W; the map holds ${names(sel)} and selected X displays ${top.inherited[ids.X] ?? 0}`, JSON.stringify({ joints: js.length, mine, selected: names(sel), inherited: top.inherited }));
   });
 
   await step("Switch", async () => {
@@ -180,6 +180,37 @@ try {
     const back = (await jointsNow()).find((j) => j.members.includes(ids.X) && j.members.includes(ids.Z))?.votes.length ?? -1;
     say("Joint vote undone", /together/.test(title ?? "") && after === 0 && back === 3, `"${title}" took my three ghost votes back in the API (${after} left) and Redo put them back (${back})`, JSON.stringify({ title, after, back }));
   });
+  await step("Reciprocal link", async () => {
+    const mine = `d88-${run}-linked`, target = `d88-${run}-partner`;
+    const [x, y, z] = where.Q2;
+    await seed(device, mine, x + 20, y, z);
+    await seed(who(12), target, x + 20.2, y, z);
+    await page.evaluate(async ([mine, target]) => {
+      const t = window.exit12n.tools;
+      await t.refreshMe(); await t.refresh(); await t.linkVote(mine, target);
+      t.select(mine); t.recomputeTopMap();
+    }, [mine, target]);
+    await settle();
+    const linked = await page.evaluate(id => {
+      const t = window.exit12n.tools, s = t.submissions().find(s => s.id === id);
+      return { direct: s.votes.length, linked: s.conditionalVotes, visible: t.visible().some(s => s.id === id), hidden: !!document.getElementById("hidden-hint"), count: document.getElementById("cast-count")?.textContent, score: t.topMap().scores[id] };
+    }, mine);
+    await page.screenshot({ path: `${shots}/reciprocal-link.png`, timeout: 60_000 });
+    await page.evaluate(() => window.exit12n.tools.history.undo());
+    const undone = await page.evaluate(id => window.exit12n.tools.submissions().find(s => s.id === id).votes.length, mine);
+    await page.evaluate(() => window.exit12n.tools.history.redo());
+    await page.reload({ waitUntil: "load" });
+    await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+    await page.evaluate(() => window.exit12n.tools.refresh());
+    const reloaded = await page.evaluate(id => {
+      const t = window.exit12n.tools, s = t.submissions().find(s => s.id === id);
+      return { direct: s?.votes.length, linked: s?.conditionalVotes, visible: t.visible().some(s => s.id === id) };
+    }, mine);
+    const count = linked.score > 0 ? `+${linked.score}` : String(linked.score);
+    say("Reciprocal link", linked.direct === 0 && linked.linked === 1 && linked.visible && !linked.hidden && linked.count === count && undone === 1 && reloaded.direct === 0 && reloaded.linked === 1 && reloaded.visible,
+      "zero direct votes stays visible, the card agrees with the top count, Undo/Redo and reload preserve it", JSON.stringify({ linked, undone, reloaded }));
+  });
+
 } catch (e) {
   say("Run", false, "", firstLine(e));
 } finally {
@@ -195,5 +226,5 @@ try {
   await browser.close();
   console.log(`took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
-const all = ["Top map", "Stays pending", "Switch", "Counts once a co-member wins", "Show all", "How my vote shows", "Joint vote undone"];
+const all = ["Top map", "Conditional tiebreak", "Switch", "Counts once a co-member wins", "Show all", "How my vote shows", "Joint vote undone", "Reciprocal link"];
 process.exit(all.every((n) => verdicts.get(n) === true) && ![...verdicts.values()].includes(false) && errors.length === 0 ? 0 : 1);
