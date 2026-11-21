@@ -126,6 +126,8 @@ export interface CardView {
   meta: string;
   /** The shaping rows (type, shape or width; 60's `fieldRow`), or "". */
   fields: string;
+  /** The size rows (Width and Length sliders), kept outside Details so a phone shows them, or "". */
+  size?: string;
   /** The Note row, or "" for none (a thing that is there has no note; nor has someone else's drawing without one). */
   note: string;
   /** A row over the Cast row (hidden, "Show again"), or "". */
@@ -206,6 +208,7 @@ export function cardHtml(v: CardView): string {
       ${v.hint ? `<div class="group">${v.hint}</div>` : ""}
       ${vote}
       ${actions}
+      ${v.size ? `<div class="group" id="card-size">${v.size}</div>` : ""}
       <div class="card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>
       <div class="group"><div class="eyebrow">${v.eyebrow}</div>${v.meta ? `<div class="meta">${v.meta}</div>` : ""}<div class="tally">${c.tally}</div></div>
       ${v.fields ? `<div class="group">${v.fields}</div>` : ""}
@@ -254,6 +257,7 @@ export function paneCardHtml(v: CardView): string {
     + (help ? `<p class="pane-hint" id="area-help">${help[1]}</p>` : "")
     + sectionHtml({ id: "card-hidden", rows: [hidden] })
     + vote + (/<button/.test(actions) ? actions : "")
+    + sectionHtml({ id: "card-size", rows: [v.size ?? ""] })
     + (details ? `<div class="pane-part card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>${details}</div>` : "");
 }
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
@@ -346,12 +350,18 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
   if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon, as);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
-  const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
-  const size = s.shape === "square"
-    ? fieldRow("Width", sizeSlider("pop-w", "Width", s.widthM, lim), { forId: "pop-w" }) + fieldRow("Length", sizeSlider("pop-l", "Length", lengthOf(s), lim), { forId: "pop-l" })
-    : fieldRow("Size", sizeSlider("pop-s", "Size", s.widthM, lim), { forId: "pop-s" }); // a circle has one dimension: one slider
   return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
-    { attrs: `role="radiogroup" aria-label="Shape"` }) + size;
+    { attrs: `role="radiogroup" aria-label="Shape"` });
+}
+/** The size rows of an object (not a drawn path, which has its one Width): a Width and a Length slider, the same for every
+ *  type that may be sized, each from the kind's smallest to the type's largest. A square's two are its own sides; a circle
+ *  has one size, so its two sliders move together (a circle is as long as it is wide). "" for a fixed-size object. */
+export function sizeFields(s: Submission, as: CardStyle = "card"): string {
+  if (s.kind !== "point" || isFixedSize(s.typeId) || isOneSize(s.typeId)) return "";
+  const fieldRow = rowFor(as);
+  const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
+  const l = s.shape === "square" ? lengthOf(s) : s.widthM;
+  return fieldRow("Width", sizeSlider("pop-w", "Width", s.widthM, lim), { forId: "pop-w" }) + fieldRow("Length", sizeSlider("pop-l", "Length", l, lim), { forId: "pop-l" });
 }
 /** The selection's card for a drawing (cardHtml): the eyebrow (what it is, not saved yet, hidden), its name, by whom and
  *  its size as one caption, the shaping rows when it may be shaped, the Note row (mine to edit; someone else's only when
@@ -387,6 +397,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
     meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}`,
     fields: (f.shapeable && !change ? shapeFields(sel, f, icon, as) : "") + (f.photo ? photoRowHtml(f.photo) : ""),
+    size: f.shapeable && !change ? sizeFields(sel, as) : "",
     note,
     copy: !change && !provisional,
     hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !hasSupport(sel) ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
@@ -989,9 +1000,17 @@ export class DrawingChrome {
       });
     };
     const val = (id: string) => +card.querySelector<HTMLInputElement>(`#${id}-n`)!.value;
-    const extent = (quiet: boolean) => this.act(t.setExtent({ widthM: val("pop-w"), lengthM: val("pop-l"), centre: null }, quiet), "Sizing the drawing");
-    sized(card.querySelector("#pop-w"), extent); sized(card.querySelector("#pop-l"), extent);
-    sized(card.querySelector("#pop-s"), (quiet) => this.act(t.setStyle({ widthM: val("pop-s") }, quiet), "Sizing the drawing"));
+    if (sel.shape === "square") {
+      const extent = (quiet: boolean) => this.act(t.setExtent({ widthM: val("pop-w"), lengthM: val("pop-l"), centre: null }, quiet), "Sizing the drawing");
+      sized(card.querySelector("#pop-w"), extent); sized(card.querySelector("#pop-l"), extent);
+    } else {
+      // a circle: its Width and Length are one size, so the one moved sets the other too
+      for (const [mine, other] of [["pop-w", "pop-l"], ["pop-l", "pop-w"]] as const) sized(card.querySelector(`#${mine}`), (quiet) => {
+        const v = val(mine), o = card.querySelector<HTMLInputElement>(`#${other}`), on = card.querySelector<HTMLInputElement>(`#${other}-n`);
+        if (o && on) { on.value = v.toFixed(1); o.value = String(sizeStops(+o.dataset.min!, +o.dataset.max!).reduce((at, x, i, a) => Math.abs(x - v) < Math.abs(a[at]! - v) ? i : at, 0)); }
+        this.act(t.setStyle({ widthM: v }, quiet), "Sizing the drawing");
+      });
+    }
     const name = card.querySelector<HTMLInputElement>("#pop-name");
     name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
     name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });

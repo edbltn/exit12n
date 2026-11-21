@@ -176,6 +176,7 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
 @media (max-width: 900px) {
   /* a phone: the vote is the sheet's foot and the buttons stand just over it, so neither moves when the sheet opens or
      Details does; what Details shows scrolls above them */
+  #rail[data-panel] #draw-card > #card-size { order: 1; margin-top: var(--space-3); } /* Width and Length: outside Details, so a phone shows them */
   #rail[data-panel] #draw-card > .pane-actions { order: 2; }
   #rail[data-panel] #draw-card > .pane-vote { order: 3; margin-top: var(--space-3); }
   #rail[data-panel] #draw-card > .pane-part.card-details > .pane-section:first-child { margin-top: var(--space-3); }
