@@ -162,6 +162,12 @@ export class People {
     if (s.signedIn && s.name) this.myName = s.name;
     return s;
   }
+  /** The local stand-in only: keep this address for the signed-in session that has none. True when the server took it. */
+  async keepFakeEmail(email: string): Promise<boolean> {
+    if (!this.api || !this.fake) return false;
+    await this.call("POST", `/auth/fake-email?${new URLSearchParams({ email })}`, z.object({ email: z.string() }));
+    return true;
+  }
   /** Where to send the browser to sign in, returning to this page; `via` "google" is Sign in with Google. */
   async signInUrl(returnTo: string, via?: SignInWith): Promise<string> {
     const { ticket } = await this.call("POST", "/auth/start", ticketSchema);
