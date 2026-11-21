@@ -44,8 +44,10 @@ export interface Panel {
   dismiss(): void;
   /** Phone: "peek" or "open"; desk: always "open". */
   detent(): "peek" | "open";
-  /** What the panel covers of the map, in CSS px (desk: right; phone: bottom at the current detent). */
-  inset(): { right: number; bottom: number };
+  /** What the panel covers of the map, in CSS px (desk: at its side; phone: bottom at the current detent). */
+  inset(): { left: number; right: number; bottom: number };
+  /** The side of a desk's map the panel stands at: the left under Exit 12N's one bar, else the right. */
+  readonly side: "left" | "right";
   on(listener: (view: PanelView | null, cause: "open" | "pop") => void): () => void;
 }
 
@@ -177,9 +179,11 @@ export function detentAfterDrag(from: Detent, dy: number, viewH: number, velocit
   return from;
 }
 /** What the panel covers of the map, in CSS px. */
-export function insetOf(o: { phone: boolean; shown: boolean; detent: Detent; panelWidth: number; panelHeight: number; viewHeight: number; peekHeight: number }): { right: number; bottom: number } {
-  if (!o.shown) return { right: 0, bottom: 0 };
-  return o.phone ? { right: 0, bottom: Math.round(Math.min(o.panelHeight, o.viewHeight)) } : { right: Math.round(o.panelWidth), bottom: 0 };
+export function insetOf(o: { phone: boolean; shown: boolean; side?: "left" | "right"; detent: Detent; panelWidth: number; panelHeight: number; viewHeight: number; peekHeight: number }): { left: number; right: number; bottom: number } {
+  if (!o.shown) return { left: 0, right: 0, bottom: 0 };
+  if (o.phone) return { left: 0, right: 0, bottom: Math.round(Math.min(o.panelHeight, o.viewHeight)) };
+  const w = Math.round(o.panelWidth);
+  return o.side === "left" ? { left: w, right: 0, bottom: 0 } : { left: 0, right: w, bottom: 0 };
 }
 
 /** The panel's title for a view (a proposal's is its name, which the caller knows). */
@@ -264,16 +268,19 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   const stack = o.stack;
   const listeners: ((v: PanelView | null, c: "open" | "pop") => void)[] = [];
 
-  const inset = (): { right: number; bottom: number } => {
+  const side: "left" | "right" = o.bar ? "left" : "right";
+  const inset = (): { left: number; right: number; bottom: number } => {
     const r = rail.getBoundingClientRect();
-    return insetOf({ phone: o.phone(), shown: !rail.hidden && r.width > 0 && !!stack.current(), detent, panelWidth: r.width, panelHeight: r.height, viewHeight: window.innerHeight, peekHeight: 0 });
+    // at the left, what is covered runs from the map's edge to the window's far edge (its margin with it)
+    return insetOf({ phone: o.phone(), side, shown: !rail.hidden && r.width > 0 && !!stack.current(), detent, panelWidth: side === "left" ? r.right : r.width, panelHeight: r.height, viewHeight: window.innerHeight, peekHeight: 0 });
   };
   let lastInset = "";
   const publishInset = () => {
-    const i = inset(), key = `${i.right}/${i.bottom}`;
+    const i = inset(), key = `${i.left}/${i.right}/${i.bottom}`;
     if (key === lastInset) return;
     lastInset = key;
     const root = document.documentElement.style;
+    root.setProperty("--panel-inset-left", `${i.left}px`);
     root.setProperty("--panel-inset-right", `${i.right}px`);
     root.setProperty("--panel-inset-bottom", `${i.bottom}px`);
   };
@@ -328,7 +335,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     back: () => stack.back(), forward: () => stack.forward(), dismiss: () => stack.dismiss(),
     canBack: () => stack.canBack(), canForward: () => stack.canForward(),
     detent: () => (o.phone() ? detent : "open"),
-    inset,
+    inset, side,
     on(l) { listeners.push(l); return () => { const i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); }; },
   };
   paint();

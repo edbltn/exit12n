@@ -97,6 +97,12 @@ describe("framing inside what the panel leaves of the map", () => {
     expect(got.y).toBeCloseTo(200, 6);
     expect(got.distance).toBe(140);
   });
+  it("facing north, a window at the left moves the focus west: the thing stands in the middle of what is left, at its right", () => {
+    const got = shiftForInset(base, { left: 398, right: 0, bottom: 0, viewW: 1280, viewH: 800 });
+    const mpp = (2 * 140 * Math.tan((25 * Math.PI) / 180)) / 800;
+    expect(got.x).toBeCloseTo(100 - 199 * mpp, 6);
+    expect(got.y).toBeCloseTo(200, 6);
+  });
   it("turns with the heading: facing east, the right of the screen is south", () => {
     const got = shiftForInset({ ...base, headingDeg: 90 }, { right: 380, bottom: 0, viewW: 1280, viewH: 800 });
     expect(got.x).toBeCloseTo(100, 6);

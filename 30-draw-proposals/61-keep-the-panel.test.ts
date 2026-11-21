@@ -222,14 +222,16 @@ describe("the phone's detents", () => {
 
 describe("what the panel covers of the map", () => {
   it("a desk: its width at the right; nothing below", () => {
-    expect(insetOf({ phone: false, shown: true, detent: "open", panelWidth: 380, panelHeight: 700, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 380, bottom: 0 });
+    expect(insetOf({ phone: false, shown: true, detent: "open", panelWidth: 380, panelHeight: 700, viewHeight: 800, peekHeight: 150 })).toEqual({ left: 0, right: 380, bottom: 0 });
+    // Exit 12N's window stands at the left, under its bar (Eric, 2026-11-21): what it covers is at the left
+    expect(insetOf({ phone: false, shown: true, side: "left", detent: "open", panelWidth: 390, panelHeight: 700, viewHeight: 800, peekHeight: 150 })).toEqual({ left: 390, right: 0, bottom: 0 });
   });
   it("a phone: its height at the bottom, by detent", () => {
-    expect(insetOf({ phone: true, shown: true, detent: "peek", panelWidth: 390, panelHeight: 150, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 0, bottom: 150 });
-    expect(insetOf({ phone: true, shown: true, detent: "open", panelWidth: 390, panelHeight: 480, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 0, bottom: 480 });
+    expect(insetOf({ phone: true, shown: true, detent: "peek", panelWidth: 390, panelHeight: 150, viewHeight: 800, peekHeight: 150 })).toEqual({ left: 0, right: 0, bottom: 150 });
+    expect(insetOf({ phone: true, shown: true, detent: "open", panelWidth: 390, panelHeight: 480, viewHeight: 800, peekHeight: 150 })).toEqual({ left: 0, right: 0, bottom: 480 });
   });
   it("closed covers nothing", () => {
-    expect(insetOf({ phone: false, shown: false, detent: "open", panelWidth: 380, panelHeight: 0, viewHeight: 800, peekHeight: 150 })).toEqual({ right: 0, bottom: 0 });
+    expect(insetOf({ phone: false, shown: false, detent: "open", panelWidth: 380, panelHeight: 0, viewHeight: 800, peekHeight: 150 })).toEqual({ left: 0, right: 0, bottom: 0 });
   });
 });
 

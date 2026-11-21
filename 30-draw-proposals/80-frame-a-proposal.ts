@@ -109,17 +109,18 @@ export function framePose(s: Framed, ctx: FrameContext): Pose {
 }
 
 /** What a panel covers of the map, in CSS px (the panel's `inset()`), and the view's size. */
-export interface ViewInset { right: number; bottom: number; viewW: number; viewH: number }
+export interface ViewInset { left?: number; right: number; bottom: number; viewW: number; viewH: number }
 
 /** The pose that puts the framed thing in the middle of the map that is left over, not under the panel: the focus (the
- *  screen's middle) moves right by half what the panel covers at the right, and nearer by half what it covers at the
- *  bottom, in ground metres at the focus (a screen's pixel is 2·d·tan(fov/2)/height metres, and a metre up the screen
+ *  screen's middle) moves right by half what the panel covers at the right (left by half what a window at the left
+ *  covers: Exit 12N's, since 2026-11-21), and nearer by half what it covers at the bottom, in ground metres at the focus (a screen's pixel is 2·d·tan(fov/2)/height metres, and a metre up the screen
  *  is 1/sin(pitch) metres along the ground). The heading is the camera's, so "right" and "nearer" turn with it. */
 export function shiftForInset(pose: Pose, inset: ViewInset, fovDeg = 50): Pose {
-  if (!inset.right && !inset.bottom) return pose;
+  const left = inset.left ?? 0;
+  if (!left && !inset.right && !inset.bottom) return pose;
   const mpp = (2 * pose.distance * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(1, inset.viewH);
   const h = rad(pose.headingDeg), sin = Math.max(0.2, Math.sin(rad(pitchDegFor(pose.distance))));
-  const toRight = (inset.right / 2) * mpp, toNear = ((inset.bottom / 2) * mpp) / sin;
+  const toRight = ((inset.right - left) / 2) * mpp, toNear = ((inset.bottom / 2) * mpp) / sin;
   // forward on the ground is (sin h, cos h) and right is (cos h, -sin h): the focus is right of the thing and nearer than it
   return { ...pose, x: pose.x + Math.cos(h) * toRight - Math.sin(h) * toNear, y: pose.y - Math.sin(h) * toRight - Math.cos(h) * toNear };
 }

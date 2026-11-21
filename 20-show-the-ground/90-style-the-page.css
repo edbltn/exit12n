@@ -1010,7 +1010,7 @@ body[data-one-bar] #layers .view-head .tool.switch + .tool.switch { border-left:
 
 /* the map's cluster, bottom right, left of a desk's panel; the line at the map's foot, in its middle */
 body[data-one-bar] #map-cluster { position: absolute; z-index: var(--z-chrome); right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); bottom: var(--float-gutter); display: flex; flex-direction: column; gap: var(--bar-gap); }
-body[data-one-bar] #map-line { position: absolute; z-index: var(--z-chrome); left: calc((100% - var(--panel-inset-right, 0px)) / 2); bottom: var(--float-gutter); transform: translateX(-50%); display: flex; pointer-events: none; }
+body[data-one-bar] #map-line { position: absolute; z-index: var(--z-chrome); left: calc(var(--panel-inset-left, 0px) + (100% - var(--panel-inset-left, 0px) - var(--panel-inset-right, 0px)) / 2); bottom: var(--float-gutter); transform: translateX(-50%); display: flex; pointer-events: none; }
 body[data-one-bar] #map-line > * { pointer-events: auto; }
 body[data-one-bar] #map-line #tool-here-slot { display: flex; }
 body[data-one-bar] #map-line .tool.here { border-color: var(--accent); background: var(--accent); color: #1b1b1b; font-weight: var(--weight-strong); }

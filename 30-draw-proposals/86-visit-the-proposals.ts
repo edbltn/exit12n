@@ -75,7 +75,7 @@ interface TopMapLike { selected: readonly string[]; scores: Record<string, numbe
 const SELECT_SEVERAL_GLYPH = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3.2 3"/><path d="M12 8.5v7M8.5 12h7"/></svg>`;
 
 /** A phone's peek: the panel's height before it has been measured (px), and a desk's width. */
-const PEEK_PX = 150, DESK_PX = 380;
+const PEEK_PX = 150, DESK_PX = 398;
 
 export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string; areas?: () => readonly AreaLike[] }): Visits {
   const byId = (id: string) => tools.submissions().find((s) => s.id === id) ?? null;
@@ -104,7 +104,9 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
     const framed = subs.length === 1 ? framePose(subs[0]!, ctx) : framePoseAll(subs, ctx);
     if (!framed) return { landed: false };
     const panel = ground.controls.panel?.panel, phone = window.matchMedia("(max-width: 900px)").matches;
-    const covered = panel ? { right: phone ? 0 : DESK_PX, bottom: phone ? panel.inset().bottom || PEEK_PX : 0 } : { right: 0, bottom: 0 };
+    // the window a visit opens stands at the panel's side of a desk's map (the left under Exit 12N's bar), or is a phone's sheet
+    const desk = phone ? 0 : DESK_PX;
+    const covered = panel ? { left: panel.side === "left" ? desk : 0, right: panel.side === "left" ? 0 : desk, bottom: phone ? panel.inset().bottom || PEEK_PX : 0 } : { left: 0, right: 0, bottom: 0 };
     const pose = shiftForInset(framed, { ...covered, viewW: window.innerWidth, viewH: window.innerHeight });
     const ms = flightMs(ground.rig.pose, pose, motionReduced());
     const t0 = performance.now();
@@ -318,7 +320,8 @@ function wireThePanel(w: PanelWiring): Visits {
   const inView = (s: Submission): boolean => {
     const c = s.kind === "point" ? s.coords[0]! : s.coords[Math.floor(s.coords.length / 2)]!;
     const v = new Vector3(c[0], ground.surfaceHeightAt(c[0], c[1]), -c[1]).project(ground.camera);
-    return v.z < 1 && Math.abs(v.y) < 0.9 && v.x > -0.9 && v.x < 0.9 - (phone() ? 0 : (2 * DESK_PX) / window.innerWidth);
+    const under = phone() ? 0 : (2 * DESK_PX) / window.innerWidth, left = panel.side === "left";
+    return v.z < 1 && Math.abs(v.y) < 0.9 && v.x > -0.9 + (left ? under : 0) && v.x < 0.9 - (left ? 0 : under);
   };
   // Mine's address (?panel=mine) keeps working: with the one bar it lands on the view of who I am, in its place in the history
   const landMine = () => { if (panel.current()?.kind === "mine") panel.open({ kind: app.state.me?.signedIn ? "account" : "sign-in" }, { push: false }); };
