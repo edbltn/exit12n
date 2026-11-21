@@ -59,6 +59,29 @@ export function figurePolyline(): string {
   return FIGURE_POINTS.map(([x, y]) => `${(x + FIGURE_WIDTH_M / 2).toFixed(2)},${(FIGURE_M - y).toFixed(2)}`).join(" ");
 }
 
+export interface Rect { left: number; top: number; right: number; bottom: number }
+const crosses = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Where the scale stands, as its left and its bottom offset in the map's box: the bottom left corner; where the panel's
+ *  window covers that corner, just right of it on a desk and above the sheet on a phone; and above any control in
+ *  `avoid` (the map's line, its cluster) it would otherwise stand under. Never under a plate, never off the map. */
+export function scaleSpot(o: { phone: boolean; viewWidth: number; viewHeight: number; gutter: number; gap: number; size: { width: number; height: number }; window: Rect | null; avoid: Rect[] }): { left: number; bottom: number } {
+  const { size, gutter, gap } = o;
+  const at = (left: number, floor: number): Rect => ({ left, right: left + size.width, bottom: floor, top: floor - size.height });
+  let left = gutter, floor = o.viewHeight - gutter;
+  const w = o.window;
+  if (w && crosses(at(left, floor), w)) {
+    if (o.phone) floor = Math.min(floor, w.top - gutter);
+    else left = w.right + gutter;
+  }
+  for (let pass = 0; pass < o.avoid.length; pass++) {
+    const hit = o.avoid.find((r) => crosses(at(left, floor), r));
+    if (!hit) break;
+    floor = Math.min(floor, hit.top - gap);
+  }
+  return { left, bottom: Math.max(gutter, o.viewHeight - floor) };
+}
+
 /** Draw the scale in the corner and keep it true: read once on every frame the camera is at rest and the view changed.
  *  `show` leaves a part out (the figure, the bar); with neither there is nothing to draw. */
 export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): () => void {
@@ -107,7 +130,34 @@ export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): ()
     figure.setAttribute("height", s.figurePx.toFixed(1));
     box.setAttribute("aria-label", scaleWords(s, parts));
   };
-  const off = ground.onFrame(update);
+  // Stand clear of the panel's window and the map's own line, wherever they are now (they open, close and resize on their own).
+  const rectOf = (el: Element | null, origin: DOMRect): Rect | null => {
+    const r = el?.getBoundingClientRect();
+    const shown = !!el && !!r && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    return shown ? { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top } : null;
+  };
+  const place = () => {
+    const parent = box.parentElement;
+    if (!parent) return;
+    const origin = parent.getBoundingClientRect(), mine = box.getBoundingClientRect();
+    if (!origin.width || !mine.width) return;
+    const phone = window.matchMedia("(max-width: 900px)").matches;
+    const rail = document.getElementById("rail");
+    const window_ = rail && !rail.hidden && !("closed" in rail.dataset) ? rectOf(rail, origin) : null;
+    const avoid = ["#map-line", "#map-cluster", "#zoom", ".first-hint"].map((q) => rectOf(document.querySelector(q), origin)).filter((r): r is Rect => !!r);
+    const gutter = parseFloat(getComputedStyle(box).getPropertyValue("--float-gutter")) || 10;
+    const spot = scaleSpot({ phone, viewWidth: origin.width, viewHeight: origin.height, gutter, gap: 8, size: { width: mine.width, height: mine.height }, window: window_, avoid });
+    box.style.left = `${spot.left}px`;
+    box.style.bottom = `${spot.bottom}px`;
+  };
+  const off = ground.onFrame(() => { update(); place(); });
+  const watch = new ResizeObserver(place);
+  const changes = new MutationObserver(place);
+  for (const id of ["rail", "map-line", "map-cluster", "zoom"]) { const el = document.getElementById(id); if (el) { watch.observe(el); if (id === "rail") changes.observe(el, { attributes: true }); } }
+  const hint = document.querySelector(".first-hint");
+  if (hint) changes.observe(hint, { attributes: true, childList: true });
+  watch.observe(document.body);
+  window.addEventListener("resize", place);
   ground.requestRender();
-  return () => { off(); box.remove(); };
+  return () => { off(); watch.disconnect(); changes.disconnect(); window.removeEventListener("resize", place); box.remove(); };
 }

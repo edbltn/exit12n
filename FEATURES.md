@@ -301,7 +301,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
 - A scale bar (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a quarter of the view
   ("50 m"), black with a 1 px white edge; an area without the camera's figure on the map (Riverside) also has a 1.75 m
-  person beside it up close. live. Verify: `12-read-the-scale.mjs`.
+  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, standing just right of the panel's window where that covers the corner, above the sheet on a phone. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
 - Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
   on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
 - Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
@@ -464,7 +464,7 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
   browser's). staged. Verify: `84-keep-one-panel.mjs`.
 - Phases: a user's phase is 1 + their lifetime placements (a removal never lowers it; a vote never raises it, except
   "Vote for this instead"); a vote's phase is its voter's when cast; a phase's ranking counts every vote cast up to it.
-  staged. Verify: `86-suggest-instead.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
+  staged. Verify: `86-suggest-instead.mjs`, `93-keep-the-strip.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
 - Several selected at once (Shift, Ctrl or Cmd click and box; Select several on a phone), joint proposals and
   conditional ("ghost") votes. staged. Verify: `85-pick-several.mjs`, `88-vote-together.mjs`.
 - The top map: greedy by votes, an overlap threshold, a search on ties (`45-choose-the-top-map/`). staged.
@@ -495,7 +495,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
 - A grey 3D person on the map at the middle of the view (a Street View pegman's outline, the same on a desk and a
   phone; `?marker=camera` stands it under the camera instead), and no person in the corner (Eric, 11/20); Escape leaves Select
-  several, so a drag pans again. next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
+  several, so a drag pans again. The figure keeps its true 1.75 m at every zoom, never scaled up when far out (Eric, 11/21). next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
   `85-pick-several.mjs` ("Escape leaves Select several").
 - Staging holds a copy of production's proposals and votes (`70-deploy-the-prototype/65-copy-production-to-staging.sh`;
   production is only read). With them a newcomer at phase 1 opens on an empty Top ("Phase 1 of 29"): Eric's call below.
@@ -514,6 +514,15 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - One window, and everything opens in it: Menu, Top proposals, a proposal, several selected, Sign in or Account,
   About this map, How to move the view, Admin. Each has the same header: its title, EXIT 12N on the title's
   line (it gives way to a long title), and the close, an X at the far end. Back and Forward are the bar's.
+- One view is open at a time. Opening one replaces the one that was there; the X (and Escape) always shows the bare
+  map, from every view, on a phone and on a desk, and nothing reopens by itself. The history is a list of visited
+  states and the bare map is one of them: Back after an X reopens the view that was closed, then the one before it;
+  Forward goes the other way, and a view opened from a past state drops what was forward. Back and Forward (the bar's)
+  are dimmed, never hidden, when nothing is that way, and skip a proposal that no longer exists. Tapping the empty map
+  deselects, and that closes the proposal's view like an X. The Sign in view that opens by itself on a signed-out load
+  is the first entry; its X shows the map. staged. Verify: open Menu, Top proposals from it, X (the map is bare), Back
+  (Top proposals), Back (Menu), Forward, Forward; `84-keep-one-panel.mjs` ("History of states") and
+  `90-keep-one-bar.mjs`.
 - A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
   `79-style-the-panes.css`): a section is a quiet label and its rows, 24 px before it and none between its rows, no
   line between two; five rows of one layout (go, do, switch, value, proposal); controls are the only things with a
@@ -541,11 +550,16 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   phone the vote is the sheet's foot and does not move when the sheet or Details opens.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
   empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
-- Suggested actions stand in the window's slot, between its header and its view, on the views about the map
-  (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
-  for, else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
-  proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
-  map outlines what they are about; a phone's peek shows the first on one line.
+- One strip directly under the bar, as wide as the bar and in its plate (`20-show-the-ground/81-keep-the-strip.ts`),
+  always: the status notices (Connecting, Signed in, offline, the drawings not saved yet, Undo), each one line, the
+  newest first and gone when their condition ends, then at most one suggested action. The window starts under the strip
+  and moves down and up as it grows and empties; the map does not move; a phone's sheet stays at the bottom.
+- The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
+  not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
+  proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
+  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
+  thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
+  The map outlines what the suggestion is about.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).

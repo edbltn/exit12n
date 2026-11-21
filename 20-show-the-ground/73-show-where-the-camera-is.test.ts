@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Color, PerspectiveCamera, Scene, Vector3, type Mesh, type MeshBasicMaterial } from "three";
+import { Box3, Color, PerspectiveCamera, Scene, Vector3, type Mesh, type MeshBasicMaterial } from "three";
 import { palette } from "./38-choose-the-palette";
 import { RIG, pitchDegFor, placeCamera, type Pose } from "./35-rig-the-camera";
-import { MARKER, figureVariantFrom, markerAtFrom, markerScale, markerYaw, pegman, showWhereTheCameraIs, underTheCamera, type MarkerGround } from "./73-show-where-the-camera-is";
+import { MARKER, figureVariantFrom, markerAtFrom, markerYaw, pegman, showWhereTheCameraIs, underTheCamera, type MarkerGround } from "./73-show-where-the-camera-is";
 
 /** A camera put where the rig puts it for a pose (the focus at height 0). */
 function cameraAt(pose: Pose, pitchDeg = pitchDegFor(pose.distance)): PerspectiveCamera {
@@ -45,13 +45,23 @@ describe("the figure's turn", () => {
 });
 
 describe("the figure's size", () => {
-  it("is true to scale (1.75 m) near enough to read, and never under the least on screen further out", () => {
-    const pxFor = (d: number, scale: number) => (MARKER.heightM * scale * 800) / (2 * d * Math.tan((RIG.fovDeg / 2) * Math.PI / 180));
-    expect(markerScale(20, 800, RIG.fovDeg)).toBe(1);
-    expect(pxFor(20, 1)).toBeGreaterThan(MARKER.minPx);
-    for (const d of [100, 700, 4000]) expect(pxFor(d, markerScale(d, 800, RIG.fovDeg))).toBeCloseTo(MARKER.minPx, 6);
-    expect(markerScale(0, 800, RIG.fovDeg)).toBe(1);
-    expect(markerScale(100, 0, RIG.fovDeg)).toBe(1);
+  it("is fixed in the world: 1.75 m at the nearest zoom, the first view and the farthest, never scaled by the camera (Eric, 11/21)", () => {
+    for (const distance of [RIG.minDistanceM, 800, RIG.maxDistanceM]) {
+      const f = fakeGround({ x: 0, y: 0, headingDeg: 0, distance });
+      const marker = showWhereTheCameraIs(f.ground, "focus");
+      f.frame();
+      expect([marker.mesh.scale.x, marker.mesh.scale.y, marker.mesh.scale.z]).toEqual([1, 1, 1]);
+      const box = new Box3().setFromObject(marker.mesh);
+      expect(box.max.y - box.min.y).toBeCloseTo(MARKER.heightM, 6);
+    }
+  });
+  it("keeps that size when the camera moves from the nearest zoom out to the farthest", () => {
+    const f = fakeGround({ x: 0, y: 0, headingDeg: 0, distance: RIG.minDistanceM });
+    const marker = showWhereTheCameraIs(f.ground, "focus");
+    f.frame();
+    f.move({ x: 0, y: 0, headingDeg: 0, distance: RIG.maxDistanceM });
+    f.frame();
+    expect(marker.mesh.scale.x).toBe(1);
   });
 });
 

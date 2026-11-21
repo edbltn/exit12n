@@ -23,6 +23,7 @@ import { dressRow, labelAndHint, switchInputRow, switchRow } from "./78-build-a-
 import { mountTheEye } from "./67-pick-what-shows";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
 import { installCityMark, keepOneBar, type OneBar } from "./71-keep-one-bar";
+import type { Strip } from "./81-keep-the-strip";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -348,7 +349,7 @@ function zoomCluster(hooks: ChromeHooks): void {
 
 /** One line under the toolbar: what is loading, what failed, where drawing is refused; and, behind
  *  `?stats=1`, the frame time after it. */
-function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
+function statusLine(app: App, chrome: HTMLElement, strip: Strip | null): (text: string) => void {
   const line = document.createElement("div");
   line.className = "plate status";
   line.id = "status";
@@ -363,7 +364,7 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
   let run: (() => void) | null = null;
   action.addEventListener("click", () => { const f = run; app.clearStatus(); f?.(); });
   line.append(text, action, readout);
-  chrome.appendChild(line);
+  if (strip) strip.adopt("status", line); else chrome.appendChild(line);   // the one bar: under it, in the strip (81), newest first
   let shown: Status = { level: "info", text: "" }, stats = "", last: Status = shown;
   const render = (s: Status) => {
     last = s;
@@ -487,7 +488,7 @@ export interface Windows {
 }
 
 /** The two ways the panel's address names a proposal: its link for an id, and the id for a link (null: not known). */
-export interface PanelLinks { linkOf(id: string): string | null; idOf(link: string): string | null }
+export interface PanelLinks { linkOf(id: string): string | null; idOf(link: string): string | null; /** Whether a view still stands (a deleted proposal's does not): Back and Forward skip what is gone. */ exists(view: PanelView): boolean }
 
 /** What the card's window says to the panel: it is there (a proposal or a thing that is there, `key`), or it is gone. */
 export interface CardWindow { onChange(listener: (present: boolean, key: string | null, label: string | null) => void): void; present(): boolean }
@@ -774,7 +775,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   // the history's slot goes after the tools while they are still in the bar (the dock takes them on a phone)
   const history = historySlot(bar);
   const dock = bar ? null : dockTheControls(app, hooks);
-  const setStats = statusLine(app, chrome);
+  const setStats = statusLine(app, chrome, bar?.strip ?? null);
   const setLive = liveDot(bar);
   creditTheSources(app, document.getElementById("toolbar")!);
   if (!FEATURES.panel) railSheet(rail);
@@ -783,10 +784,10 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   instantTips();
   const setYoursHidden = yoursHiddenLine(rail);
   // the panel: the rail with its views, where the area has it (Exit 12N); else the windows of before
-  const links: PanelLinks = { linkOf: () => null, idOf: () => null };
-  const panelLinks: PanelLinks = { linkOf: (id) => links.linkOf(id), idOf: (l) => links.idOf(l) };
+  const links: PanelLinks = { linkOf: () => null, idOf: () => null, exists: () => true };
+  const panelLinks: PanelLinks = { linkOf: (id) => links.linkOf(id), idOf: (l) => links.idOf(l), exists: (v) => links.exists(v) };
   const shell = FEATURES.panel ? mountPanel(rail, {
-    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf }),
+    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf, exists: panelLinks.exists }),
     phone: () => window.matchMedia(NARROW_WINDOWS).matches,
     nameOf: (id) => panelNames(id),
     place: document.querySelector<HTMLElement>("#toolbar .logo b")?.textContent?.trim() || null,
@@ -794,6 +795,8 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   }) : null;
   // the hamburger's window is the panel's Menu view: no plate of its own, no popover
   if (shell && bar) { layers.classList.remove("plate", "popover"); shell.adopt("menu", layers); layers.hidden = true; }
+  // the suggestion is the strip's, under the bar and always there, not the window's (Eric, 2026-11-21)
+  if (shell && bar) bar.strip.holdSuggestion(shell.suggestions);
   const windows = shell
     ? panelWindows(shell, () => shell.panel.open(window.matchMedia(NARROW_WINDOWS).matches ? null : { kind: "top", phase: null }))
     : windowManager(rail, document.getElementById("toolbar")!);
@@ -805,12 +808,11 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     for (const kind of ["about", "help", "admin"] as const) window.addEventListener(`exit12n-open-${kind}`, () => shell.panel.open({ kind }));
     shell.hosts.about.innerHTML = aboutViewHtml();
     app.on("menu", (m) => { if (m === "about") { app.setMenu(null); shell.panel.open({ kind: "about" }); } });
-    // the one that opens by itself on a signed-out load stands over a desk's resting view (Top proposals), so its close
-    // goes back there and not to a bare map; a phone rests closed, and so does the person's own tap on a closed window
+    // the one that opens by itself on a signed-out load is one entry like any other: it takes the page's own entry when
+    // nothing is open yet (no bare map is visited first; a reload that kept a later entry pushes), and its × shows the map
     const openSignInAtLoad = () => {
       delete document.body.dataset.openSignIn;
-      if (!shell.panel.current() && !window.matchMedia(NARROW_WINDOWS).matches) shell.panel.open({ kind: "top", phase: null }, { push: false });
-      openSignIn();
+      shell.panel.open({ kind: "sign-in" }, { push: !!shell.panel.current() || shell.panel.canBack() });
     };
     window.addEventListener("exit12n-open-sign-in", () => { if (document.body.dataset.openSignIn === "1") openSignInAtLoad(); else openSignIn(); });
     window.addEventListener("exit12n-open-account", openAccount);
