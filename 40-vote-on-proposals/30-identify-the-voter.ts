@@ -6,15 +6,16 @@ let ephemeralId: string | null = null;
 
 /** This browser's voter id; `remembered` is false when storage is off (a private window), and then
  *  the id lasts only as long as the page. */
-export function identifyTheVoter(): { id: string; remembered: boolean } {
+export function identifyTheVoter(): { id: string; remembered: boolean; fresh: boolean } {
   try {
     let id = localStorage.getItem(KEY);
+    const fresh = !id;
     if (!id) { id = crypto.randomUUID(); localStorage.setItem(KEY, id); }
-    return { id, remembered: true };
+    return { id, remembered: true, fresh };
   } catch (e) {
     console.warn("localStorage is unavailable; this page's voter id will not be remembered", e);
     ephemeralId ??= "anon-" + crypto.randomUUID();
-    return { id: ephemeralId, remembered: false };
+    return { id: ephemeralId, remembered: false, fresh: false };
   }
 }
 
