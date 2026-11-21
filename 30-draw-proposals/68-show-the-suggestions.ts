@@ -5,7 +5,7 @@
 // in the window's slot in the panes' one system (78): the first whole (what to do, what happens, its one plain button),
 // the rest a row each, and Keep mine after a nearby proposal's. Pure but for `mountSuggestions`, the slot's listeners.
 import { PANE_ICONS, doRow } from "@show-the-ground/78-build-a-pane";
-import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
+import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import type { Suggestion } from "./66-word-a-suggestion";
 import type { SuggestionInput } from "./67-choose-the-suggestions";
 
@@ -110,7 +110,7 @@ export function mountSuggestions(slot: HTMLElement, host: SuggestionsHost): { sh
       const next = listKey(list);
       if (next === key) return;
       key = next;
-      slot.innerHTML = suggestionsHtml(list);
+      renderKeepingFocus(slot, suggestionsHtml(list));   // a keyboard's place stays on the control of the same kind ("Add my vote", then the next one's)
       host.outline([...new Set(list.flatMap((s) => (s.kind === "go-elsewhere" ? [] : s.proposalIds)))]);
     },
   };

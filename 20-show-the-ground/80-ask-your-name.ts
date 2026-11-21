@@ -78,6 +78,19 @@ export function accountRowsHtml(o: { enabled: boolean; signedIn: boolean; name: 
 
 /** Whether a load offers sign-in under the bar (Eric, 2026-11-20: "when he refreshes, it must offer him a sign-in"; the
  *  hamburger's row alone he never saw): signed out, on a page with accounts, where the server can sign in. */
+/** Which of the window's two views is who I am: Account once signed in, and also where there is no signing in at
+ *  all (my name and my votes still have their view); Sign in only while it is on offer. One rule for the bar's person,
+ *  the menu's row and an address (`?panel=mine`, `?panel=sign-in`): 86 reads it off `body.dataset.you`. */
+export function youViewOf(o: { signedIn: boolean; canSignIn: boolean }): "account" | "sign-in" {
+  return o.signedIn || !o.canSignIn ? "account" : "sign-in";
+}
+/** What of the name's field is carried over a redraw of the view (who I am is known better: the admin's flag, the
+ *  email): the words being typed and the caret, when the field is in hand or holds a name not yet saved; else nothing. */
+export interface Typed { value: string; focused: boolean; start: number; end: number }
+export function typedOver(field: Typed | null, saved: string): Typed | null {
+  return field && (field.focused || field.value.trim() !== saved) ? field : null;
+}
+
 /** Who I am, as one view of the window in the panes' one system (Eric, 2026-11-21: the person in the bar opens it, "to
  *  reveal / edit my name and see my votes"). Signed out, where the server can sign in, it starts with the view's one
  *  primary action, Sign in with Google (and says nothing of why: "that's obvious / implied"); then You: my name, a field
@@ -128,7 +141,8 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   const inWindow = FEATURES.oneBar && FEATURES.panel;
   const here = () => location.href.split("#")[0]!;
   /** Opens the view of who I am: Account when signed in (or where nobody can sign in), else Sign in. */
-  const openYou = () => window.dispatchEvent(new Event(people.signedIn || !session.enabled ? "exit12n-open-account" : "exit12n-open-sign-in"));
+  const you = () => youViewOf({ signedIn: people.signedIn, canSignIn: session.enabled });
+  const openYou = () => window.dispatchEvent(new Event(`exit12n-open-${you()}`));
 
   // the sign-in row at the foot of Mine (the panel's view of what is mine), where accounts are on and the server can sign in
   const mineHost = FEATURES.accounts && !inWindow ? document.getElementById("panel-mine") : null;
@@ -164,13 +178,22 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   // the view itself: drawn into whichever of the window's two places it has now (Sign in, or Account), once the window
   // is mounted, and again when who I am is known better (the admin's flag and the email come with `me`)
   if (inWindow) {
+    let drawn = "";
     const draw = (): boolean => {
-      const host = document.getElementById(people.signedIn || !session.enabled ? "panel-account" : "panel-sign-in");
+      const kind = you(), host = document.getElementById(`panel-${kind}`);
       if (!host) return false;
+      document.body.dataset.you = kind;   // 86 lands Mine's address, and one that names the other view, here
+      const html = accountViewHtml({ signedIn: people.signedIn, canSignIn: session.enabled, name: people.myName, email: app.state.me?.email ?? null, admin: !!(app.state.me?.admin ?? session.admin) });
+      // nothing new to say: the view stays as it is (a "me" comes often, and a redraw would take a name being typed)
+      if (`${kind}\n${html}` === drawn && host.querySelector("#account-name-field")) return true;
+      const was = document.getElementById("account-name-field") as HTMLInputElement | null;
+      const typed = typedOver(was ? { value: was.value, focused: document.activeElement === was, start: was.selectionStart ?? was.value.length, end: was.selectionEnd ?? was.value.length } : null, people.myName);
       const votes = document.getElementById("account-votes")?.firstElementChild ?? null; // the list 86 stood here: kept over a redraw
-      host.innerHTML = accountViewHtml({ signedIn: people.signedIn, canSignIn: session.enabled, name: people.myName, email: app.state.me?.email ?? null, admin: !!(app.state.me?.admin ?? session.admin) });
+      host.innerHTML = html;
+      drawn = `${kind}\n${html}`;
       if (votes) host.querySelector("#account-votes")!.appendChild(votes);
       const field = host.querySelector<HTMLInputElement>("#account-name-field")!, save = host.querySelector<HTMLButtonElement>("#account-save")!;
+      if (typed) { field.value = typed.value; save.hidden = typed.value.trim() === people.myName; if (typed.focused) { field.focus(); try { field.setSelectionRange(typed.start, typed.end); } catch { /* a field that takes no range */ } } }
       const saveHere = () => { void people.setMine(field.value || people.myName).then(() => { field.value = people.myName; save.hidden = true; showChip(); }, (e: unknown) => app.report(e, "Saving your name")); };
       field.addEventListener("input", () => { save.hidden = field.value.trim() === people.myName; });
       field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveHere(); } else if (e.key === "Escape") { e.stopPropagation(); field.value = people.myName; save.hidden = true; } });

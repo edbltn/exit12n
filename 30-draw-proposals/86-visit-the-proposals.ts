@@ -324,9 +324,17 @@ function wireThePanel(w: PanelWiring): Visits {
     return v.z < 1 && Math.abs(v.y) < 0.9 && v.x > -0.9 + (left ? under : 0) && v.x < 0.9 - (left ? 0 : under);
   };
   // Mine's address (?panel=mine) keeps working: with the one bar it lands on the view of who I am, in its place in the history
-  const landMine = () => { if (panel.current()?.kind === "mine") panel.open({ kind: app.state.me?.signedIn ? "account" : "sign-in" }, { push: false }); };
+  // (which of the two it is, is 80's one rule, read off the page: Account also where there is no signing in at all; an
+  // address that names the other of the two lands on the right one the same way, so neither is ever an empty window)
+  const youKind = (): "account" | "sign-in" => { const k = document.body.dataset.you; return k === "account" || k === "sign-in" ? k : app.state.me?.signedIn ? "account" : "sign-in"; };
+  const landMine = () => {
+    const k = panel.current()?.kind;
+    if (k === "mine" || ((k === "account" || k === "sign-in") && !!document.body.dataset.you && k !== youKind())) panel.open({ kind: youKind() }, { push: false });
+  };
+  window.addEventListener("exit12n-account-drawn", () => { if (chrome.bar) landMine(); });
   panel.on((view, cause) => {
     if (view?.kind === "mine" && chrome.bar) { if (app.state.me) landMine(); else { const off = app.on("me", () => { off(); landMine(); }); } }
+    else if ((view?.kind === "account" || view?.kind === "sign-in") && chrome.bar) landMine();
     const mine = ++latest;
     if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
     if (view && (view.kind === "proposal" || view.kind === "joint")) {

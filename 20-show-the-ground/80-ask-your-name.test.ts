@@ -170,3 +170,19 @@ describe("who I am is one view of the window, in the panes' one system (Eric, 20
     expect(html).toContain('id="account-name-field"');
   });
 });
+
+describe("which of the window's two views is who I am (one rule, for the bar's person, the menu's row and an address)", () => {
+  it("is Account once signed in, and also where there is no signing in at all; Sign in only while it is on offer", async () => {
+    const { youViewOf } = await import("./80-ask-your-name");
+    expect(youViewOf({ signedIn: true, canSignIn: true })).toBe("account");
+    expect(youViewOf({ signedIn: false, canSignIn: true })).toBe("sign-in");
+    expect(youViewOf({ signedIn: false, canSignIn: false })).toBe("account");   // my name and my votes still have their view
+  });
+  it("keeps a name being typed over a redraw: the field's words, whether it had the caret, and where", async () => {
+    const { typedOver } = await import("./80-ask-your-name");
+    expect(typedOver(null, "Maya")).toBeNull();
+    expect(typedOver({ value: "Maya", focused: false, start: 4, end: 4 }, "Maya")).toBeNull();                 // nothing typed, not in hand
+    expect(typedOver({ value: "Maya O", focused: false, start: 6, end: 6 }, "Maya")).toEqual({ value: "Maya O", focused: false, start: 6, end: 6 });
+    expect(typedOver({ value: "Maya", focused: true, start: 2, end: 2 }, "Maya")).toEqual({ value: "Maya", focused: true, start: 2, end: 2 });
+  });
+});
