@@ -12,6 +12,7 @@
 // one bar"): 44 px high, 18 px icons, 8 px apart, 4 px corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
+import { mountTheStrip, type Strip } from "./81-keep-the-strip";
 
 /** What stays on screen in the bar, after City Edit and the hamburger. */
 export const ON_SCREEN = ["back", "forward", "undo", "redo", "add", "account"] as const;
@@ -46,6 +47,8 @@ export interface OneBar {
   cluster: HTMLElement;
   /** The line at the bottom of the map: "Put it where I'm standing", the first visit's hint. */
   line: HTMLElement;
+  /** The strip directly under the bar: the status notices and the suggested action (81). */
+  strip: Strip;
 }
 
 const svg = (body: string) => `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">${body}</svg>`;
@@ -106,11 +109,9 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   if (!document.getElementById("voice-says")) toolbar.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
   document.getElementById("dock")?.remove(); // the dock is gone: its controls are rows of the hamburger, or in the cluster
   document.getElementById("zoom")?.remove();
-  // the panel and the popovers hang 8 px under the bar, however tall it is
-  const top = () => document.documentElement.style.setProperty("--windows-top", `${Math.round(toolbar.getBoundingClientRect().bottom + BAR_GAP)}px`);
-  new ResizeObserver(top).observe(toolbar);
-  window.addEventListener("resize", top);
-  top();
+  // the strip under the bar holds the notices and the suggestion (81); the panel and the popovers hang 8 px under the
+  // bar, or under the strip where it is there, however tall either is (81 keeps --windows-top)
+  const strip = mountTheStrip(toolbar);
 
   // ── the menu's rows: each is stood in its named section (68) as it arrives, whoever puts it there. The sections are
   // drawn by the chrome a little later (70's menuWindowHtml, in this same element): until then a row waits where it is ──
@@ -172,7 +173,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
       bar.row(row, el);
       return el;
     },
-    cluster, line,
+    cluster, line, strip,
   };
   bar.place("mic", voiceSlot);
   bar.place("account", accountSlot);

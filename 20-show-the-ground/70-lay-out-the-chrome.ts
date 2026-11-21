@@ -22,6 +22,7 @@ import { menuFrameHtml } from "./68-order-the-menu";
 import { dressRow, labelAndHint, switchInputRow, switchRow } from "./78-build-a-pane";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
 import { installCityMark, keepOneBar, type OneBar } from "./71-keep-one-bar";
+import type { Strip } from "./81-keep-the-strip";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -347,7 +348,7 @@ function zoomCluster(hooks: ChromeHooks): void {
 
 /** One line under the toolbar: what is loading, what failed, where drawing is refused; and, behind
  *  `?stats=1`, the frame time after it. */
-function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
+function statusLine(app: App, chrome: HTMLElement, strip: Strip | null): (text: string) => void {
   const line = document.createElement("div");
   line.className = "plate status";
   line.id = "status";
@@ -362,7 +363,7 @@ function statusLine(app: App, chrome: HTMLElement): (text: string) => void {
   let run: (() => void) | null = null;
   action.addEventListener("click", () => { const f = run; app.clearStatus(); f?.(); });
   line.append(text, action, readout);
-  chrome.appendChild(line);
+  if (strip) strip.adopt("status", line); else chrome.appendChild(line);   // the one bar: under it, in the strip (81), newest first
   let shown: Status = { level: "info", text: "" }, stats = "", last: Status = shown;
   const render = (s: Status) => {
     last = s;
@@ -777,7 +778,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   // the history's slot goes after the tools while they are still in the bar (the dock takes them on a phone)
   const history = historySlot(bar);
   const dock = bar ? null : dockTheControls(app, hooks);
-  const setStats = statusLine(app, chrome);
+  const setStats = statusLine(app, chrome, bar?.strip ?? null);
   const setLive = liveDot(bar);
   creditTheSources(app, document.getElementById("toolbar")!);
   if (!FEATURES.panel) railSheet(rail);
@@ -797,6 +798,8 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   }) : null;
   // the hamburger's window is the panel's Menu view: no plate of its own, no popover
   if (shell && bar) { layers.classList.remove("plate", "popover"); shell.adopt("menu", layers); layers.hidden = true; }
+  // the suggestion is the strip's, under the bar and always there, not the window's (Eric, 2026-11-21)
+  if (shell && bar) bar.strip.holdSuggestion(shell.suggestions);
   const windows = shell
     ? panelWindows(shell, () => shell.panel.open(window.matchMedia(NARROW_WINDOWS).matches ? null : { kind: "top", phase: null }))
     : windowManager(rail, document.getElementById("toolbar")!);

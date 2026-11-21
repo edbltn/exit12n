@@ -888,13 +888,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .sign-in-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--font-secondary); }
 .sign-in-row .textbtn.primary { color: var(--accent); }
 
-/* the suggestion: one quiet line at the bottom of the map area, against the panel's left edge (above the dock), or on a
-   phone above the bottom panel */
-.suggest-slot { position: absolute; z-index: var(--z-chrome); right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--map-control-cell) + var(--space-2)); bottom: calc(var(--float-gutter) + var(--control-height) + var(--space-3)); max-width: min(440px, 100%); box-sizing: border-box; padding: var(--space-3) var(--space-4); background: var(--paper); }
-.suggest-slot[hidden] { display: none; }
-.suggest-slot .suggest-words { margin: 0 0 var(--space-2); font-size: var(--font-secondary); }
-.suggest-slot .suggest-actions { display: flex; gap: var(--space-3); }
-.suggest-slot .textbtn { min-height: var(--control-compact); padding: 0 var(--space-3); background: none; border: 1px solid var(--hairline); color: inherit; font: inherit; cursor: pointer; }
 
 @media (min-width: 901px) {
   #dock-select-several { display: none; }   /* a desk has the panel's own button */
@@ -934,7 +927,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   body:has(#camera-tip:not([hidden])) #rail[data-panel], body:has(#name-plate:not([hidden])) #rail[data-panel], body:has(#about-plate:not([hidden])) #rail[data-panel] { display: none !important; }
   /* the dock gives way while the panel is up; the zoom and the scale stand over it (--sheet-height) */
   body:has(#rail[data-panel]:not([data-closed])) #dock { visibility: hidden; }
-  .suggest-slot { left: 0; right: 0; max-width: none; bottom: var(--panel-inset-bottom, 0px); border-top: 1px solid var(--hairline); }
 }
 
 /* ── the one bar (Eric, 2026-11-20; 71-keep-one-bar.ts) ─────────────────────────────────────────────────────────────
@@ -1013,7 +1005,6 @@ body[data-one-bar] #map-line { position: absolute; z-index: var(--z-chrome); lef
 body[data-one-bar] #map-line > * { pointer-events: auto; }
 body[data-one-bar] #map-line #tool-here-slot { display: flex; }
 body[data-one-bar] #map-line .tool.here { border-color: var(--accent); background: var(--accent); color: #1b1b1b; font-weight: var(--weight-strong); }
-body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--bar-control) + var(--bar-gap)); }
 
 @media (min-width: 901px) {
   /* a desk: the bar is as wide as what it holds, at the top left; the panel has the right edge from the top, and the
@@ -1035,9 +1026,7 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
   body[data-one-bar] #map-line #tool-here-slot { flex: 1; min-width: 0; }
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-control) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-control); }
-  body[data-one-bar] .suggest-slot { right: 0; }
-  /* they step aside while a sheet is up, as the dock did (not for the suggestion: its slot is the window's own since
-     2026-11-21 and always there, and the cluster already stands clear of the window) */
+  /* they step aside while a sheet is up, as the dock did */
   body[data-one-bar]:has(#layers.popover:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#presets:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#name-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#camera-tip:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line),
@@ -1082,11 +1071,32 @@ body[data-one-bar] #map-cluster #voice-slot .voice-mic { width: var(--bar-contro
 body:not([data-one-bar]) #toolbar .city-edit.area-mark { display: inline-flex; align-items: center; justify-content: center; width: 79px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-strong); }
 body:not([data-one-bar]) #toolbar .city-edit.area-mark svg { width: 79px; height: 44px; }
 body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
-/* the suggestion's slot stands between the window's header and its view, in the panes' system (79); the views that are
-   about the app, not the map, do not show it */
-body[data-one-bar] #rail[data-panel] > #suggest-slot { position: static; display: block; flex: none; max-width: none; padding: 0; margin: 0 0 var(--space-4); border: 0; background: none; box-sizing: border-box; }
-body[data-one-bar] #rail[data-panel] > #suggest-slot:empty { display: none; }
-body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="menu"], [data-view="about"], [data-view="help"], [data-view="admin"], [data-view="mine"]) > #suggest-slot { display: none; }
+/* ── the strip under the bar (Eric, 2026-11-21; 81-keep-the-strip.ts): the status notices, one line each, the newest first, then
+   at most one suggested action (30/68), in the bar's plate and as wide as the bar. The chrome stacks under the bar; the
+   window starts under the strip (--windows-top follows its height), so nothing overlaps and the map, under the chrome,
+   does not move. Plain: one typeface, no card, shadow or badge; the + and − are controls, so they have a border. ── */
+body[data-one-bar] #chrome { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); }
+body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0;
+  background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; font-size: var(--font-secondary); line-height: 1.4; }
+body[data-one-bar] #notice-strip[hidden] { display: none; }
+body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; }
+body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: 0 var(--space-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body[data-one-bar] #notice-strip .status[hidden] { display: none; }
+body[data-one-bar] #notice-strip .status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .notice > span { display: flex; align-items: center; gap: var(--space-2); }
+body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-words, #copy-words) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
+body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; border: 0; background: none; box-sizing: border-box; }
+body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
+body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; min-height: var(--control-compact); padding: 0 var(--space-1) 0 var(--space-3); }
+body[data-one-bar] .strip-words { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-strong); }
+body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-1); margin-left: var(--space-2); }
+body[data-one-bar] .strip-btn { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; min-width: var(--control-compact); height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; line-height: 1; cursor: pointer; }
+body[data-one-bar] .strip-btn:hover, body[data-one-bar] .strip-btn:focus-visible { background: var(--hover-bg); outline: none; }
+body[data-one-bar] .strip-btn.strip-close { border-color: transparent; color: var(--ink); }
+body[data-one-bar] .strip-btn svg { width: 14px; height: 14px; }
+body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; font-size: var(--font-caption); line-height: 1.45; color: var(--ink); opacity: .75; }
 /* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
 body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
 @media (min-width: 901px) {
