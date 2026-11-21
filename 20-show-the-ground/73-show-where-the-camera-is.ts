@@ -5,9 +5,9 @@
 // desktop"; "a 3D figure standing on the map, not a flat 2D icon or sprite. Keep it white and low-poly").
 //
 // One grey low-poly figure, a Street View pegman's outline (Eric, 2026-11-20 later: "a google streetview style (but
-// gray) person, minimal shape count, that is on the map"; "the same on mobile and desktop"): legs, a body, a head and a
-// nose, in one mid grey that reads on pale paving, on a low pale disc that reads on grass and from straight above
-// (under 200 triangles, one geometry made once, one material, no shadow), its feet on
+// gray) person, minimal shape count, that is on the map"; "the same on mobile and desktop"): legs, a body, two short
+// arms, a head and a nose, in one mid grey that reads on pale paving, on a low pale disc that reads on grass and from
+// straight above (under 250 triangles, one geometry made once, one material, no shadow), its feet on
 // the ground at the point the camera looks at, the middle of the view (`?marker=camera`: straight under the camera,
 // which is off screen in the usual view), turned to face the way the camera looks, and drawn in front of the trees and
 // the buildings (as the pin where the phone is, 39), so a crown never hides it. It
@@ -67,19 +67,21 @@ function tinted<G extends BufferGeometry>(g: G, grey: number): G {
 }
 
 /** The figure in metres, feet on 0, facing +Z: legs and a body tapering down from the shoulders (flattened front to
- *  back, so it has a front and sides), a round head, and a nose that says which way it faces, all one mid grey, on a
- *  low pale disc. Five shapes. Made once. */
+ *  back, so it has a front and sides), two short arms angled out, a round head, and a nose that says which way it faces,
+ *  all one mid grey, on a low pale disc. Seven shapes. Made once. */
 export function pegman(): BufferGeometry {
   if (made) return made;
   const flat = 0.62;
   const legs = new CylinderGeometry(0.17, 0.09, 0.8, 8).scale(1, 1, flat).translate(0, 0.4, 0);
   const body = new CylinderGeometry(0.26, 0.17, 0.6, 8).scale(1, 1, flat).translate(0, 1.1, 0);
   const head = new SphereGeometry(0.2, 8, 6).translate(0, MARKER.heightM - 0.2, 0);   // a pegman's head is large for its body
+  // two short arms, angled a little out from the shoulders: what makes it a person and not a pawn
+  const arm = (side: number) => new CylinderGeometry(0.065, 0.05, 0.5, 5).rotateZ(side * 0.45).translate(side * 0.36, 1.12, 0);
   const nose = new ConeGeometry(0.06, 0.16, 4).rotateX(Math.PI / 2).translate(0, MARKER.heightM - 0.21, 0.25);
   const base = new CylinderGeometry(MARKER.baseRadiusM, MARKER.baseRadiusM, MARKER.baseM, 10).translate(0, MARKER.baseM / 2, 0);
   // In the order it is drawn (no depth test: see the mesh), from the ground up and the nose before the head. The
   // camera is always behind and above the figure (it faces the way the camera looks), so this order is the right one.
-  const parts = [tinted(base, MARKER.baseGrey), ...[legs, body, nose, head].map((p) => tinted(p, MARKER.grey))];
+  const parts = [tinted(base, MARKER.baseGrey), ...[legs, body, arm(-1), arm(1), nose, head].map((p) => tinted(p, MARKER.grey))];
   made = mergeGeometries(parts);
   for (const p of parts) p.dispose();
   return made;
