@@ -23,7 +23,7 @@ import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
-import { inputFrom, mountSuggestions } from "./68-show-the-suggestions";
+import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
@@ -466,7 +466,7 @@ function wireThePanel(w: PanelWiring): Visits {
       line.setAttribute("role", "status");
       line.innerHTML = groupModeHtml(window.matchMedia("(pointer: coarse)").matches);
       line.querySelector("#group-mode-done")!.addEventListener("click", () => app.setGroupMode?.(false));
-      (document.getElementById("chrome") ?? document.body).appendChild(line);
+      chrome.bar.strip.adopt("group-mode", line);   // a notice of the strip under the bar (20/81)
       const show = (on: boolean) => { line.hidden = !on; };
       app.on("group-mode", show);
       show(!!app.state.groupMode);
@@ -560,12 +560,17 @@ function wireThePanel(w: PanelWiring): Visits {
   for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection", "me"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
   paintButton(); paintMenu(); renderViews();
 
-  // ── the suggestions, in the window's slot: 67 chooses from the map as it stands, 68 draws them ──
+  // ── the suggestion, in the strip under the bar: 67 chooses from the map as it stands, 68 draws it (always, on every view,
+  // with a pane open or not; its X closes it for the session) ──
   if (FEATURES.suggestInstead) {
-    const dismissed = new Set<string>();
+    const dismissed = dismissedThisSession((() => { try { return window.sessionStorage; } catch { return null; } })());
     const slot = mountSuggestions(shell.suggestions, {
-      dismiss: (list) => { for (const s of list) dismissed.add(s.id); keepMine(); suggest(); },
-      keep: () => { keepMine(); suggest(); },
+      dismiss: (s, list) => {
+        dismissed.add(s.id);
+        // a placement's nearby offer goes with the last of its answers (the X on the offer is "keep mine")
+        if ((s.kind === "vote-identical-instead" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "vote-identical-instead" || x.kind === "link-my-vote"))) keepMine();
+        suggest();
+      },
       failed: (e, s) => report(e, s.title),
       outline: (ids) => tools.outlineSuggested?.(ids),
     });
@@ -580,16 +585,13 @@ function wireThePanel(w: PanelWiring): Visits {
       return { x: r.left + ((at.x + 1) / 2) * r.width, y: r.top + ((1 - at.y) / 2) * r.height };
     };
     const middle = (s: Submission) => { let x = 0, y = 0; for (const c of s.coords) { x += c[0]; y += c[1]; } const n = Math.max(1, s.coords.length); return screenAt(x / n, y / n); };
-    /** The views the map's suggestions stand over: the ones about the map (not the menu, who I am, or the pages of words). */
-    const aboutTheMap = (v: PanelView | null) => !!v && (v.kind === "top" || v.kind === "proposal" || v.kind === "joint");
     function suggest(): void {
-      const view = panel.current();
-      if (!aboutTheMap(view)) { slot.show([]); return; }
+      const view = panel.current();   // (the strip is under the bar on every view, with the window open or closed)
       const me = myId(), who = tools.me?.() ?? null, mine = new Set(who?.placementIds ?? []);
       const map = tools.topMap?.() ?? null, joints = tools.joints?.() ?? [];
       const linked = new Set(joints.flatMap((j) => j.votes.filter((v) => v.voterId === me).map((v) => v.submissionId)));
       const shown = onMap(), ids = new Set(shown.map((s) => s.id));
-      const canvas = ground.canvas.getBoundingClientRect(), rail = shell.suggestions.parentElement?.getBoundingClientRect();
+      const canvas = ground.canvas.getBoundingClientRect(), rail = document.getElementById("rail")?.getBoundingClientRect();   // what the window covers of the map (none when it is closed)
       const near = app.state.suggestion, target = near ? byId(near.targetId) : null;
       const pose = ground.rig.pose;
       const list = chooseSuggestions({
@@ -601,9 +603,9 @@ function wireThePanel(w: PanelWiring): Visits {
           frame: { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom, covered: rail && rail.width > 0 ? rail : null },
           nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: true } : null,
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
-          dismissed: [...dismissed],
+          dismissed: dismissed.list(),
         }),
-        vote: (id) => tools.voteOn(id, 1),
+        vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
         takeInstead: (m, t) => tools.takeInstead?.(m, t),
         link: (m, t) => tools.linkVote?.(m, t),

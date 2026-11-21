@@ -483,7 +483,8 @@ export class DrawingChrome {
     // the drawing's card is a window (70's windows), on top of the stack, there while something is selected; opening, it
     // minimises the others and closing brings them back
     ground.controls.windows.register("drawing", "Drawing", this.card, { present: false, modal: true, order: 1 });
-    (document.getElementById("chrome") ?? document.body).appendChild(this.notice);
+    // the one bar: this line stands in the strip under the bar with the status line, the newest first (20/81)
+    if (ground.controls.bar) ground.controls.bar.strip.adopt("draw-notice", this.notice); else (document.getElementById("chrome") ?? document.body).appendChild(this.notice);
     this.presets.hidden = true;
     this.notice.hidden = true;
     this.pickList.hidden = true;

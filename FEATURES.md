@@ -464,7 +464,7 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
   browser's). staged. Verify: `84-keep-one-panel.mjs`.
 - Phases: a user's phase is 1 + their lifetime placements (a removal never lowers it; a vote never raises it, except
   "Vote for this instead"); a vote's phase is its voter's when cast; a phase's ranking counts every vote cast up to it.
-  staged. Verify: `86-suggest-instead.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
+  staged. Verify: `86-suggest-instead.mjs`, `93-keep-the-strip.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
 - Several selected at once (Shift, Ctrl or Cmd click and box; Select several on a phone), joint proposals and
   conditional ("ghost") votes. staged. Verify: `85-pick-several.mjs`, `88-vote-together.mjs`.
 - The top map: greedy by votes, an overlap threshold, a search on ties (`45-choose-the-top-map/`). staged.
@@ -550,11 +550,16 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   phone the vote is the sheet's foot and does not move when the sheet or Details opens.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
   empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
-- Suggested actions stand in the window's slot, between its header and its view, on the views about the map
-  (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
-  for, else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
-  proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
-  map outlines what they are about; a phone's peek shows the first on one line.
+- One strip directly under the bar, as wide as the bar and in its plate (`20-show-the-ground/81-keep-the-strip.ts`),
+  always: the status notices (Connecting, Signed in, offline, the drawings not saved yet, Undo), each one line, the
+  newest first and gone when their condition ends, then at most one suggested action. The window starts under the strip
+  and moves down and up as it grows and empties; the map does not move; a phone's sheet stays at the bottom.
+- The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
+  not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
+  proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
+  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
+  thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
+  The map outlines what the suggestion is about.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).

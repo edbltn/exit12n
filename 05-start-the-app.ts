@@ -33,6 +33,8 @@ import type { Voice } from "@speak-to-the-map/40-show-the-microphone";
 /** What the headless checks in check-it-works/ read and drive; filled in as the steps come up. */
 export interface DebugHandle {
   state: AppState;
+  /** The app, for probes that say a line in the notices under the bar (`app.status(text)`, `app.clearStatus()`; check 93). */
+  app?: App;
   grid?: GroundGrid;
   grids?: GroundGrids;
   region?: Region;
@@ -219,7 +221,7 @@ async function main(app: App, debug: DebugHandle) {
 const started = startOnce(window as unknown as Starts, () => {
   wearItsOwnStyle(BOOT);
   const app = new App();
-  const debug: DebugHandle = { state: app.state };
+  const debug: DebugHandle = { state: app.state, app };
   window.exit12n = debug;
   main(app, debug).catch((err: unknown) => {
     app.setPhase("failed");
