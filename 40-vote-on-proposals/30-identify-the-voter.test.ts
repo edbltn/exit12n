@@ -11,6 +11,11 @@ beforeEach(() => { memory.clear(); vi.stubGlobal("localStorage", storage); keepS
 afterEach(() => { keepSession(null); vi.unstubAllGlobals(); });
 
 describe("bearer sessions and stable browser identities", () => {
+  it("recognizes a new browser once and a returning voter after reload", () => {
+    const first = identifyTheVoter();
+    expect(first.fresh).toBe(true);
+    expect(identifyTheVoter().fresh).toBe(false);
+  });
   it("keeps tokens, sends Authorization, and forgets one on a 401", async () => {
     keepSession("secret");
     expect(keptSession()).toBe("secret");
