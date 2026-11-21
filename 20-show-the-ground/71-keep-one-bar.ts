@@ -145,7 +145,8 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     // after the last row of the kind it follows; with none, first among the rows (after the label and whatever the section starts with)
     const anchor = after ? [...present].reverse().find((c) => c.dataset.row === after)! : present.length ? null : section.lastElementChild;
     if (anchor) { if (el.previousElementSibling !== anchor || el.parentElement !== section) anchor.after(el); }
-    else if (present[0]!.previousElementSibling !== el || el.parentElement !== section) present[0]!.before(el);
+    else if (present.length) { if (present[0]!.previousElementSibling !== el || el.parentElement !== section) present[0]!.before(el); }
+    else if (el.parentElement !== section) section.append(el); // an empty section with no label (the menu's first pair): the row is its first child
   };
   const standAll = (): void => { for (const el of [...rows.children]) if (el instanceof HTMLElement && !el.dataset.section) stand(el); };
   new MutationObserver(standAll).observe(rows, { childList: true });
