@@ -17,6 +17,15 @@ export const ON_SCREEN = ["add", "mic"] as const;
 export type BarSlot = (typeof ON_SCREEN)[number];
 /** Px between two controls. */
 export const BAR_GAP = 8;
+/** The one bar is a phone-wide object even on a wide desktop. */
+export const BAR_CAP = 390;
+
+/** Which optional words fit in the bar. Add yields before the area's name. */
+export function barWordsAt(width: number): { add: boolean; name: boolean } {
+  if (width < 344) return { add: false, name: false };
+  if (width < 376) return { add: false, name: true };
+  return { add: true, name: true };
+}
 
 /** The hamburger's rows in their order, a gap between two groups: the account first (Eric, 2026-11-20: sign-in was where
  *  he never saw it; on a phone it is on the menu's first screen), then make, see, and the rest. */
@@ -62,6 +71,8 @@ const MINUS = svg(`<path d="M3 9h12" stroke="currentColor" stroke-width="1.6" fi
 const HOME = svg(`<path d="M2.5 8.5 9 3l6.5 5.5M4.5 7.5V15h3.5v-4h2v4h3.5V7.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
 /** Three lines: the hamburger. */
 const MENU = svg(`<path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/>`);
+/** City Edit's compact favicon mark, inlined so the bar makes no extra request. */
+const CITY_EDIT = `<svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="2" y="2" width="28" height="28" stroke="currentColor" stroke-width="2"/><path d="m7 7 18 18M25 7 7 25" stroke="currentColor" stroke-width="3"/></svg>`;
 
 /** Make index.html's toolbar the one bar. The hamburger (`#layers-button`, its old id) goes beside the name; the
  *  microphone's slot (`#voice-slot`) is placed, and what it says (`#voice-says`) is the row under the bar, as before. */
@@ -69,11 +80,33 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   document.body.dataset.oneBar = "on";
   toolbar.classList.add("one-bar");
   const logo = toolbar.querySelector<HTMLElement>(".logo")!;
+  logo.setAttribute("role", "button");
+  logo.tabIndex = 0;
+  logo.setAttribute("aria-label", "About this map");
+  const about = () => document.getElementById("about-button")?.click();
+  logo.addEventListener("click", about);
+  logo.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); about(); } });
+  const cityEdit = document.createElement("a");
+  cityEdit.id = "city-edit";
+  cityEdit.className = "bar-control city-edit";
+  cityEdit.href = "https://cityedit.org";
+  cityEdit.target = "_blank";
+  cityEdit.rel = "noopener";
+  cityEdit.setAttribute("aria-label", "City Edit");
+  cityEdit.title = "City Edit";
+  cityEdit.innerHTML = CITY_EDIT;
+  toolbar.prepend(cityEdit);
   const more = document.getElementById("layers-button")!;
   more.innerHTML = MENU;
   more.setAttribute("aria-label", "More");
   more.title = "More";
   logo.after(more);
+  const setWords = () => {
+    const words = barWordsAt(Math.min(window.innerWidth, BAR_CAP));
+    toolbar.dataset.barWords = words.name ? (words.add ? "all" : "name") : "icons";
+  };
+  window.addEventListener("resize", setWords);
+  setWords();
   if (!document.getElementById("voice-says")) toolbar.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
   document.getElementById("dock")?.remove(); // the dock is gone: its controls are rows of the hamburger, or in the cluster
   document.getElementById("zoom")?.remove();

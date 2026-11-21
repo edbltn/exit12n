@@ -485,11 +485,13 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
 
 ## The 11/20 round: one bar, sign-in, admin mode, the testers' fixes (on staging; production waits for "ship it")
 Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, results-c2.md, results-r.md, ops/.
-- One bar (Eric, 11/20): on screen only the name with the hamburger beside it (Morwenna), Add and the microphone, in
-  one style; every other control is a worded row of the hamburger, which is a view of the panel; the dock is gone; the
+- One bar (Eric, 11/20–21): capped at 390 px at every viewport; City Edit's inline mark, the map name, hamburger,
+  Add and microphone are the same 44 px control in that order. Add's word disappears before the map name on a narrow
+  phone; City Edit opens `https://cityedit.org` safely in a new tab. Every other control is a worded row of the hamburger,
+  which is a view of the panel; the dock is gone; the
   map keeps one cluster (zoom, Home, Show where I am); the trees-and-buildings switch reads "Show existing objects";
   phones have Undo and Redo. Riverside is as it was (`oneBar` off). staged. Verify: `90-keep-one-bar.mjs` (the layout at
-  seven widths), `84-keep-one-panel.mjs`, `38-open-on-a-phone.mjs`, `28-undo-and-redo.mjs`. `44-keep-the-controls-still.mjs`
+  320, 360, 390, 768 and 1280 px), `84-keep-one-panel.mjs`, `38-open-on-a-phone.mjs`, `28-undo-and-redo.mjs`. `44-keep-the-controls-still.mjs`
   (the 11/16 rules for the dock) is retired on Exit 12N, where it says SKIP; it still holds Riverside's page.
 - Sign in with Google and Log out; signed out, an offer under the bar on every load (Not now puts it away until the
   next). staged; waits on the Auth0 application allowing staging's callback (70-deploy-the-prototype/README.md).

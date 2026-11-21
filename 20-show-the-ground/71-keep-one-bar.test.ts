@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { ON_SCREEN, MENU_GROUPS, GAP_ORDERS, menuOrderOf, rowOf, type MenuRow } from "./71-keep-one-bar";
+import { BAR_CAP, barWordsAt, ON_SCREEN, MENU_GROUPS, GAP_ORDERS, menuOrderOf, rowOf, type MenuRow } from "./71-keep-one-bar";
 
 describe("what stays on screen (Eric, 2026-11-20: every control into the hamburger; the one exception is Add, like the voice button)", () => {
   it("is Add and the microphone, beside the name and the hamburger, and nothing else", () => {
     expect([...ON_SCREEN]).toEqual(["add", "mic"]);
+  });
+});
+
+describe("the compact one bar (Eric, 2026-11-21: one consistent bar, limited to a phone's width)", () => {
+  it("caps the bar at one named phone width", () => {
+    expect(BAR_CAP).toBe(390);
+  });
+  it("drops words in one stated order: Add, then the area name last", () => {
+    expect(barWordsAt(390)).toEqual({ add: true, name: true });
+    expect(barWordsAt(360)).toEqual({ add: false, name: true });
+    expect(barWordsAt(320)).toEqual({ add: false, name: false });
   });
 });
 

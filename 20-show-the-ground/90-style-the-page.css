@@ -969,11 +969,13 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
    is a worded row of the hamburger, in three groups a gap apart. On the map: one cluster, bottom right, clear of the
    panel, and one line at its foot. One style for the bar and the cluster: 44 px high, 18 px icons, 8 px apart, 4 px
    corners, one border, one pressed state. */
-body[data-one-bar] { --bar-control: 44px; --bar-gap: 8px; --bar-radius: 4px; --bar-icon: 18px; }
-body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: auto; min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
+body[data-one-bar] { --bar-cap: 390px; --bar-control: 44px; --bar-gap: 8px; --bar-radius: 4px; --bar-icon: 18px; }
+body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
-body[data-one-bar] .one-bar .logo { display: flex; flex: none; min-width: 0; padding: 0 var(--space-1); border-right: 0; }
-body[data-one-bar] .one-bar #tools { display: inline-flex; flex: none; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); }
+body[data-one-bar] .one-bar .logo, body[data-one-bar] .one-bar .bar-control { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box; min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0 var(--space-3); overflow: hidden; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
+body[data-one-bar] .one-bar .logo { flex: 1 1 0; }
+body[data-one-bar] .one-bar .bar-control { width: var(--bar-control); padding: 0; }
+body[data-one-bar] .one-bar #tools { display: inline-flex; flex: none; min-width: 0; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); }
 body[data-one-bar] .one-bar #voice-slot, body[data-one-bar] .one-bar #voice-slot:empty { display: inline-flex; flex: none; min-width: var(--bar-control); height: var(--bar-control); }
 
 /* the one control */
@@ -1000,9 +1002,11 @@ body[data-one-bar] .one-bar .tool.live[hidden] { display: none; }
 body[data-one-bar] .one-bar .voice { gap: 0; width: var(--bar-control); height: var(--bar-control); }
 body[data-one-bar] .one-bar .voice-mic::before { display: none; }
 body[data-one-bar] .one-bar .voice-mic.gliding { background: var(--accent); border-color: var(--accent); border-radius: 50%; color: var(--paper); }
-/* Add keeps one size on a desk, whatever is armed; its place is kept before the button comes */
-body[data-one-bar] .one-bar #tools { min-width: 200px; }
-body[data-one-bar] .one-bar .tool.add { width: 200px; justify-content: flex-start; }
+/* Add yields its word before the name; barWordsAt holds the policy in one place. */
+body[data-one-bar] .one-bar .tool.add { justify-content: flex-start; }
+body[data-one-bar] .one-bar[data-bar-words="name"] .tool.add, body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add { width: var(--bar-control); padding: 0; }
+body[data-one-bar] .one-bar[data-bar-words="name"] .tool.add .word, body[data-one-bar] .one-bar[data-bar-words="name"] .tool.add .caret, body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add .word, body[data-one-bar] .one-bar[data-bar-words="icons"] .tool.add .caret { display: none; }
+body[data-one-bar] .one-bar[data-bar-words="icons"] .logo b { display: none; }
 
 /* the hamburger: every other control is a row with its words; a gap stands between two groups (make, see, the account and the rest) */
 body[data-one-bar] #more-actions .more-gap { flex: none; height: var(--space-3); }
@@ -1046,13 +1050,8 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
 }
 @media (max-width: 900px) {
   /* a phone: the bar spans the screen, the microphone at its right end; Add shows its + or what is armed, never both */
-  body[data-one-bar] .toolbar.one-bar { flex: 1 1 100%; }
-  body[data-one-bar] .one-bar #voice-slot { margin-left: auto; }
-  body[data-one-bar] .one-bar #tools { min-width: 0; }
-  body[data-one-bar] .one-bar .tool.add { width: auto; justify-content: center; }
-  body[data-one-bar] .one-bar .tool.add .caret, body[data-one-bar] .one-bar .tool.add .armed .hint, body[data-one-bar] .one-bar .tool.add:has(.armed:not(:empty)) .glyph { display: none; }
-  body[data-one-bar] .one-bar .tool.add .armed { display: inline-flex; gap: 0; font-size: 0; order: -1; }
-  body[data-one-bar] .one-bar .tool.add .armed:empty { display: none; }
+  body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; }
+  body[data-one-bar] .one-bar #voice-slot { margin-left: 0; }
   /* the cluster is a row (Home, Show where I am: a pinch zooms), above the panel; the line runs from the left edge to it */
   body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter)); }
   body[data-one-bar] #zoom-in, body[data-one-bar] #zoom-out { display: none; }

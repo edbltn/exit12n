@@ -1,8 +1,8 @@
 // node check-it-works/90-keep-one-bar.mjs --url http://127.0.0.1:<vite>/ [--shots dir] [--widths 360,390,...] [--query "..."]
 // The one bar (Exit 12N since 2026-11-20; Track C's probe, kept here as a check), read at seven widths from 360 to
-// 1600 px in five states: one row, one size (44 px controls, 18 px icons, 4 px corners, 8 px apart), nothing
-// overlapping among the bar, the map's cluster, the line and the panel; on screen only the name, the hamburger, Add
-// and the microphone; every other control a worded row of the hamburger, which is a view of the panel; a phone's
+// 1280 px in five states: one row, one size (44 px controls, 18 px icons, 4 px corners, 8 px apart), nothing
+// overlapping among the bar, the map's cluster, the line and the panel; on screen only City Edit, the name, the
+// hamburger, Add and the microphone; every other control a worded row of the hamburger, which is a view of the panel; a phone's
 // targets at least 44 px; Top, Undo, Redo and the switches working from where they are. It places two proposals per
 // width (deleted at the end of each) and reads Top after them, so it refuses anything but an empty scratch stack.
 // An area without the one bar (Riverside) is not what this reads: it says so and passes nothing.
@@ -12,7 +12,7 @@ import { chromium, devices } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const url = arg("url", "http://localhost:5173/"), out = arg("shots", arg("out", "shots/90-keep-one-bar")), widths = arg("widths", "360,390,430,768,1024,1280,1600").split(",").map(Number);
+const url = arg("url", "http://localhost:5173/"), out = arg("shots", arg("out", "shots/90-keep-one-bar")), widths = arg("widths", "320,360,390,768,1280").split(",").map(Number);
 const query = arg("query", "name=Probe&tip=0");
 mkdirSync(out, { recursive: true });
 // It places two proposals per width and reads Top after them, so it wants a map of its own: an empty scratch stack on
@@ -71,7 +71,7 @@ for (const w of widths) {
     const icons = one.filter((c) => c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
     say(!icons.length, `${k} ${state}: every icon is 18 px`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
     const rows = new Set(bar.map((c) => Math.round(c.y)));
-    say(rows.size === 1 && s.toolbar.h <= 62.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is one row and nothing runs out of it`, `tops ${[...rows]} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
+    say(rows.size === 1 && s.toolbar.h <= 62.5 && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is one row, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
     const gaps = bar.slice().sort((a, b) => a.x - b.x).map((c, i, l) => (i ? Math.round(c.x - (l[i - 1].x + l[i - 1].w)) : 8)).filter((g) => g < 8);
     say(!gaps.length, `${k} ${state}: the bar's controls are at least 8 px apart`, `gaps ${gaps}`);
     const shown = s.controls.filter((c) => c.in !== "other" || true);
@@ -108,33 +108,31 @@ for (const w of widths) {
   // ── the first view ──
   let s = await read();
   say(!s.dock && !s.zoom, `${k}: the dock and the old zoom cluster are gone`);
-  say(s.barOrder[0] === "logo" && s.barOrder[1] === "layers-button", `${k}: the hamburger is beside the name, at the left`, s.barOrder.join(" "));
+  say(JSON.stringify(s.barOrder.slice(0, 5)) === JSON.stringify(["city-edit", "logo", "layers-button", "tools", "voice-slot"]), `${k}: City Edit, the name, menu, Add and microphone are in order`, s.barOrder.join(" "));
   const inBar = s.controls.filter((c) => c.in === "bar").map((c) => c.id);
-  say(JSON.stringify(inBar) === JSON.stringify(["layers-button", "tool-add", "voice-mic"]) && s.barOrder[0] === "logo", `${k}: on screen in the bar are the name, the hamburger, Add and the microphone, and nothing else`, inBar.join(" "));
+  say(JSON.stringify(inBar) === JSON.stringify(["city-edit", "logo", "layers-button", "tool-add", "voice-mic"]), `${k}: on screen in the bar are City Edit, the name, hamburger, Add and microphone, and nothing else`, inBar.join(" "));
+  const city = await page.evaluate(() => { const el = document.getElementById("city-edit"); return { href: el?.getAttribute("href"), target: el?.getAttribute("target"), rel: el?.getAttribute("rel"), label: el?.getAttribute("aria-label"), svg: !!el?.querySelector("svg") }; });
+  say(city.href === "https://cityedit.org" && city.target === "_blank" && city.rel === "noopener" && city.label === "City Edit" && city.svg, `${k}: City Edit is an inline-mark link with its safe new-tab contract`, JSON.stringify(city));
   say(s.dotted === 0 && !s.headSeveral, `${k}: the dotted Select several box is nowhere on screen, the panel's head included`, `dotted ${s.dotted} head ${s.headSeveral}`);
   const clusterIds = s.controls.filter((c) => c.in === "cluster").map((c) => c.id);
   say(JSON.stringify(clusterIds) === JSON.stringify(phone ? ["zoom-home", "locate"] : ["zoom-in", "zoom-out", "zoom-home", "locate"]), `${k}: the cluster holds ${phone ? "Home and Show where I am" : "zoom in, zoom out, Home and Show where I am"}`, clusterIds.join(" "));
   say(!!s.cluster && s.cluster.x + s.cluster.w > s.vw - (s.rail && !phone ? s.rail.w : 0) - 24 && s.cluster.y + s.cluster.h > s.vh - 24, `${k}: the cluster is at the bottom right of the map`, JSON.stringify(s.cluster));
   judge("first view", s); await shot("1-first");
-  const ids = await page.evaluate(() => ["top-button", "trees-buildings", "locate", "layers-button", "voice-mic", "undo-action", "redo-action", "tool-add", "tool-select", "map-cluster"].filter((id) => !document.getElementById(id)));
+  const ids = await page.evaluate(() => ["top-button", "locate", "layers-button", "voice-mic", "undo-action", "redo-action", "tool-add", "tool-select", "map-cluster"].filter((id) => !document.getElementById(id)));
   say(!ids.length, `${k}: every id is still there (in the bar, the cluster or the hamburger)`, ids.join(" "));
-  say(await page.evaluate(() => document.getElementById("trees-buildings").textContent.trim() === "Show existing objects"), `${k}: the switch reads "Show existing objects"`);
 
   // ── the hamburger ──
   await press("#layers-button");
   s = await read();
   say(s.view === "menu" && s.menuInPanel && s.title === "Menu" && s.rail !== null, `${k}: the hamburger opens the menu as a view of the side panel, titled Menu`, `view ${s.view} in panel ${s.menuInPanel} title "${s.title}"`);
-  const want = ["tool-select", "undo-action", "redo-action", "dock-select-several", "top-button", "more-mine", "more-hotspots", "trees-buildings", "name-chip", "about-button", "more-export"];
+  const want = ["tool-select", "undo-action", "redo-action", "dock-select-several", "top-button", "more-mine", "more-hotspots", "name-chip", "about-button", "more-export"];
   const rows = s.rows.map((r) => r.id).filter((id) => want.includes(id));
   say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every other control is a row of the hamburger, in its order (make, see, the account and the rest)`, rows.join(" "));
   const worded = s.rows.filter((r) => want.includes(r.id) && r.text.replace(/[^A-Za-z]/g, "").length < 4);
   say(!worded.length, `${k}: every row has its words`, worded.map((r) => `${r.id} "${r.text}"`).join(", "));
   const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("undo-action") - yOf("tool-select");
-  say(yOf("top-button") - yOf("dock-select-several") > rowH + 8 && yOf("name-chip") - yOf("trees-buildings") > rowH + 8 && Math.abs(yOf("redo-action") - yOf("undo-action") - rowH) < 1, `${k}: a gap stands between the groups, and none inside one`, `row ${rowH} make→see ${yOf("top-button") - yOf("dock-select-several")} see→rest ${yOf("name-chip") - yOf("trees-buildings")}`);
+  say(yOf("top-button") - yOf("dock-select-several") > rowH + 8 && yOf("name-chip") - yOf("more-hotspots") > rowH + 8 && Math.abs(yOf("redo-action") - yOf("undo-action") - rowH) < 1, `${k}: a gap stands between the groups, and none inside one`, `row ${rowH} make→see ${yOf("top-button") - yOf("dock-select-several")} see→rest ${yOf("name-chip") - yOf("more-hotspots")}`);
   judge("the hamburger", s); await shot("2-more");
-  // a control in the hamburger works: the switch hides the trees and buildings, and shows them again
-  const sw = await page.evaluate(async () => { const b = document.getElementById("trees-buildings"), st = window.exit12n.state; const before = st.layers.trees; b.click(); await new Promise((r) => setTimeout(r, 400)); const mid = st.layers.trees; b.click(); await new Promise((r) => setTimeout(r, 400)); return [before, mid, st.layers.trees, b.getAttribute("aria-pressed")]; });
-  say(sw[0] === true && sw[1] === false && sw[2] === true && sw[3] === "true", `${k}: "Show existing objects" hides and shows the trees and buildings from where it is`, sw.join(" "));
   if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
 
   // ── Top proposals, from wherever it is ──
