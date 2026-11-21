@@ -289,7 +289,7 @@ export class DrawingPainter {
     if (hover && (this.tool.visible().includes(hover) || this.tool.visibleChanges().includes(hover))) ring(hover, "#e6e6e6", 2);
     const box = this.boxed();
     if (box) {
-      const b = selectionBox(box);
+      const b = selectionBox(asShown(box)); // the box round the object as it is drawn (10's switch)
       out.push({ pts: b.corners, closed: true, color: box.color, widthPx: 1.5, dashM: 0 }, { pts: [b.edge, b.stem], closed: false, color: box.color, widthPx: 1.5, dashM: 0 });
     }
     // a thing already there: hovered, dashed white over dark grey; selected, the same two lines solid (and only those
@@ -439,7 +439,7 @@ export class DrawingPainter {
     if (box) {
       // a finger's handles are bigger, each in a 44 px hit area (F-13); a mouse keeps the small ones
       const coarse = coarsePointer(), corner = handleSizes("corner", coarse), stem = handleSizes("rotate", coarse);
-      const b = selectionBox(box), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
+      const b = selectionBox(asShown(box)), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
       const squares = squaresFor(coarse, b.corners.map(([x, y]) => this.ground.screenOf(x, y)));
       b.corners.forEach(([x, y], i) => { if (squares.corners.includes(i)) this.handle(x, y, "corner", box.id, selectionTip("point"), i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx); });
       // a square's edges each carry a midpoint: dragging one moves that edge only (a rectangle; Eric, 2026-11-04): a mouse's
