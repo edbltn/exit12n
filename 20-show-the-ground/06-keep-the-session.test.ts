@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMAT, SESSION_KEY, Session, readCamera, readOffer, readSelected, readWay } from "./06-keep-the-session";
+import { FORMAT, SESSION_KEY, Session, readCamera, readOffer, readWay } from "./06-keep-the-session";
 
 function memory(seed: Record<string, string> = {}): Storage {
   const kept = new Map<string, string>(Object.entries(seed));
@@ -12,47 +12,45 @@ function broken(): Storage {
 }
 
 describe("the session a reload keeps", () => {
-  it("brings each item back as it was left: camera, selection, the way to select with the armed type, the offer", () => {
+  it("brings each item back as it was left: camera, the way to select with the armed type, the offer", () => {
     const store = memory();
     const first = new Session(store);
     first.keep({ camera: { x: 12.5, y: -40, headingDeg: 271, distance: 180 } });
-    first.keep({ selected: ["a", "b"] });
     first.keep({ way: { mode: "place", group: false, typeId: "add-bench" } });
     first.keep({ offer: { mineId: "m", targetId: "t", distanceM: 3, targetVotes: 4, savedAt: 1000 } });
     const second = new Session(store);
     expect(second.kept).toEqual({
       camera: { x: 12.5, y: -40, headingDeg: 271, distance: 180 },
-      selected: ["a", "b"],
       way: { mode: "place", group: false, typeId: "add-bench" },
       offer: { mineId: "m", targetId: "t", distanceM: 3, targetVotes: 4, savedAt: 1000 },
     });
   });
 
-  it("keeps the pointer's way (select several) and an empty selection", () => {
+  it("keeps the pointer's way (select several)", () => {
     const store = memory();
-    new Session(store).keep({ way: { mode: "select", group: true, typeId: null }, selected: [] });
-    expect(new Session(store).kept).toMatchObject({ way: { mode: "select", group: true, typeId: null }, selected: [] });
+    new Session(store).keep({ way: { mode: "select", group: true, typeId: null } });
+    expect(new Session(store).kept).toMatchObject({ way: { mode: "select", group: true, typeId: null } });
   });
 
   it("forgets a field when told null, and leaves the others", () => {
     const store = memory();
     const s = new Session(store);
-    s.keep({ offer: { mineId: "m", targetId: "t", distanceM: 3, targetVotes: 4, savedAt: 1 }, selected: ["a"] });
+    s.keep({ offer: { mineId: "m", targetId: "t", distanceM: 3, targetVotes: 4, savedAt: 1 }, camera: { x: 1, y: 2, headingDeg: 3, distance: 4 } });
     s.keep({ offer: null });
-    expect(new Session(store).kept).toEqual({ selected: ["a"] });
+    expect(new Session(store).kept).toEqual({ camera: { x: 1, y: 2, headingDeg: 3, distance: 4 } });
     expect(s.held("offer")).toBeUndefined();
   });
 
   it("carries the format number, and drops a value of another format without a word", () => {
     const store = memory();
-    new Session(store).keep({ selected: ["a"] });
+    new Session(store).keep({ way: { mode: "select", group: false, typeId: null } });
     expect(JSON.parse(store.getItem(SESSION_KEY)!).v).toBe(FORMAT);
     for (const v of [FORMAT - 1, FORMAT + 1, "1", null]) {
-      const other = memory({ [SESSION_KEY]: JSON.stringify({ v, selected: ["a"], camera: { x: 1, y: 1, headingDeg: 0, distance: 10 } }) });
+      const other = memory({ [SESSION_KEY]: JSON.stringify({ v, way: { mode: "select", group: false, typeId: null }, camera: { x: 1, y: 1, headingDeg: 0, distance: 10 } }) });
       expect(new Session(other).kept).toEqual({});
       expect(other.getItem(SESSION_KEY)).toBeNull();
     }
-    const noNumber = memory({ [SESSION_KEY]: JSON.stringify({ selected: ["a"] }) });
+    const noNumber = memory({ [SESSION_KEY]: JSON.stringify({ way: { mode: "select", group: false, typeId: null } }) });
     expect(new Session(noNumber).kept).toEqual({});
   });
 
@@ -62,8 +60,8 @@ describe("the session a reload keeps", () => {
       let s!: Session;
       expect(() => { s = new Session(store); }).not.toThrow();
       expect(s.kept).toEqual({});
-      expect(() => s.keep({ selected: ["x"] })).not.toThrow(); // and the page goes on keeping
-      expect(new Session(store).kept).toEqual({ selected: ["x"] });
+      expect(() => s.keep({ camera: { x: 1, y: 2, headingDeg: 3, distance: 4 } })).not.toThrow(); // and the page goes on keeping
+      expect(new Session(store).kept).toEqual({ camera: { x: 1, y: 2, headingDeg: 3, distance: 4 } });
     }
   });
 
@@ -71,7 +69,6 @@ describe("the session a reload keeps", () => {
     const store = memory({ [SESSION_KEY]: JSON.stringify({
       v: FORMAT,
       camera: { x: "1", y: 1, headingDeg: 0, distance: 10 },
-      selected: ["a", 7],
       way: { mode: "fly", group: false, typeId: null },
       offer: { mineId: "m" },
       actions: { done: [] },
@@ -85,8 +82,8 @@ describe("the session a reload keeps", () => {
     for (const store of [null, broken()]) {
       const s = new Session(store);
       expect(s.kept).toEqual({});
-      expect(() => s.keep({ selected: ["a"] })).not.toThrow();
-      expect(s.held("selected")).toEqual(["a"]); // this page still remembers
+      expect(() => s.keep({ way: { mode: "select", group: false, typeId: null } })).not.toThrow();
+      expect(s.held("way")).toEqual({ mode: "select", group: false, typeId: null }); // this page still remembers
     }
   });
 
@@ -95,9 +92,6 @@ describe("the session a reload keeps", () => {
     expect(readCamera({ x: NaN, y: 2, headingDeg: 3, distance: 4 })).toBeUndefined();
     expect(readCamera({ x: 1, y: 2, headingDeg: 3, distance: 0 })).toBeUndefined();
     expect(readCamera(null)).toBeUndefined();
-    expect(readSelected(["a"])).toEqual(["a"]);
-    expect(readSelected("a")).toBeUndefined();
-    expect(readSelected(Array.from({ length: 60 }, (_, i) => `p${i}`))).toBeUndefined();
     expect(readWay({ mode: "path", group: false, typeId: "walk-path" })).toEqual({ mode: "path", group: false, typeId: "walk-path" });
     expect(readWay({ mode: "path", group: "no", typeId: null })).toBeUndefined();
     expect(readOffer({ mineId: "m", targetId: "t", distanceM: 0, targetVotes: 0, savedAt: 5 })).toBeDefined();

@@ -8,7 +8,7 @@
 // behind must not come back in a new one days later: sessionStorage survives a reload and ends with the tab.
 //   - the undo and redo stacks: they undo what this tab did; another tab's Undo would act on the first one's writes
 //   - the suggestion on screen: it is the answer to a placement this tab just made, good for twelve seconds
-//   - the selection, the way to select, the armed type: where this tab's hands were; two tabs hold different ones
+//   - the way to select (grab or pointer) and the armed Add type: where this tab's hands were; two tabs hold different ones
 //   - the camera: where this tab looks; a new tab opens at the ramp, as it should
 //   - the panel's trail: a mirror of this tab's own browser history, which is itself per tab
 // (What this viewer closed this session is kept the same way, by 68's dismissedThisSession.)
@@ -28,7 +28,7 @@ export interface Way { mode: "select" | "place" | "path"; group: boolean; typeId
 export interface Offer { mineId: string; targetId: string; distanceM: number; targetVotes: number; savedAt: number }
 
 /** Everything kept. `actions` and `trail` are read by their owners (30/46, 30/61), which know their own shapes. */
-export interface Kept { camera?: Camera; selected?: string[]; way?: Way; offer?: Offer; actions?: unknown; trail?: unknown }
+export interface Kept { camera?: Camera; way?: Way; offer?: Offer; actions?: unknown; trail?: unknown }
 export type Patch = { [K in keyof Kept]?: Kept[K] | null };
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -38,10 +38,6 @@ const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x ===
 export function readCamera(x: unknown): Camera | undefined {
   if (!record(x) || !finite(x.x) || !finite(x.y) || !finite(x.headingDeg) || !finite(x.distance) || x.distance <= 0) return undefined;
   return { x: x.x, y: x.y, headingDeg: x.headingDeg, distance: x.distance };
-}
-export function readSelected(x: unknown): string[] | undefined {
-  if (!Array.isArray(x) || x.length > 50 || !x.every(text)) return undefined;
-  return [...x] as string[];
 }
 export function readWay(x: unknown): Way | undefined {
   if (!record(x) || (x.mode !== "select" && x.mode !== "place" && x.mode !== "path") || typeof x.group !== "boolean") return undefined;
@@ -69,9 +65,8 @@ function load(storage: Storage | null): Kept {
   } catch { drop(storage); return {}; }
   if (!record(raw) || raw.v !== FORMAT) { drop(storage); return {}; }
   const kept: Kept = {};
-  const camera = readCamera(raw.camera), selected = readSelected(raw.selected), way = readWay(raw.way), offer = readOffer(raw.offer);
+  const camera = readCamera(raw.camera), way = readWay(raw.way), offer = readOffer(raw.offer);
   if (camera) kept.camera = camera;
-  if (selected) kept.selected = selected;
   if (way) kept.way = way;
   if (offer) kept.offer = offer;
   if (raw.actions !== undefined) kept.actions = raw.actions;
@@ -97,3 +92,18 @@ export class Session {
   /** The field as the page now holds it (what it kept, then what it wrote). */
   held<K extends keyof Kept>(key: K): Kept[K] | undefined { return this.now[key] as Kept[K] | undefined; }
 }
+
+/** The tab's session storage, if it really keeps what it is given (a private window or blocked cookies may not). */
+export function tabStorage(): Storage | null {
+  try {
+    const s = window.sessionStorage, probe = "exit12n.probe";
+    s.setItem(probe, "1");
+    const ok = s.getItem(probe) === "1";
+    s.removeItem(probe);
+    return ok ? s : null;
+  } catch { return null; }
+}
+let theOne: Session | null = null;
+/** The one session of this page: everything that keeps state across a reload writes into it, so no writer overwrites
+ *  another's field (each write puts the whole value). */
+export function theSession(): Session { return (theOne ??= new Session(tabStorage())); }

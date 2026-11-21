@@ -2429,3 +2429,89 @@ describe("the undo and redo stacks through a reload (Eric, 2026-11-21: \"now I c
     expect(after.history.top()).toMatchObject({ ids: [a.id] });
   });
 });
+
+describe("the nearby proposal's offer through a reload (Eric, 2026-11-21: \"I also lost the modal that said vote on the nearby proposal instead\")", () => {
+  async function offered() {
+    const first = mine();
+    await theirBench(first.store, "t1", 10, 20); await first.store.vote("t1", "them", 1);
+    first.t.absorb(await first.store.list());
+    first.t.setMode("place"); await first.t.setStyle({ typeId: "add-bench" });
+    const m = await first.t.placeDot(at(10.5, 20));
+    return { ...first, m };
+  }
+  /** The page again on the same store: what was written is read back through JSON. */
+  async function reloaded(store: MemoryStore, written: unknown) {
+    const next = mine({ store });
+    next.t.absorb(await store.list());
+    return { ...next, restored: next.t.restoreOffer(JSON.parse(JSON.stringify(written))) };
+  }
+
+  it("keeps the offer on screen: after the reload it is the same offer, for the same two proposals, shown again", async () => {
+    const { t, store, m } = await offered();
+    const written = t.keptOffer();
+    expect(written).toMatchObject({ mineId: m.id, targetId: "t1", targetVotes: 1 });
+    const { t: after, suggestions, restored } = await reloaded(store, written);
+    expect(restored).toBe(true);
+    expect(after.suggestion).toMatchObject({ mineId: m.id, targetId: "t1", targetVotes: 1 });
+    expect(suggestions.at(-1)).toMatchObject({ mineId: m.id, targetId: "t1" });
+  });
+
+  it("gives it a full 12 s again, and goes by itself after them", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, store } = await offered();
+      const written = t.keptOffer();
+      vi.advanceTimersByTime(5000);
+      const { t: after } = await reloaded(store, written);
+      expect(after.suggestion).not.toBeNull();
+      vi.advanceTimersByTime(SUGGEST_MS - 1);
+      expect(after.suggestion).not.toBeNull();
+      vi.advanceTimersByTime(2);
+      expect(after.suggestion).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("says it was restored, so the camera is not flown there a second time", async () => {
+    const { t, store } = await offered();
+    const written = t.keptOffer();
+    const heard: boolean[] = [];
+    const next = mine({ store, onSuggestion: (_s, restored) => { heard.push(!!restored); } });
+    next.t.absorb(await store.list());
+    expect(next.t.restoreOffer(JSON.parse(JSON.stringify(written)))).toBe(true);
+    expect(heard).toEqual([true]);
+  });
+
+  it("is nothing once it was answered: kept as mine, taken, or any other action ends it", async () => {
+    const { t } = await offered();
+    t.dismissSuggestion();
+    expect(t.keptOffer()).toBeNull();
+  });
+
+  it("is dropped when the proposal it points at is gone, when mine is, or when I am already for the other", async () => {
+    const { t, store, m } = await offered();
+    const written = t.keptOffer();
+    store.admin = true;
+    await store.adminDelete("t1");
+    expect((await reloaded(store, written)).restored).toBe(false);
+    const again = await offered();
+    await again.store.remove(again.m.id);
+    expect((await reloaded(again.store, again.t.keptOffer())).restored).toBe(false);
+    const voted = await offered();
+    await voted.store.vote("t1", "me", 1);
+    expect((await reloaded(voted.store, voted.t.keptOffer())).restored).toBe(false);
+    void m;
+  });
+
+  it("is dropped when it is old (the page was left alone), and when it is not an offer at all", async () => {
+    const { t, store } = await offered();
+    const old = { ...t.keptOffer()!, savedAt: Date.now() - 10 * 60_000 };
+    expect((await reloaded(store, old)).restored).toBe(false);
+    for (const bad of [undefined, null, 3, "x", {}, { mineId: "a" }, [], { mineId: "a", targetId: "b", distanceM: "x", targetVotes: 1, savedAt: 1 }]) {
+      const fresh = mine({ store });
+      fresh.t.absorb(await store.list());
+      expect(() => fresh.t.restoreOffer(bad)).not.toThrow();
+      expect(fresh.t.restoreOffer(bad)).toBe(false);
+      expect(fresh.t.suggestion).toBeNull();
+    }
+  });
+});

@@ -51,6 +51,7 @@ import { SUGGESTION_MS, type Suggestion } from "@show-the-ground/05-keep-the-app
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import type { LatLonZ, Leg } from "./30-request-a-route";
 import { History, type Action, type ActionKind, type FadeHow, type Outcome, type Replayed } from "./45-remember-the-actions";
+import { OFFER_GOOD_MS, readOffer, type Offer } from "@show-the-ground/06-keep-the-session";
 import { EDIT_FIELDS, keepLiving, readActions, saveActions, type Fields, type Recipe, type SavedAction, type SavedActions, type SavedSel } from "./46-keep-the-actions-through-a-reload";
 import { asMove, moveOf, removalOf, thingName, type Thing } from "./65-pick-what-is-there";
 
@@ -85,7 +86,8 @@ export interface ToolDeps {
   /** Offer "Vote for this instead" after a placement lands near someone else's (the feature `suggestInstead`). */
   suggest?: boolean;
   /** The suggestion came up (or went: null). */
-  onSuggestion?(s: Suggestion | null): void;
+  /** The suggestion on screen changed (`restored`: it came back after a reload, so nothing should fly to it again). */
+  onSuggestion?(s: Suggestion | null, restored?: boolean): void;
   /** My phase changed (a placement landed in phase n - 1). */
   onPhase?(phase: number): void;
 }
@@ -1418,13 +1420,31 @@ export class DrawingTool {
     const s = suggestionFor(mineNow, others, [this.deps.authorId, this.deps.voterId], Date.now());
     if (s) this.setSuggestion(s);
   }
-  private setSuggestion(offer: Suggestion | null): void {
+  private setSuggestion(offer: Suggestion | null, restored = false): void {
     if (this.suggestionTimer) { clearTimeout(this.suggestionTimer); this.suggestionTimer = null; }
     const s = offer && { ...offer, expiresAt: Date.now() + SUGGEST_MS };   // the 12 s run from now, whenever it was worked out
     this.suggestion = s;
     if (s) this.suggestionTimer = setTimeout(() => { this.suggestionTimer = null; this.dismissSuggestion(); }, SUGGEST_MS);
-    this.deps.onSuggestion?.(s);
+    this.deps.onSuggestion?.(s, restored);
     this.deps.onChange({ paint: true, handles: true, chrome: true });
+  }
+  /** The offer on screen as a reload can keep it (06), or null when there is none. */
+  keptOffer(now = Date.now()): Offer | null {
+    const s = this.suggestion;
+    return s ? { mineId: s.mineId, targetId: s.targetId, distanceM: s.distanceM, targetVotes: s.targetVotes, savedAt: now } : null;
+  }
+  /** Put the offer a reload kept back on screen, for a full SUGGEST_MS again, when it still holds: not old, both proposals
+   *  still here, mine still supported, and the same other one still what the rules would offer (so one I have voted
+   *  for meanwhile is not offered). Whatever else it is (a value that is no offer) restores nothing. */
+  restoreOffer(raw: unknown, now = Date.now()): boolean {
+    const offer = readOffer(raw);
+    if (!offer || this.suggestion || now - offer.savedAt > OFFER_GOOD_MS || now < offer.savedAt - OFFER_GOOD_MS) return false;
+    const mineNow = this.subs.get(offer.mineId);
+    if (!mineNow || !hasSupport(mineNow) || this.pending.has(offer.mineId)) return false;
+    const found = suggestionFor(mineNow, [...this.subs.values()].filter((x) => hasSupport(x)), [this.deps.authorId, this.deps.voterId], now);
+    if (!found || found.targetId !== offer.targetId) return false;
+    this.setSuggestion(found, true);
+    return true;
   }
   /** The proposals a suggestion in the window is about (68): each wears the suggestion's dotted ring while it shows. */
   suggested: readonly string[] = [];
