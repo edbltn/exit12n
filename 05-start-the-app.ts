@@ -108,7 +108,8 @@ async function openTheStore(app: App): Promise<Opened> {
     const people = new People(voter.id, authorId, true);
     return { store: new NamedStore(api, people), authorId, voterId: countingId, people, api, later: null };
   } catch (e) {
-    sayWhenReady(app, `Votes API not reachable (${e instanceof Error ? e.message : String(e)}): drawings are kept in this browser until it answers`, "error");
+    console.warn("The votes API did not answer", e);
+    sayWhenReady(app, "Can't reach the server. Your drawings are kept in this browser and will be sent when it's back.", "error");
     const people = new People(voter.id, voter.id, false);
     const later = untilItAnswers(() => api.me(), { onWake: (wake) => window.addEventListener("online", wake) });
     return { store: new NamedStore(new MemoryStore(voter.id), people), authorId: voter.id, voterId: voter.id, people, api, later };
