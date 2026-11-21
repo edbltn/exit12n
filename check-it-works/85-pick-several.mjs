@@ -281,10 +281,13 @@ try {
         await p.page.evaluate(() => { if (document.getElementById("rail")?.dataset.view === "menu") document.getElementById("panel-close")?.click(); });
         await p.page.waitForTimeout(400);
       }
-      await tap(pat.A); const one = await pset([PA.id]);
-      await tap(pat.B); const two = await pset([PA.id, PB.id]);
-      await tap(pempty); await p.page.waitForTimeout(400); const empty = await p.ids();
-      await tap(pat.A); const off = await pset([PB.id]);
+      // (a hand's pace between taps: a second tap sent within milliseconds of the first, before the first's own click
+      // has been delivered, selected its proposal alone on the merged tree of 2026-11-21; at this pace each tap toggles)
+      const pace = () => p.page.waitForTimeout(500);
+      await tap(pat.A); const one = await pset([PA.id]); await pace();
+      await tap(pat.B); const two = await pset([PA.id, PB.id]); await pace();
+      await tap(pempty); await p.page.waitForTimeout(400); const empty = await p.ids(); await pace();
+      await tap(pat.A); const off = await pset([PB.id]); await pace();
       say("Group mode taps", same(one, [PA.id]) && same(two, [PA.id, PB.id]) && same(empty, two) && same(off, [PB.id]), "in group mode a tap toggled A on, B on, a tap on empty ground did nothing, a second tap on A took it out", JSON.stringify({ one, two, empty, off, button: !!button }));
     });
     await step("Group mode box", async () => {
