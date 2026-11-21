@@ -73,3 +73,19 @@ it("does not mistake a ground connector endpoint under a bridge for the deck", (
   const map: SurfaceMap = { board: [[[-100,-100],[100,-100],[100,100],[-100,100]]], forbidden: [], features: [{ id: "bridge", raised: true, points: [[0,0],[20,0]], widthM: 8 }] };
   expect(inferDomain(map, [5,0], [30,30], 2).corridor).toBeUndefined();
 });
+
+it('keeps the same mapped ramp support and board constraints in the compact browser data', () => {
+  const read = (name: string) => JSON.parse(readFileSync(`10-fetch-the-ground/data/${name}.json`, 'utf8'));
+  const region = read('region');
+  const before = surfaceMapFromData(region.neighbourhood.outlines, read('site'), read('streets'));
+  const after = surfaceMapFromData(region.neighbourhood.outlines, read('site-view'), read('streets-view'));
+  const from: XY = [-490.3, -740.77], to: XY = [-24.2, -15.8];
+  const a = inferDomain(before, from, to, 1.5), b = inferDomain(after, from, to, 1.5);
+  expect(b.corridor).toEqual(a.corridor);
+  expect(b.corridor).toBeDefined();
+  for (let i = 0; i <= 80; i++) {
+    const x = from[0] + (to[0] - from[0]) * i / 80;
+    const y = from[1] + (to[1] - from[1]) * i / 80;
+    expect(domainAllows(b, x, y)).toBe(domainAllows(a, x, y));
+  }
+});

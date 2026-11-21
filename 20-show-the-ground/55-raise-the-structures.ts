@@ -14,7 +14,7 @@ import type { App, LayerName } from "./05-keep-the-app-state";
 import { LocalMetres } from "./10-measure-in-metres";
 import { AREA_KEY } from "./12-know-the-area";
 import {
-  GROUND_DATA_URL, SCAN_DATA_URL, buildingsIndexSchema, buildingsWebSchema, decksFileSchema, fetchBinary, fetchOptionalJson, piersFileSchema,
+  GROUND_DATA_URL, SCAN_DATA_URL, buildingsIndexSchema, buildingsWebSchema, decksFileSchema, fetchBinary, fetchOptionalJson, groundViewUrl, piersFileSchema,
   scanSummarySchema, siteSchema, treesFileSchema, treesTableSchema, type Deck, type Landmark, type Pier, type ShoreLine, type Site, type SiteFeature, type TreeRow,
 } from "./15-read-the-data-files";
 import type { GroundGrids } from "./20-load-the-ground";
@@ -205,7 +205,7 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
 
   async function build(): Promise<void> {
     const [site, scan] = await Promise.all([
-      fetchOptionalJson(GROUND_DATA_URL + "site.json", siteSchema).then((s) => s ?? emptySite(grids.inner.meta.origin)),
+      fetchOptionalJson(groundViewUrl("site.json"), siteSchema).then((s) => s ?? emptySite(grids.inner.meta.origin)),
       loadScan(),
     ]);
     const local = new LocalMetres(site.origin);

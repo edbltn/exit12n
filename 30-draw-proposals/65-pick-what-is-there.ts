@@ -26,7 +26,7 @@
 import { Box3, Group, InstancedMesh, Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Raycaster, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
-import { GROUND_DATA_URL, SCAN_DATA_URL, fetchBinary, fetchOptionalJson, scanSummarySchema, siteSchema, treesTableSchema } from "@show-the-ground/15-read-the-data-files";
+import { GROUND_DATA_URL, SCAN_DATA_URL, fetchBinary, fetchOptionalJson, groundViewUrl, scanSummarySchema, siteSchema, treesTableSchema } from "@show-the-ground/15-read-the-data-files";
 import { distanceToPolyline, insideRings } from "@show-the-ground/25-mark-the-region";
 import { treeForm, treeSize, treesFromTable } from "@show-the-ground/56-raise-the-trees";
 import { typeColor } from "@vote-on-proposals/12-group-the-types";
@@ -249,9 +249,9 @@ export async function loadWhatIsThere(ground: Ground, park: Promise<Thing[]> = P
   let bytes = 0;
   const [table, site, areas, streets, summary] = await Promise.all([
     fetchOptionalJson(SCAN_DATA_URL + "trees-web.json", treesTableSchema),
-    fetchOptionalJson(GROUND_DATA_URL + "site.json", siteSchema),
+    fetchOptionalJson(groundViewUrl("site.json"), siteSchema),
     fetchOptionalJson(SCAN_DATA_URL + "play-areas.json", playAreasSchema),
-    fetchOptionalJson(GROUND_DATA_URL + "streets.json", streetsSchema),
+    fetchOptionalJson(groundViewUrl("streets.json"), streetsSchema),
     fetchOptionalJson(SCAN_DATA_URL + "scan.json", scanSummarySchema),
   ]);
   const fetched = performance.now();
