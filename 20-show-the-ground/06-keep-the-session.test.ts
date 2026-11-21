@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMAT, SESSION_KEY, Session, readCamera, readOffer, readWay } from "./06-keep-the-session";
+import { FORMAT, SESSION_KEY, Session, cameFromReload, readCamera, readOffer, readWay } from "./06-keep-the-session";
 
 function memory(seed: Record<string, string> = {}): Storage {
   const kept = new Map<string, string>(Object.entries(seed));
@@ -96,5 +96,23 @@ describe("the session a reload keeps", () => {
     expect(readWay({ mode: "path", group: "no", typeId: null })).toBeUndefined();
     expect(readOffer({ mineId: "m", targetId: "t", distanceM: 0, targetVotes: 0, savedAt: 5 })).toBeDefined();
     expect(readOffer({ mineId: "", targetId: "t", distanceM: 0, targetVotes: 0, savedAt: 5 })).toBeUndefined();
+  });
+
+  it("puts nothing back for a visit that is not a reload, and the first write replaces what the last page left", () => {
+    const store = memory();
+    new Session(store).keep({ camera: { x: 1, y: 2, headingDeg: 3, distance: 4 } });
+    const visit = new Session(store, true);
+    expect(visit.kept).toEqual({});
+    visit.keep({ way: { mode: "select", group: true, typeId: null } });
+    expect(new Session(store).kept).toEqual({ way: { mode: "select", group: true, typeId: null } });
+  });
+
+  it("takes a reload, and a return with Back or Forward, for the same page; a new navigation, a prerender or no word is a new visit", () => {
+    expect(cameFromReload([{ type: "reload" }])).toBe(true);
+    expect(cameFromReload([{ type: "back_forward" }])).toBe(true);
+    expect(cameFromReload([{ type: "navigate" }])).toBe(false);
+    expect(cameFromReload([{ type: "prerender" }])).toBe(false);
+    expect(cameFromReload([])).toBe(false);
+    expect(cameFromReload(undefined)).toBe(false);
   });
 });

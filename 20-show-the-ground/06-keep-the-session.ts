@@ -80,8 +80,10 @@ export class Session {
   /** What the last page of this tab left, read once at the start. */
   readonly kept: Kept;
   private now: Record<string, unknown>;
-  constructor(private readonly storage: Storage | null) {
-    this.kept = load(storage);
+  /** `fresh`: this page was not reached by a reload (a link, a typed address: the same tab, another visit), so nothing
+   *  of the last page's is put back and the first write replaces it. */
+  constructor(private readonly storage: Storage | null, fresh = false) {
+    this.kept = fresh ? {} : load(storage);
     this.now = { ...this.kept };
   }
   /** Keep these fields (null forgets one). Written at once; a storage that is full or off loses the write, never the page. */
@@ -103,7 +105,15 @@ export function tabStorage(): Storage | null {
     return ok ? s : null;
   } catch { return null; }
 }
+/** Whether the browser says this page is a reload (or a return to it with Back or Forward) and not a new visit: only
+ *  then is what the last page kept put back. `entries` are `performance.getEntriesByType("navigation")`. */
+export function cameFromReload(entries: readonly { type?: string }[] | undefined): boolean {
+  const type = entries?.[0]?.type;
+  return type === "reload" || type === "back_forward";
+}
 let theOne: Session | null = null;
 /** The one session of this page: everything that keeps state across a reload writes into it, so no writer overwrites
  *  another's field (each write puts the whole value). */
-export function theSession(): Session { return (theOne ??= new Session(tabStorage())); }
+export function theSession(): Session {
+  return (theOne ??= new Session(tabStorage(), !cameFromReload((() => { try { return performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]; } catch { return undefined; } })())));
+}

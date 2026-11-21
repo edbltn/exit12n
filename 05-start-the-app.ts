@@ -21,6 +21,7 @@ import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { showWhereTheCameraIs } from "@show-the-ground/73-show-where-the-camera-is";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
+import { theSession } from "@show-the-ground/06-keep-the-session";
 import { BOOT, startOnce, wearItsOwnStyle, type Starts } from "@show-the-ground/13-know-the-build";
 import { showTheProposals, type ProposalView } from "@show-the-proposals/00-show-the-proposals";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
@@ -117,6 +118,22 @@ async function openTheStore(app: App): Promise<Opened> {
 
 const CONNECTING = "Connecting to the votes API…";
 
+/** The camera's pose, written down as it settles (and once more as the page goes), for the next load of this tab (20/06):
+ *  a moving camera is written at most every 400 ms, and only when it moved. */
+function keepTheCamera(ground: Awaited<ReturnType<typeof showTheGround>>, session: ReturnType<typeof theSession>): void {
+  let was = "", timer: ReturnType<typeof setTimeout> | null = null;
+  const write = (): void => {
+    timer = null;
+    const p = ground.rig.pose;
+    const now = `${p.x.toFixed(2)}/${p.y.toFixed(2)}/${p.headingDeg.toFixed(1)}/${p.distance.toFixed(1)}`;
+    if (now === was) return;
+    was = now;
+    session.keep({ camera: { x: p.x, y: p.y, headingDeg: p.headingDeg, distance: p.distance } });
+  };
+  ground.onFrame(() => { timer ??= setTimeout(write, 400); });
+  window.addEventListener("pagehide", write);
+}
+
 async function main(app: App, debug: DebugHandle) {
   if (AREA) { document.title = AREA.name; document.body.dataset.area = AREA.key; const logo = document.querySelector("#toolbar .logo b"); if (logo) logo.textContent = AREA.shortName ?? AREA.name; } // an area's page says where it is, and takes the larger controls (12-know-the-area)
   const el = (id: string) => { const e = document.getElementById(id); if (!e) throw new Error(`index.html has no #${id}`); return e; };
@@ -146,7 +163,11 @@ async function main(app: App, debug: DebugHandle) {
   // a page reloaded for a new build (16) opens where it was: the camera now, the open proposal once the drawings are up
   let resume: ReturnType<typeof takeTheResume> = null;
   try { resume = takeTheResume(window.sessionStorage); } catch { /* storage off */ }
-  if (resume) ground.rig.goTo({ x: resume.x, y: resume.y, headingDeg: resume.headingDeg, distance: resume.distance }, false);
+  // a reload for any reason (Vite's on a file change, a build taken, the visitor's own) opens where the camera was (20/06)
+  const session = theSession();
+  const wasAt = resume ?? session.kept.camera;
+  if (wasAt) ground.rig.goTo({ x: wasAt.x, y: wasAt.y, headingDeg: wasAt.headingDeg, distance: wasAt.distance }, false);
+  keepTheCamera(ground, session);
   // The person on the map is the camera's (Eric, 2026-11-20), where the area has the one bar (Exit 12N): a white figure
   // on the ground under the camera (20/73), so the corner's scale is the bar alone and where the phone is is a pin.
   const cameraFigure = FEATURES.oneBar;
@@ -158,7 +179,7 @@ async function main(app: App, debug: DebugHandle) {
   const { store, authorId, voterId, people, api, later } = await opened;
   debug.people = people;
   await named;
-  const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
+  const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0, session });
   const views = showTheProposals(app, ground, { eligibleRows: FEATURES.topMap ? () => tools.eligibleRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   views.onLooks(() => tools.setOpacity((s) => views.opacityOf(s)));
@@ -166,6 +187,7 @@ async function main(app: App, debug: DebugHandle) {
   // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)
   debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId });
   tools.setFlight(debug.visits.flyTo); // undo and the suggestion fly through the visits, framing inside what the panel leaves (contract 9)
+  if (session.kept.way) tools.restoreWay(session.kept.way); // grab or pointer, and the armed Add type, as they were (20/06)
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {
     const live = sharePresence(app, ground, tools, { name: () => people.myName });
