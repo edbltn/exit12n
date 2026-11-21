@@ -189,8 +189,8 @@ for (const w of widths) {
   say(undo.before[0] && !undo.before[1] && !undo.mid[0] && !undo.mid[1] && undo.after, `${k}: Undo takes the placement off the map and Redo puts it back${inMenu ? " (from the hamburger)" : ""}`, JSON.stringify(undo));
   // after the undo and the redo the bench is on the top map again: Top lists it at the phase shown (ce5fcdb)
   await press("#top-button"); await page.waitForTimeout(600);
-  const listed = await page.evaluate((id) => ({ row: !!document.querySelector(`#top-view .top-row[data-id="${id}"]`), words: document.querySelector(".phase-words")?.textContent ?? "", view: document.getElementById("rail").dataset.view }), id);
-  say(listed.view === "top" && listed.row, `${k}: after Undo and Redo, Top lists the bench again`, `${listed.words}, row ${listed.row}`);
+  const listed = await page.evaluate((id) => ({ row: !!document.querySelector(`#top-view .top-row[data-id="${id}"]`), view: document.getElementById("rail").dataset.view }), id);
+  say(listed.view === "top" && listed.row, `${k}: after Undo and Redo, Top lists the bench again`, `row ${listed.row}`);
   // ── Select several: the hamburger's row turns it on, a line under the bar says so, and Done ends it ──
   if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
   await page.evaluate(() => window.exit12n.tools.select(null)); await page.waitForTimeout(300);

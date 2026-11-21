@@ -501,7 +501,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   next). staged; waits on the Auth0 application allowing staging's callback (70-deploy-the-prototype/README.md).
   Verify: `89-sign-in-as-admin.mjs` (a local stack with the stand-in sign-in).
 - Admin mode for the addresses in `EXIT12N_ADMIN_EMAILS` (a verified Google address; the server decides on every
-  call): an Admin row, on by default; a debug panel (phase, objects placed, votes cast, user id); a trash beside every
+  call): an Admin section of the account view (since 11/21), on by default; a debug panel (phase, objects placed, votes cast, user id); a trash beside every
   proposal whose delete Undo reverses with its votes. staged; no admin is named yet. Verify: `89-sign-in-as-admin.mjs`,
   `40-vote-on-proposals/44-remove-as-admin.test.py`.
 - Sizes (Brook 5, Morwenna 4): every type has a smallest and a largest size (`40-vote-on-proposals/proposal-sizes.json`),
@@ -520,7 +520,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - The panel is a floating left-hand window below Exit 12N's one-row bar (and a margined bottom window on phones), with
   its reserved suggestion slot above the current view. The row is compact City Edit logo, Menu, Back, Forward, Undo,
   Redo, Add and profile; voice moved to the map cluster. Signed out and signed in both show the person icon (opening
-  Sign in or Account); Account has editable name, Mine shortcut, Log out and Admin when permitted. `barWordsAt` sizes
+  Sign in or Account); Account has editable name, Mine shortcut, Log out and, for the admin, the Admin section. `barWordsAt` sizes
   all controls at 320–1280. Riverside also has the compact first mark, retaining its remaining bar and dock. Local
   preview: `preview.md`. Verify: 71's unit test, then locked 84/89/90 browser checks.
 
@@ -528,7 +528,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual hierarchy and sections ... redesign the panes
 to all look the same ... consistent visual hierarchy and sectioning". Riverside has no panel and is as it was.
 - One window, and everything opens in it: Menu, Top proposals, a proposal, several selected, Sign in or Account,
-  Hotspots, About this map, How to move the view, Admin. Each has the same header: its title, EXIT 12N on the title's
+  Hotspots, About this map, How to move the view. Each has the same header: its title, EXIT 12N on the title's
   line (it gives way to a long title), and the close, an X at the far end. Back and Forward are the bar's.
 - A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
   `79-style-the-panes.css`): a section is a quiet label and its rows, 24 px before it and none between its rows, no
@@ -542,12 +542,12 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   (All proposals, with the eye that hides one).
 - Who I am is one view (supersedes the Mine shortcut above): signed out it is Sign in (one button, no sentence of why)
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
-  my votes; Account adds Log out and Admin. `?panel=mine` lands there.
+  my votes; Account adds Log out and, for the admin alone, an Admin section (Eric, 2026-11-21: "it's just my account panel if it's me"): the mode's switch, the turn stepper, Show every proposal and Debug, always there while signed in as admin; there is no separate Admin view, and `?panel=mine` and the old `?panel=admin` land here.
 - A proposal: the window's title is its name; then what it is, its family and author, the vote (− plain, + in the
   accent, the tally beside it), Share, Copy, Details, and behind Details What it is, People, Other proposals here. On a
   phone the vote is the sheet's foot and does not move when the sheet or Details opens.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
-  empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
+  empty list says what to do; the admin's stepper and Show every proposal are in the account view's Admin section, not here.
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
   for, else another area with proposals, and for twelve seconds after I place beside someone's same thing only that

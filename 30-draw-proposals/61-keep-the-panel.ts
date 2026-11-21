@@ -26,13 +26,13 @@ export type PanelView =
   | { kind: "hotspots" }
   /** A signed-out visitor's account action; it is a panel view so its head has the same ×. */
   | { kind: "sign-in" }
-  /** A signed-in visitor's name, Mine shortcut, account actions and (where allowed) Admin. */
+  /** A signed-in visitor's name, votes, account actions and, for the admin, the Admin section (the old Admin view's address lands here). */
   | { kind: "account" }
   /** The hamburger's rows (the one bar; Eric, 2026-11-20: "More is itself a side panel"). */
   | { kind: "menu" }
   /** The plates of before, as views of the window (Eric, 2026-11-21: every pane the same): the map's sources, how to
-   *  move the view, and the admin's switch and debug lines. */
-  | { kind: "about" } | { kind: "help" } | { kind: "admin" };
+   *  move the view. */
+  | { kind: "about" } | { kind: "help" };
 export type ViewKind = PanelView["kind"];
 
 export interface Panel {
@@ -86,7 +86,8 @@ export function viewOfAddress(search: string, idOf: (link: string) => string | n
   if (p) { const id = idOf(p); return id ? { kind: "proposal", id } : null; }
   const panel = q.get("panel");
   if (panel === "top") { const n = Number(q.get("phase")); return { kind: "top", phase: q.has("phase") && Number.isInteger(n) && n >= 0 ? n : null }; }
-  if (panel === "mine" || panel === "hotspots" || panel === "menu" || panel === "sign-in" || panel === "account" || panel === "about" || panel === "help" || panel === "admin") return { kind: panel };
+  if (panel === "mine" || panel === "hotspots" || panel === "menu" || panel === "sign-in" || panel === "account" || panel === "about" || panel === "help") return { kind: panel };
+  if (panel === "admin") return { kind: "account" };   // an old link: the admin's controls are the account view's now
   return null;
 }
 
@@ -197,7 +198,6 @@ export function panelTitle(view: PanelView | null, name: string | null): string 
   if (view.kind === "account") return "Account";
   if (view.kind === "about") return "About this map";
   if (view.kind === "help") return "How to move the view";
-  if (view.kind === "admin") return "Admin";
   if (view.kind === "joint") return `${view.ids.length} selected`;
   return name ?? "Proposal";
 }
@@ -238,7 +238,7 @@ export function panelHeadHtml(place: string | null): string {
     + `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
     + paneHeadHtml({ title: "", place, ids: { title: "panel-title", place: "panel-place", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
 }
-const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu", "sign-in", "account", "about", "help", "admin"];
+const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu", "sign-in", "account", "about", "help"];
 
 /** Make the rail the panel: a head (‹ ›, the title, a slot, ×; on a phone a handle), one container per view, and the
  *  detents. The rail stays `#rail`, so the map's controls that stand over its height keep doing so. */

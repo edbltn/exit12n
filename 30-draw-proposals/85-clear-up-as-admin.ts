@@ -1,7 +1,8 @@
 // Admin mode (Eric, 2026-11-20; contract 2). For the one account the server takes for an admin (`me.admin`; the server
-// refuses everyone else whatever the page shows), a row of the hamburger, Admin, turns the mode on and off: on by
-// default, kept per browser. While it is on: a debug panel under that row (my phase, what I placed and voted for, who I
-// am, the page's and the API's build, the map's phase of how many) and a trash beside every proposal (Top's rows,
+// refuses everyone else whatever the page shows), the account view carries an Admin section (Eric, 2026-11-21: "it's
+// just my account panel if it's me"): the mode's switch (on by default, kept per browser), the turn stepper and Show
+// every proposal, always there. While the mode is on: a debug panel under it (my phase, what I placed and voted for, who
+// I am, the page's and the API's build, the map's phase of how many) and a trash beside every proposal (Top's rows,
 // Mine's rows, the proposal's own view). The trash deletes the proposal with its votes (`store.adminDelete`), and the
 // history takes an entry whose undo puts it back as it was (`store.adminRestore`) and whose redo deletes it again; the
 // status line says "Deleted the bench." with Undo. Off, or not an admin: none of it is in the page.
@@ -9,11 +10,13 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import type { OneBar } from "@show-the-ground/71-keep-one-bar";
 import { buildLine } from "@show-the-ground/13-know-the-build";
+import { FEATURES } from "@show-the-ground/12-know-the-area";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import type { Me, Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import type { Action, Replayed } from "./45-remember-the-actions";
 import type { Panel } from "./61-keep-the-panel";
 import { sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
+import { phaseStepperRow } from "./84-list-the-top-proposals";
 
 /** Where this browser keeps the toggle ("0" off; on when nothing is kept). */
 export const ADMIN_KEY = "exit12n.admin.on";
@@ -51,11 +54,18 @@ export function debugHtml(lines: readonly [string, string][]): string {
   return `<dl id="admin-debug" class="admin-debug" aria-label="Debug">${lines.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join("")}</dl>`;
 }
 
-/** Admin as a view of the window, in the panes' one system (78): the mode's switch, and while it is on the debug
- *  lines, each a value row, under "Debug". */
-export function adminViewHtml(on: boolean, lines: readonly [string, string][]): string {
-  return sectionHtml({ id: "admin-mode", rows: [switchRow({ id: "admin-toggle", label: "Admin mode", hint: "A trash beside every proposal, and the debug lines", on, attrs: `title="Admin mode: the debug panel, and a trash beside every proposal"` })] })
-    + (on ? sectionHtml({ label: "Debug", id: "admin-debug", rows: lines.map(([k, v]) => valueRow({ key: k, valueHtml: escapeHtml(v) })) }) : "");
+/** What the Admin section draws: the mode, the turns and whether every proposal shows, with the debug lines. */
+export interface AdminSection { on: boolean; lines: readonly [string, string][]; phases: boolean; phase: number; maxPhase: number; showAll: boolean }
+/** Admin as a section of the account view (Eric, 2026-11-21: "it's just my account panel if it's me"), in the panes' one
+ *  system (78): the mode's switch, the turn stepper (changes only the view) and Show every proposal, always there for
+ *  the admin; while the mode is on, Debug under it, each line a value row. */
+export function adminViewHtml(o: AdminSection): string {
+  return sectionHtml({ label: "Admin", id: "admin-mode", rows: [
+    switchRow({ id: "admin-toggle", label: "Admin mode", hint: "A trash beside every proposal, and the debug lines", on: o.on, attrs: `title="Admin mode: the debug panel, and a trash beside every proposal"` }),
+    o.phases ? phaseStepperRow(o) : "",
+    switchRow({ id: "top-show-all", label: "Show every proposal", hint: "Not only the top ones", on: o.showAll, attrs: `title="Show every proposal on the map, not only the top map"` }),
+  ] })
+    + (o.on ? sectionHtml({ label: "Debug", id: "admin-debug", rows: o.lines.map(([k, v]) => valueRow({ key: k, valueHtml: escapeHtml(v) })) }) : "");
 }
 
 /** A bin: a lid, a body, two lines. */
@@ -105,7 +115,7 @@ export interface AdminTools {
 /** How long "Deleted the bench. Undo" stays in the status line (ms). */
 const UNDO_LINE_MS = 10_000;
 
-/** Wire admin mode: the Admin row and the debug panel in the hamburger, and the trash beside every proposal.
+/** Wire admin mode: the Admin section of the account view, and the trash beside every proposal.
  *  Returns `decorate`, which the panel's views call after each render (their rows are redrawn whole). */
 export function clearUpAsAdmin(o: {
   app: App; bar: OneBar; tools: AdminTools; panel: Panel; actions: HTMLElement;
@@ -113,8 +123,8 @@ export function clearUpAsAdmin(o: {
 }): { decorate(): void } {
   const { app, tools } = o;
   const storage = ((): Storage | null => { try { return window.localStorage; } catch { return null; } })();
-  /** The window's Admin view (its place is #panel-admin; the account view's Admin row opens it). */
-  const adminHost = () => document.getElementById("panel-admin");
+  /** The Admin section's place in the account view (80 leaves it for the admin alone, and says when it has drawn). */
+  const adminHost = () => document.getElementById("account-admin");
   let apiBuild: string | null = null, asked = false;
   const on = () => adminShows(app.state.me, app.state.adminOn);
 
@@ -123,8 +133,14 @@ export function clearUpAsAdmin(o: {
     if (!slot) return;
     if (!me?.admin) { if (slot.innerHTML) slot.innerHTML = ""; return; }
     const map = app.state.topMap;
-    renderKeepingFocus(slot, adminViewHtml(app.state.adminOn, debugLines({ me, myPhase: app.state.myPhase, mapPhase: map?.phase ?? null, maxPhase: map?.maxPhase ?? null, pageBuild: buildLine(), apiBuild })));
+    const lines = debugLines({ me, myPhase: app.state.myPhase, mapPhase: map?.phase ?? null, maxPhase: map?.maxPhase ?? null, pageBuild: buildLine(), apiBuild });
+    renderKeepingFocus(slot, adminViewHtml({ on: app.state.adminOn, lines, phases: FEATURES.phases, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, showAll: !!app.state.showAll }));
     slot.querySelector("#admin-toggle")!.addEventListener("click", () => { const next = !app.state.adminOn; keepAdmin(storage, next); app.setAdminOn(next); });
+    // the turns change only the view; the server refuses an admin's data to anyone else whatever the page shows
+    const step = (d: 1 | -1) => { if (!app.state.me?.admin) return; const m = app.state.topMap; app.setMapPhase(Math.max(0, Math.min(m?.maxPhase ?? 0, (m?.phase ?? 0) + d))); };
+    slot.querySelector("#phase-prev")?.addEventListener("click", () => step(-1));
+    slot.querySelector("#phase-next")?.addEventListener("click", () => step(1));
+    slot.querySelector("#top-show-all")?.addEventListener("click", () => { if (app.state.me?.admin) app.setShowAll(!app.state.showAll); });
     // the API's build, asked once, the first time the panel shows
     if (on() && !asked) {
       asked = true;
@@ -187,7 +203,9 @@ export function clearUpAsAdmin(o: {
     renderRow(); decorate();
   });
   app.on("admin", () => { renderRow(); decorate(); if (on()) readSoon(); });
-  for (const ev of ["my-phase", "top-map", "map-phase"] as const) app.on(ev, () => { if (on()) renderRow(); });
+  for (const ev of ["my-phase", "top-map", "map-phase", "show-all"] as const) app.on(ev, () => renderRow());
+  // 80 draws the account view whole, now and then: the section's place is empty again each time
+  window.addEventListener("exit12n-account-drawn", () => renderRow());
   if (app.state.me?.admin && adminKept(storage)) app.setAdminOn(true);
   renderRow(); decorate();
   return { decorate };

@@ -336,7 +336,7 @@ function wireThePanel(w: PanelWiring): Visits {
     if (view?.kind === "mine" && chrome.bar) { if (app.state.me) landMine(); else { const off = app.on("me", () => { off(); landMine(); }); } }
     else if ((view?.kind === "account" || view?.kind === "sign-in") && chrome.bar) landMine();
     const mine = ++latest;
-    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin && view.phase !== null) app.setMapPhase?.(view.phase);
     if (view && (view.kind === "proposal" || view.kind === "joint")) {
       if (cause !== "pop") return;
       const ids = view.kind === "proposal" ? [view.id] : view.ids;
@@ -363,7 +363,7 @@ function wireThePanel(w: PanelWiring): Visits {
       selectQuietly(ids.filter((id) => byId(id)));
       void flyTo(ids);
     }
-    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin && view.phase !== null) app.setMapPhase?.(view.phase);
   };
   const first = stack.start();
   const wantsLink = /[?&](p|j)=/.test(location.search);
@@ -474,12 +474,8 @@ function wireThePanel(w: PanelWiring): Visits {
     const rows = map
       ? rankTopMapProposals(subs(), map).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s), typeId: s.typeId }))
       : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s), typeId: s.typeId }));
-    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
+    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate }));
     topHost.querySelectorAll<HTMLButtonElement>(".top-row[data-id]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.id!).catch((e: unknown) => report(e, "Opening the proposal")); }));
-    const step = (d: 1 | -1) => { if (!app.state.me?.admin) return; const at = Math.max(0, Math.min(map?.maxPhase ?? 0, (map?.phase ?? 0) + d)); app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };
-    topHost.querySelector("#phase-prev")?.addEventListener("click", () => step(-1));
-    topHost.querySelector("#phase-next")?.addEventListener("click", () => step(1));
-    topHost.querySelector("#top-show-all")?.addEventListener("click", () => { if (app.state.me?.admin) app.setShowAll?.(!app.state.showAll); });
   }
 
   /** With the one bar my votes are a section of the view of who I am (80 draws it, Sign in or Account, with a place
@@ -537,7 +533,7 @@ function wireThePanel(w: PanelWiring): Visits {
     } finally { painting = false; noteObserver?.takeRecords(); }
   }
   noteObserver?.observe(cardEl!, { childList: true });
-  // admin mode (85): its Admin row and debug panel in the hamburger, its trash beside each proposal the views draw
+  // admin mode (85): the Admin section of the account view, its trash beside each proposal the views draw
   const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
   function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
   panel.on(() => { paintButton(); paintMenu(); renderViews(); });

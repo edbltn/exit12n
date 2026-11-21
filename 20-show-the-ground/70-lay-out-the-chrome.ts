@@ -805,7 +805,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     const openAccount = () => shell.panel.open({ kind: "account" });
     const openMine = () => shell.panel.open({ kind: "mine" });
     // the plates of before are views of the window (Eric, 2026-11-21: every pane the same): each step asks for its own
-    for (const kind of ["about", "help", "admin"] as const) window.addEventListener(`exit12n-open-${kind}`, () => shell.panel.open({ kind }));
+    for (const kind of ["about", "help"] as const) window.addEventListener(`exit12n-open-${kind}`, () => shell.panel.open({ kind }));
     shell.hosts.about.innerHTML = aboutViewHtml();
     app.on("menu", (m) => { if (m === "about") { app.setMenu(null); shell.panel.open({ kind: "about" }); } });
     // the one that opens by itself on a signed-out load stands over a desk's resting view (Top proposals), so its close

@@ -25,6 +25,8 @@ try {
       await page.waitForFunction(() => window.exit12n?.state?.phase === 'ready' && window.exit12n.state.me, null, { timeout: 120000 });
       const state = await page.evaluate(() => ({ me: window.exit12n.state.me, phase: window.exit12n.state.myPhase, mapPhase: window.exit12n.state.mapPhase }));
       assert.equal(state.me.admin, admin, 'role must come from the real API');
+      // the admin's controls are a section of the account view (the person in the bar), not of Top
+      if (admin) { await page.locator('#bar-account-button').click(); await page.waitForSelector('#phase-next', { state: 'visible', timeout: 30000 }); }
       const controls = await page.locator('#phase-prev, #phase-next').count();
       const showAll = await page.locator('#top-show-all').count();
       const words = await page.locator('#phase-words').textContent().catch(() => null);
