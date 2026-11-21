@@ -127,7 +127,7 @@ describe("Admin as a view of the window, in the panes' one system (Eric, 2026-11
     expect(paneFaults(html)).toEqual([]);
     expect(html).toMatch(/^<section class="pane-section" id="admin-mode"><button type="button" class="pane-row" data-kind="switch" id="admin-toggle" aria-pressed="true"/);
     expect(html).toContain("Admin mode");
-    expect(html).toMatch(/<section class="pane-section" id="admin-debug"><h3 class="pane-label">Debug<\/h3><div class="pane-row" data-kind="value"><span class="key">User id<\/span><span class="val">&lt;u&gt;<\/span><\/div>/);
+    expect(html).toMatch(/<section class="pane-section" id="admin-debug"><h3 class="pane-label">Debug<\/h3><div class="pane-row" data-kind="value"><span class="key">User id<\/span><span class="val" title="&lt;u&gt;">&lt;u&gt;<\/span><\/div>/);
     // off: the switch alone, no debug lines
     expect(adminViewHtml(false, [["Phase", "4"]])).not.toContain("admin-debug");
     expect(adminViewHtml(false, [])).toMatch(/aria-pressed="false"/);

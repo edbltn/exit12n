@@ -165,7 +165,7 @@ describe("who I am is one view of the window, in the panes' one system (Eric, 20
     const html = accountViewHtml(signedIn);
     expect(paneFaults(html)).toEqual([]);
     expect(html).not.toContain("panel-sign-in-button");
-    expect(html).toMatch(/<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email<\/span><span class="val">maya@example\.org<\/span><\/div>/);
+    expect(html).toMatch(/<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email<\/span><span class="val" title="maya@example\.org">maya@example\.org<\/span><\/div>/);
     expect(html.indexOf('id="account-votes"')).toBeLessThan(html.indexOf('id="log-out"'));
     expect(html).toMatch(/<h3 class="pane-label">Account<\/h3><button type="button" class="pane-row" data-kind="do" id="log-out"[^>]*>.*Log out/);
     expect(html).not.toContain("account-admin");

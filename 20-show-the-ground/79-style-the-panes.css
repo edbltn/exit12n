@@ -20,6 +20,11 @@
 }
 @media (pointer: coarse) { .pane, #rail[data-panel] { --type-body: var(--font-secondary); } }
 #rail[data-panel], #rail[data-panel] .card { font-size: var(--type-body); line-height: 1.4; }
+/* ── nothing scrolls sideways (Eric, 2026-11-21): the window and the sheet hold overflow-x hidden as the last line of
+   defence; the rule that keeps a row inside is below: its words take what its fixed parts leave and are cut with an
+   ellipsis on one line (the full text is the title attribute 78 gives it) ── */
+#rail[data-panel] { overflow-x: hidden; }
+.panel-body { overflow-x: hidden; }
 
 /* ── the window ── */
 .pane { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 var(--pane-inset) var(--pane-inset);
@@ -37,12 +42,12 @@
 .pane-section { margin: 0; }
 .pane-body > * + .pane-section, :is(.pane-section, .pane-lead, .pane-hint, .pane-actions, .pane-vote, .pane-part, .pane-suggest) + .pane-section { margin-top: var(--pane-gap); }
 .pane-label { display: flex; align-items: center; margin: 0 0 var(--space-1); min-height: 16px; font-size: var(--type-quiet); font-weight: var(--weight-body); line-height: 1.45; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-quiet); }
-.pane-hint { margin: var(--space-1) 0 0; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
-.pane-lead { margin: 0; color: var(--ink); }
+.pane-hint { margin: var(--space-1) 0 0; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); overflow-wrap: anywhere; }
+.pane-lead { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .pane-lead + .pane-hint { margin-top: var(--space-1); }
 
 /* ── the five rows ── one layout: a lead (20 px: a swatch, an icon, a rank), the words, a trail */
-.pane-row[data-kind] { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; width: calc(100% + 2 * var(--pane-inset)); min-height: var(--pane-row);
+.pane-row[data-kind] { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; width: calc(100% + 2 * var(--pane-inset)); max-width: calc(100% + 2 * var(--pane-inset)); min-height: var(--pane-row);
   margin: 0 calc(-1 * var(--pane-inset)); padding: 0 var(--pane-inset); border: 0; border-radius: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
 button.pane-row[data-kind], label.pane-row[data-kind] { cursor: pointer; }
 button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[data-kind].hover { background: var(--hover-bg); }
@@ -51,9 +56,10 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-row[data-kind] .label { display: block; color: var(--ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-row[data-kind] .label .by { color: var(--ink-quiet); margin-left: var(--space-2); }
 .pane-row[data-kind] .label .by::before { content: "by "; }
-.pane-row[data-kind] .sub { display: block; font-size: var(--type-quiet); line-height: 1.3; color: var(--ink-quiet); white-space: normal; }
+.pane-row[data-kind] .sub { display: block; font-size: var(--type-quiet); line-height: 1.3; color: var(--ink-quiet); white-space: normal; overflow-wrap: anywhere; }
 .pane-row[data-kind]:has(.sub) { min-height: calc(var(--pane-row) + 16px); }
-.pane-row[data-kind] .trail { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pane-row[data-kind] .trail { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); max-width: 50%; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pane-row[data-kind] .trail .value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-row[data-kind] .trail .unit { color: var(--ink-quiet); }
 .pane-row[data-kind] .go { width: 18px; height: 18px; color: var(--ink-quiet); }
 .pane-row[data-kind][aria-current="true"] { background: none; }
@@ -64,6 +70,8 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-row[data-kind="value"] { align-items: baseline; padding-top: 5px; padding-bottom: 5px; }
 .pane-row[data-kind="value"] .key { flex: none; width: var(--pane-key, 9ch); color: var(--ink); }
 .pane-row[data-kind="value"] .val { flex: 1; min-width: 0; color: var(--ink-strong); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+/* a plain value (a name, an email, a list of names) is one line, cut; a field, a choice or a button is whole */
+.pane-row[data-kind="value"] .val:not(:has(input, textarea, button, .btn, .segs, .pane-choice, .pane-stepper)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-row[data-kind="value"] .val .sub { display: block; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
 .pane-row[data-kind="value"] .val a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .pane-row[data-kind="value"]:has(.pane-field, .pane-choice, .pane-stepper, .btn) { align-items: center; padding-top: 0; padding-bottom: 0; }
@@ -83,7 +91,7 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 
 /* ── controls: the only things with a line round them ── */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); box-sizing: border-box; min-height: var(--pane-row); padding: 0 var(--space-3); border: 1px solid var(--plate-line);
-  border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; white-space: nowrap; cursor: pointer; }
+  border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; white-space: nowrap; cursor: pointer; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .btn[hidden] { display: none; }
 .btn.primary { border-color: var(--accent); color: var(--accent); }
 .btn[aria-expanded="true"], .btn[aria-pressed="true"] { border-color: var(--ink); }
@@ -170,7 +178,7 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
 .pane-row[data-kind="value"]:has(.type-button, .segs, input, textarea, .textbtn) { align-items: center; padding-top: 2px; padding-bottom: 2px; }
 .pane-row[data-kind="value"].note { align-items: baseline; }
 .pane-row[data-kind="value"] .val:has(> input[type="range"]), .pane-row[data-kind="value"] .val:has(> .grow) { display: flex; align-items: center; gap: var(--space-2); }
-.pane-row[data-kind="value"] .description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pane-row[data-kind="value"] .description { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-part.type-tree { margin: 0 0 var(--space-2) calc(var(--pane-key, 9ch) + var(--space-2)); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); }
 .pane-part.card-details > .pane-section:first-child { margin-top: var(--pane-gap); }
 .pane-part.card-details > .pane-section + .pane-section { margin-top: var(--pane-gap); }

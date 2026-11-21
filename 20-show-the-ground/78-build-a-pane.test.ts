@@ -49,7 +49,7 @@ describe("the five rows", () => {
   it("go: a button whose trail ends in a chevron, a value before it", () => {
     const html = goRow({ id: "name-chip", label: "Amber Capybara", value: "Sign in" });
     expect(html).toMatch(/^<button type="button" class="pane-row" data-kind="go" id="name-chip">/);
-    expect(html).toMatch(/<span class="label">Amber Capybara<\/span>/);
+    expect(html).toMatch(/<span class="label" title="Amber Capybara">Amber Capybara<\/span>/);
     expect(html).toMatch(/<span class="trail"><span class="value">Sign in<\/span><svg[^>]*class="go"/);
   });
   it("do: a button with no trail", () => {
@@ -59,7 +59,12 @@ describe("the five rows", () => {
   });
   it("do, as a link: a download keeps its address", () => {
     expect(doRow({ id: "export-geojson", label: "Every proposal (GeoJSON)", href: "/api/export.geojson", download: "x.geojson" }))
-      .toBe('<a class="pane-row" data-kind="do" id="export-geojson" href="/api/export.geojson" download="x.geojson"><span class="main"><span class="label">Every proposal (GeoJSON)</span></span></a>');
+      .toBe('<a class="pane-row" data-kind="do" id="export-geojson" href="/api/export.geojson" download="x.geojson"><span class="main"><span class="label" title="Every proposal (GeoJSON)">Every proposal (GeoJSON)</span></span></a>');
+  });
+  it("a cut text's full form is in its title: the label, and a proposal's name with what follows it", () => {
+    expect(goRow({ label: 'Say "hi" <b>' })).toContain('<span class="label" title="Say &quot;hi&quot; &lt;b&gt;">');
+    expect(proposalRow({ color: "#a00", name: "Bench", detail: "+4", by: "Maya", count: "1" })).toContain('<span class="label" title="Bench +4 by Maya">');
+    expect(proposalRow({ color: "#a00", name: "Bench", count: "1" })).toContain('<span class="label" title="Bench">');
   });
   it("proposal: a quiet detail after the name", () => {
     expect(proposalRow({ color: "#a00", name: "Bench", detail: "+4", count: "3 people" })).toMatch(/<span class="name">Bench<\/span><span class="detail">\+4<\/span>/);
@@ -79,7 +84,11 @@ describe("the five rows", () => {
   });
   it("value: a label and what it is, nothing to press", () => {
     const html = valueRow({ key: "Email", valueHtml: "maya@example.org", id: "account-email" });
-    expect(html).toBe('<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email</span><span class="val">maya@example.org</span></div>');
+    expect(html).toBe('<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email</span><span class="val" title="maya@example.org">maya@example.org</span></div>');
+  });
+  it("value: a plain text is also its own title, a control is not", () => {
+    expect(valueRow({ key: "Email", valueHtml: "a &amp; b" })).toContain('<span class="val" title="a &amp; b">');
+    expect(valueRow({ key: "Name", valueHtml: '<input class="pane-field">' })).toContain('<span class="val"><input');
   });
   it("value, with no label: the control alone (the phase stepper)", () => {
     expect(valueRow({ key: "", valueHtml: "<b>x</b>", cls: "peek-keep" })).toBe('<div class="pane-row peek-keep" data-kind="value"><span class="val"><b>x</b></span></div>');

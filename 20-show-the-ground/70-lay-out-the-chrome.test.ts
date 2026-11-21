@@ -214,7 +214,7 @@ describe("the menu, as a view of the window in the panes' one system (Eric, 2026
   it("draws the eye's two views' switches as switch rows, Others' proposals then Mine, with what each shows said under its name", async () => {
     const { viewSwitchRowsHtml } = await import("./70-lay-out-the-chrome");
     const html = viewSwitchRowsHtml({ mine: true, others: false }, "view-panel");
-    expect(html).toMatch(/<button type="button" class="pane-row switch" data-kind="switch" id="view-panel-mine" aria-pressed="true" data-switch="mine"[^>]*><span class="main"><span class="label">Mine<\/span><span class="sub">My proposals and votes<\/span><\/span><span class="trail"><span class="sw">/);
+    expect(html).toMatch(/<button type="button" class="pane-row switch" data-kind="switch" id="view-panel-mine" aria-pressed="true" data-switch="mine"[^>]*><span class="main"><span class="label" title="Mine">Mine<\/span><span class="sub">My proposals and votes<\/span><\/span><span class="trail"><span class="sw">/);
     expect(html).toMatch(/id="view-panel-others" aria-pressed="false" data-switch="others"/);
     expect(html).toContain("Everyone else&#39;s");
     expect(html.indexOf("view-panel-others")).toBeLessThan(html.indexOf("view-panel-mine"));

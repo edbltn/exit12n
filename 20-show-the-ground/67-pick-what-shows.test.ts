@@ -14,7 +14,7 @@ describe("the eye's plate (Eric, 2026-11-21: an eye that drops Trees, Buildings,
   it("lists the trees and the buildings, each a switch over its box, and no bridges (the buildings carry them)", () => {
     const html = eyePlateHtml(layers);
     expect([...html.matchAll(/data-layer="([a-z]+)"/g)].map((m) => m[1])).toEqual(["trees", "buildings"]);
-    expect(html).toMatch(/<label class="pane-row" data-kind="switch"><input type="checkbox" data-layer="trees" checked><span class="main"><span class="label">Trees<\/span><\/span><span class="trail"><span class="value"><span data-count="trees">…<\/span><\/span><span class="sw"><\/span><\/span><\/label>/);
+    expect(html).toMatch(/<label class="pane-row" data-kind="switch"><input type="checkbox" data-layer="trees" checked><span class="main"><span class="label" title="Trees">Trees<\/span><\/span><span class="trail"><span class="value"><span data-count="trees">…<\/span><\/span><span class="sw"><\/span><\/span><\/label>/);
     expect(html).toMatch(/<input type="checkbox" data-layer="buildings">/);
     expect(html).not.toMatch(/bridges/i);
   });

@@ -10,6 +10,7 @@
 //     trail), switch (on or off, here: the drawn switch), value (a fact, or the field that changes it in place) and
 //     proposal (one proposal in a list: a rank where the list is ranked, its swatch, its name, its count, at most one
 //     small button after it).
+// A text too long for its row is cut with an ellipsis on one line (79-style-the-panes.css); its full form is its title.
 // Pure: strings in, markup out, text escaped here. `paneFaults` says what in a view's markup is not of the system, so
 // each view's test can hold it to these parts. The look is 79-style-the-panes.css.
 import "./79-style-the-panes.css";
@@ -82,7 +83,7 @@ interface RowBase {
 const open = (tag: string, kind: RowKind, o: { id?: string; cls?: string; attrs?: string }, more = "", last = ""): string =>
   `<${tag}${tag === "button" ? ` type="button"` : ""} class="pane-row${o.cls ? ` ${o.cls}` : ""}" data-kind="${kind}"${o.id ? ` id="${esc(o.id)}"` : ""}${more}${o.attrs ? ` ${o.attrs}` : ""}${last}>`;
 const words = (o: RowBase, labelHtml = esc(o.label)): string =>
-  `${o.leadHtml ? `<span class="lead">${o.leadHtml}</span>` : ""}<span class="main"><span class="label">${labelHtml}</span>${o.hint ? `<span class="sub">${esc(o.hint)}</span>` : ""}</span>`;
+  `${o.leadHtml ? `<span class="lead">${o.leadHtml}</span>` : ""}<span class="main"><span class="label" title="${esc(o.label)}">${labelHtml}</span>${o.hint ? `<span class="sub">${esc(o.hint)}</span>` : ""}</span>`;
 const trailValue = (text?: string, html?: string): string => (html ? `<span class="value">${html}</span>` : text ? `<span class="value">${esc(text)}</span>` : "");
 
 type RowWords = Omit<RowBase, "id" | "cls" | "attrs"> & { value?: string; valueHtml?: string };
@@ -127,7 +128,9 @@ export function switchInputRow(o: RowBase & { checked: boolean; inputAttrs?: str
  *  field's own. */
 export function valueRow(o: { key: string; valueHtml: string; id?: string; cls?: string; attrs?: string; forId?: string }): string {
   const key = !o.key ? "" : o.forId ? `<label class="key" for="${esc(o.forId)}">${esc(o.key)}</label>` : `<span class="key">${esc(o.key)}</span>`;
-  return `${open("div", "value", o)}${key}<span class="val">${o.valueHtml}</span></div>`;
+  // a plain text that may be cut stands as its own title; a control or a link has none
+  const title = o.valueHtml && !o.valueHtml.includes("<") ? ` title="${o.valueHtml.replace(/"/g, "&quot;")}"` : "";
+  return `${open("div", "value", o)}${key}<span class="val"${title}>${o.valueHtml}</span></div>`;
 }
 export interface ProposalRowOptions {
   id?: string; cls?: string; attrs?: string;
@@ -155,7 +158,7 @@ export interface ProposalRowOptions {
 export function proposalRow(o: ProposalRowOptions): string {
   const row = open("button", "proposal", o, "", o.current ? ` aria-current="true"` : "")
     + `<span class="lead">${o.rank !== undefined ? `<span class="rank">${o.rank}.</span>` : ""}${o.pinHtml ?? `<span class="swatch" style="background:${esc(o.color)}" aria-hidden="true"></span>`}</span>`
-    + `<span class="main"><span class="label"><span class="name">${esc(o.name)}</span>${o.detail ? `<span class="detail">${esc(o.detail)}</span>` : ""}${o.by ? `<span class="by">${esc(o.by)}</span>` : ""}</span></span>`
+    + `<span class="main"><span class="label" title="${esc([o.name, o.detail, o.by ? `by ${o.by}` : ""].filter(Boolean).join(" "))}"><span class="name">${esc(o.name)}</span>${o.detail ? `<span class="detail">${esc(o.detail)}</span>` : ""}${o.by ? `<span class="by">${esc(o.by)}</span>` : ""}</span></span>`
     + `<span class="trail"><span class="count">${esc(o.count)}</span>${o.markHtml ?? ""}</span></button>`;
   return o.actionHtml ? `<div class="pane-row-with-action">${row}${o.actionHtml}</div>` : row;
 }

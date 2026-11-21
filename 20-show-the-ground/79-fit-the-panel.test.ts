@@ -34,3 +34,51 @@ describe("the panel window", () => {
     expect(rule(".panel-head")).toContain("flex: none");
   });
 });
+
+// A phone's panes never scroll sideways (Eric, 2026-11-21: "on the panes I can currently scroll horizontally on some.
+// shouldn't be possible on mobile. make the fonts smaller, and just do truncation with '...'"). One rule in the pane
+// system: the sheet never scrolls sideways, a row's text takes what its fixed parts leave and is cut with an ellipsis
+// on one line, and a phone's type scale is one step down.
+const panes = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
+const paneRule = (sel: string): string => {
+  const bodies = [...panes.matchAll(/^(\s*)([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => m[2]?.trim() === sel).map((m) => m[3] ?? "");
+  expect(bodies.length, sel).toBeGreaterThan(0);
+  return bodies.join(" ");
+};
+const CUT = /white-space: nowrap/;
+
+describe("the panes never scroll sideways", () => {
+  it("the sheet's body, the window and the rail hold overflow-x hidden", () => {
+    expect(paneRule(".panel-body")).toContain("overflow-x: hidden");
+    expect(paneRule(".pane")).toContain("overflow: hidden");
+    expect(paneRule("#rail[data-panel]")).toContain("overflow-x: hidden");
+  });
+  it("a row takes no more than the sheet, and its words take what the fixed parts leave", () => {
+    expect(paneRule(".pane-row[data-kind]")).toContain("max-width: calc(100% + 2 * var(--pane-inset))");
+    expect(paneRule(".pane-row[data-kind] .main")).toContain("min-width: 0");
+  });
+  it("a label, a value, a trailing value and a note are cut with an ellipsis on one line", () => {
+    for (const sel of [".pane-row[data-kind] .label", ".pane-row[data-kind] .trail .value", ".pane-row[data-kind=\"value\"] .val:not(:has(input, textarea, button, .btn, .segs, .pane-choice, .pane-stepper))", ".pane-row[data-kind=\"value\"] .description"]) {
+      const r = paneRule(sel);
+      expect(r, sel).toMatch(CUT);
+      expect(r, sel).toContain("overflow: hidden");
+      expect(r, sel).toContain("text-overflow: ellipsis");
+    }
+  });
+  it("a count, a mark and a control at a row's end never wrap or shrink", () => {
+    expect(paneRule(".pane-row[data-kind] .trail")).toMatch(CUT);
+    expect(paneRule(".pane-row[data-kind] .trail")).toContain("flex: none");
+    expect(paneRule(".pane-row[data-kind=\"proposal\"] .count")).toContain("flex: none");
+    expect(paneRule(".pane-row[data-kind=\"proposal\"] .mark")).toContain("flex: none");
+  });
+  it("a quiet line and a sentence wrap, and a long unbroken string in them breaks anywhere", () => {
+    expect(paneRule(".pane-hint")).toContain("overflow-wrap: anywhere");
+    expect(paneRule(".pane-lead")).toContain("overflow-wrap: anywhere");
+    expect(paneRule(".pane-row[data-kind] .sub")).toContain("overflow-wrap: anywhere");
+  });
+  it("a button is cut, never widened, by its words", () => {
+    const r = paneRule(".btn");
+    expect(r).toContain("max-width: 100%");
+    expect(r).toContain("min-width: 0");
+  });
+});

@@ -101,7 +101,7 @@ describe("the suggestions in the window's slot, in the panes' one system", () =>
     expect(html.match(/class="pane-row" data-kind="do"/g)).toHaveLength(2);
     expect(html).toMatch(/<button type="button" class="pane-row" data-kind="do" id="suggest-take" data-suggest="1">/);
     expect(html).toMatch(/<button type="button" class="pane-row" data-kind="do" id="suggest-link" data-suggest="2">/);
-    expect(html).toMatch(/<span class="label">Support the nearby proposal instead<\/span><span class="sub">Someone proposed a bench 3 m away\.<\/span>/);
+    expect(html).toMatch(/<span class="label" title="Support the nearby proposal instead">Support the nearby proposal instead<\/span><span class="sub">Someone proposed a bench 3 m away\.<\/span>/);
     expect(html).toMatch(/<button type="button" class="btn" id="suggest-keep">Keep mine<\/button>/);
     expect(html.indexOf("suggest-link")).toBeLessThan(html.indexOf("suggest-keep"));
   });
