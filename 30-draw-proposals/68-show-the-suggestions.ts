@@ -44,7 +44,7 @@ export interface MapFacts {
 }
 /** What the chooser asks for, without its callbacks: only the proposals that can be seen; the areas that hold a
  *  proposal, and which of them reach into view. While a placement's nearby proposal is offered (its twelve seconds),
- *  its answers stand alone: the most voted proposal in view is then that same one, and a third way to back it says
+ *  its answers stand alone: the proposal in view is then that same one, and a third way to back it says
  *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
   const dismissedIds = [...f.dismissed, ...f.openIds.map((id) => `vote:${id}`)];
@@ -60,7 +60,7 @@ export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas
 }
 
 /** Each kind's control, the same wherever it stands (the checks' `#suggest-take`). A vote has two, + and −. */
-const CONTROL: Record<Suggestion["kind"], string> = { "vote-top-visible": "suggest-plus", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
+const CONTROL: Record<Suggestion["kind"], string> = { "vote-in-view": "suggest-plus", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
 export const isNearby = (s: Suggestion) => s.kind === "vote-identical-instead" || s.kind === "link-my-vote";
 
 /** The strip's one suggestion: the first of what the chooser gave (a nearby proposal's answers come one after another, as
@@ -72,7 +72,7 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
   if (!first) return "";
   const name = escapeHtml(first.name);
   const live = isNearby(first) ? ` role="status" aria-live="polite"` : "";
-  const buttons = first.kind === "vote-top-visible"
+  const buttons = first.kind === "vote-in-view"
     ? voteHtml({
       id: "suggest-vote", label: `Vote on ${first.name}`,
       down: { id: "suggest-minus", attrs: `data-suggest="0" data-dir="down"`, title: `Vote − on ${name}`, aria: `Vote − on ${name}` },
