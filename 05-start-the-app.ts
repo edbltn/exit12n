@@ -174,7 +174,7 @@ async function main(app: App, debug: DebugHandle) {
   };
   if (app.state.storeKind === "api") goLive();
   // The API answers after all: the drawings made meanwhile go to it as this person's own (and a name they chose), the
-  // poll and the live channel start, and the "Offline" notice (step 30/60) clears itself.
+  // poll and the live channel start, and the standing notice (step 30/60) clears itself.
   else later?.then(async (ids) => {
     people.connect(ids.authorId);
     if (keptName()) people.setMine(people.myName).catch((e: unknown) => console.warn("Keeping your name on the server", e));

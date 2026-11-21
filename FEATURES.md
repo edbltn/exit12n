@@ -380,7 +380,7 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
 - Two tiers (11/10): on screen the map, the name, More, and the dock along the bottom (Top proposals, the trees and
   buildings, Add on a phone, a slot for a microphone); under More the rest (the start view, How to move the
   view, Your name, About this map, Export, Mine and Others', Proposals, What's there, Colours). The bar never says
-  "Live" (only "Offline", on a desk). No name plate and, on a phone, no camera tip opens by itself; nobody is asked
+  "Live" or "Offline" (no live dot; Eric, 11/21). No name plate and, on a phone, no camera tip opens by itself; nobody is asked
   for a name before voting. 82 words of chrome on a phone's first open before, 12 after. done. Verify: check 38's Bar
   and Pixel; the shots in the shepherd's shots-mobile folder.
 - Eric's iPhone test of Riverside (11/16): a double tap on the location button turns the map to the phone's heading
@@ -415,8 +415,8 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
 - The path tool recovers from a dead routing worker, a missing aerial photo no longer blanks the board, the API is given
   up after 8 s at load (F-09, F-06, F-05). staged.
 - Presence: a blocked WebSocket writer is disconnected, every send has a deadline, a placement is acknowledged whatever
-  Postgres is doing, a page that cannot hear the others polls every 3 s and re-reads once on resync (a Live / Catching
-  up / Offline dot before Layers), a peer's ghost goes after 8 s of silence, the hub stops at shutdown (A-09, A-03,
+  Postgres is doing, a page that cannot hear the others polls every 3 s and re-reads once on resync (the bar shows no
+  dot for it), a peer's ghost goes after 8 s of silence, the hub stops at shutdown (A-09, A-03,
   A-14, F-12). staged.
 - The Clef resolver's cache key no longer aliases unrelated labels, and Clef is bounded (4 in flight, 2 s a name) so
   a slow answer never holds the votes (A-10, A-11). staged.
@@ -434,8 +434,7 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   answer at load, drawing starts at once and the API is asked again (2, 4, 8 ... 30 s); when it answers the store swaps
   and what was drawn is saved as this person's own with their +. A notice counts the drawings not saved yet, with Try
   now. The page never shows a browser's "Failed to fetch": a poll or
-  presence refresh that fails is silent and tried again after 3, 3, 6, 12 s, then every 15 s; after 20 s of no answer one line says
-  "Can't reach the server. Your changes are kept and will be sent when it's back." and goes when the server answers; a vote or
+  presence refresh that fails is silent and tried again after 3, 3, 6, 12 s, then every 15 s; however long the server is away nothing is said, and the bar never says Offline; a vote or
   sign-in that fails says so in words about it ("Your vote didn't go through. Please try again."). − on your own drawing (or Backspace / Delete with it selected, never in a text field) takes your + back; with no
   + left it is hidden, never deleted, with a 5 s "Hidden. Undo" notice, then Show again in its card and a "Yours,
   hidden: N" rail line. No key or button sends a DELETE. staged. Verify: `npx vitest run 30-draw-proposals/40-keep-the-drawing-state`;

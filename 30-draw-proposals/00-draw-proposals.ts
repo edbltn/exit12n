@@ -1003,7 +1003,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     await readJoints();
     me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me);
   }
-  // A failed poll is not said: it is counted (app.report keeps the count, and says one calm line after 20 s), and tried
+  // A failed poll is not said (nothing the visitor did is waiting on it), and tried
   // again after 3, 3, 6, 12, then every 15 s (retryDelayMs), whatever the poll's own pace.
   let failures = 0, notBefore = 0, poll: ReturnType<typeof setInterval> | null = null;
   const tick = async () => {

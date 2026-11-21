@@ -20,7 +20,7 @@
 // Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
 // and who is for it by name (a change to someone else's is saved as my own version). A drawing
 // whose save failed says "not saved yet" in its card, and one notice beside the status line counts
-// them ("Offline: 2 drawings not saved yet") until they are saved. A thing that is there (65),
+// them ("2 drawings not saved yet") until they are saved. A thing that is there (65),
 // selected, has the same card by the same code (cardHtml): "Here today" and its name, no note,
 // type or shape, the same Cast row with + to keep it and − to remove it (each a vote on its
 // removal, 40's voteOnThing), "For keeping it: n · Against keeping it: m", and who is for and
@@ -105,8 +105,9 @@ export async function noticeFirst<T>(words: string, show: (words: string) => voi
  *  the buffer then); empty when everything is saved through the API. */
 export function noticeText(storeKind: "api" | "memory", unsaved: number): string {
   const n = unsaved === 1 ? "1 drawing not saved yet" : `${unsaved} drawings not saved yet`;
-  if (storeKind === "memory") return unsaved ? `Offline: ${n}` : "Offline: the votes API is not answering · drawings are kept in this browser until it does";
-  return unsaved ? `${n} · trying again` : "";
+  // nothing the visitor did is waiting: nothing is said (never "Offline")
+  if (!unsaved) return "";
+  return storeKind === "memory" ? `${n} · they will be sent when the server is back` : `${n} · trying again`;
 }
 
 /** What a card in the rail shows. The proposal card and the here-today card are this one shape, drawn by cardHtml

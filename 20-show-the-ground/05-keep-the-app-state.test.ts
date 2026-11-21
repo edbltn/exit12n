@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App, SUGGESTION_MS, NO_SERVER, OUTAGE_MS, isNetworkFailure, retryDelayMs } from "./05-keep-the-app-state";
+import { App, SUGGESTION_MS, isNetworkFailure, retryDelayMs } from "./05-keep-the-app-state";
 
 describe("the selection set", () => {
   it("starts empty and keeps the order the proposals were chosen in", () => {
@@ -182,38 +182,36 @@ describe("a request that fails", () => {
     expect(isNetworkFailure("Failed to fetch")).toBe(false);
   });
 
-  it("says nothing while the server is unreachable for under 20 s, then one calm line, never twice", () => {
+  it("says nothing about work nobody asked for, however long the server stays away", () => {
     vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
-    for (let t = 0; t < 18_000; t += 3_000) { app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(3_000); }
+    for (let t = 0; t < 120_000; t += 3_000) {
+      for (const what of ["Refreshing the drawings", "The live channel", "Photos", "What is there", "Connecting to the votes API"]) app.report(refused(), what);
+      vi.advanceTimersByTime(3_000);
+    }
     expect(lines).toEqual([]);
-    vi.advanceTimersByTime(1_500);
-    expect(lines).toEqual([]);
-    vi.advanceTimersByTime(1_000);
-    app.report(refused(), "Refreshing the drawings"); app.report(refused(), "The live channel");
-    vi.advanceTimersByTime(60_000);
-    expect(lines).toEqual([NO_SERVER]);
-    expect(lines.join(" ")).not.toMatch(/fetch|Refreshing/i);
   });
 
-  it("goes by itself when the server answers, and a later outage counts from zero", () => {
-    vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("tells what the visitor did that could not be sent, goes by itself when the server answers, and never says Offline", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
-    app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(OUTAGE_MS);
-    expect(lines).toEqual([NO_SERVER]);
+    app.report(refused(), "Saving the drawing");
+    app.report(refused(), "Refreshing the drawings");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/offline|fetch/i);
     app.requestAnswered();
-    expect(lines).toEqual([NO_SERVER, ""]);
-    app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(OUTAGE_MS - 1);
-    expect(lines).toEqual([NO_SERVER, ""]);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("");
   });
 
   it("leaves another line alone when the server comes back", () => {
-    vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
-    app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(OUTAGE_MS);
+    app.report(refused(), "Voting together");
     app.status("Saved with your +");
     app.requestAnswered();
-    expect(lines).toEqual([NO_SERVER, "Saved with your +"]);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("Saved with your +");
   });
 
   it("is worded for people when it was something they just did", () => {

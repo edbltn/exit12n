@@ -69,13 +69,6 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .tool.active { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .tool .glyph { font-size: 14px; width: 14px; text-align: center; }
 .tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
-/* the live dot (set by 30/70): a dot and a word before Layers, grey while offline; hidden until the channel has spoken */
-.tool.live { cursor: default; gap: 7px; }
-.tool.live[hidden] { display: none; }
-.tool.live .glyph { font-size: 9px; }
-.tool.live[data-state="live"] { color: var(--ink-strong); }
-.tool.live[data-state="degraded"] .glyph { opacity: .5; }
-.tool.live[data-state="offline"] { opacity: .6; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--font-caption); opacity: .62; margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .preset-icon { width: 20px; height: 20px; flex: none; object-fit: contain; }
@@ -622,7 +615,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #chrome { top: calc(var(--safe-top) + var(--float-gutter)); left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); }
   .toolbar .logo { display: flex; flex: 1; border-right: 0; }
   .toolbar > .tool { flex: none; }
-  #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
+  #tool-history, .window-buttons, #tool-select { display: none !important; }
   .popover { top: calc(var(--safe-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
   #zoom { display: none; }
   /* the dock: across the bottom, over the home indicator's margin */
@@ -944,8 +937,6 @@ body[data-one-bar] .one-bar .tool.active, body[data-one-bar] .one-bar .tool[aria
 body[data-one-bar] #locate[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar .tool:disabled { opacity: .45; cursor: default; }
 /* the live dot is a word, not a control */
-body[data-one-bar] .one-bar .tool.live { min-width: 0; padding: 0 var(--space-1); border: 0; cursor: default; }
-body[data-one-bar] .one-bar .tool.live[hidden] { display: none; }
 /* the microphone at rest is the bar's button; in voice mode it is the stage's circle, as before */
 /* Add yields its word before the name; barWordsAt holds the policy in one place. */
 body[data-one-bar] .one-bar .tool.add { justify-content: flex-start; }
