@@ -20,7 +20,7 @@ import { askYourName, asksYourName, type NamePlate } from "@show-the-ground/80-a
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { showWhereTheCameraIs } from "@show-the-ground/73-show-where-the-camera-is";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
-import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
+import { nothingInProgress, takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
 import { theSession } from "@show-the-ground/06-keep-the-session";
 import { BOOT, startOnce, wearItsOwnStyle, type Starts } from "@show-the-ground/13-know-the-build";
 import { showTheProposals, type ProposalView } from "@show-the-proposals/00-show-the-proposals";
@@ -218,10 +218,11 @@ async function main(app: App, debug: DebugHandle) {
   // the build this page runs, small in the More menu, and a newer one taken when nothing is in progress (16)
   debug.builds = takeNewBuilds({
     say: (line) => sayWhenReady(app, line, "info"),
-    // nothing in the visitor's hands and nothing on its way: the voice idle, no tool armed, no shape being drawn, moved or
-    // reshaped, no save or photo still going to the API or failed and waiting to go again, the camera still
-    atRest: () => (debug.voice?.view().state ?? "idle") === "idle" && tools.mode() === "select" && !tools.busy() && tools.writesInFlight() === 0
-      && tools.unsaved().length === 0 && photosInFlight() === 0 && !app.state.moving,
+    // nothing in the visitor's hands and nothing on its way (16's `nothingInProgress`): the voice idle, no tool armed, no shape
+    // being drawn, moved, reshaped or dragged, no save or photo still going to the API or failed and waiting to go again, the
+    // camera still, and no suggestion waiting for a decision (the nearby proposal's offer)
+    atRest: () => nothingInProgress({ voice: debug.voice?.view().state ?? "idle", mode: tools.mode(), drawing: tools.busy(), dragging: tools.dragging(), writes: tools.writesInFlight(),
+      unsaved: tools.unsaved().length, photos: photosInFlight(), moving: app.state.moving, asking: app.state.suggestion !== null }),
     camera: () => { const c = ground.rig.state(); return { x: c.focus[0], y: c.focus[1], headingDeg: c.heading, distance: c.distance }; },
     selected: () => tools.selected()?.id ?? null,
   }) ?? undefined;

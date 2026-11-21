@@ -74,6 +74,8 @@ export interface DrawTools {
   mode(): Mode;
   /** A shape is being drawn, moved or reshaped right now. */
   busy(): boolean;
+  /** A handle, a ghost or a knob is being dragged (a gesture that took the pointer from the camera). */
+  dragging(): boolean;
   /** Place the armed preset (Place, then a click on the ground): saved with my + and selected. */
   placeDot(p: LatLon): Promise<Submission>;
   /** Press at `from`, drag to `to`, let go: a routed line, saved with my + and selected. */
@@ -1074,7 +1076,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       tool.setMode(way.mode);
       if (type && type.kind === (way.mode === "path" ? "line" : "point")) void tool.pickType(type);
     },
-    setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
+    setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
     voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
     takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(), outlineSuggested: (ids) => tool.outlineSuggested(ids),
