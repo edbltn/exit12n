@@ -495,7 +495,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
 - A grey 3D person on the map at the middle of the view (a Street View pegman's outline, the same on a desk and a
   phone; `?marker=camera` stands it under the camera instead), and no person in the corner (Eric, 11/20); Escape leaves Select
-  several, so a drag pans again. next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
+  several, so a drag pans again. The figure keeps its true 1.75 m at every zoom, never scaled up when far out (Eric, 11/21). next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
   `85-pick-several.mjs` ("Escape leaves Select several").
 - Staging holds a copy of production's proposals and votes (`70-deploy-the-prototype/65-copy-production-to-staging.sh`;
   production is only read). With them a newcomer at phase 1 opens on an empty Top ("Phase 1 of 29"): Eric's call below.
