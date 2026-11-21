@@ -11,10 +11,10 @@ describe("the compact one bar (Eric, 2026-11-21: one consistent bar, limited to 
   it("caps the bar at one named phone width", () => {
     expect(BAR_CAP).toBe(390);
   });
-  it("drops words in one stated order: Add, then the area name last", () => {
+  it("drops Add's word but never leaves the area-name control blank", () => {
     expect(barWordsAt(390)).toEqual({ add: true, name: true });
     expect(barWordsAt(360)).toEqual({ add: false, name: true });
-    expect(barWordsAt(320)).toEqual({ add: false, name: false });
+    expect(barWordsAt(320)).toEqual({ add: false, name: true });
   });
 });
 

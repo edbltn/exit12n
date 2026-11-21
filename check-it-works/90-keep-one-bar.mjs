@@ -49,7 +49,8 @@ for (const w of widths) {
       const range = document.createRange(); range.selectNodeContents(e); const t = range.getBoundingClientRect();
       const words = (e.textContent || "").trim() ? Math.min(t.left - b.x, b.x + b.w - t.right) : null;
       const bordered = parseFloat(s.borderLeftWidth) > 0 && parseFloat(s.borderRightWidth) > 0;
-      return { id: e.id || e.className || e.tagName, tag: e.tagName, type: e.getAttribute("type"), in: where(e), ...b, radius: s.borderRadius, icon: sb ? [sb.width, sb.height] : null, reach: !!at && (at === e || e.contains(at) || at.contains(e)), cut, words, bordered, text: (e.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30) };
+      const glyph = e.querySelector(".glyph")?.getBoundingClientRect();
+      return { id: e.id || e.className || e.tagName, tag: e.tagName, type: e.getAttribute("type"), in: where(e), ...b, radius: s.borderRadius, icon: sb ? [sb.width, sb.height] : null, glyph: glyph ? [glyph.width, glyph.height] : null, textBox: [t.width, t.height], reach: !!at && (at === e || e.contains(at) || at.contains(e)), cut, words, bordered, text: (e.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30) };
     });
     const tb = document.getElementById("toolbar"), rail = document.getElementById("rail");
     return { controls, toolbar: { ...box(tb), scroll: tb.scrollWidth, client: tb.clientWidth }, rail: shows(rail) ? box(rail) : null, cluster: document.getElementById("map-cluster") ? box(document.getElementById("map-cluster")) : null,
@@ -68,12 +69,15 @@ for (const w of widths) {
     say(!tall.length, `${k} ${state}: every control of the bar, the cluster and the line is 44 px high`, tall.map((c) => `${c.id} ${c.h}`).join(", "));
     const round = one.filter((c) => c.radius !== "4px");
     say(!round.length, `${k} ${state}: each has 4 px corners`, round.map((c) => `${c.id} ${c.radius}`).join(", "));
-    const icons = one.filter((c) => c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
-    say(!icons.length, `${k} ${state}: every icon is 18 px`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
+    const icons = one.filter((c) => c.id !== "city-edit" && c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
+    say(!icons.length, `${k} ${state}: every standard icon is 18 px (City Edit's letter mark is deliberately larger)`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
     const rows = new Set(bar.map((c) => Math.round(c.y)));
     say(rows.size === 1 && s.toolbar.h <= 62.5 && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is one row, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
-    const gaps = bar.slice().sort((a, b) => a.x - b.x).map((c, i, l) => (i ? Math.round(c.x - (l[i - 1].x + l[i - 1].w)) : 8)).filter((g) => g < 8);
-    say(!gaps.length, `${k} ${state}: the bar's controls are at least 8 px apart`, `gaps ${gaps}`);
+    const packed = bar.slice().sort((a, b) => a.x - b.x);
+    const gaps = packed.slice(1).map((c, i) => c.x - (packed[i].x + packed[i].w));
+    say(gaps.length === 4 && gaps.every((g) => Math.abs(g - gaps[0]) <= 1), `${k} ${state}: the four bar gaps are equal within 1 px`, `gaps ${gaps.map((g) => g.toFixed(1)).join(", ")}`);
+    const blank = bar.filter((c) => c.textBox[0] < 0.5 && !c.icon && !(c.glyph?.[0] > 0 && c.glyph?.[1] > 0));
+    say(!blank.length, `${k} ${state}: every bar control has visible words or a non-zero icon`, blank.map((c) => c.id).join(", "));
     const shown = s.controls.filter((c) => c.in !== "other" || true);
     const hits = [];
     const groups = [...bar, ...cl, ...line, ...s.controls.filter((c) => c.in === "panel" && c.tag === "BUTTON" && c.reach)];

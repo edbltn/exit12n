@@ -22,7 +22,6 @@ export const BAR_CAP = 390;
 
 /** Which optional words fit in the bar. Add yields before the area's name. */
 export function barWordsAt(width: number): { add: boolean; name: boolean } {
-  if (width < 344) return { add: false, name: false };
   if (width < 376) return { add: false, name: true };
   return { add: true, name: true };
 }
@@ -71,8 +70,8 @@ const MINUS = svg(`<path d="M3 9h12" stroke="currentColor" stroke-width="1.6" fi
 const HOME = svg(`<path d="M2.5 8.5 9 3l6.5 5.5M4.5 7.5V15h3.5v-4h2v4h3.5V7.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
 /** Three lines: the hamburger. */
 const MENU = svg(`<path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/>`);
-/** City Edit's compact favicon mark, inlined so the bar makes no extra request. */
-const CITY_EDIT = `<svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="2" y="2" width="28" height="28" stroke="currentColor" stroke-width="2"/><path d="m7 7 18 18M25 7 7 25" stroke="currentColor" stroke-width="3"/></svg>`;
+/** City Edit's crossword lettering, inlined from its logo so the bar makes no extra request. */
+const CITY_EDIT = `<svg width="36" height="22" viewBox="0 0 72 40" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4">${[0, 18, 36, 54].map((x) => `<rect x="${x + 1}" y="1" width="16" height="16"/><rect x="${x + 1}" y="23" width="16" height="16"/>`).join("")}</g><g fill="currentColor" font-family="ui-monospace, monospace" font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central"><text x="9" y="9">C</text><text x="27" y="9">I</text><text x="45" y="9">T</text><text x="63" y="9">Y</text><text x="9" y="31">E</text><text x="27" y="31">D</text><text x="45" y="31">I</text><text x="63" y="31">T</text></g></svg>`;
 
 /** Make index.html's toolbar the one bar. The hamburger (`#layers-button`, its old id) goes beside the name; the
  *  microphone's slot (`#voice-slot`) is placed, and what it says (`#voice-says`) is the row under the bar, as before. */
@@ -103,7 +102,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   logo.after(more);
   const setWords = () => {
     const words = barWordsAt(Math.min(window.innerWidth, BAR_CAP));
-    toolbar.dataset.barWords = words.name ? (words.add ? "all" : "name") : "icons";
+    toolbar.dataset.barWords = words.add ? "all" : "name";
   };
   window.addEventListener("resize", setWords);
   setWords();
