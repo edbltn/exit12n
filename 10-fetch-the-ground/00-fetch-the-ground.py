@@ -137,6 +137,15 @@ def read_study_area_sources(client: httpx.Client) -> tuple[dict, str, dict, dict
     return ramp, ramp_source, pieces, used
 
 
+def middle_grid_files(area, inner: Box, board_bbox: list[float]) -> list[str]:
+    """The compact Exit 12N board needs no second grid when the inner grid contains it with room to sample."""
+    if area is not None:
+        return ["heights-middle.json"]
+    board = Box(*board_bbox).expanded(4.0)
+    covered = inner.west <= board.west and inner.south <= board.south and inner.east >= board.east and inner.north >= board.north
+    return [] if covered else ["heights-middle.json"]
+
+
 def compact_exit12n_region(region: dict, pieces: dict, streets: dict | None) -> dict:
     """Apply the pinned Exit 12N land and campus boundary using the available street linework."""
     origin = region["origin"]
@@ -248,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
             write_in_the_park(a.out, origin, client, footprints)
     meta = write_grid(a.out, "heights", "ortho.jpg", "inner", arr, actual, jpg, origin,
-                      regionFile="region.json", coarserFiles=["heights-middle.json"])  # the context is not the viewer's
+                      regionFile="region.json", coarserFiles=middle_grid_files(AREA, actual, region["neighbourhood"]["bboxLonLat"]))
     write_grid(a.out, "heights-middle", "ortho-middle.jpg", "middle", marr, mactual, mjpg, origin)
     write_grid(a.out, "heights-context", "ortho-context.jpg", "context", carr, cactual, cjpg, origin)
     site = build_site(ramp, ramp_source, a.margin_m, origin, osm, trees, footprints)

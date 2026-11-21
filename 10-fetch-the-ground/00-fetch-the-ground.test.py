@@ -35,3 +35,23 @@ def test_compact_region_keeps_pinned_street_cuts_when_live_fetch_is_narrow(monke
     fetch.compact_exit12n_region({"origin": origin}, {}, {"ways": []})
     ids = {way["id"] for way in captured[0]["streets"]["ways"]}
     assert {497250990, 497250991, 1320550162} <= ids
+
+
+def test_middle_grid_only_skipped_when_exit12n_board_fits_with_margin():
+    from measure_in_local_metres import Box
+    inner = Box(-1, -1, 1, 1)
+    board = [-.5, -.5, .5, .5]
+    assert fetch.middle_grid_files(None, inner, board) == []
+    assert fetch.middle_grid_files(None, inner, [-1.1, -.5, .5, .5]) == ["heights-middle.json"]
+    assert fetch.middle_grid_files(object(), inner, board) == ["heights-middle.json"]
+
+
+def test_committed_inner_only_metadata_covers_the_committed_board():
+    import json
+    from pathlib import Path
+    from measure_in_local_metres import Box
+    data = Path(__file__).parent / "data"
+    meta = json.loads((data / "heights.json").read_text())
+    region = json.loads((data / "region.json").read_text())
+    assert meta.get("coarserFiles") == []
+    assert fetch.middle_grid_files(None, Box(*meta["bbox"]), region["neighbourhood"]["bboxLonLat"]) == []
