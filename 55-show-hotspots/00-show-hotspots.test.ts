@@ -124,3 +124,29 @@ describe("the Hotspots view in the panes' one system (Eric, 2026-11-21: every pa
     expect(view({ rows: [], hotspots: 0, emptyWords: "Draw and vote; hotspots appear here." })).toMatch(/<p class="pane-hint" id="hotspots-empty">Draw and vote; hotspots appear here\.<\/p>/);
   });
 });
+
+describe("the list of every proposal, out of the menu and into Top proposals (Eric, 2026-11-21)", () => {
+  const rows = [
+    { id: "a", name: "Bench <b>", author: "Maya", net: 3, color: "#0a0", hidden: false, on: true },
+    { id: "b", name: "Tree", author: "you", net: -1, color: "#a00", hidden: true, on: false },
+  ];
+  it("is one section of proposal rows, each with by whom, its count and the eye that hides it for me", async () => {
+    const { proposalsPaneHtml } = await import("./00-show-hotspots");
+    const html = proposalsPaneHtml(rows);
+    expect(paneFaults(html)).toEqual([]);
+    expect(html).toMatch(/^<section class="pane-section" id="all-proposals"><h3 class="pane-label">All proposals · 2<\/h3>/);
+    expect(html).toMatch(/<button type="button" class="pane-row proposal-open" data-kind="proposal" id="proposal-open-a" data-id="a" title="Select it and fly there" aria-current="true">/);
+    expect(html).toContain("Bench &lt;b&gt;");
+    expect(html).toMatch(/<span class="by">Maya<\/span>/);
+    expect(html).toMatch(/<span class="count">\+3<\/span>/);
+    expect(html).toMatch(/<button type="button" class="icon-btn eye" id="proposal-eye-a" data-id="a" aria-pressed="false" aria-label="Hide Bench &lt;b&gt; for you"/);
+    expect(html).toMatch(/class="pane-row proposal-open hidden-for-me"[^>]*id="proposal-open-b"/);
+    expect(html).toMatch(/id="proposal-eye-b" data-id="b" aria-pressed="true" aria-label="Show Tree for you"/);
+  });
+  it("offers the hidden ones back in one row, only while any is hidden; with nothing to list it is not drawn", async () => {
+    const { proposalsPaneHtml } = await import("./00-show-hotspots");
+    expect(proposalsPaneHtml(rows)).toMatch(/<button type="button" class="pane-row" data-kind="do" id="show-all-proposals">.*Show the 1 hidden/);
+    expect(proposalsPaneHtml(rows.slice(0, 1))).not.toContain("show-all-proposals");
+    expect(proposalsPaneHtml([])).toBe("");
+  });
+});

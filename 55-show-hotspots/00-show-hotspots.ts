@@ -133,6 +133,21 @@ export function proposalsHeadHtml(count: number, hidden: number): string {
   return `<div class="proposals-head"><span class="muted">${count} on the map${hidden ? ` · ${hidden} hidden` : ""}</span>${hidden ? `<button type="button" class="textbtn" id="show-all-proposals">Show all</button>` : ""}</div>`;
 }
 
+/** The same list in the panes' one system (Eric, 2026-11-21: "the proposal list out of the menu and into the view that
+ *  owns it"): one section of Top proposals, "All proposals" with their number, each a proposal row (its swatch, its
+ *  name, by whom, its count) whose one small button is the eye that hides it for this viewer; a hidden one stays,
+ *  dimmed; while any is hidden one more row brings them back. With nothing to list the section is not drawn. */
+export function proposalsPaneHtml(rows: readonly { id: string; name: string; author: string; net: number; color: string; hidden: boolean; on: boolean }[]): string {
+  if (!rows.length) return "";
+  const hidden = rows.filter((r) => r.hidden).length;
+  return sectionHtml({ label: `All proposals · ${rows.length}`, id: "all-proposals", rows: [
+    ...rows.map((o) => proposalRow({ id: `proposal-open-${o.id}`, cls: `proposal-open${o.hidden ? " hidden-for-me" : ""}`, attrs: `data-id="${escapeHtml(o.id)}" title="Select it and fly there"`,
+      color: o.color, name: o.name, by: o.author, count: `${o.net > 0 ? "+" : o.net < 0 ? "−" : ""}${Math.abs(o.net)}`, current: o.on,
+      actionHtml: `<button type="button" class="icon-btn eye" id="proposal-eye-${escapeHtml(o.id)}" data-id="${escapeHtml(o.id)}" aria-pressed="${o.hidden}" aria-label="${o.hidden ? "Show" : "Hide"} ${escapeHtml(o.name)} for you" title="${o.hidden ? "Hidden for you: show it again" : "Hide it for you"}">${o.hidden ? EYE_SHUT : EYE}</button>` })),
+    hidden ? doRow({ id: "show-all-proposals", label: `Show the ${hidden} hidden` }) : "",
+  ] });
+}
+
 /** Where the Hotspots window's minimised state is kept between visits ("1" minimised; the key of the fold it replaced). */
 export const FOLD_KEY = "exit12n.hotspots.folded";
 
@@ -714,6 +729,15 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
     const have = new Set(listed.map((s) => s.id));
     const rows = byVotes([...listed, ...(opts.hiddenOfMine?.() ?? []).filter((s) => !have.has(s.id)) as typeof listed]);
     const nHidden = rows.filter((s) => hidden?.has(s.id) || mineHidden.has(s.id)).length;
+    const toggleEye = (id: string) => { if (mineHidden.has(id)) { void opts.showAgain?.(id); return; } if (!hidden) return; if (hidden.has(id)) hidden.show(id); else hidden.hide(id); };
+    // where the chrome keeps the one panel, the list is a section of Top proposals (86 stands the slot there), in the panes' system
+    if (ground.controls.panel) {
+      renderKeepingFocus(listSlot, proposalsPaneHtml(rows.map((s) => ({ id: s.id, name: nameOf(s), author: authorOf(s), net: netVotes(s), color: typeColor(s.typeId), hidden: !!hidden?.has(s.id) || mineHidden.has(s.id), on: s.id === app.state.selectedSubmissionId }))));
+      listSlot.querySelectorAll<HTMLElement>(".proposal-open[data-id]").forEach((r) => r.addEventListener("click", () => openProposal(r.dataset.id!)));
+      listSlot.querySelectorAll<HTMLElement>(".eye[data-id]").forEach((b) => b.addEventListener("click", () => toggleEye(b.dataset.id!)));
+      listSlot.querySelector("#show-all-proposals")?.addEventListener("click", () => hidden?.showAll());
+      return;
+    }
     renderKeepingFocus(listSlot, proposalsHeadHtml(rows.length, nHidden)
       + (rows.length ? `<div class="rows list">${rows.map((s) => proposalRowHtml({ id: s.id, name: nameOf(s), author: authorOf(s), net: netVotes(s), color: typeColor(s.typeId),
         hidden: !!hidden?.has(s.id) || mineHidden.has(s.id), on: s.id === app.state.selectedSubmissionId })).join("")}</div>` : `<p class="empty">Nothing on the map yet.</p>`));
@@ -728,7 +752,8 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   function openProposal(id: string) {
     const s = listed.find((x) => x.id === id);
     if (!s) return;
-    fromView = { id, scroll: listSlot.closest<HTMLElement>(".popover")?.scrollTop ?? 0 };
+    // (in the panel the list is in Top proposals and the way back is the history's: nothing is reopened)
+    fromView = ground.controls.panel ? null : { id, scroll: listSlot.closest<HTMLElement>(".popover")?.scrollTop ?? 0 };
     opts.selectDrawing?.(id);
     let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
     for (const [x, y] of s.coords) { w = Math.min(w, x); e = Math.max(e, x); so = Math.min(so, y); n = Math.max(n, y); }

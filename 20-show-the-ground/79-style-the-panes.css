@@ -191,3 +191,9 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
 a.pane-row[data-kind] { text-decoration: none; cursor: pointer; }
 a.pane-row[data-kind]:hover { background: var(--hover-bg); }
 #rail[data-panel] #hotspot-card:not([hidden]) { display: block; }
+/* the list of every proposal is a section of Top proposals (55's proposalsPaneHtml); the menu's folded group it left is not drawn */
+#rail[data-panel] #view-proposals { display: none; }
+#panel-top > #view-proposals-list:not(:empty) { margin-top: var(--pane-gap); }
+.pane-row[data-kind].hidden-for-me .label { opacity: .45; }
+.pane-row-with-action > .icon-btn.eye { color: var(--ink-strong); }
+.pane-row-with-action > .icon-btn.eye[aria-pressed="true"] { color: var(--ink-quiet); }

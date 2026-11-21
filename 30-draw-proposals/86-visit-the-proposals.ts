@@ -433,6 +433,8 @@ function wireThePanel(w: PanelWiring): Visits {
   // ── the views drawn here: Top, Mine, the joint ──
   const topHost = Object.assign(document.createElement("div"), { id: "top-view" }), mineHost = Object.assign(document.createElement("div"), { id: "mine-content" }), jointHost = Object.assign(document.createElement("div"), { id: "joint-view" });
   shell.hosts.top.appendChild(topHost); shell.hosts.mine.prepend(mineHost); shell.hosts.joint.appendChild(jointHost); // Mine's list stands before the sign-in row, which 80 appends
+  // the list of every proposal leaves the menu for the view that owns it (Eric, 2026-11-21): a section of Top proposals (55 fills the slot)
+  shell.hosts.top.appendChild(chrome.viewSlots.proposals);
   const colour = (s: Submission) => typeColor(s.typeId);
   const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark });
   const report = (e: unknown, what: string) => app.report(e, what);
