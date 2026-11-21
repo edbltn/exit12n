@@ -142,6 +142,8 @@ def hold(rule: dict, whole: dict, across: dict, U: np.ndarray, V: np.ndarray) ->
     for name, place, entire in [*[(n, p, True) for n, p in whole.items()], *[(n, p, False) for n, p in across.items()]]:
         shape = place if entire else place.intersection(band(edges, U, V))
         sides = ('west', 'east', 'south', 'north') if entire else ('west', 'east')
+        if not len(coords_of(shape)):
+            continue
         reach = extent(coords_of(shape), U, V)
         for side in sides:
             outward = -1 if side in ('west', 'south') else 1
@@ -152,8 +154,9 @@ def hold(rule: dict, whole: dict, across: dict, U: np.ndarray, V: np.ndarray) ->
 
 
 def coords_of(shape) -> np.ndarray:
+    """Outer-ring vertices of a polygon's parts; anything else (an empty cut, a touching line) has none."""
     parts = getattr(shape, 'geoms', [shape])
-    return np.array([c for p in parts for c in p.exterior.coords])
+    return np.array([c for p in parts if p.geom_type == 'Polygon' and not p.is_empty for c in p.exterior.coords]).reshape(-1, 2)
 
 
 def build(region=None, pieces=None, streets=None) -> dict:
@@ -177,7 +180,7 @@ def build(region=None, pieces=None, streets=None) -> dict:
     edges, extensions = hold({**rule, 'north': max(rule['north'], north_block['north'])},
                              {name: places[name] for name in WHOLE}, {name: places[name] for name in ACROSS}, U, V)
     for side, ext in extensions.items():
-        ext['byM'] = abs(edges[side] - rule[side]) - (north_block['byM'] if side == 'north' else 0)
+        ext['byM'] = abs(edges[side] - rule[side]) - (max(north_block['byM'], 0.0) if side == 'north' else 0)
     # Option B, costed but not built: the same rule stretched to take the piers and the campus to W 114th whole.
     stretched, stretched_by = hold(rule, places, {}, U, V)
     held = {name: places[name] for name in WHOLE}
@@ -200,7 +203,7 @@ def build(region=None, pieces=None, streets=None) -> dict:
     hood['bboxLonLat'] = [*lon_lat_of(*shape.bounds[:2], origin), *lon_lat_of(*shape.bounds[2:], origin)]
     hood['areaKm2'] = round(shape.area / 1e6, 6)
     moved = ', '.join([f"{side} by {ext['byM']:.1f} m for {ext['place']}" for side, ext in extensions.items()]
-                      + [f"north by {north_block['byM']:.1f} m, one block to midway between W 130th and W 131st"])
+                      + ([f"north by {north_block['byM']:.1f} m, one block to midway between W 130th and W 131st"] if north_block['byM'] > 0 else []))
     hood['pieces'] = [{'name': 'street-grid rectangle',
                        'source': f"release 14's grid extremes plus half blocks ({halves['avenueHalfM']:.1f} m, {halves['streetHalfM']:.1f} m); moved {moved}",
                        'cells': round(shape.area / 4), 'touchesOthers': False}]
