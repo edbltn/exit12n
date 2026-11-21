@@ -101,6 +101,7 @@ Each lever on its own:
 - `18-profile-startup.ts`: Expose opt-in startup spans, long tasks and resource timings with `?profile=1` (test beside it).
 - `20-load-the-ground.ts`: Load the height grids finest first (int16 centimetres, or float32 from older data) and sample them: bilinear heights from the finest grid at a point, cell to lat/lon to metres (test beside it).
 - `21-restore-height-differences.ts`: Restore the exact signed height samples from a production `.delta.i16` grid before centimetre decoding (round-trip test in 00-set-up/25).
+- `22-restore-street-buffers.ts`: Restore production street byte lanes to the original interleaved buffers before mesh decoding; name the matching prefetched files (test beside it).
 - `25-mark-the-region.ts`: Load the study areas, tell each point's tier (`tierAt`: 0 inside the easement's outline, 1 the neighbourhood, 2 off the board), build the two signed distance fields the shading reads and hand the shaders the outlines' segments; its distance-to-polyline helper also serves step 30's click test (test beside it).
 - `26-measure-nearby-edges.ts`: Build Exit 12N's distance fields from nearby edges shared by 16×16 texel tiles; preserve every float, including holes and clamp boundaries. Riverside keeps 25's existing calculation (test beside it).
 - `30-shape-the-terrain.ts`: Cut a height grid into terrain tiles with skirts and an index buffer per stride, with a hole where a finer grid draws and nothing off the board, and pick each tile's stride from its distance to the camera (test beside it).

@@ -59,7 +59,7 @@ Put the prototype on the web for the workshop: the votes API on Cloud Run with i
 
 ## How the pieces talk
 
-Production Exit 12N data is packed without changing its values: `25-pack-height-differences.ts` compresses height differences and `26-pack-json-data.ts` adds gzip JSON copies. The loader inflates those copies before parsing them.
+Production Exit 12N data is packed without changing its values: `25-pack-height-differences.ts` compresses height differences, `26-pack-json-data.ts` adds gzip JSON copies, and `27-pack-street-buffers.ts` groups matching street bytes before gzip. The loader inflates those copies before parsing them.
 
 A published page starts with `03-load-the-build.ts`, written into `index.html`: it finds out which build is live (the fast lane's signed pointer where an environment has one, else `build.json` beside the page, else the build the page was published with) and loads it under its integrity; the dev server loads the entry directly.
 

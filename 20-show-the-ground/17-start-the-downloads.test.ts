@@ -81,9 +81,9 @@ describe("downloadEarly", () => {
 });
 
 describe("the second download wave", () => {
-  it.each([true, false])("starts when heights arrive; photo enabled=%s", async (photo) => {
+  it.each([[true, false], [false, false], [false, true]])("starts when heights arrive; photo=%s production=%s", async (photo, prod) => {
     vi.resetModules();
-    vi.stubEnv("VITE_AREA", "");
+    vi.stubEnv("VITE_AREA", ""); vi.stubEnv("PROD", prod);
     vi.useFakeTimers();
     let photos = 0;
     vi.stubGlobal("Image", class { constructor() { photos++; } crossOrigin = ""; src = ""; onload = null; onerror = null; });
@@ -104,7 +104,7 @@ describe("the second download wave", () => {
       expect(download.mock.calls.some(([url]) => url === "/scan/surfaces-ground.i16.gz")).toBe(false);
       finishHeights();
       for (let i = 0; i < 20; i++) await Promise.resolve();
-      expect(download.mock.calls.some(([url]) => url === "/scan/surfaces-ground.i16.gz")).toBe(true);
+      expect(download.mock.calls.some(([url]) => url === `/scan/surfaces-ground${prod ? ".planes" : ""}.i16.gz`)).toBe(true);
       expect(photos).toBe(photo ? 1 : 0);
     } finally {
       vi.useRealTimers(); vi.unstubAllEnvs();

@@ -5,6 +5,7 @@
 // from their `.gz` sibling and inflated in the browser when the server did not do it.
 import { z } from "zod";
 import { dataUrl, groundViewName } from "./12-know-the-area";
+import { restoreStreetBuffers } from "./22-restore-street-buffers";
 
 /** Exit 12N's lossless loading profile. A build-time constant keeps other areas' shipped code unchanged. */
 export const COMPACT_STARTUP = !import.meta.env.VITE_AREA;
@@ -253,6 +254,10 @@ export async function fetchBinary(url: string): Promise<ArrayBuffer> {
     r = await fetchPresent(url);
   }
   const bytes = new Uint8Array(await r.arrayBuffer());
+  if (COMPACT_STARTUP && /surfaces-(ground|lines)\.planes\.(i16|u16)$/.test(url)) {
+    const raw = isGzip(bytes) ? new Uint8Array(await gunzip(bytes)) : bytes;
+    return restoreStreetBuffers(raw, url.endsWith(".i16") ? 8 : 2).buffer;
+  }
   return isGzip(bytes) ? gunzip(bytes) : bytes.buffer;
 }
 

@@ -59,3 +59,14 @@ it("does not rewrite API requests or build-update checks", async () => {
     expect(fetcher).toHaveBeenLastCalledWith(url);
   }
 });
+it("restores the prefetched production street bytes before the mesh reader", async () => {
+  const m = await loader();
+  const raw = new Uint8Array([0, 128, 255, 127, 255, 255, 12, 0, 0, 0, 253, 255, 244, 1, 6, 0]);
+  const planes = new Uint8Array(raw.length);
+  for (let lane = 0; lane < 8; lane++) for (let i = 0; i < 2; i++) planes[lane * 2 + i] = raw[i * 8 + lane]!;
+  const fetcher = vi.fn(async () => new Response(gzipSync(planes))); vi.stubGlobal("fetch", fetcher);
+  const url = m.SCAN_DATA_URL + "surfaces-ground.planes.i16";
+  await m.downloadEarly(url + ".gz");
+  expect(new Uint8Array(await m.fetchBinary(url))).toEqual(raw);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

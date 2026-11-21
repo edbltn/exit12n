@@ -562,3 +562,5 @@ New Exit 12N visitors open at the latest phase. That automatic view follows thei
 - Exit 12N's renderer and picker share immutable startup downloads instead of fetching the larger restored site/street data repeatedly; each reader still gets its own data, and failed downloads retry (Eric, 11/21).
 
 - Exit 12N production JSON downloads use lossless gzip copies; early metadata and later readers receive the exact original data, with no geography or picture change. Development and Riverside keep their existing transport (Eric, 11/21).
+
+- Exit 12N production street buffers group matching bytes before gzip and restore the original buffers before drawing. Every vertex, triangle, class and delta survives unchanged; prefetch uses the packed filenames (Eric, 11/21).

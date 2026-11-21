@@ -7,6 +7,7 @@
 // images, started the way a page preloads one: the browser holds the request and the step's own request for the same address
 // joins it.
 import { COMPACT_STARTUP, GROUND_PHOTO, GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
+import { streetWireName } from "./22-restore-street-buffers";
 import { startTheTextures } from "./42-texture-the-surfaces";
 import { startTheTreeModels } from "./55-raise-the-structures";
 
@@ -59,7 +60,7 @@ export function startTheDownloads(): void {
   const first = Promise.allSettled([startTheGrid("heights.json"), downloadEarly(GROUND_DATA_URL + "region.json", "high")]);
   const second = () => {
     for (const f of GROUND_FILES.slice(1)) void downloadEarly(GROUND_DATA_URL + f, "low");
-    for (const f of SCAN_FILES) void downloadEarly(SCAN_DATA_URL + f, "low");
+    for (const f of SCAN_FILES) void downloadEarly(SCAN_DATA_URL + (COMPACT_STARTUP && import.meta.env.PROD ? streetWireName(f) : f), "low");
     void startTheTextures();
     startTheTreeModels();
   };
