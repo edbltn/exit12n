@@ -12,7 +12,7 @@
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { FEATURES } from "./12-know-the-area";
-import { doRow, dressRow, goRow, sectionHtml, valueRow } from "./78-build-a-pane";
+import { doRow, dressRow, sectionHtml, valueRow } from "./78-build-a-pane";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
 const ACCOUNT_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="5.5" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
@@ -95,8 +95,8 @@ export function typedOver(field: Typed | null, saved: string): Typed | null {
  *  reveal / edit my name and see my votes"). Signed out, where the server can sign in, it starts with the view's one
  *  primary action, Sign in with Google (and says nothing of why: "that's obvious / implied"); then You: my name, a field
  *  that changes it here (Save shows once it differs), and signed in my email; then the place my votes are stood in (86
- *  draws that list: it was Mine's, and Mine's address lands here); and signed in, Account: Log out, and Admin for the
- *  admin alone. */
+ *  draws that list: it was Mine's, and Mine's address lands here); and signed in, Account: Log out; then, for the
+ *  admin alone, the place of the Admin section (85 draws it: "it's just my account panel if it's me"). */
 export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name: string; email: string | null; admin: boolean }): string {
   const signIn = !o.signedIn && o.canSignIn ? `<div class="pane-actions peek-keep" id="sign-in-action"><button type="button" class="btn primary wide" id="panel-sign-in-button">Sign in with Google</button></div>` : "";
   const you = sectionHtml({ label: "You", id: "account-you", rows: [
@@ -105,9 +105,10 @@ export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name
   ] });
   const account = o.signedIn ? sectionHtml({ label: "Account", id: "account-actions", rows: [
     doRow({ id: "log-out", label: "Log out", attrs: `title="Sign out on this browser"` }),
-    o.admin ? goRow({ id: "account-admin", label: "Admin" }) : "",
   ] }) : "";
-  return `${signIn}${you}<div class="pane-part" id="account-votes"></div>${account}`;
+  // the admin's own section, last: 85 fills this place (the mode's switch, the turns, Show every proposal, Debug)
+  const admin = o.signedIn && o.admin ? `<div class="pane-part" id="account-admin"></div>` : "";
+  return `${signIn}${you}<div class="pane-part" id="account-votes"></div>${account}${admin}`;
 }
 
 /** A signed-out load opens a closeable panel view, rather than a freestanding prompt. Not over a shared link: an
@@ -206,7 +207,6 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
       host.querySelector("#panel-sign-in-button")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
       // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
       host.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
-      host.querySelector("#account-admin")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-admin")));
       window.dispatchEvent(new Event("exit12n-account-drawn")); // 86 stands the list of my votes in its place
       return true;
     };

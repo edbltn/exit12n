@@ -4,12 +4,14 @@
 // through the API's stand-in for Google, as who the address names: ?fakeSub=, ?fakeEmail=).
 //   Prompt: signed out, the panel opens its closeable Sign in view once on every load; closing it leaves the browser
 //     signed out until the next reload.
-//   Signed out: "Sign in" is offered; no Log out, no Admin, no debug panel, no trash anywhere.
+//   Signed out: "Sign in" is offered; no Log out, no Admin section, no debug panel, no trash anywhere.
 //   Carried over: I place a bench signed out, then sign in as a new account: the same user, the same phase, the bench
 //     still mine ("the logged-out state carried over to a new account").
-//   Not an admin: signed in with another address, Log out shows and Admin does not; the API refuses my delete (403).
-//   Admin: signed in with the admin's address, the Admin toggle shows, pressed; the debug panel says my phase, objects
-//     placed, votes cast and user id; every proposal in Top has a trash.
+//   Not an admin: signed in with another address, Log out shows and the Admin section (switch, turns, Show every
+//     proposal, Debug) does not, nowhere in the page; the API refuses my delete (403).
+//   Admin: signed in with the admin's address, the account view itself carries the Admin section (no separate view):
+//     the toggle, pressed, the turn stepper (it steps the map's turn and leaves my stored turn alone) and Show every
+//     proposal; the debug panel says my phase, objects placed, votes cast and user id; every proposal in Top has a trash.
 //   Toggle: Admin off takes the debug panel and every trash out of the DOM; on brings them back.
 //   Trash: the trash on another voter's proposal (with two more votes) removes it from the map's list and the API.
 //   Undo: Undo puts it back with every vote as it was (the API's row equal to the one before); Redo removes it again;
@@ -53,17 +55,15 @@ const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame
 
 // A control by id wherever the bar has put it: in the bar, or in the hamburger (opened to reach it, then closed again).
 const SHOWS = (id) => { const e = document.getElementById(id); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
-// A control is reached by opening the view of the window it stands in: the person's (Sign in or Account), Admin (from
-// Account), or else the hamburger's menu.
+// A control is reached by opening the view of the window it stands in: the person's (Sign in or Account, which holds
+// the admin's section too), or else the hamburger's menu.
 async function reach(p, id) {
   if (await p.evaluate(SHOWS, id)) return true;
   if (!(await p.evaluate((id) => !!document.getElementById(id), id))) return false;
-  const where = await p.evaluate((id) => { const e = document.getElementById(id); return e.closest("#panel-admin") ? "admin" : e.closest("#panel-account, #panel-sign-in") ? "you" : "menu"; }, id);
+  const where = await p.evaluate((id) => { const e = document.getElementById(id); return e.closest("#panel-account, #panel-sign-in") ? "you" : "menu"; }, id);
   if (where === "menu") await p.evaluate(() => { const m = document.getElementById("layers"); if (m?.hidden) document.getElementById("layers-button")?.click(); });
   else {
     await p.evaluate(() => { if (!["account", "sign-in"].includes(document.getElementById("rail")?.dataset.view)) document.getElementById("bar-account-button")?.click(); });
-    await settled(p);
-    if (where === "admin") await p.evaluate(() => document.getElementById("account-admin")?.click());
   }
   await settled(p);
   await p.evaluate(() => { const r = document.getElementById("rail"); if (r?.dataset.detent === "peek") document.getElementById("panel-handle")?.click(); });
@@ -72,7 +72,8 @@ async function reach(p, id) {
 }
 const closeMenu = (p) => p.evaluate(() => { const m = document.getElementById("layers"); if (m && !m.hidden) document.getElementById("layers-button")?.click(); });
 const box = (p, id) => p.evaluate((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; }, id);
-const adminBits = (p) => p.evaluate(() => ({ toggle: !!document.getElementById("admin-toggle"), debug: !!document.getElementById("admin-debug"), trash: document.querySelectorAll(".admin-trash").length }));
+const adminBits = (p) => p.evaluate(() => ({ toggle: !!document.getElementById("admin-toggle"), debug: !!document.getElementById("admin-debug"), trash: document.querySelectorAll(".admin-trash").length, section: !!document.getElementById("account-admin"), turns: !!document.getElementById("phase-next"), showAll: !!document.getElementById("top-show-all"), view: !!document.getElementById("panel-admin") }));
+const noAdmin = (b) => !b.toggle && !b.debug && b.trash === 0 && !b.section && !b.turns && !b.showAll && !b.view;
 const session = (p) => p.evaluate(async () => {
   const h = { "X-Voter-Id": localStorage.getItem("exit12n.deviceId") }, t = localStorage.getItem("exit12n.session");
   if (t) h.Authorization = `Bearer ${t}`;
@@ -150,7 +151,7 @@ async function runAt(kind) {
     if (phone && has) { const b = await box(page, "panel-sign-in-button"); if (b && (b.w < 44 || b.h < 44)) small.push(`panel-sign-in-button ${b.w}x${b.h}`); }
     await shot(page, tag("1-signed-out"));
     await closeMenu(page);
-    say(tag("Signed out"), has && !out && !bits.toggle && !bits.debug && bits.trash === 0, "Sign in offered; no Log out, Admin, debug panel or trash", `sign-in ${has}, log-out ${out}, ${JSON.stringify(bits)}`);
+    say(tag("Signed out"), has && !out && noAdmin(bits), "Sign in offered; no Log out, Admin section, debug panel or trash", `sign-in ${has}, log-out ${out}, ${JSON.stringify(bits)}`);
   });
   await step(tag("Carried over"), async () => {
     const before = (await session(page)).me, voter = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
@@ -172,7 +173,7 @@ async function runAt(kind) {
     const own = [...created.keys()][0], refused = own ? await asMe(page, "DELETE", `/admin/submissions/${own}`) : 403;
     const prompt = await page.evaluate(() => document.getElementById("rail")?.dataset.view === "sign-in");
     if (prompt) say(tag("Prompt"), false, "", "the Sign in view still shows to someone signed in");
-    say(tag("Not an admin"), out && !bits.toggle && !bits.debug && bits.trash === 0 && refused === 403, "Log out shows, no Admin, no trash; the API refuses a delete with 403", `log-out ${out}, ${JSON.stringify(bits)}, delete ${refused}`);
+    say(tag("Not an admin"), out && noAdmin(bits) && refused === 403, "Log out shows, no Admin section (switch, turns, Show every proposal, Debug), no trash; the API refuses a delete with 403", `log-out ${out}, ${JSON.stringify(bits)}, delete ${refused}`);
   });
   await ctxA.close();
 
@@ -193,20 +194,24 @@ async function runAt(kind) {
     const me = (await session(page)).me;
     const has = await reach(page, "admin-toggle"), pressed = await page.evaluate(() => document.getElementById("admin-toggle")?.getAttribute("aria-pressed"));
     if (phone && has) { const b = await box(page, "admin-toggle"); if (b && (b.w < 44 || b.h < 44)) small.push(`admin-toggle ${b.w}x${b.h}`); }
+    // the admin's controls are the account view's own section: no separate view, no row that opens one
+    const inAccount = await page.evaluate(() => !!document.getElementById("admin-toggle")?.closest("#panel-account") && !!document.getElementById("account-admin")?.closest("#panel-account") && !document.getElementById("panel-admin") && !document.querySelector('#panel-account [data-kind="go"]'));
     await shot(page, tag("3-admin-toggle"));
-    await closeMenu(page);
-    await openTop();
-    // New admins also start at zero. Browse turn 1 to inspect others' first placements,
-    // using the real control without changing the admin's stored placement count.
+    // New admins also start at zero. Browse turn 1 to inspect others' first placements, with the real control in the
+    // account view, without changing the admin's stored placement count.
+    const stepper = await reach(page, "phase-next"), allSwitch = await reach(page, "top-show-all");
     await page.locator("#phase-next").click();
     await need(page, "the admin viewing turn 1", () => window.exit12n.tools.topMap()?.phase === 1);
     if ((await session(page)).me.phase !== me.phase) throw new Error("viewing another turn changed the stored turn");
     const debug = await page.evaluate(() => document.getElementById("admin-debug")?.textContent ?? "");
+    await shot(page, tag("4-admin-account"));
+    await closeMenu(page);
+    await openTop();
     const rows = await page.evaluate(() => [...document.querySelectorAll("#panel-top .top-row")].map((r) => r.dataset.id));
     const trashed = await page.evaluate(() => [...document.querySelectorAll("#panel-top .admin-trash")].map((b) => b.dataset.id));
     const says = [`${me.phase}`, `${me.placements}`, `${me.votes}`, me.userId].every((t) => debug.includes(t)) && /turn/i.test(debug);
-    await shot(page, tag("4-admin-top-and-debug"));
-    say(tag("Admin"), me.admin && has && pressed === "true" && says && rows.length > 0 && rows.every((id) => trashed.includes(id)), `Admin shows, pressed; the debug panel says phase ${me.phase}, ${me.placements} placed, ${me.votes} votes and the user id; ${trashed.length} of ${rows.length} rows have a trash`, `me ${JSON.stringify(me)}, toggle ${has} pressed ${pressed}, debug "${debug.slice(0, 200)}", rows ${rows.length}, trash ${trashed.length}`);
+    await shot(page, tag("4-admin-top"));
+    say(tag("Admin"), me.admin && has && pressed === "true" && inAccount && stepper && allSwitch && says && rows.length > 0 && rows.every((id) => trashed.includes(id)), `the Admin section is the account view's, pressed, with the turns and Show every proposal; the debug panel says phase ${me.phase}, ${me.placements} placed, ${me.votes} votes and the user id; ${trashed.length} of ${rows.length} rows have a trash`, `me ${JSON.stringify(me)}, toggle ${has} pressed ${pressed}, in the account view ${inAccount}, turns ${stepper}, show all ${allSwitch}, debug "${debug.slice(0, 200)}", rows ${rows.length}, trash ${trashed.length}`);
   });
   await step(tag("Toggle"), async () => {
     await reach(page, "admin-toggle"); await page.evaluate(() => document.getElementById("admin-toggle").click()); await closeMenu(page); await settled(page);
@@ -245,7 +250,7 @@ async function runAt(kind) {
     await closeMenu(page);
     const refused = await fetch(`${api}/admin/submissions/${truck.id}`, { method: "DELETE", headers: { "X-Voter-Id": "check89-old-session", Authorization: `Bearer ${old}` } }).then((r) => r.status);
     await shot(page, tag("8-logged-out"));
-    say(tag("Log out"), has && !bits.toggle && !bits.debug && bits.trash === 0 && refused === 401 && (await there()), "Sign in is back; no Admin, debug panel or trash; the old session is refused (401)", `sign-in ${has}, ${JSON.stringify(bits)}, old session ${refused}`);
+    say(tag("Log out"), has && noAdmin(bits) && refused === 401 && (await there()), "Sign in is back; no Admin, debug panel or trash; the old session is refused (401)", `sign-in ${has}, ${JSON.stringify(bits)}, old session ${refused}`);
   });
   if (phone) say(tag("Targets"), small.length === 0, "Sign in, Log out, Admin and the trash are each at least 44 px both ways", small.join(", "));
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

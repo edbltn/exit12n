@@ -36,12 +36,12 @@ describe("the top proposals", () => {
   });
 });
 
-import { topViewHtml, inheritedWords } from "./84-list-the-top-proposals";
+import { topViewHtml, inheritedWords, phaseStepperRow } from "./84-list-the-top-proposals";
 import { paneFaults, paneOutline } from "@show-the-ground/78-build-a-pane";
 
 describe("the Top view", () => {
   const rows = [{ id: "a", name: "Bench", net: 5, inherited: 2, color: "#0a0" }, { id: "b", name: "Tree", net: 1, inherited: 0, color: "#0a0" }];
-  const view = (o: Partial<Parameters<typeof topViewHtml>[0]> = {}) => topViewHtml({ rows, current: null, phase: 3, maxPhase: 5, phases: true, approximate: false, showAll: false, admin: false, ...o });
+  const view = (o: Partial<Parameters<typeof topViewHtml>[0]> = {}) => topViewHtml({ rows, current: null, phase: 3, maxPhase: 5, phases: true, approximate: false, admin: false, ...o });
   it("says a count with its inherited votes: +5, 2 inherited", () => {
     expect(inheritedWords(5, 2)).toBe("+5, 2 inherited");
     expect(inheritedWords(5, 0)).toBe("+5");
@@ -62,25 +62,20 @@ describe("the Top view", () => {
     expect(html.match(/<p class="pane-hint"/g)).toHaveLength(1);
     expect(view({ phases: false })).not.toMatch(/top-where|turn \d/i);
   });
-  it("lets the admin step the phases, in a section of its own at the view's foot: Turn 3 of 5, a button each way, each disabled at its end", () => {
+  it("has no admin section of its own: the stepper and Show every proposal are the account view's (Eric, 2026-11-21)", () => {
     const html = view({ admin: true });
-    expect(html).toMatch(/<h3 class="pane-label">Admin<\/h3>/);
-    expect(html.indexOf("top-row-2")).toBeLessThan(html.indexOf("phase-prev"));
-    expect(html).toContain("Turn 3 of 5");
-    expect(html).toMatch(/id="phase-prev"(?![^>]*disabled)/);
-    expect(html).toMatch(/id="phase-next"(?![^>]*disabled)/);
-    expect(view({ admin: true, phase: 0 })).toMatch(/id="phase-prev"[^>]*disabled/);
-    expect(view({ admin: true, phase: 5 })).toMatch(/id="phase-next"[^>]*disabled/);
-  });
-  it("has no stepper with phases off or one phase, and says when the result is approximate", () => {
-    expect(view({ admin: true, phase: 0, maxPhase: 0 })).not.toMatch(/phase-prev/);
-    expect(view({ admin: true, phases: false })).not.toMatch(/phase-prev/);
+    expect(html).not.toMatch(/phase-prev|phase-next|top-show-all|pane-stepper|top-admin|>Admin</);
+    expect(view({ admin: true, approximate: true }).match(/<p class="pane-hint"/g)).toHaveLength(1);
     expect(view({ approximate: true })).toMatch(/approximate/i);
-    expect(view({ approximate: true }).match(/<p class="pane-hint"/g)).toHaveLength(1);
   });
-  it("offers the admin Show every proposal, a switch, pressed when on", () => {
-    expect(view({ admin: true, showAll: true })).toMatch(/<button type="button" class="pane-row" data-kind="switch" id="top-show-all" aria-pressed="true"/);
-    expect(view({ admin: true })).toContain("Show every proposal");
+  it("says the stepper row the account view draws: Turn 3 of 5, a button each way, each disabled at its end; none with one phase", () => {
+    const row = (phase: number, maxPhase: number) => phaseStepperRow({ phase, maxPhase });
+    expect(row(3, 5)).toContain("Turn 3 of 5");
+    expect(row(3, 5)).toMatch(/id="phase-prev"(?![^>]*disabled)/);
+    expect(row(3, 5)).toMatch(/id="phase-next"(?![^>]*disabled)/);
+    expect(row(0, 5)).toMatch(/id="phase-prev"[^>]*disabled/);
+    expect(row(5, 5)).toMatch(/id="phase-next"[^>]*disabled/);
+    expect(row(0, 0)).toBe("");
   });
   it("says what to do when the list is empty: a newcomer at phase 0 sees only their own, so placing is the way in", () => {
     expect(view({ rows: [], phase: 0 })).toMatch(/<p class="pane-hint" id="top-empty">Nothing here yet\. Place something to see what others proposed\.<\/p>/);
@@ -88,9 +83,9 @@ describe("the Top view", () => {
   });
   it("is built only from the system's sections and rows (Eric, 2026-11-21)", () => {
     for (const html of [view(), view({ admin: true, approximate: true }), view({ rows: [], phase: 0 }), view({ rows: [], phases: false, admin: true })]) expect(paneFaults(html)).toEqual([]);
-    // a visitor: the ranked list and its one line; the admin: then the Admin section, the stepper and the switch
+    // a visitor: the ranked list and its one line; the admin: the list alone (its controls are in the account view)
     expect(paneOutline(view()).map((x) => x.parts?.map((y) => y.cls))).toEqual([["pane-row", "pane-row", "pane-hint"]]);
-    expect(paneOutline(view({ admin: true })).map((x) => x.parts?.map((y) => y.cls))).toEqual([["pane-row", "pane-row"], ["pane-label", "pane-row", "pane-row"]]);
+    expect(paneOutline(view({ admin: true })).map((x) => x.parts?.map((y) => y.cls))).toEqual([["pane-row", "pane-row"]]);
   });
 });
 
@@ -126,9 +121,8 @@ describe("Select lists every proposal by vote differential", () => {
   });
 });
 
-it("R8 gives only admins turn navigation and Show all", () => {
-  const o = { rows: [], current: null, phase: 0, maxPhase: 3, phases: true, approximate: false, showAll: false };
+it("R8 gives a visitor no turn navigation and no Show all, and the admin none here either: the account view holds them", () => {
+  const o = { rows: [], current: null, phase: 0, maxPhase: 3, phases: true, approximate: false };
   expect(topViewHtml(o)).not.toMatch(/id="phase-prev"|id="phase-next"|id="top-show-all"/);
-  expect(topViewHtml({ ...o, admin: true })).toContain('Turn 0 of 3');
-  expect(topViewHtml({ ...o, admin: true })).toMatch(/id="phase-prev"[^>]*disabled/);
+  expect(topViewHtml({ ...o, admin: true })).not.toMatch(/id="phase-prev"|id="phase-next"|id="top-show-all"/);
 });
