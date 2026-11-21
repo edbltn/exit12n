@@ -35,7 +35,7 @@ import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
-import { routeAPress, type PressOn } from "./46-route-a-press";
+import { pressOnOf, routeAPress } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
@@ -352,14 +352,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
    *  which pointer), whether it has moved further than a click would, the box corner grabbed, and the selection before
    *  the press (a press that turns out a click puts it back first). */
   let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; pointerId: number; dragged: boolean;
-    corner: [number, number] | null; side: number | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
+    lead?: { x: number; y: number }; corner: [number, number] | null; side: number | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
   let pressSel: string | null = null;
   /** Whether the last press on the map was a finger's (a pin gives a finger a few pixels more: 57's TAP_SLOP). */
   let lastPressTouch = false;
-  function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null, side: number | null = null): void {
+  function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null, side: number | null = null, lead?: { x: number; y: number }): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
-    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, side, press: null, selBefore: pressSel };
+    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, side, press: null, selBefore: pressSel, ...(lead ? { lead } : {}) };
     setHover(null);
     setHoverThing(null);
     painter?.setCursorKite(null);
@@ -392,7 +392,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function follow(g: NonNullable<typeof gesture>, ev: PointerEvent): void {
     const { kind, subId } = g;
     if (kind === "box") { painter?.setSelectBox({ x0: g.from.x, y0: g.from.y, x1: ev.clientX, y1: ev.clientY }); return; }
-    const p = ground.pick(ev.clientX, ev.clientY);
+    // a pin is dragged by its point, which stands this far from the pointer (a body: none)
+    const p = ground.pick(ev.clientX - (g.lead?.x ?? 0), ev.clientY - (g.lead?.y ?? 0));
     if (!p) return;
     app.setCursorTier(p.tier);
     // a drag that lands outside the drawable area stops there: the boundary near it flashes
@@ -586,10 +587,20 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // A press on one of my placed objects takes it (it is selected, and a drag carries it from where it was grabbed; let
     // go without a drag it only selects); anywhere else the map keeps the press, with or without a selection. A line's
     // edits and a box's resize and turn begin at their own handles, which stop propagation before this listener.
+    // The pin stands above its object and is as much a handle as the body: the pin's proposal first, as a click takes it.
+    const pinId = pins.hitAt(ev.clientX, ev.clientY, ev.pointerType === "touch");
+    const pinned = pinId ? tool.subs.get(pinId) ?? null : null;
     const p = ground.pick(ev.clientX, ev.clientY);
-    const hit = p ? grabbable(ev.clientX, ev.clientY, p) : null;
-    const on: PressOn = !hit ? "empty" : hit.kind === "line" ? "line" : tool.editable(hit) ? (hit.id === tool.selectedId ? "mine-selected" : "mine") : hit.id === tool.selectedId ? "theirs-selected" : "theirs";
-    if (p && hit && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on }) === "move" && tool.beginMove(hit.id, { lat: p.lat, lon: p.lon })) take(ev, "move", hit.id);
+    const hit = pinned ? null : p ? grabbable(ev.clientX, ev.clientY, p) : null;
+    const under = pinned ?? hit;
+    const on = pressOnOf(under ? { id: under.id, kind: under.kind === "line" ? "line" : "point", mine: tool.editable(under) } : null, null, tool.selectedId);
+    if (!under || routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on }) !== "move") return;
+    // A body is grabbed at the ground point under the press. A pin is held by its head, which stands above and away from
+    // its object: the object follows the ground under the pointer less that gap (as the pin stood on press), so it does not
+    // jump to the head.
+    const centre = pinned?.coords[0] ? clientOf(pinned.coords[0][0], pinned.coords[0][1]) : null;
+    const lead = pinned && centre ? { x: ev.clientX - centre[0], y: ev.clientY - centre[1] } : undefined;
+    if ((pinned ? !!centre : !!p) && tool.beginMove(under.id, !pinned && p ? { lat: p.lat, lon: p.lon } : undefined)) take(ev, "move", under.id, null, null, lead);
   }, { capture: true });
   const pointerOf = (ev: PointerEvent): "mouse" | "touch" | "pen" => ev.pointerType === "touch" ? "touch" : ev.pointerType === "pen" ? "pen" : "mouse";
   function startHandleDrag(ev: PointerEvent, subId: string, kind: HandleKind, index: number): void {
