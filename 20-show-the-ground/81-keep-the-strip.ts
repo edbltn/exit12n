@@ -1,0 +1,94 @@
+// The strip under the bar (Eric, 2026-11-21: "the info panes (Connecting, signed in, etc.) should appear directly below
+// the menu always, and pop the pane down. also so should tool tips suggesting actions"). One strip, as wide as the bar and
+// in the bar's plate, directly under it: the status notices (each one line, the newest first, gone when their condition
+// ends), then at most one suggested action (30/68 draws it in the slot this strip holds). The window starts under it:
+// when the strip grows or empties, the window moves down or up with it, so nothing overlaps; the map is under the chrome
+// and does not move. Pure but for `mountTheStrip`, which owns the one `--windows-top` of the one bar (71 mounts it).
+
+/** Px between the bar (or the strip) and the window under it. */
+export const STRIP_GAP = 8;
+
+/** What the strip knows of a row it holds: what it said when it last changed, and in which order it came. */
+export interface Stamp { text: string; since: number; seq: number }
+/** A row as it is now: whether it is up, and what it says. */
+export interface RowNow { key: string; shown: boolean; text: string }
+
+/** The rows' stamps, kept up to date: a row that comes up, or says something new, is stamped now (and goes above the
+ *  rest); one that says the same keeps its place; one that goes is let go, and is stamped again when it comes back. */
+export function stampRows(prev: ReadonlyMap<string, Stamp>, rows: readonly RowNow[], now: number): Map<string, Stamp> {
+  const next = new Map<string, Stamp>();
+  let seq = Math.max(0, ...[...prev.values()].map((s) => s.seq));
+  for (const r of rows) {
+    if (!r.shown) continue;
+    const was = prev.get(r.key);
+    next.set(r.key, was && was.text === r.text ? was : { text: r.text, since: now, seq: ++seq });
+  }
+  return next;
+}
+
+/** The keys of the rows that are up, the newest first. */
+export function newestFirst(stamps: ReadonlyMap<string, Stamp>): string[] {
+  return [...stamps.entries()].sort((a, b) => b[1].since - a[1].since || b[1].seq - a[1].seq).map(([key]) => key);
+}
+
+/** Whether the strip is there: while a notice or a suggestion is. */
+export function stripShows(c: { notices: number; suggestion: boolean }): boolean {
+  return c.notices > 0 || c.suggestion;
+}
+
+/** Where the window starts (px from the top of the page): a gap under the bar, or under the strip where it is there and
+ *  lower. An empty strip is not there (its box has no height at the bar's foot). */
+export function windowsTopOf(barBottom: number, stripBottom: number | null): number {
+  return Math.max(barBottom, stripBottom ?? 0) + STRIP_GAP;
+}
+
+export interface Strip {
+  /** The strip itself, a section under the bar. */
+  el: HTMLElement;
+  /** A row of notice (the status line, the drawing step's line): kept in the strip, newest first, one line each. */
+  adopt(key: string, row: HTMLElement): void;
+  /** The suggestion's slot (30/68 draws in it). */
+  holdSuggestion(slot: HTMLElement): void;
+}
+
+/** Put the strip directly under `toolbar`, and keep `--windows-top` (where the panel and the popovers start) under
+ *  whichever of the two reaches lower. */
+export function mountTheStrip(toolbar: HTMLElement): Strip {
+  const el = Object.assign(document.createElement("section"), { id: "notice-strip", hidden: true });
+  el.setAttribute("aria-label", "Notices and suggestions");
+  const notices = Object.assign(document.createElement("div"), { id: "strip-notices" });
+  el.append(notices);
+  toolbar.after(el);
+  const rows = new Map<string, HTMLElement>();
+  let stamps = new Map<string, Stamp>(), slot: HTMLElement | null = null;
+  const place = (): void => {
+    stamps = stampRows(stamps, [...rows].map(([key, row]) => ({ key, shown: !row.hidden, text: row.textContent ?? "" })), performance.now());
+    newestFirst(stamps).forEach((key, i) => { rows.get(key)!.style.order = String(i); });
+    el.hidden = !stripShows({ notices: stamps.size, suggestion: !!slot && !slot.hidden && slot.childElementCount > 0 });
+    settle();
+  };
+  const settle = (): void => {
+    const strip = el.hidden ? null : el.getBoundingClientRect().bottom;
+    document.documentElement.style.setProperty("--windows-top", `${Math.round(windowsTopOf(toolbar.getBoundingClientRect().bottom, strip))}px`);
+  };
+  const watch = new MutationObserver(place);
+  const resize = new ResizeObserver(settle);
+  resize.observe(toolbar); resize.observe(el);
+  window.addEventListener("resize", settle);
+  settle();
+  return {
+    el,
+    adopt(key, row) {
+      rows.set(key, row);
+      notices.append(row);
+      watch.observe(row, { attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true, subtree: true });
+      place();
+    },
+    holdSuggestion(s) {
+      slot = s;
+      el.append(s);
+      watch.observe(s, { attributes: true, attributeFilter: ["hidden"], childList: true });
+      place();
+    },
+  };
+}

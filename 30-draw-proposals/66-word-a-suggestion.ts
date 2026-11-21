@@ -3,7 +3,9 @@ export interface Suggestion {
   /** Stable id for tests and for "don't suggest this again". */
   id: string;
   kind: "vote-top-visible" | "go-elsewhere" | "vote-identical-instead" | "link-my-vote";
-  /** One short line: what to do. */
+  /** The proposal's or the place's own name (Eric, 2026-11-21: "Vote on XYZ", "Move to XYZ"). */
+  name: string;
+  /** One short line: what to do ("Vote on Tree", "Move to Pier 12"). */
   title: string;
   /** One or two plain sentences: what happens if you do. */
   body: string;
@@ -11,6 +13,8 @@ export interface Suggestion {
   actionLabel: string;
   /** The proposal(s) it is about, to outline on the map while it shows. */
   proposalIds: string[];
-  /** Does it. */
+  /** Does it (a vote's +; a move's flight). */
   run: () => void | Promise<void>;
+  /** A vote's other option, −: the same vote path as `run`, the other way. A suggestion that is no vote has none. */
+  against?: () => void | Promise<void>;
 }

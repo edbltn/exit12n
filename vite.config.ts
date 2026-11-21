@@ -24,9 +24,8 @@ export const storyAliases = {
   "@draw-proposals": here("./30-draw-proposals"),
   "@vote-on-proposals": here("./40-vote-on-proposals"),
   "@choose-the-top-map": here("./45-choose-the-top-map"),
-  "@find-hotspots": here("./50-find-hotspots"),
-  "@show-hotspots": here("./55-show-hotspots"),
-  "@describe-hotspots": here("./60-describe-hotspots"),
+  "@find-areas": here("./50-find-proposal-areas"),
+  "@show-the-proposals": here("./55-show-the-proposals"),
   "@speak-to-the-map": here("./65-speak-to-the-map"),
 };
 
@@ -52,7 +51,7 @@ export default defineConfig(({ command }) => ({
   // each worker one file too, started from its integrity (20-show-the-ground/14-start-a-worker.ts)
   worker: { format: "es", rollupOptions: { output: { inlineDynamicImports: true } } },
   server: {
-    // The Python API (40-vote-on-proposals + 60-describe-hotspots) and the
+    // The Python API (40-vote-on-proposals) and the
     // ground data (10-fetch-the-ground/data) are served through Vite in dev.
     proxy: {
       "/api": { target: `http://127.0.0.1:${process.env.EXIT12N_API_PORT ?? 5112}`, changeOrigin: true, ws: true }, // ws: the live presence socket

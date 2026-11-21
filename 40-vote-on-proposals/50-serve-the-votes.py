@@ -330,12 +330,6 @@ async def unprocessable(_request: Request, exc: RequestValidationError) -> JSONR
     return JSONResponse({"detail": [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in exc.errors()]}, status_code=422)
 
 
-# Step 60 (Tales descriptions per hotspot) mounts its routes here so the app has one API; it lives in
-# 60-describe-hotspots on the PYTHONPATH and keeps its rows in the same store.
-from describe_hotspots import router as describe_router, tales_enabled  # noqa: E402
-
-app.include_router(describe_router)
-
 from know_the_people import router as people_router, row_of  # noqa: E402
 
 app.include_router(people_router)
@@ -507,14 +501,14 @@ def name_of(store: Store, device: str) -> str | None:
 @app.get("/healthz")
 @app.get("/api/health")
 def healthz(request: Request) -> dict:
-    """For the host's health check: the store answers (and whether Tales rooms open here, and whether this request
+    """For the host's health check: the store answers (and whether this request
     came through the shield with the secret the API holds: the deploy asks that before it locks the API), which
     build this is, which bundle of files it runs (the fast lane asks that before it moves traffic), and whether the voice
     log is on here."""
     store = store_of(request)
     store.ping()
     import sign_in_with_city_edit as auth
-    return {"accounts": auth.accounts_mode(), "ok": True, "store": store.kind, "tales": tales_enabled(), "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE, "voiceLog": VOICE_LOG}
+    return {"accounts": auth.accounts_mode(), "ok": True, "store": store.kind, "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE, "voiceLog": VOICE_LOG}
 
 
 @app.get("/api/submissions", response_model=list[SubmissionOut])

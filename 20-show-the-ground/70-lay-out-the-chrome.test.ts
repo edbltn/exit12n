@@ -71,42 +71,42 @@ describe("the View window", () => {
 describe("the windows (2026-11-04)", () => {
   const fresh = () => {
     const w = new WindowStates();
-    w.add("hotspots");
+    w.add("list");
     w.add("drawing", { present: false, modal: true });
     return w;
   };
-  it("opens a modal maximised over the hotspots and brings them back when it closes", () => {
+  it("opens a modal maximised over the others and brings them back when it closes", () => {
     const w = fresh();
-    expect(w.shown("hotspots")).toBe(true);
+    expect(w.shown("list")).toBe(true);
     expect(w.shown("drawing")).toBe(false);
-    expect(w.setPresent("drawing", true, "a").sort()).toEqual(["hotspots"]);
+    expect(w.setPresent("drawing", true, "a").sort()).toEqual(["list"]);
     expect(w.shown("drawing")).toBe(true);
-    expect(w.shown("hotspots")).toBe(false);
-    expect(w.setPresent("drawing", false)).toEqual(["hotspots"]);
-    expect(w.shown("hotspots")).toBe(true);
+    expect(w.shown("list")).toBe(false);
+    expect(w.setPresent("drawing", false)).toEqual(["list"]);
+    expect(w.shown("list")).toBe(true);
   });
-  it("leaves the hotspots minimised after the card when the person had minimised them", () => {
+  it("leaves the others minimised after the card when the person had minimised them", () => {
     const w = fresh();
-    w.set("hotspots", false, { byUser: true, single: false });
+    w.set("list", false, { byUser: true, single: false });
     expect(w.setPresent("drawing", true, "a")).toEqual([]);
     expect(w.setPresent("drawing", false)).toEqual([]);
-    expect(w.shown("hotspots")).toBe(false);
+    expect(w.shown("list")).toBe(false);
   });
   it("keeps the person's toggle during the card: maximised then, it stays; and a new selection minimises it again", () => {
     const w = fresh();
     w.setPresent("drawing", true, "a");
-    w.set("hotspots", true, { byUser: true, single: false });
-    expect(w.shown("hotspots") && w.shown("drawing")).toBe(true);
+    w.set("list", true, { byUser: true, single: false });
+    expect(w.shown("list") && w.shown("drawing")).toBe(true);
     expect(w.setPresent("drawing", true, "a")).toEqual([]); // a re-render of the same selection changes nothing
-    expect(w.setPresent("drawing", true, "b")).toEqual(["hotspots"]);
+    expect(w.setPresent("drawing", true, "b")).toEqual(["list"]);
     w.set("drawing", false, { byUser: true, single: false });
     expect(w.setPresent("drawing", true, "c")).toEqual(["drawing"]); // a new selection opens its card again
-    expect(w.setPresent("drawing", false)).toEqual(["hotspots"]);
+    expect(w.setPresent("drawing", false)).toEqual(["list"]);
   });
   it("keeps one window maximised at a time on the bottom sheet", () => {
     const w = fresh();
     w.setPresent("drawing", true, "a");
-    expect(w.set("hotspots", true, { byUser: true, single: true }).sort()).toEqual(["drawing", "hotspots"]);
+    expect(w.set("list", true, { byUser: true, single: true }).sort()).toEqual(["drawing", "list"]);
     expect(w.shown("drawing")).toBe(false);
     expect(w.get("drawing")!.present).toBe(true);
   });
@@ -192,34 +192,32 @@ describe("a press outside the More window closes it (Morwenna, 2026-11-19: closi
 });
 
 describe("the menu, as a view of the window in the panes' one system (Eric, 2026-11-21: clearer hierarchy and sections)", () => {
-  const layers = [{ layer: "trees", label: "Trees", count: "trees", on: true }, { layer: "buildings", label: "Buildings", count: "buildings", on: false }];
-  it("is the six named sections in their order, and nothing that is not a section", async () => {
+  it("is the four sections in their order, and nothing that is not a section", async () => {
     const { menuWindowHtml } = await import("./70-lay-out-the-chrome");
     const { paneFaults, paneOutline } = await import("./78-build-a-pane");
-    const rows = /<div id="more-actions"[^>]*>([\s\S]*)<\/div><div id="view-proposals-list" hidden><\/div>$/.exec(menuWindowHtml(layers))?.[1] ?? "";
+    const rows = /<div id="more-actions"[^>]*>([\s\S]*)<\/div><div id="view-proposals-list" hidden><\/div>$/.exec(menuWindowHtml())?.[1] ?? "";
     expect(paneFaults(rows)).toEqual([]);
-    expect(paneOutline(rows).map((p) => p.id)).toEqual(["menu-you", "menu-make", "menu-see", "menu-map", "menu-colours", "menu-help"]);
+    expect(paneOutline(rows).map((p) => p.id)).toEqual(["menu-you", "menu-propose", "menu-colours", "menu-help"]);
     expect(rows).not.toMatch(/<details|view-group|eyebrow|view-head/);
   });
-  it("puts whose proposals show and the layers under On the map: the two switches' slot, then each layer a switch over its box", async () => {
+  it("holds no layer and no switch of whose proposals show: they are the eye's (67)", async () => {
     const { menuWindowHtml } = await import("./70-lay-out-the-chrome");
-    const html = menuWindowHtml(layers);
-    const map = /<section class="pane-section" id="menu-map"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
-    expect(map).toMatch(/^<h3 class="pane-label">On the map<\/h3><div class="pane-part view-switches" id="view-switches" role="group" aria-label="Whose proposals show"><\/div><div class="pane-part" id="layers-list" role="group" aria-label="Map layers">/);
-    expect(map).toMatch(/<label class="pane-row" data-kind="switch"><input type="checkbox" data-layer="trees" checked><span class="main"><span class="label">Trees<\/span><\/span><span class="trail"><span class="value"><span data-count="trees">…<\/span><\/span><span class="sw"><\/span><\/span><\/label>/);
-    expect(map).toMatch(/<input type="checkbox" data-layer="buildings">/);
+    const html = menuWindowHtml();
+    expect(html).not.toMatch(/data-layer|layers-list|view-switches|On the map|Bridges/);
   });
   it("keeps the colour key's place under Colours, and the proposals list's slot out of the menu (Top proposals takes it)", async () => {
     const { menuWindowHtml } = await import("./70-lay-out-the-chrome");
-    const html = menuWindowHtml(layers);
+    const html = menuWindowHtml();
     expect(html).toMatch(/<section class="pane-section" id="menu-colours"[^>]*><h3 class="pane-label">Colours<\/h3><div class="pane-part" id="layers-key"><\/div><\/section>/);
     expect(html).toMatch(/<div id="view-proposals-list" hidden><\/div>$/);
   });
-  it("draws the two switches as switch rows, with what each shows said under its name", async () => {
+  it("draws the eye's two views' switches as switch rows, Others' proposals then Mine, with what each shows said under its name", async () => {
     const { viewSwitchRowsHtml } = await import("./70-lay-out-the-chrome");
     const html = viewSwitchRowsHtml({ mine: true, others: false }, "view-panel");
-    expect(html).toMatch(/<button type="button" class="pane-row switch" data-kind="switch" id="view-panel-mine" aria-pressed="true" data-switch="mine"[^>]*><span class="main"><span class="label">Mine<\/span><span class="sub">My proposals and votes<\/span><\/span><span class="trail"><span class="sw"><\/span><\/span><\/button>/);
+    expect(html).toMatch(/<button type="button" class="pane-row switch" data-kind="switch" id="view-panel-mine" aria-pressed="true" data-switch="mine"[^>]*><span class="main"><span class="label">Mine<\/span><span class="sub">My proposals and votes<\/span><\/span><span class="trail"><span class="sw">/);
     expect(html).toMatch(/id="view-panel-others" aria-pressed="false" data-switch="others"/);
     expect(html).toContain("Everyone else&#39;s");
+    expect(html.indexOf("view-panel-others")).toBeLessThan(html.indexOf("view-panel-mine"));
+    expect(html).toContain("Others&#39; proposals");
   });
 });

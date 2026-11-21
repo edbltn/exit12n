@@ -23,11 +23,12 @@ import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
-import { inputFrom, mountSuggestions } from "./68-show-the-suggestions";
+import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
+import { AreasOf } from "./69-find-the-areas";
 
 /** Said when a link names a proposal that is no longer on the map (cleared after a while). */
 /** Where the link points: the area's name, else Exit 12N. */
@@ -62,7 +63,7 @@ interface PanelTools {
   me?(): Me | null;
 }
 
-/** The parts of a hotspot (50's `Hotspot`) the suggestions read: an area of the map with proposals in it. */
+/** The parts of an area (50's `Area`) the suggestions read: a part of the map with proposals in it. */
 export interface AreaLike { id: string; center: readonly [number, number, number]; footprint: readonly (readonly [number, number])[]; allocatedIds: readonly string[] }
 
 /** How often, at most, the suggestions look at the map again while the camera moves (ms). */
@@ -77,7 +78,7 @@ const SELECT_SEVERAL_GLYPH = `<svg viewBox="0 0 24 24" width="22" height="22" fi
 /** A phone's peek: the panel's height before it has been measured (px), and a desk's width. */
 const PEEK_PX = 150, DESK_PX = 398;
 
-export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string; areas?: () => readonly AreaLike[] }): Visits {
+export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string }): Visits {
   const byId = (id: string) => tools.submissions().find((s) => s.id === id) ?? null;
   const onMap = (): Submission[] => { const shown = new Set(tools.visible().map((s) => s.id)); return tools.submissions().filter((s) => shown.has(s.id)); };
   const top = () => topProposals(onMap());
@@ -115,7 +116,9 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
     return { landed };
   }
   const shell = ground.controls.panel;
-  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, areas: opts.areas ?? (() => []), lastFlight: () => lastFlight });
+  // the parts of the map that hold proposals, for the suggestion to go to another part of the map when none is in view (69)
+  const [west, south, east, north] = ground.region.bounds(), areasOf = new AreasOf({ minX: west, minY: south, maxX: east, maxY: north });
+  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, areas: () => areasOf.of(onMap()), lastFlight: () => lastFlight });
 
   // ── the address bar follows the selection; Back and Forward follow the address ──
   /** True while the selection changes because of the address (it is not pushed back onto it). */
@@ -287,14 +290,18 @@ function wireThePanel(w: PanelWiring): Visits {
   // the address's words: a proposal's link and back
   chrome.panelLinks.linkOf = (id) => { const s = byId(id); return s ? linkParam(s, nameOf(s), subs()) : null; };
   chrome.panelLinks.idOf = (link) => findLinked(link, subs())?.id ?? null;
+  // a view still stands while its proposal does (a here-today thing has its own card; a joint while two of its proposals are there): Back and Forward skip the rest
+  chrome.panelLinks.exists = (v) => v.kind === "proposal" ? v.id.startsWith("thing:") || !!byId(v.id) : v.kind === "joint" ? v.ids.filter((id) => !!byId(id)).length >= 2 : true;
   const labels = new Map<string, string>();
   nameThePanelWith((id) => { const s = byId(id); return s ? nameOf(s) : labels.get(id) ?? null; });
 
   // ── the selection to the panel, and the panel to the selection ──
   let quiet = false;
   const selectQuietly = (ids: readonly string[]) => { quiet = true; try { selectIds(ids); } finally { quiet = false; } };
+  // a desk's page opens on the top proposals (its first entry); nothing else opens a view by itself
   const home = (): PanelView | null => (phone() ? null : { kind: "top", phase: AREA ? null : app.state.mapPhase });
-  const leaveSelection = () => { const v = panel.current(); if (v && (v.kind === "proposal" || v.kind === "joint")) panel.open(home()); };
+  // tapping the empty map deselects, and that closes the selection's view to the bare map, as the × does (Eric, 2026-11-21)
+  const leaveSelection = () => { const v = panel.current(); if (v && (v.kind === "proposal" || v.kind === "joint")) panel.dismiss(); };
   app.on("selection", (ids) => {
     if (quiet) return;
     if (ids.length === 1) { panel.open({ kind: "proposal", id: ids[0]! }); return; }
@@ -336,7 +343,7 @@ function wireThePanel(w: PanelWiring): Visits {
     if (view?.kind === "mine" && chrome.bar) { if (app.state.me) landMine(); else { const off = app.on("me", () => { off(); landMine(); }); } }
     else if ((view?.kind === "account" || view?.kind === "sign-in") && chrome.bar) landMine();
     const mine = ++latest;
-    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin && view.phase !== null) app.setMapPhase?.(view.phase);
     if (view && (view.kind === "proposal" || view.kind === "joint")) {
       if (cause !== "pop") return;
       const ids = view.kind === "proposal" ? [view.id] : view.ids;
@@ -363,7 +370,7 @@ function wireThePanel(w: PanelWiring): Visits {
       selectQuietly(ids.filter((id) => byId(id)));
       void flyTo(ids);
     }
-    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin && view.phase !== null) app.setMapPhase?.(view.phase);
   };
   const first = stack.start();
   const wantsLink = /[?&](p|j)=/.test(location.search);
@@ -384,6 +391,13 @@ function wireThePanel(w: PanelWiring): Visits {
     }
   }
   window.addEventListener("popstate", () => stack.pop());
+  // Escape does what the × does, unless something took it first (a field, a menu or list that stopped it)
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !panel.current()) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    panel.dismiss();
+  });
 
   // a rename of a proposal changes its slug and its title; the address follows in place
   app.on("submissions", () => { stack.resync(); shell.refresh(); renderViews(); });
@@ -415,7 +429,6 @@ function wireThePanel(w: PanelWiring): Visits {
   if (menuButton) {
     menuButton.setAttribute("aria-controls", "panel-menu");
     menuButton.addEventListener("click", () => { if (panel.current()?.kind === "menu") panel.dismiss(); else panel.open({ kind: "menu" }); });
-    // any other route to it (the hotspots' "see the list") lands in the same view
     app.on("menu", (m) => { if (m === "layers") { app.setMenu(null); panel.open({ kind: "menu" }); } });
   }
 
@@ -432,26 +445,28 @@ function wireThePanel(w: PanelWiring): Visits {
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
     group.addEventListener("click", () => toggleGroup());
     // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
-    // (with the one bar there is no dock: on a phone it is a row of the hamburger, under Mine, at its old id)
     // (turned on, it is the Select tool's: with Add still armed a tap would place, and "Select several" would do nothing)
     function toggleGroup(): void { const on = !app.state.groupMode; if (on && tools.mode() !== "select") tools.setMode("select"); app.setGroupMode?.(on); }
-    const dockGroup = chrome.bar ? chrome.addMoreRow("dock-select-several", "Select several: tap proposals, or drag a box", toggleGroup, 0, "switch")
-      : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
-    dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
-    dockGroup.setAttribute("data-select-several", "");
-    dockGroup.setAttribute("aria-label", "Select several");
-    dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
-    if (!chrome.bar) { dockGroup.innerHTML = SELECT_SEVERAL_GLYPH; dockGroup.addEventListener("click", toggleGroup); chrome.dock?.start.appendChild(dockGroup); }
-    app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup.setAttribute("aria-pressed", String(on)); });
+    // (with the one bar it is the pointer of the bar's second row, drawn and pressed by the drawing chrome (60) beside grab:
+    // 66 holds what a press does)
+    const dockGroup = chrome.bar ? null : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
+    if (dockGroup) {
+      dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
+      dockGroup.setAttribute("data-select-several", "");
+      dockGroup.setAttribute("aria-label", "Select several");
+      dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
+      dockGroup.innerHTML = SELECT_SEVERAL_GLYPH; dockGroup.addEventListener("click", toggleGroup); chrome.dock?.start.appendChild(dockGroup);
+    }
+    app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup?.setAttribute("aria-pressed", String(on)); });
     // with the one bar the dotted box is nowhere on screen (Eric, 2026-11-20: "doesn't know what it does"): Select several is
-    // the hamburger's worded row alone, and while it is on a line under the bar says so, with Done to leave it
+    // the pointer of the bar's second row, and while it is on a line under the bar says so, with Done to leave it
     if (!chrome.bar) shell.actions.appendChild(group);
     else {
       const line = Object.assign(document.createElement("div"), { className: "plate status notice", id: "group-mode-line", hidden: true });
       line.setAttribute("role", "status");
       line.innerHTML = groupModeHtml(window.matchMedia("(pointer: coarse)").matches);
       line.querySelector("#group-mode-done")!.addEventListener("click", () => app.setGroupMode?.(false));
-      (document.getElementById("chrome") ?? document.body).appendChild(line);
+      chrome.bar.strip.adopt("group-mode", line);   // a notice of the strip under the bar (20/81)
       const show = (on: boolean) => { line.hidden = !on; };
       app.on("group-mode", show);
       show(!!app.state.groupMode);
@@ -474,12 +489,8 @@ function wireThePanel(w: PanelWiring): Visits {
     const rows = map
       ? rankTopMapProposals(subs(), map).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s), typeId: s.typeId }))
       : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s), typeId: s.typeId }));
-    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
+    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate }));
     topHost.querySelectorAll<HTMLButtonElement>(".top-row[data-id]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.id!).catch((e: unknown) => report(e, "Opening the proposal")); }));
-    const step = (d: 1 | -1) => { if (!app.state.me?.admin) return; const at = Math.max(0, Math.min(map?.maxPhase ?? 0, (map?.phase ?? 0) + d)); app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };
-    topHost.querySelector("#phase-prev")?.addEventListener("click", () => step(-1));
-    topHost.querySelector("#phase-next")?.addEventListener("click", () => step(1));
-    topHost.querySelector("#top-show-all")?.addEventListener("click", () => { if (app.state.me?.admin) app.setShowAll?.(!app.state.showAll); });
   }
 
   /** With the one bar my votes are a section of the view of who I am (80 draws it, Sign in or Account, with a place
@@ -537,20 +548,25 @@ function wireThePanel(w: PanelWiring): Visits {
     } finally { painting = false; noteObserver?.takeRecords(); }
   }
   noteObserver?.observe(cardEl!, { childList: true });
-  // admin mode (85): its Admin row and debug panel in the hamburger, its trash beside each proposal the views draw
-  const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
+  // admin mode (85): the Admin section of the account view, its trash beside each proposal the views draw
+  const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf, phases: FEATURES.phases }) : null;
   function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
   panel.on(() => { paintButton(); paintMenu(); renderViews(); });
   window.addEventListener("exit12n-account-drawn", () => renderMine()); // 80 drew the view again: the list goes back in its place
   for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection", "me"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
   paintButton(); paintMenu(); renderViews();
 
-  // ── the suggestions, in the window's slot: 67 chooses from the map as it stands, 68 draws them ──
+  // ── the suggestion, in the strip under the bar: 67 chooses from the map as it stands, 68 draws it (always, on every view,
+  // with a pane open or not; its X closes it for the session) ──
   if (FEATURES.suggestInstead) {
-    const dismissed = new Set<string>();
+    const dismissed = dismissedThisSession((() => { try { return window.sessionStorage; } catch { return null; } })());
     const slot = mountSuggestions(shell.suggestions, {
-      dismiss: (list) => { for (const s of list) dismissed.add(s.id); keepMine(); suggest(); },
-      keep: () => { keepMine(); suggest(); },
+      dismiss: (s, list) => {
+        dismissed.add(s.id);
+        // a placement's nearby offer goes with the last of its answers (the X on the offer is "keep mine")
+        if ((s.kind === "vote-identical-instead" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "vote-identical-instead" || x.kind === "link-my-vote"))) keepMine();
+        suggest();
+      },
       failed: (e, s) => report(e, s.title),
       outline: (ids) => tools.outlineSuggested?.(ids),
     });
@@ -565,16 +581,13 @@ function wireThePanel(w: PanelWiring): Visits {
       return { x: r.left + ((at.x + 1) / 2) * r.width, y: r.top + ((1 - at.y) / 2) * r.height };
     };
     const middle = (s: Submission) => { let x = 0, y = 0; for (const c of s.coords) { x += c[0]; y += c[1]; } const n = Math.max(1, s.coords.length); return screenAt(x / n, y / n); };
-    /** The views the map's suggestions stand over: the ones about the map (not the menu, who I am, or the pages of words). */
-    const aboutTheMap = (v: PanelView | null) => !!v && (v.kind === "top" || v.kind === "proposal" || v.kind === "joint" || v.kind === "hotspots");
     function suggest(): void {
-      const view = panel.current();
-      if (!aboutTheMap(view)) { slot.show([]); return; }
+      const view = panel.current();   // (the strip is under the bar on every view, with the window open or closed)
       const me = myId(), who = tools.me?.() ?? null, mine = new Set(who?.placementIds ?? []);
       const map = tools.topMap?.() ?? null, joints = tools.joints?.() ?? [];
       const linked = new Set(joints.flatMap((j) => j.votes.filter((v) => v.voterId === me).map((v) => v.submissionId)));
       const shown = onMap(), ids = new Set(shown.map((s) => s.id));
-      const canvas = ground.canvas.getBoundingClientRect(), rail = shell.suggestions.parentElement?.getBoundingClientRect();
+      const canvas = ground.canvas.getBoundingClientRect(), rail = document.getElementById("rail")?.getBoundingClientRect();   // what the window covers of the map (none when it is closed)
       const near = app.state.suggestion, target = near ? byId(near.targetId) : null;
       const pose = ground.rig.pose;
       const list = chooseSuggestions({
@@ -586,9 +599,9 @@ function wireThePanel(w: PanelWiring): Visits {
           frame: { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom, covered: rail && rail.width > 0 ? rail : null },
           nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: true } : null,
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
-          dismissed: [...dismissed],
+          dismissed: dismissed.list(),
         }),
-        vote: (id) => tools.voteOn(id, 1),
+        vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
         takeInstead: (m, t) => tools.takeInstead?.(m, t),
         link: (m, t) => tools.linkVote?.(m, t),
