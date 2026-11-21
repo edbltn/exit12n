@@ -6,7 +6,7 @@
 // everything else, and each step takes what has come (15-read-the-data-files' `downloadEarly`). The photos and textures are
 // images, started the way a page preloads one: the browser holds the request and the step's own request for the same address
 // joins it.
-import { GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
+import { COMPACT_STARTUP, GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
 import { startTheTextures } from "./42-texture-the-surfaces";
 import { startTheTreeModels } from "./55-raise-the-structures";
 
@@ -22,8 +22,8 @@ export const SCAN_FILES = [
 export const GROUND_FILES = groundFileList();
 
 /** A grid's description says which files hold its heights and its photo, and which coarser grids go with it: start those as
- *  soon as it is in (the same choices 20-load-the-ground makes). Resolves when its files have come (or failed: the step that
- *  needs them says so). */
+ *  soon as it is in (the same choices 20-load-the-ground makes). Resolves when its heights have come for Exit 12N;
+ *  other areas also await the photos. A failed file is reported by the step that needs it. */
 function startTheGrid(metaFile: string): Promise<unknown> {
   return downloadEarly(GROUND_DATA_URL + metaFile, "high").then((d): Promise<unknown> => {
     if (d.status !== 200 || d.type.includes("text/html")) return Promise.resolve();
@@ -34,7 +34,13 @@ function startTheGrid(metaFile: string): Promise<unknown> {
     photo.crossOrigin = "anonymous";
     photo.src = GROUND_DATA_URL + (m.orthoWebFile ?? m.orthoFile);
     held.push(photo); // kept until it has come, so the request is not let go before the step's own joins it
-    return Promise.allSettled([heights, came, ...(m.coarserFiles ?? []).map(startTheGrid)]);
+    // A smaller height download can finish before the photo's load event.
+    // Building terrain then delays that event: waiting for it would hold the
+    // second wave behind CPU work, and even start duplicate late preloads.
+    // The curtain still waits for decoded photos before revealing the map.
+    return Promise.allSettled(!COMPACT_STARTUP
+      ? [heights, came, ...(m.coarserFiles ?? []).map(startTheGrid)]
+      : [heights, ...(m.coarserFiles ?? []).map(startTheGrid)]);
   }).catch(() => { /* the step that needs it says so */ });
 }
 

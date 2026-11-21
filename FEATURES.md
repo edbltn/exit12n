@@ -538,3 +538,6 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   (phases 1 to 4 are empty, the last selects 11 of 97), so someone who has placed nothing sees an empty map until they
   press Show all or step the phases. Open on the last phase, or on Show all?
 - 11/20: the admin's address (EXIT12N_ADMIN_EMAILS) is unset until Eric confirms it.
+
+- Faster finished-map loading (Eric, 11/21): Exit 12N measures nearby boundary edges instead of projecting every candidate edge at every texel; distance textures remain bit-identical, and Riverside retains its existing build. Verify: `26-measure-nearby-edges.test.ts`, production phone/desktop five-sample startup measurements.
+- Smaller height downloads (Eric, 11/21): production Exit 12N grids use lossless two-dimensional differences before gzip; every source height survives exactly. Riverside and source data are unchanged. Verify: `25-pack-height-differences.test.ts`, production five-sample startup measurements.

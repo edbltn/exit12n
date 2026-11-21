@@ -38,3 +38,34 @@ describe("downloadEarly", () => {
     expect(calls).toBe(2);
   });
 });
+
+describe("the second download wave", () => {
+  it("starts when heights arrive, even while an aerial photo's load event is pending", async () => {
+    vi.resetModules();
+    vi.stubEnv("VITE_AREA", "");
+    vi.useFakeTimers();
+    vi.stubGlobal("Image", class { crossOrigin = ""; src = ""; onload = null; onerror = null; });
+    let finishHeights!: () => void;
+    const heightsPending = new Promise<void>((resolve) => { finishHeights = resolve; });
+    const download = vi.fn(async (url: string) => {
+      if (url.endsWith("heights.delta.i16.gz")) await heightsPending;
+      return { status: 200, statusText: "OK", type: "application/json", bytes: new TextEncoder().encode(JSON.stringify(url.endsWith("heights.json") ? { int16: { file: "heights.delta.i16" }, orthoFile: "ortho.jpg" } : {})).buffer };
+    });
+    vi.doMock("./15-read-the-data-files", () => ({ COMPACT_STARTUP: true, GROUND_DATA_URL: "/ground/", SCAN_DATA_URL: "/scan/", downloadEarly: download, groundFileList: () => ["region.json", "site-view.json"] }));
+    vi.doMock("./42-texture-the-surfaces", () => ({ startTheTextures: () => {} }));
+    vi.doMock("./55-raise-the-structures", () => ({ startTheTreeModels: () => {} }));
+    try {
+      const { startTheDownloads } = await import("./17-start-the-downloads");
+      startTheDownloads();
+      // Flush promise reactions without advancing the 8-second safety timer.
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(download.mock.calls.some(([url]) => url === "/scan/surfaces-ground.i16.gz")).toBe(false);
+      finishHeights();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(download.mock.calls.some(([url]) => url === "/scan/surfaces-ground.i16.gz")).toBe(true);
+    } finally {
+      vi.useRealTimers(); vi.unstubAllEnvs();
+      vi.doUnmock("./15-read-the-data-files"); vi.doUnmock("./42-texture-the-surfaces"); vi.doUnmock("./55-raise-the-structures"); vi.resetModules();
+    }
+  });
+});
