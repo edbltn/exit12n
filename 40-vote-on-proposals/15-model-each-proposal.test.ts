@@ -236,6 +236,27 @@ describe("draped surfaces: one wins, the same from every side (Brook 1 and 2, 20
     stackDraped(lawn, "one"); stackDraped(other, "two");
     expect((lawn.children[0] as Mesh).renderOrder).not.toBe((other.children[0] as Mesh).renderOrder);
   });
+  it("lets the one selected, then the one under the pointer, lie over the others of its kind, and never over the other kind or the highlights (Morwenna, 2026-11-20: too much overlap to decipher)", () => {
+    for (const kind of ["area", "line"] as const) {
+      const widest = drapeOrder(kind, 1000), narrowest = drapeOrder(kind, 0, "zzzz");
+      const hovered = drapeOrder(kind, 1000, "a", "hovered"), selected = drapeOrder(kind, 1000, "a", "selected");
+      expect(hovered, kind).toBeGreaterThan(narrowest); // over every other, wide or narrow, whatever the ids
+      expect(selected, kind).toBeGreaterThan(hovered);
+      expect(widest).toBeLessThan(hovered);
+      expect(drapeOrder(kind, 1000, "a", "selected")).toBe(drapeOrder(kind, 0.1, "a", "selected")); // size no longer counts, so two selected tie only by id
+      expect(drapeOrder(kind, 5, "a", "selected")).not.toBe(drapeOrder(kind, 5, "b", "selected"));
+    }
+    expect(drapeOrder("area", 1000, "a", "selected")).toBeLessThan(drapeOrder("line", 1000, "a")); // a path still shows across the selected lawn
+    expect(drapeOrder("line", 1000, "a", "selected")).toBeLessThan(3); // 30-draw-proposals/50's highlights
+    // a built object's draped parts take the place they are given
+    const lawn = pointObject(new ModelKit(), "lawn", 12, "circle");
+    stackDraped(lawn, "one");
+    const rest = (lawn.children[0] as Mesh).renderOrder;
+    stackDraped(lawn, "one", "selected");
+    expect((lawn.children[0] as Mesh).renderOrder).toBeGreaterThan(rest);
+    stackDraped(lawn, "one");
+    expect((lawn.children[0] as Mesh).renderOrder).toBe(rest);
+  });
   it("keeps a ghost of one writing no depth either", () => {
     const g = softGround(12, "circle", "#a5b787"), holder = new Group().add(g);
     restyle(holder, { tint: "#ffffff", opacity: 1 });

@@ -757,7 +757,8 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   // the one bar where the area has it (Exit 12N); else the bar's end, the zoom cluster and the dock of before
   const toolbar = document.getElementById("toolbar")!;
   installCityMark(toolbar); // Riverside keeps its own bar and dock after the shared first mark.
-  const bar = FEATURES.oneBar ? keepOneBar(toolbar, hooks) : null;
+  // (the bar is told what the area has: only the files 35's guard lists read the area themselves)
+  const bar = FEATURES.oneBar ? keepOneBar(toolbar, hooks, { several: FEATURES.multiSelect }) : null;
   if (!bar) endTheBar();
   const { box: layers, eye } = viewWindow(app, hooks, bar, !!bar && FEATURES.panel);
   const kept = storageOrNull();

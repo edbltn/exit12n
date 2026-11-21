@@ -79,6 +79,35 @@ describe("standOn", () => {
     expect(gentle.y).toBe(10);
     expect(gentle.skirtM).toBeCloseTo(1, 6);
   });
+  it("stands a pad over the highest ground under it, so no part of it is in the hill (Morwenna, 2026-11-20: \"some things disappear into the hill\")", () => {
+    // a gentle slope: the ground rises 0.1 m per metre east; the pad's centre is at 10 m, its east end at 10.915 m
+    const rising = (x: number) => 10 + 0.1 * x;
+    const s = standOn((x) => rising(x), 0, 0, court, 0);
+    expect(s.y).toBeCloseTo(rising(9.15), 6); // its top at the uphill end's ground, not at the middle's
+    expect(s.skirtM).toBeCloseTo(rising(9.15) - rising(-9.15), 6); // the wall under the downhill end reaches the ground
+    // turned a quarter, the same slope runs across its short side
+    const turned = standOn((x) => rising(x), 0, 0, court, 90);
+    expect(turned.y).toBeCloseTo(rising(4.55), 6);
+  });
+  it("finds a rise between its corners too: a hump on one edge is covered", () => {
+    const hump = (x: number, y: number) => 5 + (Math.abs(x) < 1 && y > 3 ? 0.8 : 0);
+    const s = standOn(hump, 0, 0, court, 0);
+    expect(s.y).toBeCloseTo(5.8, 6);
+    expect(s.skirtM).toBeCloseTo(0.8, 6);
+  });
+  it("never stands a pad lower than the ground at its centre, nor holds a wall past MAX_SKIRT_M: on a cliff the uphill end still goes in", () => {
+    const s = standOn(bluff, -98, -116.9, court, 0);
+    expect(s.y).toBeGreaterThanOrEqual(12.89 - 1e-9);
+    expect(s.skirtM).toBeLessThanOrEqual(MAX_SKIRT_M + 1e-9);
+    // 3.66 m over the pad's width: the whole slope fits a wall of 4 m, so the pad is clear of the hill everywhere
+    const steady = standOn((x) => 0.2 * x, 0, 0, court, 0);
+    expect(steady.y).toBeCloseTo(0.2 * 9.15, 6);
+    expect(steady.skirtM).toBeCloseTo(0.2 * 18.3, 6);
+    // 5.5 m over its width does not: the wall stops at 4 m, the pad stays 4 m over the lowest ground, the top of its slope goes in
+    const steep = standOn((x) => 0.3 * x, 0, 0, court, 0);
+    expect(steep.skirtM).toBeCloseTo(MAX_SKIRT_M, 6);
+    expect(steep.y).toBeCloseTo(0.3 * -9.15 + MAX_SKIRT_M, 6);
+  });
   it("settles furniture on its feet as before, with no skirt", () => {
     const s = standOn(bank, 0, 0, square(0.5), 0);
     expect(s.y).toBeCloseTo(-0.25, 6);
@@ -386,14 +415,15 @@ describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the 
     }
   });
 
-  it("keeps a court flat on its pad with its skirt down the bank", () => {
+  it("keeps a court flat on its pad, over the highest ground under it, with its skirt down the bank", () => {
     const court = pointObject(fakeKit().kit, "tennis-court", 30, "square");
     court.userData.feet = feetOf(court);
     court.add(padSkirt(court, court.userData.feet));
     standAt(court, bank, 0, 0, 0);
     expect(drapeErrors(court)).toHaveLength(0);
     expect(court.getObjectByName("skirt")!.visible).toBe(true);
-    expect(court.position.y).toBe(0);
+    expect(court.position.y).toBeCloseTo(standOn(bank, 0, 0, court.userData.feet, 0).y, 6);
+    expect(court.position.y).toBeGreaterThan(0); // the bank rises to the north: its north edge is clear of the hill, not in it
   });
 
   it("drapes a live ghost's ground too: kept apart from the merged white body", () => {
@@ -481,11 +511,12 @@ describe("what is no pad does not stand like one (Morwenna, 2026-11-20: a row of
     expect(leanOn(hill, 0, 0, [[3, 1], [3, -1], [-3, 1], [-3, -1]], 0)).toMatchObject({ east: expect.closeTo(0.2, 6), north: expect.closeTo(0, 6), y: expect.closeTo(0, 6) });
   });
 
-  it("keeps a court a pad: level at the ground at its centre, its skirt down the hill", () => {
+  it("keeps a court a pad: level over the highest ground under it, its skirt down the hill", () => {
     const court = stood("tennis-court", 30);
     expect(court.getObjectByName("skirt")!.visible).toBe(true);
     expect(new Vector3(0, 1, 0).applyQuaternion(court.quaternion).y).toBeCloseTo(1, 9);
-    expect(court.position.y).toBeCloseTo(0, 6);
+    expect(court.position.y).toBeCloseTo(standOn(hill, 0, 0, court.userData.feet, 0).y, 6);
+    expect(court.position.y).toBeGreaterThan(0);
   });
 
   it("stands a neighbour's live ghost of a row the same way: no skirt, its parts following the ground", () => {

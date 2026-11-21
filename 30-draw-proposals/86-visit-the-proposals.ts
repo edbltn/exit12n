@@ -549,7 +549,7 @@ function wireThePanel(w: PanelWiring): Visits {
   }
   noteObserver?.observe(cardEl!, { childList: true });
   // admin mode (85): the Admin section of the account view, its trash beside each proposal the views draw
-  const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
+  const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf, phases: FEATURES.phases }) : null;
   function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
   panel.on(() => { paintButton(); paintMenu(); renderViews(); });
   window.addEventListener("exit12n-account-drawn", () => renderMine()); // 80 drew the view again: the list goes back in its place

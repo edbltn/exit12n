@@ -52,8 +52,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - No shadows on objects (11/1, "the shadows on objects look weird"): placed objects and ghosts cast and take no shadow,
   nothing dark under a ghost, and the sun's shadow map is off. Hovering never lifts an object ("it pops it up off the
   ground. this should not happen"). Furniture settles on its own feet on a slope (a table's pedestals, a trunk); a pad
-  wider than 3 m (a court, a pit, a plaza) stands at its centre's ground with a cut-and-fill skirt down to the lowest
-  corner, at most 4 m, never sinking (11/2). The ping-pong "plinth" was a full-size paved slab under the table; it is
+  wider than 3 m (a court, a pit, a plaza) stands on a plinth: its top at the highest ground under its footprint (read at
+  25 points, so a hump between corners counts), so no part of it is in the hill (Morwenna, 11/20; 11/21), its skirt down to the lowest
+  ground, at most 4 m; past that the pad stays 4 m over the lowest ground, never lower than the ground at its centre (11/2). The ping-pong "plinth" was a full-size paved slab under the table; it is
   gone, the table stands on its two concrete pedestals. staged. Verify: `npx vitest run 30-draw-proposals/55-raise-the-objects`;
   a ping-pong table on the ramp's slope at `?view=ramp&distance=40`: no dark disc, no lift on hover or select.
 
@@ -493,6 +494,9 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   of type keeps the size set (Brook 3). staged.
 - Surfaces and ground (Brook 1, 2, 4; Morwenna 3): draped surfaces no longer fight for depth, the ground no longer
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
+- Overlap you can read (Morwenna 10, 11/21): the selected drawing's draped surface, and the one under the pointer, lie
+  over the others of their kind (a path still over a lawn, the highlights over both); only the draw order changes, nothing
+  moves or changes colour. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal` ("lie over the others").
 - A grey 3D person on the map at the middle of the view (a Street View pegman's outline, the same on a desk and a
   phone; `?marker=camera` stands it under the camera instead), and no person in the corner (Eric, 11/20); Escape leaves Select
   several, so a drag pans again. The figure keeps its true 1.75 m at every zoom, never scaled up when far out (Eric, 11/21). next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
@@ -570,6 +574,9 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).
   The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline.
+- Small rules of the window: the Sign in view does not open by itself over a shared link to a proposal; an address that
+  names the person's other view lands on the right one; a name being typed survives a redraw; Select several, turned
+  on from the menu, takes the Select tool; the one switch for trees and buildings together keeps its row and its id.
 - A flight frames a proposal in the map the window leaves: at its right on a desk, above the sheet on a phone (the
   shift's sense had been reversed; 80's test projects through the rig's camera). The Sign in view that opens by itself
   on a desk stands over Top proposals. The map's cluster stays on a phone (a leftover rule hid it).
