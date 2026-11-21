@@ -99,7 +99,7 @@ for (const w of widths) {
     const one = stacked(v1);
     say(one.bad.length === 0, `${kind}: with no notice the suggestion is the strip's one box`, JSON.stringify(one));
     say(!!strip && Math.abs(strip.l - bar.l) < 1.5 && Math.abs(strip.w - bar.w) < 1.5 && strip.t >= bar.b - 1 && strip.t - bar.b <= 12, `${kind}: the strip is as wide as the bar and directly under it`, JSON.stringify({ bar: [bar.l, bar.b, bar.w], strip: strip && [strip.l, strip.t, strip.w] }));
-    say(!!sug?.box && sug.box.h <= 56 && v1.scrollW <= v1.w, `${kind}: the suggestion is one line (${sug?.box?.h} px high)`);
+    say(!!sug?.box && sug.box.h <= 88 && v1.scrollW <= v1.w, `${kind}: the suggestion is a label and one line (${sug?.box?.h} px high)`);
     say(clear(v1.rail, v1.strip) && clear(v1.strip, v1.bar), `${kind}: the window does not touch the strip`, JSON.stringify({ rail: v1.rail && [v1.rail.t, v1.rail.b], strip: v1.strip && [v1.strip.t, v1.strip.b] }));
     if (!phone && v1.rail) say(v1.rail.t >= v1.strip.b + 6 && v1.rail.t <= v1.strip.b + 12, `${kind}: the window starts under the strip, ${Math.round(v1.rail.t - v1.strip.b)} px below it`);
     await shot(page, `${kind}-2-vote`);

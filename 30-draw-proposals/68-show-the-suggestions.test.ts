@@ -98,6 +98,8 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     const at = (id: string) => html.indexOf(`id="${id}"`);
     expect([at("suggest-words"), at("suggest-minus"), at("suggest-count"), at("suggest-plus"), at("suggest-close")]).toEqual([...[at("suggest-words"), at("suggest-minus"), at("suggest-count"), at("suggest-plus"), at("suggest-close")]].sort((x, y) => x - y));
     expect(html).not.toContain("strip-btn");
+    expect(html).toMatch(/<h3 class="pane-label strip-label" id="suggest-label">Suggestion<\/h3>/);   // the panes' section label, then the title
+    expect(html.indexOf("suggest-label")).toBeLessThan(html.indexOf("suggest-words"));
     expect(html).not.toContain("<p ");             // no second line: the vote is the whole of it
   });
   it("builds the vote and the X with the pane system's own functions: the same markup as the proposal view's", () => {

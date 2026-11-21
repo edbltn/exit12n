@@ -82,6 +82,7 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
     : `<button type="button" class="btn primary" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
   const closeTitle = isNearby(first) ? "Keep mine" : "Not now";
   return `<div class="strip-suggest" id="suggestions">`
+    + `<h3 class="pane-label strip-label" id="suggest-label">Suggestion</h3>`
     + `<span class="pane-lead strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
     + `<span class="strip-actions">${buttons}<button type="button" class="icon-btn pane-close" id="suggest-close" title="${closeTitle}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></span>`
     + (isNearby(first) ? `<p class="pane-hint strip-why">${escapeHtml(first.body)}</p>` : "")
