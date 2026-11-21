@@ -28,7 +28,7 @@ import { chooseTiling, rendererOf, tiling } from "./41-hide-the-tiling";
 import { textureTheSurfaces } from "./42-texture-the-surfaces";
 import { layTheStreets, type Streets } from "./44-lay-the-streets";
 import { Overlay } from "./45-paint-the-overlay";
-import { namedPlaces } from "./60-outline-the-site";
+import { boardPlaceNames, namedPlaces } from "./60-outline-the-site";
 import { letterTheGround, type GroundText } from "./62-letter-the-ground";
 import { raiseStructures, type Structures } from "./55-raise-the-structures";
 import { buildingsStartOn } from "./69-default-buildings";
@@ -507,7 +507,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     shadeStructures(raised.group);
     scene.add(raised.group);
     chromeParts.setCounts(raised.counts);
-    groundText.setPlaces(namedPlaces(raised.site.features, region.landmarks));
+    const places = namedPlaces(raised.site.features, region.landmarks);
+    groundText.setPlaces(COMPACT_STARTUP ? boardPlaceNames(places, (x, y) => region.contains(x, y)) : places);
     app.state.structuresLoaded = true;
     return raised;
   }

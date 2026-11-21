@@ -546,3 +546,5 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - Exit 12N phones retain the random tiled ground textures without fetching or sampling the aerial photograph (Eric, 11/21). Desktop retains its photographic classification and detail; Riverside is unchanged.
 
 - Exit 12N phones merge flat terrain patches within a tested 5 cm height tolerance; original support heights remain unchanged (Eric, 11/21).
+
+- Exit 12N omits off-board place labels and names that would need an ellipsis (Eric, 11/21).

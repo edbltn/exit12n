@@ -140,3 +140,5 @@ Each lever on its own:
 Also here: `models/trees/` (City Edit's five tree models and their `lod/` levels; see `models/LICENSE.md`), `textures/` (ambientCG's CC0 surfaces) and `fonts/` (Red Hat Mono, SIL OFL 1.1, for the names on the ground), each with its licence; see `../BORROWED.md`.
 
 `31-coarsen-phone-ground.ts` merges four planar terrain cells after the streets sink their supporting ground, on Exit 12N phones only. Every newly merged face stays within 5 cm of the full mesh; steep ground and holes retain their faces, and the DEM used by proposals, trees and routing is unchanged.
+
+Exit 12N place names are drawn only for on-board anchors and names that fit in full. Long or already truncated names are omitted.
