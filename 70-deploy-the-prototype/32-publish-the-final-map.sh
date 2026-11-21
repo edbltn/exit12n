@@ -53,7 +53,7 @@ grep -q "final-map-nobody" "$DIST"/assets/index-*.js || { echo "Refused: the bun
 du -sh "$DIST" | sed 's/^/== build: /'
 
 SITE="${EXIT12N_FINAL_SITE:-$WORK/site}"
-if [ ! -d "$SITE/.git" ]; then git clone -q --depth 1 "https://github.com/$REPO.git" "$SITE"; fi
+if [ ! -d "$SITE/.git" ]; then git clone -q --depth 1 "git@github.com:$REPO.git" "$SITE"; fi
 git -C "$SITE" pull -q --ff-only
 BASE_HEAD="$(git -C "$SITE" rev-parse HEAD)"
 # every file outside the folder, by its bytes (the working tree as Pages will serve it, .git aside)
