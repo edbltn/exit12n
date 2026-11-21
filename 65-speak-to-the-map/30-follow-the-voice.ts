@@ -185,7 +185,7 @@ export class VoiceFlow {
     // "the skate park" names the one already there, not a new one: a new proposal needs a word for adding
     // Exit 12N's Saint Clair Place contains the verb "place": an explicit move still means navigation.
     if (action?.kind === "add" && quick?.how === "named" && (!ADDING.test(said)
-      || (!MENU_IS_LIMITED && /^(?:please\s+)?(?:go to|take me to|show me)\b/i.test(said)))) action = null;
+      || (!import.meta.env.VITE_AREA && /^(?:please\s+)?(?:go to|take me to|show me)\b/i.test(said)))) action = null;
     let found = quick;
     const wantsPlace = !action || action.kind === "add" || ((action.kind === "go-place" || action.kind === "go-proposal") && d.by !== "local");
     if (find && found?.status === "none" && wantsPlace) {
