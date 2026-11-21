@@ -81,6 +81,7 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 /* ── controls: the only things with a line round them ── */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); box-sizing: border-box; min-height: var(--pane-row); padding: 0 var(--space-3); border: 1px solid var(--plate-line);
   border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; white-space: nowrap; cursor: pointer; }
+.btn[hidden] { display: none; }
 .btn.primary { border-color: var(--accent); color: var(--accent); }
 .btn[aria-expanded="true"], .btn[aria-pressed="true"] { border-color: var(--ink); }
 .btn.wide { width: 100%; }
@@ -142,9 +143,6 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
   .key-grid li { min-height: 28px; }
 }
 
-/* A proposal's name is the window's title, never hidden (it was, while the card had a head of its own to say it). */
-#rail[data-panel][data-view="proposal"] .panel-title { position: static; width: auto; height: auto; overflow: hidden; clip: auto; white-space: nowrap; text-overflow: ellipsis; }
-
 /* ── a proposal's view (30-draw-proposals/60's paneCardHtml) ── its fields are value rows whose controls keep the names
    they had on the card of before; here they take the system's one control look. The vote's colours are in this one
    place: − is plain, + is the view's primary action in the accent (say the word and the two colours come back here). */
@@ -197,3 +195,61 @@ a.pane-row[data-kind]:hover { background: var(--hover-bg); }
 .pane-row[data-kind].hidden-for-me .label { opacity: .45; }
 .pane-row-with-action > .icon-btn.eye { color: var(--ink-strong); }
 .pane-row-with-action > .icon-btn.eye[aria-pressed="true"] { color: var(--ink-quiet); }
+
+/* ── the window as it is mounted (#rail, 61): the panes' header in its head, the view under it ── */
+.pane-slot { display: inline-flex; align-items: center; flex: none; }
+.pane-slot:empty { display: none; }
+#rail[data-panel] .panel-body { padding-bottom: var(--space-1); }
+#rail[data-panel] .pane-head .icon-btn { color: var(--ink-strong); }
+#rail[data-panel] .admin-trash { width: var(--pane-row); height: var(--pane-row); color: var(--ink); }
+/* a view about the app is as tall as what it holds (the sign-in view is two lines): the map keeps the rest */
+@media (min-width: 901px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"]) { height: auto; bottom: auto; } }
+@media (max-width: 900px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"])[data-detent] { height: auto; max-height: 70vh; } }
+
+/* ── the menu (70's menuWindowHtml): 68's sections in the rows' element, each step's row stood in its own by the bar ── */
+body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; margin: 0; padding: 0; border: 0; }
+#more-actions > :not(.pane-section) { display: none !important; }                    /* a row the menu no longer holds, or one still waiting for its section */
+#more-actions > .pane-section:not(:has(> :not(.pane-label))) { display: none; }        /* a section with no row is not drawn */
+#more-actions .row-slot { display: contents !important; }
+#more-actions .pane-part { display: contents; }
+#more-actions .pane-row[data-kind] { max-width: none; order: 0; }
+/* three rows carry ids that older rules (the dock's, the phone bar's) still size, centre or hide: here they are rows */
+#more-actions :is(#dock-select-several, #top-button, #tool-select).pane-row[data-kind] { display: flex !important; flex: none; width: calc(100% + 2 * var(--pane-inset)); min-width: 0; max-width: none; min-height: var(--pane-row); padding: 0 var(--pane-inset); line-height: 1.4; text-align: left; white-space: normal; overflow: visible; }
+#more-actions #dock-select-several.pane-row[data-kind] { min-height: calc(var(--pane-row) + 16px); }
+#rail[data-panel] #layers { line-height: 1.4; }
+#rail[data-panel] .build-id { margin: var(--pane-gap) 0 0; font-size: var(--type-quiet); color: var(--ink-quiet); opacity: 1; }
+/* the colour key, a datum: one column, nothing cut */
+#rail[data-panel] .colour-key-list { gap: 0; }
+#rail[data-panel] .colour-key-list li { min-height: 24px; gap: var(--space-2); font-size: var(--type-body); color: var(--ink); }
+#rail[data-panel] .colour-key-list .swatch { width: 12px; height: 12px; margin: 0 4px; border: 0; }
+#rail[data-panel] .colour-key-empty { margin: 0; font-size: var(--type-quiet); color: var(--ink-quiet); opacity: 1; }
+@media (pointer: coarse) { #rail[data-panel] .colour-key-list li { min-height: 28px; } }
+
+/* ── who I am (80's accountViewHtml) ── */
+.pane-row[data-kind="value"] .pane-field + .btn { margin-left: var(--space-2); }
+.pane-row[data-kind="value"] .val:has(> .pane-field) { display: flex; align-items: center; }
+#account-votes > #mine-content > .pane-lead { margin-top: var(--space-2); font-size: var(--type-quiet); color: var(--ink-quiet); }
+#account-votes:not(:empty) { display: block; margin-top: 0; }
+
+/* ── the suggestion, the window's own slot (63's markup): what to do, then plain buttons; the accent stays with the view ── */
+body[data-one-bar] #rail[data-panel] > #suggest-slot::before { content: "Suggested"; display: block; margin: 0 0 var(--space-1); font-size: var(--type-quiet); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-quiet); }
+#rail[data-panel] > #suggest-slot .suggest-words { margin: 0 0 var(--space-2); font-size: var(--type-body); color: var(--ink-strong); }
+#rail[data-panel] > #suggest-slot .suggest-actions { display: flex; gap: var(--space-2); }
+#rail[data-panel] > #suggest-slot .suggest-actions .textbtn, #rail[data-panel] > #suggest-slot #suggest-take { min-height: var(--pane-row); height: auto; padding: 0 var(--space-3); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; }
+
+/* ── About this map (85's aboutViewHtml): its labels are long, its providers stand one under another ── */
+#about-sources { --pane-key: 11ch; }
+#about-sources .provider { display: block; }
+#about-sources .provider + .provider { margin-top: var(--space-2); }
+#admin-debug { --pane-key: 15ch; }
+#admin-debug .val { font-variant-numeric: tabular-nums; }
+
+/* ── a phone's peek of who I am: the title and the one button (the sign-in view opens by itself on a signed-out load) ── */
+@media (max-width: 900px) { #rail[data-panel][data-detent="peek"] :is(#panel-sign-in, #panel-account) > :not(.peek-keep) { display: none; } }
+
+/* ── the tip that opens by itself on a desk, where the window has the view of it (75): one line of the gestures and its X ── */
+body[data-one-bar] .camera-tip { flex-direction: row-reverse; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); }
+body[data-one-bar] .camera-tip .plate-head { padding: 0; border: 0; }
+body[data-one-bar] .camera-tip h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body[data-one-bar] .camera-tip .plate-head .close { margin: 0; }
+body[data-one-bar] .camera-tip .lines { flex: 1; min-width: 0; }

@@ -123,3 +123,18 @@ describe("a view is built only from sections and rows", () => {
     expect(paneFaults(`<section class="pane-section"><div class="pane-part"><em>anything</em></div></section>`)).toEqual(["div.pane-part with no id in a section"]);
   });
 });
+
+describe("a row another step made, dressed as one of the five", () => {
+  it("has the same inside as a row built here", async () => {
+    const { rowInnerHtml } = await import("./78-build-a-pane");
+    expect(goRow({ label: "Hotspots", hint: "Where the proposals agree" })).toContain(`>${rowInnerHtml("go", { label: "Hotspots", hint: "Where the proposals agree" })}</button>`);
+    expect(doRow({ label: "Log out" })).toContain(`>${rowInnerHtml("do", { label: "Log out" })}</button>`);
+    expect(switchRow({ label: "Select several", on: false })).toContain(`>${rowInnerHtml("switch", { label: "Select several" })}</button>`);
+    expect(rowInnerHtml("go", { label: "Amber Capybara", value: "Sign in" })).toMatch(/<span class="trail"><span class="value">Sign in<\/span><svg/);
+  });
+  it("splits a label that carries its own explanation: \"Hotspots: where the drawings agree\"", async () => {
+    const { labelAndHint } = await import("./78-build-a-pane");
+    expect(labelAndHint("Hotspots: where the proposals agree")).toEqual({ label: "Hotspots", hint: "Where the proposals agree" });
+    expect(labelAndHint("About this map")).toEqual({ label: "About this map" });
+  });
+});

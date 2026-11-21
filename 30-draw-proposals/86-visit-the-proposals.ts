@@ -21,6 +21,7 @@ import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-subm
 import type { DrawTools } from "./00-draw-proposals";
 import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
+import { dressRow } from "@show-the-ground/78-build-a-pane";
 import { mountSuggestionSlot } from "./63-suggest-instead";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
@@ -309,7 +310,10 @@ function wireThePanel(w: PanelWiring): Visits {
     const v = new Vector3(c[0], ground.surfaceHeightAt(c[0], c[1]), -c[1]).project(ground.camera);
     return v.z < 1 && Math.abs(v.y) < 0.9 && v.x > -0.9 && v.x < 0.9 - (phone() ? 0 : (2 * DESK_PX) / window.innerWidth);
   };
+  // Mine's address (?panel=mine) keeps working: with the one bar it lands on the view of who I am, in its place in the history
+  const landMine = () => { if (panel.current()?.kind === "mine") panel.open({ kind: app.state.me?.signedIn ? "account" : "sign-in" }, { push: false }); };
   panel.on((view, cause) => {
+    if (view?.kind === "mine" && chrome.bar) { if (app.state.me) landMine(); else { const off = app.on("me", () => { off(); landMine(); }); } }
     const mine = ++latest;
     if (view?.kind === "top") app.setMapPhase?.(view.phase);
     if (view && (view.kind === "proposal" || view.kind === "joint")) {
@@ -365,8 +369,9 @@ function wireThePanel(w: PanelWiring): Visits {
 
   // ── Top proposals: a row of the hamburger with the one bar, else the dock's ──
   const button = document.createElement("button");
-  button.type = "button"; button.className = chrome.bar ? "tool" : "dock-button"; button.id = "top-button";
+  button.type = "button"; button.className = chrome.bar ? "" : "dock-button"; button.id = "top-button";
   button.innerHTML = `Top<span class="top-rest"> proposals</span>`;   // "Top" alone where there is no room (90); the words are the same for a reader
+  if (chrome.bar) dressRow(button, "go", { label: "Top proposals" }); // in the window's menu it is one of the panes' rows: it opens a view
   button.setAttribute("aria-label", "Top proposals");
   button.setAttribute("aria-controls", "panel-top");
   if (chrome.bar) chrome.bar.row("top", button); else chrome.dock?.start.appendChild(button);
@@ -394,7 +399,8 @@ function wireThePanel(w: PanelWiring): Visits {
   }
 
   // Mine: what I voted for and the phase I am in, one row of More away (the dock and the bar stay as they are)
-  chrome.addMoreRow("more-mine", "Mine: what I voted for", () => panel.open({ kind: "mine" }), 0);
+  // (with the one bar my votes are a section of the account view, which the bar's person opens: no row of the menu)
+  if (!chrome.bar) chrome.addMoreRow("more-mine", "Mine: what I voted for", () => panel.open({ kind: "mine" }), 0);
 
   // ── "Select several" in the panel's head ──
   if (FEATURES.multiSelect) {
@@ -407,7 +413,7 @@ function wireThePanel(w: PanelWiring): Visits {
     // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
     // (with the one bar there is no dock: on a phone it is a row of the hamburger, under Mine, at its old id)
     const toggleGroup = () => app.setGroupMode?.(!app.state.groupMode);
-    const dockGroup = chrome.bar ? chrome.addMoreRow("dock-select-several", "Select several", toggleGroup, 0)
+    const dockGroup = chrome.bar ? chrome.addMoreRow("dock-select-several", "Select several: tap proposals, or drag a box", toggleGroup, 0, "switch")
       : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
     dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
     dockGroup.setAttribute("data-select-several", "");
@@ -454,8 +460,13 @@ function wireThePanel(w: PanelWiring): Visits {
     topHost.querySelector("#top-show-all")?.addEventListener("click", () => app.setShowAll?.(!app.state.showAll));
   }
 
+  /** With the one bar my votes are a section of the view of who I am (80 draws it, Sign in or Account, with a place
+   *  for them); without it they are the Mine view of before. */
+  const showsMine = (kind: string | undefined) => kind === "mine" || (!!chrome.bar && (kind === "account" || kind === "sign-in"));
   function renderMine(): void {
-    if (panel.current()?.kind !== "mine") return;
+    if (!showsMine(panel.current()?.kind)) return;
+    const place = chrome.bar ? document.getElementById("account-votes") : null;
+    if (place && mineHost.parentElement !== place) place.appendChild(mineHost);
     const me = myId(), joints = tools.joints?.() ?? [];
     const direct = subs().filter((s) => s.votes.some((v) => v.voterId === me && v.dir === 1));
     const conditional = new Set<string>();
@@ -508,6 +519,7 @@ function wireThePanel(w: PanelWiring): Visits {
   const admin = chrome.bar ? clearUpAsAdmin({ app, bar: chrome.bar, tools, panel, actions: shell.actions, byId, nameOf }) : null;
   function renderViews(): void { renderTop(); renderMine(); renderJoint(); paintNote(); admin?.decorate(); }
   panel.on(() => { paintButton(); paintMenu(); renderViews(); });
+  window.addEventListener("exit12n-account-drawn", () => renderMine()); // 80 drew the view again: the list goes back in its place
   for (const ev of ["top-map", "show-all", "map-phase", "my-phase", "selection", "me"] as const) (app as unknown as { on(e: string, f: () => void): void }).on(ev, () => renderViews());
   paintButton(); paintMenu(); renderViews();
 

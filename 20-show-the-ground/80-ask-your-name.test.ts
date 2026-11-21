@@ -135,3 +135,38 @@ describe("the sign-in panel view", () => {
     expect(html).not.toMatch(/follow you|keep your votes|Google/i);
   });
 });
+
+describe("who I am is one view of the window, in the panes' one system (Eric, 2026-11-21): Sign in while signed out, Account once signed in", () => {
+  const signedOut = { signedIn: false, canSignIn: true, name: "Amber <Capybara>", email: null, admin: false };
+  const signedIn = { signedIn: true, canSignIn: true, name: "Maya", email: "maya@example.org", admin: false };
+  it("signed out: the one primary action first, then You (my name, a field that changes it here) and the place for my votes", async () => {
+    const { accountViewHtml } = await import("./80-ask-your-name");
+    const { paneFaults } = await import("./78-build-a-pane");
+    const html = accountViewHtml(signedOut);
+    expect(paneFaults(html)).toEqual([]);
+    expect(html).toMatch(/^<div class="pane-actions peek-keep" id="sign-in-action"><button type="button" class="btn primary wide" id="panel-sign-in-button">Sign in with Google<\/button><\/div>/);
+    expect(html).toMatch(/<h3 class="pane-label">You<\/h3><div class="pane-row" data-kind="value"><label class="key" for="account-name-field">Name<\/label><span class="val"><input class="pane-field" id="account-name-field"[^>]*value="Amber &lt;Capybara&gt;"><button type="button" class="btn primary" id="account-save" hidden>Save<\/button><\/span><\/div>/);
+    expect(html).toMatch(/<div class="pane-part" id="account-votes"><\/div>$/);
+    expect(html).not.toMatch(/log-out|account-admin|Email/);
+    // it never says why to sign in (Eric: "that's obvious / implied")
+    expect(html).not.toMatch(/votes follow|every device|save your votes/i);
+  });
+  it("signed in: You with the name and the email, my votes, then Account: Log out, and Admin for the admin alone", async () => {
+    const { accountViewHtml } = await import("./80-ask-your-name");
+    const { paneFaults } = await import("./78-build-a-pane");
+    const html = accountViewHtml(signedIn);
+    expect(paneFaults(html)).toEqual([]);
+    expect(html).not.toContain("panel-sign-in-button");
+    expect(html).toMatch(/<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email<\/span><span class="val">maya@example\.org<\/span><\/div>/);
+    expect(html.indexOf('id="account-votes"')).toBeLessThan(html.indexOf('id="log-out"'));
+    expect(html).toMatch(/<h3 class="pane-label">Account<\/h3><button type="button" class="pane-row" data-kind="do" id="log-out"[^>]*>.*Log out/);
+    expect(html).not.toContain("account-admin");
+    expect(accountViewHtml({ ...signedIn, admin: true })).toMatch(/<button type="button" class="pane-row" data-kind="go" id="account-admin">.*Admin/);
+  });
+  it("where the server cannot sign anyone in, there is no button for it: my name and my votes are still mine", async () => {
+    const { accountViewHtml } = await import("./80-ask-your-name");
+    const html = accountViewHtml({ ...signedOut, canSignIn: false });
+    expect(html).not.toContain("panel-sign-in-button");
+    expect(html).toContain('id="account-name-field"');
+  });
+});

@@ -113,15 +113,17 @@ export function clearUpAsAdmin(o: {
 }): { decorate(): void } {
   const { app, tools } = o;
   const storage = ((): Storage | null => { try { return window.localStorage; } catch { return null; } })();
-  const slot = o.bar.rowSlot("admin", "admin-slot");
+  /** The window's Admin view (its place is #panel-admin; the account view's Admin row opens it). */
+  const adminHost = () => document.getElementById("panel-admin");
   let apiBuild: string | null = null, asked = false;
   const on = () => adminShows(app.state.me, app.state.adminOn);
 
   function renderRow(): void {
-    const me = app.state.me;
+    const me = app.state.me, slot = adminHost();
+    if (!slot) return;
     if (!me?.admin) { if (slot.innerHTML) slot.innerHTML = ""; return; }
     const map = app.state.topMap;
-    renderKeepingFocus(slot, toggleHtml(app.state.adminOn) + (on() ? debugHtml(debugLines({ me, myPhase: app.state.myPhase, mapPhase: map?.phase ?? null, maxPhase: map?.maxPhase ?? null, pageBuild: buildLine(), apiBuild })) : ""));
+    renderKeepingFocus(slot, adminViewHtml(app.state.adminOn, debugLines({ me, myPhase: app.state.myPhase, mapPhase: map?.phase ?? null, maxPhase: map?.maxPhase ?? null, pageBuild: buildLine(), apiBuild })));
     slot.querySelector("#admin-toggle")!.addEventListener("click", () => { const next = !app.state.adminOn; keepAdmin(storage, next); app.setAdminOn(next); });
     // the API's build, asked once, the first time the panel shows
     if (on() && !asked) {

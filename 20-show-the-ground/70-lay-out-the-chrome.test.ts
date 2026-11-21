@@ -190,3 +190,36 @@ describe("a press outside the More window closes it (Morwenna, 2026-11-19: closi
     expect(pressClosesTheMenu(at("#camera-tip"))).toBe(false);
   });
 });
+
+describe("the menu, as a view of the window in the panes' one system (Eric, 2026-11-21: clearer hierarchy and sections)", () => {
+  const layers = [{ layer: "trees", label: "Trees", count: "trees", on: true }, { layer: "buildings", label: "Buildings", count: "buildings", on: false }];
+  it("is the six named sections in their order, and nothing that is not a section", async () => {
+    const { menuWindowHtml } = await import("./70-lay-out-the-chrome");
+    const { paneFaults, paneOutline } = await import("./78-build-a-pane");
+    const rows = /<div id="more-actions"[^>]*>([\s\S]*)<\/div><div id="view-proposals-list" hidden><\/div>$/.exec(menuWindowHtml(layers))?.[1] ?? "";
+    expect(paneFaults(rows)).toEqual([]);
+    expect(paneOutline(rows).map((p) => p.id)).toEqual(["menu-you", "menu-make", "menu-see", "menu-map", "menu-colours", "menu-help"]);
+    expect(rows).not.toMatch(/<details|view-group|eyebrow|view-head/);
+  });
+  it("puts whose proposals show and the layers under On the map: the two switches' slot, then each layer a switch over its box", async () => {
+    const { menuWindowHtml } = await import("./70-lay-out-the-chrome");
+    const html = menuWindowHtml(layers);
+    const map = /<section class="pane-section" id="menu-map"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
+    expect(map).toMatch(/^<h3 class="pane-label">On the map<\/h3><div class="pane-part view-switches" id="view-switches" role="group" aria-label="Whose proposals show"><\/div><div class="pane-part" id="layers-list" role="group" aria-label="Map layers">/);
+    expect(map).toMatch(/<label class="pane-row" data-kind="switch"><input type="checkbox" data-layer="trees" checked><span class="main"><span class="label">Trees<\/span><\/span><span class="trail"><span class="value"><span data-count="trees">…<\/span><\/span><span class="sw"><\/span><\/span><\/label>/);
+    expect(map).toMatch(/<input type="checkbox" data-layer="buildings">/);
+  });
+  it("keeps the colour key's place under Colours, and the proposals list's slot out of the menu (Top proposals takes it)", async () => {
+    const { menuWindowHtml } = await import("./70-lay-out-the-chrome");
+    const html = menuWindowHtml(layers);
+    expect(html).toMatch(/<section class="pane-section" id="menu-colours"[^>]*><h3 class="pane-label">Colours<\/h3><div class="pane-part" id="layers-key"><\/div><\/section>/);
+    expect(html).toMatch(/<div id="view-proposals-list" hidden><\/div>$/);
+  });
+  it("draws the two switches as switch rows, with what each shows said under its name", async () => {
+    const { viewSwitchRowsHtml } = await import("./70-lay-out-the-chrome");
+    const html = viewSwitchRowsHtml({ mine: true, others: false }, "view-panel");
+    expect(html).toMatch(/<button type="button" class="pane-row switch" data-kind="switch" id="view-panel-mine" aria-pressed="true" data-switch="mine"[^>]*><span class="main"><span class="label">Mine<\/span><span class="sub">My proposals and votes<\/span><\/span><span class="trail"><span class="sw"><\/span><\/span><\/button>/);
+    expect(html).toMatch(/id="view-panel-others" aria-pressed="false" data-switch="others"/);
+    expect(html).toContain("Everyone else&#39;s");
+  });
+});

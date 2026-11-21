@@ -16,8 +16,10 @@
 // while it is open. Under 900 px the rail is a bottom sheet and the windows' buttons go.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
 import type { StructureLayer } from "./55-raise-the-structures";
-import { creditTheSources } from "./85-credit-the-sources";
+import { aboutViewHtml, creditTheSources } from "./85-credit-the-sources";
 import { FEATURES } from "./12-know-the-area";
+import { menuFrameHtml } from "./68-order-the-menu";
+import { dressRow, labelAndHint, switchInputRow, switchRow } from "./78-build-a-pane";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
 import { installCityMark, keepOneBar, type OneBar } from "./71-keep-one-bar";
 
@@ -80,7 +82,7 @@ export interface Chrome {
   /** The dot before More: shown only while the presence channel (30/70) is down, and never on a phone. */
   setLive(state: LiveState): void;
   /** A row of the More window (a step's own: the Hotspots, Export); `order` places it among the others. */
-  addMoreRow(id: string, label: string, onClick: () => void, order?: number): HTMLButtonElement;
+  addMoreRow(id: string, label: string, onClick: () => void, order?: number, kind?: "go" | "do" | "switch"): HTMLButtonElement;
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
    *  location button, Add on a phone). null with the one bar, which has no dock. */
   dock: { start: HTMLElement; end: HTMLElement } | null;
@@ -123,6 +125,29 @@ export function viewWindowHtml(layers: readonly { layer: string; label: string; 
     + (layersAtBottom ? "" : group("there", "What's there", layerList()))
     + group("colours", "Colours", `<div id="layers-key"></div>`)
     + (layersAtBottom ? layerList() : "");
+}
+
+/** The two switches as the panes' switch rows (the window's menu, under "On the map"): each says under its name what
+ *  it shows. The ids are the toolbar's of before. */
+export function viewSwitchRowsHtml(pair: ViewSwitches, idPrefix: string): string {
+  const row = (key: keyof ViewSwitches, label: string, hint: string, title: string) =>
+    switchRow({ id: `${idPrefix}-${key}`, cls: "switch", label, hint, on: pair[key], attrs: `data-switch="${key}" title="${title}"` });
+  return row("mine", "Mine", "My proposals and votes", "Show your drawings and votes") + row("others", "Others'", "Everyone else's", "Show everyone else's drawings");
+}
+/** One layer as a switch row over its checkbox (its `data-layer` and its tick are the box's, as before), its count
+ *  before the switch. */
+export function layerRowHtml(l: { layer: string; label: string; count: string; on: boolean }): string {
+  return switchInputRow({ label: l.label, checked: l.on, inputAttrs: `data-layer="${l.layer}"`, valueHtml: `<span data-count="${l.count}">…</span>` });
+}
+/** The menu as a view of the window, in the panes' one system (Eric, 2026-11-21: "clearer visual hierarchy and
+ *  sections"): 68's six named sections inside `#more-actions`, where every step's row is stood by the bar (71). On the
+ *  map starts with the place of the two switches and the layers, each a switch row; Colours with the key's place. The
+ *  list of every proposal is not in the menu: its slot waits, hidden, for Top proposals to take it (86). */
+export function menuWindowHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[]): string {
+  return `<div id="more-actions" role="group" aria-label="Menu">` + menuFrameHtml({
+    map: `<div class="pane-part view-switches" id="view-switches" role="group" aria-label="Whose proposals show"></div><div class="pane-part" id="layers-list" role="group" aria-label="Map layers">${layers.map(layerRowHtml).join("")}</div>`,
+    colours: `<div class="pane-part" id="layers-key"></div>`,
+  }) + `</div><div id="view-proposals-list" hidden></div>`;
 }
 
 /** "Yours, hidden: 3 (Bench, Tree and 1 more)"; empty for none. */
@@ -209,8 +234,21 @@ function viewWindow(app: App, hooks: ChromeHooks, inThePanel = false): HTMLEleme
   box.setAttribute("aria-labelledby", "layers-title");
   // the rows other steps have put in (index.html's #more-actions) stay, under the head
   const rows = box.querySelector<HTMLElement>("#more-actions") ?? Object.assign(document.createElement("div"), { id: "more-actions" });
-  box.innerHTML = viewWindowHtml(LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] })), !window.matchMedia(NARROW_WINDOWS).matches, inThePanel);
-  box.querySelector("#more-actions-slot")!.replaceWith(rows);
+  const layerRows = LAYER_ROWS.map(([layer, label, count]) => ({ layer, label, count, on: app.state.layers[layer] }));
+  if (inThePanel) {
+    // the window's menu: the frame of sections stands in the rows' own element, so what the steps already put there stays
+    // and the bar (71) stands each row in its section
+    const kept = [...rows.children];
+    box.innerHTML = menuWindowHtml(layerRows);
+    const drawn = box.querySelector<HTMLElement>("#more-actions")!;
+    rows.replaceChildren(...drawn.children, ...kept);
+    rows.setAttribute("aria-label", "Menu");
+    drawn.replaceWith(rows); // the same element as before, so the bar's watch on it goes on
+    box.setAttribute("aria-labelledby", "panel-title");
+  } else {
+    box.innerHTML = viewWindowHtml(layerRows, !window.matchMedia(NARROW_WINDOWS).matches, inThePanel);
+    box.querySelector("#more-actions-slot")!.replaceWith(rows);
+  }
   box.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => input.addEventListener("change", () => {
     const layer = input.dataset.layer as LayerName;
     rememberLayer(layer, input.checked);
@@ -632,9 +670,11 @@ function instantTips(): void {
 }
 
 /** A row of the More window: a full-width button; any row closes the window as it acts. */
-function moreRow(app: App, id: string, label: string, onClick: () => void, order = 0): HTMLButtonElement {
+function moreRow(app: App, id: string, label: string, onClick: () => void, order = 0, kind: "go" | "do" | "switch" = "do"): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button"; b.className = "more-row"; b.id = id; b.textContent = label;
+  // in the window's menu it is one of the panes' rows: go where it opens a view, a switch where it turns something on, else do
+  if (document.body.dataset.oneBar && FEATURES.panel) dressRow(b, kind, labelAndHint(label));
   b.style.order = String(order);
   b.addEventListener("click", () => { app.setMenu(null); onClick(); });
   (document.getElementById("more-actions") ?? document.getElementById("layers")!).appendChild(b);
@@ -748,6 +788,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf }),
     phone: () => window.matchMedia(NARROW_WINDOWS).matches,
     nameOf: (id) => panelNames(id),
+    place: document.querySelector<HTMLElement>("#toolbar .logo b")?.textContent?.trim() || null,
     bar: bar ?? undefined,
   }) : null;
   // the hamburger's window is the panel's Menu view: no plate of its own, no popover
@@ -759,6 +800,10 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     const openSignIn = () => shell.panel.open({ kind: "sign-in" });
     const openAccount = () => shell.panel.open({ kind: "account" });
     const openMine = () => shell.panel.open({ kind: "mine" });
+    // the plates of before are views of the window (Eric, 2026-11-21: every pane the same): each step asks for its own
+    for (const kind of ["about", "help", "admin"] as const) window.addEventListener(`exit12n-open-${kind}`, () => shell.panel.open({ kind }));
+    shell.hosts.about.innerHTML = aboutViewHtml();
+    app.on("menu", (m) => { if (m === "about") { app.setMenu(null); shell.panel.open({ kind: "about" }); } });
     window.addEventListener("exit12n-open-sign-in", openSignIn);
     window.addEventListener("exit12n-open-account", openAccount);
     window.addEventListener("exit12n-open-mine", openMine);
@@ -768,7 +813,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   return {
     setStats,
     setLive,
-    addMoreRow: (id, label, onClick, order) => moreRow(app, id, label, onClick, order),
+    addMoreRow: (id, label, onClick, order, kind) => moreRow(app, id, label, onClick, order, kind),
     dock, bar,
     setYoursHidden,
     tools: document.getElementById("tools")!,
@@ -778,9 +823,10 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     panelLinks: links,
     history,
     addToggle(id, label, checked, onChange) {
-      const row = document.createElement("label");
+      let row = document.createElement("label");
       row.className = "layer";
       row.innerHTML = `<input type="checkbox" id="${escapeHtml(id)}" ${checked ? "checked" : ""}> ${label}`;
+      if (shell && bar) { const holder = document.createElement("div"); holder.innerHTML = switchInputRow({ label, checked, inputAttrs: `id="${escapeHtml(id)}"` }); row = holder.firstElementChild as HTMLLabelElement; }
       const input = row.querySelector("input")!;
       input.addEventListener("change", () => onChange(input.checked));
       list.appendChild(row);
@@ -788,15 +834,16 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     },
     addViewSwitches(pair, onChange) {
       // at the More window's head only (on the toolbar until 2026-11-10; its `#view-*` ids went with it)
-      const head = layers.querySelector<HTMLElement>(".view-head .view-switches")!;
-      head.innerHTML = viewSwitchesHtml(pair, "view-panel");
+      const head = layers.querySelector<HTMLElement>(".view-switches")!;
+      const asRows = !!(shell && bar);
+      head.innerHTML = asRows ? viewSwitchRowsHtml(pair, "view-panel") : viewSwitchesHtml(pair, "view-panel");
       let now = { ...pair };
       const set = (p: ViewSwitches) => {
         now = { ...p };
         for (const b of head.querySelectorAll<HTMLElement>("[data-switch]")) {
           const on = now[b.dataset.switch as keyof ViewSwitches];
           b.setAttribute("aria-pressed", String(on));
-          const eye = b.querySelector(".eye");
+          const eye = asRows ? null : b.querySelector(".eye");
           if (eye && eye.classList.contains("shut") === on) eye.outerHTML = switchEyeHtml(on);
         }
       };
@@ -808,7 +855,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     setCounts(counts) {
       layers.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
         const n = counts[el.dataset.count as StructureLayer];
-        el.textContent = el.dataset.count === "bridges" ? `${n} decks` : String(n);
+        el.textContent = el.dataset.count === "bridges" ? `${n} ${n === 1 ? "deck" : "decks"}` : String(n);
       });
     },
   };

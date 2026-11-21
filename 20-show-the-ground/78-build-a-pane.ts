@@ -85,18 +85,38 @@ const words = (o: RowBase, labelHtml = esc(o.label)): string =>
   `${o.leadHtml ? `<span class="lead">${o.leadHtml}</span>` : ""}<span class="main"><span class="label">${labelHtml}</span>${o.hint ? `<span class="sub">${esc(o.hint)}</span>` : ""}</span>`;
 const trailValue = (text?: string, html?: string): string => (html ? `<span class="value">${html}</span>` : text ? `<span class="value">${esc(text)}</span>` : "");
 
+type RowWords = Omit<RowBase, "id" | "cls" | "attrs"> & { value?: string; valueHtml?: string };
+/** What stands inside a go, do or switch row: its lead, its words, its trail. The same whether the row is built here or
+ *  is an element another step made (`dressRow`). */
+export function rowInnerHtml(kind: "go" | "do" | "switch", o: RowWords): string {
+  const trail = kind === "go" ? `<span class="trail">${trailValue(o.value, o.valueHtml)}${PANE_ICONS.go}</span>` : kind === "switch" ? `<span class="trail">${trailValue(o.value, o.valueHtml)}<span class="sw"></span></span>` : "";
+  return `${words(o as RowBase)}${trail}`;
+}
+/** A label that carries its own explanation after a colon ("Hotspots: where the proposals agree") as the two. */
+export function labelAndHint(text: string): { label: string; hint?: string } {
+  const m = /^([^:]+): (.+)$/.exec(text);
+  return m ? { label: m[1]!, hint: m[2]!.charAt(0).toUpperCase() + m[2]!.slice(1) } : { label: text };
+}
+/** Dress an element another step made (a button it keeps hold of) as one of the rows: the row's class, its kind and its
+ *  inside. Its id, its listeners and its other attributes stay as they are. */
+export function dressRow(el: HTMLElement, kind: "go" | "do" | "switch", o: RowWords): void {
+  el.classList.add("pane-row");
+  el.dataset.kind = kind;
+  el.innerHTML = rowInnerHtml(kind, o);
+}
+
 /** Go somewhere: opens another view. Its trail ends in a chevron; a value may stand before it. */
 export function goRow(o: RowBase & { value?: string; valueHtml?: string }): string {
-  return `${open("button", "go", o)}${words(o)}<span class="trail">${trailValue(o.value, o.valueHtml)}${PANE_ICONS.go}</span></button>`;
+  return `${open("button", "go", o)}${rowInnerHtml("go", o)}</button>`;
 }
 /** Do something: acts at once. No trail. With an address it is a link (a download keeps its own). */
 export function doRow(o: RowBase & { href?: string; download?: string }): string {
-  if (o.href === undefined) return `${open("button", "do", o)}${words(o)}</button>`;
-  return `${open("a", "do", o, "", ` href="${esc(o.href)}"${o.download ? ` download="${esc(o.download)}"` : ""}`)}${words(o)}</a>`;
+  if (o.href === undefined) return `${open("button", "do", o)}${rowInnerHtml("do", o)}</button>`;
+  return `${open("a", "do", o, "", ` href="${esc(o.href)}"${o.download ? ` download="${esc(o.download)}"` : ""}`)}${rowInnerHtml("do", o)}</a>`;
 }
 /** Switch: on or off, here. A button that says whether it is pressed; its trail is the drawn switch, a count before it. */
 export function switchRow(o: RowBase & { on: boolean; value?: string; valueHtml?: string }): string {
-  return `${open("button", "switch", o, ` aria-pressed="${o.on}"`)}${words(o)}<span class="trail">${trailValue(o.value, o.valueHtml)}<span class="sw"></span></span></button>`;
+  return `${open("button", "switch", o, ` aria-pressed="${o.on}"`)}${rowInnerHtml("switch", o)}</button>`;
 }
 /** Switch, over a checkbox (the layers: their boxes keep their attributes, their tick and their change event). */
 export function switchInputRow(o: RowBase & { checked: boolean; inputAttrs?: string; value?: string; valueHtml?: string }): string {

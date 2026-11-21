@@ -49,8 +49,8 @@ export function afterWhich(row: string, present: readonly string[]): string | nu
 }
 
 /** The menu's frame: each section with its label, empty until the steps bring their rows (an empty one is not drawn:
- *  79), and last the build line's place. */
-export function menuFrameHtml(): string {
-  return MENU_SECTIONS.map((s) => `<section class="pane-section" id="menu-${s.key}" data-section="${s.key}"><h3 class="pane-label">${s.label}</h3></section>`).join("")
-    + `<p class="build-line" id="build-id"></p>`;
+ *  79), or starting with what the caller stands in it (`within`: the layers' place, the colour key's). The build line
+ *  is put after the frame by the step that knows the build (16). */
+export function menuFrameHtml(within: Partial<Record<MenuSectionKey, string>> = {}): string {
+  return MENU_SECTIONS.map((s) => `<section class="pane-section" id="menu-${s.key}" data-section="${s.key}"><h3 class="pane-label">${s.label}</h3>${within[s.key] ?? ""}</section>`).join("");
 }

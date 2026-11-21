@@ -11,6 +11,7 @@
 // where I'm standing" and the first visit's hint. One style for the bar and the cluster (90-style-the-page.css, "the
 // one bar"): 44 px high, 18 px icons, 8 px apart, 4 px corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
+import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
 
 /** What stays on screen in the bar, after City Edit and the hamburger. */
 export const ON_SCREEN = ["back", "forward", "undo", "redo", "add", "account"] as const;
@@ -30,38 +31,17 @@ export function barWordsAt(width: number): { button: number; gap: 4; logoWidth: 
   return { button, gap, logoWidth, logoHeight: Math.min(44, logoWidth / 1.8) };
 }
 
-/** The hamburger's rows in their order, a gap between two groups: the account first (Eric, 2026-11-20: sign-in was where
- *  he never saw it; on a phone it is on the menu's first screen), then make, see, and the rest. */
-export const MENU_GROUPS = [
-  ["account", "admin"],
-  ["select", "several"],
-  ["top", "mine", "hotspots", "existing"],
-  ["name", "help", "about", "export"],
-] as const;
-export type MenuRow = (typeof MENU_GROUPS)[number][number];
-/** A row's place among the hamburger's rows (a group's rows are ten apart from the next group's); a row nobody listed is last. */
-export function menuOrderOf(row: MenuRow | null): number {
-  for (let g = 0; g < MENU_GROUPS.length; g++) { const i = (MENU_GROUPS[g] as readonly string[]).indexOf(row ?? ""); if (i >= 0) return (g + 1) * 10 + i; }
-  return 99;
-}
-/** Where the gap between two groups stands: after the last row of each group but the last. */
-export const GAP_ORDERS: readonly number[] = MENU_GROUPS.slice(1).map((_, g) => (g + 1) * 10 + 9);
-/** The rows other steps make, by their ids (75's tip, 80's name, 85's About, 55's Hotspots and Export, 86's Mine and Select several). */
-const ROW_IDS: Record<string, MenuRow> = { "more-mine": "mine", "more-hotspots": "hotspots", "more-export": "export", "help-button": "help", "name-chip": "name", "about-button": "about", "dock-select-several": "several" };
-/** Which row an element of the hamburger is: the one it was placed as, else the one its id names, else none. */
-export function rowOf(el: { id: string; row?: string }): MenuRow | null {
-  const all = MENU_GROUPS.flat() as string[];
-  if (el.row && all.includes(el.row)) return el.row as MenuRow;
-  return ROW_IDS[el.id] ?? null;
-}
+/** A row of the menu: one of its sections' rows (68 holds the sections, their order and each row's place). */
+export type MenuRow = MenuRowKey;
 
 export interface OneBar {
   /** Put a control (or the span a step renders one into) in the bar: Add, the microphone. */
   place(slot: BarSlot, el: HTMLElement): void;
-  /** Make a control a row of the hamburger, at its place. */
-  row(row: MenuRow, el: HTMLElement): void;
+  /** Make a control a row of the menu, in its section and at its place there. A row the menu no longer holds (Undo
+   *  and Redo are the bar's; my votes, Log out and Admin the account view's) is kept out of sight. */
+  row(row: MenuRow | string, el: HTMLElement): void;
   /** A span as a row, for a step that renders its control into it. */
-  rowSlot(row: MenuRow, id: string): HTMLElement;
+  rowSlot(row: MenuRow | string, id: string): HTMLElement;
   /** The cluster on the map: zoom in, zoom out, Home; a step appends its own (Show where I am). */
   cluster: HTMLElement;
   /** The line at the bottom of the map: "Put it where I'm standing", the first visit's hint. */
@@ -132,23 +112,24 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   window.addEventListener("resize", top);
   top();
 
-  // ── the hamburger's rows: each takes its place as it arrives, whoever puts it there ──
+  // ── the menu's rows: each is stood in its named section (68) as it arrives, whoever puts it there. The sections are
+  // drawn by the chrome a little later (70's menuWindowHtml, in this same element): until then a row waits where it is ──
   const rows = document.getElementById("more-actions") ?? document.getElementById("layers")!;
-  const order = (el: HTMLElement) => { const o = String(menuOrderOf(rowOf({ id: el.id, row: el.dataset.row }))); if (el.style.order !== o) el.style.order = o; };
-  const gaps = GAP_ORDERS.map((at) => { const gap = Object.assign(document.createElement("div"), { className: "more-gap" }); gap.style.order = String(at); gap.dataset.gap = "1"; rows.appendChild(gap); return gap; });
-  const orderAll = () => {
-    const there: number[] = [];
-    for (const el of rows.children) {
-      if (!(el instanceof HTMLElement) || el.dataset.gap) continue;
-      order(el);
-      // a slot with nothing in it (no account rows with accounts off, no Admin for most people) is not a row
-      if (!(el.classList.contains("row-slot") && el.childElementCount === 0)) there.push(Number(el.style.order));
-    }
-    // a gap follows a group only when the group has a row: the menu does not start with an empty space
-    gaps.forEach((gap, g) => { const from = (g + 1) * 10, any = there.some((o) => o >= from && o < from + 9); if (gap.hidden === any) gap.hidden = !any; });
+  const stand = (el: HTMLElement): void => {
+    const row = menuRowOf({ id: el.id, row: el.dataset.row }), place = row ? placeOf(row) : null;
+    const section = place ? rows.querySelector<HTMLElement>(`:scope > [data-section="${place.section}"]`) : null;
+    if (!row || !section) return;
+    if (el.dataset.row !== row) el.dataset.row = row;
+    const present = [...section.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c !== el && !!c.dataset.row);
+    const after = afterWhich(row, present.map((c) => c.dataset.row!));
+    // after the last row of the kind it follows; with none, first among the rows (after the label and whatever the section starts with)
+    const anchor = after ? [...present].reverse().find((c) => c.dataset.row === after)! : present.length ? null : section.lastElementChild;
+    if (anchor) { if (el.previousElementSibling !== anchor || el.parentElement !== section) anchor.after(el); }
+    else if (present[0]!.previousElementSibling !== el || el.parentElement !== section) present[0]!.before(el);
   };
-  new MutationObserver(orderAll).observe(rows, { childList: true, subtree: true });
-  orderAll();
+  const standAll = (): void => { for (const el of [...rows.children]) if (el instanceof HTMLElement && !el.dataset.section) stand(el); };
+  new MutationObserver(standAll).observe(rows, { childList: true });
+  standAll();
 
   // ── the cluster on the map, and the line at its foot ──
   const cluster = Object.assign(document.createElement("div"), { id: "map-cluster" });
@@ -181,8 +162,8 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     },
     row(row, el) {
       el.dataset.row = row;
-      order(el);
-      if (el.parentElement !== rows) rows.appendChild(el);
+      if (!el.parentElement || el.parentElement === rows || !rows.contains(el)) rows.appendChild(el);
+      stand(el);
     },
     rowSlot(row, id) {
       const el = Object.assign(document.createElement("span"), { id, className: "row-slot" });

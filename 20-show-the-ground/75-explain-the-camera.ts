@@ -7,7 +7,7 @@
 // on a phone it never opens by itself (pinch and drag are what phones already do; mobile-minimal, 2026-11-10).
 import type { App } from "./05-keep-the-app-state";
 import { PHONE, escapeHtml } from "./70-lay-out-the-chrome";
-import { sectionHtml, switchInputRow, valueRow } from "./78-build-a-pane";
+import { dressRow, sectionHtml, switchInputRow, valueRow } from "./78-build-a-pane";
 
 /** Where "Don't show this again" is kept. */
 export const TIP_KEY = "exit12n.camera-tip.dismissed";
@@ -79,7 +79,18 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
   help.textContent = "How to move the view";
   help.setAttribute("aria-controls", "camera-tip");
   help.setAttribute("aria-expanded", "false");
+  if (document.body.dataset.oneBar) dressRow(help, "go", { label: "How to move the view" }); // in the window's menu: one of the panes' rows
   (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(help);
+  /** The window's own view of this (where there is a window: its place is #panel-help), drawn when it is asked for and
+   *  kept in step with the selection; the switch in it is the tip's own "Don't show this again". */
+  const drawView = (): boolean => {
+    const host = document.getElementById("panel-help");
+    if (!host) return false;
+    host.innerHTML = cameraTipViewHtml(cameraTipLines(touch, !!app.state.selectedSubmissionId, shiftTurns), tipDismissed(storage));
+    const keep = host.querySelector<HTMLInputElement>("#camera-tip-forever")!;
+    keep.addEventListener("change", () => keepTipDismissed(storage, keep.checked));
+    return true;
+  };
 
   const render = () => {
     const { gestures, selection } = cameraTipLines(touch, !!app.state.selectedSubmissionId, shiftTurns);
@@ -88,10 +99,11 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
     // the card's system: a title under a hairline with its ×, the gestures (and the selection's turn) as body, one row of controls
     tip.innerHTML = `<div class="plate-head"><h2 id="camera-tip-title">How to move the view</h2><button type="button" class="close" id="camera-tip-close" title="Close" aria-label="Close the tip">×</button></div>
       <div class="lines">${phrases}${selection ? `<div class="sel">${escapeHtml(selection)}</div>` : ""}</div>
-      <label class="forever"><input type="checkbox" id="camera-tip-forever" ${tipDismissed(storage) ? "checked" : ""}> Don't show this again</label>`;
+      ${document.getElementById("panel-help") ? "" : `<label class="forever"><input type="checkbox" id="camera-tip-forever" ${tipDismissed(storage) ? "checked" : ""}> Don't show this again</label>`}`;
     tip.querySelector("#camera-tip-close")!.addEventListener("click", close);
-    const box = tip.querySelector<HTMLInputElement>("#camera-tip-forever")!;
-    box.addEventListener("change", () => keepTipDismissed(storage, box.checked));
+    // (where the window has the view, the switch that keeps the tip away is there, in Help: the plate is the gestures and its X)
+    const box = tip.querySelector<HTMLInputElement>("#camera-tip-forever");
+    box?.addEventListener("change", () => keepTipDismissed(storage, box.checked));
   };
   function open(): void {
     render();
@@ -102,8 +114,14 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
     tip.hidden = true;
     help.setAttribute("aria-expanded", "false");
   }
-  help.addEventListener("click", () => { app.setMenu(null); if (tip.hidden) open(); else close(); });
-  app.on("submission-selected", () => { if (!tip.hidden) render(); });
+  help.addEventListener("click", () => {
+    app.setMenu(null);
+    if (drawView()) { window.dispatchEvent(new Event("exit12n-open-help")); return; } // the window's view
+    if (tip.hidden) open(); else close();
+  });
+  app.on("submission-selected", () => { if (!tip.hidden) render(); if (document.getElementById("panel-help")?.firstChild) drawView(); });
+  // an address that names the view (?panel=help) finds it drawn: once the window is there
+  if (!drawView()) { const seen = new MutationObserver(() => { if (drawView()) seen.disconnect(); }); seen.observe(document.body, { childList: true, subtree: true }); }
   // once the ground shows, so it sits over the map rather than the loading screen
   const phone = window.matchMedia(PHONE).matches;
   const off = app.on("phase", (phase) => { if (phase === "ground") { off(); if (tipOnLoad(false, tipDismissed(storage), phone)) open(); } });

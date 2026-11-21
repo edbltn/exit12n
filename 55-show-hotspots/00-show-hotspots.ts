@@ -251,8 +251,10 @@ export function showHotspots(app: App, ground: Ground, opts: HotspotOptions = {}
   // a phone opens on the map: the window waits, minimised, for the More window's Hotspots row (mobile-minimal, 11/10)
   const phone = window.matchMedia(PHONE).matches;
   windows.register("hotspots", "Hotspots", card, { maximized: !keptMinimized && !phone, order: 2 });
-  ground.controls.addMoreRow("more-hotspots", "Hotspots: where the drawings agree", () => { keepMinimized(false); windows.maximize("hotspots"); }, 1);
-  const exportRow = ground.controls.addMoreRow("more-export", "Export every drawing (GeoJSON)", () => {
+  // (where the chrome keeps the one panel the words are the panes': proposals, not drawings, and a download is called one)
+  const inPanel = !!ground.controls.panel;
+  ground.controls.addMoreRow("more-hotspots", inPanel ? "Hotspots: where the proposals agree" : "Hotspots: where the drawings agree", () => { keepMinimized(false); windows.maximize("hotspots"); }, 1, "go");
+  const exportRow = ground.controls.addMoreRow("more-export", inPanel ? "Download every proposal (GeoJSON)" : "Export every drawing (GeoJSON)", () => {
     const a = document.createElement("a");
     a.href = `${API_BASE}/export.geojson`; a.download = "exit12n-drawings.geojson"; a.click();
   }, 6);

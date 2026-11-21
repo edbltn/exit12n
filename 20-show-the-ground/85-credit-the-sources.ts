@@ -7,7 +7,7 @@
 // down on 2026-11-02, nothing more.
 import type { App, MenuName } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
-import { sectionHtml, valueRow } from "./78-build-a-pane";
+import { dressRow, sectionHtml, valueRow } from "./78-build-a-pane";
 
 export const ABOUT_BUTTON_ID = "about-button";
 export const ABOUT_PLATE_ID = "about-plate";
@@ -100,9 +100,14 @@ export function creditTheSources(app: App, toolbar: HTMLElement): AboutPlate {
   button.textContent = "About this map";
   button.setAttribute("aria-controls", ABOUT_PLATE_ID);
   button.setAttribute("aria-expanded", "false");
+  // in the window's menu (the one bar) it is one of the panes' rows, and what it opens is the window's About view (70
+  // holds it and answers the menu's "about"): the plate is for the areas without the window
+  const inWindow = () => !!document.getElementById("panel-about");
+  if (document.body.dataset.oneBar) dressRow(button, "go", { label: "About this map" });
   (document.getElementById("more-actions") ?? toolbar).appendChild(button);
 
   function show(open: boolean): void {
+    if (inWindow()) return;
     const hadFocus = plate.contains(document.activeElement);
     plate.hidden = !open;
     button.setAttribute("aria-expanded", String(open));

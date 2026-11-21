@@ -303,3 +303,53 @@ describe("× is Back (Eric, 2026-11-20: \"clicking X is the same as back; it rev
     expect(heard).toEqual(["menu:open", "blank:pop", "menu:open", "blank:open"]);
   });
 });
+
+describe("the window's one header (Eric, 2026-11-21: every pane the same; Back and Forward are the bar's)", () => {
+  it("is, after the phone's handle and the arrows the bar takes away: the title, the place's name on its line, a slot, the close", async () => {
+    const { panelHeadHtml } = await import("./61-keep-the-panel");
+    const html = panelHeadHtml("EXIT 12N");
+    const at = (s: string) => { const i = html.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
+    expect(at('id="panel-handle"')).toBeLessThan(at('id="panel-back"'));
+    expect(at('id="panel-back"')).toBeLessThan(at('id="panel-forward"'));
+    expect(at('id="panel-forward"')).toBeLessThan(at('id="panel-title"'));
+    expect(at('id="panel-title"')).toBeLessThan(at('id="panel-place"'));
+    expect(at('id="panel-place"')).toBeLessThan(at('id="panel-actions"'));
+    expect(at('id="panel-actions"')).toBeLessThan(at('id="panel-close"'));
+    expect(html).toMatch(/<h2 class="pane-title" id="panel-title"><\/h2><span class="pane-place" id="panel-place">EXIT 12N<\/span>/);
+    expect(html).toMatch(/<button type="button" class="icon-btn pane-close" id="panel-close" title="Close" aria-label="Close the panel">/);
+    expect(html.endsWith("</header>")).toBe(true);
+  });
+  it("has no place's name where the page gives none", async () => {
+    const { panelHeadHtml } = await import("./61-keep-the-panel");
+    expect(panelHeadHtml(null)).not.toContain("panel-place");
+  });
+});
+
+describe("About this map, How to move the view and Admin are views of the window too (Eric, 2026-11-21)", () => {
+  const idOf = () => null, linkOf = () => null;
+  it("each has its address and comes back from it", () => {
+    for (const kind of ["about", "help", "admin"] as const) {
+      const url = addressOf({ kind }, "https://x.test/?view=1", linkOf);
+      expect(new URL(url).searchParams.get("panel")).toBe(kind);
+      expect(viewOfAddress(new URL(url).search, idOf)).toEqual({ kind });
+    }
+  });
+  it("each has its title, and opens whole on a phone", () => {
+    expect(panelTitle({ kind: "about" }, null)).toBe("About this map");
+    expect(panelTitle({ kind: "help" }, null)).toBe("How to move the view");
+    expect(panelTitle({ kind: "admin" }, null)).toBe("Admin");
+    for (const kind of ["about", "help", "admin"] as const) expect(defaultDetent({ kind }, true)).toBe("open");
+  });
+  it("the account view is where my votes are: its title when signed in is Account, and Mine's address still names a view", () => {
+    expect(panelTitle({ kind: "account" }, null)).toBe("Account");
+    expect(viewOfAddress("?panel=mine", idOf)).toEqual({ kind: "mine" });
+  });
+});
+
+describe("the sign-in view on a phone (Eric, 2026-11-21: it opens by itself on a signed-out load)", () => {
+  it("lands in peek, its title and its one button, so the map it opened over stays in sight", () => {
+    expect(defaultDetent({ kind: "sign-in" }, true)).toBe("peek");
+    expect(defaultDetent({ kind: "account" }, true)).toBe("open");
+    expect(defaultDetent({ kind: "sign-in" }, false)).toBe("open");
+  });
+});

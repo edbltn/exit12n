@@ -16,6 +16,8 @@
 // history), the detents and what the panel covers of the map. The DOM (`mountPanel`) sits on the rail (#rail), which
 // is the panel's element: it keeps the place, the sheet height the map's controls stand over, and the cards inside it.
 
+import { paneHeadHtml } from "@show-the-ground/78-build-a-pane";
+
 export type PanelView =
   | { kind: "proposal"; id: string }
   | { kind: "joint"; ids: string[] }
@@ -27,7 +29,10 @@ export type PanelView =
   /** A signed-in visitor's name, Mine shortcut, account actions and (where allowed) Admin. */
   | { kind: "account" }
   /** The hamburger's rows (the one bar; Eric, 2026-11-20: "More is itself a side panel"). */
-  | { kind: "menu" };
+  | { kind: "menu" }
+  /** The plates of before, as views of the window (Eric, 2026-11-21: every pane the same): the map's sources, how to
+   *  move the view, and the admin's switch and debug lines. */
+  | { kind: "about" } | { kind: "help" } | { kind: "admin" };
 export type ViewKind = PanelView["kind"];
 
 export interface Panel {
@@ -79,7 +84,7 @@ export function viewOfAddress(search: string, idOf: (link: string) => string | n
   if (p) { const id = idOf(p); return id ? { kind: "proposal", id } : null; }
   const panel = q.get("panel");
   if (panel === "top") { const n = Number(q.get("phase")); return { kind: "top", phase: q.has("phase") && Number.isInteger(n) && n >= 1 ? n : null }; }
-  if (panel === "mine" || panel === "hotspots" || panel === "menu" || panel === "sign-in" || panel === "account") return { kind: panel };
+  if (panel === "mine" || panel === "hotspots" || panel === "menu" || panel === "sign-in" || panel === "account" || panel === "about" || panel === "help" || panel === "admin") return { kind: panel };
   return null;
 }
 
@@ -160,7 +165,8 @@ export type Detent = "peek" | "open";
  *  open. A desk's panel is always open. */
 export function defaultDetent(view: PanelView | null, phone: boolean): Detent {
   if (!phone || !view) return "open";
-  return view.kind === "proposal" || view.kind === "joint" ? "peek" : "open";
+  // (the sign-in view opens by itself on a signed-out load: in peek it is its title and its one button)
+  return view.kind === "proposal" || view.kind === "joint" || view.kind === "sign-in" ? "peek" : "open";
 }
 /** Where a handle ends up after a drag of `dy` px (negative: up) at `velocity` px/ms, or a tap: a flick decides, a tap
  *  toggles, else a drag of a tenth of the screen's height moves it. */
@@ -185,6 +191,9 @@ export function panelTitle(view: PanelView | null, name: string | null): string 
   if (view.kind === "menu") return "Menu";
   if (view.kind === "sign-in") return "Sign in";
   if (view.kind === "account") return "Account";
+  if (view.kind === "about") return "About this map";
+  if (view.kind === "help") return "How to move the view";
+  if (view.kind === "admin") return "Admin";
   if (view.kind === "joint") return `${view.ids.length} selected`;
   return name ?? "Proposal";
 }
@@ -214,12 +223,18 @@ export interface MountOptions {
   nameOf(id: string): string | null;
   /** Exit 12N's bar owns history controls; other areas keep them in the panel head. */
   bar?: { place(slot: "back" | "forward", el: HTMLElement): void };
+  /** The place's name, the window's heading, on the title's line ("EXIT 12N"); none: not drawn. */
+  place?: string | null;
 }
-const HEAD_HTML = `<div class="panel-grabber"><button type="button" id="panel-handle" class="panel-handle" aria-label="Resize the panel" aria-expanded="false"></button></div>`
-  + `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
-  + `<h2 class="panel-title" id="panel-title"></h2><span class="panel-actions" id="panel-actions"></span>`
-  + `<button type="button" id="panel-close" class="panel-close" title="Close" aria-label="Close the panel">×</button>`;
-const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu", "sign-in", "account"];
+/** The window's head: a phone's handle; Back and Forward (the bar takes the two away where there is one, since history
+ *  holds views that were closed too); then the panes' one header (78): the view's title, the place's name on its line,
+ *  a slot for a step's small button, and the close, an X at the far end. */
+export function panelHeadHtml(place: string | null): string {
+  return `<div class="panel-grabber"><button type="button" id="panel-handle" class="panel-handle" aria-label="Resize the panel" aria-expanded="false"></button></div>`
+    + `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
+    + paneHeadHtml({ title: "", place, ids: { title: "panel-title", place: "panel-place", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
+}
+const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu", "sign-in", "account", "about", "help", "admin"];
 
 /** Make the rail the panel: a head (‹ ›, the title, a slot, ×; on a phone a handle), one container per view, and the
  *  detents. The rail stays `#rail`, so the map's controls that stand over its height keep doing so. */
@@ -228,7 +243,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   rail.dataset.panel = "on";
   rail.setAttribute("role", "complementary");
   rail.setAttribute("aria-label", "Panel");
-  const head = Object.assign(document.createElement("div"), { className: "panel-head", id: "panel-head", innerHTML: HEAD_HTML });
+  const head = Object.assign(document.createElement("div"), { className: "panel-head", id: "panel-head", innerHTML: panelHeadHtml(o.place ?? null) });
   const suggestions = Object.assign(document.createElement("section"), { className: "suggest-slot", id: "suggest-slot", "aria-label": "Suggested action" });
   const body = Object.assign(document.createElement("div"), { className: "panel-body", id: "panel-body" });
   const hosts = {} as Record<ViewKind, HTMLElement>;
@@ -283,6 +298,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     if (view) detent = userDetent ?? defaultDetent(view, o.phone());
     if (!view) rail.dataset.closed = "1"; else delete rail.dataset.closed;
     paint();
+    body.scrollTop = 0; // a view starts at its top: the views share one scrolling body, and the last one's place is not this one's
     for (const l of [...listeners]) l(view, cause);
   });
 

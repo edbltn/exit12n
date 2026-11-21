@@ -49,7 +49,7 @@ import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
-import { PANE_ICONS, proposalRow, sectionHtml, valueRow } from "@show-the-ground/78-build-a-pane";
+import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
 
 const NARROW = PHONE;
 /** How this page draws a card: the panes' system where the area has the panel (Exit 12N), the plate of before elsewhere. */
@@ -457,6 +457,13 @@ export class DrawingChrome {
     const bar = ground.controls.bar;
     if (bar) {
       this.selectSlot = bar.rowSlot("select", "tool-select-slot");
+      if (CARD_STYLE === "pane") {
+        // the bar's + has no word: the menu says it, as the first row of Make (it opens the same list)
+        const addRow = Object.assign(document.createElement("button"), { type: "button", id: "menu-add" });
+        dressRow(addRow, "go", { label: "Add a proposal" });
+        addRow.addEventListener("click", () => document.getElementById("tool-add")?.click());
+        bar.row("add", addRow);
+      }
       this.hereSlot = Object.assign(document.createElement("span"), { id: "tool-here-slot" });
       bar.line.prepend(this.hereSlot);
     }
@@ -631,7 +638,12 @@ export class DrawingChrome {
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
     const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : "";
     const tools = this.ground.controls.tools;
-    if (this.selectSlot && this.hereSlot) {
+    if (this.selectSlot && this.hereSlot && CARD_STYLE === "pane") {
+      // the window's menu: Select is a switch row of Make (on while the select tool is in hand), under the row that opens Add
+      renderKeepingFocus(tools, add);
+      renderKeepingFocus(this.selectSlot, switchRow({ id: "tool-select", label: "Select and move", on: t.mode === "select", attrs: `data-mode="select" title="Select, move and reshape drawings"` }));
+      renderKeepingFocus(this.hereSlot, here);
+    } else if (this.selectSlot && this.hereSlot) {
       // the one bar: Add in the bar, Select a row of the hamburger, and "Put it where I'm standing" on the line at the
       // foot of the map
       renderKeepingFocus(tools, add);

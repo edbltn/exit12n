@@ -55,12 +55,14 @@ describe("where a row stands", () => {
 
 describe("the menu's frame", () => {
   const html = menuFrameHtml();
-  it("is the six sections, each with its label and nothing else yet, then the build line's place, last", () => {
+  it("is the six sections, each with its label and nothing else yet", () => {
     expect(paneFaults(html)).toEqual([]);
     const outline = paneOutline(html);
-    expect(outline.map((p) => p.cls)).toEqual(["pane-section", "pane-section", "pane-section", "pane-section", "pane-section", "pane-section", "build-line"]);
-    expect(outline.slice(0, 6).map((p) => p.id)).toEqual(["menu-you", "menu-make", "menu-see", "menu-map", "menu-colours", "menu-help"]);
-    expect(html).toMatch(/<section class="pane-section" id="menu-you" data-section="you"><h3 class="pane-label">You<\/h3><\/section>/);
-    expect(html).toMatch(/<p class="build-line" id="build-id"><\/p>$/);
+    expect(outline.map((p) => p.cls)).toEqual(["pane-section", "pane-section", "pane-section", "pane-section", "pane-section", "pane-section"]);
+    expect(outline.map((p) => p.id)).toEqual(["menu-you", "menu-make", "menu-see", "menu-map", "menu-colours", "menu-help"]);
+    expect(html).toMatch(/^<section class="pane-section" id="menu-you" data-section="you"><h3 class="pane-label">You<\/h3><\/section>/);
+  });
+  it("lets a section start with what the caller stands in it", () => {
+    expect(menuFrameHtml({ colours: `<div class="pane-part" id="layers-key"></div>` })).toMatch(/<h3 class="pane-label">Colours<\/h3><div class="pane-part" id="layers-key"><\/div><\/section>/);
   });
 });

@@ -12,6 +12,7 @@
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { FEATURES } from "./12-know-the-area";
+import { doRow, dressRow, goRow, sectionHtml, valueRow } from "./78-build-a-pane";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
 const ACCOUNT_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="5.5" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
@@ -77,6 +78,25 @@ export function accountRowsHtml(o: { enabled: boolean; signedIn: boolean; name: 
 
 /** Whether a load offers sign-in under the bar (Eric, 2026-11-20: "when he refreshes, it must offer him a sign-in"; the
  *  hamburger's row alone he never saw): signed out, on a page with accounts, where the server can sign in. */
+/** Who I am, as one view of the window in the panes' one system (Eric, 2026-11-21: the person in the bar opens it, "to
+ *  reveal / edit my name and see my votes"). Signed out, where the server can sign in, it starts with the view's one
+ *  primary action, Sign in with Google (and says nothing of why: "that's obvious / implied"); then You: my name, a field
+ *  that changes it here (Save shows once it differs), and signed in my email; then the place my votes are stood in (86
+ *  draws that list: it was Mine's, and Mine's address lands here); and signed in, Account: Log out, and Admin for the
+ *  admin alone. */
+export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name: string; email: string | null; admin: boolean }): string {
+  const signIn = !o.signedIn && o.canSignIn ? `<div class="pane-actions peek-keep" id="sign-in-action"><button type="button" class="btn primary wide" id="panel-sign-in-button">Sign in with Google</button></div>` : "";
+  const you = sectionHtml({ label: "You", id: "account-you", rows: [
+    valueRow({ key: "Name", forId: "account-name-field", valueHtml: `<input class="pane-field" id="account-name-field" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" value="${escapeHtml(o.name)}"><button type="button" class="btn primary" id="account-save" hidden>Save</button>` }),
+    o.signedIn && o.email ? valueRow({ key: "Email", valueHtml: escapeHtml(o.email), id: "account-email" }) : "",
+  ] });
+  const account = o.signedIn ? sectionHtml({ label: "Account", id: "account-actions", rows: [
+    doRow({ id: "log-out", label: "Log out", attrs: `title="Sign out on this browser"` }),
+    o.admin ? goRow({ id: "account-admin", label: "Admin" }) : "",
+  ] }) : "";
+  return `${signIn}${you}<div class="pane-part" id="account-votes"></div>${account}`;
+}
+
 /** A signed-out load opens a closeable panel view, rather than a freestanding prompt. */
 export function signInPromptShows(o: { accounts: boolean; enabled: boolean; signedIn: boolean }): boolean { return o.accounts && o.enabled && !o.signedIn; }
 export function signInPromptHtml(): string { return `<button type="button" class="textbtn primary" id="prompt-sign-in">Sign in</button>`; }
@@ -103,12 +123,18 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   if (returned === "ok" && session.signedIn) sayWhenReady(`Signed in with City Edit as ${people.myName}`, "info");
   if (returned === "failed") sayWhenReady("Signing in with City Edit did not finish: you keep your name here", "error");
 
+  // where the window is (the one bar and the panel: Exit 12N), who I am is one view of it, drawn here; elsewhere the
+  // sign-in row at the foot of Mine and the plate of before stay
+  const inWindow = FEATURES.oneBar && FEATURES.panel;
+  const here = () => location.href.split("#")[0]!;
+  /** Opens the view of who I am: Account when signed in (or where nobody can sign in), else Sign in. */
+  const openYou = () => window.dispatchEvent(new Event(people.signedIn || !session.enabled ? "exit12n-open-account" : "exit12n-open-sign-in"));
+
   // the sign-in row at the foot of Mine (the panel's view of what is mine), where accounts are on and the server can sign in
-  const mineHost = FEATURES.accounts ? document.getElementById("panel-mine") : null;
+  const mineHost = FEATURES.accounts && !inWindow ? document.getElementById("panel-mine") : null;
   if (mineHost) {
     const row = Object.assign(document.createElement("div"), { id: "mine-sign-in" });
     mineHost.appendChild(row);
-    const here = () => location.href.split("#")[0]!;
     const paint = () => {
       row.innerHTML = signInRowHtml({ accounts: true, enabled: session.enabled, signedIn: people.signedIn, name: people.myName });
       row.querySelector("#sign-in")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-sign-in")));
@@ -118,23 +144,15 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     paint();
   }
 
-  // The account's button is one of the one bar's controls. Its click opens these account rows in the Menu view.
+  // the bar's last control: the person. It opens the view of who I am.
   if (FEATURES.accounts && FEATURES.oneBar) {
-    const rows = Object.assign(document.createElement("span"), { id: "account-rows", className: "row-slot" });
-    rows.dataset.row = "account"; // the bar gives it its place among the rows (71)
-    rows.innerHTML = accountRowsHtml({ enabled: session.enabled, signedIn: people.signedIn, name: people.myName });
-    const here = () => location.href.split("#")[0]!;
-    rows.querySelector("#sign-in-google")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-sign-in")));
-    // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
-    rows.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
-    (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(rows);
     const account = document.getElementById("bar-account-button") instanceof HTMLButtonElement
       ? document.getElementById("bar-account-button") as HTMLButtonElement
       : Object.assign(document.createElement("button"), { type: "button", className: "tool", id: "bar-account-button" }) as HTMLButtonElement;
     account.innerHTML = ACCOUNT_ICON;
     account.title = people.signedIn ? "Account" : "Sign in";
     account.setAttribute("aria-label", account.title);
-    account.onclick = () => people.signedIn ? window.dispatchEvent(new Event("exit12n-open-account")) : window.dispatchEvent(new Event("exit12n-open-sign-in"));
+    account.onclick = openYou;
     (document.getElementById("account-bar-slot") ?? document.getElementById("toolbar")!).appendChild(account);
     // The local-only stand-in accepts an explicit preview identity. A shared preview URL can therefore land already
     // signed in, while a real Auth0 tenant (where `fake` is false) never takes this path.
@@ -143,22 +161,35 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     }
   }
 
+  // the view itself: drawn into whichever of the window's two places it has now (Sign in, or Account), once the window
+  // is mounted, and again when who I am is known better (the admin's flag and the email come with `me`)
+  if (inWindow) {
+    const draw = (): boolean => {
+      const host = document.getElementById(people.signedIn || !session.enabled ? "panel-account" : "panel-sign-in");
+      if (!host) return false;
+      const votes = document.getElementById("account-votes")?.firstElementChild ?? null; // the list 86 stood here: kept over a redraw
+      host.innerHTML = accountViewHtml({ signedIn: people.signedIn, canSignIn: session.enabled, name: people.myName, email: app.state.me?.email ?? null, admin: !!(app.state.me?.admin ?? session.admin) });
+      if (votes) host.querySelector("#account-votes")!.appendChild(votes);
+      const field = host.querySelector<HTMLInputElement>("#account-name-field")!, save = host.querySelector<HTMLButtonElement>("#account-save")!;
+      const saveHere = () => { void people.setMine(field.value || people.myName).then(() => { field.value = people.myName; save.hidden = true; showChip(); }, (e: unknown) => app.report(e, "Saving your name")); };
+      field.addEventListener("input", () => { save.hidden = field.value.trim() === people.myName; });
+      field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveHere(); } else if (e.key === "Escape") { e.stopPropagation(); field.value = people.myName; save.hidden = true; } });
+      save.addEventListener("click", saveHere);
+      host.querySelector("#panel-sign-in-button")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+      // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
+      host.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
+      host.querySelector("#account-admin")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-admin")));
+      window.dispatchEvent(new Event("exit12n-account-drawn")); // 86 stands the list of my votes in its place
+      return true;
+    };
+    if (!draw()) { const observer = new MutationObserver(() => { if (draw()) observer.disconnect(); }); observer.observe(document.body, { childList: true, subtree: true }); }
+    app.on("me", () => { draw(); });
+  }
+
   // A signed-out load opens one closeable Sign in view. Closing it changes no identity state; a later reload is a new load.
   if (FEATURES.oneBar && signInPromptShows({ accounts: FEATURES.accounts, enabled: session.enabled, signedIn: people.signedIn })) {
     document.body.dataset.openSignIn = "1";
     window.dispatchEvent(new Event("exit12n-open-sign-in")); // or the layout sees the marker if it has not mounted yet
-    const here = () => location.href.split("#")[0]!;
-    const render = () => {
-      const host = document.getElementById("panel-sign-in");
-      if (!host) return false;
-      host.innerHTML = `<div class="actions"><button type="button" class="primary" id="panel-sign-in-button">Sign in</button></div>`;
-      host.querySelector("#panel-sign-in-button")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
-      return true;
-    };
-    if (!render()) {
-      const observer = new MutationObserver(() => { if (render()) observer.disconnect(); });
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
   }
 
   const plate = document.createElement("div");
@@ -178,6 +209,12 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   chip.setAttribute("aria-haspopup", "dialog");
   (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(chip);
   const showChip = () => {
+    if (inWindow) {
+      // the menu's one row of who I am: my name, and what the view it opens is for
+      dressRow(chip, "go", { label: people.myName, value: people.signedIn ? "Account" : session.enabled ? "Sign in" : "" });
+      chip.title = `You are ${people.myName}: your name, your votes${people.signedIn ? ", Log out" : session.enabled ? ", Sign in" : ""}`;
+      return;
+    }
     chip.innerHTML = `Your name: <span class="word">${escapeHtml(people.myName)}</span>`;
     chip.title = `You are ${people.myName}${people.signedIn ? " (signed in with City Edit)" : ""}: change it`;
   };
@@ -254,7 +291,7 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     field.focus();
     field.select();
   };
-  chip.addEventListener("click", () => { if (plate.hidden) { answered(); open(); } else close(); });
+  chip.addEventListener("click", () => { if (inWindow) { openYou(); return; } if (plate.hidden) { answered(); open(); } else close(); });
   // another menu opening closes the plate (one at a time), keeping the name it had
   app.on("menu", (menu) => { if (menu && !plate.hidden) { if (firstTime) void save(people.myName); plate.hidden = true; answered(); } });
 
