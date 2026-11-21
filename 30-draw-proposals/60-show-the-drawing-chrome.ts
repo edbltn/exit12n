@@ -49,6 +49,7 @@ import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+import { holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
 
@@ -266,9 +267,9 @@ export function paneCardHtml(v: CardView): string {
   const details = sectionHtml({ label: "What it is", id: "card-fields", rows: [nameField ? paneFieldRow("Name", nameField) : "", v.fields, v.note] }) + people + (v.others ?? "");
   const actions = `<div class="pane-actions" id="card-actions">`
     + (nav.steps ? `<button type="button" class="btn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">${PANE_ICONS.prev}</button>` : "")
-    + (nav.share ? `<button type="button" class="btn" id="share" title="Share a link to it">Share</button>` : "")
-    + (v.copy ? `<button type="button" class="btn copy" id="copy" title="Place another like it: the next click on the map puts down a copy of yours (Escape cancels)">Copy</button>` : "")
-    + (details ? `<button type="button" class="btn" id="card-details-button" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">Details</button>` : "")
+    + (nav.share ? `<button type="button" class="btn" id="share" title="Share a link to it" aria-label="Share a link to it">${PANE_ICONS.link}</button>` : "")
+    + (v.copy ? `<button type="button" class="btn copy" id="copy" title="Copy: place another like it; the next click on the map puts down a copy of yours (Escape cancels)" aria-label="Copy: place another like it">${PANE_ICONS.copy}</button>` : "")
+    + (details ? `<button type="button" class="btn" id="card-details-button" title="Details" aria-label="Details" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">${PANE_ICONS.chevron}</button>` : "")
     + (nav.steps ? `<button type="button" class="btn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">${PANE_ICONS.next}</button>` : "")
     + `</div>`;
   return (v.line ? `<p class="pane-lead peek-keep" id="card-what">${v.line}</p>` : "")
@@ -591,7 +592,12 @@ export class DrawingChrome {
   }
   /** Details, Share, Previous and Next: the same on a drawing's card and a thing's. */
   private bindNav(sel: Submission | null): void {
-    this.card.querySelector("#card-details-button")?.addEventListener("click", () => { this.detailsOpen = !this.nav().detailsOpen; this.renderCard(); });
+    this.card.querySelector("#card-details-button")?.addEventListener("click", () => {
+      const rail = this.card.closest<HTMLElement>("#rail");   // a phone's sheet keeps its closed height while Details scrolls inside it
+      this.detailsOpen = !this.nav().detailsOpen;
+      if (rail) holdSheetHeight(rail, this.detailsOpen, window.matchMedia(NARROW).matches, Math.round(window.innerHeight * 0.45));
+      this.renderCard();
+    });
     if (sel) this.card.querySelector("#share")?.addEventListener("click", () => this.onShare?.(sel));
     this.card.querySelector("#card-prev")?.addEventListener("click", () => this.onStep?.(-1));
     this.card.querySelector("#card-next")?.addEventListener("click", () => this.onStep?.(1));

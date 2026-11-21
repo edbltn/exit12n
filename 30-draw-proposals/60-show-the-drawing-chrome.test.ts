@@ -417,7 +417,7 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
   it("closes Details with the attribute the button names", () => {
     const html = proposalCardHtml(bench, mineFacts, () => "", { ...nav, detailsOpen: false }, "pane");
     expect(html).toMatch(/<div class="pane-part card-details" id="card-details" hidden>/);
-    expect(html).toMatch(/id="card-details-button" aria-expanded="false" aria-controls="card-details"/);
+    expect(html).toMatch(/id="card-details-button"[^>]*aria-expanded="false" aria-controls="card-details"/);
   });
   it("a create-your-own of mine: its name is a field in a value row, not in a head", () => {
     const own: Submission = { ...bench, typeId: "create-your-own", label: "Chess tables" };
