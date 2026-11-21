@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import type { Plugin } from "vite";
+import { packHeightDifferences } from "./25-pack-height-differences";
 
 /** A path under the project root. */
 const here = (p: string) => fileURLToPath(new URL(`../${p.replace(/^\.\//, "")}`, import.meta.url));
@@ -39,7 +40,7 @@ function listWebDataFiles(exists: (f: string) => boolean = (f) => existsSync(her
   return files;
 }
 
-/** The data files on disk that a build carries. */
+/** Source files to copy; Exit 12N then packs its height grids losslessly (25). */
 export function webDataFiles(): string[] {
   return listWebDataFiles().filter((f) => existsSync(here(`./${f}`)));
 }
@@ -68,6 +69,7 @@ export function copyTheData(): Plugin {
         mkdirSync(dirname(to), { recursive: true });
         cpSync(here(`./${f}`), to);
       }
+      if (!areaOfTheBuild()) packHeightDifferences(join(dest, "10-fetch-the-ground/data"));
       // The site's digitisation is optional; a static host answers a missing file with a 404 the
       // console reports, so the build always carries one (empty when there is none).
       const digitised = join(dest, `10-fetch-the-ground/data${areaOfTheBuild() ? `/${areaOfTheBuild()}` : ""}/site-features.geojson`);

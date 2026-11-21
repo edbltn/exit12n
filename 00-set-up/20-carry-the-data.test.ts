@@ -1,6 +1,6 @@
 // The production build carries the data the viewer fetches, wherever --outDir points, and refuses to build without it.
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +50,14 @@ describe.skipIf(!HAS_DATA)("a build into an absolute --outDir", () => {
     const before = new Set(readdirSync(ROOT));
     try {
       await build({ configFile: join(ROOT, "vite.config.ts"), root: ROOT, logLevel: "silent", build: { outDir: out, emptyOutDir: true } });
-      for (const f of webDataFiles()) expect(existsSync(join(out, f)), f).toBe(true);
+      const ground = "10-fetch-the-ground/data/";
+      for (const f of webDataFiles()) {
+        // Production height metadata names the losslessly packed wire copy.
+        const packedHeight = f.startsWith(ground) && /heights.*\.i16\.gz$/.test(f);
+        expect(existsSync(join(out, packedHeight ? f.replace(".i16.gz", ".delta.i16.gz") : f)), f).toBe(true);
+      }
+      const meta = JSON.parse(readFileSync(join(out, ground, "heights.json"), "utf8"));
+      expect(existsSync(join(out, ground, meta.int16.file + ".gz"))).toBe(true);
       expect(existsSync(join(out, "10-fetch-the-ground/data/site-features.geojson"))).toBe(true);
       expect(existsSync(join(out, "draco/draco_decoder.wasm"))).toBe(true);
       expect(readdirSync(ROOT).filter((n) => !before.has(n))).toEqual([]);

@@ -2,6 +2,7 @@
 // around the easement, the 2 m grid over the neighbourhood, the 8 m context for the
 // fog of war), with bilinear sampling and the cell <-> lat/lon <-> local-metre
 // bookkeeping every later step relies on.
+import { restoreHeightDifferences } from "./21-restore-height-differences";
 import { LocalMetres, type XYZ } from "./10-measure-in-metres";
 import { GROUND_DATA_URL, MissingFile, decodeInt16, fetchBinary, fetchJson, groundMetaSchema, type GroundMeta } from "./15-read-the-data-files";
 
@@ -25,7 +26,9 @@ export class GroundGrid {
     });
     const enc = meta.int16;
     const heights = enc
-      ? decodeInt16(new Int16Array(await fetchBinary(GROUND_DATA_URL + enc.file)), enc.scale, enc.offset, enc.noData)
+      ? decodeInt16(!import.meta.env.VITE_AREA && enc.file.endsWith(".delta.i16")
+        ? restoreHeightDifferences(new Int16Array(await fetchBinary(GROUND_DATA_URL + enc.file)), meta.width)
+        : new Int16Array(await fetchBinary(GROUND_DATA_URL + enc.file)), enc.scale, enc.offset, enc.noData)
       : new Float32Array(await fetchBinary(GROUND_DATA_URL + meta.heightsFile));
     return new GroundGrid(meta, heights);
   }
