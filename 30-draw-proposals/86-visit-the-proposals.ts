@@ -567,7 +567,7 @@ function wireThePanel(w: PanelWiring): Visits {
         if ((s.kind === "vote-identical-instead" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "vote-identical-instead" || x.kind === "link-my-vote"))) keepMine();
         suggest();
       },
-      failed: (e, s) => report(e, s.title),
+      failed: (e) => report(e, "Voting on a nearby proposal"),
       outline: (ids) => tools.outlineSuggested?.(ids),
     });
     /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after. */

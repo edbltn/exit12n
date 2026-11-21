@@ -302,7 +302,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
 - A scale bar (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a quarter of the view
   ("50 m"), black with a 1 px white edge; an area without the camera's figure on the map (Riverside) also has a 1.75 m
-  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, standing just right of the panel's window where that covers the corner, above the sheet on a phone. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
+  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, with its own reserved place at the map's foot (`--scale-strip`) that the panel's window, the phone's sheet, the tip and the map's buttons stand above. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
 - Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
   on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
 - Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
@@ -433,7 +433,10 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   API refuses it (a 4xx, said in the status line). The memory store is a buffer, not a mode: when /api/me does not
   answer at load, drawing starts at once and the API is asked again (2, 4, 8 ... 30 s); when it answers the store swaps
   and what was drawn is saved as this person's own with their +. A notice counts the drawings not saved yet, with Try
-  now. − on your own drawing (or Backspace / Delete with it selected, never in a text field) takes your + back; with no
+  now. The page never shows a browser's "Failed to fetch": a poll or
+  presence refresh that fails is silent and tried again after 3, 3, 6, 12 s, then every 15 s; after 20 s of no answer one line says
+  "Can't reach the server. Your changes are kept and will be sent when it's back." and goes when the server answers; a vote or
+  sign-in that fails says so in words about it ("Your vote didn't go through. Please try again."). − on your own drawing (or Backspace / Delete with it selected, never in a text field) takes your + back; with no
   + left it is hidden, never deleted, with a 5 s "Hidden. Undo" notice, then Show again in its card and a "Yours,
   hidden: N" rail line. No key or button sends a DELETE. staged. Verify: `npx vitest run 30-draw-proposals/40-keep-the-drawing-state`;
   the auditor's probes a to d in the 11/2 frontend-saves report (one unreproduced double withdrawal after an Undo under

@@ -1,10 +1,11 @@
 // node check-it-works/13-place-the-scale.mjs [--url http://localhost:5173/] [--shots dir]
 // Where the scale bar (20-show-the-ground/72-show-the-scale.ts) stands, headless, at a desk (1280) and a phone (390):
-// with the panel's window on the short view that opens on a signed-out load (Sign in), with the menu open, and with the
+// with the panel's window on a short view (Account), with the menu open, and with the
 // window closed. Each time: the bar is drawn, inside the viewport, clear of the window and of the map's own controls
 // (the line, the cluster, the zoom, the top bar), its label is a round length that matches the camera's metres per
 // pixel within 5 %, and after zooming out the label is longer and still true. On a desk where the window covers the
-// bottom-left corner the bar stands just right of it; on a phone it stands above the sheet.
+// bottom-left of the map is the ruler's own place (--scale-strip, 90-style-the-page.css): the window, the phone's sheet
+// and the map's line and cluster stand above it, so the bar is always bottom left, never moved, with its metres.
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 
@@ -57,8 +58,8 @@ async function judge(page, tag, size, r) {
   const inside = !!r.scale && r.scale.left >= 0 && r.scale.top >= 0 && r.scale.right <= r.vw && r.scale.bottom <= r.vh;
   const clash = Object.entries(r.others).filter(([, o]) => intersects(r.scale, o)).map(([k]) => k);
   const winClash = intersects(r.scale, r.window);
-  const place = !r.window ? "bottom left" : phone ? (r.scale && r.scale.bottom <= r.window.top ? "above the sheet" : "NOT above the sheet")
-    : (r.window.bottom >= r.vh - 40 && r.window.left < 40 ? (r.scale && r.scale.left >= r.window.right ? "right of the window" : "NOT right of the window") : "bottom left");
+  // the ruler has its own place, bottom left, which the window, the sheet and the map's controls keep clear of: it never moves
+  const place = r.scale && r.scale.left <= 12 && r.scale.bottom >= r.vh - 12 ? (!r.window || r.window.bottom <= r.scale.top ? "in its own place, bottom left, the window above it" : "NOT clear of the window") : "NOT in its place";
   const ok = !!r.scale && inside && !winClash && !clash.length && !place.startsWith("NOT") && Number.isFinite(m) && round(m) && Math.abs(r.barPx * r.mpp - m) <= 0.05 * m;
   verdict(`${size.width} ${tag}`, ok, `view ${r.view}, window ${JSON.stringify(box(r.window))}, scale ${JSON.stringify(box(r.scale))} says ${r.label} (bar ${r.barPx.toFixed(0)} px × ${r.mpp.toFixed(3)} = ${(r.barPx * r.mpp).toFixed(1)} m), ${place}${clash.length ? `, under ${clash.join(", ")}` : ""}${inside ? "" : ", OUTSIDE the viewport"}`);
   return m;
