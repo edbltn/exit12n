@@ -68,6 +68,8 @@ export function mountTheStrip(toolbar: HTMLElement): Strip {
     settle();
   };
   const settle = (): void => {
+    const square = toolbar.style.getPropertyValue("--bar-square");   // the bar's own square (71 sets it on the bar): the suggestion's buttons are the same size
+    if (square) el.style.setProperty("--bar-square", square);
     const strip = el.hidden ? null : el.getBoundingClientRect().bottom;
     document.documentElement.style.setProperty("--windows-top", `${Math.round(windowsTopOf(toolbar.getBoundingClientRect().bottom, strip))}px`);
   };

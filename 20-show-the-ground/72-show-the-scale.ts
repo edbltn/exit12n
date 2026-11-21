@@ -83,6 +83,15 @@ export function scaleSpot(o: { phone: boolean; viewWidth: number; viewHeight: nu
   return { left, bottom: Math.max(gutter, o.viewHeight - floor) };
 }
 
+/** What the code must write on the ruler to put it at `spot`, given the place its CSS already gave it (the buttons' floor,
+ *  --map-stand): only the sides that differ by more than a pixel, so the ruler never drifts from the buttons' bottom. */
+export function scaleOverrides(spot: { left: number; bottom: number }, css: { left: number; bottom: number }): { left?: number; bottom?: number } {
+  const out: { left?: number; bottom?: number } = {};
+  if (Math.abs(spot.left - css.left) > 1) out.left = spot.left;
+  if (Math.abs(spot.bottom - css.bottom) > 1) out.bottom = spot.bottom;
+  return out;
+}
+
 /** Draw the scale in the corner and keep it true: read once on every frame the camera is at rest and the view changed.
  *  `show` leaves a part out (the figure, the bar); with neither there is nothing to draw. */
 export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): () => void {
@@ -131,7 +140,7 @@ export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): ()
     figure.setAttribute("height", s.figurePx.toFixed(1));
     box.setAttribute("aria-label", scaleWords(s, parts));
   };
-  // Stand clear of the panel's window and the map's own line, wherever they are now (they open, close and resize on their own).
+  // Stand clear of the panel's window and what stands in the map's line (not the empty line itself: a phone's runs the width of the foot), wherever they are now (they open, close and resize on their own).
   const rectOf = (el: Element | null, origin: DOMRect): Rect | null => {
     const r = el?.getBoundingClientRect();
     const shown = !!el && !!r && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -140,16 +149,19 @@ export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): ()
   const place = () => {
     const parent = box.parentElement;
     if (!parent) return;
+    box.style.left = ""; box.style.bottom = ""; // measure where the CSS puts it: on a phone the buttons' floor (--map-stand), on a desk the corner
     const origin = parent.getBoundingClientRect(), mine = box.getBoundingClientRect();
     if (!origin.width || !mine.width) return;
     const phone = window.matchMedia("(max-width: 900px)").matches;
     const rail = document.getElementById("rail");
     const window_ = rail && !rail.hidden && !("closed" in rail.dataset) ? rectOf(rail, origin) : null;
-    const avoid = ["#map-line", "#map-cluster", "#zoom", ".first-hint"].map((q) => rectOf(document.querySelector(q), origin)).filter((r): r is Rect => !!r);
+    const avoid = ["#map-line .tool", "#map-cluster", "#zoom", ".first-hint"].map((q) => rectOf(document.querySelector(q), origin)).filter((r): r is Rect => !!r);
     const gutter = parseFloat(getComputedStyle(box).getPropertyValue("--float-gutter")) || 10;
-    const spot = scaleSpot({ phone, viewWidth: origin.width, viewHeight: origin.height, gutter, gap: 8, size: { width: mine.width, height: mine.height }, window: window_, avoid });
-    box.style.left = `${spot.left}px`;
-    box.style.bottom = `${spot.bottom}px`;
+    const css = { left: mine.left - origin.left, bottom: origin.bottom - mine.bottom };
+    const spot = scaleSpot({ phone, viewWidth: origin.width, viewHeight: origin.height, gutter, gap: 8, size: { width: mine.width, height: mine.height }, window: window_, avoid, flush: mine.bottom - origin.top });
+    const set = scaleOverrides(spot, css);
+    if (set.left !== undefined) box.style.left = `${set.left}px`;
+    if (set.bottom !== undefined) box.style.bottom = `${set.bottom}px`;
   };
   const off = ground.onFrame(() => { update(); place(); });
   const watch = new ResizeObserver(place);

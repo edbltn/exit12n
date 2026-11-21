@@ -302,7 +302,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
 - A scale bar (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a quarter of the view
   ("50 m"), black with a 1 px white edge; an area without the camera's figure on the map (Riverside) also has a 1.75 m
-  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, with its own reserved place at the map's foot (`--scale-strip`) that the panel's window, the phone's sheet, the tip and the map's buttons stand above. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
+  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, with its own place bottom left: on a desk the panel's window stands above it (`--scale-strip`); on a phone it rides with Home and Show where I am on one floor (`--map-stand`), its bottom their bottom (Eric 11/21: "flush with the bottom of those two buttons"), 8 px above the sheet's top and at the foot with no sheet. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
 - Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
   on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
 - Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
