@@ -13,8 +13,9 @@
 // is placed from the camera on every frame the map draws and by nothing else: no timer, no animation, no position from
 // the phone. A still camera draws no frames, so the figure is still.
 //
-// Its size: 1.75 m, true to scale, wherever that is at least MARKER.minPx tall on screen; further out it is drawn larger
-// so that it stays that tall (a person 700 m away is under 2 px).
+// Its size: 1.75 m, true to scale at every zoom (Eric, 2026-11-21: "Sense of scale: when I zoom all the way out, my blue
+// ghost guy gets huge. Size should be fixed"). The camera never rescales it: far out it is small, and a person 4 km away
+// is under 1 px; the scale bar, not a bigger figure, carries the scale there.
 //
 // Where the camera stands over no ground (off the board's edge) there is nothing to stand on, and it is not drawn.
 //
@@ -26,10 +27,10 @@ import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry,
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { palette } from "./38-choose-the-palette";
 
-/** The figure: its height (m), the least it is drawn at (px, standing side-on to the camera), the material's colour
+/** The figure: its height (m), the material's colour
  *  (the shipped cyan is on the vertices), and its name in the scene. The grey-disc fields preserve `?figure=before`
  *  for a visual comparison only. */
-export const MARKER = { heightM: 1.75, minPx: 40, colour: 0xffffff, grey: 0.34, baseM: 0.06, baseRadiusM: 0.5, baseGrey: 0.92, name: "camera-marker" };
+export const MARKER = { heightM: 1.75, colour: 0xffffff, grey: 0.34, baseM: 0.06, baseRadiusM: 0.5, baseGrey: 0.92, name: "camera-marker" };
 
 /** Where the figure stands: on the point the camera looks at (the middle of the view), or under the camera itself. */
 export type MarkerAt = "camera" | "focus";
@@ -58,13 +59,6 @@ export function underTheCamera(camera: Camera): { x: number; y: number; lookDeg:
 /** The turn about the vertical (radians) that points the figure's front (+Z) along a bearing. */
 export function markerYaw(lookDeg: number): number {
   return Math.PI - MathUtils.degToRad(lookDeg);
-}
-
-/** How many times its true size the figure is drawn, `distanceM` from a camera whose view is `viewHeightPx` tall. */
-export function markerScale(distanceM: number, viewHeightPx: number, fovDeg: number): number {
-  if (!(distanceM > 0) || !(viewHeightPx > 0)) return 1;
-  const metresPerPixel = (2 * distanceM * Math.tan(MathUtils.degToRad(fovDeg) / 2)) / viewHeightPx;
-  return Math.max(1, (MARKER.minPx * metresPerPixel) / MARKER.heightM);
 }
 
 const made: Partial<Record<FigureVariant, BufferGeometry>> = {};
@@ -128,7 +122,6 @@ export function showWhereTheCameraIs(ground: MarkerGround, at: MarkerAt = marker
     feet.set(x, ground.surfaceHeightAt(x, y), -y);
     mesh.position.copy(feet);
     mesh.rotation.y = markerYaw(under.lookDeg);
-    mesh.scale.setScalar(markerScale(camera.position.distanceTo(feet), ground.canvas.clientHeight, camera.fov ?? 50));
   };
   const off = ground.onFrame(place);
   ground.scene.add(mesh);
