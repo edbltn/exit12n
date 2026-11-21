@@ -4,10 +4,9 @@
 // every frame, and orient it to the camera angle ... the marker must never move on its own"; "the same on mobile as on
 // desktop"; "a 3D figure standing on the map, not a flat 2D icon or sprite. Keep it white and low-poly").
 //
-// One grey low-poly figure, a Street View pegman's outline (Eric, 2026-11-20 later: "a google streetview style (but
-// gray) person, minimal shape count, that is on the map"; "the same on mobile and desktop"): legs, a body, two short
-// arms, a head and a nose, in one mid grey that reads on pale paving, on a low pale disc that reads on grass and from
-// straight above (under 250 triangles, one geometry made once, one material, no shadow), its feet on
+// One pale-blue ghost figure, a Street View pegman's outline (Eric, 2026-11-21: no plinth, the cyan of the region
+// highlight, translucent and unlit): legs, a body, two short arms and a head in one shared cyan (184 triangles, one
+// geometry made once, one material, no shadow), its feet on
 // the ground at the point the camera looks at, the middle of the view (`?marker=camera`: straight under the camera,
 // which is off screen in the usual view), turned to face the way the camera looks, and drawn in front of the trees and
 // the buildings (as the pin where the phone is, 39), so a crown never hides it. It
@@ -23,18 +22,26 @@
 //
 // The other reading, kept for comparison (`?marker=camera`): the figure straight under the camera, Eric's first words.
 // From the usual view that spot is behind the bottom of the screen, so nobody saw it; the default is the middle of the view.
-import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, MathUtils, Mesh, MeshLambertMaterial, SphereGeometry, Vector3, type Camera, type Object3D } from "three";
+import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, Vector3, type Camera, type Object3D } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { palette } from "./38-choose-the-palette";
 
 /** The figure: its height (m), the least it is drawn at (px, standing side-on to the camera), the material's colour
- *  (white: the greys are on the vertices), its own grey (0 black to 1 white), the disc it stands on (its height and
- *  radius in m, and its grey), and its name in the scene. */
+ *  (the shipped cyan is on the vertices), and its name in the scene. The grey-disc fields preserve `?figure=before`
+ *  for a visual comparison only. */
 export const MARKER = { heightM: 1.75, minPx: 40, colour: 0xffffff, grey: 0.34, baseM: 0.06, baseRadiusM: 0.5, baseGrey: 0.92, name: "camera-marker" };
 
 /** Where the figure stands: on the point the camera looks at (the middle of the view), or under the camera itself. */
 export type MarkerAt = "camera" | "focus";
 export function markerAtFrom(search: string): MarkerAt {
   return new URLSearchParams(search).get("marker") === "camera" ? "camera" : "focus";
+}
+
+/** The shipped smaller person is A. `before` remains only for the regression comparison. */
+export type FigureVariant = "before" | "a";
+export function figureVariantFrom(search: string): FigureVariant {
+  const figure = new URLSearchParams(search).get("figure");
+  return figure === "before" ? figure : "a";
 }
 
 const forward = new Vector3(), up = new Vector3();
@@ -60,31 +67,35 @@ export function markerScale(distanceM: number, viewHeightPx: number, fovDeg: num
   return Math.max(1, (MARKER.minPx * metresPerPixel) / MARKER.heightM);
 }
 
-let made: BufferGeometry | null = null;
-/** One grey (0 black to 1 white) on every vertex of a part. */
-function tinted<G extends BufferGeometry>(g: G, grey: number): G {
-  return g.setAttribute("color", new BufferAttribute(new Float32Array(g.getAttribute("position").count * 3).fill(grey), 3));
+const made: Partial<Record<FigureVariant, BufferGeometry>> = {};
+/** One colour on every vertex of a part. */
+function tinted<G extends BufferGeometry>(g: G, colour: Color): G {
+  return g.setAttribute("color", new BufferAttribute(new Float32Array(g.getAttribute("position").count * 3).map((_, i) => [colour.r, colour.g, colour.b][i % 3]!), 3));
 }
 
-/** The figure in metres, feet on 0, facing +Z: legs and a body tapering down from the shoulders (flattened front to
- *  back, so it has a front and sides), two short arms angled out, a round head, and a nose that says which way it faces,
- *  all one mid grey, on a low pale disc. Seven shapes. Made once. */
-export function pegman(): BufferGeometry {
-  if (made) return made;
+/** The figure in metres, feet on 0, facing +Z: its shipped A form loses the tiny nose and plinth, leaving five shapes.
+ *  `before` exists only to make the reduction reviewable. Each is made once. */
+export function pegman(variant: FigureVariant = "a"): BufferGeometry {
+  if (made[variant]) return made[variant]!;
+  const segments = { body: 8, arm: 5, headWidth: 8, headHeight: 6, base: 10 };
   const flat = 0.62;
-  const legs = new CylinderGeometry(0.17, 0.09, 0.8, 8).scale(1, 1, flat).translate(0, 0.4, 0);
-  const body = new CylinderGeometry(0.26, 0.17, 0.6, 8).scale(1, 1, flat).translate(0, 1.1, 0);
-  const head = new SphereGeometry(0.2, 8, 6).translate(0, MARKER.heightM - 0.2, 0);   // a pegman's head is large for its body
+  const legs = new CylinderGeometry(0.17, 0.09, 0.8, segments.body).scale(1, 1, flat).translate(0, 0.4, 0);
+  const body = new CylinderGeometry(0.26, 0.17, 0.6, segments.body).scale(1, 1, flat).translate(0, 1.1, 0);
+  // A slight forward set still says which way the nose-less simpler figure faces.
+  const head = new SphereGeometry(0.2, segments.headWidth, segments.headHeight).translate(0, MARKER.heightM - 0.2, variant === "before" ? 0 : 0.035);   // a pegman's head is large for its body
   // two short arms, angled a little out from the shoulders: what makes it a person and not a pawn
-  const arm = (side: number) => new CylinderGeometry(0.065, 0.05, 0.5, 5).rotateZ(side * 0.45).translate(side * 0.36, 1.12, 0);
+  const arm = (side: number) => new CylinderGeometry(0.065, 0.05, 0.5, segments.arm).rotateZ(side * 0.45).translate(side * 0.36, 1.12, 0);
   const nose = new ConeGeometry(0.06, 0.16, 4).rotateX(Math.PI / 2).translate(0, MARKER.heightM - 0.21, 0.25);
-  const base = new CylinderGeometry(MARKER.baseRadiusM, MARKER.baseRadiusM, MARKER.baseM, 10).translate(0, MARKER.baseM / 2, 0);
   // In the order it is drawn (no depth test: see the mesh), from the ground up and the nose before the head. The
   // camera is always behind and above the figure (it faces the way the camera looks), so this order is the right one.
-  const parts = [tinted(base, MARKER.baseGrey), ...[legs, body, arm(-1), arm(1), nose, head].map((p) => tinted(p, MARKER.grey))];
-  made = mergeGeometries(parts);
+  const person = [legs, body, arm(-1), arm(1), ...(variant === "before" ? [nose] : []), head];
+  const grey = new Color().setScalar(MARKER.grey), blue = new Color(palette.study.line).lerp(new Color(0xffffff), 0.45);
+  const parts = variant === "before"
+    ? [tinted(new CylinderGeometry(MARKER.baseRadiusM, MARKER.baseRadiusM, MARKER.baseM, segments.base).translate(0, MARKER.baseM / 2, 0), new Color().setScalar(MARKER.baseGrey)), ...person.map((p) => tinted(p, grey))]
+    : person.map((p) => tinted(p, blue));
+  made[variant] = mergeGeometries(parts);
   for (const p of parts) p.dispose();
-  return made;
+  return made[variant]!;
 }
 
 /** What the marker needs of the ground (20/00's Ground has it all). */
@@ -100,9 +111,12 @@ export interface MarkerGround {
 }
 
 /** Stand the figure on the map and keep it under the camera: placed on every frame, from the camera alone. */
-export function showWhereTheCameraIs(ground: MarkerGround, at: MarkerAt = markerAtFrom(typeof location === "undefined" ? "" : location.search)): { mesh: Mesh; remove(): void } {
+export function showWhereTheCameraIs(ground: MarkerGround, at: MarkerAt = markerAtFrom(typeof location === "undefined" ? "" : location.search), figure: FigureVariant = figureVariantFrom(typeof location === "undefined" ? "" : location.search)): { mesh: Mesh; remove(): void } {
   // no depth test, and after everything else: in front of the crowns, the buildings and the ground between
-  const mesh = new Mesh(pegman(), new MeshLambertMaterial({ color: MARKER.colour, vertexColors: true, flatShading: true, depthTest: false, depthWrite: false, transparent: true }));
+  const material = figure === "before"
+    ? new MeshLambertMaterial({ color: MARKER.colour, vertexColors: true, flatShading: true, depthTest: false, depthWrite: false, transparent: true })
+    : new MeshBasicMaterial({ color: new Color(palette.study.line).lerp(new Color(0xffffff), 0.45), vertexColors: true, depthTest: false, depthWrite: false, transparent: true, opacity: 0.55 });
+  const mesh = new Mesh(pegman(figure), material);
   mesh.name = MARKER.name;
   mesh.renderOrder = 1000;
   const feet = new Vector3();
