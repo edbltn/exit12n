@@ -23,15 +23,15 @@
 .voice-note[hidden] { display: none; }
 /* The microphone and every button of voice mode are the one button (.map-button: 20-show-the-ground/66, 90's "the one
    button"); nothing of their look is set here. The microphone sits in the map's cluster, where it stays in voice mode
-   (pressed). In Riverside's top bar it is the bar's cell, the button drawn inside it with the cell's hairlines, the same
+   (pressed). In the two-row bar (Exit 12N) it is one of the bar's squares (90's "two-row bar"); in Riverside's top bar it is the bar's cell, the button drawn inside it with the cell's hairlines, the same
    corners. */
-.toolbar .voice { gap: 0; width: var(--control-height); height: var(--control-height); }
-.toolbar .voice-mic { position: relative; width: var(--control-height); height: var(--control-height); border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.toolbar .voice-mic:hover:not(:disabled) { background: var(--hover-bg); }
-.toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); }
-.toolbar .voice-mic[aria-pressed="true"] { background: none; }
-.toolbar .voice-mic[aria-pressed="true"]::before { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); }
-.toolbar .voice-mic svg { position: relative; }
+body:not([data-one-bar]) .toolbar .voice { gap: 0; width: var(--control-height); height: var(--control-height); }
+body:not([data-one-bar]) .toolbar .voice-mic { position: relative; width: var(--control-height); height: var(--control-height); border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:not([data-one-bar]) .toolbar .voice-mic:hover:not(:disabled) { background: var(--hover-bg); }
+body:not([data-one-bar]) .toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); }
+body:not([data-one-bar]) .toolbar .voice-mic[aria-pressed="true"] { background: none; color: var(--paper); }
+body:not([data-one-bar]) .toolbar .voice-mic[aria-pressed="true"]::before { background: var(--ink-strong); border-color: var(--ink-strong); }
+body:not([data-one-bar]) .toolbar .voice-mic svg { position: relative; }
 /* voice mode (Eric, 2026-11-16, and 2026-11-21: the microphone stays where it is): the live controls, three of the one
    button, stand in the middle of the map at the bottom, above the bottom bar (40 sets `bottom` from where the bar is);
    over them what is heard, in full, like subtitles: no box, white letters with a dark edge so they read on grass, paving

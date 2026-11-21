@@ -4,8 +4,8 @@
 // Scale: the bar in the lower-left says a round length ("50 m"), its width in px times the metres per pixel at the
 // focus (the camera's own numbers, read here, not the bar's) equals that length within 5 %, the label changes after
 // `rig.zoomBy`, and the standing figure beside it is 1.75 m tall at the same scale (hidden under 6 px). At a phone's
-// width the bar is gone (since 2026-11-10: a label a first-time visitor does not need; until then it sat clear of the
-// bottom sheet and the zoom cluster).
+// width the bar is drawn and inside the screen (back on 2026-11-21 after "the scale marking on the bottom left is
+// gone"; where it stands against the window and the map's controls is check 13's).
 // Key: it places a bench, a tree and a bike lane (each with its +) and reads the colour key, once as
 // 20-show-the-ground/74-key-the-colours.ts builds it (dev server) and once in the View window that places it
 // (its Colours group `#view-colours`; a SKIP line until it exists): every family of the drawings on the map is listed, in the families'
@@ -170,13 +170,14 @@ try {
     await page.keyboard.press("Escape");
   } else console.log("Colour key (View window): SKIP (no #view-colours group yet: proposal-list places the key)");
 
-  // ── a phone: no scale bar (mobile-minimal, 2026-11-10) ──
+  // ── a phone: the scale bar is drawn, inside the screen ──
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.exit12n.rig.nudge());
   const p = await readTheScale(page);
   await shoot(page, out.replace(/\.png$/, "-phone.png"));
-  const gone = !p.box || (p.box.right - p.box.left === 0 && p.box.bottom - p.box.top === 0);
-  verdict("Phone", gone, `${gone ? "no scale bar" : `a scale bar (${p.label})`} at 390 px, bar box ${JSON.stringify(p.box && { left: Math.round(p.box.left), top: Math.round(p.box.top), right: Math.round(p.box.right), bottom: Math.round(p.box.bottom) })}`);
+  const pm = metresOf(p.label);
+  const inside = !!p.box && p.box.width > 0 && p.box.left >= 0 && p.box.top >= 0 && p.box.right <= 390 && p.box.bottom <= 844;
+  verdict("Phone", p.present && inside && Number.isFinite(pm) && within(p.barPx * p.mpp, pm, 0.05), `${p.present ? `a scale bar (${p.label})` : "no scale bar"} at 390 px, bar box ${JSON.stringify(p.box && { left: Math.round(p.box.left), top: Math.round(p.box.top), right: Math.round(p.box.right), bottom: Math.round(p.box.bottom) })}`);
 } catch (e) {
   verdict("Scale and key", false, `stopped: ${String(e?.message ?? e).split("\n")[0]}`);
 } finally {

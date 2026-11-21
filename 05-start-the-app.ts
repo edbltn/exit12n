@@ -22,18 +22,19 @@ import { showWhereTheCameraIs } from "@show-the-ground/73-show-where-the-camera-
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
 import { takeNewBuilds, takeTheResume, type NewBuilds } from "@show-the-ground/16-take-a-new-build";
 import { BOOT, startOnce, wearItsOwnStyle, type Starts } from "@show-the-ground/13-know-the-build";
-import { showHotspots, type HotspotView } from "@show-hotspots/00-show-hotspots";
+import { showTheProposals, type ProposalView } from "@show-the-proposals/00-show-the-proposals";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
 import { SurfaceRouter } from "@draw-proposals/30-request-a-route";
 import { photosInFlight } from "@draw-proposals/88-attach-a-photo";
-import type { Describer } from "@describe-hotspots/00-describe-hotspots";
 import { speakToTheMapHere } from "@speak-to-the-map/00-speak-to-the-map";
 import type { Voice } from "@speak-to-the-map/40-show-the-microphone";
 
 /** What the headless checks in check-it-works/ read and drive; filled in as the steps come up. */
 export interface DebugHandle {
   state: AppState;
+  /** The app, for probes that say a line in the notices under the bar (`app.status(text)`, `app.clearStatus()`; check 93). */
+  app?: App;
   grid?: GroundGrid;
   grids?: GroundGrids;
   region?: Region;
@@ -58,10 +59,9 @@ export interface DebugHandle {
   /** Everyone's names, this browser's own (`people.myName`), and the plate that asks for it. */
   people?: People;
   namePlate?: NamePlate;
-  hotspots?: HotspotView;
+  views?: ProposalView;
   /** The live channel's counters (step 30/70): connected, ghosts, sent, received. */
   live?: LiveStats;
-  describer?: Describer;
   /** The proposals' visits (30/86): the address bar, the top proposals, the flights. */
   visits?: Visits;
   /** The microphone (step 65), absent without speech recognition; `voice.hear(text)` acts on a line as if heard. */
@@ -151,25 +151,24 @@ async function main(app: App, debug: DebugHandle) {
   // on the ground under the camera (20/73), so the corner's scale is the bar alone and where the phone is is a pin.
   const cameraFigure = FEATURES.oneBar;
   standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N", cameraFigure ? "pin" : "person"); // the locate button, and the opening view (39)
-  showTheScale(ground, { bar: false, figure: false }); // the map figure is the one scale cue; leave the corner clear (20/72)
+  showTheScale(ground, { figure: !cameraFigure }); // the scale bar, and the standing figure beside it where no person stands on the map (20/72)
   if (cameraFigure) showWhereTheCameraIs(ground);
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, performanceSnapshot: ground.performanceSnapshot, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
   if (new URLSearchParams(location.search).get("perf") === "1") window.__x12perf = { snapshot: ground.performanceSnapshot, requestRender: ground.requestRender, frameStats: ground.frameStats };
   const { store, authorId, voterId, people, api, later } = await opened;
   debug.people = people;
   await named;
-  // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  const hotspots = showHotspots(app, ground, { phaseRows: FEATURES.topMap ? () => tools.phaseRows() : undefined, eligibleRows: FEATURES.topMap ? () => tools.eligibleRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
+  const views = showTheProposals(app, ground, { eligibleRows: FEATURES.topMap ? () => tools.eligibleRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
-  hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));
-  tools.setOthersHere((id) => hotspots.othersHere(id)); // the card's "Here too" rows (Eric, 11/4)
+  views.onLooks(() => tools.setOpacity((s) => views.opacityOf(s)));
+  tools.setOthersHere(() => []); // the card's "Here too" rows: the proposals stacked or overlapping at its spot, no cluster mates
   // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)
-  debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId, areas: () => hotspots.result?.hotspots ?? [] });
+  debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId });
   tools.setFlight(debug.visits.flyTo); // undo and the suggestion fly through the visits, framing inside what the panel leaves (contract 9)
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {
-    const live = sharePresence(app, ground, tools, { name: () => people.myName, pulseIn: (id) => hotspots.pulseIn(id) });
+    const live = sharePresence(app, ground, tools, { name: () => people.myName });
     Object.assign(debug, { live: live.stats });
   };
   if (app.state.storeKind === "api") goLive();
@@ -185,9 +184,7 @@ async function main(app: App, debug: DebugHandle) {
     app.status(tools.unsaved().length ? `The votes API answers: ${tools.unsaved().length} drawing(s) still to save` : "The votes API answers: your drawings are saved", "info");
   }).catch((e: unknown) => app.report(e, "Connecting to the votes API"));
   app.setSubmissions(tools.submissions());
-  // The Tales description room is no longer offered (Eric, 2026-11-04: "people can just add a note when they create the
-  // proposal"); step 60 stays in the tree, unwired. `describeHotspots(app, hotspots, …)` would wire it back.
-  Object.assign(debug, { tools, hotspots });
+  Object.assign(debug, { tools, views });
   debug.voice = speakToTheMapHere(app, ground, tools, debug.visits, () => locationOn) ?? undefined; // the microphone (step 65)
   joined(); // the controls are in: the line about the API goes
   debug.tryARoute = async () => {
@@ -224,7 +221,7 @@ async function main(app: App, debug: DebugHandle) {
 const started = startOnce(window as unknown as Starts, () => {
   wearItsOwnStyle(BOOT);
   const app = new App();
-  const debug: DebugHandle = { state: app.state };
+  const debug: DebugHandle = { state: app.state, app };
   window.exit12n = debug;
   main(app, debug).catch((err: unknown) => {
     app.setPhase("failed");

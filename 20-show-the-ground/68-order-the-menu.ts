@@ -1,18 +1,15 @@
 // The menu's sections and what stands in each (Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual
-// hierarchy and sections"). Six named sections in the order a newcomer scans: You (who I am: one row, my name, which
-// opens the account view), Make (Add a proposal, Select and move, Select several), See (Top proposals, Hotspots), On
-// the map (whose proposals show, and the layers: each a switch), Colours (the family key) and Help and about (How to
-// move the view, About this map, the download); the build line stands last. Nothing in the menu is not a menu row:
-// Undo and Redo are the bar's, my votes, Log out and Admin are the account view's, and the list of every proposal is
-// a section of Top proposals. Pure: the order, which row an element is, where a row goes among those already there,
+// hierarchy and sections"). Four sections in the order a newcomer scans: You (who I am: one row, my name, which
+// opens the account view), then Add a proposal and Top proposals together under no label (Eric, 2026-11-21: they are
+// the only ones in their section; "Make" and "See" are gone), Colours (the family key) and Help and about (How to move the view, About this map, the download); the build line stands last. Nothing in the menu is not a
+// menu row: Undo and Redo, grab and the pointer (Select and move, Select several) and the eye's four switches (Trees,
+// Buildings, Others' proposals, Mine) are the bar's, my votes, Log out and Admin are the account view's, and the list
+// of every proposal is a section of Top proposals. Pure: the order, which row an element is, where a row goes among those already there,
 // and the frame's markup (78's sections, each empty until the steps bring their rows).
 
 export const MENU_SECTIONS = [
   { key: "you", label: "You", rows: ["account"] },
-  { key: "make", label: "Make", rows: ["add", "select", "several"] },
-  { key: "see", label: "See", rows: ["top", "hotspots"] },
-  /** `layer`: a switch a later step adds (any number, in the order they come). */
-  { key: "map", label: "On the map", rows: ["mine", "others", "existing", "trees", "buildings", "bridges", "layer"] },
+  { key: "propose", label: "", rows: ["add", "top"] },
   { key: "colours", label: "Colours", rows: ["key"] },
   { key: "help", label: "Help and about", rows: ["help", "about", "export"] },
 ] as const;
@@ -25,11 +22,10 @@ export function placeOf(row: string): { section: MenuSectionKey; at: number } | 
   return null;
 }
 
-/** The rows other steps make, by their ids (80's name, 60's Select, 86's Select several and Top proposals, 55's Hotspots
- *  and export, 75's tip, 85's About, 70's two switches). */
+/** The rows other steps make, by their ids (80's name, 86's Top proposals, 55's Hotspots and export, 75's tip, 85's About). */
 const ROW_IDS: Record<string, MenuRowKey> = {
-  "name-chip": "account", "menu-add": "add", "tool-select-slot": "select", "dock-select-several": "several", "top-button": "top", "more-hotspots": "hotspots",
-  "view-panel-mine": "mine", "view-panel-others": "others", "trees-buildings": "existing", "help-button": "help", "about-button": "about", "more-export": "export",
+  "name-chip": "account", "menu-add": "add", "top-button": "top",
+  "help-button": "help", "about-button": "about", "more-export": "export",
 };
 /** Which row an element of the menu is: the one it was placed as, else the one its id names, else none. */
 export function menuRowOf(el: { id: string; row?: string }): MenuRowKey | null {
@@ -52,5 +48,5 @@ export function afterWhich(row: string, present: readonly string[]): string | nu
  *  79), or starting with what the caller stands in it (`within`: the layers' place, the colour key's). The build line
  *  is put after the frame by the step that knows the build (16). */
 export function menuFrameHtml(within: Partial<Record<MenuSectionKey, string>> = {}): string {
-  return MENU_SECTIONS.map((s) => `<section class="pane-section" id="menu-${s.key}" data-section="${s.key}"><h3 class="pane-label">${s.label}</h3>${within[s.key] ?? ""}</section>`).join("");
+  return MENU_SECTIONS.map((s) => `<section class="pane-section" id="menu-${s.key}" data-section="${s.key}">${s.label ? `<h3 class="pane-label">${s.label}</h3>` : ""}${within[s.key] ?? ""}</section>`).join("");
 }

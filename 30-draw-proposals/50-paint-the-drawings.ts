@@ -66,13 +66,17 @@ export function withAlpha(hex: string, a: number): string {
 /** What a layer paint is: a drawing, a change, the selected thing, the thing being moved or the path being pressed out. */
 interface Item extends Painted { paint(layer: OverlayLayer): void }
 /** A highlight's line: closed or open, in local metres; its colour, width (screen px) and dash (metres, 0 solid). Opaque, so
- *  it shares the hotspot outlines' shader program and a first hover compiles nothing. */
+ *  it shares the line shader program and a first hover compiles nothing. */
 interface Stroke { pts: [number, number][]; closed: boolean; color: string; widthPx: number; dashM: number; over?: boolean }
 
 /** Screen pixels of slack around a dirty box (a stroke's half width, the antialiasing). */
 const DIRTY_PAD_PX = 8;
 /** The suggestion's dotted outline: the page's one accent colour (90-style-the-page.css `--accent`), dots this long (m). */
 export const SUGGEST_COLOUR = "#E0A23A", SUGGEST_DOT_M = 0.35;
+/** The multi-select box on the page (Eric, 2026-11-21: "a white box, like the mac branded one, not a dotted line box"):
+ *  a thin solid white line and a faint translucent white fill, as the Mac draws its selection rectangle. Never taking
+ *  the pointer. */
+export const SELECT_BOX_CSS = "position:fixed;pointer-events:none;z-index:6;box-sizing:border-box;border:1px solid #fff;background:rgba(255,255,255,0.18)";
 /** How high the highlights stand over the ground, and how often they touch it. */
 const HIGHLIGHT_LIFT_M = 0.35, HIGHLIGHT_STEP_M = 1;
 
@@ -477,8 +481,8 @@ export class DrawingPainter {
     if (hover && hover.id !== sel?.id && hover.waypoints && this.tool.editable(hover)) this.lineKites(hover.id, hover.color, hover.waypoints.map((w) => [w[0], w[1]]), -1);
     if (this.nodeSpot) this.node = this.nodeCircle(this.nodeSpot);
   }
-  /** The box being drawn with a modifier or in group mode, in client pixels (any corner first), or none. A dashed line in
-   *  the accent colour on the page, never taking the pointer. */
+  /** The box being drawn with a modifier or in group mode, in client pixels (any corner first), or none. A white box on
+   *  the page, like the Mac's (`SELECT_BOX_CSS`), never taking the pointer. */
   private selectBox: HTMLElement | null = null;
   setSelectBox(box: { x0: number; y0: number; x1: number; y1: number } | null): void {
     if (!box) { this.selectBox?.remove(); this.selectBox = null; return; }
@@ -486,7 +490,7 @@ export class DrawingPainter {
       const el = document.createElement("div");
       el.id = "select-box";
       el.setAttribute("aria-hidden", "true");
-      el.style.cssText = `position:fixed;pointer-events:none;z-index:6;box-sizing:border-box;border:1.5px dashed ${SUGGEST_COLOUR}`;
+      el.style.cssText = SELECT_BOX_CSS;
       document.body.appendChild(el);
       this.selectBox = el;
     }

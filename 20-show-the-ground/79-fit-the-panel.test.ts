@@ -1,0 +1,100 @@
+// The panel window is as tall as its content up to a cap, and as see-through as the bar (Eric, 2026-11-21: "The side panels
+// don't need to be the full height. only long enough to accomoddate what's on them. make them the same transparency as
+// other elements in the app"). The cap and the plate are CSS, so this reads the rules that hold them.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
+// every rule body whose selector is exactly `sel` (the same selector stands in a desk and a phone block), joined
+const rule = (sel: string): string => {
+  const bodies = [...css.matchAll(/^(\s*)([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => m[2]?.trim() === sel).map((m) => m[3] ?? "");
+  expect(bodies.length, sel).toBeGreaterThan(0);
+  return bodies.join(" ");
+};
+
+describe("the panel window", () => {
+  it("takes the plate's background and blur, the bar's", () => {
+    const r = rule("body[data-one-bar] #rail[data-panel]");
+    expect(r).toContain("background: var(--plate-bg)");
+    expect(r).toContain("backdrop-filter: var(--plate-blur)");
+  });
+  it("is as tall as its content on a desk, capped under the bar, and no view stretches it", () => {
+    const r = rule("body[data-one-bar] #rail[data-panel]");
+    expect(r).toMatch(/height: auto/);
+    expect(r).toMatch(/bottom: auto/);
+    expect(r).toMatch(/max-height: calc\(100% - var\(--windows-top, 64px\) - 2 \* var\(--float-gutter\)\)/);
+  });
+  it("is as tall as its content on a phone, capped at the sheet's 60 vh", () => {
+    const r = rule("body[data-one-bar] #rail[data-panel][data-detent]");
+    expect(r).toMatch(/height: auto/);
+    expect(r).toMatch(/max-height: 60vh/);
+  });
+  it("keeps the header put and scrolls the body", () => {
+    expect(rule(".panel-body")).toContain("overflow-y: auto");
+    expect(rule(".panel-head")).toContain("flex: none");
+  });
+});
+
+// A phone's panes never scroll sideways (Eric, 2026-11-21: "on the panes I can currently scroll horizontally on some.
+// shouldn't be possible on mobile. make the fonts smaller, and just do truncation with '...'"). One rule in the pane
+// system: the sheet never scrolls sideways, a row's text takes what its fixed parts leave and is cut with an ellipsis
+// on one line, and a phone's type scale is one step down.
+const panes = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
+const paneRule = (sel: string): string => {
+  const bodies = [...panes.matchAll(/^(\s*)([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => m[2]?.trim() === sel).map((m) => m[3] ?? "");
+  expect(bodies.length, sel).toBeGreaterThan(0);
+  return bodies.join(" ");
+};
+const CUT = /white-space: nowrap/;
+
+describe("the panes never scroll sideways", () => {
+  it("the sheet's body, the window and the rail hold overflow-x hidden", () => {
+    expect(paneRule(".panel-body")).toContain("overflow-x: hidden");
+    expect(paneRule(".pane")).toContain("overflow: hidden");
+    expect(paneRule("#rail[data-panel]")).toContain("overflow-x: hidden");
+  });
+  it("a row takes no more than the sheet, and its words take what the fixed parts leave", () => {
+    expect(paneRule(".pane-row[data-kind]")).toContain("max-width: calc(100% + 2 * var(--pane-inset))");
+    expect(paneRule(".pane-row[data-kind] .main")).toContain("min-width: 0");
+  });
+  it("a label, a value, a trailing value and a note are cut with an ellipsis on one line", () => {
+    for (const sel of [".pane-row[data-kind] .label", ".pane-row[data-kind] .trail .value", ".pane-row[data-kind=\"value\"] .val:not(:has(input, textarea, button, .btn, .segs, .pane-choice, .pane-stepper))", ".pane-row[data-kind=\"value\"] .description"]) {
+      const r = paneRule(sel);
+      expect(r, sel).toMatch(CUT);
+      expect(r, sel).toContain("overflow: hidden");
+      expect(r, sel).toContain("text-overflow: ellipsis");
+    }
+  });
+  it("a count, a mark and a control at a row's end never wrap or shrink", () => {
+    expect(paneRule(".pane-row[data-kind] .trail")).toMatch(CUT);
+    expect(paneRule(".pane-row[data-kind] .trail")).toContain("flex: none");
+    expect(paneRule(".pane-row[data-kind=\"proposal\"] .count")).toContain("flex: none");
+    expect(paneRule(".pane-row[data-kind=\"proposal\"] .mark")).toContain("flex: none");
+  });
+  it("a quiet line and a sentence wrap, and a long unbroken string in them breaks anywhere", () => {
+    expect(paneRule(".pane-hint")).toContain("overflow-wrap: anywhere");
+    expect(paneRule(".pane-lead")).toContain("overflow-wrap: anywhere");
+    expect(paneRule(".pane-row[data-kind] .sub")).toContain("overflow-wrap: anywhere");
+  });
+  it("a button is cut, never widened, by its words", () => {
+    const r = paneRule(".btn");
+    expect(r).toContain("max-width: 100%");
+    expect(r).toContain("min-width: 0");
+  });
+});
+
+// The phone's sheet starts with its header, and sections stand one step closer (Eric, 2026-11-21: "remove the top – white
+// bar at top of the pane for the mobile panes. It's gobbling up unnecessary space. also reduce the spacing between sections").
+describe("the sheet's top and the gap between sections", () => {
+  it("has no grab bar and no strip for one: the header is the first thing in the sheet", () => {
+    for (const sel of [".panel-grabber", ".panel-handle", ".pane-grab"]) {
+      expect(css.includes(sel), sel).toBe(false);
+      expect(panes.includes(sel), sel).toBe(false);
+    }
+  });
+  it("puts 16 px (--space-4, one step under 24) between two sections, still more than 0 between two rows", () => {
+    expect(panes).toMatch(/--pane-gap: var\(--space-4\)/);
+    expect(css).toMatch(/--space-4: 16px/);
+    expect(panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
+  });
+});

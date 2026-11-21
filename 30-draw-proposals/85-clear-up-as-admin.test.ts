@@ -119,17 +119,32 @@ describe("deleting as an admin, with undo and redo", () => {
   });
 });
 
-describe("Admin as a view of the window, in the panes' one system (Eric, 2026-11-21)", () => {
-  it("is the mode's switch, then Debug: each line a value row", async () => {
+describe("the Admin section of the account view, in the panes' one system (Eric, 2026-11-21: \"it's just my account panel if it's me\")", () => {
+  const o = { on: true, lines: [["User id", "<u>"], ["Phase", "4"]] as [string, string][], phases: true, phase: 3, maxPhase: 5, showAll: false };
+  it("is one Admin section: the mode's switch, the turn stepper, Show every proposal; then Debug, each line a value row", async () => {
     const { adminViewHtml } = await import("./85-clear-up-as-admin");
     const { paneFaults } = await import("@show-the-ground/78-build-a-pane");
-    const html = adminViewHtml(true, [["User id", "<u>"], ["Phase", "4"]]);
+    const html = adminViewHtml(o);
     expect(paneFaults(html)).toEqual([]);
-    expect(html).toMatch(/^<section class="pane-section" id="admin-mode"><button type="button" class="pane-row" data-kind="switch" id="admin-toggle" aria-pressed="true"/);
+    expect(html).toMatch(/^<section class="pane-section" id="admin-mode"><h3 class="pane-label">Admin<\/h3><button type="button" class="pane-row" data-kind="switch" id="admin-toggle" aria-pressed="true"/);
     expect(html).toContain("Admin mode");
-    expect(html).toMatch(/<section class="pane-section" id="admin-debug"><h3 class="pane-label">Debug<\/h3><div class="pane-row" data-kind="value"><span class="key">User id<\/span><span class="val">&lt;u&gt;<\/span><\/div>/);
-    // off: the switch alone, no debug lines
-    expect(adminViewHtml(false, [["Phase", "4"]])).not.toContain("admin-debug");
-    expect(adminViewHtml(false, [])).toMatch(/aria-pressed="false"/);
+    expect(html).toContain("Turn 3 of 5");
+    expect(html).toMatch(/id="phase-prev"(?![^>]*disabled)/);
+    expect(html).toMatch(/data-kind="switch" id="top-show-all" aria-pressed="false"/);
+    expect(html).toContain("Show every proposal");
+    expect(html).toMatch(/<section class="pane-section" id="admin-debug"><h3 class="pane-label">Debug<\/h3><div class="pane-row" data-kind="value"><span class="key">User id<\/span><span class="val" title="&lt;u&gt;">&lt;u&gt;<\/span><\/div>/);
+  });
+  it("shows the stepper and Show every proposal whether the mode is on or off (always, for the admin): off drops the debug lines only", async () => {
+    const { adminViewHtml } = await import("./85-clear-up-as-admin");
+    const off = adminViewHtml({ ...o, on: false, showAll: true });
+    expect(off).toMatch(/id="admin-toggle" aria-pressed="false"/);
+    expect(off).toMatch(/id="top-show-all" aria-pressed="true"/);
+    expect(off).toContain("phase-next");
+    expect(off).not.toContain("admin-debug");
+  });
+  it("has no stepper with one turn or turns off", async () => {
+    const { adminViewHtml } = await import("./85-clear-up-as-admin");
+    expect(adminViewHtml({ ...o, maxPhase: 0 })).not.toContain("phase-prev");
+    expect(adminViewHtml({ ...o, phases: false })).not.toContain("phase-prev");
   });
 });

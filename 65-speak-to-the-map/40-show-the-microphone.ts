@@ -16,7 +16,7 @@
 import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
-import { iconSvg, mapButtonHtml } from "@show-the-ground/66-draw-a-map-button";
+import { iconSvg, mapButtonHtml } from "@show-the-ground/64-draw-a-map-button";
 import { askForADecision, askForAPlace, askForRouteEnds } from "./20-ask-for-a-decision";
 import { voiceControls } from "./39-pick-the-voice-controls";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";

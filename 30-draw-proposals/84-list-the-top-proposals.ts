@@ -75,20 +75,23 @@ export function emptyListWords(phases: boolean): string {
   return phases ? "Nothing here yet. Place something to see what others proposed." : "Nothing proposed yet. Add the first.";
 }
 
+/** The admin's turn stepper, a row of the account view's Admin section (Eric, 2026-11-21: it is "just my account panel if
+ *  it's me"): "Turn 3 of 5" and a button each way, each disabled at its end. Nothing with one turn. */
+export function phaseStepperRow(o: { phase: number; maxPhase: number }): string {
+  if (o.maxPhase <= PHASE_FIRST) return "";
+  return valueRow({ key: "", valueHtml: `<span class="pane-stepper" role="group" aria-label="${Phase()}"><button type="button" class="icon-btn" id="phase-prev" title="The ${PHASE_WORD} before" aria-label="Earlier ${PHASE_WORD}"${o.phase <= PHASE_FIRST ? " disabled" : ""}>${PANE_ICONS.prev}</button>`
+    + `<span class="phase-words" id="phase-words" aria-live="polite">${Phase()} ${o.phase} of ${o.maxPhase}</span>`
+    + `<button type="button" class="icon-btn" id="phase-next" title="The ${PHASE_WORD} after" aria-label="Later ${PHASE_WORD}"${o.phase >= o.maxPhase ? " disabled" : ""}>${PANE_ICONS.next}</button></span>` });
+}
+
 /** The Top view, in the panes' one system (78): one section with no label (the title says it), the top map's proposals
  *  in the order placed, each a proposal row with its rank and count, then one quiet line: what to do when the list is
- *  empty, else where the visitor is (with phases on), with the caveat when the result is approximate. For the admin
- *  alone (R8), a section "Admin" at the view's foot: the phase stepper (more than one phase) and the switch that shows
- *  every proposal instead of the top map alone. */
-export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string; typeId?: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; showAll: boolean; admin?: boolean }): string {
+ *  empty, else where the visitor is (with phases on), with the caveat when the result is approximate. The admin's
+ *  turn stepper and Show every proposal (R8) are the account view's, not this view's. */
+export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string; typeId?: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; admin?: boolean }): string {
   const list = o.rows.map((r, i) => proposalRow({ id: `top-row-${i + 1}`, cls: "top-row", attrs: `data-id="${escapeHtml(r.id)}"`, rank: i + 1, color: r.color, pinHtml: r.typeId ? rowPin(r.typeId) : undefined, name: r.name, count: inheritedWords(r.net, r.inherited), current: r.id === o.current }));
   const approximate = o.approximate ? "This is an approximate top map: there were too many close calls to try them all." : "";
   const where = o.phases && !o.admin ? whereWords(o.phase) : "";
   const hint = !o.rows.length ? emptyListWords(o.phases) : [where, approximate].filter(Boolean).join(" ") || null;
-  const stepper = o.phases && o.maxPhase > PHASE_FIRST
-    ? valueRow({ key: "", valueHtml: `<span class="pane-stepper" role="group" aria-label="${Phase()}"><button type="button" class="icon-btn" id="phase-prev" title="The ${PHASE_WORD} before" aria-label="Earlier ${PHASE_WORD}"${o.phase <= PHASE_FIRST ? " disabled" : ""}>${PANE_ICONS.prev}</button>`
-      + `<span class="phase-words" id="phase-words" aria-live="polite">${Phase()} ${o.phase} of ${o.maxPhase}</span>`
-      + `<button type="button" class="icon-btn" id="phase-next" title="The ${PHASE_WORD} after" aria-label="Later ${PHASE_WORD}"${o.phase >= o.maxPhase ? " disabled" : ""}>${PANE_ICONS.next}</button></span>` }) : "";
-  return sectionHtml({ id: "top-rows", rows: list, hint, hintId: !o.rows.length ? "top-empty" : where ? "top-where" : "top-approximate" })
-    + (o.admin ? sectionHtml({ label: "Admin", id: "top-admin", rows: [stepper, switchRow({ id: "top-show-all", label: "Show every proposal", hint: "Not only the top ones", on: o.showAll, attrs: `title="Show every proposal on the map, not only the top map"` })] }) : "");
+  return sectionHtml({ id: "top-rows", rows: list, hint, hintId: !o.rows.length ? "top-empty" : where ? "top-where" : "top-approximate" });
 }

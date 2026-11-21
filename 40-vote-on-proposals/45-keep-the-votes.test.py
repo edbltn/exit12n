@@ -57,13 +57,6 @@ def contract(store) -> None:
     assert store.get_submission("sub-000001") is None
     line = store.get_submission("line-000001")
     assert line and line["waypoints"] == [[0, 0, 1], [2, 0, 2]] and line["shape"] is None and line["note"] == "a lane"
-    # hotspot descriptions: open, re-open keeps the description, close
-    row = {"hotspot_id": "hs-p-1", "turn": 1, "room_url": "http://x/1", "prompt": "p", "name": "n", "description": None, "opened_at": 10}
-    assert store.save_description(row)["closed_at"] is None
-    store.close_description("hs-p-1", 1, "Benches.", 20)
-    assert store.description("hs-p-1")["description"] == "Benches."
-    again = store.save_description({**row, "turn": 2, "room_url": "http://x/2", "description": "Benches.", "opened_at": 30})
-    assert again["turn"] == 2 and again["description"] == "Benches." and again["closed_at"] is None
     own_edits(store)
     forks(store)
     owner_in_the_write(store)
@@ -383,7 +376,6 @@ def test_a_database_from_before_the_record_keeps_its_rows_and_gains_the_note(tmp
     sub = store.get_submission("old-000001")
     assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1, "phase": 0}]
     assert sub.get("existing") is None and sub.get("from") is None  # schema change 90 adds the columns to the old database
-    assert store.description("hs-none") is None  # the descriptions table now exists
     con = sqlite3.connect(path)
     names = dict(con.execute("SELECT number, name FROM schema_changes"))
     assert "found in place" in names[10] and "found in place" not in names[20]

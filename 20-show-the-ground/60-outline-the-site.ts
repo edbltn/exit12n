@@ -66,3 +66,8 @@ export function outlineTheSite(feat: OverlayLayer, _labels: Group, features: Sit
   }
   feat.commit();
 }
+
+/** Exit 12N labels must name a real on-board place in full; long names are omitted. */
+export function boardPlaceNames(places: readonly NamedPlace[], onBoard: (x: number, y: number) => boolean): NamedPlace[] {
+  return places.filter((p) => onBoard(p.x, p.y) && p.name.length <= 28 && !p.name.includes("…") && !p.name.endsWith("..."));
+}

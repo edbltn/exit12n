@@ -1,10 +1,10 @@
-// Show the suggestions (Eric, 2026-11-21: "room for suggested actions up top ... default to vote on most voted visible
-// proposal. if there is no visible proposal, default to moving to a different ... indexed area than the current
-// viewport"): gather what the chooser (67) asks for from the map as it stands (which proposals can be seen, the hotspot
-// areas and which of those are in view, the nearby proposal a placement found, what I closed), and draw what it chooses
-// in the window's slot in the panes' one system (78): the first whole (what to do, what happens, its one plain button),
-// the rest a row each, and Keep mine after a nearby proposal's. Pure but for `mountSuggestions`, the slot's listeners.
-import { PANE_ICONS, doRow } from "@show-the-ground/78-build-a-pane";
+// Show the suggestion (Eric, 2026-11-21: "tool tips suggesting actions ... dismissable which say 'move to XYZ' by default,
+// or 'Vote on XYZ' with '+/-' as options if there's a proposal available in your phase", "directly below the menu always"):
+// gather what the chooser (67) asks for from the map as it stands (which proposals can be seen, the areas and which of
+// those are in view, the nearby proposal a placement found, what I closed), and draw the one it chooses in the strip under
+// the bar (81): its words, its + and − (or its one button), and the X that closes it for the session. Pure but for
+// `mountSuggestions`, the strip's listeners.
+import { PANE_ICONS } from "@show-the-ground/78-build-a-pane";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import type { Suggestion } from "./66-word-a-suggestion";
 import type { SuggestionInput } from "./67-choose-the-suggestions";
@@ -31,13 +31,14 @@ export interface MapFacts {
   /** Every proposal the map shows, with its displayed count, whether my vote is on it, and where its middle is on the
    *  screen (null: behind the camera). */
   proposals: readonly { id: string; name: string; votes: number; voted: boolean; at: Point | null }[];
-  /** The hotspot areas: the proposals each holds, where its middle and its outline are on the screen, and how far its
+  /** The areas of the map that hold proposals (69): the proposals each holds, where its middle and its outline are on the screen, and how far its
    *  middle is from the middle of the view (m). */
   areas: readonly { id: string; proposalIds: readonly string[]; at: Point | null; outline: readonly (Point | null)[]; distanceM: number }[];
   frame: Frame;
   nearby: SuggestionInput["nearby"];
-  /** The proposal open in the window: its vote is the view's own, so it is not the one suggested. */
-  openId: string | null;
+  /** The proposal open in the window, or the several selected: their votes are the view's own, so none of them is
+   *  the one suggested. */
+  openIds: readonly string[];
   dismissed: readonly string[];
 }
 /** What the chooser asks for, without its callbacks: only the proposals that can be seen; the areas that hold a
@@ -45,7 +46,7 @@ export interface MapFacts {
  *  its answers stand alone: the most voted proposal in view is then that same one, and a third way to back it says
  *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
-  const dismissedIds = f.openId ? [...f.dismissed, `vote:${f.openId}`] : [...f.dismissed];
+  const dismissedIds = [...f.dismissed, ...f.openIds.map((id) => `vote:${id}`)];
   if (f.nearby) return { visible: [], areas: [], currentAreaIds: [], nearby: f.nearby, dismissedIds };
   const areas = f.areas.filter((a) => a.proposalIds.length);
   return {
@@ -57,61 +58,88 @@ export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas
   };
 }
 
-/** Each kind's control, the same wherever the suggestion stands in the list (the checks' `#suggest-take`). */
-const CONTROL: Record<Suggestion["kind"], string> = { "vote-top-visible": "suggest-vote", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
-const isNearby = (s: Suggestion) => s.kind === "vote-identical-instead" || s.kind === "link-my-vote";
+/** Each kind's control, the same wherever it stands (the checks' `#suggest-take`). A vote has two, + and −. */
+const CONTROL: Record<Suggestion["kind"], string> = { "vote-top-visible": "suggest-plus", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
+export const isNearby = (s: Suggestion) => s.kind === "vote-identical-instead" || s.kind === "link-my-vote";
 
-/** The slot's markup (a placement's nearby proposal is announced to a screen reader as it comes; the suggestion that
- *  follows the camera is not, or every pan would speak): the quiet label with the close at its end; the first suggestion whole (what to do, what happens,
- *  its button: plain, the accent stays with the view's own action); the rest a row each, what happens under its name;
- *  and Keep mine where a nearby proposal is among them (the placement's other answer). Nothing to suggest: nothing. */
+/** The strip's one suggestion: the first of what the chooser gave (a nearby proposal's answers come one after another, as
+ *  each is closed). A vote reads "Vote on Tree" with + and −; a move "Move to Pier 12" with one button, Go; a nearby
+ *  proposal's answers keep their words and say what happens on a quiet second line (a placement's are announced to a screen
+ *  reader as they come; the one that follows the camera is not, or every pan would speak). The X closes it. */
 export function suggestionsHtml(list: readonly Suggestion[]): string {
-  const [first, ...rest] = list;
+  const [first] = list;
   if (!first) return "";
-  return `<div class="pane-suggest" id="suggestions">`
-    + `<h3 class="pane-label"><span>Suggested</span><button type="button" class="icon-btn" id="suggest-close" title="Not now" aria-label="Close the suggestions">${PANE_ICONS.close}</button></h3>`
-    + `<p class="what" id="suggest-words"${isNearby(first) ? ` role="status" aria-live="polite"` : ""}>${escapeHtml(first.title)}</p><p class="why">${escapeHtml(first.body)}</p>`
-    + `<div class="pane-actions"><button type="button" class="btn" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.actionLabel)}</button></div>`
-    + rest.map((s, i) => doRow({ id: CONTROL[s.kind], attrs: `data-suggest="${i + 1}"`, label: s.title, hint: s.body })).join("")
-    + (list.some(isNearby) ? `<div class="pane-actions"><button type="button" class="btn" id="suggest-keep">Keep mine</button></div>` : "")
+  const name = escapeHtml(first.name);
+  const live = isNearby(first) ? ` role="status" aria-live="polite"` : "";
+  const buttons = first.kind === "vote-top-visible"
+    ? `<button type="button" class="strip-btn" id="suggest-plus" data-suggest="0" data-dir="up" title="Vote + on ${name}" aria-label="Vote + on ${name}">+</button>`
+      + `<button type="button" class="strip-btn" id="suggest-minus" data-suggest="0" data-dir="down" title="Vote − on ${name}" aria-label="Vote − on ${name}">−</button>`
+    : `<button type="button" class="strip-btn" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
+  return `<div class="strip-suggest" id="suggestions">`
+    + `<span class="strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
+    + `<span class="strip-actions">${buttons}<button type="button" class="strip-btn strip-close" id="suggest-close" title="${isNearby(first) ? "Keep mine" : "Not now"}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></span>`
+    + (isNearby(first) ? `<p class="strip-why">${escapeHtml(first.body)}</p>` : "")
     + `</div>`;
 }
 
-/** What the slot says: it is drawn again only when this changes (the camera moves many times a second). */
+/** What the strip says: it is drawn again only when this changes (the camera moves many times a second). */
 export function listKey(list: readonly Suggestion[]): string {
   return list.map((s) => `${s.id}\u0001${s.title}\u0001${s.body}\u0001${s.actionLabel}`).join("\u0002");
 }
 
+/** What a press on one of the strip's controls does, for the suggestion shown (the first): the + or the move, or the −
+ *  (a vote's other option, the same vote path the other way). Null where there is nothing to do. */
+export function actionOf(list: readonly Suggestion[], control: string): (() => void | Promise<void>) | null {
+  const s = list[0];
+  if (!s) return null;
+  if (control === "suggest-minus") return s.against ?? null;
+  return control === "suggest-close" ? null : s.run;
+}
+
+const CLOSED_KEY = "exit12n-closed-suggestions";
+/** What I closed this session: it is not suggested again (the next one may be), also after a reload (a new build takes one
+ *  by itself). Kept in the session's storage where there is one, and in memory where there is not. */
+export function dismissedThisSession(storage: Storage | null): { has(id: string): boolean; add(id: string): void; list(): string[] } {
+  const ids = new Set<string>();
+  try { for (const id of JSON.parse(storage?.getItem(CLOSED_KEY) ?? "[]") as unknown[]) if (typeof id === "string") ids.add(id); } catch { /* storage off or not ours */ }
+  return {
+    has: (id) => ids.has(id),
+    add(id) { ids.add(id); try { storage?.setItem(CLOSED_KEY, JSON.stringify([...ids])); } catch { /* storage off: this page remembers */ } },
+    list: () => [...ids],
+  };
+}
+
 export interface SuggestionsHost {
-  /** The close: these are not suggested again this visit. */
-  dismiss(list: readonly Suggestion[]): void;
-  /** Keep mine: the nearby proposal's suggestion goes, and what I placed stays. */
-  keep(): void;
+  /** The X: this one is not suggested again this session. The list is what the chooser gave, so a nearby proposal's offer
+   *  goes with its last answer. */
+  dismiss(s: Suggestion, list: readonly Suggestion[]): void;
   /** A suggestion's action failed. */
   failed(e: unknown, s: Suggestion): void;
-  /** The proposals the suggestions shown are about, to outline on the map while they show (none: nothing shown). */
+  /** The proposals the suggestion shown is about, to outline on the map while it shows (none: nothing shown). */
   outline(ids: readonly string[]): void;
 }
-/** The slot's hands: draw the list when what it says changed, run a suggestion's action on its control, and tell the
- *  host of the close and of Keep mine. */
+/** The strip's hands: draw the suggestion when what it says changed, run its action on its control, and tell the host of
+ *  the X. */
 export function mountSuggestions(slot: HTMLElement, host: SuggestionsHost): { show(list: readonly Suggestion[]): void } {
   let key = "", shown: readonly Suggestion[] = [];
   slot.addEventListener("click", (ev) => {
-    const hit = (ev.target as Element | null)?.closest<HTMLElement>("[data-suggest], #suggest-close, #suggest-keep");
+    const hit = (ev.target as Element | null)?.closest<HTMLElement>("#suggest-plus, #suggest-minus, #suggest-go, #suggest-take, #suggest-link, #suggest-close");
     if (!hit || !slot.contains(hit)) return;
-    if (hit.id === "suggest-close") { host.dismiss(shown); return; }
-    if (hit.id === "suggest-keep") { host.keep(); return; }
-    const s = shown[Number(hit.dataset.suggest)];
-    if (s) void Promise.resolve().then(() => s.run()).catch((e: unknown) => host.failed(e, s));
+    const s = shown[0];
+    if (!s) return;
+    if (hit.id === "suggest-close") { host.dismiss(s, shown); return; }
+    const run = actionOf(shown, hit.id);
+    if (run) void Promise.resolve().then(run).catch((e: unknown) => host.failed(e, s));
   });
   return {
     show(list) {
       shown = list;
-      const next = listKey(list);
+      const next = listKey(list.slice(0, 1));
       if (next === key) return;
       key = next;
-      renderKeepingFocus(slot, suggestionsHtml(list));   // a keyboard's place stays on the control of the same kind ("Add my vote", then the next one's)
-      host.outline([...new Set(list.flatMap((s) => (s.kind === "go-elsewhere" ? [] : s.proposalIds)))]);
+      renderKeepingFocus(slot, suggestionsHtml(list));   // a keyboard's place stays on the control of the same kind (+, then the next one's +)
+      slot.hidden = !list.length;
+      host.outline(list[0] && list[0].kind !== "go-elsewhere" ? [...new Set(list[0].proposalIds)] : []);
     },
   };
 }

@@ -30,9 +30,9 @@
 
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main);
   -webkit-user-select: none; user-select: none; }
-/* nothing on the page is selectable text but the proposals' own words (a drawing's name and note in the panel, the
-   hover card and the labels on the map) and what is typed: a drag or a double-click on the map selects nothing */
-input, textarea, [contenteditable="true"], .description, .card .notes .note, .card .title .name, .hover-card .name, .object-label, .hotspot-label {
+/* nothing on the page is selectable text but the proposals' own words (a drawing's name and note in the panel
+   and the labels on the map) and what is typed: a drag or a double-click on the map selects nothing */
+input, textarea, [contenteditable="true"], .description, .card .notes .note, .card .title .name, .object-label {
   -webkit-user-select: text; user-select: text; }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* The page itself never zooms (Eric's iPhone, 2026-11-16: a double tap on a control zoomed Safari into it, and the page
@@ -47,7 +47,7 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 #scene canvas { display: block; }
 #labels { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-overlay); overflow: hidden; }
 #labels > div { pointer-events: none; }
-#labels .handle, #labels .hotspot-label { pointer-events: auto; }
+#labels .handle { pointer-events: auto; }
 
 /* ── plates ─────────────────────────────────────────────────────────────── */
 .plate {
@@ -169,35 +169,11 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .textbtn:hover { background: var(--hover-bg); }
 .textbtn.primary { border-color: var(--accent); color: var(--accent); }
 
-/* the hotspot card (55) on the selection card's system: the same head (its tools 28 px icon buttons), blocks 12 apart,
-   the ranked list as 32 px rows, Export and Back on the grid */
-#hotspot-card:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-3); line-height: 1.45; }
-#hotspot-card .head { margin-bottom: 0; }
-#hotspot-card .head.folded { padding-bottom: 0; border-bottom: 0; }
-#hotspot-card .title .name { font-size: var(--font-title); line-height: 1.3; white-space: normal; }
-#hotspot-card .glyphbox .badge { font-size: var(--font-title); }
+/* the cards' tools: 28 px icon buttons */
 .card .tools button.icon { width: 28px; height: 28px; border: 0; font-size: var(--font-title); }
 .card .tools button.icon[aria-pressed="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); }
-#hotspot-card .rows { gap: 0; margin-top: 0; }
-#hotspot-card .row { min-height: var(--control-compact); padding: 0 var(--space-2); margin: 0 calc(-1 * var(--space-2)); gap: var(--space-2); box-sizing: border-box; }
-#hotspot-card .row.still { cursor: default; min-height: 0; padding-top: 2px; padding-bottom: 2px; }
-#hotspot-card .row.still:hover { background: none; }
-#hotspot-card .row.sub { padding-left: 24px; }
-#hotspot-card .tallies .net { color: var(--ink-strong); font-weight: var(--weight-strong); }
-#hotspot-card .notes { margin-top: 0; }
-#hotspot-card .empty { margin: 0; opacity: .55; }
-#hotspot-card #describe-slot:empty { display: none; }
-#hotspot-card .field .textbtn { flex: 1; justify-content: center; }
 a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; color: inherit; text-decoration: none; }
 
-/* the hover card: every proposal grouped with the drawing under the pointer */
-.hover-card { position: fixed; z-index: var(--z-dropdown); max-width: 300px; padding: 8px 10px; font-size: var(--font-caption); pointer-events: none; }
-.hover-card[hidden] { display: none; }
-.hover-card .row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
-.hover-card .row.on .name { color: var(--ink-strong); font-weight: var(--weight-strong); }
-.hover-card .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hover-card .n { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hover-card .net { width: 3ch; text-align: right; color: var(--ink-strong); }
 
 /* ── right rail ─────────────────────────────────────────────────────────── */
 #rail { position: absolute; top: var(--float-gutter); right: var(--float-gutter); width: var(--panel-rail); max-height: calc(100% - 2 * var(--float-gutter) - 60px); overflow: auto; z-index: var(--z-chrome); display: flex; flex-direction: column; gap: var(--space-3); }
@@ -336,17 +312,13 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #zoom button:hover { background: var(--hover-bg-strong); }
 
 /* ── on-map elements (CSS2D) ────────────────────────────────────────────── */
-.object-label, .hotspot-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
+.object-label { font-size: var(--font-caption); letter-spacing: .04em; white-space: nowrap; color: var(--ink-strong); padding: 3px 7px; background: var(--plate-bg); border: 1px solid var(--plate-line); }
 /* the proposals' pins (30-draw-proposals/57): one canvas over the map, under the labels; it takes no presses (the map under it does).
    Beside it, out of sight, a button a proposal for the keyboard and a screen reader: each named, Enter selects, and the pin
    of the one in focus wears a ring */
 #scene > canvas.pin-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #scene > .pin-keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
-.object-label .net, .hotspot-label .net { color: var(--ink); margin-left: 4px; font-variant-numeric: tabular-nums; }
-.hotspot-label { pointer-events: auto; cursor: pointer; font: inherit; font-size: var(--font-caption); text-transform: uppercase; }
-.hotspot-label .rank { color: var(--heat-color, var(--accent)); font-weight: var(--weight-heavy); }
-.hotspot-label.is-selected { border-color: var(--selection); }
-.hotspot-label.dim { opacity: .45; }
+.object-label .net { color: var(--ink); margin-left: 4px; font-variant-numeric: tabular-nums; }
 #labels .handle { pointer-events: auto; }
 .handle { width: 22px; height: 22px; border-radius: 50%; background: var(--paper); border: 2px solid var(--selection); box-sizing: border-box; cursor: grab; display: grid; place-items: center; font-size: 13px; line-height: 1; color: var(--ink-strong); touch-action: none; }
 .handle:active { cursor: grabbing; }
@@ -405,7 +377,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
     font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; }
   #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
   #zoom button { width: var(--control-height); height: var(--control-height); }
-  .hover-card { display: none; }
   .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + 60px); }
   .name-plate { left: 50%; top: 30%; }
   .about-plate { left: 50%; }
@@ -596,7 +567,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .more-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-compact); padding: 0 var(--space-3); border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: var(--ink-strong); }
 .more-row:hover, .more-row:focus-visible { background: var(--hover-bg); outline: none; }
 .more-row .word { opacity: .7; }
-#more-hotspots { order: 1; } #more-home { order: 2; } #help-button { order: 3; } #name-chip { order: 4; } #about-button { order: 5; } #more-export { order: 6; }
+#more-home { order: 2; } #help-button { order: 3; } #name-chip { order: 4; } #about-button { order: 5; } #more-export { order: 6; }
 .sheet-handle { display: none !important; }
 .toolbar .logo { flex: none; }
 
@@ -653,7 +624,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .toolbar > .tool { flex: none; }
   #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
   .popover { top: calc(var(--safe-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
-  #zoom, .scale { display: none; }
+  #zoom { display: none; }
   /* the dock: across the bottom, over the home indicator's margin */
   #dock { left: 0; right: 0; bottom: 0; transform: none; justify-content: space-between; flex-wrap: wrap; row-gap: var(--space-1);
     padding: 0 calc(var(--safe-right) + var(--float-gutter)) calc(var(--safe-bottom) + var(--float-gutter)) calc(var(--safe-left) + var(--float-gutter)); }
@@ -666,7 +637,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .dock-add .tool.add.active { background: var(--ink); }
   .first-hint { display: block; flex-basis: 100%; order: -1; text-align: center; font-size: var(--font-secondary); color: var(--ink-strong);
     text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); pointer-events: none; }
-  /* the dock steps aside while a sheet is up: the card, a hotspots window, the list, a menu */
+  /* the dock steps aside while a sheet is up: the card, the list, a menu */
   /* a copy tapped on a card keeps the dock where it was while it is placed (30-draw-proposals/00: the layout does not move) */
   body[data-copying="from-card"] #dock,
   body:has(#rail > .card:not([hidden])) #dock, body:has(#top-list:not([hidden])) #dock, body:has(#layers:not([hidden])) #dock, body:has(#presets:not([hidden])) #dock,
@@ -687,7 +658,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .more-row.name-chip .word { display: inline; }
 @media (max-width: 900px) { .card .window-minimize { display: none; } }
 .more-row.name-chip { max-width: none; }
-/* on a phone the drawing's card closes by its ×; the Hotspots sheet keeps its ▁, its only way back to the map */
+/* on a phone the drawing's card closes by its × */
 @media (max-width: 900px) { .card .window-minimize { display: inline-flex; } #draw-card .window-minimize { display: none; } }
 
 /* On a phone the page is used on a walk, by people over 65 and by teenagers (Harrison, RPC:SH 29:26): larger controls and
@@ -740,7 +711,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
      the messages, rows under it and as wide as it, over the map: a voice question first, then the status line;
      the bottom bar: fixed slots that never change size (Top proposals; the trees, the location button, Add);
      the line above it, one slot for the first-visit hint or "Put it where I'm standing";
-     and one sheet for every panel (the menu, Add, a card, Top proposals, the hotspots, your name, the tip, About):
+     and one sheet for every panel (the menu, Add, a card, Top proposals, your name, the tip, About):
      up from the bottom edge, full width, over the map and the bottom bar, never over the top bar.
    A state changes what a slot shows, never where it is. Sizes and gaps are whole 4 px steps. The page itself does not
    scroll. The safe-area insets come through --safe-* (set from env() here; a check can set them). Check 44 holds all
@@ -821,7 +792,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   /* a card in the rail is the sheet's content, not a second plate inside it */
   #rail { gap: var(--space-3); }
   #rail .card { min-width: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; }
-  #rail #hotspot-card, #rail .yours-hidden { flex: none; }
+  #rail .yours-hidden { flex: none; }
   #rail #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
   /* a proposal's card: its buttons are the foot of the sheet and stay where they are; Details opens above them and scrolls */
   #rail #draw-card:not([hidden]) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; }
@@ -872,12 +843,10 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-arrow, .panel-close { flex: none; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; border-radius: var(--bar-radius); background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 .panel-arrow:hover:not(:disabled), .panel-close:hover { background: var(--hover-bg); }
 .panel-arrow:disabled { opacity: .25; cursor: default; }
-.panel-grabber { display: none; }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .panel-view[hidden] { display: none; }
-/* the cards' own heads: the panel has the title and the ×, so the drawing's × and the hotspots' ▁ go */
+/* the cards' own heads: the panel has the title and the ×, so the drawing's × and any ▁ go */
 #rail[data-panel] #draw-card .head .close, #rail[data-panel] .window-minimize { display: none; }
-#rail[data-panel] #hotspot-card:not([hidden]) { display: flex; }
 
 /* the primary action and the links: the one accent colour */
 .panel-view .primary { color: var(--accent); border: 1px solid var(--accent); background: none; min-height: var(--control-compact); padding: 0 var(--space-3); font: inherit; cursor: pointer; }
@@ -890,13 +859,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .sign-in-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--font-secondary); }
 .sign-in-row .textbtn.primary { color: var(--accent); }
 
-/* the suggestion: one quiet line at the bottom of the map area, against the panel's left edge (above the dock), or on a
-   phone above the bottom panel */
-.suggest-slot { position: absolute; z-index: var(--z-chrome); right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--map-control-cell) + var(--space-2)); bottom: calc(var(--float-gutter) + var(--control-height) + var(--space-3)); max-width: min(440px, 100%); box-sizing: border-box; padding: var(--space-3) var(--space-4); background: var(--paper); }
-.suggest-slot[hidden] { display: none; }
-.suggest-slot .suggest-words { margin: 0 0 var(--space-2); font-size: var(--font-secondary); }
-.suggest-slot .suggest-actions { display: flex; gap: var(--space-3); }
-.suggest-slot .textbtn { min-height: var(--control-compact); padding: 0 var(--space-3); background: none; border: 1px solid var(--hairline); color: inherit; font: inherit; cursor: pointer; }
 
 @media (min-width: 901px) {
   #dock-select-several { display: none; }   /* a desk has the panel's own button */
@@ -912,12 +874,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #rail[data-panel][data-detent="open"] { height: 60vh; max-height: none; }
   #rail[data-panel][data-detent="peek"] { height: auto; max-height: none; }
   #rail[data-panel][data-detent="peek"] .panel-body { overflow: hidden; }
-  .panel-grabber { display: flex; justify-content: center; flex: none; margin: 0; }
-  #rail[data-panel] .panel-head .panel-grabber { flex: 0 0 100%; order: -1; }
-  /* the handle: a 24 px strip over the header, its bar in the middle; its reach goes 10 px down over the header's top, where nothing else is pressed (the title) */
-  /* the handle is a 44 px target of its own (check 84), its line near its top so the title follows closely */
-  .panel-handle { position: relative; display: flex; align-items: flex-start; justify-content: center; width: 100%; height: 44px; padding: 10px 0 0; border: 0; background: none; cursor: grab; touch-action: none; }
-  .panel-handle::after { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--ink); opacity: .4; }
+  /* the header line is the handle (no bar over it): dragged for the detents, so the browser leaves its touches alone */
+  .panel-head > .pane-head { touch-action: none; }
   /* in peek: the title and the vote row, nothing else */
   #rail[data-detent="peek"] #draw-card > :not(.peek-keep):not(.my-note) { display: none; }
   #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
@@ -936,19 +894,18 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   body:has(#camera-tip:not([hidden])) #rail[data-panel], body:has(#name-plate:not([hidden])) #rail[data-panel], body:has(#about-plate:not([hidden])) #rail[data-panel] { display: none !important; }
   /* the dock gives way while the panel is up; the zoom and the scale stand over it (--sheet-height) */
   body:has(#rail[data-panel]:not([data-closed])) #dock { visibility: hidden; }
-  .suggest-slot { left: 0; right: 0; max-width: none; bottom: var(--panel-inset-bottom, 0px); border-top: 1px solid var(--hairline); }
 }
 
-/* ── the one button (Eric, 2026-11-21: "make all buttons have similar branding / style"; 66-draw-a-map-button.ts) ───
+/* ── the one button (Eric, 2026-11-21: "make all buttons have similar branding / style"; 64-draw-a-map-button.ts) ───
    An icon button on the map, in the bar, the cluster and voice mode, in both areas: 44 px square, an 18 px icon, 4 px
-   corners (--bar-radius), the plate's background and hairline. Pressed: the plate lifted and the ink's hairline.
+   corners (--bar-radius), the plate's background and hairline. Pressed: filled with the ink and the icon in the paper, as the bar's Select and the eye.
    Primary: the accent's hairline and ink, once on a surface (data-primary), as the panel's .btn.primary. The page's one focus ring (:focus-visible, above) is its own. */
 .map-button { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: var(--bar-control); min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0;
   border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur);
   color: var(--ink-strong); font: inherit; line-height: 1; cursor: pointer; }
 .map-button svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 .map-button:hover:not(:disabled) { background: var(--plate-tint); }
-.map-button[aria-pressed="true"] { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); color: var(--ink-strong); }
+.map-button[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 .map-button[data-primary="true"] { border-color: var(--accent); color: var(--accent); }
 .map-button:disabled { opacity: .45; cursor: default; }
 .map-button .slash { display: none; }
@@ -984,7 +941,7 @@ body[data-one-bar] .one-bar .tool .glyph, body[data-one-bar] #map-line .tool .gl
 body[data-one-bar] .one-bar .tool .preset-icon { width: var(--bar-icon); height: var(--bar-icon); }
 body[data-one-bar] .one-bar .tool:hover:not(:disabled) { background: var(--hover-bg); }
 body[data-one-bar] .one-bar .tool.active, body[data-one-bar] .one-bar .tool[aria-pressed="true"] { background: var(--hover-bg-strong); border-color: var(--ink); color: var(--ink-strong); }
-body[data-one-bar] #locate[aria-pressed="true"] { background: color-mix(in srgb, var(--plate-tint) 76%, var(--ink)); border-color: var(--ink); color: var(--ink-strong); }
+body[data-one-bar] #locate[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar .tool:disabled { opacity: .45; cursor: default; }
 /* the live dot is a word, not a control */
 body[data-one-bar] .one-bar .tool.live { min-width: 0; padding: 0 var(--space-1); border: 0; cursor: default; }
@@ -1027,7 +984,6 @@ body[data-one-bar]:has(#voice-stage:not([hidden])) #map-line .tool.here { border
 body[data-one-bar] #map-line #tool-here-slot { display: flex; }
 body[data-one-bar] #map-line .tool.here { border-color: var(--accent); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); color: var(--accent); }
 body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
-body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter) + var(--bar-control) + var(--bar-gap)); }
 
 @media (min-width: 901px) {
   /* a desk: the bar is as wide as what it holds, at the top left; the panel has the right edge from the top, and the
@@ -1049,9 +1005,7 @@ body[data-one-bar] .suggest-slot { right: calc(var(--panel-inset-right, 0px) + v
   body[data-one-bar] #map-line #tool-here-slot { flex: 1; min-width: 0; }
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-control) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-control); }
-  body[data-one-bar] .suggest-slot { right: 0; }
-  /* they step aside while a sheet is up, as the dock did (not for the suggestion: its slot is the window's own since
-     2026-11-21 and always there, and the cluster already stands clear of the window) */
+  /* they step aside while a sheet is up, as the dock did */
   body[data-one-bar]:has(#layers.popover:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#presets:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#name-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#camera-tip:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line),
@@ -1073,45 +1027,91 @@ body[data-one-bar] .admin-trash:hover { background: var(--hover-bg); color: var(
 body[data-one-bar] .panel-view li:has(> .admin-trash) { display: flex; align-items: center; gap: var(--space-1); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-open) { flex: 1 1 auto; width: auto; min-width: 0; margin-right: 0; }
 
-/* ── left floating panel + final one-row bar (Eric, 2026-11-21) ─────────────────────────────── */
-body[data-one-bar] .toolbar.one-bar { display: flex; flex-wrap: nowrap; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; gap: var(--bar-gap); padding: 8px; align-items: center; }
+/* ── left floating panel + the two-row bar (Eric, 2026-11-21: "we're going to add a second row; enlarge City Edit, shrink the
+   buttons to squares"; 71-keep-one-bar.ts holds the arithmetic and sets --bar-square, --bar-gap, --bar-logo-w and -h) ──
+   One grid: City Edit's column at the left across both rows, then six columns of squares. Row 1: menu, Back, Forward,
+   Undo, Redo, the person. Row 2: grab, pointer, the microphone, the eye, then Add: a rectangle over the last two columns, so
+   both rows end flush at the person's right edge. The wrappers the steps render into stand
+   aside (display: contents), so every control is a cell of the grid and every gap, across and down, is the one gap. */
+body[data-one-bar] { --bar-square: 32px; }
+body[data-one-bar] .toolbar.one-bar { display: grid; grid-template-columns: var(--bar-logo-w) repeat(6, var(--bar-square)); grid-template-rows: repeat(2, var(--bar-square)); gap: var(--bar-gap); justify-content: start; align-items: stretch; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; padding: 8px; box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar[data-finalized="false"] { visibility: hidden; pointer-events: none; }
-body[data-one-bar] .one-bar .city-edit { order: 0; width: var(--bar-logo-w); min-width: var(--bar-logo-w); height: var(--bar-control); padding: 0; border: 0; border-radius: 0; }
-body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-logo-w); height: var(--bar-logo-h); }
 body[data-one-bar] .one-bar .logo { display: none; }
-body[data-one-bar] .one-bar #layers-button { order: 1; width: var(--bar-button); min-width: var(--bar-button); height: var(--bar-control); }
-body[data-one-bar] .one-bar .panel-arrow, body[data-one-bar] .one-bar #tool-history .tool, body[data-one-bar] .one-bar #tools .tool.add, body[data-one-bar] .one-bar #bar-account-button { width: var(--bar-button); min-width: var(--bar-button); height: var(--bar-control); padding: 0; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); }
-body[data-one-bar] .one-bar .panel-arrow { order: 2; }
-body[data-one-bar] .one-bar #panel-forward { order: 3; }
-body[data-one-bar] .one-bar #tool-history { order: 4; display: inline-flex; gap: var(--bar-gap); }
-body[data-one-bar] .one-bar #tool-history .tool { flex: none; }
-body[data-one-bar] .one-bar #tool-history .word, body[data-one-bar] .one-bar #tools .tool.add :is(.word, .caret) { display: none; }
-body[data-one-bar] .one-bar #tools { order: 5; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
-body[data-one-bar] .one-bar #tools .tool.add { justify-content: center; }
-body[data-one-bar] .one-bar #account-bar-slot { order: 6; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
-body[data-one-bar] .one-bar #bar-account-button { overflow: hidden; font-size: 0; }
-body[data-one-bar] #map-cluster #voice-slot { display: flex; width: var(--bar-control); height: var(--bar-control); }
-body[data-one-bar] #map-cluster .voice { gap: 0; }
+body[data-one-bar] .one-bar :is(#tool-history, #tools, #account-bar-slot, #tool-select-slot, #select-several-slot, #voice-slot, #voice-slot .voice) { display: contents; }
+body[data-one-bar] .one-bar #city-edit { grid-area: 1 / 1 / span 2 / 1; align-self: stretch; justify-self: stretch; display: flex; align-items: center; justify-content: center; width: var(--bar-logo-w); min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-strong); overflow: visible; }
+body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-logo-w); height: var(--bar-logo-h); flex: none; }
+/* every button is the one square; Add is two of them and the gap between */
+body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #undo-action, #redo-action, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button) {
+  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: var(--bar-square); min-width: 0; height: var(--bar-square); min-height: 0; margin: 0; padding: 0;
+  border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font-size: 0; overflow: hidden; }
+body[data-one-bar] .one-bar #tool-add { width: auto; gap: 6px; padding: 0 8px; font-size: var(--font-secondary); }
+body[data-one-bar] .one-bar #tool-add :is(.caret, .armed:empty), body[data-one-bar] .one-bar #tool-history .word { display: none; }
+body[data-one-bar] .one-bar #tool-add .armed { font-size: 0; }
+/* armed with a type, Add shows the + and the type's icon (as it did); the word steps aside, and where the rectangle cannot hold it (71's addShowsItsWord) */
+body[data-one-bar] .one-bar #tool-add:has(.armed:not(:empty)) .word, body[data-one-bar] .one-bar[data-add-word="false"] #tool-add .word { display: none; }
+/* (a phone's older rule hides #tool-select with !important: in the bar it is grab) */
+body[data-one-bar] .one-bar #tool-select { display: inline-flex !important; }
+body[data-one-bar] .one-bar #layers-button { grid-area: 1 / 2; }
+body[data-one-bar] .one-bar #panel-back { grid-area: 1 / 3; }
+body[data-one-bar] .one-bar #panel-forward { grid-area: 1 / 4; }
+body[data-one-bar] .one-bar #undo-action { grid-area: 1 / 5; }
+body[data-one-bar] .one-bar #redo-action { grid-area: 1 / 6; }
+body[data-one-bar] .one-bar #bar-account-button { grid-area: 1 / 7; }
+body[data-one-bar] .one-bar #tool-select { grid-area: 2 / 2; }
+body[data-one-bar] .one-bar #dock-select-several { grid-area: 2 / 3; }
+body[data-one-bar] .one-bar #voice-mic { grid-area: 2 / 4; }
+body[data-one-bar] .one-bar #eye-button { grid-area: 2 / 5; }
+body[data-one-bar] .one-bar #tool-add { grid-area: 2 / 6 / span 1 / span 2; width: auto; }
+body[data-one-bar] .one-bar :is(#tool-select, #dock-select-several, #eye-button) svg { width: var(--bar-icon); height: var(--bar-icon); }
+body[data-one-bar] .one-bar :is(#tool-select, #dock-select-several, #voice-mic)[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
+body[data-one-bar] .one-bar #eye-button[aria-expanded="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
+/* the eye's plate (67-pick-what-shows.ts): a pane that drops under the bar, at its left edge; its X is the pane's own */
+body[data-one-bar] #eye-plate { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); z-index: var(--z-dropdown); top: var(--windows-top, 64px); left: calc(var(--safe-left, 0px) + var(--float-gutter)); width: min(300px, calc(100vw - 2 * var(--float-gutter))); }
+body[data-one-bar] #eye-plate[hidden] { display: none; }
+body[data-one-bar] #eye-plate .pane-body { overflow: visible; }
+body[data-one-bar] #eye-plate .view-switches { display: block; }
 /* Riverside keeps its existing bar, with the same compact first mark. */
 body:not([data-one-bar]) #toolbar .city-edit.area-mark { display: inline-flex; align-items: center; justify-content: center; width: 79px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-strong); }
 body:not([data-one-bar]) #toolbar .city-edit.area-mark svg { width: 79px; height: 44px; }
 body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
-/* the suggestion's slot stands between the window's header and its view, in the panes' system (79); the views that are
-   about the app, not the map, do not show it */
-body[data-one-bar] #rail[data-panel] > #suggest-slot { position: static; display: block; flex: none; max-width: none; padding: 0; margin: 0 0 var(--space-4); border: 0; background: none; box-sizing: border-box; }
-body[data-one-bar] #rail[data-panel] > #suggest-slot:empty { display: none; }
-body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="menu"], [data-view="about"], [data-view="help"], [data-view="admin"], [data-view="mine"]) > #suggest-slot { display: none; }
+/* ── the strip under the bar (Eric, 2026-11-21; 81-keep-the-strip.ts): the status notices, one line each, the newest first, then
+   at most one suggested action (30/68), in the bar's plate and as wide as the bar. The chrome stacks under the bar; the
+   window starts under the strip (--windows-top follows its height), so nothing overlaps and the map, under the chrome,
+   does not move. Plain: one typeface, no card, shadow or badge; the + and − are controls, so they have a border. ── */
+body[data-one-bar] #chrome { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); }
+body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0;
+  background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; font-size: var(--font-secondary); line-height: 1.4; }
+body[data-one-bar] #notice-strip[hidden] { display: none; }
+body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; }
+body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: 0 var(--space-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body[data-one-bar] #notice-strip .status[hidden] { display: none; }
+body[data-one-bar] #notice-strip .status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .notice > span { display: flex; align-items: center; gap: var(--space-2); }
+body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-words, #copy-words) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
+body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; border: 0; background: none; box-sizing: border-box; }
+body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
+body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; min-height: var(--control-compact); padding: 0 var(--space-1) 0 var(--space-3); }
+body[data-one-bar] .strip-words { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-strong); }
+body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-1); margin-left: var(--space-2); }
+body[data-one-bar] .strip-btn { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; min-width: var(--control-compact); height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; line-height: 1; cursor: pointer; }
+body[data-one-bar] .strip-btn:hover, body[data-one-bar] .strip-btn:focus-visible { background: var(--hover-bg); outline: none; }
+body[data-one-bar] .strip-btn.strip-close { border-color: transparent; color: var(--ink); }
+body[data-one-bar] .strip-btn svg { width: 14px; height: 14px; }
+body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; font-size: var(--font-caption); line-height: 1.45; color: var(--ink); opacity: .75; }
+/* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
+body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
 @media (min-width: 901px) {
   body[data-one-bar] #chrome { right: var(--float-gutter); }
-  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: var(--float-gutter); width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
-  body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto; bottom: auto; max-height: 60vh; }
+  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: auto; height: auto; width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter)); }
   body[data-one-bar] #map-cluster { right: var(--float-gutter); }
   body[data-one-bar] .camera-tip { left: calc(390px + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - 390px - 3 * var(--float-gutter)); }
 }
 @media (max-width: 900px) {
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
-  body[data-one-bar] .one-bar #tool-history { display: inline-flex !important; border-top: 0; }
-  body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto !important; max-height: 60vh; }
+  body[data-one-bar] .one-bar #tool-history { display: contents !important; border-top: 0; }
+  body[data-one-bar] #rail[data-panel][data-detent] { height: auto; max-height: 60vh; }   /* the sheet is as tall as its content, up to the open sheet's 60 vh */
   body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
 }
 @media (max-width: 375px) { body[data-one-bar] { --float-gutter: 4px; } }

@@ -5,7 +5,7 @@
 // no scanned deck or pier lies under them.
 import { type BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, BufferGeometry as Geometry, Mesh, MeshLambertMaterial, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Deck, Pier, Site } from "./15-read-the-data-files";
+import { COMPACT_STARTUP, type Deck, type Pier, type Site } from "./15-read-the-data-files";
 import { palette } from "./38-choose-the-palette";
 import { insideRing, openRing, paint, slabGeometry, world, type XY } from "./54-shape-the-slabs";
 
@@ -40,12 +40,34 @@ export function bridgeWayTouchesBoard(pts: readonly XY[], width: number, board: 
 
 /** Whether an OpenStreetMap bridge way runs over a scanned deck or pier: 10 m of it, or 15 % of it, inside one of the rings. */
 export function coveredByDecks(pts: XY[], rings: XY[][], stepM = 1): boolean {
+  if (COMPACT_STARTUP) return coveredByNearbyDecks(pts, rings, stepM);
   let total = 0, over = 0;
   for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1]!, [bx, by] = pts[i]!, len = Math.hypot(bx - ax, by - ay);
     for (let s = stepM / 2; s < len; s += stepM) {
       const x = ax + ((bx - ax) * s) / len, y = ay + ((by - ay) * s) / len;
       if (rings.some((r) => insideRing(x, y, r))) over += stepM;
+    }
+    total += len;
+  }
+  return over >= 10 || (total > 0 && over >= 0.15 * total);
+}
+
+/** The same sampled coverage, skipping rings outside their bounds and stopping once 10 m is covered. */
+export function coveredByNearbyDecks(pts: XY[], rings: XY[][], stepM = 1): boolean {
+  const boxes = rings.map(ring => {
+    let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+    for (const [x, y] of ring) { west = Math.min(west, x); east = Math.max(east, x); south = Math.min(south, y); north = Math.max(north, y); }
+    return { ring, west: west - 1e-9, east: east + 1e-9, south: south - 1e-9, north: north + 1e-9 };
+  });
+  let total = 0, over = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1]!, [bx, by] = pts[i]!, len = Math.hypot(bx - ax, by - ay);
+    const near = boxes.filter(b => b.west <= Math.max(ax, bx) && b.east >= Math.min(ax, bx) && b.south <= Math.max(ay, by) && b.north >= Math.min(ay, by));
+    for (let s = stepM / 2; near.length && s < len; s += stepM) {
+      const x = ax + ((bx - ax) * s) / len, y = ay + ((by - ay) * s) / len;
+      if (near.some(b => x >= b.west && x <= b.east && y >= b.south && y <= b.north && insideRing(x, y, b.ring))) over += stepM;
+      if (over >= 10) return true;
     }
     total += len;
   }

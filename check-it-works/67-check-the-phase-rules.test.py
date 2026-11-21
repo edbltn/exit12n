@@ -234,7 +234,7 @@ def stack(worktree, port, with_source=False, commit="HEAD", admin_token=None):
             if admin_token:
                 env['EXIT12N_ADMIN_EMAILS'] = 'phase-admin@example.test'
             env.update(EXIT12N_DATABASE_URL=pg.get_uri(), EXIT12N_RATE_LIMITS='off', VOTE_COUNT_IDENTITY='device', VOTE_IDENTITY_SALT='isolated-phase-test-only')
-            paths = [str(root / p) for p in ('10-fetch-the-ground', '15-scan-the-structures', '40-vote-on-proposals', '60-describe-hotspots')]
+            paths = [str(root / p) for p in ('10-fetch-the-ground', '15-scan-the-structures', '40-vote-on-proposals')]
             launch = 'import sys,runpy;sys.path[:0]=' + repr(paths) + ';runpy.run_path(' + repr(str(root/'00-set-up/05-find-numbered-modules.py')) + ');import uvicorn;uvicorn.run("serve_the_votes:app",host="127.0.0.1",port=' + str(port) + ',log_level="warning")'
             with open(Path(folder)/'api.log', 'w+') as log:
                 process = subprocess.Popen([sys.executable, '-c', launch], cwd=root, env=env, stdout=log, stderr=log)
@@ -282,7 +282,7 @@ def test_real_api_phase_rules_on_disposable_postgres():
     simulator = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = simulator
     spec.loader.exec_module(simulator)
-    with stack(root, 5350) as api:
+    with stack(root, int(os.environ.get('EXIT12N_PHASE_PORT', '5350'))) as api:
         result = Oracle(api, 0, 12, simulator).run()
     assert not result['failures'], result['failures'][:12]
 
@@ -297,8 +297,8 @@ def main():
     parser.add_argument('--port', type=int, default=5350)
     parser.add_argument('--client-tests', action='store_true', help='run production selectors and UI undo against the archived target on seed zero')
     args = parser.parse_args()
-    if not 5350 <= args.port <= 5359:
-        parser.error('use an assigned isolated port 5350–5359')
+    if not (5270 <= args.port <= 5279 or 5350 <= args.port <= 5359):
+        parser.error('use an assigned isolated port 5270–5279 or 5350–5359')
     spec = importlib.util.spec_from_file_location('phase_simulator', Path(__file__).with_name('60-simulate-the-neighbours.py'))
     simulator = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = simulator

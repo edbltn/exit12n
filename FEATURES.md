@@ -10,6 +10,8 @@ the lead's decisions log (decisions-2026-11-03.html, published as a private arti
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
+- The board is one full rectangle on the street grid: half an avenue block west and east of release 14, half a cross-street block north and then one block more into the Manhattanville campus, south at release 14's southernmost point, everything inside on the board (Eric, 11/21). Implemented locally; results-rect.md. Tests: step 43 corners, containment, no hole; voice destinations stay on the board.
+- Restore Sakura Park, Grant’s Tomb, the west half of Columbia from W 114th to W 120th, the parkway, Cherry Walk and the piers with a narrow Hudson strip (Eric, 11/21). Implemented locally; verification recorded in results-board.md. Tests: step 42 boundary containment and step 64 measured context; first view and Home retain the poster pose.
 - Three areas (10/23): the easement highlighted and editable; the neighbourhood (Riverside Park from 96th St, Grant's
   Tomb, Sakura Park, both Columbia campuses, the blocks between, the Hudson to the state line) greyed but editable;
   nothing beyond. done, live. Verify: `?view=overview`; the greyed wedge ends at the board edge; `window.exit12n.region.tierAt(x,y)`
@@ -123,7 +125,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   Courts pave their true rectangle inside the square footprint (pickleball 9.1 × 18.3 m, sand pit 12 × 20 m, tennis
   30 × 15 m) with lines, net, hoops or wall. staged. Verify: Add › Objects › Play and sport, Park facilities;
   `npx vitest run 40-vote-on-proposals`; shots parkitecture-*.png in the 11/1 report.
-- Hover shows every overlapping proposal (10/23 notes). done, live (superseded by cluster hover below).
+- Hover shows every overlapping proposal (10/23 notes). done, live (the hover card of a cluster went with the hotspots, 11/21).
 - One hierarchical Add menu instead of the Place and Draw path menus (10/28): Add ▾ of fixed width (armed name cut with an
   ellipsis) drops a plate under it; Objects / Paths › families with their swatch › types with their pictures, revealed
   on hover (a tap on a phone), search flattens it, arrows/Right/Left/Enter/Escape, the last group reopens. done (local).
@@ -154,7 +156,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   keeping it: n · Against keeping it: m" and who by name. + keeps it, − removes it (a road: keep it open or close it to
   cars); the vote is stored on the thing's remove-<kind> change proposal (`existing {kind, id, footprint}`, schema
   change 90), made by the first vote with that voter's actual direction. The thing draws as here today until removing
-  leads (net over 0); then its footprint is hatched and the tag reads "removal leads"; the heat counts a removal by its
+  leads (net over 0); then its footprint is hatched and the tag reads "removal leads"; a removal counts by its
   net lead only (303d87a: nothing while keep leads or ties). Walk paths select by a press within 2 m of their line, under crowns too; existing courts stand as the
   same court object the presets use. Ten change types in a "Changes to what's there" family (hue 329), kept out of the
   Add menu; ids derived from the data until the scan carries census and OSM ids. staged. Verify: `?view=ramp`, Select,
@@ -178,36 +180,21 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   drag that end point ... and click within to add another waypoint"). staged. Verify: check 20's Ends line (0 "+");
   shots v12-path-end-*.png.
 
-## Heat, clusters and consensus
-- Translucent round heat, not square (10/19). done, live.
-- Consensus heat: a type taxonomy with family hues, custom inputs resolved by Clef, same-family hues (10/24 evening).
+## Families, the width fade and the removal of Hotspots
+- Hotspots removed (Eric, 11/21: "I don't want to see Hotspots anymore. Remove hotspots from the app"): no menu row or
+  view, no heat or outlines or labels on the map, no "where the proposals agree", no hover card of a cluster, no
+  Tales description room, no hotspots.json download, no route or table for descriptions in use. What stays, unseen:
+  the suggestions' "go to another part of the map with proposals" finds those parts with the same arithmetic
+  (30-draw-proposals/69-find-the-areas.ts over 50-find-proposal-areas). The old lines of this section (the heat, the
+  clusters, the leaderboard, the emerging-consensus view of Others') are gone with it; the Mine and Others' switches now
+  choose whose drawings show, all in full. done. Verify: open the menu and every view at 390 and 1280 px: no
+  "hotspot" in the page's text and no hotspot request on the network.
+- Type families: a type taxonomy with family hues, custom inputs resolved by Clef, same-family hues (10/24 evening).
   done (the fallback resolver runs; Clef itself waits for a Cloudflare Workers AI token in Secret Manager `exit12n-cloudflare-token`). Verify: the Place menu's colours by family; `POST /api/resolve-type {"label":"little free library","kind":"point"}`.
-- Clusters: every stamped pixel in exactly one cluster, dominant type first, Voronoi ties, unbounded count; thin
-  outline and the top-voted proposal of the dominant type as the label; hover or click empty ground in Select to
-  highlight a cluster and list its votes (10/24 evening). done. Verify: shots v11-clusters-top.png,
-  v11-cluster-hover.png; the tree-and-bush unit test in 50-find-hotspots/40-carve-the-clusters.test.ts.
-- Pixel colour = the dominant proposal's type colour, opacity by its votes, single votes nearly transparent (10/24
-  evening). done. Verify: `?view=top` with one drawing: its colour, barely visible; after votes: solid.
-- Layers › Votes: Mine or Others' (11/1, "two viewing modes (in the layers view) – one for my own proposals, another
-  for the emerging consensus"): Mine shows only my drawings and votes and a heat from them; Others' shows others'
-  drawings in full only inside emerging clusters, the rest (and mine outside them) at 15 %, with the heat from inside;
-  kept between visits. The simple rule (50-find-hotspots/48-score-the-consensus.ts, `CONSENSUS`): a cluster is emerging
-  consensus with at least max(1, 10 % of the map's voters) distinct voters (11/4: one vote is enough on a small map) and at most 35 % of its votes on other types; the hotspots are everyone's whatever the Mine/Others' switches say and show only while Others' is on (11/4).
-  staged. Verify: check 30 seeds clusters: Others' on shows them, a lone + among them; Mine off leaves them; Others' off hides them;
-  `npx vitest run 50-find-hotspots/48`.
 - A wider version paints fainter (11/1, "if I vote for a wider version on an already voted proposal, the wider
   version shows up visibly fainter"): overlapping proposals of one type are ranked narrowest first and each wider step
-  gets 0.6× the strength, in the heat and on the ground (49-fade-the-wider.ts). staged. Verify: fork a 3 m lane to 9 m:
-  the wide band is pale, the narrow one dark on top; `npx vitest run 50-find-hotspots/49`.
-- Heat without aliasing (11/1, "I don't like the aliasing on the colored texture"): feathered cell edges, a mipmapped
-  anisotropic texture, cluster outlines as crisp draped vector lines. staged (the mipmaps matter most on a real GPU;
-  unverified there). Verify: `?view=ramp` with votes: no stair-steps on the colour; before/after crops in the 11/1 report.
-- Heat and overlay performance (F-07, F-08; 11/2): the finder runs in a Web Worker with a crossfade ramp, a placement
-  costs one recompute, a hover uploads no layer (the selection, hover and "here today" highlights are draped vector
-  lines and the layers repaint only their dirty box), 2048 px layers on phones. staged.
-- The hotspot leaderboard (11/1): a row opens its top proposal's panel and flies the camera to it; closing the panel
-  returns to the list at the same scroll with the row on; ▾ folds the list to "Hotspots · N", kept between visits.
-  staged. Verify: click row 2; close; the list is back; fold; reload: still folded.
+  gets 0.6× the strength on the ground (50-find-proposal-areas/49-fade-the-wider.ts). staged. Verify: fork a 3 m lane to 9 m:
+  the wide band is pale, the narrow one dark on top; `npx vitest run 50-find-proposal-areas/49`.
 
 ## Live presence
 - Others' placements as paler 2D ghost sprites with the person's name and the proposal text; a placement effect that
@@ -234,13 +221,13 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   evening). done (names); Auth0 off until Eric creates the application described in 70-deploy-the-prototype/README.md. Verify: first visit shows the plate; the name chip in the toolbar; `?name=` sets it silently.
 
 ## Text on the map
-- Landmark labels off the map, only placements and heat labels (10/24 evening), then landmarks back within 500 m of
+- Landmark labels off the map, only placements' labels (10/24 evening), then landmarks back within 500 m of
   the focus (10/24 later). done. Verify: tilt and pan: only names within 500 m of the focus show.
 - Street names and all map text laid flat on the ground, fixed to their place, Google Earth style (10/24 evening).
   done. Verify: pan the map; the text moves with it; shot v11-streets-300m.png.
 - Street names on top of the surfaces (11/1, Eric via the fix shepherd, "the surfaces cover Riverside Drive"): each
   name lies on a plane fitted under the whole label and never goes under the street mesh (99 of 102 names clear it;
-  the last three clip a curb or median by under 0.5 m, a queued follow-up); place names and the hotspot labels still
+  the last three clip a curb or median by under 0.5 m, a queued follow-up); place names still
   draw over everything so they stay readable. staged. Verify: `?view=ramp&distance=200`: "Riverside Drive" reads whole.
 
 ## Chrome and layout
@@ -256,16 +243,16 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Cards and plates on one grid (11/1, Eric via the fix shepherd, "crazy sized buttons, text boxes, different font
   sizes and spacing; align everything, little dead space"): three type sizes (11/13/15 px), a 56 px label column with
   full-width controls, 32 px controls (44 px hit areas on touch), an 8/12 px rhythm, empty states collapsed; the
-  selection card, the here-today card, the hotspot card, the rail's "Yours, hidden" line, the camera tip and the name
+  selection card, the here-today card, the rail's "Yours, hidden" line, the camera tip and the name
   plate all follow it; the usage tip moved to the selection box's corner title and a once-per-visit status line.
-  staged. Verify: select a drawing and open the hotspot card at 1280 and 390 px; shots in the 11/2 card-hierarchy report.
+  staged. Verify: select a drawing at 1280 and 390 px; shots in the 11/2 card-hierarchy report.
 - No selectable text except proposal text (11/1): `user-select: none` on the page; only the note, a proposal's name,
   the hover card's names, the map labels and inputs select. staged. Verify: double-click the toolbar: nothing selects;
   the note's text does.
 
 ## Data, export and process
-- Notes per drawing, hide others', live refresh, divisive sort, GeoJSON and hotspots.json exports, site features
-  drop-in (10/20 notes). done, live. Verify: Export links in the hotspots card.
+- Notes per drawing, hide others', live refresh, divisive sort, GeoJSON export, site features
+  drop-in (10/20 notes). done, live (the hotspots.json export went with the hotspots, 11/21). Verify: the menu's Download row.
 - Refactor behind the contracts, payload under 15 MB (10/23). done. The build now carries streets.json and
   play-areas.json for the existing things, so the budgets are 18 MiB of data and 22 MiB in all (11/2; a slimmer client
   copy of streets.json is queued). Verify: 70-deploy-the-prototype/10-build-the-client.sh prints and checks both.
@@ -308,13 +295,13 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   again). live. Verify: `24-pick-and-copy.mjs` "Votes on mine".
 - Mine and Others' on the toolbar, one View window (11/3 addendum: "surface the toggle for self and other to the main
   menu ... an expandable view toggle window"): two switches, both on by default (both on = others' as the Others' view
-  did, my own in full; only Mine; only Others' with mine out of the heat; neither = an empty map, said in the status
+  did, my own in full; only Mine; only Others' with mine out; neither = an empty map, said in the status
   line); View replaces Layers and holds every proposal by net votes with an eye that hides it for this viewer (kept in
   exit12n.hidden, pruned, Show all), the Trees/Buildings/Bridges switches, and the family colour key; a placement of mine
   while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
 - A scale bar (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a quarter of the view
   ("50 m"), black with a 1 px white edge; an area without the camera's figure on the map (Riverside) also has a 1.75 m
-  person beside it up close. live. Verify: `12-read-the-scale.mjs`.
+  person beside it up close. 11/21 ("the scale marking on the bottom left is gone"): back on Exit 12N and on a phone, standing just right of the panel's window where that covers the corner, above the sheet on a phone. live. Verify: `12-read-the-scale.mjs`, `13-place-the-scale.mjs`.
 - Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
   on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
 - Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
@@ -339,7 +326,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## The 11/4 round (workshop day)
 - The afternoon of 11/4 (Eric's asks 15:30 to 17:45, deploys 3 and 5): one divider after the ?; no "Add description"
-  (step 60 unwired); hover text at once; the one-cluster hotspots view gone; a click where proposals overlap selects
+  (step 60 unwired); hover text at once; a click where proposals overlap selects
   the top one and the card lists the rest under "Other proposals"; "For"/"Against" on here-today cards; no "Yours,
   hidden · Show again" line (hidden drawings of yours sit in the Proposals list with their eye); the search offers
   “what you typed” · Add as object / Add as path instead of Create your own (grey, 2 m or 1.5 m, named); a click on
@@ -351,8 +338,8 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   top-edge grip moves it, corners and remaining edges resize it, and its stem turns it. Page scale is locked through the
   viewport, touch-action and WebKit gesture-default prevention, while the map retains its own pinch and twist. Verify:
   `39-steer-on-a-phone.mjs`.
-- The Tales "Add description" is gone from the hotspots view (11/4, "people can just add a note when they create the
-  proposal"): step 60 stays in the tree, unwired. deploy after the workshop.
+- The Tales "Add description" is gone (11/4, "people can just add a note when they create the
+  proposal"); step 60 itself was removed with the hotspots (11/21).
 - Hover text fires at once (11/4): a small plate under any control the moment the pointer enters it, the control's own
   title held back while it shows so the browser's late tip never doubles it. deploy after the workshop.
 - Cast is two votes: see the line above (11/4). live.
@@ -360,18 +347,15 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   Verify: `28-undo-and-redo.mjs` Buttons.
 - Eyes on Mine and Others' (11/4): an open eye when on, shut when off, in the toolbar and the View window's head. live.
   Verify: `32-list-the-proposals.mjs` Eyes.
-- Windows under the top bar (11/4, "like a windows menu bar"): the hotspots pane and the drawing's card are windows
-  pinned to the right edge 8 px under the toolbar, each with a button at the toolbar's right end and a ▁ in its head;
-  Hotspots stays maximised through Add, Select, View and the switches, minimises when a card opens and returns when it
-  closes; its remembered state survives a reload; one window at a time on the bottom sheet under 900 px. live. Verify:
-  `34-minimise-the-windows.mjs`.
+- Windows under the top bar (11/4, "like a windows menu bar"): the drawing's card was a window pinned to the right edge
+  under the toolbar; since the one panel (11/19) it is the panel's proposal view, and the Hotspots window it was minimised
+  against went with the hotspots (11/21; check 34 went with it).
 - A selected path shows a circle at each end to extend it (11/4); the hover circle is screen-sized (18 px) with a dot on
   a node, an × on an existing bend ("Click to remove, drag to move") and a tick on an end; a selected here-today thing
   wears the hover's vector outline, solid (11/4, "super blurry and pixely"). live. Verify: `22-shape-a-path.mjs`.
 - The Henry Hudson Parkway and the Exit 12N ramps are selectable like roads, in pieces of at most 200 m, as is every
   road longer than that (11/4; built 11/2 as 8053867, never shipped): + keeps the piece open, − closes it to cars; ids
   `way:<id>:<k>`. live. Verify: `36-pick-the-parkway.mjs`.
-- Hotspots follow Others' only and one vote is enough (11/4): see the consensus line above. live.
 - Not shipped, needs Eric (built 11/2 by the fix shepherd, never merged): the tally wording "2 keep · 1 remove"
   (7f55c5e), the toolbar without the live dot and name chip (72852bd), the sign-on plate after the NYC Council form with
   Author required (55ef5b0 + 62b560a). open.
@@ -393,7 +377,7 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   hover (a tap on the trees switch left "Show or hide the trees and buildings" over the hint line). done. Verify:
   check 38's Tips.
 - Two tiers (11/10): on screen the map, the name, More, and the dock along the bottom (Top proposals, the trees and
-  buildings, Add on a phone, a slot for a microphone); under More the rest (Hotspots, the start view, How to move the
+  buildings, Add on a phone, a slot for a microphone); under More the rest (the start view, How to move the
   view, Your name, About this map, Export, Mine and Others', Proposals, What's there, Colours). The bar never says
   "Live" (only "Offline", on a desk). No name plate and, on a phone, no camera tip opens by itself; nobody is asked
   for a name before voting. 82 words of chrome on a phone's first open before, 12 after. done. Verify: check 38's Bar
@@ -476,11 +460,11 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
 ## The 11/19 round: one panel, phases, joint votes, accounts (on staging; production waits for Eric's "ship it")
 The plan, contract and results are in the shepherd's state folder (exit12n-panel/plan.md, contract.md, results-i.md,
 results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-ground/12-know-the-area.ts`), off for Riverside.
-- One side panel at a time, with back and forward (Top, a proposal, a joint, Mine, Hotspots; one history with the
+- One side panel at a time, with back and forward (Top, a proposal, a joint, Mine; one history with the
   browser's). staged. Verify: `84-keep-one-panel.mjs`.
 - Phases: a user's phase is 1 + their lifetime placements (a removal never lowers it; a vote never raises it, except
   "Vote for this instead"); a vote's phase is its voter's when cast; a phase's ranking counts every vote cast up to it.
-  staged. Verify: `86-suggest-instead.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
+  staged. Verify: `86-suggest-instead.mjs`, `93-keep-the-strip.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
 - Several selected at once (Shift, Ctrl or Cmd click and box; Select several on a phone), joint proposals and
   conditional ("ghost") votes. staged. Verify: `85-pick-several.mjs`, `88-vote-together.mjs`.
 - The top map: greedy by votes, an overlap threshold, a search on ties (`45-choose-the-top-map/`). staged.
@@ -501,7 +485,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   next). staged; waits on the Auth0 application allowing staging's callback (70-deploy-the-prototype/README.md).
   Verify: `89-sign-in-as-admin.mjs` (a local stack with the stand-in sign-in).
 - Admin mode for the addresses in `EXIT12N_ADMIN_EMAILS` (a verified Google address; the server decides on every
-  call): an Admin row, on by default; a debug panel (phase, objects placed, votes cast, user id); a trash beside every
+  call): an Admin section of the account view (since 11/21), on by default; a debug panel (phase, objects placed, votes cast, user id); a trash beside every
   proposal whose delete Undo reverses with its votes. staged; no admin is named yet. Verify: `89-sign-in-as-admin.mjs`,
   `40-vote-on-proposals/44-remove-as-admin.test.py`.
 - Sizes (Brook 5, Morwenna 4): every type has a smallest and a largest size (`40-vote-on-proposals/proposal-sizes.json`),
@@ -511,7 +495,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
 - A grey 3D person on the map at the middle of the view (a Street View pegman's outline, the same on a desk and a
   phone; `?marker=camera` stands it under the camera instead), and no person in the corner (Eric, 11/20); Escape leaves Select
-  several, so a drag pans again. next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
+  several, so a drag pans again. The figure keeps its true 1.75 m at every zoom, never scaled up when far out (Eric, 11/21). next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
   `85-pick-several.mjs` ("Escape leaves Select several").
 - Staging holds a copy of production's proposals and votes (`70-deploy-the-prototype/65-copy-production-to-staging.sh`;
   production is only read). With them a newcomer at phase 1 opens on an empty Top ("Phase 1 of 29"): Eric's call below.
@@ -520,7 +504,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - The panel is a floating left-hand window below Exit 12N's one-row bar (and a margined bottom window on phones), with
   its reserved suggestion slot above the current view. The row is compact City Edit logo, Menu, Back, Forward, Undo,
   Redo, Add and profile; voice moved to the map cluster. Signed out and signed in both show the person icon (opening
-  Sign in or Account); Account has editable name, Mine shortcut, Log out and Admin when permitted. `barWordsAt` sizes
+  Sign in or Account); Account has editable name, Mine shortcut, Log out and, for the admin, the Admin section. `barWordsAt` sizes
   all controls at 320–1280. Riverside also has the compact first mark, retaining its remaining bar and dock. Local
   preview: `preview.md`. Verify: 71's unit test, then locked 84/89/90 browser checks.
 
@@ -528,33 +512,62 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual hierarchy and sections ... redesign the panes
 to all look the same ... consistent visual hierarchy and sectioning". Riverside has no panel and is as it was.
 - One window, and everything opens in it: Menu, Top proposals, a proposal, several selected, Sign in or Account,
-  Hotspots, About this map, How to move the view, Admin. Each has the same header: its title, EXIT 12N on the title's
+  About this map, How to move the view. Each has the same header: its title, EXIT 12N on the title's
   line (it gives way to a long title), and the close, an X at the far end. Back and Forward are the bar's.
+- One view is open at a time. Opening one replaces the one that was there; the X (and Escape) always shows the bare
+  map, from every view, on a phone and on a desk, and nothing reopens by itself. The history is a list of visited
+  states and the bare map is one of them: Back after an X reopens the view that was closed, then the one before it;
+  Forward goes the other way, and a view opened from a past state drops what was forward. Back and Forward (the bar's)
+  are dimmed, never hidden, when nothing is that way, and skip a proposal that no longer exists. Tapping the empty map
+  deselects, and that closes the proposal's view like an X. The Sign in view that opens by itself on a signed-out load
+  is the first entry; its X shows the map. staged. Verify: open Menu, Top proposals from it, X (the map is bare), Back
+  (Top proposals), Back (Menu), Forward, Forward; `84-keep-one-panel.mjs` ("History of states") and
+  `90-keep-one-bar.mjs`.
 - A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
   `79-style-the-panes.css`): a section is a quiet label and its rows, 24 px before it and none between its rows, no
   line between two; five rows of one layout (go, do, switch, value, proposal); controls are the only things with a
   line round them. Four type sizes, three inks, one accent (links and a view's primary action); the family swatches
   are data. "On" is said one way, the drawn switch; my vote in a list is a word.
-- The menu is six named sections in the order a newcomer scans (`68-order-the-menu.ts`): You (one row: my name, with
-  Sign in or Account), Make (Add a proposal, Select and move, Select several), See (Top proposals, Hotspots), On the
-  map (Mine, Others', Trees, Buildings, Bridges, each a switch), Colours (the key), Help and about (How to move the
-  view, About this map, the download), and the build line last. The list of every proposal left it for Top proposals
-  (All proposals, with the eye that hides one).
+- The menu is five named sections in the order a newcomer scans (`68-order-the-menu.ts`): You (one row: my name, with
+  Sign in or Account), Make (Add a proposal), See (Top proposals), Colours (the key), Help and about (How to
+  move the view, About this map, the download), and the build line last. The list of every proposal left it for Top
+  proposals (All proposals, with the eye that hides one). Select and move, Select several and what shows on the map
+  left it for the bar's second row (below).
+- The bar has two rows (Eric, 11/21: "enlarge City Edit, shrink the buttons to squares"; `71-keep-one-bar.ts`, in the
+  top left inside a 390 px cap). City Edit's mark stands across both rows at its aspect ratio; every button is one
+  square of 32 px or more with 4 px between any two. Row 1: the menu, Back, Forward, Undo, Redo, Add, the person
+  (rightmost). Row 2: grab (select and move), the pointer (select several), the microphone, the eye. Grab and the
+  pointer are one choice, the chosen one pressed (`66-choose-how-to-select.ts`; they keep the ids `tool-select` and
+  `dock-select-several`). The box a drag draws in select several is a thin solid white line with a faint white fill,
+  as the Mac draws its own, not a dotted line. The eye drops a small plate (`67-pick-what-shows.ts`): Trees, Buildings,
+  Others' proposals, Mine; bridges have no switch of their own, the Buildings switch shows and hides the decks and
+  piers with the buildings. The plate closes by the eye, its X, Escape and a press anywhere else.
 - Who I am is one view (supersedes the Mine shortcut above): signed out it is Sign in (one button, no sentence of why)
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
-  my votes; Account adds Log out and Admin. `?panel=mine` lands there.
+  my votes; Account adds Log out and, for the admin alone, an Admin section (Eric, 2026-11-21: "it's just my account panel if it's me"): the mode's switch, the turn stepper, Show every proposal and Debug, always there while signed in as admin; there is no separate Admin view, and `?panel=mine` and the old `?panel=admin` land here.
 - A proposal: the window's title is its name; then what it is, its family and author, the vote (− plain, + in the
   accent, the tally beside it), Share, Copy, Details, and behind Details What it is, People, Other proposals here. On a
   phone the vote is the sheet's foot and does not move when the sheet or Details opens.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
   empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
+- One strip directly under the bar, as wide as the bar and in its plate (`20-show-the-ground/81-keep-the-strip.ts`),
+  always: the status notices (Connecting, Signed in, offline, the drawings not saved yet, Undo), each one line, the
+  newest first and gone when their condition ends, then at most one suggested action. The window starts under the strip
+  and moves down and up as it grows and empties; the map does not move; a phone's sheet stays at the bottom.
+- The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
+  not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
+  proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
+  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
+  thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
+  The map outlines what the suggestion is about.
+  empty list says what to do; the admin's stepper and Show every proposal are in the account view's Admin section, not here.
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
   for, else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
   proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
   map outlines what they are about; a phone's peek shows the first on one line.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
-  visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes, Hotspots).
+  visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).
   The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline.
 - A flight frames a proposal in the map the window leaves: at its right on a desk, above the sheet on a phone (the
@@ -595,10 +608,36 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - An icon for every type, on a pin, at every zoom (Eric, 11/21: "The circles for zoomed out proposals look a bit ugly. And disappear when I zoom in, shouldn't. Instead use icons for each ... not a black background circle ... more like a pin"). 101 types, 100 drawings in one set (24 px grid, one stroke, read at 16 px); the pin takes the family's colour from the key; selected, my vote, a conditional vote, faint and stacked are told by the pin. Places, paths and changes all wear one; crowded pins stand in one with a count; a tap selects. One 2D canvas over the map, no extra WebGL draw call. Riverside wears them too: its five report types have icons. Verify: `56-design-the-pins.test.ts`, `57-pin-every-proposal.test.ts`, checks 80 and 92 (the sheet). Not on staging or production.
 - Voice mode keeps the microphone where it is, and every button is one family (Eric, 11/21: "when I click voice mode, I would like the voice icon to stay anchored ... just a new one to pop to the middle ... in fact do a pass to make all buttons have similar branding / style"): the microphone stays in place, pressed, and mute, send and leave stand in the middle of the map, drawn from the same button as the bar's and the cluster's (20-show-the-ground/66; 44 px, 18 px icons, 4 px corners, the plate's look). The words buttons of the plates, the notices, the voice line and the tip line share its corners and hairline, and the one primary is the accent's hairline and ink (while voice mode is up, Send is the one on screen). Riverside shares the stylesheet and so the corners and the primary.
 
-## The 11/21 linked-vote rules (local, awaiting integration)
+- Exit 12N phones retain the random tiled ground textures without fetching or sampling the aerial photograph (Eric, 11/21). Desktop retains its photographic classification and detail; Riverside is unchanged.
 
-Suggestions share one format: vote for the most voted eligible proposal in the viewport; if none is visible, visit another proposal-bearing hotspot; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
+- Exit 12N phones merge flat terrain patches within a tested 5 cm height tolerance; original support heights remain unchanged (Eric, 11/21).
+
+- Exit 12N omits off-board place labels and names that would need an ellipsis (Eric, 11/21).
+
+- Exit 12N no longer draws faint cyan marks beyond the board: shader distances stay continuous outside the coarse field (Eric, 11/21).
+
+- W 125th Street and Saint Clair Place are whole local road corridors on the restored board, with on-board voice destinations (Eric, 11/21).
+
+- Phone ground simplification retains shared edge vertices to prevent seams and runs off the main loading thread (Eric, 11/21).
+
+- Ground behind Saint Clair Stairs closes the first view's background cut, within the measured 150 kB / 3% phone limits (Eric, 11/21).
+
+The latest-phase opening and its automatic follow-up fix are superseded by the 11/21 turn rules R1/R9: newcomers start at turn 0 and no latest-phase override is installed. Placement Undo/Redo follows the visitor's own turn.
+
+- Exit 12N's renderer and picker share immutable startup downloads instead of fetching the larger restored site/street data repeatedly; each reader still gets its own data, and failed downloads retry (Eric, 11/21).
+
+- Exit 12N production JSON downloads use lossless gzip copies; early metadata and later readers receive the exact original data, with no geography or picture change. Development and Riverside keep their existing transport (Eric, 11/21).
+
+- Exit 12N production street buffers group matching bytes before gzip and restore the original buffers before drawing. Every vertex, triangle, class and delta survives unchanged; prefetch uses the packed filenames (Eric, 11/21).
+
+- Exit 12N bridge coverage skips distant deck polygons and stops once the existing 10 m threshold is satisfied, preserving all bridge/deck choices while shortening startup (Eric, 11/21).
+
+## The 11/21 linked-vote rules (integrated locally)
+
+Suggestions share one format: vote for the most voted eligible proposal in the viewport; if none is visible, visit another part of the map that holds proposals; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
 
 Reciprocal linking makes both votes conditional in one API transaction and preserves zero-cast proposals in the feed, map, lists and admin. Undo restores prior votes. Conflicting top-map ties prefer more pending linked votes, then a draw keyed by browser voter id, phase and proposal id. This replaces the old DFS preference for eventual total votes. A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 
 Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, placement Undo goes back and Redo advances again; unvoting does neither. The map admits own placements and other people’s earlier placements, ranked using votes up to the viewed turn. Only admins have turn navigation or Show all. The backfill is migration 101, with a read-only local rehearsal command.
+
+- Exit 12N group selection takes precedence over an overlapping move grip, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.

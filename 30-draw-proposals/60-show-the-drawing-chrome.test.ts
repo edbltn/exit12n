@@ -387,7 +387,7 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
   });
   it("names who is for and against as value rows under People, and lists the other proposals here as proposal rows", () => {
     const html = detailsOf(proposalCardHtml(theirs, theirFacts, () => "", nav, "pane"));
-    expect(html).toMatch(/<h3 class="pane-label">People<\/h3><div class="pane-row" data-kind="value" id="supporters"><span class="key">For<\/span><span class="val">Maya and Amber Capybara<\/span><\/div><div class="pane-row" data-kind="value" id="opponents"><span class="key">Against<\/span><span class="val">Sunny Kestrel<\/span><\/div>/);
+    expect(html).toMatch(/<h3 class="pane-label">People<\/h3><div class="pane-row" data-kind="value" id="supporters"><span class="key">For<\/span><span class="val" title="Maya and Amber Capybara">Maya and Amber Capybara<\/span><\/div><div class="pane-row" data-kind="value" id="opponents"><span class="key">Against<\/span><span class="val" title="Sunny Kestrel">Sunny Kestrel<\/span><\/div>/);
     expect(html).toMatch(/<section class="pane-section" id="others-here"><h3 class="pane-label">Other proposals here<\/h3><button type="button" class="pane-row other" data-kind="proposal" data-id="o1" title="Select it">/);
     expect(html).toContain("Bench &lt;b&gt;");
     // someone else's note is read, not edited

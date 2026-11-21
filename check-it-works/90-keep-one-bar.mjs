@@ -1,8 +1,9 @@
 // node check-it-works/90-keep-one-bar.mjs --url http://127.0.0.1:<vite>/ [--shots dir] [--widths 360,390,...] [--query "..."]
 // The one bar (Exit 12N since 2026-11-20; Track C's probe, kept here as a check), read at seven widths from 360 to
-// 1280 px in five states: one adaptive row, nothing overlapping among the bar, the map's cluster, the line
-// and the panel; the bar is City Edit, Menu, Back, Forward, Undo, Redo, Add and profile; microphone joins the map cluster;
-// every other control is a worded row of the hamburger, which is a view of the panel; a phone's
+// 1280 px in five states: two rows of squares (2026-11-21: row 1 menu, Back, Forward, Undo, Redo, Add, the person; row 2
+// grab, pointer, microphone, eye; City Edit across both; 92-keep-two-rows.mjs reads the second row's own rules), nothing
+// overlapping among the bar, the map's cluster, the line and the panel; every other control is a worded row of the hamburger,
+// which is a view of the panel; a phone's
 // targets at least 44 px; Top, Undo, Redo and the switches working from where they are. It places two proposals per
 // width (deleted at the end of each) and reads Top after them, so it refuses anything but an empty scratch stack.
 // An area without the one bar (Riverside) is not what this reads: it says so and passes nothing.
@@ -69,16 +70,19 @@ for (const w of widths) {
   const judge = (state, s) => {
     const bar = s.controls.filter((c) => c.in === "bar"), cl = s.controls.filter((c) => c.in === "cluster"), line = s.controls.filter((c) => c.in === "line");
     const one = [...bar, ...cl, ...line];
-    const tall = one.filter((c) => Math.abs(c.h - 44) > 0.5);
-    say(!tall.length, `${k} ${state}: every control of the bar, the cluster and the line is 44 px high`, tall.map((c) => `${c.id} ${c.h}`).join(", "));
+    // the bar's buttons are one square each (32 px or more); the cluster and the line keep their 44 px
+    const squares = bar.filter((c) => c.id !== "city-edit"), side = squares[0]?.w ?? 0;
+    const tall = [...squares.filter((c) => Math.abs(c.w - c.h) > 0.6 || Math.abs(c.w - side) > 0.6 || c.w < 31.5), ...[...cl, ...line].filter((c) => Math.abs(c.h - 44) > 0.5)];
+    say(!tall.length, `${k} ${state}: every button of the bar is the same square (32 px or more); the cluster's and the line's are 44 px high`, tall.map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
     const round = one.filter((c) => c.id !== "city-edit" && c.radius !== "4px");
     say(!round.length, `${k} ${state}: each has 4 px corners`, round.map((c) => `${c.id} ${c.radius}`).join(", "));
     const icons = one.filter((c) => c.id !== "city-edit" && c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
     say(!icons.length, `${k} ${state}: every standard icon is 18 px (City Edit's letter mark is deliberately larger)`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
     const rows = new Set(bar.map((c) => Math.round(c.y)));
-    say(rows.size === 1 && s.toolbar.h <= 62.5 && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is one row, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
-    const row = bar.slice().sort((a, b) => a.x - b.x), buttonWidths = row.slice(1).map((c) => c.w), gaps = row.slice(1).map((c, i) => c.x - (row[i].x + row[i].w));
-    say(row.map((c) => c.id).join(",") === "city-edit,layers-button,panel-back,panel-forward,undo-action,redo-action,tool-add,bar-account-button" && buttonWidths.every((n) => n >= 31.5 && Math.abs(n - buttonWidths[0]) < 1) && gaps.every((n) => n >= 3.5 && Math.abs(n - gaps[0]) < 1), `${k} ${state}: eight controls share one top; seven buttons and their gaps are equal`, `${row.map((c) => `${c.id}:${Math.round(c.w)}`).join(",")} gaps ${gaps.map((n) => n.toFixed(1)).join(",")}`);
+    say(rows.size === 2 && s.toolbar.h <= 84.5 && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is two rows, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
+    const rowOne = bar.filter((c) => Math.round(c.y) === Math.min(...rows)).sort((a, b) => a.x - b.x), rowTwo = bar.filter((c) => Math.round(c.y) !== Math.min(...rows)).sort((a, b) => a.x - b.x);
+    const gaps = [...rowOne.slice(1).map((c, i) => c.x - (rowOne[i].x + rowOne[i].w)), ...rowTwo.slice(1).map((c, i) => c.x - (rowTwo[i].x + rowTwo[i].w))];
+    say(rowOne.map((c) => c.id).join(",") === "city-edit,layers-button,panel-back,panel-forward,undo-action,redo-action,tool-add,bar-account-button" && rowTwo.map((c) => c.id).join(",") === "tool-select,dock-select-several,voice-mic,eye-button" && gaps.every((n) => n >= 3.5 && Math.abs(n - gaps[0]) < 1), `${k} ${state}: row 1 is City Edit and seven buttons, row 2 four more; every gap, across the rows, is equal`, `${[...rowOne, ...rowTwo].map((c) => `${c.id}:${Math.round(c.w)}`).join(",")} gaps ${gaps.map((n) => n.toFixed(1)).join(",")}`);
     const blank = bar.filter((c) => c.textBox[0] < 0.5 && !c.icon && !(c.glyph?.[0] > 0 && c.glyph?.[1] > 0));
     say(!blank.length, `${k} ${state}: every bar control has visible words or a non-zero icon`, blank.map((c) => c.id).join(", "));
     const shown = s.controls.filter((c) => c.in !== "other" || true);
@@ -104,9 +108,8 @@ for (const w of widths) {
       say(!tight.length, `${k} ${state}: a bordered control of the sheet keeps 8 px between its words and its border`, tight.map((c) => `${c.id} ${c.words.toFixed(1)}`).join(", "));
     }
     if (phone) {
-      // (the bar's eight share a phone's width, Eric 2026-11-21: 44 px high and equal, judged above, so narrower than 44
-      // below 400 px; a pin is the map's mark, whose target is the canvas's own hit test, a finger's 8 px wider)
-      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && !String(c.id).includes("object-pin") && !(c.in === "bar" && c.h >= 43.5 && c.w >= 31.5) && (c.w < 43.5 || c.h < 43.5));
+      // (the bar's buttons are squares of at least 32 px, Eric 2026-11-21, judged above; a pin is the map's mark, whose target is the canvas's own hit test, a finger's 8 px wider)
+      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && !String(c.id).includes("object-pin") && !(c.in === "bar" && c.h >= 31.5 && c.w >= 31.5) && (c.w < 43.5 || c.h < 43.5));
       say(!small.length, `${k} ${state}: every button a finger can reach is at least 44 px`, small.slice(0, 8).map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
     }
   };
@@ -117,14 +120,13 @@ for (const w of widths) {
   // ── the first view ──
   let s = await read();
   say(!s.dock && !s.zoom, `${k}: the dock and the old zoom cluster are gone`);
-  say(JSON.stringify(s.barOrder.filter((id) => ["city-edit", "layers-button", "tools", "account-bar-slot"].includes(id))) === JSON.stringify(["city-edit", "layers-button", "tools", "account-bar-slot"]), `${k}: City Edit, Menu, history, Add and profile stay in one row`, s.barOrder.join(" "));
   const inBar = s.controls.filter((c) => c.in === "bar").map((c) => c.id);
-  say(JSON.stringify(inBar) === JSON.stringify(["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button"]), `${k}: all eight required controls remain visible in one bar row`, inBar.join(" "));
+  say(JSON.stringify(inBar) === JSON.stringify(["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button", "tool-select", "dock-select-several", "voice-mic", "eye-button"]), `${k}: all twelve controls show in the bar, in the keyboard's order (row 1, then row 2)`, inBar.join(" "));
   const city = await page.evaluate(() => { const el = document.getElementById("city-edit"), svg = el?.querySelector("svg"), r = el?.getBoundingClientRect(), s = svg?.getBoundingClientRect(); return { href: el?.getAttribute("href"), target: el?.getAttribute("target"), rel: el?.getAttribute("rel"), label: el?.getAttribute("aria-label"), viewBox: svg?.getAttribute("viewBox"), border: getComputedStyle(el).borderWidth, w: r?.width, h: r?.height, sw: s?.width, sh: s?.height }; });
-  say(city.href === "https://cityedit.org" && city.target === "_blank" && city.rel === "noopener" && city.label === "City Edit" && city.viewBox === "0 0 72 40" && city.border === "0px" && city.h === 44 && Math.abs(city.sw - city.w) < 1 && city.sh <= 44.5, `${k}: City Edit uses the compact inline mark, borderless and sized by the one-row arithmetic`, JSON.stringify(city));
+  say(city.href === "https://cityedit.org" && city.target === "_blank" && city.rel === "noopener" && city.label === "City Edit" && city.viewBox === "0 0 72 40" && city.border === "0px" && city.h >= 66 && city.sh <= city.h + 0.5 && Math.abs(city.sw / city.sh - 1.8) < 0.02, `${k}: City Edit uses the inline mark, borderless, across both rows at its aspect ratio`, JSON.stringify(city));
   say(s.dotted === 0 && !s.headSeveral, `${k}: the dotted Select several box is nowhere on screen, the panel's head included`, `dotted ${s.dotted} head ${s.headSeveral}`);
   const clusterIds = s.controls.filter((c) => c.in === "cluster").map((c) => c.id);
-  say(JSON.stringify(clusterIds) === JSON.stringify(phone ? ["zoom-home", "voice-mic", "locate"] : ["zoom-in", "zoom-out", "zoom-home", "voice-mic", "locate"]), `${k}: the cluster holds navigation, microphone and Show where I am`, clusterIds.join(" "));
+  say(JSON.stringify(clusterIds) === JSON.stringify(phone ? ["zoom-home", "locate"] : ["zoom-in", "zoom-out", "zoom-home", "locate"]), `${k}: the cluster holds navigation and Show where I am (the microphone is in the bar)`, clusterIds.join(" "));
   say(!!s.cluster && s.cluster.x + s.cluster.w > s.vw - 24 && s.cluster.y + s.cluster.h > (phone && s.rail ? s.rail.y : s.vh) - 24, `${k}: the cluster is at the bottom right of the map`, JSON.stringify(s.cluster));
   judge("first view", s); await shot("1-first");
   const ids = await page.evaluate(() => ["top-button", "locate", "layers-button", "voice-mic", "undo-action", "redo-action", "tool-add", "tool-select", "map-cluster"].filter((id) => !document.getElementById(id)));
@@ -134,16 +136,16 @@ for (const w of widths) {
   await press("#layers-button");
   s = await read();
   say(s.view === "menu" && s.menuInPanel && s.title === "Menu" && s.rail !== null, `${k}: the hamburger opens the menu as a view of the side panel, titled Menu`, `view ${s.view} in panel ${s.menuInPanel} title "${s.title}"`);
-  // the menu's named sections (2026-11-21): You (who I am, one row), Make, See, On the map (switches), Colours, Help and about
-  const want = ["name-chip", "menu-add", "tool-select", "dock-select-several", "top-button", "more-hotspots", "about-button", "more-export"];
+  // the menu's named sections (2026-11-21): You (who I am, one row), Make, See, Colours, Help and about (what shows is the eye's)
+  const want = ["name-chip", "menu-add", "top-button", "about-button", "more-export"];
   const rows = s.rows.map((r) => r.id).filter((id) => want.includes(id));
-  say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every other control is a row of the hamburger, in its sections' order (you, make, see, help and about)`, rows.join(" "));
+  say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every control that is not in the bar is a row of the hamburger, in its sections' order (you, make, see, help and about)`, rows.join(" "));
   const sections = await page.evaluate(() => [...document.querySelectorAll("#more-actions .pane-label")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.textContent.trim()));
-  say(JSON.stringify(sections) === JSON.stringify(["You", "Make", "See", "On the map", "Colours", "Help and about"]), `${k}: the menu's sections are named, in the order a newcomer scans`, sections.join(" | "));
+  say(JSON.stringify(sections) === JSON.stringify(["You", "Make", "See", "Colours", "Help and about"]), `${k}: the menu's sections are named, in the order a newcomer scans`, sections.join(" | "));
   const worded = s.rows.filter((r) => want.includes(r.id) && r.text.replace(/[^A-Za-z]/g, "").length < 4);
   say(!worded.length, `${k}: every row has its words`, worded.map((r) => `${r.id} "${r.text}"`).join(", "));
-  const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("tool-select") - yOf("menu-add");
-  say(rowH > 0 && yOf("menu-add") - yOf("name-chip") > rowH + 8 && yOf("top-button") - yOf("dock-select-several") > rowH + 8 && Math.abs(yOf("dock-select-several") - yOf("tool-select") - rowH) < 1, `${k}: a gap (and its label) stands between the sections, and none inside one`, `row ${rowH} you→make ${yOf("menu-add") - yOf("name-chip")} make→see ${yOf("top-button") - yOf("dock-select-several")}`);
+  const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("more-export") - yOf("about-button");
+  say(rowH > 0 && yOf("menu-add") - yOf("name-chip") > rowH + 8 && yOf("top-button") - yOf("menu-add") > rowH + 8, `${k}: a gap (and its label) stands between the sections, and none inside one`, `row ${rowH} you→make ${yOf("menu-add") - yOf("name-chip")} make→see ${yOf("top-button") - yOf("dock-select-several")}`);
   judge("the hamburger", s); await shot("2-more");
   if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
 
@@ -189,20 +191,20 @@ for (const w of widths) {
   say(undo.before[0] && !undo.before[1] && !undo.mid[0] && !undo.mid[1] && undo.after, `${k}: Undo takes the placement off the map and Redo puts it back${inMenu ? " (from the hamburger)" : ""}`, JSON.stringify(undo));
   // after the undo and the redo the bench is on the top map again: Top lists it at the phase shown (ce5fcdb)
   await press("#top-button"); await page.waitForTimeout(600);
-  const listed = await page.evaluate((id) => ({ row: !!document.querySelector(`#top-view .top-row[data-id="${id}"]`), words: document.querySelector(".phase-words")?.textContent ?? "", view: document.getElementById("rail").dataset.view }), id);
-  say(listed.view === "top" && listed.row, `${k}: after Undo and Redo, Top lists the bench again`, `${listed.words}, row ${listed.row}`);
-  // ── Select several: the hamburger's row turns it on, a line under the bar says so, and Done ends it ──
+  const listed = await page.evaluate((id) => ({ row: !!document.querySelector(`#top-view .top-row[data-id="${id}"]`), view: document.getElementById("rail").dataset.view }), id);
+  say(listed.view === "top" && listed.row, `${k}: after Undo and Redo, Top lists the bench again`, `row ${listed.row}`);
+  // ── Select several: the pointer of the bar's second row turns it on, a line under the bar says so, and Done ends it ──
   if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
   await page.evaluate(() => window.exit12n.tools.select(null)); await page.waitForTimeout(300);
-  await press("#layers-button"); await press("#dock-select-several");
+  await press("#dock-select-several");
   s = await read();
-  say(s.groupMode === true && !!s.groupLine && /^Selecting several: (tap|click) proposals, or drag a box\. ?Done$/.test(s.groupLine) && s.view === "menu", `${k}: the row Select several turns the mode on, a line under the bar says so with Done, and the menu stays open (a toggle)`, `${s.groupMode} "${s.groupLine}" view ${s.view}`);
+  say(s.groupMode === true && !!s.groupLine && /^Selecting several: (tap|click) proposals, or drag a box\. ?Done$/.test(s.groupLine), `${k}: the pointer turns the mode on and a line under the bar says so with Done`, `${s.groupMode} "${s.groupLine}" view ${s.view}`)
   say(s.dotted === 0, `${k}: no dotted box shows while selecting several`, `${s.dotted}`);
   judge("selecting several", s); await shot("6-several");
   await press("#group-mode-done");
   s = await read();
   say(s.groupMode === false && s.groupLine === null, `${k}: Done ends the mode and the line goes`, `${s.groupMode} "${s.groupLine}"`);
-  // ── the menu is a view of the panel: × is Back through a chain of three views to the blank map, and so is the browser's Back ──
+  // ── the menu is a view of the panel: one view at a time, × shows the bare map whatever was open, and the closed map is a state of the history ──
   const view = () => page.evaluate(() => document.getElementById("rail").dataset.view);
   const blank = async () => { for (let i = 0; i < 12 && (await view()) !== "closed"; i++) { await page.evaluate(() => document.getElementById("panel-close").click()); await page.waitForTimeout(350); } return view(); };
   const settle = () => page.waitForTimeout(450);
@@ -216,31 +218,31 @@ for (const w of widths) {
   await page.waitForTimeout(900);
   await page.evaluate(() => window.exit12n.tools.select(null)); await settle();
   await blank();
-  const walk = async (backBy, shots) => {
-    const seen = [await view()];
-    const note = async (name) => { seen.push(await view()); if (shots && name) await shot(name); };
-    await press("#layers-button"); await note("7-menu");
-    await press("#top-button"); await settle(); await note("8-top-from-menu");
-    const hadRow = await page.evaluate((id) => { const r = document.querySelector(`#top-view .top-row[data-id="${id}"]`); r?.click(); return !!r; }, chainId);
-    if (!hadRow) console.log(`NOTE  ${k}: Top has no row for the chain's tree`);
-    await page.waitForFunction(() => document.getElementById("rail").dataset.view === "proposal", null, { timeout: 30000 }).catch(() => {});
-    await settle(); await note(null);
-    const before = await page.evaluate(() => history.length);
-    for (const name of [null, "9-back-to-menu", "10-blank"]) { await backBy(); await settle(); await note(name); }
-    return { seen, grew: (await page.evaluate(() => history.length)) - before };
-  };
-  const byX = await walk(() => page.evaluate(() => document.getElementById("panel-close").click()), true);
-  const chain = ["closed", "menu", "top", "proposal", "top", "menu", "closed"];
-  say(JSON.stringify(byX.seen) === JSON.stringify(chain) && byX.grew === 0, `${k}: × walks back through the proposal, Top and the menu to the blank map, adding no entry`, `${byX.seen.join(" > ")} (+${byX.grew} entries)`);
+  const seen = [await view()];
+  const note = async (name) => { seen.push(await view()); if (name) await shot(name); };
+  await press("#layers-button"); await note("7-menu");
+  await press("#top-button"); await settle(); await note("8-top-from-menu");
+  const hadRow = await page.evaluate((id) => { const r = document.querySelector(`#top-view .top-row[data-id="${id}"]`); r?.click(); return !!r; }, chainId);
+  if (!hadRow) console.log(`NOTE  ${k}: Top has no row for the chain's tree`);
+  await page.waitForFunction(() => document.getElementById("rail").dataset.view === "proposal", null, { timeout: 30000 }).catch(() => {});
+  await settle(); await note(null);
+  const before = await page.evaluate(() => history.length);
+  await page.evaluate(() => document.getElementById("panel-close").click()); await settle(); await note("9-x-shows-the-map");
+  const grew = (await page.evaluate(() => history.length)) - before;
+  say(JSON.stringify(seen) === JSON.stringify(["closed", "menu", "top", "proposal", "closed"]) && grew === 1, `${k}: × shows the bare map from the proposal opened over Top over the menu, as one entry of its own`, `${seen.join(" > ")} (+${grew} entries)`);
   s = await read();
   say(s.rail === null && s.view === "closed", `${k}: the blank map is a state: no panel shows`, `rail ${JSON.stringify(s.rail)}`);
-  const byBack = await walk(() => page.evaluate(() => history.back()), false);
-  say(JSON.stringify(byBack.seen) === JSON.stringify(chain), `${k}: the browser's Back walks the same way as ×`, byBack.seen.join(" > "));
-  // the hamburger pressed while the menu is open is the same as its ×; a toggle leaves the menu open
+  // Back after the × brings back what was closed, then each view before it; Forward goes the other way (the browser's own buttons: the bar's are the same history)
+  const walkBy = async (go, n) => { const out = []; for (let i = 0; i < n; i++) { await page.evaluate(go); await settle(); out.push(await view()); } return out; };
+  const backs = await walkBy(() => history.back(), 4);
+  say(JSON.stringify(backs) === JSON.stringify(["proposal", "top", "menu", "closed"]), `${k}: Back after × reopens the proposal, then Top, then the menu, then the bare map`, backs.join(" > "));
+  const forwards = await walkBy(() => history.forward(), 4);
+  say(JSON.stringify(forwards) === JSON.stringify(["menu", "top", "proposal", "closed"]), `${k}: Forward goes the same way, ending on the bare map the × made`, forwards.join(" > "));
+  // the hamburger pressed while the menu is open is the same as its ×; a switch of the eye (the bar's) leaves the menu open
   await press("#layers-button");
-  const kept = await page.evaluate(async () => { document.getElementById("trees-buildings").click(); await new Promise((r) => setTimeout(r, 300)); const v = document.getElementById("rail").dataset.view; document.getElementById("trees-buildings").click(); await new Promise((r) => setTimeout(r, 300)); return v; });
+  const kept = await page.evaluate(async () => { document.getElementById("eye-button").click(); await new Promise((r) => setTimeout(r, 300)); const t = document.querySelector('#eye-plate input[data-layer="trees"]'); t.click(); await new Promise((r) => setTimeout(r, 300)); const v = document.getElementById("rail").dataset.view; t.click(); document.getElementById("eye-button").click(); await new Promise((r) => setTimeout(r, 300)); return v; });
   await press("#layers-button"); await settle();
-  say(kept === "menu" && (await view()) === "closed", `${k}: a toggle leaves the menu open, and the hamburger pressed again closes it as × does`, `after the toggle ${kept}, after the hamburger ${await view()}`);
+  say(kept === "menu" && (await view()) === "closed", `${k}: a switch of the eye leaves the menu open, and the hamburger pressed again closes it as × does`, `after the switch ${kept}, after the hamburger ${await view()}`);
   if (errors.length) say(false, `${k}: no page errors`, errors.slice(0, 3).join(" | "));
   // the two proposals this width placed (as this page's own voter) are deleted again
   const left = await page.evaluate(async (ids) => {

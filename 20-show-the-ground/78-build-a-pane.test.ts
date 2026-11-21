@@ -27,10 +27,10 @@ describe("the one header", () => {
 
 describe("the one section", () => {
   it("is its label, then its rows, then at most one quiet line", () => {
-    const html = sectionHtml({ label: "See", id: "menu-see", rows: [goRow({ label: "Top proposals" }), goRow({ label: "Hotspots" })], hint: "Where people agree" });
+    const html = sectionHtml({ label: "See", id: "menu-see", rows: [goRow({ label: "Top proposals" }), goRow({ label: "Mine" })], hint: "What you voted for" });
     expect(html).toMatch(/^<section class="pane-section" id="menu-see"><h3 class="pane-label">See<\/h3><button/);
-    expect(html).toMatch(/<p class="pane-hint">Where people agree<\/p><\/section>$/);
-    expect(html.indexOf("Top proposals")).toBeLessThan(html.indexOf("Hotspots"));
+    expect(html).toMatch(/<p class="pane-hint">What you voted for<\/p><\/section>$/);
+    expect(html.indexOf("Top proposals")).toBeLessThan(html.indexOf("Mine"));
   });
   it("has no label where the view's title already says it", () => {
     expect(sectionHtml({ rows: [doRow({ label: "Log out" })] })).not.toContain("pane-label");
@@ -49,7 +49,7 @@ describe("the five rows", () => {
   it("go: a button whose trail ends in a chevron, a value before it", () => {
     const html = goRow({ id: "name-chip", label: "Amber Capybara", value: "Sign in" });
     expect(html).toMatch(/^<button type="button" class="pane-row" data-kind="go" id="name-chip">/);
-    expect(html).toMatch(/<span class="label">Amber Capybara<\/span>/);
+    expect(html).toMatch(/<span class="label" title="Amber Capybara">Amber Capybara<\/span>/);
     expect(html).toMatch(/<span class="trail"><span class="value">Sign in<\/span><svg[^>]*class="go"/);
   });
   it("do: a button with no trail", () => {
@@ -59,7 +59,12 @@ describe("the five rows", () => {
   });
   it("do, as a link: a download keeps its address", () => {
     expect(doRow({ id: "export-geojson", label: "Every proposal (GeoJSON)", href: "/api/export.geojson", download: "x.geojson" }))
-      .toBe('<a class="pane-row" data-kind="do" id="export-geojson" href="/api/export.geojson" download="x.geojson"><span class="main"><span class="label">Every proposal (GeoJSON)</span></span></a>');
+      .toBe('<a class="pane-row" data-kind="do" id="export-geojson" href="/api/export.geojson" download="x.geojson"><span class="main"><span class="label" title="Every proposal (GeoJSON)">Every proposal (GeoJSON)</span></span></a>');
+  });
+  it("a cut text's full form is in its title: the label, and a proposal's name with what follows it", () => {
+    expect(goRow({ label: 'Say "hi" <b>' })).toContain('<span class="label" title="Say &quot;hi&quot; &lt;b&gt;">');
+    expect(proposalRow({ color: "#a00", name: "Bench", detail: "+4", by: "Maya", count: "1" })).toContain('<span class="label" title="Bench +4 by Maya">');
+    expect(proposalRow({ color: "#a00", name: "Bench", count: "1" })).toContain('<span class="label" title="Bench">');
   });
   it("proposal: a quiet detail after the name", () => {
     expect(proposalRow({ color: "#a00", name: "Bench", detail: "+4", count: "3 people" })).toMatch(/<span class="name">Bench<\/span><span class="detail">\+4<\/span>/);
@@ -79,7 +84,11 @@ describe("the five rows", () => {
   });
   it("value: a label and what it is, nothing to press", () => {
     const html = valueRow({ key: "Email", valueHtml: "maya@example.org", id: "account-email" });
-    expect(html).toBe('<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email</span><span class="val">maya@example.org</span></div>');
+    expect(html).toBe('<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email</span><span class="val" title="maya@example.org">maya@example.org</span></div>');
+  });
+  it("value: a plain text is also its own title, a control is not", () => {
+    expect(valueRow({ key: "Email", valueHtml: "a &amp; b" })).toContain('<span class="val" title="a &amp; b">');
+    expect(valueRow({ key: "Name", valueHtml: '<input class="pane-field">' })).toContain('<span class="val"><input');
   });
   it("value, with no label: the control alone (the phase stepper)", () => {
     expect(valueRow({ key: "", valueHtml: "<b>x</b>", cls: "peek-keep" })).toBe('<div class="pane-row peek-keep" data-kind="value"><span class="val"><b>x</b></span></div>');
@@ -131,14 +140,14 @@ describe("a view is built only from sections and rows", () => {
 describe("a row another step made, dressed as one of the five", () => {
   it("has the same inside as a row built here", async () => {
     const { rowInnerHtml } = await import("./78-build-a-pane");
-    expect(goRow({ label: "Hotspots", hint: "Where the proposals agree" })).toContain(`>${rowInnerHtml("go", { label: "Hotspots", hint: "Where the proposals agree" })}</button>`);
+    expect(goRow({ label: "Top proposals", hint: "The most voted" })).toContain(`>${rowInnerHtml("go", { label: "Top proposals", hint: "The most voted" })}</button>`);
     expect(doRow({ label: "Log out" })).toContain(`>${rowInnerHtml("do", { label: "Log out" })}</button>`);
     expect(switchRow({ label: "Select several", on: false })).toContain(`>${rowInnerHtml("switch", { label: "Select several" })}</button>`);
     expect(rowInnerHtml("go", { label: "Amber Capybara", value: "Sign in" })).toMatch(/<span class="trail"><span class="value">Sign in<\/span><svg/);
   });
-  it("splits a label that carries its own explanation: \"Hotspots: where the drawings agree\"", async () => {
+  it("splits a label that carries its own explanation: \"Top proposals: the most voted\"", async () => {
     const { labelAndHint } = await import("./78-build-a-pane");
-    expect(labelAndHint("Hotspots: where the proposals agree")).toEqual({ label: "Hotspots", hint: "Where the proposals agree" });
+    expect(labelAndHint("Top proposals: the most voted")).toEqual({ label: "Top proposals", hint: "The most voted" });
     expect(labelAndHint("About this map")).toEqual({ label: "About this map" });
   });
 });
