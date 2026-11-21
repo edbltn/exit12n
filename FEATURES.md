@@ -10,6 +10,7 @@ the lead's decisions log (decisions-2026-11-03.html, published as a private arti
 The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Study areas
+- Restore Sakura Park, Grant’s Tomb, the west half of Columbia from W 114th to W 120th, the parkway, Cherry Walk and the piers with a narrow Hudson strip (Eric, 11/21). Implemented locally; verification recorded in results-board.md. Tests: step 42 boundary containment and step 64 measured context; first view and Home retain the poster pose.
 - Three areas (10/23): the easement highlighted and editable; the neighbourhood (Riverside Park from 96th St, Grant's
   Tomb, Sakura Park, both Columbia campuses, the blocks between, the Hudson to the state line) greyed but editable;
   nothing beyond. done, live. Verify: `?view=overview`; the greyed wedge ends at the board edge; `window.exit12n.region.tierAt(x,y)`

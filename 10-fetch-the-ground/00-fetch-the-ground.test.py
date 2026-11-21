@@ -30,11 +30,11 @@ def test_compact_region_rejects_a_different_coordinate_origin():
 
 def test_compact_region_keeps_pinned_street_cuts_when_live_fetch_is_narrow(monkeypatch):
     captured = []
-    monkeypatch.setattr(fetch, "build_compact_extent", lambda source: captured.append(source) or {"region": source["region"]})
+    monkeypatch.setattr(fetch, "build_restored_board", lambda region, pieces, streets: captured.append(streets) or {"region": region})
     origin = {"lat": 40.81765, "lon": -73.961037}
     fetch.compact_exit12n_region({"origin": origin}, {}, {"ways": []})
-    ids = {way["id"] for way in captured[0]["streets"]["ways"]}
-    assert {497250990, 497250991, 1320550162} <= ids
+    ids = {way["id"] for way in captured[0]["ways"]}
+    assert {387468092, 726177750, 1504591212} <= ids
 
 
 def test_middle_grid_only_skipped_when_exit12n_board_fits_with_margin():
@@ -46,12 +46,15 @@ def test_middle_grid_only_skipped_when_exit12n_board_fits_with_margin():
     assert fetch.middle_grid_files(object(), inner, board) == ["heights-middle.json"]
 
 
-def test_committed_inner_only_metadata_covers_the_committed_board():
+def test_committed_grids_cover_the_restored_board():
     import json
     from pathlib import Path
-    from measure_in_local_metres import Box
     data = Path(__file__).parent / "data"
     meta = json.loads((data / "heights.json").read_text())
+    coarse = json.loads((data / "heights-board.json").read_text())
     region = json.loads((data / "region.json").read_text())
-    assert meta.get("coarserFiles") == []
-    assert fetch.middle_grid_files(None, Box(*meta["bbox"]), region["neighbourhood"]["bboxLonLat"]) == []
+    assert meta["coarserFiles"] == ["heights-board.json"]
+    w, s, e, n = region["neighbourhood"]["bboxLonLat"]
+    cw, cs, ce, cn = coarse["bbox"]
+    assert cw < w < e < ce and cs < s < n < cn
+    assert 7.9 < coarse["cellNorthM"] < 8.1

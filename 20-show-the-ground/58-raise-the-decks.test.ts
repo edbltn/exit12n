@@ -29,11 +29,11 @@ it("keeps a deck crossing or containing the board even when its midpoint is outs
   expect(deckTouchesBoard([[-20,20],[-15,20],[-15,25],[-20,25]], board)).toBe(false);
 });
 
-it("retains the actual intersecting scanned rail deck on the compact board", () => {
+it("retains the restored parkway and rail decks on the board", () => {
   const board = region.neighbourhood.outlines as XY[][];
   const touching = scan.decks.map((d, i) => ({ d, i })).filter(({ d }) => deckTouchesBoard(d.ring as XY[], board));
-  expect(touching.map(({ i }) => i)).toEqual([5]);
-  expect(touching[0]!.d.kind).toBe("rail-bridge");
+  expect(touching.map(({ i }) => i)).toEqual([0, 3, 5]);
+  expect(touching.find(({ i }) => i === 5)!.d.kind).toBe("rail-bridge");
 });
 
 it("keeps an OSM ribbon whose width crosses the board edge", () => {
