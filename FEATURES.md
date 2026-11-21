@@ -515,7 +515,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   About this map, How to move the view, Admin. Each has the same header: its title, EXIT 12N on the title's
   line (it gives way to a long title), and the close, an X at the far end. Back and Forward are the bar's.
 - A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
-  `79-style-the-panes.css`): a section is a quiet label and its rows, 24 px before it and none between its rows, no
+  `79-style-the-panes.css`): a section is a quiet label and its rows, 16 px before it and none between its rows, no
   line between two; five rows of one layout (go, do, switch, value, proposal); controls are the only things with a
   line round them. Four type sizes, three inks, one accent (links and a view's primary action); the family swatches
   are data. "On" is said one way, the drawn switch; my vote in a list is a word.
