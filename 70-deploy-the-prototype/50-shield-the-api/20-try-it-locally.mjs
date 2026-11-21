@@ -83,7 +83,7 @@ const python = join(ROOT, ".venv/bin/python");
 const serve = (port, env) => start(`api:${port}`, python, ["-c",
   `import runpy, uvicorn; runpy.run_path(${JSON.stringify(join(ROOT, "00-set-up/05-find-numbered-modules.py"))}); ` +
   `uvicorn.run("serve_the_votes:app", host="127.0.0.1", port=${port}, log_level="warning", ws="websockets-sansio")`], {
-  PYTHONPATH: [join(ROOT, "40-vote-on-proposals"), join(ROOT, "60-describe-hotspots")].join(":"),
+  PYTHONPATH: join(ROOT, "40-vote-on-proposals"),
   EXIT12N_DB_PATH: join(RUN, `votes-${port}.sqlite`),
   EXIT12N_ALLOWED_ORIGINS: `${PAGE},http://localhost:5321`,
   EXIT12N_RATE_LIMITS: "off", // the API's own limits exempt this machine anyway; off so the Worker's are what is measured
