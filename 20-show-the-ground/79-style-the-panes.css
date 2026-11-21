@@ -35,7 +35,7 @@
 
 /* ── a section: its label, its rows; 24 before it, 0 between its rows ── */
 .pane-section { margin: 0; }
-.pane-body > * + .pane-section, :is(.pane-section, .pane-lead, .pane-hint, .pane-actions, .pane-vote, .pane-part, .pane-suggest) + .pane-section { margin-top: var(--pane-gap); }
+.pane-body > * + .pane-section, :is(.pane-section, .pane-lead, .pane-hint, .pane-actions, .pane-vote, .pane-part) + .pane-section { margin-top: var(--pane-gap); }
 .pane-label { display: flex; align-items: center; margin: 0 0 var(--space-1); min-height: 16px; font-size: var(--type-quiet); font-weight: var(--weight-body); line-height: 1.45; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-quiet); }
 .pane-hint { margin: var(--space-1) 0 0; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
 .pane-lead { margin: 0; color: var(--ink); }
@@ -123,15 +123,6 @@ input[type="range"].slider { flex: 1; min-width: 0; margin: 0; accent-color: var
 .pane-vote .tally { margin-left: auto; font-size: var(--type-quiet); color: var(--ink-quiet); text-align: right; }
 a.link, .link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 
-/* ── the suggestion: the window's slot, between the header and the view ── */
-.pane-suggest { flex: none; margin: 0 0 var(--pane-gap); }
-.pane-suggest .pane-label { justify-content: space-between; }
-.pane-suggest .pane-label .icon-btn { width: var(--pane-row); height: 24px; margin: -4px 0; color: var(--ink-quiet); }
-.pane-suggest .pane-label .icon-btn svg { width: 14px; height: 14px; }
-.pane-suggest .what { margin: 0; color: var(--ink-strong); }
-.pane-suggest .why { margin: 2px 0 0; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
-.pane-suggest .pane-actions { margin-top: var(--space-2); }
-.pane-suggest .pane-actions .btn { flex: none; }
 
 /* the colour key: data, two columns */
 .key-grid { display: grid; grid-template-columns: 1fr; margin: 0; padding: 0; list-style: none; }
@@ -240,18 +231,6 @@ body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; mar
 .pane-row[data-kind="value"] .val:has(> .pane-field) { display: flex; align-items: center; }
 #account-votes > #mine-content > .pane-lead { margin-top: var(--space-2); font-size: var(--type-quiet); color: var(--ink-quiet); }
 #account-votes:not(:empty) { display: block; margin-top: 0; }
-
-/* ── the suggestions, the window's own slot (68's markup, the block above): the first whole, the rest rows; on a
-   phone's peek they wait for the sheet to be opened ── */
-#rail[data-panel] > #suggest-slot .pane-suggest { margin: 0; }
-#rail[data-panel] > #suggest-slot .pane-row { margin-top: var(--space-1); }
-/* a phone's peek: the first suggestion on one line (what to do, its button, the close); the rest waits for the sheet */
-#rail[data-panel][data-detent="peek"] > #suggest-slot .pane-suggest { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-2); }
-#rail[data-panel][data-detent="peek"] > #suggest-slot .pane-label { display: contents; }
-#rail[data-panel][data-detent="peek"] > #suggest-slot :is(.pane-label > span, .why, .pane-row, .pane-actions ~ .pane-actions) { display: none; }
-#rail[data-panel][data-detent="peek"] > #suggest-slot .what { grid-column: 1; grid-row: 1; }
-#rail[data-panel][data-detent="peek"] > #suggest-slot .pane-actions { grid-column: 2; grid-row: 1; margin: 0; }
-#rail[data-panel][data-detent="peek"] > #suggest-slot #suggest-close { grid-column: 3; grid-row: 1; width: var(--pane-row); height: var(--pane-row); margin: 0; }
 
 /* ── About this map (85's aboutViewHtml): its labels are long, its providers stand one under another ── */
 #about-sources { --pane-key: 11ch; }
