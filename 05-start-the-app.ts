@@ -6,7 +6,7 @@ import type { Scene } from "three";
 import { AREA, AREA_KEY, FEATURES } from "@show-the-ground/12-know-the-area";
 import { startTheDownloads } from "@show-the-ground/17-start-the-downloads";
 import { showTheGround, type FrameStats, type PerformanceSnapshot } from "@show-the-ground/00-show-the-ground";
-import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
+import { App, followInitialLatestPhase, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
 import type { Region } from "@show-the-ground/25-mark-the-region";
 import type { CameraRig } from "@show-the-ground/35-rig-the-camera";
@@ -163,7 +163,10 @@ async function main(app: App, debug: DebugHandle) {
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  if (app.state.mapPhase === Number.MAX_SAFE_INTEGER && app.state.topMap) app.setMapPhase(app.state.topMap.maxPhase);
+  if (app.state.mapPhase === Number.MAX_SAFE_INTEGER && app.state.topMap) {
+    if (import.meta.env.VITE_AREA) app.setMapPhase(app.state.topMap.maxPhase);
+    else followInitialLatestPhase(app, app.state.topMap.maxPhase);
+  }
   const hotspots = showHotspots(app, ground, { phaseRows: FEATURES.topMap ? () => tools.phaseRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));

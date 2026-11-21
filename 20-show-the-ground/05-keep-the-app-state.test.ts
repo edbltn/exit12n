@@ -1,5 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App, SUGGESTION_MS } from "./05-keep-the-app-state";
+import { App, followInitialLatestPhase, SUGGESTION_MS } from "./05-keep-the-app-state";
+
+describe("a new visitor's automatic latest phase", () => {
+  it("follows their own phase once they reach the opening phase, so redo stays visible", () => {
+    const app = new App();
+    followInitialLatestPhase(app, 1);
+    app.setMyPhase(2);
+    expect(app.state.mapPhase ?? app.state.myPhase).toBe(2);
+  });
+  it("keeps the latest opening phase until their placements catch up", () => {
+    const app = new App();
+    followInitialLatestPhase(app, 3);
+    app.setMyPhase(2);
+    expect(app.state.mapPhase).toBe(3);
+    app.setMyPhase(3);
+    expect(app.state.mapPhase).toBeNull();
+    app.setMyPhase(4);
+    expect(app.state.mapPhase ?? app.state.myPhase).toBe(4);
+  });
+  it("preserves a phase the visitor explicitly chooses", () => {
+    const app = new App();
+    followInitialLatestPhase(app, 3);
+    app.setMapPhase(1);
+    app.setMyPhase(4);
+    expect(app.state.mapPhase).toBe(1);
+  });
+});
 
 describe("the selection set", () => {
   it("starts empty and keeps the order the proposals were chosen in", () => {

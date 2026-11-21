@@ -192,3 +192,16 @@ export class App {
     this.emit("status", { level: "error", text });
   }
 }
+
+/** Open at the latest phase without pinning a new visitor behind their later placements. */
+export function followInitialLatestPhase(app: App, latest: number): void {
+  if (latest <= app.state.myPhase) { app.setMapPhase(null); return; }
+  app.setMapPhase(latest);
+  const stopMine = app.on("my-phase", (phase) => {
+    if (phase < latest) return;
+    stopMine(); stopChoice();
+    app.setMapPhase(null);
+  });
+  // Any subsequent phase choice belongs to the visitor, not this opening default.
+  const stopChoice = app.on("map-phase", () => { stopMine(); stopChoice(); });
+}
