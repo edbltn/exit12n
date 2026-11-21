@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { ROW_KINDS, doRow, goRow, paneFaults, paneHeadHtml, paneOutline, proposalRow, sectionHtml, switchInputRow, switchRow, valueRow } from "./78-build-a-pane";
+
+describe("the one header", () => {
+  const html = paneHeadHtml({ title: "Top proposals", place: "EXIT 12N", ids: { title: "panel-title", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
+  it("is the title, the place on the same line, a slot, then the close at the far end", () => {
+    const at = (s: string) => html.indexOf(s);
+    expect(at("pane-title")).toBeGreaterThan(-1);
+    expect(at("pane-title")).toBeLessThan(at("pane-place"));
+    expect(at("pane-place")).toBeLessThan(at("pane-slot"));
+    expect(at("pane-slot")).toBeLessThan(at("pane-close"));
+    expect(html).toMatch(/<h2 class="pane-title" id="panel-title">Top proposals<\/h2><span class="pane-place">EXIT 12N<\/span><\/div>/);
+  });
+  it("holds no Back and no Forward: they are the bar's", () => {
+    expect(html).not.toMatch(/back|forward/i);
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+  it("closes by an X with a name, the last thing in it", () => {
+    expect(html).toMatch(/<button type="button" class="icon-btn pane-close" id="panel-close" title="Close" aria-label="Close the panel">.*<\/button><\/header>$/);
+  });
+  it("escapes the title, and leaves the place out when there is none", () => {
+    const plain = paneHeadHtml({ title: "Tennis <court>" });
+    expect(plain).toContain("Tennis &lt;court&gt;");
+    expect(plain).not.toContain("pane-place");
+  });
+});
+
+describe("the one section", () => {
+  it("is its label, then its rows, then at most one quiet line", () => {
+    const html = sectionHtml({ label: "See", id: "menu-see", rows: [goRow({ label: "Top proposals" }), goRow({ label: "Hotspots" })], hint: "Where people agree" });
+    expect(html).toMatch(/^<section class="pane-section" id="menu-see"><h3 class="pane-label">See<\/h3><button/);
+    expect(html).toMatch(/<p class="pane-hint">Where people agree<\/p><\/section>$/);
+    expect(html.indexOf("Top proposals")).toBeLessThan(html.indexOf("Hotspots"));
+  });
+  it("has no label where the view's title already says it", () => {
+    expect(sectionHtml({ rows: [doRow({ label: "Log out" })] })).not.toContain("pane-label");
+  });
+  it("is not drawn with nothing in it", () => {
+    expect(sectionHtml({ label: "Admin", rows: [] })).toBe("");
+    expect(sectionHtml({ label: "Admin", rows: ["", ""] })).toBe("");
+    expect(sectionHtml({ label: "My votes", rows: [], hint: "Nothing yet" })).toContain("Nothing yet");
+  });
+});
+
+describe("the five rows", () => {
+  it("are a closed set", () => {
+    expect([...ROW_KINDS]).toEqual(["go", "do", "switch", "value", "proposal"]);
+  });
+  it("go: a button whose trail ends in a chevron, a value before it", () => {
+    const html = goRow({ id: "name-chip", label: "Amber Capybara", value: "Sign in" });
+    expect(html).toMatch(/^<button type="button" class="pane-row" data-kind="go" id="name-chip">/);
+    expect(html).toMatch(/<span class="label">Amber Capybara<\/span>/);
+    expect(html).toMatch(/<span class="trail"><span class="value">Sign in<\/span><svg[^>]*class="go"/);
+  });
+  it("do: a button with no trail", () => {
+    const html = doRow({ id: "log-out", label: "Log out" });
+    expect(html).toMatch(/^<button type="button" class="pane-row" data-kind="do" id="log-out">/);
+    expect(html).not.toContain('class="trail"');
+  });
+  it("switch: a button that says pressed or not, its trail the drawn switch", () => {
+    const on = switchRow({ id: "view-panel-mine", label: "Mine", hint: "My proposals and votes", on: true, value: "12" });
+    expect(on).toMatch(/data-kind="switch" id="view-panel-mine" aria-pressed="true"/);
+    expect(on).toMatch(/<span class="sub">My proposals and votes<\/span>/);
+    expect(on).toMatch(/<span class="trail"><span class="value">12<\/span><span class="sw"><\/span><\/span>/);
+    expect(switchRow({ label: "Others'", on: false })).toContain('aria-pressed="false"');
+  });
+  it("switch, over a checkbox: the box keeps its attributes and its tick", () => {
+    const html = switchInputRow({ label: "Trees", checked: true, inputAttrs: 'data-layer="trees"', valueHtml: '<span data-count="trees">867</span>' });
+    expect(html).toMatch(/^<label class="pane-row" data-kind="switch"><input type="checkbox" data-layer="trees" checked>/);
+    expect(html).toMatch(/<span class="trail"><span class="value"><span data-count="trees">867<\/span><\/span><span class="sw"><\/span><\/span><\/label>$/);
+    expect(switchInputRow({ label: "Buildings", checked: false })).not.toContain(" checked");
+  });
+  it("value: a label and what it is, nothing to press", () => {
+    const html = valueRow({ key: "Email", valueHtml: "maya@example.org", id: "account-email" });
+    expect(html).toBe('<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email</span><span class="val">maya@example.org</span></div>');
+  });
+  it("proposal: a rank where the list is ranked, its swatch, its name, its count, at most one small button after it", () => {
+    const html = proposalRow({ id: "top-row-1", attrs: 'data-id="a"', rank: 1, color: "#a00", name: "Tennis <court>", count: "+3", current: true });
+    expect(html).toMatch(/^<button type="button" class="pane-row" data-kind="proposal" id="top-row-1" data-id="a" aria-current="true">/);
+    expect(html).toMatch(/<span class="rank">1\.<\/span><span class="swatch" style="background:#a00" aria-hidden="true"><\/span>/);
+    expect(html).toContain("Tennis &lt;court&gt;");
+    expect(html).toMatch(/<span class="count">\+3<\/span>/);
+    const withEye = proposalRow({ color: "#a00", name: "Bench", by: "Maya", count: "0", actionHtml: '<button type="button" class="icon-btn eye" id="e"></button>' });
+    expect(withEye).toMatch(/^<div class="pane-row-with-action"><button type="button" class="pane-row" data-kind="proposal">/);
+    expect(withEye).toMatch(/<span class="by">Maya<\/span>/);
+    expect(withEye).toMatch(/<button type="button" class="icon-btn eye" id="e"><\/button><\/div>$/);
+  });
+  it("carry a class of their own for the checks that look for one", () => {
+    expect(proposalRow({ cls: "top-row", color: "#a00", name: "Bench", count: "0" })).toMatch(/class="pane-row top-row"/);
+    expect(goRow({ cls: "more-row about", label: "About this map" })).toMatch(/class="pane-row more-row about"/);
+  });
+});
+
+describe("a view is built only from sections and rows", () => {
+  const view = sectionHtml({ rows: [proposalRow({ color: "#a00", name: "Bench", count: "0" })] }) + sectionHtml({ label: "On the map", rows: [switchRow({ label: "Show every proposal", on: false })] });
+  it("outlines a view as its top-level parts and each section's parts", () => {
+    expect(paneOutline(view)).toEqual([
+      { tag: "section", cls: "pane-section", parts: [{ tag: "button", cls: "pane-row" }] },
+      { tag: "section", cls: "pane-section", parts: [{ tag: "h3", cls: "pane-label" }, { tag: "button", cls: "pane-row" }] },
+    ]);
+  });
+  it("finds no fault in one built from the system", () => {
+    expect(paneFaults(view)).toEqual([]);
+    expect(paneFaults(`<p class="pane-lead">A lane for buses only.</p><div class="pane-vote" id="cast"><button>−</button></div><div class="pane-actions"><button class="btn">Share</button></div>${view}`)).toEqual([]);
+  });
+  it("names what is not of the system: a stray block in the view, a stray block in a section", () => {
+    expect(paneFaults(`<div class="head"><b>x</b></div>${view}`)).toEqual(["div.head in the view"]);
+    expect(paneFaults(`<section class="pane-section"><h3 class="pane-label">X</h3><div class="rows list"><i>y</i></div></section>`)).toEqual(["div.rows in a section"]);
+    expect(paneFaults(`<details class="view-group"><summary>Proposals</summary></details>`)).toEqual(["details.view-group in the view"]);
+  });
+  it("lets a part another step fills stand, by name", () => {
+    expect(paneFaults(`<section class="pane-section"><div class="pane-part" id="describe-slot"><em>anything</em></div></section>`)).toEqual([]);
+    expect(paneFaults(`<section class="pane-section"><div class="pane-part"><em>anything</em></div></section>`)).toEqual(["div.pane-part with no id in a section"]);
+  });
+});

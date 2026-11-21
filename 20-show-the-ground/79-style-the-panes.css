@@ -1,0 +1,137 @@
+/* The pane system (Eric, 2026-11-21: "redesign the panes to all look the same", "consistent visual hierarchy and
+   sectioning"): the look of what 78-build-a-pane.ts builds. One window, one header (the title, the place's name on its
+   line, the close at the far end), sections (a quiet label, 24 px before each, none between its rows), five rows of one
+   layout (a lead, the words, a trail), and controls, the only things with a line round them. One typeface, four sizes,
+   three inks, one accent (links and a view's primary action); no cards, shadows, tints or lines between sections. The
+   family swatches are data and stay. Every size and space is a token of 90-style-the-page.css. */
+.pane {
+  /* one type scale: four sizes, each a token the page already has */
+  --type-display: var(--font-display);   /* 22: the vote's count, nothing else */
+  --type-title: var(--font-heading);     /* 18: a view's title */
+  --type-body: var(--font-body);         /* 15 (16 under a finger): rows, names, sentences, buttons, fields */
+  --type-quiet: var(--font-caption);     /* 11 (14 under a finger): section labels, explanations, units, the place's name */
+  /* three inks: --ink-strong, --ink and this */
+  --ink-quiet: color-mix(in srgb, var(--ink) 62%, transparent);
+  /* one spacing scale: --space-1, 2, 3, 4 and 6 (4, 8, 12, 16, 24) */
+  --pane-inset: var(--space-2);          /* the bar's own padding: the title stands under the logo's left edge */
+  --pane-row: var(--control-compact);    /* 32 (48 under a finger) */
+  --pane-gap: var(--space-6);            /* between two sections: 24, against 0 between two rows */
+  --pane-radius: 4px;                    /* the bar's corner, on every control */
+}
+@media (pointer: coarse) { .pane { --type-body: var(--font-secondary); } }
+
+/* ── the window ── */
+.pane { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 var(--pane-inset) var(--pane-inset);
+  background: var(--paper); color: var(--ink); border: 1px solid var(--plate-line); font: var(--weight-body) var(--type-body)/1.4 var(--font-main); overflow: hidden; }
+.pane-grab { display: none; }
+.pane-head { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--control-height); }
+.pane-titles { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); height: calc(var(--type-title) * 1.3); overflow: hidden; }
+.pane-title { flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0; font-size: var(--type-title); line-height: 1.3; font-weight: var(--weight-strong); color: var(--ink-strong);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the place's name: the window's heading, on the title's line, quiet; it goes to a second line, out of sight, before the title is cut */
+.pane-place { flex: none; margin-left: auto; font-size: var(--type-quiet); line-height: calc(var(--type-title) * 1.3); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-quiet); white-space: nowrap; }
+.pane-body { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+
+/* ── a section: its label, its rows; 24 before it, 0 between its rows ── */
+.pane-section { margin: 0; }
+.pane-body > * + .pane-section { margin-top: var(--pane-gap); }
+.pane-label { display: flex; align-items: center; margin: 0 0 var(--space-1); min-height: 16px; font-size: var(--type-quiet); font-weight: var(--weight-body); line-height: 1.45; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-quiet); }
+.pane-hint { margin: var(--space-1) 0 0; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
+.pane-lead { margin: 0; color: var(--ink); }
+.pane-lead + .pane-hint { margin-top: var(--space-1); }
+
+/* ── the five rows ── one layout: a lead (20 px: a swatch, an icon, a rank), the words, a trail */
+.pane-row { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; width: calc(100% + 2 * var(--pane-inset)); min-height: var(--pane-row);
+  margin: 0 calc(-1 * var(--pane-inset)); padding: 0 var(--pane-inset); border: 0; border-radius: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+button.pane-row, label.pane-row { cursor: pointer; }
+button.pane-row:hover, label.pane-row:hover, .pane-row.hover { background: var(--hover-bg); }
+.pane-row .lead { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
+.pane-row .main { flex: 1; min-width: 0; }
+.pane-row .label { display: block; color: var(--ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-row .label .by { color: var(--ink-quiet); margin-left: var(--space-2); }
+.pane-row .label .by::before { content: "by "; }
+.pane-row .sub { display: block; font-size: var(--type-quiet); line-height: 1.3; color: var(--ink-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-row:has(.sub) { min-height: calc(var(--pane-row) + 16px); }
+.pane-row .trail { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pane-row .trail .unit { color: var(--ink-quiet); }
+.pane-row .go { width: 18px; height: 18px; color: var(--ink-quiet); }
+.pane-row[aria-current="true"] .label { font-weight: var(--weight-strong); }
+.pane-row[disabled] { opacity: .4; }
+/* value: a fact. Its label in a column, the value after it, strong, free to wrap; nothing to press */
+.pane-row[data-kind="value"] { align-items: baseline; padding-top: 5px; padding-bottom: 5px; }
+.pane-row[data-kind="value"] .key { flex: none; width: var(--pane-key, 9ch); color: var(--ink); }
+.pane-row[data-kind="value"] .val { flex: 1; min-width: 0; color: var(--ink-strong); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.pane-row[data-kind="value"] .val .sub { display: block; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
+.pane-row[data-kind="value"] .val a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.pane-row[data-kind="value"]:has(.pane-field, .pane-choice, .pane-stepper, .btn) { align-items: center; padding-top: 0; padding-bottom: 0; }
+/* proposal: a rank where the list is ranked, its swatch (its icon, once the pins' set is in), its name, its count, at most one small action */
+.pane-row[data-kind="proposal"] .rank { width: 3ch; color: var(--ink-quiet); font-variant-numeric: tabular-nums; }
+.pane-row[data-kind="proposal"] .count { min-width: 4ch; text-align: right; color: var(--ink-strong); }
+.pane-row[data-kind="proposal"] .mark { min-width: 7ch; text-align: right; color: var(--ink); }   /* my vote, in words: for, against, linked */
+.pane-row-with-action { display: flex; align-items: center; }
+.pane-row-with-action > .pane-row { flex: 1; min-width: 0; width: auto; margin-right: 0; padding-right: var(--space-1); }
+.swatch { display: inline-block; width: 12px; height: 12px; margin: 0 4px; flex: none; border: 0; }
+.pane-hint .swatch { width: 9px; height: 9px; margin: 0 6px 0 0; vertical-align: baseline; }
+
+/* ── controls: the only things with a line round them ── */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); box-sizing: border-box; min-height: var(--pane-row); padding: 0 var(--space-3); border: 1px solid var(--plate-line);
+  border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; white-space: nowrap; cursor: pointer; }
+.btn.primary { border-color: var(--accent); color: var(--accent); }
+.btn[aria-expanded="true"], .btn[aria-pressed="true"] { border-color: var(--ink); }
+.btn.wide { width: 100%; }
+.pane-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.pane-actions .btn { flex: 1; }
+.icon-btn { flex: none; display: inline-grid; place-items: center; width: var(--pane-row); height: var(--pane-row); padding: 0; border: 0; border-radius: var(--pane-radius); background: none; color: var(--ink); cursor: pointer; }
+.icon-btn svg, .pane-row .lead svg { width: 18px; height: 18px; }
+.icon-btn[disabled] { opacity: .3; }
+.pane-field { flex: 1; min-width: 0; box-sizing: border-box; height: var(--pane-row); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; }
+textarea.pane-field { height: auto; padding: 6px var(--space-2); line-height: 1.45; resize: none; width: 100%; }
+/* the switch: drawn, never a tick, an eye or a checkbox */
+.sw { position: relative; flex: none; box-sizing: border-box; width: 36px; height: 20px; border: 1px solid var(--ink-quiet); border-radius: var(--pane-radius); }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; box-sizing: border-box; width: 12px; height: 12px; border: 1px solid var(--ink-quiet); border-radius: 2px; }
+[aria-pressed="true"] > .trail .sw, [aria-checked="true"] > .trail .sw, input:checked ~ .trail .sw { border-color: var(--ink-strong); }
+[aria-pressed="true"] > .trail .sw::after, [aria-checked="true"] > .trail .sw::after, input:checked ~ .trail .sw::after { left: 19px; border-color: var(--ink-strong); background: var(--ink-strong); }
+.pane-row input[type="checkbox"] { position: absolute; opacity: 0; pointer-events: none; }
+.pane-choice { display: inline-flex; }
+.pane-choice .btn { border-radius: 0; }
+.pane-choice .btn:first-child { border-radius: var(--pane-radius) 0 0 var(--pane-radius); }
+.pane-choice .btn:last-child { border-radius: 0 var(--pane-radius) var(--pane-radius) 0; }
+.pane-choice .btn + .btn { border-left: 0; }
+.pane-choice .btn[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.pane-stepper { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.pane-stepper .icon-btn { border: 1px solid var(--plate-line); }
+.pane-stepper { border: 0; margin: 0; font-size: inherit; }
+input[type="range"].slider { flex: 1; min-width: 0; margin: 0; accent-color: var(--ink-strong); }
+/* the vote: the view's primary action is +, the page's one accent */
+.pane-vote { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
+.pane-vote .btn { width: 56px; min-height: var(--control-height); padding: 0; }
+.pane-vote .btn svg { width: 20px; height: 20px; }
+.pane-vote .up { border-color: var(--accent); color: var(--accent); }
+.pane-vote .up[aria-pressed="true"] { background: var(--accent); color: var(--paper); }
+.pane-vote .down[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
+.pane-vote .count { min-width: 3.2ch; text-align: center; font-size: var(--type-display); font-weight: var(--weight-strong); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.pane-vote .tally { margin-left: auto; font-size: var(--type-quiet); color: var(--ink-quiet); text-align: right; }
+a.link, .link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+
+/* ── the suggestion: the window's slot, between the header and the view ── */
+.pane-suggest { flex: none; margin: 0 0 var(--pane-gap); }
+.pane-suggest .pane-label { justify-content: space-between; }
+.pane-suggest .pane-label .icon-btn { width: var(--pane-row); height: 24px; margin: -4px 0; color: var(--ink-quiet); }
+.pane-suggest .pane-label .icon-btn svg { width: 14px; height: 14px; }
+.pane-suggest .what { margin: 0; color: var(--ink-strong); }
+.pane-suggest .why { margin: 2px 0 0; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
+.pane-suggest .pane-actions { margin-top: var(--space-2); }
+.pane-suggest .pane-actions .btn { flex: none; }
+
+/* the colour key: data, two columns */
+.key-grid { display: grid; grid-template-columns: 1fr; margin: 0; padding: 0; list-style: none; }
+.key-grid li { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.build-line { margin: var(--pane-gap) 0 0; font-size: var(--type-quiet); color: var(--ink-quiet); }
+
+/* ── a phone: the same window as the one sheet at the bottom ── */
+@media (pointer: coarse) {
+  .pane-grab { display: block; flex: none; height: 16px; margin: 0 calc(-1 * var(--pane-inset)); }
+  .pane-grab::after { content: ""; display: block; width: 40px; height: 4px; margin: 7px auto 0; border-radius: 2px; background: var(--ink); opacity: .4; }
+  .pane-head { min-height: 44px; }
+  .key-grid li { min-height: 28px; }
+}

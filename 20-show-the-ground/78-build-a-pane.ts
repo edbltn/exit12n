@@ -1,0 +1,170 @@
+// One system for every pane (Eric, 2026-11-21: "redesign the panes to all look the same", "consistent visual hierarchy
+// and sectioning"). A pane is the window under the bar, or a picker that hangs from what was pressed; whatever it shows
+// is built from three things, and this file is their markup:
+//   the one header: the view's title, the place's name on the same line (quiet, the window's heading; it gives way to a
+//     long title), a slot for a step's own small button, and the close, an X at the far end. Back and Forward are the
+//     bar's, never the header's.
+//   the one section: a quiet label (none where the title already says it), its rows, at most one quiet line after them.
+//     24 px stand before a section and none between its rows, and no line is drawn between two.
+//   five rows, each one layout (a lead, the words, a trail): go (opens another view: a chevron), do (acts at once: no
+//     trail), switch (on or off, here: the drawn switch), value (a fact, or the field that changes it in place) and
+//     proposal (one proposal in a list: a rank where the list is ranked, its swatch, its name, its count, at most one
+//     small button after it).
+// Pure: strings in, markup out, text escaped here. `paneFaults` says what in a view's markup is not of the system, so
+// each view's test can hold it to these parts. The look is 79-style-the-panes.css.
+
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
+const icon = (body: string, cls = ""): string => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${cls ? ` class="${cls}"` : ""}>${body}</svg>`;
+/** The system's own glyphs, on the bar's grid and at its weight: the close, and the chevron of a row that opens a view. */
+export const PANE_ICONS = {
+  close: icon(`<path d="M4 4l10 10M14 4 4 14"/>`),
+  go: icon(`<path d="M7 4l5 5-5 5"/>`, "go"),
+} as const;
+
+/** The five rows: the whole set. */
+export const ROW_KINDS = ["go", "do", "switch", "value", "proposal"] as const;
+export type RowKind = (typeof ROW_KINDS)[number];
+
+export interface HeadOptions {
+  title: string;
+  /** The place's name, the window's heading ("EXIT 12N"); none on a picker. */
+  place?: string | null;
+  ids?: { head?: string; title?: string; place?: string; slot?: string; close?: string };
+  /** What the close says to a screen reader ("Close the panel"). */
+  closeLabel?: string;
+}
+/** The one header: title, place, slot, close, in that order. */
+export function paneHeadHtml(o: HeadOptions): string {
+  const id = (k: keyof NonNullable<HeadOptions["ids"]>) => (o.ids?.[k] ? ` id="${esc(o.ids[k]!)}"` : "");
+  return `<header class="pane-head"${id("head")}><div class="pane-titles"><h2 class="pane-title"${id("title")}>${esc(o.title)}</h2>`
+    + (o.place ? `<span class="pane-place"${id("place")}>${esc(o.place)}</span>` : "")
+    + `</div><span class="pane-slot"${id("slot")}></span>`
+    + `<button type="button" class="icon-btn pane-close"${id("close")} title="Close" aria-label="${esc(o.closeLabel ?? "Close")}">${PANE_ICONS.close}</button></header>`;
+}
+
+export interface SectionOptions {
+  /** The quiet label; none where the view's title already says it. */
+  label?: string | null;
+  id?: string;
+  /** The rows' markup (an empty string is a row that is not there). */
+  rows: readonly string[];
+  /** One quiet line after the rows (an explanation, or what to say when there are none). */
+  hint?: string | null;
+  hintId?: string;
+}
+/** The one section. With no row and no line it is not drawn. */
+export function sectionHtml(o: SectionOptions): string {
+  const rows = o.rows.filter(Boolean);
+  if (!rows.length && !o.hint) return "";
+  return `<section class="pane-section"${o.id ? ` id="${esc(o.id)}"` : ""}>${o.label ? `<h3 class="pane-label">${esc(o.label)}</h3>` : ""}${rows.join("")}`
+    + (o.hint ? `<p class="pane-hint"${o.hintId ? ` id="${esc(o.hintId)}"` : ""}>${esc(o.hint)}</p>` : "") + `</section>`;
+}
+
+interface RowBase {
+  id?: string;
+  /** A class of the row's own, after `pane-row` (the checks' and the steps' old names: "top-row", "more-row about"). */
+  cls?: string;
+  /** More attributes, as markup (`data-id="…"`, `title="…"`). */
+  attrs?: string;
+  label: string;
+  /** One quiet line under the label. */
+  hint?: string;
+  /** What stands before the words, as markup (an icon, a swatch). */
+  leadHtml?: string;
+}
+const open = (tag: string, kind: RowKind, o: { id?: string; cls?: string; attrs?: string }, more = "", last = ""): string =>
+  `<${tag}${tag === "button" ? ` type="button"` : ""} class="pane-row${o.cls ? ` ${o.cls}` : ""}" data-kind="${kind}"${o.id ? ` id="${esc(o.id)}"` : ""}${more}${o.attrs ? ` ${o.attrs}` : ""}${last}>`;
+const words = (o: RowBase, labelHtml = esc(o.label)): string =>
+  `${o.leadHtml ? `<span class="lead">${o.leadHtml}</span>` : ""}<span class="main"><span class="label">${labelHtml}</span>${o.hint ? `<span class="sub">${esc(o.hint)}</span>` : ""}</span>`;
+const trailValue = (text?: string, html?: string): string => (html ? `<span class="value">${html}</span>` : text ? `<span class="value">${esc(text)}</span>` : "");
+
+/** Go somewhere: opens another view. Its trail ends in a chevron; a value may stand before it. */
+export function goRow(o: RowBase & { value?: string; valueHtml?: string }): string {
+  return `${open("button", "go", o)}${words(o)}<span class="trail">${trailValue(o.value, o.valueHtml)}${PANE_ICONS.go}</span></button>`;
+}
+/** Do something: acts at once. No trail. */
+export function doRow(o: RowBase): string {
+  return `${open("button", "do", o)}${words(o)}</button>`;
+}
+/** Switch: on or off, here. A button that says whether it is pressed; its trail is the drawn switch, a count before it. */
+export function switchRow(o: RowBase & { on: boolean; value?: string; valueHtml?: string }): string {
+  return `${open("button", "switch", o, ` aria-pressed="${o.on}"`)}${words(o)}<span class="trail">${trailValue(o.value, o.valueHtml)}<span class="sw"></span></span></button>`;
+}
+/** Switch, over a checkbox (the layers: their boxes keep their attributes, their tick and their change event). */
+export function switchInputRow(o: RowBase & { checked: boolean; inputAttrs?: string; value?: string; valueHtml?: string }): string {
+  return `${open("label", "switch", o)}<input type="checkbox"${o.inputAttrs ? ` ${o.inputAttrs}` : ""}${o.checked ? " checked" : ""}>${words(o)}<span class="trail">${trailValue(o.value, o.valueHtml)}<span class="sw"></span></span></label>`;
+}
+/** Value: a fact, its label in a column and what it is after it (markup: text, a link, or the field that changes it). */
+export function valueRow(o: { key: string; valueHtml: string; id?: string; cls?: string; attrs?: string }): string {
+  return `${open("div", "value", o)}<span class="key">${esc(o.key)}</span><span class="val">${o.valueHtml}</span></div>`;
+}
+export interface ProposalRowOptions {
+  id?: string; cls?: string; attrs?: string;
+  /** Its place in a ranked list. */
+  rank?: number;
+  /** Its colour (the family's, a datum), until the pins' icon stands there. */
+  color: string;
+  name: string;
+  /** By whom, quiet, after the name. */
+  by?: string;
+  /** Its count as words ("+3", "+5, 2 inherited", "4 people"). */
+  count: string;
+  /** My mark after the count, as markup. */
+  markHtml?: string;
+  /** The one open now. */
+  current?: boolean;
+  /** At most one small button after the row (the eye, the trash, the conditional +), as markup. */
+  actionHtml?: string;
+}
+/** Proposal: one proposal in a list. */
+export function proposalRow(o: ProposalRowOptions): string {
+  const row = open("button", "proposal", o, "", o.current ? ` aria-current="true"` : "")
+    + `<span class="lead">${o.rank !== undefined ? `<span class="rank">${o.rank}.</span>` : ""}<span class="swatch" style="background:${esc(o.color)}" aria-hidden="true"></span></span>`
+    + `<span class="main"><span class="label"><span class="name">${esc(o.name)}</span>${o.by ? `<span class="by">${esc(o.by)}</span>` : ""}</span></span>`
+    + `<span class="trail"><span class="count">${esc(o.count)}</span>${o.markHtml ?? ""}</span></button>`;
+  return o.actionHtml ? `<div class="pane-row-with-action">${row}${o.actionHtml}</div>` : row;
+}
+
+// ── holding a view to the system ───────────────────────────────────────────────────────────────
+export interface OutlinePart { tag: string; cls: string; id?: string; parts?: OutlinePart[] }
+const VOID = new Set(["input", "img", "br", "hr", "path", "circle", "rect", "line", "polyline", "polygon", "ellipse", "use", "source", "meta", "link"]);
+/** A view's markup as its top-level elements (tag, first class, id) and, for each section, the section's own. The
+ *  markup is this app's own (well nested, attributes quoted); text and comments are passed over. */
+export function paneOutline(html: string): OutlinePart[] {
+  const top: OutlinePart[] = [];
+  const stack: { part: OutlinePart | null; tag: string }[] = [];
+  const tagRe = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*)\s*(\/?)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(html))) {
+    if (m[1]) { // a closing tag: back out to its opener
+      for (let i = stack.length - 1; i >= 0; i--) if (stack[i]!.tag === m[1]!.toLowerCase()) { stack.length = i; break; }
+      continue;
+    }
+    if (!m[2]) continue;
+    const tag = m[2].toLowerCase(), attrs = m[3] ?? "";
+    const cls = /\bclass\s*=\s*"([^"]*)"/.exec(attrs)?.[1]?.trim().split(/\s+/)[0] ?? "", id = /\bid\s*=\s*"([^"]*)"/.exec(attrs)?.[1];
+    const depth = stack.length;
+    let part: OutlinePart | null = null;
+    if (depth === 0) { part = { tag, cls, ...(id ? { id } : {}) }; top.push(part); }
+    else if (depth === 1 && stack[0]!.part?.cls === "pane-section") { part = { tag, cls, ...(id ? { id } : {}) }; (stack[0]!.part.parts ??= []).push(part); }
+    if (!m[4] && !VOID.has(tag)) stack.push({ part, tag });
+  }
+  return top;
+}
+/** What a view may hold beside its sections: one sentence of what it is, a quiet line, the vote, a row of buttons, the build line. */
+const IN_A_VIEW = new Set(["pane-section", "pane-lead", "pane-hint", "pane-vote", "pane-actions", "build-line", "pane-part"]);
+/** What a section may hold: its label, its rows, a quiet line, a row of buttons, the colour key, and a part another step fills. */
+const IN_A_SECTION = new Set(["pane-label", "pane-row", "pane-row-with-action", "pane-hint", "pane-actions", "key-grid", "pane-part"]);
+/** What in a view's markup is not of the system: each as "tag.class in the view" or "… in a section". None: []. */
+export function paneFaults(html: string): string[] {
+  const faults: string[] = [];
+  const check = (p: OutlinePart, allowed: Set<string>, where: string) => {
+    if (!allowed.has(p.cls)) faults.push(`${p.tag}${p.cls ? `.${p.cls}` : ""} in ${where}`);
+    else if (p.cls === "pane-part" && !p.id) faults.push(`${p.tag}.pane-part with no id in ${where}`);
+  };
+  for (const p of paneOutline(html)) {
+    check(p, IN_A_VIEW, "the view");
+    for (const c of p.parts ?? []) check(c, IN_A_SECTION, "a section");
+  }
+  return faults;
+}
