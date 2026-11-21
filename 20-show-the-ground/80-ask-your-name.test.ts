@@ -159,7 +159,7 @@ describe("who I am is one view of the window, in the panes' one system (Eric, 20
     // it never says why to sign in (Eric: "that's obvious / implied")
     expect(html).not.toMatch(/votes follow|every device|save your votes/i);
   });
-  it("signed in: You with the name and the email, my votes, then Account: Log out, and Admin for the admin alone", async () => {
+  it("signed in: You with the name and the email, my votes, then Account: Log out, and for the admin alone the Admin section's place (85 fills it)", async () => {
     const { accountViewHtml } = await import("./80-ask-your-name");
     const { paneFaults } = await import("./78-build-a-pane");
     const html = accountViewHtml(signedIn);
@@ -168,8 +168,12 @@ describe("who I am is one view of the window, in the panes' one system (Eric, 20
     expect(html).toMatch(/<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email<\/span><span class="val" title="maya@example\.org">maya@example\.org<\/span><\/div>/);
     expect(html.indexOf('id="account-votes"')).toBeLessThan(html.indexOf('id="log-out"'));
     expect(html).toMatch(/<h3 class="pane-label">Account<\/h3><button type="button" class="pane-row" data-kind="do" id="log-out"[^>]*>.*Log out/);
-    expect(html).not.toContain("account-admin");
-    expect(accountViewHtml({ ...signedIn, admin: true })).toMatch(/<button type="button" class="pane-row" data-kind="go" id="account-admin">.*Admin/);
+    expect(html).not.toMatch(/account-admin|Admin/);
+    const admin = accountViewHtml({ ...signedIn, admin: true });
+    expect(admin).toMatch(/<div class="pane-part" id="account-admin"><\/div>$/);   // the foot of the view, after Log out
+    expect(admin.indexOf('id="log-out"')).toBeLessThan(admin.indexOf('id="account-admin"'));
+    expect(admin).not.toContain('data-kind="go"');                                  // no row that opens another view
+    expect(paneFaults(admin)).toEqual([]);
   });
   it("where the server cannot sign anyone in, there is no button for it: my name and my votes are still mine", async () => {
     const { accountViewHtml } = await import("./80-ask-your-name");

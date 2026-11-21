@@ -464,10 +464,10 @@ describe("the window's one header (Eric, 2026-11-21: every pane the same; Back a
   });
 });
 
-describe("About this map, How to move the view and Admin are views of the window too (Eric, 2026-11-21)", () => {
+describe("About this map and How to move the view are views of the window too (Eric, 2026-11-21)", () => {
   const idOf = () => null, linkOf = () => null;
   it("each has its address and comes back from it", () => {
-    for (const kind of ["about", "help", "admin"] as const) {
+    for (const kind of ["about", "help"] as const) {
       const url = addressOf({ kind }, "https://x.test/?view=1", linkOf);
       expect(new URL(url).searchParams.get("panel")).toBe(kind);
       expect(viewOfAddress(new URL(url).search, idOf)).toEqual({ kind });
@@ -476,8 +476,11 @@ describe("About this map, How to move the view and Admin are views of the window
   it("each has its title, and opens whole on a phone", () => {
     expect(panelTitle({ kind: "about" }, null)).toBe("About this map");
     expect(panelTitle({ kind: "help" }, null)).toBe("How to move the view");
-    expect(panelTitle({ kind: "admin" }, null)).toBe("Admin");
-    for (const kind of ["about", "help", "admin"] as const) expect(defaultDetent({ kind }, true)).toBe("open");
+    for (const kind of ["about", "help"] as const) expect(defaultDetent({ kind }, true)).toBe("open");
+  });
+  it("there is no Admin view: an old link to it lands on the account view, which holds the admin's controls", () => {
+    expect(viewOfAddress("?panel=admin", idOf)).toEqual({ kind: "account" });
+    expect(panelTitle({ kind: "account" }, null)).toBe("Account");
   });
   it("the account view is where my votes are: its title when signed in is Account, and Mine's address still names a view", () => {
     expect(panelTitle({ kind: "account" }, null)).toBe("Account");
@@ -495,4 +498,16 @@ describe("the sign-in view on a phone (Eric, 2026-11-21: it opens by itself on a
 
 it("keeps an admin's turn-zero address", () => {
   expect(viewOfAddress("?panel=top&phase=0", () => null)).toEqual({ kind: "top", phase: 0 });
+});
+
+describe("Back and Forward are icons, never blank squares (Eric, 2026-11-21: 'the back and forward buttons don't have the < > arrows anymore')", () => {
+  it("each holds an SVG chevron, since the bar's square sets font-size: 0 and would hide a text glyph", async () => {
+    const { panelHeadHtml } = await import("./61-keep-the-panel");
+    const html = panelHeadHtml(null);
+    for (const id of ["panel-back", "panel-forward"]) {
+      const m = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>(.*?)</button>`));
+      expect(m, id).not.toBeNull();
+      expect(m![1], id).toMatch(/^<svg [^>]*><path d="[^"]+"[^>]*\/><\/svg>$/);
+    }
+  });
 });
