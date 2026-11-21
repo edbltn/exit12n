@@ -560,3 +560,5 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 New Exit 12N visitors open at the latest phase. That automatic view follows their own phase once their placements catch up, so undo/redo cannot leave a new vote hidden in an older opening phase. Choosing a phase explicitly keeps that choice. This also covers the 11/21 staging integration's redo regression; Riverside is unchanged.
 
 - Exit 12N's renderer and picker share immutable startup downloads instead of fetching the larger restored site/street data repeatedly; each reader still gets its own data, and failed downloads retry (Eric, 11/21).
+
+- Exit 12N production JSON downloads use lossless gzip copies; early metadata and later readers receive the exact original data, with no geography or picture change. Development and Riverside keep their existing transport (Eric, 11/21).
