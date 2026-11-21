@@ -129,3 +129,42 @@ def test_http_turn_zero_and_explicit_placement_undo_redo(client):
     assert c.get('/api/me', headers=A).json()['phase'] == 1
     assert c.post('/api/submissions/' + sub['id'] + '/vote', json={'dir':0}, headers=A).status_code == 200
     assert c.get('/api/me', headers=A).json()['phase'] == 1
+
+
+
+def _mine(c, sid):
+    """My direct votes on a proposal, and the linked votes it counts, as the page reads them."""
+    row = next(s for s in c.get("/api/submissions").json() if s["id"] == sid)
+    me = c.get("/api/me", headers=A).json()["userId"]
+    return [v["dir"] for v in row["votes"] if v["voterId"] == me], row["conditionalVotes"]
+
+
+def test_a_voted_proposal_toggled_off_and_on_in_a_joint_goes_from_direct_to_linked(client):
+    """The joint view's switch (Eric, 11/21): a direct + shows toggled, off takes it back, on again casts a linked vote."""
+    c, api = client
+    c.post("/api/submissions", json=SUB, headers=A)                                 # my placement carries my +
+    c.post("/api/submissions", json={**SUB, "id": "proposal-0002"}, headers=B)
+    joint = c.post("/api/joints", json={"members": ["proposal-0001", "proposal-0002"]}, headers=A).json()
+    assert _mine(c, "proposal-0001") == ([1], 0)
+    assert c.post("/api/submissions/proposal-0001/vote", json={"dir": 0}, headers=A).status_code == 200   # off
+    assert _mine(c, "proposal-0001") == ([], 0)
+    on = c.put(f"/api/joints/{joint['id']}/votes", json={"submissionIds": ["proposal-0001"], "dir": 1}, headers=A)   # on again
+    assert on.status_code == 200
+    assert [v["submissionId"] for v in on.json()["votes"]] == ["proposal-0001"]
+    assert _mine(c, "proposal-0001") == ([], 1)                                     # linked, not direct
+    off = c.put(f"/api/joints/{joint['id']}/votes", json={"submissionIds": ["proposal-0001"], "dir": 0}, headers=A)
+    assert off.json()["votes"] == [] and _mine(c, "proposal-0001") == ([], 0)
+    assert c.get("/api/joints").json() == [off.json()]                              # the joint itself stays
+
+
+def test_a_direct_and_a_linked_vote_stand_side_by_side_and_each_is_taken_back_on_its_own(client):
+    c, api = client
+    c.post("/api/submissions", json=SUB, headers=A)
+    c.post("/api/submissions", json={**SUB, "id": "proposal-0002"}, headers=B)
+    joint = c.post("/api/joints", json={"members": ["proposal-0001", "proposal-0002"]}, headers=A).json()
+    c.put(f"/api/joints/{joint['id']}/votes", json={"submissionIds": ["proposal-0001"], "dir": 1}, headers=A)
+    assert _mine(c, "proposal-0001") == ([1], 1)
+    c.post("/api/submissions/proposal-0001/vote", json={"dir": 0}, headers=A)
+    assert _mine(c, "proposal-0001") == ([], 1)
+    c.put(f"/api/joints/{joint['id']}/votes", json={"submissionIds": ["proposal-0001"], "dir": 0}, headers=A)
+    assert _mine(c, "proposal-0001") == ([], 0)

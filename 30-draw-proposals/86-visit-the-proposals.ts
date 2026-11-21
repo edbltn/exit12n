@@ -14,7 +14,7 @@ import { flightMs, motionReduced } from "@show-the-ground/37-fly-the-camera";
 import { FEATURES } from "@show-the-ground/12-know-the-area";
 import { escapeHtml, nameThePanelWith, renderKeepingFocus, type Chrome } from "@show-the-ground/70-lay-out-the-chrome";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
-import { netVotes as netOf, jointOf, type Joint, type Me } from "@vote-on-proposals/20-describe-a-submission";
+import { netVotes as netOf, type Joint, type Me } from "@vote-on-proposals/20-describe-a-submission";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { typeColor } from "@vote-on-proposals/12-group-the-types";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -26,7 +26,7 @@ import { chooseSuggestions } from "./67-choose-the-suggestions";
 import { holdThePick } from "./67-hold-the-pick";
 import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
-import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
+import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, togglePlan, toggleState, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
 import { AreasOf } from "./69-find-the-areas";
@@ -522,12 +522,22 @@ function wireThePanel(w: PanelWiring): Visits {
     const members = view.ids.map(byId).filter((s): s is Submission => !!s);
     const got = myVotesIn(view.ids, subs(), joints, me, tools.topMap?.() ?? null);
     const rows = members.map((s) => row(s, got.marks[s.id] ?? { kind: "none" }));
-    const own = jointOf(joints, view.ids);
-    const allVoted = !!own && view.ids.every((id) => own.votes.some((v) => v.voterId === me && v.submissionId === id));
+    // the joints that hold the whole selection: a linked vote in any of them is my linked vote on a member here
+    const holding = joints.filter((j) => view.ids.every((id) => j.members.includes(id)));
+    const stateOf = (id: string) => toggleState(me, byId(id) ?? undefined, holding);
+    const allVoted = members.length > 0 && members.every((s) => stateOf(s.id).on);   // a vote of either kind counts as toggled (Eric, 2026-11-21)
     renderKeepingFocus(jointHost, jointViewHtml({ rows, note: got.note, allVoted, circle: FEATURES.conditionalMarker }));
-    const cast = (members: readonly string[], dir: 1 | 0) => { if (!tools.voteJoint) return; void tools.voteJoint(view.ids, members, dir).then(renderJoint, (e: unknown) => report(e, "Voting together")); };
-    jointHost.querySelector("#joint-all")?.addEventListener("click", () => cast(view.ids, allVoted ? 0 : 1));
-    jointHost.querySelectorAll<HTMLButtonElement>("[data-cond]").forEach((b) => b.addEventListener("click", () => cast([b.dataset.cond!], b.getAttribute("aria-pressed") === "true" ? 0 : 1)));
+    /** Flip the switches of `ids`: on takes back what is there, direct or linked; off casts a linked vote (counts if a partner wins), the linked ones in one write. */
+    const flip = async (ids: readonly string[]): Promise<void> => {
+      const plans = ids.map((id) => ({ id, steps: togglePlan(stateOf(id)) }));
+      for (const p of plans) if (p.steps.includes("unvote")) await tools.voteOn(p.id, 0);
+      for (const p of plans) if (p.steps.includes("unlink")) for (const j of holding.filter((x) => x.votes.some((v) => v.voterId === me && v.submissionId === p.id))) await tools.voteJoint?.(j.members, [p.id], 0);
+      const link = plans.filter((p) => p.steps.includes("link")).map((p) => p.id);
+      if (link.length) await tools.voteJoint?.(view.ids, link, 1);
+    };
+    const run = (ids: readonly string[]) => { void flip(ids).then(renderJoint, (e: unknown) => report(e, "Voting together")); };
+    jointHost.querySelector("#joint-all")?.addEventListener("click", () => run(members.filter((s) => stateOf(s.id).on === allVoted).map((s) => s.id)));
+    jointHost.querySelectorAll<HTMLButtonElement>("[data-cond]").forEach((b) => b.addEventListener("click", () => run([b.dataset.cond!])));
     jointHost.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.open!).catch((e: unknown) => report(e, "Opening the proposal")); }));
   }
   /** Under the card's vote row, a quiet line when my vote on this proposal is conditional ("Linked to Food truck: counts if it wins"; the vote row itself says not voted); tapping it selects that group. The card re-renders whole, so

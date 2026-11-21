@@ -116,11 +116,32 @@ const rowHtml = (r: MemberRow, circle: boolean, actionHtml = "") =>
  *  switch for my conditional + on that member alone. A direct vote stays in each proposal's own view, one tap away. */
 export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; allVoted: boolean; circle: boolean }): string {
   const note = noteWords(o.note);
-  const members = o.rows.map((r) => rowHtml(r, o.circle,
-    `<button type="button" class="icon-btn cond-toggle" data-cond="${escapeHtml(r.id)}" aria-pressed="${r.mark.kind === "conditional"}" title="${r.mark.kind === "conditional" ? "Take back your conditional +" : "Vote + on this one, conditional on the others"}" aria-label="Conditional + for ${escapeHtml(r.name)}"><span class="sw"></span></button>`));
+  const members = o.rows.map((r) => {
+    const on = r.mark.kind === "conditional" || (r.mark.kind === "direct" && r.mark.dir === 1);   // a vote I already cast, of either kind, shows toggled (Eric, 2026-11-21)
+    return rowHtml(r, o.circle,
+      `<button type="button" class="icon-btn cond-toggle" data-cond="${escapeHtml(r.id)}" aria-pressed="${on}" title="${on ? "Take your vote back" : "Vote for it, linked: it counts if another of these wins"}" aria-label="Your vote for ${escapeHtml(r.name)}"><span class="sw"></span></button>`);
+  });
   return `<div class="pane-actions peek-keep" id="joint-vote"><button type="button" class="btn primary wide" id="joint-all" aria-pressed="${o.allVoted}">${o.allVoted ? "Take back my votes" : "Vote for all together"}</button></div>`
     + (note ? `<p class="pane-hint" id="joint-note">${escapeHtml(note)}</p>` : "")
     + sectionHtml({ label: "Selected", id: "joint-members", rows: members, hint: JOINT_HELP, hintId: "joint-help" });
+}
+
+/** What I have on one member of a joint: my direct vote (+1, −1 or none), my linked vote in any of the joints given (the
+ *  ones holding the whole selection), and whether the switch reads on (a + of either kind; a − does not). */
+export interface ToggleState { direct: 1 | -1 | 0; linked: boolean; on: boolean }
+export function toggleState(me: string, sub: MySub | undefined, joints: readonly MyJoint[]): ToggleState {
+  const v = sub?.votes.find((x) => x.voterId === me && (x.dir === 1 || x.dir === -1));
+  const direct = v ? (v.dir as 1 | -1) : 0;
+  const linked = !!sub && joints.some((j) => j.votes.some((x) => x.voterId === me && x.submissionId === sub.id));
+  return { direct, linked, on: direct === 1 || linked };
+}
+/** What pressing a member's switch writes, in order: "unvote" takes my direct vote back, "unlink" my linked vote in this
+ *  joint, "link" casts the linked vote (counts if another member wins). On takes back whatever is there, whichever kind;
+ *  off casts a linked vote, never a direct one, after clearing a − (a − and a linked + do not stand together). */
+export type ToggleStep = "unvote" | "unlink" | "link";
+export function togglePlan(s: ToggleState): ToggleStep[] {
+  if (s.on) return [...(s.direct === 1 ? ["unvote" as const] : []), ...(s.linked ? ["unlink" as const] : [])];
+  return [...(s.direct === -1 ? ["unvote" as const] : []), "link"];
 }
 /** What a linked vote is, under the selected. */
 const JOINT_HELP = "Each vote here is linked: it counts only if another of these proposals wins. Vote for all together to link them both ways; a proposal can show 0 votes until then.";
