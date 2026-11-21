@@ -564,3 +564,5 @@ New Exit 12N visitors open at the latest phase. That automatic view follows thei
 - Exit 12N production JSON downloads use lossless gzip copies; early metadata and later readers receive the exact original data, with no geography or picture change. Development and Riverside keep their existing transport (Eric, 11/21).
 
 - Exit 12N production street buffers group matching bytes before gzip and restore the original buffers before drawing. Every vertex, triangle, class and delta survives unchanged; prefetch uses the packed filenames (Eric, 11/21).
+
+- Exit 12N bridge coverage skips distant deck polygons and stops once the existing 10 m threshold is satisfied, preserving all bridge/deck choices while shortening startup (Eric, 11/21).
