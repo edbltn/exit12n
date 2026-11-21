@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
-import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
+import { MODELS, ModelKit, PAD_ORDER, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { DRAPE_LIFT_M, GhostObjectPool, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
@@ -415,6 +415,31 @@ describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the 
     }
   });
 
+  it("stands what is on a soft area on its surface, DRAPE_LIFT_M over the ground, not under it", () => {
+    for (const [id, w] of [["pollinator-meadow", 24], ["picnic-area", 14], ["dog-run", 14]] as const) {
+      const obj = pointObject(fakeKit().kit, id, w, id === "dog-run" ? "square" : "circle");
+      const riders = obj.children.filter((c) => !c.userData.drape);
+      expect(riders.length, id).toBeGreaterThan(0);
+      const rest = new Map(riders.map((c) => [c, c.position.y]));
+      standAt(obj, () => 0, 0, 0, 0);
+      for (const [c, y0] of rest) expect(c.position.y, `${id}: ${c.name || c.type}`).toBeCloseTo(y0 + DRAPE_LIFT_M, 6);
+      standAt(obj, () => 0, 0, 0, 40); // stood again, it does not rise again
+      for (const [c, y0] of rest) expect(c.position.y, `${id}: ${c.name || c.type}`).toBeCloseTo(y0 + DRAPE_LIFT_M, 6);
+    }
+  });
+
+  it("draws a pad's meshes after every draped surface (15's PAD_ORDER), so it shows over a lawn or a path", () => {
+    for (const [id, w] of [["basketball-court", 14], ["add-pedestrian-plaza", 12]] as const) {
+      const pad = footed(pointObject(fakeKit().kit, id, w, "square"), id, "a-drawing");
+      expect(pad.userData.footing, id).toBe("pad");
+      let meshes = 0;
+      pad.traverse((o) => { if ((o as Mesh).isMesh && !o.userData.draped) { meshes++; expect(o.renderOrder, `${id}: ${o.name || o.type}`).toBe(PAD_ORDER); } });
+      expect(meshes, id).toBeGreaterThan(1);
+    }
+    const bench = footed(pointObject(fakeKit().kit, "add-bench", 1.8, "square"), "add-bench", "b");
+    bench.traverse((o) => expect(o.renderOrder).toBe(0)); // furniture is drawn as it was
+  });
+
   it("keeps a court flat on its pad, over the highest ground under it, with its skirt down the bank", () => {
     const court = pointObject(fakeKit().kit, "tennis-court", 30, "square");
     court.userData.feet = feetOf(court);
@@ -439,7 +464,7 @@ describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the 
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(body.matrixWorld); const d = v.y - groundUnder(v); lo = Math.min(lo, d); hi = Math.max(hi, d); }
     expect(lo).toBeGreaterThan(-0.05);
-    expect(hi).toBeLessThan(1.2); // the tallest flower's top: 0.75 + 0.34 m
+    expect(hi).toBeLessThan(1.2 + DRAPE_LIFT_M); // the tallest flower's top: 0.75 + 0.34 m, on the ground's surface
   });
 });
 

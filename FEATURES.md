@@ -494,6 +494,12 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   of type keeps the size set (Brook 3). staged.
 - Surfaces and ground (Brook 1, 2, 4; Morwenna 3): draped surfaces no longer fight for depth, the ground no longer
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
+- One winner where surfaces overlap (Brook 1 and 2, 11/21): a proposal's draped surface (a widened sidewalk, a lawn, a
+  bike lane) lies 20 cm over the ground, over everything the streets lay there (sidewalk and median tops 18 cm, curbs 15,
+  markings 8: at 8 cm it lay under the sidewalk it widened, was cut by the curbs and crossed by the markings, in patches
+  that moved with the angle), what stands on a lawn stands on its surface, and a court or a plaza is drawn after every
+  draped surface so it shows over a lawn or a path. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal`;
+  a 10 m widened sidewalk round a U-turn over a pavement, from four sides at `distance=22`.
 - Overlap you can read (Morwenna 10, 11/21): the selected drawing's draped surface, and the one under the pointer, lie
   over the others of their kind (a path still over a lawn, the highlights over both); only the draw order changes, nothing
   moves or changes colour. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal` ("lie over the others").
