@@ -140,6 +140,32 @@ export function shiftForInset(pose: Pose, inset: ViewInset, fovDeg = 50): Pose {
   return { ...pose, x: pose.x + dx * k, y: pose.y + dy * k };
 }
 
+/** The point of a path nearest a spot (local metres); of equal stretches the first along the path. */
+export function nearestOnPath(coords: Framed["coords"], x: number, y: number): { x: number; y: number } {
+  let best = { x: coords[0]![0]!, y: coords[0]![1]! }, bestD = Infinity;
+  for (let i = 1; i < coords.length; i++) {
+    const a = coords[i - 1]!, b = coords[i]!, dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]!) * dx + (y - a[1]!) * dy) / len2)) : 0;
+    const px = a[0]! + t * dx, py = a[1]! + t * dy, d = Math.hypot(x - px, y - py);
+    if (d < bestD - 1e-9) { bestD = d; best = { x: px, y: py }; }
+  }
+  return best;
+}
+
+/** A path is not framed whole (it is long): the camera keeps its zoom and heading and brings the path's point nearest
+ *  where it looks now (the focus) to the centre of the screen (or of the map a panel leaves, as `shiftForInset`). Null
+ *  when that point already stands in the middle fifth of the screen: the camera does not move. */
+export function framePathNearest(s: Framed, view: Pose, inset: ViewInset, fovDeg = 50): Pose | null {
+  const at = nearestOnPath(s.coords, view.x, view.y);
+  const W = Math.max(1, inset.viewW), H = Math.max(1, inset.viewH);
+  const cam = new PerspectiveCamera(fovDeg, W / H, 1, 1e6);
+  placeCamera(cam, view, 0, pitchDegFor(view.distance), { ...RIG, fovDeg });
+  const v = new Vector3(at.x, 0, -at.y).project(cam);
+  const sx = ((v.x + 1) / 2) * W, sy = ((1 - v.y) / 2) * H;
+  if (v.z < 1 && Math.abs(sx - W / 2) <= 0.1 * W && Math.abs(sy - H / 2) <= 0.1 * H) return null;
+  return shiftForInset({ ...view, x: at.x, y: at.y }, inset, fovDeg);
+}
+
 /** The pose that frames several proposals at once (a joint): their centres' middle, far enough to hold their spread. */
 export function framePoseAll(all: readonly Framed[], ctx: FrameContext): Pose | null {
   if (!all.length) return null;

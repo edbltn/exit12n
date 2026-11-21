@@ -83,7 +83,7 @@ describe("framing a proposal", () => {
   });
 });
 
-import { shiftForInset, framePoseAll } from "./80-frame-a-proposal";
+import { shiftForInset, framePoseAll, framePathNearest, nearestOnPath } from "./80-frame-a-proposal";
 import { PerspectiveCamera, Vector3 } from "three";
 import { placeCamera } from "@show-the-ground/35-rig-the-camera";
 
@@ -139,4 +139,39 @@ describe("framing several proposals", () => {
     expect(got.distance).toBeGreaterThan(framePoseAll([at(0, 0), at(10, 0)], ctx)!.distance);
   });
   it("nothing to frame is null", () => { expect(framePoseAll([], ctx)).toBeNull(); });
+});
+
+// Eric, 2026-11-21: clicking a path does not centre the path (it is long): the point of it nearest the present view comes to the centre.
+describe("a path: its nearest point to the view comes to the centre", () => {
+  const L: Framed = { kind: "line", coords: [[0, 0, 0], [0, 600, 0], [500, 600, 0]], widthM: 3 }; // up 600 m, then east 500 m
+  const view = { x: 20, y: 40, headingDeg: 30, distance: 140 };
+  const project = (pose: typeof view, at: { x: number; y: number }, W: number, H: number) => {
+    const cam = new PerspectiveCamera(50, W / H, 1, 5000);
+    placeCamera(cam, pose, 0, pitchDegFor(pose.distance));
+    const v = new Vector3(at.x, 0, -at.y).project(cam);
+    return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
+  };
+  it("finds the nearest point on the path to a spot (ties to the first stretch)", () => {
+    const n = nearestOnPath(L.coords, 20, 40);
+    expect(n.x).toBeCloseTo(0, 6); expect(n.y).toBeCloseTo(40, 6);
+    expect(nearestOnPath(L.coords, 300, 700)).toMatchObject({ x: 300, y: 600 });
+    expect(nearestOnPath([[0, 0, 0], [10, 0, 0], [10, 0, 0]], 5, 5)).toMatchObject({ x: 5, y: 0 });
+  });
+  it("with the view near one end, lands that end's nearest point at the centre, the distance and heading unchanged", () => {
+    const far = { ...view, x: 150, y: 300 }; // 150 m off the path: outside the middle fifth
+    const got = framePathNearest(L, far, { right: 0, bottom: 0, viewW: 1280, viewH: 800 })!;
+    expect(got.distance).toBe(140); expect(got.headingDeg).toBe(30);
+    const at = project(got, nearestOnPath(L.coords, 150, 300), 1280, 800);
+    expect(Math.abs(at.x - 640)).toBeLessThan(0.04 * 1280); expect(Math.abs(at.y - 400)).toBeLessThan(0.04 * 800);
+    expect(Math.hypot(got.x - far.x, got.y - far.y)).toBeLessThan(200); // not the path's middle (300 m away at the corner)
+  });
+  it("on a phone with a short sheet too", () => {
+    const got = framePathNearest(L, view, { right: 0, bottom: 331, viewW: 390, viewH: 844 })!;
+    const at = project(got, nearestOnPath(L.coords, 20, 40), 390, 844);
+    expect(Math.abs(at.x - 195)).toBeLessThan(0.04 * 390); expect(Math.abs(at.y - 422)).toBeLessThan(0.04 * 844);
+  });
+  it("does not move at all when the nearest point is already in the middle fifth of the screen", () => {
+    const near = { ...view, x: 5, y: 40 };
+    expect(framePathNearest(L, near, { right: 0, bottom: 0, viewW: 1280, viewH: 800 })).toBeNull();
+  });
 });
