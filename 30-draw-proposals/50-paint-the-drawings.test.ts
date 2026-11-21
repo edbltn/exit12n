@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NODE_PX, SELECT_BOX_CSS, handleSizes, squaresFor, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
+import { NODE_PX, SELECT_BOX_CSS, SELECTION_BOX_INK, mayWearSuggestionRing, handleSizes, squaresFor, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
 describe("the selection box's squares are a fingertip's, not the object's (Eric, 2026-11-16: far too big)", () => {
@@ -71,5 +71,13 @@ describe("the multi-select box (Eric, 2026-11-21: a white box like the Mac's, no
   it("never takes the pointer, and stands over the map", () => {
     expect(SELECT_BOX_CSS).toContain("pointer-events:none");
     expect(SELECT_BOX_CSS).toContain("position:fixed");
+  });
+});
+
+describe("the selection box carries no orange (Eric, 2026-11-21)", () => {
+  it("is drawn in white, never the accent", () => { expect(SELECTION_BOX_INK).toBe("#ffffff"); });
+  it("a selected proposal keeps its white ring: no dotted accent ring on it", () => {
+    expect(mayWearSuggestionRing("a", ["a", "b"])).toBe(false);
+    expect(mayWearSuggestionRing("c", ["a", "b"])).toBe(true);
   });
 });
