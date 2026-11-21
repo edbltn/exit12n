@@ -50,6 +50,41 @@ export function paneHeadHtml(o: HeadOptions): string {
     + `<button type="button" class="icon-btn pane-close"${id("close")} title="Close" aria-label="${esc(o.closeLabel ?? "Close")}">${PANE_ICONS.close}</button></header>`;
 }
 
+export interface VoteButton {
+  id?: string;
+  /** Whether my vote is on it (the button's pressed state); none for a button that has no state to show. */
+  pressed?: boolean;
+  disabled?: boolean;
+  title: string;
+  aria: string;
+  /** More attributes, as markup. */
+  attrs?: string;
+}
+export interface VoteOptions {
+  id?: string;
+  /** A class after `pane-vote` (the card's `peek-keep`). */
+  cls?: string;
+  label?: string;
+  /** − and + are the two buttons; − stands on the left and + on the right, the count between them. */
+  down: VoteButton;
+  up: VoteButton;
+  count?: { id?: string; text: string; title?: string };
+  /** Beside the buttons, quiet, at the far end (markup). */
+  tally?: { id?: string; html: string };
+}
+/** The vote: − count +, the view's primary action. The proposal view and the strip's suggestion both build it here, so
+ *  the two buttons, their order, their colours and their states are one. */
+export function voteHtml(o: VoteOptions): string {
+  const btn = (kind: "down" | "up", b: VoteButton): string =>
+    `<button type="button" class="btn ${kind}"${b.id ? ` id="${esc(b.id)}"` : ""}${b.pressed === undefined ? "" : ` aria-pressed="${b.pressed}"`}${b.disabled ? " disabled" : ""}${b.attrs ? ` ${b.attrs}` : ""} title="${b.title}" aria-label="${b.aria}">${kind === "down" ? PANE_ICONS.minus : PANE_ICONS.plus}</button>`;
+  return `<div class="pane-vote${o.cls ? ` ${o.cls}` : ""}"${o.id ? ` id="${esc(o.id)}"` : ""} role="group" aria-label="${esc(o.label ?? "Your vote")}">`
+    + btn("down", o.down)
+    + (o.count ? `<span class="count"${o.count.id ? ` id="${esc(o.count.id)}"` : ""} aria-live="polite"${o.count.title ? ` title="${o.count.title}"` : ""}>${o.count.text}</span>` : "")
+    + btn("up", o.up)
+    + (o.tally ? `<span class="tally"${o.tally.id ? ` id="${esc(o.tally.id)}"` : ""}>${o.tally.html}</span>` : "")
+    + `</div>`;
+}
+
 export interface SectionOptions {
   /** The quiet label; none where the view's title already says it. */
   label?: string | null;

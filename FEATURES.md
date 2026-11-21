@@ -563,7 +563,9 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
   path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
   thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
-  The map outlines what the suggestion is about.
+  The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
+  X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
+  function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
   empty list says what to do; the admin's stepper and Show every proposal are in the account view's Admin section, not here.
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted

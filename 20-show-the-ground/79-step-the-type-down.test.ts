@@ -12,7 +12,7 @@ const paneRule = (sel: string): string => {
 };
 
 describe("a phone's type is one step down", () => {
-  const phone = /@media \(pointer: coarse\) \{ \.pane, #rail\[data-panel\] \{([^}]*)\} \}/.exec(panes)?.[1] ?? "";
+  const phone = /@media \(pointer: coarse\) \{ \.pane, #rail\[data-panel\], #notice-strip \{([^}]*)\} \}/.exec(panes)?.[1] ?? "";
   it("body 16 to 15 (the desk's token), quiet 14 to 12, the title 18 to 16", () => {
     expect(phone).toContain("--type-body: var(--font-body)");
     expect(phone).toContain("--type-quiet: 12px");

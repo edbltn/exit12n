@@ -49,7 +49,7 @@ import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
-import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
+import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
 
 const NARROW = PHONE;
@@ -228,11 +228,13 @@ export function paneCardHtml(v: CardView): string {
   const meta = [family, kind, v.meta].filter(Boolean).join(" · ");
   const help = /<div class="caption help" id="area-help">([\s\S]*?)<\/div>/.exec(v.hint);
   const hidden = help ? v.hint.replace(help[0], "") : v.hint;
-  const vote = `<div class="pane-vote peek-keep" id="cast" role="group" aria-label="Your vote">`
-    + `<button type="button" class="btn down" id="cast-down" aria-pressed="${c.downPressed}"${c.downDisabled ? " disabled" : ""} title="${c.downTitle}" aria-label="${c.downAria}">${PANE_ICONS.minus}</button>`
-    + `<span class="count" id="cast-count" aria-live="polite" title="${c.tally.replace(/&nbsp;/g, " ")}">${countWords(c.net)}</span>`
-    + `<button type="button" class="btn up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">${PANE_ICONS.plus}</button>`
-    + `<span class="tally" id="cast-tally">${c.tally}</span></div>`;
+  const vote = voteHtml({
+    id: "cast", cls: "peek-keep",
+    down: { id: "cast-down", pressed: c.downPressed, disabled: c.downDisabled, title: c.downTitle, aria: c.downAria },
+    up: { id: "cast-up", pressed: c.upPressed, title: c.upTitle, aria: c.upAria },
+    count: { id: "cast-count", text: countWords(c.net), title: c.tally.replace(/&nbsp;/g, " ") },
+    tally: { id: "cast-tally", html: c.tally },
+  });
   const people = sectionHtml({ label: "People", id: "card-people", rows: [
     v.names.supporters ? valueRow({ key: v.names.forWord, valueHtml: escapeHtml(v.names.supporters), id: "supporters" }) : "",
     v.names.opponents ? valueRow({ key: v.names.againstWord, valueHtml: escapeHtml(v.names.opponents), id: "opponents" }) : "",
