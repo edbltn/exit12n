@@ -6,7 +6,7 @@
 // everything else, and each step takes what has come (15-read-the-data-files' `downloadEarly`). The photos and textures are
 // images, started the way a page preloads one: the browser holds the request and the step's own request for the same address
 // joins it.
-import { GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
+import { COMPACT_STARTUP, GROUND_DATA_URL, SCAN_DATA_URL, downloadEarly, groundFileList } from "./15-read-the-data-files";
 import { startTheTextures } from "./42-texture-the-surfaces";
 import { startTheTreeModels } from "./55-raise-the-structures";
 
@@ -38,7 +38,7 @@ function startTheGrid(metaFile: string): Promise<unknown> {
     // Building terrain then delays that event: waiting for it would hold the
     // second wave behind CPU work, and even start duplicate late preloads.
     // The curtain still waits for decoded photos before revealing the map.
-    return Promise.allSettled(import.meta.env.VITE_AREA
+    return Promise.allSettled(!COMPACT_STARTUP
       ? [heights, came, ...(m.coarserFiles ?? []).map(startTheGrid)]
       : [heights, ...(m.coarserFiles ?? []).map(startTheGrid)]);
   }).catch(() => { /* the step that needs it says so */ });

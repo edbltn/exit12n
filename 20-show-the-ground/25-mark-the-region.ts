@@ -11,7 +11,7 @@
 import { DataTexture, FloatType, LinearFilter, NearestFilter, RGBAFormat, RGFormat } from "three";
 import { nearbyEdgeField } from "./26-measure-nearby-edges";
 import type { GroundGrid } from "./20-load-the-ground";
-import { GROUND_DATA_URL, fetchJson, regionFileSchema, type Bounds, type Landmark, type RegionFile, type XY } from "./15-read-the-data-files";
+import { COMPACT_STARTUP, GROUND_DATA_URL, fetchJson, regionFileSchema, type Bounds, type Landmark, type RegionFile, type XY } from "./15-read-the-data-files";
 
 export type { Bounds, RegionFile, XY };
 export type Tier = 0 | 1 | 2;
@@ -174,8 +174,8 @@ export class Region {
    *  edge the shaders measure exactly from `edgeSegments`. */
   distanceTexture(bounds: Bounds, size = 1024): DataTexture {
     // The build removes the new path entirely for Riverside, preserving its shipped bytes.
-    const ease = import.meta.env.VITE_AREA ? this.signedField(this.easement, bounds, size) : nearbyEdgeField(this.easement, bounds, size);
-    const hood = import.meta.env.VITE_AREA ? this.signedField(this.outlines, bounds, size) : nearbyEdgeField(this.outlines, bounds, size);
+    const ease = !COMPACT_STARTUP ? this.signedField(this.easement, bounds, size) : nearbyEdgeField(this.easement, bounds, size);
+    const hood = !COMPACT_STARTUP ? this.signedField(this.outlines, bounds, size) : nearbyEdgeField(this.outlines, bounds, size);
     const data = new Float32Array(size * size * 2);
     for (let k = 0; k < size * size; k++) { data[2 * k] = ease[k]!; data[2 * k + 1] = hood[k]!; }
     const tex = new DataTexture(data, size, size, RGFormat, FloatType);

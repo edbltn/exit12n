@@ -4,7 +4,7 @@
 // bookkeeping every later step relies on.
 import { restoreHeightDifferences } from "./21-restore-height-differences";
 import { LocalMetres, type XYZ } from "./10-measure-in-metres";
-import { GROUND_DATA_URL, MissingFile, decodeInt16, fetchBinary, fetchJson, groundMetaSchema, type GroundMeta } from "./15-read-the-data-files";
+import { COMPACT_STARTUP, GROUND_DATA_URL, MissingFile, decodeInt16, fetchBinary, fetchJson, groundMetaSchema, type GroundMeta } from "./15-read-the-data-files";
 
 export type { GroundMeta };
 
@@ -26,7 +26,7 @@ export class GroundGrid {
     });
     const enc = meta.int16;
     const heights = enc
-      ? decodeInt16(!import.meta.env.VITE_AREA && enc.file.endsWith(".delta.i16")
+      ? decodeInt16(COMPACT_STARTUP && enc.file.endsWith(".delta.i16")
         ? restoreHeightDifferences(new Int16Array(await fetchBinary(GROUND_DATA_URL + enc.file)), meta.width)
         : new Int16Array(await fetchBinary(GROUND_DATA_URL + enc.file)), enc.scale, enc.offset, enc.noData)
       : new Float32Array(await fetchBinary(GROUND_DATA_URL + meta.heightsFile));
