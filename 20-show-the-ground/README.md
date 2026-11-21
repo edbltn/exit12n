@@ -148,3 +148,5 @@ Exit 12N place names are drawn only for on-board anchors and names that fit in f
 Outside the distance texture, Exit 12N evaluates actual edge distances. The former sentinel jump produced false cyan lines through derivative-based anti-aliasing.
 
 Phone coarsening runs in a short-lived worker using `31-coarsen-ground-buffers.ts`, allowing the rest of startup to continue. It retains shared edge midpoints to avoid cracks. The two coarse planes are within 2.5 cm of both the source and the retained-edge triangles, proving a 5 cm difference bound.
+
+Exit 12N retains the immutable startup bytes shared by the renderer and picker (`15-read-the-data-files.ts`): site and street views, scan metadata, and packed trees. Each reader gets a fresh Response and independently parsed data, so mutation does not leak between steps. Failed responses are retried; live API responses and build-update checks remain fresh. This prevents duplicate transfers when a cold cache is enforced without moving any work past reveal.

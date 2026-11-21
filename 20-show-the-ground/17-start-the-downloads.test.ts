@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { missingRequiredFiles } from "../00-set-up/20-carry-the-data";
-import { downloadEarly, fetchBinary, fetchJson, groundFileList } from "./15-read-the-data-files";
+import { downloadEarly, fetchBinary, fetchJson, groundFileList, groundViewUrl, SCAN_DATA_URL } from "./15-read-the-data-files";
 import { GROUND_FILES, SCAN_FILES } from "./17-start-the-downloads";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -18,6 +18,47 @@ describe("the early list", () => {
 });
 
 describe("downloadEarly", () => {
+  it("shares immutable site bytes across concurrent startup readers without sharing parsed objects", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ n: 1 }), { headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const url = groundViewUrl("site.json"), schema = z.object({ n: z.number() });
+    void downloadEarly(url);
+    const [a, b] = await Promise.all([fetchJson(url, schema), fetchJson(url, schema)]);
+    a.n = 9;
+    expect(b.n).toBe(1);
+    expect((await fetchJson(url, schema)).n).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares repeated street reads even when the first reader beats prefetch", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ n: 2 }), { headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const url = groundViewUrl("streets.json"), schema = z.object({ n: z.number() });
+    expect(await fetchJson(url, schema)).toEqual({ n: 2 });
+    expect(await fetchJson(url, schema)).toEqual({ n: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a failed shared static file instead of retaining its error", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+      .mockImplementation(async () => new Response(JSON.stringify({ n: 3 }), { headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const url = SCAN_DATA_URL + "scan.json", schema = z.object({ n: z.number() });
+    await expect(fetchJson(url, schema)).rejects.toThrow("503");
+    expect(await fetchJson(url, schema)).toEqual({ n: 3 });
+    expect(await fetchJson(url, schema)).toEqual({ n: 3 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the renderer and picker separate copies of one tree download", async () => {
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+    vi.stubGlobal("fetch", fetchMock);
+    const url = SCAN_DATA_URL + "trees.i16";
+    const a = new Uint8Array(await fetchBinary(url)); a[0] = 99;
+    expect([...new Uint8Array(await fetchBinary(url))]).toEqual([1, 2, 3]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("is the one download a reader joins; a second read asks again", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ n: 1 }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);

@@ -163,7 +163,7 @@ export class MissingFile extends Error {
   constructor(readonly url: string, status: number) { super(`${url}: not found (${status})`); }
 }
 
-/** What a download started early holds: the answer's status and bytes, for the one reader that takes it. */
+/** What a download started early holds: the answer's status and bytes. */
 interface Early { status: number; statusText: string; type: string; bytes: ArrayBuffer }
 const early = new Map<string, Promise<Early>>();
 
@@ -180,10 +180,17 @@ export function downloadEarly(url: string, priority: "high" | "low" = "low"): Pr
   return p;
 }
 
+/** Static build data shared by the renderer and picker; never API responses or build-update checks. */
+function reusedStartupFile(url: string): boolean {
+  return url === groundViewUrl("site.json") || url === groundViewUrl("streets.json")
+    || url === SCAN_DATA_URL + "scan.json" || url === SCAN_DATA_URL + "trees-web.json" || url === SCAN_DATA_URL + "trees.i16.gz";
+}
+
 async function fetchPresent(url: string): Promise<Response> {
-  const e = early.get(url);
-  early.delete(url); // one reader takes it; a second read (a reload, another step) asks again, and the browser's cache answers
+  const e = COMPACT_STARTUP && reusedStartupFile(url) ? downloadEarly(url) : early.get(url);
+  if (!COMPACT_STARTUP || !reusedStartupFile(url)) early.delete(url);
   const r = e ? await e.then((d) => new Response(d.bytes, { status: d.status, statusText: d.statusText, headers: { "content-type": d.type } }), () => fetch(url)) : await fetch(url);
+  if (COMPACT_STARTUP && reusedStartupFile(url) && (!r.ok || (r.headers.get("content-type") ?? "").includes("text/html"))) early.delete(url);
   if (r.status === 404 || (r.ok && (r.headers.get("content-type") ?? "").includes("text/html"))) throw new MissingFile(url, r.status);
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
   return r;

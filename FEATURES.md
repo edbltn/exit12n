@@ -558,3 +558,5 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 - Ground behind Saint Clair Stairs closes the first view's background cut, within the measured 150 kB / 3% phone limits (Eric, 11/21).
 
 New Exit 12N visitors open at the latest phase. That automatic view follows their own phase once their placements catch up, so undo/redo cannot leave a new vote hidden in an older opening phase. Choosing a phase explicitly keeps that choice. This also covers the 11/21 staging integration's redo regression; Riverside is unchanged.
+
+- Exit 12N's renderer and picker share immutable startup downloads instead of fetching the larger restored site/street data repeatedly; each reader still gets its own data, and failed downloads retry (Eric, 11/21).
