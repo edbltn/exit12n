@@ -86,10 +86,10 @@ describe("the sign-in row", () => {
     expect(signInRowHtml({ accounts: false, enabled: true, signedIn: false, name: null })).toBe("");
     expect(signInRowHtml({ accounts: true, enabled: false, signedIn: false, name: null })).toBe("");
   });
-  it("offers Sign in, with a line on why, to a browser that is not", () => {
+  it("offers only Sign in to a browser that is not", () => {
     const html = signInRowHtml({ accounts: true, enabled: true, signedIn: false, name: null });
     expect(html).toMatch(/id="sign-in"[^>]*>Sign in</);
-    expect(html).toMatch(/votes follow you/i);
+    expect(html).not.toMatch(/follow you|keep your votes/i);
   });
   it("names the account and offers Sign out when signed in", () => {
     const html = signInRowHtml({ accounts: true, enabled: true, signedIn: true, name: "Ann <A>" });
@@ -98,12 +98,12 @@ describe("the sign-in row", () => {
   });
 });
 
-describe("the account's rows in the hamburger (Eric, 2026-11-20: Sign in with Google, and a visible Log out)", () => {
-  it("offer Sign in with Google to someone signed out, where the server can sign in", async () => {
+describe("the account's rows in the hamburger", () => {
+  it("offer Sign in to someone signed out, where the server can sign in", async () => {
     const { accountRowsHtml } = await import("./80-ask-your-name");
     const html = accountRowsHtml({ enabled: true, signedIn: false, name: "Amber Capybara" });
     expect(html).toContain(`<button type="button" class="tool" id="sign-in-google"`);
-    expect(html).toContain("Sign in with Google");
+    expect(html).toContain(">Sign in<");
     expect(html).not.toContain("log-out");
   });
   it("say who is signed in, with Log out", async () => {
@@ -120,7 +120,7 @@ describe("the account's rows in the hamburger (Eric, 2026-11-20: Sign in with Go
   });
 });
 
-describe("the sign-in prompt under the bar (Eric, 2026-11-20: \"when he refreshes, it must offer him a sign-in\")", () => {
+describe("the sign-in panel view", () => {
   it("shows on a load while signed out, where the page has accounts and the server can sign in", async () => {
     const { signInPromptShows } = await import("./80-ask-your-name");
     expect(signInPromptShows({ accounts: true, enabled: true, signedIn: false })).toBe(true);
@@ -128,12 +128,10 @@ describe("the sign-in prompt under the bar (Eric, 2026-11-20: \"when he refreshe
     expect(signInPromptShows({ accounts: true, enabled: false, signedIn: false })).toBe(false); // the server cannot sign in
     expect(signInPromptShows({ accounts: false, enabled: true, signedIn: false })).toBe(false); // Riverside
   });
-  it("says why, and offers Sign in with Google and Not now", async () => {
+  it("has one plain Sign in action", async () => {
     const { signInPromptHtml } = await import("./80-ask-your-name");
     const html = signInPromptHtml();
-    expect(html).toContain(`<span class="wide">Sign in with Google to keep your votes on every device</span>`);
-    expect(html).toContain(`<span class="narrow">Keep your votes on every device</span>`); // a phone's line: the button beside it says the rest
-    expect(html).toContain(`<button type="button" class="textbtn primary" id="prompt-sign-in">Sign in with Google</button>`);
-    expect(html).toContain(`<button type="button" class="textbtn" id="prompt-not-now">Not now</button>`);
+    expect(html).toContain(`<button type="button" class="textbtn primary" id="prompt-sign-in">Sign in</button>`);
+    expect(html).not.toMatch(/follow you|keep your votes|Google/i);
   });
 });

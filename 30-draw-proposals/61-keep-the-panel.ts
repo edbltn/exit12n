@@ -22,6 +22,10 @@ export type PanelView =
   | { kind: "top"; phase: number | null }
   | { kind: "mine" }
   | { kind: "hotspots" }
+  /** A signed-out visitor's account action; it is a panel view so its head has the same ×. */
+  | { kind: "sign-in" }
+  /** A signed-in visitor's name, Mine shortcut, account actions and (where allowed) Admin. */
+  | { kind: "account" }
   /** The hamburger's rows (the one bar; Eric, 2026-11-20: "More is itself a side panel"). */
   | { kind: "menu" };
 export type ViewKind = PanelView["kind"];
@@ -75,7 +79,7 @@ export function viewOfAddress(search: string, idOf: (link: string) => string | n
   if (p) { const id = idOf(p); return id ? { kind: "proposal", id } : null; }
   const panel = q.get("panel");
   if (panel === "top") { const n = Number(q.get("phase")); return { kind: "top", phase: q.has("phase") && Number.isInteger(n) && n >= 1 ? n : null }; }
-  if (panel === "mine" || panel === "hotspots" || panel === "menu") return { kind: panel };
+  if (panel === "mine" || panel === "hotspots" || panel === "menu" || panel === "sign-in" || panel === "account") return { kind: panel };
   return null;
 }
 
@@ -179,6 +183,8 @@ export function panelTitle(view: PanelView | null, name: string | null): string 
   if (view.kind === "mine") return "Mine";
   if (view.kind === "hotspots") return "Hotspots";
   if (view.kind === "menu") return "Menu";
+  if (view.kind === "sign-in") return "Sign in";
+  if (view.kind === "account") return "Account";
   if (view.kind === "joint") return `${view.ids.length} selected`;
   return name ?? "Proposal";
 }
@@ -206,12 +212,14 @@ export interface MountOptions {
   phone(): boolean;
   /** A proposal's name for the title (null: not known). */
   nameOf(id: string): string | null;
+  /** Exit 12N's bar owns history controls; other areas keep them in the panel head. */
+  bar?: { place(slot: "back" | "forward", el: HTMLElement): void };
 }
 const HEAD_HTML = `<div class="panel-grabber"><button type="button" id="panel-handle" class="panel-handle" aria-label="Resize the panel" aria-expanded="false"></button></div>`
   + `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
   + `<h2 class="panel-title" id="panel-title"></h2><span class="panel-actions" id="panel-actions"></span>`
   + `<button type="button" id="panel-close" class="panel-close" title="Close" aria-label="Close the panel">×</button>`;
-const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu"];
+const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "hotspots", "menu", "sign-in", "account"];
 
 /** Make the rail the panel: a head (‹ ›, the title, a slot, ×; on a phone a handle), one container per view, and the
  *  detents. The rail stays `#rail`, so the map's controls that stand over its height keep doing so. */
@@ -232,6 +240,11 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   rail.prepend(body); rail.prepend(suggestions); rail.prepend(head);
   const $ = <T extends HTMLElement>(id: string) => head.querySelector<T>(`#${id}`)!;
   const back = $<HTMLButtonElement>("panel-back"), fwd = $<HTMLButtonElement>("panel-forward"), title = $("panel-title"), handle = $<HTMLButtonElement>("panel-handle"), close = $<HTMLButtonElement>("panel-close");
+  if (o.bar) {
+    o.bar.place("back", back);
+    o.bar.place("forward", fwd);
+    head.querySelector(".panel-nav")?.remove();
+  }
   let detent: Detent = "open", userDetent: Detent | null = null;
   const stack = o.stack;
   const listeners: ((v: PanelView | null, c: "open" | "pop") => void)[] = [];

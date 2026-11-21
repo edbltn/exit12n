@@ -34,6 +34,8 @@ describe("the address of each view", () => {
     expect(addressOf({ kind: "top", phase: 3 }, base, linkOf)).toBe("https://x.test/exit12n/?view=viaduct&name=Ann&panel=top&phase=3");
     expect(addressOf({ kind: "mine" }, base, linkOf)).toContain("panel=mine");
     expect(addressOf({ kind: "hotspots" }, base, linkOf)).toContain("panel=hotspots");
+    expect(addressOf({ kind: "sign-in" }, base, linkOf)).toContain("panel=sign-in");
+    expect(addressOf({ kind: "account" }, base, linkOf)).toContain("panel=account");
   });
   it("closed has no panel parameter, and the camera's ?view= is never touched", () => {
     expect(addressOf(null, `${base}&p=a1-name`, linkOf)).toBe(base);
@@ -50,6 +52,8 @@ describe("the address of each view", () => {
     expect(viewOfAddress("?panel=top&phase=4", idOf)).toEqual({ kind: "top", phase: 4 });
     expect(viewOfAddress("?panel=mine", idOf)).toEqual({ kind: "mine" });
     expect(viewOfAddress("?panel=hotspots&view=ramp", idOf)).toEqual({ kind: "hotspots" });
+    expect(viewOfAddress("?panel=sign-in", idOf)).toEqual({ kind: "sign-in" });
+    expect(viewOfAddress("?panel=account", idOf)).toEqual({ kind: "account" });
     expect(viewOfAddress("?view=ramp", idOf)).toBeNull();
     expect(viewOfAddress("?panel=nonsense", idOf)).toBeNull();
     expect(viewOfAddress("?j=only-one", idOf)).toBeNull(); // a joint has two or more
@@ -234,6 +238,8 @@ describe("the title", () => {
     expect(panelTitle({ kind: "top", phase: null }, null)).toBe("Top proposals");
     expect(panelTitle({ kind: "mine" }, null)).toBe("Mine");
     expect(panelTitle({ kind: "hotspots" }, null)).toBe("Hotspots");
+    expect(panelTitle({ kind: "sign-in" }, null)).toBe("Sign in");
+    expect(panelTitle({ kind: "account" }, null)).toBe("Account");
     expect(panelTitle({ kind: "joint", ids: ["a", "b", "c"] }, null)).toBe("3 selected");
     expect(panelTitle(P("a"), "Bench")).toBe("Bench");
     expect(panelTitle(P("a"), null)).toBe("Proposal");

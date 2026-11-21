@@ -27,7 +27,7 @@ export function suggestionWords(f: SuggestionFacts): string {
 }
 
 export function suggestionHtml(f: SuggestionFacts): string {
-  return `<p class="suggest-words" id="suggest-words" role="status" aria-live="polite">${escapeHtml(suggestionWords(f))}</p>`
+  return `<button type="button" class="panel-close" id="suggest-close" title="Close" aria-label="Close suggestion">×</button><p class="suggest-words" id="suggest-words" role="status" aria-live="polite">${escapeHtml(suggestionWords(f))}</p>`
     + `<div class="suggest-actions"><button type="button" class="textbtn primary" id="suggest-take">Vote for this instead</button><button type="button" class="textbtn" id="suggest-keep">Keep mine</button></div>`;
 }
 
@@ -45,6 +45,7 @@ export function mountSuggestionSlot(host: { take(mineId: string, targetId: strin
       slot.innerHTML = suggestionHtml(f);
       slot.querySelector("#suggest-take")!.addEventListener("click", () => host.take(f.mineId, f.targetId));
       slot.querySelector("#suggest-keep")!.addEventListener("click", () => host.keep());
+      slot.querySelector("#suggest-close")!.addEventListener("click", () => host.keep());
     },
   };
 }

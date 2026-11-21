@@ -12,7 +12,9 @@
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { FEATURES } from "./12-know-the-area";
-import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, shortName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
+import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
+
+const ACCOUNT_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="5.5" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
 /** Whether a first visit is asked what to call it: the area's own choice (its file's `askName`). Exit 12N, which has no
  *  file, asks nobody. */
@@ -57,35 +59,27 @@ export function initials(name: string): string {
   return name.split(" ").filter(Boolean).slice(0, 2).map((w) => [...w][0]?.toUpperCase() ?? "").join("") || "?";
 }
 
-/** The sign-in row (Mine's foot): where accounts are on and the server can sign in, Sign in with a line on why, or who is
- *  signed in and Sign out. "" otherwise (Riverside, and a server with no sign-in). */
+/** The sign-in row (Mine's foot): a plain Sign in action, or who is signed in and Sign out. */
 export function signInRowHtml(o: { accounts: boolean; enabled: boolean; signedIn: boolean; name: string | null }): string {
   if (!o.accounts || !o.enabled) return "";
   return o.signedIn
     ? `<div class="sign-in-row" id="sign-in-row"><span id="sign-in-words">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="textbtn" id="sign-out">Sign out</button></div>`
-    : `<div class="sign-in-row" id="sign-in-row"><span id="sign-in-words">Sign in and your votes follow you to every device.</span><button type="button" class="textbtn primary" id="sign-in">Sign in</button></div>`;
+    : `<div class="sign-in-row" id="sign-in-row"><button type="button" class="textbtn primary" id="sign-in">Sign in</button></div>`;
 }
 
-/** The account's rows in the hamburger (the one bar; Eric, 2026-11-20: "Sign in with Google, plus log out"): signed out,
- *  Sign in with Google; signed in, who that is and Log out. "" where the server cannot sign in (accounts off). */
+/** The account's legacy hamburger rows: signed out, Sign in; signed in, who that is and Log out. */
 export function accountRowsHtml(o: { enabled: boolean; signedIn: boolean; name: string | null }): string {
   if (!o.enabled) return "";
   return o.signedIn
     ? `<span class="account-name" id="account-name">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="tool" id="log-out" title="Sign out on this browser">Log out</button>`
-    : `<button type="button" class="tool" id="sign-in-google" title="Sign in with your Google account: your votes follow you to every device">Sign in with Google</button>`;
+    : `<button type="button" class="tool" id="sign-in-google" title="Sign in">Sign in</button>`;
 }
 
 /** Whether a load offers sign-in under the bar (Eric, 2026-11-20: "when he refreshes, it must offer him a sign-in"; the
  *  hamburger's row alone he never saw): signed out, on a page with accounts, where the server can sign in. */
-export function signInPromptShows(o: { accounts: boolean; enabled: boolean; signedIn: boolean }): boolean {
-  return o.accounts && o.enabled && !o.signedIn;
-}
-/** The prompt: why, Sign in with Google, and Not now (which puts it away until the next load). A phone shows the short
- *  line: the button beside it says the rest. */
-export function signInPromptHtml(): string {
-  return `<span class="prompt-words"><span class="wide">Sign in with Google to keep your votes on every device</span><span class="narrow">Keep your votes on every device</span></span>`
-    + `<span class="prompt-actions"><button type="button" class="textbtn primary" id="prompt-sign-in">Sign in with Google</button><button type="button" class="textbtn" id="prompt-not-now">Not now</button></span>`;
-}
+/** A signed-out load opens a closeable panel view, rather than a freestanding prompt. */
+export function signInPromptShows(o: { accounts: boolean; enabled: boolean; signedIn: boolean }): boolean { return o.accounts && o.enabled && !o.signedIn; }
+export function signInPromptHtml(): string { return `<button type="button" class="textbtn primary" id="prompt-sign-in">Sign in</button>`; }
 
 export interface NamePlate {
   /** Open the plate (the chip does this). */
@@ -117,7 +111,7 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     const here = () => location.href.split("#")[0]!;
     const paint = () => {
       row.innerHTML = signInRowHtml({ accounts: true, enabled: session.enabled, signedIn: people.signedIn, name: people.myName });
-      row.querySelector("#sign-in")?.addEventListener("click", () => { people.signInUrl(here()).then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+      row.querySelector("#sign-in")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-sign-in")));
       // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
       row.querySelector("#sign-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Signing out")); });
     };
@@ -125,22 +119,22 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   }
 
   // The account's button is one of the one bar's controls. Its click opens these account rows in the Menu view.
-  if (FEATURES.accounts && FEATURES.oneBar && session.enabled) {
+  if (FEATURES.accounts && FEATURES.oneBar) {
     const rows = Object.assign(document.createElement("span"), { id: "account-rows", className: "row-slot" });
     rows.dataset.row = "account"; // the bar gives it its place among the rows (71)
-    rows.innerHTML = accountRowsHtml({ enabled: true, signedIn: people.signedIn, name: people.myName });
+    rows.innerHTML = accountRowsHtml({ enabled: session.enabled, signedIn: people.signedIn, name: people.myName });
     const here = () => location.href.split("#")[0]!;
-    rows.querySelector("#sign-in-google")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+    rows.querySelector("#sign-in-google")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-sign-in")));
     // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
     rows.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
     (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(rows);
     const account = document.getElementById("bar-account-button") instanceof HTMLButtonElement
       ? document.getElementById("bar-account-button") as HTMLButtonElement
       : Object.assign(document.createElement("button"), { type: "button", className: "tool", id: "bar-account-button" }) as HTMLButtonElement;
-    account.textContent = people.signedIn ? shortName(people.myName) : "Sign in";
-    account.title = people.signedIn ? `Account: ${people.myName}` : "Sign in";
+    account.innerHTML = ACCOUNT_ICON;
+    account.title = people.signedIn ? "Account" : "Sign in";
     account.setAttribute("aria-label", account.title);
-    account.onclick = () => document.getElementById("layers-button")?.click();
+    account.onclick = () => people.signedIn ? window.dispatchEvent(new Event("exit12n-open-account")) : window.dispatchEvent(new Event("exit12n-open-sign-in"));
     (document.getElementById("account-bar-slot") ?? document.getElementById("toolbar")!).appendChild(account);
     // The local-only stand-in accepts an explicit preview identity. A shared preview URL can therefore land already
     // signed in, while a real Auth0 tenant (where `fake` is false) never takes this path.
@@ -149,15 +143,22 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     }
   }
 
-  // and on every load while signed out, the same offer under the bar, where it is seen: one quiet row, never over a control
+  // A signed-out load opens one closeable Sign in view. Closing it changes no identity state; a later reload is a new load.
   if (FEATURES.oneBar && signInPromptShows({ accounts: FEATURES.accounts, enabled: session.enabled, signedIn: people.signedIn })) {
-    const prompt = Object.assign(document.createElement("div"), { className: "plate sign-in-prompt", id: "sign-in-prompt", innerHTML: signInPromptHtml() });
-    prompt.setAttribute("role", "region");
-    prompt.setAttribute("aria-label", "Sign in");
+    document.body.dataset.openSignIn = "1";
+    window.dispatchEvent(new Event("exit12n-open-sign-in")); // or the layout sees the marker if it has not mounted yet
     const here = () => location.href.split("#")[0]!;
-    prompt.querySelector("#prompt-sign-in")!.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
-    prompt.querySelector("#prompt-not-now")!.addEventListener("click", () => prompt.remove()); // until the next load
-    (document.getElementById("chrome") ?? document.body).appendChild(prompt);
+    const render = () => {
+      const host = document.getElementById("panel-sign-in");
+      if (!host) return false;
+      host.innerHTML = `<div class="actions"><button type="button" class="primary" id="panel-sign-in-button">Sign in</button></div>`;
+      host.querySelector("#panel-sign-in-button")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
+      return true;
+    };
+    if (!render()) {
+      const observer = new MutationObserver(() => { if (render()) observer.disconnect(); });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
   }
 
   const plate = document.createElement("div");
@@ -181,6 +182,25 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     chip.title = `You are ${people.myName}${people.signedIn ? " (signed in with City Edit)" : ""}: change it`;
   };
 
+  // The signed-in bar's person button owns this view. It deliberately links to Mine rather than duplicating its list:
+  // one live list remains the source of truth, while name, account actions and Admin live in the account context.
+  if (FEATURES.oneBar && session.enabled && people.signedIn) {
+    const renderAccount = () => {
+      const host = document.getElementById("panel-account");
+      if (!host) return false;
+      host.innerHTML = `<label class="account-name-edit" for="account-name-field">Your name</label><div class="actions"><input id="account-name-field" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" value="${escapeHtml(people.myName)}"><button type="button" class="primary" id="account-save">Save</button></div><button type="button" class="tool" id="account-mine">My votes</button>${session.admin ? `<button type="button" class="tool" id="account-admin">Admin</button>` : ""}<button type="button" class="tool" id="account-log-out">Log out</button>`;
+      const field = host.querySelector<HTMLInputElement>("#account-name-field")!;
+      const saveHere = () => { void people.setMine(field.value || people.myName).then(() => { field.value = people.myName; showChip(); }, (e: unknown) => app.report(e, "Saving your name")); };
+      host.querySelector("#account-save")?.addEventListener("click", saveHere);
+      field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveHere(); } });
+      host.querySelector("#account-mine")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-mine")));
+      host.querySelector("#account-admin")?.addEventListener("click", () => document.getElementById("admin-toggle")?.click());
+      host.querySelector("#account-log-out")?.addEventListener("click", () => { people.signOut(location.href.split("#")[0]!).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Signing out")); });
+      return true;
+    };
+    if (!renderAccount()) { const observer = new MutationObserver(() => { if (renderAccount()) observer.disconnect(); }); observer.observe(document.body, { childList: true, subtree: true }); }
+  }
+
   let firstTime = true, returnFocus: HTMLElement | null = null;
   // a name chosen on the plate that cannot be saved is said; the quiet sync of a kept name on load only warns
   const save = (raw: string, quiet = false) => people.setMine(raw).then(showChip, (e: unknown) => {
@@ -197,7 +217,7 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
       : `<div class="actions"><button type="button" class="textbtn wide" id="name-signin">Sign in with City Edit</button></div>`;
     // the card's system: a title under a hairline, a line of body, the field and its buttons in one row
     plate.innerHTML = `
-      <h2 id="name-title">What should we call you?</h2>
+      <button type="button" class="panel-close" id="name-close" title="Close" aria-label="Close">×</button><h2 id="name-title">What should we call you?</h2>
       <p class="body" id="name-hint">Your name shows beside what you place and vote for.${firstTime ? " Skip to stay anonymous." : ""}</p>
       <div class="actions"><input id="name-field" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" aria-label="Your name" value="${escapeHtml(people.myName)}" placeholder="${escapeHtml(fallback)}"><button type="button" class="primary" id="name-continue">Continue</button><button type="button" class="textbtn" id="name-skip">${firstTime ? "Skip" : "Cancel"}</button></div>
       ${signIn}`;
@@ -206,6 +226,7 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     const skip = () => { if (firstTime) void save(people.myName); close(); };
     plate.querySelector("#name-continue")!.addEventListener("click", confirm);
     plate.querySelector("#name-skip")!.addEventListener("click", skip);
+    plate.querySelector("#name-close")!.addEventListener("click", skip);
     field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); confirm(); } });
     plate.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); skip(); } };
     plate.querySelector("#name-signin")?.addEventListener("click", () => {
