@@ -357,7 +357,10 @@ async function run(kind, spots) {
     const clear = () => page.evaluate(() => { const c = document.getElementById("map-cluster")?.getBoundingClientRect(), r = document.getElementById("rail"), p = r.getBoundingClientRect(); return !c || !!r.dataset.closed || c.right <= p.left + 1; });
     const open = await rect(), clearOpen = await clear();
     // × is Back since the menu became a view (2026-11-20): it shows the view before, and closes the panel when there is none
-    for (let i = 0; i < 8 && !(await page.evaluate(() => !!document.getElementById("rail").dataset.closed)); i++) { await page.click("#panel-close"); await settled(page); }
+    // (this check has opened a dozen views by now, and × walks back through each)
+    const walked = [];
+    for (let i = 0; i < 40 && !(await page.evaluate(() => !!document.getElementById("rail").dataset.closed)); i++) { walked.push(await page.evaluate(() => document.getElementById("rail").dataset.view)); await page.click("#panel-close"); await settled(page); }
+    if (!(await page.evaluate(() => !!document.getElementById("rail").dataset.closed))) throw new Error(`× did not close the panel after ${walked.length} presses (views: ${walked.join(", ")})`);
     await need(page, "the panel closed", () => !!document.getElementById("rail").dataset.closed, null, 10_000);
     await settled(page);
     const closed = await rect();

@@ -74,7 +74,14 @@ async function open(label, contextOptions = {}, who = label) {
   const onMap = (id) => page.evaluate((id) => window.exit12n.tools.visible().some((s) => s.id === id), id);
   /** Undo's flight, the way the page does it: the tool's hook is the visits' flyTo (05 wires it in the finished app). */
   const wire = () => page.evaluate(() => { const { tools, visits } = window.exit12n; tools.setFlight((ids) => visits.flyTo(ids)); });
-  const press = async (which) => { await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000); await page.click(`#${which}-action`); };
+  // Undo and Redo where they are on screen (the toolbar); with the one bar (Exit 12N since 2026-11-20) they are rows of the
+  // hamburger, a view of the panel that would cover what this check watches, so there the same button is pressed in
+  // place (its own click handler, as a tap on the row runs) without opening the menu. Check 28 reads the rows themselves.
+  const press = async (which) => {
+    await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000);
+    const onScreen = await page.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest("[hidden]"); }, `${which}-action`);
+    if (onScreen) await page.click(`#${which}-action`); else await page.evaluate((id) => document.getElementById(id).click(), `${which}-action`);
+  };
   const shot = (name) => page.screenshot({ path: `${shots}/${label}-${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
   /** A bench of mine `east` m east of the view's focus, with the camera taken `away` m west of it, nothing selected. */
   const lay = (east, away) => page.evaluate(async ([east, away]) => {
