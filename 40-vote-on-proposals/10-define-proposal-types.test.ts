@@ -72,12 +72,12 @@ describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 4
   });
 });
 
-describe("a stored proposal outside its limits, drawn within them (off until Eric says: the 23 on Exit 12N, 2026-11-20)", () => {
+describe("a stored proposal outside its limits, drawn within them (Eric, 2026-11-20)", () => {
   const d = (kind: "point" | "line", typeId: string, widthM: number, lengthM?: number) => ({ id: "x", kind, typeId, widthM, ...(lengthM === undefined ? {} : { lengthM }) });
-  it("is off: every stored proposal is drawn at its stored size", () => {
-    expect(DRAW_WITHIN_LIMITS).toBe(false);
+  it("is on: every out-of-limits stored proposal is drawn at its nearest allowed size", () => {
+    expect(DRAW_WITHIN_LIMITS).toBe(true);
     const tree = d("point", "add-tree", 40);
-    expect(asShown(tree)).toBe(tree);
+    expect(asShown(tree)).toEqual({ ...tree, widthM: 20 });
   });
   it("turned on, draws Morwenna's tree at 20 m and her food truck at 9 m, and stores nothing: the proposal itself is not touched", () => {
     const tree = d("point", "add-tree", 40), truck = d("point", "food-truck", 32.8477, 32.8477);

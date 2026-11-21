@@ -50,7 +50,7 @@ export function withinLimits(s: { kind: Kind; typeId: string; widthM: number; le
  *  size (`asShown`, in 30-draw-proposals/55 and 50); the proposal in the store, in the page's memory, in the votes and
  *  in every write keeps the size it was given, until someone sets a new one. To turn it on, make this `true`
  *  (a build made with VITE_DRAW_WITHIN_LIMITS=1 has it on too, for trying it). */
-export const DRAW_WITHIN_LIMITS: boolean = false || import.meta.env?.VITE_DRAW_WITHIN_LIMITS === "1";
+export const DRAW_WITHIN_LIMITS: boolean = true;
 /** A proposal as it is drawn: itself, or, with the switch on and its size outside its type's row, a copy held to the
  *  row the way a hand's drag is (`clampSide`; one with equal sides stays square). What has no row of its kind (a change
  *  to what is there, an area's own type) is always itself. */
