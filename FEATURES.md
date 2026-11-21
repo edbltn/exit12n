@@ -557,6 +557,9 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes, Hotspots).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).
   The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline.
+- Small rules of the window: the Sign in view does not open by itself over a shared link to a proposal; an address that
+  names the person's other view lands on the right one; a name being typed survives a redraw; Select several, turned
+  on from the menu, takes the Select tool; the one switch for trees and buildings together keeps its row and its id.
 - A flight frames a proposal in the map the window leaves: at its right on a desk, above the sheet on a phone (the
   shift's sense had been reversed; 80's test projects through the rig's camera). The Sign in view that opens by itself
   on a desk stands over Top proposals. The map's cluster stays on a phone (a leftover rule hid it).
