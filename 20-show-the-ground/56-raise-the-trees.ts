@@ -230,7 +230,7 @@ export class TreeChunks extends Group {
       const { heightM, crownM } = treeSize(dbh), z = groundAt(x, y);
       add({ x, y, baseZ: z, h: heightM, crownR: crownM, crownBottomZ: z + heightM - 1.8 * crownM, turn: hash(x, y), tint: hash(x, y, 3), variant: Math.floor(hash(x, y, 7) * n) % n });
     }
-    const paint = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
+    const paint = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, flatShading: !!options.allModels });
     const crownGeo = new IcosahedronGeometry(1, 0);
     const crownMat = new MeshLambertMaterial({ color: "#ffffff", flatShading: true, opacity: 0.5, alphaToCoverage: true });
     const o = new Object3D(), c = new Color();
