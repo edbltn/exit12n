@@ -188,7 +188,7 @@ async function main(app: App, debug: DebugHandle) {
   // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)
   debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId });
   tools.setFlight(debug.visits.flyTo); // undo and the suggestion fly through the visits, framing inside what the panel leaves (contract 9)
-  if (session.kept.way) tools.restoreWay(session.kept.way); // grab or pointer, and the armed Add type, as they were (20/06)
+  tools.restoreWay(session.kept.way); // grab or pointer, and the armed Add type, as they were (20/06); from here the way is written down again
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {
     const live = sharePresence(app, ground, tools, { name: () => people.myName });
