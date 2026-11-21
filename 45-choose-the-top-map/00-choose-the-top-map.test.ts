@@ -170,11 +170,11 @@ describe("the adapter", () => {
     const got = topInputOf(subs, joints);
     expect(got.proposals.map(({ geometryKey, ...p }) => p)).toEqual([
       { id: "a", createdAt: 5, phase: 2, kind: "point", shape: "square", widthM: 2, lengthM: 3, rotationDeg: 30, coords: [[1, 2, 3]], removal: false },
-      { id: "b", createdAt: 6, phase: 1, kind: "point", shape: undefined, widthM: 4, lengthM: undefined, rotationDeg: undefined, coords: [[0, 0, 0]], removal: true },
+      { id: "b", createdAt: 6, phase: 0, kind: "point", shape: undefined, widthM: 4, lengthM: undefined, rotationDeg: undefined, coords: [[0, 0, 0]], removal: true },
     ]);
-    expect(got.votes).toEqual([{ userId: "u1", proposalId: "a", dir: 1, phase: 2 }, { userId: "u2", proposalId: "a", dir: -1, phase: 1 }]);
+    expect(got.votes).toEqual([{ userId: "u1", proposalId: "a", dir: 1, phase: 2 }, { userId: "u2", proposalId: "a", dir: -1, phase: 0 }]);
     expect(got.ghosts).toEqual([
-      { userId: "u3", proposalId: "b", jointId: "j", members: ["a", "b"], phase: 1 },
+      { userId: "u3", proposalId: "b", jointId: "j", members: ["a", "b"], phase: 0 },
       { userId: "u3", proposalId: "a", jointId: "j", members: ["a", "b"], phase: 4 },
     ]);
   });
@@ -183,7 +183,7 @@ describe("the adapter", () => {
     const joints: Joint[] = [{ id: "j", members: ["a", "b"], votes: [{ voterId: "u2", submissionId: "a", phase: 2 }] }];
     expect(topInputOf([], joints).ghosts).toEqual([{ userId: "u2", proposalId: "a", jointId: "j", members: ["a", "b"], phase: 2 }]);
     const feed: Submission[] = [{ id: "a", kind: "point", typeId: "bench", widthM: 2, color: "#000", coords: [[0, 0, 0]], authorId: "u1", votes: [{ voterId: "u1", dir: 1 }], createdAt: 1 }];
-    expect(topInputOf(feed, []).votes).toEqual([{ userId: "u1", proposalId: "a", dir: 1, phase: 1 }]);
+    expect(topInputOf(feed, []).votes).toEqual([{ userId: "u1", proposalId: "a", dir: 1, phase: 0 }]);
   });
 
   it("notices a path edited in place", () => {
@@ -224,5 +224,25 @@ describe("linked support and the visitor draw (Eric, 11/21)", () => {
     }
     for (const n of Object.values(wins)) expect(n).toBeGreaterThan(230);
     for (const n of Object.values(wins)) expect(n).toBeLessThan(370);
+  });
+});
+
+describe("R1–R5: a viewer's zero-based turn", () => {
+  const p = (id: string, authorId: string, phase: number, x = 0): TopProposal => ({ id, authorId, phase, createdAt: phase, kind: "point", shape: "square", widthM: 2, coords: [[x, 0, 0]], removal: false, geometryKey: id });
+  const v = (proposalId: string, phase: number, userId = proposalId): TopVote => ({ proposalId, phase, userId, dir: 1 });
+  it("turn zero excludes others, even their winning proposals; own proposals remain eligible", () => {
+    const ps = [p("own", "me", 0), p("other", "them", 0, 10)];
+    expect(chooseTopMap(ps, [v("own", 0), v("other", 0)], [], { viewerId: "me", phase: 0 }).selected).toEqual(["own"]);
+    expect(chooseTopMap(ps, [v("own", 0), v("other", 0)], [], { viewerId: "new", phase: 0 }).selected).toEqual([]);
+    expect(chooseTopMap(ps, [v("own", 0), v("other", 0)], [], { viewerId: "new", phase: 1 }).selected).toEqual(["other", "own"]);
+  });
+  it("ranks by votes up to the viewed turn, reconsidering earlier conflicts", () => {
+    const ps = [p("a", "them", 0), p("b", "them", 0)];
+    const vs = [v("a", 0), v("a", 1, "a2"), v("b", 0), v("b", 2, "b2"), v("b", 2, "b3")];
+    expect(chooseTopMap(ps, vs, [], { viewerId: "me", phase: 1 }).selected).toEqual(["a"]);
+    const later = chooseTopMap(ps, vs, [], { viewerId: "me", phase: 2 });
+    expect(later.selected).toEqual(["b"]);
+    expect(later.scores.b).toBe(3);
+    expect(chooseTopMap([...ps].reverse(), [...vs].reverse(), [], { viewerId: "me", phase: 2 })).toEqual(later);
   });
 });

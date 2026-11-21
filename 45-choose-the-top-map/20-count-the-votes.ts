@@ -30,7 +30,7 @@ interface Buckets {
 
 const NOBODY: ArrayLike<number> = [];
 const counted = (phase: number, j: number, mode: PhaseVotes) => (mode === "upto" ? phase <= j : phase === j);
-const phaseOf = (ph: unknown) => (typeof ph === "number" && ph >= 1 ? Math.floor(ph) : 1);
+const phaseOf = (ph: unknown) => (typeof ph === "number" && ph >= 0 ? Math.floor(ph) : 0);
 
 export class VoteBook {
   readonly n: number;

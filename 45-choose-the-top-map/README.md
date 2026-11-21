@@ -38,3 +38,7 @@ The timing gate uses 1,000 proposals, 5,000 votes and 1,000 conditional votes, a
 - `30-place-the-proposals.ts`: Greedy placement, incremental cascades, pending-vote precedence and seeded conflicting ties (test beside it).
 
 Also here: `fixtures/worked-example.json` and `check-it-works/10-time-it.ts` with its timing test.
+
+## Viewer turns
+
+The page passes `viewerId`, active `viewerOwnIds` and its zero-based turn. It considers the viewer’s own placements and other people’s proposals strictly before that turn, then ranks the visible set using votes up to that turn. Earlier winners are reconsidered when later votes change the ranking. Admins can browse turns without changing their stored placement count. Legacy switch-only calls remain available for the historical algorithm fixtures.

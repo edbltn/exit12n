@@ -116,7 +116,7 @@ export interface JointVote { voterId: string; submissionId: string; phase?: numb
 export interface Joint { id: string; members: string[]; votes: JointVote[] }
 /** Who I am to the API. `admin`: the server takes me for an admin (a signed-in account whose verified Google address is
  *  on its list); `email`: my own kept address, if any; `votes`: the proposals I have a live + or − on, direct or joint. */
-export interface Me { authorId: string; countingId: string; userId: string; phase: number; placements: number; signedIn: boolean; name: string | null; admin: boolean; email: string | null; votes: number }
+export interface Me { placementIds?: string[]; authorId: string; countingId: string; userId: string; phase: number; placements: number; signedIn: boolean; name: string | null; admin: boolean; email: string | null; votes: number }
 export interface InsteadPair { mine: Submission; target: Submission }
 export const jointSchema: z.ZodType<Joint, z.ZodTypeDef, unknown> = z.object({
   id: z.string(), members: z.array(z.string()), votes: z.array(z.object({
@@ -124,6 +124,7 @@ export const jointSchema: z.ZodType<Joint, z.ZodTypeDef, unknown> = z.object({
   })),
 });
 export const meSchema: z.ZodType<Me, z.ZodTypeDef, unknown> = z.object({
+  placementIds: z.array(z.string()).optional(),
   authorId: z.string(), countingId: z.string(), userId: z.string(), phase: z.number().int(),
   placements: z.number().int(), signedIn: z.boolean(), name: z.string().nullable(),
   // admin mode (contract 2): an API from before it says none of these, and that is nobody's admin
@@ -138,6 +139,7 @@ export function jointOf(joints: readonly Joint[], ids: readonly string[]): Joint
 export interface SubmissionStore {
   joints(): Promise<Joint[]>;
   saveJoint(members: readonly string[]): Promise<Joint>;
+  placement?(id: string, active: boolean): Promise<{ submission: Submission; phase: number }>;
   link?(mineId: string, targetId: string): Promise<InsteadPair & { joint: Joint }>;
   voteJoint(jointId: string, submissionIds: readonly string[], dir: 1 | 0): Promise<Joint>;
   instead(mineId: string, targetId: string): Promise<InsteadPair>;
@@ -196,7 +198,7 @@ export class MemoryStore implements SubmissionStore {
   admin = false;
   constructor(private userId?: string) {}
   private fail(status: number, message: string): never { throw Object.assign(new Error(message), { status }); }
-  private phase(user: string) { return 1 + (this.counts.get(user) ?? 0); }
+  private phase(user: string) { return this.counts.get(user) ?? 0; }
   private row(id: string) { return this.subs.get(id) ?? this.fail(404, "unknown submission"); }
   private placements(user: string) {
     let rows = this.placed.get(user);
@@ -208,11 +210,30 @@ export class MemoryStore implements SubmissionStore {
     const { conditionalVotes: _linked, votes: _votes, phase: _phase, othersVoted: _others, authorName: _name, createdAt: _createdAt, ...rest } = s;
     return JSON.stringify(Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)));
   }
+  private undonePlacements = new Map<string, Vote | undefined>();
+  async placement(id: string, active: boolean) {
+    const user = this.userId ?? "memory", s = this.row(id);
+    if (!this.placements(user).has(id)) this.fail(409, "not your placement");
+    const undone = this.undonePlacements.has(id);
+    if (active && undone) {
+      const phase = this.phase(user), old = this.undonePlacements.get(id);
+      this.undonePlacements.delete(id);
+      this.counts.set(user, phase + 1);
+      this.placements(user).set(id, phase);
+      this.subs.set(id, { ...s, phase });
+      this.cast(id, user, old?.dir ?? 0, phase);
+    } else if (!active && !undone) {
+      this.undonePlacements.set(id, s.votes.find(v => v.voterId === user));
+      this.counts.set(user, Math.max(0, this.phase(user) - 1));
+      this.cast(id, user, 0, this.phase(user));
+    }
+    return { submission: this.row(id), phase: this.phase(user) };
+  }
   async me(): Promise<Me> {
     const id = this.userId ?? "memory";
     const voted = new Set([...this.subs.values()].filter(s => s.votes.some(v => v.voterId === id)).map(s => s.id));
     for (const j of this.groups.values()) for (const v of j.votes) if (v.voterId === id && this.subs.has(v.submissionId)) voted.add(v.submissionId);
-    return { authorId: id, countingId: id, userId: id, phase: this.phase(id), placements: this.counts.get(id) ?? 0, signedIn: false, name: null, admin: this.admin, email: null, votes: voted.size };
+    return { authorId: id, countingId: id, userId: id, phase: this.phase(id), placements: this.counts.get(id) ?? 0, placementIds: [...this.placements(id).keys()].filter(id => !this.undonePlacements.has(id)), signedIn: false, name: null, admin: this.admin, email: null, votes: voted.size };
   }
   async list() { return [...this.subs.values()]; }
   async add(s: Submission) {
@@ -226,7 +247,7 @@ export class MemoryStore implements SubmissionStore {
     const next = { ...s, phase, votes: [...s.votes.filter(v => v.voterId !== s.authorId), { voterId: s.authorId, dir: 1 as const, phase }] };
     if (changeOf(s.typeId)?.action !== "remove") {
       this.placements(s.authorId).set(s.id, phase);
-      this.counts.set(s.authorId, phase);
+      this.counts.set(s.authorId, phase + 1);
     }
     this.originals.set(s.id, this.drawing(s));
     this.subs.set(s.id, next);
@@ -324,10 +345,10 @@ export class MemoryStore implements SubmissionStore {
     if (mine.authorId !== user || target.authorId === user || mine.votes.some(v => v.voterId !== user) || Date.now() - mine.createdAt > 600_000 || this.placements(user).has(targetId)) this.fail(409, "cannot take this proposal instead");
     if (mine.typeId !== target.typeId) this.fail(400, "types differ");
     const phase = this.placements(user).get(mineId);
-    if (phase === undefined) this.fail(409, "no placement to move");
+    if (phase === undefined || this.undonePlacements.has(mineId)) this.fail(409, "no active placement to move");
     this.takes.set(mineId, { targetId, phase, previous: target.votes.find(v => v.voterId === user), active: true });
     this.placements(user).delete(mineId); this.placements(user).set(targetId, phase);
-    this.cast(mineId, user, 0, phase); this.cast(targetId, user, 1, phase); this.recompute(targetId);
+    this.cast(mineId, user, 0, this.phase(user)); this.cast(targetId, user, 1, this.phase(user));
     return this.pair(mineId, targetId);
   }
   async undoInstead(mineId: string, targetId: string): Promise<InsteadPair> {
@@ -335,10 +356,10 @@ export class MemoryStore implements SubmissionStore {
     if (pair.mine.authorId !== user) this.fail(409, "not your placement");
     if (!take?.active || take.targetId !== targetId) return pair;
     this.placements(user).delete(targetId); this.placements(user).set(mineId, take.phase);
-    this.cast(mineId, user, 1, take.phase);
-    const next = this.cast(targetId, user, 0, take.phase);
-    if (take.previous) this.subs.set(targetId, { ...next, votes: [...next.votes, { ...take.previous, phase: take.phase }] });
-    this.recompute(targetId); take.active = false;
+    this.cast(mineId, user, 1, this.phase(user));
+    const next = this.cast(targetId, user, 0, this.phase(user));
+    if (take.previous) this.subs.set(targetId, { ...next, votes: [...next.votes, { ...take.previous, phase: this.phase(user) }] });
+    take.active = false;
     return this.pair(mineId, targetId);
   }
 }

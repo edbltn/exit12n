@@ -910,9 +910,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function recomputeTopMap(): TopResult | null {
     if (!FEATURES.topMap) { tool.setTopFilter(null); return null; }
     const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
-    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, seed: tieSeed, phase: app.state.mapPhase ?? app.state.myPhase, overlaps });
+    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, seed: tieSeed, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase: app.state.me?.admin ? (app.state.mapPhase ?? app.state.myPhase) : app.state.myPhase, overlaps });
     app.setTopMap(top);
-    tool.setTopFilter(app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
+    tool.setTopFilter(app.state.me?.admin && app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
     return top;
   }
   /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */
@@ -922,10 +922,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     queueMicrotask(() => { topQueued = false; try { recomputeTopMap(); } catch (e) { app.report(e, "Choosing the top map"); } });
   }
   app.on("my-phase", scheduleTopMap); app.on("map-phase", scheduleTopMap); app.on("show-all", scheduleTopMap);
-  // the joints and my phase: from the API at start (an older API without them reads as none, phase 1)
+  // the joints and my phase: from the API at start (an older API without them reads as none, phase 0)
   let me: Me | null = null;
   const readJoints = async () => { try { tool.absorbJoints(await store.joints()); } catch { /* an API without joints */ } };
-  try { me = await store.me(); tool.setMyPhase(me.phase); app.setMe(me); } catch { /* an API without /me: phase 1, counted from the placements this page makes */ }
+  try { me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me); } catch { /* an API without /me: phase 0, counted from the placements this page makes */ }
   await readJoints();
 
   // ── load existing, then keep in step with the room ─────────────────────
@@ -946,6 +946,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     tool.absorb(fresh);
     await readJoints();
+    me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me);
   }
   let failing = false, poll: ReturnType<typeof setInterval> | null = null;
   const tick = async () => {
@@ -1014,7 +1015,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
     drawn: (id) => objects?.stats(id) ?? null,
     pinned: () => objects?.pins?.shown?.() ?? [],
-    refreshMe: async () => { try { me = await store.me(); return me; } catch { return null; } },
+    refreshMe: async () => { try { me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me); return me; } catch { return null; } },
     async adminDelete(id, name) {
       // the page reads the store again at once (the live channel says "deleted" too, a moment later)
       const reread = async () => { tool.absorb(await store.list()); await readJoints(); };

@@ -55,14 +55,14 @@ def old_dump(store):
 
 def test_migration_from_old_dump_preserves_rows_and_backfills_by_hand(store):
     before_subs, before_votes = old_dump(store)
-    assert store.migrate() == ["99-know-the-users-and-their-turns", "100-keep-the-email-and-what-admins-remove"]  # in number order: 100 after 99
+    assert store.migrate() == ["99-know-the-users-and-their-turns", "100-keep-the-email-and-what-admins-remove", "101-reverse-the-placement-turn"]  # in number order: 100 after 99
     with store._tx() as cur:
         subs = store._all(cur, "SELECT * FROM submissions ORDER BY id")
         votes = store._all(cur, "SELECT * FROM votes ORDER BY submission_id,device_id")
-        assert [{k: v for k, v in r.items() if k != "phase"} for r in subs] == before_subs
-        assert [{k: v for k, v in r.items() if k != "phase"} for r in votes] == before_votes
-        assert {r["id"]: r["phase"] for r in subs} == {"first": 1, "hidden": 2, "fork": 3, "removal": 3, "other": 1}
-        assert {(r["submission_id"], r["device_id"]): r["phase"] for r in votes} == {("first", "a"): 1, ("first", "b"): 2, ("fork", "a"): 3, ("removal", "a"): 3, ("other", "b"): 1, ("other", "c"): None}
+        assert [{k: v for k, v in r.items() if k not in {"phase", "turn_order"}} for r in subs] == before_subs
+        assert [{k: v for k, v in r.items() if k not in {"phase", "turn_order"}} for r in votes] == before_votes
+        assert {r["id"]: r["phase"] for r in subs} == {"first": 0, "hidden": 1, "fork": 2, "removal": 2, "other": 0}
+        assert {(r["submission_id"], r["device_id"]): r["phase"] for r in votes} == {("first", "a"): 0, ("first", "b"): 1, ("fork", "a"): 2, ("removal", "a"): 2, ("other", "b"): 0, ("other", "c"): 0}
         assert {r["id"]: r["placements"] for r in store._all(cur, "SELECT * FROM users")} == {"a": 3, "b": 1, "c": 0, "name-only": 0}
         assert store._one(cur, "SELECT name FROM people WHERE device_id='name-only'")["name"] == "Kept name"
     assert store.migrate() == []
@@ -85,21 +85,21 @@ def test_migration_gives_an_authors_own_plus_its_placements_phase_as_production_
     with store._tx() as cur:
         phase = {r["id"]: r["phase"] for r in store._all(cur, "SELECT id, phase FROM submissions")}
         votes = {(r["submission_id"], r["device_id"]): r["phase"] for r in store._all(cur, "SELECT * FROM votes")}
-    assert (phase["clocked-1"], phase["clocked-2"], phase["revoted"], phase["edited"]) == (1, 2, 1, 1)
+    assert (phase["clocked-1"], phase["clocked-2"], phase["revoted"], phase["edited"]) == (0, 1, 0, 0)
     assert votes[("clocked-1", "d")] == 1 and votes[("clocked-2", "d")] == 2    # each + at its own placement's phase, not one late
-    assert votes[("other", "d")] == 3                                           # a vote elsewhere counts both placements
-    assert votes[("revoted", "e")] == 2                                         # recast later: the phase e was in by then
+    assert votes[("other", "d")] == 2                                           # a vote elsewhere counts both placements
+    assert votes[("revoted", "e")] == 1                                         # recast later: the phase e was in by then
     assert votes[("edited", "f")] == 1
-    assert votes[("first", "a")] == 1 and votes[("fork", "a")] == 3 and votes[("first", "b")] == 2  # the rest as before
+    assert votes[("first", "a")] == 0 and votes[("fork", "a")] == 2 and votes[("first", "b")] == 1  # the rest as before
 
 
 def test_two_racing_placements_have_consecutive_phases_and_undo_keeps_counter(store):
     with ThreadPoolExecutor(2) as pool:
         rows = list(pool.map(lambda i: store.add_submission({**SUB, "id": f"proposal-{i:04d}"}, "a", "ip-a", 100 + i), range(2)))
-    assert sorted(r["phase"] for r in rows) == [1, 2]
-    assert sorted(r["votes"][0]["phase"] for r in rows) == [1, 2]
+    assert sorted(r["phase"] for r in rows) == [0, 1]
+    assert sorted(r["votes"][0]["phase"] for r in rows) == [0, 1]
     store.cast_vote(rows[0]["id"], "a", "ip-a", 0, 200)
-    assert store.cast_vote(rows[0]["id"], "a", "ip-a", 1, 201)["votes"][0]["phase"] == 3
+    assert store.cast_vote(rows[0]["id"], "a", "ip-a", 1, 201)["votes"][0]["phase"] == 2
     store.delete_submission(rows[0]["id"], "a")
     assert store.user_state("a")["placements"] == 2
 
@@ -117,7 +117,7 @@ def test_instead_and_undo_are_atomic_idempotent_and_restore_previous_vote(store,
     assert store.user_state("a")["placements"] == 1
     undone = store.undo_instead(mine["id"], target["id"], "a", "ip-a", 202)
     assert undone["mine"]["votes"] == [{"voterId": "a", "dir": 1, "phase": 1}]
-    assert undone["target"]["phase"] == 2
+    assert undone["target"]["phase"] == 1
     assert next((v["dir"] for v in undone["target"]["votes"] if v["voterId"] == "a"), None) == prior
     assert store.undo_instead(mine["id"], target["id"], "a", "ip-a", 203) == undone
     assert store.take_instead(mine["id"], target["id"], "a", "ip-a", 204)["target"]["phase"] == 1
@@ -135,7 +135,7 @@ def test_instead_refusal_rolls_back_and_joint_votes_have_independent_phases(stor
     assert j == store.save_joint([SUB["id"], "target-0001"], 105)
     assert j["members"] == sorted([SUB["id"], "target-0001"])
     voted = store.vote_joint(j["id"], [SUB["id"]], "a", 1, 106)
-    assert voted["votes"] == [{"voterId": "a", "submissionId": SUB["id"], "phase": 2}]
+    assert voted["votes"] == [{"voterId": "a", "submissionId": SUB["id"], "phase": 1}]
     store.add_submission({**SUB, "id": "next-000001"}, "a", "ip-a", 107)
     assert store.vote_joint(j["id"], [SUB["id"]], "a", 1, 108) == voted
     assert store.vote_joint(j["id"], [SUB["id"]], "a", 0, 109)["votes"] == []
@@ -232,3 +232,81 @@ def test_an_uncounted_removal_cannot_impersonate_a_take_with_the_same_phase(stor
         store.take_instead("removal-0001", "target-0001", "a", "ip-a", 107)
     assert store.list_submissions() == before
     assert store.undo_instead(SUB["id"], "target-0001", "a", "ip-a", 108)["mine"]["votes"][0]["phase"] == 1
+
+
+def test_zero_based_turns_and_explicit_placement_undo_redo(store):
+    assert store.user_state('new')['placements'] == 0
+    first = store.add_submission({**SUB, 'id': 'turn-first'}, 'new', 'ip', 100)
+    assert first['phase'] == 0
+    assert first['votes'][0]['phase'] == 0
+    assert store.user_state('new')['placements'] == 1
+    store.cast_vote(first['id'], 'new', 'ip', 0, 101)
+    assert store.user_state('new')['placements'] == 1
+    assert store.cast_vote(first['id'], 'new', 'ip', 1, 102)['votes'][0]['phase'] == 1
+    undone = store.set_placement_active(first['id'], 'new', 'ip', False, 103)
+    assert undone['phase'] == 0 and undone['submission']['votes'] == []
+    assert store.set_placement_active(first['id'], 'new', 'ip', False, 104) == undone
+    redone = store.set_placement_active(first['id'], 'new', 'ip', True, 105)
+    assert redone['phase'] == 1 and redone['submission']['phase'] == 0
+    assert store.set_placement_active(first['id'], 'new', 'ip', True, 106) == redone
+    with pytest.raises(kv.Conflict):
+        store.set_placement_active(first['id'], 'other', 'ip', False, 107)
+
+
+def test_parallel_tabs_place_and_undo_exactly_once(store):
+    with ThreadPoolExecutor(4) as pool:
+        rows = list(pool.map(lambda i: store.add_submission({**SUB, 'id': f'turn-parallel-{i}'}, 'tabs', 'ip', 200+i), range(4)))
+    assert sorted(r['phase'] for r in rows) == [0, 1, 2, 3]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: store.set_placement_active(rows[0]['id'], 'tabs', 'ip', False, 300), range(4)))
+    assert store.user_state('tabs')['placements'] == 3
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: store.set_placement_active(rows[0]['id'], 'tabs', 'ip', True, 301), range(4)))
+    assert store.user_state('tabs')['placements'] == 4
+
+
+def test_turn_backfill_is_zero_based_and_dry_run_writes_nothing(store):
+    from backfill_the_turns import backfill_turns
+    old_dump(store)
+    store.migrate()
+    with store._tx(write=True) as cur:
+        assert store._one(cur, "SELECT phase FROM submissions WHERE id='first'")['phase'] == 0
+        assert store._one(cur, "SELECT phase FROM submissions WHERE id='fork'")['phase'] == 2
+        cur.execute("UPDATE submissions SET phase=99 WHERE id='first'")
+        before = store._all(cur, 'SELECT * FROM submissions')
+        plan = backfill_turns(store, cur, dry_run=True)
+        assert plan['proposals_changed'] == 1
+        assert store._all(cur, 'SELECT * FROM submissions') == before
+        backfill_turns(store, cur)
+        assert backfill_turns(store, cur, dry_run=True)['proposals_changed'] == 0
+    assert store.migrate() == []
+
+
+def test_instead_keeps_original_objects_phase_and_casts_at_current_turn(store):
+    store.add_submission({**SUB, 'id': 'my-first'}, 'me', 'ip', 100)
+    store.add_submission({**SUB, 'id': 'their-first'}, 'them', 'ip', 101)
+    target = store.add_submission({**SUB, 'id': 'their-second'}, 'them', 'ip', 102)
+    pair = store.take_instead('my-first', target['id'], 'me', 'ip', 103)
+    assert pair['target']['phase'] == 1
+    assert next(v for v in pair['target']['votes'] if v['voterId'] == 'me')['phase'] == 1
+    assert store.user_state('me')['placementIds'] == ['their-second']
+    store.undo_instead('my-first', target['id'], 'me', 'ip', 104)
+    assert store.user_state('me')['placementIds'] == ['my-first']
+
+
+def test_backfill_does_not_erase_lifetime_placements_deleted_without_undo(store):
+    from backfill_the_turns import backfill_turns
+    store.add_submission(SUB, 'me', 'ip', 100)
+    store.delete_submission(SUB['id'], 'me')
+    with store._tx(write=True) as cur:
+        backfill_turns(store, cur)
+    assert store.user_state('me')['placements'] == 1
+
+
+def test_an_undone_placement_cannot_be_taken_instead(store):
+    store.add_submission(SUB, 'me', 'ip', 100)
+    store.add_submission({**SUB, 'id': 'neighbour'}, 'them', 'ip', 101)
+    store.set_placement_active(SUB['id'], 'me', 'ip', False, 102)
+    with pytest.raises(kv.Conflict):
+        store.take_instead(SUB['id'], 'neighbour', 'me', 'ip', 103)
+    assert store.user_state('me')['placements'] == 0

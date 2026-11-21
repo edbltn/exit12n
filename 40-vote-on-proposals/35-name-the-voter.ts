@@ -194,6 +194,11 @@ export class NamedStore implements SubmissionStore {
   joints() { return this.inner.joints(); }
   saveJoint(members: readonly string[]) { return this.inner.saveJoint(members); }
   voteJoint(id: string, members: readonly string[], dir: 1 | 0) { return this.inner.voteJoint(id, members, dir); }
+  async placement(id: string, active: boolean) {
+    if (!this.inner.placement) throw new Error("Undoing placements needs an updated votes API");
+    const result = await this.inner.placement(id, active);
+    return { ...result, submission: this.name(result.submission) };
+  }
   async link(mineId: string, targetId: string) {
     if (!this.inner.link) throw new Error("Linking votes needs an updated votes API");
     const pair = await this.inner.link(mineId, targetId);

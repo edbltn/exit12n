@@ -147,9 +147,9 @@ describe("the vote's mark", () => {
 
 describe("Mine's line", () => {
   it("says the objects placed and the phase I am in", () => {
-    expect(placedWords(4, 5)).toBe("4 objects placed · phase 5");
-    expect(placedWords(1, 2)).toBe("1 object placed · phase 2");
-    expect(placedWords(0, 1)).toBe("No objects placed · phase 1");
+    expect(placedWords(4, 5)).toBe("4 objects placed · turn 5");
+    expect(placedWords(1, 2)).toBe("1 object placed · turn 2");
+    expect(placedWords(0, 1)).toBe("No objects placed · turn 1");
   });
 });
 
@@ -185,16 +185,16 @@ describe("the joint view", () => {
 describe("Mine follows the phase as it arrives", () => {
   const render = (app: App) => mineViewHtml({ ...placedOf(app.state.myPhase), phases: true, rows: [], signIn: "" });
   it("counts the placements as the phase less one, never below none", () => {
-    expect(placedOf(1)).toEqual({ placements: 0, phase: 1 });
-    expect(placedOf(5)).toEqual({ placements: 4, phase: 5 });
-    expect(placedOf(0)).toEqual({ placements: 0, phase: 1 });
-    expect(placedOf(undefined)).toEqual({ placements: 0, phase: 1 });
+    expect(placedOf(1)).toEqual({ placements: 1, phase: 1 });
+    expect(placedOf(5)).toEqual({ placements: 5, phase: 5 });
+    expect(placedOf(0)).toEqual({ placements: 0, phase: 0 });
+    expect(placedOf(undefined)).toEqual({ placements: 0, phase: 0 });
   });
   it("shows a placement's phase when it arrives, not the start-up snapshot", () => {
     const app = new App();
-    expect(render(app)).toContain("No objects placed · phase 1");
+    expect(render(app)).toContain("No objects placed · turn 0");
     app.setMyPhase(2);
-    expect(render(app)).toContain("1 object placed · phase 2");
+    expect(render(app)).toContain("2 objects placed · turn 2");
     expect(render(app)).not.toContain("No objects");
   });
 });
@@ -202,7 +202,7 @@ describe("Mine follows the phase as it arrives", () => {
 describe("Mine", () => {
   it("shows the line, the proposals I voted for, and the sign-in row", () => {
     const html = mineViewHtml({ placements: 4, phase: 5, phases: true, rows: [{ id: "a", name: "Bench", color: "#0a0", net: 2, mark: { kind: "direct", dir: 1 } }], signIn: `<div id="sign-in-row">x</div>` });
-    expect(html).toContain("4 objects placed · phase 5");
+    expect(html).toContain("4 objects placed · turn 5");
     expect(html).toMatch(/data-open="a"/);
     expect(html).toContain(`id="sign-in-row"`);
   });

@@ -36,7 +36,7 @@ def contract(store) -> None:
     assert [s["id"] for s in store.list_submissions()] == ["line-000001", "sub-000001"]  # by created_at: the line says 5
     assert store.author_of("sub-000001") == "author-a" and store.author_of("nope") is None
     # votes: one per device, replaced on change, removed on 0
-    assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1, "phase": 2}]
+    assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1, "phase": 1}]
     store.cast_vote("sub-000001", "dev-b", "ip-1", -1, 3001)
     assert sum(v["dir"] for v in store.cast_vote("sub-000001", "author-a", "ip-1", -1, 3002)["votes"]) == -2
     assert len(store.cast_vote("sub-000001", "dev-b", "ip-1", 0, 3003)["votes"]) == 1
@@ -381,7 +381,7 @@ def test_a_database_from_before_the_record_keeps_its_rows_and_gains_the_note(tmp
     con.commit(); con.close()
     store = SqliteStore(path)
     sub = store.get_submission("old-000001")
-    assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1, "phase": 1}]
+    assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1, "phase": 0}]
     assert sub.get("existing") is None and sub.get("from") is None  # schema change 90 adds the columns to the old database
     assert store.description("hs-none") is None  # the descriptions table now exists
     con = sqlite3.connect(path)

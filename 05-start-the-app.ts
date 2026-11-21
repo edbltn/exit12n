@@ -100,9 +100,6 @@ async function openTheStore(app: App): Promise<Opened> {
   if (signIn === "signed-in") sayWhenReady(app, "Signed in", "info");
   else if (signIn === "failed") sayWhenReady(app, "The sign-in did not finish: you are still signed out", "error");
   const voter = identifyTheVoter();
-  // A new Exit 12N visitor starts at the latest phase; explicit shared links and returning voters keep their view.
-  const explicitView = ["p", "j", "panel", "phase"].some((key) => new URLSearchParams(location.search).has(key));
-  if (!AREA && voter.fresh && signIn !== "signed-in" && !explicitView) app.setMapPhase(Number.MAX_SAFE_INTEGER);
   if (!voter.remembered) app.status("This browser cannot keep a voter id (storage is off): after a reload your drawings are no longer yours to edit", "error");
   const api = new ApiStore(voter.id);
   try {
@@ -163,7 +160,6 @@ async function main(app: App, debug: DebugHandle) {
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  if (app.state.mapPhase === Number.MAX_SAFE_INTEGER && app.state.topMap) app.setMapPhase(app.state.topMap.maxPhase);
   const hotspots = showHotspots(app, ground, { phaseRows: FEATURES.topMap ? () => tools.phaseRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));

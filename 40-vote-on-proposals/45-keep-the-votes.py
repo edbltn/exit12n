@@ -56,6 +56,7 @@ class NotYours(Exception):
 class Store(Protocol):
     kind: str
 
+    def set_placement_active(self, sid: str, user: str, ip: str, active: bool, now: int) -> Row: ...
     def user_state(self, user: str, now: int = 0) -> Row: ...
     def list_joints(self) -> list[Row]: ...
     def save_joint(self, ids: list[str], now: int) -> Row: ...
@@ -146,6 +147,9 @@ class SqlStore(Turns, Joints, Removals):
                     continue
                 for stmt in statements(sql):
                     cur.execute(stmt)
+                if number == 101:
+                    from backfill_the_turns import backfill_turns
+                    backfill_turns(self, cur)
                 cur.execute(self._q("INSERT INTO schema_changes VALUES (?, ?, ?)"), (number, name, int(time.time() * 1000)))
                 applied.append(name)
         return applied

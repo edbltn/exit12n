@@ -51,13 +51,13 @@ describe("the Top view", () => {
     expect(html).toMatch(/data-id="b"[^>]*aria-current="true"/);
     expect(html).toContain("+5, 2 inherited");
   });
-  it("steps the phases: Phase 3 of 5, with a button each way, each disabled at its end", () => {
-    const html = topViewHtml({ rows, current: null, phase: 3, maxPhase: 5, phases: true, approximate: false, showAll: false });
-    expect(html).toContain("Phase 3 of 5");
+  it("steps the phases: Turn 3 of 5, with a button each way, each disabled at its end", () => {
+    const html = topViewHtml({ rows, admin: true, current: null, phase: 3, maxPhase: 5, phases: true, approximate: false, showAll: false });
+    expect(html).toContain("Turn 3 of 5");
     expect(html).toMatch(/id="phase-prev"(?![^>]*disabled)/);
     expect(html).toMatch(/id="phase-next"(?![^>]*disabled)/);
-    expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 5, phases: true, approximate: false, showAll: false })).toMatch(/id="phase-prev"[^>]*disabled/);
-    expect(topViewHtml({ rows, current: null, phase: 5, maxPhase: 5, phases: true, approximate: false, showAll: false })).toMatch(/id="phase-next"[^>]*disabled/);
+    expect(topViewHtml({ rows, admin: true, current: null, phase: 0, maxPhase: 5, phases: true, approximate: false, showAll: false })).toMatch(/id="phase-prev"[^>]*disabled/);
+    expect(topViewHtml({ rows, admin: true, current: null, phase: 5, maxPhase: 5, phases: true, approximate: false, showAll: false })).toMatch(/id="phase-next"[^>]*disabled/);
   });
   it("has no stepper with phases off or one phase, and says when the result is approximate", () => {
     expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: false })).not.toMatch(/phase-prev/);
@@ -65,7 +65,7 @@ describe("the Top view", () => {
     expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 1, phases: true, approximate: true, showAll: false })).toMatch(/approximate/i);
   });
   it("offers Show all, pressed when on", () => {
-    expect(topViewHtml({ rows, current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: true })).toMatch(/id="top-show-all"[^>]*aria-pressed="true"/);
+    expect(topViewHtml({ rows, admin: true, current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: true })).toMatch(/id="top-show-all"[^>]*aria-pressed="true"/);
   });
   it("says so when nothing is proposed", () => {
     expect(topViewHtml({ rows: [], current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: false })).toMatch(/Nothing proposed yet/);
@@ -102,4 +102,11 @@ describe("Select lists every proposal by vote differential", () => {
     expect(rankSelectProposals([...rows].reverse())).toEqual(rows);
     expect(rankSelectProposals([])).toEqual([]);
   });
+});
+
+it("R8 gives only admins turn navigation and Show all", () => {
+  const o = { rows: [], current: null, phase: 0, maxPhase: 3, phases: true, approximate: false, showAll: false };
+  expect(topViewHtml(o)).not.toMatch(/id="phase-prev"|id="phase-next"|id="top-show-all"/);
+  expect(topViewHtml({ ...o, admin: true })).toContain('Turn 0 of 3');
+  expect(topViewHtml({ ...o, admin: true })).toMatch(/id="phase-prev"[^>]*disabled/);
 });

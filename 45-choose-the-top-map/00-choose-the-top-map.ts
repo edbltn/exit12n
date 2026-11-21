@@ -45,7 +45,15 @@ export function chooseTopMap(
     const had = byId.get(p.id);
     if (!had || p.createdAt >= had.createdAt) byId.set(p.id, p);
   }
-  const list = [...byId.values()];
+  const viewer = opts.viewerId !== undefined;
+  const all = [...byId.values()];
+  let end = 0;
+  for (const p of all) end = Math.max(end, (p.phase ?? 0) + 1);
+  for (const v of votes) end = Math.max(end, v.phase);
+  for (const g of ghosts) end = Math.max(end, g.phase);
+  const viewed = Math.max(0, Math.floor(opts.phase ?? end));
+  const list = viewer ? all.filter(p => p.authorId === opts.viewerId || opts.viewerOwnIds?.includes(p.id) || (p.phase ?? 0) < viewed) : all;
+  if (viewer) { o.phases = "pool"; o.phaseVotes = "upto"; }
   const before = (a: TopProposal, b: TopProposal) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   // the feed arrives ordered by created_at (45-keep-the-votes.py), so usually there is nothing to sort
   let sorted = true;
@@ -54,7 +62,7 @@ export function chooseTopMap(
   const ids = list.map((p) => p.id);
   const index = new Map<string, number>();
   ids.forEach((id, i) => index.set(id, i));
-  const phaseOf = list.map((p) => (typeof p.phase === "number" && p.phase >= 1 ? Math.floor(p.phase) : 1));
+  const phaseOf = list.map((p) => viewer ? Math.min(viewed, Math.max(0, p.phase ?? 0)) : (typeof p.phase === "number" && p.phase >= 0 ? Math.floor(p.phase) : 1));
 
   table.sync(list);
   const graph: number[][] = list.map(() => []);
@@ -82,7 +90,8 @@ export function chooseTopMap(
   for (const v of votes) if (index.has(v.proposalId) && phaseOfVote(v) > maxPhase) maxPhase = phaseOfVote(v);
   for (const g of ghosts) if (index.has(g.proposalId) && phaseOfVote(g) > maxPhase) maxPhase = phaseOfVote(g);
   // A phase past the last holds the same proposals, so only the label would differ: stop at maxPhase.
-  const k = Math.min(maxPhase, opts.phase !== undefined && Number.isFinite(opts.phase) ? Math.max(1, Math.floor(opts.phase)) : wanted);
+  const k = viewer ? viewed : Math.min(maxPhase, opts.phase !== undefined && Number.isFinite(opts.phase) ? Math.max(0, Math.floor(opts.phase)) : wanted);
+  if (viewer) maxPhase = Math.max(end, viewed);
 
   const placed = chooseOnGraph(graph, book, phaseOf, k, o);
   const inS = new Uint8Array(list.length);
@@ -119,6 +128,7 @@ export interface FeedSubmission {
   rotationDeg?: number;
   coords: readonly XYZ[];
   createdAt: number;
+  authorId?: string;
   phase?: number | null;
   votes: readonly { voterId: string; dir: number; phase?: number | null }[];
 }
@@ -130,9 +140,9 @@ export interface FeedJoint {
   votes: readonly { voterId: string; submissionId: string; phase?: number | null }[];
 }
 
-const phaseOr1 = (ph: number | null | undefined) => (typeof ph === "number" && ph >= 1 ? Math.floor(ph) : 1);
+const phaseOr1 = (ph: number | null | undefined) => (typeof ph === "number" && ph >= 0 ? Math.floor(ph) : 0);
 
-/** The adapter (pure): the feed and the joints to the algorithm's input. A missing phase reads as 1; userId is the
+/** The adapter (pure): the feed and the joints to the algorithm's input. A missing phase reads as 0; userId is the
  *  vote's voterId; removal is changeOf(typeId)?.action === "remove"; hidden drawings (no + left) are still passed in,
  *  scoring ≤ 0. */
 export function topInputOf(
@@ -144,6 +154,7 @@ export function topInputOf(
   for (const s of subs) {
     proposals.push({
       id: s.id,
+      authorId: s.authorId,
       createdAt: s.createdAt,
       phase: phaseOr1(s.phase),
       kind: s.kind,

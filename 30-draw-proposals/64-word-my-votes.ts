@@ -89,13 +89,13 @@ const countOf = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 /** "4 objects placed · phase 5": Mine's line. */
 export function placedWords(placements: number, phase: number): string {
-  return `${placements === 0 ? "No objects" : placements === 1 ? "1 object" : `${placements} objects`} placed · phase ${phase}`;
+  return `${placements === 0 ? "No objects" : placements === 1 ? "1 object" : `${placements} objects`} placed · turn ${phase}`;
 }
 
 /** What Mine says of me from the live phase (`app.state.myPhase`): the placements are the phase less one, the lifetime count. */
 export function placedOf(myPhase: number | undefined): { placements: number; phase: number } {
-  const phase = Math.max(1, Math.floor(myPhase ?? 1));
-  return { placements: phase - 1, phase };
+  const phase = Math.max(0, Math.floor(myPhase ?? 0));
+  return { placements: phase, phase };
 }
 
 export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark }

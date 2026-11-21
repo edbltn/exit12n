@@ -13,7 +13,8 @@ export type XY = [number, number];
 export interface TopProposal {
   id: string;
   createdAt: number;
-  /** The phase it was placed in (1-based). */
+  authorId?: string;
+  /** The zero-based phase before placement. */
   phase: number;
   kind: "point" | "line";
   /** Points only; absent is a circle. */
@@ -50,6 +51,9 @@ export interface TopGhost {
 }
 
 export interface TopOptions {
+  /** R3–R5: own proposals and others from earlier phases, ranked by votes up to this turn. */
+  viewerId?: string;
+  viewerOwnIds?: readonly string[];
   /** The phase to show; default the highest phase of a proposal with a counted + vote (K). */
   phase?: number;
   /** Persistent visitor id; phase and proposal id complete the stable random draw. */
@@ -70,7 +74,7 @@ export interface TopOptions {
   split?: boolean;
 }
 
-export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps">>;
+export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps" | "viewerId" | "viewerOwnIds">>;
 
 export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   seed: "default",

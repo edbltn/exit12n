@@ -26,7 +26,7 @@ describe("hasSupport", () => {
 describe("authors and others: saved with the author's +, always the author's, forked by anyone else", () => {
   it("saves a drawing with its author's + and lets the author change or delete it whoever else voted", async () => {
     const st = new MemoryStore();
-    expect((await st.add(sub("s1"))).votes).toEqual([{ voterId: "a", dir: 1, phase: 1 }]);
+    expect((await st.add(sub("s1"))).votes).toEqual([{ voterId: "a", dir: 1, phase: 0 }]);
     await st.vote("s1", "b", -1);
     const edited = await st.update({ ...sub("s1"), widthM: 9 });
     expect(edited.widthM).toBe(9);
@@ -112,13 +112,13 @@ describe("phases and the client contract", () => {
   it("serializes racing placements and never decrements the lifetime counter", async () => {
     const st = new MemoryStore("me");
     const rows = await Promise.all([st.add(drawing("a")), st.add(drawing("b"))]);
-    expect(rows.map(s => s.phase)).toEqual([1, 2]);
-    expect(rows.map(s => s.votes[0]?.phase)).toEqual([1, 2]);
+    expect(rows.map(s => s.phase)).toEqual([0, 1]);
+    expect(rows.map(s => s.votes[0]?.phase)).toEqual([0, 1]);
     await st.vote("a", "me", 0);
     await st.vote("a", "me", 1);
     await st.remove("b");
-    expect(await st.me()).toMatchObject({ userId: "me", phase: 3, placements: 2 });
-    expect((await st.list())[0]?.votes[0]?.phase).toBe(3);
+    expect(await st.me()).toMatchObject({ userId: "me", phase: 2, placements: 2 });
+    expect((await st.list())[0]?.votes[0]?.phase).toBe(2);
   });
   it("replays create without counting again and rejects a changed drawing", async () => {
     const st = new MemoryStore("me"), s = drawing("a");
@@ -127,12 +127,12 @@ describe("phases and the client contract", () => {
     expect(await st.add({ ...s, createdAt: s.createdAt + 1 })).toEqual(saved);
     await expect(st.add({ ...s, widthM: 9 })).rejects.toMatchObject({ status: 409 });
     expect((await st.me()).placements).toBe(1);
-    expect((await st.update({ ...saved, widthM: 3, phase: 99 })).phase).toBe(1);
+    expect((await st.update({ ...saved, widthM: 3, phase: 99 })).phase).toBe(0);
   });
   it("does not count a removal made by voting on a here-today thing", async () => {
     const st = new MemoryStore("me");
     await st.add(drawing("removal", "me", { typeId: "remove-tree" }));
-    expect((await st.me()).phase).toBe(1);
+    expect((await st.me()).phase).toBe(0);
   });
 });
 
@@ -148,20 +148,21 @@ describe("instead is one placement, reversible and idempotent", () => {
     expect(pair.target.votes).toContainEqual({ voterId: "me", dir: 1, phase: 1 });
     expect(await st.instead("mine", "target")).toEqual(pair);
     // the phase and the lifetime count stand; only the votes I hold may differ (mine lost its +, the target had mine already)
-    expect({ ...(await st.me()), votes: 0 }).toEqual({ ...before, votes: 0 });
+    expect({ ...(await st.me()), votes: 0, placementIds: [] }).toEqual({ ...before, votes: 0, placementIds: [] });
+    expect((await st.me()).placementIds).toEqual(["target"]);
     const undone = await st.undoInstead("mine", "target");
     expect(undone.mine.votes).toContainEqual({ voterId: "me", dir: 1, phase: 1 });
     expect(undone.target.votes.find(v => v.voterId === "me")?.dir).toBe(prior);
     expect(await st.undoInstead("mine", "target")).toEqual(undone);
     expect(await st.instead("mine", "target")).toEqual(pair);
   });
-  it("lowers a later target's phase and recomputes it on undo", async () => {
+  it("keeps the target's original placement turn on take and undo", async () => {
     const st = new MemoryStore("me");
     await st.add(drawing("mine"));
     await st.add(drawing("other-first", "other"));
     await st.add(drawing("target", "other"));
     expect((await st.instead("mine", "target")).target.phase).toBe(1);
-    expect((await st.undoInstead("mine", "target")).target.phase).toBe(2);
+    expect((await st.undoInstead("mine", "target")).target.phase).toBe(1);
   });
   it.each(["others", "expired", "owned", "type", "missing"])("refuses %s without changing either row or phase", async condition => {
     const st = new MemoryStore("me");
@@ -184,7 +185,7 @@ describe("joints keep conditional votes separate", () => {
     expect(j.id).toMatch(/^j[0-9a-f]{16}$/);
     expect(await st.saveJoint(["a", "b"])).toEqual(j);
     const voted = await st.voteJoint(j.id, ["a"], 1);
-    expect(voted.votes).toEqual([{ voterId: "me", submissionId: "a", phase: 3 }]);
+    expect(voted.votes).toEqual([{ voterId: "me", submissionId: "a", phase: 2 }]);
     await st.add(drawing("c"));
     expect(await st.voteJoint(j.id, ["a"], 1)).toEqual(voted);
     expect(jointOf(await st.joints(), ["b", "a"])?.id).toBe(j.id);
@@ -269,4 +270,17 @@ it("accepts a create retry from a feed row carrying derived linked support", asy
   await store.add(sub("retry-linked"));
   const [row] = await store.list();
   await expect(store.add({ ...row!, conditionalVotes: 0 })).resolves.toMatchObject({ id: "retry-linked" });
+});
+
+it("R7 distinguishes undoing a placement from removing its vote", async () => {
+  const st = new MemoryStore("a");
+  const s = await st.add({ id: "turn-placement", kind: "point", typeId: "add-bench", coords: [[0,0,0]], widthM: 2, color: "#888888", authorId: "a", createdAt: 1, votes: [] });
+  expect(s.phase).toBe(0);
+  await st.vote(s.id, "a", 0);
+  expect((await st.me()).phase).toBe(1);
+  await st.vote(s.id, "a", 1);
+  expect((await st.placement(s.id, false)).phase).toBe(0);
+  expect((await st.placement(s.id, false)).phase).toBe(0);
+  expect((await st.placement(s.id, true)).phase).toBe(1);
+  expect((await st.placement(s.id, true)).phase).toBe(1);
 });

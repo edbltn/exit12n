@@ -58,11 +58,11 @@ export function inheritedWords(net: number, inherited: number): string {
 
 /** The Top view: the phase stepper (only with phases on and more than one phase), the top map's proposals in the order
  *  placed, each with its count, and Show all (the map shows every proposal, as before the top map). Plain rows. */
-export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; showAll: boolean }): string {
-  const stepper = o.phases && o.maxPhase > 1
-    ? `<div class="phase-stepper peek-keep" role="group" aria-label="Phase"><button type="button" class="textbtn step" id="phase-prev" title="The phase before" aria-label="Earlier phase"${o.phase <= 1 ? " disabled" : ""}>‹</button>`
-      + `<span class="phase-words" id="phase-words" aria-live="polite">Phase ${o.phase} of ${o.maxPhase}</span>`
-      + `<button type="button" class="textbtn step" id="phase-next" title="The phase after" aria-label="Later phase"${o.phase >= o.maxPhase ? " disabled" : ""}>›</button></div>` : "";
+export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string }[]; current: string | null; phase: number; maxPhase: number; admin?: boolean; phases: boolean; approximate: boolean; showAll: boolean }): string {
+  const stepper = o.admin && o.phases && o.maxPhase > 0
+    ? `<div class="phase-stepper peek-keep" role="group" aria-label="Turn"><button type="button" class="textbtn step" id="phase-prev" title="The turn before" aria-label="Earlier turn"${o.phase <= 0 ? " disabled" : ""}>‹</button>`
+      + `<span class="phase-words" id="phase-words" aria-live="polite">Turn ${o.phase} of ${o.maxPhase}</span>`
+      + `<button type="button" class="textbtn step" id="phase-next" title="The turn after" aria-label="Later turn"${o.phase >= o.maxPhase ? " disabled" : ""}>›</button></div>` : "";
   const list = o.rows.length
     ? `<ol class="top-rows">${o.rows.map((r, i) => `<li><button type="button" class="top-row" id="top-row-${i + 1}" data-id="${escapeHtml(r.id)}"${r.id === o.current ? ` aria-current="true"` : ""}>`
       + `<span class="rank">${i + 1}.</span><span class="swatch" style="background:${escapeHtml(r.color)}" aria-hidden="true"></span>`
@@ -70,5 +70,5 @@ export function topViewHtml(o: { rows: readonly { id: string; name: string; net:
     : `<p class="empty">Nothing proposed yet. Add the first.</p>`;
   return stepper + list
     + (o.approximate ? `<p class="caption" id="top-approximate">This is an approximate top map: there were too many close calls to try them all.</p>` : "")
-    + `<div class="top-foot"><button type="button" class="textbtn" id="top-show-all" aria-pressed="${o.showAll}" title="Show every proposal on the map, not only the top map">Show all</button></div>`;
+    + (o.admin ? `<div class="top-foot"><button type="button" class="textbtn" id="top-show-all" aria-pressed="${o.showAll}" title="Show every proposal on the map, not only the top map">Show all</button></div>` : "");
 }

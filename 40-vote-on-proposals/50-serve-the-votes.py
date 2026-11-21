@@ -200,6 +200,7 @@ class MeOut(BaseModel):
     userId: str
     phase: int
     placements: int
+    placementIds: list[str] = Field(default_factory=list)
     signedIn: bool
     name: str | None
     authorId: str
@@ -532,7 +533,7 @@ def me(request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
     import sign_in_with_city_edit as auth
     signed = user["kind"] == "account"
     return {"authorId": device, "countingId": ip if COUNT_IDENTITY == "ip" else device, "userId": device,
-            "phase": user["placements"] + 1, "placements": user["placements"], "signedIn": signed, "name": person["name"] if person else None,
+            "phase": user["placements"], "placements": user["placements"], "placementIds": user["placementIds"], "signedIn": signed, "name": person["name"] if person else None,
             "admin": auth.is_admin(user), "email": user.get("email") if signed else None, "votes": store_of(request).votes_cast(device)}
 
 

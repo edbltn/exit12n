@@ -169,3 +169,24 @@ def link_proposal(sid: str, body: LinkIn, request: Request, x_voter_id: str | No
     api.changed_here(request)
     api.announce(request, {"t": "changed", "kind": "joint-vote", "id": result["joint"]["id"]})
     return result
+
+
+class PlacementIn(BaseModel):
+    active: bool
+
+
+@router.put("/submissions/{sid}/placement")
+def set_placement_active(sid: str, body: PlacementIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    import serve_the_votes as api
+    from keep_the_votes import Missing
+    from count_the_turns import Conflict
+    user, ip = api.identity(request, x_voter_id)
+    try:
+        result = request.app.state.store.set_placement_active(sid, user, ip, body.active, api.now_ms())
+    except Missing:
+        raise HTTPException(404, "unknown proposal") from None
+    except Conflict as e:
+        raise HTTPException(409, str(e)) from None
+    api.changed_here(request)
+    api.announce(request, {"t": "changed", "kind": "placement", "id": sid})
+    return result
