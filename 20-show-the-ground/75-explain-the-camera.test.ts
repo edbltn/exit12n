@@ -45,3 +45,13 @@ describe("the camera's tip", () => {
     expect(() => keepTipDismissed(null, true)).not.toThrow();
   });
 });
+
+describe("the tip names Shift where Shift turns the view", () => {
+  it("says Right-drag or Shift-drag where Shift is free (Riverside), and Right-drag alone where a Shift-drag draws a box (Exit 12N)", () => {
+    expect(cameraTipLines(false, false, true).gestures).toContain("Right-drag or Shift-drag to rotate");
+    expect(cameraTipLines(false, false, false).gestures).toContain("Right-drag to rotate");
+    expect(cameraTipLines(false, false, false).gestures).not.toContain("Shift");
+    expect(cameraTipLines(false, false).gestures).not.toContain("Shift");   // unsaid, Shift is not free
+    expect(cameraTipLines(true, false, true).gestures).not.toContain("Shift");  // fingers have no Shift
+  });
+});

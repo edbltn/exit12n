@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector2, Vector3 } from "three";
-import { CameraRig, RIG, buttonToLetGo, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, touchPressIs, type Pose, isDoublePress } from "./35-rig-the-camera";
+import { CameraRig, RIG, buttonToLetGo, dampFactor, groundUnder, pitchDegFor, placeCamera, solveAnchor, touchPressIs, type Pose, isDoublePress, pressTurns } from "./35-rig-the-camera";
 
 const flat = () => 0;
 const slope = (x: number, y: number) => 0.05 * x + 0.02 * y;
@@ -279,5 +279,18 @@ describe("following a heading (the phone's compass, 39)", () => {
     expect(taken).toBe(0); // the compass let go itself: nobody took it
     settle(rig);
     expect(rig.pose.headingDeg).toBeCloseTo(120, 6);
+  });
+});
+
+describe("which press turns the view (steering)", () => {
+  it("a right-drag always turns; a Shift-drag turns only where Shift is free (no selection box takes it)", () => {
+    expect(pressTurns({ button: 2 }, false)).toBe(true);
+    expect(pressTurns({ button: 2, shiftKey: true }, true)).toBe(true);
+    // Riverside (no multi-select): Shift-drag turns the view, as it always did there
+    expect(pressTurns({ button: 0, shiftKey: true }, true)).toBe(true);
+    // Exit 12N (a Shift-drag draws a selection box): the rig leaves it alone
+    expect(pressTurns({ button: 0, shiftKey: true }, false)).toBe(false);
+    expect(pressTurns({ button: 0 }, true)).toBe(false);
+    expect(pressTurns({ button: 0, shiftKey: false }, true)).toBe(false);
   });
 });
