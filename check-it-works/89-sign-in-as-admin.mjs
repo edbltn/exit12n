@@ -113,6 +113,8 @@ async function signIn(page) {
   await settled(page);
 }
 async function logOut(page) {
+  // (an address that names an email signs in again by itself as soon as the page is back: the address forgets it first)
+  await page.evaluate(() => { const u = new URL(location.href); u.searchParams.delete("fakeEmail"); history.replaceState(history.state, "", u); });
   if (!(await reach(page, "log-out"))) throw new Error("no Log out to press");
   await page.evaluate(() => document.getElementById("log-out").click());
   await need(page, "the session forgotten", () => !localStorage.getItem("exit12n.session"), null, 60_000);
