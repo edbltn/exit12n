@@ -31,7 +31,7 @@ export interface MapFacts {
   /** Every proposal the map shows, with its displayed count, whether my vote is on it, and where its middle is on the
    *  screen (null: behind the camera). */
   proposals: readonly { id: string; name: string; votes: number; voted: boolean; at: Point | null }[];
-  /** The hotspot areas: the proposals each holds, where its middle and its outline are on the screen, and how far its
+  /** The areas of the map that hold proposals (69): the proposals each holds, where its middle and its outline are on the screen, and how far its
    *  middle is from the middle of the view (m). */
   areas: readonly { id: string; proposalIds: readonly string[]; at: Point | null; outline: readonly (Point | null)[]; distanceM: number }[];
   frame: Frame;

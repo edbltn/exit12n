@@ -46,7 +46,7 @@ class Exists(Exception):
 
 
 class Missing(Exception):
-    """No submission (or hotspot) with that id."""
+    """No submission with that id."""
 
 
 class NotYours(Exception):
@@ -73,9 +73,6 @@ class Store(Protocol):
     def update_submission(self, sid: str, sub: Row, now: int, actor: str) -> Row: ...
     def delete_submission(self, sid: str, actor: str) -> bool: ...
     def cast_vote(self, sid: str, device: str, ip: str, direction: int, now: int) -> Row: ...
-    def description(self, hotspot_id: str) -> Row | None: ...
-    def save_description(self, row: Row) -> Row: ...
-    def close_description(self, hotspot_id: str, turn: int, text: str, now: int) -> None: ...
 
 
 def schema_changes() -> list[tuple[int, str, str]]:
@@ -314,27 +311,6 @@ class SqlStore(Turns, Joints, Removals):
             got = self._get(cur, sid)
             assert got is not None
             return got
-
-    # ── hotspot descriptions (step 60) ─────────────────────────────────
-    def description(self, hotspot_id: str) -> Row | None:
-        with self._tx() as cur:
-            return self._one(cur, "SELECT * FROM hotspot_descriptions WHERE hotspot_id = ?", (hotspot_id,))
-
-    def save_description(self, row: Row) -> Row:
-        """Open (or re-open) a turn: the row's link, prompt and name replace the old ones; the description stays."""
-        with self._tx() as cur:
-            cur.execute(self._q(
-                "INSERT INTO hotspot_descriptions (hotspot_id, turn, room_url, prompt, name, description, opened_at, closed_at)"
-                " VALUES (?,?,?,?,?,?,?,NULL) ON CONFLICT(hotspot_id) DO UPDATE SET"
-                " turn=excluded.turn, room_url=excluded.room_url, prompt=excluded.prompt, name=excluded.name, opened_at=excluded.opened_at, closed_at=NULL"),
-                (row["hotspot_id"], row["turn"], row["room_url"], row["prompt"], row["name"], row.get("description"), row["opened_at"]))
-            got = self._one(cur, "SELECT * FROM hotspot_descriptions WHERE hotspot_id = ?", (row["hotspot_id"],))
-            assert got is not None
-            return got
-
-    def close_description(self, hotspot_id: str, turn: int, text: str, now: int) -> None:
-        with self._tx() as cur:
-            cur.execute(self._q("UPDATE hotspot_descriptions SET description = ?, closed_at = ? WHERE hotspot_id = ? AND turn = ?"), (text, now, hotspot_id, turn))
 
 
 class SqliteStore(SqlStore):

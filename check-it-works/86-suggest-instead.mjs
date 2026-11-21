@@ -153,7 +153,7 @@ async function run(kind) {
   // a row of More opens its view even with a suggestion up (the new bench is selected, so opening another view clears the selection and the suggestion with it: the empty selection must not close the panel on a phone)
   // (Mine is the person's view since 2026-11-21: the bar's person opens it, Sign in while signed out)
   const you = await page.evaluate(() => (window.exit12n.state.me?.signedIn ? "account" : "sign-in"));
-  for (const [row, view, at] of [["bar-account-button", you, 0.8], ["more-hotspots", "hotspots", -0.4]]) {
+  for (const [row, view, at] of [["bar-account-button", you, 0.8], ["top-button", "top", -0.4]]) {
     await step(`${kind}: With a suggestion up, More's ${row.replace("more-", "").replace("bar-account-button", "mine")} opens ${view}`, async () => {
       const bench = await placeBeside(at); created.set(bench, me);
       await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !!document.getElementById("suggestions"), null, 20_000);

@@ -1,35 +1,57 @@
 // The one bar (Eric, 2026-11-20: "the controls are scattered across the screen and come in different sizes", and then
-// "move every control into the hamburger menu, including Top proposals. The one exception is Add: keep it as a
-// standalone button on screen, like the voice input button"). Where the area has it (`FEATURES.oneBar`: Exit 12N;
-// Riverside keeps the bar and the dock it had), the bar holds the name with the hamburger beside it (Morwenna: "so
-// people notice it"), Add and the microphone, at every width. Everything else is a worded row of the hamburger, in
-// four groups a gap apart: the account (Sign in with Google, or the name and Log out; Admin, for the admin alone), make
-// (Select, Undo, Redo, Select several), see (Top proposals, Mine, Hotspots, the switch "Show existing objects"), then
-// the rest (Your name, How to move the view, About this map, Export). A control keeps its id as a row.
-// The bottom dock is gone. On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home,
-// Show where I am (a phone: Home and Show where I am, since a pinch zooms), and one line at the bottom for "Put it
-// where I'm standing" and the first visit's hint. One style for the bar and the cluster (90-style-the-page.css, "the
-// one bar"): 44 px high, 18 px icons, 8 px apart, 4 px corners.
+// "move every control into the hamburger menu"; 2026-11-21: "we're going to add a second row. simply enlarge City Edit,
+// but shrink the buttons to squares"). Where the area has it (`FEATURES.oneBar`: Exit 12N; Riverside keeps the bar and the
+// dock it had), the bar is two rows inside a 390 px cap, at the left of the screen. City Edit's mark stands at the left
+// across both rows; every button is one square but Add. Row 1: the menu, Back, Forward, Undo, Redo, the person. Row 2: grab
+// and the pointer (select and move, select several: 66), the microphone, the eye (what shows: 67), then Add, a rectangle
+// of two columns (the + and its word) that ends where the person ends (Eric, 11/21). Everything else is a
+// worded row of the menu (68), a control keeping its id as a row. The sizes are `barSizesAt`'s, one tested function.
+// On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home, Show where I am (a phone: Home
+// and Show where I am, since a pinch zooms), and one line at the bottom for "Put it where I'm standing" and the first
+// visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, 4 px corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
 import { mountTheStrip, type Strip } from "./81-keep-the-strip";
+import { FEATURES } from "./12-know-the-area";
 
-/** What stays on screen in the bar, after City Edit and the hamburger. */
-export const ON_SCREEN = ["back", "forward", "undo", "redo", "add", "account"] as const;
-export type BarSlot = (typeof ON_SCREEN)[number] | "history" | "mic";
-/** Px between two controls. */
-export const BAR_GAP = 8;
+/** What stays on screen in the bar's first row, after City Edit and the hamburger. */
+export const ON_SCREEN = ["back", "forward", "undo", "redo", "account"] as const;
+/** Row 1, left to right (City Edit stands at the left of both rows), and row 2: grab and pointer (the two states of
+ *  one choice), the microphone, the eye, and Add, which spans the last two columns. */
+export const ROW_ONE = ["menu", ...ON_SCREEN] as const;
+export const ROW_TWO = ["grab", "pointer", "mic", "eye", "add"] as const;
+/** Columns of squares beside City Edit's mark: row 1 fills them (six), row 2 is four squares and Add over two. */
+export const BAR_COLUMNS = 6;
+export type BarSlot = (typeof ON_SCREEN)[number] | (typeof ROW_TWO)[number] | "history";
+/** Px between two controls, across and down. */
+export const BAR_GAP = 4;
 /** The one bar is a phone-wide object even on a wide desktop. */
 export const BAR_CAP = 390;
+/** City Edit's mark, wide to tall: four columns of cells by two rows, 72 by 40. */
+export const LOGO_ASPECT = 72 / 40;
+const SMALLEST_SQUARE = 32;
+/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 6 px between, "Add" at 13 px (about 26 px)
+ *  and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
+const ADD_WITH_WORD = 64;
+export const addShowsItsWord = (rectangleWidth: number): boolean => rectangleWidth >= ADD_WITH_WORD;
+/** The bar's inside padding, and the screen's margin beside it (a narrow phone has less of both). */
+const PADDING = 8;
+const marginAt = (width: number) => (width <= 375 ? 4 : 8);
 
-/** One-row arithmetic, keeping seven equal controls at least 32 px wide beside the compact mark. */
-export function barWordsAt(width: number): { button: number; gap: 4; logoWidth: number; logoHeight: number } {
-  const gutter = width <= 375 ? 4 : 8;
-  const inside = Math.min(BAR_CAP, width - 2 * gutter) - 16;
-  const gap = 4, naturalLogo = 79;
-  const button = Math.max(32, Math.min(44, Math.floor((inside - 7 * gap - naturalLogo) / 7)));
-  const logoWidth = Math.max(0, inside - 7 * button - 7 * gap);
-  return { button, gap, logoWidth, logoHeight: Math.min(44, logoWidth / 1.8) };
+/** The two-row arithmetic: the viewport's width in; out the one square every button is (width = height), the gap
+ *  between any two (across and down), and the box of City Edit's mark, which stands at the left across both rows.
+ *  Six columns of squares stand beside it (row 1 fills them; row 2 is four squares, then Add over the last two). The squares are as large
+ *  as the bar holds while the mark still spans both rows' height at its own aspect ratio, and never under 32 px; where
+ *  that does not fit (every phone), the squares keep 32 and the mark gives way, smaller at its aspect ratio. */
+export function barSizesAt(width: number, cap: number = BAR_CAP): { square: number; gap: number; logoWidth: number; logoHeight: number } {
+  const gap = BAR_GAP;
+  const inside = Math.min(cap, width - 2 * marginAt(width)) - 2 * PADDING;
+  const natural = (square: number) => LOGO_ASPECT * (2 * square + gap);
+  const fits = (square: number) => natural(square) + BAR_COLUMNS * square + BAR_COLUMNS * gap <= inside + 1e-9;
+  let square = SMALLEST_SQUARE;
+  while (fits(square + 1)) square += 1;
+  const logoWidth = Math.max(0, Math.min(inside - BAR_COLUMNS * square - BAR_COLUMNS * gap, natural(square)));
+  return { square, gap, logoWidth, logoHeight: logoWidth / LOGO_ASPECT };
 }
 
 /** A row of the menu: one of its sections' rows (68 holds the sections, their order and each row's place). */
@@ -92,20 +114,18 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   more.setAttribute("aria-label", "More");
   more.title = "More";
   logo.after(more);
-  const setWords = () => {
-    const words = barWordsAt(window.innerWidth);
-    toolbar.dataset.barWords = "icons";
-    toolbar.dataset.barName = "panel";
-    toolbar.dataset.barCity = "shown";
-    toolbar.style.setProperty("--bar-gap", `${words.gap}px`);
-    toolbar.style.setProperty("--bar-button", `${words.button}px`);
-    toolbar.style.setProperty("--bar-logo-w", `${words.logoWidth}px`);
-    toolbar.style.setProperty("--bar-logo-h", `${words.logoHeight}px`);
+  const setSizes = () => {
+    const sizes = barSizesAt(window.innerWidth);
+    toolbar.style.setProperty("--bar-gap", `${sizes.gap}px`);
+    toolbar.style.setProperty("--bar-square", `${sizes.square}px`);
+    toolbar.style.setProperty("--bar-logo-w", `${sizes.logoWidth}px`);
+    toolbar.style.setProperty("--bar-logo-h", `${sizes.logoHeight}px`);
+    toolbar.dataset.addWord = String(addShowsItsWord(2 * sizes.square + sizes.gap));
     cityEdit.className = "bar-control city-edit";
     if (cityEdit.parentElement !== toolbar) toolbar.prepend(cityEdit);
   };
-  window.addEventListener("resize", setWords);
-  setWords();
+  window.addEventListener("resize", setSizes);
+  setSizes();
   if (!document.getElementById("voice-says")) toolbar.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
   document.getElementById("dock")?.remove(); // the dock is gone: its controls are rows of the hamburger, or in the cluster
   document.getElementById("zoom")?.remove();
@@ -148,8 +168,13 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   const bar: OneBar = {
     place(slot, el) {
       el.dataset.slot = slot;
-      // Logo, Menu, Back, Forward, Undo, Redo, Add and profile are one row; voice joins the map cluster.
-      if (slot === "add") accountSlot.before(el);
+      // Row 1: logo (across both rows), Menu, Back, Forward, Undo, Redo and the person. Row 2: grab and pointer (a
+      // pair), the microphone, the eye, Add. The CSS grid (90) puts each in its cell; here is the DOM order (the keyboard's).
+      if ((ROW_TWO as readonly string[]).includes(slot)) {
+        // row 2 in its order (grab, pointer, microphone, eye, Add), after the person, whatever order the steps arrive in
+        const earlier = ROW_TWO.slice(0, ROW_TWO.indexOf(slot as (typeof ROW_TWO)[number])).map((n) => toolbar.querySelector<HTMLElement>(`:scope > [data-slot="${n}"]`)).filter((e): e is HTMLElement => !!e && e !== el);
+        (earlier[earlier.length - 1] ?? accountSlot).after(el);
+      }
       else if (slot === "back" || slot === "forward" || slot === "history") {
         // after Menu in this order, whatever order they arrive in (the DOM's order is the keyboard's: Back before Forward)
         const row = ["back", "forward", "history"], before = row.slice(0, row.indexOf(slot)).map((n) => toolbar.querySelector<HTMLElement>(`[data-slot="${n}"]`)).filter((e): e is HTMLElement => !!e && e !== el);
@@ -160,7 +185,6 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
         if (el === accountSlot) toolbar.append(accountSlot);
         else accountSlot.append(el);
       }
-      else if (slot === "mic") cluster.append(el);
       else toolbar.append(el);
     },
     row(row, el) {
@@ -175,9 +199,10 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     },
     cluster, line, strip,
   };
-  bar.place("mic", voiceSlot);
   bar.place("account", accountSlot);
-  const required = ["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button"];
+  bar.place("mic", voiceSlot);
+  // all eleven controls, so the bar is drawn once, in its final state (Select several's pointer only where the area has it)
+  const required = ["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button", "tool-select", ...(FEATURES.multiSelect ? ["dock-select-several"] : []), "voice-mic", "eye-button"];
   const finalize = () => {
     if (required.every((id) => !!toolbar.querySelector(`#${id}`))) {
       toolbar.dataset.finalized = "true";

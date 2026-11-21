@@ -50,8 +50,6 @@ export interface SocketLike {
 export interface PresenceOptions {
   /** This person's name, sent when the socket opens (a change reconnects with the new one). */
   name: string | (() => string);
-  /** Ramp a placed drawing's heat in (step 55's `heat.pulseIn`), once the drawing is in the submissions. */
-  pulseIn?(id: string): void;
   /** The socket's URL; by default the API's /live as ws:// or wss://. */
   url?: string;
   /** Open a socket to a URL; by default `new WebSocket(url)` (a test hands in a fake). */
@@ -222,7 +220,7 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
     if (socket?.readyState === 1 && !viewTimer) viewTimer = setTimeout(sendView, TICK.viewMs);
   });
 
-  // ── the drawings re-read on the room's events, and a placed drawing's heat ramped in once it is there ──
+  // ── the drawings re-read on the room's events, until a placed drawing is there ──
   const pulses = new Map<string, number>();
   const refreshMs = refreshDelayMs(opts.random);
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -244,7 +242,7 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
     }
     for (const [id, at] of pulses) {
       if (now - at > TICK.pulseWaitMs) { pulses.delete(id); continue; }
-      if (subs.some((s) => s.id === id && s.votes.length > 0)) { pulses.delete(id); opts.pulseIn?.(id); }
+      if (subs.some((s) => s.id === id && s.votes.length > 0)) pulses.delete(id);
     }
     // a placement whose effect played but which the last re-read did not carry (the answering instance may have lost
     // the `placed` from its queue and served its kept list): one more re-read, until the pulse is too old (reviewer, 11/3)

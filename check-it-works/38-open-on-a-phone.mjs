@@ -102,6 +102,15 @@ const tapAt = async (p, sel) => {
   await tapOn(p, sel);
   if (viaMenu) { await p.waitForTimeout(250); if (await menuOpen(p)) { await tapOn(p, "#layers-button"); await p.waitForTimeout(250); } }
 };
+// The trees and the buildings together: the dock's one switch (Riverside), or, with the one bar, the eye's two (the bar's second
+// row since 2026-11-21): open it, tap Trees and Buildings, put it away.
+const tapBoth = async (p) => {
+  if (await p.evaluate(() => !!document.getElementById("trees-buildings"))) return tapAt(p, "#trees-buildings");
+  await tapOn(p, "#eye-button"); await p.waitForTimeout(250);
+  await tapOn(p, '#eye-plate label:has(input[data-layer="trees"])');
+  await tapOn(p, '#eye-plate label:has(input[data-layer="buildings"])');
+  await tapOn(p, "#eye-button"); await p.waitForTimeout(250);
+};
 
 /** The bar, the dock and the middle of the map, as a visitor's thumb meets them. */
 async function barFacts(p) {
@@ -156,10 +165,10 @@ try {
       }).map((el) => el.id || el.className) : [];
       return { tipShown, hint: !!h?.width, over };
     });
-    await tapAt(page, "#trees-buildings");
+    await tapBoth(page);
     await page.waitForTimeout(700);
     const afterOff = await facts();
-    await tapAt(page, "#trees-buildings");
+    await tapBoth(page);
     await page.waitForTimeout(700);
     const afterOn = await facts();
     await shot(page, "1b-after-taps");
@@ -272,13 +281,13 @@ try {
   // ── trees and buildings ──
   await step("Trees", async () => {
     const layers = () => page.evaluate(() => { const s = window.exit12n.structures?.group; return { state: { ...window.exit12n.state.layers }, trees: s?.getObjectByName("trees")?.visible, buildings: s?.getObjectByName("buildings")?.visible }; });
-    await tapAt(page, "#trees-buildings");
+    await tapBoth(page);
     await need(page, "both hidden", () => !window.exit12n.state.layers.trees && !window.exit12n.state.layers.buildings);
     const off = await layers();
     await shot(page, "5-no-trees");
     await page.goto(new URL("?", base).toString(), { waitUntil: "load" }); await ready(page);
     const kept = await layers();
-    await tapAt(page, "#trees-buildings");
+    await tapBoth(page);
     await need(page, "both shown again", () => window.exit12n.state.layers.trees && window.exit12n.state.layers.buildings);
     const ok = off.trees === false && off.buildings === false && kept.state.trees === false && kept.state.buildings === false;
     say("Trees", ok, "one tap hid the trees and the buildings, a reload kept them hidden, a tap brought them back", JSON.stringify({ off, kept }));

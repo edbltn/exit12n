@@ -7,14 +7,13 @@ COPY requirements.txt .
 RUN uv pip install --system --no-cache -r requirements.txt
 COPY 00-set-up/05-find-numbered-modules.py 00-set-up/
 COPY 40-vote-on-proposals 40-vote-on-proposals
-COPY 60-describe-hotspots 60-describe-hotspots
 # the voice indexes POST /api/decide/place walks (65-speak-to-the-map/data/[<area>/]voice-index.json)
 COPY 65-speak-to-the-map 65-speak-to-the-map
 # The numbered-module import hook, as 00-start-everything.sh installs it in the venv: `import serve_the_votes`
 # finds 40-vote-on-proposals/50-serve-the-votes.py.
 RUN echo "import runpy; runpy.run_path('/app/00-set-up/05-find-numbered-modules.py')" \
       > "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/purpose-tree-numbered-modules.pth"
-ENV PYTHONPATH=/app/40-vote-on-proposals:/app/60-describe-hotspots PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app/40-vote-on-proposals PYTHONUNBUFFERED=1
 # The start: these files as they are, or, when the revision names a bundle (the fast lane), newer ones fetched, checked
 # against the hash the revision names, and run in their place (25-start-the-api.py; it runs uvicorn behind Cloud Run's
 # front end, its WebSockets on the websockets library).

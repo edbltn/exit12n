@@ -42,7 +42,7 @@ async function startAndStop(neighbours: string): Promise<{ out: string; pythonsU
   const ports = [portOf(api), portOf(web)].map(String);
   await Promise.all([api, web].map((s) => new Promise((r) => s.close(r))));
   const child = spawn("bash", [SCRIPT], { cwd: ROOT, detached: true, env: { ...process.env, EXIT12N_API_PORT: ports[0], EXIT12N_WEB_PORT: ports[1],
-    TALES_BASE_URL: "http://127.0.0.1:9", EXIT12N_DB_PATH: join(tmpdir(), `exit12n-start-test-${process.pid}-${neighbours}.sqlite`), EXIT12N_NEIGHBOURS: neighbours } });
+    EXIT12N_DB_PATH: join(tmpdir(), `exit12n-start-test-${process.pid}-${neighbours}.sqlite`), EXIT12N_NEIGHBOURS: neighbours } });
   let out = "";
   child.stdout.on("data", (d) => { out += d; });
   child.stderr.on("data", (d) => { out += d; });
@@ -66,7 +66,7 @@ describe.skipIf(!READY)("00-start-everything.sh", () => {
     expect(r.out).toMatch(/== 2 neighbours circling the ramp \(EXIT12N_NEIGHBOURS=0 turns them off\)/);
     expect(r.pythonsUp.filter((c) => c.includes("60-simulate-the-neighbours.py"))).toHaveLength(1);
     expect(r.pythonsUp.find((c) => c.includes("60-simulate-the-neighbours.py"))).toMatch(/--agents 2\b.*|--url ws:\/\/127\.0\.0\.1:\d+\/api\/live/);
-    expect(r.pythonsUp).toHaveLength(2); // the API and the neighbours (no fake Tales: a non-default TALES_BASE_URL)
+    expect(r.pythonsUp).toHaveLength(2); // the API and the neighbours
     expect(r.leftAfter).toEqual([]);
   }, 60_000);
 
@@ -85,8 +85,8 @@ describe.skipIf(!READY)("00-start-everything.sh", () => {
     const webPort = String(portOf(free));
     await new Promise((r) => free.close(r));
     try {
-      // a non-default Tales URL so the fake room (shared :5151) is not started, and a database of its own should an API start
-      const r = await start({ EXIT12N_API_PORT: String(portOf(taken)), EXIT12N_WEB_PORT: webPort, TALES_BASE_URL: "http://127.0.0.1:9",
+      // a database of its own should an API start
+      const r = await start({ EXIT12N_API_PORT: String(portOf(taken)), EXIT12N_WEB_PORT: webPort,
         EXIT12N_DB_PATH: join(tmpdir(), `exit12n-start-test-${process.pid}.sqlite`) }, 20_000);
       expect(r.out).toMatch(new RegExp(`${portOf(taken)}.*(in use|answers)`));
       expect(r.out).not.toMatch(/== API on/);

@@ -306,7 +306,7 @@ deploy() {
   fi
 
   echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
-  # Tales is off: TALES_BASE_URL is not set, so the API opens no rooms and says so. --set-env-vars and
+  # --set-env-vars and
   # --set-secrets replace the service's whole lists, so a laptop and the Actions leave the same service.
   gcloud run deploy "$SERVICE" --source "$STAGE" --region "$REGION" "${G[@]}" \
     --allow-unauthenticated --min-instances 0 --max-instances "$MAX" --memory 512Mi --cpu 1 --concurrency 80 --timeout 3600 \

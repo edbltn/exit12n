@@ -28,6 +28,7 @@ import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
+import { AreasOf } from "./69-find-the-areas";
 
 /** Said when a link names a proposal that is no longer on the map (cleared after a while). */
 /** Where the link points: the area's name, else Exit 12N. */
@@ -62,7 +63,7 @@ interface PanelTools {
   me?(): Me | null;
 }
 
-/** The parts of a hotspot (50's `Hotspot`) the suggestions read: an area of the map with proposals in it. */
+/** The parts of an area (50's `Area`) the suggestions read: a part of the map with proposals in it. */
 export interface AreaLike { id: string; center: readonly [number, number, number]; footprint: readonly (readonly [number, number])[]; allocatedIds: readonly string[] }
 
 /** How often, at most, the suggestions look at the map again while the camera moves (ms). */
@@ -77,7 +78,7 @@ const SELECT_SEVERAL_GLYPH = `<svg viewBox="0 0 24 24" width="22" height="22" fi
 /** A phone's peek: the panel's height before it has been measured (px), and a desk's width. */
 const PEEK_PX = 150, DESK_PX = 398;
 
-export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string; areas?: () => readonly AreaLike[] }): Visits {
+export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string }): Visits {
   const byId = (id: string) => tools.submissions().find((s) => s.id === id) ?? null;
   const onMap = (): Submission[] => { const shown = new Set(tools.visible().map((s) => s.id)); return tools.submissions().filter((s) => shown.has(s.id)); };
   const top = () => topProposals(onMap());
@@ -115,7 +116,9 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
     return { landed };
   }
   const shell = ground.controls.panel;
-  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, areas: opts.areas ?? (() => []), lastFlight: () => lastFlight });
+  // the parts of the map that hold proposals, for the suggestion to go to another part of the map when none is in view (69)
+  const [west, south, east, north] = ground.region.bounds(), areasOf = new AreasOf({ minX: west, minY: south, maxX: east, maxY: north });
+  if (shell && ground.controls.card) return wireThePanel({ app, ground, tools, shell, chrome: ground.controls, byId, onMap, top, linkTo, flyTo, voterId: opts.voterId, areas: () => areasOf.of(onMap()), lastFlight: () => lastFlight });
 
   // ── the address bar follows the selection; Back and Forward follow the address ──
   /** True while the selection changes because of the address (it is not pushed back onto it). */
@@ -415,7 +418,6 @@ function wireThePanel(w: PanelWiring): Visits {
   if (menuButton) {
     menuButton.setAttribute("aria-controls", "panel-menu");
     menuButton.addEventListener("click", () => { if (panel.current()?.kind === "menu") panel.dismiss(); else panel.open({ kind: "menu" }); });
-    // any other route to it (the hotspots' "see the list") lands in the same view
     app.on("menu", (m) => { if (m === "layers") { app.setMenu(null); panel.open({ kind: "menu" }); } });
   }
 
@@ -432,26 +434,28 @@ function wireThePanel(w: PanelWiring): Visits {
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
     group.addEventListener("click", () => toggleGroup());
     // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
-    // (with the one bar there is no dock: on a phone it is a row of the hamburger, under Mine, at its old id)
     // (turned on, it is the Select tool's: with Add still armed a tap would place, and "Select several" would do nothing)
     function toggleGroup(): void { const on = !app.state.groupMode; if (on && tools.mode() !== "select") tools.setMode("select"); app.setGroupMode?.(on); }
-    const dockGroup = chrome.bar ? chrome.addMoreRow("dock-select-several", "Select several: tap proposals, or drag a box", toggleGroup, 0, "switch")
-      : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
-    dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
-    dockGroup.setAttribute("data-select-several", "");
-    dockGroup.setAttribute("aria-label", "Select several");
-    dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
-    if (!chrome.bar) { dockGroup.innerHTML = SELECT_SEVERAL_GLYPH; dockGroup.addEventListener("click", toggleGroup); chrome.dock?.start.appendChild(dockGroup); }
-    app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup.setAttribute("aria-pressed", String(on)); });
+    // (with the one bar it is the pointer of the bar's second row, drawn and pressed by the drawing chrome (60) beside grab:
+    // 66 holds what a press does)
+    const dockGroup = chrome.bar ? null : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
+    if (dockGroup) {
+      dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
+      dockGroup.setAttribute("data-select-several", "");
+      dockGroup.setAttribute("aria-label", "Select several");
+      dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
+      dockGroup.innerHTML = SELECT_SEVERAL_GLYPH; dockGroup.addEventListener("click", toggleGroup); chrome.dock?.start.appendChild(dockGroup);
+    }
+    app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup?.setAttribute("aria-pressed", String(on)); });
     // with the one bar the dotted box is nowhere on screen (Eric, 2026-11-20: "doesn't know what it does"): Select several is
-    // the hamburger's worded row alone, and while it is on a line under the bar says so, with Done to leave it
+    // the pointer of the bar's second row, and while it is on a line under the bar says so, with Done to leave it
     if (!chrome.bar) shell.actions.appendChild(group);
     else {
       const line = Object.assign(document.createElement("div"), { className: "plate status notice", id: "group-mode-line", hidden: true });
       line.setAttribute("role", "status");
       line.innerHTML = groupModeHtml(window.matchMedia("(pointer: coarse)").matches);
       line.querySelector("#group-mode-done")!.addEventListener("click", () => app.setGroupMode?.(false));
-      (document.getElementById("chrome") ?? document.body).appendChild(line);
+      chrome.bar.strip.adopt("group-mode", line);   // a notice of the strip under the bar (20/81)
       const show = (on: boolean) => { line.hidden = !on; };
       app.on("group-mode", show);
       show(!!app.state.groupMode);

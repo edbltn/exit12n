@@ -3,15 +3,15 @@
 // steps put in it on a desk (Add, Select, then the slot for Undo and Redo; on a phone Add moves down to the dock and
 // the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and at its
 // right end (`endTheBar`, since 2026-11-16) the microphone's slot and More, a small three-line button,
-// whose window holds the rest: its rows (Hotspots, the start view, Your name, How to move the view, About this map,
+// whose window holds the rest: its rows (the start view, Your name, How to move the view, About this map,
 // Export; each step adds its own), whose drawings show (the Mine and Others' switches), the Proposals list (55 fills
 // it), What's there (each layer's toggle, kept between visits) and the Colours (55 places the key). The dock along the
 // bottom, in the thumb's reach: the top proposals (86 fills it), the one switch for the trees and buildings, the
 // location button (39 puts it in), and on a phone Add. The zoom cluster (a desk's), the status line every step reports into (loading,
 // errors), the rail's "Yours, hidden: N" line (my drawings left with no +, with Show again; the drawing step fills
 // it), and the About plate (the map's sources, 85-credit-the-sources.ts). Also the HTML escaping and the
-// focus-keeping render every step's chrome uses. And the windows (2026-11-04): the cards in the rail (the hotspots,
-// the drawing's card) are windows pinned to the right edge below the toolbar, never over it, each minimised and
+// focus-keeping render every step's chrome uses. And the windows (2026-11-04): the cards in the rail (the
+// drawing's card) are windows pinned to the right edge below the toolbar, never over it, each minimised and
 // maximised by its button at the toolbar's right end or its ▁; a modal one (the drawing's card) minimises the others
 // while it is open. Under 900 px the rail is a bottom sheet and the windows' buttons go.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
@@ -20,6 +20,7 @@ import { aboutViewHtml, creditTheSources } from "./85-credit-the-sources";
 import { FEATURES } from "./12-know-the-area";
 import { menuFrameHtml } from "./68-order-the-menu";
 import { dressRow, labelAndHint, switchInputRow, switchRow } from "./78-build-a-pane";
+import { mountTheEye } from "./67-pick-what-shows";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
 import { installCityMark, keepOneBar, type OneBar } from "./71-keep-one-bar";
 import type { Strip } from "./81-keep-the-strip";
@@ -76,13 +77,13 @@ export interface Chrome {
   /** Add a switch of a later step's to the View window's What's there group. */
   addToggle(id: string, label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement;
   /** The Mine and Others' switches: two pressed/unpressed buttons on the toolbar, mirrored at the View window's head
-   *  (the hotspot step holds the pair); returns a setter that moves both copies without telling `onChange`. */
+   *  (step 55 holds the pair); returns a setter that moves both copies without telling `onChange`. */
   addViewSwitches(pair: ViewSwitches, onChange: (pair: ViewSwitches) => void): (pair: ViewSwitches) => void;
-  /** The View window's groups a later step fills: the Proposals list and the Colours key (both the hotspot step's). */
+  /** The View window's groups a later step fills: the Proposals list and the Colours key (both step 55's). */
   viewSlots: { proposals: HTMLElement; key: HTMLElement };
   /** The dot before More: shown only while the presence channel (30/70) is down, and never on a phone. */
   setLive(state: LiveState): void;
-  /** A row of the More window (a step's own: the Hotspots, Export); `order` places it among the others. */
+  /** A row of the More window (a step's own: Export); `order` places it among the others. */
   addMoreRow(id: string, label: string, onClick: () => void, order?: number, kind?: "go" | "do" | "switch"): HTMLButtonElement;
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
    *  location button, Add on a phone). null with the one bar, which has no dock. */
@@ -128,25 +129,19 @@ export function viewWindowHtml(layers: readonly { layer: string; label: string; 
     + (layersAtBottom ? layerList() : "");
 }
 
-/** The two switches as the panes' switch rows (the window's menu, under "On the map"): each says under its name what
- *  it shows. The ids are the toolbar's of before. */
+/** The two switches as the panes' switch rows (the eye's plate, after Trees and Buildings): Others' proposals, then
+ *  Mine, each saying under its name what it shows. The ids are the toolbar's of before. */
 export function viewSwitchRowsHtml(pair: ViewSwitches, idPrefix: string): string {
   const row = (key: keyof ViewSwitches, label: string, hint: string, title: string) =>
     switchRow({ id: `${idPrefix}-${key}`, cls: "switch", label, hint, on: pair[key], attrs: `data-switch="${key}" title="${title}"` });
-  return row("mine", "Mine", "My proposals and votes", "Show your drawings and votes") + row("others", "Others'", "Everyone else's", "Show everyone else's drawings");
-}
-/** One layer as a switch row over its checkbox (its `data-layer` and its tick are the box's, as before), its count
- *  before the switch. */
-export function layerRowHtml(l: { layer: string; label: string; count: string; on: boolean }): string {
-  return switchInputRow({ label: l.label, checked: l.on, inputAttrs: `data-layer="${l.layer}"`, valueHtml: `<span data-count="${l.count}">…</span>` });
+  return row("others", "Others' proposals", "Everyone else's", "Show everyone else's drawings") + row("mine", "Mine", "My proposals and votes", "Show your drawings and votes");
 }
 /** The menu as a view of the window, in the panes' one system (Eric, 2026-11-21: "clearer visual hierarchy and
- *  sections"): 68's six named sections inside `#more-actions`, where every step's row is stood by the bar (71). On the
- *  map starts with the place of the two switches and the layers, each a switch row; Colours with the key's place. The
+ *  sections"): 68's five named sections inside `#more-actions`, where every step's row is stood by the bar (71). Colours
+ *  starts with the key's place. What shows on the map (the layers, whose proposals) is the eye's, in the bar (67); the
  *  list of every proposal is not in the menu: its slot waits, hidden, for Top proposals to take it (86). */
-export function menuWindowHtml(layers: readonly { layer: string; label: string; count: string; on: boolean }[]): string {
+export function menuWindowHtml(): string {
   return `<div id="more-actions" role="group" aria-label="Menu">` + menuFrameHtml({
-    map: `<div class="pane-part view-switches" id="view-switches" role="group" aria-label="Whose proposals show"></div><div class="pane-part" id="layers-list" role="group" aria-label="Map layers">${layers.map(layerRowHtml).join("")}</div>`,
     colours: `<div class="pane-part" id="layers-key"></div>`,
   }) + `</div><div id="view-proposals-list" hidden></div>`;
 }
@@ -216,7 +211,8 @@ export function bothLayersNext(on: { trees: boolean; buildings: boolean }): bool
   return !(on.trees && on.buildings);
 }
 
-/** The layers: trees, buildings, and the bridges (whose switch carries the piers and the site's outlines too). */
+/** The layers: trees, buildings, and the bridges (whose switch carries the piers and the site's outlines too). With the one
+ *  bar the eye lists the first two: the buildings carry the bridges (05). */
 const LAYER_ROWS: [LayerName, string, string][] = [["trees", "Trees", "trees"], ["buildings", "Buildings", "buildings"], ["bridges", "Bridges", "bridges"]];
 
 /** Whether a press there closes the More window: anywhere but the window itself, its button, the Mine and Others'
@@ -229,7 +225,7 @@ export function pressClosesTheMenu(target: { closest(selector: string): unknown 
 /** The View window under the toolbar's View button (a bottom sheet under 900 px): opened by it, closed by Escape, a
  *  click elsewhere, or any other menu opening (the app holds which one menu is open). The DOM keeps the old ids
  *  (`#layers-button`, `#layers`) so the styles and the checks that reach for them still do. */
-function viewWindow(app: App, hooks: ChromeHooks, inThePanel = false): HTMLElement {
+function viewWindow(app: App, hooks: ChromeHooks, bar: OneBar | null, inThePanel = false): { box: HTMLElement; eye: HTMLElement | null } {
   const box = document.getElementById("layers")!;
   const button = document.getElementById("layers-button")!; // `endTheBar` has drawn it: three lines, named "More" for a screen reader
   box.setAttribute("aria-labelledby", "layers-title");
@@ -240,7 +236,7 @@ function viewWindow(app: App, hooks: ChromeHooks, inThePanel = false): HTMLEleme
     // the window's menu: the frame of sections stands in the rows' own element, so what the steps already put there stays
     // and the bar (71) stands each row in its section
     const kept = [...rows.children];
-    box.innerHTML = menuWindowHtml(layerRows);
+    box.innerHTML = menuWindowHtml();
     const drawn = box.querySelector<HTMLElement>("#more-actions")!;
     rows.replaceChildren(...drawn.children, ...kept);
     rows.setAttribute("aria-label", "Menu");
@@ -250,16 +246,21 @@ function viewWindow(app: App, hooks: ChromeHooks, inThePanel = false): HTMLEleme
     box.innerHTML = viewWindowHtml(layerRows, !window.matchMedia(NARROW_WINDOWS).matches, inThePanel);
     box.querySelector("#more-actions-slot")!.replaceWith(rows);
   }
-  box.querySelectorAll<HTMLInputElement>("input[data-layer]").forEach((input) => input.addEventListener("change", () => {
+  // with the one bar the layers' switches are the eye's, in the bar (67): the same boxes, the same wiring
+  const eye = bar && inThePanel
+    ? mountTheEye(bar, layerRows.filter((l) => l.layer !== "bridges"), { closeAll: () => app.setMenu(null), onOpen: (f) => app.on("menu", (m) => { if (m) f(); }) }).plate
+    : null;
+  const holders = eye ? [box, eye] : [box];
+  holders.flatMap((h) => [...h.querySelectorAll<HTMLInputElement>("input[data-layer]")]).forEach((input) => input.addEventListener("change", () => {
     const layer = input.dataset.layer as LayerName;
     rememberLayer(layer, input.checked);
     hooks.setLayer(layer, input.checked).catch((e: unknown) => { input.checked = app.state.layers[layer]; app.report(e, `Layer ${layer}`); });
   }));
   // The boxes follow the app, however a layer changed (a toggle, a URL flag).
-  app.on("layer", ({ layer, on }) => { const input = box.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; });
+  app.on("layer", ({ layer, on }) => { for (const h of holders) { const input = h.querySelector<HTMLInputElement>(`input[data-layer="${layer}"]`); if (input) input.checked = on; } });
   // with the one bar and the panel the window is the panel's Menu view (Eric, 2026-11-20: "More is itself a side panel"):
   // the visits (86) open it from the hamburger, and nothing here shows or hides it
-  if (inThePanel) return box;
+  if (inThePanel) return { box, eye };
   button.addEventListener("click", () => app.setMenu(app.state.menu === "layers" ? null : "layers"));
   app.on("menu", (menu) => {
     const open = menu === "layers";
@@ -272,7 +273,7 @@ function viewWindow(app: App, hooks: ChromeHooks, inThePanel = false): HTMLEleme
   document.addEventListener("pointerdown", (e) => {
     if (app.state.menu === "layers" && pressClosesTheMenu(e.target as HTMLElement)) app.setMenu(null);
   });
-  return box;
+  return { box, eye };
 }
 
 /** Three lines: More, as a small hamburger. */
@@ -492,19 +493,18 @@ export interface PanelLinks { linkOf(id: string): string | null; idOf(link: stri
 /** What the card's window says to the panel: it is there (a proposal or a thing that is there, `key`), or it is gone. */
 export interface CardWindow { onChange(listener: (present: boolean, key: string | null, label: string | null) => void): void; present(): boolean }
 
-/** The windows' calls over the panel (panel+phases): the drawing's card is the proposal view and the Hotspots card the
- *  hotspots view, adopted into the panel's body; there are no toolbar buttons, no ▁, and no stack of windows. What the
- *  drawing step says (`setPresent("drawing", …)`) is told to whoever listens (86 opens the proposal view); maximising
- *  the hotspots opens their view and minimising them leaves it for the default one. */
+/** The windows' calls over the panel (panel+phases): the drawing's card is the proposal view, adopted into the panel's
+ *  body; there are no toolbar buttons, no ▁, and no stack of windows. What the drawing step says
+ *  (`setPresent("drawing", …)`) is told to whoever listens (86 opens the proposal view). */
 function panelWindows(shell: PanelShell, leave: () => void): Windows & CardWindow {
-  const kinds: Record<string, "proposal" | "hotspots"> = { drawing: "proposal", hotspots: "hotspots" };
+  const kinds: Record<string, "proposal"> = { drawing: "proposal" };
   const listeners: ((present: boolean, key: string | null, label: string | null) => void)[] = [];
   let present = false;
   return {
     register(id, _label, element) { const k = kinds[id]; if (k) shell.adopt(k, element); },
     setPresent(id, p, label, key = null) { if (id !== "drawing") return; present = p; for (const l of [...listeners]) l(p, key, label ?? null); },
-    maximize(id) { if (id === "hotspots") shell.panel.open({ kind: "hotspots" }); },
-    minimize(id) { if (id === "hotspots" && shell.panel.current()?.kind === "hotspots") leave(); },
+    maximize() { /* the panel opens its views by itself */ },
+    minimize() { /* and leaves them by itself */ },
     isMaximized(id) { const k = kinds[id], v = shell.panel.current(); return !!k && v?.kind === k; },
     on() { /* nothing is minimised by hand any more: the panel's views are opened and left */ },
     onChange(l) { listeners.push(l); },
@@ -570,7 +570,7 @@ function windowManager(rail: HTMLElement, toolbar: HTMLElement): Windows {
       button.id = `window-button-${id}`;
       if (element.id) button.setAttribute("aria-controls", element.id);
       button.addEventListener("click", () => set(id, !states.get(id)!.maximized, true));
-      // a modal window's button after the others' (Hotspots first, the drawing's beside it)
+      // a modal window's button after the others' (the drawing's beside the others)
       if (opts.modal) button.style.order = "1";
       bar.appendChild(button);
       if (opts.order !== undefined) element.style.order = String(opts.order);
@@ -691,16 +691,14 @@ const TREES_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden
  *  trees-and-buildings switch, the location button (39 puts it before Add) and, on a phone, Add (the toolbar's tools
  *  move here under 900 px and back above it; the microphone was here until 2026-11-16 and is in the top bar now); and, until the first selection on this device,
  *  one line over it on a phone saying how to vote. */
-/** The one switch for the trees and the buildings (separate toggles stay under More, What's there): pressed while both
- *  show. The dock's is the glyph alone; the one bar's reads "Show existing objects" (Eric, 2026-11-20). */
-function treesAndBuildingsSwitch(app: App, hooks: ChromeHooks, inTheBar: boolean): HTMLButtonElement {
+/** The dock's one switch for the trees and the buildings (Riverside; the one bar has the eye's two): pressed while both
+ *  show, the glyph alone. */
+function treesAndBuildingsSwitch(app: App, hooks: ChromeHooks): HTMLButtonElement {
   const both = document.createElement("button");
-  const inWindow = inTheBar && FEATURES.panel;   // a switch row of the window's menu, under On the map (68)
-  both.type = "button"; both.className = inWindow ? "" : inTheBar ? "tool" : "dock-button icon"; both.id = "trees-buildings";
-  both.title = inTheBar ? "Show or hide the trees and buildings that are there today" : "Show or hide the trees and buildings";
-  both.setAttribute("aria-label", inTheBar ? "Show existing objects" : "Trees and buildings");
-  both.innerHTML = inTheBar ? `${TREES_GLYPH}<span class="word">Show existing objects</span>` : TREES_GLYPH;
-  if (inWindow) dressRow(both, "switch", { label: "Existing objects", hint: "Trees and buildings together" });
+  both.type = "button"; both.className = "dock-button icon"; both.id = "trees-buildings";
+  both.title = "Show or hide the trees and buildings";
+  both.setAttribute("aria-label", "Trees and buildings");
+  both.innerHTML = TREES_GLYPH;
   const paint = () => both.setAttribute("aria-pressed", String(app.state.layers.trees && app.state.layers.buildings));
   both.addEventListener("click", () => {
     const on = bothLayersNext(app.state.layers);
@@ -732,7 +730,7 @@ function dockTheControls(app: App, hooks: ChromeHooks): { start: HTMLElement; en
   const start = Object.assign(document.createElement("div"), { className: "dock-start", id: "dock-start" });
   const end = Object.assign(document.createElement("div"), { className: "dock-end", id: "dock-end" });
   dock.append(start, end);
-  const both = treesAndBuildingsSwitch(app, hooks, false);
+  const both = treesAndBuildingsSwitch(app, hooks);
   const add = Object.assign(document.createElement("span"), { className: "dock-add", id: "dock-add" });
   end.append(both, add);
   // Add goes down to the dock on a phone and back to the bar on a desk
@@ -761,14 +759,13 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   installCityMark(toolbar); // Riverside keeps its own bar and dock after the shared first mark.
   const bar = FEATURES.oneBar ? keepOneBar(toolbar, hooks) : null;
   if (!bar) endTheBar();
-  const layers = viewWindow(app, hooks, !!bar && FEATURES.panel);
+  const { box: layers, eye } = viewWindow(app, hooks, bar, !!bar && FEATURES.panel);
   const kept = storageOrNull();
   for (const layer of ["trees", "buildings"] as const) if (!keptLayer(kept, layer)) void hooks.setLayer(layer, false);
   if (bar) {
-    // Add's slot is index.html's #tools; the switch, a row of the hamburger, reads "Show existing objects"; the cluster
-    // has Home, so More needs no row for it
+    // Add's slot is index.html's #tools; the trees and the buildings are the eye's (67); the cluster has Home, so More
+    // needs no row for it
     bar.place("add", document.getElementById("tools")!);
-    bar.row("existing", treesAndBuildingsSwitch(app, hooks, true));
     const hint = firstHint(app);
     if (hint) bar.line.append(hint);
   } else {
@@ -823,7 +820,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     window.addEventListener("exit12n-open-mine", openMine);
     if (document.body.dataset.openSignIn === "1") queueMicrotask(() => { if (document.body.dataset.openSignIn === "1") openSignInAtLoad(); });
   }
-  const list = layers.querySelector<HTMLElement>("#layers-list")!;
+  const list = (eye ?? layers).querySelector<HTMLElement>("#layers-list")!;
   return {
     setStats,
     setLive,
@@ -848,7 +845,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     },
     addViewSwitches(pair, onChange) {
       // at the More window's head only (on the toolbar until 2026-11-10; its `#view-*` ids went with it)
-      const head = layers.querySelector<HTMLElement>(".view-switches")!;
+      const head = (eye ?? layers).querySelector<HTMLElement>(".view-switches")!;
       const asRows = !!(shell && bar);
       head.innerHTML = asRows ? viewSwitchRowsHtml(pair, "view-panel") : viewSwitchesHtml(pair, "view-panel");
       let now = { ...pair };
@@ -867,7 +864,7 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     },
     viewSlots: { proposals: layers.querySelector<HTMLElement>("#view-proposals-list")!, key: layers.querySelector<HTMLElement>("#layers-key")! },
     setCounts(counts) {
-      layers.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+      [...layers.querySelectorAll<HTMLElement>("[data-count]"), ...(eye?.querySelectorAll<HTMLElement>("[data-count]") ?? [])].forEach((el) => {
         const n = counts[el.dataset.count as StructureLayer];
         el.textContent = el.dataset.count === "bridges" ? `${n} ${n === 1 ? "deck" : "decks"}` : String(n);
       });
