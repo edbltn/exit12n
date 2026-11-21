@@ -26,6 +26,10 @@ mkdirSync(shots, { recursive: true });
 const base = new URL(opt("--url", "http://localhost:5173/"));
 base.searchParams.set("name", "Panel Checker");
 base.searchParams.set("tip", "0");
+// This panel-flow check starts from its ordinary Top/closed state. Account prompting has
+// its own full acceptance check (89), so use the local fake identity when one is available.
+base.searchParams.set("fakeSub", "check84-panel");
+base.searchParams.set("fakeEmail", "check84@example.org");
 let api = opt("--api", null);
 if (/:5112\b/.test(api ?? base.toString()) && !args.includes("--allow-shared")) { console.error("Refusing the shared API (:5112): pass --api to your own, or --allow-shared"); process.exit(2); }
 const gl = opt("--gl", "swiftshader");
