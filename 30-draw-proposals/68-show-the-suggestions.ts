@@ -61,7 +61,8 @@ export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas
 const CONTROL: Record<Suggestion["kind"], string> = { "vote-top-visible": "suggest-vote", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
 const isNearby = (s: Suggestion) => s.kind === "vote-identical-instead" || s.kind === "link-my-vote";
 
-/** The slot's markup: the quiet label with the close at its end; the first suggestion whole (what to do, what happens,
+/** The slot's markup (a placement's nearby proposal is announced to a screen reader as it comes; the suggestion that
+ *  follows the camera is not, or every pan would speak): the quiet label with the close at its end; the first suggestion whole (what to do, what happens,
  *  its button: plain, the accent stays with the view's own action); the rest a row each, what happens under its name;
  *  and Keep mine where a nearby proposal is among them (the placement's other answer). Nothing to suggest: nothing. */
 export function suggestionsHtml(list: readonly Suggestion[]): string {
@@ -69,7 +70,7 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
   if (!first) return "";
   return `<div class="pane-suggest" id="suggestions">`
     + `<h3 class="pane-label"><span>Suggested</span><button type="button" class="icon-btn" id="suggest-close" title="Not now" aria-label="Close the suggestions">${PANE_ICONS.close}</button></h3>`
-    + `<p class="what" id="suggest-words" role="status" aria-live="polite">${escapeHtml(first.title)}</p><p class="why">${escapeHtml(first.body)}</p>`
+    + `<p class="what" id="suggest-words"${isNearby(first) ? ` role="status" aria-live="polite"` : ""}>${escapeHtml(first.title)}</p><p class="why">${escapeHtml(first.body)}</p>`
     + `<div class="pane-actions"><button type="button" class="btn" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.actionLabel)}</button></div>`
     + rest.map((s, i) => doRow({ id: CONTROL[s.kind], attrs: `data-suggest="${i + 1}"`, label: s.title, hint: s.body })).join("")
     + (list.some(isNearby) ? `<div class="pane-actions"><button type="button" class="btn" id="suggest-keep">Keep mine</button></div>` : "")

@@ -273,7 +273,14 @@ try {
       if (!onThePhone) throw new Error(`the benches are not all on the phone's map: ${JSON.stringify(pat)}`);
       // the "Select several" button on show (the panel's head on a desk, the dock's on a phone with the panel closed: track C) when it is there; else the state the pointer reads
       const button = await p.page.$("#select-several:visible, #dock-select-several:visible, [data-select-several]:visible");
-      if (button) await button.tap().catch(() => button.click()); else await p.page.evaluate(() => { window.exit12n.state.groupMode = true; });
+      // (with the one bar it is a row of the hamburger's menu: pressed there, and the menu put away again)
+      if (button) await button.tap().catch(() => button.click());
+      else {
+        await p.page.evaluate(() => { const row = document.getElementById("dock-select-several"); if (row) row.click(); else window.exit12n.state.groupMode = true; });
+        await p.page.waitForFunction(() => window.exit12n.state.groupMode === true, null, { timeout: 5000 }).catch(() => {});
+        await p.page.evaluate(() => { if (document.getElementById("rail")?.dataset.view === "menu") document.getElementById("panel-close")?.click(); });
+        await p.page.waitForTimeout(400);
+      }
       await tap(pat.A); const one = await pset([PA.id]);
       await tap(pat.B); const two = await pset([PA.id, PB.id]);
       await tap(pempty); await p.page.waitForTimeout(400); const empty = await p.ids();
@@ -303,7 +310,8 @@ try {
       say("Two fingers pan", Math.hypot(after.x - before.x, after.y - before.y) > 0.5 && same(sel, [PB.id, PC.id, PD.id]) && hiddenBox, `two fingers panned the view ${Math.hypot(after.x - before.x, after.y - before.y).toFixed(1)} m with the selection as it was`, JSON.stringify({ before, after, sel, hiddenBox }));
     });
     await step("Leaving keeps it", async () => {
-      await p.page.evaluate(() => { window.exit12n.state.groupMode = false; });
+      await p.page.evaluate(() => { const done = document.getElementById("group-mode-done"); if (done) done.click(); else window.exit12n.state.groupMode = false; });
+      await p.page.waitForFunction(() => window.exit12n.state.groupMode === false, null, { timeout: 5000 }).catch(() => {});
       await p.page.waitForTimeout(200);
       const sel = await p.ids();
       say("Leaving keeps it", same(sel, [PB.id, PC.id, PD.id]), "leaving group mode kept the selection", JSON.stringify(sel));

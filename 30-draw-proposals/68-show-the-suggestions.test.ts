@@ -86,7 +86,9 @@ describe("the suggestions in the window's slot, in the panes' one system", () =>
     const html = suggestionsHtml([s({})]);
     expect(html).toMatch(/^<div class="pane-suggest" id="suggestions">/);
     expect(html).toMatch(/<h3 class="pane-label"><span>Suggested<\/span><button type="button" class="icon-btn" id="suggest-close" title="Not now" aria-label="Close the suggestions">/);
-    expect(html).toMatch(/<p class="what" id="suggest-words" role="status" aria-live="polite">Vote for Tree<\/p><p class="why">It is the most voted in view\.<\/p>/);
+    // (the one that follows the camera is not announced each time the view moves; a placement's nearby proposal is)
+    expect(html).toMatch(/<p class="what" id="suggest-words">Vote for Tree<\/p><p class="why">It is the most voted in view\.<\/p>/);
+    expect(suggestionsHtml([instead])).toMatch(/<p class="what" id="suggest-words" role="status" aria-live="polite">Support the nearby proposal instead<\/p>/);
     expect(html).toMatch(/<div class="pane-actions"><button type="button" class="btn" id="suggest-vote" data-suggest="0">Add my vote<\/button><\/div>/);
     expect(html).not.toContain("primary");          // the accent stays with the view's own action
     expect(html).not.toContain("suggest-keep");     // Keep mine answers a nearby proposal only

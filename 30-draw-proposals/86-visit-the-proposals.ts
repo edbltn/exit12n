@@ -588,15 +588,18 @@ function wireThePanel(w: PanelWiring): Visits {
     }
     // the map as it stands changes with the camera (looked at again a few times a second while it moves), the
     // proposals and my votes, the placement's nearby proposal, who I am, and the window's view
-    let looked = 0, last = "";
-    ground.onFrame(() => {
-      const now = performance.now();
-      if (now - looked < SUGGEST_EVERY_MS) return;
+    // (frames stop when the camera rests, so a look that came too soon is taken again once its time is up: the last
+    // position is always the one looked at)
+    let looked = 0, last = "", later: ReturnType<typeof setTimeout> | null = null;
+    const look = (): void => {
+      const now = performance.now(), wait = SUGGEST_EVERY_MS - (now - looked);
+      if (wait > 0) { later ??= setTimeout(() => { later = null; look(); }, wait); return; }
       const p = ground.rig.pose, key = `${p.x.toFixed(1)}/${p.y.toFixed(1)}/${p.distance.toFixed(1)}/${p.headingDeg.toFixed(1)}/${window.innerWidth}/${window.innerHeight}`;
       if (key === last) return;
       looked = now; last = key;
       suggest();
-    });
+    };
+    ground.onFrame(look);
     app.on("submissions", suggest); app.on("suggestion", suggest); app.on("me", suggest); app.on("selection", suggest);
     panel.on(suggest);
     suggest();
