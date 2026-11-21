@@ -304,11 +304,12 @@ describe("× is Back (Eric, 2026-11-20: \"clicking X is the same as back; it rev
 });
 
 describe("the window's one header (Eric, 2026-11-21: every pane the same; Back and Forward are the bar's)", () => {
-  it("is, after the phone's handle and the arrows the bar takes away: the title, the place's name on its line, a slot, the close", async () => {
+  it("is, after the arrows the bar takes away: the title, the place's name on its line, a slot, the close", async () => {
     const { panelHeadHtml } = await import("./61-keep-the-panel");
     const html = panelHeadHtml("EXIT 12N");
     const at = (s: string) => { const i = html.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
-    expect(at('id="panel-handle"')).toBeLessThan(at('id="panel-back"'));
+    expect(html).not.toContain("panel-grabber");
+    expect(html).toMatch(/<header class="pane-head" id="panel-handle">/);   // the header line is the drag area (a sheet has no bar over it)
     expect(at('id="panel-back"')).toBeLessThan(at('id="panel-forward"'));
     expect(at('id="panel-forward"')).toBeLessThan(at('id="panel-title"'));
     expect(at('id="panel-title"')).toBeLessThan(at('id="panel-place"'));

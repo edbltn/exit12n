@@ -34,3 +34,15 @@ describe("the panel window", () => {
     expect(rule(".panel-head")).toContain("flex: none");
   });
 });
+
+// The phone's sheet starts with its header, and sections stand one step closer (Eric, 2026-11-21: "remove the top – white
+// bar at top of the pane for the mobile panes. It's gobbling up unnecessary space. also reduce the spacing between sections").
+const panes = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
+describe("the sheet's top and the gap between sections", () => {
+  it("has no grab bar and no strip for one: the header is the first thing in the sheet", () => {
+    for (const sel of [".panel-grabber", ".panel-handle", ".pane-grab"]) {
+      expect(css.includes(sel), sel).toBe(false);
+      expect(panes.includes(sel), sel).toBe(false);
+    }
+  });
+});

@@ -228,13 +228,12 @@ export interface MountOptions {
   /** The place's name, the window's heading, on the title's line ("EXIT 12N"); none: not drawn. */
   place?: string | null;
 }
-/** The window's head: a phone's handle; Back and Forward (the bar takes the two away where there is one, since history
- *  holds views that were closed too); then the panes' one header (78): the view's title, the place's name on its line,
+/** The window's head: Back and Forward (the bar takes the two away where there is one, since history
+ *  holds views that were closed too); then the panes' one header (78, the phone's drag area: no bar over it): the view's title, the place's name on its line,
  *  a slot for a step's small button, and the close, an X at the far end. */
 export function panelHeadHtml(place: string | null): string {
-  return `<div class="panel-grabber"><button type="button" id="panel-handle" class="panel-handle" aria-label="Resize the panel" aria-expanded="false"></button></div>`
-    + `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
-    + paneHeadHtml({ title: "", place, ids: { title: "panel-title", place: "panel-place", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
+  return `<div class="panel-nav"><button type="button" id="panel-back" class="panel-arrow" title="Back" aria-label="Back">‹</button><button type="button" id="panel-forward" class="panel-arrow" title="Forward" aria-label="Forward">›</button></div>`
+    + paneHeadHtml({ title: "", place, ids: { head: "panel-handle", title: "panel-title", place: "panel-place", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });
 }
 const KINDS: ViewKind[] = ["proposal", "joint", "top", "mine", "menu", "sign-in", "account", "about", "help", "admin"];
 
@@ -256,7 +255,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   }
   rail.prepend(body); rail.prepend(suggestions); rail.prepend(head);
   const $ = <T extends HTMLElement>(id: string) => head.querySelector<T>(`#${id}`)!;
-  const back = $<HTMLButtonElement>("panel-back"), fwd = $<HTMLButtonElement>("panel-forward"), title = $("panel-title"), handle = $<HTMLButtonElement>("panel-handle"), close = $<HTMLButtonElement>("panel-close");
+  const back = $<HTMLButtonElement>("panel-back"), fwd = $<HTMLButtonElement>("panel-forward"), title = $("panel-title"), handle = $<HTMLElement>("panel-handle"), close = $<HTMLButtonElement>("panel-close");
   if (o.bar) {
     o.bar.place("back", back);
     o.bar.place("forward", fwd);
@@ -288,7 +287,6 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     const view = stack.current();
     rail.dataset.view = view?.kind ?? "closed";
     rail.dataset.detent = o.phone() ? detent : "open";
-    handle.setAttribute("aria-expanded", String(detent === "open"));
     for (const k of KINDS) hosts[k].hidden = view?.kind !== k;
     title.textContent = panelTitle(view, view?.kind === "proposal" ? o.nameOf(view.id) : null);
     back.disabled = !stack.canBack(); fwd.disabled = !stack.canForward();
@@ -311,10 +309,12 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   fwd.addEventListener("click", () => stack.forward());
   close.addEventListener("click", () => stack.dismiss()); // × is Back, for every view
 
-  // the handle: a tap toggles the detents, a drag follows the finger and settles on the nearer
+  // the header line is the handle (a phone's sheet has no bar over it): a tap toggles the detents, a drag follows the finger and
+  // settles on the nearer; the X and the slot's buttons keep their own presses, and a desk's window does not resize
   const phoneDetent = (d: Detent) => { detent = d; userDetent = d; paint(); };
   let drag: { y: number; t: number; from: Detent; moved: boolean } | null = null;
-  handle.addEventListener("pointerdown", (e) => { drag = { y: e.clientY, t: e.timeStamp, from: detent, moved: false }; try { handle.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } });
+  const onControl = (e: Event) => !!(e.target as Element | null)?.closest?.("button, a, input, select, textarea");
+  handle.addEventListener("pointerdown", (e) => { if (!o.phone() || onControl(e)) return; drag = { y: e.clientY, t: e.timeStamp, from: detent, moved: false }; try { handle.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } });
   handle.addEventListener("pointermove", (e) => { if (drag && Math.abs(e.clientY - drag.y) > 6) drag.moved = true; });
   const release = (e: PointerEvent) => {
     const d = drag; drag = null;
@@ -324,7 +324,6 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   };
   handle.addEventListener("pointerup", release);
   handle.addEventListener("pointercancel", () => { drag = null; });
-  handle.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); phoneDetent(detent === "peek" ? "open" : "peek"); } });
   window.matchMedia("(max-width: 900px)").addEventListener("change", () => { userDetent = null; detent = defaultDetent(stack.current(), o.phone()); paint(); });
 
   const panel: Panel = {

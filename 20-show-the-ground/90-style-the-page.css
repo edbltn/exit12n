@@ -841,7 +841,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-arrow, .panel-close { flex: none; width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 .panel-arrow:hover:not(:disabled), .panel-close:hover { background: var(--hover-bg); }
 .panel-arrow:disabled { opacity: .25; cursor: default; }
-.panel-grabber { display: none; }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .panel-view[hidden] { display: none; }
 /* the cards' own heads: the panel has the title and the ×, so the drawing's × and any ▁ go */
@@ -880,12 +879,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #rail[data-panel][data-detent="open"] { height: 60vh; max-height: none; }
   #rail[data-panel][data-detent="peek"] { height: auto; max-height: none; }
   #rail[data-panel][data-detent="peek"] .panel-body { overflow: hidden; }
-  .panel-grabber { display: flex; justify-content: center; flex: none; margin: 0; }
-  #rail[data-panel] .panel-head .panel-grabber { flex: 0 0 100%; order: -1; }
-  /* the handle: a 24 px strip over the header, its bar in the middle; its reach goes 10 px down over the header's top, where nothing else is pressed (the title) */
-  /* the handle is a 44 px target of its own (check 84), its line near its top so the title follows closely */
-  .panel-handle { position: relative; display: flex; align-items: flex-start; justify-content: center; width: 100%; height: 44px; padding: 10px 0 0; border: 0; background: none; cursor: grab; touch-action: none; }
-  .panel-handle::after { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--ink); opacity: .4; }
+  /* the header line is the handle (no bar over it): dragged for the detents, so the browser leaves its touches alone */
+  .panel-head > .pane-head { touch-action: none; }
   /* in peek: the title and the vote row, nothing else */
   #rail[data-detent="peek"] #draw-card > :not(.peek-keep):not(.my-note) { display: none; }
   #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
