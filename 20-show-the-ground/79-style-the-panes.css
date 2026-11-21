@@ -211,10 +211,10 @@ a.pane-row[data-kind]:hover { background: var(--hover-bg); }
 body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; margin: 0; padding: 0; border: 0; }
 #more-actions > :not(.pane-section) { display: none !important; }                    /* a row the menu no longer holds, or one still waiting for its section */
 #more-actions > .pane-section:not(:has(> :not(.pane-label))) { display: none; }        /* a section with no row is not drawn */
-/* a phone's peek is as tall as what it shows: the menu's first two sections (who I am, what I can make), the rest
+/* a phone's peek is as tall as what it shows: the menu's first two sections (who I am, Add a proposal and Top proposals), the rest
    waits for the sheet; and no view's peek is taller than the open sheet, whatever it holds */
 @media (max-width: 900px) {
-  #rail[data-panel][data-detent="peek"] #more-actions > .pane-section:not([data-section="you"]):not([data-section="make"]) { display: none; }
+  #rail[data-panel][data-detent="peek"] #more-actions > .pane-section:not([data-section="you"]):not([data-section="propose"]) { display: none; }
   #rail[data-panel][data-detent="peek"] #layers > :not(#more-actions) { display: none; }
   body[data-one-bar] #rail[data-panel][data-detent="peek"] { max-height: 60vh; }
 }

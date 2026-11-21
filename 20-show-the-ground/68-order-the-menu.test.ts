@@ -3,15 +3,15 @@ import { MENU_SECTIONS, afterWhich, menuFrameHtml, menuRowOf, placeOf } from "./
 import { paneFaults, paneOutline } from "./78-build-a-pane";
 
 describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)", () => {
-  it("are named, in the order a newcomer scans: who I am, make, see, the colour key, help and about", () => {
-    expect(MENU_SECTIONS.map((s) => s.label)).toEqual(["You", "Make", "See", "Colours", "Help and about"]);
+  it("are, in the order a newcomer scans: who I am, Add a proposal with Top proposals (no label), the colour key, help and about", () => {
+    expect(MENU_SECTIONS.map((s) => s.label)).toEqual(["You", "", "Colours", "Help and about"]);
+    expect(MENU_SECTIONS.filter((s) => !s.label).map((s) => s.key)).toEqual(["propose"]); // the pair stands under no label
   });
   it("hold only menu rows, each row in one section", () => {
     const all = MENU_SECTIONS.flatMap((s) => [...s.rows]);
     expect(new Set(all).size).toBe(all.length);
     expect(MENU_SECTIONS.find((s) => s.key === "you")!.rows).toEqual(["account"]);
-    expect(MENU_SECTIONS.find((s) => s.key === "make")!.rows).toEqual(["add"]);
-    expect(MENU_SECTIONS.find((s) => s.key === "see")!.rows).toEqual(["top"]);
+    expect(MENU_SECTIONS.find((s) => s.key === "propose")!.rows).toEqual(["add", "top"]);
     expect(MENU_SECTIONS.find((s) => s.key === "help")!.rows).toEqual(["help", "about", "export"]);
   });
   it("no longer hold what has another home: Undo and Redo, grab and the pointer, the eye's four switches and their section (the bar), my votes, Log out and Admin (the account view), the list of every proposal (Top proposals)", () => {
@@ -25,7 +25,7 @@ describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)
 describe("where a row stands", () => {
   it("says a row's section and its place in it", () => {
     expect(placeOf("account")).toEqual({ section: "you", at: 0 });
-    expect(placeOf("add")).toEqual({ section: "make", at: 0 });
+    expect(placeOf("add")).toEqual({ section: "propose", at: 0 });
     expect(placeOf("export")).toEqual({ section: "help", at: 2 });
     expect(placeOf("nothing-known")).toBeNull();
   });
@@ -41,6 +41,8 @@ describe("where a row stands", () => {
   });
   it("says which row already there a new one goes after, whatever order the steps arrive in", () => {
     expect(afterWhich("top", [])).toBeNull(); // first in its section
+    expect(afterWhich("top", ["add"])).toBe("add");
+    expect(afterWhich("add", ["top"])).toBeNull(); // Add stands before Top proposals whichever arrives first
     expect(afterWhich("help", ["about"])).toBeNull();
     expect(afterWhich("about", ["help"])).toBe("help");
     expect(afterWhich("export", [])).toBeNull();
@@ -49,11 +51,13 @@ describe("where a row stands", () => {
 
 describe("the menu's frame", () => {
   const html = menuFrameHtml();
-  it("is the five sections, each with its label and nothing else yet", () => {
+  it("is the four sections, each with its label (the pair none) and nothing else yet", () => {
     expect(paneFaults(html)).toEqual([]);
     const outline = paneOutline(html);
-    expect(outline.map((p) => p.cls)).toEqual(["pane-section", "pane-section", "pane-section", "pane-section", "pane-section"]);
-    expect(outline.map((p) => p.id)).toEqual(["menu-you", "menu-make", "menu-see", "menu-colours", "menu-help"]);
+    expect(outline.map((p) => p.cls)).toEqual(["pane-section", "pane-section", "pane-section", "pane-section"]);
+    expect(outline.map((p) => p.id)).toEqual(["menu-you", "menu-propose", "menu-colours", "menu-help"]);
+    expect(html).toContain(`id="menu-propose" data-section="propose"></section>`); // no label: no heading
+    expect(html).not.toMatch(/Make|See</);
     expect(html).toMatch(/^<section class="pane-section" id="menu-you" data-section="you"><h3 class="pane-label">You<\/h3><\/section>/);
   });
   it("lets a section start with what the caller stands in it", () => {
