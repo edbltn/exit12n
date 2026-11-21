@@ -27,6 +27,10 @@ export const PANE_ICONS = {
   /** The vote's two glyphs. */
   plus: icon(`<path d="M9 3v12M3 9h12"/>`),
   minus: icon(`<path d="M3 9h12"/>`),
+  /** The proposal view's three: a link (two chain links), two sheets of paper, and a > that turns down when open. */
+  link: icon(`<path d="M7.5 10.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.8.8"/><path d="M10.5 7.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.8-.8"/>`),
+  copy: icon(`<rect x="6.5" y="6.5" width="8.5" height="8.5" rx="1.5"/><path d="M11.5 6.5V4.5A1.5 1.5 0 0 0 10 3H4.5A1.5 1.5 0 0 0 3 4.5V10a1.5 1.5 0 0 0 1.5 1.5h2"/>`),
+  chevron: icon(`<path d="M7 4l5 5-5 5"/>`),
 } as const;
 
 /** The five rows: the whole set. */
