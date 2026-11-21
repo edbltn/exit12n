@@ -281,7 +281,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // ── the selection to the panel, and the panel to the selection ──
   let quiet = false;
   const selectQuietly = (ids: readonly string[]) => { quiet = true; try { selectIds(ids); } finally { quiet = false; } };
-  const home = (): PanelView | null => (phone() ? null : { kind: "top", phase: null });
+  const home = (): PanelView | null => (phone() ? null : { kind: "top", phase: AREA ? null : app.state.mapPhase });
   const leaveSelection = () => { const v = panel.current(); if (v && (v.kind === "proposal" || v.kind === "joint")) panel.open(home()); };
   app.on("selection", (ids) => {
     if (quiet) return;
@@ -315,7 +315,7 @@ function wireThePanel(w: PanelWiring): Visits {
   panel.on((view, cause) => {
     if (view?.kind === "mine" && chrome.bar) { if (app.state.me) landMine(); else { const off = app.on("me", () => { off(); landMine(); }); } }
     const mine = ++latest;
-    if (view?.kind === "top") app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
     if (view && (view.kind === "proposal" || view.kind === "joint")) {
       if (cause !== "pop") return;
       const ids = view.kind === "proposal" ? [view.id] : view.ids;
@@ -342,7 +342,7 @@ function wireThePanel(w: PanelWiring): Visits {
       selectQuietly(ids.filter((id) => byId(id)));
       void flyTo(ids);
     }
-    if (view?.kind === "top") app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
   };
   const first = stack.start();
   const wantsLink = /[?&](p|j)=/.test(location.search);
@@ -376,7 +376,7 @@ function wireThePanel(w: PanelWiring): Visits {
   button.setAttribute("aria-controls", "panel-top");
   if (chrome.bar) chrome.bar.row("top", button); else chrome.dock?.start.appendChild(button);
   const paintButton = () => { const on = panel.current()?.kind === "top"; button.setAttribute("aria-pressed", String(on)); button.classList.toggle("active", on); };
-  button.addEventListener("click", () => { app.setMenu(null); if (panel.current()?.kind === "top") { if (phone()) panel.open(null); } else panel.open({ kind: "top", phase: null }); });
+  button.addEventListener("click", () => { app.setMenu(null); if (panel.current()?.kind === "top") { if (phone()) panel.open(null); } else panel.open({ kind: "top", phase: AREA ? null : app.state.mapPhase }); });
 
   // any other route to the list (the voice's "show me the top proposals" sets the menu "top") lands in the panel's Top view
   app.on("menu", (m) => { if (m === "top") { app.setMenu(null); panel.open({ kind: "top", phase: null }); } });
@@ -452,12 +452,12 @@ function wireThePanel(w: PanelWiring): Visits {
     const rows = map
       ? map.selected.map(byId).filter((s): s is Submission => !!s).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s) }))
       : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s) }));
-    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 1, maxPhase: map?.maxPhase ?? 1, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
+    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
     topHost.querySelectorAll<HTMLButtonElement>(".top-row[data-id]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.id!).catch((e: unknown) => report(e, "Opening the proposal")); }));
-    const step = (d: 1 | -1) => { const at = (map?.phase ?? 1) + d; app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };
+    const step = (d: 1 | -1) => { if (!app.state.me?.admin) return; const at = Math.max(0, Math.min(map?.maxPhase ?? 0, (map?.phase ?? 0) + d)); app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };
     topHost.querySelector("#phase-prev")?.addEventListener("click", () => step(-1));
     topHost.querySelector("#phase-next")?.addEventListener("click", () => step(1));
-    topHost.querySelector("#top-show-all")?.addEventListener("click", () => app.setShowAll?.(!app.state.showAll));
+    topHost.querySelector("#top-show-all")?.addEventListener("click", () => { if (app.state.me?.admin) app.setShowAll?.(!app.state.showAll); });
   }
 
   /** With the one bar my votes are a section of the view of who I am (80 draws it, Sign in or Account, with a place

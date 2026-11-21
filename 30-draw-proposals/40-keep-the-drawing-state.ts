@@ -159,9 +159,9 @@ export interface TopFilter { selected: ReadonlySet<string>; phase: number }
  *  no filter shows all. */
 export function topShows(s: TopSub, filter: TopFilter | null, ctx: { mine(s: TopSub): boolean; protectedIds: ReadonlySet<string> }): number {
   if (!filter) return 1;
-  if (filter.selected.size === 0) return 0;
-  if (filter.selected.has(s.id) || ctx.protectedIds.has(s.id) || ctx.mine(s)) return 1;
-  return (s.phase ?? 1) === filter.phase ? FAINT : 0;
+  if (ctx.mine(s)) return 1;
+  if ((s.phase ?? 0) >= filter.phase) return 0;
+  return filter.selected.has(s.id) ? 1 : 0;
 }
 
 /** 0..1: how much of a lingering proposal shows now: held (1 going out, 0 coming in) until the flight lands, then fading. */
@@ -307,7 +307,10 @@ export class DrawingTool {
   suggestion: Suggestion | null = null;
   private suggestionTimer: ReturnType<typeof setTimeout> | null = null;
   private jointList: Joint[] = [];
-  private phaseNow = 1;
+  private phaseNow = 0;
+  private ownPlacedIds = new Set<string>();
+  placementIds(): readonly string[] { return [...this.ownPlacedIds]; }
+  setPlacements(ids: readonly string[]): void { this.ownPlacedIds = new Set(ids); }
   /** The drawings this viewer hid (kept under HIDDEN_KEY): not shown unless selected, and out of the hotspots' input. */
   private readonly hiddenIds = keptHidden();
   readonly viewerHidden: ViewerHidden = {
@@ -334,18 +337,18 @@ export class DrawingTool {
   strength(s: Submission): number {
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
-    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
+    if (this.topFilter && s.authorId !== this.deps.authorId && !this.ownPlacedIds.has(s.id) && (s.phase ?? 0) >= this.topFilter.phase) return 0;
     if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
-    return this.opacityOf(s) * topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId, protectedIds: this.protectedIds });
+    return this.opacityOf(s) * topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId || this.ownPlacedIds.has(x.id), protectedIds: this.protectedIds });
   }
   /** How strongly an object stands (a translucent copy while it fades in or out, or is a faint loser on the top map):
    *  1 unless it is fading, and not the hotspot step's fade (their objects stay whole). */
   objectStrength(s: Submission): number {
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
-    if (this.topFilter && this.topFilter.selected.size === 0 && !this.pending.has(s.id)) return 0;
+    if (this.topFilter && s.authorId !== this.deps.authorId && !this.ownPlacedIds.has(s.id) && (s.phase ?? 0) >= this.topFilter.phase) return 0;
     if (this.ids.includes(s.id) || this.pending.has(s.id) || this.suggestion?.targetId === s.id) return 1;
-    return topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId, protectedIds: this.protectedIds });
+    return topShows(s, this.topFilter, { mine: (x) => x.authorId === this.deps.authorId || this.ownPlacedIds.has(x.id), protectedIds: this.protectedIds });
   }
   /** The top map's filter (null shows everything: "Show all", or the feature off). */
   topFilter: TopFilter | null = null;
@@ -785,20 +788,29 @@ export class DrawingTool {
       if (!now) return "gone";
       dropped = this.pending.has(s.id) ? now : null;
       this.linger(now, "out");
-      await this.withdraw(now);
+      if (!dropped && changeOf(now.typeId)?.action !== "remove" && this.deps.store.placement) await this.changePlacement(now.id, false);
+      else await this.withdraw(now);
       this.reselect(before);
       return "done";
     }, async (s) => {
       if (dropped) { const d = dropped; dropped = null; await this.putDown(d); return "done"; }
       if (!this.subs.has(s.id)) return "gone";
       this.linger(this.subs.get(s.id)!, "in");
-      await this.showAgain(s.id);
+      if (changeOf(s.typeId)?.action !== "remove" && this.deps.store.placement) await this.changePlacement(s.id, true);
+      else await this.showAgain(s.id);
       return "done";
     }, { kind: "place", ids: [sub.id], fade: { id: sub.id, undo: "out", redo: "in" } });
     // a new placement ends any suggestion on screen, and may offer one of its own once it has landed
     this.dismissSuggestion();
     if (this.deps.suggest && sub.kind === "point" && !isChange(sub)) void done.then((saved) => { if (!this.isUnsaved(saved) && this.subs.has(saved.id)) this.offerInstead(saved); }, () => undefined);
     return done;
+  }
+  private async changePlacement(id: string, active: boolean): Promise<void> {
+    const result = await this.writing(() => this.deps.store.placement!(id, active));
+    this.subs.set(id, result.submission); this.stored.set(id, result.submission);
+    this.setMyPhase(result.phase);
+    if (active) this.setSelection(id);
+    this.deps.onChange({ paint: true, chrome: true, submissions: true });
   }
   /** Drop a drawing whose first save failed or was withdrawn before it landed. */
   private discardPending(id: string): void {
@@ -1206,16 +1218,16 @@ export class DrawingTool {
   }
   private dropLingers(): void { for (const id of [...this.lingering.keys()]) this.dropLinger(id); }
 
-  // ── my phase: 1 + the placements I have made ──────────────────────────
-  /** My phase now (from /api/me at start, then each placement's phase + 1); it never falls. */
+  // ── my phase: active lifetime placements ──────────────────────────
+  /** My phase now (from /api/me at start, then each placement's phase + 1); explicit Undo can lower it. */
   myPhase(): number { return this.phaseNow; }
   setMyPhase(n: number): void {
-    if (n <= this.phaseNow) return;
-    this.phaseNow = n;
+    if (n === this.phaseNow) return;
+    this.phaseNow = Math.max(0, n);
     this.deps.onPhase?.(n);
   }
   /** A placement landed in phase `saved.phase`: I am in the next one. */
-  private placed(saved: Submission): void { if (saved.phase !== undefined) this.setMyPhase(saved.phase + 1); }
+  private placed(saved: Submission): void { if (saved.phase !== undefined && changeOf(saved.typeId)?.action !== "remove") this.setMyPhase(Math.max(this.phaseNow, saved.phase + 1)); }
 
   // ── joint votes: conditional + on the members of a set of proposals ───
   /** The joints the store knows (the last list absorbed, and the ones made here since). */
@@ -1224,15 +1236,52 @@ export class DrawingTool {
   absorbJoints(list: readonly Joint[]): void {
     if (JSON.stringify(list) === JSON.stringify(this.jointList)) return;
     this.jointList = [...list];
-    this.deps.onChange({ chrome: true, joints: true });
+    this.refreshLinkedSupport();
+  }
+  private refreshLinkedSupport(): void {
+    const counts = new Map<string, Set<string>>();
+    for (const j of this.jointList) for (const v of j.votes) {
+      const users = counts.get(v.submissionId) ?? new Set<string>();
+      users.add(v.voterId); counts.set(v.submissionId, users);
+    }
+    for (const [id, sub] of this.subs) this.subs.set(id, { ...sub, conditionalVotes: counts.get(id)?.size ?? 0 });
+    this.deps.onChange({ chrome: true, joints: true, paint: true });
   }
   private keepJoint(j: Joint): void {
     const i = this.jointList.findIndex((x) => x.id === j.id);
     if (i >= 0) this.jointList[i] = j; else this.jointList.push(j);
-    this.deps.onChange({ chrome: true, joints: true });
+    this.refreshLinkedSupport();
   }
-  /** Vote together: the joint of exactly `ids` is made if need be, and my conditional + is set (`dir` 1) or cleared (0) on
-   *  `members` of it. One entry in the history, its undo the members it changed set back (the others stay). */
+  /** Link both votes in one write, preserving the former votes for Undo. */
+  async linkVote(mineId: string, targetId: string): Promise<void> {
+    const link = this.deps.store.link;
+    if (!link) throw new Error("Linking votes needs an updated votes API");
+    const ids = [mineId, targetId];
+    if (ids.some(id => !this.subs.has(id))) throw new Error("That proposal is no longer available");
+    const before = ids.map(id => this.subs.get(id)?.votes.find(v => v.voterId === this.deps.authorId)?.dir ?? 0);
+    const prior = this.jointList.find(j => j.members.length === 2 && ids.every(id => j.members.includes(id)));
+    const had = new Set(prior?.votes.filter(v => v.voterId === this.deps.authorId).map(v => v.submissionId));
+    const apply = async () => {
+      const result = await this.writing(() => link.call(this.deps.store, mineId, targetId));
+      this.subs.set(result.mine.id, result.mine); this.subs.set(result.target.id, result.target);
+      this.keepJoint(result.joint); this.dismissSuggestion();
+      this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
+      return result;
+    };
+    const done = apply();
+    this.rememberWrite(done, "link your votes", async (result): Promise<Replayed> => {
+      this.keepJoint(await this.writing(() => this.deps.store.voteJoint(result.joint.id, ids.filter(id => !had.has(id)), 0)));
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i]!;
+        this.subs.set(id, await this.writing(() => this.deps.store.vote(id, this.deps.voterId, before[i]!)));
+      }
+      this.refreshLinkedSupport();
+      this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
+      return "done";
+    }, async (): Promise<Replayed> => { await apply(); return "done"; }, { kind: "joint-vote", ids });
+    await done;
+  }
+  /** Vote together: the joint of exactly `ids` is made if needed; conditional votes remain distinct from direct ones. */
   async voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void> {
     this.dismissSuggestion();
     const joint = await this.writing(() => this.deps.store.saveJoint(ids));
@@ -1273,6 +1322,7 @@ export class DrawingTool {
     const apply = async (how: "take" | "untake"): Promise<InsteadPair> => {
       const pair = await this.writing(() => (how === "take" ? this.deps.store.instead(mineId, targetId) : this.deps.store.undoInstead(mineId, targetId)));
       this.keep(pair.mine); this.keep(pair.target);
+      const me = await this.deps.store.me(); this.setMyPhase(me.phase); this.setPlacements(me.placementIds ?? []);
       this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
       return pair;
     };

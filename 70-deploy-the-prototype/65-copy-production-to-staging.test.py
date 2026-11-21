@@ -88,7 +88,7 @@ def test_a_dry_run_counts_and_writes_nothing(databases):
     assert d["staging"].list_submissions() == [] and table(d, d["stag"], "SELECT COUNT(*) AS n FROM users")[0]["n"] == 0
 
 
-def test_the_copy_keeps_ids_votes_and_times_and_derives_what_change_99_would(databases):
+def test_the_copy_keeps_ids_votes_and_times_and_derives_what_change_101_would(databases):
     d = databases
     out = run(d, dry_run=False)
     assert out["mode"] == "written" and out["staging_after"]["submissions"] == 5 and out["staging_after"]["votes"] == 7
@@ -101,8 +101,8 @@ def test_the_copy_keeps_ids_votes_and_times_and_derives_what_change_99_would(dat
     assert d["staging"].user_state("ann")["placements"] == 2 and d["staging"].user_state("bob")["placements"] == 2
     # the + that came with a placement is of that placement's phase (not one late), a vote elsewhere of the phase by then
     by = {(v["voterId"], sid): v["phase"] for sid, s in got.items() for v in s["votes"]}
-    assert got["bench-a1"]["phase"] == 1 and by[("ann", "bench-a1")] == 1 and got["tree-a2"]["phase"] == 2 and by[("ann", "tree-a2")] == 2
-    assert by[("ann", "truck-b1")] == 2 and by[("bob", "bench-a1")] == 3 and by[("cy", "bench-a1")] is None
+    assert got["bench-a1"]["phase"] == 0 and by[("ann", "bench-a1")] == 1 and got["tree-a2"]["phase"] == 1 and by[("ann", "tree-a2")] == 2
+    assert by[("ann", "truck-b1")] == 1 and by[("bob", "bench-a1")] == 2 and by[("cy", "bench-a1")] == 0
     assert {r["device_id"]: r["name"] for r in table(d, d["stag"], "SELECT * FROM people")} == {"ann": "Ann"}
     # exactly what the real migration makes of production: migrate the production schema itself and compare
     PostgresStore(in_schema(d["prod"])).close()

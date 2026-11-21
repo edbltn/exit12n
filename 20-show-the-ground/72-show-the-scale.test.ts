@@ -45,6 +45,9 @@ describe("the parts of the scale an area shows", () => {
     expect(scaleParts({ figure: false })).toEqual({ bar: true, figure: false }); // Exit 12N from 2026-11-20: the person stands on the map instead (73)
     expect(scaleParts({ bar: false, figure: false })).toEqual({ bar: false, figure: false });
   });
+  it("can leave the corner empty when the map figure supplies scale", () => {
+    expect(scaleParts({ bar: false, figure: false })).toEqual({ bar: false, figure: false });
+  });
   it("are named in the words for a screen reader, each only where it is drawn", () => {
     const close = scaleFor(0.05, 1280);
     expect(scaleWords(close, scaleParts())).toBe(`Scale: the line is ${close.label}; the figure is a person 1.75 m tall`);

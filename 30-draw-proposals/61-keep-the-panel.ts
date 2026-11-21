@@ -83,7 +83,7 @@ export function viewOfAddress(search: string, idOf: (link: string) => string | n
   const p = q.get("p");
   if (p) { const id = idOf(p); return id ? { kind: "proposal", id } : null; }
   const panel = q.get("panel");
-  if (panel === "top") { const n = Number(q.get("phase")); return { kind: "top", phase: q.has("phase") && Number.isInteger(n) && n >= 1 ? n : null }; }
+  if (panel === "top") { const n = Number(q.get("phase")); return { kind: "top", phase: q.has("phase") && Number.isInteger(n) && n >= 0 ? n : null }; }
   if (panel === "mine" || panel === "hotspots" || panel === "menu" || panel === "sign-in" || panel === "account" || panel === "about" || panel === "help" || panel === "admin") return { kind: panel };
   return null;
 }

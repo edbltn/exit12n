@@ -100,7 +100,7 @@ type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;
 export class App {
   readonly state: AppState = {
     phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false,
-    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 1, mapPhase: null, showAll: false, topMap: null, suggestion: null, me: null, adminOn: false,
+    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 0, mapPhase: null, showAll: false, topMap: null, suggestion: null, me: null, adminOn: false,
     selectedHotspotId: null, cursorTier: null,
     layers: { trees: true, buildings: true, bridges: true, piers: true, features: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,

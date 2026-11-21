@@ -1820,14 +1820,14 @@ describe("the suggestion: Vote for this instead", () => {
     t.absorb(await store.list());
     t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
     const m = await t.placeDot(at(10.5, 20));
-    expect(phases.at(-1)).toBe(2);
+    expect(phases.at(-1)).toBe(1);
     await t.takeInstead(m.id, "t1");
     const rows = await store.list();
     expect(rows.find((s) => s.id === m.id)!.votes).toEqual([]);
     expect(rows.find((s) => s.id === "t1")!.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
     expect(t.selectedIds()).toEqual(["t1"]);
     expect(t.suggestion).toBeNull();
-    expect(phases.at(-1)).toBe(2);
+    expect(phases.at(-1)).toBe(1);
     expect(t.history.top()).toMatchObject({ kind: "take", ids: [m.id, "t1"] });
   });
   it("undoing a take puts mine back and takes my + off the other; redo takes again", async () => {
@@ -1858,14 +1858,14 @@ describe("the suggestion: Vote for this instead", () => {
 });
 
 describe("my phase", () => {
-  it("rises to the phase a placement was saved in, plus one, and never falls", async () => {
+  it("tracks placement turns and accepts a server-confirmed undo", async () => {
     const { t, phases } = mine();
     t.setMyPhase(1);
     await t.placeDot(at(10, 20));
     await t.placeDot(at(30, 20));
-    expect(phases.filter((n, i, a) => a[i - 1] !== n)).toEqual([2, 3]);
+    expect(phases.filter((n, i, a) => a[i - 1] !== n)).toEqual([1, 2]);
     t.setMyPhase(1);
-    expect(t.myPhase()).toBe(3);
+    expect(t.myPhase()).toBe(1);
   });
   it("does not rise for a vote, or for a removal made by voting on a thing", async () => {
     const { t, store, phases } = mine();
@@ -1991,31 +1991,29 @@ describe("the top map decides what the map shows", () => {
   const filter = (selected: string[], phase = 1) => ({ selected: new Set(selected), phase });
   const ctx = { mine: () => false, protectedIds: new Set<string>() };
   it("shows what the top map selected, in full", () => {
-    expect(topShows(sub("a"), filter(["a"]), ctx)).toBe(1);
+    expect(topShows(sub("a"), filter(["a"], 2), ctx)).toBe(1);
   });
   it("hides a proposal of an earlier or later phase that did not make it", () => {
     expect(topShows(sub("b", { phase: 1 }), filter(["a"], 2), ctx)).toBe(0);
     expect(topShows(sub("c", { phase: 3 }), filter(["a"], 2), ctx)).toBe(0);
   });
-  it("draws this phase's losers faint", () => {
+  it("hides other people's same-turn proposals", () => {
     const k = topShows(sub("b", { phase: 2 }), filter(["a"], 2), ctx);
-    expect(k).toBeGreaterThan(0);
-    expect(k).toBeLessThan(0.5);
+    expect(k).toBe(0);
   });
-  it("keeps the outline of a same-phase loser drawn faint", () => {
+  it("excludes same-turn objects from map outlines and hotspots", () => {
     const { t } = mine();
     const winner = sub("winner", { coords: [[10, 10, 0]] });
     const loop = sub("jogging-loop", { typeId: "jogging-loop", coords: [[30, 10, 0]] });
     t.absorb([winner, loop]);
     t.setTopFilter(filter([winner.id], 1));
-    expect(t.strength(loop)).toBeGreaterThan(0);
-    expect(t.strength(loop)).toBeLessThan(1);
+    expect(t.strength(loop)).toBe(0);
     const result = findHotspots(withFamilies(t.phaseRows()), { cellM: 1, bounds: { minX: 0, minY: 0, maxX: 50, maxY: 30 } });
-    expect(result?.hotspots.flatMap((h) => h.memberIds)).toContain(loop.id);
+    expect(result?.hotspots.flatMap((h) => h.memberIds) ?? []).not.toContain(loop.id);
   });
-  it("always shows mine, and what is protected (the selection, the suggestion's target)", () => {
+  it("shows mine but cannot reveal a future proposal by protecting it", () => {
     expect(topShows(sub("m", { authorId: "me", phase: 5 }), filter(["chosen"], 1), { ...ctx, mine: (s) => s.authorId === "me" })).toBe(1);
-    expect(topShows(sub("p", { phase: 5 }), filter(["chosen"], 1), { ...ctx, protectedIds: new Set(["p"]) })).toBe(1);
+    expect(topShows(sub("p", { phase: 5 }), filter(["chosen"], 1), { ...ctx, protectedIds: new Set(["p"]) })).toBe(0);
   });
   it("with no filter (Show all) everything shows as it did", () => {
     expect(topShows(sub("z"), null, ctx)).toBe(1);
@@ -2160,19 +2158,49 @@ describe("a change of type keeps the size the user set (Brook, 2026-11-19: the W
 describe("a placement undone and redone is on the top map again (the shepherd, 2026-11-20: Top at 'Phase 2 of 2' listed nothing while the bench stood on the map)", () => {
   it("at my phase, though its + now carries the phase it was cast again in", async () => {
     const store = new MemoryStore("me");
-    let myPhase = 1;
+    let myPhase = 0;
     const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: () => true, onChange: () => {}, onError: (e) => { throw e; }, onPhase: (n) => { myPhase = n; } });
-    const top = () => { const { proposals, votes, ghosts } = topInputOf(t.submissions(), t.joints()); return chooseTopMap(proposals, votes, ghosts, { phase: myPhase }); };
+    const top = () => { const { proposals, votes, ghosts } = topInputOf(t.submissions(), t.joints()); return chooseTopMap(proposals, votes, ghosts, { phase: myPhase, viewerId: "me" }); };
     t.setMode("place");
     await t.setStyle({ typeId: "add-bench" });
     const bench = await t.placeDot(at(10, 10));
-    expect(myPhase).toBe(2);
+    expect(myPhase).toBe(1);
     expect(top().selected).toEqual([bench.id]);
     await t.history.undo();
     expect(top().selected).toEqual([]);
     await t.history.redo();
     // the bench is phase 1's, its + (cast again) phase 2's: the map of phase 2 holds it
-    expect(t.submissions()[0]).toMatchObject({ phase: 1, votes: [{ dir: 1, phase: 2 }] });
-    expect(top()).toMatchObject({ selected: [bench.id], phase: 2, maxPhase: 2 });
+    expect(t.submissions()[0]).toMatchObject({ phase: 0, votes: [{ dir: 1, phase: 0 }] });
+    expect(top()).toMatchObject({ selected: [bench.id], phase: 1, maxPhase: 1 });
   });
+});
+
+describe("linking a placement (Eric, 11/21)", () => {
+  it("keeps the linked zero-vote proposal visible after deselection and a fresh feed", async () => {
+    const { t, store } = mine();
+    const a = await t.placeDot(at(10, 20));
+    const b = await theirBench(store, "neighbour", 11, 20);
+    t.absorb(await store.list());
+    await t.linkVote(a.id, b.id);
+    t.selectIds([]);
+    expect(t.submissions().find(s => s.id === a.id)?.votes).toEqual([]);
+    expect(t.visible().map(s => s.id)).toContain(a.id);
+    expect(t.hiddenOfMine().map(s => s.id)).not.toContain(a.id);
+    const fresh = mine(); fresh.t.absorb(await store.list()); fresh.t.absorbJoints(await store.joints());
+    expect(fresh.t.visible().map(s => s.id)).toContain(a.id);
+  });
+});
+
+it("undoes and redoes reciprocal linking without erasing prior conditional support", async () => {
+  const { t, store } = mine();
+  const a = await t.placeDot(at(10, 20)), b = await theirBench(store, "neighbour", 11, 20);
+  t.absorb(await store.list());
+  await t.voteJoint([a.id, b.id], [b.id], 1);
+  await t.linkVote(a.id, b.id);
+  await t.history.undo();
+  expect((await store.list()).find(s => s.id === a.id)?.votes.some(v => v.voterId === "me" && v.dir === 1)).toBe(true);
+  expect((await store.joints())[0]?.votes.map(v => v.submissionId)).toEqual([b.id]);
+  await t.history.redo();
+  expect((await store.list()).find(s => s.id === a.id)?.votes).toEqual([]);
+  expect((await store.joints())[0]?.votes).toHaveLength(2);
 });

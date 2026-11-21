@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOP_N, stepThrough, topListHtml, topProposals } from "./84-list-the-top-proposals";
+import { TOP_N, stepThrough, topListHtml, topProposals, rankTopMapProposals, rankSelectProposals } from "./84-list-the-top-proposals";
 
 type V = { voterId: string; dir: 1 | -1 };
 const sub = (id: string, ups: number, downs: number, createdAt = 0) => ({
@@ -7,9 +7,9 @@ const sub = (id: string, ups: number, downs: number, createdAt = 0) => ({
 });
 
 describe("the top proposals", () => {
-  it("ranks the most voted first by their count, ties by more votes, then the newest", () => {
+  it("ranks the most voted first by their count, ties in placement order", () => {
     const list = topProposals([sub("a", 1, 0, 5), sub("b", 3, 1, 1), sub("c", 2, 0, 2), sub("d", 3, 1, 9), sub("e", 4, 2, 3)]);
-    expect(list.map((s) => s.id)).toEqual(["e", "d", "b", "c", "a"]);
+    expect(list.map((s) => s.id)).toEqual(["b", "c", "e", "d", "a"]);
   });
   it("leaves out what no one is for (hidden), and keeps at most ten", () => {
     const many = Array.from({ length: 14 }, (_, i) => sub(`s${i}`, 1 + (i % 3), 0, i));
@@ -58,22 +58,22 @@ describe("the Top view", () => {
   it("gives a visitor no control that moves between phases (R8): no stepper, no Show all, one quiet line saying where they are", () => {
     const html = view();
     expect(html).not.toMatch(/phase-prev|phase-next|top-show-all|pane-stepper/);
-    expect(html).toMatch(/<p class="pane-hint" id="top-where">You are at phase 3\. Each thing you place shows you more of what others proposed\.<\/p>/);
+    expect(html).toMatch(/<p class="pane-hint" id="top-where">You are at turn 3\. Each thing you place shows you more of what others proposed\.<\/p>/);
     expect(html.match(/<p class="pane-hint"/g)).toHaveLength(1);
-    expect(view({ phases: false })).not.toMatch(/top-where|phase/i);
+    expect(view({ phases: false })).not.toMatch(/top-where|turn \d/i);
   });
-  it("lets the admin step the phases, in a section of its own at the view's foot: Phase 3 of 5, a button each way, each disabled at its end", () => {
+  it("lets the admin step the phases, in a section of its own at the view's foot: Turn 3 of 5, a button each way, each disabled at its end", () => {
     const html = view({ admin: true });
     expect(html).toMatch(/<h3 class="pane-label">Admin<\/h3>/);
     expect(html.indexOf("top-row-2")).toBeLessThan(html.indexOf("phase-prev"));
-    expect(html).toContain("Phase 3 of 5");
+    expect(html).toContain("Turn 3 of 5");
     expect(html).toMatch(/id="phase-prev"(?![^>]*disabled)/);
     expect(html).toMatch(/id="phase-next"(?![^>]*disabled)/);
-    expect(view({ admin: true, phase: 1 })).toMatch(/id="phase-prev"[^>]*disabled/);
+    expect(view({ admin: true, phase: 0 })).toMatch(/id="phase-prev"[^>]*disabled/);
     expect(view({ admin: true, phase: 5 })).toMatch(/id="phase-next"[^>]*disabled/);
   });
   it("has no stepper with phases off or one phase, and says when the result is approximate", () => {
-    expect(view({ admin: true, phase: 1, maxPhase: 1 })).not.toMatch(/phase-prev/);
+    expect(view({ admin: true, phase: 0, maxPhase: 0 })).not.toMatch(/phase-prev/);
     expect(view({ admin: true, phases: false })).not.toMatch(/phase-prev/);
     expect(view({ approximate: true })).toMatch(/approximate/i);
     expect(view({ approximate: true }).match(/<p class="pane-hint"/g)).toHaveLength(1);
@@ -92,4 +92,43 @@ describe("the Top view", () => {
     expect(paneOutline(view()).map((x) => x.parts?.map((y) => y.cls))).toEqual([["pane-row", "pane-row", "pane-hint"]]);
     expect(paneOutline(view({ admin: true })).map((x) => x.parts?.map((y) => y.cls))).toEqual([["pane-row", "pane-row"], ["pane-label", "pane-row", "pane-row"]]);
   });
+});
+
+
+describe("Top list order, independent of map selection", () => {
+  it("ranks selected proposals by displayed count including linked support, ties by placement", () => {
+    const rows = [sub("earlier", 1, 0, 1), sub("later", 4, 0, 2), sub("linked", 0, 0, 3), sub("loser", 99, 0, 0)];
+    const map = { selected: ["later", "linked", "earlier"], scores: { earlier: 4, later: 4, linked: 5, loser: 99 } };
+    expect(rankTopMapProposals(rows, map).map(s => s.id)).toEqual(["linked", "earlier", "later"]);
+    expect(map.selected).toEqual(["later", "linked", "earlier"]);
+    expect(rows.map(s => s.id)).toEqual(["earlier", "later", "linked", "loser"]);
+  });
+  it("keeps selected zero counts and sorts equal timestamps by id in any input order", () => {
+    const rows = [sub("b", 0, 0, 1), sub("a", 0, 0, 1)];
+    const map = { selected: ["b", "missing", "a"], scores: { a: 0, b: 0 } };
+    expect(rankTopMapProposals(rows, map).map(s => s.id)).toEqual(["a", "b"]);
+    expect(rankTopMapProposals([...rows].reverse(), map).map(s => s.id)).toEqual(["a", "b"]);
+  });
+});
+
+
+describe("Select lists every proposal by vote differential", () => {
+  it("includes unsupported, negative and linked-zero proposals, without using linked counts", () => {
+    const linked = { ...sub("linked", 0, 0, 4), conditionalVotes: 100 };
+    const rows = [sub("negative", 1, 3, 0), linked, sub("empty", 0, 0, 2), sub("positive", 4, 1, 3), sub("tie", 3, 0, 1)];
+    expect(rankSelectProposals(rows).map(s => s.id)).toEqual(["tie", "positive", "empty", "linked", "negative"]);
+    expect(rows.map(s => s.id)).toEqual(["negative", "linked", "empty", "positive", "tie"]);
+  });
+  it("does not truncate the list and settles equal placement times by id", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => sub(`p${String(i).padStart(2, "0")}`, 0, 0));
+    expect(rankSelectProposals([...rows].reverse())).toEqual(rows);
+    expect(rankSelectProposals([])).toEqual([]);
+  });
+});
+
+it("R8 gives only admins turn navigation and Show all", () => {
+  const o = { rows: [], current: null, phase: 0, maxPhase: 3, phases: true, approximate: false, showAll: false };
+  expect(topViewHtml(o)).not.toMatch(/id="phase-prev"|id="phase-next"|id="top-show-all"/);
+  expect(topViewHtml({ ...o, admin: true })).toContain('Turn 0 of 3');
+  expect(topViewHtml({ ...o, admin: true })).toMatch(/id="phase-prev"[^>]*disabled/);
 });

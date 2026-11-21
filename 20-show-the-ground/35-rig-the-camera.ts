@@ -444,6 +444,10 @@ const STEER_KEYS: Record<string, Steer> = {
 /** Wire the pointer, wheel, touch and keyboard to the rig. */
 export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: SteerOptions): void {
   element.style.touchAction = "none";
+  // iOS Safari still offers page-scale gestures despite a capped viewport and touch-action. Let pointer events
+  // reach the canvas rig, but refuse WebKit's later gesture default everywhere so a pinch or twist can only be the map.
+  const refusePageGesture = (ev: Event) => ev.preventDefault();
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(type, refusePageGesture, { passive: false });
   const ndcOf = (clientX: number, clientY: number, out: Vector2) => {
     const r = element.getBoundingClientRect();
     return out.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);

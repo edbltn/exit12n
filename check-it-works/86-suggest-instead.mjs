@@ -43,7 +43,7 @@ const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame
 
 async function run(kind) {
   const phone = kind === "phone";
-  const ctx = await browser.newContext(phone ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } });
+  const ctx = await browser.newContext(phone ? { ...devices["iPhone 13"], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
   // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
   await ctx.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
@@ -156,14 +156,14 @@ async function run(kind) {
     });
   }
 
-  // Mine reads the live phase: after these placements its line says as many objects as the phase less one, not the start-up snapshot
+  // Mine reads the live phase: after these placements its line says as many objects as the stored turn, not the start-up snapshot
   await step(`${kind}: Mine's line`, async () => {
     await page.click("#layers-button");
     await need(page, "the More row", () => !!document.getElementById("more-mine") && document.getElementById("more-mine").getBoundingClientRect().width > 0, null, 10_000);
     await page.click("#more-mine");
     await need(page, "the Mine view", () => document.getElementById("rail").dataset.view === "mine" && !!document.getElementById("mine-line"), null, 10_000);
-    const r = await page.evaluate(() => { const n = window.exit12n.state.myPhase; return { phase: n, line: document.getElementById("mine-line").textContent, want: `${n - 1 === 1 ? "1 object" : `${n - 1} objects`} placed · phase ${n}` }; });
-    say(`${kind}: Mine's line`, r.phase > 1 && r.line === r.want, "Mine says the placements and the phase of the live state, not 'No objects placed · phase 1'", JSON.stringify(r));
+    const r = await page.evaluate(() => { const n = window.exit12n.state.myPhase; return { phase: n, line: document.getElementById("mine-line").textContent, want: `${n === 1 ? "1 object" : `${n} objects`} placed · turn ${n}` }; });
+    say(`${kind}: Mine's line`, r.phase > 1 && r.line === r.want, "Mine says the placements and the phase of the live state, not 'No objects placed · turn 0'", JSON.stringify(r));
     await shot(page, tag("4-mine-line"));
   });
 

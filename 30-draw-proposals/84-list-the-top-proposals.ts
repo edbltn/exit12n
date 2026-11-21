@@ -1,18 +1,35 @@
-// The top proposals: the ten most voted on the map, by their count (net votes; ties by more votes, then the newest),
+// The top proposals: the ten most voted on the map, by their count (net votes; ties in placement order),
 // a short ranked list a tap away (86 opens it, flies to the row tapped and opens its card), and the order the card's
 // Next and Previous step through. Pure.
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { PANE_ICONS, proposalRow, sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
-import { netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
+import { hasSupport, netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
 
 export const TOP_N = 10;
 
 interface Ranked { id: string; createdAt: number; votes: readonly { dir: number }[] }
 
+/** Original placement order; ids settle equal timestamps independently of feed order. */
+const placementOrder = (a: Ranked, b: Ranked) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** Only the map's selected proposals, ranked by their displayed votes (linked support included).
+ *  This orders the list without changing the map's selection or placement order. */
+export function rankTopMapProposals<T extends Ranked>(subs: readonly T[], map: { selected: readonly string[]; scores: Readonly<Record<string, number>> }): T[] {
+  const selected = new Set(map.selected);
+  return subs.filter(s => selected.has(s.id))
+    .sort((a, b) => (map.scores[b.id] ?? net(b)) - (map.scores[a.id] ?? net(a)) || placementOrder(a, b));
+}
+
+/** Select includes every proposal, even without support: direct votes for minus votes against, then placement.
+ *  Conditional support is not a cast vote, and never changes this differential. No filtering or truncation. */
+export function rankSelectProposals<T extends Ranked>(subs: readonly T[]): T[] {
+  return [...subs].sort((a, b) => net(b) - net(a) || placementOrder(a, b));
+}
+
 /** The top `n` drawings someone is for (a drawing whose last + was taken back is off the map, and off this list). */
 export function topProposals<T extends Ranked>(subs: readonly T[], n = TOP_N): T[] {
-  return subs.filter((s) => s.votes.some((v) => v.dir === 1))
-    .sort((a, b) => net(b) - net(a) || b.votes.length - a.votes.length || b.createdAt - a.createdAt)
+  return subs.filter(hasSupport)
+    .sort((a, b) => net(b) - net(a) || placementOrder(a, b))
     .slice(0, n);
 }
 
@@ -41,10 +58,10 @@ export function inheritedWords(net: number, inherited: number): string {
 }
 
 /** The word the page shows for a phase (under the hood it is a phase; Eric, 2026-11-21: "maybe there's a better way to
- *  communicate in the UI. Turn?"). One place, so the word x12-votes settles on is changed here and nowhere else. */
-export const PHASE_WORD = "phase";
-/** The number of the first phase. (x12-votes' branch says "turn" and counts from 0: at integration these two change.) */
-export const PHASE_FIRST = 1;
+ *  communicate in the UI. Turn?"). "Turn" it is (x12-votes, 2026-11-21); this is the one place the views here take it from. */
+export const PHASE_WORD = "turn";
+/** The number of the first phase: a newcomer, who has placed nothing, is at 0 (R1). */
+export const PHASE_FIRST = 0;
 const Phase = () => PHASE_WORD.charAt(0).toUpperCase() + PHASE_WORD.slice(1);
 
 /** The one quiet line a visitor gets about phases (R8: no control moves between them): where they are, and that placing

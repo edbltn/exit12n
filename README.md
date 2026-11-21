@@ -23,7 +23,7 @@ Scan what stands on the ground from measured data: trees from the 2021 LiDAR can
 Render the neighbourhood as a game board in three.js, cut at its outline with a skirt, its streets laid as vector surfaces and the rest textured with the leaf-off imagery as a detail, shaded by study area (full colour in the easement, greyed beyond), raise the scanned trees (City Edit's models up close), buildings, bridges and piers under a soft sun that casts the proposals' shadows, the streets' and places' names laid on the ground; a toolbar and one menu at a time.
 
 ### 30-draw-proposals
-Place proposals from a preset menu and draw paths in the easement or the neighbourhood by pressing and dragging, each path the shortest way over the surface; stand each on the map as a low-poly object; shape a place in its popup (circle or square, radius, turn, a name for create-your-own) or by hand (move, turn, resize), bend or extend a path by dragging it, and set its type and width; every drawing is saved as soon as it exists.
+Place proposals from a preset menu and draw paths in the easement or the neighbourhood by pressing and dragging, each path the shortest way over the surface; stand each on the map as a low-poly object; shape a place in its popup (circle or square, radius, turn, a name for create-your-own) or by hand from its bounding box (top grip moves, corners and edges resize, stem turns), while a drag on its body still pans the map; bend or extend a path by dragging its handles, and set its type and width; every drawing is saved as soon as it exists.
 
 ### 35-model-the-furniture
 Build the street furniture the proposals stand on the map as (benches, a food truck, a bus shelter, bike racks, a skate park's ramps, a playground, signals and the rest) as clean low-poly glTFs in Blender from a script, in metres and the muted palette, packed small for the viewer.
@@ -32,7 +32,7 @@ Build the street furniture the proposals stand on the map as (benches, a food tr
 Give each drawing a proposal type (City Edit's NYC list and the meeting's own presets, with per-type defaults) and its object on the map (step 35's models or a parametric shape), persist submissions, and up/down-vote them.
 
 ### 45-choose-the-top-map
-Choose the top map: of the proposals competing for the same ground, show the most voted set that fits together, phase by phase (a phase is each person's next placement), counting a vote cast for several proposals together once one of them is in.
+Choose the top map: of the proposals competing for the same ground, show the most voted set that fits together, phase by phase (a phase is each person's next placement), counting linked votes when another member wins. Conflicting ties prefer pending linked support, then a stable visitor/phase draw; zero-cast linked proposals remain eligible and selected counts include their linked support.
 
 ### 50-find-hotspots
 Stamp every drawing's footprint on one grid, carve each patch of overlapping drawings into clusters by its most voted types, paint the heat as agreement within a family, rank the clusters fairly, and give each an outline, a label and a vote summary.

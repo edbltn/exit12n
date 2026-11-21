@@ -36,7 +36,7 @@ def contract(store) -> None:
     assert [s["id"] for s in store.list_submissions()] == ["line-000001", "sub-000001"]  # by created_at: the line says 5
     assert store.author_of("sub-000001") == "author-a" and store.author_of("nope") is None
     # votes: one per device, replaced on change, removed on 0
-    assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1, "phase": 2}]
+    assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1, "phase": 1}]
     store.cast_vote("sub-000001", "dev-b", "ip-1", -1, 3001)
     assert sum(v["dir"] for v in store.cast_vote("sub-000001", "author-a", "ip-1", -1, 3002)["votes"]) == -2
     assert len(store.cast_vote("sub-000001", "dev-b", "ip-1", 0, 3003)["votes"]) == 1
@@ -68,6 +68,7 @@ def contract(store) -> None:
     forks(store)
     owner_in_the_write(store)
     whole_snapshot(store)
+    linked_support(store)
     duplicate_at_once(store, barrier=store.kind == "postgres")
     if any(SCHEMA_CHANGES_DIR.glob("90-*.sql")):  # until the api-store worker lands audit/needs-move-remove-api.md
         changes(store)
@@ -114,6 +115,21 @@ def owner_in_the_write(store) -> None:
     store.delete_submission("own-000002", "author-a")
     assert store.get_submission("own-000002") is None
     store.delete_submission("own-000002", "dev-b")  # gone: nothing to refuse
+
+
+def linked_support(store) -> None:
+    """The same reciprocal-link transaction and zero feed count on SQLite and PostgreSQL."""
+    mine, target = "linked-00001", "linked-00002"
+    store.add_submission({**SUB, "id": mine}, "link-author", "link-ip", 11000)
+    store.add_submission({**SUB, "id": target}, "link-other", "other-ip", 11001)
+    result = store.link_proposal(mine, target, "link-author", 11002)
+    assert result["mine"]["votes"] == []
+    assert result["mine"]["conditionalVotes"] == 1
+    assert len(result["joint"]["votes"]) == 2
+    assert store.link_proposal(mine, target, "link-author", 11003) == result
+    assert next(s for s in store.list_submissions() if s["id"] == mine)["conditionalVotes"] == 1
+    store.vote_joint(result["joint"]["id"], [mine, target], "link-author", 0, 11004)
+    assert store.get_submission(mine)["conditionalVotes"] == 0
 
 
 def whole_snapshot(store) -> None:
@@ -365,7 +381,7 @@ def test_a_database_from_before_the_record_keeps_its_rows_and_gains_the_note(tmp
     con.commit(); con.close()
     store = SqliteStore(path)
     sub = store.get_submission("old-000001")
-    assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1, "phase": 1}]
+    assert sub["note"] is None and sub["forkedFrom"] is None and sub["votes"] == [{"voterId": "dev-x", "dir": 1, "phase": 0}]
     assert sub.get("existing") is None and sub.get("from") is None  # schema change 90 adds the columns to the old database
     assert store.description("hs-none") is None  # the descriptions table now exists
     con = sqlite3.connect(path)

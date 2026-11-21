@@ -353,3 +353,7 @@ describe("the sign-in view on a phone (Eric, 2026-11-21: it opens by itself on a
     expect(defaultDetent({ kind: "sign-in" }, false)).toBe("open");
   });
 });
+
+it("keeps an admin's turn-zero address", () => {
+  expect(viewOfAddress("?panel=top&phase=0", () => null)).toEqual({ kind: "top", phase: 0 });
+});

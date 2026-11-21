@@ -1,7 +1,7 @@
 """User phases and reversible takes, inside the storage engine's transaction.
 
 Every phase-bearing write locks its user before locking submission ids in sorted order.
-The lifetime counter never decreases, even when a drawing is hidden or deleted.
+Only explicit placement undo decreases the active lifetime counter.
 """
 from __future__ import annotations
 from typing import Any
@@ -24,10 +24,39 @@ class Turns:
 
     def user_state(self, user: str, now: int = 0) -> dict:
         with self._tx(write=True) as cur:
-            return self._user(cur, user, now)
+            row = self._user(cur, user, now, lock=True)
+            row["placementIds"] = [r["submission_id"] for r in self._all(cur, "SELECT submission_id FROM placements WHERE user_id=? AND active=1 ORDER BY submission_id", (user,))]
+            return row
 
     def _phase(self, cur: Any, user: str, now: int) -> int:
-        return self._user(cur, user, now, lock=True)["placements"] + 1
+        return self._user(cur, user, now, lock=True)["placements"]
+
+    def set_placement_active(self, sid: str, user: str, ip: str, active: bool, now: int) -> dict:
+        """Idempotent placement undo/redo; serialize tabs on the person's counter."""
+        from keep_the_votes import Missing
+        with self._tx(write=True) as cur:
+            phase = self._phase(cur, user, now)
+            row = self._one(cur, "SELECT * FROM submissions WHERE id=?" + self.row_lock, (sid,))
+            if row is None:
+                raise Missing(sid)
+            placement = self._placement(cur, user, sid)
+            if not placement:
+                raise Conflict("not your placement")
+            if bool(placement["active"]) != active:
+                if active:
+                    cur.execute(self._q("UPDATE placements SET active=1,phase=? WHERE user_id=? AND submission_id=?"), (phase, user, sid))
+                    cur.execute(self._q("UPDATE users SET placements=placements+1 WHERE id=?"), (user,))
+                    if row["author_id"] == user:
+                        cur.execute(self._q("UPDATE submissions SET phase=? WHERE id=?"), (phase, sid))
+                    self._direct_vote(cur, sid, user, ip, placement["undo_dir"] or 0, phase, now)
+                    phase += 1
+                else:
+                    old = self._one(cur, "SELECT dir FROM votes WHERE submission_id=? AND device_id=?", (sid, user))
+                    cur.execute(self._q("UPDATE placements SET active=0,undo_dir=? WHERE user_id=? AND submission_id=?"), (old["dir"] if old else None, user, sid))
+                    cur.execute(self._q("UPDATE users SET placements=placements-1 WHERE id=? AND placements>0"), (user,))
+                    self._direct_vote(cur, sid, user, ip, 0, phase, now)
+                    phase = max(0, phase - 1)
+            return {"submission": self._get(cur, sid), "phase": phase}
 
     def _direct_vote(self, cur: Any, sid: str, user: str, ip: str, direction: int, phase: int, now: int) -> None:
         cur.execute(self._q("DELETE FROM votes WHERE submission_id=? AND device_id=?"), (sid, user))
@@ -57,13 +86,13 @@ class Turns:
 
     def take_instead(self, mine: str, target: str, user: str, ip: str, now: int) -> dict:
         with self._tx(write=True) as cur:
-            self._phase(cur, user, now)
+            current = self._phase(cur, user, now)
             own, other = self._take_rows(cur, mine, target, user)
             placement = self._placement(cur, user, mine)
             taken = self._placement(cur, user, target)
             if placement is None and taken and taken["how"] == "instead" and taken["instead_from"] == mine:
                 return self._pair(cur, mine, target)
-            if other["author_id"] == user or now - own["created_at"] > 600_000 or self._voters(cur, mine) - {user} or taken or not placement:
+            if other["author_id"] == user or now - own["created_at"] > 600_000 or self._voters(cur, mine) - {user} or taken or not placement or not placement["active"]:
                 raise Conflict("cannot take this proposal instead")
             if own["type_id"] != other["type_id"]:
                 raise DifferentType("types differ")
@@ -71,13 +100,12 @@ class Turns:
             cur.execute(self._q("UPDATE placements SET submission_id=?,how='instead',prev_dir=?,instead_from=? WHERE user_id=? AND submission_id=?"), (target, previous["dir"] if previous else None, mine, user, mine))
             phase = placement["phase"]
             self._direct_vote(cur, mine, user, ip, 0, phase, now)
-            self._direct_vote(cur, target, user, ip, 1, phase, now)
-            self._rephase(cur, target)
+            self._direct_vote(cur, target, user, ip, 1, current, now)
             return self._pair(cur, mine, target)
 
     def undo_instead(self, mine: str, target: str, user: str, ip: str, now: int) -> dict:
         with self._tx(write=True) as cur:
-            self._phase(cur, user, now)
+            current = self._phase(cur, user, now)
             own, other = self._take_rows(cur, mine, target, user)
             if self._placement(cur, user, mine):
                 return self._pair(cur, mine, target)
@@ -86,7 +114,6 @@ class Turns:
                 raise Conflict("no such take")
             phase = taken["phase"]
             cur.execute(self._q("UPDATE placements SET submission_id=?,how='placed',prev_dir=NULL,instead_from=NULL WHERE user_id=? AND submission_id=?"), (mine, user, target))
-            self._direct_vote(cur, mine, user, ip, 1, phase, now)
-            self._direct_vote(cur, target, user, ip, taken["prev_dir"] or 0, phase, now)
-            self._rephase(cur, target)
+            self._direct_vote(cur, mine, user, ip, 1, current, now)
+            self._direct_vote(cur, target, user, ip, taken["prev_dir"] or 0, current, now)
             return self._pair(cur, mine, target)

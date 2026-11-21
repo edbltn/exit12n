@@ -105,7 +105,7 @@ async function logOut(page) {
 
 async function runAt(kind) {
   const phone = kind === "phone";
-  const context = () => browser.newContext(phone ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } }).then(async (c) => { await c.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); return c; });
+  const context = () => browser.newContext(phone ? { ...devices["iPhone 13"], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } }).then(async (c) => { await c.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); return c; });
   const tag = (s) => `${kind}-${s}`;
   const spot = async (page, x, y) => page.evaluate(async ([x, y]) => { const { lat, lon } = window.exit12n.grid.local.toLatLon(x, y); return [x, y, Math.round((await window.exit12n.sampleHeight(lat, lon)) * 100) / 100]; }, [x, y]);
   const small = [];   // phone targets under 44 px
@@ -175,10 +175,15 @@ async function runAt(kind) {
     await shot(page, tag("3-admin-toggle"));
     await closeMenu(page);
     await openTop();
+    // New admins also start at zero. Browse turn 1 to inspect others' first placements,
+    // using the real control without changing the admin's stored placement count.
+    await page.locator("#phase-next").click();
+    await need(page, "the admin viewing turn 1", () => window.exit12n.tools.topMap()?.phase === 1);
+    if ((await session(page)).me.phase !== me.phase) throw new Error("viewing another turn changed the stored turn");
     const debug = await page.evaluate(() => document.getElementById("admin-debug")?.textContent ?? "");
     const rows = await page.evaluate(() => [...document.querySelectorAll("#panel-top .top-row")].map((r) => r.dataset.id));
     const trashed = await page.evaluate(() => [...document.querySelectorAll("#panel-top .admin-trash")].map((b) => b.dataset.id));
-    const says = [`${me.phase}`, `${me.placements}`, `${me.votes}`, me.userId].every((t) => debug.includes(t)) && /phase/i.test(debug);
+    const says = [`${me.phase}`, `${me.placements}`, `${me.votes}`, me.userId].every((t) => debug.includes(t)) && /turn/i.test(debug);
     await shot(page, tag("4-admin-top-and-debug"));
     say(tag("Admin"), me.admin && has && pressed === "true" && says && rows.length > 0 && rows.every((id) => trashed.includes(id)), `Admin shows, pressed; the debug panel says phase ${me.phase}, ${me.placements} placed, ${me.votes} votes and the user id; ${trashed.length} of ${rows.length} rows have a trash`, `me ${JSON.stringify(me)}, toggle ${has} pressed ${pressed}, debug "${debug.slice(0, 200)}", rows ${rows.length}, trash ${trashed.length}`);
   });

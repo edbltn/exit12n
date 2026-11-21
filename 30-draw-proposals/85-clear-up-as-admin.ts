@@ -37,14 +37,14 @@ export function toggleHtml(on: boolean): string {
 /** The debug panel's lines. The phase is the page's live one (it moves with each placement), the rest the API's last answer. */
 export function debugLines(o: { me: Me; myPhase: number; mapPhase: number | null; maxPhase: number | null; pageBuild: string; apiBuild: string | null }): [string, string][] {
   return [
-    ["Phase", String(o.myPhase)],
+    ["Turn", String(o.myPhase)],
     ["Objects placed", String(o.me.placements)],
     ["Votes cast", String(o.me.votes)],
     ["User id", o.me.userId],
     ["Email", o.me.email ?? "none"],
     ["Page build", o.pageBuild],
     ["API build", o.apiBuild ?? "not known"],
-    ["Map phase", o.mapPhase !== null && o.maxPhase !== null ? `${o.mapPhase} of ${o.maxPhase}` : "not chosen yet"],
+    ["Map turn", o.mapPhase !== null && o.maxPhase !== null ? `${o.mapPhase} of ${o.maxPhase}` : "not chosen yet"],
   ];
 }
 export function debugHtml(lines: readonly [string, string][]): string {

@@ -102,6 +102,8 @@ export class ApiStore implements SubmissionStore {
   joints(): Promise<Joint[]> { return this.call("GET", "/joints", z.array(jointSchema)); }
   saveJoint(members: readonly string[]): Promise<Joint> { return this.call("POST", "/joints", jointSchema, { members }); }
   voteJoint(id: string, submissionIds: readonly string[], dir: 1 | 0): Promise<Joint> { return this.call("PUT", `/joints/${encodeURIComponent(id)}/votes`, jointSchema, { submissionIds, dir }); }
+  placement(id: string, active: boolean) { return this.call("PUT", `/submissions/${encodeURIComponent(id)}/placement`, z.object({ submission: submissionSchema, phase: z.number().int() }), { active }); }
+  link(mineId: string, targetId: string): Promise<InsteadPair & { joint: Joint }> { return this.call("POST", `/submissions/${encodeURIComponent(mineId)}/link`, insteadSchema.extend({ joint: jointSchema }), { target: targetId }); }
   instead(mineId: string, targetId: string): Promise<InsteadPair> { return this.call("POST", `/submissions/${encodeURIComponent(mineId)}/instead`, insteadSchema, { target: targetId }); }
   undoInstead(mineId: string, targetId: string): Promise<InsteadPair> { return this.call("DELETE", `/submissions/${encodeURIComponent(mineId)}/instead?${new URLSearchParams({ target: targetId })}`, insteadSchema); }
   list(): Promise<Submission[]> { return this.call("GET", "/submissions", z.array(submissionSchema)).then((l) => l.map(atItsOwnSize)); }
