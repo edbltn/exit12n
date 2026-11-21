@@ -12,7 +12,7 @@
 // flash for a moment. The shading is a GLSL chunk shared with the streets and the skirt; the
 // tier shading alone is patched into the structures' and the objects' materials too.
 import { Color, DataTexture, LinearSRGBColorSpace, RGBAFormat, type IUniform, type Object3D, type Mesh, Material, ShaderMaterial, type Texture, TextureLoader, UniformsLib, UniformsUtils, Vector2, Vector4, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from "three";
-import { GROUND_PHOTO } from "./15-read-the-data-files";
+import { COMPACT_STARTUP, GROUND_PHOTO } from "./15-read-the-data-files";
 import { glslColour, palette, toSun } from "./38-choose-the-palette";
 import { HEX_TILING_GLSL, tilingDefines } from "./41-hide-the-tiling";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
@@ -162,7 +162,7 @@ float exactSigned(vec2 p, int start, int count) {
 // texture, exact within a few texels of an edge.
 vec2 tierDistances(vec2 p) {
   vec2 uv = (p - uDistBounds.xy) / (uDistBounds.zw - uDistBounds.xy);
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec2(1e5);
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return ${COMPACT_STARTUP ? "vec2(exactSigned(p, uEaseStart, uEaseSegs), exactSigned(p, 0, uHoodSegs))" : "vec2(1e5)"};
   vec2 d = texture2D(uDist, uv).rg;
   if (abs(d.r) < 14.0) d.r = exactSigned(p, uEaseStart, uEaseSegs);
   if (abs(d.g) < 14.0) d.g = exactSigned(p, 0, uHoodSegs);

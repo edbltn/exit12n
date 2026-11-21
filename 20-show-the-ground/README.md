@@ -142,3 +142,5 @@ Also here: `models/trees/` (City Edit's five tree models and their `lod/` levels
 `31-coarsen-phone-ground.ts` merges four planar terrain cells after the streets sink their supporting ground, on Exit 12N phones only. Every newly merged face stays within 5 cm of the full mesh; steep ground and holes retain their faces, and the DEM used by proposals, trees and routing is unchanged.
 
 Exit 12N place names are drawn only for on-board anchors and names that fit in full. Long or already truncated names are omitted.
+
+Outside the distance texture, Exit 12N evaluates actual edge distances. The former sentinel jump produced false cyan lines through derivative-based anti-aliasing.

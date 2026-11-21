@@ -72,3 +72,8 @@ it("omits photo loading and photo sampling on the phone, while retaining tiled g
     expect(mat.fragmentShader).toContain("tiled(uTexLitter");
   } finally { loader.photo = true; }
 });
+it("uses real edge distances outside the field, avoiding false cyan antialiased lines", () => {
+  const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0,0,1,1] });
+  expect(mat.fragmentShader).not.toContain("return vec2(1e5)");
+  expect(mat.fragmentShader).toContain("return vec2(exactSigned(p, uEaseStart, uEaseSegs), exactSigned(p, 0, uHoodSegs))");
+});
