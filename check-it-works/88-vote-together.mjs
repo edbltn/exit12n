@@ -1,17 +1,17 @@
 // node check-it-works/88-vote-together.mjs [--url http://localhost:5173/] [--api <the votes API; default: the one the page calls>] [--shots dir]
 // Eric's joint proposals and top map (panel+phases round, 2026-11-19, amendment 1): voting in a joint proposal is a
 // conditional "ghost" vote that stays pending until a co-member is retained as a top proposal; the map shows the top
-// map at the viewer's phase. Other people's proposals are seeded through the API (each author their own device id), the
+// map at an explicitly chosen phase. Other people's proposals are seeded through the API (each author their own device id), the
 // page is driven through its own tools, as the panel's buttons call them.
 //   Rows: W and X overlap (W earlier, one + each), V (two +) and Z (one +) overlap, U (two +) and Y (one +) overlap, so
-//     W, V and U hold the map; Q1 stands alone, and Q2 is its author's second proposal (phase 2, hidden at phase 1).
-//   Top map: the map's selected set is W, V, U, Q1 (not X, Z, Y, Q2); Q2 is not on the map and the others' losers are faint.
+//     W or X, V and U hold the map; Q1 stands alone, and Q2 is its author's second proposal (phase 2, hidden at phase 1).
+//   Top map: at phase 1 the selected set is W or X, V, U, Q1; Q2 is hidden and the other losers are faint.
 //   Conditional tiebreak (Eric, 11/21): pending support lets X beat tied W; X displays its linked support and
 //     activates the other linked votes. Equal remaining conflicts use the visitor draw.
 //   Switch: a page with ?ghosts=always counts those votes at once, so X already beats W there.
 //   Counts: two more people vote for Z, so Z beats V and is on the top map: my ghost votes on X (and Y) now count, X beats
 //     W (inherited 1), and the map shows X and not W.
-//   Show all: the map shows every proposal, Q2 included; the top map shows it again when switched back.
+//   Show all: the map shows every proposal; switching back hides Q2 again at phase 1.
 //   How my vote shows (30/64's myVotesIn on the page's own data): X alone is "not voted" with its group's line; X and Z
 //     together show my vote as conditional; the four of X, Z, Y and W show none of it.
 //   Undo: Undo takes the three ghost votes back (the API), Redo puts them back.
@@ -95,6 +95,9 @@ try {
     return true;
   });
   if (!seeded) throw new Error("the rows could not be seeded");
+  // Choose the phase this check exercises. New visitors now open at the latest phase,
+  // while returning visitors need not: neither default should race our API seeding.
+  await page.evaluate(() => { window.exit12n.state.mapPhase = 1; window.exit12n.tools.recomputeTopMap(); });
   const settle = () => page.waitForFunction(() => window.exit12n.tools.writesInFlight?.() === 0 && window.exit12n.tools.history?.busy() === false, null, { timeout: 20_000 }).catch(() => {});
   /** Re-read the room and the top map, then read it. */
   const topNow = async (p = page) => {
@@ -110,7 +113,7 @@ try {
     const sel = ownOnly(before.selected);
     const faintOrShown = ownOnly(before.visible);
     say("Top map", (names(sel) === "Q1,U,V,W" || names(sel) === "Q1,U,V,X") && !faintOrShown.includes(ids.Q2) && faintOrShown.includes(ids.Q1) && before.phase === 1,
-      `the top map at phase ${before.phase} of ${before.maxPhase} holds ${names(sel)}; Q2 (phase 2) is not on the map; the losers X, Z, Y are drawn faint (${names(faintOrShown)} on the map)`,
+      `the top map at phase ${before.phase} of ${before.maxPhase} holds ${names(sel)}; Q2 is hidden and eligible losers are faint`,
       JSON.stringify({ selected: names(sel), visible: names(faintOrShown), phase: before.phase, max: before.maxPhase }));
   });
 
@@ -149,7 +152,7 @@ try {
     const all = ownOnly(await page.evaluate(() => window.exit12n.tools.visible().map((s) => s.id)));
     await page.evaluate(() => { window.exit12n.state.showAll = false; window.exit12n.tools.recomputeTopMap(); });
     const top = ownOnly(await page.evaluate(() => window.exit12n.tools.visible().map((s) => s.id)));
-    say("Show all", all.length === 8 && !top.includes(ids.Q2), `Show all put all ${all.length} proposals on the map (Q2 too); switched back, the top map hides Q2 again`, JSON.stringify({ all: names(all), top: names(top) }));
+    say("Show all", all.length === 8 && !top.includes(ids.Q2), `Show all put all ${all.length} proposals on the map; switched back to phase 1, Q2 is hidden again`, JSON.stringify({ all: names(all), top: names(top) }));
   });
 
   await step("How my vote shows", async () => {
@@ -193,7 +196,7 @@ try {
     await settle();
     const linked = await page.evaluate(id => {
       const t = window.exit12n.tools, s = t.submissions().find(s => s.id === id);
-      return { direct: s.votes.length, linked: s.conditionalVotes, visible: t.visible().some(s => s.id === id), hidden: !!document.getElementById("hidden-hint"), count: document.getElementById("cast-count")?.textContent, score: t.topMap().scores[id] };
+      return { direct: s.votes.length, linked: s.conditionalVotes, visible: t.visible().some(s => s.id === id), hidden: !!document.getElementById("hidden-hint") || !!document.getElementById("card-details")?.textContent.includes("hidden (no +)"), count: document.getElementById("cast-count")?.textContent, score: t.topMap().scores[id] };
     }, mine);
     await page.screenshot({ path: `${shots}/reciprocal-link.png`, timeout: 60_000 });
     await page.evaluate(() => window.exit12n.tools.history.undo());

@@ -92,6 +92,7 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   /** Every grid row: its label and that a control cell follows it. */
   it("keeps zero-cast linked proposals out of Hidden and displays the selected linked count", () => {
     const zero = { ...bench, votes: [], conditionalVotes: 2 };
+    expect(proposalCardHtml(zero, mineFacts)).not.toContain("hidden (no +)");
     expect(proposalCardHtml(zero, mineFacts)).not.toContain('id="hidden-hint"');
     expect(proposalCardHtml(zero, { ...mineFacts, displayedScore: 2, inherited: 2 })).toContain('2 linked');
   });

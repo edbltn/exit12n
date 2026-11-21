@@ -296,7 +296,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
   return cardHtml({
     icon: icon(sel.typeId),
-    eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!unsaved && !provisional && !up ? " · hidden (no +)" : ""}`,
+    eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!unsaved && !provisional && !hasSupport(sel) ? " · hidden (no +)" : ""}`,
     // a drawing whose save failed says so where it shows, under its name
     line: `${unsaved ? `<span id="unsaved" title="${escapeHtml(f.unsavedWhy ?? "")}">not saved yet</span> · ` : ""}${escapeHtml(oneLineOf(sel))}`,
     nav: { ...nav, share: nav.share && !provisional },
