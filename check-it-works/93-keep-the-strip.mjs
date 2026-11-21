@@ -46,6 +46,8 @@ const read = (page) => page.evaluate(() => {
 });
 /** Every box of the strip's rows and of its suggestion, pairwise: none touches another (Eric, 2026-11-21: "the Failed to fetch message got blended onto the tool tip modal. Instead it should have moved it down"). */
 const stacked = (r) => { const boxes = [...r.rows.map((x) => [x.id, x.box]), ["suggestion", r.suggestion?.box ?? null]].filter(([, b]) => b); const bad = []; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (!clear(boxes[i][1], boxes[j][1])) bad.push(`${boxes[i][0]} x ${boxes[j][0]}`); return { bad, count: boxes.length }; };
+/** The px between the notices' box (the last row's foot, plus the box's border) and the suggestion's top. */
+const document_gap = (r) => { const last = r.rows.map((x) => x.box?.b ?? 0).sort((a, b) => b - a)[0]; return r.suggestion?.box && last ? Math.round(r.suggestion.box.t - last) - 2 : null; };
 const clear = (a, b) => !a || !b || a.b <= b.t + 0.5 || b.b <= a.t + 0.5 || a.r <= b.l + 0.5 || b.r <= a.l + 0.5;
 const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 250)))));
 const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
@@ -126,7 +128,8 @@ for (const w of widths) {
     say(n1.rows.length === 1 && n1.rows[0].text === "Signed in" && n1.rows[0].lines <= 1, `${kind}: a notice is one line in the strip`, JSON.stringify(n1.rows));
     say(!!n1.strip && !!n1.suggestion?.box && n1.rows.length === 1 && n1.suggestion.box.t >= n1.strip.t && n1.strip.b > before.strip.b, `${kind}: the strip grew to hold the notice above the suggestion`, JSON.stringify({ was: before.strip.b, now: n1.strip.b }));
     say(stacked(n1).bad.length === 0, `${kind}: with one notice up it and the suggestion do not touch`, JSON.stringify(stacked(n1)));
-    say(Math.abs(n1.strip.b - before.strip.b - (n1.rows[0]?.h ?? 0)) < 2, `${kind}: it grew by the notice's own height`);
+    { const nb = document_gap(n1); say(nb !== null && nb >= 7 && nb <= 9, `${kind}: a gap of ${nb} px (the bar's 8) stands between the notice's box and the suggestion's`);
+      const grew = n1.strip.b - before.strip.b; say(grew >= (n1.rows[0]?.h ?? 0) && grew <= (n1.rows[0]?.h ?? 0) + 14, `${kind}: it grew by the notice's height and the gap (${Math.round(grew)} px)`); }
     if (!phone && before.rail && n1.rail) say(Math.abs(n1.rail.t - before.rail.t - (n1.strip.b - before.strip.b)) < 2 && clear(n1.rail, n1.strip), `${kind}: the window moved down with the strip, no overlap`, JSON.stringify({ was: before.rail.t, now: n1.rail.t }));
     say(JSON.stringify(n1.canvas) === JSON.stringify(before.canvas), `${kind}: the map did not move or resize`);
     await shot(page, `${kind}-3-notice`);
