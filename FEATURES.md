@@ -528,7 +528,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   (Top proposals), Back (Menu), Forward, Forward; `84-keep-one-panel.mjs` ("History of states") and
   `90-keep-one-bar.mjs`.
 - A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
-  `79-style-the-panes.css`): a section is a quiet label and its rows, 24 px before it and none between its rows, no
+  `79-style-the-panes.css`): a section is a quiet label and its rows, 16 px before it and none between its rows, no
   line between two; five rows of one layout (go, do, switch, value, proposal); controls are the only things with a
   line round them. Four type sizes, three inks, one accent (links and a view's primary action); the family swatches
   are data. "On" is said one way, the drawn switch; my vote in a list is a word.
