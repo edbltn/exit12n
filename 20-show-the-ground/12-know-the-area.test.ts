@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AREA, AREA_KEY, areaOf, dataUrl } from "./12-know-the-area";
+import { AREA, AREA_KEY, areaOf, dataUrl, groundViewName } from "./12-know-the-area";
 
 describe("the area's data folders", () => {
   it("are Exit 12N's own when no area is named", () => {
@@ -12,6 +12,13 @@ describe("the area's data folders", () => {
     expect(dataUrl("10-fetch-the-ground", "riverside-85-120")).toBe("/10-fetch-the-ground/data/riverside-85-120/");
     expect(dataUrl("15-scan-the-structures", "riverside-85-120", "/x/")).toBe("/x/15-scan-the-structures/data/riverside-85-120/");
   });
+});
+
+it("uses compact ground data only for Exit 12N", () => {
+  expect(groundViewName("site.json", "")).toBe("site-view.json");
+  expect(groundViewName("streets.json", "")).toBe("streets-view.json");
+  expect(groundViewName("site.json", "riverside-85-120")).toBe("site.json");
+  expect(groundViewName("streets.json", "riverside-85-120")).toBe("streets.json");
 });
 
 describe("an area's file", () => {

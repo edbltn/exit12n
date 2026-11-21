@@ -64,6 +64,8 @@ async function open(label, contextOptions) {
   await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
   me ??= await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
   log(`${label}: page up`);
+  // Put the fixture inside the retained easement, independently of the named view.
+  await page.evaluate(() => { const rig = window.exit12n.rig; rig.goTo({ ...rig.pose, x: -360, y: -560 }, false); });
   const need = (what, fn, arg, ms = 30_000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
   const frames = async (k = 2) => {
     for (let i = 0; i < k; i++) {

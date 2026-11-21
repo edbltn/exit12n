@@ -16,6 +16,7 @@ shots/
 15-scan-the-structures/data/*
 !10-fetch-the-ground/data/region.json
 !10-fetch-the-ground/data/site.json
+!10-fetch-the-ground/data/site-view.json
 !10-fetch-the-ground/data/heights.json
 !10-fetch-the-ground/data/heights.i16.gz
 !10-fetch-the-ground/data/ortho-web.jpg
@@ -23,6 +24,7 @@ shots/
 !10-fetch-the-ground/data/heights-middle.i16.gz
 !10-fetch-the-ground/data/ortho-middle-web.jpg
 !10-fetch-the-ground/data/streets.json
+!10-fetch-the-ground/data/streets-view.json
 !15-scan-the-structures/data/scan.json
 !15-scan-the-structures/data/trees-web.json
 !15-scan-the-structures/data/trees.i16.gz

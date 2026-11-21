@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { missingRequiredFiles } from "../00-set-up/20-carry-the-data";
-import { downloadEarly, fetchBinary, fetchJson } from "./15-read-the-data-files";
+import { downloadEarly, fetchBinary, fetchJson, groundFileList } from "./15-read-the-data-files";
 import { GROUND_FILES, SCAN_FILES } from "./17-start-the-downloads";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -11,7 +11,9 @@ describe("the early list", () => {
     // with nothing on disk, the build's own list of the files it must carry comes back whole
     const carried = new Set(missingRequiredFiles(() => false, "riverside-85-120"));
     for (const f of SCAN_FILES) expect(carried, f).toContain(`15-scan-the-structures/data/riverside-85-120/${f}`);
-    for (const f of GROUND_FILES) expect(carried, f).toContain(`10-fetch-the-ground/data/riverside-85-120/${f}`);
+    for (const f of groundFileList("riverside-85-120")) expect(carried, f).toContain(`10-fetch-the-ground/data/riverside-85-120/${f}`);
+    const exit = new Set(missingRequiredFiles(() => false, ""));
+    for (const f of GROUND_FILES) expect(exit, f).toContain(`10-fetch-the-ground/data/${f}`);
   });
 });
 

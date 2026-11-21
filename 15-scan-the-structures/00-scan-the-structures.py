@@ -48,6 +48,8 @@ import httpx
 # The geometry both pipelines share lives in step 10 (measure_in_local_metres); this step also runs on its own.
 sys.path.insert(1, str(Path(__file__).resolve().parent.parent / "10-fetch-the-ground"))
 
+from clip_packed_structures import compact_packed_structures  # noqa: E402
+from clip_surface_tiles import compact_surface_tiles  # noqa: E402
 from find_the_crowns import tree_rows  # noqa: E402
 from lay_the_scan_grid import AREA, BOX, USER_AGENT, Grid, log, open_log, rings_of  # noqa: E402
 from measure_in_local_metres import FRAME_CRS, ORIGIN, US_FT_M, Frame  # noqa: E402
@@ -170,14 +172,21 @@ def main(argv: list[str] | None = None) -> int:
     a = arguments(argv)
     out: Path = a.out
     if a.pack_only:
-        print(json.dumps(pack_existing(out), indent=1))
+        packed = pack_existing(out)
+        if AREA is None:
+            packed["onBoard"] = compact_packed_structures(out, GROUND / "region.json")
+        print(json.dumps(packed, indent=1))
         return 0
     if a.lines_only:
         lay_streets(out, GROUND, Frame(ORIGIN), lines_only=True)
+        if AREA is None:
+            compact_surface_tiles(out, GROUND / "region.json", ("surfaces-lines",))
         return 0
     if a.surfaces_only:
         paint_surfaces(out, GROUND, Grid.over(Frame(ORIGIN), BOX), Frame(ORIGIN))
         lay_streets(out, GROUND, Frame(ORIGIN))
+        if AREA is None:
+            compact_surface_tiles(out, GROUND / "region.json")
         return 0
     out.mkdir(parents=True, exist_ok=True)
     a.scratch.mkdir(parents=True, exist_ok=True)
@@ -264,6 +273,9 @@ def main(argv: list[str] | None = None) -> int:
     for k, v in sanity.items():
         if k != "decks":
             log("sanity:", k, json.dumps(v))
+    if AREA is None:
+        log(f"packed web structures on board: {compact_packed_structures(out, GROUND / 'region.json')}")
+        log(f"packed street tiles on board: {compact_surface_tiles(out, GROUND / 'region.json')}")
     timings["total"] = time.time() - t_all
     sizes = {p.name: p.stat().st_size for p in sorted(out.iterdir()) if p.is_file()}
     sizes["tiles/"] = sum(p.stat().st_size for p in (out / "tiles").iterdir())

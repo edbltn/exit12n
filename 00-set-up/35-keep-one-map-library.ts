@@ -17,6 +17,7 @@ export const MAY_READ_THE_AREA = new Set([
   "20-show-the-ground/12-know-the-area.ts", // the area's file, its data URLs
   "20-show-the-ground/15-read-the-data-files.ts", // where the data folders are
   "20-show-the-ground/00-show-the-ground.ts", // the area's named views (a camera pose, not a shader)
+  "20-show-the-ground/55-raise-the-structures.ts", // Exit 12N's requested low-poly tree profile; Riverside keeps its existing models
   "10-fetch-the-ground/05-pick-the-area.py", // the one Python reader of EXIT12N_AREA
   "10-fetch-the-ground/10-measure-in-local-metres.py", // the origin
   "10-fetch-the-ground/00-fetch-the-ground.py", // the data folder and which study-area builder
@@ -82,6 +83,7 @@ export const INTERFACE_MAY_READ_THE_AREA = new Set([
   "20-show-the-ground/12-know-the-area.ts", // the area's file
   "20-show-the-ground/15-read-the-data-files.ts", // where the data folders are
   "20-show-the-ground/00-show-the-ground.ts", // the area's named views
+  "20-show-the-ground/55-raise-the-structures.ts", // shared tree renderer selects the requested model profile
   "30-draw-proposals/60-show-the-drawing-chrome.ts", // a type's one-line help
   "30-draw-proposals/66-find-the-park-things.ts", // the area's report pins
   "30-draw-proposals/86-visit-the-proposals.ts", // what the place is called in a shared link
