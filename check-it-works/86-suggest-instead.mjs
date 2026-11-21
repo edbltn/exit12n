@@ -45,8 +45,8 @@ async function run(kind) {
   const phone = kind === "phone";
   const ctx = await browser.newContext(phone ? { ...devices["iPhone 13"], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
-  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
-  await ctx.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
+  // the Sign in view (it opens by itself on every signed-out load where accounts are on; check 89 reads it) is closed the once, as it appears
+  await ctx.addInitScript(() => { let put = false; new MutationObserver(() => { if (!put && document.getElementById("rail")?.dataset.view === "sign-in") { put = true; document.getElementById("panel-close")?.click(); } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-view"] }); });
   const page = await ctx.newPage();
   page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -82,7 +82,8 @@ async function run(kind) {
     const el = document.getElementById("suggest-slot");
     const r = el?.getBoundingClientRect(), rail = document.getElementById("rail").getBoundingClientRect();
     const s = window.exit12n.state.suggestion;
-    return { shown: !!el && !el.hidden && r.width > 0, text: el?.innerText ?? "", right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, railLeft: rail.left, railTop: rail.top, railShown: !document.getElementById("rail").dataset.closed,
+    return { shown: !!el && !el.hidden && r.width > 0, text: el?.innerText ?? "", right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, railLeft: rail.left, railTop: rail.top, railRight: rail.right, railBottom: rail.bottom, railShown: !document.getElementById("rail").dataset.closed,
+      nearby: !!document.getElementById("suggest-take"), close: !!document.getElementById("suggest-close"), viewTop: document.getElementById("panel-body")?.getBoundingClientRect().top ?? null,
       suggestion: s ? { mine: s.mineId, target: s.targetId } : null, scrollW: document.documentElement.scrollWidth, w: innerWidth };
   });
 
@@ -95,10 +96,14 @@ async function run(kind) {
     const s = await slot();   // read first: a screenshot under software GL can outlast the suggestion's 12 s (it is taken last, below)
     const p1 = await myPhase();
     const words = /Someone proposed an? .* (right there|\d+ m away), with 3 votes for it\./.test(s.text);
-    const buttons = /Vote for this instead/.test(s.text) && /Keep mine/.test(s.text);
-    const placed = s.top >= 0 && s.bottom <= page.viewportSize().height && (phone ? s.bottom <= s.railTop + 1 || !s.railShown : s.right <= s.railLeft + 1 || !s.railShown);
-    const ok = s.shown && words && buttons && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w;
-    say(`${kind}: Suggestion`, ok, `the slot says "${s.text.split("\n")[0]}" with both answers, ${phone ? "above the bottom panel" : "against the panel's left edge"}, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
+    // the slot is the window's own (2026-11-21), between its header and its view: the nearby proposal's answers stand
+    // alone while they are up (vote there instead, link my vote, keep mine); a phone's peek shows the first on one line
+    // with the close, so what happens is read once the sheet is open
+    const answers = /Vote there instead/.test(s.text) && s.nearby && s.close && (phone || (/Link my vote/.test(s.text) && /Keep mine/.test(s.text)));
+    const said = phone ? /Support the nearby proposal instead/.test(s.text) : words;
+    const placed = s.railShown && s.top >= s.railTop - 1 && s.bottom <= s.railBottom + 1 && s.left >= s.railLeft - 1 && s.right <= s.railRight + 1 && (s.viewTop === null || s.bottom <= s.viewTop + 1);
+    const ok = s.shown && said && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w;
+    say(`${kind}: Suggestion`, ok, `the window's slot says "${s.text.split("\n").find((l) => /nearby|Someone/.test(l)) ?? s.text.split("\n")[0]}" with its answers, between the header and the view, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
   });
 
   await step(`${kind}: Take`, async () => {
@@ -109,7 +114,7 @@ async function run(kind) {
     const withdrawn = !!m && !m.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m.authorId));
     const gotIt = !!t && t.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m.authorId));
     const view = await page.evaluate(() => document.getElementById("rail").dataset.view);
-    const ok = withdrawn && gotIt && p2 === p0 + 1 && !s.shown && view === "proposal" && s.scrollW <= s.w;
+    const ok = withdrawn && gotIt && p2 === p0 + 1 && !s.nearby && !s.suggestion && view === "proposal" && s.scrollW <= s.w;
     say(`${kind}: Take`, ok, `my + moved to the other bench, mine hidden (the row kept), phase ${p0 + 1} (+1 once), the other bench opened in the panel`, JSON.stringify({ withdrawn, gotIt, p2, slotShown: s.shown, view }));
     await shot(page, tag("2-taken"));
   });
@@ -131,7 +136,8 @@ async function run(kind) {
     await page.waitForTimeout(600);
     const [m, p4, s] = [await mine(second), await myPhase(), await slot()];
     const kept = !!m && m.votes.some((v) => v.dir === 1);
-    say(`${kind}: Keep mine`, kept && !s.shown && !s.suggestion && p4 === p0 + 2, `the slot cleared, my second bench keeps its +, phase ${p0 + 2} (+1 more, once)`, JSON.stringify({ kept, slotShown: s.shown, p4 }));
+    const asksForTheSame = /Vote for /.test(s.text) && s.text.includes(target.name ?? "\u0000");
+    say(`${kind}: Keep mine`, kept && !s.nearby && !s.suggestion && p4 === p0 + 2, `the nearby proposal's answers left the slot, my second bench keeps its +, phase ${p0 + 2} (+1 more, once)`, JSON.stringify({ kept, slotShown: s.shown, text: s.text.slice(0, 80), asksForTheSame, p4 }));
     await shot(page, tag("3-kept"));
   });
 
@@ -144,24 +150,24 @@ async function run(kind) {
   });
 
   // a row of More opens its view even with a suggestion up (the new bench is selected, so opening another view clears the selection and the suggestion with it: the empty selection must not close the panel on a phone)
-  for (const [row, view, at] of [["more-mine", "mine", 0.8], ["more-hotspots", "hotspots", -0.4]]) {
-    await step(`${kind}: With a suggestion up, More's ${row.replace("more-", "")} opens ${view}`, async () => {
+  // (Mine is the person's view since 2026-11-21: the bar's person opens it, Sign in while signed out)
+  const you = await page.evaluate(() => (window.exit12n.state.me?.signedIn ? "account" : "sign-in"));
+  for (const [row, view, at] of [["bar-account-button", you, 0.8], ["more-hotspots", "hotspots", -0.4]]) {
+    await step(`${kind}: With a suggestion up, More's ${row.replace("more-", "").replace("bar-account-button", "mine")} opens ${view}`, async () => {
       const bench = await placeBeside(at); created.set(bench, me);
       await need(page, "the suggestion", () => !!window.exit12n.state.suggestion && !document.getElementById("suggest-slot")?.hidden, null, 20_000);
       const up = await page.evaluate((r) => { const was = !!window.exit12n.state.suggestion; document.getElementById("layers-button").click(); document.getElementById(r).click(); return was; }, row);   // in the page: the 12 s must not go on a click's waits
       await page.waitForTimeout(1500);
       const f = await page.evaluate(() => ({ view: document.getElementById("rail").dataset.view, closed: !!document.getElementById("rail").dataset.closed, suggestion: !!window.exit12n.state.suggestion }));
-      say(`${kind}: With a suggestion up, More's ${row.replace("more-", "")} opens ${view}`, up && f.view === view && !f.closed, `the panel is on ${view} after the tap`, JSON.stringify({ up, ...f }));
+      say(`${kind}: With a suggestion up, More's ${row.replace("more-", "").replace("bar-account-button", "mine")} opens ${view}`, up && f.view === view && !f.closed, `the panel is on ${view} after the tap`, JSON.stringify({ up, ...f }));
       await page.evaluate(() => document.getElementById("suggest-keep")?.click());
     });
   }
 
   // Mine reads the live phase: after these placements its line says as many objects as the stored turn, not the start-up snapshot
   await step(`${kind}: Mine's line`, async () => {
-    await page.click("#layers-button");
-    await need(page, "the More row", () => !!document.getElementById("more-mine") && document.getElementById("more-mine").getBoundingClientRect().width > 0, null, 10_000);
-    await page.click("#more-mine");
-    await need(page, "the Mine view", () => document.getElementById("rail").dataset.view === "mine" && !!document.getElementById("mine-line"), null, 10_000);
+    await page.evaluate(() => document.getElementById("bar-account-button").click());
+    await need(page, "the person's view", () => ["account", "sign-in"].includes(document.getElementById("rail").dataset.view) && !!document.getElementById("mine-line"), null, 10_000);
     const r = await page.evaluate(() => { const n = window.exit12n.state.myPhase; return { phase: n, line: document.getElementById("mine-line").textContent, want: `${n === 1 ? "1 object" : `${n} objects`} placed · turn ${n}` }; });
     say(`${kind}: Mine's line`, r.phase > 1 && r.line === r.want, "Mine says the placements and the phase of the live state, not 'No objects placed · turn 0'", JSON.stringify(r));
     await shot(page, tag("4-mine-line"));

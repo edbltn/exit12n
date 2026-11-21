@@ -236,7 +236,13 @@ body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; mar
 #rail[data-panel] > #suggest-slot .pane-suggest { margin: 0; }
 #rail[data-panel] > #suggest-slot .pane-row { margin-top: var(--space-1); }
 #rail[data-panel] > #suggest-slot .pane-row .sub { white-space: normal; }
-#rail[data-panel][data-detent="peek"] > #suggest-slot { display: none; }
+/* a phone's peek: the first suggestion on one line (what to do, its button, the close); the rest waits for the sheet */
+#rail[data-panel][data-detent="peek"] > #suggest-slot .pane-suggest { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-2); }
+#rail[data-panel][data-detent="peek"] > #suggest-slot .pane-label { display: contents; }
+#rail[data-panel][data-detent="peek"] > #suggest-slot :is(.pane-label > span, .why, .pane-row, .pane-actions ~ .pane-actions) { display: none; }
+#rail[data-panel][data-detent="peek"] > #suggest-slot .what { grid-column: 1; grid-row: 1; }
+#rail[data-panel][data-detent="peek"] > #suggest-slot .pane-actions { grid-column: 2; grid-row: 1; margin: 0; }
+#rail[data-panel][data-detent="peek"] > #suggest-slot #suggest-close { grid-column: 3; grid-row: 1; width: var(--pane-row); height: var(--pane-row); margin: 0; }
 
 /* ── About this map (85's aboutViewHtml): its labels are long, its providers stand one under another ── */
 #about-sources { --pane-key: 11ch; }

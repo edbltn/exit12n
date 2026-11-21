@@ -806,10 +806,17 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     for (const kind of ["about", "help", "admin"] as const) window.addEventListener(`exit12n-open-${kind}`, () => shell.panel.open({ kind }));
     shell.hosts.about.innerHTML = aboutViewHtml();
     app.on("menu", (m) => { if (m === "about") { app.setMenu(null); shell.panel.open({ kind: "about" }); } });
-    window.addEventListener("exit12n-open-sign-in", openSignIn);
+    // the one that opens by itself on a signed-out load stands over a desk's resting view (Top proposals), so its close
+    // goes back there and not to a bare map; a phone rests closed, and so does the person's own tap on a closed window
+    const openSignInAtLoad = () => {
+      delete document.body.dataset.openSignIn;
+      if (!shell.panel.current() && !window.matchMedia(NARROW_WINDOWS).matches) shell.panel.open({ kind: "top", phase: null }, { push: false });
+      openSignIn();
+    };
+    window.addEventListener("exit12n-open-sign-in", () => { if (document.body.dataset.openSignIn === "1") openSignInAtLoad(); else openSignIn(); });
     window.addEventListener("exit12n-open-account", openAccount);
     window.addEventListener("exit12n-open-mine", openMine);
-    if (document.body.dataset.openSignIn === "1") queueMicrotask(openSignIn);
+    if (document.body.dataset.openSignIn === "1") queueMicrotask(() => { if (document.body.dataset.openSignIn === "1") openSignInAtLoad(); });
   }
   const list = layers.querySelector<HTMLElement>("#layers-list")!;
   return {

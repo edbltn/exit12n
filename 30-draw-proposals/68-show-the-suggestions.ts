@@ -41,15 +41,19 @@ export interface MapFacts {
   dismissed: readonly string[];
 }
 /** What the chooser asks for, without its callbacks: only the proposals that can be seen; the areas that hold a
- *  proposal, and which of them reach into view. */
+ *  proposal, and which of them reach into view. While a placement's nearby proposal is offered (its twelve seconds),
+ *  its answers stand alone: the most voted proposal in view is then that same one, and a third way to back it says
+ *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
+  const dismissedIds = f.openId ? [...f.dismissed, `vote:${f.openId}`] : [...f.dismissed];
+  if (f.nearby) return { visible: [], areas: [], currentAreaIds: [], nearby: f.nearby, dismissedIds };
   const areas = f.areas.filter((a) => a.proposalIds.length);
   return {
     visible: f.proposals.filter((p) => seenAt(p.at, f.frame)).map((p) => ({ id: p.id, name: p.name, votes: p.votes, alreadyVoted: p.voted })),
     areas: areas.map((a) => ({ id: a.id, name: areaName(a.distanceM), proposalIds: a.proposalIds, distanceM: a.distanceM })),
     currentAreaIds: areas.filter((a) => seenAt(a.at, f.frame) || a.outline.some((p) => seenAt(p, f.frame))).map((a) => a.id),
-    nearby: f.nearby ?? null,
-    dismissedIds: f.openId ? [...f.dismissed, `vote:${f.openId}`] : [...f.dismissed],
+    nearby: null,
+    dismissedIds,
   };
 }
 

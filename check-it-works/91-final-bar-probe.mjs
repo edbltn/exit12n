@@ -88,7 +88,7 @@ try {
     await account.waitForFunction(() => !!document.querySelector("#scene canvas") && !!document.getElementById("bar-account-button") && !!localStorage.getItem("exit12n.session"), null, { timeout: 120_000 });
     await account.locator("#bar-account-button").click();
     await account.waitForFunction(() => document.getElementById("rail")?.dataset.view === "account" && !!document.getElementById("account-name-field"), null, { timeout: 30_000 });
-    const accountOk = await account.evaluate(() => !!document.querySelector("#bar-account-button svg") && !document.getElementById("bar-account-button")?.textContent?.trim() && !!document.getElementById("account-mine") && !!document.getElementById("account-log-out") && !!document.getElementById("account-admin"));
+    const accountOk = await account.evaluate(() => !!document.querySelector("#bar-account-button svg") && !document.getElementById("bar-account-button")?.textContent?.trim() && !!document.getElementById("account-votes") && !!document.getElementById("log-out") && !!document.getElementById("account-admin"));
     if (!accountOk) failures.push(`signed-in ${width}: account view incomplete`);
     if (accountErrors.length) failures.push(`signed-in ${width}: startup errors ${accountErrors.join(" | ")}`);
     rows[rows.length - 1].account = accountOk;

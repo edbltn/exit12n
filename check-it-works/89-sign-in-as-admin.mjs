@@ -53,10 +53,20 @@ const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame
 
 // A control by id wherever the bar has put it: in the bar, or in the hamburger (opened to reach it, then closed again).
 const SHOWS = (id) => { const e = document.getElementById(id); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+// A control is reached by opening the view of the window it stands in: the person's (Sign in or Account), Admin (from
+// Account), or else the hamburger's menu.
 async function reach(p, id) {
   if (await p.evaluate(SHOWS, id)) return true;
   if (!(await p.evaluate((id) => !!document.getElementById(id), id))) return false;
-  await p.evaluate(() => { const m = document.getElementById("layers"); if (m?.hidden) document.getElementById("layers-button")?.click(); });
+  const where = await p.evaluate((id) => { const e = document.getElementById(id); return e.closest("#panel-admin") ? "admin" : e.closest("#panel-account, #panel-sign-in") ? "you" : "menu"; }, id);
+  if (where === "menu") await p.evaluate(() => { const m = document.getElementById("layers"); if (m?.hidden) document.getElementById("layers-button")?.click(); });
+  else {
+    await p.evaluate(() => { if (!["account", "sign-in"].includes(document.getElementById("rail")?.dataset.view)) document.getElementById("bar-account-button")?.click(); });
+    await settled(p);
+    if (where === "admin") await p.evaluate(() => document.getElementById("account-admin")?.click());
+  }
+  await settled(p);
+  await p.evaluate(() => { const r = document.getElementById("rail"); if (r?.dataset.detent === "peek") document.getElementById("panel-handle")?.click(); });
   await settled(p);
   return p.evaluate(SHOWS, id);
 }
@@ -125,8 +135,8 @@ async function runAt(kind) {
     say(tag("Prompt"), first.shown && !!first.signIn && !away.shown && again.shown, "signed out, a closeable Sign in panel opens once; closing it stays signed out, and a reload opens it again", JSON.stringify({ first, away, again }));
   });
   await step(tag("Signed out"), async () => {
-    const has = await reach(page, "sign-in-google"), bits = await adminBits(page), out = await page.evaluate(() => !!document.getElementById("log-out"));
-    if (phone && has) { const b = await box(page, "sign-in-google"); if (b && (b.w < 44 || b.h < 44)) small.push(`sign-in-google ${b.w}x${b.h}`); }
+    const has = await reach(page, "panel-sign-in-button"), bits = await adminBits(page), out = await page.evaluate(() => !!document.getElementById("log-out"));
+    if (phone && has) { const b = await box(page, "panel-sign-in-button"); if (b && (b.w < 44 || b.h < 44)) small.push(`panel-sign-in-button ${b.w}x${b.h}`); }
     await shot(page, tag("1-signed-out"));
     await closeMenu(page);
     say(tag("Signed out"), has && !out && !bits.toggle && !bits.debug && bits.trash === 0, "Sign in offered; no Log out, Admin, debug panel or trash", `sign-in ${has}, log-out ${out}, ${JSON.stringify(bits)}`);
@@ -220,7 +230,7 @@ async function runAt(kind) {
   await step(tag("Log out"), async () => {
     const old = (await session(page)).token;
     await logOut(page);
-    const has = await reach(page, "sign-in-google"), bits = await adminBits(page);
+    const has = await reach(page, "panel-sign-in-button"), bits = await adminBits(page);
     await closeMenu(page);
     const refused = await fetch(`${api}/admin/submissions/${truck.id}`, { method: "DELETE", headers: { "X-Voter-Id": "check89-old-session", Authorization: `Bearer ${old}` } }).then((r) => r.status);
     await shot(page, tag("8-logged-out"));

@@ -244,17 +244,16 @@ async function run(kind, spots) {
     await settled(page);
   });
 
-  // Mine, through More
+  // Mine is part of who I am (2026-11-21): the bar's person opens the one view, signed in here, with my placements and my votes
   await step(`${kind}: Mine view`, async () => {
-    await press(page, "#layers-button", touch);
-    await need(page, "More open", () => !document.getElementById("layers").hidden);
-    await press(page, "#more-mine", touch);
-    await need(page, "the Mine view", () => document.getElementById("rail").dataset.view === "mine");
+    await page.evaluate(() => document.getElementById("bar-account-button").click());
+    await need(page, "the view of who I am", () => document.getElementById("rail").dataset.view === "account");
     await settled(page);
     const f = await look(page);
-    const text = await page.evaluate(() => document.getElementById("panel-mine")?.innerText ?? "");
-    const ok = f.viewShown === "mine" && f.title === "Mine" && /\d+ objects? placed|No objects placed/.test(text) && /turn \d+/.test(text) && /placed/.test(text.split("\n")[0]) && f.search.includes("panel=mine") && f.scrollW <= f.w;
-    say(`${kind}: Mine view`, ok, `Mine says "${text.split("\n").find((l) => /placed/.test(l))}" above the sign-in row, address ?panel=mine`, JSON.stringify({ text: text.slice(0, 200), f }));
+    const text = await page.evaluate(() => document.getElementById("panel-account")?.innerText ?? "");
+    const line = await page.evaluate(() => document.getElementById("mine-line")?.textContent ?? "");
+    const ok = f.viewShown === "account" && f.title === "Account" && (/\d+ objects? placed|No objects placed/.test(line)) && /turn \d+/.test(line) && /my votes/i.test(text) && f.search.includes("panel=account") && f.scrollW <= f.w;
+    say(`${kind}: Mine view`, ok, `the person's view (Account) says "${line}" and lists my votes, address ?panel=account`, JSON.stringify({ text: text.slice(0, 200), f }));
     await shot(page, tag("4-mine"));
   });
 
@@ -393,19 +392,20 @@ async function run(kind, spots) {
     await need(page, "the proposal view", (id) => document.getElementById("rail").dataset.view === "proposal" && window.exit12n.state.selectedSubmissionId === id, spots.a.id);
     await settled(page);
     const before = await look(page);
+    // How to move the view is a view of the window (2026-11-21), not a plate over it: it opens over the proposal and its close goes back to it
     await page.evaluate(() => document.getElementById("help-button").click());
-    await need(page, "the tip", () => !document.getElementById("camera-tip").hidden, null, 10_000);
+    await need(page, "How to move the view", () => document.getElementById("rail").dataset.view === "help", null, 10_000);
     await settled(page);
     const during = await look(page);
-    const x = await page.locator("#camera-tip-close").boundingBox();
-    await page.evaluate(() => document.getElementById("camera-tip-close").click());
-    await need(page, "the tip closed", () => document.getElementById("camera-tip").hidden, null, 10_000);
+    const x = await page.locator("#panel-close").boundingBox();
+    await page.evaluate(() => document.getElementById("panel-close").click());
+    await need(page, "the proposal again", (v) => document.getElementById("rail").dataset.view === v, before.rail.view, 10_000);
     await settled(page);
     const after = await look(page);
-    const target = !!x && x.width >= 44 && x.height >= 44;
+    const target = !!x && (!phone || (x.width >= 44 && x.height >= 44));
     const cameBack = after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title;
-    say(`${kind}: Tip over the panel`, target && cameBack && (phone ? before.rail.shown && !during.rail.shown : true),
-      phone ? "the panel stood down while the tip was up and came back as it was (same view, detent, title); the tip's × is 44 px or more" : "the panel stays beside the tip on a desk; the tip's × is 44 px or more", JSON.stringify({ x, before: before.rail, during: during.rail, after: after.rail }));
+    say(`${kind}: Tip over the panel`, target && cameBack && during.rail.shown && during.title === "How to move the view" && !(await page.evaluate(() => !!document.getElementById("camera-tip") && !document.getElementById("camera-tip").hidden && document.getElementById("camera-tip").classList.contains("plate"))),
+      `How to move the view opened in the window over the proposal, and its close${phone ? " (44 px or more)" : ""} went back to the proposal as it was (same view, detent, title)`, JSON.stringify({ x, before: before.rail, during: { ...during.rail, title: during.title }, after: after.rail }));
   });
 
   await step(`${kind}: No horizontal scroll`, async () => {

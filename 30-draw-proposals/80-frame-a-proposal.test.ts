@@ -84,31 +84,35 @@ describe("framing a proposal", () => {
 });
 
 import { shiftForInset, framePoseAll } from "./80-frame-a-proposal";
+import { PerspectiveCamera, Vector3 } from "three";
+import { placeCamera } from "@show-the-ground/35-rig-the-camera";
 
 describe("framing inside what the panel leaves of the map", () => {
   const base = { x: 100, y: 200, headingDeg: 0, distance: 140 };
+  /** Where the framed thing stands on the screen once the camera is at the shifted pose: the rig's own camera (35). */
+  const landsAt = (pose: typeof base, inset: { left?: number; right: number; bottom: number }, W = 1280, H = 800) => {
+    const cam = new PerspectiveCamera(50, W / H, 1, 5000);
+    placeCamera(cam, shiftForInset(pose, { ...inset, viewW: W, viewH: H }), 0, pitchDegFor(pose.distance));
+    const v = new Vector3(pose.x, 0, -pose.y).project(cam);
+    return { x: Math.round(((v.x + 1) / 2) * W), y: Math.round(((1 - v.y) / 2) * H) };
+  };
   it("leaves the pose alone when nothing is covered", () => {
     expect(shiftForInset(base, { right: 0, bottom: 0, viewW: 1280, viewH: 800 })).toEqual(base);
+    expect(landsAt(base, { right: 0, bottom: 0 })).toEqual({ x: 640, y: 400 });
   });
-  it("facing north, a panel at the right moves the focus east, by half its width in metres at the focus", () => {
-    const got = shiftForInset(base, { right: 380, bottom: 0, viewW: 1280, viewH: 800 });
-    const mpp = (2 * 140 * Math.tan((25 * Math.PI) / 180)) / 800;
-    expect(got.x).toBeCloseTo(100 + 190 * mpp, 6);
-    expect(got.y).toBeCloseTo(200, 6);
-    expect(got.distance).toBe(140);
+  it("a window at the left (Exit 12N's, 2026-11-21): the thing stands in the middle of the map at its right, whatever the heading", () => {
+    for (const headingDeg of [0, 30, 200]) expect(landsAt({ ...base, headingDeg }, { left: 398, right: 0, bottom: 0 })).toEqual({ x: 839, y: 400 });   // (398 + 1280) / 2
   });
-  it("facing north, a window at the left moves the focus west: the thing stands in the middle of what is left, at its right", () => {
+  it("a panel at the right: the thing stands in the middle of the map at its left", () => {
+    for (const headingDeg of [0, 30, 200]) expect(landsAt({ ...base, headingDeg }, { right: 380, bottom: 0 })).toEqual({ x: 450, y: 400 });           // (1280 - 380) / 2
+  });
+  it("moves the focus by half what is covered, in metres at the focus, and leaves the distance", () => {
     const got = shiftForInset(base, { left: 398, right: 0, bottom: 0, viewW: 1280, viewH: 800 });
     const mpp = (2 * 140 * Math.tan((25 * Math.PI) / 180)) / 800;
-    expect(got.x).toBeCloseTo(100 - 199 * mpp, 6);
-    expect(got.y).toBeCloseTo(200, 6);
+    expect(Math.hypot(got.x - base.x, got.y - base.y)).toBeCloseTo(199 * mpp, 6);
+    expect(got.distance).toBe(140);
   });
-  it("turns with the heading: facing east, the right of the screen is south", () => {
-    const got = shiftForInset({ ...base, headingDeg: 90 }, { right: 380, bottom: 0, viewW: 1280, viewH: 800 });
-    expect(got.x).toBeCloseTo(100, 6);
-    expect(got.y).toBeLessThan(200);
-  });
-  it("a panel at the bottom moves the focus nearer the camera (south when facing north)", () => {
+  it("a panel at the bottom moves the focus along the camera's line, not across it", () => {
     const got = shiftForInset(base, { right: 0, bottom: 300, viewW: 390, viewH: 800 });
     expect(got.x).toBeCloseTo(100, 6);
     expect(got.y).toBeLessThan(200);

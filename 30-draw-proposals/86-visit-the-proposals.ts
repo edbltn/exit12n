@@ -540,11 +540,13 @@ function wireThePanel(w: PanelWiring): Visits {
   if (FEATURES.suggestInstead) {
     const dismissed = new Set<string>();
     const slot = mountSuggestions(shell.suggestions, {
-      dismiss: (list) => { for (const s of list) dismissed.add(s.id); if (app.state.suggestion) tools.dismissSuggestion?.(); suggest(); },
-      keep: () => { if (app.state.suggestion) tools.dismissSuggestion?.(); else suggest(); },
+      dismiss: (list) => { for (const s of list) dismissed.add(s.id); keepMine(); suggest(); },
+      keep: () => { keepMine(); suggest(); },
       failed: (e, s) => report(e, s.title),
       outline: (ids) => tools.outlineSuggested?.(ids),
     });
+    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after. */
+    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); tools.dismissSuggestion?.(); };
     const at = new Vector3();
     /** Where a point of the ground is on the screen, or null behind the camera. */
     const screenAt = (x: number, y: number) => {

@@ -57,15 +57,15 @@ async function open(label, query = "", deviceId = null) {
   contexts.push(context);
   const page = await context.newPage();
   await page.addInitScript((id) => { try { localStorage.setItem("exit12n.name.asked", "1"); if (id) localStorage.setItem("exit12n.deviceId", id); } catch { /* storage off */ } }, deviceId);
-  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
-  await page.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
+  // the Sign in view (it opens by itself on every signed-out load where accounts are on; check 89 reads it) is closed the once, as it appears
+  await page.addInitScript(() => { let put = false; new MutationObserver(() => { if (!put && document.getElementById("rail")?.dataset.view === "sign-in") { put = true; document.getElementById("panel-close")?.click(); } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-view"] }); });
   page.on("pageerror", (e) => errors.push(`${label} pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`${label} console: ${m.text().slice(0, 300)}`); });
   const u = new URL(url); u.searchParams.set("fakeSub", `d88-admin-${run}`); u.searchParams.set("fakeEmail", ADMIN); for (const [k, v] of new URLSearchParams(query)) u.searchParams.set(k, v);
   await page.goto(u.toString(), { waitUntil: "load" });
   await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
-  await page.waitForFunction(() => window.exit12n?.state.phase === "ready" && !!document.getElementById("sign-in-google"));
-  await page.evaluate(() => document.getElementById("sign-in-google").click());
+  await page.waitForFunction(() => window.exit12n?.state.phase === "ready" && !!document.getElementById("panel-sign-in-button"));
+  await page.evaluate(() => document.getElementById("panel-sign-in-button").click());
   await page.waitForFunction(() => !!localStorage.getItem("exit12n.session") && window.exit12n?.state.phase === "ready" && window.exit12n.tools.me()?.admin, null, { timeout: 60_000 });
   await page.evaluate(() => { window.exit12n.state.mapPhase = 1; window.exit12n.tools.recomputeTopMap(); });
   const device = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));

@@ -59,6 +59,14 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     expect(input.dismissedIds).toEqual(["vote:x"]);
     expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["vote-identical-instead", "link-my-vote"]);
   });
+  it("while a placement's nearby proposal is offered, offers its answers alone: not a vote for the same thing a third way", () => {
+    const nearby = { mineId: "mine", targetId: "bench", targetName: "Bench", distanceM: 3, targetVotes: 4, identical: true };
+    const areas = [{ id: "far", proposalIds: ["b"], at: { x: 5000, y: 300 }, outline: [], distanceM: 900 }];
+    const input = inputFrom(facts({ proposals: [bench, tree, mine], areas, nearby }));
+    expect(input.visible).toEqual([]);
+    expect(input.areas).toEqual([]);
+    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["vote-identical-instead", "link-my-vote"]);
+  });
   it("names an area by how far it is", () => {
     expect(areaName(243)).toBe("an area 240 m away");
     expect(areaName(8)).toBe("an area 10 m away");

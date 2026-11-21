@@ -132,13 +132,16 @@ for (const w of widths) {
   await press("#layers-button");
   s = await read();
   say(s.view === "menu" && s.menuInPanel && s.title === "Menu" && s.rail !== null, `${k}: the hamburger opens the menu as a view of the side panel, titled Menu`, `view ${s.view} in panel ${s.menuInPanel} title "${s.title}"`);
-  const want = ["tool-select", "undo-action", "redo-action", "dock-select-several", "top-button", "more-mine", "more-hotspots", "name-chip", "about-button", "more-export"];
+  // the menu's named sections (2026-11-21): You (who I am, one row), Make, See, On the map (switches), Colours, Help and about
+  const want = ["name-chip", "menu-add", "tool-select", "dock-select-several", "top-button", "more-hotspots", "about-button", "more-export"];
   const rows = s.rows.map((r) => r.id).filter((id) => want.includes(id));
-  say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every other control is a row of the hamburger, in its order (make, see, the account and the rest)`, rows.join(" "));
+  say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every other control is a row of the hamburger, in its sections' order (you, make, see, help and about)`, rows.join(" "));
+  const sections = await page.evaluate(() => [...document.querySelectorAll("#more-actions .pane-label")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.textContent.trim()));
+  say(JSON.stringify(sections) === JSON.stringify(["You", "Make", "See", "On the map", "Colours", "Help and about"]), `${k}: the menu's sections are named, in the order a newcomer scans`, sections.join(" | "));
   const worded = s.rows.filter((r) => want.includes(r.id) && r.text.replace(/[^A-Za-z]/g, "").length < 4);
   say(!worded.length, `${k}: every row has its words`, worded.map((r) => `${r.id} "${r.text}"`).join(", "));
-  const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("undo-action") - yOf("tool-select");
-  say(yOf("top-button") - yOf("dock-select-several") > rowH + 8 && yOf("name-chip") - yOf("more-hotspots") > rowH + 8 && Math.abs(yOf("redo-action") - yOf("undo-action") - rowH) < 1, `${k}: a gap stands between the groups, and none inside one`, `row ${rowH} make→see ${yOf("top-button") - yOf("dock-select-several")} see→rest ${yOf("name-chip") - yOf("more-hotspots")}`);
+  const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("tool-select") - yOf("menu-add");
+  say(rowH > 0 && yOf("menu-add") - yOf("name-chip") > rowH + 8 && yOf("top-button") - yOf("dock-select-several") > rowH + 8 && Math.abs(yOf("dock-select-several") - yOf("tool-select") - rowH) < 1, `${k}: a gap (and its label) stands between the sections, and none inside one`, `row ${rowH} you→make ${yOf("menu-add") - yOf("name-chip")} make→see ${yOf("top-button") - yOf("dock-select-several")}`);
   judge("the hamburger", s); await shot("2-more");
   if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
 
