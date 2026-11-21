@@ -341,8 +341,8 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
   24, 27, 72 and 20's box steps.
 - Phone navigation (11/21): a one-finger drag from empty ground, from someone else's proposal or from a path always
-  pans the map, with or without a selection. A drag that starts on one of your own placed objects moves it instead (it
-  follows the finger from where it was grabbed; a press without a drag only selects), on touch as with a mouse; there is
+  pans the map, with or without a selection. A drag that starts on one of your own placed objects, or on its pin, moves it instead (it
+  follows the finger or the mouse from where it was grabbed, a pin by where its object stands, and the pointer is a hand over either; a press without a drag only selects), on touch as with a mouse; there is
   no move dot (Eric, 11/21: "click and drag on the placed object to move the object in select and move mode"). Only the
   box's corners and edges resize it and its stem turns it. In Select several a drag draws the white box, and two fingers
   always pinch and twist the map. Page scale is locked through the
