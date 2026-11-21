@@ -216,6 +216,17 @@ a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; c
 .badge-square, .badge-diamond { display: inline-block; width: 6px; height: 6px; background: currentColor; flex: none; }
 .badge-diamond { transform: rotate(45deg) scale(.9); }
 .card .field input[type=range] { flex: 1; min-width: 0; height: var(--control-compact); margin: 0; accent-color: var(--accent); }
+/* a size slider: the thumb is a 16 px dot in a 44 px touch target on a phone, and a drag on it never pans the map or scrolls the sheet */
+.card .field input[type=range].size { touch-action: none; }
+.card .field input[type=range].size:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card .qty input[type=number] { width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) {
+  .card .field input[type=range].size { -webkit-appearance: none; appearance: none; background: none; height: 44px; }
+  .card .field input[type=range].size::-webkit-slider-runnable-track { height: 2px; background: var(--hairline); }
+  .card .field input[type=range].size::-moz-range-track { height: 2px; background: var(--hairline); }
+  .card .field input[type=range].size::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 44px; height: 44px; margin-top: -21px; border: 14px solid transparent; border-radius: 50%; background: var(--accent); background-clip: padding-box; }
+  .card .field input[type=range].size::-moz-range-thumb { box-sizing: border-box; width: 44px; height: 44px; border: 14px solid transparent; border-radius: 50%; background: var(--accent); background-clip: padding-box; }
+}
 .card .field output { min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
 .card .field input[type=color] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--hairline); background: none; }
 /* the note: 2 rows, growing with its words to 6 (60 sets rows where field-sizing is not there), no handle */

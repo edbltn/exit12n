@@ -1368,6 +1368,18 @@ describe("undo and redo: this viewer's own actions, one stack (undo-redo, 2026-1
     expect(t.history.undoLabel()).toBe("resize Food truck");
   });
 
+  it("a size slider's drag (W or L, quiet while it moves) is one entry on release", async () => {
+    const { t } = tool();
+    await truck(t);
+    const n = t.history.undoLabel();
+    for (const w of [3, 3.5, 4, 4.5]) await t.setExtent({ widthM: w, lengthM: 6, centre: null }, true);
+    expect(t.history.undoLabel()).toBe(n);
+    await t.setExtent({ widthM: 4.5, lengthM: 6, centre: null });
+    expect(t.history.undoLabel()).toBe("resize Food truck");
+    await t.history.undo();
+    expect(t.history.undoLabel()).toBe(n);
+  });
+
   it("undoes a bend of a line, its waypoints back in the store", async () => {
     const { t, store } = tool();
     t.setMode("path");
