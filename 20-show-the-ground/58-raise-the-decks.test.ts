@@ -1,6 +1,8 @@
+import region from "../10-fetch-the-ground/data/region.json";
+import scan from "../15-scan-the-structures/data/decks.json";
 import { describe, expect, it } from "vitest";
 import type { XY } from "./54-shape-the-slabs";
-import { coveredByDecks, deckProfile } from "./58-raise-the-decks";
+import { coveredByDecks, deckProfile, deckTouchesBoard, bridgeWayTouchesBoard } from "./58-raise-the-decks";
 
 const square: XY[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
 
@@ -18,4 +20,24 @@ describe("deckProfile", () => {
     expect(deck[2]).toBe(5);
     expect(deck[1]).toBeGreaterThanOrEqual(5.5);
   });
+});
+
+it("keeps a deck crossing or containing the board even when its midpoint is outside", () => {
+  const board: XY[][] = [[[0,0],[10,0],[10,10],[0,10]]];
+  expect(deckTouchesBoard([[-20,4],[2,4],[2,6],[-20,6]], board)).toBe(true);
+  expect(deckTouchesBoard([[-20,-20],[20,-20],[20,20],[-20,20]], board)).toBe(true);
+  expect(deckTouchesBoard([[-20,20],[-15,20],[-15,25],[-20,25]], board)).toBe(false);
+});
+
+it("retains the actual intersecting scanned rail deck on the compact board", () => {
+  const board = region.neighbourhood.outlines as XY[][];
+  const touching = scan.decks.map((d, i) => ({ d, i })).filter(({ d }) => deckTouchesBoard(d.ring as XY[], board));
+  expect(touching.map(({ i }) => i)).toEqual([5]);
+  expect(touching[0]!.d.kind).toBe("rail-bridge");
+});
+
+it("keeps an OSM ribbon whose width crosses the board edge", () => {
+  const board: XY[][] = [[[0,0],[10,0],[10,10],[0,10]]];
+  expect(bridgeWayTouchesBoard([[-0.5, 2], [-0.5, 8]], 2, board)).toBe(true);
+  expect(bridgeWayTouchesBoard([[-5, 2], [-5, 8]], 2, board)).toBe(false);
 });

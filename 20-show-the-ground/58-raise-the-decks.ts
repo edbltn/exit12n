@@ -9,6 +9,35 @@ import type { Deck, Pier, Site } from "./15-read-the-data-files";
 import { palette } from "./38-choose-the-palette";
 import { insideRing, openRing, paint, slabGeometry, world, type XY } from "./54-shape-the-slabs";
 
+/** True for a deck polygon which overlaps, crosses, contains, or touches the board. */
+export function deckTouchesBoard(deck: readonly XY[], board: readonly XY[][]): boolean {
+  if (deck.length < 3 || !board.length) return false;
+  const onBoard = (x: number, y: number) => board.reduce((inside, ring) => inside !== insideRing(x, y, ring), false);
+  if (deck.some(([x, y]) => onBoard(x, y))) return true;
+  if (board.some((ring) => ring.some(([x, y]) => insideRing(x, y, deck)))) return true;
+  const cross = (a: XY, b: XY, c: XY) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const between = (a: number, b: number, c: number) => c >= Math.min(a, b) - 1e-8 && c <= Math.max(a, b) + 1e-8;
+  const intersects = (a: XY, b: XY, c: XY, d: XY) => {
+    const p = cross(a, b, c), q = cross(a, b, d), r = cross(c, d, a), t = cross(c, d, b);
+    if (((p > 0 && q < 0) || (p < 0 && q > 0)) && ((r > 0 && t < 0) || (r < 0 && t > 0))) return true;
+    const on = (u: XY, v: XY, w: XY, z: number) => Math.abs(z) < 1e-8 && between(u[0], v[0], w[0]) && between(u[1], v[1], w[1]);
+    return on(a, b, c, p) || on(a, b, d, q) || on(c, d, a, r) || on(c, d, b, t);
+  };
+  return board.some((ring) => ring.some((a, i) => deck.some((c, j) => intersects(a, ring[(i + 1) % ring.length]!, c, deck[(j + 1) % deck.length]!))));
+}
+
+/** A bridge way's full width can intersect even if its centre line stays outside. */
+export function bridgeWayTouchesBoard(pts: readonly XY[], width: number, board: readonly XY[][]): boolean {
+  const r = width / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!, dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (!len) continue;
+    const nx = -dy * r / len, ny = dx * r / len;
+    if (deckTouchesBoard([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]], board)) return true;
+  }
+  return false;
+}
+
 /** Whether an OpenStreetMap bridge way runs over a scanned deck or pier: 10 m of it, or 15 % of it, inside one of the rings. */
 export function coveredByDecks(pts: XY[], rings: XY[][], stepM = 1): boolean {
   let total = 0, over = 0;

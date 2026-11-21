@@ -15,13 +15,13 @@ import { LocalMetres } from "./10-measure-in-metres";
 import { AREA_KEY } from "./12-know-the-area";
 import {
   GROUND_DATA_URL, SCAN_DATA_URL, buildingsIndexSchema, buildingsWebSchema, decksFileSchema, fetchBinary, fetchOptionalJson, groundViewUrl, piersFileSchema,
-  scanSummarySchema, siteSchema, treesFileSchema, treesTableSchema, type Deck, type Landmark, type Pier, type ShoreLine, type Site, type SiteFeature, type TreeRow,
+  scanSummarySchema, siteSchema, treesFileSchema, treesTableSchema, type Deck, type Landmark, type Pier, type ShoreLine, type Site, type SiteFeature, type TreeRow, type XY,
 } from "./15-read-the-data-files";
 import type { GroundGrids } from "./20-load-the-ground";
 import type { Overlay } from "./45-paint-the-overlay";
 import { TREE_LOD, type PlacedTree, canopyOf, isConifer, modelledTrees, treeMeshes, treeVariant, treesFromTable, type TreeChunks, type TreeLevels } from "./56-raise-the-trees";
 import { buildingsMesh, lod2FromWeb, type Lod2 } from "./57-raise-the-buildings";
-import { deckMeshes } from "./58-raise-the-decks";
+import { bridgeWayTouchesBoard, deckMeshes, deckTouchesBoard } from "./58-raise-the-decks";
 import { pierMesh } from "./59-raise-the-piers";
 import { digitisedFeatures, outlineTheSite } from "./60-outline-the-site";
 
@@ -156,7 +156,7 @@ function countTriangles(group: Group): { triangles: number; drawCalls: number } 
 /** Raise every layer and keep each one's visibility in step with the app's layer toggles
  *  (the raised layers hide while Google's tiles show); `onBuilt` hears of every (re)build. */
 export async function raiseStructures(app: App, grids: GroundGrids, overlay: Overlay, landmarks: Landmark[] = [], onBuilt: () => void = () => {},
-  onBoard: (x: number, y: number) => boolean = () => true): Promise<Structures> {
+  onBoard: (x: number, y: number) => boolean = () => true, boardOutlines?: readonly XY[][]): Promise<Structures> {
   const group = new Group();
   group.name = "structures";
   const layers: Record<StructureLayer, Group> = { trees: new Group(), buildings: new Group(), bridges: new Group(), piers: new Group(), features: new Group() };
@@ -221,7 +221,7 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     const trees = scan.trees.filter((t) => onBoard(t[0], t[1]));
     const census = site.trees.filter(([x, y]) => !(scan.trees.length && inBox(x, y)) && onBoard(x, y));
     const lod2 = scan.lod2 && keepBuildings(scan.lod2, (sp) => onBoard(...spanMiddle(scan.lod2!.xyz, sp)));
-    const decksOn = scan.decks.filter((d) => on(d.ring)), piersOn = scan.piers.filter((p) => on(p.ring));
+    const decksOn = scan.decks.filter((d) => boardOutlines ? deckTouchesBoard(d.ring, boardOutlines) : on(d.ring)), piersOn = scan.piers.filter((p) => on(p.ring));
     const levels = await loadTreeVariants().catch((e: unknown) => { app.report(e, "The tree models"); return null; });
     // the far crowns in the models' canopy green, so the switch at TREES_FULL_M changes the detail, not the colour
     const canopy = levels?.full.length ? canopyOf(levels.full) : undefined;
@@ -239,7 +239,7 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     }
     const buildings = buildingsMesh(lod2, site.buildings.filter((b) => on(b.rings[0] ?? [])), h, inBox);
     if (buildings.mesh) layers.buildings.add(buildings.mesh);
-    const decks = deckMeshes(decksOn, piersOn, site.bridges.filter((b) => on(b.pts)), h);
+    const decks = deckMeshes(decksOn, piersOn, site.bridges.filter((b) => boardOutlines ? bridgeWayTouchesBoard(b.pts, b.widthM, boardOutlines) : on(b.pts)), h);
     if (decks.meshes.length) layers.bridges.add(...decks.meshes);
     const piers = pierMesh(piersOn, h);
     if (piers.mesh) layers.piers.add(piers.mesh);

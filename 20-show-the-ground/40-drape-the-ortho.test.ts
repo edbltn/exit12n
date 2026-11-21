@@ -38,3 +38,21 @@ describe("terrainMaterial's ortho", () => {
     expect(mat.uniforms.uOrtho!.value).not.toBeNull();
   });
 });
+
+it("keeps terrain faces unchanged on Exit 12N and Riverside", () => {
+  const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0, 0, 1, 1] });
+  expect(mat.fragmentShader).not.toContain("cutEdgeWall");
+});
+
+it("clips bridge fragments to the board without changing ordinary structure materials", async () => {
+  const { MeshLambertMaterial } = await import("three");
+  const { patchTierMaterial } = await import("./40-drape-the-ortho");
+  const shader = () => ({ uniforms: {}, vertexShader: "#include <common>\n#include <begin_vertex>", fragmentShader: "#include <common>\n#include <color_fragment>" });
+  const bridge = new MeshLambertMaterial(), regular = new MeshLambertMaterial();
+  patchTierMaterial(bridge, {} as Shared, 1, true); patchTierMaterial(regular, {} as Shared);
+  const a = shader(), b = shader();
+  bridge.onBeforeCompile(a as never, {} as never); regular.onBeforeCompile(b as never, {} as never);
+  expect(a.fragmentShader).toContain("if (tierDistances(localOf(vExitWorld)).g > 0.0) discard;");
+  expect(b.fragmentShader).not.toContain("if (tierDistances(localOf(vExitWorld)).g > 0.0) discard;");
+  expect(bridge.customProgramCacheKey()).not.toBe(regular.customProgramCacheKey());
+});

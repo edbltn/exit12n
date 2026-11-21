@@ -1,5 +1,5 @@
 // Step 20: the viewer. The neighbourhood as a game board: leaf-off terrain from the grids,
-// cut at the neighbourhood's outline with a skirt below the cut, the streets' vector surfaces
+// cut at the neighbourhood's outline (Riverside retains a skirt), the streets' vector surfaces
 // and markings laid on it, shaded by study area (the easement in full colour, the rest of the
 // board greyed), trees, buildings, bridges and piers raised on it, all in three.js; off the
 // board, only the sky.
@@ -17,7 +17,7 @@ import { AREA, AREA_KEY, FEATURES, type Area } from "./12-know-the-area";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
-import { edgeTheBoard } from "./32-edge-the-board";
+import { boardSkirtForArea } from "./32-edge-the-board";
 import { CameraRig, RIG, steerTheCamera, type Pose } from "./35-rig-the-camera";
 import { FIRST_VIEW, FIRST_VIEW_DETAIL, FirstViewDetail, POSTER_AT, crownInTheWay, offRampOf, roadbedSamples } from "./36-open-at-the-ramp";
 import { palette, toSun } from "./38-choose-the-palette";
@@ -252,8 +252,9 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
 
   const terrain = terrainTileSets(app, grids, shared, boardAt);
   scene.add(terrain.group);
-  // the skirt under the board's cut edge, down to 25 m below its lowest ground
-  terrain.group.add(edgeTheBoard(region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight))));
+  // Riverside retains the skirt below its board; Exit 12N's compact board leaves cut sides open.
+  const skirt = boardSkirtForArea(AREA_KEY, region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight)));
+  if (skirt) terrain.group.add(skirt);
   // the render loop's state (the rig asks for frames from here on)
   let structures: Structures | null = null;
   let streets: Streets | null = null;
@@ -475,8 +476,13 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   async function raise(): Promise<Structures> {
     // every (re)build takes the tiers' look: a Columbia building in the neighbourhood greys, a tree on the ramp does not
     // nothing off the board is raised; every (re)build takes the tiers' look
-    const raised = await raiseStructures(app, grids, overlay, region.landmarks, () => { if (structures) shadeByTier(structures.group, shared); requestRender(); },
-      (x, y) => region.contains(x, y));
+    const shadeStructures = (root: Object3D) => {
+      const bridges = root.getObjectByName("bridges");
+      if (!AREA_KEY && bridges) shadeByTier(bridges, shared, 1, true);
+      shadeByTier(root, shared);
+    };
+    const raised = await raiseStructures(app, grids, overlay, region.landmarks, () => { if (structures) shadeStructures(structures.group); requestRender(); },
+      (x, y) => region.contains(x, y), AREA_KEY ? undefined : region.outlines);
     structures = raised;
     // still on the first view: leave out the crowns that stand between the camera and the off-ramp's roadbed, so the
     // ramp reads as a strip up the screen with the park either side (the shepherd, 2026-11-10)
@@ -491,7 +497,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
         && crownInTheWay(eye, targets, { x: t.x, y: t.y, midZ: (t.crownBottomZ + t.baseZ + t.h) / 2, rXY: 1.15 * t.crownR, rZ: (t.baseZ + t.h - t.crownBottomZ) / 2 }));
       roadbedClear = true;
     }
-    shadeByTier(raised.group, shared);
+    shadeStructures(raised.group);
     scene.add(raised.group);
     chromeParts.setCounts(raised.counts);
     groundText.setPlaces(namedPlaces(raised.site.features, region.landmarks));
