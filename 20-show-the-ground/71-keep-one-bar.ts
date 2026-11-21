@@ -7,7 +7,7 @@
 // of two columns (the + and its word) that ends where the person ends (Eric, 11/21). Everything else is a
 // worded row of the menu (68), a control keeping its id as a row. The sizes are `barSizesAt`'s, one tested function.
 // On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home, Show where I am (a phone: Home
-// and Show where I am, since a pinch zooms), and one line at the bottom for "Put it where I'm standing" and the first
+// and Show where I am, since a pinch zooms), and one line at the bottom for "Place here" and the first
 // visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, 4 px corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
@@ -67,7 +67,7 @@ export interface OneBar {
   rowSlot(row: MenuRow | string, id: string): HTMLElement;
   /** The cluster on the map: zoom in, zoom out, Home; a step appends its own (Show where I am). */
   cluster: HTMLElement;
-  /** The line at the bottom of the map: "Put it where I'm standing", the first visit's hint. */
+  /** The line at the bottom of the map: "Place here", the first visit's hint. */
   line: HTMLElement;
   /** The strip directly under the bar: the status notices and the suggested action (81). */
   strip: Strip;

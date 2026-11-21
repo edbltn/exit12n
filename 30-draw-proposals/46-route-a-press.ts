@@ -34,3 +34,15 @@ export function routeAPress(f: PressFacts): PressGoesTo {
   if (f.on === "mine" || f.on === "mine-selected") return "move";
   return "camera";
 }
+
+/** What a press found under it: a proposal (its id and kind) and whether it is mine to change. */
+export interface PressUnder { id: string; kind: "point" | "line"; mine: boolean }
+
+/** Name what a press is on. A pin stands above its object, so the pin's proposal comes first, as it does for a click
+ *  (Eric, 11/21: "click and drag on the pin icon for an object should also move it"); else the body under the press. */
+export function pressOnOf(pin: PressUnder | null, body: PressUnder | null, selectedId: string | null): PressOn {
+  const under = pin ?? body;
+  if (!under) return "empty";
+  if (under.kind === "line") return "line";
+  return under.mine ? (under.id === selectedId ? "mine-selected" : "mine") : under.id === selectedId ? "theirs-selected" : "theirs";
+}

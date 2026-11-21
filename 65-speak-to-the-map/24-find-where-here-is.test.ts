@@ -28,7 +28,7 @@ describe("where here is", () => {
   });
   it("is nowhere when location is off, refused or too vague, in the words the Add menu uses", () => {
     expect(hereFrom({ error: "denied" }, board)).toEqual({ kind: "off", why: "denied" });
-    expect(sayHere({ kind: "off", why: "denied" })).toBe("Location is off for this page: tap the map where you are instead");
+    expect(sayHere({ kind: "off", why: "denied" })).toBe("Location is off for this page");
     expect(sayHere({ kind: "off", why: "unavailable" })).toBe("Could not find where you are: tap the map instead");
     const vague = hereFrom(fix(100, 100, MAX_FIX_ERROR_M + 1), board);
     expect(vague).toEqual({ kind: "off", why: "vague", accuracyM: MAX_FIX_ERROR_M + 1 });
