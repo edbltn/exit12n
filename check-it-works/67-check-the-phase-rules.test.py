@@ -185,12 +185,12 @@ class Oracle:
 
 
 @contextlib.contextmanager
-def stack(worktree, port, with_source=False):
+def stack(worktree, port, with_source=False, commit="HEAD"):
     import pgserver
     with tempfile.TemporaryDirectory(prefix='phase-') as folder:
         root = Path(folder) / 'source'
         root.mkdir()
-        archive = subprocess.check_output(['git', '-C', str(worktree), 'archive', 'HEAD'])
+        archive = subprocess.check_output(['git', '-C', str(worktree), 'archive', commit])
         subprocess.run(['tar', '-xf', '-', '-C', str(root)], input=archive, check=True)
         pg = pgserver.get_server(Path(folder) / 'pg', cleanup_mode='stop')
         process = None
@@ -247,6 +247,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--worktree', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--commit', default='HEAD', help='immutable fix commit named in the handoff')
     parser.add_argument('--visitors', type=int, default=12)
     parser.add_argument('--seeds', type=int, default=1)
     parser.add_argument('--port', type=int, default=5350)
@@ -258,11 +259,10 @@ def main():
     simulator = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = simulator
     spec.loader.exec_module(simulator)
-    commit = subprocess.check_output(['git', '-C', str(args.worktree), 'rev-parse', 'HEAD'], text=True).strip()
+    commit = subprocess.check_output(['git', '-C', str(args.worktree), 'rev-parse', args.commit], text=True).strip()
     results = []
     for seed in range(args.seeds):
-        assert subprocess.check_output(['git', '-C', str(args.worktree), 'rev-parse', 'HEAD'], text=True).strip() == commit, 'target commit changed; start a new round'
-        with stack(args.worktree, args.port, with_source=True) as (api, source):
+        with stack(args.worktree, args.port, with_source=True, commit=commit) as (api, source):
             results.append(Oracle(api, seed, args.visitors, simulator).run())
             args.output.write_text(json.dumps({'commit': commit, 'runs': results}, indent=2))
             if args.client_tests and seed == 0:
