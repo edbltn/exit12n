@@ -341,8 +341,8 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
   24, 27, 72 and 20's box steps.
 - Phone navigation (11/21): a one-finger drag from empty ground, from someone else's proposal or from a path always
-  pans the map, with or without a selection. A drag that starts on one of your own placed objects moves it instead (it
-  follows the finger from where it was grabbed; a press without a drag only selects), on touch as with a mouse; there is
+  pans the map, with or without a selection. A drag that starts on one of your own placed objects, or on its pin, moves it instead (it
+  follows the finger or the mouse from where it was grabbed, a pin by where its object stands, and the pointer is a hand over either; a press without a drag only selects), on touch as with a mouse; there is
   no move dot (Eric, 11/21: "click and drag on the placed object to move the object in select and move mode"). Only the
   box's corners and edges resize it and its stem turns it. In Select several a drag draws the white box, and two fingers
   always pinch and twist the map. Page scale is locked through the
@@ -573,8 +573,11 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
   not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
-  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
-  thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
+  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place on or near someone's same
+  thing (the gap between the two footprints no more than my larger side, whatever their shapes and turns; only what my turn
+  lets me see), that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine",
+  then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
+  replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
   X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
   function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
@@ -667,3 +670,6 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
 - Exit 12N group selection takes precedence over an overlapping box handle, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.
 - A clicked object comes to the centre of the screen, not the top (Eric, 11/21: "move them to the *center* of screen"): a visit puts the object's focus at the screen's centre on a phone and a desk (the desk's left window and a phone's short sheet leave it uncovered); only where a pane covers the centre (a tall sheet, a wide window) does it go to the centre of the map left over, so it is never hidden (30-draw-proposals/80).
 - Clicking a path does not centre the whole path (Eric, 11/21: "just center on closest point on the path to the viewing angle"): the camera keeps its zoom and heading and brings the point of the path nearest where it is looking to the centre of the screen; if that point is already in the middle fifth, it does not move. A path's row in a list does the same (30-draw-proposals/80, 86).
+- Taking your vote off an object you placed asks first (Eric, 11/21: "hitting plus on an object you just placed should say \"Remove your vote?\""): the + on your own object, or on one not saved yet, shows "Remove your vote?" under the vote in the card, with Remove and Keep (the card's own buttons, no browser dialog). Remove does what the + did before (your + goes, the object is hidden, Undo in the notice for 5 s); Keep puts the question away. The − and Backspace / Delete are as they were. Verify: `60-show-the-drawing-chrome.test.ts`, check 24.
+- A proposal you voted for shows toggled in the view of linked proposals (Eric, 11/21: "If I already voted for something, it should appear toggled in all link proposals. Untoggling should unvote it, retoggling should vote as linked"): each row's switch in the joint view is on for a direct + as well as a linked one. Switching it off takes your vote back, direct and linked; switching it on casts a linked vote (it counts if a partner wins), never a direct one, and clears a − of yours first. "Vote for all together" reads the same way: it says "Take back my votes" once every row is on. Verify: `64-word-my-votes.test.ts`, `43-join-the-proposals.test.py`.
+- Place here (Eric, 11/21: "just put it where the blue guy is"; was "Put it where I'm standing"): the armed type goes where the blue figure stands, the view's focus, with no location asked and the usual refusal outside the editable area. With location off the line says only "Location is off for this page" and carries the location button (the cluster's icon and action); pressing a location button flies the view, and so the figure, to the phone's position, so Place here then places there. Not run in a browser by the worker. Verify: `90-keep-one-bar.mjs` (the button's place), `41-find-me-on-a-phone.mjs` (denied).

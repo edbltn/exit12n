@@ -357,7 +357,9 @@ function statusLine(app: App, chrome: HTMLElement, strip: Strip | null): (text: 
     text.textContent = s.text;
     run = s.action?.run ?? null;
     action.hidden = !s.action;
-    action.textContent = s.action ? ` ${s.action.label}` : "";
+    if (s.action?.icon) { action.innerHTML = s.action.icon; action.setAttribute("aria-label", s.action.label); action.title = s.action.label; }
+    else { action.textContent = s.action ? ` ${s.action.label}` : ""; action.removeAttribute("aria-label"); action.removeAttribute("title"); }
+    action.classList.toggle("icon", !!s.action?.icon);
     readout.textContent = s.text && stats ? ` · ${stats}` : stats;
     line.dataset.level = s.level; line.hidden = !s.text && !stats;
   };

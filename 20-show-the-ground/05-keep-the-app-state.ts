@@ -11,8 +11,8 @@ import type { CameraState } from "./35-rig-the-camera";
 export type Phase = "starting" | "ground" | "ready" | "failed";
 export type LayerName = "trees" | "buildings" | "bridges" | "piers" | "features";
 /** A line of the status line; `action`: one button after its words (Undo after an admin's delete), which the line runs
- *  and then clears itself. */
-export interface Status { level: "info" | "busy" | "error"; text: string; action?: { label: string; run(): void } }
+ *  and then clears itself; with an `icon` (an inline svg) the button is that icon, named by its label. */
+export interface Status { level: "info" | "busy" | "error"; text: string; action?: { label: string; run(): void; icon?: string } }
 /** The one menu open at a time: the place tool's presets, the More window (`layers`, its old name), the About plate, or
  *  the top proposals' list (the rail hides while any is open on a phone). */
 export type MenuName = "presets" | "layers" | "about" | "top";

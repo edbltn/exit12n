@@ -166,7 +166,7 @@ for (const w of widths) {
   });
   await page.waitForTimeout(400);
   s = await read();
-  say(s.controls.some((c) => c.id === "tool-here" && c.in === "line"), `${k}: "Put it where I'm standing" is on the map's line while placing`, s.controls.filter((c) => c.in === "line").map((c) => c.id).join(" "));
+  say(s.controls.some((c) => c.id === "tool-here" && c.in === "line"), `${k}: "Place here" is on the map's line while placing`, s.controls.filter((c) => c.in === "line").map((c) => c.id).join(" "));
   judge("placing", s); await shot("4-placing");
   const id = await page.evaluate(async (dx) => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; const sub = await x.tools.placeDot(x.grid.local.toLatLon(fx + dx, fy + dx / 2)); x.tools.setMode("select"); return sub.id; }, (widths.indexOf(w) - 3) * 14 + Number(arg("shift", "0")));
   await page.waitForTimeout(900);

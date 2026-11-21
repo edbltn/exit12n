@@ -73,6 +73,11 @@ interface Stroke { pts: [number, number][]; closed: boolean; color: string; widt
 const DIRTY_PAD_PX = 8;
 /** The suggestion's dotted outline: the page's one accent colour (90-style-the-page.css `--accent`), dots this long (m). */
 export const SUGGEST_COLOUR = "#E0A23A", SUGGEST_DOT_M = 0.35;
+/** The selection box's ink, its lines and its handles' rims: white in every mode (Eric, 2026-11-21: an orange mark on the
+ *  white box in Select several was inconsistent), never the drawing's colour or the accent. */
+export const SELECTION_BOX_INK = "#ffffff";
+/** Whether the suggestion's dotted accent ring may be drawn round a proposal: not round one that is selected, which wears the white ring. */
+export function mayWearSuggestionRing(id: string, chosen: readonly string[]): boolean { return !chosen.includes(id); }
 /** The multi-select box on the page (Eric, 2026-11-21: "a white box, like the mac branded one, not a dotted line box"):
  *  a thin solid white line and a faint translucent white fill, as the Mac draws its selection rectangle. Never taking
  *  the pointer. */
@@ -288,7 +293,7 @@ export class DrawingPainter {
     for (const id of chosen) { const s = this.tool.subs.get(id); if (s) ring(s, "#ffffff", 3); }
     // "Vote for this instead": the other proposal, dotted in the accent colour while the suggestion is up
     const target = this.tool.suggestion ? this.tool.subs.get(this.tool.suggestion.targetId) : undefined;
-    if (target) ring(target, SUGGEST_COLOUR, 3, SUGGEST_DOT_M);
+    if (target && mayWearSuggestionRing(target.id, chosen)) ring(target, SUGGEST_COLOUR, 3, SUGGEST_DOT_M);
     // and the proposals the window's suggestions are about (68), the same dotted ring: "Vote for Bench" says which bench
     for (const id of this.tool.suggested) { const s = this.tool.subs.get(id); if (s && s !== target && !chosen.includes(id)) ring(s, SUGGEST_COLOUR, 3, SUGGEST_DOT_M); }
     const hover = this.hoverId && !chosen.includes(this.hoverId) ? this.tool.subs.get(this.hoverId) : undefined;
@@ -296,7 +301,7 @@ export class DrawingPainter {
     const box = this.boxed();
     if (box) {
       const b = selectionBox(asShown(box)); // the box round the object as it is drawn (10's switch)
-      out.push({ pts: b.corners, closed: true, color: box.color, widthPx: 1.5, dashM: 0 }, { pts: [b.edge, b.stem], closed: false, color: box.color, widthPx: 1.5, dashM: 0 });
+      out.push({ pts: b.corners, closed: true, color: SELECTION_BOX_INK, widthPx: 1.5, dashM: 0 }, { pts: [b.edge, b.stem], closed: false, color: SELECTION_BOX_INK, widthPx: 1.5, dashM: 0 });
     }
     // a thing already there: hovered, dashed white over dark grey; selected, the same two lines solid (and only those
     // when it is hovered too)
@@ -445,17 +450,17 @@ export class DrawingPainter {
     if (box) {
       // a finger's handles are bigger, each in a 44 px hit area (F-13); a mouse keeps the small ones
       const coarse = coarsePointer(), corner = handleSizes("corner", coarse), stem = handleSizes("rotate", coarse);
-      const b = selectionBox(asShown(box)), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
+      const b = selectionBox(asShown(box)), look = (cursor: string) => `width:${corner.facePx}px;height:${corner.facePx}px;border-radius:2px;border:2px solid ${SELECTION_BOX_INK};background:#fff;cursor:${cursor}`;
       const squares = squaresFor(coarse, b.corners.map(([x, y]) => this.ground.screenOf(x, y)));
       b.corners.forEach(([x, y], i) => { if (squares.corners.includes(i)) this.handle(x, y, "corner", box.id, selectionTip("point"), i, look(i % 2 ? "nesw-resize" : "nwse-resize"), corner.hitPx); });
       // a square's edges each carry a midpoint: dragging one moves that edge only (a rectangle; Eric, 2026-11-04): a mouse's
       if (box.shape === "square" && squares.sides) {
         const edge = handleSizes("edge", coarse);
-        const edgeLook = (cursor: string) => `width:${edge.facePx}px;height:${edge.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:${cursor}`;
+        const edgeLook = (cursor: string) => `width:${edge.facePx}px;height:${edge.facePx}px;border-radius:50%;border:2px solid ${SELECTION_BOX_INK};background:#fff;cursor:${cursor}`;
         const turn = (((box.rotationDeg ?? 0) % 180) + 180) % 180, across = turn > 45 && turn < 135;
         b.mids.forEach(([x, y], i) => this.handle(x, y, "edge", box.id, "Drag to stretch this side", i, edgeLook((i % 2 === 0) !== across ? "ns-resize" : "ew-resize"), edge.hitPx));
       }
-      if (squares.stem) this.handle(...b.stem, "rotate", box.id, forTheHand({ touch: "Drag to turn", mouse: "Drag to turn (Shift: 15° steps)" }), 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${box.color};background:#fff;cursor:grab`, stem.hitPx);
+      if (squares.stem) this.handle(...b.stem, "rotate", box.id, forTheHand({ touch: "Drag to turn", mouse: "Drag to turn (Shift: 15° steps)" }), 0, `width:${stem.facePx}px;height:${stem.facePx}px;border-radius:50%;border:2px solid ${SELECTION_BOX_INK};background:#fff;cursor:grab`, stem.hitPx);
     } else if (sel && sel.kind === "line" && this.tool.shapeable(sel) && this.tool.mode === "select" && sel.waypoints && sel.waypoints.length >= 2) {
       this.lineKites(sel.id, sel.color, sel.waypoints.map((w) => [w[0], w[1]]), -1);
       const last = sel.waypoints.length - 1;

@@ -3,7 +3,7 @@
 //   Votes on mine (Eric, 2026-11-04: − is a downvote, + an upvote): on a fresh drawing of mine the + is pressed and the
 //     − reads "−", titled "Vote against" (no "Remove" anywhere, no hint row); − sets my vote to −1 in the API and, with
 //     no + left, hides it with the notice "Hidden: your + is gone." and Undo puts my +1 back and shows it; + pressed
-//     again takes my vote to 0 (hidden, the same notice); with someone else's + on it, − switches (− pressed, + not,
+//     again asks "Remove your vote?" (Remove / Keep, in the card): Keep leaves it, Remove takes my vote to 0 (hidden, the same notice); with someone else's + on it, − switches (− pressed, + not,
 //     still on the map) and − again takes my vote back.
 //   Votes on theirs: on someone else's drawing + casts +1, − then switches to −1, − again clears it.
 //   Overlap: two drawings put down on the same spot, a click there opens a list at the pointer naming both (type,
@@ -404,7 +404,13 @@ try {
     log.afterUndo = (await castIs({ up: "true", down: "false" })) ? "+ pressed" : JSON.stringify(await castNow());
     // + pressed again on mine: my vote 0, hidden, the notice; Undo again
     await selectCard(pair.a);
+    // the + asks first (Eric, 2026-11-21): "Remove your vote?"; Keep leaves my + as it was, Remove takes it back
     await page.click("#draw-card #cast-up");
+    log.asked = await page.evaluate(() => ({ words: document.getElementById("remove-vote-ask")?.textContent, yes: document.getElementById("remove-vote-yes")?.textContent, no: document.getElementById("remove-vote-no")?.textContent }));
+    await page.click("#draw-card #remove-vote-no");
+    log.kept = (await castIs({ up: "true", down: "false" })) && !(await page.evaluate(() => !!document.getElementById("remove-vote-ask")));
+    await page.click("#draw-card #cast-up");
+    await page.click("#draw-card #remove-vote-yes");
     log.notice2 = await noticeNow();
     await rowUntil("my + taken back", pair.a, (r) => myVote(r) === 0 && r.votes.length === 0);
     log.hidden2 = (await onMap(pair.a)) === false;
@@ -435,6 +441,7 @@ try {
     await need("their + gone", (id) => window.exit12n.tools.submissions().find((s) => s.id === id)?.votes.length === 1, pair.a);
     await clearSelection();
     const ok = freshOk && log.notice1 === "Hidden: your + is gone." && r1.votes.length === 1 && log.hidden1 && log.shownAgain === true && log.afterUndo === "+ pressed"
+      && log.asked?.words === "Remove your vote?" && log.asked.yes === "Remove" && log.asked.no === "Keep" && log.kept
       && log.notice2 === "Hidden: your + is gone." && log.hidden2 && log.switched && log.switchedState.down?.title === "Take your vote back" && log.switchedState.up?.title === "Vote for"
       && log.switchedOnMap === true && log.cleared;
     say("Votes on mine", ok, `fresh: + pressed, "−" titled "${log.fresh.down?.title}"; − → my −1, hidden, "${log.notice1}", Undo → +1 shown; + again → 0, hidden; with their +: − switches (still shown, "${log.notice3}"), − again → 0`, JSON.stringify(log));

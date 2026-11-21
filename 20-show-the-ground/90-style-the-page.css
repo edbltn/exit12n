@@ -160,6 +160,8 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .cast .down[aria-pressed="true"] { background: var(--color-end); color: var(--paper); } .cast .up[aria-pressed="true"] { background: var(--color-start); color: var(--paper); }
 .textbtn { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; cursor: pointer; font-size: var(--font-secondary); white-space: nowrap; flex: none; }
 .textbtn:hover { background: var(--hover-bg); }
+.textbtn.icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: var(--control-compact); }
+.textbtn.icon svg { width: 18px; height: 18px; flex: none; }
 .textbtn.primary { border-color: var(--accent); color: var(--accent); }
 
 /* the cards' tools: 28 px icon buttons */
@@ -666,7 +668,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 @media (max-width: 900px) { .card .window-minimize { display: inline-flex; } #draw-card .window-minimize { display: none; } }
 
 /* On a phone the page is used on a walk, by people over 65 and by teenagers (Harrison, RPC:SH 29:26): larger controls and
-   words, and "Put it where I'm standing" as wide as the screen. The same for every area: it follows the device's
+   words, and "Place here" as wide as the screen. The same for every area: it follows the device's
    pointer, not the area (2026-11-15: one interface for both sites). */
 @media (pointer: coarse) { body { --control-height: 52px; --control-compact: 48px; --font-secondary: 16px; --font-caption: 14px; } }
 .tool.here { border-color: var(--accent); background: var(--plate-bg); color: var(--accent); justify-content: center; }
@@ -714,7 +716,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
      the top bar (the name, the voice circle's slot, the menu): 8 px from the edges, one control high;
      the messages, rows under it and as wide as it, over the map: a voice question first, then the status line;
      the bottom bar: fixed slots that never change size (Top proposals; the trees, the location button, Add);
-     the line above it, one slot for the first-visit hint or "Put it where I'm standing";
+     the line above it, one slot for the first-visit hint or "Place here";
      and one sheet for every panel (the menu, Add, a card, Top proposals, your name, the tip, About):
      up from the bottom edge, full width, over the map and the bottom bar, never over the top bar.
    A state changes what a slot shows, never where it is. Sizes and gaps are whole 4 px steps. The page itself does not
@@ -803,6 +805,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #draw-card > * { flex: none; }
   #draw-card > .card-details { order: 1; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: var(--space-3); }
   #draw-card > .card-details > .group + .group, #draw-card > .card-details > .people { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+  #draw-card > #card-size { order: 1; margin-top: var(--space-3); }
   #draw-card > .vote { order: 2; }
   /* with Details open, a hairline over the foot: what scrolls ends there (the vote's buttons stay where they are: the line takes the row's own top margin) */
   #draw-card:has(> .card-details:not([hidden])) > .vote { margin-top: 0; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
