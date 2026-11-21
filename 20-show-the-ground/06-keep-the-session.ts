@@ -6,7 +6,9 @@
 // Why the session's storage and not localStorage, for every item: each is this tab's own working state, not the
 // visitor's. A second tab is another piece of work (its own camera, its own undo, its own offer), and what a tab left
 // behind must not come back in a new one days later: sessionStorage survives a reload and ends with the tab.
-//   - the undo and redo stacks: they undo what this tab did; another tab's Undo would act on the first one's writes
+//   - the undo and redo stacks: they undo what this tab did; another tab's Undo would act on the first one's writes. They
+//     and the offer are kept with who made them (`who`), and put back only for the same author: a sign-out reloads the page
+//     as someone else, whose Undo must not write the last person's entries
 //   - the suggestion on screen: it is the answer to a placement this tab just made, good for twelve seconds
 //   - the way to select (grab or pointer) and the armed Add type: where this tab's hands were; two tabs hold different ones
 //   - the camera: where this tab looks; a new tab opens at the ramp, as it should
@@ -28,7 +30,7 @@ export interface Way { mode: "select" | "place" | "path"; group: boolean; typeId
 export interface Offer { mineId: string; targetId: string; distanceM: number; targetVotes: number; savedAt: number }
 
 /** Everything kept. `actions` and `trail` are read by their owners (30/46, 30/61), which know their own shapes. */
-export interface Kept { camera?: Camera; way?: Way; offer?: Offer; actions?: unknown; trail?: unknown }
+export interface Kept { who?: string; camera?: Camera; way?: Way; offer?: Offer; actions?: unknown; trail?: unknown }
 export type Patch = { [K in keyof Kept]?: Kept[K] | null };
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -65,6 +67,7 @@ function load(storage: Storage | null): Kept {
   } catch { drop(storage); return {}; }
   if (!record(raw) || raw.v !== FORMAT) { drop(storage); return {}; }
   const kept: Kept = {};
+  if (text(raw.who)) kept.who = raw.who;
   const camera = readCamera(raw.camera), way = readWay(raw.way), offer = readOffer(raw.offer);
   if (camera) kept.camera = camera;
   if (way) kept.way = way;
@@ -84,6 +87,7 @@ export class Session {
    *  of the last page's is put back and the first write replaces it. */
   constructor(private readonly storage: Storage | null, fresh = false) {
     this.kept = fresh ? {} : load(storage);
+    if (fresh && storage) drop(storage); // the last page's value is of no use to anyone now, a Back included
     this.now = { ...this.kept };
   }
   /** Keep these fields (null forgets one). Written at once; a storage that is full or off loses the write, never the page. */

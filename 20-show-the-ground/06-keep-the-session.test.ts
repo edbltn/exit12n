@@ -115,4 +115,12 @@ describe("the session a reload keeps", () => {
     expect(cameFromReload([])).toBe(false);
     expect(cameFromReload(undefined)).toBe(false);
   });
+
+  it("keeps who the stacks are of, and clears the last page's value when the visit is new", () => {
+    const store = memory();
+    new Session(store).keep({ who: "author-1" });
+    expect(new Session(store).kept).toEqual({ who: "author-1" });
+    new Session(store, true);
+    expect(store.getItem(SESSION_KEY)).toBeNull();
+  });
 });

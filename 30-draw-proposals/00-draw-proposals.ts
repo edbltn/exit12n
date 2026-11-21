@@ -1024,10 +1024,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // the bar and the strip first draw; each change is written down from here on
   app.on("group-mode", () => keepWay());
   const session = opts.session;
-  if (session) {
-    tool.restoreActions(session.kept.actions);
-    tool.restoreOffer(session.kept.offer);
-    const keepActions = () => session.keep({ actions: tool.savedActions() });
+  // only with the real store, and only for the same author: a start on the memory buffer (the API asleep) sees no rows, so it
+  // would drop every entry and write the empty stacks over the kept ones; a sign-out reloads as another author
+  if (session && app.state.storeKind === "api") {
+    if (session.kept.who === opts.authorId) {
+      tool.restoreActions(session.kept.actions);
+      tool.restoreOffer(session.kept.offer);
+    }
+    const keepActions = () => session.keep({ who: opts.authorId, actions: tool.savedActions() });
     keepActions();
     tool.history.onChange(keepActions);
   }
