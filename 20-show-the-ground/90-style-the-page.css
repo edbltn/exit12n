@@ -849,6 +849,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-arrow:disabled { opacity: .25; cursor: default; }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .panel-view[hidden] { display: none; }
+/* a view opened before its body is drawn (Sign in or Account while the session is in flight) is never a title over nothing */
+.panel-view:empty::before { content: "Loading…"; display: block; margin: var(--space-2) 0 0; font-size: var(--type-quiet); color: var(--ink-quiet); }
 /* the cards' own heads: the panel has the title and the ×, so the drawing's × and any ▁ go */
 #rail[data-panel] #draw-card .head .close, #rail[data-panel] .window-minimize { display: none; }
 
