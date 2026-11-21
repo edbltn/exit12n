@@ -8,11 +8,10 @@
 // along it, and on its bends and ends: a bend made or moved there, an end moved, its leg
 // re-routed) or a kite, and click a bend to
 // remove it; move a placed shape by dragging it, resize it by its selection box's corners and
-// turn it by its stem, move it by the selection box's top-edge grip, and only so (no wheel, pinch or key turns or sizes it).
-// Every
+// turn it by its stem, and only so (no wheel, pinch or key turns or sizes it). Every
 // drawing is a Submission, saved with its author's + the moment it is put down. A refused point
-// flashes the boundary near it. My drawings answer a drag whoever has voted on them; someone
-// else's once it is selected, the change saved as a new drawing of mine with my + (a fork);
+// flashes the boundary near it. My drawings answer a drag whoever has voted on them; a drag on someone
+// else's pans the map (a change to theirs is saved as a new drawing of mine with my + (a fork));
 // either only where nothing (a scanned tree, a building) stands in front of it. What is already
 // there can be proposed about too (65): in Select, a tree, court, playground, plaza or walk path
 // under the pointer wears its "here today" outline and tag; a click opens its panel (Remove,
@@ -29,12 +28,14 @@ import { Vector3 } from "three";
 import { isNetworkFailure, retryDelayMs, type App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
+import type { Session, Way } from "@show-the-ground/06-keep-the-session";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
+import { routeAPress, type PressOn } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
@@ -59,15 +60,22 @@ export interface DrawOptions {
   voterId?: string;
   /** Re-read the store this often (ms) so other participants' drawings appear live; 0 = never. */
   pollMs?: number;
+  /** This tab's saved state (20/06): the undo and redo stacks and the nearby proposal's offer are written to it as they
+   *  change and put back once the drawings are in, so a reload takes neither. */
+  session?: Session;
 }
 
 /** What the checks drive (window.exit12n.tools): the same gestures a hand makes, without the pointer. */
 export interface DrawTools {
   setMode(m: Mode): void;
+  /** Put back how the hands were before a reload: grab or pointer, and the Add type that was armed (not over a selection). */
+  restoreWay(way: Way | undefined): void;
   /** The tool in hand: "select" when nothing is armed (a new build waits while one is, 20-show-the-ground/16). */
   mode(): Mode;
   /** A shape is being drawn, moved or reshaped right now. */
   busy(): boolean;
+  /** A handle, a ghost or a knob is being dragged (a gesture that took the pointer from the camera). */
+  dragging(): boolean;
   /** Place the armed preset (Place, then a click on the ground): saved with my + and selected. */
   placeDot(p: LatLon): Promise<Submission>;
   /** Press at `from`, drag to `to`, let go: a routed line, saved with my + and selected. */
@@ -241,6 +249,19 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let copiedId: string | null = null;
   /** The camera hook for flights (set by `setFlight`): the suggestion frames both proposals through it. */
   let flyThere: ((ids: readonly string[]) => Promise<{ landed: boolean }>) | null = null;
+  /** How the hands are, written down for a reload: the tool in hand, whether select several is on, the armed Add type.
+   *  Only when it changed (the chrome refreshes far more often than the hands move). */
+  let wayWas = "";
+  /** Not before the page has put the last way back (`restoreWay`): a reload again during the start must find it still there. */
+  let wayRestored = false;
+  const keepWay = (): void => {
+    if (!wayRestored) return;
+    const way: Way = { mode: tool.mode, group: app.state.groupMode, typeId: tool.mode === "select" ? null : tool.style.typeId };
+    const now = JSON.stringify(way);
+    if (now === wayWas) return;
+    wayWas = now;
+    opts.session?.keep({ way });
+  };
   const onChange = (c: Change) => {
     // a copy under way ends when its placement is no longer armed (Escape, Select, another preset, or it was put down)
     if (copying && (tool.mode === "select" || tool.style.typeId !== copying.typeId)) copying = null;
@@ -250,6 +271,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // a vote with others changes what a pin wears (its conditional mark), and nothing else on the map
     if (c.joints && !c.paint && !c.handles) objects?.render();
     if (c.chrome) {
+      keepWay();
       // the selection's card, a drawing's or (here today) a thing's, by the same code (60)
       chrome?.render();
       // the tag over the selected or hovered thing follows its votes: "· removal leads" while more would remove it
@@ -280,7 +302,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     inRegion: (x, y) => region.contains(x, y),
     onChange, onError: (e, what) => app.report(e, what),
     suggest: FEATURES.suggestInstead,
-    onSuggestion: (sg) => { app.setSuggestion(sg); if (FEATURES.topMap) app.setSubmissions(tool.submissions()); if (sg) void flyThere?.([sg.mineId, sg.targetId]); },
+    onSuggestion: (sg, restored) => {
+      app.setSuggestion(sg); if (FEATURES.topMap) app.setSubmissions(tool.submissions());
+      opts.session?.keep({ offer: sg ? tool.keptOffer() : null });
+      if (sg && !restored) void flyThere?.([sg.mineId, sg.targetId]);   // a restored one is where the camera already is
+    },
     onPhase: (n) => app.setMyPhase(n),
   });
   // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10)
@@ -423,7 +449,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (g.kind === "ghost") { ghostToCamera(first); return; }
     // group mode: two fingers are the camera's (pan and pinch), so the box one finger began is let go, drawing nothing
     if (g.kind === "box") { endGesture(true); ground.rig.beginPan(first); return; }
+    // a press on an object that two fingers turn out to be pinching selected nothing: the selection goes back
+    const back = !g.dragged ? g.selBefore : undefined;
     endGesture(true);
+    if (back !== undefined) tool.reselectQuietly(back);
     ground.rig.beginPan(first);
   }
   /** The finger holding the ghost goes to the camera instead (a pan after all, or a second finger off the ghost): the
@@ -514,16 +543,18 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   container.addEventListener("pointerdown", (ev) => {
     pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
     secondFinger(ev);
-    // Exit 12N's move grip can overlap a neighbour on a phone. In Select several, that press belongs to the
-    // selection beneath the grip, not to editing the selected drawing. Keep the existing area builds unchanged.
-    if (!import.meta.env.VITE_AREA && FEATURES.multiSelect && app.state.groupMode && tool.mode === "select" && !app.state.menu
-      && ev.button === 0 && ev.isPrimary && !gesture && ev.target instanceof Element && ev.target.closest(".handle")) {
+    // In Select several a press on a handle (it can overlap a neighbour on a phone) belongs to the selection beneath it,
+    // not to editing the selected drawing. Keep the existing area builds unchanged.
+    const severalMode = FEATURES.multiSelect && app.state.groupMode, modifier = FEATURES.multiSelect && modified(ev);
+    if (!import.meta.env.VITE_AREA && severalMode && tool.mode === "select" && !app.state.menu
+      && ev.button === 0 && ev.isPrimary && !gesture && ev.target instanceof Element && ev.target.closest(".handle")
+      && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on: "handle" }) === "box") {
       take(ev, "box", null);
       return;
     }
     if (ev.target !== canvas || ev.button !== 0 || !ev.isPrimary || gesture) return;
     // a selection box: Shift, Ctrl or Cmd held, or "Select several" on (a tap toggles, a drag draws it); otherwise the camera has the press
-    if (FEATURES.multiSelect && tool.mode === "select" && (modified(ev) || app.state.groupMode) && !app.state.menu) {
+    if (tool.mode === "select" && !app.state.menu && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on: "empty" }) === "box") {
       take(ev, "box", null);
       return;
     }
@@ -552,17 +583,19 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (tool.mode !== "select") return;
-    // The canvas is always the map, including a selected drawing's body. Point and line edits begin at their
-    // selection-box or waypoint handles, which stop propagation before this listener sees the press.
+    // A press on one of my placed objects takes it (it is selected, and a drag carries it from where it was grabbed; let
+    // go without a drag it only selects); anywhere else the map keeps the press, with or without a selection. A line's
+    // edits and a box's resize and turn begin at their own handles, which stop propagation before this listener.
+    const p = ground.pick(ev.clientX, ev.clientY);
+    const hit = p ? grabbable(ev.clientX, ev.clientY, p) : null;
+    const on: PressOn = !hit ? "empty" : hit.kind === "line" ? "line" : tool.editable(hit) ? (hit.id === tool.selectedId ? "mine-selected" : "mine") : hit.id === tool.selectedId ? "theirs-selected" : "theirs";
+    if (p && hit && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on }) === "move" && tool.beginMove(hit.id, { lat: p.lat, lon: p.lon })) take(ev, "move", hit.id);
   }, { capture: true });
+  const pointerOf = (ev: PointerEvent): "mouse" | "touch" | "pen" => ev.pointerType === "touch" ? "touch" : ev.pointerType === "pen" ? "pen" : "mouse";
   function startHandleDrag(ev: PointerEvent, subId: string, kind: HandleKind, index: number): void {
     if (ev.button !== 0 || gesture) return;
     const s = tool.subs.get(subId);
     if (!s) return;
-    if (kind === "move") {
-      if (tool.beginMove(subId)) take(ev, "move", subId);
-      return;
-    }
     if (kind === "start" || kind === "end" || kind === "bend") {
       if (tool.mode !== "select") tool.setMode("select"); // a hovered line's kite, with Draw path armed
       const w = s.waypoints?.[kind === "start" ? 0 : kind === "end" ? s.waypoints.length - 1 : index];
@@ -987,6 +1020,21 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   tool.absorb(await store.list());
   chrome.render();
   app.setSubmissions(tool.submissions());
+  // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before
+  // the bar and the strip first draw; each change is written down from here on
+  app.on("group-mode", () => keepWay());
+  const session = opts.session;
+  // only with the real store, and only for the same author: a start on the memory buffer (the API asleep) sees no rows, so it
+  // would drop every entry and write the empty stacks over the kept ones; a sign-out reloads as another author
+  if (session && app.state.storeKind === "api") {
+    if (session.kept.who === opts.authorId) {
+      tool.restoreActions(session.kept.actions);
+      tool.restoreOffer(session.kept.offer);
+    }
+    const keepActions = () => session.keep({ who: opts.authorId, actions: tool.savedActions() });
+    keepActions();
+    tool.history.onChange(keepActions);
+  }
   // Not absorbed while someone is mid-edit: a gesture, a field of the card or the popup (a refresh would put the
   // stored note or width back under their cursor), a write still on its
   // way (the list may carry the old version); and a list asked for before the tool's last change is stale.
@@ -1001,9 +1049,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     tool.absorb(fresh);
     await readJoints();
-    me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me);
+    const askedMe = Date.now();
+    me = await store.me(); tool.absorbMe(me, askedMe); app.setMe(me);   // a /me asked before a placement of mine landed must not set the turn back
   }
-  // A failed poll is not said: it is counted (app.report keeps the count, and says one calm line after 20 s), and tried
+  // A failed poll is not said (nothing the visitor did is waiting on it), and tried
   // again after 3, 3, 6, 12, then every 15 s (retryDelayMs), whatever the poll's own pace.
   let failures = 0, notBefore = 0, poll: ReturnType<typeof setInterval> | null = null;
   const tick = async () => {
@@ -1037,7 +1086,18 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     unsaved: () => tool.unsavedDrawings(), retrySaves: () => tool.retrySaves(),
     hiddenOfMine: () => tool.hiddenOfMine(), showAgain: (id) => tool.showAgain(id),
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
-    setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
+    restoreWay(way) {
+      wayRestored = true;
+      if (way && way.mode === "select") { if (way.group) app.setGroupMode(true); }
+      // a selection (the panel's view landed on a proposal) is where the hands were last: it wins over an armed Add
+      else if (way && !tool.selectedIds().length && !tool.selectedThing) {
+        const type = way.typeId ? TYPES_BY_ID.get(way.typeId) : undefined;
+        tool.setMode(way.mode);
+        if (type && type.kind === (way.mode === "path" ? "line" : "point")) void tool.pickType(type);
+      }
+      keepWay();
+    },
+    setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
     voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
     takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(), outlineSuggested: (ids) => tool.outlineSuggested(ids),
@@ -1073,7 +1133,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
     drawn: (id) => objects?.stats(id) ?? null,
     pinned: () => objects?.pins?.shown?.() ?? [],
-    refreshMe: async () => { try { me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me); return me; } catch { return null; } },
+    refreshMe: async () => { try { const asked = Date.now(); me = await store.me(); tool.absorbMe(me, asked); app.setMe(me); return me; } catch { return null; } },
     async adminDelete(id, name) {
       // the page reads the store again at once (the live channel says "deleted" too, a moment later)
       const reread = async () => { tool.absorb(await store.list()); await readJoints(); };

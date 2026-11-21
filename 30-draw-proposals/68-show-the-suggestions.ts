@@ -4,8 +4,10 @@
 // those are in view, the nearby proposal a placement found, what I closed), and draw the one it chooses in the strip under
 // the bar (81): its words, its + and − (or its one button), and the X that closes it for the session. Pure but for
 // `mountSuggestions`, the strip's listeners.
-import { PANE_ICONS } from "@show-the-ground/78-build-a-pane";
+import { PANE_ICONS, voteHtml } from "@show-the-ground/78-build-a-pane";
+import { LOCATE_GLYPH } from "@show-the-ground/39-find-where-you-stand";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { countWords } from "./84-list-the-top-proposals";
 import type { Suggestion } from "./66-word-a-suggestion";
 import type { SuggestionInput } from "./67-choose-the-suggestions";
 
@@ -43,7 +45,7 @@ export interface MapFacts {
 }
 /** What the chooser asks for, without its callbacks: only the proposals that can be seen; the areas that hold a
  *  proposal, and which of them reach into view. While a placement's nearby proposal is offered (its twelve seconds),
- *  its answers stand alone: the most voted proposal in view is then that same one, and a third way to back it says
+ *  its answers stand alone: the proposal in view is then that same one, and a third way to back it says
  *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
   const dismissedIds = [...f.dismissed, ...f.openIds.map((id) => `vote:${id}`)];
@@ -59,7 +61,7 @@ export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas
 }
 
 /** Each kind's control, the same wherever it stands (the checks' `#suggest-take`). A vote has two, + and −. */
-const CONTROL: Record<Suggestion["kind"], string> = { "vote-top-visible": "suggest-plus", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
+const CONTROL: Record<Suggestion["kind"], string> = { "vote-in-view": "suggest-plus", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
 export const isNearby = (s: Suggestion) => s.kind === "vote-identical-instead" || s.kind === "link-my-vote";
 
 /** The strip's one suggestion: the first of what the chooser gave (a nearby proposal's answers come one after another, as
@@ -71,14 +73,23 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
   if (!first) return "";
   const name = escapeHtml(first.name);
   const live = isNearby(first) ? ` role="status" aria-live="polite"` : "";
-  const buttons = first.kind === "vote-top-visible"
-    ? `<button type="button" class="strip-btn" id="suggest-plus" data-suggest="0" data-dir="up" title="Vote + on ${name}" aria-label="Vote + on ${name}">+</button>`
-      + `<button type="button" class="strip-btn" id="suggest-minus" data-suggest="0" data-dir="down" title="Vote − on ${name}" aria-label="Vote − on ${name}">−</button>`
-    : `<button type="button" class="strip-btn" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
+  const buttons = first.kind === "vote-in-view"
+    ? voteHtml({
+      id: "suggest-vote", label: `Vote on ${first.name}`,
+      down: { id: "suggest-minus", attrs: `data-suggest="0" data-dir="down"`, title: `Vote − on ${name}`, aria: `Vote − on ${name}` },
+      up: { id: "suggest-plus", attrs: `data-suggest="0" data-dir="up"`, title: `Vote + on ${name}`, aria: `Vote + on ${name}` },
+      ...(first.votes === undefined ? {} : { count: { id: "suggest-count", text: countWords(first.votes) } }),
+    })
+    : `<button type="button" class="btn primary" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
+  const locate = first.kind === "vote-in-view" && first.locate
+    ? `<button type="button" class="btn locate" id="suggest-locate" data-suggest="0" title="Go to ${name}" aria-label="Go to ${name}">${LOCATE_GLYPH}</button>` : "";
+  const closeTitle = isNearby(first) ? "Keep mine" : "Not now";
   return `<div class="strip-suggest" id="suggestions">`
-    + `<span class="strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
-    + `<span class="strip-actions">${buttons}<button type="button" class="strip-btn strip-close" id="suggest-close" title="${isNearby(first) ? "Keep mine" : "Not now"}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></span>`
-    + (isNearby(first) ? `<p class="strip-why">${escapeHtml(first.body)}</p>` : "")
+    + `<div class="strip-head"><h3 class="pane-label strip-label" id="suggest-label">Suggestion</h3>`
+    + `<button type="button" class="icon-btn pane-close" id="suggest-close" title="${closeTitle}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></div>`
+    + `<span class="pane-lead strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
+    + `<span class="strip-actions">${buttons}${locate}</span>`
+    + (isNearby(first) ? `<p class="pane-hint strip-why">${escapeHtml(first.body)}</p>` : "")
     + `</div>`;
 }
 
@@ -93,6 +104,7 @@ export function actionOf(list: readonly Suggestion[], control: string): (() => v
   const s = list[0];
   if (!s) return null;
   if (control === "suggest-minus") return s.against ?? null;
+  if (control === "suggest-locate") return s.locate ?? null;
   return control === "suggest-close" ? null : s.run;
 }
 
@@ -123,7 +135,7 @@ export interface SuggestionsHost {
 export function mountSuggestions(slot: HTMLElement, host: SuggestionsHost): { show(list: readonly Suggestion[]): void } {
   let key = "", shown: readonly Suggestion[] = [];
   slot.addEventListener("click", (ev) => {
-    const hit = (ev.target as Element | null)?.closest<HTMLElement>("#suggest-plus, #suggest-minus, #suggest-go, #suggest-take, #suggest-link, #suggest-close");
+    const hit = (ev.target as Element | null)?.closest<HTMLElement>("#suggest-plus, #suggest-minus, #suggest-go, #suggest-take, #suggest-link, #suggest-locate, #suggest-close");
     if (!hit || !slot.contains(hit)) return;
     const s = shown[0];
     if (!s) return;

@@ -19,10 +19,11 @@ import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { typeColor } from "@vote-on-proposals/12-group-the-types";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawTools } from "./00-draw-proposals";
-import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
+import { framePose, framePoseAll, framePathNearest, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
+import { holdThePick } from "./67-hold-the-pick";
 import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
@@ -102,13 +103,17 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
   async function flyTo(ids: readonly string[]): Promise<{ landed: boolean }> {
     const subs = ids.map(byId).filter((s): s is Submission => !!s);
     const ctx = { heightAt: (x: number, y: number) => ground.surfaceHeightAt(x, y), topAt, fromHeadingDeg: ground.rig.pose.headingDeg };
-    const framed = subs.length === 1 ? framePose(subs[0]!, ctx) : framePoseAll(subs, ctx);
-    if (!framed) return { landed: false };
+    const only = subs.length === 1 ? subs[0]! : null;
+    const framed = only && only.kind === "line" ? null : only ? framePose(only, ctx) : framePoseAll(subs, ctx);
+    if (!framed && !(only && only.kind === "line")) return { landed: false };
     const panel = ground.controls.panel?.panel, phone = window.matchMedia("(max-width: 900px)").matches;
     // the window a visit opens stands at the panel's side of a desk's map (the left under Exit 12N's bar), or is a phone's sheet
     const desk = phone ? 0 : DESK_PX;
     const covered = panel ? { left: panel.side === "left" ? desk : 0, right: panel.side === "left" ? 0 : desk, bottom: phone ? panel.inset().bottom || PEEK_PX : 0 } : { left: 0, right: 0, bottom: 0 };
-    const pose = shiftForInset(framed, { ...covered, viewW: window.innerWidth, viewH: window.innerHeight });
+    const inset = { ...covered, viewW: window.innerWidth, viewH: window.innerHeight };
+    // a path (Eric, 11/21): not framed whole; the camera keeps its zoom and heading and brings the path's point nearest the present view to the centre
+    const pose = framed ? shiftForInset(framed, inset) : framePathNearest(only!, ground.rig.pose, inset);
+    if (!pose) { lastFlight = { landed: true, ms: 0, plannedMs: 0 }; return { landed: true }; }
     const ms = flightMs(ground.rig.pose, pose, motionReduced());
     const t0 = performance.now();
     const landed = await ground.rig.fly(pose, ms);
@@ -525,8 +530,7 @@ function wireThePanel(w: PanelWiring): Visits {
     jointHost.querySelectorAll<HTMLButtonElement>("[data-cond]").forEach((b) => b.addEventListener("click", () => cast([b.dataset.cond!], b.getAttribute("aria-pressed") === "true" ? 0 : 1)));
     jointHost.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.open!).catch((e: unknown) => report(e, "Opening the proposal")); }));
   }
-  /** Under the card's vote row, a quiet line when my vote on this proposal is conditional ("Your vote here is conditional:
-   *  in a group of 3"; the vote row itself says not voted); tapping it selects that group. The card re-renders whole, so
+  /** Under the card's vote row, a quiet line when my vote on this proposal is conditional ("Linked to Food truck: counts if it wins"; the vote row itself says not voted); tapping it selects that group. The card re-renders whole, so
    *  the line is put back after each render. */
   const cardEl = document.getElementById("draw-card");
   let painting = false;
@@ -542,7 +546,7 @@ function wireThePanel(w: PanelWiring): Visits {
       const note = got.note;
       if (note?.kind !== "conditional-in" || got.marks[id]?.kind === "direct") return;
       const group = joints.find((j) => j.id === note.jointId);
-      const line = Object.assign(document.createElement("button"), { type: "button", className: "my-note", id: "my-note", textContent: noteWords(note), title: "Select the group" });
+      const line = Object.assign(document.createElement("button"), { type: "button", className: "my-note", id: "my-note", textContent: noteWords(note, (i) => { const o = byId(i); return o ? nameOf(o) : undefined; }), title: "Select the linked proposals" });
       line.addEventListener("click", () => { if (group) selectIds(group.members); });
       vote.after(line);
     } finally { painting = false; noteObserver?.takeRecords(); }
@@ -560,6 +564,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // with a pane open or not; its X closes it for the session) ──
   if (FEATURES.suggestInstead) {
     const dismissed = dismissedThisSession((() => { try { return window.sessionStorage; } catch { return null; } })());
+    const held = holdThePick((() => { try { return window.sessionStorage; } catch { return null; } })());   // the vote suggestion's draw holds still, also through a reload
     const slot = mountSuggestions(shell.suggestions, {
       dismiss: (s, list) => {
         dismissed.add(s.id);
@@ -601,11 +606,14 @@ function wireThePanel(w: PanelWiring): Visits {
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
           dismissed: dismissed.list(),
         }),
+        random: Math.random, heldId: held.get(),
         vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
+        locate: async (id) => { await flyTo([id]); },
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
         takeInstead: (m, t) => tools.takeInstead?.(m, t),
         link: (m, t) => tools.linkVote?.(m, t),
       });
+      if (!near) held.set(list[0]?.kind === "vote-in-view" ? list[0].proposalIds[0] ?? null : null);   // a nearby offer's twelve seconds keep the draw as it was
       slot.show(list);
     }
     // the map as it stands changes with the camera (looked at again a few times a second while it moves), the

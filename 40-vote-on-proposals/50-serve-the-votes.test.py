@@ -733,3 +733,70 @@ def test_an_area_keeps_the_general_check_and_every_row_is_well_formed(tmp_path, 
     assert c.post("/api/submissions", json={**SUB, "widthM": 40}, headers=a).status_code == 201
     rows = api.SIZES["types"]
     assert len(rows) >= 80 and all(r["kind"] in ("point", "line") and 0 < r["min"] <= r["max"] <= 100 for r in rows.values())
+
+
+def me_phase(c, h):
+    return c.get("/api/me", headers=h).json()["phase"]
+
+
+def place(c, h, n):
+    r = c.post("/api/submissions", json={**SUB, "id": f"sub-turn-{n:04d}"}, headers=h)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_place_then_remove_then_place_advances_the_turn_each_time(tmp_path, monkeypatch):
+    """Eric, 11/21: "I removed an object I had placed and placed another, but it did not advance the turn". The card's
+    remove is my + taken back (a vote of 0) and a delete is the author's own: neither lowers the turn (R7), so the
+    second placement shows the turn one higher than the first."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    h = {"X-Voter-Id": "voter-aaaaaaaa"}
+    assert me_phase(c, h) == 0
+    one = place(c, h, 1)
+    assert one["phase"] == 0 and me_phase(c, h) == 1
+    assert c.post(f"/api/submissions/{one['id']}/vote", json={"dir": 0}, headers=h).status_code == 200  # the card's remove
+    assert me_phase(c, h) == 1
+    two = place(c, h, 2)
+    assert two["phase"] == 1 and me_phase(c, h) == 2
+    assert c.delete(f"/api/submissions/{two['id']}", headers=h).status_code == 204  # the author's delete
+    assert me_phase(c, h) == 2
+    three = place(c, h, 3)
+    assert three["phase"] == 2 and me_phase(c, h) == 3
+
+
+def test_place_undo_redo_by_the_route_the_page_calls(tmp_path, monkeypatch):
+    c, _ = make_client(tmp_path, monkeypatch)
+    for h in ({"X-Voter-Id": "voter-aaaaaaaa"},):
+        one = place(c, h, 1)
+        r = c.put(f"/api/submissions/{one['id']}/placement", json={"active": False}, headers=h)
+        assert r.status_code == 200 and r.json()["phase"] == 0 and me_phase(c, h) == 0
+        r = c.put(f"/api/submissions/{one['id']}/placement", json={"active": True}, headers=h)
+        assert r.status_code == 200 and r.json()["phase"] == 1 and me_phase(c, h) == 1
+
+
+@pytest.mark.parametrize("email", ["boss@example.org", "visitor@example.org"])
+def test_a_signed_in_visitor_and_an_admin_count_turns_the_same_way(tmp_path, monkeypatch, email):
+    """The preview is tried signed in with the stand-in route, as an admin (boss@example.org): place, remove, place, then
+    Undo and Redo of the last placement take the turn 1, 1, 2, 1, 2 with no refusal (R1, R6, R7)."""
+    from urllib.parse import parse_qs, urlsplit
+    monkeypatch.setenv("EXIT12N_FAKE_AUTH", "1")
+    monkeypatch.setenv("EXIT12N_SESSION_SECRET", "x" * 40)
+    monkeypatch.setenv("EXIT12N_ADMIN_EMAILS", "boss@example.org")
+    c, api = make_client(tmp_path, monkeypatch)
+    import know_the_people as people
+    if not any(getattr(r, "path", "") == "/api/people" for r in api.app.routes):
+        api.app.include_router(people.router)
+    browser = {"X-Voter-Id": "voter-aaaaaaaa"}
+    ticket = c.post("/api/auth/start", headers=browser).json()["ticket"]
+    back = c.get("/api/auth/fake", params={"sub": "turn-1", "ticket": ticket, "email": email}, follow_redirects=False)
+    code = parse_qs(urlsplit(back.headers["location"]).fragment)["signed-in"][0]
+    token = c.post("/api/auth/redeem", json={"code": code}, headers=browser).json()["token"]
+    h = {"X-Voter-Id": "voter-bbbbbbbb", "Authorization": "Bearer " + token}
+    assert c.get("/api/me", headers=h).json()["admin"] is (email == "boss@example.org")
+    turns = []
+    a = place(c, h, 1); turns.append(me_phase(c, h))
+    assert c.post(f"/api/submissions/{a['id']}/vote", json={"dir": 0}, headers=h).status_code == 200; turns.append(me_phase(c, h))
+    b = place(c, h, 2); turns.append(me_phase(c, h))
+    assert c.put(f"/api/submissions/{b['id']}/placement", json={"active": False}, headers=h).status_code == 200; turns.append(me_phase(c, h))
+    assert c.put(f"/api/submissions/{b['id']}/placement", json={"active": True}, headers=h).status_code == 200; turns.append(me_phase(c, h))
+    assert turns == [1, 1, 2, 1, 2] and [a["phase"], b["phase"]] == [0, 1]

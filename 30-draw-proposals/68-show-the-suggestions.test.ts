@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Suggestion } from "./66-word-a-suggestion";
+import { paneHeadHtml, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
 import { actionOf, areaName, dismissedThisSession, inputFrom, listKey, seenAt, suggestionsHtml, type MapFacts } from "./68-show-the-suggestions";
 
 const frame = { left: 0, top: 0, right: 1280, bottom: 800, covered: { left: 8, top: 60, right: 398, bottom: 700 } };
-const noop = { vote() {}, visitArea() {}, takeInstead() {}, link() {} };
+const noop = { random: () => 0, vote() {}, visitArea() {}, takeInstead() {}, link() {} };
 const facts = (over: Partial<MapFacts> = {}): MapFacts => ({ proposals: [], areas: [], frame, nearby: null, openIds: [], dismissed: [], ...over });
 
 describe("what of the map can be seen (Eric, 2026-11-21: \"vote on most voted visible proposal\")", () => {
@@ -26,12 +27,12 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
   const behind = { id: "behind", name: "Lamp", votes: 40, voted: false, at: null };
   const mine = { id: "mine", name: "Path", votes: 50, voted: true, at: { x: 700, y: 300 } };
 
-  it("offers only the proposals in view: the most voted I have not voted for is the one suggested", () => {
+  it("offers only the proposals in view: one I have not voted for is drawn, not the most voted", () => {
     const input = inputFrom(facts({ proposals: [bench, tree, hidden, behind, mine] }));
     expect(input.visible.map((p) => p.id)).toEqual(["bench", "tree", "mine"]);
     expect(input.visible.find((p) => p.id === "mine")?.alreadyVoted).toBe(true);
-    const [first] = chooseSuggestions({ ...input, ...noop });
-    expect(first).toMatchObject({ id: "vote:tree", kind: "vote-top-visible", proposalIds: ["tree"] });
+    const [first] = chooseSuggestions({ ...input, ...noop, random: () => 0.99 });
+    expect(first).toMatchObject({ id: "vote:tree", kind: "vote-in-view", proposalIds: ["tree"] });
   });
   it("leaves the proposal open in the window to its own vote: the next one is suggested", () => {
     const input = inputFrom(facts({ proposals: [bench, tree], openIds: ["tree"] }));
@@ -77,7 +78,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
 });
 
 describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on XYZ with + and −, else Move to XYZ)", () => {
-  const s = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-top-visible", name: "Tree", title: "Vote on Tree", body: "It is the most voted in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
+  const s = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "A proposal in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
   const move = s({ id: "area:a", kind: "go-elsewhere", name: "an area 240 m away", title: "Move to an area 240 m away", body: "Nothing in view.", actionLabel: "Go there", against: undefined });
   const instead = s({ id: "instead:m:b", kind: "vote-identical-instead", title: "Support the nearby proposal instead", body: "Someone proposed a bench 3 m away.", actionLabel: "Vote there instead", against: undefined });
   const link = s({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", body: "Your vote here is only cast if that proposal wins.", actionLabel: "Link my vote", against: undefined });
@@ -85,31 +86,71 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
   it("is nothing when there is nothing to suggest", () => {
     expect(suggestionsHtml([])).toBe("");
   });
-  it("votes: its words, + and − as its two buttons, the close at the end, all on one line", () => {
-    const html = suggestionsHtml([s({})]);
+  it("votes: its words, then the proposal view's vote (− count +, − on the left); the X is the panel header's, in the header", () => {
+    const html = suggestionsHtml([s({ votes: 3 })]);
     expect(html).toMatch(/^<div class="strip-suggest" id="suggestions">/);
-    expect(html).toMatch(/<span class="strip-words" id="suggest-words">Vote on Tree<\/span>/);
-    expect(html).toMatch(/<button type="button" class="strip-btn" id="suggest-plus" data-suggest="0" data-dir="up" title="Vote \+ on Tree" aria-label="Vote \+ on Tree">\+<\/button>/);
-    expect(html).toMatch(/<button type="button" class="strip-btn" id="suggest-minus" data-suggest="0" data-dir="down" title="Vote − on Tree" aria-label="Vote − on Tree">−<\/button>/);
-    expect(html).toMatch(/id="suggest-close"[^>]*aria-label="Not now: do not suggest Tree again"/);
-    expect(html.indexOf("suggest-words")).toBeLessThan(html.indexOf("suggest-plus"));
-    expect(html.indexOf("suggest-plus")).toBeLessThan(html.indexOf("suggest-minus"));
-    expect(html.indexOf("suggest-minus")).toBeLessThan(html.indexOf("suggest-close"));
-    expect(html).not.toContain("<p ");             // no second line: the + and − are the whole of it
+    expect(html).toMatch(/<span class="pane-lead strip-words" id="suggest-words">Vote on Tree<\/span>/);
+    expect(html).toMatch(/<div class="pane-vote" id="suggest-vote" role="group" aria-label="Vote on Tree">/);
+    expect(html).toMatch(/<button type="button" class="btn down" id="suggest-minus" data-suggest="0" data-dir="down" title="Vote − on Tree" aria-label="Vote − on Tree">/);
+    expect(html).toMatch(/<button type="button" class="btn up" id="suggest-plus" data-suggest="0" data-dir="up" title="Vote \+ on Tree" aria-label="Vote \+ on Tree">/);
+    expect(html).toMatch(/<span class="count" id="suggest-count" aria-live="polite">\+3<\/span>/);
+    expect(html).toMatch(/<button type="button" class="icon-btn pane-close" id="suggest-close" title="Not now" aria-label="Not now: do not suggest Tree again">/);
+    const at = (id: string) => html.indexOf(`id="${id}"`);
+    const order = ["suggest-label", "suggest-close", "suggest-words", "suggest-minus", "suggest-count", "suggest-plus"].map(at);   // the header (label, X at the right), the words, then the vote
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(html).not.toContain("strip-btn");
+    expect(html).toMatch(/<h3 class="pane-label strip-label" id="suggest-label">Suggestion<\/h3>/);   // the panes' section label, then the title
+    expect(html.indexOf("suggest-label")).toBeLessThan(html.indexOf("suggest-words"));
+    expect(html).not.toContain("<p ");             // no second line: the vote is the whole of it
+  });
+  it("gives a vote a location button that takes me to the proposal, and no other kind", () => {
+    const html = suggestionsHtml([s({ votes: 3, locate() {} })]);
+    expect(html).toMatch(/<button type="button" class="btn locate" id="suggest-locate" data-suggest="0" title="Go to Tree" aria-label="Go to Tree">\s*<svg/);
+    expect(html.indexOf("suggest-plus")).toBeLessThan(html.indexOf("suggest-locate"));
+    for (const k of [move, instead, link]) expect(suggestionsHtml([k])).not.toContain("suggest-locate");
+  });
+  it("stands the X in the header, on the label's line at the right, not in the row of buttons", () => {
+    const html = suggestionsHtml([s({})]);
+    const head = /<div class="strip-head">([\s\S]*?)<\/div>/.exec(html)![1]!;
+    expect(head).toContain('id="suggest-label"');
+    expect(head).toContain('id="suggest-close"');
+    expect(head.indexOf("suggest-label")).toBeLessThan(head.indexOf("suggest-close"));
+    expect(/<span class="strip-actions">([\s\S]*?)<\/span>/.exec(html)![1]).not.toContain("suggest-close");
+  });
+  it("runs the location button's flight for a vote", async () => {
+    const locate = vi.fn();
+    await actionOf([s({ locate })], "suggest-locate")?.();
+    expect(locate).toHaveBeenCalledOnce();
+    expect(actionOf([s({})], "suggest-locate")).toBeNull();
+  });
+  it("builds the vote and the X with the pane system's own functions: the same markup as the proposal view's", () => {
+    const html = suggestionsHtml([s({ votes: 3 })]);
+    const mine = voteHtml({ id: "suggest-vote", label: "Vote on Tree",
+      down: { id: "suggest-minus", attrs: 'data-suggest="0" data-dir="down"', title: "Vote − on Tree", aria: "Vote − on Tree" },
+      up: { id: "suggest-plus", attrs: 'data-suggest="0" data-dir="up"', title: "Vote + on Tree", aria: "Vote + on Tree" },
+      count: { id: "suggest-count", text: "+3" } });
+    expect(html).toContain(mine);
+    const head = paneHeadHtml({ title: "T" });
+    const closeOf = (h: string) => /<svg[\s\S]*?<\/svg>/.exec(/<button[^>]*pane-close[^>]*>([\s\S]*?)<\/button>/.exec(h)![1]!)![0];
+    expect(closeOf(html)).toBe(closeOf(head));
+    expect(/<button type="button" class="([^"]*)"[^>]*pane-close|class="(icon-btn pane-close)"/.exec(html)).not.toBeNull();
+  });
+  it("shows no count where the suggestion has none", () => {
+    expect(suggestionsHtml([s({})])).not.toContain('class="count"');
   });
   it("moves: its words and the one button that flies there, no + or −", () => {
     const html = suggestionsHtml([move]);
     expect(html).toContain(">Move to an area 240 m away</span>");
-    expect(html).toMatch(/<button type="button" class="strip-btn" id="suggest-go" data-suggest="0">Go<\/button>/);
+    expect(html).toMatch(/<button type="button" class="btn primary" id="suggest-go" data-suggest="0">Go<\/button>/);
     expect(html).not.toContain("suggest-plus");
     expect(html).not.toContain("suggest-minus");
     expect(html).toContain('id="suggest-close"');
   });
   it("keeps the words of a nearby proposal's answers, and says what happens on a quiet second line", () => {
     const a = suggestionsHtml([instead]);
-    expect(a).toMatch(/<span class="strip-words" id="suggest-words" role="status" aria-live="polite">Support the nearby proposal instead<\/span>/);
+    expect(a).toMatch(/<span class="pane-lead strip-words" id="suggest-words" role="status" aria-live="polite">Support the nearby proposal instead<\/span>/);
     expect(a).toMatch(/id="suggest-take" data-suggest="0">Vote there instead</);
-    expect(a).toContain('<p class="strip-why">Someone proposed a bench 3 m away.</p>');
+    expect(a).toContain('<p class="pane-hint strip-why">Someone proposed a bench 3 m away.</p>');
     const b = suggestionsHtml([link]);
     expect(b).toMatch(/id="suggest-link" data-suggest="0">Link my vote</);
     expect(b).toContain("Your vote here is only cast if that proposal wins.");
@@ -126,7 +167,6 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(html).not.toContain("Suggested");
     expect(html).not.toContain("suggest-keep");
     expect(html).not.toContain("pane-row");
-    expect(html).not.toContain("primary");
   });
   it("escapes a proposal's name", () => {
     expect(suggestionsHtml([s({ name: "<b>x</b>", title: "Vote on <b>x</b>" })])).toContain("Vote on &lt;b&gt;x&lt;/b&gt;");
@@ -141,7 +181,7 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
 
 describe("what a press on the strip does", () => {
   const calls: string[] = [];
-  const make = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-top-visible", name: "Tree", title: "Vote on Tree", body: "", actionLabel: "Add my vote", proposalIds: ["t"], run: () => { calls.push("plus"); }, against: () => { calls.push("minus"); }, ...over });
+  const make = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "", actionLabel: "Add my vote", proposalIds: ["t"], run: () => { calls.push("plus"); }, against: () => { calls.push("minus"); }, ...over });
   it("runs the + for the + and the − for the −: the vote path the proposal's own buttons take", async () => {
     calls.length = 0;
     const list = [make({})];

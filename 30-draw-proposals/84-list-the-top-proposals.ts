@@ -53,9 +53,9 @@ export function topListHtml(rows: readonly { id: string; name: string; net: numb
     + `<span class="name">${escapeHtml(r.name)}</span><span class="count">${countWords(r.net)}</span></button></li>`).join("")}</ol>`;
 }
 
-/** A count with its inherited joint votes: "+5, 2 inherited". */
+/** A count with its linked votes: "+5, 2 linked". */
 export function inheritedWords(net: number, inherited: number): string {
-  return inherited > 0 ? `${countWords(net)}, ${inherited} inherited` : countWords(net);
+  return inherited > 0 ? `${countWords(net)}, ${inherited} linked` : countWords(net);
 }
 
 /** The word the page shows for a phase (under the hood it is a phase; Eric, 2026-11-21: "maybe there's a better way to

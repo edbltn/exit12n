@@ -1,21 +1,56 @@
 import { describe, expect, it, vi } from "vitest";
 import { chooseSuggestions, type SuggestionInput } from "./67-choose-the-suggestions";
-const make = (): SuggestionInput => ({ visible: [], areas: [], currentAreaIds: [], vote: vi.fn(), visitArea: vi.fn(), takeInstead: vi.fn(), link: vi.fn() });
+const first = () => 0;
+const make = (): SuggestionInput => ({ visible: [], areas: [], currentAreaIds: [], random: first, vote: vi.fn(), visitArea: vi.fn(), takeInstead: vi.fn(), link: vi.fn() });
 describe("chooseSuggestions", () => {
-  it("puts the most voted visible proposal first, including zero votes", async () => {
+  it("draws the vote suggestion from what is in view, whatever its votes, including zero votes", async () => {
     const input = { ...make(), visible: [{ id: "a", name: "Bench", votes: 0 }, { id: "b", name: "Tree", votes: 3 }] };
-    const [s] = chooseSuggestions(input); expect(s?.kind).toBe("vote-top-visible"); expect(s?.proposalIds).toEqual(["b"]);
-    await s?.run(); expect(input.vote).toHaveBeenCalledWith("b", 1);
-    expect(chooseSuggestions({ ...input, visible: input.visible.slice(0, 1) })[0]?.proposalIds).toEqual(["a"]);
+    const [s] = chooseSuggestions(input); expect(s?.kind).toBe("vote-in-view"); expect(s?.proposalIds).toEqual(["a"]);
+    await s?.run(); expect(input.vote).toHaveBeenCalledWith("a", 1);
+    expect(chooseSuggestions({ ...input, visible: input.visible.slice(1) })[0]?.proposalIds).toEqual(["b"]);
   });
   it("words the vote as Vote on <name> with + and − as its two options (the strip, Eric, 11/21)", async () => {
     const input = { ...make(), visible: [{ id: "b", name: "Tree", votes: 3 }] };
     const [s] = chooseSuggestions(input);
-    expect(s).toMatchObject({ kind: "vote-top-visible", name: "Tree", title: "Vote on Tree" });
+    expect(s).toMatchObject({ kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "A proposal in view that you have not voted on. + backs it, − is against it." });
     await s?.run(); await s?.against?.();
     expect(input.vote).toHaveBeenNthCalledWith(1, "b", 1);   // + and − take the one vote path the proposal's own buttons take
     expect(input.vote).toHaveBeenNthCalledWith(2, "b", -1);
   });
+});
+const five = ["a", "b", "c", "d", "e"].map((id, i) => ({ id, name: id.toUpperCase(), votes: [0, 1, 7, 40, 900][i]! }));
+const picked = (over: Partial<SuggestionInput>) => chooseSuggestions({ ...make(), visible: five, ...over })[0]?.proposalIds[0];
+describe("the vote suggestion is drawn at random (Eric, 11/21: \"If it's a vote suggestion, please randomize it\")", () => {
+  it("can draw the first, a middle and the last eligible proposal", () => {
+    expect(picked({ random: () => 0 })).toBe("a");
+    expect(picked({ random: () => 0.5 })).toBe("c");
+    expect(picked({ random: () => 0.999999 })).toBe("e");
+  });
+  it("gives every proposal the same chance whatever its votes: 3,000 draws on five very different counts", () => {
+    let seed = 12345;
+    const random = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    const tally: Record<string, number> = {};
+    for (let i = 0; i < 3000; i++) { const id = picked({ random })!; tally[id] = (tally[id] ?? 0) + 1; }
+    for (const id of ["a", "b", "c", "d", "e"]) { const share = (tally[id] ?? 0) / 3000; expect(share, id).toBeGreaterThan(0.15); expect(share, id).toBeLessThan(0.25); }
+  });
+  it("is the same draw whatever order the proposals come in", () => {
+    expect(picked({ random: () => 0.5, visible: [...five].reverse() })).toBe("c");
+  });
+  it("never draws one I voted on, one I closed, or one out of view", () => {
+    const visible = [{ ...five[0]!, alreadyVoted: true }, five[1]!, five[2]!, five[3]!];   // e is not in view
+    for (const r of [0, 0.34, 0.67, 0.999]) expect(["b", "c"]).toContain(picked({ visible, random: () => r, dismissedIds: ["vote:d"] }));
+  });
+  it("holds the pick: the same one stays while it is eligible, in any order and whatever the random source says", () => {
+    expect(picked({ heldId: "d", random: () => 0 })).toBe("d");
+    expect(picked({ heldId: "d", random: () => 0.9, visible: [...five].reverse() })).toBe("d");
+  });
+  it("draws again only when the held one is no longer eligible", () => {
+    expect(picked({ heldId: "d", random: () => 0, dismissedIds: ["vote:d"] })).toBe("a");
+    expect(picked({ heldId: "d", random: () => 0, visible: five.filter((p) => p.id !== "d") })).toBe("a");
+    expect(picked({ heldId: "d", random: () => 0, visible: five.map((p) => p.id === "d" ? { ...p, alreadyVoted: true } : p) })).toBe("a");
+  });
+});
+describe("chooseSuggestions, the rest", () => {
   it("visits a different proposal-bearing indexed area only when none is visible", async () => {
     const input = { ...make(), currentAreaIds: ["here"], areas: [{ id: "here", name: "Here", proposalIds: ["a"], distanceM: 0 }, { id: "empty", name: "Empty", proposalIds: [], distanceM: 1 }, { id: "next", name: "Next", proposalIds: ["b"], distanceM: 20 }] };
     const [s] = chooseSuggestions(input); expect(s?.kind).toBe("go-elsewhere"); expect(s?.against).toBeUndefined(); expect(s).toMatchObject({ name: "Next", title: "Move to Next" }); await s?.run(); expect(input.visitArea).toHaveBeenCalledWith("next");

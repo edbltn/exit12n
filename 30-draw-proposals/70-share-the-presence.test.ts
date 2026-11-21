@@ -90,7 +90,6 @@ describe("reconnecting", () => {
 import { afterEach, beforeEach, vi } from "vitest";
 import { Scene } from "three";
 import { POLL, refreshDelayMs, sharePresence, type SocketLike } from "./70-share-the-presence";
-import type { LiveState } from "@show-the-ground/70-lay-out-the-chrome";
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -113,14 +112,14 @@ function channelOnAFakeSocket(random?: () => number) {
   const ground = {
     scene: new Scene(), camera, canvas: { clientHeight: 800 } as HTMLCanvasElement, requestRender: () => {}, surfaceHeightAt: () => 10,
     rig: { pose: { x: 0, y: 0, distance: 200 }, focusZ: 10 }, onFrame: () => () => {},
-    controls: { setLive: vi.fn<(state: LiveState) => void>() },
+    controls: {},
   };
   const app = { report: (e: unknown) => { throw e; }, on: () => () => {} };
   const setPollMs = vi.fn<(ms: number) => void>(), refresh = vi.fn(async () => {});
   const presence = sharePresence(app as never, ground as never, { submissions: () => [], setPollMs, refresh }, {
     name: "Maya", url: "ws://test/api/live", open: () => { const s = new FakeSocket(); sockets.push(s); return s; }, random,
   });
-  return { presence, sockets, setPollMs, refresh, stats: presence.stats, setLive: ground.controls.setLive };
+  return { presence, sockets, setPollMs, refresh, stats: presence.stats };
 }
 
 describe("the channel, on a fake socket", () => {
@@ -128,7 +127,7 @@ describe("the channel, on a fake socket", () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it("polls faster while the room says it is degraded, and re-reads once on its resync", async () => {
-    const { presence, sockets, setPollMs, refresh, setLive } = channelOnAFakeSocket();
+    const { presence, sockets, setPollMs, refresh } = channelOnAFakeSocket();
     const ws = sockets[0]!;
     ws.open();
     expect(setPollMs).toHaveBeenLastCalledWith(POLL.open);
@@ -139,11 +138,9 @@ describe("the channel, on a fake socket", () => {
     expect(presence.stats.degraded).toBe(true);
     ws.hear({ t: "ping", degraded: true });
     expect(setPollMs).toHaveBeenCalledTimes(2); // said once, not on every ping
-    expect(setLive.mock.calls.map(([s]) => s)).toEqual(["live", "degraded"]); // the toolbar's dot follows
     ws.hear({ t: "resync" });
     expect(setPollMs).toHaveBeenLastCalledWith(POLL.open);
     expect(presence.stats.degraded).toBe(false);
-    expect(setLive).toHaveBeenLastCalledWith("live");
     await vi.advanceTimersByTimeAsync(TICK.refreshDebounceMs + TICK.refreshJitterMs + 1);
     expect(refresh).toHaveBeenCalledTimes(2);
     ws.hear({ t: "ping" });
@@ -153,7 +150,7 @@ describe("the channel, on a fake socket", () => {
   });
 
   it("says live or offline as the socket closes and reopens, clearing the ghosts in between", async () => {
-    const { presence, sockets, setPollMs, stats, setLive } = channelOnAFakeSocket();
+    const { presence, sockets, setPollMs, stats } = channelOnAFakeSocket();
     const ws = sockets[0]!;
     expect(stats.connected).toBe(false);
     ws.open();
@@ -164,16 +161,13 @@ describe("the channel, on a fake socket", () => {
     expect(stats.connected).toBe(false);
     expect(stats.ghosts).toBe(0);
     expect(setPollMs).toHaveBeenLastCalledWith(POLL.closed);
-    expect(setLive.mock.calls.map(([s]) => s)).toEqual(["live", "offline"]); // the toolbar's dot says so
     await vi.advanceTimersByTimeAsync(3000); // a socket that did not last reconnects after 2 s ±20 %
     expect(sockets).toHaveLength(2);
     sockets[1]!.open();
     expect(stats.connected).toBe(true);
     expect(setPollMs).toHaveBeenLastCalledWith(POLL.open);
-    expect(setLive).toHaveBeenLastCalledWith("live");
     presence.close();
     expect(stats.connected).toBe(false);
-    expect(setLive).toHaveBeenLastCalledWith("offline");
   });
 });
 

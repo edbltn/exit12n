@@ -2256,3 +2256,387 @@ describe("the proposals a suggestion in the window is about (68)", () => {
     expect(changes).toHaveLength(2);
   });
 });
+
+describe("the undo and redo stacks through a reload (Eric, 2026-11-21: \"now I can't undo\")", () => {
+  const oak: Thing = { kind: "tree", id: "tree:10.0:20.0", label: "tree", x: 10, y: 20, radiusM: 4, heightM: 12, species: "Quercus rubra" };
+  const rowOf = async (store: { list(): Promise<Submission[]> }, id: string) => (await store.list()).find((s) => s.id === id);
+  /** What the page writes down, as the browser would hold it: through JSON, nothing shared with the tool. */
+  const writtenDown = (t: DrawingTool): unknown => JSON.parse(JSON.stringify(t.savedActions()));
+  /** The page again after a reload: a new tool on the same store, the list taken, the stacks restored. */
+  async function reloaded(store: MemoryStore, written: unknown) {
+    const next = mine({ store });
+    next.t.absorb(await store.list());
+    next.t.absorbJoints(await store.joints());
+    const restored = next.t.restoreActions(written);
+    return { ...next, restored };
+  }
+  async function benchAt(t: DrawingTool, x = 10, y = 20) {
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    return t.placeDot(at(x, y));
+  }
+
+  it("keeps a placement's Undo and Redo: after the reload Undo hides it, Redo shows it again", async () => {
+    const { t, store } = mine();
+    const b = await benchAt(t);
+    const { t: after, restored } = await reloaded(store, writtenDown(t));
+    expect(restored).toBe(1);
+    expect(after.history.undoLabel()).toBe("place Bench");
+    expect(after.history.top()).toMatchObject({ kind: "place", ids: [b.id], fade: { id: b.id, undo: "out", redo: "in" } });
+    expect((await after.history.undo()).did).toBe("done");
+    expect((await rowOf(store, b.id))?.votes).toEqual([]);
+    expect(after.visible()).toEqual([]);
+    expect(after.history.redoLabel()).toBe("place Bench");
+    expect((await after.history.redo()).did).toBe("done");
+    expect((await rowOf(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+    expect(after.selectedId).toBe(b.id);
+  });
+
+  it("keeps the redo stack too, in order, after an undo before the reload", async () => {
+    const { t, store } = mine();
+    const a = await benchAt(t, 10, 20), b = await benchAt(t, 30, 20);
+    await t.history.undo(); await t.history.undo();
+    const { t: after } = await reloaded(store, writtenDown(t));
+    expect(after.history.canUndo()).toBe(false);
+    expect(after.history.redoLabel()).toBe("place Bench");
+    await after.history.redo();
+    expect(after.selectedId).toBe(a.id); // the first placement is redone first
+    await after.history.redo();
+    expect(after.selectedId).toBe(b.id);
+  });
+
+  it("drops an entry whose row is gone and keeps the others, in their order", async () => {
+    const { t, store } = mine();
+    const a = await benchAt(t, 10, 20), b = await benchAt(t, 30, 20), c = await benchAt(t, 50, 20);
+    await store.remove(b.id);
+    const { t: after, restored } = await reloaded(store, writtenDown(t));
+    expect(restored).toBe(2);
+    await after.history.undo();
+    expect((await rowOf(store, c.id))?.votes).toEqual([]);
+    await after.history.undo();
+    expect((await rowOf(store, a.id))?.votes).toEqual([]);
+    expect(after.history.canUndo()).toBe(false);
+  });
+
+  it("takes a vote back, a note and a resize back after a reload", async () => {
+    const { t, store } = mine();
+    await store.add({ id: "t1", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#000", coords: [[10, 20, 0]], authorId: "them", votes: [{ voterId: "them", dir: 1 }], createdAt: 1 });
+    t.absorb(await store.list());
+    await t.voteOn("t1", 1);
+    const f = await (async () => { t.setMode("place"); await t.setStyle({ typeId: "food-truck" }); return t.placeDot(at(40, 20)); })();
+    await t.setStyle({ widthM: 3 });
+    await t.setNote("by the shade");
+    const { t: after } = await reloaded(store, writtenDown(t));
+    expect(after.history.undoLabel()).toBe(`edit the note on Food truck`);
+    await after.history.undo();
+    expect((await rowOf(store, f.id))?.note ?? null).toBeNull();
+    expect(after.history.undoLabel()).toBe("resize Food truck");
+    const widthBefore = (await rowOf(store, f.id))!.widthM;
+    await after.history.undo();
+    expect((await rowOf(store, f.id))!.widthM).not.toBe(widthBefore);
+    await after.history.redo();
+    expect((await rowOf(store, f.id))!.widthM).toBe(widthBefore);
+    await after.history.undo(); // the note's turn is behind us; back to the resize
+    await after.history.undo(); // the placement
+    await after.history.undo(); // the vote
+    expect((await rowOf(store, "t1"))!.votes.some((v) => v.voterId === "me")).toBe(false);
+  });
+
+  it("takes a withdrawal back after a reload (my + taken back, shown again by Undo)", async () => {
+    const { t, store } = mine();
+    const b = await benchAt(t);
+    t.selectIds([b.id]);
+    await t.withdrawSelected();
+    const { t: after } = await reloaded(store, writtenDown(t));
+    expect(after.history.undoLabel()).toBe("take your + back from Bench");
+    await after.history.undo();
+    expect((await rowOf(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+    expect(after.selectedId).toBe(b.id);
+  });
+
+  it("takes a vote on a thing that is there back after a reload", async () => {
+    const { t, store } = mine();
+    t.selectExisting(oak);
+    await t.voteOnThing(oak, -1);
+    const { t: after } = await reloaded(store, writtenDown(t));
+    expect(after.history.undoLabel()).toBe("vote to remove Tree");
+    expect(after.thingVote(oak)).toBe(-1);
+    await after.history.undo();
+    expect(after.thingVote(oak)).toBe(0);
+    await after.history.redo();
+    expect(after.thingVote(oak)).toBe(-1);
+  });
+
+  it("undoes a joint vote, a link and a take after a reload", async () => {
+    const { t, store } = mine();
+    const a = await t.placeDot(at(10, 20)), b = await theirBench(store, "n1", 11, 20), c = await theirBench(store, "n2", 12, 21);
+    t.absorb(await store.list());
+    await t.voteJoint([a.id, b.id, c.id], [b.id], 1);
+    await t.linkVote(a.id, b.id);
+    const { t: after } = await reloaded(store, writtenDown(t));
+    expect(after.history.top()).toMatchObject({ kind: "joint-vote" });
+    await after.history.undo(); // the link
+    expect((await rowOf(store, a.id))?.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    await after.history.redo();
+    expect((await rowOf(store, a.id))?.votes).toEqual([]);
+    const taker = mine();
+    await taker.store.add({ id: "t9", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#000", coords: [[60, 20, 0]], authorId: "them", votes: [{ voterId: "them", dir: 1 }], createdAt: 1 });
+    taker.t.absorb(await taker.store.list());
+    taker.t.setMode("place"); await taker.t.setStyle({ typeId: "add-bench" });
+    const m = await taker.t.placeDot(at(60.5, 20));
+    await taker.t.takeInstead(m.id, "t9");
+    const { t: again } = await reloaded(taker.store, writtenDown(taker.t));
+    expect(again.history.top()).toMatchObject({ kind: "take", ids: [m.id, "t9"] });
+    await again.history.undo();
+    expect((await rowOf(taker.store, m.id))?.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+  });
+
+  it("does not write down an entry whose write is still on its way, and writes it once it has landed", async () => {
+    const { t, store } = mine();
+    let land!: () => void;
+    const slow = store.add.bind(store);
+    store.add = (s) => new Promise((resolve) => { land = () => { void slow(s).then(resolve); }; });
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const placing = t.placeDot(at(10, 20));
+    expect((t.savedActions() as { done: unknown[] }).done).toEqual([]);
+    land();
+    await placing;
+    expect((t.savedActions() as { done: unknown[] }).done).toHaveLength(1);
+  });
+
+  it("tells the page when an entry's write has landed, so it can write the entry down", async () => {
+    const { t, store } = mine();
+    let heard = 0;
+    t.history.onChange(() => { heard++; });
+    let land!: () => void;
+    const slow = store.add.bind(store);
+    store.add = (s) => new Promise((resolve) => { land = () => { void slow(s).then(resolve); }; });
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const placing = t.placeDot(at(10, 20));
+    const during = heard;
+    land();
+    await placing;
+    await Promise.resolve();
+    expect(heard).toBeGreaterThan(during);
+  });
+
+  it("restores nothing, and does not throw, from what is not a saved history", async () => {
+    const { t, store } = mine();
+    await benchAt(t);
+    for (const bad of [undefined, null, 4, "x", [], {}, { done: "no" }, { done: [{ label: "x", recipe: { t: "vote" } }] }]) {
+      const fresh = mine({ store });
+      fresh.t.absorb(await store.list());
+      expect(() => fresh.t.restoreActions(bad)).not.toThrow();
+      expect(fresh.t.history.canUndo()).toBe(false);
+    }
+  });
+
+  it("restores what it can of a history whose entries are partly stale or damaged", async () => {
+    const { t, store } = mine();
+    const a = await benchAt(t, 10, 20);
+    const written = writtenDown(t) as { done: unknown[] };
+    written.done.unshift({ label: "damaged", recipe: { t: "teleport" } });
+    written.done.push({ label: "stale", recipe: { t: "vote", id: "no-such-row", was: 0, dir: 1 } });
+    const { t: after, restored } = await reloaded(store, written);
+    expect(restored).toBe(1);
+    expect(after.history.top()).toMatchObject({ ids: [a.id] });
+  });
+});
+
+describe("the nearby proposal's offer through a reload (Eric, 2026-11-21: \"I also lost the modal that said vote on the nearby proposal instead\")", () => {
+  async function offered() {
+    const first = mine();
+    await theirBench(first.store, "t1", 10, 20); await first.store.vote("t1", "them", 1);
+    first.t.absorb(await first.store.list());
+    first.t.setMode("place"); await first.t.setStyle({ typeId: "add-bench" });
+    const m = await first.t.placeDot(at(10.5, 20));
+    return { ...first, m };
+  }
+  /** The page again on the same store: what was written is read back through JSON. */
+  async function reloaded(store: MemoryStore, written: unknown) {
+    const next = mine({ store });
+    next.t.absorb(await store.list());
+    return { ...next, restored: next.t.restoreOffer(JSON.parse(JSON.stringify(written))) };
+  }
+
+  it("keeps the offer on screen: after the reload it is the same offer, for the same two proposals, shown again", async () => {
+    const { t, store, m } = await offered();
+    const written = t.keptOffer();
+    expect(written).toMatchObject({ mineId: m.id, targetId: "t1", targetVotes: 1 });
+    const { t: after, suggestions, restored } = await reloaded(store, written);
+    expect(restored).toBe(true);
+    expect(after.suggestion).toMatchObject({ mineId: m.id, targetId: "t1", targetVotes: 1 });
+    expect(suggestions.at(-1)).toMatchObject({ mineId: m.id, targetId: "t1" });
+  });
+
+  it("gives it a full 12 s again, and goes by itself after them", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, store } = await offered();
+      const written = t.keptOffer();
+      vi.advanceTimersByTime(5000);
+      const { t: after } = await reloaded(store, written);
+      expect(after.suggestion).not.toBeNull();
+      vi.advanceTimersByTime(SUGGEST_MS - 1);
+      expect(after.suggestion).not.toBeNull();
+      vi.advanceTimersByTime(2);
+      expect(after.suggestion).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("says it was restored, so the camera is not flown there a second time", async () => {
+    const { t, store } = await offered();
+    const written = t.keptOffer();
+    const heard: boolean[] = [];
+    const next = mine({ store, onSuggestion: (_s, restored) => { heard.push(!!restored); } });
+    next.t.absorb(await store.list());
+    expect(next.t.restoreOffer(JSON.parse(JSON.stringify(written)))).toBe(true);
+    expect(heard).toEqual([true]);
+  });
+
+  it("is nothing once it was answered: kept as mine, taken, or any other action ends it", async () => {
+    const { t } = await offered();
+    t.dismissSuggestion();
+    expect(t.keptOffer()).toBeNull();
+  });
+
+  it("is dropped when the proposal it points at is gone, when mine is, or when I am already for the other", async () => {
+    const { t, store, m } = await offered();
+    const written = t.keptOffer();
+    store.admin = true;
+    await store.adminDelete("t1");
+    expect((await reloaded(store, written)).restored).toBe(false);
+    const again = await offered();
+    await again.store.remove(again.m.id);
+    expect((await reloaded(again.store, again.t.keptOffer())).restored).toBe(false);
+    const voted = await offered();
+    await voted.store.vote("t1", "me", 1);
+    expect((await reloaded(voted.store, voted.t.keptOffer())).restored).toBe(false);
+    void m;
+  });
+
+  it("is dropped when it is old (the page was left alone), and when it is not an offer at all", async () => {
+    const { t, store } = await offered();
+    const old = { ...t.keptOffer()!, savedAt: Date.now() - 10 * 60_000 };
+    expect((await reloaded(store, old)).restored).toBe(false);
+    for (const bad of [undefined, null, 3, "x", {}, { mineId: "a" }, [], { mineId: "a", targetId: "b", distanceM: "x", targetVotes: 1, savedAt: 1 }]) {
+      const fresh = mine({ store });
+      fresh.t.absorb(await store.list());
+      expect(() => fresh.t.restoreOffer(bad)).not.toThrow();
+      expect(fresh.t.restoreOffer(bad)).toBe(false);
+      expect(fresh.t.suggestion).toBeNull();
+    }
+  });
+});
+
+describe("moving a placed shape from where it was grabbed", () => {
+  it("carries the shape by the grab's offset, so it does not jump to the pointer", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    await t.setStyle({ typeId: "food-truck" });
+    const dot = await t.placeDot(at(10, 10));
+    expect(t.beginMove(dot.id, at(12, 9))).toBe(true); // grabbed 2 m east and 1 m south of its middle
+    t.moveTo(at(22, 19));
+    expect(t.selected()!.coords[0]![0]).toBeCloseTo(20, 6);
+    expect(t.selected()!.coords[0]![1]).toBeCloseTo(20, 6);
+    expect((await store.list())[0]!.coords[0]).toEqual([10, 10, 0]); // not saved mid-drag
+    await t.endMove();
+    expect((await store.list())[0]!.coords[0]![0]).toBeCloseTo(20, 6);
+  });
+  it("stops at the editable area's edge by where the shape would stand, not where the pointer is", async () => {
+    const { t } = tool();
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 10));
+    t.beginMove(dot.id, at(5, 10)); // grabbed 5 m west of the middle
+    t.moveTo(at(97, 10)); // the pointer is inside, the shape would stand at 102: outside
+    await t.endMove();
+    expect(t.selected()!.coords[0]![0]).toBeCloseTo(10, 6);
+  });
+  it("saves one undoable move per release (a press that never moved saves nothing)", async () => {
+    const { t, store } = tool();
+    t.setMode("place");
+    const dot = await t.placeDot(at(10, 10));
+    t.beginMove(dot.id, at(10, 10));
+    t.moveTo(at(11, 10)); t.moveTo(at(15, 10)); t.moveTo(at(30, 10));
+    await t.endMove();
+    expect((await store.list())[0]!.coords[0]![0]).toBeCloseTo(30, 6);
+    t.beginMove(dot.id, at(30, 10));
+    expect(await t.endMove()).toBeNull();
+  });
+});
+
+describe("the turn follows my placements (Eric, 11/21: place, remove, place did not advance it; redo failed)", () => {
+  const meOf = async (store: MemoryStore) => (await store.me()).phase;
+  async function putDown(t: DrawingTool, x: number) {
+    t.setMode("place");
+    await t.setStyle({ typeId: "add-bench" });
+    return t.placeDot(at(x, 20));
+  }
+
+  it("is one higher after each placement though the one before was taken back with its +, or deleted", async () => {
+    const { t, store } = mine();
+    const seen: number[] = [];
+    const note = async () => { seen.push(t.myPhase()); expect(t.myPhase()).toBe(await meOf(store)); };
+    await note();
+    await putDown(t, 10); await note();
+    await t.withdrawSelected(); await note();             // the card's + pressed again
+    await putDown(t, 30); await note();
+    await t.withdrawSelected(-1); await note();           // the card's − on mine
+    await putDown(t, 50); await note();
+    const last = t.selectedId!;
+    await t.removeSelected(); await note();               // a delete of one I placed
+    await putDown(t, 70); await note();
+    expect(seen).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+    void last;
+  });
+
+  it("goes down by one with the Undo of a placement and up by one with its Redo, and only then", async () => {
+    const { t, store } = mine();
+    await putDown(t, 10);
+    await t.history.undo();
+    expect([t.myPhase(), await meOf(store)]).toEqual([0, 0]);
+    await t.history.redo();
+    expect([t.myPhase(), await meOf(store)]).toEqual([1, 1]);
+  });
+
+  it("keeps a Redo the web server could not take for another try, the turn where it was, until one goes through", async () => {
+    const { t, store } = mine();
+    await putDown(t, 10);
+    await t.history.undo();
+    const real = store.placement.bind(store);
+    let refuse = 2;
+    store.placement = async (id, active) => { if (refuse-- > 0) throw new TypeError("Failed to fetch"); return real(id, active); };
+    await expect(t.history.redo()).rejects.toThrow("Failed to fetch");
+    expect(t.history.canRedo()).toBe(true);
+    expect(t.history.redoLabel()).toBe("place Bench");
+    expect(t.myPhase()).toBe(0);
+    await expect(t.history.redo()).rejects.toThrow("Failed to fetch");
+    expect(t.history.canRedo()).toBe(true);
+    await t.history.redo();
+    expect([t.myPhase(), await meOf(store), t.history.canRedo(), t.history.canUndo()]).toEqual([1, 1, false, true]);
+  });
+
+  it("is not set back by a /me answer asked before a placement landed, but is by one asked after it", async () => {
+    const { t, store } = mine();
+    const asked = Date.now() - 5;                          // my poll asked /me, which said 0 ...
+    await putDown(t, 10);                                  // ... and meanwhile I placed
+    expect(t.myPhase()).toBe(1);
+    t.absorbMe({ ...(await store.me()), phase: 0, placementIds: [] }, asked);
+    expect(t.myPhase()).toBe(1);                           // the late, old answer changes nothing
+    t.absorbMe({ ...(await store.me()), phase: 0, placementIds: [] }, t.lastChangeAt + 1);
+    expect(t.myPhase()).toBe(0);                           // a fresh answer is the truth (another tab's Undo)
+  });
+
+  it("is not set back by a /me answer while a placement is still on its way", async () => {
+    const { t, store } = mine();
+    const realAdd = store.add.bind(store);
+    let release!: () => void;
+    store.add = (s) => new Promise<Submission>((resolve) => { release = () => resolve(realAdd(s)); });
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const placing = t.placeDot(at(10, 20));
+    await Promise.resolve();
+    t.absorbMe({ ...(await store.me()), phase: 0, placementIds: [] }, Date.now() + 1000);
+    release();
+    await placing;
+    expect(t.myPhase()).toBe(1);
+  });
+});

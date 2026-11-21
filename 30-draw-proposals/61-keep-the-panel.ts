@@ -130,6 +130,38 @@ const goIn = (t: Trail, dir: -1 | 1, exists: Exists): Trail | null => { const i 
 export const backIn = (t: Trail, exists: Exists): Trail | null => goIn(t, -1, exists);
 export const forwardIn = (t: Trail, exists: Exists): Trail | null => goIn(t, 1, exists);
 
+/** A trail as plain data for the tab's session storage: a state not known (`undefined`, from before a reload) is "?". */
+export interface SavedTrail { entries: (PanelView | null | "?")[]; at: number }
+export function writeTrail(t: Trail): SavedTrail { return { entries: t.entries.map((e) => (e === undefined ? "?" : e)), at: t.at }; }
+
+const isId = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 200;
+function readView(x: unknown): PanelView | undefined {
+  if (!x || typeof x !== "object") return undefined;
+  const v = x as Record<string, unknown>;
+  switch (v.kind) {
+    case "proposal": return isId(v.id) ? { kind: "proposal", id: v.id } : undefined;
+    case "joint": return Array.isArray(v.ids) && v.ids.length >= 2 && v.ids.length <= 50 && v.ids.every(isId) ? { kind: "joint", ids: [...v.ids] as string[] } : undefined;
+    case "top": return v.phase === null || (typeof v.phase === "number" && Number.isInteger(v.phase) && v.phase >= 0) ? { kind: "top", phase: v.phase } : undefined;
+    case "mine": case "sign-in": case "account": case "menu": case "about": case "help": return { kind: v.kind };
+    default: return undefined;
+  }
+}
+/** The trail a reload left, if it is the trail of the entry the browser has the page on (`idx`, showing `view`): its
+ *  states before and after the shown one are then known, which a reload alone forgets. Null for anything that is not
+ *  that (the page then starts as it always did). */
+export function readTrail(raw: unknown, idx: number, view: PanelView | null): Trail | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { entries, at } = raw as { entries?: unknown; at?: unknown };
+  if (!Array.isArray(entries) || typeof at !== "number" || !Number.isInteger(at) || at !== idx || at < 0 || at >= entries.length || entries.length > 200) return null;
+  const out: (PanelView | null | undefined)[] = [];
+  for (const e of entries) {
+    if (e === "?") out.push(undefined);
+    else if (e === null) out.push(null);
+    else { const v = readView(e); if (!v) return null; out.push(v); }
+  }
+  return sameView(out[at] ?? null, view) ? { entries: out, at } : null;
+}
+
 /** What `history` offers the stack (the browser's, or a fake). */
 export interface HistoryLike {
   readonly state: unknown;
@@ -150,9 +182,13 @@ type Listener = (view: PanelView | null, cause: "open" | "pop") => void;
  *  ‹ › are one stack. The × is a state of its own (the bare map), never a step back. `pop()` is for the page's popstate. */
 export class PanelStack {
   private trail: Trail = startTrail(null);
+  /** Write the trail down where a reload can read it (the tab's session storage); never lets a failure reach the panel. */
+  private save(): void { try { this.where.kept?.write(writeTrail(this.trail)); } catch { /* storage off or full: the page remembers */ } }
   private readonly listeners: Listener[] = [];
   private readonly exists: Exists;
-  constructor(private readonly hist: HistoryLike, private readonly where: { href(): string; linkOf(id: string): string | null; idOf(link: string): string | null; exists?: Exists }) { this.exists = (v) => this.where.exists?.(v) ?? true; }
+  constructor(private readonly hist: HistoryLike, private readonly where: { href(): string; linkOf(id: string): string | null; idOf(link: string): string | null; exists?: Exists;
+    /** Where the trail is kept between loads of this tab (session storage; localStorage would hand one tab's states to another). */
+    kept?: { read(): unknown; write(trail: SavedTrail): void } }) { this.exists = (v) => this.where.exists?.(v) ?? true; }
 
   current(): PanelView | null { return this.trail.entries[this.trail.at] ?? null; }
   canBack(): boolean { return canGoIn(this.trail, -1, this.exists); }
@@ -165,10 +201,17 @@ export class PanelStack {
    *  address names, is current. Does not emit: the caller reads the answer. */
   start(): PanelView | null {
     const kept = keptOf(this.hist.state);
-    if (kept) { this.trail = { entries: [...Array<undefined>(kept.idx).fill(undefined), kept.view], at: kept.idx }; return kept.view; }
+    if (kept) {
+      let saved: Trail | null = null;
+      try { saved = readTrail(this.where.kept?.read(), kept.idx, kept.view); } catch { /* storage off */ }
+      this.trail = saved ?? { entries: [...Array<undefined>(kept.idx).fill(undefined), kept.view], at: kept.idx };
+      this.save();
+      return kept.view;
+    }
     const view = viewOfAddress(new URL(this.where.href()).search, this.where.idOf);
     this.trail = startTrail(view);
     this.hist.replaceState({ x12: { idx: 0, view } } satisfies Kept, "");
+    this.save();
     return view;
   }
 
@@ -177,6 +220,7 @@ export class PanelStack {
     const url = addressOf(view, this.where.href(), this.where.linkOf);
     if (how.push === false) { this.trail = replaceIn(this.trail, view); this.hist.replaceState({ x12: { idx: this.trail.at, view } } satisfies Kept, "", url); }
     else { this.trail = openIn(this.trail, view); this.hist.pushState({ x12: { idx: this.trail.at, view } } satisfies Kept, "", url); }
+    this.save();
     this.emit("open");
   }
   /** The current view's address again (a rename changed its slug), in place: no new entry. */
@@ -212,6 +256,7 @@ export class PanelStack {
     while (entries.length <= to) entries.push(undefined);
     entries[to] = view;
     this.trail = { entries, at: to };
+    this.save();
     this.emit("pop");
   }
 }
@@ -239,6 +284,11 @@ export function insetOf(o: { phone: boolean; shown: boolean; side?: "left" | "ri
   if (o.phone) return { left: 0, right: 0, bottom: Math.round(Math.min(o.panelHeight, o.viewHeight)) };
   const w = Math.round(o.panelWidth);
   return o.side === "left" ? { left: w, right: 0, bottom: 0 } : { left: 0, right: w, bottom: 0 };
+}
+
+/** 1 while a sheet covers the foot of the map, else 0: the control gap above a sheet's top edge exists only then (--panel-up, 90). */
+export function panelUp(inset: { left: number; right: number; bottom: number }): 0 | 1 {
+  return inset.bottom > 0 ? 1 : 0;
 }
 
 /** The panel's title for a view (a proposal's is its name, which the caller knows). */
@@ -338,6 +388,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     root.setProperty("--panel-inset-left", `${i.left}px`);
     root.setProperty("--panel-inset-right", `${i.right}px`);
     root.setProperty("--panel-inset-bottom", `${i.bottom}px`);
+    root.setProperty("--panel-up", `${panelUp(i)}`);
   };
   new ResizeObserver(publishInset).observe(rail);
 

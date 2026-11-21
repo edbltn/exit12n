@@ -20,7 +20,7 @@
 // Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
 // and who is for it by name (a change to someone else's is saved as my own version). A drawing
 // whose save failed says "not saved yet" in its card, and one notice beside the status line counts
-// them ("Offline: 2 drawings not saved yet") until they are saved. A thing that is there (65),
+// them ("2 drawings not saved yet") until they are saved. A thing that is there (65),
 // selected, has the same card by the same code (cardHtml): "Here today" and its name, no note,
 // type or shape, the same Cast row with + to keep it and − to remove it (each a vote on its
 // removal, 40's voteOnThing), "For keeping it: n · Against keeping it: m", and who is for and
@@ -49,7 +49,7 @@ import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
-import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
+import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
 
 const NARROW = PHONE;
@@ -105,8 +105,9 @@ export async function noticeFirst<T>(words: string, show: (words: string) => voi
  *  the buffer then); empty when everything is saved through the API. */
 export function noticeText(storeKind: "api" | "memory", unsaved: number): string {
   const n = unsaved === 1 ? "1 drawing not saved yet" : `${unsaved} drawings not saved yet`;
-  if (storeKind === "memory") return unsaved ? `Offline: ${n}` : "Offline: the votes API is not answering · drawings are kept in this browser until it does";
-  return unsaved ? `${n} · trying again` : "";
+  // nothing the visitor did is waiting: nothing is said (never "Offline")
+  if (!unsaved) return "";
+  return storeKind === "memory" ? `${n} · they will be sent when the server is back` : `${n} · trying again`;
 }
 
 /** What a card in the rail shows. The proposal card and the here-today card are this one shape, drawn by cardHtml
@@ -231,11 +232,13 @@ export function paneCardHtml(v: CardView): string {
   const meta = [family, kind, v.meta].filter(Boolean).join(" · ");
   const help = /<div class="caption help" id="area-help">([\s\S]*?)<\/div>/.exec(v.hint);
   const hidden = help ? v.hint.replace(help[0], "") : v.hint;
-  const vote = `<div class="pane-vote peek-keep" id="cast" role="group" aria-label="Your vote">`
-    + `<button type="button" class="btn down" id="cast-down" aria-pressed="${c.downPressed}"${c.downDisabled ? " disabled" : ""} title="${c.downTitle}" aria-label="${c.downAria}">${PANE_ICONS.minus}</button>`
-    + `<span class="count" id="cast-count" aria-live="polite" title="${c.tally.replace(/&nbsp;/g, " ")}">${countWords(c.net)}</span>`
-    + `<button type="button" class="btn up" id="cast-up" aria-pressed="${c.upPressed}" title="${c.upTitle}" aria-label="${c.upAria}">${PANE_ICONS.plus}</button>`
-    + `<span class="tally" id="cast-tally">${c.tally}</span></div>`;
+  const vote = voteHtml({
+    id: "cast", cls: "peek-keep",
+    down: { id: "cast-down", pressed: c.downPressed, disabled: c.downDisabled, title: c.downTitle, aria: c.downAria },
+    up: { id: "cast-up", pressed: c.upPressed, title: c.upTitle, aria: c.upAria },
+    count: { id: "cast-count", text: countWords(c.net), title: c.tally.replace(/&nbsp;/g, " ") },
+    tally: { id: "cast-tally", html: c.tally },
+  });
   const people = sectionHtml({ label: "People", id: "card-people", rows: [
     v.names.supporters ? valueRow({ key: v.names.forWord, valueHtml: escapeHtml(v.names.supporters), id: "supporters" }) : "",
     v.names.opponents ? valueRow({ key: v.names.againstWord, valueHtml: escapeHtml(v.names.opponents), id: "opponents" }) : "",

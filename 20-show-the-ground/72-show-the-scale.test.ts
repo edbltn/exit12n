@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIGURE_M, FIGURE_POINTS, figurePolyline, roundLength, scaleFor, scaleParts, scaleSpot, scaleWords } from "./72-show-the-scale";
+import { FIGURE_M, FIGURE_POINTS, figurePolyline, roundLength, scaleFor, scaleOverrides, scaleParts, scaleSpot, scaleWords } from "./72-show-the-scale";
 
 describe("the scale bar's round length", () => {
   it("is 1, 2 or 5 times a power of ten, the nearest on a log scale, at least 1 m", () => {
@@ -85,5 +85,24 @@ describe("where the scale stands", () => {
     const centre = { left: 740, top: 746, right: 940, bottom: 790 };
     expect(scaleSpot({ ...view, phone: false, size: scale, window: { left: 10, top: 64, right: 400, bottom: 790 }, avoid: [centre] })).toEqual({ left: 410, bottom: 10 }); // clear of it: stays on the floor
     expect(scaleSpot({ ...view, phone: false, size: { width: 400, height: 20 }, window: { left: 10, top: 64, right: 400, bottom: 790 }, avoid: [centre] }).bottom).toBe(800 - 746 + 8);
+  });
+});
+
+// The CSS gives the ruler its floor (the buttons', --map-stand); the code writes a position of its own only where something
+// covers that one (x12-scale's safety net), so the ruler never drifts from the buttons' bottom (Eric: flush with the buttons).
+describe("where the code overrides the ruler's own CSS place", () => {
+  it("writes nothing when the spot is the place the CSS gave", () => {
+    expect(scaleOverrides({ left: 10, bottom: 48 }, { left: 10, bottom: 48 })).toEqual({});
+    expect(scaleOverrides({ left: 10.3, bottom: 47.8 }, { left: 10, bottom: 48 })).toEqual({});
+  });
+  it("writes only what differs: right of a window, or above a control", () => {
+    expect(scaleOverrides({ left: 410, bottom: 10 }, { left: 10, bottom: 10 })).toEqual({ left: 410 });
+    expect(scaleOverrides({ left: 10, bottom: 100 }, { left: 10, bottom: 48 })).toEqual({ bottom: 100 });
+  });
+  it("reads the sheet and the cluster as already cleared: a phone's flush floor is never raised over the sheet", () => {
+    const cluster = { left: 300, top: 780, right: 380, bottom: 826 };
+    const sheet = { left: 10, top: 834 - 40, right: 380, bottom: 834 };
+    const spot = scaleSpot({ viewWidth: 390, viewHeight: 844, gutter: 10, gap: 8, phone: true, size: { width: 200, height: 20 }, window: sheet, avoid: [], flush: cluster.bottom });
+    expect(scaleOverrides(spot, { left: 10, bottom: 844 - cluster.bottom })).toEqual({});
   });
 });

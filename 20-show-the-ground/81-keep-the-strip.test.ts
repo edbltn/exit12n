@@ -16,7 +16,7 @@ describe("the notices, newest first", () => {
   const none = new Map<string, Stamp>();
   it("stamps a row when it comes up, and orders the rows newest first", () => {
     let s = stampRows(none, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: false, text: "" }], 100);
-    s = stampRows(s, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: true, text: "Offline: 1 drawing not saved yet" }], 200);
+    s = stampRows(s, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: true, text: "1 drawing not saved yet" }], 200);
     expect(newestFirst(s)).toEqual(["draw", "status"]);
   });
   it("puts a row that says something new above the rest, and leaves one that says the same where it is", () => {
@@ -74,11 +74,11 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
   it("is hidden when it holds nothing", () => {
     expect(rule("body[data-one-bar] #notice-strip[hidden]")).toContain("display: none");
   });
-  it("keeps each notice to one line", () => {
+  it("wraps each notice to as many lines as it needs, never cut with an ellipsis", () => {
     const r = rule("body[data-one-bar] #notice-strip .status");
-    expect(r).toContain("white-space: nowrap");
-    expect(r).toContain("text-overflow: ellipsis");
+    expect(r).toContain("white-space: normal");
     expect(r).toContain("max-width: none");
+    expect(css).not.toMatch(/#notice-strip[^{]*\{[^}]*(text-overflow: ellipsis|white-space: nowrap)/);
   });
   it("has no shadow or gradient, and its notices have no plate of their own inside it", () => {
     expect(rule("body[data-one-bar] #notice-strip")).not.toMatch(/shadow|gradient/);
@@ -95,5 +95,27 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
   it("stands the suggestion's slot in the strip, not in the window", () => {
     expect(css).not.toMatch(/#rail\[data-panel\] > #suggest-slot/);
     expect(rule("body[data-one-bar] #notice-strip > #suggest-slot")).toContain("position: static");
+  });
+  it("draws the suggestion with the pane system's controls and type, and no sizes or colours of its own", () => {
+    expect(css).not.toContain("strip-btn");
+    const strip = [...css.matchAll(/^body\[data-one-bar\] \.strip-[^{]*\{([^}]*)\}/gm)].map((m) => m[1]).join(" ");
+    expect(strip).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|border:|background:|color:/i);   // the controls and the inks are the pane system's
+    const panes = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
+    expect(panes).toMatch(/^\.pane, #rail\[data-panel\], #notice-strip \{/m);   // the strip reads the panes' type tokens
+  });
+  it("gives the suggestion's words their own full line, wrapping, never cut with an ellipsis (a 30-character name stays whole at 388 px)", () => {
+    const r = rule("body[data-one-bar] .strip-words");
+    expect(r).toContain("flex: 1 1 100%");
+    expect(r).toContain("white-space: normal");
+    expect(r).not.toMatch(/ellipsis|nowrap|overflow:\s*hidden/);
+    expect(rule("body[data-one-bar] .strip-head")).toContain("flex: 1 1 100%");   // the label (and the X) take their own row
+    expect(rule("body[data-one-bar] .strip-actions")).toContain("margin-left: auto");   // the vote row under the words, at the right
+  });
+  it("sizes every button of the suggestion by the bar's own square, not a second number", () => {
+    const r = rule("body[data-one-bar] #suggestions :is(.btn, .icon-btn)");
+    expect(r).toContain("height: var(--bar-square)");
+    expect(r).toMatch(/min-width: var\(--bar-square\)/);
+    expect(css).toMatch(/\.one-bar :is\(#layers-button[^)]*\) \{[^}]*width: var\(--bar-square\)[^}]*height: var\(--bar-square\)/);   // the bar's buttons use the same variable
+    expect(rule("body[data-one-bar] .strip-head")).toContain("display: flex");
   });
 });

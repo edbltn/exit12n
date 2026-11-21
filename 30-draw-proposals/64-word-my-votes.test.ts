@@ -15,7 +15,7 @@ describe("how my vote shows (amendment 1)", () => {
   it("a single member selected alone shows not voted, with a line to the group holding my conditional vote", () => {
     const got = myVotesIn(["b"], subs, [abc], ME, null);
     expect(got.marks.b).toEqual({ kind: "none" });
-    expect(got.note).toEqual({ kind: "conditional-in", jointId: abc.id, groupSize: 3, inherited: false });
+    expect(got.note).toEqual({ kind: "conditional-in", jointId: abc.id, groupSize: 3, inherited: false, others: ["a", "c"] });
   });
 
   it("two of the three show my vote on each, as conditional on the other members", () => {
@@ -115,14 +115,15 @@ describe("the edges", () => {
 
 describe("the words", () => {
   it("name each note and mark", () => {
-    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: false })).toBe("Your vote here is only cast if another proposal in this group wins.");
-    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: true })).toBe("Inherited from your group of 3");
+    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: false, others: ["b", "c"] })).toBe("Linked to 2 others: counts if one of them wins");
+    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 3, inherited: true, others: ["b", "c"] })).toBe("Linked to 2 others: counts if one of them wins");
+    expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 2, inherited: false, others: ["b"] }, () => "Food truck")).toBe("Linked to Food truck: counts if it wins");
     expect(noteWords({ kind: "together-on", jointId: "j", count: 3 })).toBe("You voted together on 3 of these");
     expect(noteWords(null)).toBe("");
     expect(markWords({ kind: "none" })).toBe("Not voted");
     expect(markWords({ kind: "direct", dir: 1 })).toBe("You voted +");
     expect(markWords({ kind: "direct", dir: -1 })).toBe("You voted −");
-    expect(markWords({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false })).toBe("Your vote is only cast if another proposal in this group wins");
+    expect(markWords({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false })).toBe("Linked to 2 others: counts if one of them wins");
   });
 });
 
@@ -137,7 +138,7 @@ describe("the vote's mark", () => {
     expect(c).toMatch(/>linked</);
     expect(c).toMatch(/class="mark conditional"/);
     expect(c).not.toMatch(/circle/);
-    expect(c).toMatch(/Your vote is only cast if another proposal in this group wins/);
+    expect(c).toMatch(/Linked to 2 others: counts if one of them wins/);
     expect(markHtml({ kind: "none" }, false)).toBe("");
   });
   it("draws the conditional + in a circle outline only when the flag is on", () => {
@@ -183,7 +184,7 @@ describe("the joint view", () => {
   it("says a note under the title when there is one, and says what a conditional vote is", () => {
     const html = jointViewHtml({ rows: [...rows], note: { kind: "together-on", jointId: "j", count: 3 }, allVoted: false, circle: false });
     expect(html).toContain("You voted together on 3 of these");
-    expect(html).toMatch(/only cast if another proposal in this group wins/i);
+    expect(html).toMatch(/linked: it counts only if another of these proposals wins/i);
   });
 });
 
@@ -262,5 +263,5 @@ describe("the line that says Select several is on (Eric, 2026-11-20: nobody is l
 });
 
 it("explains which proposal must win in the conditional note", () => {
-  expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 2, inherited: false })).toContain("only cast if the other proposal wins");
+  expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 2, inherited: false, others: ["b"] })).toBe("Linked to the other proposal: counts if it wins");
 });

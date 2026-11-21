@@ -69,13 +69,6 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .tool.active { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .tool .glyph { font-size: 14px; width: 14px; text-align: center; }
 .tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
-/* the live dot (set by 30/70): a dot and a word before Layers, grey while offline; hidden until the channel has spoken */
-.tool.live { cursor: default; gap: 7px; }
-.tool.live[hidden] { display: none; }
-.tool.live .glyph { font-size: 9px; }
-.tool.live[data-state="live"] { color: var(--ink-strong); }
-.tool.live[data-state="degraded"] .glyph { opacity: .5; }
-.tool.live[data-state="offline"] { opacity: .6; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--font-caption); opacity: .62; margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .preset-icon { width: 20px; height: 20px; flex: none; object-fit: contain; }
@@ -388,7 +381,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
     font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; }
   #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
   #zoom button { width: var(--control-height); height: var(--control-height); }
-  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--scale-strip) + 60px); }
+  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + 60px); }
   .name-plate { left: 50%; top: 30%; }
   .about-plate { left: 50%; }
   .name-chip { flex: none; }
@@ -633,7 +626,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #chrome { top: calc(var(--safe-top) + var(--float-gutter)); left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); }
   .toolbar .logo { display: flex; flex: 1; border-right: 0; }
   .toolbar > .tool { flex: none; }
-  #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
+  #tool-history, .window-buttons, #tool-select { display: none !important; }
   .popover { top: calc(var(--safe-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
   #zoom { display: none; }
   /* the dock: across the bottom, over the home indicator's margin */
@@ -857,6 +850,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-arrow:disabled { opacity: .25; cursor: default; }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .panel-view[hidden] { display: none; }
+/* a view opened before its body is drawn (Sign in or Account while the session is in flight) is never a title over nothing */
+.panel-view:empty::before { content: "Loading…"; display: block; margin: var(--space-2) 0 0; font-size: var(--type-quiet); color: var(--ink-quiet); }
 /* the cards' own heads: the panel has the title and the ×, so the drawing's × and any ▁ go */
 #rail[data-panel] #draw-card .head .close, #rail[data-panel] .window-minimize { display: none; }
 
@@ -956,8 +951,6 @@ body[data-one-bar] .one-bar .tool.active, body[data-one-bar] .one-bar .tool[aria
 body[data-one-bar] #locate[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar .tool:disabled { opacity: .45; cursor: default; }
 /* the live dot is a word, not a control */
-body[data-one-bar] .one-bar .tool.live { min-width: 0; padding: 0 var(--space-1); border: 0; cursor: default; }
-body[data-one-bar] .one-bar .tool.live[hidden] { display: none; }
 /* the microphone at rest is the bar's button; in voice mode it is the stage's circle, as before */
 /* Add yields its word before the name; barWordsAt holds the policy in one place. */
 body[data-one-bar] .one-bar .tool.add { justify-content: flex-start; }
@@ -1010,10 +1003,14 @@ body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
   /* a phone: the bar spans the screen, the microphone at its right end; Add shows its + or what is armed, never both */
   body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; }
   body[data-one-bar] .one-bar #voice-slot { margin-left: 0; }
+  /* one floor for what stands on the sheet: the sheet's height, the foot, and the control gap only while a sheet is up (--panel-up, 61-keep-the-panel.ts);
+     the buttons, the line and the ruler (Eric, 11/21: flush with the bottom of those two buttons) all stand on it, so their bottoms are one y */
+  body[data-one-bar] { --map-stand: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--panel-up, 0) * var(--space-2)); }
+  body[data-one-bar] .scale { left: calc(var(--safe-left) + var(--float-gutter)); bottom: var(--map-stand); }
   /* the cluster is a row (Home, Show where I am: a pinch zooms), above the panel; the line runs from the left edge to it */
-  body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2)); }
+  body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: var(--map-stand); }
   body[data-one-bar] #zoom-in, body[data-one-bar] #zoom-out { display: none; }
-  body[data-one-bar] #map-line { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter) + 2 * var(--bar-control) + 2 * var(--bar-gap)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2)); transform: none; height: var(--bar-control); }
+  body[data-one-bar] #map-line { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter) + 2 * var(--bar-control) + 2 * var(--bar-gap)); bottom: var(--map-stand); transform: none; height: var(--bar-control); }
   body[data-one-bar] #map-line #tool-here-slot { flex: 1; min-width: 0; }
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-control) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-control); }
@@ -1095,23 +1092,27 @@ body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-d
   background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; font-size: var(--font-secondary); line-height: 1.4; }
 body[data-one-bar] #notice-strip[hidden] { display: none; }
 body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; }
-body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: 0 var(--space-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: var(--space-1) var(--space-3); white-space: normal; overflow-wrap: anywhere;
   background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 body[data-one-bar] #notice-strip .status[hidden] { display: none; }
-body[data-one-bar] #notice-strip .status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .status > span { min-width: 0; }
 body[data-one-bar] #notice-strip .notice > span { display: flex; align-items: center; gap: var(--space-2); }
-body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-words, #copy-words) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-words, #copy-words) { min-width: 0; }
 body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; border: 0; background: none; box-sizing: border-box; }
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
-body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; min-height: var(--control-compact); padding: 0 var(--space-1) 0 var(--space-3); }
-body[data-one-bar] .strip-words { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-strong); }
-body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-1); margin-left: var(--space-2); }
-body[data-one-bar] .strip-btn { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; min-width: var(--control-compact); height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; line-height: 1; cursor: pointer; }
-body[data-one-bar] .strip-btn:hover, body[data-one-bar] .strip-btn:focus-visible { background: var(--hover-bg); outline: none; }
-body[data-one-bar] .strip-btn.strip-close { border-color: transparent; color: var(--ink); }
-body[data-one-bar] .strip-btn svg { width: 14px; height: 14px; }
-body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; font-size: var(--font-caption); line-height: 1.45; color: var(--ink); opacity: .75; }
+body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
+body[data-one-bar] .strip-head { display: flex; flex: 1 1 100%; align-items: center; gap: var(--space-2); min-width: 0; }
+body[data-one-bar] .strip-label { flex: 1 1 auto; margin: 0; }
+/* every button of the suggestion is the bar's square (--bar-square, 71 sets it on the bar and 81 hands it on to the strip) */
+body[data-one-bar] #suggestions :is(.btn, .icon-btn) { box-sizing: border-box; width: auto; min-width: var(--bar-square); height: var(--bar-square); min-height: 0; padding: 0 var(--space-2); }
+body[data-one-bar] #suggestions :is(.pane-vote .btn, .icon-btn, .btn.locate) { width: var(--bar-square); padding: 0; }
+body[data-one-bar] #suggestions .btn.locate svg { width: 18px; height: 18px; }
+body[data-one-bar] #suggestions .strip-head .icon-btn { margin-right: calc(-1 * var(--space-1)); }
+body[data-one-bar] .strip-words { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: auto; padding-top: var(--space-1); }
+body[data-one-bar] .strip-actions .pane-vote { margin-top: 0; }
+body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; }
 /* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
 body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
 @media (min-width: 901px) {
@@ -1124,7 +1125,7 @@ body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-back
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
   body[data-one-bar] .one-bar #tool-history { display: contents !important; border-top: 0; }
   body[data-one-bar] #rail[data-panel][data-detent] { height: auto; max-height: 60vh; }   /* the sheet is as tall as its content, up to the open sheet's 60 vh */
-  body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter) + var(--scale-strip)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
+  body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
 }
 @media (max-width: 375px) { body[data-one-bar] { --float-gutter: 4px; } }
 

@@ -20,9 +20,10 @@ describe("the keyboard shortcuts apply only with the focus on the page or the ca
 
 describe("what the standing notice says", () => {
   it("counts the drawings not saved yet, offline or not, and says nothing when all is saved", () => {
-    expect(noticeText("memory", 0)).toMatch(/^Offline: /);
-    expect(noticeText("memory", 1)).toBe("Offline: 1 drawing not saved yet");
-    expect(noticeText("memory", 3)).toBe("Offline: 3 drawings not saved yet");
+    expect(noticeText("memory", 0)).toBe("");
+    expect(noticeText("memory", 1)).toBe("1 drawing not saved yet · they will be sent when the server is back");
+    expect(noticeText("memory", 3)).toBe("3 drawings not saved yet · they will be sent when the server is back");
+    expect(noticeText("memory", 3)).not.toMatch(/offline/i);
     expect(noticeText("api", 2)).toBe("2 drawings not saved yet · trying again");
     expect(noticeText("api", 0)).toBe("");
   });

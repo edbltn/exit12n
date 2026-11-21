@@ -1,7 +1,7 @@
 // The viewer's chrome around the scene, one menu at a time, in two tiers (mobile-minimal, 2026-11-10): what every
 // visitor needs is on screen, everything else is one tap away behind More. A quiet top bar: the name, the tools later
 // steps put in it on a desk (Add, Select, then the slot for Undo and Redo; on a phone Add moves down to the dock and
-// the rest goes), the "Offline" dot only while the presence channel (30/70) is down and never on a phone, and at its
+// the rest goes), and at its
 // right end (`endTheBar`, since 2026-11-16) the microphone's slot and More, a small three-line button,
 // whose window holds the rest: its rows (the start view, Your name, How to move the view, About this map,
 // Export; each step adds its own), whose drawings show (the Mine and Others' switches), the Proposals list (55 fills
@@ -15,6 +15,7 @@
 // maximised by its button at the toolbar's right end or its ▁; a modal one (the drawing's card) minimises the others
 // while it is open. Under 900 px the rail is a bottom sheet and the windows' buttons go.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
+import { theSession } from "./06-keep-the-session";
 import type { StructureLayer } from "./55-raise-the-structures";
 import { aboutViewHtml, creditTheSources } from "./85-credit-the-sources";
 import { FEATURES } from "./12-know-the-area";
@@ -82,7 +83,6 @@ export interface Chrome {
   /** The View window's groups a later step fills: the Proposals list and the Colours key (both step 55's). */
   viewSlots: { proposals: HTMLElement; key: HTMLElement };
   /** The dot before More: shown only while the presence channel (30/70) is down, and never on a phone. */
-  setLive(state: LiveState): void;
   /** A row of the More window (a step's own: Export); `order` places it among the others. */
   addMoreRow(id: string, label: string, onClick: () => void, order?: number, kind?: "go" | "do" | "switch"): HTMLButtonElement;
   /** The dock along the bottom: its start (the top proposals' button) and its end (the trees and buildings, the
@@ -175,20 +175,6 @@ function yoursHiddenLine(rail: HTMLElement): Chrome["setYoursHidden"] {
     button.title = ids.length > 1 ? `Cast your + back on all ${ids.length}` : "Cast your + back on it";
     line.hidden = !ids.length;
   };
-}
-
-/** The live channel as the toolbar tells it: open, open but the room cannot hear the other instances, or closed. */
-export type LiveState = "live" | "degraded" | "offline";
-/** Its words: only "Offline" is ever shown (the bar does not say Live; mobile-minimal, 2026-11-10). */
-export const LIVE_WORDS: Record<LiveState, { word: string; title: string }> = {
-  live: { word: "", title: "You see what the others place as they place it" },
-  degraded: { word: "Catching up", title: "The room cannot hear every instance right now; the drawings are re-read every 3 s" },
-  offline: { word: "Offline", title: "The live channel is closed; the drawings are re-read every 3 s and it reconnects by itself" },
-};
-
-/** Whether the channel's dot shows: only while it is closed, and never on a phone. */
-export function liveShows(state: LiveState, phone: boolean): boolean {
-  return state === "offline" && !phone;
 }
 
 /** Where the trees' and the buildings' toggles are kept between visits ("0" off, "1" on; on when nothing is kept). */
@@ -380,33 +366,6 @@ function statusLine(app: App, chrome: HTMLElement, strip: Strip | null): (text: 
   app.on("cursor-tier", (tier) => render(tier === 2 ? { level: "info", text: "Outside the study area: drawing is off here" } : shown));
   render(shown);
   return (text) => { stats = text; render(last); };
-}
-
-/** The live dot: a dot and a word before More, shown only while the presence channel is down (never on a phone). */
-function liveDot(bar: OneBar | null = null): (state: LiveState) => void {
-  const chip = document.createElement("span");
-  chip.className = "tool live";
-  chip.id = "live";
-  chip.hidden = true;
-  chip.setAttribute("role", "status");
-  chip.setAttribute("aria-live", "polite");
-  const glyph = document.createElement("span");
-  glyph.className = "glyph";
-  glyph.setAttribute("aria-hidden", "true");
-  glyph.textContent = "\u25CF";
-  const word = document.createElement("span");
-  word.className = "word";
-  chip.append(glyph, word);
-  const barEnd = document.getElementById("bar-end"), mic = bar ? document.getElementById("voice-slot") : null;
-  if (mic) mic.before(chip); // the one bar: before the microphone
-  else if (barEnd?.parentElement) barEnd.parentElement.insertBefore(chip, barEnd);
-  else document.getElementById("toolbar")?.appendChild(chip);
-  return (state) => {
-    chip.hidden = !liveShows(state, window.matchMedia(NARROW_WINDOWS).matches);
-    chip.dataset.state = state;
-    word.textContent = LIVE_WORDS[state].word;
-    chip.title = LIVE_WORDS[state].title;
-  };
 }
 
 /** The toolbar's slot for Undo and Redo, right after the tools (Select is their last) and so before the switches. */
@@ -777,7 +736,6 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   const history = historySlot(bar);
   const dock = bar ? null : dockTheControls(app, hooks);
   const setStats = statusLine(app, chrome, bar?.strip ?? null);
-  const setLive = liveDot(bar);
   creditTheSources(app, document.getElementById("toolbar")!);
   if (!FEATURES.panel) railSheet(rail);
   else new ResizeObserver(() => document.documentElement.style.setProperty("--sheet-height", `${rail.hidden || rail.dataset.closed ? 0 : rail.offsetHeight}px`)).observe(rail);
@@ -788,7 +746,8 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   const links: PanelLinks = { linkOf: () => null, idOf: () => null, exists: () => true };
   const panelLinks: PanelLinks = { linkOf: (id) => links.linkOf(id), idOf: (l) => links.idOf(l), exists: (v) => links.exists(v) };
   const shell = FEATURES.panel ? mountPanel(rail, {
-    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf, exists: panelLinks.exists }),
+    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf, exists: panelLinks.exists,
+      kept: { read: () => theSession().kept.trail, write: (trail) => theSession().keep({ trail }) } }),   // the states before and after survive a reload (61)
     phone: () => window.matchMedia(NARROW_WINDOWS).matches,
     nameOf: (id) => panelNames(id),
     place: document.querySelector<HTMLElement>("#toolbar .logo b")?.textContent?.trim() || null,
@@ -823,7 +782,6 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   const list = (eye ?? layers).querySelector<HTMLElement>("#layers-list")!;
   return {
     setStats,
-    setLive,
     addMoreRow: (id, label, onClick, order, kind) => moreRow(app, id, label, onClick, order, kind),
     dock, bar,
     setYoursHidden,

@@ -198,3 +198,38 @@ describe("admin mode through the API (contract 2)", () => {
     await expect(new ApiStore("voter-12345", "/api").me()).resolves.toMatchObject({ admin: true, email: "boss@example.org", votes: 5, phase: 3 });
   });
 });
+
+
+describe("a placement's Undo and Redo are sent again when the connection drops (Eric, 11/21: \"redo, failed to fetch\")", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const row = { id: "p1", kind: "point", typeId: "add-bench", widthM: 2, shape: "circle", color: "#777777", coords: [[1, 2, 0]], authorId: "a", votes: [{ voterId: "a", dir: 1, phase: 0 }], createdAt: 1, phase: 0 };
+
+  it("goes through when the web server answers a moment later (the same PUT, sent again)", async () => {
+    const fetchSpy = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(json(200, { submission: row, phase: 1 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const p = new ApiStore("v1", "/api").placement("p1", true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(p).resolves.toMatchObject({ phase: 1 });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    for (const call of fetchSpy.mock.calls) { expect(call[0]).toBe("/api/submissions/p1/placement"); expect(call[1]!.method).toBe("PUT"); expect(call[1]!.body).toBe('{"active":true}'); }
+  });
+  it("gives up with the network's error when the server stays away, so the page can say so", async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetchSpy);
+    const p = new ApiStore("v1", "/api").placement("p1", false);
+    const seen = expect(p).rejects.toThrow("Failed to fetch");
+    await vi.advanceTimersByTimeAsync(30_000);
+    await seen;
+    expect(fetchSpy.mock.calls.length).toBeGreaterThan(1);
+  });
+  it("is not sent again when the API refuses it (a 409)", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(json(409, { detail: "not your placement" }));
+    vi.stubGlobal("fetch", fetchSpy);
+    await expect(new ApiStore("v1", "/api").placement("p1", true)).rejects.toMatchObject({ status: 409 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});

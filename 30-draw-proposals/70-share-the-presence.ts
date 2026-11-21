@@ -11,11 +11,10 @@
 // drops, the poll comes back and the socket reconnects with a growing wait. While the room says it is degraded
 // (its instance cannot hear the others) the poll comes back too, and its resync re-reads the drawings once. A
 // peer's ghost not heard of for 8 s is dropped here (75); the server's sweep is the backstop. The toolbar's live
-// dot (20/70) follows: Live, Catching up, Offline. Everything works without it.
+// bar says nothing about it. Everything works without it.
 import { Vector3, type PerspectiveCamera } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
-import type { LiveState } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, nameOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
@@ -183,7 +182,6 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
     get ghosts() { return layer.count; },
     sent: 0, received: 0, bytesSent: 0, bytesReceived: 0, effects: 0, ghostSentAt: 0, ghostHeardAt: 0, effectAt: 0, eventAt: 0, effectId: "",
   };
-  const tell = (s: LiveState) => ground.controls.setLive(s);
   const send = (text: string) => {
     if (socket?.readyState !== 1) return;
     socket.send(text);
@@ -264,7 +262,6 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
     if (d === degraded) return;
     degraded = d;
     tools.setPollMs?.(d ? POLL.degraded : POLL.open);
-    tell(d ? "degraded" : "live");
   };
 
   function onMessage(ev: MessageEvent): void {
@@ -298,7 +295,6 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
       if (ticker.active && !tickTimer) tickTimer = setInterval(tick, TICK.ghostMs);
       degraded = false;
       tools.setPollMs?.(POLL.open);
-      tell("live");
       refreshSoon(); // whatever happened while it was closed
     };
     ws.onmessage = onMessage;
@@ -308,7 +304,6 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
       degraded = false;
       layer.clear();
       tools.setPollMs?.(POLL.closed);
-      tell("offline");
       if (closed) return;
       // a connection that lasted (Cloud Run ends them after 60 minutes) reconnects at once; a refused one waits longer each time
       attempt = openedAt && performance.now() - openedAt > 10_000 ? 0 : attempt + 1;

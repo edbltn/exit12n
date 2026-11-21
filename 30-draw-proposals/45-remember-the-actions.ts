@@ -4,7 +4,9 @@
 // back and forward cover views). Each entry is built by the tool at the moment its action is applied, its inverse
 // captured from the state before; undo and redo run through the tool's own methods, so every write reaches the store
 // as an ordinary one and the app's events fire. While an entry replays, the history is `replaying` and the tool
-// records nothing. At most DEPTH entries; a new action clears what could be redone; nothing outlives the page.
+// records nothing. At most DEPTH entries; a new action clears what could be redone. The stacks outlive a reload
+// (2026-11-21): an entry can say what it is made of (`recipe`), 46 writes that down, and the tool builds the entries
+// again from it; the history itself only hands its stacks over (`stacks`) and takes them back (`load`).
 
 /** What an entry's undo or redo found: done, or the drawing it acts on is gone (someone else removed it). */
 export type Replayed = "done" | "gone";
@@ -24,6 +26,9 @@ export interface Action {
   fade?: { id: string; undo: FadeHow; redo: FadeHow };
   undo(): Promise<Replayed> | Replayed;
   redo(): Promise<Replayed> | Replayed;
+  /** What the entry is made of, as plain data (46's `Recipe`), so a reload can build it again; null while its write is
+   *  still on its way or when it holds something that cannot be written down; absent: it is not kept. */
+  recipe?(): object | null;
 }
 
 /** How many actions are remembered. */
@@ -68,6 +73,16 @@ export class History {
   canRedo(): boolean { return this.undone.length > 0; }
   /** A replay is under way or waiting. */
   busy(): boolean { return this.queued > 0; }
+  /** The stacks as they stand, oldest first (a reload keeps them: 46). */
+  stacks(): { done: readonly Action[]; undone: readonly Action[] } { return { done: [...this.done], undone: [...this.undone] }; }
+  /** Put stacks back in place of both (a reload's), the newest DEPTH of each. */
+  load(done: readonly Action[], undone: readonly Action[]): void {
+    this.done.splice(0, this.done.length, ...done.slice(-DEPTH));
+    this.undone.splice(0, this.undone.length, ...undone.slice(-DEPTH));
+    this.changed();
+  }
+  /** Say that the stacks may have changed under their entries: an entry's write landed, so it can be written down now. */
+  settled(): void { this.changed(); }
   /** Hear every change to the stacks (the buttons' titles and disabled state follow). */
   onChange(cb: () => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
 
