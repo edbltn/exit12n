@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import type { Plugin } from "vite";
+import { receiverSource, rootMetadata } from "./45-domain-handoff";
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -33,5 +34,10 @@ export function areaFile(key: string, root = fileURLToPath(new URL("../", import
 }
 
 export function nameThePage(): Plugin {
-  return { name: "exit12n-name-the-page", transformIndexHtml: (html) => namedHtml(html, areaFile((process.env.EXIT12N_AREA ?? "").trim())) };
+  return { name: "exit12n-name-the-page", transformIndexHtml: (html) => {
+    const area = areaFile((process.env.EXIT12N_AREA ?? "").trim());
+    const named = namedHtml(html, area);
+    if (area || process.env.EXIT12N_DOMAIN_EXPORT !== "1") return named;
+    return rootMetadata(named).replace("<head>", `<head><script>${receiverSource().replace(/<\/script/gi, "<\\/script")}</script>`);
+  } };
 }

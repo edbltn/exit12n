@@ -67,7 +67,8 @@ REGION=us-central1
 INSTANCE=desire-path-votes-prod   # the existing Cloud SQL Postgres; each environment gets a database of its own on it
 # The instance has a private IP only, so the service reaches it through the VPC connector City Edit uses.
 CONNECTOR=redis-connector
-SITE_ORIGIN=https://sphericalharmonics.org   # production's /exit12n/, staging's /exit12n-staging/ and /riverside/ share it (CORS allows this origin only)
+SITE_ORIGIN=https://sphericalharmonics.org
+[ "$ENVIRONMENT" != production ] || SITE_ORIGIN="$SITE_ORIGIN,https://exit12n.org"
 G=(--project "$PROJECT" --quiet)
 echo "== $ENVIRONMENT: service $SERVICE, database $DB, secrets $SECRET and $SALT_SECRET ($MODE)"
 
@@ -179,12 +180,12 @@ deploy() {
   # EXIT12N_BUILD names the build (05-name-the-build.sh): /api/health says it and every voice record carries it.
   # EXIT12N_IMAGE_KEY names what the image was built from (72-pack-the-api.py): while the fast lane finds it unchanged, a
   # fix is a bundle on this image and needs no build. No bundle is named here, so the image's own files run.
-  local env="EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN,EXIT12N_ENV=$APP_ENV,EXIT12N_BUILD=$("$HERE/05-name-the-build.sh"),EXIT12N_IMAGE_KEY=$(python3 "$HERE/72-pack-the-api.py" --image-key),EXIT12N_VOICE_LOG=$VOICE_LOG"
+  local env="^|^EXIT12N_ALLOWED_ORIGINS=$SITE_ORIGIN|EXIT12N_ENV=$APP_ENV|EXIT12N_BUILD=$("$HERE/05-name-the-build.sh")|EXIT12N_IMAGE_KEY=$(python3 "$HERE/72-pack-the-api.py" --image-key)|EXIT12N_VOICE_LOG=$VOICE_LOG"
   if [ -n "$AREA" ]; then
     # the area's origin for the GeoJSON export: the image holds no data folders, so _origin() reads these (50-serve-the-votes.py)
     local origin
-    origin="$(python3 -c 'import json, sys; o = json.load(open(sys.argv[1]))["origin"]; print("EXIT12N_CENTER_LAT=%s,EXIT12N_CENTER_LON=%s" % (o["lat"], o["lon"]))' "$ROOT/10-fetch-the-ground/areas/$AREA.json")"
-    env="$env,EXIT12N_AREA=$AREA,$origin"
+    origin="$(python3 -c 'import json, sys; o = json.load(open(sys.argv[1]))["origin"]; print("EXIT12N_CENTER_LAT=%s|EXIT12N_CENTER_LON=%s" % (o["lat"], o["lon"]))' "$ROOT/10-fetch-the-ground/areas/$AREA.json")"
+    env="$env|EXIT12N_AREA=$AREA|$origin"
   fi
   local secrets="EXIT12N_DATABASE_URL=$SECRET:latest,VOTE_IDENTITY_SALT=$SALT_SECRET:latest"
   # Clef on Workers AI for /api/decide, /api/decide/place and the type resolver, inside the free daily Neurons and each
@@ -205,7 +206,7 @@ deploy() {
     token_secret=none
   fi
   if [ "$token_secret" != none ]; then
-    env="$env,CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-72c0d5861c8ad3227948c8b8d4fac369}"
+    env="$env|CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-72c0d5861c8ad3227948c8b8d4fac369}"
     secrets="$secrets,CLOUDFLARE_API_TOKEN=$token_secret:latest"
   fi
   # The decision endpoint's server-to-server secret (other apps' servers send it in X-Decide-Key), only when its
@@ -223,7 +224,7 @@ deploy() {
   fi
   if [ -n "$SHIELD_URL" ]; then
     secrets="$secrets,EXIT12N_ORIGIN_SECRET=$ORIGIN_SECRET:latest"
-    env="$env,EXIT12N_ORIGIN_LOCK=$LOCK"
+    env="$env|EXIT12N_ORIGIN_LOCK=$LOCK"
     echo "== shield $SHIELD_URL, origin lock $LOCK"
   fi
 
