@@ -13,7 +13,7 @@ import {
 } from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
-import { AREA, type Area } from "./12-know-the-area";
+import { AREA, FEATURES, type Area } from "./12-know-the-area";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { TerrainLod, terrainTiles } from "./30-shape-the-terrain";
@@ -297,6 +297,8 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
       const p = pick(clientX, clientY);
       return p ? new Vector3(p.x, p.z, -p.y) : null;
     },
+    // a Shift-drag turns the view where no selection box takes it (Riverside, as before 2026-11-19); on Exit 12N it draws the box
+    shiftTurns: !FEATURES.multiSelect,
   });
   const surfaceHeightAt = (x: number, y: number): number => grids.heightAtLocal(x, y);
 
@@ -430,7 +432,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
 
   zoomLater = (dir) => { if (dir === "home") setView("start"); else rig.zoomBy(dir === "in" ? 0.7 : 1 / 0.7); };
   // how to move the view, said on every load (`?tip=0` keeps it away, for the checks' shots)
-  explainTheCamera(app, container, params.get("tip") === "0");
+  explainTheCamera(app, container, params.get("tip") === "0", undefined, !FEATURES.multiSelect);
   for (const l of ["trees", "buildings", "bridges"] as const) if (params.get(l) === "0") void setLayer(l, false);
 
   // ── moments: the line and the rim flashed where a placement is refused, the easement's line pulsed when a tool is armed ──

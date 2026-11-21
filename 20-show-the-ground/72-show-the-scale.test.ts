@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIGURE_M, FIGURE_POINTS, figurePolyline, roundLength, scaleFor } from "./72-show-the-scale";
+import { FIGURE_M, FIGURE_POINTS, figurePolyline, roundLength, scaleFor, scaleParts, scaleWords } from "./72-show-the-scale";
 
 describe("the scale bar's round length", () => {
   it("is 1, 2 or 5 times a power of ten, the nearest on a log scale, at least 1 m", () => {
@@ -36,5 +36,20 @@ describe("the standing figure", () => {
     expect(Math.min(...FIGURE_POINTS.map((p) => p[1]))).toBe(0);
     expect(Math.max(...FIGURE_POINTS.map((p) => p[1]))).toBe(FIGURE_M);
     expect(figurePolyline().split(" ")).toHaveLength(12);
+  });
+});
+
+describe("the parts of the scale an area shows", () => {
+  it("are the bar and the figure unless one is turned off", () => {
+    expect(scaleParts()).toEqual({ bar: true, figure: true });
+    expect(scaleParts({ figure: false })).toEqual({ bar: true, figure: false }); // Exit 12N from 2026-11-20: the person stands on the map instead (73)
+    expect(scaleParts({ bar: false, figure: false })).toEqual({ bar: false, figure: false });
+  });
+  it("are named in the words for a screen reader, each only where it is drawn", () => {
+    const close = scaleFor(0.05, 1280);
+    expect(scaleWords(close, scaleParts())).toBe(`Scale: the line is ${close.label}; the figure is a person 1.75 m tall`);
+    expect(scaleWords(close, scaleParts({ figure: false }))).toBe(`Scale: the line is ${close.label}`);
+    expect(scaleWords(scaleFor(0.5, 1280), scaleParts())).toBe("Scale: the line is 200 m"); // the figure too small to draw
+    expect(scaleWords(close, scaleParts({ bar: false }))).toBe("Scale: the figure is a person 1.75 m tall");
   });
 });

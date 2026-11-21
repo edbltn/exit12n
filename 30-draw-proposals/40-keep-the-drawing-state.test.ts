@@ -6,6 +6,7 @@ import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, boxHits, suggestionFor, topS
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
+import { chooseTopMap, topInputOf } from "@choose-the-top-map/00-choose-the-top-map";
 
 /** Votes as the tests mean them: who and which way (the phase a vote carries is the stores' own business). */
 const bare = (votes: readonly { voterId: string; dir: number }[]) => votes.map(({ voterId, dir }) => ({ voterId, dir }));
@@ -2098,5 +2099,25 @@ describe("a change of type keeps the size the user set (Brook, 2026-11-19: the W
     expect(t.selected()).toMatchObject({ typeId: "widen-sidewalk", widthM: 4 });
     await t.pickType(TYPES_BY_ID.get("add-bike-lane")!); // 1.2 to 3.5 m
     expect(t.selected()).toMatchObject({ typeId: "add-bike-lane", widthM: 3.5 });
+  });
+});
+
+describe("a placement undone and redone is on the top map again (the shepherd, 2026-11-20: Top at 'Phase 2 of 2' listed nothing while the bench stood on the map)", () => {
+  it("at my phase, though its + now carries the phase it was cast again in", async () => {
+    const store = new MemoryStore("me");
+    let myPhase = 1;
+    const t = new DrawingTool({ store, authorId: "me", voterId: "me", route: straight, toXYZ, toLatLon, inRegion: () => true, onChange: () => {}, onError: (e) => { throw e; }, onPhase: (n) => { myPhase = n; } });
+    const top = () => { const { proposals, votes, ghosts } = topInputOf(t.submissions(), t.joints()); return chooseTopMap(proposals, votes, ghosts, { phase: myPhase }); };
+    t.setMode("place");
+    await t.setStyle({ typeId: "add-bench" });
+    const bench = await t.placeDot(at(10, 10));
+    expect(myPhase).toBe(2);
+    expect(top().selected).toEqual([bench.id]);
+    await t.history.undo();
+    expect(top().selected).toEqual([]);
+    await t.history.redo();
+    // the bench is phase 1's, its + (cast again) phase 2's: the map of phase 2 holds it
+    expect(t.submissions()[0]).toMatchObject({ phase: 1, votes: [{ dir: 1, phase: 2 }] });
+    expect(top()).toMatchObject({ selected: [bench.id], phase: 2, maxPhase: 2 });
   });
 });

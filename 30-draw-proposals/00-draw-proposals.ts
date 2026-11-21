@@ -888,6 +888,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (ev.key === "Escape" && chrome?.pickListOpen) { chrome.closePickList(); return; }
     if (ev.key === "Escape") {
       if (gesture) { endGesture(true); objects?.setGhost(null); changes?.setGhost(null); return; }
+      // and it leaves Select several: a plain drag pans again (Eric's A4, 2026-11-20; debug-a3a4/causes.md)
+      if (app.state.groupMode) app.setGroupMode?.(false);
       // the preset (and the ghost) cleared, an unconfirmed drawing discarded
       cancelCopy();
       return;

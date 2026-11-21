@@ -2,6 +2,8 @@
 // Sign in with Google, Log out and admin mode (contract 2), at 1280 px and 390 px (an iPhone 13), on a local stack whose
 // API runs with EXIT12N_FAKE_AUTH=1 and EXIT12N_ADMIN_EMAILS=boss@example.org (the page's own Sign in button then goes
 // through the API's stand-in for Google, as who the address names: ?fakeSub=, ?fakeEmail=).
+//   Prompt: signed out, an offer stands under the bar on every load (Sign in with Google, Not now); Not now puts it away
+//     until the next load.
 //   Signed out: "Sign in with Google" is offered; no Log out, no Admin, no debug panel, no trash anywhere.
 //   Carried over: I place a bench signed out, then sign in as a new account: the same user, the same phase, the bench
 //     still mine ("the logged-out state carried over to a new account").
@@ -110,6 +112,18 @@ async function runAt(kind) {
   // ── a new account, from a browser with logged-out state ──────────────────────────────────────────────────────────
   const ctxA = await context();
   let page = await open(ctxA, { sub: `${kind}-newcomer`, email: `newcomer-${run}@example.org` });
+  await step(tag("Prompt"), async () => {
+    // signed out, the offer stands under the bar on every load; Not now puts it away until the next load
+    const facts = () => page.evaluate(() => { const e = document.getElementById("sign-in-prompt"), r = e?.getBoundingClientRect(), bar = document.getElementById("toolbar").getBoundingClientRect(); const size = (id) => { const b = document.getElementById(id)?.getBoundingClientRect(); return b ? [Math.round(b.width), Math.round(b.height)] : null; }; return { shown: !!r && r.width > 0 && r.height > 0 && !e.hidden, under: !!r && r.top >= bar.bottom - 1, inside: !!r && r.left >= 0 && r.right <= innerWidth, signIn: size("prompt-sign-in"), notNow: size("prompt-not-now") }; });
+    const first = await facts();
+    if (phone) for (const [id, b] of [["prompt-sign-in", first.signIn], ["prompt-not-now", first.notNow]]) if (b && (b[0] < 44 || b[1] < 44)) small.push(`${id} ${b[0]}x${b[1]}`);
+    await shot(page, tag("0-prompt"));
+    await page.evaluate(() => document.getElementById("prompt-not-now")?.click()); await settled(page);
+    const away = await facts();
+    await page.reload({ waitUntil: "load" }); await page.waitForFunction(READY, null, { timeout: 240_000 }); await settled(page);
+    const again = await facts();
+    say(tag("Prompt"), first.shown && first.under && first.inside && !!first.signIn && !!first.notNow && !away.shown && again.shown, "signed out, Sign in with Google and Not now stand under the bar; Not now puts the offer away, and the next load shows it again", JSON.stringify({ first, away, again }));
+  });
   await step(tag("Signed out"), async () => {
     const has = await reach(page, "sign-in-google"), bits = await adminBits(page), out = await page.evaluate(() => !!document.getElementById("log-out"));
     if (phone && has) { const b = await box(page, "sign-in-google"); if (b && (b.w < 44 || b.h < 44)) small.push(`sign-in-google ${b.w}x${b.h}`); }
@@ -135,6 +149,8 @@ async function runAt(kind) {
     await closeMenu(page);
     // only ever a row this check made (its own bench): a refusal is expected, and no one else's proposal is ever named
     const own = [...created.keys()][0], refused = own ? await asMe(page, "DELETE", `/admin/submissions/${own}`) : 403;
+    const prompt = await page.evaluate(() => { const e = document.getElementById("sign-in-prompt"); return !!e && !e.hidden && e.getBoundingClientRect().width > 0; });
+    if (prompt) say(tag("Prompt"), false, "", "the offer to sign in still shows to someone signed in");
     say(tag("Not an admin"), out && !bits.toggle && !bits.debug && bits.trash === 0 && refused === 403, "Log out shows, no Admin, no trash; the API refuses a delete with 403", `log-out ${out}, ${JSON.stringify(bits)}, delete ${refused}`);
   });
   await ctxA.close();

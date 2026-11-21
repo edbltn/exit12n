@@ -2,6 +2,8 @@
 // "50 m", "200 m", the one nearest a quarter of the view's width at the camera's focus), and beside it, at the same
 // scale, the outline of a standing person 1.75 m tall (hidden when it would be under 6 px), so people feel the size
 // up close. Black on nothing, no plate, with a 1 px white halo (the CSS) to read over dark canopy; recomputed on the first frame the camera rests in (and when the view resizes).
+// An area shows either part or both (`ScaleParts`): Exit 12N shows the bar alone from 2026-11-20 (Eric: "Remove the
+// little person icon in the bottom-left corner"; its person stands on the map instead, 73).
 import type { Ground } from "./00-show-the-ground";
 import { metresPerPixel } from "@draw-proposals/50-paint-the-drawings";
 
@@ -30,6 +32,19 @@ export function scaleFor(mpp: number, viewWidthPx: number): Scale {
   return { metres, label: `${metres} m`, barPx: metres / mpp, figurePx, figureShown: figurePx >= FIGURE_MIN_PX };
 }
 
+/** What of the scale is shown: the bar with its length, and the person beside it. */
+export interface ScaleParts { bar: boolean; figure: boolean }
+/** Both, unless one is turned off. */
+export function scaleParts(show: Partial<ScaleParts> = {}): ScaleParts {
+  return { bar: show.bar !== false, figure: show.figure !== false };
+}
+
+/** The scale in words (for a screen reader): each part that is drawn. */
+export function scaleWords(s: Scale, parts: ScaleParts): string {
+  const said = [parts.bar ? `the line is ${s.label}` : "", parts.figure && s.figureShown ? "the figure is a person 1.75 m tall" : ""].filter(Boolean);
+  return `Scale: ${said.join("; ")}`;
+}
+
 /** A standing person 1.75 m tall in one 12-point polyline, in metres (x right, y up, the feet on 0): the left hand
  *  up the arm over the head and down the right arm, then the right leg, the crotch and the left leg. */
 export const FIGURE_POINTS: readonly (readonly [number, number])[] = [
@@ -44,8 +59,11 @@ export function figurePolyline(): string {
   return FIGURE_POINTS.map(([x, y]) => `${(x + FIGURE_WIDTH_M / 2).toFixed(2)},${(FIGURE_M - y).toFixed(2)}`).join(" ");
 }
 
-/** Draw the scale in the corner and keep it true: read once on every frame the camera is at rest and the view changed. */
-export function showTheScale(ground: Ground): () => void {
+/** Draw the scale in the corner and keep it true: read once on every frame the camera is at rest and the view changed.
+ *  `show` leaves a part out (the figure, the bar); with neither there is nothing to draw. */
+export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): () => void {
+  const parts = scaleParts(show);
+  if (!parts.bar && !parts.figure) return () => undefined;
   const box = document.createElement("div");
   box.className = "scale";
   box.id = "scale";
@@ -70,7 +88,8 @@ export function showTheScale(ground: Ground): () => void {
   bar.id = "scale-bar";
   bar.className = "scale-bar";
   measure.append(label, bar);
-  box.append(figure, measure);
+  if (parts.figure) box.append(figure);
+  if (parts.bar) box.append(measure);
   (document.getElementById("zoom")?.parentElement ?? document.body).appendChild(box);
 
   let last = "";
@@ -86,7 +105,7 @@ export function showTheScale(ground: Ground): () => void {
     figure.style.display = s.figureShown ? "" : "none";
     figure.setAttribute("width", (FIGURE_WIDTH_M * s.figurePx / FIGURE_M).toFixed(1));
     figure.setAttribute("height", s.figurePx.toFixed(1));
-    box.setAttribute("aria-label", `Scale: the line is ${s.label}${s.figureShown ? "; the figure is a person 1.75 m tall" : ""}`);
+    box.setAttribute("aria-label", scaleWords(s, parts));
   };
   const off = ground.onFrame(update);
   ground.requestRender();

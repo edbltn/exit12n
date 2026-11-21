@@ -1,7 +1,7 @@
 // node check-it-works/84-keep-one-panel.mjs --url http://127.0.0.1:<vite>/ [--api <own votes API>] [--shots dir] [--gl swiftshader|metal]
 // The panel+phases round's one panel (Track C), at 1280 px and at 390 px (an iPhone 13), driven headlessly:
 //   One panel: exactly one panel element (#rail[data-panel]), no window buttons, no top-list popover, no horizontal scroll;
-//     on a desk it is 380 px at the right edge under the toolbar and opens on Top proposals; on a phone it is closed
+//     on a desk it is 380 px at the right edge under the toolbar (beside the one bar, which ends before it) and opens on Top proposals; on a phone it is closed
 //     until a view is opened, then a bottom panel.
 //   Views: a proposal (the card, in the panel's proposal view), Top (rows, the stepper where there is more than one
 //     phase), Mine ("N objects placed · phase N+1"), Hotspots (the list's card in the hotspots view), and, where the
@@ -45,6 +45,8 @@ const post = (path, voter, body, method = "POST") => fetch(`${api}${path}`, { me
 async function context(kind) {
   const ctx = await browser.newContext(kind === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
+  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+  await ctx.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage();
   p.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -55,7 +57,23 @@ const ready = (p) => p.waitForFunction(() => window.exit12n?.state?.phase === "r
 const need = (p, what, fn, arg, ms = 15_000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => { throw new Error(`${what}: not within ${ms / 1000} s`); });
 const shot = (p, name) => p.screenshot({ path: `${shots}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
 const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120)))));
-const press = async (p, sel, touch) => { const b = await p.locator(sel).first().boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); const x = b.x + b.width / 2, y = b.y + b.height / 2; if (touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); };
+// A control wherever the page keeps it. With the one bar (Exit 12N since 2026-11-20) only the name, the hamburger, Add and
+// the microphone are on screen: everything else is a worded row of the hamburger (#layers, opened by #layers-button), so a
+// control that is not on screen is reached by opening the hamburger first, and the hamburger is put away after the press.
+const onScreen = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && !e.closest("[hidden]"); }, sel);
+const menuOpen = (p) => p.evaluate(() => { const m = document.getElementById("layers"); return !!m && !m.hidden; });
+const pressAt = async (p, sel, touch) => { const l = p.locator(sel).first(); await l.scrollIntoViewIfNeeded().catch(() => {}); const b = await l.boundingBox(); if (!b) throw new Error(`${sel} is not on screen`); const x = b.x + b.width / 2, y = b.y + b.height / 2; if (touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); };
+const reach = async (p, sel, touch) => {
+  if (await onScreen(p, sel)) return false;
+  if (!(await menuOpen(p))) { await pressAt(p, "#layers-button", touch); await settled(p); }
+  if (!(await onScreen(p, sel))) throw new Error(`${sel} is neither on screen nor a row of the hamburger`);
+  return true;
+};
+const press = async (p, sel, touch) => {
+  const viaMenu = sel !== "#layers-button" && await reach(p, sel, touch);
+  await pressAt(p, sel, touch);
+  if (viaMenu) { await settled(p); if (await menuOpen(p)) { await pressAt(p, "#layers-button", touch); await settled(p); } }
+};
 
 /** What the verdicts read of the panel. */
 const look = (p) => p.evaluate(() => {
@@ -101,12 +119,12 @@ async function run(kind, spots) {
     const f = await look(page);
     const rb = f.rail.box;
     const ok = f.panels === 1 && f.windowButtons === 0 && !f.topList && f.scrollW <= f.w
-      && (phone ? f.rail.closed && !f.rail.shown : f.rail.shown && f.viewShown === "top" && f.title === "Top proposals" && Math.abs(f.w - rb.right) <= 2 && rb.top >= f.toolbar.bottom - 0.5 && Math.abs(rb.width - 380) <= 2);
-    say(`${kind}: One panel`, ok, phone ? "one panel element, closed on a phone's first view, no window buttons, no popover, no horizontal scroll" : `one panel element, ${Math.round(rb.width)} px at the right edge under the toolbar, open on Top proposals, no window buttons, no horizontal scroll`, JSON.stringify(f));
+      && (phone ? f.rail.closed && !f.rail.shown : f.rail.shown && f.viewShown === "top" && f.title === "Top proposals" && Math.abs(f.w - rb.right) <= 2 && (rb.top >= f.toolbar.bottom - 0.5 || f.toolbar.right <= rb.left + 0.5) && Math.abs(rb.width - 380) <= 2);
+    say(`${kind}: One panel`, ok, phone ? "one panel element, closed on a phone's first view, no window buttons, no popover, no horizontal scroll" : `one panel element, ${Math.round(rb.width)} px at the right edge ${rb.top >= f.toolbar.bottom - 0.5 ? "under the toolbar" : "beside the bar, which ends before it"}, open on Top proposals, no window buttons, no horizontal scroll`, JSON.stringify(f));
     await shot(page, tag(phone ? "0-closed" : "1-top"));
   });
 
-  // Top: the dock's button on a phone; already there on a desk
+  // Top: its control on a phone (a row of the hamburger with the one bar, the dock's button before); already there on a desk
   await step(`${kind}: Top view`, async () => {
     if (phone) { await press(page, "#top-button", touch); await need(page, "Top in the panel", () => document.getElementById("rail").dataset.view === "top"); }
     await settled(page);
@@ -258,19 +276,39 @@ async function run(kind, spots) {
     await shot(page, tag("6-joint"));
   });
 
-  // Select several where a visitor first meets it: the panel's head on a desk, the dock on a phone (the panel starts closed there)
+  // Select several, where a visitor meets it. With the one bar it is a worded row of the hamburger and nothing else: the
+  // dotted box is on no screen, panel head included (Eric, 2026-11-20), and while the mode is on a line under the bar says
+  // so, with Done to leave it. Before the one bar: the panel's head on a desk, the dock on a phone.
   await step(`${kind}: Select several`, async () => {
-    if (!(await page.evaluate(() => !!document.getElementById("select-several")))) { skip(`${kind}: Select several`, "the selection of several is off in this build"); return; }
+    if (!(await page.evaluate(() => !!document.querySelector("[data-select-several]")))) { skip(`${kind}: Select several`, "the selection of several is off in this build"); return; }
     await page.evaluate(() => { window.exit12n.tools.select(null); });
     await settled(page);
+    const oneBar = await page.evaluate(() => document.body.hasAttribute("data-one-bar"));
     const facts = () => page.evaluate(() => {
       const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && !el.closest("[hidden]"); };
       const box = (el) => { const r = el?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null; };
-      const head = document.getElementById("select-several"), dock = document.getElementById("dock-select-several");
+      const head = document.getElementById("select-several"), dock = document.getElementById("dock-select-several"), line = document.getElementById("group-mode-line"), done = document.getElementById("group-mode-done");
       return { head: shown(head), dock: shown(dock), dockBox: box(dock), pressedHead: head?.getAttribute("aria-pressed"), pressedDock: dock?.getAttribute("aria-pressed"), group: !!window.exit12n.state.groupMode,
-        ids: [...document.querySelectorAll("#select-several, #dock-select-several")].map((e) => e.id), all: [...document.querySelectorAll("[data-select-several]")].length, w: innerWidth };
+        line: shown(line), lineText: (line?.textContent ?? "").trim().slice(0, 80), doneBox: shown(done) ? box(done) : null, glyphs: [...document.querySelectorAll(".ss-glyph")].filter(shown).length,
+        all: [...document.querySelectorAll("[data-select-several]")].length, w: innerWidth };
     });
     const f0 = await facts();
+    if (oneBar) {
+      await reach(page, "#dock-select-several", touch); await settled(page);
+      const row = await facts();
+      await shot(page, tag("0b-select-several-row"));
+      await pressAt(page, "#dock-select-several", touch); await settled(page);
+      if (await menuOpen(page)) { await pressAt(page, "#layers-button", touch); await settled(page); }
+      const on = await facts();
+      await shot(page, tag("0c-selecting-several"));
+      if (on.doneBox) { await pressAt(page, "#group-mode-done", touch); await settled(page); }
+      const off = await facts();
+      const big = !phone || (row.dockBox && row.dockBox.h >= 44 && on.doneBox && on.doneBox.w >= 44 && on.doneBox.h >= 44);
+      say(`${kind}: Select several`, !f0.head && !f0.dock && f0.glyphs === 0 && !f0.line && row.dock && /select several/i.test(await page.evaluate(() => document.getElementById("dock-select-several").textContent)) && big
+        && on.group && on.line && /selecting several/i.test(on.lineText) && !!on.doneBox && on.glyphs === 0 && on.pressedDock === "true" && !off.group && !off.line && off.pressedDock === "false",
+        `the dotted box is nowhere on screen; Select several is a worded row of the hamburger${phone ? " (44 px or more)" : ""}; on, a line under the bar reads "${on.lineText.slice(0, 40)}…" with Done, and Done turns it off`, JSON.stringify({ f0, row, on, off }));
+      return;
+    }
     if (!phone) { say(`${kind}: Select several`, f0.head && !f0.dock, "on a desk the panel's own button is the one on show (the dock's stays away)", JSON.stringify(f0)); return; }
     const tapDock = async () => { const b = await page.locator("#dock-select-several").boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
     await shot(page, "phone-0b-dock");
@@ -307,23 +345,28 @@ async function run(kind, spots) {
     say("phone: Swipe on the card", back && forward && touchAction === "pan-y", "the card keeps horizontal drags (touch-action pan-y): a swipe to the right went back to A, a swipe to the left forward to B", JSON.stringify({ touchAction, back, forward, now: await sel() }));
   });
 
-  // the dock stays where it is when the panel closes or opens (a desk's dock is centred once, on the map beside the open panel)
+  // What is on screen stays where it is when the panel closes or opens: the bar's controls keep their rectangles, and the
+  // map's cluster keeps clear of the panel (with the dock of before: its buttons, centred once beside the open panel)
   if (!phone) await step("desk: Dock stays still", async () => {
     await page.evaluate(() => window.exit12n.tools.select(null));
     await need(page, "the Top view", () => document.getElementById("rail").dataset.view === "top" && !document.getElementById("rail").dataset.closed, null, 10_000);
     await settled(page);
-    const rect = () => page.evaluate(() => ["top-button", "trees-buildings", "tool-add"].map((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? [id, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : [id]; }));
-    const open = await rect();
-    await page.click("#panel-close");
+    const oneBar = await page.evaluate(() => document.body.hasAttribute("data-one-bar"));
+    const ids = oneBar ? ["layers-button", "tool-add", "voice-mic"] : ["top-button", "trees-buildings", "tool-add"];
+    const rect = () => page.evaluate((ids) => ids.map((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? [id, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : [id]; }), ids);
+    const clear = () => page.evaluate(() => { const c = document.getElementById("map-cluster")?.getBoundingClientRect(), r = document.getElementById("rail"), p = r.getBoundingClientRect(); return !c || !!r.dataset.closed || c.right <= p.left + 1; });
+    const open = await rect(), clearOpen = await clear();
+    // × is Back since the menu became a view (2026-11-20): it shows the view before, and closes the panel when there is none
+    for (let i = 0; i < 8 && !(await page.evaluate(() => !!document.getElementById("rail").dataset.closed)); i++) { await page.click("#panel-close"); await settled(page); }
     await need(page, "the panel closed", () => !!document.getElementById("rail").dataset.closed, null, 10_000);
     await settled(page);
     const closed = await rect();
     await press(page, "#top-button", false);
     await need(page, "the panel open again", () => !document.getElementById("rail").dataset.closed, null, 10_000);
     await settled(page);
-    const again = await rect();
+    const again = await rect(), clearAgain = await clear();
     const still = JSON.stringify(open) === JSON.stringify(closed) && JSON.stringify(open) === JSON.stringify(again);
-    say("desk: Dock stays still", still && open.every((r) => r.length === 5), "the dock's buttons kept their rectangles with the panel open, closed and open again", JSON.stringify({ open, closed, again }));
+    say("desk: Dock stays still", still && open.every((r) => r.length === 5) && clearOpen && clearAgain, oneBar ? "the bar's controls kept their rectangles with the panel open, closed and open again, and the map's cluster stands clear of the panel" : "the dock's buttons kept their rectangles with the panel open, closed and open again", JSON.stringify({ open, closed, again, clearOpen, clearAgain }));
   });
 
   // one sheet at a time: the camera tip over a proposal puts the panel away while it is up (a phone), and the panel comes back as it was; the tip's × is a 44 px target

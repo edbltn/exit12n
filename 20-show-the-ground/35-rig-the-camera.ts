@@ -2,7 +2,7 @@
 // heading, and a zoom distance; the pitch follows the zoom ("zoom-dependent pitch"):
 // top-down from 2 km out, coming down from about 800 m, clearly oblique by 250 m and
 // low near the ground. Wheel and pinch zoom about the ground point under the cursor, left-drag pans,
-// right-drag turns (Shift-drag does not: with Shift or Ctrl held a drag draws a selection box, 30/00), so does a double-click held and dragged (and two fingers twisting); the
+// right-drag turns (and Shift-drag where the caller says Shift is free, `shiftTurns`: an area without the selection of several; elsewhere with Shift or Ctrl held a drag draws a selection box, 30/00), so does a double-click held and dragged (and two fingers twisting); the
 // arrows, WASD, Q and E steer, a plain double-click recentres. A flight (37) moves it by the clock instead, until it
 // lands or a hand (a press, the wheel, a key) or another move stops it. And a heading can be followed (the phone's
 // compass, 39): the view turns to it wherever it is, through a flight too, until a hand turns the view or a move
@@ -427,6 +427,14 @@ function wrap180(deg: number): number { return MathUtils.euclideanModulo(deg + 1
 export interface SteerOptions {
   /** The visible surface under a client pixel (world metres), or null where the ray misses. */
   pick(clientX: number, clientY: number): Vector3 | null;
+  /** Whether a drag with Shift held turns the view: where no selection box takes the Shift press (an area without the
+   *  selection of several, Riverside). Unsaid, it does not, and the press is the drawing step's (30/00). */
+  shiftTurns?: boolean;
+}
+
+/** Whether a press starts a turn of the view: the right button always; Shift with any button only where Shift is free. */
+export function pressTurns(ev: { button: number; shiftKey?: boolean }, shiftTurns: boolean): boolean {
+  return ev.button === 2 || (shiftTurns && !!ev.shiftKey);
 }
 
 const STEER_KEYS: Record<string, Steer> = {
@@ -458,7 +466,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
   let panStarted = true;
 
   const two = () => { const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sep: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) }; };
-  const begin = (ev: { button: number; timeStamp: number; pointerType?: string }) => {
+  const begin = (ev: { button: number; shiftKey?: boolean; timeStamp: number; pointerType?: string }) => {
     if (pointers.size >= 2) {
       const g = two(), grab = groundAt(g.mx, g.my);
       gesture = grab ? { kind: "pinch", grab, sep: Math.max(1, g.sep), angle: g.angle, distance: rig.target.distance, heading: rig.target.headingDeg, turning: false } : null;
@@ -466,7 +474,7 @@ export function steerTheCamera(rig: CameraRig, element: HTMLElement, opts: Steer
     }
     const [only] = [...pointers.values()];
     if (!only) { gesture = null; return; }
-    if (ev.button === 2) { gesture = { kind: "turn", lastX: only.x }; return; }
+    if (pressTurns(ev, !!opts.shiftTurns)) { gesture = { kind: "turn", lastX: only.x }; return; }
     // the second press of a double-click, held: dragging it turns the view (let go at once, it recentres)
     if (isDoublePress(lastClick, { t: ev.timeStamp, x: only.x, y: only.y }, rig.config)) { gesture = { kind: "turn", lastX: only.x, double: true }; doubleTurned = false; return; }
     // the hand grabs the ground at the focus height, so the focus slides along that level

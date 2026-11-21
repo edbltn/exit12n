@@ -1,4 +1,5 @@
-// Step 3: place the proposals, phase by phase (plan section 5, Place(S, C, j)).
+// Step 3: place the proposals, phase by phase (plan section 5, Place(S, C, j)). Stacked, phase j's candidates C are its
+// own proposals and the earlier ones still off the map that nothing on it shuts out.
 //
 // 1. R = the candidates that conflict with nothing already selected.
 // 2. Split R into the parts of its conflict graph that no joint links, and solve each alone (exact: neither scores nor
@@ -52,14 +53,45 @@ export function chooseOnGraph(
   const all = phaseOf.map((_, i) => i);
   if (opts.phases === "pool") selected.push(...place(run, inS, all.filter((p) => phaseOf[p]! <= k), k));
   else {
+    // Each phase on top of the last. A phase weighs its own proposals and the earlier ones not on the map yet: nobody
+    // was for them then, and someone may be now (a + taken back and cast again later carries the later phase, and its
+    // proposal was on no phase's map: the shepherd, 2026-11-20). What an earlier phase placed stays, so an earlier
+    // proposal shut out by one of those is never weighed again. A phase is a step when a proposal is of it or a vote
+    // was cast in it; in any other nothing can change.
     const byPhase = new Map<number, number[]>();
     for (const p of all) if (phaseOf[p]! <= k) (byPhase.get(phaseOf[p]!) ?? byPhase.set(phaseOf[p]!, []).get(phaseOf[p]!)!).push(p);
-    for (const j of [...byPhase.keys()].sort((a, b) => a - b)) selected.push(...place(run, inS, byPhase.get(j)!, j));
+    const steps = new Set(byPhase.keys());
+    for (const j of book.phases) if (j <= k) steps.add(j);
+    /** The earlier phases' proposals still off the map, free of everything on it, and whose count can still change: a
+     *  vote on it is of a later phase, or it has a joint vote that a member placed later may switch on. (One with
+     *  neither stands at a count of zero or less for good, so leaving it out changes nothing.) Ascending. */
+    let left: number[] = [];
+    for (const j of [...steps].sort((a, b) => a - b)) {
+      const own = byPhase.get(j) ?? EMPTY;
+      const C = left.length ? merged(left, own) : own;
+      selected.push(...place(run, inS, C, j));
+      left = [];
+      for (const p of C) {
+        if (inS[p] || !(book.lastPhase[p]! > j || book.hasGhost(p))) continue;
+        let free = true;
+        for (const q of conflicts[p]!) if (inS[q]) { free = false; break; }
+        if (free) left.push(p);
+      }
+    }
   }
   return { selected, approximate: run.approximate, branchPoints: run.branchPoints };
 }
 
 const EMPTY: readonly number[] = [];
+/** Two ascending lists with nothing in common, as one. */
+function merged(a: readonly number[], b: readonly number[]): number[] {
+  const out: number[] = new Array(a.length + b.length);
+  let i = 0, j = 0, n = 0;
+  while (i < a.length && j < b.length) out[n++] = a[i]! < b[j]! ? a[i++]! : b[j++]!;
+  while (i < a.length) out[n++] = a[i++]!;
+  while (j < b.length) out[n++] = b[j++]!;
+  return out;
+}
 /** Members the tie search may scan per budgeted branch point. A branch point over a big region costs far more than one
  *  over a pair, so the budget caps the work as well as the count: past either, the fallback, flagged approximate. */
 const WORK_PER_NODE = 200;

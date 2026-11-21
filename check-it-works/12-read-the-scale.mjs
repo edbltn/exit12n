@@ -79,6 +79,8 @@ const overlaps = (a, b) => !!a && !!b && a.width > 0 && b.width > 0 && a.left < 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await page.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } }); // not a first visit: the name plate's question (20/80) is check 42's
+  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+  await page.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !(m.location()?.url ?? "").includes("74-key-the-colours")) errors.push(`console: ${m.text().slice(0, 300)} (${m.location()?.url ?? "?"})`); });
   page.on("response", (r) => {
@@ -97,8 +99,10 @@ try {
     `label ${JSON.stringify(a.label)}, bar ${a.barPx?.toFixed(1)} px × ${a.mpp.toFixed(4)} m/px = ${(a.barPx * a.mpp).toFixed(2)} m at distance ${a.distance.toFixed(0)} m`);
   verdict("Round length", Number.isFinite(aM) && a.barPx >= 0.1 * a.viewWidth && a.barPx <= 0.5 * a.viewWidth,
     `${a.barPx?.toFixed(0)} px of a ${a.viewWidth} px view (a quarter is ${(a.viewWidth / 4).toFixed(0)})`);
-  verdict("Figure (far)", a.figureShown ? within(a.figurePx * a.mpp, 1.75, 0.08) && a.figurePx >= 6 : 1.75 / a.mpp < 6,
-    a.figureShown ? `${a.figurePx.toFixed(1)} px tall = ${(a.figurePx * a.mpp).toFixed(2)} m` : `hidden (1.75 m is ${(1.75 / a.mpp).toFixed(1)} px)`);
+  // where the person stands on the map instead (the one bar, Exit 12N since 2026-11-20: 20/73), the corner has the bar alone
+  const noCornerFigure = await page.evaluate(() => document.body.hasAttribute("data-one-bar"));
+  verdict("Figure (far)", noCornerFigure ? !a.figureShown : a.figureShown ? within(a.figurePx * a.mpp, 1.75, 0.08) && a.figurePx >= 6 : 1.75 / a.mpp < 6,
+    noCornerFigure ? "no person in the corner: it stands on the map" : a.figureShown ? `${a.figurePx.toFixed(1)} px tall = ${(a.figurePx * a.mpp).toFixed(2)} m` : `hidden (1.75 m is ${(1.75 / a.mpp).toFixed(1)} px)`);
 
   // ── zoom in: the label changes, and stays true; up close the figure shows at 1.75 m ──
   await page.evaluate(() => window.exit12n.rig.zoomBy(0.2));
@@ -109,8 +113,8 @@ try {
   await page.evaluate(() => { const r = window.exit12n.rig; r.goTo({ ...r.pose, distance: 40 }, false); });
   const c = await readTheScale(page);
   await shoot(page, out.replace(/\.png$/, "-close.png"));
-  verdict("Figure (close)", c.figureShown && c.figurePx >= 6 && within(c.figurePx * c.mpp, 1.75, 0.08) && within(c.barPx * c.mpp, metresOf(c.label), 0.05),
-    `${c.label}; figure ${c.figurePx.toFixed(1)} px = ${(c.figurePx * c.mpp).toFixed(2)} m at distance ${c.distance.toFixed(0)} m`);
+  verdict("Figure (close)", (noCornerFigure ? !c.figureShown : c.figureShown && c.figurePx >= 6 && within(c.figurePx * c.mpp, 1.75, 0.08)) && within(c.barPx * c.mpp, metresOf(c.label), 0.05),
+    noCornerFigure ? `${c.label}; no person in the corner at distance ${c.distance.toFixed(0)} m` : `${c.label}; figure ${c.figurePx.toFixed(1)} px = ${(c.figurePx * c.mpp).toFixed(2)} m at distance ${c.distance.toFixed(0)} m`);
 
   // ── the colour key: seed a bench, a tree and a bike lane, then read the Layers popover ──
   const seeded = await page.evaluate(async () => {

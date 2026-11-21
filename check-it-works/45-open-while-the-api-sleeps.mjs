@@ -88,6 +88,8 @@ async function open(asleep) {
   });
   // not a first visit, so the name question (asked once the map has loaded, where the area asks) is not part of this
   await context.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); localStorage.setItem("exit12n.camera-tip.dismissed", "1"); } catch { /* storage off */ } });
+  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+  await context.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   await context.addInitScript(WATCH);
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`${asleep ? "asleep" : "awake"}: ${e.message}`));

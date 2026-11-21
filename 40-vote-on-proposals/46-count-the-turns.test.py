@@ -68,6 +68,31 @@ def test_migration_from_old_dump_preserves_rows_and_backfills_by_hand(store):
     assert store.migrate() == []
 
 
+def test_migration_gives_an_authors_own_plus_its_placements_phase_as_production_stamps_them(store):
+    """In production a proposal's created_at is the browser's clock and its author's + carries the server's, a moment
+    later (and equal to the row's updated_at until an edit). The + that came with a placement is of that placement's
+    phase, as the API stamps one made today; found on the real data, where 74 of 85 such votes sat one phase late."""
+    old_dump(store)
+    with store._tx(write=True) as cur:
+        add = lambda sid, author, created, updated: cur.execute(store._q("INSERT INTO submissions (id,kind,type_id,width_m,color,coords,author_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)"), (sid, "point", "add-bench", 2, "#777777", "[[0,0,0]]", author, created, updated))  # noqa: E731
+        vote = lambda sid, user, at, direction=1: cur.execute(store._q("INSERT INTO votes VALUES (?,?,?,?,?)"), (sid, user, "ip-" + user, direction, at))  # noqa: E731
+        add("clocked-1", "d", 500, 520); vote("clocked-1", "d", 520)         # the browser said 500, the server stamped 520
+        add("clocked-2", "d", 600, 640); vote("clocked-2", "d", 640)
+        vote("other", "d", 700)                                               # someone else's, after two placements
+        add("revoted", "e", 700, 705); vote("revoted", "e", 900)              # the + taken back and given again later, never edited
+        add("edited", "f", 800, 1000); vote("edited", "f", 805)               # the + of its placement; the row edited afterwards
+    store.migrate()
+    with store._tx() as cur:
+        phase = {r["id"]: r["phase"] for r in store._all(cur, "SELECT id, phase FROM submissions")}
+        votes = {(r["submission_id"], r["device_id"]): r["phase"] for r in store._all(cur, "SELECT * FROM votes")}
+    assert (phase["clocked-1"], phase["clocked-2"], phase["revoted"], phase["edited"]) == (1, 2, 1, 1)
+    assert votes[("clocked-1", "d")] == 1 and votes[("clocked-2", "d")] == 2    # each + at its own placement's phase, not one late
+    assert votes[("other", "d")] == 3                                           # a vote elsewhere counts both placements
+    assert votes[("revoted", "e")] == 2                                         # recast later: the phase e was in by then
+    assert votes[("edited", "f")] == 1
+    assert votes[("first", "a")] == 1 and votes[("fork", "a")] == 3 and votes[("first", "b")] == 2  # the rest as before
+
+
 def test_two_racing_placements_have_consecutive_phases_and_undo_keeps_counter(store):
     with ThreadPoolExecutor(2) as pool:
         rows = list(pool.map(lambda i: store.add_submission({**SUB, "id": f"proposal-{i:04d}"}, "a", "ip-a", 100 + i), range(2)))

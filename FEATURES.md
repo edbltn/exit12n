@@ -312,9 +312,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   line); View replaces Layers and holds every proposal by net votes with an eye that hides it for this viewer (kept in
   exit12n.hidden, pruned, Show all), the Trees/Buildings/Bridges switches, and the family colour key; a placement of mine
   while Mine is off turns Mine back on. live. Verify: `32-list-the-proposals.mjs`.
-- A scale bar and a standing figure (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a
-  quarter of the view ("50 m"), a 1.75 m person beside it up close, black with a 1 px white edge. live. Verify:
-  `12-read-the-scale.mjs`.
+- A scale bar (11/2 call: "measurement scale/legend needed"): bottom-left, a round length near a quarter of the view
+  ("50 m"), black with a 1 px white edge; an area without the camera's figure on the map (Riverside) also has a 1.75 m
+  person beside it up close. live. Verify: `12-read-the-scale.mjs`.
 - Colour key (11/2 call: "color-coded by proposal type"): colours were already by family; the key lists the families
   on the map in the View window. live. Verify: `12-read-the-scale.mjs` (View window part).
 - Pad skirts under vertex-coloured models take a plain matte (they drew black under the bandshell on a slope). live.
@@ -469,6 +469,45 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   about a millisecond. done. Verify: `.venv/bin/python 65-speak-to-the-map/70-measure-the-decisions.py` (with the
   token for the model rows). Production has no Workers AI credential yet, so it answers from the local match.
 
+## The 11/19 round: one panel, phases, joint votes, accounts (on staging; production waits for Eric's "ship it")
+The plan, contract and results are in the shepherd's state folder (exit12n-panel/plan.md, contract.md, results-i.md,
+results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-ground/12-know-the-area.ts`), off for Riverside.
+- One side panel at a time, with back and forward (Top, a proposal, a joint, Mine, Hotspots; one history with the
+  browser's). staged. Verify: `84-keep-one-panel.mjs`.
+- Phases: a user's phase is 1 + their lifetime placements (a removal never lowers it; a vote never raises it, except
+  "Vote for this instead"); a vote's phase is its voter's when cast; a phase's ranking counts every vote cast up to it.
+  staged. Verify: `86-suggest-instead.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
+- Several selected at once (Shift, Ctrl or Cmd click and box; Select several on a phone), joint proposals and
+  conditional ("ghost") votes. staged. Verify: `85-pick-several.mjs`, `88-vote-together.mjs`.
+- The top map: greedy by votes, an overlap threshold, a search on ties (`45-choose-the-top-map/`). staged.
+- Undo and redo that fly to the spot and show the change. staged. Verify: `87-undo-shows-it.mjs` (on the real GPU).
+- Accounts: the logged-out state kept per browser and carried into a new account. staged since 11/20 (below).
+
+## The 11/20 round: one bar, sign-in, admin mode, the testers' fixes (on staging; production waits for "ship it")
+Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, results-c2.md, results-r.md, ops/.
+- One bar (Eric, 11/20): on screen only the name with the hamburger beside it (Morwenna), Add and the microphone, in
+  one style; every other control is a worded row of the hamburger, which is a view of the panel; the dock is gone; the
+  map keeps one cluster (zoom, Home, Show where I am); the trees-and-buildings switch reads "Show existing objects";
+  phones have Undo and Redo. Riverside is as it was (`oneBar` off). staged. Verify: `84-keep-one-panel.mjs`,
+  `38-open-on-a-phone.mjs`, `28-undo-and-redo.mjs`.
+- Sign in with Google and Log out; signed out, an offer under the bar on every load (Not now puts it away until the
+  next). staged; waits on the Auth0 application allowing staging's callback (70-deploy-the-prototype/README.md).
+  Verify: `89-sign-in-as-admin.mjs` (a local stack with the stand-in sign-in).
+- Admin mode for the addresses in `EXIT12N_ADMIN_EMAILS` (a verified Google address; the server decides on every
+  call): an Admin row, on by default; a debug panel (phase, objects placed, votes cast, user id); a trash beside every
+  proposal whose delete Undo reverses with its votes. staged; no admin is named yet. Verify: `89-sign-in-as-admin.mjs`,
+  `40-vote-on-proposals/44-remove-as-admin.test.py`.
+- Sizes (Brook 5, Morwenna 4): every type has a smallest and a largest size (`40-vote-on-proposals/proposal-sizes.json`),
+  held by the page and by the API; a proposal stored before the limits is left as it is and can still be moved. A change
+  of type keeps the size set (Brook 3). staged.
+- Surfaces and ground (Brook 1, 2, 4; Morwenna 3): draped surfaces no longer fight for depth, the ground no longer
+  shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
+- A white 3D person on the map where the camera is, and no person in the corner (Eric, 11/20); Escape leaves Select
+  several, so a drag pans again. next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
+  `85-pick-several.mjs` ("Escape leaves Select several").
+- Staging holds a copy of production's proposals and votes (`70-deploy-the-prototype/65-copy-production-to-staging.sh`;
+  production is only read). With them a newcomer at phase 1 opens on an empty Top ("Phase 1 of 29"): Eric's call below.
+
 ## Open decisions for Eric
 - Rectangular footprints (`rect` + lengthM) for courts and pits instead of the square outline (the places are listed in
   the 11/1 parkitecture report); until then the square is the outline and the stamp, the model paves the true rectangle.
@@ -489,4 +528,9 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
 - "NYC DOT roadway strip through Riverside Park" rather than "NYSDOT easement" in CB9 materials.
 - Contact DOT Community Affairs for the bridge number and repair scope before 11/9.
 - City Edit's tree models carry no licence note of their own.
-- A Cloudflare token for Clef; an Auth0 application for the exit12n origin.
+- A Cloudflare token for Clef; an Auth0 application for the exit12n origin (11/20: the tenant's City Edit application
+  needs staging's and production's callback URLs added, or an application of its own).
+- 11/20: what a newcomer's first view shows once phases ship. With the real data the top map at phase 1 selects nothing
+  (phases 1 to 4 are empty, the last selects 11 of 97), so someone who has placed nothing sees an empty map until they
+  press Show all or step the phases. Open on the last phase, or on Show all?
+- 11/20: the admin's address (EXIT12N_ADMIN_EMAILS) is unset until Eric confirms it.

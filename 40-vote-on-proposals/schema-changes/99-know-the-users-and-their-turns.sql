@@ -21,7 +21,12 @@ UPDATE submissions SET phase = COALESCE(
  (SELECT placements.phase FROM placements WHERE submission_id = submissions.id AND user_id = submissions.author_id),
  1 + (SELECT COUNT(*) FROM placements WHERE user_id = submissions.author_id AND at < submissions.created_at)
 );
+-- A vote's phase: one more than the placements its voter had made before it was cast. The + that came with a placement is
+-- of that placement's own phase: before this change a proposal's created_at was the browser's clock and its author's +
+-- carried the server's, a moment later (and the row's updated_at, until an edit), so the placement it came with must not
+-- count as made before it. A + given again later (cast after the row's updated_at) does count it.
 UPDATE votes SET phase = CASE WHEN cast_at IS NULL OR cast_at <= 0 THEN NULL ELSE
- 1 + (SELECT COUNT(*) FROM placements WHERE user_id = votes.device_id AND at < votes.cast_at) END;
+ 1 + (SELECT COUNT(*) FROM placements WHERE user_id = votes.device_id AND at < votes.cast_at
+      AND NOT (submission_id = votes.submission_id AND votes.cast_at <= (SELECT updated_at FROM submissions WHERE id = votes.submission_id))) END;
 CREATE INDEX placements_by_submission ON placements (submission_id);
 CREATE INDEX sessions_by_user ON sessions (user_id);

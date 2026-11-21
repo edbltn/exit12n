@@ -8,6 +8,8 @@
 //   Plain drag: still pans the camera and leaves the selection alone; no box is drawn.
 //   Box: a drag with Shift, then with Ctrl, then with Meta draws a box (#select-box) and toggles every proposal whose
 //     object it touches (so it can deselect); Shift-drag does not turn the camera, and a right-drag still does.
+//   Escape: with "Select several" on a plain drag draws a box and the camera stays; Escape leaves the mode and the next
+//     plain drag pans again.
 //   Phone (390 px, touch): with "Select several" on, a tap toggles, a tap on empty ground does nothing, a one-finger
 //     drag draws a box that toggles what it touches, two fingers pan and pinch without changing the selection; leaving
 //     group mode keeps the selection.
@@ -49,6 +51,8 @@ async function open(label, contextOptions) {
   contexts.push(context);
   const page = await context.newPage();
   await page.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
+  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
+  await page.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   page.on("response", (r) => {
     if (r.request().method() !== "POST" || !/\/submissions$/.test(new URL(r.url()).pathname) || r.status() >= 300) return;
@@ -216,6 +220,31 @@ try {
     await d.frames(2);
     const after = await d.pose();
     say("Right-drag turns", Math.abs(after.h - before.h) > 1 && same(await d.ids(), [C.id]), `a right-drag turned the view ${(after.h - before.h).toFixed(1)}° and left the selection`, JSON.stringify({ before, after }));
+  });
+
+  // Select several left on turns every plain drag into a box, which reads as "dragging no longer pans" (Eric, 2026-11-20):
+  // Escape leaves the mode, and the next plain drag pans the camera again and draws no box
+  await step("Escape leaves Select several", async () => {
+    if (!(await page.evaluate(() => !!document.querySelector("[data-select-several]")))) { say("Escape leaves Select several", true, "this build has no Select several"); return; }
+    await page.evaluate(() => { document.querySelector("#dock-select-several, #select-several")?.click(); });
+    await page.waitForFunction(() => window.exit12n.state.groupMode === true, null, { timeout: 5000 });
+    await page.evaluate(() => { const r = document.getElementById("rail"); if (r?.dataset.view === "menu") document.getElementById("layers-button")?.click(); });
+    await d.frames(2);
+    const drag = async () => {
+      const before = await d.pose();
+      await page.mouse.move(empty.x + 200, empty.y + 40); await page.mouse.down();
+      let boxed = false;
+      for (let i = 1; i <= 8; i++) { await page.mouse.move(empty.x + 200 + i * 14, empty.y + 40 + i * 6); if (i === 6) boxed = await page.evaluate(() => { const r = document.getElementById("select-box")?.getBoundingClientRect(); return !!r && r.width > 5 && r.height > 5; }); }
+      await page.mouse.up();
+      await d.frames(3);
+      const after = await d.pose();
+      return { moved: Math.hypot(after.x - before.x, after.y - before.y), boxed };
+    };
+    const on = await drag();
+    await page.keyboard.press("Escape");
+    const left = await page.evaluate(() => window.exit12n.state.groupMode === false);
+    const off = await drag();
+    say("Escape leaves Select several", on.boxed && on.moved < 0.5 && left && !off.boxed && off.moved > 1, `with it on a drag drew a box and the camera stayed; Escape left the mode; the next drag panned ${off.moved.toFixed(1)} m and drew no box`, JSON.stringify({ on, left, off }));
   });
 
   // ── the phone ─────────────────────────────────────────────────────────

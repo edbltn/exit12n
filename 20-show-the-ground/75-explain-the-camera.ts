@@ -12,10 +12,11 @@ import { PHONE, escapeHtml } from "./70-lay-out-the-chrome";
 export const TIP_KEY = "exit12n.camera-tip.dismissed";
 
 /** The tip's lines: the camera's gestures for a mouse or for fingers, and the selection's turn when there is one. */
-export function cameraTipLines(touch: boolean, selected: boolean): { gestures: string; selection: string | null } {
+export function cameraTipLines(touch: boolean, selected: boolean, shiftTurns = false): { gestures: string; selection: string | null } {
+  // `shiftTurns`: a Shift-drag turns the view here (an area without the selection of several, where nothing else takes it)
   const gestures = touch
     ? ["Drag to pan", "Two fingers twist to rotate", "Pinch to zoom"]
-    : ["Drag to pan", "Right-drag to rotate", "Scroll to zoom", "Double-click and hold to rotate"];
+    : ["Drag to pan", shiftTurns ? "Right-drag or Shift-drag to rotate" : "Right-drag to rotate", "Scroll to zoom", "Double-click and hold to rotate"];
   return { gestures: gestures.join(" · "), selection: selected ? (touch ? "The knob turns the selection" : "The box's knob turns it") : null };
 }
 
@@ -45,7 +46,7 @@ export interface CameraTip {
 }
 
 /** `suppressed` (the `?tip=0` flag, for the checks' shots) builds neither the tip nor its ? button. */
-export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = false, storage: Storage | null = tipStorage()): CameraTip | null {
+export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = false, storage: Storage | null = tipStorage(), shiftTurns = false): CameraTip | null {
   // the tip no longer listens to the map (_scene): it stays through pans, zooms and presses
   if (suppressed) return null;
   const touch = window.matchMedia("(pointer: coarse)").matches;
@@ -68,7 +69,7 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
   (document.getElementById("more-actions") ?? document.getElementById("toolbar")!).appendChild(help);
 
   const render = () => {
-    const { gestures, selection } = cameraTipLines(touch, !!app.state.selectedSubmissionId);
+    const { gestures, selection } = cameraTipLines(touch, !!app.state.selectedSubmissionId, shiftTurns);
     // a line breaks only between gestures, never inside one ("Double-click" stays whole)
     const phrases = gestures.split(" · ").map((g) => `<span class="nowrap">${escapeHtml(g)}</span>`).join(" · ");
     // the card's system: a title under a hairline with its ×, the gestures (and the selection's turn) as body, one row of controls

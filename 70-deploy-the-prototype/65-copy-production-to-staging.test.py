@@ -49,8 +49,10 @@ def databases():
         for sid, author, at, kind, w, l in subs:
             con.execute("INSERT INTO submissions (id,kind,type_id,width_m,shape,color,coords,author_id,created_at,updated_at,note,length_m) VALUES (%s,'point',%s,%s,'square','#777777','[[0,0,0]]',%s,%s,%s,%s,%s)",
                         (sid, kind, w, author, at, at + 5, "a note" if sid == "bench-a1" else None, l))
-        votes = [("bench-a1", "ann", 100, 1), ("tree-a2", "ann", 300, 1), ("gone-a3", "ann", 200, 1), ("truck-b1", "bob", 150, 1),
-                 ("bench-a1", "bob", 500, -1), ("truck-b1", "ann", 250, 1), ("bench-a1", "cy", 0, 1)]   # hidden-b2: its author took the + back
+        # as production stamps them: a proposal's created_at is the browser's clock, its author's + the server's 5 ms later
+        # (the row's updated_at); hidden-b2's author took the + back
+        votes = [("bench-a1", "ann", 105, 1), ("tree-a2", "ann", 305, 1), ("gone-a3", "ann", 205, 1), ("truck-b1", "bob", 155, 1),
+                 ("bench-a1", "bob", 500, -1), ("truck-b1", "ann", 250, 1), ("bench-a1", "cy", 0, 1)]
         for sid, user, at, direction in votes:
             con.execute("INSERT INTO votes VALUES (%s,%s,%s,%s,%s)", (sid, user, "ip-" + user, direction, at))
         con.execute("INSERT INTO people VALUES ('ann','ann','Ann',NULL,90)")
@@ -97,6 +99,10 @@ def test_the_copy_keeps_ids_votes_and_times_and_derives_what_change_99_would(dat
     assert got["hidden-b2"]["votes"] == []                                                              # hidden, as production has it
     assert sorted((v["voterId"], v["dir"]) for v in got["bench-a1"]["votes"]) == [("ann", 1), ("bob", -1), ("cy", 1)]
     assert d["staging"].user_state("ann")["placements"] == 2 and d["staging"].user_state("bob")["placements"] == 2
+    # the + that came with a placement is of that placement's phase (not one late), a vote elsewhere of the phase by then
+    by = {(v["voterId"], sid): v["phase"] for sid, s in got.items() for v in s["votes"]}
+    assert got["bench-a1"]["phase"] == 1 and by[("ann", "bench-a1")] == 1 and got["tree-a2"]["phase"] == 2 and by[("ann", "tree-a2")] == 2
+    assert by[("ann", "truck-b1")] == 2 and by[("bob", "bench-a1")] == 3 and by[("cy", "bench-a1")] is None
     assert {r["device_id"]: r["name"] for r in table(d, d["stag"], "SELECT * FROM people")} == {"ann": "Ann"}
     # exactly what the real migration makes of production: migrate the production schema itself and compare
     PostgresStore(in_schema(d["prod"])).close()
