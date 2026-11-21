@@ -114,6 +114,7 @@ const ACTION_WORDS: Record<string, string> = {
   "Saving your name": "Your name was not saved. Please try again.",
   "Signing in": "Couldn't sign you in. Please try again.", "Signing out": "Couldn't sign you out. Please try again.", "Logging out": "Couldn't sign you out. Please try again.",
   "Deleting the proposal": "The proposal was not deleted. Please try again.",
+  "Undoing": "The undo did not go through. Please try again.", "Redoing": "The redo did not go through. Please try again.",
 };
 
 type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;

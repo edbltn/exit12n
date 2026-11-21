@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { undoButtonsHtml, undoTitle, undoneWords } from "./62-offer-undo-and-redo";
+import { undoButtonsHtml, undoTitle, undoneWords, refusedWords } from "./62-offer-undo-and-redo";
+import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import { GONE } from "./45-remember-the-actions";
 
 describe("the Undo and Redo buttons", () => {
@@ -15,6 +16,15 @@ describe("the Undo and Redo buttons", () => {
     expect(undoneWords("undo", { did: "gone", label: "move Bench" })).toBe(GONE);
     expect(GONE).toBe("Nothing to undo: that drawing is gone");
     expect(undoneWords("redo", { did: "empty" })).toBe("Nothing to redo");
+  });
+  it("say in words what an API refusal of an Undo or a Redo means, not the request and its status (Eric, 11/21)", () => {
+    const refused = (status: number) => new HttpError("PUT /submissions/abc/placement", status, '{"detail":"not your placement"}');
+    expect(refusedWords("redo", refused(404))).toBe("Nothing to redo: that drawing is gone");
+    expect(refusedWords("undo", refused(404))).toBe(GONE);
+    expect(refusedWords("redo", refused(409))).toMatch(/redo.*no longer possible/i);
+    expect(refusedWords("redo", refused(403))).toMatch(/redo.*no longer possible/i);
+    expect(refusedWords("undo", refused(500))).toBe("The undo did not go through. Please try again.");
+    for (const s of [404, 409, 403, 500]) expect(refusedWords("redo", refused(s))).not.toMatch(/PUT|placement|\{|\d{3}/);
   });
   it("are two toolbar icon buttons with the ids the checks and the styles use, their names and their keys (topbar-bits, 2026-11-04)", () => {
     const html = undoButtonsHtml();

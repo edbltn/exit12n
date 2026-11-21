@@ -226,6 +226,16 @@ describe("a request that fails", () => {
     expect(lines.join(" ")).not.toMatch(/fetch/i);
   });
 
+  it("says what happened to an Undo or a Redo that could not be sent, never the browser's words (Eric, 11/21: \"redo, failed to fetch\")", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(refused(), "Undoing");
+    app.report(refused(), "Redoing");
+    expect(lines[0]).toMatch(/undo.*not.*try again/i);
+    expect(lines[1]).toMatch(/redo.*not.*try again/i);
+    expect(lines.join(" ")).not.toMatch(/fetch|Redoing:|Undoing:/);
+  });
+
   it("still reports an error that is not the network's, as before", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);

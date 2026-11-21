@@ -9,6 +9,7 @@
 // change stays applied.
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
+import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import { GONE, type Outcome } from "./45-remember-the-actions";
 
 /** A button's title: what it will undo or redo, or that there is nothing to. */
@@ -20,6 +21,13 @@ export function undoneWords(how: "undo" | "redo", out: Outcome): string {
   if (out.did === "empty") return `Nothing to ${how}`;
   if (out.did === "gone") return GONE;
   return `${how === "undo" ? "Undone" : "Redone"}: ${out.label}`;
+}
+/** What the status line says when the API refused an undo or a redo: in words about what the visitor did, not the request
+ *  and its status. It is left on the stack, so the same press can be tried again where trying again can help. */
+export function refusedWords(how: "undo" | "redo", e: HttpError): string {
+  if (e.status === 404) return how === "undo" ? GONE : "Nothing to redo: that drawing is gone";
+  if (e.status === 409 || e.status === 403) return `That ${how} is no longer possible: the drawing was changed somewhere else.`;
+  return `The ${how} did not go through. Please try again.`;
 }
 /** The two buttons' markup: toolbar icon buttons named by their labels (their titles say more once rendered); the ids
  *  are the checks' and the CSS's. `words` (the one bar): each carries its word too, shown when the bar has handed the
@@ -57,7 +65,8 @@ export class UndoButtons {
   run(how: "undo" | "redo"): void {
     const h = this.tool.history;
     if (how === "undo" ? !h.canUndo() : !h.canRedo()) { this.app.status(`Nothing to ${how}`, "info"); return; }
-    this.act((how === "undo" ? h.undo() : h.redo()).then((out) => { this.app.status(undoneWords(how, out), "info"); return this.tool.playOutcome(out); }), how === "undo" ? "Undoing" : "Redoing");
+    this.act((how === "undo" ? h.undo() : h.redo()).then((out) => { this.app.status(undoneWords(how, out), "info"); return this.tool.playOutcome(out); },
+      (e: unknown) => { if (e instanceof HttpError) { this.app.status(refusedWords(how, e), "error"); return undefined; } throw e; }), how === "undo" ? "Undoing" : "Redoing");
   }
 
   private render(): void {
