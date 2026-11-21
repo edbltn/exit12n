@@ -622,7 +622,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .toolbar > .tool { flex: none; }
   #tool-history, .window-buttons, .tool.live, #tool-select { display: none !important; }
   .popover { top: calc(var(--safe-top) + var(--float-gutter) + var(--control-height) + var(--space-2)); }
-  #zoom, .scale { display: none; }
+  #zoom { display: none; }
   /* the dock: across the bottom, over the home indicator's margin */
   #dock { left: 0; right: 0; bottom: 0; transform: none; justify-content: space-between; flex-wrap: wrap; row-gap: var(--space-1);
     padding: 0 calc(var(--safe-right) + var(--float-gutter)) calc(var(--safe-bottom) + var(--float-gutter)) calc(var(--safe-left) + var(--float-gutter)); }

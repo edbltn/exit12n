@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIGURE_M, FIGURE_POINTS, figurePolyline, roundLength, scaleFor, scaleParts, scaleWords } from "./72-show-the-scale";
+import { FIGURE_M, FIGURE_POINTS, figurePolyline, roundLength, scaleFor, scaleParts, scaleSpot, scaleWords } from "./72-show-the-scale";
 
 describe("the scale bar's round length", () => {
   it("is 1, 2 or 5 times a power of ten, the nearest on a log scale, at least 1 m", () => {
@@ -45,14 +45,38 @@ describe("the parts of the scale an area shows", () => {
     expect(scaleParts({ figure: false })).toEqual({ bar: true, figure: false }); // Exit 12N from 2026-11-20: the person stands on the map instead (73)
     expect(scaleParts({ bar: false, figure: false })).toEqual({ bar: false, figure: false });
   });
-  it("can leave the corner empty when the map figure supplies scale", () => {
-    expect(scaleParts({ bar: false, figure: false })).toEqual({ bar: false, figure: false });
-  });
   it("are named in the words for a screen reader, each only where it is drawn", () => {
     const close = scaleFor(0.05, 1280);
     expect(scaleWords(close, scaleParts())).toBe(`Scale: the line is ${close.label}; the figure is a person 1.75 m tall`);
     expect(scaleWords(close, scaleParts({ figure: false }))).toBe(`Scale: the line is ${close.label}`);
     expect(scaleWords(scaleFor(0.5, 1280), scaleParts())).toBe("Scale: the line is 200 m"); // the figure too small to draw
     expect(scaleWords(close, scaleParts({ bar: false }))).toBe("Scale: the figure is a person 1.75 m tall");
+  });
+});
+
+describe("where the scale stands", () => {
+  const view = { viewWidth: 1280, viewHeight: 800, gutter: 10, gap: 8 };
+  const scale = { width: 200, height: 20 };
+  it("stands at the bottom left when no window is there", () => {
+    expect(scaleSpot({ ...view, phone: false, size: scale, window: null, avoid: [] })).toEqual({ left: 10, bottom: 10 });
+  });
+  it("stands just right of a window that covers the bottom-left corner (a desk)", () => {
+    const window = { left: 10, top: 64, right: 400, bottom: 790 };
+    expect(scaleSpot({ ...view, phone: false, size: scale, window, avoid: [] })).toEqual({ left: 410, bottom: 10 });
+  });
+  it("stays in the corner when the window is short and stops well above it", () => {
+    const window = { left: 10, top: 64, right: 400, bottom: 360 };
+    expect(scaleSpot({ ...view, phone: false, size: scale, window, avoid: [] })).toEqual({ left: 10, bottom: 10 });
+  });
+  it("stands above the sheet on a phone", () => {
+    const sheet = { left: 10, top: 500, right: 380, bottom: 834 };
+    expect(scaleSpot({ viewWidth: 390, viewHeight: 844, gutter: 10, gap: 8, phone: true, size: scale, window: sheet, avoid: [] })).toEqual({ left: 10, bottom: 354 });
+  });
+  it("stands above a control it would otherwise sit under", () => {
+    const line = { left: 10, top: 790, right: 280, bottom: 834 };
+    expect(scaleSpot({ viewWidth: 390, viewHeight: 844, gutter: 10, gap: 8, phone: true, size: scale, window: null, avoid: [line] })).toEqual({ left: 10, bottom: 844 - 790 + 8 });
+    const centre = { left: 740, top: 746, right: 940, bottom: 790 };
+    expect(scaleSpot({ ...view, phone: false, size: scale, window: { left: 10, top: 64, right: 400, bottom: 790 }, avoid: [centre] })).toEqual({ left: 410, bottom: 10 }); // clear of it: stays on the floor
+    expect(scaleSpot({ ...view, phone: false, size: { width: 400, height: 20 }, window: { left: 10, top: 64, right: 400, bottom: 790 }, avoid: [centre] }).bottom).toBe(800 - 746 + 8);
   });
 });
