@@ -8,6 +8,8 @@ export interface CardDeps {
   myVote(s: Submission): -1 | 0 | 1;
   /** Whether it is on the final map now (a vote can take it off). */
   shown(id: string): boolean;
+  /** Whether this browser's counting id is known (GET /me answered): without it a vote could not be shown or taken back. */
+  canVote(): boolean;
   vote(id: string, dir: -1 | 0 | 1): Promise<void>;
   /** The card closed (the selection goes). */
   onClose(): void;
@@ -112,9 +114,9 @@ export class FinalCard {
       b.type = "button"; b.dataset.act = act; b.className = `final-vote final-${act}`;
       b.textContent = label;
       b.setAttribute("aria-pressed", String(mine === dir));
-      b.disabled = this.busy;
+      b.disabled = this.busy || !this.deps.canVote();
       row.appendChild(b);
     }
-    add("p", "final-state", this.error || (this.busy ? "Sending your vote…" : on ? (mine ? "Your vote counts on the final map. Press it again to take it back." : "On the final map.") : "Not on the final map now: another proposal for this ground has more votes."));
+    add("p", "final-state", this.error || (!this.deps.canVote() ? "Voting is off: the votes API did not say who this browser is. Reload the page to try again." : this.busy ? "Sending your vote…" : on ? (mine ? "Your vote counts on the final map. Press it again to take it back." : "On the final map.") : "Not on the final map now: another proposal for this ground has more votes."));
   }
 }

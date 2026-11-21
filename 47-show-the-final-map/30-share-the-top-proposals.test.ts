@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeGround, encodeCover, topProposals } from "./30-share-the-top-proposals";
+import { asThePageReadsIt, decodeGround, encodeCover, topProposals } from "./30-share-the-top-proposals";
 import { finalMapOf, type CoverGrid, type FinalSubmission } from "./10-choose-the-final-map";
 
 const place = (id: string, x: number, createdAt: number, plus: number): FinalSubmission => ({
@@ -8,7 +8,9 @@ const place = (id: string, x: number, createdAt: number, plus: number): FinalSub
 
 describe("final/top-proposals.js", () => {
   it("reads GET /submissions only and returns the page's own selection", async () => {
-    const subs = [place("a", 0, 1, 1), place("b", 4, 2, 2), place("c", 100, 3, 1)];
+    // as production serves them (every field the page's schema reads)
+    const full = (p: FinalSubmission) => ({ ...p, color: "#888888", waypoints: null, authorId: "x", note: null, rotationDeg: 0, label: null, lengthM: null, othersVoted: false, forkedFrom: null, existing: null, from: null });
+    const subs = [place("a", 0, 1, 1), place("b", 4, 2, 2), place("c", 100, 3, 1)].map(full);
     const asked: string[] = [];
     const fake = (async (url: string | URL | Request, init?: RequestInit) => {
       asked.push(`${init?.method ?? "GET"} ${String(url)}`);
@@ -16,7 +18,7 @@ describe("final/top-proposals.js", () => {
     }) as typeof fetch;
     const got = await topProposals({ api: "https://api.test/api/", ground: null, fetch: fake });
     expect(asked).toEqual(["GET https://api.test/api/submissions"]);
-    expect(got.selected).toEqual(finalMapOf(subs).selected);
+    expect(got.selected).toEqual(finalMapOf(asThePageReadsIt(subs)).selected);
     expect(got.rows.map((r) => r.id).sort()).toEqual(["b", "c"]);
     expect(got).toMatchObject({ api: "https://api.test/api", placed: false });
   });

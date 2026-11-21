@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { decodeTile } from "@show-the-ground/44-lay-the-streets";
 import { surfaceMeshSchema } from "@show-the-ground/15-read-the-data-files";
 import { finalMapOf, type CoverGrid, type FinalGround, type FinalSubmission } from "./10-choose-the-final-map";
-import { encodeCover } from "./30-share-the-top-proposals";
+import { asThePageReadsIt, encodeCover } from "./30-share-the-top-proposals";
 
 /** Rows and columns of the cover grid: 2 m cells. */
 export const COVER_CELL_M = 2;
@@ -76,7 +76,7 @@ if (!process.env.VITEST) {
   const api = opt("--api"), feed = opt("--feed");
   if (api || feed) {
     const at = new Date().toISOString();
-    const subs = feed ? JSON.parse(readFileSync(feed, "utf8")) as FinalSubmission[] : await fetch(`${api!.replace(/\/$/, "")}/submissions`).then((r) => { if (!r.ok) throw new Error(`GET /submissions: ${r.status}`); return r.json() as Promise<FinalSubmission[]>; });
+    const subs: FinalSubmission[] = asThePageReadsIt(feed ? JSON.parse(readFileSync(feed, "utf8")) : await fetch(`${api!.replace(/\/$/, "")}/submissions`).then((r) => { if (!r.ok) throw new Error(`GET /submissions: ${r.status}`); return r.json(); }));
     const map = finalMapOf(subs, ground);
     writeFileSync(join(out, "top-proposals.json"), JSON.stringify({ at, api: api ?? null, ...map }, null, 1));
     console.log(`top-proposals.json: ${map.rows.length} of ${map.proposals} proposals shown, phase ${map.phase}${map.approximate ? ", approximate" : ""}, read ${at}`);

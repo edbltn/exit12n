@@ -54,7 +54,10 @@ du -sh "$DIST" | sed 's/^/== build: /'
 
 SITE="${EXIT12N_FINAL_SITE:-$WORK/site}"
 if [ ! -d "$SITE/.git" ]; then git clone -q --depth 1 "git@github.com:$REPO.git" "$SITE"; fi
-git -C "$SITE" pull -q --ff-only
+git -C "$SITE" fetch -q origin
+# a checkout kept from an earlier run starts again from the site's head: what it committed without --push is dropped and
+# made again from this build, so a --push after a dry run always pushes
+git -C "$SITE" reset -q --hard origin/main
 BASE_HEAD="$(git -C "$SITE" rev-parse HEAD)"
 # every file outside the folder, by its bytes (the working tree as Pages will serve it, .git aside)
 outside() { (cd "$SITE" && find . -path ./.git -prune -o -path "./$FOLDER" -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256); }
@@ -80,9 +83,10 @@ for attempt in 1 2 3; do
   git -C "$SITE" fetch -q origin
   if [ "$(git -C "$SITE" rev-parse origin/main)" != "$BASE_HEAD" ]; then
     # the site moved meanwhile (results/ is someone else's): put this one commit on the newest head, then check again
-    git -C "$SITE" rebase -q origin/main
+    git -C "$SITE" rebase -q origin/main || { git -C "$SITE" rebase --abort; echo "Refused: the site's head changed $FOLDER/ meanwhile and this commit does not rebase onto it; run again" >&2; exit 1; }
     BASE_HEAD="$(git -C "$SITE" rev-parse HEAD~1)"
-    [ -z "$(git -C "$SITE" diff --name-only "$BASE_HEAD" HEAD | grep -v "^$FOLDER/" || true)" ] || { echo "Refused after the rebase: the commit touches files outside $FOLDER/" >&2; exit 1; }
+    [ "$(git -C "$SITE" diff --name-only "$BASE_HEAD" HEAD | grep -cv "^$FOLDER/")" = 0 ] || { echo "Refused after the rebase: the commit touches files outside $FOLDER/" >&2; exit 1; }
+    git -C "$SITE" diff --quiet "$BASE_HEAD" HEAD -- . ":(exclude)$FOLDER" || { echo "Refused after the rebase: files outside $FOLDER/ differ from the site's head" >&2; exit 1; }
   fi
   if git -C "$SITE" push -q origin HEAD:main; then pushed=1; break; fi
 done

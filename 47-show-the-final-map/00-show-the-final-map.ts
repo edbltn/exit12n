@@ -22,7 +22,7 @@ import { PresetPictures } from "@draw-proposals/58-picture-the-presets";
 import { ChangeObjects, loadWhatIsThere } from "@draw-proposals/65-pick-what-is-there";
 import { loadParkThings } from "@draw-proposals/66-find-the-park-things";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
-import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
+import { API_BASE, retrying } from "@vote-on-proposals/40-store-through-the-api";
 import { FinalApi } from "./15-ask-the-votes-api";
 import type { Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { OverlapTable, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
@@ -64,7 +64,8 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
   document.body.dataset.view = "final";
   const voter = identifyTheVoter();
   const api = new FinalApi(API_BASE, voter.id);
-  const ids = api.me().catch((e: unknown) => { app.report(e, "Asking the votes API who this is"); return null; });
+  // who this browser counts as: the card shows my vote by it, so it is asked again (three tries) before voting is offered
+  const ids = retrying(() => api.me(), { tries: 3, baseMs: 800 }).catch((e: unknown) => { app.report(e, "Asking the votes API who this is: voting is off on this page until it is reloaded"); return null; });
   const first = api.list().catch((e: unknown) => { app.report(e, "Reading the proposals"); return [] as Submission[]; });
   const ground = await showTheGround(app, el("scene"), el("chrome"), el("rail"));
   showTheScale(ground, { figure: false });
@@ -111,6 +112,7 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
 
   card = new FinalCard(document.body, {
     myVote: (s) => tool.myVoteOn(s),
+    canVote: () => me !== null,
     shown: (id) => !!top?.selected.includes(id),
     vote: (id, dir) => tool.voteOn(id, dir),
     onClose: () => { tool.select(null); app.select([]); },
@@ -172,7 +174,9 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
   setInterval(() => {
     if (document.hidden || polling || tool.writesInFlight() > 0) return;
     polling = true;
-    api.list().then((fresh) => { tool.absorb(fresh); }, () => { /* the next one */ }).finally(() => { polling = false; });
+    const asked = Date.now();
+    // a list asked for before my last vote landed may carry the vote before it: dropped, the next one has it
+    api.list().then((fresh) => { if (tool.writesInFlight() === 0 && tool.lastChangeAt < asked) tool.absorb(fresh); }, () => { /* the next one */ }).finally(() => { polling = false; });
   }, POLL_MS);
 
   const final: FinalDebug = {

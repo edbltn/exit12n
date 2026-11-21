@@ -7,7 +7,13 @@
 //
 // which reads the proposals from the votes API (GET /submissions, nothing else), runs 10's finalMapOf, the function the
 // page runs, and places the rows on final-ground.json (beside it): the ramp and the land cover.
+import { z } from "zod";
+import { atItsOwnSize } from "@vote-on-proposals/10-define-proposal-types";
+import { submissionSchema } from "@vote-on-proposals/20-describe-a-submission";
 import { finalMapOf, type CoverGrid, type FinalGround, type FinalMap, type FinalSubmission } from "./10-choose-the-final-map";
+
+/** The feed as the page reads it (15-ask-the-votes-api): the same schema and the same sizes, so the same footprints. */
+export function asThePageReadsIt(feed: unknown): FinalSubmission[] { return z.array(submissionSchema).parse(feed).map(atItsOwnSize); }
 
 /** The votes API the build names (VITE_API_URL: production's for exit12n.org). */
 export const BUILT_API: string = ((import.meta.env?.VITE_API_URL as string | undefined) ?? "").replace(/\/$/, "");
@@ -53,7 +59,7 @@ export async function topProposals(opts: { api?: string; ground?: FinalGround | 
   const groundP = opts.ground !== undefined ? Promise.resolve(opts.ground)
     : get(new URL("./final-ground.json", import.meta.url).href).then((r) => (r.ok ? r.json().then((g: EncodedGround) => decodeGround(g)) : null), () => null);
   const at = new Date().toISOString();
-  const subs = await get(`${api}/submissions`).then((r) => { if (!r.ok) throw new Error(`GET ${api}/submissions: ${r.status}`); return r.json() as Promise<FinalSubmission[]>; });
+  const subs = await get(`${api}/submissions`).then((r) => { if (!r.ok) throw new Error(`GET ${api}/submissions: ${r.status}`); return r.json().then(asThePageReadsIt); });
   const ground = await groundP;
   return { at, api, placed: !!ground, ...finalMapOf(subs, ground) };
 }

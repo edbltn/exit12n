@@ -141,7 +141,8 @@ try {
 
     // 4. a vote, against a local API only
     if (vote) {
-      const health = await page.evaluate(async () => (await fetch("./api/health").then((r) => r.json(), () => null)));
+      // asked from here, not from the page: the page's own requests are what step 5 lists
+      const health = await fetch(new URL("./api/health", page.url()).href).then((r) => r.json(), () => null);
       if (!allowWrites || health?.store !== "sqlite") verdict(size, "vote", false, `refused: --vote needs --allow-writes and a local (sqlite) API, this one says ${JSON.stringify(health)}`);
       else {
         const btn = `#final-card .final-${press}`;
