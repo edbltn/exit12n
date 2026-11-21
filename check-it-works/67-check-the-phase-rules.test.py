@@ -168,6 +168,33 @@ class Oracle:
                     'linked vote' if direction else 'linked unvote', own, self.phase[who])
             self.observe('concurrent linked votes' if direction else 'concurrent linked unvotes')
 
+    def turn_sequences(self):
+        """Eric, 2026-11-21: place, delete, place; place, take the + back, place; place, undo, redo. Each placement advances
+        the placer once; a delete or a taken-back + never lowers the turn; only the placement's undo does, and its redo raises it."""
+        people = self.people[:3]
+        for step, remove in (('place, delete, place', 'delete'), ('place, take the + back, place', 'unvote')):
+            self.place_batch(people, step + ': first')
+            firsts = list(self.rows)[-len(people):]
+            for who, sid in zip(people, firsts):
+                if remove == 'delete':
+                    status, _ = self.request('DELETE', '/submissions/' + sid, who)
+                    assert status == 204, (step, status)
+                    del self.rows[sid]
+                else:
+                    status, row = self.request('POST', '/submissions/' + sid + '/vote', who, {'dir': 0})
+                    assert status == 200, (step, status, row)
+            self.observe(step + ': removed (turn unchanged)')
+            self.place_batch(people, step + ': second')
+        self.place_batch(people, 'place, undo, redo: place')
+        mine = list(self.rows)[-len(people):]
+        for active, word in ((False, 'undo'), (True, 'redo')):
+            with futures.ThreadPoolExecutor(max_workers=len(people)) as pool:
+                replies = list(pool.map(lambda ws: self.request('PUT', '/submissions/' + ws[1] + '/placement', ws[0], {'active': active}), zip(people, mine)))
+            assert all(status == 200 for status, _ in replies), (word, replies)
+            for who in people:
+                self.phase[who] += 1 if active else -1
+            self.observe('place, undo, redo: ' + word)
+
     def run(self):
         self.observe('newcomers')
         self.place_batch(self.people, 'simultaneous first objects')
@@ -175,6 +202,7 @@ class Oracle:
         self.votes(1, 'seeded votes')
         self.votes(0, 'seeded unvotes')
         self.joint_votes()
+        self.turn_sequences()
         self.place_batch([self.people[0], self.people[0]], 'two tabs of one visitor')
         who = self.people[0]
         sid = next(sid for sid, (owner, _) in self.rows.items() if owner == who)
@@ -297,8 +325,8 @@ def main():
     parser.add_argument('--port', type=int, default=5350)
     parser.add_argument('--client-tests', action='store_true', help='run production selectors and UI undo against the archived target on seed zero')
     args = parser.parse_args()
-    if not (5270 <= args.port <= 5279 or 5350 <= args.port <= 5359):
-        parser.error('use an assigned isolated port 5270–5279 or 5350–5359')
+    if not (5270 <= args.port <= 5279 or 5350 <= args.port <= 5359 or 5560 <= args.port <= 5564):
+        parser.error('use an assigned isolated port 5270–5279, 5350–5359 or 5560–5564')
     spec = importlib.util.spec_from_file_location('phase_simulator', Path(__file__).with_name('60-simulate-the-neighbours.py'))
     simulator = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = simulator

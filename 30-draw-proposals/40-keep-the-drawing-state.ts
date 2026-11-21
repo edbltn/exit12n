@@ -1353,6 +1353,16 @@ export class DrawingTool {
     this.phaseNow = Math.max(0, n);
     this.deps.onPhase?.(n);
   }
+  /** What /api/me said (asked at `askedAt`): the turn and the placements the API counts for me. It is the truth about
+   *  anything done before it was asked (another tab's Undo, an account's earlier placements) but says nothing of a
+   *  placement made after, or still on its way: that answer would set the turn back below the one just placed (Eric,
+   *  11/21: place, remove, place "did not advance the turn"). A stale answer is dropped whole; the next poll asks again. */
+  absorbMe(me: { phase: number; placementIds?: readonly string[] }, askedAt: number): boolean {
+    if (this.inflight > 0 || this.lastChangeAt >= askedAt) return false;
+    this.setMyPhase(me.phase);
+    this.setPlacements(me.placementIds ?? []);
+    return true;
+  }
   /** A placement landed in phase `saved.phase`: I am in the next one. */
   private placed(saved: Submission): void { if (saved.phase !== undefined && changeOf(saved.typeId)?.action !== "remove") this.setMyPhase(Math.max(this.phaseNow, saved.phase + 1)); }
 

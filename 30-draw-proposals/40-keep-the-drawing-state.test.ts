@@ -2563,3 +2563,80 @@ describe("moving a placed shape from where it was grabbed", () => {
     expect(await t.endMove()).toBeNull();
   });
 });
+
+describe("the turn follows my placements (Eric, 11/21: place, remove, place did not advance it; redo failed)", () => {
+  const meOf = async (store: MemoryStore) => (await store.me()).phase;
+  async function putDown(t: DrawingTool, x: number) {
+    t.setMode("place");
+    await t.setStyle({ typeId: "add-bench" });
+    return t.placeDot(at(x, 20));
+  }
+
+  it("is one higher after each placement though the one before was taken back with its +, or deleted", async () => {
+    const { t, store } = mine();
+    const seen: number[] = [];
+    const note = async () => { seen.push(t.myPhase()); expect(t.myPhase()).toBe(await meOf(store)); };
+    await note();
+    await putDown(t, 10); await note();
+    await t.withdrawSelected(); await note();             // the card's + pressed again
+    await putDown(t, 30); await note();
+    await t.withdrawSelected(-1); await note();           // the card's − on mine
+    await putDown(t, 50); await note();
+    const last = t.selectedId!;
+    await t.removeSelected(); await note();               // a delete of one I placed
+    await putDown(t, 70); await note();
+    expect(seen).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+    void last;
+  });
+
+  it("goes down by one with the Undo of a placement and up by one with its Redo, and only then", async () => {
+    const { t, store } = mine();
+    await putDown(t, 10);
+    await t.history.undo();
+    expect([t.myPhase(), await meOf(store)]).toEqual([0, 0]);
+    await t.history.redo();
+    expect([t.myPhase(), await meOf(store)]).toEqual([1, 1]);
+  });
+
+  it("keeps a Redo the web server could not take for another try, the turn where it was, until one goes through", async () => {
+    const { t, store } = mine();
+    await putDown(t, 10);
+    await t.history.undo();
+    const real = store.placement.bind(store);
+    let refuse = 2;
+    store.placement = async (id, active) => { if (refuse-- > 0) throw new TypeError("Failed to fetch"); return real(id, active); };
+    await expect(t.history.redo()).rejects.toThrow("Failed to fetch");
+    expect(t.history.canRedo()).toBe(true);
+    expect(t.history.redoLabel()).toBe("place Bench");
+    expect(t.myPhase()).toBe(0);
+    await expect(t.history.redo()).rejects.toThrow("Failed to fetch");
+    expect(t.history.canRedo()).toBe(true);
+    await t.history.redo();
+    expect([t.myPhase(), await meOf(store), t.history.canRedo(), t.history.canUndo()]).toEqual([1, 1, false, true]);
+  });
+
+  it("is not set back by a /me answer asked before a placement landed, but is by one asked after it", async () => {
+    const { t, store } = mine();
+    const asked = Date.now() - 5;                          // my poll asked /me, which said 0 ...
+    await putDown(t, 10);                                  // ... and meanwhile I placed
+    expect(t.myPhase()).toBe(1);
+    t.absorbMe({ ...(await store.me()), phase: 0, placementIds: [] }, asked);
+    expect(t.myPhase()).toBe(1);                           // the late, old answer changes nothing
+    t.absorbMe({ ...(await store.me()), phase: 0, placementIds: [] }, t.lastChangeAt + 1);
+    expect(t.myPhase()).toBe(0);                           // a fresh answer is the truth (another tab's Undo)
+  });
+
+  it("is not set back by a /me answer while a placement is still on its way", async () => {
+    const { t, store } = mine();
+    const realAdd = store.add.bind(store);
+    let release!: () => void;
+    store.add = (s) => new Promise<Submission>((resolve) => { release = () => resolve(realAdd(s)); });
+    t.setMode("place"); await t.setStyle({ typeId: "add-bench" });
+    const placing = t.placeDot(at(10, 20));
+    await Promise.resolve();
+    t.absorbMe({ ...(await store.me()), phase: 0, placementIds: [] }, Date.now() + 1000);
+    release();
+    await placing;
+    expect(t.myPhase()).toBe(1);
+  });
+});
