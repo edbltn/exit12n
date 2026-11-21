@@ -443,6 +443,16 @@ export class DrawingTool {
   sizeable(s: Submission): boolean { return this.shapeable(s) && !isFixedSize(s.typeId) && !isOneSize(s.typeId); } // a type with one size (a signal pole) has nothing to drag
   shapeable(s: Submission): boolean { return (this.mine(s) || (s.id === this.selectedId && this.forksOthers())) && changeOf(s.typeId)?.action !== "remove"; }
   myVoteOn(s: Submission): -1 | 0 | 1 { return s.votes.find((v) => v.voterId === this.deps.voterId)?.dir ?? 0; }
+  /** My vote on a drawing as its pin wears it (57): for or against when I voted on it alone; "conditional" when my only
+   *  vote on it is a + cast with others (a joint's), which waits on them (the panel's conditional mark, inherited or
+   *  not). A joint's votes are kept under the author's id (`voteJoint` reads them so); the voter's id and `alsoMe` (a
+   *  signed-in account's counting id) are taken for me too. */
+  myMarkOn(s: Submission, alsoMe: string | null = null): "for" | "against" | "conditional" | null {
+    const v = this.myVoteOn(s);
+    if (v) return v === 1 ? "for" : "against";
+    const me = (id: string) => id === this.deps.authorId || id === this.deps.voterId || (!!alsoMe && id === alsoMe);
+    return this.jointList.some((j) => j.votes.some((x) => me(x.voterId) && x.submissionId === s.id)) ? "conditional" : null;
+  }
   /** The drawings shown: those someone is for (and the provisional one, and the selection), everyone's, or with
    *  "Others'" off only mine and the selection. */
   visible(): Submission[] { return this.shown().filter((s) => !isChange(s)); }

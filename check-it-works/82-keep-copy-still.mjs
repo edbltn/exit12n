@@ -101,7 +101,7 @@ try {
     say(`Add during copy on ${label}`, !menuAfterAdd, `${(await add.isVisible().catch(() => false)) ? "Add tapped" : "Add not shown, as it was not before"}; the Add window ${menuAfterAdd ? "OPEN" : "closed"}`);
     // a tap on the map puts the copy down
     const n0 = await page.evaluate(() => window.exit12n.tools.submissions().length);
-    const box = await page.locator("#scene canvas").boundingBox();
+    const box = await page.locator("#scene > canvas:not(.pin-layer)").boundingBox();
     const spot = { x: box.x + box.width * 0.35, y: box.y + box.height * 0.42 };
     if (touch) await page.touchscreen.tap(spot.x, spot.y); else await page.mouse.click(spot.x, spot.y);
     await page.waitForFunction((n) => window.exit12n.tools.submissions().length > n, n0, { timeout: 15_000 }).catch(() => {});

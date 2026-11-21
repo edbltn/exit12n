@@ -106,7 +106,7 @@ for (const w of widths) {
       say(!tight.length, `${k} ${state}: a bordered control of the sheet keeps 8 px between its words and its border`, tight.map((c) => `${c.id} ${c.words.toFixed(1)}`).join(", "));
     }
     if (phone) {
-      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && !String(c.id).includes("object-pin") && (c.w < 43.5 || c.h < 43.5));
+      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && (c.w < 43.5 || c.h < 43.5));
       say(!small.length, `${k} ${state}: every button a finger can reach is at least 44 px`, small.slice(0, 8).map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
     }
   };

@@ -1693,6 +1693,19 @@ describe("joint votes", () => {
     t.absorbJoints([j]);
     expect(t.joints()).toEqual([j]);
   });
+  it("says how my vote shows on a pin: for or against when cast alone, conditional when only cast with others", async () => {
+    const { t, a, b } = await three();
+    expect(t.myMarkOn(a)).toBe("for"); // its author's +
+    expect(t.myMarkOn({ ...a, votes: [{ voterId: "me", dir: -1 }] })).toBe("against");
+    const theirs = { ...b, votes: [{ voterId: "them", dir: 1 as const }] };
+    expect(t.myMarkOn(theirs)).toBeNull();
+    t.absorbJoints([{ id: "jx", members: [a.id, b.id], votes: [{ voterId: "me", submissionId: b.id }, { voterId: "acct", submissionId: a.id }] }]);
+    expect(t.myMarkOn(theirs)).toBe("conditional");
+    expect(t.myMarkOn(a)).toBe("for"); // a direct vote shows as direct
+    // a signed-in account's joint votes are kept under its counting id
+    expect(t.myMarkOn({ ...a, votes: [] })).toBeNull();
+    expect(t.myMarkOn({ ...a, votes: [] }, "acct")).toBe("conditional");
+  });
 });
 
 describe("the suggestion: Vote for this instead", () => {

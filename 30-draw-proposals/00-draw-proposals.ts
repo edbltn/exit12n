@@ -31,7 +31,7 @@ import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
@@ -43,7 +43,7 @@ import { PresetPictures } from "./58-picture-the-presets";
 import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type OtherHere, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
 import { loadParkThings } from "./66-find-the-park-things";
-import { Pins } from "./57-pin-the-small-things";
+import { Pins, spotOf, type ShownPin } from "./57-pin-every-proposal";
 import { ChangeObjects, loadWhatIsThere, pickStanding, thingName, thingUnderPointer, type Thing, type ThereStats, type WhatIsThere } from "./65-pick-what-is-there";
 import type { Placing } from "./70-share-the-presence";
 import { touchPressIs, RIG, type PanStart } from "@show-the-ground/35-rig-the-camera";
@@ -168,7 +168,8 @@ export interface DrawTools {
   /** What stands on the map for a drawing (the checks): its meshes, the size of its box in metres, or null when nothing stands. */
   drawn(id: string): { meshes: number; vertices: number; sizeM: [number, number, number] } | null;
   /** The drawings with a pin over them now (57), for the checks. */
-  pinned(): { id: string; typeId: string }[];
+  /** The pins as last drawn (57): the proposal each shows, those standing in it, its point and head in client pixels. */
+  pinned(): ShownPin[];
   /** This viewer's actions, for Undo and Redo (45): the buttons, the keys and the checks run it. */
   readonly history: History;
   /** Put another step's action in the same history (the Mine and Others' switches): its undo and redo. */
@@ -240,6 +241,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     syncCopyChrome();
     if (c.paint) { painter?.paint(); objects?.render(); changes?.render(tool.visibleChanges()); }
     if (c.handles) { painter?.renderHandles(); objects?.render(); refreshGhost(); }
+    // a vote with others changes what a pin wears (its conditional mark), and nothing else on the map
+    if (c.joints && !c.paint && !c.handles) objects?.render();
     if (c.chrome) {
       // the selection's card, a drawing's or (here today) a thing's, by the same code (60)
       chrome?.render();
@@ -279,9 +282,19 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   painter = new DrawingPainter(ground, tool, startHandleDrag);
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);
-  // a drawing too small to see from where the camera stands gets a pin (57); a tap on it selects the drawing
-  objects.pins = new Pins(ground, (id) => pictures.url(id), (id) => { if (tool.mode === "select") tool.select(id); });
+  /** Who I am to the API (read below, once the tools stand): a pin's conditional mark asks for my counting id. */
+  let me: Me | null = null;
+  // every proposal wears a pin at every zoom (57: its type's icon in its family's colour); a tap on one selects it (onClick)
+  // (a removal's pin is the selection's while the thing it would take away is selected: that thing's card holds the vote)
+  const pins = new Pins(ground, (s) => ({ selected: tool.selectedIds().includes(s.id) || (!!tool.selectedThing && s.existing?.id === tool.selectedThing.id),
+    vote: tool.myMarkOn(s, me?.countingId ?? null), strength: tool.objectStrength(s), topM: objects!.topOf(s.id) }),
+    (id) => { const s = tool.subs.get(id); if (s && tool.mode === "select") pickPinned(s); });
+  pins.onSelectedPin = (at, risePx) => objects!.rideThePin(at, risePx);
+  objects.pins = pins;
   chrome = new DrawingChrome(app, ground, tool, act, pictures);
+  // the proposals standing in the selection's pin (a stack shows one and counts the rest): the card lists them as "Here too"
+  const stackMates = (id: string) => pins.stackedWith(id).flatMap((sid) => { const o = tool.subs.get(sid); return o ? [{ id: o.id, name: nameOf(o), net: netVotes(o), color: o.color }] : []; });
+  chrome.setOthersHere(stackMates);
   chrome.onCopy = (s) => beginCopy(s);
   chrome.onCancelCopy = () => cancelCopy();
   chrome.onHere = () => placeWhereIStand();
@@ -309,6 +322,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; pointerId: number; dragged: boolean;
     corner: [number, number] | null; side: number | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
   let pressSel: string | null = null;
+  /** Whether the last press on the map was a finger's (a pin gives a finger a few pixels more: 57's TAP_SLOP). */
+  let lastPressTouch = false;
   function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null, side: number | null = null): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
@@ -526,6 +541,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (tool.mode !== "select") return;
     const p = ground.pick(ev.clientX, ev.clientY);
     const target = p ? grabbable(ev.clientX, ev.clientY, p) : null;
+    // a press on a pin is the camera's (a drag pans from it) or a tap (it selects the pin's proposal): never a grab of
+    // another drawing that lies under it. On its own drawing's pin the press is the drawing's as before (a path of mine
+    // is bent from its middle, which is where its pin stands)
+    const onPin = pins.hitAt(ev.clientX, ev.clientY, ev.pointerType === "touch");
+    if (onPin && onPin !== target?.id) return;
     if (!p || !target) return;
     // a line of mine is grabbed at the node under the press; a place of mine once it is selected
     if (target.kind === "point") { if (target.id === tool.selectedId && tool.beginMove(target.id)) take(ev, "move", target.id); }
@@ -562,6 +582,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   }
   /** A modified click or a tap in group mode: toggle the proposal under the point (the topmost one); on empty ground, nothing. */
   function toggleAt(clientX: number, clientY: number): void {
+    // a pin first, as a click does; a change to what is there is never one of several (the box leaves them out too)
+    const pinned = pins.hitAt(clientX, clientY, lastPressTouch), onPin = pinned ? tool.subs.get(pinned) : undefined;
+    if (onPin) { if (!isChange(onPin)) tool.toggleSelected(onPin.id); return; }
     const p = ground.pick(clientX, clientY);
     if (!p) return;
     const hit = drawingsUnder(clientX, clientY, p)[0];
@@ -724,6 +747,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // ── clicks: place, select ──────────────────────────────────────────────
   let down: { x: number; y: number; button: number } | null = null;
   canvas.addEventListener("pointerdown", (ev) => { down = { x: ev.clientX, y: ev.clientY, button: ev.button }; });
+  // whether the last press was a finger's (a pin gives a finger a few pixels more than a mouse: 57's TAP_SLOP)
+  container.addEventListener("pointerdown", (ev) => { lastPressTouch = ev.pointerType === "touch"; }, { capture: true });
   canvas.addEventListener("pointerup", (ev) => {
     const d = down; down = null;
     if (!d || d.button !== 0 || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > (ev.pointerType === "touch" ? RIG.touchTapSlopPx : DRAG_PX)) return;
@@ -740,6 +765,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (tool.mode !== "select") return;
+    // a pin first: a tap on a proposal's pin selects it exactly as a tap on its object does (a stack's pin: the one it shows)
+    const pinned = pins.hitAt(clientX, clientY, lastPressTouch), onPin = pinned ? tool.subs.get(pinned) : undefined;
+    if (onPin) { pickPinned(onPin); return; }
     if (!p) { tool.select(null); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
     // two or more drawings under the click: the topmost is selected and its card lists the others as "Here too"
     // (Eric, 2026-11-04: "just select the top one and make the others here appear in the modal"; the list at the
@@ -753,6 +781,17 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (thing) { tool.selectExisting(thing); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
     tool.select(hit ? hit.id : null);
     canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: { x: p.x, y: p.y, drawingId: hit?.id ?? null } }));
+  }
+
+  /** Select what a pin stands for, as a click on the thing itself does: the proposal; for a removal, the thing it would
+   *  take away (a removal is never what a press takes: the thing's "here today" card holds the vote), when that thing
+   *  is still there to select. */
+  function pickPinned(s: Submission): void {
+    const gone = changeOf(s.typeId)?.action === "remove" ? there?.things.find((t) => t.id === s.existing?.id) : undefined;
+    if (gone) { tool.selectExisting(gone); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
+    tool.select(s.id);
+    const at = spotOf(s);
+    canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: { x: at[0], y: at[1], drawingId: s.id } }));
   }
 
   /** Every drawing a click at a client pixel could mean: those whose objects the ray meets in front of the ground
@@ -834,6 +873,18 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       }
       app.setCursorTier(null);
       const under = p ? tool.hitTest(p.x, p.y, grabM(p)) : null;
+      // over another proposal's pin: that proposal is the one under the pointer, whatever lies on the ground behind it
+      // (over its own drawing's pin the drawing answers as before: a path of mine shows the node a press would take)
+      const pinned = pins.hitAt(x, y), onPin = pinned && pinned !== under?.id ? tool.subs.get(pinned) : undefined;
+      if (onPin) {
+        showNode(null, p);
+        canvas.style.cursor = "pointer";
+        setHover({ id: onPin.id, x, y });
+        setHoverThing(null);
+        const at = spotOf(onPin);
+        canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_HOVER, { detail: { x: at[0], y: at[1], drawingId: onPin.id } }));
+        return;
+      }
       // over no drawing, a thing already there (a tree standing in front, or the court or path on the ground) wears its
       // "here today" outline; a drawing under a crown is still the one under the pointer (a crown never takes it)
       const thing = p ? thingUnder(x, y, p, under) : null;
@@ -920,7 +971,6 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   }
   app.on("my-phase", scheduleTopMap); app.on("map-phase", scheduleTopMap); app.on("show-all", scheduleTopMap);
   // the joints and my phase: from the API at start (an older API without them reads as none, phase 1)
-  let me: Me | null = null;
   const readJoints = async () => { try { tool.absorbJoints(await store.joints()); } catch { /* an API without joints */ } };
   try { me = await store.me(); tool.setMyPhase(me.phase); app.setMe(me); } catch { /* an API without /me: phase 1, counted from the placements this page makes */ }
   await readJoints();
@@ -982,7 +1032,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     topMap: () => app.state.topMap, recomputeTopMap, me: () => me,
     setFlight(fly) { flyThere = fly; tool.setFlight(FEATURES.undoFlight ? fly : null); },
     setStyle: (s, quiet) => tool.setStyle(s, quiet), setNote: (t) => tool.setNote(t), vote: (d) => tool.vote(d), setShowOthers: (on) => tool.setShowOthers(on), setOpacity: (f) => tool.setOpacity(f),
-    setOthersHere: (mates) => chrome?.setOthersHere((id) => { const s = tool.subs.get(id); const out = mates(id); const seen = new Set(out.map((o) => o.id)); if (s) for (const o of tool.allWithin(s.coords[0]![0], s.coords[0]![1], 0.5)) if (o.id !== id && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: nameOf(o), net: netVotes(o), color: o.color }); } return out; }),
+    setOthersHere: (mates) => chrome?.setOthersHere((id) => { const s = tool.subs.get(id); const out = [...mates(id)]; const seen = new Set(out.map((o) => o.id)); for (const o of stackMates(id)) if (!seen.has(o.id)) { seen.add(o.id); out.push(o); } if (s) for (const o of tool.allWithin(s.coords[0]![0], s.coords[0]![1], 0.5)) if (o.id !== id && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: nameOf(o), net: netVotes(o), color: o.color }); } return out; }),
     setRotation: (deg) => tool.setRotation(deg), setLabel: (text) => tool.setLabel(text),
     routeStats: tool.routeStats, submissions: () => tool.submissions(), viewerHidden: tool.viewerHidden, modelsSettled: () => objects!.kit.settled(),
     async drawPath(from, to) {
