@@ -69,10 +69,10 @@ try {
     const inAHotspot = (id) => (window.exit12n.hotspots.result?.hotspots ?? []).some((h) => h.allocatedIds.includes(id));
     const seen = await page.waitForFunction(inAHotspot, solo, { timeout: 30_000 }).then(() => true, () => false);
     const count = () => page.evaluate(() => window.exit12n.hotspots.result?.hotspots.length ?? 0);
-    // press a switch (in the More window since 2026-11-10: `#view-panel-mine`), then wait for a recompute begun after it
+    // press a switch (the eye's since 2026-11-21: `#view-panel-mine`), then wait for a recompute begun after it
     // (update resolves once the one covering it is done)
     const press = async (sel) => {
-      if (await page.evaluate(() => window.exit12n.state.menu !== "layers")) await page.click("#layers-button");
+      if (await page.evaluate(() => document.getElementById("eye-plate")?.hidden !== false)) await page.click("#eye-button");
       await page.click(`#${sel.replace(/^view-/, "view-panel-")}`);
       await page.evaluate(() => window.exit12n.hotspots.update(window.exit12n.tools.submissions()));
     };

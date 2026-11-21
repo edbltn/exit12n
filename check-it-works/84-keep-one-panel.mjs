@@ -309,19 +309,19 @@ async function run(kind, spots) {
     });
     const f0 = await facts();
     if (oneBar) {
-      await reach(page, "#dock-select-several", touch); await settled(page);
+      // the pointer of the bar's second row (Eric, 2026-11-21): an icon in the bar, one of its squares, not a row of the menu
       const row = await facts();
-      await shot(page, tag("0b-select-several-row"));
+      const inBar = await page.evaluate(() => !!document.querySelector("#toolbar #dock-select-several") && !document.querySelector("#more-actions #dock-select-several, #layers #dock-select-several") && (document.getElementById("dock-select-several").textContent ?? "").trim() === "");
+      await shot(page, tag("0b-select-several-pointer"));
       await pressAt(page, "#dock-select-several", touch); await settled(page);
-      if (await menuOpen(page)) { await pressAt(page, "#layers-button", touch); await settled(page); }
       const on = await facts();
       await shot(page, tag("0c-selecting-several"));
       if (on.doneBox) { await pressAt(page, "#group-mode-done", touch); await settled(page); }
       const off = await facts();
-      const big = !phone || (row.dockBox && row.dockBox.h >= 44 && on.doneBox && on.doneBox.w >= 44 && on.doneBox.h >= 44);
-      say(`${kind}: Select several`, !f0.head && !f0.dock && f0.glyphs === 0 && !f0.line && row.dock && /select several/i.test(await page.evaluate(() => document.getElementById("dock-select-several").textContent)) && big
+      const big = row.dockBox && row.dockBox.w >= 32 && row.dockBox.h >= 32 && Math.abs(row.dockBox.w - row.dockBox.h) <= 1 && (!on.doneBox || (on.doneBox.w >= 44 && on.doneBox.h >= 44) || !phone);
+      say(`${kind}: Select several`, !f0.head && f0.dock && f0.glyphs === 0 && !f0.line && inBar && big
         && on.group && on.line && /selecting several/i.test(on.lineText) && !!on.doneBox && on.glyphs === 0 && on.pressedDock === "true" && !off.group && !off.line && off.pressedDock === "false",
-        `the dotted box is nowhere on screen; Select several is a worded row of the hamburger${phone ? " (44 px or more)" : ""}; on, a line under the bar reads "${on.lineText.slice(0, 40)}…" with Done, and Done turns it off`, JSON.stringify({ f0, row, on, off }));
+        `the dotted box is nowhere on screen; Select several is the pointer in the bar's second row (a 32 px square or more, an icon alone, no menu row); on, a line under the bar reads "${on.lineText.slice(0, 40)}…" with Done, and Done turns it off`, JSON.stringify({ f0, row, on, off }));
       return;
     }
     if (!phone) { say(`${kind}: Select several`, f0.head && !f0.dock, "on a desk the panel's own button is the one on show (the dock's stays away)", JSON.stringify(f0)); return; }

@@ -535,11 +535,20 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   line between two; five rows of one layout (go, do, switch, value, proposal); controls are the only things with a
   line round them. Four type sizes, three inks, one accent (links and a view's primary action); the family swatches
   are data. "On" is said one way, the drawn switch; my vote in a list is a word.
-- The menu is six named sections in the order a newcomer scans (`68-order-the-menu.ts`): You (one row: my name, with
-  Sign in or Account), Make (Add a proposal, Select and move, Select several), See (Top proposals, Hotspots), On the
-  map (Mine, Others', Trees, Buildings, Bridges, each a switch), Colours (the key), Help and about (How to move the
-  view, About this map, the download), and the build line last. The list of every proposal left it for Top proposals
-  (All proposals, with the eye that hides one).
+- The menu is five named sections in the order a newcomer scans (`68-order-the-menu.ts`): You (one row: my name, with
+  Sign in or Account), Make (Add a proposal), See (Top proposals, Hotspots), Colours (the key), Help and about (How to
+  move the view, About this map, the download), and the build line last. The list of every proposal left it for Top
+  proposals (All proposals, with the eye that hides one). Select and move, Select several and what shows on the map
+  left it for the bar's second row (below).
+- The bar has two rows (Eric, 11/21: "enlarge City Edit, shrink the buttons to squares"; `71-keep-one-bar.ts`, in the
+  top left inside a 390 px cap). City Edit's mark stands across both rows at its aspect ratio; every button is one
+  square of 32 px or more with 4 px between any two. Row 1: the menu, Back, Forward, Undo, Redo, Add, the person
+  (rightmost). Row 2: grab (select and move), the pointer (select several), the microphone, the eye. Grab and the
+  pointer are one choice, the chosen one pressed (`66-choose-how-to-select.ts`; they keep the ids `tool-select` and
+  `dock-select-several`). The box a drag draws in select several is a thin solid white line with a faint white fill,
+  as the Mac draws its own, not a dotted line. The eye drops a small plate (`67-pick-what-shows.ts`): Trees, Buildings,
+  Others' proposals, Mine; bridges have no switch of their own, the Buildings switch shows and hides the decks and
+  piers with the buildings. The plate closes by the eye, its X, Escape and a press anywhere else.
 - Who I am is one view (supersedes the Mine shortcut above): signed out it is Sign in (one button, no sentence of why)
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
   my votes; Account adds Log out and Admin. `?panel=mine` lands there.

@@ -1059,25 +1059,45 @@ body[data-one-bar] .admin-trash:hover { background: var(--hover-bg); color: var(
 body[data-one-bar] .panel-view li:has(> .admin-trash) { display: flex; align-items: center; gap: var(--space-1); }
 body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-open) { flex: 1 1 auto; width: auto; min-width: 0; margin-right: 0; }
 
-/* ── left floating panel + final one-row bar (Eric, 2026-11-21) ─────────────────────────────── */
-body[data-one-bar] .toolbar.one-bar { display: flex; flex-wrap: nowrap; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; gap: var(--bar-gap); padding: 8px; align-items: center; }
+/* ── left floating panel + the two-row bar (Eric, 2026-11-21: "we're going to add a second row; enlarge City Edit, shrink the
+   buttons to squares"; 71-keep-one-bar.ts holds the arithmetic and sets --bar-square, --bar-gap, --bar-logo-w and -h) ──
+   One grid: City Edit's column at the left across both rows, then seven columns of squares. Row 1: menu, Back, Forward,
+   Undo, Redo, Add, the person. Row 2: grab, pointer, the microphone, the eye. The wrappers the steps render into stand
+   aside (display: contents), so every control is a cell of the grid and every gap, across and down, is the one gap. */
+body[data-one-bar] { --bar-square: 32px; }
+body[data-one-bar] .toolbar.one-bar { display: grid; grid-template-columns: var(--bar-logo-w) repeat(7, var(--bar-square)); grid-template-rows: repeat(2, var(--bar-square)); gap: var(--bar-gap); justify-content: start; align-items: stretch; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; padding: 8px; box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar[data-finalized="false"] { visibility: hidden; pointer-events: none; }
-body[data-one-bar] .one-bar .city-edit { order: 0; width: var(--bar-logo-w); min-width: var(--bar-logo-w); height: var(--bar-control); padding: 0; border: 0; border-radius: 0; }
-body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-logo-w); height: var(--bar-logo-h); }
 body[data-one-bar] .one-bar .logo { display: none; }
-body[data-one-bar] .one-bar #layers-button { order: 1; width: var(--bar-button); min-width: var(--bar-button); height: var(--bar-control); }
-body[data-one-bar] .one-bar .panel-arrow, body[data-one-bar] .one-bar #tool-history .tool, body[data-one-bar] .one-bar #tools .tool.add, body[data-one-bar] .one-bar #bar-account-button { width: var(--bar-button); min-width: var(--bar-button); height: var(--bar-control); padding: 0; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); }
-body[data-one-bar] .one-bar .panel-arrow { order: 2; }
-body[data-one-bar] .one-bar #panel-forward { order: 3; }
-body[data-one-bar] .one-bar #tool-history { order: 4; display: inline-flex; gap: var(--bar-gap); }
-body[data-one-bar] .one-bar #tool-history .tool { flex: none; }
-body[data-one-bar] .one-bar #tool-history .word, body[data-one-bar] .one-bar #tools .tool.add :is(.word, .caret) { display: none; }
-body[data-one-bar] .one-bar #tools { order: 5; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
-body[data-one-bar] .one-bar #tools .tool.add { justify-content: center; }
-body[data-one-bar] .one-bar #account-bar-slot { order: 6; display: flex; width: var(--bar-button); min-width: var(--bar-button); }
-body[data-one-bar] .one-bar #bar-account-button { overflow: hidden; font-size: 0; }
-body[data-one-bar] #map-cluster #voice-slot { display: flex; width: var(--bar-control); height: var(--bar-control); }
-body[data-one-bar] #map-cluster #voice-slot .voice-mic { width: var(--bar-control); height: var(--bar-control); padding: 0; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: var(--plate-bg); }
+body[data-one-bar] .one-bar :is(#tool-history, #tools, #account-bar-slot, #tool-select-slot, #select-several-slot, #voice-slot, #voice-slot .voice) { display: contents; }
+body[data-one-bar] .one-bar #city-edit { grid-area: 1 / 1 / span 2 / 1; align-self: stretch; justify-self: stretch; display: flex; align-items: center; justify-content: center; width: var(--bar-logo-w); min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-strong); overflow: visible; }
+body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-logo-w); height: var(--bar-logo-h); flex: none; }
+/* every button is the one square */
+body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #undo-action, #redo-action, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button) {
+  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: var(--bar-square); min-width: 0; height: var(--bar-square); min-height: 0; margin: 0; padding: 0;
+  border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font-size: 0; overflow: hidden; }
+body[data-one-bar] .one-bar :is(#tool-add) :is(.word, .caret), body[data-one-bar] .one-bar #tool-history .word { display: none; }
+/* (a phone's older rule hides #tool-select with !important: in the bar it is grab) */
+body[data-one-bar] .one-bar #tool-select { display: inline-flex !important; }
+body[data-one-bar] .one-bar #layers-button { grid-area: 1 / 2; }
+body[data-one-bar] .one-bar #panel-back { grid-area: 1 / 3; }
+body[data-one-bar] .one-bar #panel-forward { grid-area: 1 / 4; }
+body[data-one-bar] .one-bar #undo-action { grid-area: 1 / 5; }
+body[data-one-bar] .one-bar #redo-action { grid-area: 1 / 6; }
+body[data-one-bar] .one-bar #tool-add { grid-area: 1 / 7; }
+body[data-one-bar] .one-bar #bar-account-button { grid-area: 1 / 8; }
+body[data-one-bar] .one-bar #tool-select { grid-area: 2 / 2; }
+body[data-one-bar] .one-bar #dock-select-several { grid-area: 2 / 3; }
+body[data-one-bar] .one-bar #voice-mic { grid-area: 2 / 4; }
+body[data-one-bar] .one-bar #eye-button { grid-area: 2 / 5; }
+body[data-one-bar] .one-bar :is(#tool-select, #dock-select-several, #eye-button) svg { width: var(--bar-icon); height: var(--bar-icon); }
+body[data-one-bar] .one-bar :is(#tool-select, #dock-select-several)[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
+body[data-one-bar] .one-bar #voice-mic.gliding { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+body[data-one-bar] .one-bar #eye-button[aria-expanded="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
+/* the eye's plate (67-pick-what-shows.ts): a pane that drops under the bar, at its left edge; its X is the pane's own */
+body[data-one-bar] #eye-plate { z-index: var(--z-dropdown); top: var(--windows-top, 64px); left: calc(var(--safe-left, 0px) + var(--float-gutter)); width: min(300px, calc(100vw - 2 * var(--float-gutter))); }
+body[data-one-bar] #eye-plate[hidden] { display: none; }
+body[data-one-bar] #eye-plate .pane-body { overflow: visible; }
+body[data-one-bar] #eye-plate .view-switches { display: block; }
 /* Riverside keeps its existing bar, with the same compact first mark. */
 body:not([data-one-bar]) #toolbar .city-edit.area-mark { display: inline-flex; align-items: center; justify-content: center; width: 79px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-strong); }
 body:not([data-one-bar]) #toolbar .city-edit.area-mark svg { width: 79px; height: 44px; }
@@ -1096,7 +1116,7 @@ body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="accou
 }
 @media (max-width: 900px) {
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
-  body[data-one-bar] .one-bar #tool-history { display: inline-flex !important; border-top: 0; }
+  body[data-one-bar] .one-bar #tool-history { display: contents !important; border-top: 0; }
   body[data-one-bar] #rail[data-panel][data-view="sign-in"] { height: auto !important; max-height: 60vh; }
   body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
 }

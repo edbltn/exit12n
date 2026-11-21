@@ -155,9 +155,12 @@ export class App {
   setMe(me: Me | null): void { this.state.me = me; this.emit("me", me); }
   setAdminOn(on: boolean): void { if (on === this.state.adminOn) return; this.state.adminOn = on; this.emit("admin", on); }
   selectHotspot(id: string | null): void { this.state.selectedHotspotId = id; this.emit("hotspot-selected", id); }
+  /** A layer on or off. The buildings carry the bridges: their decks, their piers and the site's outlines follow the
+   *  Buildings switch (Eric, 2026-11-21: "include bridges as buildings"), whoever turns it (the eye, the voice, a URL). */
   setLayer(layer: LayerName, on: boolean): void {
     this.state.layers[layer] = on;
     this.emit("layer", { layer, on });
+    if (layer === "buildings") for (const carried of ["bridges", "piers", "features"] as const) this.setLayer(carried, on);
   }
   setCursorTier(tier: Tier | null): void {
     if (tier === this.state.cursorTier) return;

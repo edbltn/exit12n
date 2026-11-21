@@ -50,6 +50,7 @@ import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow } from "@show-the-ground/78-build-a-pane";
+import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
 
 const NARROW = PHONE;
 /** How this page draws a card: the panes' system where the area has the panel (Exit 12N), the plate of before elsewhere. */
@@ -448,8 +449,9 @@ export class DrawingChrome {
   /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
   private readonly photos = new PhotoClient(() => identifyTheVoter().id);
   private photoBusy: string | null = null;
-  /** With the one bar: Select's row in the hamburger, and the slot on the map's line for "Put it where I'm standing". */
+  /** With the one bar: grab and the pointer in its second row (66), and the slot on the map's line for "Put it where I'm standing". */
   private selectSlot: HTMLElement | null = null;
+  private severalSlot: HTMLElement | null = null;
   private hereSlot: HTMLElement | null = null;
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
@@ -458,7 +460,15 @@ export class DrawingChrome {
     document.body.append(this.presets);
     const bar = ground.controls.bar;
     if (bar) {
-      this.selectSlot = bar.rowSlot("select", "tool-select-slot");
+      this.selectSlot = Object.assign(document.createElement("span"), { id: "tool-select-slot" });
+      bar.place("grab", this.selectSlot);
+      this.selectSlot.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("#tool-select")) this.chooseWay("grab"); });
+      if (FEATURES.multiSelect) {
+        this.severalSlot = Object.assign(document.createElement("span"), { id: "select-several-slot" });
+        bar.place("pointer", this.severalSlot);
+        this.severalSlot.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("#dock-select-several")) this.chooseWay("pointer"); });
+        app.on("group-mode", () => this.renderTools());
+      }
       if (CARD_STYLE === "pane") {
         // the bar's + has no word: the menu says it, as the first row of Make (it opens the same list)
         const addRow = Object.assign(document.createElement("button"), { type: "button", id: "menu-add" });
@@ -640,24 +650,27 @@ export class DrawingChrome {
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
     const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : "";
     const tools = this.ground.controls.tools;
-    if (this.selectSlot && this.hereSlot && CARD_STYLE === "pane") {
-      // the window's menu: Select is a switch row of Make (on while the select tool is in hand), under the row that opens Add
+    if (this.selectSlot && this.hereSlot) {
+      // the one bar: Add in the bar's first row, grab and the pointer in its second (the pair: 66), and "Put it where
+      // I'm standing" on the line at the foot of the map
+      const way = modeButtonsHtml({ mode: t.mode, groupMode: !!this.app.state.groupMode });
       renderKeepingFocus(tools, add);
-      renderKeepingFocus(this.selectSlot, switchRow({ id: "tool-select", label: "Select and move", on: t.mode === "select", attrs: `data-mode="select" title="Select, move and reshape drawings"` }));
-      renderKeepingFocus(this.hereSlot, here);
-    } else if (this.selectSlot && this.hereSlot) {
-      // the one bar: Add in the bar, Select a row of the hamburger, and "Put it where I'm standing" on the line at the
-      // foot of the map
-      renderKeepingFocus(tools, add);
-      renderKeepingFocus(this.selectSlot, select);
+      renderKeepingFocus(this.selectSlot, way.grab);
+      if (this.severalSlot) renderKeepingFocus(this.severalSlot, way.pointer);
       renderKeepingFocus(this.hereSlot, here);
     } else renderKeepingFocus(tools, `
       ${add}
       ${select}
       ${here}`);
     document.getElementById("tool-add")!.addEventListener("click", () => { if (!this.copyLine) this.openPresets(this.app.state.menu !== "presets"); }); // no Add window while a copy is placed
-    document.getElementById("tool-select")!.addEventListener("click", () => this.chooseTool("select"));
+    if (!this.selectSlot) document.getElementById("tool-select")!.addEventListener("click", () => this.chooseTool("select"));
     document.getElementById("tool-here")?.addEventListener("click", () => this.onHere?.());
+  }
+  /** A press on grab or the pointer: what 66 says it does, then the menus put away as any tool's choice does. */
+  private chooseWay(way: Way): void {
+    pressWay(way, { mode: this.tool.mode, groupMode: !!this.app.state.groupMode }, { setMode: (m) => this.tool.setMode(m as Mode), setGroupMode: (on) => this.app.setGroupMode?.(on) });
+    this.app.setMenu(null);
+    this.app.clearStatus();
   }
   private chooseTool(mode: Mode): void {
     this.tool.setMode(mode);

@@ -432,19 +432,21 @@ function wireThePanel(w: PanelWiring): Visits {
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
     group.addEventListener("click", () => toggleGroup());
     // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
-    // (with the one bar there is no dock: on a phone it is a row of the hamburger, under Mine, at its old id)
     // (turned on, it is the Select tool's: with Add still armed a tap would place, and "Select several" would do nothing)
     function toggleGroup(): void { const on = !app.state.groupMode; if (on && tools.mode() !== "select") tools.setMode("select"); app.setGroupMode?.(on); }
-    const dockGroup = chrome.bar ? chrome.addMoreRow("dock-select-several", "Select several: tap proposals, or drag a box", toggleGroup, 0, "switch")
-      : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
-    dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
-    dockGroup.setAttribute("data-select-several", "");
-    dockGroup.setAttribute("aria-label", "Select several");
-    dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
-    if (!chrome.bar) { dockGroup.innerHTML = SELECT_SEVERAL_GLYPH; dockGroup.addEventListener("click", toggleGroup); chrome.dock?.start.appendChild(dockGroup); }
-    app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup.setAttribute("aria-pressed", String(on)); });
+    // (with the one bar it is the pointer of the bar's second row, drawn and pressed by the drawing chrome (60) beside grab:
+    // 66 holds what a press does)
+    const dockGroup = chrome.bar ? null : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
+    if (dockGroup) {
+      dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
+      dockGroup.setAttribute("data-select-several", "");
+      dockGroup.setAttribute("aria-label", "Select several");
+      dockGroup.setAttribute("aria-pressed", String(!!app.state.groupMode));
+      dockGroup.innerHTML = SELECT_SEVERAL_GLYPH; dockGroup.addEventListener("click", toggleGroup); chrome.dock?.start.appendChild(dockGroup);
+    }
+    app.on("group-mode", (on) => { group.setAttribute("aria-pressed", String(on)); dockGroup?.setAttribute("aria-pressed", String(on)); });
     // with the one bar the dotted box is nowhere on screen (Eric, 2026-11-20: "doesn't know what it does"): Select several is
-    // the hamburger's worded row alone, and while it is on a line under the bar says so, with Done to leave it
+    // the pointer of the bar's second row, and while it is on a line under the bar says so, with Done to leave it
     if (!chrome.bar) shell.actions.appendChild(group);
     else {
       const line = Object.assign(document.createElement("div"), { className: "plate status notice", id: "group-mode-line", hidden: true });

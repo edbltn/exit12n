@@ -124,6 +124,8 @@ try {
   await settle(null);
   // the list, in the window's Top proposals view; and the menu, through the bar's own button
   const viewNow = () => page.evaluate(() => { const r = document.getElementById("rail"); return r?.dataset.closed ? "closed" : r?.dataset.view ?? null; });
+  // the Mine, Others', Trees and Buildings switches are the eye's since 2026-11-21 (the bar's second row; they were the menu's "On the map")
+  const openEye = async () => { if (await page.evaluate(() => document.getElementById("eye-plate")?.hidden !== false)) await click("#eye-button"); await page.waitForFunction(() => document.getElementById("eye-plate")?.hidden === false, null, { timeout: 10_000 }); };
   const openMenu = async () => { if ((await viewNow()) !== "menu") await click("#layers-button"); await page.waitForFunction(() => document.getElementById("rail")?.dataset.view === "menu", null, { timeout: 10_000 }); };
   const openView = async () => {
     if ((await viewNow()) !== "top") { await openMenu(); await click("#top-button"); }
@@ -171,7 +173,7 @@ try {
   // the Mine switch at the More window's head (the toolbar's copy went on 2026-11-10), pressed with the window open (it
   // stays open: the switches are part of it); from only Mine, so one press shows nothing
   await page.evaluate(() => window.exit12n.hotspots.setPair({ mine: true, others: false }));
-  await openMenu();
+  await openEye();
   await click("#view-panel-mine");
   await page.waitForFunction(() => { const p = window.exit12n.hotspots.pair(); return !p.mine && !p.others; }, null, { timeout: 10_000 });
   await page.waitForTimeout(500);
@@ -183,8 +185,9 @@ try {
     return [id, [b?.getAttribute("aria-pressed") ?? null, b?.dataset.kind === "switch" && !!b.querySelector(".sw"), !!b?.querySelector(".eye")]];
   })));
   const offEyes = await eyes();
-  const offState = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", menu: document.getElementById("rail")?.dataset.view ?? null }));
+  const offState = await page.evaluate(() => ({ pair: window.exit12n.hotspots.pair(), pressed: document.querySelector("#view-panel-mine").getAttribute("aria-pressed"), status: document.querySelector("#status")?.innerText ?? "", eye: document.getElementById("eye-plate")?.hidden === false, menu: document.getElementById("rail")?.dataset.view ?? null }));
   await shot(out.replace(/\.png$/, "-mine-off.png"));
+  await openEye();
   await click("#view-panel-mine");
   await page.waitForFunction(() => window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 }); // only Mine: no hotspots, my objects back
   await untilObjects({ top: true, mid: true, low: true });
@@ -194,10 +197,11 @@ try {
   verdict("Eyes", eyesFollow(offEyes) && eyesFollow(onEyes) && offEyes["view-panel-mine"][0] === "false" && onEyes["view-panel-mine"][0] === "true",
     `Mine off: ${JSON.stringify(offEyes)}; on again: ${JSON.stringify(onEyes)}`);
   verdict("Switches", Object.values(off.objects).every((v) => !v) && offState.pressed === "false" && /Nothing shown/.test(offState.status) && Object.values(on.objects).every(Boolean)
-    && offState.menu === "menu" && (await page.evaluate(() => window.exit12n.hotspots.pair().mine)),
-    `Mine off: pair ${JSON.stringify(offState.pair)}, pressed ${offState.pressed}, status "${offState.status}", window ${offState.menu ?? "closed"}, objects ${JSON.stringify(off.objects)}; on again: objects ${JSON.stringify(on.objects)}`);
+    && offState.eye && (await page.evaluate(() => window.exit12n.hotspots.pair().mine)),
+    `Mine off: pair ${JSON.stringify(offState.pair)}, pressed ${offState.pressed}, status "${offState.status}", the eye's plate ${offState.eye ? "open" : "closed"}, objects ${JSON.stringify(off.objects)}; on again: objects ${JSON.stringify(on.objects)}`);
 
   // a placement of mine that lands while Mine is off turns Mine back on and says so
+  await openEye();
   await click("#view-panel-mine");
   await page.waitForFunction(() => !window.exit12n.hotspots.pair().mine, null, { timeout: 10_000 });
   const fourth = await nearestEditable(page, { lat: 40.8178, lon: -73.9615 }, 2).then(({ lat, lon }) => ({ lat, lon }));
@@ -207,14 +211,14 @@ try {
   verdict("Mine back on", back2 && landed.pressed === "true", `pair ${JSON.stringify(landed.pair)}, pressed ${landed.pressed}, status "${landed.status}"`);
 
   // What's there: the Trees box
-  await openMenu();
-  const trees = page.locator('#layers label:has(input[data-layer="trees"])');
+  await openEye();
+  const trees = page.locator('#eye-plate label:has(input[data-layer="trees"])');
   const was = await page.evaluate(() => window.exit12n.state.layers.trees);
   await trees.click();
   await page.waitForFunction((was) => window.exit12n.state.layers.trees === !was, was, { timeout: 30_000 });
   await trees.click();
   await page.waitForFunction((was) => window.exit12n.state.layers.trees === was, was, { timeout: 30_000 });
-  verdict("Trees", true, `the trees' layer went ${was ? "off and on" : "on and off"} from the menu's row`);
+  verdict("Trees", true, `the trees' layer went ${was ? "off and on" : "on and off"} from the eye's switch`);
 } catch (e) {
   verdict("Run", false, `stopped: ${String(e?.message ?? e).split("\n")[0]}`);
 } finally {
