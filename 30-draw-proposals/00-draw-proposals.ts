@@ -35,13 +35,14 @@ import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
-import { routeAPress, type PressOn } from "./46-route-a-press";
+import { pressOnOf, routeAPress } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
+import { pickWhereTheFigureStands } from "./16-place-where-the-figure-stands";
 import { DrawingChrome, shortcutsApplyTo, undoKeyOf, undoKeysApplyTo, type OtherHere, type PickItem } from "./60-show-the-drawing-chrome";
 import { UndoButtons } from "./62-offer-undo-and-redo";
 import { loadParkThings } from "./66-find-the-park-things";
@@ -209,8 +210,6 @@ const DRAG_PX = 5;
 const GRAB_PX = 8;
 /** How far from a tap a tree still takes a report on it (m). */
 const SNAP_TO_TREE_M = 10;
-/** The worst position error (m) "Put it where I'm standing" will place from; worse, and the map is for tapping. */
-const MAX_FIX_ERROR_M = 50;
 /** Said when a drawing's first save failed: it is kept, and saved when the API answers. */
 const NOT_SAVED_YET = "Not saved yet: the votes API did not answer. It stays on the map and is saved when it does";
 
@@ -331,7 +330,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   chrome.setOthersHere(stackMates);
   chrome.onCopy = (s) => beginCopy(s);
   chrome.onCancelCopy = () => cancelCopy();
-  chrome.onHere = () => placeWhereIStand();
+  chrome.onHere = () => placeWhereTheFigureStands();
   const undoButtons = new UndoButtons(app, tool, act);
   changes = new ChangeObjects(ground, objects.kit);
   // the things already there load beside the structures (the same tree table, the play areas, the walk paths)
@@ -354,14 +353,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
    *  which pointer), whether it has moved further than a click would, the box corner grabbed, and the selection before
    *  the press (a press that turns out a click puts it back first). */
   let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; pointerId: number; dragged: boolean;
-    corner: [number, number] | null; side: number | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
+    lead?: { x: number; y: number }; corner: [number, number] | null; side: number | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
   let pressSel: string | null = null;
   /** Whether the last press on the map was a finger's (a pin gives a finger a few pixels more: 57's TAP_SLOP). */
   let lastPressTouch = false;
-  function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null, side: number | null = null): void {
+  function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null, side: number | null = null, lead?: { x: number; y: number }): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
-    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, side, press: null, selBefore: pressSel };
+    gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, side, press: null, selBefore: pressSel, ...(lead ? { lead } : {}) };
     setHover(null);
     setHoverThing(null);
     painter?.setCursorKite(null);
@@ -394,7 +393,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function follow(g: NonNullable<typeof gesture>, ev: PointerEvent): void {
     const { kind, subId } = g;
     if (kind === "box") { painter?.setSelectBox({ x0: g.from.x, y0: g.from.y, x1: ev.clientX, y1: ev.clientY }); return; }
-    const p = ground.pick(ev.clientX, ev.clientY);
+    // a pin is dragged by its point, which stands this far from the pointer (a body: none)
+    const p = ground.pick(ev.clientX - (g.lead?.x ?? 0), ev.clientY - (g.lead?.y ?? 0));
     if (!p) return;
     app.setCursorTier(p.tier);
     // a drag that lands outside the drawable area stops there: the boundary near it flashes
@@ -588,10 +588,20 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // A press on one of my placed objects takes it (it is selected, and a drag carries it from where it was grabbed; let
     // go without a drag it only selects); anywhere else the map keeps the press, with or without a selection. A line's
     // edits and a box's resize and turn begin at their own handles, which stop propagation before this listener.
+    // The pin stands above its object and is as much a handle as the body: the pin's proposal first, as a click takes it.
+    const pinId = pins.hitAt(ev.clientX, ev.clientY, ev.pointerType === "touch");
+    const pinned = pinId ? tool.subs.get(pinId) ?? null : null;
     const p = ground.pick(ev.clientX, ev.clientY);
-    const hit = p ? grabbable(ev.clientX, ev.clientY, p) : null;
-    const on: PressOn = !hit ? "empty" : hit.kind === "line" ? "line" : tool.editable(hit) ? (hit.id === tool.selectedId ? "mine-selected" : "mine") : hit.id === tool.selectedId ? "theirs-selected" : "theirs";
-    if (p && hit && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on }) === "move" && tool.beginMove(hit.id, { lat: p.lat, lon: p.lon })) take(ev, "move", hit.id);
+    const hit = pinned ? null : p ? grabbable(ev.clientX, ev.clientY, p) : null;
+    const under = pinned ?? hit;
+    const on = pressOnOf(under ? { id: under.id, kind: under.kind === "line" ? "line" : "point", mine: tool.editable(under) } : null, null, tool.selectedId);
+    if (!under || routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on }) !== "move") return;
+    // A body is grabbed at the ground point under the press. A pin is held by its head, which stands above and away from
+    // its object: the object follows the ground under the pointer less that gap (as the pin stood on press), so it does not
+    // jump to the head.
+    const centre = pinned?.coords[0] ? clientOf(pinned.coords[0][0], pinned.coords[0][1]) : null;
+    const lead = pinned && centre ? { x: ev.clientX - centre[0], y: ev.clientY - centre[1] } : undefined;
+    if ((pinned ? !!centre : !!p) && tool.beginMove(under.id, !pinned && p ? { lat: p.lat, lon: p.lon } : undefined)) take(ev, "move", under.id, null, null, lead);
   }, { capture: true });
   const pointerOf = (ev: PointerEvent): "mouse" | "touch" | "pen" => ev.pointerType === "touch" ? "touch" : ev.pointerType === "pen" ? "pen" : "mouse";
   function startHandleDrag(ev: PointerEvent, subId: string, kind: HandleKind, index: number): void {
@@ -677,23 +687,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const ll = grids.inner.local.toLatLon(tree.x, tree.y);
     return { ...p, lat: ll.lat, lon: ll.lon, x: tree.x, y: tree.y, z: grids.heightAtLocal(tree.x, tree.y) };
   }
-  /** "Put it where I'm standing": the armed type at the phone's position (the browser's location, which needs this page to
-   *  be https or localhost). Off, denied or unavailable, or standing outside the board: said in words, and the map is for tapping. */
-  let locating = false;
-  function placeWhereIStand(): void {
-    if (!navigator.geolocation) { app.status("This browser cannot tell where you are: tap the map instead", "info"); return; }
-    if (locating) return; // a second tap while the first is still finding the position places nothing twice
-    locating = true;
-    app.status("Finding where you are…", "busy");
-    navigator.geolocation.getCurrentPosition((pos) => {
-      locating = false;
-      if (pos.coords.accuracy > MAX_FIX_ERROR_M) { app.status(`Your phone cannot tell where you are to better than ${Math.round(pos.coords.accuracy)} m: tap the map where you are instead`, "info"); return; }
-      const [x, y, z] = grids.toLocal(pos.coords.latitude, pos.coords.longitude);
-      const tier = region.tierAt(x, y);
-      if (tier > 1) { app.status("You are outside the park board: tap the map to place it inside", "info"); return; }
-      place({ lat: pos.coords.latitude, lon: pos.coords.longitude, x, y, z, tier, inRegion: true });
-    }, (err) => { locating = false; app.status(err.code === err.PERMISSION_DENIED ? "Location is off for this page: tap the map where you are instead" : "Could not find where you are: tap the map instead", "info"); },
-    { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 });
+  /** "Place here": the armed type where the blue figure stands, the view's focus (20/73); the browser's location is not
+   *  asked. Outside the drawable area it is refused in the usual words, as a tap there would be. */
+  function placeWhereTheFigureStands(): void {
+    place(pickWhereTheFigureStands(ground.rig.pose, { toLatLon: (x, y) => grids.inner.local.toLatLon(x, y), heightAt: (x, y) => grids.heightAtLocal(x, y), tierAt: (x, y) => region.tierAt(x, y) }));
   }
   /** Put the armed preset down at a point, as the ghost showed it (refused outside the drawable area). A save that
    *  fails keeps it on the map: said so, and tried again. */
@@ -921,7 +918,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       const pinned = pins.hitAt(x, y), onPin = pinned && pinned !== under?.id ? tool.subs.get(pinned) : undefined;
       if (onPin) {
         showNode(null, p);
-        canvas.style.cursor = "pointer";
+        canvas.style.cursor = onPin.kind === "point" && tool.shapeable(onPin) && tool.editable(onPin) ? "grab" : "pointer"; // my place's pin is a handle for carrying it
         setHover({ id: onPin.id, x, y });
         setHoverThing(null);
         const at = spotOf(onPin);
@@ -932,9 +929,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       // "here today" outline; a drawing under a crown is still the one under the pointer (a crown never takes it)
       const thing = p ? thingUnder(x, y, p, under) : null;
       const hit = thing ? null : under;
-      // a line of mine to change shows the node a press would take; a place of mine moves once selected
-      // (only where a press would take it: nothing standing in front)
-      const grab = hit && p && tool.shapeable(hit) && (hit.kind === "line" || hit.id === tool.selectedId) ? grabbable(x, y, p) : null;
+      // a line of mine to change shows the node a press would take; a place of mine is carried by a press, selected or not
+      // (only where a press would take it: nothing standing in front); someone else's is not, and keeps the plain pointer
+      const grab = hit && p && tool.shapeable(hit) && (hit.kind === "line" || tool.editable(hit)) ? grabbable(x, y, p) : null;
       const line = grab?.kind === "line" ? grab : null;
       showNode(line, p);
       canvas.style.cursor = grab ? "grab" : hit || thing ? "pointer" : "";

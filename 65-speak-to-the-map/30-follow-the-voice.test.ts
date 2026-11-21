@@ -395,7 +395,7 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
   it("far outside the map, or with location off: nothing is placed and the line says why", async () => {
     for (const [here, line] of [
       [{ kind: "far", outsideM: 900 }, "You are too far from the map to place anything where you stand: tap the map instead"],
-      [{ kind: "off", why: "denied" }, "Location is off for this page: tap the map where you are instead"],
+      [{ kind: "off", why: "denied" }, "Location is off for this page"],
       [{ kind: "off", why: "unavailable" }, "Could not find where you are: tap the map instead"],
     ] as const) {
       const r = rig(FOUNTAIN, here);
