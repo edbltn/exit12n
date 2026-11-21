@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOP_N, stepThrough, topListHtml, topProposals, rankTopMapProposals } from "./84-list-the-top-proposals";
+import { TOP_N, stepThrough, topListHtml, topProposals, rankTopMapProposals, rankSelectProposals } from "./84-list-the-top-proposals";
 
 type V = { voterId: string; dir: 1 | -1 };
 const sub = (id: string, ups: number, downs: number, createdAt = 0) => ({
@@ -86,5 +86,20 @@ describe("Top list order, independent of map selection", () => {
     const map = { selected: ["b", "missing", "a"], scores: { a: 0, b: 0 } };
     expect(rankTopMapProposals(rows, map).map(s => s.id)).toEqual(["a", "b"]);
     expect(rankTopMapProposals([...rows].reverse(), map).map(s => s.id)).toEqual(["a", "b"]);
+  });
+});
+
+
+describe("Select lists every proposal by vote differential", () => {
+  it("includes unsupported, negative and linked-zero proposals, without using linked counts", () => {
+    const linked = { ...sub("linked", 0, 0, 4), conditionalVotes: 100 };
+    const rows = [sub("negative", 1, 3, 0), linked, sub("empty", 0, 0, 2), sub("positive", 4, 1, 3), sub("tie", 3, 0, 1)];
+    expect(rankSelectProposals(rows).map(s => s.id)).toEqual(["tie", "positive", "empty", "linked", "negative"]);
+    expect(rows.map(s => s.id)).toEqual(["negative", "linked", "empty", "positive", "tie"]);
+  });
+  it("does not truncate the list and settles equal placement times by id", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => sub(`p${String(i).padStart(2, "0")}`, 0, 0));
+    expect(rankSelectProposals([...rows].reverse())).toEqual(rows);
+    expect(rankSelectProposals([])).toEqual([]);
   });
 });

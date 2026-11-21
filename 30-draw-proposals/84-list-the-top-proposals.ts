@@ -19,6 +19,12 @@ export function rankTopMapProposals<T extends Ranked>(subs: readonly T[], map: {
     .sort((a, b) => (map.scores[b.id] ?? net(b)) - (map.scores[a.id] ?? net(a)) || placementOrder(a, b));
 }
 
+/** Select includes every proposal, even without support: direct votes for minus votes against, then placement.
+ *  Conditional support is not a cast vote, and never changes this differential. No filtering or truncation. */
+export function rankSelectProposals<T extends Ranked>(subs: readonly T[]): T[] {
+  return [...subs].sort((a, b) => net(b) - net(a) || placementOrder(a, b));
+}
+
 /** The top `n` drawings someone is for (a drawing whose last + was taken back is off the map, and off this list). */
 export function topProposals<T extends Ranked>(subs: readonly T[], n = TOP_N): T[] {
   return subs.filter(hasSupport)
