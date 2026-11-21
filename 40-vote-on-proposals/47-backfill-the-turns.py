@@ -26,11 +26,29 @@ def placement_phases(rows):
     return phases, groups
 
 
-def backfill_turns(store, cur, dry_run=False):
+def capture_turn_order(store, cur):
+    """Snapshot physical order before older migrations can move PostgreSQL tuples."""
     order = 'rowid' if store.kind == 'sqlite' else 'ctid'
-    rows = store._all(cur, f'SELECT * FROM submissions ORDER BY {order}')
-    original_order = {r['id']: i for i, r in enumerate(rows)}
-    rows.sort(key=lambda r: r.get('turn_order') if r.get('turn_order') is not None else original_order[r['id']])
+    tables = store._tables(cur)
+    keys = {'submissions': ('id',), 'votes': ('submission_id', 'device_id'), 'joint_votes': ('submission_id', 'user_id', 'joint_id')}
+    return {table: {tuple(row[key] for key in fields): i for i, row in enumerate(store._all(cur, f"SELECT {','.join(fields)} FROM {table} ORDER BY {order}"))}
+            for table, fields in keys.items() if table in tables}
+
+
+def backfill_turns(store, cur, dry_run=False, original_order=None):
+    order = 'rowid' if store.kind == 'sqlite' else 'ctid'
+    originals = original_order or {}
+
+    def ordered(table, fields):
+        rows = store._all(cur, f'SELECT * FROM {table} ORDER BY {order}')
+        snapshot = originals.get(table, {})
+        current = {tuple(r[key] for key in fields): i for i, r in enumerate(rows)}
+        def position(row):
+            key = tuple(row[field] for field in fields)
+            return row.get('turn_order') if row.get('turn_order') is not None else snapshot.get(key, current[key])
+        return sorted(rows, key=position)
+
+    rows = ordered('submissions', ('id',))
     phases, groups = placement_phases(rows)
     indices = {r['id']: i for i, r in enumerate(rows)}
     fallback = 0
@@ -53,7 +71,7 @@ def backfill_turns(store, cur, dry_run=False):
             counts['proposals_changed'] += 1
             changes.append(('UPDATE submissions SET phase=? WHERE id=?', (phase, r['id'])))
     for table, user_key, prefix in [('votes', 'device_id', 'votes'), ('joint_votes', 'user_id', 'linked_votes')]:
-        for index, v in enumerate(store._all(cur, f'SELECT * FROM {table} ORDER BY {order}')):
+        for index, v in enumerate(ordered(table, ('submission_id', user_key) + (('joint_id',) if table == 'joint_votes' else ()))):
             if v.get('turn_order') is None:
                 sql_order = f'UPDATE {table} SET turn_order=? WHERE submission_id=? AND {user_key}=?'
                 args_order = (index, v['submission_id'], v[user_key])

@@ -68,10 +68,9 @@ def test_migration_from_old_dump_preserves_rows_and_backfills_by_hand(store):
     assert store.migrate() == []
 
 
-def test_migration_gives_an_authors_own_plus_its_placements_phase_as_production_stamps_them(store):
-    """In production a proposal's created_at is the browser's clock and its author's + carries the server's, a moment
-    later (and equal to the row's updated_at until an edit). The + that came with a placement is of that placement's
-    phase, as the API stamps one made today; found on the real data, where 74 of 85 such votes sat one phase late."""
+def test_migration_uses_recorded_vote_timing_when_client_and_server_clocks_differ(store):
+    """R10 uses recorded times; an initial vote later than browser creation can count the placement.
+    Historical clock skew is not recoverable from these rows, so do not guess an earlier cast time."""
     old_dump(store)
     with store._tx(write=True) as cur:
         add = lambda sid, author, created, updated: cur.execute(store._q("INSERT INTO submissions (id,kind,type_id,width_m,color,coords,author_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)"), (sid, "point", "add-bench", 2, "#777777", "[[0,0,0]]", author, created, updated))  # noqa: E731
@@ -86,7 +85,7 @@ def test_migration_gives_an_authors_own_plus_its_placements_phase_as_production_
         phase = {r["id"]: r["phase"] for r in store._all(cur, "SELECT id, phase FROM submissions")}
         votes = {(r["submission_id"], r["device_id"]): r["phase"] for r in store._all(cur, "SELECT * FROM votes")}
     assert (phase["clocked-1"], phase["clocked-2"], phase["revoted"], phase["edited"]) == (0, 1, 0, 0)
-    assert votes[("clocked-1", "d")] == 1 and votes[("clocked-2", "d")] == 2    # each + at its own placement's phase, not one late
+    assert votes[("clocked-1", "d")] == 1 and votes[("clocked-2", "d")] == 2    # its recorded cast time follows creation
     assert votes[("other", "d")] == 2                                           # a vote elsewhere counts both placements
     assert votes[("revoted", "e")] == 1                                         # recast later: the phase e was in by then
     assert votes[("edited", "f")] == 1
@@ -310,3 +309,21 @@ def test_an_undone_placement_cannot_be_taken_instead(store):
     with pytest.raises(kv.Conflict):
         store.take_instead(SUB['id'], 'neighbour', 'me', 'ip', 103)
     assert store.user_state('me')['placements'] == 0
+
+
+def test_backfill_preserves_fallback_order_before_earlier_migrations_update_rows(store, monkeypatch):
+    old_dump(store)
+    statements = kv.statements
+
+    def moving_update(sql):
+        yield from statements(sql)
+        if 'CREATE TABLE users' in sql:
+            # PostgreSQL changes physical row order on UPDATE. Earlier migrations
+            # must not change the fallback order that migration 101 sees.
+            yield "UPDATE submissions SET phase=phase WHERE id='first'"
+
+    monkeypatch.setattr(kv, 'statements', moving_update)
+    store.migrate()
+    with store._tx() as cur:
+        phases = {r['id']: r['phase'] for r in store._all(cur, 'SELECT id, phase FROM submissions')}
+    assert phases['first'] == 0 and phases['hidden'] == 1

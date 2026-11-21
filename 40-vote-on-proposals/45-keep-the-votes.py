@@ -142,6 +142,10 @@ class SqlStore(Turns, Joints, Removals):
             done = {r["number"] for r in self._all(cur, "SELECT number FROM schema_changes")}
             if not had_record:
                 done |= self._recognise(cur)
+            original_order = None
+            if 101 not in done:
+                from backfill_the_turns import capture_turn_order
+                original_order = capture_turn_order(self, cur)
             for number, name, sql in schema_changes():
                 if number in done:
                     continue
@@ -149,7 +153,7 @@ class SqlStore(Turns, Joints, Removals):
                     cur.execute(stmt)
                 if number == 101:
                     from backfill_the_turns import backfill_turns
-                    backfill_turns(self, cur)
+                    backfill_turns(self, cur, original_order=original_order)
                 cur.execute(self._q("INSERT INTO schema_changes VALUES (?, ?, ?)"), (number, name, int(time.time() * 1000)))
                 applied.append(name)
         return applied
