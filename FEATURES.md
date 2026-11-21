@@ -580,8 +580,9 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
   empty list says what to do; the admin's stepper and Show every proposal are in the account view's Admin section, not here.
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
-  (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): the most voted proposal in view I have not voted
-  for, else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
+  (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): a proposal in view I have not voted on, drawn at
+  random (every eligible one equally likely whatever its votes; the draw holds still while it is eligible, also through a
+  reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
   proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
   map outlines what they are about; a phone's peek shows the first on one line.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
@@ -655,7 +656,7 @@ The latest-phase opening and its automatic follow-up fix are superseded by the 1
 
 ## The 11/21 linked-vote rules (integrated locally)
 
-Suggestions share one format: vote for the most voted eligible proposal in the viewport; if none is visible, visit another part of the map that holds proposals; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
+Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
 
 Reciprocal linking makes both votes conditional in one API transaction and preserves zero-cast proposals in the feed, map, lists and admin. Undo restores prior votes. A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 

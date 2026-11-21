@@ -23,6 +23,7 @@ import { framePose, framePoseAll, framePathNearest, shiftForInset } from "./80-f
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
+import { holdThePick } from "./67-hold-the-pick";
 import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
@@ -563,6 +564,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // with a pane open or not; its X closes it for the session) ──
   if (FEATURES.suggestInstead) {
     const dismissed = dismissedThisSession((() => { try { return window.sessionStorage; } catch { return null; } })());
+    const held = holdThePick((() => { try { return window.sessionStorage; } catch { return null; } })());   // the vote suggestion's draw holds still, also through a reload
     const slot = mountSuggestions(shell.suggestions, {
       dismiss: (s, list) => {
         dismissed.add(s.id);
@@ -604,12 +606,14 @@ function wireThePanel(w: PanelWiring): Visits {
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
           dismissed: dismissed.list(),
         }),
+        random: Math.random, heldId: held.get(),
         vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
         locate: async (id) => { await flyTo([id]); },
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
         takeInstead: (m, t) => tools.takeInstead?.(m, t),
         link: (m, t) => tools.linkVote?.(m, t),
       });
+      if (!near) held.set(list[0]?.kind === "vote-in-view" ? list[0].proposalIds[0] ?? null : null);   // a nearby offer's twelve seconds keep the draw as it was
       slot.show(list);
     }
     // the map as it stands changes with the camera (looked at again a few times a second while it moves), the
