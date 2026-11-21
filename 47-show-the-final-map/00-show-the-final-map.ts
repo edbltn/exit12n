@@ -163,7 +163,7 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
   // the line under the bar: what this page is
   const line = document.createElement("p");
   line.id = "final-line";
-  line.className = "final-line";
+  line.className = "plate final-line"; // in a plate of its own under the bar, like the bar's other windows
   document.body.appendChild(line);
   function setCount(): void {
     const n = top?.selected.length ?? 0, of = tool.submissions().length;

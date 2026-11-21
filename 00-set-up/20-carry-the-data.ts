@@ -24,7 +24,9 @@ function listWebDataFiles(exists: (f: string) => boolean = (f) => existsSync(her
   const files: string[] = [`${ground}/region.json`, `${ground}/${area ? "site.json" : "site-view.json"}`, `${ground}/site-features.geojson`, `${ground}/${area ? "streets.json" : "streets-view.json"}`];
   if (area) files.push(`${ground}/in-the-park.json`); // the park area's facilities and buildings (10-fetch-the-ground/57-find-what-is-in-the-park.py)
   // the inner grid and the neighbourhood's: the context grid stays on disk for the pipelines, the viewer no longer loads it
-  for (const meta of ["heights.json", "heights-middle.json"]) {
+  // and the coarser grids the inner one names (the board's context grid under the rectangle board, 11/21)
+  const named = exists(`${ground}/heights.json`) ? ((JSON.parse(readFileSync(here(`./${ground}/heights.json`), "utf8")) as { coarserFiles?: string[] }).coarserFiles ?? []) : [];
+  for (const meta of [...new Set(["heights.json", "heights-middle.json", ...named])]) {
     files.push(`${ground}/${meta}`);
     if (!exists(`${ground}/${meta}`)) continue; // the grid's own files are named inside it; the metadata itself is reported missing
     const m = JSON.parse(readFileSync(here(`./${ground}/${meta}`), "utf8")) as { heightsFile: string; int16?: { file: string }; orthoFile: string; orthoWebFile?: string };

@@ -1,12 +1,12 @@
 /* The final map's own pieces (47): the line under the bar and a proposal's card. The editor's look (the plates of
    20-show-the-ground/90-style-the-page.css): cyan for, red against. */
 .final-line {
-  position: fixed; left: var(--float-gutter); top: calc(var(--float-gutter) + var(--control-height) + var(--space-3)); z-index: var(--z-overlay);
-  margin: 0; max-width: min(520px, calc(100vw - 2 * var(--float-gutter))); font-size: var(--font-secondary); color: var(--ink);
-  text-shadow: 0 0 3px var(--paper), 0 0 6px var(--paper); pointer-events: none;
+  position: fixed; left: var(--float-gutter); top: var(--windows-top, calc(var(--float-gutter) + var(--control-height) + var(--space-2))); z-index: var(--z-overlay);
+  margin: 0; padding: var(--space-2) var(--space-3); box-sizing: border-box; max-width: min(520px, calc(100vw - 2 * var(--float-gutter)));
+  font-size: var(--font-secondary); line-height: 1.4; color: var(--ink); pointer-events: none;
 }
 .final-card {
-  position: fixed; z-index: var(--z-dropdown); right: var(--float-gutter); top: calc(var(--float-gutter) + var(--control-height) + var(--space-3));
+  position: fixed; z-index: var(--z-dropdown); right: var(--float-gutter); top: var(--windows-top, calc(var(--float-gutter) + var(--control-height) + var(--space-2)));
   width: 340px; max-width: calc(100vw - 2 * var(--float-gutter)); box-sizing: border-box; padding: var(--space-4); -webkit-user-select: text; user-select: text;
 }
 .final-card[hidden] { display: none; }

@@ -40,7 +40,7 @@ describe('support inference',()=>{
     const site=JSON.parse(readFileSync('10-fetch-the-ground/data/site.json','utf8'));
     const full=surfaceMapFromData(region.neighbourhood.outlines,site,streets);
     const localDomain=inferDomain(full,[-490.3,-740.77],[-24.2,-15.8],1.5);
-    expect(domainAllows(localDomain,-521.1,-789.1)).toBe(false); // the removed mainline taper is off the new board
+    expect(domainAllows(localDomain,-521.1,-789.1)).toBe(true); // the rectangle board (11/21) includes the mapped mainline taper
     domain.board=localDomain.board!.map(r=>r.map(shift));
     domain.forbidden=localDomain.forbidden!.map(rs=>rs.map(r=>r.map(shift)));
     const t=performance.now();const path=shortestSurfacePath(f,shift([-490.3,-740.77]),shift([-24.2,-15.8]),domain);

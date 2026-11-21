@@ -54,3 +54,16 @@ describe.skipIf(!HAS_DATA)("a build into an absolute --outDir", () => {
     }
   }, 120_000);
 });
+
+describe("the coarser grids", () => {
+  it("carries every grid the inner one names (the rectangle board's context grid, 11/21)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const named = (JSON.parse(readFileSync("10-fetch-the-ground/data/heights.json", "utf8")) as { coarserFiles?: string[] }).coarserFiles ?? [];
+    const files = webDataFiles();
+    for (const meta of named) {
+      expect(files).toContain(`10-fetch-the-ground/data/${meta}`);
+      const m = JSON.parse(readFileSync(`10-fetch-the-ground/data/${meta}`, "utf8")) as { int16?: { file: string }; heightsFile: string };
+      expect(files).toContain(`10-fetch-the-ground/data/${m.int16 ? `${m.int16.file}.gz` : m.heightsFile}`);
+    }
+  });
+});
