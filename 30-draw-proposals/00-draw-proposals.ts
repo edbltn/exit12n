@@ -916,7 +916,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       const pinned = pins.hitAt(x, y), onPin = pinned && pinned !== under?.id ? tool.subs.get(pinned) : undefined;
       if (onPin) {
         showNode(null, p);
-        canvas.style.cursor = "pointer";
+        canvas.style.cursor = onPin.kind === "point" && tool.shapeable(onPin) && tool.editable(onPin) ? "grab" : "pointer"; // my place's pin is a handle for carrying it
         setHover({ id: onPin.id, x, y });
         setHoverThing(null);
         const at = spotOf(onPin);
@@ -927,9 +927,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       // "here today" outline; a drawing under a crown is still the one under the pointer (a crown never takes it)
       const thing = p ? thingUnder(x, y, p, under) : null;
       const hit = thing ? null : under;
-      // a line of mine to change shows the node a press would take; a place of mine moves once selected
-      // (only where a press would take it: nothing standing in front)
-      const grab = hit && p && tool.shapeable(hit) && (hit.kind === "line" || hit.id === tool.selectedId) ? grabbable(x, y, p) : null;
+      // a line of mine to change shows the node a press would take; a place of mine is carried by a press, selected or not
+      // (only where a press would take it: nothing standing in front); someone else's is not, and keeps the plain pointer
+      const grab = hit && p && tool.shapeable(hit) && (hit.kind === "line" || tool.editable(hit)) ? grabbable(x, y, p) : null;
       const line = grab?.kind === "line" ? grab : null;
       showNode(line, p);
       canvas.style.cursor = grab ? "grab" : hit || thing ? "pointer" : "";
