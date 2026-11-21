@@ -22,7 +22,7 @@ export type MyMark =
   | { kind: "direct"; dir: 1 | -1 }
   | { kind: "conditional"; jointId: string; groupSize: number; inherited: boolean };
 export type MyNote =
-  | { kind: "conditional-in"; jointId: string; groupSize: number; inherited: boolean }
+  | { kind: "conditional-in"; jointId: string; groupSize: number; inherited: boolean; others: readonly string[] }
   | { kind: "together-on"; jointId: string; count: number }
   | null;
 
@@ -47,7 +47,7 @@ export function myVotesIn(selection: readonly string[], subs: readonly MySub[], 
   if (selection.length === 1) {
     const id = selection[0]!;
     const j = mine.find((x) => x.members.includes(id) && votedOn(x, id));
-    return { marks, note: j ? { kind: "conditional-in", jointId: j.id, groupSize: j.members.length, inherited: inherited(j, id) } : null };
+    return { marks, note: j ? { kind: "conditional-in", jointId: j.id, groupSize: j.members.length, inherited: inherited(j, id), others: j.members.filter((m) => m !== id) } : null };
   }
 
   const holder = mine.find((j) => selection.every((id) => j.members.includes(id)));
@@ -66,16 +66,17 @@ export function myVotesIn(selection: readonly string[], subs: readonly MySub[], 
 }
 
 /** The line under the vote row for a note; empty for none. */
-export function noteWords(note: MyNote): string {
+export function noteWords(note: MyNote, nameOf?: (id: string) => string | undefined): string {
   if (!note) return "";
   if (note.kind === "together-on") return `You voted together on ${note.count} of these`;
-  return note.inherited ? `Inherited from your group of ${note.groupSize}` : `Your vote here is only cast if ${note.groupSize === 2 ? "the other proposal wins" : "another proposal in this group wins"}.`;
+  const name = note.others.length === 1 ? nameOf?.(note.others[0]!) : undefined;
+  return name ? `Linked to ${name}: counts if it wins` : note.others.length === 1 ? "Linked to the other proposal: counts if it wins" : `Linked to ${note.others.length} others: counts if one of them wins`;
 }
 
 /** What a mark says in words (the vote row's label and a screen reader's). */
 export function markWords(mark: MyMark): string {
   if (mark.kind === "direct") return mark.dir === 1 ? "You voted +" : "You voted −";
-  if (mark.kind === "conditional") return `Your vote is only cast if ${mark.groupSize === 2 ? "the other proposal wins" : "another proposal in this group wins"}`;
+  if (mark.kind === "conditional") return mark.groupSize === 2 ? "Linked to the other proposal: counts if it wins" : `Linked to ${mark.groupSize - 1} others: counts if one of them wins`;
   return "Not voted";
 }
 
@@ -121,8 +122,8 @@ export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; all
     + (note ? `<p class="pane-hint" id="joint-note">${escapeHtml(note)}</p>` : "")
     + sectionHtml({ label: "Selected", id: "joint-members", rows: members, hint: JOINT_HELP, hintId: "joint-help" });
 }
-/** What a vote in a group is, under the selected. */
-const JOINT_HELP = "Each vote here is only cast if another proposal in this group wins. Vote for all together to link them both ways; a proposal can show 0 votes until then.";
+/** What a linked vote is, under the selected. */
+const JOINT_HELP = "Each vote here is linked: it counts only if another of these proposals wins. Vote for all together to link them both ways; a proposal can show 0 votes until then.";
 
 /** Mine: what I placed and the phase I am in (one line), then "My votes", the proposals I voted for, each with how I
  *  voted, or what to do when there are none (a newcomer at turn 0 sees nothing of anyone else's yet, R3: placing comes

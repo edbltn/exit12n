@@ -146,9 +146,8 @@ export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): ()
     const rail = document.getElementById("rail");
     const window_ = rail && !rail.hidden && !("closed" in rail.dataset) ? rectOf(rail, origin) : null;
     const avoid = ["#map-line", "#map-cluster", "#zoom", ".first-hint"].map((q) => rectOf(document.querySelector(q), origin)).filter((r): r is Rect => !!r);
-    const cluster = rectOf(document.getElementById("map-cluster"), origin);
     const gutter = parseFloat(getComputedStyle(box).getPropertyValue("--float-gutter")) || 10;
-    const spot = scaleSpot({ phone, viewWidth: origin.width, viewHeight: origin.height, gutter, gap: 8, size: { width: mine.width, height: mine.height }, window: window_, avoid, flush: cluster?.bottom });
+    const spot = scaleSpot({ phone, viewWidth: origin.width, viewHeight: origin.height, gutter, gap: 8, size: { width: mine.width, height: mine.height }, window: window_, avoid });
     box.style.left = `${spot.left}px`;
     box.style.bottom = `${spot.bottom}px`;
   };

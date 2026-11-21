@@ -25,7 +25,7 @@
 // the objects (55), the chrome (60) and what is there (65), keeps the drawings in step with
 // the store, and tells the app when the submissions, the selection or the hovered drawing change.
 import { Vector3 } from "three";
-import type { App } from "@show-the-ground/05-keep-the-app-state";
+import { isNetworkFailure, retryDelayMs, type App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
@@ -1010,17 +1010,20 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     await readJoints();
     me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me);
   }
-  let failing = false, poll: ReturnType<typeof setInterval> | null = null;
+  // A failed poll is not said: it is counted (app.report keeps the count, and says one calm line after 20 s), and tried
+  // again after 3, 3, 6, 12, then every 15 s (retryDelayMs), whatever the poll's own pace.
+  let failures = 0, notBefore = 0, poll: ReturnType<typeof setInterval> | null = null;
   const tick = async () => {
+    if (Date.now() < notBefore) return;
     try {
       await refresh();
-      if (failing) { failing = false; app.clearStatus(); }
+      failures = 0; notBefore = 0; app.requestAnswered();
       // the store answers: the drawings whose save failed get another go
       if (tool.unsavedDrawings().length) void tool.retrySaves();
     } catch (e) {
-      // Say so once while the store is unreachable, not every 3 s.
-      if (!failing) app.report(e, "Refreshing the drawings");
-      failing = true;
+      // the network's trouble is counted every time (quietly); any other error is said once, not every try
+      if (isNetworkFailure(e) || failures === 0) app.report(e, "Refreshing the drawings");
+      notBefore = Date.now() + retryDelayMs(++failures);
     }
   };
   const setPollMs = (ms: number) => { if (poll) clearInterval(poll); poll = ms > 0 ? setInterval(() => void tick(), ms) : null; };

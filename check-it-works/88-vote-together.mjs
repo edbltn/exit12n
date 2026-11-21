@@ -177,7 +177,7 @@ try {
     const ok = kind(shows.one, ids.X) === "none" && shows.one.note?.kind === "conditional-in" && shows.one.note.groupSize === 3
       && kind(shows.pair, ids.X) === "conditional" && kind(shows.pair, ids.Z) === "conditional"
       && Object.values(shows.wide.marks).every((x) => x.kind === "none") && shows.wide.note?.kind === "together-on";
-    say("How my vote shows", ok, "X alone: not voted, with the line to its group of 3; X and Z: my vote conditional on the rest of the group; X, Z, Y and W: none of it, with the line about voting together on 3", JSON.stringify(shows));
+    say("How my vote shows", ok, "X alone: not voted, with the line saying it is linked to 2 others; X and Z: my vote conditional on the rest of the group; X, Z, Y and W: none of it, with the line about voting together on 3", JSON.stringify(shows));
   });
 
   await step("Joint vote undone", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App, SUGGESTION_MS } from "./05-keep-the-app-state";
+import { App, SUGGESTION_MS, NO_SERVER, OUTAGE_MS, isNetworkFailure, retryDelayMs } from "./05-keep-the-app-state";
 
 describe("the selection set", () => {
   it("starts empty and keeps the order the proposals were chosen in", () => {
@@ -168,5 +168,74 @@ describe("the Buildings switch carries the bridges (Eric, 2026-11-21: \"include 
     expect(app.state.layers).toMatchObject({ trees: false, buildings: true, bridges: true });
     app.setLayer("bridges", false);
     expect(app.state.layers).toMatchObject({ buildings: true, bridges: false });
+  });
+});
+
+describe("a request that fails", () => {
+  const seen = (app: App) => { const lines: string[] = []; app.on("status", (s) => lines.push(s.text)); return lines; };
+  const refused = () => new TypeError("Failed to fetch");
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it("is recognised whatever the browser calls it", () => {
+    for (const m of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource.", "GET /me: no answer in 8 s"]) expect(isNetworkFailure(new TypeError(m))).toBe(true);
+    expect(isNetworkFailure(new Error("GET /submissions: 500 boom"))).toBe(false);
+    expect(isNetworkFailure("Failed to fetch")).toBe(false);
+  });
+
+  it("says nothing while the server is unreachable for under 20 s, then one calm line, never twice", () => {
+    vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    for (let t = 0; t < 18_000; t += 3_000) { app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(3_000); }
+    expect(lines).toEqual([]);
+    vi.advanceTimersByTime(1_500);
+    expect(lines).toEqual([]);
+    vi.advanceTimersByTime(1_000);
+    app.report(refused(), "Refreshing the drawings"); app.report(refused(), "The live channel");
+    vi.advanceTimersByTime(60_000);
+    expect(lines).toEqual([NO_SERVER]);
+    expect(lines.join(" ")).not.toMatch(/fetch|Refreshing/i);
+  });
+
+  it("goes by itself when the server answers, and a later outage counts from zero", () => {
+    vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(OUTAGE_MS);
+    expect(lines).toEqual([NO_SERVER]);
+    app.requestAnswered();
+    expect(lines).toEqual([NO_SERVER, ""]);
+    app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(OUTAGE_MS - 1);
+    expect(lines).toEqual([NO_SERVER, ""]);
+  });
+
+  it("leaves another line alone when the server comes back", () => {
+    vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(refused(), "Refreshing the drawings"); vi.advanceTimersByTime(OUTAGE_MS);
+    app.status("Saved with your +");
+    app.requestAnswered();
+    expect(lines).toEqual([NO_SERVER, "Saved with your +"]);
+  });
+
+  it("is worded for people when it was something they just did", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(refused(), "Saving the drawing");
+    app.report(refused(), "Voting together");
+    app.report(refused(), "Signing in");
+    expect(lines[0]).toMatch(/drawing.*kept.*saved when the server is back/i);
+    expect(lines[1]).toMatch(/vote.*try again/i);
+    expect(lines[2]).toMatch(/sign.*try again/i);
+    expect(lines.join(" ")).not.toMatch(/fetch/i);
+  });
+
+  it("still reports an error that is not the network's, as before", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(new Error("GET /submissions: 500 boom"), "Refreshing the drawings");
+    expect(lines).toEqual(["Refreshing the drawings: GET /submissions: 500 boom"]);
+  });
+
+  it("is tried again after 3, 6, 12 then every 15 s", () => {
+    expect([0, 1, 2, 3, 4, 9].map((n) => retryDelayMs(n))).toEqual([3_000, 3_000, 6_000, 12_000, 15_000, 15_000]);
   });
 });
