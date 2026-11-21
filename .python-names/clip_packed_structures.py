@@ -1,0 +1,1 @@
+../15-scan-the-structures/61-clip-packed-structures.py
