@@ -62,6 +62,10 @@ async function open(label, contextOptions) {
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`${label} console: ${m.text().slice(0, 300)}`); });
   await page.goto(url.toString(), { waitUntil: "load" });
   await page.waitForFunction(() => !!window.exit12n?.tools && window.exit12n.state.terrainLoaded, null, { timeout: 180_000 });
+  // and the whole page: the window's wiring and the Sign in view that opens by itself come after the tools, and a
+  // selection made before they have settled is cleared under the check (a phone's taps then read as one at a time)
+  await page.waitForFunction(() => window.exit12n.state.phase === "ready" && !!window.exit12n.visits, null, { timeout: 180_000 });
+  await page.waitForTimeout(1500);
   me ??= await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
   log(`${label}: page up`);
   // Put the fixture inside the retained easement, independently of the named view.
