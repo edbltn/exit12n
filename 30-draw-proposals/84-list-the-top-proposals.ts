@@ -1,4 +1,4 @@
-// The top proposals: the ten most voted on the map, by their count (net votes; ties by more votes, then the newest),
+// The top proposals: the ten most voted on the map, by their count (net votes; ties in placement order),
 // a short ranked list a tap away (86 opens it, flies to the row tapped and opens its card), and the order the card's
 // Next and Previous step through. Pure.
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
@@ -8,10 +8,21 @@ export const TOP_N = 10;
 
 interface Ranked { id: string; createdAt: number; votes: readonly { dir: number }[] }
 
+/** Original placement order; ids settle equal timestamps independently of feed order. */
+const placementOrder = (a: Ranked, b: Ranked) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** Only the map's selected proposals, ranked by their displayed votes (linked support included).
+ *  This orders the list without changing the map's selection or placement order. */
+export function rankTopMapProposals<T extends Ranked>(subs: readonly T[], map: { selected: readonly string[]; scores: Readonly<Record<string, number>> }): T[] {
+  const selected = new Set(map.selected);
+  return subs.filter(s => selected.has(s.id))
+    .sort((a, b) => (map.scores[b.id] ?? net(b)) - (map.scores[a.id] ?? net(a)) || placementOrder(a, b));
+}
+
 /** The top `n` drawings someone is for (a drawing whose last + was taken back is off the map, and off this list). */
 export function topProposals<T extends Ranked>(subs: readonly T[], n = TOP_N): T[] {
   return subs.filter(hasSupport)
-    .sort((a, b) => net(b) - net(a) || b.votes.length - a.votes.length || b.createdAt - a.createdAt)
+    .sort((a, b) => net(b) - net(a) || placementOrder(a, b))
     .slice(0, n);
 }
 

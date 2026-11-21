@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOP_N, stepThrough, topListHtml, topProposals } from "./84-list-the-top-proposals";
+import { TOP_N, stepThrough, topListHtml, topProposals, rankTopMapProposals } from "./84-list-the-top-proposals";
 
 type V = { voterId: string; dir: 1 | -1 };
 const sub = (id: string, ups: number, downs: number, createdAt = 0) => ({
@@ -7,9 +7,9 @@ const sub = (id: string, ups: number, downs: number, createdAt = 0) => ({
 });
 
 describe("the top proposals", () => {
-  it("ranks the most voted first by their count, ties by more votes, then the newest", () => {
+  it("ranks the most voted first by their count, ties in placement order", () => {
     const list = topProposals([sub("a", 1, 0, 5), sub("b", 3, 1, 1), sub("c", 2, 0, 2), sub("d", 3, 1, 9), sub("e", 4, 2, 3)]);
-    expect(list.map((s) => s.id)).toEqual(["e", "d", "b", "c", "a"]);
+    expect(list.map((s) => s.id)).toEqual(["b", "c", "e", "d", "a"]);
   });
   it("leaves out what no one is for (hidden), and keeps at most ten", () => {
     const many = Array.from({ length: 14 }, (_, i) => sub(`s${i}`, 1 + (i % 3), 0, i));
@@ -69,5 +69,22 @@ describe("the Top view", () => {
   });
   it("says so when nothing is proposed", () => {
     expect(topViewHtml({ rows: [], current: null, phase: 1, maxPhase: 1, phases: true, approximate: false, showAll: false })).toMatch(/Nothing proposed yet/);
+  });
+});
+
+
+describe("Top list order, independent of map selection", () => {
+  it("ranks selected proposals by displayed count including linked support, ties by placement", () => {
+    const rows = [sub("earlier", 1, 0, 1), sub("later", 4, 0, 2), sub("linked", 0, 0, 3), sub("loser", 99, 0, 0)];
+    const map = { selected: ["later", "linked", "earlier"], scores: { earlier: 4, later: 4, linked: 5, loser: 99 } };
+    expect(rankTopMapProposals(rows, map).map(s => s.id)).toEqual(["linked", "earlier", "later"]);
+    expect(map.selected).toEqual(["later", "linked", "earlier"]);
+    expect(rows.map(s => s.id)).toEqual(["earlier", "later", "linked", "loser"]);
+  });
+  it("keeps selected zero counts and sorts equal timestamps by id in any input order", () => {
+    const rows = [sub("b", 0, 0, 1), sub("a", 0, 0, 1)];
+    const map = { selected: ["b", "missing", "a"], scores: { a: 0, b: 0 } };
+    expect(rankTopMapProposals(rows, map).map(s => s.id)).toEqual(["a", "b"]);
+    expect(rankTopMapProposals([...rows].reverse(), map).map(s => s.id)).toEqual(["a", "b"]);
   });
 });
