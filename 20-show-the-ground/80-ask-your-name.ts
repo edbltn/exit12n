@@ -247,25 +247,6 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     chip.title = `You are ${people.myName}${people.signedIn ? " (signed in with City Edit)" : ""}: change it`;
   };
 
-  // The signed-in bar's person button owns this view. It deliberately links to Mine rather than duplicating its list:
-  // one live list remains the source of truth, while name, account actions and Admin live in the account context.
-  if (FEATURES.oneBar && session.enabled && people.signedIn) {
-    const renderAccount = () => {
-      const host = document.getElementById("panel-account");
-      if (!host) return false;
-      host.innerHTML = `<label class="account-name-edit" for="account-name-field">Your name</label><div class="actions"><input id="account-name-field" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" value="${escapeHtml(people.myName)}"><button type="button" class="primary" id="account-save">Save</button></div><button type="button" class="tool" id="account-mine">My votes</button>${session.admin ? `<button type="button" class="tool" id="account-admin">Admin</button>` : ""}<button type="button" class="tool" id="account-log-out">Log out</button>`;
-      const field = host.querySelector<HTMLInputElement>("#account-name-field")!;
-      const saveHere = () => { void people.setMine(field.value || people.myName).then(() => { field.value = people.myName; showChip(); }, (e: unknown) => app.report(e, "Saving your name")); };
-      host.querySelector("#account-save")?.addEventListener("click", saveHere);
-      field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveHere(); } });
-      host.querySelector("#account-mine")?.addEventListener("click", () => window.dispatchEvent(new Event("exit12n-open-mine")));
-      host.querySelector("#account-admin")?.addEventListener("click", () => document.getElementById("admin-toggle")?.click());
-      host.querySelector("#account-log-out")?.addEventListener("click", () => { people.signOut(location.href.split("#")[0]!).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Signing out")); });
-      return true;
-    };
-    if (!renderAccount()) { const observer = new MutationObserver(() => { if (renderAccount()) observer.disconnect(); }); observer.observe(document.body, { childList: true, subtree: true }); }
-  }
-
   let firstTime = true, returnFocus: HTMLElement | null = null;
   // a name chosen on the plate that cannot be saved is said; the quiet sync of a kept name on load only warns
   const save = (raw: string, quiet = false) => people.setMine(raw).then(showChip, (e: unknown) => {

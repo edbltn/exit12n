@@ -5,9 +5,12 @@
 // from their `.gz` sibling and inflated in the browser when the server did not do it.
 import { z } from "zod";
 import { dataUrl, groundViewName } from "./12-know-the-area";
+import { restoreStreetBuffers } from "./22-restore-street-buffers";
 
 /** Exit 12N's lossless loading profile. A build-time constant keeps other areas' shipped code unchanged. */
 export const COMPACT_STARTUP = !import.meta.env.VITE_AREA;
+/** The aerial photo contributes to the desktop picture; Exit 12N phones keep only the tiled ground. */
+export const GROUND_PHOTO = !COMPACT_STARTUP || !(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
 
 /** Where the data folders are served: under the app's base path, in dev and in a build (an area's own files are in a folder of its key). */
 export const GROUND_DATA_URL = dataUrl("10-fetch-the-ground");
@@ -161,7 +164,7 @@ export class MissingFile extends Error {
   constructor(readonly url: string, status: number) { super(`${url}: not found (${status})`); }
 }
 
-/** What a download started early holds: the answer's status and bytes, for the one reader that takes it. */
+/** What a download started early holds: the answer's status and bytes. */
 interface Early { status: number; statusText: string; type: string; bytes: ArrayBuffer }
 const early = new Map<string, Promise<Early>>();
 
@@ -171,17 +174,40 @@ const early = new Map<string, Promise<Early>>();
 export function downloadEarly(url: string, priority: "high" | "low" = "low"): Promise<Early> {
   let p = early.get(url);
   if (!p) {
-    p = fetch(url, { priority }).then(async (r) => ({ status: r.status, statusText: r.statusText, type: r.headers.get("content-type") ?? "", bytes: await r.arrayBuffer() }));
+    p = (COMPACT_STARTUP && import.meta.env.PROD && compressedJsonFile(url) ? fetchCompressedJson(url, { priority }) : fetch(url, { priority })).then(async (r) => ({ status: r.status, statusText: r.statusText, type: r.headers.get("content-type") ?? "", bytes: await r.arrayBuffer() }));
     p.catch(() => { if (early.get(url) === p) early.delete(url); });
     early.set(url, p);
   }
   return p;
 }
 
+/** Only production data folders have gzip JSON siblings; API and update responses keep their URLs. */
+function compressedJsonFile(url: string): boolean {
+  return url.endsWith(".json") && (url.startsWith(GROUND_DATA_URL) || url.startsWith(SCAN_DATA_URL));
+}
+
+/** Keep early metadata readable, including when the host already inflated the response. */
+async function fetchCompressedJson(url: string, options?: RequestInit): Promise<Response> {
+  const r = await fetch(url + ".gz", options);
+  if (!r.ok || (r.headers.get("content-type") ?? "").includes("text/html")) return r;
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  return new Response(isGzip(bytes) ? await gunzip(bytes) : bytes, {
+    status: r.status, statusText: r.statusText, headers: { "content-type": "application/json" },
+  });
+}
+
+/** Static build data shared by the renderer and picker; never API responses or build-update checks. */
+function reusedStartupFile(url: string): boolean {
+  return url === groundViewUrl("site.json") || url === groundViewUrl("streets.json")
+    || url === SCAN_DATA_URL + "scan.json" || url === SCAN_DATA_URL + "trees-web.json" || url === SCAN_DATA_URL + "trees.i16.gz";
+}
+
 async function fetchPresent(url: string): Promise<Response> {
-  const e = early.get(url);
-  early.delete(url); // one reader takes it; a second read (a reload, another step) asks again, and the browser's cache answers
-  const r = e ? await e.then((d) => new Response(d.bytes, { status: d.status, statusText: d.statusText, headers: { "content-type": d.type } }), () => fetch(url)) : await fetch(url);
+  const e = COMPACT_STARTUP && reusedStartupFile(url) ? downloadEarly(url) : early.get(url);
+  if (!COMPACT_STARTUP || !reusedStartupFile(url)) early.delete(url);
+  const r = e ? await e.then((d) => new Response(d.bytes, { status: d.status, statusText: d.statusText, headers: { "content-type": d.type } }), () => COMPACT_STARTUP && import.meta.env.PROD && compressedJsonFile(url) ? fetchCompressedJson(url) : fetch(url))
+    : await (COMPACT_STARTUP && import.meta.env.PROD && compressedJsonFile(url) ? fetchCompressedJson(url) : fetch(url));
+  if (COMPACT_STARTUP && reusedStartupFile(url) && (!r.ok || (r.headers.get("content-type") ?? "").includes("text/html"))) early.delete(url);
   if (r.status === 404 || (r.ok && (r.headers.get("content-type") ?? "").includes("text/html"))) throw new MissingFile(url, r.status);
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
   return r;
@@ -228,6 +254,10 @@ export async function fetchBinary(url: string): Promise<ArrayBuffer> {
     r = await fetchPresent(url);
   }
   const bytes = new Uint8Array(await r.arrayBuffer());
+  if (COMPACT_STARTUP && /surfaces-(ground|lines)\.planes\.(i16|u16)$/.test(url)) {
+    const raw = isGzip(bytes) ? new Uint8Array(await gunzip(bytes)) : bytes;
+    return restoreStreetBuffers(raw, url.endsWith(".i16") ? 8 : 2).buffer;
+  }
   return isGzip(bytes) ? gunzip(bytes) : bytes.buffer;
 }
 

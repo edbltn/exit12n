@@ -1,5 +1,5 @@
 // What a drawing becomes once it has a type: a Submission (the contract shared
-// with 50-find-hotspots), plus the store that keeps them and their votes.
+// with 50-find-proposal-areas), plus the store that keeps them and their votes.
 import { z } from "zod";
 import type { Kind, Shape } from "./10-define-proposal-types";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
@@ -167,7 +167,7 @@ export function netVotes(s: { readonly votes: readonly { readonly dir: number }[
 }
 
 /** Whether a drawing stands on the map: someone (at first its author, whose + places it) is for it. A drawing
- *  whose last + is taken back is hidden from the map and the hotspots, but kept (the rail and exports list it). */
+ *  whose last + is taken back is hidden from the map, but kept (the rail and exports list it). */
 export function hasSupport(s: { conditionalVotes?: number; votes: readonly { dir: number }[] }): boolean {
   return (s.conditionalVotes ?? 0) > 0 || s.votes.some((v) => v.dir === 1);
 }

@@ -5,7 +5,7 @@ import { DrawingTool } from '../30-draw-proposals/40-keep-the-drawing-state';
 
 it.skipIf(!process.env.EXIT12N_PHASE_API)('R7: UI placement undo lowers the stored phase; redo restores it', async () => {
   const api = process.env.EXIT12N_PHASE_API!;
-  if (!/^http:\/\/127\.0\.0\.1:535[0-9]\/api$/.test(api)) throw new Error('only the assigned disposable local API');
+  if (!/^http:\/\/127\.0\.0\.1:(?:527|535)[0-9]\/api$/.test(api)) throw new Error('only the assigned disposable local API');
   const store = new ApiStore('phase-ui-history-test', api);
   const me = await store.me();
   const tool = new DrawingTool({

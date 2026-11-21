@@ -207,6 +207,17 @@ describe("VoiceFlow with the voice index", () => {
     expect((await add.flow.heard("put a bench by the 96th street steps")).did).toBe("asked");
   });
 
+  it("navigates to Saint Clair Place without treating Place as an instruction to add", async () => {
+    const place = { ...stairs, id: "saint-clair-place", label: "Saint Clair Place" };
+    for (const words of ["go to saint clair place", "take me to Saint Clair Place", "show me Saint Clair Place"]) {
+      const go = withPlace({ action: "add:add-seating", by: "fallback" }, { status: "place", place, by: "local", how: "named", confidence: 0.9 });
+      expect(await go.flow.heard(words)).toMatchObject({ did: "done", action: { kind: "go-place", view: place.id } });
+      expect(await go.flow.confirm()).toBe(false);
+    }
+    const add = withPlace({ action: "add:add-bench", by: "local" }, { status: "place", place, by: "local", how: "named", confidence: 0.9 });
+    expect((await add.flow.heard("place a bench at Saint Clair Place")).did).toBe("asked");
+  });
+
   it("a place named outright beats a named view; a view beats a place found only by being nearest", async () => {
     const a = withPlace({ action: "place:ramp" }, { status: "place", place: { ...stairs, label: "North end of the ramp" }, by: "local", how: "named", confidence: 0.9 });
     await a.flow.heard("north end of the ramp");

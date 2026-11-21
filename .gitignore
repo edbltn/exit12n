@@ -21,6 +21,8 @@ shots/
 !10-fetch-the-ground/data/heights.i16.gz
 !10-fetch-the-ground/data/ortho-web.jpg
 !10-fetch-the-ground/data/heights-middle.json
+!10-fetch-the-ground/data/heights-board.json
+!10-fetch-the-ground/data/heights-board.i16.gz
 !10-fetch-the-ground/data/heights-middle.i16.gz
 !10-fetch-the-ground/data/ortho-middle-web.jpg
 !10-fetch-the-ground/data/streets.json

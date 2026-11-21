@@ -1,6 +1,6 @@
 // Show the suggestions (Eric, 2026-11-21: "room for suggested actions up top ... default to vote on most voted visible
 // proposal. if there is no visible proposal, default to moving to a different ... indexed area than the current
-// viewport"): gather what the chooser (67) asks for from the map as it stands (which proposals can be seen, the hotspot
+// viewport"): gather what the chooser (67) asks for from the map as it stands (which proposals can be seen, the
 // areas and which of those are in view, the nearby proposal a placement found, what I closed), and draw what it chooses
 // in the window's slot in the panes' one system (78): the first whole (what to do, what happens, its one plain button),
 // the rest a row each, and Keep mine after a nearby proposal's. Pure but for `mountSuggestions`, the slot's listeners.
@@ -31,13 +31,14 @@ export interface MapFacts {
   /** Every proposal the map shows, with its displayed count, whether my vote is on it, and where its middle is on the
    *  screen (null: behind the camera). */
   proposals: readonly { id: string; name: string; votes: number; voted: boolean; at: Point | null }[];
-  /** The hotspot areas: the proposals each holds, where its middle and its outline are on the screen, and how far its
+  /** The areas of the map that hold proposals (69): the proposals each holds, where its middle and its outline are on the screen, and how far its
    *  middle is from the middle of the view (m). */
   areas: readonly { id: string; proposalIds: readonly string[]; at: Point | null; outline: readonly (Point | null)[]; distanceM: number }[];
   frame: Frame;
   nearby: SuggestionInput["nearby"];
-  /** The proposal open in the window: its vote is the view's own, so it is not the one suggested. */
-  openId: string | null;
+  /** The proposal open in the window, or the several selected: their votes are the view's own, so none of them is
+   *  the one suggested. */
+  openIds: readonly string[];
   dismissed: readonly string[];
 }
 /** What the chooser asks for, without its callbacks: only the proposals that can be seen; the areas that hold a
@@ -45,7 +46,7 @@ export interface MapFacts {
  *  its answers stand alone: the most voted proposal in view is then that same one, and a third way to back it says
  *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
-  const dismissedIds = f.openId ? [...f.dismissed, `vote:${f.openId}`] : [...f.dismissed];
+  const dismissedIds = [...f.dismissed, ...f.openIds.map((id) => `vote:${id}`)];
   if (f.nearby) return { visible: [], areas: [], currentAreaIds: [], nearby: f.nearby, dismissedIds };
   const areas = f.areas.filter((a) => a.proposalIds.length);
   return {

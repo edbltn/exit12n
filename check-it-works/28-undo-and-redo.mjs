@@ -278,11 +278,11 @@ try {
   });
   await step("Switches", async () => {
     await settle();
-    // the switches are in the More window since 2026-11-10 (`#view-panel-mine`; the toolbar's copy went)
+    // the switches are the eye's since 2026-11-21 (`#view-panel-mine`; the menu's "On the map" went)
     const pressed = () => page.evaluate(() => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed"));
     const was = await pressed();
     const before = (await buttons()).undo?.title;
-    await openMenu();
+    await page.click("#eye-button");
     await page.click("#view-panel-mine");
     await need("Mine switched", (w) => document.getElementById("view-panel-mine")?.getAttribute("aria-pressed") !== w, was, 5_000);
     const title = (await buttons()).undo?.title;
