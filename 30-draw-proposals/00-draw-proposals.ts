@@ -8,7 +8,8 @@
 // along it, and on its bends and ends: a bend made or moved there, an end moved, its leg
 // re-routed) or a kite, and click a bend to
 // remove it; move a placed shape by dragging it, resize it by its selection box's corners and
-// turn it by its stem, and only so (no wheel, pinch or key turns or sizes it). Every
+// turn it by its stem, move it by the selection box's top-edge grip, and only so (no wheel, pinch or key turns or sizes it).
+// Every
 // drawing is a Submission, saved with its author's + the moment it is put down. A refused point
 // flashes the boundary near it. My drawings answer a drag whoever has voted on them; someone
 // else's once it is selected, the change saved as a new drawing of mine with my + (a fork);
@@ -29,6 +30,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
+import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
@@ -92,6 +94,7 @@ export interface DrawTools {
   /** Vote on any proposal by id (the panel's rows): recorded in the history, like vote(). */
   voteOn(id: string, dir: 1 | -1 | 0): Promise<void>;
   /** Joint votes: the joint of exactly `ids` is made if needed; dir 1 sets, 0 clears my conditional votes on `members`. */
+  linkVote(mineId: string, targetId: string): Promise<void>;
   voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void>;
   joints(): readonly Joint[];
   /** The suggestion's two answers (the panel's modal calls them): "Vote for this instead" and "Keep mine". */
@@ -524,17 +527,17 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (tool.mode !== "select") return;
-    const p = ground.pick(ev.clientX, ev.clientY);
-    const target = p ? grabbable(ev.clientX, ev.clientY, p) : null;
-    if (!p || !target) return;
-    // a line of mine is grabbed at the node under the press; a place of mine once it is selected
-    if (target.kind === "point") { if (target.id === tool.selectedId && tool.beginMove(target.id)) take(ev, "move", target.id); }
-    else if (tool.beginReshape(target.id, p, grabM(p))) take(ev, "reshape", target.id);
+    // The canvas is always the map, including a selected drawing's body. Point and line edits begin at their
+    // selection-box or waypoint handles, which stop propagation before this listener sees the press.
   }, { capture: true });
   function startHandleDrag(ev: PointerEvent, subId: string, kind: HandleKind, index: number): void {
     if (ev.button !== 0 || gesture) return;
     const s = tool.subs.get(subId);
     if (!s) return;
+    if (kind === "move") {
+      if (tool.beginMove(subId)) take(ev, "move", subId);
+      return;
+    }
     if (kind === "start" || kind === "end" || kind === "bend") {
       if (tool.mode !== "select") tool.setMode("select"); // a hovered line's kite, with Draw path armed
       const w = s.waypoints?.[kind === "start" ? 0 : kind === "end" ? s.waypoints.length - 1 : index];
@@ -902,14 +905,15 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
 
   // ── the top map: which proposals the map shows at the phase (step 45), recomputed when votes, joints or the phase change ──
   const overlaps = new OverlapTable();
+  const tieSeed = identifyTheVoter().id;
   const switches = topMapSwitchesOf(AREA, window.location.search);
   let topQueued = false;
   function recomputeTopMap(): TopResult | null {
     if (!FEATURES.topMap) { tool.setTopFilter(null); return null; }
     const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
-    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, phase: app.state.mapPhase ?? app.state.myPhase, overlaps });
+    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, seed: tieSeed, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase: app.state.me?.admin ? (app.state.mapPhase ?? app.state.myPhase) : app.state.myPhase, overlaps });
     app.setTopMap(top);
-    tool.setTopFilter(app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
+    tool.setTopFilter(app.state.me?.admin && app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
     return top;
   }
   /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */
@@ -919,10 +923,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     queueMicrotask(() => { topQueued = false; try { recomputeTopMap(); } catch (e) { app.report(e, "Choosing the top map"); } });
   }
   app.on("my-phase", scheduleTopMap); app.on("map-phase", scheduleTopMap); app.on("show-all", scheduleTopMap);
-  // the joints and my phase: from the API at start (an older API without them reads as none, phase 1)
+  // the joints and my phase: from the API at start (an older API without them reads as none, phase 0)
   let me: Me | null = null;
   const readJoints = async () => { try { tool.absorbJoints(await store.joints()); } catch { /* an API without joints */ } };
-  try { me = await store.me(); tool.setMyPhase(me.phase); app.setMe(me); } catch { /* an API without /me: phase 1, counted from the placements this page makes */ }
+  try { me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me); } catch { /* an API without /me: phase 0, counted from the placements this page makes */ }
   await readJoints();
 
   // ── load existing, then keep in step with the room ─────────────────────
@@ -943,6 +947,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     }
     tool.absorb(fresh);
     await readJoints();
+    me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me);
   }
   let failing = false, poll: ReturnType<typeof setInterval> | null = null;
   const tick = async () => {
@@ -977,7 +982,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
-    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), joints: () => tool.joints(),
+    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
     takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(),
     topMap: () => app.state.topMap, recomputeTopMap, me: () => me,
     setFlight(fly) { flyThere = fly; tool.setFlight(FEATURES.undoFlight ? fly : null); },
@@ -1011,7 +1016,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     thereStats: () => (thereStats && changes ? { ...thereStats, ...changes.counts } : null),
     drawn: (id) => objects?.stats(id) ?? null,
     pinned: () => objects?.pins?.shown?.() ?? [],
-    refreshMe: async () => { try { me = await store.me(); return me; } catch { return null; } },
+    refreshMe: async () => { try { me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me); return me; } catch { return null; } },
     async adminDelete(id, name) {
       // the page reads the store again at once (the live channel says "deleted" too, a moment later)
       const reread = async () => { tool.absorb(await store.list()); await readJoints(); };

@@ -348,6 +348,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   stands whole and opaque with the ground cut out under its base and no footprint colour (check 72); squares can be
   rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
   24, 27, 72 and 20's box steps.
+- Phone navigation (11/21): a one-finger drag always pans the map, including from a selected proposal's body; the box's
+  top-edge grip moves it, corners and remaining edges resize it, and its stem turns it. Page scale is locked through the
+  viewport, touch-action and WebKit gesture-default prevention, while the map retains its own pinch and twist. Verify:
+  `39-steer-on-a-phone.mjs`.
 - The Tales "Add description" is gone from the hotspots view (11/4, "people can just add a note when they create the
   proposal"): step 60 stays in the tree, unwired. deploy after the workshop.
 - Hover text fires at once (11/4): a small plate under any control the moment the pointer enters it, the control's own
@@ -557,7 +561,7 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
 
 - Ground behind Saint Clair Stairs closes the first view's background cut, within the measured 150 kB / 3% phone limits (Eric, 11/21).
 
-New Exit 12N visitors open at the latest phase. That automatic view follows their own phase once their placements catch up, so undo/redo cannot leave a new vote hidden in an older opening phase. Choosing a phase explicitly keeps that choice. This also covers the 11/21 staging integration's redo regression; Riverside is unchanged.
+The latest-phase opening and its automatic follow-up fix are superseded by the 11/21 turn rules R1/R9: newcomers start at turn 0 and no latest-phase override is installed. Placement Undo/Redo follows the visitor's own turn.
 
 - Exit 12N's renderer and picker share immutable startup downloads instead of fetching the larger restored site/street data repeatedly; each reader still gets its own data, and failed downloads retry (Eric, 11/21).
 
@@ -566,3 +570,11 @@ New Exit 12N visitors open at the latest phase. That automatic view follows thei
 - Exit 12N production street buffers group matching bytes before gzip and restore the original buffers before drawing. Every vertex, triangle, class and delta survives unchanged; prefetch uses the packed filenames (Eric, 11/21).
 
 - Exit 12N bridge coverage skips distant deck polygons and stops once the existing 10 m threshold is satisfied, preserving all bridge/deck choices while shortening startup (Eric, 11/21).
+
+## The 11/21 linked-vote rules (integrated locally)
+
+Suggestions share one format: vote for the most voted eligible proposal in the viewport; if none is visible, visit another proposal-bearing hotspot; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
+
+Reciprocal linking makes both votes conditional in one API transaction and preserves zero-cast proposals in the feed, map, lists and admin. Undo restores prior votes. Conflicting top-map ties prefer more pending linked votes, then a draw keyed by browser voter id, phase and proposal id. This replaces the old DFS preference for eventual total votes. A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
+
+Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, placement Undo goes back and Redo advances again; unvoting does neither. The map admits own placements and other people’s earlier placements, ranked using votes up to the viewed turn. Only admins have turn navigation or Show all. The backfill is migration 101, with a read-only local rehearsal command.

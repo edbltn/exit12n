@@ -86,8 +86,8 @@ export function undoKeysApplyTo(target: { tagName?: string; isContentEditable?: 
 /** What the notice says when my + on mine is taken back (`dir` 0) or switched to my − (`dir` −1), said before the store
  *  answers (from the drawing as it stands and my vote on it): Hidden when no + but mine is on it, else what becomes
  *  of my +. */
-export function withdrawWordsBefore(s: Pick<Submission, "votes">, myVote: -1 | 0 | 1, dir: 0 | -1 = 0): string {
-  if (s.votes.filter((v) => v.dir === 1).length - (myVote === 1 ? 1 : 0) <= 0) return "Hidden: your + is gone";
+export function withdrawWordsBefore(s: Pick<Submission, "votes" | "conditionalVotes">, myVote: -1 | 0 | 1, dir: 0 | -1 = 0): string {
+  if (!(s.conditionalVotes ?? 0) && s.votes.filter((v) => v.dir === 1).length - (myVote === 1 ? 1 : 0) <= 0) return "Hidden: your + is gone";
   return dir === -1 ? "Your + is now a −" : "Your + is taken back";
 }
 /** Show a notice, then wait for the write it announces: the notice is up before the store answers, and a refusal takes
@@ -229,6 +229,7 @@ export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 |
  *  state). */
 export interface CardFacts {
   mine: boolean; editable: boolean; shapeable: boolean; myVote: -1 | 0 | 1; provisional: boolean; unsaved: boolean;
+  displayedScore?: number; inherited?: number;
   unsavedWhy?: string | null;
   /** The type switcher's tree shown, and which of its families is open. */
   typesShown?: boolean; popupOpen?: string | null;
@@ -295,7 +296,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
   return cardHtml({
     icon: icon(sel.typeId),
-    eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!unsaved && !provisional && !up ? " · hidden (no +)" : ""}`,
+    eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!unsaved && !provisional && !hasSupport(sel) ? " · hidden (no +)" : ""}`,
     // a drawing whose save failed says so where it shows, under its name
     line: `${unsaved ? `<span id="unsaved" title="${escapeHtml(f.unsavedWhy ?? "")}">not saved yet</span> · ` : ""}${escapeHtml(oneLineOf(sel))}`,
     nav: { ...nav, share: nav.share && !provisional },
@@ -304,7 +305,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     fields: (f.shapeable && !change ? shapeFields(sel, f, icon) : "") + (f.photo ? photoRowHtml(f.photo) : ""),
     note,
     copy: !change && !provisional,
-    hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !up ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
+    hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !hasSupport(sel) ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
     // + is my upvote and − my downvote on every drawing, mine too (Eric, 2026-11-04); the pressed one takes my vote back
     // (on mine, with no + left it is hidden, Undo for 5 s); one of mine not saved yet is dropped by its −
     cast: {
@@ -313,8 +314,8 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
       downAria: `${provisional ? "Drop it, it is not saved yet" : myVote === -1 ? "Take your vote back" : removal ? "Vote to keep it" : "Vote against"}, ${dn} so far`,
       upPressed: myVote === 1, upTitle: myVote === 1 ? "Take your vote back" : removal ? "Remove it" : "Vote for",
       upAria: `${myVote === 1 ? "Take your vote back" : removal ? "Vote to remove it" : "Vote for"}, ${up} so far`,
-      net: netVotes(sel),
-      tally: removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`,
+      net: f.displayedScore ?? netVotes(sel),
+      tally: (removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`) + (f.inherited ? ` · ${f.inherited} linked` : ""),
     },
     others: othersHereHtml(f.others ?? []),
     names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
@@ -391,6 +392,7 @@ export class DrawingChrome {
 
   constructor(private readonly app: App, private readonly ground: Ground, private readonly tool: DrawingTool, private readonly act: (p: Promise<unknown>, what: string) => void,
     private readonly pictures: PresetPictures) {
+    app.on("top-map", () => { if (this.tool.selected()) this.renderCard(); });
     document.body.append(this.presets);
     const bar = ground.controls.bar;
     if (bar) {
@@ -795,6 +797,7 @@ export class DrawingChrome {
   private cardHtml(sel: Submission): string {
     const t = this.tool;
     return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
+      displayedScore: this.app.state.topMap?.scores[sel.id], inherited: this.app.state.topMap?.inherited[sel.id],
       unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
       photo: takesPhoto(sel.typeId) ? { url: this.photos.urlOf(sel.id), canAdd: t.isMine(sel) && !t.isProvisional(sel) && !t.isUnsaved(sel), busy: this.photoBusy === sel.id } : undefined },
     (id) => this.icon(id), this.nav());

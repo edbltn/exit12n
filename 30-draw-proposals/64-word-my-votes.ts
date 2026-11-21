@@ -67,13 +67,13 @@ export function myVotesIn(selection: readonly string[], subs: readonly MySub[], 
 export function noteWords(note: MyNote): string {
   if (!note) return "";
   if (note.kind === "together-on") return `You voted together on ${note.count} of these`;
-  return note.inherited ? `Inherited from your group of ${note.groupSize}` : `Your vote here is conditional: in a group of ${note.groupSize}`;
+  return note.inherited ? `Inherited from your group of ${note.groupSize}` : `Your vote here is only cast if ${note.groupSize === 2 ? "the other proposal wins" : "another proposal in this group wins"}.`;
 }
 
 /** What a mark says in words (the vote row's label and a screen reader's). */
 export function markWords(mark: MyMark): string {
   if (mark.kind === "direct") return mark.dir === 1 ? "You voted +" : "You voted −";
-  if (mark.kind === "conditional") return `Your + is conditional on the other ${mark.groupSize - 1}`;
+  if (mark.kind === "conditional") return `Your vote is only cast if ${mark.groupSize === 2 ? "the other proposal wins" : "another proposal in this group wins"}`;
   return "Not voted";
 }
 
@@ -89,13 +89,13 @@ const countOf = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 /** "4 objects placed · phase 5": Mine's line. */
 export function placedWords(placements: number, phase: number): string {
-  return `${placements === 0 ? "No objects" : placements === 1 ? "1 object" : `${placements} objects`} placed · phase ${phase}`;
+  return `${placements === 0 ? "No objects" : placements === 1 ? "1 object" : `${placements} objects`} placed · turn ${phase}`;
 }
 
 /** What Mine says of me from the live phase (`app.state.myPhase`): the placements are the phase less one, the lifetime count. */
 export function placedOf(myPhase: number | undefined): { placements: number; phase: number } {
-  const phase = Math.max(1, Math.floor(myPhase ?? 1));
-  return { placements: phase - 1, phase };
+  const phase = Math.max(0, Math.floor(myPhase ?? 0));
+  return { placements: phase, phase };
 }
 
 export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark }
@@ -112,7 +112,7 @@ export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; all
   return `<div class="peek-keep joint-vote"><button type="button" class="primary" id="joint-all" aria-pressed="${o.allVoted}">${o.allVoted ? "Take back my votes" : "Vote for all together"}</button></div>`
     + (note ? `<p class="note" id="joint-note">${escapeHtml(note)}</p>` : "")
     + `<ul class="member-rows">${members}</ul>`
-    + `<p class="caption" id="joint-help">A vote here counts once one of them is on the top map: it stays pending until then.</p>`;
+    + `<p class="caption" id="joint-help">Each vote here is only cast if another proposal in this group wins. Vote for all together to link them both ways; a proposal can show 0 votes until then.</p>`;
 }
 
 /** Mine: my phase, the proposals I voted for, and the sign-in row (`signIn`, markup, "" for none). */

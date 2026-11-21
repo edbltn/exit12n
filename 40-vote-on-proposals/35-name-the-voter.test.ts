@@ -67,6 +67,21 @@ describe("NamedStore", () => {
     const named = nameTheSubmission({ ...sub, authorId: "x" }, { nameOf: (id) => (id === "x" ? "Bo" : "?") });
     expect(named.authorName).toBe("Bo");
   });
+  it("passes reciprocal linking through the page's naming wrapper and names both proposals", async () => {
+    const inner = new MemoryStore("me");
+    const people = new People("me", "me", false);
+    await people.setMine("Maya");
+    const store = new NamedStore(inner, people);
+    await store.add(sub);
+    await store.add({ ...sub, id: "s2", authorId: "someone" });
+    const result = await store.link("s1", "s2");
+    expect(result.mine.authorName).toBe("Maya");
+    expect(result.target.authorName).toBe(anonymousName("someone"));
+    expect(result.mine.votes).toEqual([]);
+    expect(result.mine.conditionalVotes).toBe(1);
+    expect(result.joint.members).toEqual(["s1", "s2"]);
+    expect(result.joint.votes).toHaveLength(2);
+  });
 });
 
 describe("People's calls give up on an API that never answers", () => {

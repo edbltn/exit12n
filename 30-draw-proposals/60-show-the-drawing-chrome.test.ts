@@ -90,6 +90,12 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
   const theirFacts = { mine: false, editable: false, shapeable: true, myVote: 0 as const, provisional: false, unsaved: false };
   /** Every grid row: its label and that a control cell follows it. */
+  it("keeps zero-cast linked proposals out of Hidden and displays the selected linked count", () => {
+    const zero = { ...bench, votes: [], conditionalVotes: 2 };
+    expect(proposalCardHtml(zero, mineFacts)).not.toContain("hidden (no +)");
+    expect(proposalCardHtml(zero, mineFacts)).not.toContain('id="hidden-hint"');
+    expect(proposalCardHtml(zero, { ...mineFacts, displayedScore: 2, inherited: 2 })).toContain('2 linked');
+  });
   const rows = (html: string) => [...html.matchAll(/<div class="field[^"]*"[^>]*>\s*<(?:span|label) class="label"[^>]*>([^<]*)<\/(?:span|label)>\s*<div class="control/g)].map((m) => m[1]);
   const fieldCount = (html: string) => (html.match(/<div class="field/g) ?? []).length;
   const head = (html: string) => /<div class="head">([\s\S]*?)<\/div>\s*<!-- \/head -->/.exec(html)?.[1] ?? "";

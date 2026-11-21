@@ -1,17 +1,34 @@
-// The top proposals: the ten most voted on the map, by their count (net votes; ties by more votes, then the newest),
+// The top proposals: the ten most voted on the map, by their count (net votes; ties in placement order),
 // a short ranked list a tap away (86 opens it, flies to the row tapped and opens its card), and the order the card's
 // Next and Previous step through. Pure.
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
-import { netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
+import { hasSupport, netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
 
 export const TOP_N = 10;
 
 interface Ranked { id: string; createdAt: number; votes: readonly { dir: number }[] }
 
+/** Original placement order; ids settle equal timestamps independently of feed order. */
+const placementOrder = (a: Ranked, b: Ranked) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** Only the map's selected proposals, ranked by their displayed votes (linked support included).
+ *  This orders the list without changing the map's selection or placement order. */
+export function rankTopMapProposals<T extends Ranked>(subs: readonly T[], map: { selected: readonly string[]; scores: Readonly<Record<string, number>> }): T[] {
+  const selected = new Set(map.selected);
+  return subs.filter(s => selected.has(s.id))
+    .sort((a, b) => (map.scores[b.id] ?? net(b)) - (map.scores[a.id] ?? net(a)) || placementOrder(a, b));
+}
+
+/** Select includes every proposal, even without support: direct votes for minus votes against, then placement.
+ *  Conditional support is not a cast vote, and never changes this differential. No filtering or truncation. */
+export function rankSelectProposals<T extends Ranked>(subs: readonly T[]): T[] {
+  return [...subs].sort((a, b) => net(b) - net(a) || placementOrder(a, b));
+}
+
 /** The top `n` drawings someone is for (a drawing whose last + was taken back is off the map, and off this list). */
 export function topProposals<T extends Ranked>(subs: readonly T[], n = TOP_N): T[] {
-  return subs.filter((s) => s.votes.some((v) => v.dir === 1))
-    .sort((a, b) => net(b) - net(a) || b.votes.length - a.votes.length || b.createdAt - a.createdAt)
+  return subs.filter(hasSupport)
+    .sort((a, b) => net(b) - net(a) || placementOrder(a, b))
     .slice(0, n);
 }
 
@@ -41,11 +58,11 @@ export function inheritedWords(net: number, inherited: number): string {
 
 /** The Top view: the phase stepper (only with phases on and more than one phase), the top map's proposals in the order
  *  placed, each with its count, and Show all (the map shows every proposal, as before the top map). Plain rows. */
-export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string }[]; current: string | null; phase: number; maxPhase: number; phases: boolean; approximate: boolean; showAll: boolean }): string {
-  const stepper = o.phases && o.maxPhase > 1
-    ? `<div class="phase-stepper peek-keep" role="group" aria-label="Phase"><button type="button" class="textbtn step" id="phase-prev" title="The phase before" aria-label="Earlier phase"${o.phase <= 1 ? " disabled" : ""}>‹</button>`
-      + `<span class="phase-words" id="phase-words" aria-live="polite">Phase ${o.phase} of ${o.maxPhase}</span>`
-      + `<button type="button" class="textbtn step" id="phase-next" title="The phase after" aria-label="Later phase"${o.phase >= o.maxPhase ? " disabled" : ""}>›</button></div>` : "";
+export function topViewHtml(o: { rows: readonly { id: string; name: string; net: number; inherited: number; color: string }[]; current: string | null; phase: number; maxPhase: number; admin?: boolean; phases: boolean; approximate: boolean; showAll: boolean }): string {
+  const stepper = o.admin && o.phases && o.maxPhase > 0
+    ? `<div class="phase-stepper peek-keep" role="group" aria-label="Turn"><button type="button" class="textbtn step" id="phase-prev" title="The turn before" aria-label="Earlier turn"${o.phase <= 0 ? " disabled" : ""}>‹</button>`
+      + `<span class="phase-words" id="phase-words" aria-live="polite">Turn ${o.phase} of ${o.maxPhase}</span>`
+      + `<button type="button" class="textbtn step" id="phase-next" title="The turn after" aria-label="Later turn"${o.phase >= o.maxPhase ? " disabled" : ""}>›</button></div>` : "";
   const list = o.rows.length
     ? `<ol class="top-rows">${o.rows.map((r, i) => `<li><button type="button" class="top-row" id="top-row-${i + 1}" data-id="${escapeHtml(r.id)}"${r.id === o.current ? ` aria-current="true"` : ""}>`
       + `<span class="rank">${i + 1}.</span><span class="swatch" style="background:${escapeHtml(r.color)}" aria-hidden="true"></span>`
@@ -53,5 +70,5 @@ export function topViewHtml(o: { rows: readonly { id: string; name: string; net:
     : `<p class="empty">Nothing proposed yet. Add the first.</p>`;
   return stepper + list
     + (o.approximate ? `<p class="caption" id="top-approximate">This is an approximate top map: there were too many close calls to try them all.</p>` : "")
-    + `<div class="top-foot"><button type="button" class="textbtn" id="top-show-all" aria-pressed="${o.showAll}" title="Show every proposal on the map, not only the top map">Show all</button></div>`;
+    + (o.admin ? `<div class="top-foot"><button type="button" class="textbtn" id="top-show-all" aria-pressed="${o.showAll}" title="Show every proposal on the map, not only the top map">Show all</button></div>` : "");
 }

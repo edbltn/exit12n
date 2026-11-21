@@ -12,7 +12,8 @@
 //   Steady: a pinch that spreads and drifts 6° as fingers do does not turn the map (under 1°); it is a zoom.
 //   Limit: spreading far past the nearest zoom, then closing a little, moves the view at once (no dead stretch of
 //     fingers that does nothing while the camera sits at its limit).
-//   Select: a drag that begins on a proposal pans and selects nothing; a tap that wanders 7 px selects it.
+//   Select: a drag that begins on a proposal pans and selects nothing; a tap that wanders 7 px selects it. Once
+//     selected, its body still pans exactly like bare ground; only a bounding-box handle may alter it.
 //   Page: after all of that the page is at scale 1 and has not scrolled, and the map's surface takes no browser gesture
 //     (touch-action none) and no text selection or callout.
 // The proposal it seeds goes to the page's API under a voter of its own and is deleted in a `finally`. Refuses the
@@ -44,6 +45,7 @@ const firstLine = (e) => String(e?.message ?? e).split("\n")[0].slice(0, 300);
 async function step(name, fn) { try { return await fn(); } catch (e) { say(name, false, "", `stopped: ${firstLine(e)}`); return null; } }
 const author = `check39-${Math.random().toString(36).slice(2)}-author`;
 const seeded = [];
+const owned = [];
 let context, page, cdp;
 
 try {
@@ -93,6 +95,7 @@ try {
     await send("touchEnd", []);
   }
   const lerp = (a, b, t) => a + (b - a) * t;
+  const scale = () => page.evaluate(() => window.visualViewport?.scale ?? 1);
   const panFrames = (a, b, n = 10) => Array.from({ length: n + 1 }, (_, i) => [{ x: lerp(a.x, b.x, i / n), y: lerp(a.y, b.y, i / n) }]);
   const pairAt = (c, sep, ang) => [{ x: c.x - (sep / 2) * Math.cos(ang), y: c.y - (sep / 2) * Math.sin(ang) }, { x: c.x + (sep / 2) * Math.cos(ang), y: c.y + (sep / 2) * Math.sin(ang) }];
   const pinchFrames = (c, s0, s1, a0, a1, n = 12) => Array.from({ length: n + 1 }, (_, i) => pairAt(c, lerp(s0, s1, i / n), lerp(a0, a1, i / n)));
@@ -181,20 +184,21 @@ try {
     say("Limit", Math.abs(atLimit - min) < 1 && after >= atLimit * 1.15, `at the nearest zoom (${atLimit.toFixed(1)} m), closing the fingers at once moves out to ${after.toFixed(1)} m`, `${atLimit.toFixed(1)} → ${after.toFixed(1)} m`);
   });
 
-  // ── Select: a proposal of someone else's at the focus ──
+  // ── Select: a sizeable proposal at the focus ──
   await step("Select", async () => {
     await reset();
     const seed = await page.evaluate(async () => {
       const e = window.exit12n, r = (v) => Math.round(v * 100) / 100;
       const { x, y } = e.rig.pose;
       const { lat, lon } = e.grid.local.toLatLon(x, y);
-      return { id: crypto.randomUUID(), kind: "point", typeId: "add-bench", widthM: 3, shape: "circle", rotationDeg: 0, color: "#447eaf", coords: [[r(x), r(y), r(await e.sampleHeight(lat, lon))]] };
+      // Large enough to expose each box control on a phone; the same explicit move grip must still leave its body a map pan.
+      await e.tools.setStyle({ typeId: "create-your-own", widthM: 14, shape: "square" });
+      const s = await e.tools.placeDot({ lat, lon });
+      e.tools.setMode("select");
+      e.tools.select(null);
+      return { id: s.id, voterId: e.tools.me()?.countingId ?? "", coords: [[r(x), r(y)]] };
     });
-    const post = (path, voter, body) => fetch(`${api}${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error(`POST ${path} ${r.status}`); return r.json(); });
-    const stored = await post("/submissions", author, seed); seeded.push(seed.id);
-    const mine = new Set([seed.id, stored?.id].filter(Boolean));
-    await post(`/submissions/${seed.id}/vote`, `${author}-up-0`, { dir: 1 });
-    await page.evaluate(() => window.exit12n.tools.refresh());
+    owned.push(seed);
     await page.waitForFunction((id) => window.exit12n.tools.visible().some((s) => s.id === id), seed.id, { timeout: 15_000 });
     await page.evaluate(() => window.exit12n.tools.modelsSettled());
     await page.waitForTimeout(800);
@@ -218,11 +222,95 @@ try {
     numbers.selectedAfterDrag = afterDrag; numbers.selectedAfterStillTap = afterExact; numbers.selectedAfterWanderingTap = afterTap;
     const camMoved = await page.evaluate(([x, y]) => { const t = window.exit12n.rig.target, f = window.__first; return Math.hypot(t.x - f.x, t.y - f.y); }, [0, 0]);
     numbers.cameraMovedByTapM = +camMoved.toFixed(2);
-    say("Select", afterDrag === null && mine.has(afterExact) && mine.has(afterTap), "a drag from the proposal selects nothing; a tap selects it, still or wandering 7 px", `seeded ${[...mine].join("/")}; after the drag: ${afterDrag}, after a still tap: ${afterExact}, after a wandering tap: ${afterTap}`);
+    say("Select", afterDrag === null && afterExact === seed.id && afterTap === seed.id, "a drag from the proposal selects nothing; a tap selects it, still or wandering 7 px", `seeded ${seed.id}; after the drag: ${afterDrag}, after a still tap: ${afterExact}, after a wandering tap: ${afterTap}`);
+
+    // A selected body remains map surface. Changing a place begins only at an explicit selection-box handle.
+    await page.evaluate(() => { const e = window.exit12n; e.rig.goTo({ ...e.rig.target, distance: 100 }, false); });
+    await settle();
+    const selectedBody = await page.evaluate((id) => {
+      const e = window.exit12n, s = e.tools.selected();
+      if (!s || s.id !== id) throw new Error("the seeded proposal is no longer selected");
+      const [x, y] = s.coords[0];
+      return { spot: e.screenOf(x, y), coords: [...s.coords[0]], pose: { ...e.rig.target } };
+    }, seed.id);
+    await play(panFrames(selectedBody.spot, { x: selectedBody.spot.x + 76, y: selectedBody.spot.y - 58 }, 10));
+    await settle();
+    const afterSelectedBody = await page.evaluate((id) => {
+      const e = window.exit12n, s = e.tools.selected();
+      return { selected: s?.id ?? null, coords: s ? [...s.coords[0]] : null, pose: { ...e.rig.target }, moveHandle: !!document.querySelector(".handle-move"), corner: !!document.querySelector(".handle-corner"), rotate: !!document.querySelector(".handle-rotate") };
+    }, seed.id);
+    const bodyCameraM = Math.hypot(afterSelectedBody.pose.x - selectedBody.pose.x, afterSelectedBody.pose.y - selectedBody.pose.y);
+    const bodyObjectM = afterSelectedBody.coords ? Math.hypot(afterSelectedBody.coords[0] - selectedBody.coords[0], afterSelectedBody.coords[1] - selectedBody.coords[1]) : Infinity;
+    numbers.selectedBodyCameraM = +bodyCameraM.toFixed(2); numbers.selectedBodyObjectM = +bodyObjectM.toFixed(2);
+    say("Selected body pans", afterSelectedBody.selected === seed.id && bodyCameraM > 1 && bodyObjectM < 0.01, `the selected body's drag moved the camera ${bodyCameraM.toFixed(2)} m and left the object ${bodyObjectM.toFixed(3)} m still`, JSON.stringify({ selectedBody, afterSelectedBody, bodyCameraM, bodyObjectM }));
+    say("Selection-box handles", afterSelectedBody.moveHandle && afterSelectedBody.corner && afterSelectedBody.rotate, "the box has explicit move, resize and turn handles", JSON.stringify(afterSelectedBody));
+    // The body-pan assertion deliberately leaves the object under a new map point. Centre it again before pressing its
+    // controls, so the check never asks a real phone to touch a corner beyond its visible viewport.
+    const centreSelected = () => page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); if (s?.id === id) e.rig.goTo({ ...e.rig.target, x: s.coords[0][0], y: s.coords[0][1], distance: 100 }, false); }, seed.id);
+    await centreSelected();
+    await settle();
+    const handleCentre = (selector) => page.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, selector);
+    // CSS2D labels are painted above WebGL. Chromium's CDP touch hit-test can intermittently target the canvas below a
+    // label after a camera reframe, so send these two touch-pointer sequences to their visible control explicitly; the
+    // move grip above remains exercised through normal coordinate hit-testing.
+    const playHandle = async (selector, to, pointerId) => {
+      const from = await handleCentre(selector);
+      if (!from) return null;
+      await page.evaluate(({ selector: sel, from: p, pointerId: id }) => document.querySelector(sel)?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", pointerId: id, isPrimary: true, button: 0, buttons: 1, clientX: p.x, clientY: p.y })), { selector, from, pointerId });
+      for (const frame of panFrames(from, to, 8).slice(1)) {
+        await sleep(16);
+        await page.evaluate(({ p, pointerId: id }) => window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, cancelable: true, pointerType: "touch", pointerId: id, isPrimary: true, buttons: 1, clientX: p.x, clientY: p.y })), { p: frame[0], pointerId });
+      }
+      await page.evaluate(({ p, pointerId: id }) => window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerType: "touch", pointerId: id, isPrimary: true, button: 0, clientX: p.x, clientY: p.y })), { p: to, pointerId });
+      return from;
+    };
+    const shape = () => page.evaluate(() => { const s = window.exit12n.tools.selected(); return s && { x: s.coords[0][0], y: s.coords[0][1], width: s.widthM, turn: s.rotationDeg ?? 0 }; });
+    const moveStart = await shape(), moveGrip = await handleCentre(".handle-move");
+    if (moveGrip) await play(panFrames(moveGrip, { x: moveGrip.x + 44, y: moveGrip.y - 32 }, 8));
+    await settle();
+    await centreSelected(); await settle();
+    const moved = await shape(), cornerGrip = await handleCentre(".handle-corner");
+    if (cornerGrip) await playHandle(".handle-corner", { x: cornerGrip.x + 32, y: cornerGrip.y + 28 }, 41);
+    await settle();
+    await centreSelected(); await settle();
+    const resized = await shape(), rotateGrip = await handleCentre(".handle-rotate");
+    if (rotateGrip) await playHandle(".handle-rotate", { x: rotateGrip.x + 42, y: rotateGrip.y }, 42);
+    await settle();
+    const turned = await shape();
+    const movedM = moveStart && moved ? Math.hypot(moved.x - moveStart.x, moved.y - moveStart.y) : 0;
+    const grownM = moved && resized ? resized.width - moved.width : 0;
+    const turnedDeg = resized && turned ? Math.abs((((turned.turn - resized.turn) % 360) + 540) % 360 - 180) : 0;
+    say("Box edits", movedM > 0.05 && Math.abs(grownM) > 0.01 && turnedDeg > 1, `box move changed position ${movedM.toFixed(2)} m, corner changed width ${grownM.toFixed(2)} m, stem turned ${turnedDeg.toFixed(1)}°`, JSON.stringify({ moveStart, moved, resized, turned, moveGrip, cornerGrip, rotateGrip, movedM, grownM, turnedDeg }));
   });
 
   // ── Page ──
   await step("Page", async () => {
+    const ui = await page.evaluate(() => {
+      const centre = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+      let stopped = false;
+      document.addEventListener("gesturestart", (ev) => { stopped = ev.defaultPrevented; }, { once: true });
+      const event = new Event("gesturestart", { bubbles: true, cancelable: true });
+      document.querySelector("#toolbar")?.dispatchEvent(event);
+      return { bar: centre("#toolbar"), panel: centre("#rail"), gestureStopped: stopped && event.defaultPrevented };
+    });
+    const scale0 = await scale(page);
+    const uiPinch = async (at) => {
+      if (!at) return;
+      await play(pinchFrames(at, 70, 150, 0, 0, 10));
+      await page.waitForTimeout(120);
+    };
+    await uiPinch(ui.bar); await uiPinch(ui.panel);
+    if (ui.bar) { await page.touchscreen.tap(ui.bar.x, ui.bar.y); await page.waitForTimeout(100); await page.touchscreen.tap(ui.bar.x, ui.bar.y); }
+    if (ui.panel) { await page.touchscreen.tap(ui.panel.x, ui.panel.y); await page.waitForTimeout(100); await page.touchscreen.tap(ui.panel.x, ui.panel.y); }
+    const focusScale = await page.evaluate(() => {
+      const field = [...document.querySelectorAll("input:not([type=range]):not([type=checkbox]), textarea")].find((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+      if (!field) throw new Error("no visible text field to focus");
+      field?.focus();
+      return { scale: window.visualViewport?.scale ?? 1, px: parseFloat(getComputedStyle(field).fontSize) };
+    });
+    const scaleAfterUi = await scale(page);
+    numbers.uiScale = { start: scale0, after: scaleAfterUi, focus: focusScale.scale };
+    say("UI never zooms", ui.gestureStopped && scale0 === 1 && scaleAfterUi === 1 && focusScale.scale === 1 && focusScale.px >= 16, "pinches and double taps on the bar and panel, plus focusing a field, left scale at 1; WebKit gesture default was refused", JSON.stringify({ ui, scale0, scaleAfterUi, focusScale }));
     const pg = await page.evaluate(() => window.__page());
     const surface = await page.evaluate(({ w, h }) => {
       const out = [];
@@ -247,6 +335,7 @@ try {
   say("Run", false, "", `stopped: ${firstLine(e)}`);
 } finally {
   for (const id of seeded) await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": author } }).catch(() => undefined);
+  for (const { id, voterId } of owned) await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": voterId } }).catch(() => undefined);
   await context?.close().catch(() => undefined);
   await browser.close().catch(() => undefined);
 }

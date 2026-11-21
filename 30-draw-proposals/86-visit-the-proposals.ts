@@ -311,7 +311,7 @@ function wireThePanel(w: PanelWiring): Visits {
   };
   panel.on((view, cause) => {
     const mine = ++latest;
-    if (view?.kind === "top") app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
     if (view && (view.kind === "proposal" || view.kind === "joint")) {
       if (cause !== "pop") return;
       const ids = view.kind === "proposal" ? [view.id] : view.ids;
@@ -338,7 +338,7 @@ function wireThePanel(w: PanelWiring): Visits {
       selectQuietly(ids.filter((id) => byId(id)));
       void flyTo(ids);
     }
-    if (view?.kind === "top") app.setMapPhase?.(view.phase);
+    if (view?.kind === "top" && app.state.me?.admin) app.setMapPhase?.(view.phase);
   };
   const first = stack.start();
   const wantsLink = /[?&](p|j)=/.test(location.search);
@@ -444,12 +444,12 @@ function wireThePanel(w: PanelWiring): Visits {
     const rows = map
       ? map.selected.map(byId).filter((s): s is Submission => !!s).map((s) => ({ id: s.id, name: nameOf(s), net: map.scores[s.id] ?? netOf(s), inherited: map.inherited[s.id] ?? 0, color: colour(s) }))
       : top().map((s) => ({ id: s.id, name: nameOf(s), net: netOf(s), inherited: 0, color: colour(s) }));
-    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 1, maxPhase: map?.maxPhase ?? 1, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
+    renderKeepingFocus(topHost, topViewHtml({ rows, current: app.state.selectedSubmissionId, phase: map?.phase ?? 0, maxPhase: map?.maxPhase ?? 0, admin: !!app.state.me?.admin, phases: FEATURES.phases, approximate: !!map?.approximate, showAll: !!app.state.showAll }));
     topHost.querySelectorAll<HTMLButtonElement>(".top-row[data-id]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.id!).catch((e: unknown) => report(e, "Opening the proposal")); }));
-    const step = (d: 1 | -1) => { const at = (map?.phase ?? 1) + d; app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };
+    const step = (d: 1 | -1) => { if (!app.state.me?.admin) return; const at = Math.max(0, Math.min(map?.maxPhase ?? 0, (map?.phase ?? 0) + d)); app.setMapPhase?.(at); panel.open({ kind: "top", phase: at }, { push: false }); };
     topHost.querySelector("#phase-prev")?.addEventListener("click", () => step(-1));
     topHost.querySelector("#phase-next")?.addEventListener("click", () => step(1));
-    topHost.querySelector("#top-show-all")?.addEventListener("click", () => app.setShowAll?.(!app.state.showAll));
+    topHost.querySelector("#top-show-all")?.addEventListener("click", () => { if (app.state.me?.admin) app.setShowAll?.(!app.state.showAll); });
   }
 
   function renderMine(): void {

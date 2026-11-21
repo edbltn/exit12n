@@ -6,7 +6,7 @@ import type { Scene } from "three";
 import { AREA, AREA_KEY, FEATURES } from "@show-the-ground/12-know-the-area";
 import { startTheDownloads } from "@show-the-ground/17-start-the-downloads";
 import { showTheGround, type FrameStats, type PerformanceSnapshot } from "@show-the-ground/00-show-the-ground";
-import { App, followInitialLatestPhase, type AppState } from "@show-the-ground/05-keep-the-app-state";
+import { App, type AppState } from "@show-the-ground/05-keep-the-app-state";
 import type { GroundGrid, GroundGrids } from "@show-the-ground/20-load-the-ground";
 import type { Region } from "@show-the-ground/25-mark-the-region";
 import type { CameraRig } from "@show-the-ground/35-rig-the-camera";
@@ -100,9 +100,6 @@ async function openTheStore(app: App): Promise<Opened> {
   if (signIn === "signed-in") sayWhenReady(app, "Signed in", "info");
   else if (signIn === "failed") sayWhenReady(app, "The sign-in did not finish: you are still signed out", "error");
   const voter = identifyTheVoter();
-  // A new Exit 12N visitor starts at the latest phase; explicit shared links and returning voters keep their view.
-  const explicitView = ["p", "j", "panel", "phase"].some((key) => new URLSearchParams(location.search).has(key));
-  if (!AREA && voter.fresh && signIn !== "signed-in" && !explicitView) app.setMapPhase(Number.MAX_SAFE_INTEGER);
   if (!voter.remembered) app.status("This browser cannot keep a voter id (storage is off): after a reload your drawings are no longer yours to edit", "error");
   const api = new ApiStore(voter.id);
   try {
@@ -154,7 +151,7 @@ async function main(app: App, debug: DebugHandle) {
   // on the ground under the camera (20/73), so the corner's scale is the bar alone and where the phone is is a pin.
   const cameraFigure = FEATURES.oneBar;
   standWhereYouStand(app, ground, whereYouAre, AREA?.shortName ?? AREA?.name ?? "Exit 12N", cameraFigure ? "pin" : "person"); // the locate button, and the opening view (39)
-  showTheScale(ground, { figure: !cameraFigure }); // the scale bar, and the standing figure beside it where no person stands on the map (20/72)
+  showTheScale(ground, { bar: false, figure: false }); // the map figure is the one scale cue; leave the corner clear (20/72)
   if (cameraFigure) showWhereTheCameraIs(ground);
   Object.assign(debug, { grid: ground.grid, grids: ground.grids, region: ground.region, sampleHeight: ground.sampleHeight, frameStats: ground.frameStats, requestRender: ground.requestRender, performanceSnapshot: ground.performanceSnapshot, screenOf: ground.screenOf, scene: ground.scene, rig: ground.rig });
   if (new URLSearchParams(location.search).get("perf") === "1") window.__x12perf = { snapshot: ground.performanceSnapshot, requestRender: ground.requestRender, frameStats: ground.frameStats };
@@ -163,10 +160,6 @@ async function main(app: App, debug: DebugHandle) {
   await named;
   // The rail shows one card at a time: the selection's (step 30), else the hotspots (step 55).
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0 });
-  if (app.state.mapPhase === Number.MAX_SAFE_INTEGER && app.state.topMap) {
-    if (import.meta.env.VITE_AREA) app.setMapPhase(app.state.topMap.maxPhase);
-    else followInitialLatestPhase(app, app.state.topMap.maxPhase);
-  }
   const hotspots = showHotspots(app, ground, { phaseRows: FEATURES.topMap ? () => tools.phaseRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
     remember: (label, undo, redo) => tools.remember(label, undo, redo) });
   hotspots.onLooks(() => tools.setOpacity((s) => hotspots.opacityOf(s)));

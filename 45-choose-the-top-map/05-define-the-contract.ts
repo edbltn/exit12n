@@ -2,7 +2,7 @@
 // every switch with its default. README.md explains each one; plan.md section 5 is the definition this code follows.
 //
 // Coordinates are local east-north-up metres (20-show-the-ground/10-measure-in-metres.ts); only plan view (x, y) is
-// used. Pure data in and out: no DOM, no clock, no randomness, so any input order gives the same result.
+// used. Pure data in and out: no DOM, no clock, randomness determined by the seed, so any input order gives the same result.
 
 import type { GhostRule, PhaseRule, PhaseVotes } from "../20-show-the-ground/12-know-the-area";
 import type { OverlapTable } from "./10-measure-the-overlaps";
@@ -13,7 +13,8 @@ export type XY = [number, number];
 export interface TopProposal {
   id: string;
   createdAt: number;
-  /** The phase it was placed in (1-based). */
+  authorId?: string;
+  /** The zero-based phase before placement. */
   phase: number;
   kind: "point" | "line";
   /** Points only; absent is a circle. */
@@ -50,8 +51,13 @@ export interface TopGhost {
 }
 
 export interface TopOptions {
+  /** R3–R5: own proposals and others from earlier phases, ranked by votes up to this turn. */
+  viewerId?: string;
+  viewerOwnIds?: readonly string[];
   /** The phase to show; default the highest phase of a proposal with a counted + vote (K). */
   phase?: number;
+  /** Persistent visitor id; phase and proposal id complete the stable random draw. */
+  seed?: string;
   /** Two proposals conflict when they overlap by more than theta × the smaller one's area. Default 0.10. */
   theta?: number;
   /** (a) A vote counts for phase j when its phase is at most j (`upto`, default) or exactly j (`exact`). */
@@ -60,7 +66,7 @@ export interface TopOptions {
   ghosts?: GhostRule;
   /** (c) `stack` (default): phase by phase, each on top of the last. `pool`: every proposal up to the phase at once. */
   phases?: PhaseRule;
-  /** Branch points the tie search may expand per run before it falls back to the deterministic choice. Default 5000. */
+  /** Legacy compatibility option; the seeded tie rule needs no search budget. */
   budget?: number;
   /** A warm table kept by the caller across runs. Default: one kept by this module. */
   overlaps?: OverlapTable;
@@ -68,9 +74,10 @@ export interface TopOptions {
   split?: boolean;
 }
 
-export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps">>;
+export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps" | "viewerId" | "viewerOwnIds">>;
 
 export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
+  seed: "default",
   theta: 0.1,
   phaseVotes: "upto",
   ghosts: "after",
@@ -86,9 +93,9 @@ export interface TopResult {
   scores: Record<string, number>;
   /** How many of that score are inherited joint votes. */
   inherited: Record<string, number>;
-  /** The tie search ran out of budget and took the fallback somewhere. Nothing is shown to visitors. */
+  /** Legacy compatibility field; the seeded greedy rule is exact and always returns false. */
   approximate: boolean;
-  /** How many times the search had to branch on a tie (step 5). */
+  /** How many conflicting ties required the conditional-count/draw rule. */
   branchPoints: number;
   /** The phase shown. */
   phase: number;
