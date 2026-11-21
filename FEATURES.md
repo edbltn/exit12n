@@ -502,7 +502,8 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   of type keeps the size set (Brook 3). staged.
 - Surfaces and ground (Brook 1, 2, 4; Morwenna 3): draped surfaces no longer fight for depth, the ground no longer
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
-- A white 3D person on the map where the camera is, and no person in the corner (Eric, 11/20); Escape leaves Select
+- A grey 3D person on the map at the middle of the view (a Street View pegman's outline, the same on a desk and a
+  phone; `?marker=camera` stands it under the camera instead), and no person in the corner (Eric, 11/20); Escape leaves Select
   several, so a drag pans again. next staging ship. Verify: the tests beside `20-show-the-ground/73-*`,
   `85-pick-several.mjs` ("Escape leaves Select several").
 - Staging holds a copy of production's proposals and votes (`70-deploy-the-prototype/65-copy-production-to-staging.sh`;

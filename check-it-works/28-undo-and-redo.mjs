@@ -104,13 +104,15 @@ try {
   const oneBar = () => page.evaluate(() => document.body.hasAttribute("data-one-bar"));
   const menuOpen = () => page.evaluate(() => { const m = document.getElementById("layers"); return !!m && !m.hidden; });
   const openMenu = async () => { if (!(await menuOpen())) { await page.click("#layers-button"); await need("the hamburger open", () => document.getElementById("layers")?.hidden === false, null, 5_000); } };
-  const closeMenu = async () => { if (await menuOpen()) { await page.click("#layers-button"); await need("the hamburger closed", () => document.getElementById("layers")?.hidden !== false, null, 5_000); } };
+  // (the menu is a view of the panel: an undo or redo that selects a proposal swaps it for that proposal's view a moment
+  // later, so a press of the hamburger can land after the swap and open it again; ask until it is shut)
+  const closeMenu = async () => { for (let i = 0; i < 6 && await menuOpen(); i++) { await page.click("#layers-button"); await page.waitForTimeout(400); } if (await menuOpen()) throw new Error("the hamburger would not close"); };
   const press = async (which) => {
     await need(`${which} enabled`, (id) => { const b = document.getElementById(id); return !!b && !b.disabled; }, `${which}-action`, 10_000);
     const inMenu = await page.evaluate((id) => !!document.getElementById(id)?.closest("#layers"), `${which}-action`);
     if (inMenu) await openMenu();
     await page.click(`#${which}-action`);
-    if (inMenu) await closeMenu();
+    if (inMenu) { await settle(); await page.waitForTimeout(300); await closeMenu(); }
   };
   const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 15_000 }).catch(() => {});
 
@@ -120,8 +122,9 @@ try {
     const { tools, grid, rig } = window.exit12n;
     const { x: fx, y: fy } = rig.pose;
     // each type has its own largest size since 2026-11-20 (a planter 2 m, a bench 2.4 m): both go down under it, so the
-    // bench's corner can still be dragged out, and the camera stands 18 m away so the smaller box's corners stand apart
-    rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: 18 }, false);
+    // bench's corner can still be dragged out, and the camera stands 30 m away (not 45) so the smaller box's corners
+    // stand apart (closer than that, at this spot, a building's roof comes between)
+    rig.goTo({ x: fx, y: fy, headingDeg: rig.pose.headingDeg, distance: 30 }, false);
     tools.setMode("place");
     // sized before each goes down, so the placement is the action on top (a resize after it would be one more)
     await tools.setStyle({ typeId: "add-planter-boxes" });
