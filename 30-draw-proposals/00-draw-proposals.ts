@@ -28,6 +28,7 @@ import { Vector3 } from "three";
 import { isNetworkFailure, retryDelayMs, type App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
+import type { Session, Way } from "@show-the-ground/06-keep-the-session";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
@@ -59,15 +60,22 @@ export interface DrawOptions {
   voterId?: string;
   /** Re-read the store this often (ms) so other participants' drawings appear live; 0 = never. */
   pollMs?: number;
+  /** This tab's saved state (20/06): the undo and redo stacks and the nearby proposal's offer are written to it as they
+   *  change and put back once the drawings are in, so a reload takes neither. */
+  session?: Session;
 }
 
 /** What the checks drive (window.exit12n.tools): the same gestures a hand makes, without the pointer. */
 export interface DrawTools {
   setMode(m: Mode): void;
+  /** Put back how the hands were before a reload: grab or pointer, and the Add type that was armed (not over a selection). */
+  restoreWay(way: Way): void;
   /** The tool in hand: "select" when nothing is armed (a new build waits while one is, 20-show-the-ground/16). */
   mode(): Mode;
   /** A shape is being drawn, moved or reshaped right now. */
   busy(): boolean;
+  /** A handle, a ghost or a knob is being dragged (a gesture that took the pointer from the camera). */
+  dragging(): boolean;
   /** Place the armed preset (Place, then a click on the ground): saved with my + and selected. */
   placeDot(p: LatLon): Promise<Submission>;
   /** Press at `from`, drag to `to`, let go: a routed line, saved with my + and selected. */
@@ -241,6 +249,16 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let copiedId: string | null = null;
   /** The camera hook for flights (set by `setFlight`): the suggestion frames both proposals through it. */
   let flyThere: ((ids: readonly string[]) => Promise<{ landed: boolean }>) | null = null;
+  /** How the hands are, written down for a reload: the tool in hand, whether select several is on, the armed Add type.
+   *  Only when it changed (the chrome refreshes far more often than the hands move). */
+  let wayWas = "";
+  const keepWay = (): void => {
+    const way: Way = { mode: tool.mode, group: app.state.groupMode, typeId: tool.mode === "select" ? null : tool.style.typeId };
+    const now = JSON.stringify(way);
+    if (now === wayWas) return;
+    wayWas = now;
+    opts.session?.keep({ way });
+  };
   const onChange = (c: Change) => {
     // a copy under way ends when its placement is no longer armed (Escape, Select, another preset, or it was put down)
     if (copying && (tool.mode === "select" || tool.style.typeId !== copying.typeId)) copying = null;
@@ -250,6 +268,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // a vote with others changes what a pin wears (its conditional mark), and nothing else on the map
     if (c.joints && !c.paint && !c.handles) objects?.render();
     if (c.chrome) {
+      keepWay();
       // the selection's card, a drawing's or (here today) a thing's, by the same code (60)
       chrome?.render();
       // the tag over the selected or hovered thing follows its votes: "· removal leads" while more would remove it
@@ -280,7 +299,11 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     inRegion: (x, y) => region.contains(x, y),
     onChange, onError: (e, what) => app.report(e, what),
     suggest: FEATURES.suggestInstead,
-    onSuggestion: (sg) => { app.setSuggestion(sg); if (FEATURES.topMap) app.setSubmissions(tool.submissions()); if (sg) void flyThere?.([sg.mineId, sg.targetId]); },
+    onSuggestion: (sg, restored) => {
+      app.setSuggestion(sg); if (FEATURES.topMap) app.setSubmissions(tool.submissions());
+      opts.session?.keep({ offer: sg ? tool.keptOffer() : null });
+      if (sg && !restored) void flyThere?.([sg.mineId, sg.targetId]);   // a restored one is where the camera already is
+    },
     onPhase: (n) => app.setMyPhase(n),
   });
   // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10)
@@ -994,6 +1017,17 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   tool.absorb(await store.list());
   chrome.render();
   app.setSubmissions(tool.submissions());
+  // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before
+  // the bar and the strip first draw; each change is written down from here on
+  app.on("group-mode", () => keepWay());
+  const session = opts.session;
+  if (session) {
+    tool.restoreActions(session.kept.actions);
+    tool.restoreOffer(session.kept.offer);
+    const keepActions = () => session.keep({ actions: tool.savedActions() });
+    keepActions();
+    tool.history.onChange(keepActions);
+  }
   // Not absorbed while someone is mid-edit: a gesture, a field of the card or the popup (a refresh would put the
   // stored note or width back under their cursor), a write still on its
   // way (the list may carry the old version); and a list asked for before the tool's last change is stale.
@@ -1044,7 +1078,15 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     unsaved: () => tool.unsavedDrawings(), retrySaves: () => tool.retrySaves(),
     hiddenOfMine: () => tool.hiddenOfMine(), showAgain: (id) => tool.showAgain(id),
     withdrawSelected: () => chrome!.withdrawSelected(), undoWithdraw: () => tool.undoWithdraw(),
-    setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
+    restoreWay(way) {
+      if (way.mode === "select") { if (way.group) app.setGroupMode(true); return; }
+      // a selection (the panel's view landed on a proposal) is where the hands were last: it wins over an armed Add
+      if (tool.selectedIds().length || tool.selectedThing) return;
+      const type = way.typeId ? TYPES_BY_ID.get(way.typeId) : undefined;
+      tool.setMode(way.mode);
+      if (type && type.kind === (way.mode === "path" ? "line" : "point")) void tool.pickType(type);
+    },
+    setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
     voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
     takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(), outlineSuggested: (ids) => tool.outlineSuggested(ids),

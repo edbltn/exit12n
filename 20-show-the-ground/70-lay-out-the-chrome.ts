@@ -15,6 +15,7 @@
 // maximised by its button at the toolbar's right end or its ▁; a modal one (the drawing's card) minimises the others
 // while it is open. Under 900 px the rail is a bottom sheet and the windows' buttons go.
 import type { App, LayerName, Status } from "./05-keep-the-app-state";
+import { theSession } from "./06-keep-the-session";
 import type { StructureLayer } from "./55-raise-the-structures";
 import { aboutViewHtml, creditTheSources } from "./85-credit-the-sources";
 import { FEATURES } from "./12-know-the-area";
@@ -745,7 +746,8 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   const links: PanelLinks = { linkOf: () => null, idOf: () => null, exists: () => true };
   const panelLinks: PanelLinks = { linkOf: (id) => links.linkOf(id), idOf: (l) => links.idOf(l), exists: (v) => links.exists(v) };
   const shell = FEATURES.panel ? mountPanel(rail, {
-    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf, exists: panelLinks.exists }),
+    stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf, exists: panelLinks.exists,
+      kept: { read: () => theSession().kept.trail, write: (trail) => theSession().keep({ trail }) } }),   // the states before and after survive a reload (61)
     phone: () => window.matchMedia(NARROW_WINDOWS).matches,
     nameOf: (id) => panelNames(id),
     place: document.querySelector<HTMLElement>("#toolbar .logo b")?.textContent?.trim() || null,

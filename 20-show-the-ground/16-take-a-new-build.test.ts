@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NewBuilds, safeToReload, takeTheResume, typingSomewhere, usableStorage, type Latest } from "./16-take-a-new-build";
+import { MIN_GAP_MS, NewBuilds, editingACard, nothingInProgress, safeToReload, takeTheResume, typingSomewhere, usableStorage, type Latest } from "./16-take-a-new-build";
 
 function memory(): Storage {
   const kept = new Map<string, string>();
@@ -79,7 +79,9 @@ describe("taking a new build", () => {
     expect(await after.builds.check()).toBe("stuck");
     expect(after.did).toEqual([]);
     expect(after.said).toEqual(["Build B, release 6 is out, but this page still runs A. Close it and open it again to take the new one."]);
-    after.world.latest = release(7, "C"); // a later release is a new try
+    after.world.latest = release(7, "C"); // a later release is a new try, a minute after the last reload
+    expect(await after.builds.check()).toBe("waiting");
+    session.setItem("exit12n.update.at", "0");
     expect(await after.builds.check()).toBe("reloading");
   });
 
@@ -205,5 +207,94 @@ describe("a safe moment to reload", () => {
   it("is not the moment a visitor comes back to the page, nor while a file or camera picker is open", () => {
     expect(safeToReload({ ...calm, msSinceShown: 500 })).toBe(false); // back from the camera: the photo is about to be sent
     expect(safeToReload({ ...calm, pickerOpen: true })).toBe(false);
+  });
+});
+
+describe("what is in progress holds a new build back (Eric, 2026-11-21: \"the app refreshed\" under a placement)", () => {
+  const calm = { voice: "idle", mode: "select", drawing: false, dragging: false, writes: 0, unsaved: 0, photos: 0, moving: false, asking: false };
+  it("is nothing when the voice is idle, no tool is armed, nothing is drawn or dragged, nothing is on its way, and nothing asks", () => {
+    expect(nothingInProgress(calm)).toBe(true);
+  });
+  it("is something for each of: voice mode, an armed tool, a path or a move under way, a drag, a save or photo on its way, an unsaved drawing, a moving camera, a suggestion that asks for a decision", () => {
+    for (const busy of [{ voice: "listening" }, { voice: "thinking" }, { voice: "confirm" }, { voice: "said" }, { mode: "place" }, { mode: "path" }, { drawing: true }, { dragging: true }, { writes: 1 },
+      { unsaved: 2 }, { photos: 1 }, { moving: true }, { asking: true }]) expect(nothingInProgress({ ...calm, ...busy })).toBe(false);
+  });
+  it("is calm again the moment each is over", () => {
+    expect(nothingInProgress({ ...calm, asking: true })).toBe(false);
+    expect(nothingInProgress({ ...calm, asking: false })).toBe(true);
+  });
+  it("holds a reload back through the safe-moment rule, and lets it go once nothing is in progress", () => {
+    const quiet = { typing: false, fingerDown: false, msSinceTouch: 60_000, hidden: false, msSinceShown: 60_000, pickerOpen: false };
+    expect(safeToReload({ ...quiet, atRest: nothingInProgress({ ...calm, asking: true }) })).toBe(false);
+    expect(safeToReload({ ...quiet, atRest: nothingInProgress(calm) })).toBe(true);
+  });
+});
+
+describe("an open card being edited", () => {
+  const el = (tag: string, inCard: boolean) => ({ tagName: tag, matches: (sel: string) => sel.split(",").map((x) => x.trim()).includes(tag.toLowerCase()), closest: (sel: string) => (inCard && /#draw-card/.test(sel) ? {} : null) });
+  const doc = (active: object | null) => ({ activeElement: active }) as unknown as Document;
+  it("is a field of the card or its shape popup with the focus: a text box, a slider, a menu", () => {
+    for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) expect(editingACard(doc(el(tag, true)))).toBe(true);
+  });
+  it("is not a button of the card, a field somewhere else, or nothing focused", () => {
+    expect(editingACard(doc(el("BUTTON", true)))).toBe(false);
+    expect(editingACard(doc(el("INPUT", false)))).toBe(false);
+    expect(editingACard(doc(null))).toBe(false);
+  });
+});
+
+describe("never more than one self-reload a minute", () => {
+  const clock = { t: 1_000_000 };
+  function pageAt(running: { clientBuild: string; key: string | null }, session: Storage) {
+    const did: string[] = [];
+    const world = { latest: null as Latest | null, safe: true };
+    const builds = new NewBuilds({ running: { ...running, label: running.clientBuild }, latest: async () => world.latest, safe: () => world.safe,
+      keep: () => { did.push("keep"); }, reload: () => { did.push("reload"); }, say: () => {}, session, now: () => clock.t });
+    return { builds, did, world };
+  }
+  it("holds the next release back until a minute has gone since the last reload, and then takes it at the next quiet moment", async () => {
+    const session = memory();
+    const first = pageAt({ clientBuild: "A", key: "r5" }, session);
+    first.world.latest = release(6, "B");
+    expect(await first.builds.check()).toBe("reloading");
+    clock.t += 20_000;
+    const second = pageAt({ clientBuild: "B", key: "r6" }, session);          // the page after the reload
+    second.builds.started();
+    second.world.latest = release(7, "C");                                     // another release, twenty seconds on
+    expect(await second.builds.check()).toBe("waiting");
+    expect(second.did).toEqual([]);
+    clock.t += 30_000;
+    expect(second.builds.settle()).toBe("waiting");                           // fifty seconds: still held
+    clock.t += MIN_GAP_MS;
+    expect(second.builds.settle()).toBe("reloading");
+    expect(second.did).toEqual(["keep", "reload"]);
+  });
+  it("is held by the minute and by what is in progress alike: both must be over", async () => {
+    const session = memory();
+    const first = pageAt({ clientBuild: "A", key: "r5" }, session);
+    first.world.latest = release(6, "B");
+    await first.builds.check();
+    clock.t += MIN_GAP_MS + 1;
+    const second = pageAt({ clientBuild: "B", key: "r6" }, session);
+    second.world.latest = release(7, "C");
+    second.world.safe = false;
+    expect(await second.builds.check()).toBe("waiting");
+    second.world.safe = true;
+    expect(second.builds.settle()).toBe("reloading");
+  });
+  it("does not delay the first reload of a tab, and a reading of the time that is nonsense delays nothing for ever", async () => {
+    const fresh = pageAt({ clientBuild: "A", key: "r5" }, memory());
+    fresh.world.latest = release(6, "B");
+    expect(await fresh.builds.check()).toBe("reloading");
+    const session = memory();
+    session.setItem("exit12n.update.at", "not a number");
+    const odd = pageAt({ clientBuild: "A", key: "r5" }, session);
+    odd.world.latest = release(6, "B");
+    expect(await odd.builds.check()).toBe("reloading");
+    const future = memory();
+    future.setItem("exit12n.update.at", String(clock.t + 10 * 60_000)); // a clock that went back
+    const skewed = pageAt({ clientBuild: "A", key: "r5" }, future);
+    skewed.world.latest = release(6, "B");
+    expect(await skewed.builds.check()).toBe("reloading");
   });
 });

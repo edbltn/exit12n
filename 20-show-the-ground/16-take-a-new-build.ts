@@ -2,7 +2,10 @@
 // every ten seconds while it is on screen, and at once when it comes back to the front; the site's build.json once a
 // minute where there is no fast lane). A release that changed only the API needs nothing from the page: one quiet line
 // says it arrived. One with a new page reloads at a safe moment (nothing being drawn or typed, the voice idle, no finger
-// down, nothing unsaved), puts the camera and the open proposal back where they were, and says the same line. A page
+// down, nothing unsaved, no tool armed, no card being edited, no suggestion waiting for a decision: `nothingInProgress`),
+// and never more than once a minute (MIN_GAP_MS, counted across the reload); until then the release waits and is taken
+// at the next quiet moment. What the tab was doing (the camera, the undo stacks, the offer) is put back by 20/06's session.
+// It says the same line after. A page
 // never reloads twice for one release: if the build after the reload is still not the one it went for, it says so with
 // both names and stops.
 import { readThePointer, readTheSiteCopy, siteIsLater, type Boot, type LoaderDeps } from "../03-load-the-build";
@@ -19,6 +22,11 @@ export interface Latest {
 }
 
 const TRIED_KEY = "exit12n.update.tried";
+/** When this tab last reloaded itself for a release (ms): the next one waits a minute from it, across the reload. */
+const AT_KEY = "exit12n.update.at";
+/** The least time between two reloads this page makes by itself (Eric, 2026-11-21), so a run of releases (a fix on a fix)
+ *  never keeps the visitor in a loop of reloads, and whatever they are doing meanwhile finishes in peace. */
+export const MIN_GAP_MS = 60_000;
 type Session = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export type Checked = "nothing" | "same" | "said" | "waiting" | "reloading" | "stuck";
@@ -41,12 +49,21 @@ export class NewBuilds {
     keep(): void;
     reload(): void;
     say(line: string): void;
+    /** The time, in ms (the clock; given in tests). */
+    now?(): number;
     /** What the browser keeps for this tab between loads, when it keeps anything (`usableStorage`); null when it does not. */
     session: Session | null;
   }) {
     this.lastKey = deps.running.key;
   }
 
+  /** Whether a minute has gone since this tab last reloaded itself (a time that is not a time, or is ahead of the clock, holds nothing). */
+  private restedLongEnough(): boolean {
+    let at = NaN;
+    try { at = Number(this.deps.session?.getItem(AT_KEY)); } catch { return true; }
+    const now = (this.deps.now ?? Date.now)();
+    return !Number.isFinite(at) || at > now || now - at >= MIN_GAP_MS;
+  }
   private tried(): string | null { try { return this.deps.session?.getItem(TRIED_KEY) ?? null; } catch { return null; } }
 
   /** Once, when the page has started: if it was reloaded for a release and now runs it, say so. */
@@ -99,9 +116,9 @@ export class NewBuilds {
     const latest = this.pending;
     if (!latest) return "same";
     if (!this.deps.session) return "same";
-    if (!this.deps.safe()) return "waiting";
+    if (!this.deps.safe() || !this.restedLongEnough()) return "waiting";
     // remembered before the reload, and the reload only happens if it was: a page that cannot remember does not reload
-    try { this.deps.session.setItem(TRIED_KEY, latest.key); } catch { return "waiting"; }
+    try { this.deps.session.setItem(TRIED_KEY, latest.key); this.deps.session.setItem(AT_KEY, String((this.deps.now ?? Date.now)())); } catch { return "waiting"; }
     if (this.tried() !== latest.key) return "waiting";
     this.pending = null;
     this.lastKey = latest.key;
@@ -192,6 +209,21 @@ export function usableStorage(get: () => Session): Session | null {
   } catch { return null; }
 }
 
+/** What the app is doing that a reload must not interrupt (Eric, 2026-11-21): the voice in any state but idle, a tool in
+ *  hand (Add armed), a path or a move or a reshape under way, a handle being dragged, a save or a photo on its way or
+ *  waiting to go again, the camera moving, and a suggestion that asks for a decision (the nearby proposal's offer).
+ *  While any is so, the new build waits and is taken at the next quiet moment. */
+export function nothingInProgress(s: { voice: string; mode: string; drawing: boolean; dragging: boolean; writes: number; unsaved: number; photos: number; moving: boolean; asking: boolean }): boolean {
+  return s.voice === "idle" && s.mode === "select" && !s.drawing && !s.dragging && s.writes === 0 && s.unsaved === 0 && s.photos === 0 && !s.moving && !s.asking;
+}
+
+/** Whether a field of the open card (or its shape popup) has the focus: its note, its size, its type are being edited.
+ *  A slider or a menu counts here, though `typingSomewhere` lets a tick box or a slider go. */
+export function editingACard(doc: Document = document): boolean {
+  const a = doc.activeElement;
+  return !!a && !!a.closest("#draw-card, #shape-popup") && a.matches("input, textarea, select");
+}
+
 /** How long after the last touch or key, and after the page came back to the front, a reload waits. */
 export const QUIET_MS = 3000;
 
@@ -238,7 +270,7 @@ export function takeNewBuilds(page: {
     running: { clientBuild: BUILD_ID, key: runningKey(boot, BUILD_ID), label: buildLine(), content: boot.info.content },
     level: (latest) => { levelWith(latest.clientBuild, latest.seq ?? null); const shown = document.getElementById("build-id"); if (shown) shown.textContent = `build ${buildLine()}`; },
     latest: latestFor(boot, deps),
-    safe: () => safeToReload({ atRest: page.atRest(), typing: typingSomewhere(), fingerDown: down, msSinceTouch: Date.now() - lastTouch, hidden: document.hidden,
+    safe: () => safeToReload({ atRest: page.atRest(), typing: typingSomewhere() || editingACard(), fingerDown: down, msSinceTouch: Date.now() - lastTouch, hidden: document.hidden,
       msSinceShown: Date.now() - shownAt, pickerOpen: Date.now() < pickerUntil }),
     keep: () => { try { session?.setItem(RESUME_KEY, JSON.stringify({ ...page.camera(), selected: page.selected() } satisfies Resume)); } catch { /* storage off */ } },
     reload: () => location.reload(),
