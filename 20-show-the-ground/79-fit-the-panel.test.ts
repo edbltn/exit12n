@@ -45,4 +45,9 @@ describe("the sheet's top and the gap between sections", () => {
       expect(panes.includes(sel), sel).toBe(false);
     }
   });
+  it("puts 16 px (--space-4, one step under 24) between two sections, still more than 0 between two rows", () => {
+    expect(panes).toMatch(/--pane-gap: var\(--space-4\)/);
+    expect(css).toMatch(/--space-4: 16px/);
+    expect(panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
+  });
 });

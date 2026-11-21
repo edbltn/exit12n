@@ -15,7 +15,7 @@
   /* one spacing scale: --space-1, 2, 3, 4 and 6 (4, 8, 12, 16, 24) */
   --pane-inset: var(--space-2);          /* the bar's own padding: the title stands under the logo's left edge */
   --pane-row: var(--control-compact);    /* 32 (48 under a finger) */
-  --pane-gap: var(--space-6);            /* between two sections: 24, against 0 between two rows */
+  --pane-gap: var(--space-4);            /* between two sections: 16 (24 before 2026-11-21), against 0 between two rows */
   --pane-radius: 4px;                    /* the bar's corner, on every control */
 }
 @media (pointer: coarse) { .pane, #rail[data-panel] { --type-body: var(--font-secondary); } }
