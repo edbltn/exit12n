@@ -19,7 +19,7 @@ import type { StructureLayer } from "./55-raise-the-structures";
 import { creditTheSources } from "./85-credit-the-sources";
 import { FEATURES } from "./12-know-the-area";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
-import { keepOneBar, type OneBar } from "./71-keep-one-bar";
+import { installCityMark, keepOneBar, type OneBar } from "./71-keep-one-bar";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -254,6 +254,7 @@ function endTheBar(): void {
   more.innerHTML = MORE_GLYPH;
   more.setAttribute("aria-label", "More");
   more.title = "More";
+  if (bar) bar.style.visibility = ""; // Riverside's ordinary toolbar was hidden only until its shared mark was placed.
   if (!document.getElementById("voice-says")) bar?.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
 }
 
@@ -371,7 +372,7 @@ function historySlot(bar: OneBar | null = null): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "tool-history";
   slot.id = "tool-history";
-  if (bar) { bar.row("history", slot); return slot; } // the one bar: Undo and Redo are rows of the hamburger
+  if (bar) { bar.place("history", slot); return slot; } // the one bar: Undo and Redo stay beside Add
   const tools = document.getElementById("tools");
   if (tools?.parentElement) tools.after(slot); else document.getElementById("toolbar")?.appendChild(slot);
   return slot;
@@ -711,7 +712,9 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
   capTheZoom();
   followTheKeyboard();
   // the one bar where the area has it (Exit 12N); else the bar's end, the zoom cluster and the dock of before
-  const bar = FEATURES.oneBar ? keepOneBar(document.getElementById("toolbar")!, hooks) : null;
+  const toolbar = document.getElementById("toolbar")!;
+  installCityMark(toolbar); // Riverside keeps its own bar and dock after the shared first mark.
+  const bar = FEATURES.oneBar ? keepOneBar(toolbar, hooks) : null;
   if (!bar) endTheBar();
   const layers = viewWindow(app, hooks, !!bar && FEATURES.panel);
   const kept = storageOrNull();
@@ -745,12 +748,22 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     stack: new PanelStack(window.history, { href: () => location.href, linkOf: panelLinks.linkOf, idOf: panelLinks.idOf }),
     phone: () => window.matchMedia(NARROW_WINDOWS).matches,
     nameOf: (id) => panelNames(id),
+    bar: bar ?? undefined,
   }) : null;
   // the hamburger's window is the panel's Menu view: no plate of its own, no popover
   if (shell && bar) { layers.classList.remove("plate", "popover"); shell.adopt("menu", layers); layers.hidden = true; }
   const windows = shell
     ? panelWindows(shell, () => shell.panel.open(window.matchMedia(NARROW_WINDOWS).matches ? null : { kind: "top", phase: null }))
     : windowManager(rail, document.getElementById("toolbar")!);
+  if (shell) {
+    const openSignIn = () => shell.panel.open({ kind: "sign-in" });
+    const openAccount = () => shell.panel.open({ kind: "account" });
+    const openMine = () => shell.panel.open({ kind: "mine" });
+    window.addEventListener("exit12n-open-sign-in", openSignIn);
+    window.addEventListener("exit12n-open-account", openAccount);
+    window.addEventListener("exit12n-open-mine", openMine);
+    if (document.body.dataset.openSignIn === "1") queueMicrotask(openSignIn);
+  }
   const list = layers.querySelector<HTMLElement>("#layers-list")!;
   return {
     setStats,

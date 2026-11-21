@@ -27,7 +27,7 @@ export function suggestionWords(f: SuggestionFacts): string {
 }
 
 export function suggestionHtml(f: SuggestionFacts): string {
-  return `<p class="suggest-words" id="suggest-words" role="status" aria-live="polite">${escapeHtml(suggestionWords(f))}</p>`
+  return `<button type="button" class="panel-close" id="suggest-close" title="Close" aria-label="Close suggestion">×</button><p class="suggest-words" id="suggest-words" role="status" aria-live="polite">${escapeHtml(suggestionWords(f))}</p>`
     + `<div class="suggest-actions"><button type="button" class="textbtn primary" id="suggest-take">Vote for this instead</button><button type="button" class="textbtn" id="suggest-keep">Keep mine</button></div>`;
 }
 
@@ -37,17 +37,15 @@ export interface SuggestionSlot {
 }
 
 /** The slot: a region in the page that the stylesheet stands at the map's bottom edge, inside the panel's inset. */
-export function mountSuggestionSlot(host: { take(mineId: string, targetId: string): void; keep(): void }): SuggestionSlot {
-  const slot = Object.assign(document.createElement("div"), { className: "suggest-slot", id: "suggest-slot" });
-  slot.hidden = true;
-  document.body.appendChild(slot); // the page is the slot's frame: it stands at the map's bottom, not at the chrome's top
+export function mountSuggestionSlot(host: { take(mineId: string, targetId: string): void; keep(): void }, slot: HTMLElement = Object.assign(document.createElement("div"), { className: "suggest-slot", id: "suggest-slot" })): SuggestionSlot {
+  if (!slot.parentElement) document.body.appendChild(slot);
   return {
     show(f) {
-      if (!f) { slot.hidden = true; slot.innerHTML = ""; return; }
+      if (!f) { slot.innerHTML = ""; return; }
       slot.innerHTML = suggestionHtml(f);
-      slot.hidden = false;
       slot.querySelector("#suggest-take")!.addEventListener("click", () => host.take(f.mineId, f.targetId));
       slot.querySelector("#suggest-keep")!.addEventListener("click", () => host.keep());
+      slot.querySelector("#suggest-close")!.addEventListener("click", () => host.keep());
     },
   };
 }

@@ -1,7 +1,7 @@
 // node check-it-works/84-keep-one-panel.mjs --url http://127.0.0.1:<vite>/ [--api <own votes API>] [--shots dir] [--gl swiftshader|metal]
 // The panel+phases round's one panel (Track C), at 1280 px and at 390 px (an iPhone 13), driven headlessly:
 //   One panel: exactly one panel element (#rail[data-panel]), no window buttons, no top-list popover, no horizontal scroll;
-//     on a desk it is 380 px at the right edge under the toolbar (beside the one bar, which ends before it) and opens on Top proposals; on a phone it is closed
+//     on a desk it is a 390 px floating panel at the left below the two-row bar and opens on Top proposals; on a phone it is closed
 //     until a view is opened, then a bottom panel.
 //   Views: a proposal (the card, in the panel's proposal view), Top (rows, the stepper where there is more than one
 //     phase), Mine ("N objects placed · phase N+1"), Hotspots (the list's card in the hotspots view), and, where the
@@ -45,8 +45,6 @@ const post = (path, voter, body, method = "POST") => fetch(`${api}${path}`, { me
 async function context(kind) {
   const ctx = await browser.newContext(kind === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
-  // the sign-in prompt (under the bar on every signed-out load where accounts are on; check 89 reads it) is put away as it appears
-  await ctx.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage();
   p.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -119,8 +117,8 @@ async function run(kind, spots) {
     const f = await look(page);
     const rb = f.rail.box;
     const ok = f.panels === 1 && f.windowButtons === 0 && !f.topList && f.scrollW <= f.w
-      && (phone ? f.rail.closed && !f.rail.shown : f.rail.shown && f.viewShown === "top" && f.title === "Top proposals" && Math.abs(f.w - rb.right) <= 2 && (rb.top >= f.toolbar.bottom - 0.5 || f.toolbar.right <= rb.left + 0.5) && Math.abs(rb.width - 380) <= 2);
-    say(`${kind}: One panel`, ok, phone ? "one panel element, closed on a phone's first view, no window buttons, no popover, no horizontal scroll" : `one panel element, ${Math.round(rb.width)} px at the right edge ${rb.top >= f.toolbar.bottom - 0.5 ? "under the toolbar" : "beside the bar, which ends before it"}, open on Top proposals, no window buttons, no horizontal scroll`, JSON.stringify(f));
+      && (phone ? f.rail.closed && !f.rail.shown : f.rail.shown && f.viewShown === "top" && f.title === "Top proposals" && rb.left >= -0.5 && rb.top >= f.toolbar.bottom - 0.5 && Math.abs(rb.width - 390) <= 2);
+    say(`${kind}: One panel`, ok, phone ? "one panel element, closed on a phone's first view, no window buttons, no popover, no horizontal scroll" : `one panel element, ${Math.round(rb.width)} px at the left below the bar, open on Top proposals, no window buttons, no horizontal scroll`, JSON.stringify(f));
     await shot(page, tag(phone ? "0-closed" : "1-top"));
   });
 
