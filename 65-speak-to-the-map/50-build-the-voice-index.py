@@ -487,6 +487,7 @@ def build(key: str, root: Path = ROOT) -> dict:
         if once(lm["name"], lm["x"], lm["y"]):
             places.add(lm["name"], "landmark", lm["x"], lm["y"], name_variants(lm["name"])[1:], what="landmark")
     off_ramp = next((w for w in streets if w["id"] == 5669370), None) if not key else None
+    ramp_ends = None
     if off_ramp:
         ramp = off_ramp["pts"]  # the off-ramp (36-open-at-the-ramp.ts): north end at St Clair Place, south-west to the gore
         # its north end is where it meets St Clair Place (the line runs on past it, up to the Drive)
@@ -494,6 +495,7 @@ def build(key: str, root: Path = ROOT) -> dict:
         north = (min(ramp, key=lambda p: min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in clair)) if clair
                  else max(ramp, key=lambda p: grid.street_at(*p)))
         south = min(ramp, key=lambda p: grid.street_at(*p))
+        ramp_ends = (north, south)
         mx, my = centroid(ramp)
         # Which end is the top: the bare-earth heights cannot say (the south end 3.77 m, the north end 3.91 m, the high
         # point 13.6 m mid-ramp on its embankment), so the way traffic runs does: the northbound exit leaves the parkway at
@@ -594,11 +596,11 @@ def build(key: str, root: Path = ROOT) -> dict:
                            what=label.lower())
 
     index = tree(key, region, places, lo, hi)
-    index["features"] = gazetteer(key, places.items, named_lines, streets, site, off_ramp, root)
+    index["features"] = gazetteer(key, places.items, named_lines, streets, site, off_ramp, root, ramp_ends)
     return index
 
 
-def gazetteer(key, leaves, named_lines, streets, site, off_ramp, root):
+def gazetteer(key, leaves, named_lines, streets, site, off_ramp, root, ramp_ends):
     """Add source-backed geometry to the existing places; never turn a tile centre into a route end.
 
     OSM way 5669370 is the northbound off-ramp, independent of easement array ordering.
@@ -633,8 +635,11 @@ def gazetteer(key, leaves, named_lines, streets, site, off_ramp, root):
                 f.update(geometry="area", parts=[area["ring"]], source="site:" + str(area.get("id", name)))
         out.append(f)
     if off_ramp:
-        top = next(p for p in leaves if p["label"] == "North end of the ramp")
-        bottom = next(p for p in leaves if p["label"] == "South end of the ramp")
+        # The source ends remain meaningful even if the board crops either one.
+        # Only in-board points become navigable leaves above.
+        north, south = ramp_ends
+        top = {"x": round(north[0], 1), "y": round(north[1], 1)}
+        bottom = {"x": round(south[0], 1), "y": round(south[1], 1)}
         out.append({"id": "osm-way:5669370", "label": "Exit 12N off-ramp", "kind": "ramp",
                     "aka": ["Exit 12N", "exit 12", "ramp", "off ramp", "exit ramp", "the off-ramp"],
                     "source": "streets.json:way/5669370", "geometry": "line", "parts": [off_ramp["pts"]],
