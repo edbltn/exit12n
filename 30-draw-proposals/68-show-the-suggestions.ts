@@ -5,6 +5,7 @@
 // the bar (81): its words, its + and − (or its one button), and the X that closes it for the session. Pure but for
 // `mountSuggestions`, the strip's listeners.
 import { PANE_ICONS, voteHtml } from "@show-the-ground/78-build-a-pane";
+import { LOCATE_GLYPH } from "@show-the-ground/39-find-where-you-stand";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { countWords } from "./84-list-the-top-proposals";
 import type { Suggestion } from "./66-word-a-suggestion";
@@ -80,11 +81,14 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
       ...(first.votes === undefined ? {} : { count: { id: "suggest-count", text: countWords(first.votes) } }),
     })
     : `<button type="button" class="btn primary" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
+  const locate = first.kind === "vote-top-visible" && first.locate
+    ? `<button type="button" class="btn locate" id="suggest-locate" data-suggest="0" title="Go to ${name}" aria-label="Go to ${name}">${LOCATE_GLYPH}</button>` : "";
   const closeTitle = isNearby(first) ? "Keep mine" : "Not now";
   return `<div class="strip-suggest" id="suggestions">`
-    + `<h3 class="pane-label strip-label" id="suggest-label">Suggestion</h3>`
+    + `<div class="strip-head"><h3 class="pane-label strip-label" id="suggest-label">Suggestion</h3>`
+    + `<button type="button" class="icon-btn pane-close" id="suggest-close" title="${closeTitle}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></div>`
     + `<span class="pane-lead strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
-    + `<span class="strip-actions">${buttons}<button type="button" class="icon-btn pane-close" id="suggest-close" title="${closeTitle}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></span>`
+    + `<span class="strip-actions">${buttons}${locate}</span>`
     + (isNearby(first) ? `<p class="pane-hint strip-why">${escapeHtml(first.body)}</p>` : "")
     + `</div>`;
 }
@@ -100,6 +104,7 @@ export function actionOf(list: readonly Suggestion[], control: string): (() => v
   const s = list[0];
   if (!s) return null;
   if (control === "suggest-minus") return s.against ?? null;
+  if (control === "suggest-locate") return s.locate ?? null;
   return control === "suggest-close" ? null : s.run;
 }
 
@@ -130,7 +135,7 @@ export interface SuggestionsHost {
 export function mountSuggestions(slot: HTMLElement, host: SuggestionsHost): { show(list: readonly Suggestion[]): void } {
   let key = "", shown: readonly Suggestion[] = [];
   slot.addEventListener("click", (ev) => {
-    const hit = (ev.target as Element | null)?.closest<HTMLElement>("#suggest-plus, #suggest-minus, #suggest-go, #suggest-take, #suggest-link, #suggest-close");
+    const hit = (ev.target as Element | null)?.closest<HTMLElement>("#suggest-plus, #suggest-minus, #suggest-go, #suggest-take, #suggest-link, #suggest-locate, #suggest-close");
     if (!hit || !slot.contains(hit)) return;
     const s = shown[0];
     if (!s) return;

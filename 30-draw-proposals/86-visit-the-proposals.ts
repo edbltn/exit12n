@@ -601,6 +601,7 @@ function wireThePanel(w: PanelWiring): Visits {
           dismissed: dismissed.list(),
         }),
         vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
+        locate: async (id) => { await flyTo([id]); },
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
         takeInstead: (m, t) => tools.takeInstead?.(m, t),
         link: (m, t) => tools.linkVote?.(m, t),
