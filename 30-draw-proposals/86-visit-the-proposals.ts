@@ -430,10 +430,11 @@ function wireThePanel(w: PanelWiring): Visits {
     group.setAttribute("aria-label", "Select several");
     group.innerHTML = `<span class="ss-glyph">${SELECT_SEVERAL_GLYPH}</span><span class="ss-label">Select several</span>`; // a phone's head has no room for the words: the glyph alone (90)
     group.setAttribute("aria-pressed", String(!!app.state.groupMode));
-    group.addEventListener("click", () => app.setGroupMode?.(!app.state.groupMode));
+    group.addEventListener("click", () => toggleGroup());
     // and in the dock on a phone, where the panel starts closed and the head's button is not there to find (a desk's dock leaves it out: 90)
     // (with the one bar there is no dock: on a phone it is a row of the hamburger, under Mine, at its old id)
-    const toggleGroup = () => app.setGroupMode?.(!app.state.groupMode);
+    // (turned on, it is the Select tool's: with Add still armed a tap would place, and "Select several" would do nothing)
+    function toggleGroup(): void { const on = !app.state.groupMode; if (on && tools.mode() !== "select") tools.setMode("select"); app.setGroupMode?.(on); }
     const dockGroup = chrome.bar ? chrome.addMoreRow("dock-select-several", "Select several: tap proposals, or drag a box", toggleGroup, 0, "switch")
       : Object.assign(document.createElement("button"), { type: "button", id: "dock-select-several", className: "dock-button icon" });
     dockGroup.title = "Select several: a tap adds or removes a proposal; a drag draws a box";
