@@ -98,7 +98,9 @@ jobs:
       # Sign-in (accounts), per environment and off while unset. Staging turns on once EXIT12N_AUTH0_DOMAIN_STAGING and
       # EXIT12N_AUTH0_CLIENT_ID_STAGING are set (with EXIT12N_AUTH0_CLIENT_SECRET_NAME_STAGING naming the Secret Manager
       # secret that holds the client secret); production needs EXIT12N_ACCOUNTS_SESSION_SECRET_PRODUCTION too, its own
-      # opt-in. The admins are a repository SECRET (EXIT12N_ADMIN_EMAILS_<ENV>), so no log shows an address. The tenant's
+      # opt-in. The admins are a repository SECRET (EXIT12N_ADMIN_EMAILS_<ENV>), so no log shows an address; production's admin
+      # domain (every verified Google address there, Eric 11/22) is sphericalharmonics.org unless EXIT12N_ADMIN_DOMAINS_PRODUCTION
+      # says otherwise; both take effect only with accounts on. The tenant's
       # application must allow the callback the deploy prints. 20-deploy-the-api.sh says how each is used.
       - name: Deploy the API
         id: api
@@ -115,11 +117,13 @@ jobs:
           SESSION_SECRET_PRODUCTION: ${{ vars.EXIT12N_ACCOUNTS_SESSION_SECRET_PRODUCTION }}
           ADMINS_STAGING: ${{ secrets.EXIT12N_ADMIN_EMAILS_STAGING }}
           ADMINS_PRODUCTION: ${{ secrets.EXIT12N_ADMIN_EMAILS_PRODUCTION }}
+          # every verified Google address at this domain is an admin on production (Eric, 11/22); a variable overrides it
+          ADMIN_DOMAINS_PRODUCTION: ${{ vars.EXIT12N_ADMIN_DOMAINS_PRODUCTION || 'sphericalharmonics.org' }}
         run: |
           # each environment takes only its own settings: an unset production never borrows staging's
           if [ "$ENVIRONMENT" = production ]; then
             export AUTH0_DOMAIN="$DOMAIN_PRODUCTION" AUTH0_CLIENT_ID="$CLIENT_PRODUCTION" AUTH0_CLIENT_SECRET_NAME="$CLIENT_SECRET_NAME_PRODUCTION"
-            export EXIT12N_ACCOUNTS_SESSION_SECRET="$SESSION_SECRET_PRODUCTION" EXIT12N_ADMIN_EMAILS="$ADMINS_PRODUCTION"
+            export EXIT12N_ACCOUNTS_SESSION_SECRET="$SESSION_SECRET_PRODUCTION" EXIT12N_ADMIN_EMAILS="$ADMINS_PRODUCTION" EXIT12N_ADMIN_DOMAINS="$ADMIN_DOMAINS_PRODUCTION"
           else
             export AUTH0_DOMAIN="$DOMAIN_STAGING" AUTH0_CLIENT_ID="$CLIENT_STAGING" AUTH0_CLIENT_SECRET_NAME="$CLIENT_SECRET_NAME_STAGING"
             export EXIT12N_ADMIN_EMAILS="$ADMINS_STAGING"

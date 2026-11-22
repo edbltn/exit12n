@@ -125,3 +125,25 @@ def test_deploy_refuses_fake_auth_before_any_cloud_command(tmp_path):
     answer = subprocess.run(["bash", str(script), "--env", "staging", "--provision-only"], env=env, capture_output=True, text=True)
     assert answer.returncode == 2 and "local-only" in answer.stderr
     assert not marker.exists()
+
+
+def test_auth0_logout_return_to_is_origin_and_path_only(monkeypatch):
+    """Auth0 compares returnTo with its Allowed Logout URLs (https://exit12n.org/, https://sphericalharmonics.org/exit12n/):
+    the page's query and fragment would make it refuse, so only the origin and path go (Eric, 11/22)."""
+    from urllib.parse import parse_qs, urlsplit
+    sys.modules.pop("sign_in_with_city_edit", None)
+    auth = importlib.import_module("sign_in_with_city_edit")
+    monkeypatch.setenv("AUTH0_DOMAIN", "tenant.example.auth0.com")
+    monkeypatch.setenv("AUTH0_CLIENT_ID", "client-123")
+    monkeypatch.delenv("AUTH0_LOGOUT_RETURN_URL", raising=False)
+    assert auth.logout_url("https://exit12n.org/?p=abc") is None   # unset: signing out here signs nobody out of Google
+    monkeypatch.setenv("AUTH0_LOGOUT_RETURN_URL", "https://exit12n.org/")
+    sent = lambda page: parse_qs(urlsplit(auth.logout_url(page)).query)
+    assert sent("https://exit12n.org/?p=abc&tip=0#signed-in=x") == {"client_id": ["client-123"], "returnTo": ["https://exit12n.org/"]}
+    assert sent("https://sphericalharmonics.org/exit12n/?name=Maya")["returnTo"] == ["https://sphericalharmonics.org/exit12n/"]
+    assert sent("https://EXIT12N.org/")["returnTo"] == ["https://exit12n.org/"]
+    # no absolute page to go back to (safe_return_to's "/"): the configured address, itself cut to origin and path
+    assert sent("/")["returnTo"] == ["https://exit12n.org/"]
+    assert sent("")["returnTo"] == ["https://exit12n.org/"]
+    monkeypatch.setenv("AUTH0_LOGOUT_RETURN_URL", "https://exit12n.org/?from=config")
+    assert sent("/")["returnTo"] == ["https://exit12n.org/"]

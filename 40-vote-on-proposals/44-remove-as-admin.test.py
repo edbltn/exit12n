@@ -17,7 +17,7 @@ TREE = {"id": "proposal-tree-01", "kind": "point", "typeId": "add-tree", "widthM
 AUTH0 = ("AUTH0_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECRET", "AUTH0_REDIRECT_URI")
 
 
-def start(tmp_path, monkeypatch, admins: str | None = "Boss@Example.org", auth0: bool = False):
+def start(tmp_path, monkeypatch, admins: str | None = "Boss@Example.org", auth0: bool = False, domains: str | None = None):
     monkeypatch.setenv("EXIT12N_DB_PATH", str(tmp_path / "test.sqlite"))
     monkeypatch.setenv("EXIT12N_SESSION_SECRET", "local-test-secret")
     monkeypatch.setenv("EXIT12N_ALLOWED_ORIGINS", "https://sphericalharmonics.org")
@@ -37,6 +37,10 @@ def start(tmp_path, monkeypatch, admins: str | None = "Boss@Example.org", auth0:
         monkeypatch.delenv("EXIT12N_ADMIN_EMAILS", raising=False)
     else:
         monkeypatch.setenv("EXIT12N_ADMIN_EMAILS", admins)
+    if domains is None:
+        monkeypatch.delenv("EXIT12N_ADMIN_DOMAINS", raising=False)
+    else:
+        monkeypatch.setenv("EXIT12N_ADMIN_DOMAINS", domains)
     for mod in ["serve_the_votes", "know_the_people", "sign_in_with_city_edit"]:
         sys.modules.pop(mod, None)
     api = importlib.import_module("serve_the_votes")
@@ -90,11 +94,12 @@ def test_the_admin_list_is_read_from_the_environment(monkeypatch):
     assert auth.admin_emails() == {"boss@example.org", "second@example.org"}
     monkeypatch.setenv("EXIT12N_ADMIN_EMAILS", "boss@example.org;Second@example.org third@example.org")  # as the deploy writes it
     assert auth.admin_emails() == {"boss@example.org", "second@example.org", "third@example.org"}
-    account = {"kind": "account", "email": "boss@example.org"}
+    monkeypatch.delenv("EXIT12N_FAKE_AUTH", raising=False)
+    account = {"kind": "account", "email": "boss@example.org", "subject": "google-oauth2|1"}
     assert auth.is_admin(account) is True
-    assert auth.is_admin({"kind": "account", "email": "other@example.org"}) is False
-    assert auth.is_admin({"kind": "account", "email": None}) is False
-    assert auth.is_admin({"kind": "anon", "email": "boss@example.org"}) is False  # never without an account
+    assert auth.is_admin({**account, "email": "other@example.org"}) is False
+    assert auth.is_admin({**account, "email": None}) is False
+    assert auth.is_admin({**account, "kind": "anon"}) is False  # never without an account
     assert auth.is_admin(None) is False
     monkeypatch.delenv("EXIT12N_ADMIN_EMAILS")
     assert auth.is_admin(account) is False  # no list, no admins
@@ -359,3 +364,128 @@ def test_the_stand_in_fills_nothing_for_a_visitor_or_in_a_real_tenant(tmp_path, 
     c, _ = start(tmp_path, monkeypatch, auth0=True)
     with c:
         assert c.post("/api/auth/fake-email", params={"email": "boss@example.org"}, headers=A).status_code == 404   # no stand-in
+
+
+# ── the production rule (Eric, 11/22 10:13): a verified Google address at an admin domain, or on the list; nothing else ──
+SH = "sphericalharmonics.org"
+LIST = "eric@sphericalharmonics.org;someone.listed@gmail.com"   # the list's shape; Eric's own addresses never sit in git
+
+
+def google(sub, email, verified=True, name="Someone"):
+    return {"sub": "google-oauth2|" + sub, "name": name, "email": email, "email_verified": verified}
+
+
+def admin_after(c, api, monkeypatch, voter, claims):
+    _, signed = real_sign_in(c, api, monkeypatch, {"X-Voter-Id": voter}, claims, "google")
+    me = c.get("/api/me", headers=signed).json()
+    return me["admin"], c.get("/api/auth/session", headers=signed).json()["admin"]
+
+
+def test_verified_sphericalharmonics_google_is_admin(tmp_path, monkeypatch):
+    c, api = start(tmp_path, monkeypatch, admins=None, auth0=True, domains=SH)
+    with c:
+        assert admin_after(c, api, monkeypatch, "browser-sh-colleague", google("101", "colleague@sphericalharmonics.org")) == (True, True)
+        assert c.post("/api/submissions", json=BENCH, headers=A).status_code == 201
+        _, signed = real_sign_in(c, api, monkeypatch, {"X-Voter-Id": "browser-sh-second"}, google("102", "second@sphericalharmonics.org"), "google")
+        assert c.delete(f"/api/admin/submissions/{BENCH['id']}", headers=signed).status_code == 204
+
+
+def test_mixed_case_sphericalharmonics_is_admin(tmp_path, monkeypatch):
+    c, api = start(tmp_path, monkeypatch, admins=None, auth0=True, domains="SphericalHarmonics.ORG")
+    with c:
+        assert admin_after(c, api, monkeypatch, "browser-sh-case", google("103", "Eric.B@SphericalHarmonics.Org")) == (True, True)
+
+
+def test_unverified_sphericalharmonics_is_not_admin(tmp_path, monkeypatch):
+    c, api = start(tmp_path, monkeypatch, admins=LIST, auth0=True, domains=SH)
+    with c:
+        for n, verified in enumerate((False, None, "true", 1)):
+            claims = google(f"20{n}", "eric@sphericalharmonics.org", verified)
+            if verified is None:
+                del claims["email_verified"]
+            assert admin_after(c, api, monkeypatch, f"browser-unverified-{n}", claims) == (False, False), verified
+        # a password sign-up (not Google) whose address the tenant marks verified: still no admin, on the domain or the list
+        assert admin_after(c, api, monkeypatch, "browser-password", {"sub": "auth0|5", "name": "Mallory", "email": "eric@sphericalharmonics.org", "email_verified": True}) == (False, False)
+
+
+def test_name_only_with_a_sphericalharmonics_looking_name_is_not_admin(tmp_path, monkeypatch):
+    c, api = start(tmp_path, monkeypatch, admins=LIST, auth0=True, domains=SH)
+    with c:
+        assert c.put("/api/me", json={"name": "eric@sphericalharmonics.org"}, headers=A).status_code == 200
+        for headers in (A, {**A, "X-Email": "eric@sphericalharmonics.org", "X-Admin": "1"}):
+            me = c.get("/api/me", headers=headers).json()
+            assert me["admin"] is False and me["email"] is None and me["signedIn"] is False
+            assert c.get("/api/auth/session", headers=headers).json()["admin"] is False
+        assert c.post("/api/submissions", json=BENCH, headers=B).status_code == 201
+        assert c.delete(f"/api/admin/submissions/{BENCH['id']}", headers={**A, "X-Email": "eric@sphericalharmonics.org"}).status_code == 403
+        # ?fakeEmail= means nothing outside the local stand-in: its routes are not there with a real tenant
+        assert c.get("/api/auth/fake", params={"sub": "x", "email": "eric@sphericalharmonics.org"}).status_code == 404
+        assert c.post("/api/auth/fake-email", params={"email": "eric@sphericalharmonics.org"}, headers=A).status_code == 404
+
+
+@pytest.mark.parametrize("email", [
+    "eric@sub.sphericalharmonics.org",           # a subdomain
+    "eric@sphericalharmonics.org.evil.com",      # the domain as a prefix of another
+    "eric@evilsphericalharmonics.org",           # the domain as a suffix of another
+    "eric@sphericalharmonics.org.",              # a trailing dot
+    "eric@sph\u0435ricalharmonics.org",          # a Cyrillic e
+    "eric@sphericalharmonics.org@gmail.com",     # two at signs
+    "eric%sphericalharmonics.org@gmail.com",     # the domain inside the local part
+    "\"eric@sphericalharmonics.org\"@gmail.com",  # a quoted local part
+    "Eric <eric@sphericalharmonics.org>",        # a display name
+    "eric@spherical harmonics.org",              # a space
+    "eric@sphericalharmonics.org\n",              # a line break
+])
+def test_look_alike_domains_are_not_admin(tmp_path, monkeypatch, email):
+    c, api = start(tmp_path, monkeypatch, admins=None, auth0=True, domains=SH)
+    with c:
+        assert admin_after(c, api, monkeypatch, "browser-look-alike", google("301", email)) == (False, False)
+
+
+def test_the_gmail_on_the_list_is_admin(tmp_path, monkeypatch):
+    c, api = start(tmp_path, monkeypatch, admins=LIST, auth0=True, domains=SH)
+    with c:
+        assert admin_after(c, api, monkeypatch, "browser-listed-gmail", google("401", "Someone.Listed@gmail.com")) == (True, True)
+        assert admin_after(c, api, monkeypatch, "browser-other-gmail", google("402", "someone.else@gmail.com")) == (False, False)
+        assert admin_after(c, api, monkeypatch, "browser-listed-unverified", google("403", "someone.listed@gmail.com", False)) == (False, False)
+
+
+def test_with_the_list_empty_and_the_domain_unset_nobody_is_admin(tmp_path, monkeypatch):
+    c, api = start(tmp_path, monkeypatch, admins=None, auth0=True, domains=None)
+    with c:
+        assert admin_after(c, api, monkeypatch, "browser-nobody-1", google("501", "eric@sphericalharmonics.org")) == (False, False)
+        assert admin_after(c, api, monkeypatch, "browser-nobody-2", google("502", "someone.listed@gmail.com")) == (False, False)
+
+
+def test_a_stored_email_that_was_never_verified_is_not_admin(tmp_path, monkeypatch):
+    """The kept address is written only from a verified Google sign-in; a row that holds a matching one some other way
+    (a password account, an old row, a hand edit) is still no admin: is_admin asks for the Google subject too."""
+    c, api = start(tmp_path, monkeypatch, admins=LIST, auth0=True, domains=SH)
+    with c:
+        _, signed = real_sign_in(c, api, monkeypatch, {"X-Voter-Id": "browser-password-2"}, {"sub": "auth0|6", "name": "P", "email": "eric@sphericalharmonics.org", "email_verified": True})
+        me = c.get("/api/me", headers=signed).json()
+        assert me["admin"] is False and me["email"] is None   # the callback kept no address
+        db = sqlite3.connect(tmp_path / "test.sqlite")
+        db.execute("UPDATE users SET email='eric@sphericalharmonics.org' WHERE subject='auth0|6'")
+        db.commit(); db.close()
+        assert c.get("/api/me", headers=signed).json()["admin"] is False
+        assert c.get("/api/auth/session", headers=signed).json()["admin"] is False
+
+
+def test_the_rule_in_one_place(monkeypatch):
+    auth = importlib.import_module("sign_in_with_city_edit")
+    monkeypatch.delenv("EXIT12N_FAKE_AUTH", raising=False)
+    monkeypatch.delenv("EXIT12N_ADMIN_EMAILS", raising=False)
+    monkeypatch.setenv("EXIT12N_ADMIN_DOMAINS", " SphericalHarmonics.org ; @Example.ORG, *.evil.org bad_domain  ")
+    assert auth.admin_domains() == {"sphericalharmonics.org", "example.org"}   # a wildcard or a malformed entry counts for nothing
+    who = lambda email, subject="google-oauth2|1", kind="account": {"kind": kind, "email": email, "subject": subject}
+    assert auth.is_admin(who("eric@sphericalharmonics.org")) is True
+    assert auth.is_admin(who("eric@sub.sphericalharmonics.org")) is False
+    assert auth.is_admin(who("eric@x.evil.org")) is False
+    assert auth.is_admin(who("eric@sphericalharmonics.org", subject="auth0|1")) is False   # not a Google sign-in
+    assert auth.is_admin(who("eric@sphericalharmonics.org", subject=None)) is False
+    assert auth.is_admin(who("eric@sphericalharmonics.org", kind="anon")) is False
+    assert auth.is_admin(who("@sphericalharmonics.org")) is False
+    assert auth.is_admin(who("a@b@sphericalharmonics.org")) is False
+    monkeypatch.setenv("EXIT12N_ADMIN_DOMAINS", "")
+    assert auth.is_admin(who("eric@sphericalharmonics.org")) is False
