@@ -11,7 +11,9 @@
 //     drive at local (-296, -468), seen from the downhill side at the rig's nearest (25 m, its lowest pitch), the
 //     scanned structures and the ground's lettering hidden: on the objects' own pixels (where they draw over an empty
 //     scene, 2 px in from their edge) the shot with the terrain and the streets matches the shot without them; a pixel
-//     there that changes is the map showing through an object. At most 0.5 % may differ by more than 12.
+//     there that changes is the map showing through an object. At most 0.5 % may differ by more than 12. The pads' walls
+//     (their skirts, down to the lowest ground under a plinth) are hidden in all three shots: where the ground rises
+//     they stand under it, which is no map showing through a body (2026-11-21: the plinth's wall reads 1.5 % otherwise).
 // The drawings are saved (a placement is), so the run refuses the shared API (:5112) unless --allow-shared, and
 // deletes them in a `finally`.
 import { chromium } from "playwright";
@@ -69,9 +71,12 @@ try {
     }
     throw new Error(`${name}: the board never stood still`);
   }
-  /** Show only the scene's top-level children not named in `hide` (the rest as they were). */
+  /** Show only the scene's top-level children not named in `hide` (the rest as they were); "pad-skirts" hides the walls
+   *  under the pads (a pad stands on a plinth, its wall down to the lowest ground, so where the ground rises the wall
+   *  is under it: terrain over a wall is no map showing through a body). */
   const hideOnly = (hide) => page.evaluate((hide) => {
     for (const c of window.exit12n.scene.children) c.visible = !hide.includes(c.name);
+    window.exit12n.scene.getObjectByName("proposals")?.traverse((o) => { if (o.name === "skirt") o.visible = !hide.includes("pad-skirts"); });
   }, hide);
   const place = async (style, at) => {
     const s = await page.evaluate(async ({ style, at }) => {
@@ -148,7 +153,7 @@ try {
     return { deg: (Math.atan2(-gx, -gy) * 180) / Math.PI, slope: Math.hypot(gx, gy) };
   }, STAGE_AT);
   await page.evaluate(({ x, y, deg }) => window.exit12n.rig.goTo({ x, y, headingDeg: deg, distance: 25 }, false), { x: STAGE_AT[0], y: STAGE_AT[1], deg: heading.deg });
-  const HIDE = ["structures", "ground-text"];
+  const HIDE = ["structures", "ground-text", "pad-skirts"];
   await hideOnly(HIDE);
   const withGround = await settledShot("4-stage-with-ground");
   await hideOnly([...HIDE, "terrain", "streets", "skirt"]);
