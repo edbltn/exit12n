@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { castPress, sizeFields, sizeStops, noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { castPress, sizeFields, sizeStops, noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore, removeVoteLine } from "./60-show-the-drawing-chrome";
 import { WIDTH_LIMITS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -458,20 +458,24 @@ describe("+ on an object I placed asks Remove your vote? before it takes the vot
     expect(castPress("down", { mine: false, myVote: -1, provisional: false })).toEqual({ do: "cast", dir: 0 });
     expect(castPress("down", { mine: false, myVote: 0, provisional: false })).toEqual({ do: "cast", dir: -1 });
   });
-  it("asks in the card, in its pane style: the question, then Remove and Keep, under the vote", () => {
+  it("the card itself carries no question any more: it is the page's pop-up (82-ask-are-you-sure), whatever the style", () => {
     for (const as of ["pane", "card"] as const) {
-      const html = proposalCardHtml(bench, { ...mineFacts, confirmRemove: true }, () => "", nav, as);
-      expect(html, as).toContain("Remove your vote?");
-      expect(html, as).toMatch(/<button[^>]*id="remove-vote-yes"[^>]*>Remove<\/button>/);
-      expect(html, as).toMatch(/<button[^>]*id="remove-vote-no"[^>]*>Keep<\/button>/);
-      expect(html.indexOf('id="cast"'), as).toBeLessThan(html.indexOf("Remove your vote?"));
-      expect(html, as).not.toMatch(/confirm\(|alert\(/);
+      expect(proposalCardHtml(bench, mineFacts, () => "", nav, as), as).not.toMatch(/Remove your vote|remove-vote/);
+      expect(proposalCardHtml(bench, { ...mineFacts, confirmRemove: true } as typeof mineFacts, () => "", nav, as), as).not.toMatch(/Remove your vote|remove-vote/);
     }
-    expect(paneFaults(proposalCardHtml(bench, { ...mineFacts, confirmRemove: true }, () => "", nav, "pane"))).toEqual([]);
   });
-  it("is not there unless asked for", () => {
-    expect(proposalCardHtml(bench, mineFacts, () => "", nav, "pane")).not.toMatch(/Remove your vote|remove-vote/);
-    expect(proposalCardHtml(bench, mineFacts, () => "", nav, "card")).not.toMatch(/Remove your vote|remove-vote/);
+  it("the line under the question says what withdrawal does, as the notice does", () => {
+    const sub = (votes: Submission["votes"], extra: Partial<Submission> = {}): Submission => ({ ...bench, votes, ...extra });
+    // saved, mine the only +: it is hidden with it, and Undo puts it back for the notice's 5 s
+    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }]), 1, false)).toBe("The object you placed is hidden with it. Undo brings it back for 5 seconds.");
+    // not saved yet: dropped
+    expect(removeVoteLine(sub([]), 0, true)).toBe("It is not saved yet, so it is dropped. Undo brings it back for 5 seconds.");
+    // others still for it: only my + goes, the object stays
+    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }, { voterId: "you", dir: 1 }]), 1, false)).toBe("Your + is taken back. The object stays, as others are for it.");
+    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }], { conditionalVotes: 1 }), 1, false)).toBe("Your + is taken back. The object stays, as others are for it.");
+    // it agrees with the notice: hidden exactly when withdrawWordsBefore says so
+    for (const [v, my] of [[[{ voterId: "me", dir: 1 }], 1], [[{ voterId: "me", dir: 1 }, { voterId: "you", dir: 1 }], 1]] as const)
+      expect(removeVoteLine(sub([...v]), my, false).startsWith("The object")).toBe(withdrawWordsBefore(sub([...v]), my).startsWith("Hidden"));
   });
 });
 

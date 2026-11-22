@@ -50,6 +50,7 @@ import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
+import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
 
@@ -146,8 +147,6 @@ export interface CardView {
   /** The card's own actions: Share (a drawing with a link), Previous and Next (through the top proposals), and whether
    *  Details is open. */
   nav?: CardNav;
-  /** "Remove your vote?" under the vote, with Remove and Keep: a + pressed on an object I placed (Eric, 2026-11-21). */
-  confirmRemove?: boolean;
 }
 /** What a press on the card's + or − does for a drawing: cast (`dir` the vote to write), withdraw (take my + back, or turn
  *  it into my −: the drawing is mine and carries my +, or is not saved yet), or ask first. Taking the + off an object I
@@ -159,11 +158,13 @@ export function castPress(which: "up" | "down", f: { mine: boolean; myVote: -1 |
   if (which === "up") return carries ? { do: "ask" } : { do: "cast", dir: f.myVote === 1 ? 0 : 1 };
   return carries ? { do: "withdraw", dir: f.provisional ? 0 : -1 } : { do: "cast", dir: f.myVote === -1 ? 0 : -1 };
 }
-/** The question under the vote, in the card's own style: Remove (the vote, and with it the object, as + pressed again
- *  did before) or Keep. */
-function removeVoteHtml(as: CardStyle): string {
-  if (as === "pane") return `<p class="pane-lead peek-keep" id="remove-vote-ask">Remove your vote?</p><div class="pane-actions peek-keep" id="remove-vote"><button type="button" class="btn primary" id="remove-vote-yes">Remove</button><button type="button" class="btn" id="remove-vote-no">Keep</button></div>`;
-  return `<div class="group" id="remove-vote"><div class="eyebrow" id="remove-vote-ask">Remove your vote?</div><button type="button" class="textbtn" id="remove-vote-yes">Remove</button> <button type="button" class="textbtn" id="remove-vote-no">Keep</button></div>`;
+/** The line under "Remove your vote?": what taking the + back does to the object, as the notice after it says (and
+ *  withdrawWordsBefore decides): hidden with it while no one else is for it, dropped if it is not saved yet, kept with
+ *  only my + gone otherwise; Undo puts it back for UNDO_MS. */
+export function removeVoteLine(s: Pick<Submission, "votes" | "conditionalVotes">, myVote: -1 | 0 | 1, provisional: boolean): string {
+  const undo = `Undo brings it back for ${UNDO_MS / 1000} seconds.`;
+  if (provisional) return `It is not saved yet, so it is dropped. ${undo}`;
+  return withdrawWordsBefore(s, myVote).startsWith("Hidden") ? `The object you placed is hidden with it. ${undo}` : "Your + is taken back. The object stays, as others are for it.";
 }
 /** Which of the card's actions show, and whether Details is open (closed on a phone at first, open on a desk). */
 export interface CardNav { share: boolean; steps: boolean; detailsOpen: boolean }
@@ -226,7 +227,6 @@ export function cardHtml(v: CardView): string {
       </div><!-- /head -->
       ${v.hint ? `<div class="group">${v.hint}</div>` : ""}
       ${vote}
-      ${v.confirmRemove ? removeVoteHtml("card") : ""}
       ${actions}
       ${v.size ? `<div class="group" id="card-size">${v.size}</div>` : ""}
       <div class="card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>
@@ -276,7 +276,7 @@ export function paneCardHtml(v: CardView): string {
     + (meta ? `<p class="pane-hint peek-keep" id="card-meta">${meta}</p>` : "")
     + (help ? `<p class="pane-hint" id="area-help">${help[1]}</p>` : "")
     + sectionHtml({ id: "card-hidden", rows: [hidden] })
-    + vote + (v.confirmRemove ? removeVoteHtml("pane") : "") + (/<button/.test(actions) ? actions : "")
+    + vote + (/<button/.test(actions) ? actions : "")
     + sectionHtml({ id: "card-size", rows: [v.size ?? ""] })
     + (details ? `<div class="pane-part card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>${details}</div>` : "");
 }
@@ -316,8 +316,6 @@ export interface CardFacts {
   mine: boolean; editable: boolean; shapeable: boolean; myVote: -1 | 0 | 1; provisional: boolean; unsaved: boolean;
   displayedScore?: number; inherited?: number;
   unsavedWhy?: string | null;
-  /** The question "Remove your vote?" is open under the vote. */
-  confirmRemove?: boolean;
   /** The type switcher's tree shown, and which of its families is open. */
   typesShown?: boolean; popupOpen?: string | null;
   /** The other proposals at this spot, for the "Other proposals" rows. */
@@ -435,7 +433,6 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
       tally: (removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`) + (f.inherited ? ` · ${f.inherited} linked` : ""),
     },
     others: othersHereHtml(f.others ?? [], as),
-    confirmRemove: !!f.confirmRemove && mine && (myVote === 1 || provisional),
     names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
       : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
   });
@@ -504,8 +501,6 @@ export class DrawingChrome {
   /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
   private readonly photos = new PhotoClient(() => identifyTheVoter().id);
   private photoBusy: string | null = null;
-  /** The drawing whose card asks "Remove your vote?" now (a + pressed on mine); it goes with the selection. */
-  private asking: string | null = null;
   /** With the one bar: grab and the pointer in its second row (66), and the slot on the map's line for "Place here". */
   private selectSlot: HTMLElement | null = null;
   private severalSlot: HTMLElement | null = null;
@@ -911,7 +906,6 @@ export class DrawingChrome {
     this.ground.controls.windows.setPresent("drawing", !!(sel || thing), sel ? nameOf(sel) : thing ? thingName(thing) : undefined, sel?.id ?? (thing ? `thing:${thing.id}` : null));
     const showing = sel?.id ?? (thing ? `thing:${thing.id}` : null);
     if (showing !== this.navFor) { this.navFor = showing; this.detailsOpen = null; }
-    if (this.asking && this.asking !== sel?.id) this.asking = null;   // the question goes with the selection it was asked on
     if (thing) { this.popupFor = null; this.typesShown = false; this.renderThingCard(thing); return; }
     if (!sel) {
       this.popupFor = null; this.typesShown = false;
@@ -949,9 +943,16 @@ export class DrawingChrome {
     const t = this.tool;
     return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
       displayedScore: this.app.state.topMap?.scores[sel.id], inherited: this.app.state.topMap?.inherited[sel.id],
-      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), confirmRemove: this.asking === sel.id, typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
+      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
       photo: takesPhoto(sel.typeId) ? { url: this.photos.urlOf(sel.id), canAdd: t.isMine(sel) && !t.isProvisional(sel) && !t.isUnsaved(sel), busy: this.photoBusy === sel.id } : undefined },
     (id) => this.icon(id), this.nav(), CARD_STYLE);
+  }
+  /** "Remove your vote?" as the page's own are-you-sure pop-up (82), over the map and above the sheet: Remove takes the + back
+   *  as it always did (the object goes with it, the notice offers Undo), Keep, Escape or a tap behind it leaves everything.
+   *  Backspace and Delete skip it. If the selection moved on while it was open, Remove does nothing (it is asked of one drawing). */
+  private async askToRemove(sel: Submission, myVote: -1 | 0 | 1, provisional: boolean): Promise<void> {
+    const yes = await askAreYouSure({ question: "Remove your vote?", line: removeVoteLine(sel, myVote, provisional), yes: "Remove", no: "Keep" });
+    if (yes && this.tool.selected()?.id === sel.id) void this.act(this.withdrawSelected(0), "Taking your vote back");
   }
   private bindCard(sel: Submission): void {
     this.bindNav(sel);
@@ -967,16 +968,12 @@ export class DrawingChrome {
     const off = (dir: 0 | -1) => this.act(this.withdrawSelected(dir), dir === -1 ? "Voting against it" : "Taking your vote back");
     const press = (which: "up" | "down") => {
       const p = castPress(which, { mine, myVote, provisional });
-      if (p.do === "ask") { this.asking = sel.id; this.renderCard(); card.querySelector<HTMLButtonElement>("#remove-vote-no")?.focus(); }
+      if (p.do === "ask") void this.askToRemove(sel, myVote, provisional);
       else if (p.do === "withdraw") off(p.dir);
       else cast(p.dir);
     };
     card.querySelector("#cast-up")?.addEventListener("click", () => press("up"));
-    card.querySelector("#cast-down")?.addEventListener("click", () => { this.asking = null; press("down"); });
-    // the question's two answers, in the card: Remove takes the + back as it always did (the object goes with it, the
-    // notice offers Undo); Keep puts the question away
-    card.querySelector("#remove-vote-yes")?.addEventListener("click", () => { this.asking = null; off(0); });
-    card.querySelector("#remove-vote-no")?.addEventListener("click", () => { this.asking = null; this.renderCard(); card.querySelector<HTMLButtonElement>("#cast-up")?.focus(); });
+    card.querySelector("#cast-down")?.addEventListener("click", () => press("down"));
     card.querySelector("#show-again")?.addEventListener("click", () => this.act(t.showAgain(sel.id), "Showing it again"));
     card.querySelector("#copy")?.addEventListener("click", () => this.onCopy?.(sel));
     const note = card.querySelector<HTMLTextAreaElement>("#note");
