@@ -3,11 +3,11 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
+import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, LOD, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, PAD_ORDER, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { PHONE_GROUND_ERROR_M } from "@show-the-ground/31-coarsen-phone-ground";
-import { DRAPE_LIFT_M, GhostObjectPool, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_CLEAR_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { DRAPE_LIFT_M, GhostObjectPool, instanceRepeats, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_CLEAR_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -611,4 +611,31 @@ it("ghosts a tree from its nearest level alone: the triangles of the original, n
   const tris = (o: Object3D) => { let n = 0; o.traverse((c) => { const m = c as Mesh; if (m.isMesh) n += (m.geometry.index?.count ?? m.geometry.getAttribute("position").count) / 3; }); return n; };
   const full = tris(REAL.get("city-tree")!), ghost = tris(whiteGhostOf(realKit(), "add-tree", 5, "circle")!);
   expect(ghost).toBe(full);
+});
+
+describe("instanceRepeats: one draw for each repeated piece of an object (a garden's beds, a rain garden's tufts)", () => {
+  const piece = (geo: BoxGeometry, mat: MeshLambertMaterial, x: number, z: number, y = 0) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); return m; };
+  it("turns the meshes that share a geometry and a material into one instanced mesh, each where it stood", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial(), other = new MeshLambertMaterial();
+    const obj = new Group(), soft = new Group(); obj.add(soft); obj.position.set(100, 5, -40); obj.rotation.y = 0.3;
+    soft.add(piece(geo, mat, 0, 0), piece(geo, mat, 3, 0, 0.4), piece(geo, mat, 0, 2), piece(geo, other, 5, 5));
+    const before = new Box3().setFromObject(obj);
+    instanceRepeats(obj);
+    const meshes: Mesh[] = []; obj.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes.length).toBe(2);
+    const inst = meshes.find((m) => (m as InstancedMesh).isInstancedMesh) as InstancedMesh;
+    expect(inst.count).toBe(3);
+    const after = new Box3().setFromObject(obj);
+    for (const k of ["min", "max"] as const) expect(after[k].distanceTo(before[k])).toBeLessThan(1e-6);
+  });
+  it("leaves alone what is laid or shaped one by one: a draped ground, a following body, a tree's levels of detail, a skirt", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial();
+    const obj = new Group();
+    const a = piece(geo, mat, 0, 0), b = piece(geo, mat, 2, 0); a.userData.drape = true; b.userData.drape = true;
+    const lod = new LOD(); lod.addLevel(piece(geo, mat, 0, 0), 0); lod.addLevel(piece(geo, mat, 0, 0), 100);
+    obj.add(a, b, lod);
+    instanceRepeats(obj);
+    let instanced = 0; obj.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) instanced++; });
+    expect(instanced).toBe(0);
+  });
 });

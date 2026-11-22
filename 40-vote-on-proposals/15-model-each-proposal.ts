@@ -115,6 +115,10 @@ export function prepareTreeLevel(root: Object3D): Object3D {
   });
   return root;
 }
+/** A rain garden's and a meadow's tufts and blooms: one unit sphere, scaled to each (so a garden's tufts are one draw, 30/55's
+ *  instanceRepeats; a sphere of radius r and the unit one scaled by r are the same triangles). */
+const TUFT = new SphereGeometry(1, 6, 4);
+
 /** A tree-lined street's trees: crowns this wide (m). */
 const STREET_TREE_CROWN_M = 5;
 
@@ -748,8 +752,9 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape,
       for (let i = 0; i < Math.min(40, widthM * 4); i++) {
         const x = (rnd() - 0.5) * widthM * 0.85, z = (rnd() - 0.5) * widthM * 0.85;
         if (shape === "circle" && Math.hypot(x, z) > widthM * 0.45) continue;
-        const m = new Mesh(new SphereGeometry(0.22 + rnd() * 0.18, 6, 4), matte(["#6f8a5a", "#839a62", "#5f7a55", "#a3a86e"][i % 4]!));
-        m.scale.y = 0.7; m.position.set(x, 0.12, z); g.add(m);
+        const r = 0.22 + rnd() * 0.18, m = new Mesh(TUFT, matte(["#6f8a5a", "#839a62", "#5f7a55", "#a3a86e"][i % 4]!));
+        m.userData.shared = true;
+        m.scale.set(r, 0.7 * r, r); m.position.set(x, 0.12, z); g.add(m);
       }
       return g;
     }
@@ -759,7 +764,9 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape,
       let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
       for (let i = 0; i < Math.min(60, widthM * 4); i++) {
         const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * widthM * 0.46;
-        const m = new Mesh(new SphereGeometry(0.18 + rnd() * 0.16, 6, 4), matte(["#d8a64f", "#b06a9a", "#e8e1d2", "#8d9d76", "#8d9d76"][i % 5]!));
+        const r = 0.18 + rnd() * 0.16, m = new Mesh(TUFT, matte(["#d8a64f", "#b06a9a", "#e8e1d2", "#8d9d76", "#8d9d76"][i % 5]!));
+        m.userData.shared = true;
+        m.scale.setScalar(r);
         m.position.set(Math.cos(a) * rr, 0.35 + rnd() * 0.4, Math.sin(a) * rr); g.add(m);
       }
       return g;
