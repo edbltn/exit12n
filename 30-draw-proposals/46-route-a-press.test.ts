@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pressOnOf, routeAPress, type PressFacts, type PressUnder } from "./46-route-a-press";
+import { pressOnOf, routeAPress, toggledByATap, type PressFacts, type PressUnder } from "./46-route-a-press";
 
 const facts = (over: Partial<PressFacts> = {}): PressFacts => ({ mode: "select", severalMode: false, modifier: false, pointer: "mouse", on: "empty", ...over });
 
@@ -53,5 +53,25 @@ describe("what a press is on, the pin first", () => {
   });
   it("sends a press on my object's pin to the move, like its body, in both pointer kinds", () => {
     for (const pointer of ["mouse", "touch"] as const) expect(routeAPress(facts({ pointer, on: pressOnOf(mineP, null, null) }))).toBe("move");
+  });
+});
+
+describe("what a tap in Select several toggles where several drawings lie (a crowd's pin, an object on a path)", () => {
+  it("is nothing where nothing lies", () => { expect(toggledByATap([], [])).toEqual([]); });
+  it("toggles the one drawing there, in or out, whatever its kind", () => {
+    expect(toggledByATap(["bench"], [])).toEqual(["bench"]);
+    expect(toggledByATap(["bench"], ["bench"])).toEqual(["bench"]);
+    expect(toggledByATap(["lane"], ["x"])).toEqual(["lane"]);
+  });
+  it("takes the next one not yet selected, so a path and the bench beside it are both reached by taps on one pin", () => {
+    // the crowd's pin shows the path (its lead); the bench stands in it
+    expect(toggledByATap(["lane", "bench"], [])).toEqual(["lane"]);
+    expect(toggledByATap(["lane", "bench"], ["lane"])).toEqual(["bench"]);
+    expect(toggledByATap(["lane", "bench"], ["bench"])).toEqual(["lane"]);
+    expect(toggledByATap(["bench", "lane", "tree"], ["bench", "tree"])).toEqual(["lane"]);
+  });
+  it("takes the first out once every one there is in, and names none of the rest of the selection", () => {
+    expect(toggledByATap(["lane", "bench"], ["lane", "bench"])).toEqual(["lane"]);
+    expect(toggledByATap(["lane", "bench"], ["other", "bench", "lane"])).toEqual(["lane"]);
   });
 });

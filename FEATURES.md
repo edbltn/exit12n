@@ -489,6 +489,14 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
   staged. Verify: `86-suggest-instead.mjs`, `93-keep-the-strip.mjs`, `28-undo-and-redo.mjs`, the tests in `45-choose-the-top-map/`.
 - Several selected at once (Shift, Ctrl or Cmd click and box; Select several on a phone), joint proposals and
   conditional ("ghost") votes. staged. Verify: `85-pick-several.mjs`, `88-vote-together.mjs`.
+- Objects and paths are selected together (Eric, 11/21: "I should be able to select paths and objects together"): in
+  Select several (or with a modifier) the selection is one set of any kind, a box takes both kinds, and each wears its own
+  white ring. A pin stands for a crowd of overlapping proposals and names only its lead, so a tap used to toggle the lead
+  and could never add the bench beside a path (or any neighbour of a crowd); now each tap on a crowd takes the next one
+  not yet selected, and once all are in takes the first out. The window opened by two or more selected lists every one,
+  each with its own switch and "Vote for all together" (linking works across kinds); a width or length control belongs to
+  the card of one proposal and is not offered for a mix. Single Select is unchanged: a click picks one. staged.
+  Verify: `85-pick-several.mjs` ("Mixed kinds"), the tests beside `30-draw-proposals/46-*` and `40-*`.
 - The top map: greedy by votes, an overlap threshold, a search on ties (`45-choose-the-top-map/`). staged.
 - The map never shows two proposals that collide (Eric, 11/21 18:38: "Proposals that overlap / collide should be
   tiebroken"): a removal (remove-road and the rest) competes for its footprint like every other proposal, the search
@@ -573,7 +581,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - The menu is five named sections in the order a newcomer scans (`68-order-the-menu.ts`): You (one row: my name, with
   Sign in or Account), Make (Add a proposal), See (Top proposals), Colours (the key), Help and about (How to
   move the view, About this map, the download), and the build line last. The list of every proposal left it for Top
-  proposals (All proposals, with the eye that hides one). Select and move, Select several and what shows on the map
+  proposals (All proposals, with the eye that hides one; the menu parks its slot hidden, so 86 shows it when Top proposals takes it, `seatTheListSlot` in 84). Select and move, Select several and what shows on the map
   left it for the bar's second row (below).
 - The bar has two rows (Eric, 11/21: "enlarge City Edit, shrink the buttons to squares"; `71-keep-one-bar.ts`, in the
   top left inside a 390 px cap). City Edit's mark stands across both rows at its aspect ratio; every button is one

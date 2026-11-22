@@ -12,6 +12,8 @@
 //     Undo still reads "Undo: place Bench": the selection is not an action.
 //   Placement: Undo again hides the bench the way − does (my + taken back in the API's row, the row kept, off the map).
 //   Redo: the bench is back (my + in the API's row) and selected.
+//   Withdraw: + on the bench's card asks "Remove your vote?" (a line with no number); Remove hides it, and 7 s later (the
+//     notice's shortcut gone) the bar's Undo brings it back with my + in the API row, Redo takes it away, Undo again.
 //   Switch: − on the bench's card (mine, titled "Vote against") switches my + to −1 in one entry ("Undo: vote against
 //     Bench"); one Undo puts the + back (the API's row); Ctrl+Shift+Z redoes the − and Ctrl+Z undoes it again, with the
 //     focus on the page.
@@ -192,6 +194,42 @@ try {
     const r = await rowUntil("my + back on the bench", pair.b, (r) => myVote(r) === 1);
     await need("the bench selected", (id) => window.exit12n.tools.selected()?.id === id, pair.b, 10_000);
     say("Redo", !!r, "the bench is back with my + and selected");
+  });
+
+  await step("Withdraw", async () => {
+    // + on mine asks "Remove your vote?"; Remove takes my + off and hides the bench: one step of the history, which Undo
+    // brings back whenever it is pressed (Eric, 11/21: "undo should just bring it back"), with no time limit and no number in the words
+    await settle();
+    await need("the bench's + pressed", () => document.querySelector("#draw-card:not([hidden]) #cast-up")?.getAttribute("aria-pressed") === "true", null, 10_000);
+    await page.click("#draw-card #cast-up");
+    await need("the question up", () => !!document.getElementById("sure"), null, 5_000);
+    const asked = await page.evaluate(() => ({ question: document.getElementById("sure-question")?.textContent, line: document.getElementById("sure-line")?.textContent }));
+    await shot("withdraw-question");
+    await page.click("#sure-yes");
+    await rowUntil("Remove took my + off", pair.b, (r) => !!r && myVote(r) === 0 && r.votes.length === 0);
+    await settle();
+    const hidden = await page.waitForFunction((id) => !window.exit12n.tools.visible?.().some((s) => s.id === id), pair.b, { timeout: 8_000 }).then(() => true, () => false);
+    const title = (await buttons()).undo?.title;
+    // well past the old five seconds, and the notice's own shortcut gone with it
+    await page.waitForTimeout(7_000);
+    const shortcut = await page.evaluate(() => !!document.getElementById("undo"));
+    await shot("withdraw-after-wait");
+    await press("undo");
+    const back = await rowUntil("Undo, long after, brought my + back", pair.b, (r) => myVote(r) === 1);
+    await need("the bench shown and selected again", (id) => window.exit12n.tools.selected()?.id === id && window.exit12n.tools.visible().some((s) => s.id === id), pair.b, 10_000);
+    await settle();
+    const redoTitle = (await buttons()).redo?.title;
+    await press("redo");
+    await rowUntil("Redo took my + away again", pair.b, (r) => !!r && myVote(r) === 0 && r.votes.length === 0);
+    await settle();
+    await press("undo");
+    await rowUntil("Undo put my + back once more", pair.b, (r) => myVote(r) === 1);
+    await need("the bench selected", (id) => window.exit12n.tools.selected()?.id === id, pair.b, 10_000);
+    await settle();
+    const noNumber = !/\d|second/i.test(`${asked.line} ${title} ${redoTitle}`);
+    say("Withdraw", hidden && title === `Undo: take your + back from ${NAME}` && redoTitle === `Redo: take your + back from ${NAME}` && asked.question === "Remove your vote?" && /Undo brings it back\.$/.test(asked.line ?? "") && noNumber && !shortcut && !!back,
+      `Remove hid the bench ("${title}"), 7 s later (notice gone) the bar's Undo put my + back, Redo took it away, Undo again; the question's line "${asked.line}"`,
+      JSON.stringify({ hidden, title, redoTitle, asked, shortcut, noNumber }));
   });
 
   await step("Switch", async () => {
