@@ -164,14 +164,14 @@ class Rule:
 
 
 # Per instance. A workshop behind one address is about 20 reads, 3 writes and 0.5 new drawings a second (see the test).
+# Names, photos and voice have no limit by address (Eric, 11/22: a workshop on one wifi is one address, and the room
+# shared one person's budget): what every address sends together keeps its ceiling below, a name's and a decision's
+# cost keeps the day's ceiling in dollars (51-decide-cheaply.py), and one address's requests and writes keep theirs.
 DEFAULT_RULES: tuple[Rule, ...] = (
     Rule("requests from one address", 3000, 60.0, "ip", ANY),
     Rule("writes from one address", 600, 60.0, "ip", WRITES),
     Rule("new drawings from one address", 300, 600.0, "ip", NEW_DRAWINGS),
-    Rule("names from one address", 60, 600.0, "ip", NAMES),
     Rule("live sockets from one address", 300, 60.0, "ip", SOCKETS),
-    Rule("photo uploads from one address", 20, 600.0, "ip", PHOTO_UPLOADS),
-    Rule("photo reads from one address", 300, 60.0, "ip", PHOTO_READS),
     Rule("writes from everyone", 3000, 60.0, "all", WRITES),
     Rule("new drawings from everyone", 3000, 600.0, "all", NEW_DRAWINGS),
     Rule("names from everyone", 600, 3600.0, "all", NAMES),

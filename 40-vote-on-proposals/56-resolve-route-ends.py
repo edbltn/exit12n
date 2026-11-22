@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from decide_cheaply import Choice, Answer, caller_allowed, decider_of, key_text, limit_address, log_line, match_locally
+from decide_cheaply import Choice, Answer, caller_allowed, decider_of, key_text, log_line, match_locally
 from walk_the_voice_index import index_of, scores
 
 router = APIRouter(prefix="/api")
@@ -187,9 +187,7 @@ async def route_ends(body: RouteIn, request: Request):
         index = index_of(body.area)
     except KeyError:
         raise HTTPException(404, 'no voice index for this area') from None
-    d = decider_of(request)
-    if not d.allow_client(limit_address(request.scope)[0]):
-        raise HTTPException(429, 'too many decisions; try again in a minute', headers={'Retry-After': '60'})
+    d = decider_of(request)  # no limit by network address (Eric, 11/22; 51-decide-cheaply.py says what bounds the cost)
     started = time.perf_counter()
     descriptions, options = await run_in_threadpool(prepare, index, body.from_, body.to)
     out = finish(descriptions, options, body.near)
