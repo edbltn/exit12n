@@ -183,7 +183,12 @@ describe("the one button's states", () => {
     expect(page).toMatch(/^body:not\(\[data-one-bar\]\) #locate\[aria-pressed="true"\]/m);
   });
   it("a finger has 44 px to press on every button, whatever the bar's square", () => {
-    expect(panes).toMatch(/@media \(pointer: coarse\) \{\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\) \{ position: relative; \}\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\)::before \{ content: ""; position: absolute; inset: min\(0px, calc\(\(var\(--bar-square\) - 44px\) \/ 2\)\); \}/);
+    expect(panes).toMatch(/@media \(pointer: coarse\) \{\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\) \{ position: relative; --press-reach: [^;]+; \}\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\)::before \{ content: ""; position: absolute; inset: /);
+    expect(panes).toContain("--press-reach: min(0px, calc((var(--bar-square) - 44px) / 2))");
+  });
+  it("the press area never reaches past the screen's edge: sideways it stops at the float gutter (4 px on a 320 or 360 px phone), so the page does not scroll sideways", () => {
+    // inset is "top/bottom left/right": up and down the full reach, sideways no more than the gutter an edge button stands in
+    expect(panes).toContain('::before { content: ""; position: absolute; inset: var(--press-reach) max(calc(-1 * var(--float-gutter)), var(--press-reach)); }');
   });
   it("the pop-up's buttons read the bar's square from the root, with no number of their own", () => {
     expect(page).not.toMatch(/\.sure-backdrop \{[^}]*--bar-square:/);

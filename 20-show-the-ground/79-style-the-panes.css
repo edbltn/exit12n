@@ -281,8 +281,10 @@ body[data-one-bar] .camera-tip .nowrap { white-space: normal; }   /* beside an i
 /* ── every close is the same X, the bar's square: the tip's line and what the microphone asks wear the window's own ── */
 body[data-one-bar] .camera-tip .plate-head .close, body[data-one-bar] .voice-cancel:not([hidden]) { display: inline-grid; place-items: center; width: var(--bar-square); height: var(--bar-square); margin: 0; color: var(--ink); }
 /* ── a finger's target: every button is the bar's square to the eye (34 px on a 390 px phone), but under a finger it takes
-   44 px of presses, reaching into the gap round it (the page's rule for a phone: every target at least 44 px) ── */
+   44 px of presses, reaching into the gap round it (the page's rule for a phone: every target at least 44 px). Sideways it reaches
+   no further than the float gutter, so a button at the screen's edge never spills past it: the gutter is 4 px on a 320 or 360 px
+   phone and the full reach is 5, and that 1 px made the page scroll sideways (Eric, 11/22: no sideways scroll at 320, 360, 390) ── */
 @media (pointer: coarse) {
-  body[data-one-bar] :is(.btn, .icon-btn, .map-button, .textbtn) { position: relative; }
-  body[data-one-bar] :is(.btn, .icon-btn, .map-button, .textbtn)::before { content: ""; position: absolute; inset: min(0px, calc((var(--bar-square) - 44px) / 2)); }
+  body[data-one-bar] :is(.btn, .icon-btn, .map-button, .textbtn) { position: relative; --press-reach: min(0px, calc((var(--bar-square) - 44px) / 2)); }
+  body[data-one-bar] :is(.btn, .icon-btn, .map-button, .textbtn)::before { content: ""; position: absolute; inset: var(--press-reach) max(calc(-1 * var(--float-gutter)), var(--press-reach)); }
 }
