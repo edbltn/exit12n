@@ -194,12 +194,18 @@ try {
   await page.waitForTimeout(1200);
   const from = await reachablePin();
   const v0 = await view();
+  const spots = () => page.evaluate(() => Object.fromEntries(window.exit12n.tools.submissions().map((s) => [s.id, [s.coords[0][0], s.coords[0][1]]])));
+  const spots0 = await spots();
   if (from) await play(Array.from({ length: 11 }, (_, i) => [{ x: from.x, y: from.y - 12 * i }])); // 120 px up, from the pin
   await page.waitForTimeout(900);
   const v1 = await view();
   const panned = Math.hypot(v1.x - v0.x, v1.y - v0.y);
-  say("A drag that starts on a pin moves the map", !!from && panned > 5 && v1.sel === null && from.touchAction === "none",
-    from ? `120 px from a pin: the view moved ${panned.toFixed(1)} m, ${v1.sel ? "and the pin's drawing was selected" : "nothing selected"}; the map's touch-action under the pin is ${from.touchAction}` : "no pin within reach");
+  const spots1 = await spots();
+  const carried = v1.sel && spots0[v1.sel] && spots1[v1.sel] ? Math.hypot(spots1[v1.sel][0] - spots0[v1.sel][0], spots1[v1.sel][1] - spots0[v1.sel][1]) : 0;
+  // since 2026-11-21 (Eric: "click and drag on the pin icon for an object should also move it", mouse and finger alike) a drag that starts on the pin of an object of mine
+  // moves that object and not the map (a drag from someone else's pin pans: 39 reads that)
+  say("A drag that starts on a pin of mine moves its object, not the map", !!from && panned < 1 && !!v1.sel && carried > 1 && from.touchAction === "none",
+    from ? `120 px from a pin: the view moved ${panned.toFixed(1)} m, its object ${v1.sel ? `selected and moved ${carried.toFixed(1)} m` : "not selected"}; the map's touch-action under the pin is ${from.touchAction}` : "no pin within reach");
   await look(140, [fountain.x, fountain.y]); // back over the row: the drag left it at the screen's edge
   const v1b = await view();
   const held = await reachablePin();
