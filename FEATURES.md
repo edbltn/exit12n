@@ -602,9 +602,12 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   path), else "Move to a hotspot X m away" (X to 10 m under a km, "1.2 km" above; Eric, 11/21) with one button that flies there; for twelve seconds after I place an object near someone's (any
   kind; the gap between the two footprints no more than `LINK_NEAR_M` = 10 m or my larger side if that is more, whatever
   their shapes and turns; only what my turn lets me see; Eric, 11/21: "I never get a suggestion to link a vote"), that
-  proposal's answers one at a time, the offer to link my vote first and ahead of any vote in view (it stays until taken or
-  closed), then, if it is the same kind, vote there instead; the X on an answer closes it for that pair, the X on the last
-  being "keep mine", then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
+  proposal's two answers at once, two boxes one under the other, the offer to link my vote above "Downvote the nearby
+  proposal", both ahead of any vote in view and each with its own X (it stays until taken or closed; Eric, 11/21: "two
+  suggestion boxes: one to downvote the thing I placed it on top of, another to link what I just placed to it"); the
+  downvote casts my − on that proposal (one Undo step) and selects it, which opens its view; the X on the last box
+  closes the offer ("keep mine"), then the next nearest such proposal's comes. Taking my + to the other instead is no
+  longer offered. Everywhere else the strip has one suggestion. Only ever one suggestion on screen: a new one replaces the one showing, and the
   replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
   A vote suggestion also has an Open proposal button after its + (Eric, 11/21: "instead of "go to proposal" ... a button to "open proposal""; id `suggest-open`, title and label "Open <name>", the arrow-leaving-a-box glyph, the bar's square size): it takes the Top list row's own path (`visit` in `30-draw-proposals/86`), so the proposal's view opens, the object is selected and the camera goes to it by the usual centring rule. The go-elsewhere and nearby-proposal suggestions have none. Once the view is open the proposal is the view's own and the suggestion leaves the strip (the next may come). Not run in a browser by the worker. Verify: `check-it-works/93-keep-the-strip.mjs` (its presence).
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
@@ -615,7 +618,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): a proposal in view I have not voted on, drawn at
   random (every eligible one equally likely whatever its votes; the draw holds still while it is eligible, also through a
   reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place near someone's object only that
-  proposal's answers (link my vote, vote there instead where the same kind, keep mine). The first is drawn whole, the rest a row each; the
+  proposal's two boxes (link my vote, downvote it; each with its X, "keep mine" when both are closed). The first is drawn whole, the rest a row each; the
   map outlines what they are about; a phone's peek shows the first on one line.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
@@ -688,9 +691,9 @@ The latest-phase opening and its automatic follow-up fix are superseded by the 1
 
 ## The 11/21 linked-vote rules (integrated locally)
 
-Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then nearby reciprocal linking, which comes before them all, or replacement. The pure chooser and callbacks are ready for the panel's slot.
+Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then, before them all, a placement's two nearby boxes: reciprocal linking and a downvote. The pure chooser and callbacks are ready for the panel's slot.
 
-Reciprocal linking makes both votes conditional in one API transaction (my separate + on each is withdrawn in the same write; my turn does not move) and preserves zero-cast proposals in the feed, map, lists and admin. Accepting the placement's offer to link then selects the two objects, mine first, and the linked proposal's view opens (Eric, 11/21). Undo restores prior votes (it does not change the selection). Verify: `check-it-works/86-suggest-instead.mjs` (Link). A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
+Reciprocal linking makes both votes conditional in one API transaction (my separate + on each is replaced by a linked one in the same write, so the placed object is never without support and is never withdrawn: it persists as 0 + 1 linked, "1 linked"; my turn does not move; Undo restores my + before it takes the linked votes off) and preserves zero-cast proposals in the feed, map, lists and admin. Accepting the placement's offer to link then selects the two objects, mine first, and the linked proposal's view opens (Eric, 11/21). Undo restores prior votes (it does not change the selection). Verify: `check-it-works/86-suggest-instead.mjs` (Link). A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 
 Conflicting top-map ties go back to the spec's search (Eric, 11/21 16:53, replacing the visitor draw of 13:00): among tied proposals that all overlap, each is tried in turn, linked votes cascading as members win, and the map that shows the most votes wins, then the one with more proposals, then the earlier proposal. A placed proposal's shown count includes its pending linked support, so that support decides a tie only by adding to what the map shows. Every visitor at the same turn on the same data sees the same map: no browser id reaches the choice. Tests: step 45 (the spec's worked example, a brute-force search of the definition, the timing gate) and check 88.
 

@@ -2,7 +2,7 @@
 export interface Suggestion {
   /** Stable id for tests and for "don't suggest this again". */
   id: string;
-  kind: "vote-in-view" | "go-elsewhere" | "vote-identical-instead" | "link-my-vote";
+  kind: "vote-in-view" | "go-elsewhere" | "downvote-nearby" | "link-my-vote";
   /** The proposal's or the place's own name (Eric, 2026-11-21: "Vote on XYZ", "Move to XYZ"). */
   name: string;
   /** One short line: what to do ("Vote on Tree", "Move to a hotspot 120 m away"). */
