@@ -188,10 +188,12 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .cast .down { color: var(--color-end); } .cast .up { color: var(--color-start); }
 .cast .down:hover { background: var(--color-end-wash); } .cast .up:hover { background: var(--color-start-wash); }
 .cast .down[aria-pressed="true"] { background: var(--color-end); color: var(--paper); } .cast .up[aria-pressed="true"] { background: var(--color-start); color: var(--paper); }
-.textbtn { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; cursor: pointer; font-size: var(--font-secondary); white-space: nowrap; flex: none; }
+.textbtn { height: var(--control-compact); padding: 0 var(--space-3); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; cursor: pointer; font-size: var(--type-body); white-space: nowrap; flex: none; }
 .textbtn:hover { background: var(--hover-bg); }
+/* with the one bar it is the window's own button (79's .btn): the bar's square high, as wide as its words, strong ink */
+body[data-one-bar] .textbtn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: auto; min-height: var(--bar-square); min-width: var(--bar-square); color: var(--ink-strong); line-height: 1.2; }
 .textbtn.icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: var(--control-compact); }
-.textbtn.icon svg { width: 18px; height: 18px; flex: none; }
+.textbtn.icon svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 .textbtn.primary { border-color: var(--accent); color: var(--accent); }
 
 /* the cards' tools: 28 px icon buttons */
@@ -279,10 +281,11 @@ a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; c
 pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption); background: var(--paper); padding: 6px 8px; margin: 4px 0; max-height: 160px; overflow: auto; }
 
 /* status line: what is loading, what failed, where drawing is refused */
-.status { display: flex; align-items: center; padding: 0 var(--space-3); min-height: var(--control-height); font-size: var(--font-secondary); max-width: 46ch; }
+.status { display: flex; align-items: center; padding: 0 var(--space-3); min-height: var(--control-height); font-size: var(--type-body); max-width: 46ch; }
 .status[hidden] { display: none; }
-.status[data-level="busy"] { opacity: .8; }
-.status[data-level="error"] { color: var(--notice-alert); }
+/* what is still under way is quiet; what failed is strong (no second colour: the words say it) */
+.status[data-level="busy"] { color: var(--ink-quiet); }
+.status[data-level="error"] { color: var(--ink-strong); font-weight: var(--weight-strong); }
 /* the drawing step's notice beside it (30/60): the drawings not saved yet, and Undo after a + is taken back */
 .notice { max-width: 48ch; padding: 6px var(--space-3); box-sizing: border-box; }
 .notice .textbtn { margin-left: var(--space-2); }
@@ -1126,11 +1129,11 @@ body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
    window starts under the strip (--windows-top follows its height), so nothing overlaps and the map, under the chrome,
    does not move. Plain: one typeface, no card, shadow or badge; the + and − are controls, so they have a border. ── */
 body[data-one-bar] #chrome { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); }
-body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; font-size: var(--font-secondary); line-height: 1.4; }
+body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; font-size: var(--type-body); line-height: 1.4; }
 body[data-one-bar] #notice-strip[hidden] { display: none; }
 body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
 body[data-one-bar] #strip-notices:not(:has(.status:not([hidden]))) { display: none; }
-body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: var(--space-1) var(--space-3); white-space: normal; overflow-wrap: anywhere;
+body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: calc(var(--bar-square) + 2 * var(--space-1)); padding: var(--space-1) var(--pane-inset); white-space: normal; overflow-wrap: anywhere;
   background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 body[data-one-bar] #notice-strip .status[hidden] { display: none; }
 body[data-one-bar] #notice-strip .status > span { min-width: 0; }
@@ -1139,19 +1142,17 @@ body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-word
 body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
-body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
+body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--pane-inset) var(--pane-inset); font-size: var(--type-body); line-height: 1.4; }   /* the window's own inner edge: its label under the logo's left edge, its X under the person */
 body[data-one-bar] .strip-suggest + .strip-suggest { margin-top: var(--space-2); }   /* a placement's offer is two boxes, one under the other */
 body[data-one-bar] .strip-head { display: flex; flex: 1 1 100%; align-items: center; gap: var(--space-2); min-width: 0; }
 body[data-one-bar] .strip-label { flex: 1 1 auto; margin: 0; }
 /* every button of the suggestion is the bar's square (--bar-square, 71 sets it on the bar and 81 hands it on to the strip) */
-body[data-one-bar] #suggestions :is(.btn, .icon-btn) { box-sizing: border-box; width: auto; min-width: var(--bar-square); height: var(--bar-square); min-height: 0; padding: 0 var(--space-2); }
+body[data-one-bar] #suggestions :is(.btn, .icon-btn) { box-sizing: border-box; width: auto; min-width: var(--bar-square); height: var(--bar-square); min-height: 0; padding: 0 var(--space-3); }
 body[data-one-bar] #suggestions :is(.pane-vote .btn, .icon-btn, .btn.open-proposal) { width: var(--bar-square); padding: 0; }
-body[data-one-bar] #suggestions .btn.open-proposal svg { width: 18px; height: 18px; }
-body[data-one-bar] #suggestions .strip-head .icon-btn { margin-right: calc(-1 * var(--space-1)); }
 body[data-one-bar] .strip-words { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: 0; padding-top: var(--space-1); }
 body[data-one-bar] .strip-actions .pane-vote { margin-top: 0; }
-body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; }
+body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: var(--space-1) 0 0; }
 /* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
 body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
 @media (min-width: 901px) {

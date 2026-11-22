@@ -42,7 +42,7 @@ describe("the checker", () => {
 
 /** While the views are brought to the tokens one by one, each stylesheet may hold no more faults than it has left:
  *  the number only goes down, and the last view takes it to none (then this is `toEqual([])`). */
-const STILL = { "20-show-the-ground/90-style-the-page.css": 138, "20-show-the-ground/79-style-the-panes.css": 4, "65-speak-to-the-map/45-style-the-microphone.css": 11 } as Record<string, number>;
+const STILL = { "20-show-the-ground/90-style-the-page.css": 133, "20-show-the-ground/79-style-the-panes.css": 0, "65-speak-to-the-map/45-style-the-microphone.css": 11 } as Record<string, number>;
 const MIGRATING = Object.values(STILL).some((n) => n > 0);
 
 describe("the stylesheets keep to the tokens", () => {
