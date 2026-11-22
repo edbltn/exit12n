@@ -97,7 +97,7 @@ export function sinksTheGround(code: number): boolean {
 /** The draw order: the surfaces, then the markings over them (the ground's names, 62-letter-the-ground, come after). */
 export const STREETS_ORDER = { surfaces: 1, markings: 2 } as const;
 
-// the position is in the tile's centimetres (its mesh's matrix makes them world metres); the normal comes as its x and z
+// the position is in the tile's centimetres (its mesh's matrix makes them world metres); the normal comes octahedrally in two numbers (octEncode), a face turned down kept down
 const VERT = /* glsl */ `
 attribute float aCode; attribute vec2 aNormalXZ;
 varying float vCode; varying vec3 vWorld; varying vec3 vNormalW;
