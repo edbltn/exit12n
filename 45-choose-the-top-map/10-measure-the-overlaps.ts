@@ -235,7 +235,7 @@ const cellKey = (cx: number, cy: number) => (cx + 32768) * 65536 + (cy + 32768);
 export class OverlapTable {
   private entries = new Map<string, Entry>();
   private revision = 0;
-  private graphCache: { revision: number; theta: number; rules: number; ids: string[]; lines: boolean[]; removals: boolean[]; graph: number[][] } | null = null;
+  private graphCache: { revision: number; theta: number; rules: number; ids: string[]; lines: boolean[]; removals: boolean[]; names: (string | undefined)[]; graph: number[][] } | null = null;
   private grid = new Map<number, string[]>();
   /** How many pairs have been measured exactly (for tests and the timing check). */
   measured = 0;
@@ -246,14 +246,14 @@ export class OverlapTable {
   }
 
   /** Votes and turns can change without changing footprints. Reuse the graph only when geometry, candidate order, each
-   *  proposal's kind and removal flag, the rules and the threshold all match; keep just the most recent graph. */
+   *  proposal's kind, removal flag and name, the rules and the threshold all match; keep just the most recent graph. */
   conflictGraph(proposals: readonly TopProposal[], index: ReadonlyMap<string, number>, theta: number, rules: Partial<ConflictRules> = {}): number[][] {
     this.sync(proposals);
     const r = conflictRulesOf(rules);
-    const ruleKey = (r.removalsExempt ? 4 : 0) + (r.pathsAndObjectsCompete ? 2 : 0) + (r.removalsKeepTheirKind ? 1 : 0);
+    const ruleKey = (r.removalsExempt ? 8 : 0) + (r.pathsAndObjectsCompete ? 4 : 0) + (r.removalsOnlyAmongThemselves ? 2 : 0) + (r.sameNamesCompete ? 1 : 0);
     const old = this.graphCache;
     if (old && old.revision === this.revision && old.theta === theta && old.rules === ruleKey && old.ids.length === proposals.length &&
-        proposals.every((p, i) => p.id === old.ids[i] && (p.kind === "line") === old.lines[i] && !!p.removal === old.removals[i])) return old.graph;
+        proposals.every((p, i) => p.id === old.ids[i] && (p.kind === "line") === old.lines[i] && !!p.removal === old.removals[i] && p.name === old.names[i])) return old.graph;
     const graph: number[][] = proposals.map(() => []);
     const areas = proposals.map(p => this.area(p.id));
     for (let i = 0; i < proposals.length; i++) {
@@ -264,7 +264,7 @@ export class OverlapTable {
       }
     }
     for (const edges of graph) edges.sort((a, b) => a - b);
-    this.graphCache = { revision: this.revision, theta, rules: ruleKey, ids: proposals.map(p => p.id), lines: proposals.map(p => p.kind === "line"), removals: proposals.map(p => !!p.removal), graph };
+    this.graphCache = { revision: this.revision, theta, rules: ruleKey, ids: proposals.map(p => p.id), lines: proposals.map(p => p.kind === "line"), removals: proposals.map(p => !!p.removal), names: proposals.map(p => p.name), graph };
     return graph;
   }
 
