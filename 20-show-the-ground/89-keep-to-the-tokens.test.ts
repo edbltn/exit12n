@@ -30,6 +30,8 @@ describe("the checker", () => {
     expect(faultsOf(`.a { border-radius: 50%; }`)).toEqual(["border-radius: 50%"]);
     expect(faultsOf(`.a { box-shadow: 0 1px 2px var(--ink); }`)).toEqual(["box-shadow: 0 1px 2px var(--ink)"]);
     expect(faultsOf(`.a { text-shadow: 0 0 3px var(--paper); }`)).toEqual(["text-shadow: 0 0 3px var(--paper)"]);
+    // Eric, 11/22: the voice subtitles are the one named exception: letters on the map with a light shadow, no box
+    expect(faultsOf(`.voice-subtitles { text-shadow: 0 1px 2px var(--subtitle-shadow), 0 0 6px var(--subtitle-shadow); }`)).toEqual([]);
     expect(faultsOf(`.a { opacity: .55; }`)).toEqual(["opacity: .55"]);
     expect(faultsOf(`.a { --type-body: 14px; }`)).toEqual(["--type-body: 14px"]);
   });
