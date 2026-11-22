@@ -147,7 +147,7 @@ try {
   await shot(out.replace(/\.png$/, "-hidden.png"));
   const hideOk = !hidden.objects.mid && hidden.objects.top && hidden.objects.low
     && hidden.rows.mid?.hidden === true && hidden.rows.mid?.eye === "true" && Array.isArray(hidden.kept) && hidden.kept.includes(ids.mid) && hidden.showAll;
-  verdict("Hide", hideOk, `object ${hidden.objects.mid}, row ${JSON.stringify(hidden.rows.mid)}, kept ${JSON.stringify(hidden.kept)}, Show all ${hidden.showAll}; the others: objects ${hidden.objects.top}/${hidden.objects.low}, heat ${hidden.heat.top}/${hidden.heat.low}`);
+  verdict("Hide", hideOk, `object ${hidden.objects.mid}, row ${JSON.stringify(hidden.rows.mid)}, kept ${JSON.stringify(hidden.kept)}, Show all ${hidden.showAll}; the others: objects ${hidden.objects.top}/${hidden.objects.low}`); // (the heat is gone with the Hotspots, 2026-11-21)
 
   await page.reload({ waitUntil: "load", timeout: 180_000 });
   await ready();
