@@ -12,7 +12,7 @@
 // on it settles at its own feet; a court, a pad or a stage stays flat on its skirt.
 // Objects are built in metres about their own centre: x east, y up, z south.
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, type Material, Mesh, MeshLambertMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, LOD, type Material, Mesh, MeshLambertMaterial,
   type Object3D, RepeatWrapping, SRGBColorSpace, type Side, SphereGeometry, type Texture, TorusGeometry, Vector3,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -21,6 +21,9 @@ import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { drapeCellM, footprintGrid } from "@show-the-ground/54-shape-the-slabs";
 // the median of City Edit's five tree models by size (the map's trees are all five; 20-show-the-ground/models/trees)
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
+import cityTreeMediumUrl from "@show-the-ground/models/trees/lod/tree5_cityedit-medium.glb?url";
+import cityTreeLowUrl from "@show-the-ground/models/trees/lod/tree5_cityedit-low.glb?url";
+import { TREE_LOD } from "@show-the-ground/56-raise-the-trees";
 import { AREA_TYPES, TYPES_BY_ID, sizeLimitsOf, type Shape } from "./10-define-proposal-types";
 
 /** The models (./models/*.glb, built in metres by 35-model-the-furniture), each with the real size it stands for:
@@ -66,6 +69,9 @@ export const MODELS = {
   "performance-stage": { sizeM: 10, along: "length" },
   // City Edit's tree, normalised to a crown 1 m across: a placed tree is scaled to the drawing's width
   "city-tree": { sizeM: 1, along: "length" },
+  // its medium and low models (the map's own levels of detail, 20/56), the same crown
+  "city-tree-medium": { sizeM: 1, along: "length" },
+  "city-tree-low": { sizeM: 1, along: "length" },
 } as const satisfies Record<string, { sizeM: number; along: "length" | "height" }>;
 export type ModelName = keyof typeof MODELS;
 
@@ -76,7 +82,22 @@ const MODEL_URLS: Record<string, string> = {
       .map(([path, url]) => [path.replace(/^.*\/(.+)\.glb$/, "$1"), url]),
   ),
   "city-tree": cityTreeUrl,
+  "city-tree-medium": cityTreeMediumUrl,
+  "city-tree-low": cityTreeLowUrl,
 };
+
+/** City Edit's tree at the map's own levels of detail (20/56's TREE_LOD, Eric 2026-10-24: "lower fidelity sooner"): the
+ *  original nearer than 100 m, the medium model to 300 m, the low one beyond. A tree-lined street's 1,540-triangle trees
+ *  were drawn whole from anywhere (226,000 triangles for production's three streets). Null while any of the three loads. */
+export function cityTree(kit: ModelKit): Object3D | null {
+  const full = kit.get("city-tree"), medium = kit.get("city-tree-medium"), low = kit.get("city-tree-low");
+  if (!full || !medium || !low) return null;
+  const lod = new LOD();
+  lod.addLevel(full, 0, TREE_LOD.hysteresis);
+  lod.addLevel(medium, TREE_LOD.fullM, TREE_LOD.hysteresis);
+  lod.addLevel(low, TREE_LOD.mediumM, TREE_LOD.hysteresis);
+  return lod;
+}
 /** A tree-lined street's trees: crowns this wide (m). */
 const STREET_TREE_CROWN_M = 5;
 
@@ -572,7 +593,12 @@ function pointShape(kit: ModelKit, typeId: string, widthM: number, shape: Shape,
   }));
   switch (typeId) {
     // the crown spans the drawing (its width), as the trees on the map span their measured crowns
-    case "add-tree": case "add-tree-lined-street": return group(model("city-tree", Math.max(1, widthM)));
+    case "add-tree": case "add-tree-lined-street": {
+      const tree = cityTree(kit);
+      if (!tree) return group(standIn("city-tree", Math.max(1, widthM)));
+      tree.scale.setScalar(Math.max(1, widthM));
+      return group(tree);
+    }
     case "add-planter-boxes": return group(model("planter"));
     case "add-bench": return group(model("bench"));
     case "add-seating": {
@@ -956,7 +982,7 @@ export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number,
       along += Math.hypot(coords[i]![0] - coords[i - 1]![0], coords[i]![1] - coords[i - 1]![1]);
       if (along < next) continue;
       next += 9;
-      const model = kit.get("city-tree");
+      const model = cityTree(kit);
       model?.scale.setScalar(STREET_TREE_CROWN_M);
       const tree = model ?? standIn("city-tree", STREET_TREE_CROWN_M);
       const p = coords[i]!;

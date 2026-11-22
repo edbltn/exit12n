@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Box3, BoxGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Texture, Vector3 } from "three";
+import { Box3, BoxGeometry, Group, type LOD, Mesh, MeshLambertMaterial, type Object3D, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
@@ -26,7 +26,7 @@ function meshes(o: Object3D): Mesh[] {
 
 describe("the vendored models", () => {
   it("are exactly the catalogue's, besides City Edit's tree", () => {
-    expect(files.map((f) => f.replace(/\.glb$/, "")).sort()).toEqual(Object.keys(MODELS).filter((n) => n !== "city-tree").sort());
+    expect(files.map((f) => f.replace(/\.glb$/, "")).sort()).toEqual(Object.keys(MODELS).filter((n) => !n.startsWith("city-tree")).sort());
   });
 
   it("each stay under 40 KB, and 250 KB in all", () => {
@@ -345,5 +345,34 @@ describe("clay courts (2026-11-16)", () => {
     expect(m.COURTS.clay.surface).not.toBe(m.COURTS.tennis.surface);
     expect(m.COURTS.tennis.surface).toBe("#447eaf");
     expect(m.COURTS.clay.lines).toEqual(m.COURTS.tennis.lines); // the same court
+  });
+});
+
+describe("City Edit's tree in a proposal, at the map's own levels of detail", () => {
+  // a kit whose three tree models have arrived: each a mesh named for its level
+  const kitWithTrees = () => {
+    const kit = new ModelKit();
+    kit.onError = () => {};
+    const made = (name: string) => { const m = new Mesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial()); m.name = name; const g = new Group(); g.add(m); return g; };
+    const real = kit.get.bind(kit);
+    kit.get = (name) => (name === "city-tree" ? made("full") : name === "city-tree-medium" ? made("medium") : name === "city-tree-low" ? made("low") : real(name));
+    return kit;
+  };
+  const levelsOf = (o: Object3D) => { const out: { distance: number; name: string }[][] = []; o.traverse((c) => { if ((c as LOD).isLOD) out.push((c as LOD).levels.map((l) => ({ distance: l.distance, name: l.object.children[0]!.name }))); }); return out; };
+  it("a tree-lined street's trees: the original nearer than 100 m, the medium model to 300 m, the low one beyond", () => {
+    const coords: [number, number, number][] = [[0, 0, 10], [10, 0, 10], [20, 0, 10], [30, 0, 10]];
+    const lods = levelsOf(laneStrip(kitWithTrees(), coords, 1.5, "add-tree-lined-street", "#3a7"));
+    expect(lods.length).toBeGreaterThan(1);
+    for (const l of lods) expect(l).toEqual([{ distance: 0, name: "full" }, { distance: 100, name: "medium" }, { distance: 300, name: "low" }]);
+  });
+  it("a tree on its own, the same", () => {
+    expect(levelsOf(pointObject(kitWithTrees(), "add-tree", 6, "circle"))).toEqual([[{ distance: 0, name: "full" }, { distance: 100, name: "medium" }, { distance: 300, name: "low" }]]);
+  });
+  it("stands in a box while any of the three is still loading", () => {
+    const kit = new ModelKit(); kit.onError = () => {};
+    const g = pointObject(kit, "add-tree", 6, "circle");
+    let standIn = false; g.traverse((o) => { if (o.userData.standIn) standIn = true; });
+    expect(standIn).toBe(true);
+    expect(levelsOf(g)).toEqual([]);
   });
 });
