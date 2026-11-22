@@ -63,8 +63,11 @@ export const MAX_SINK_M = 0.3;
 
 /** Feet wider than this either way make an object a pad or slab (a court, a pit, a plaza): it stands, it does not settle (m). */
 export const PAD_M = 3;
-/** The deepest a pad's skirt runs down to the ground at its lowest corner (m). */
-export const MAX_SKIRT_M = 4;
+/** The deepest a pad's skirt runs down to the ground at its lowest corner (m). It reaches the ground under any slope a
+ *  court or a plaza is likely to be put on: where it stopped short (at 4 m) the ground cut away under the pad's base
+ *  (the streets' and the terrain's cut, 50's mask) showed through as a hole under its downhill wall and behind its
+ *  uphill edge. */
+export const MAX_SKIRT_M = 12;
 /** How far a pad stands clear over the highest ground under it (m): the drawn ground may lie over the grid's heights
  *  an object stands by, by as much as the phone's coarser mesh (20-show-the-ground/31's PHONE_GROUND_ERROR_M, 5 cm),
  *  and a slab's top stands only 3 to 6 cm over its base. */

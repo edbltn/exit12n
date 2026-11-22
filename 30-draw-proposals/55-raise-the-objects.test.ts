@@ -71,11 +71,11 @@ describe("standOn", () => {
     expect(isPad([[-0.8, -0.3], [-0.8, 0.3], [0.8, -0.3], [0.8, 0.3]])).toBe(false); // a table's two pedestals
     expect(isPad([])).toBe(false);
   });
-  it("stands a pad at the ground at its centre at least, its skirt down to the lowest ground, at most 4 m, and PAD_CLEAR_M clear of the highest", () => {
+  it("stands a pad over the highest ground under it, its skirt down to the lowest, even down a bluff (the court of 2026-11-01: 7.95 m to 19.33 m under its corners)", () => {
     const s = standOn(bluff, -98, -116.9, court, 0);
-    expect(s.y).toBeGreaterThanOrEqual(12.89 + PAD_CLEAR_M - 1e-9);
-    expect(MAX_SKIRT_M).toBe(4);
-    expect(s.skirtM).toBeCloseTo(4, 6); // 12.89 − 7.95 = 4.94, capped
+    expect(s.y).toBeCloseTo(19.33 + PAD_CLEAR_M, 6);
+    expect(MAX_SKIRT_M).toBe(12);
+    expect(s.skirtM).toBeCloseTo(19.33 + PAD_CLEAR_M - 7.95, 6); // 11.43 m: under the cap, so the wall reaches the ground
     const gentle = standOn((x) => (x > 0 ? 9 : 10), 0, 0, court, 0);
     expect(gentle.y).toBeCloseTo(10 + PAD_CLEAR_M, 6);
     expect(gentle.skirtM).toBeCloseTo(1 + PAD_CLEAR_M, 6);
@@ -100,17 +100,15 @@ describe("standOn", () => {
     expect(s.skirtM).toBeCloseTo(0.8 + PAD_CLEAR_M, 6);
   });
   it("never stands a pad lower than the ground at its centre, nor holds a wall past MAX_SKIRT_M: on a cliff the uphill end still goes in", () => {
-    const s = standOn(bluff, -98, -116.9, court, 0);
-    expect(s.y).toBeGreaterThanOrEqual(12.89 - 1e-9);
-    expect(s.skirtM).toBeLessThanOrEqual(MAX_SKIRT_M + 1e-9);
-    // 3.66 m over the pad's width: the whole slope fits a wall of 4 m, so the pad is clear of the hill everywhere
+    // 3.66 m over the pad's width: the wall reaches the ground, the pad is clear of the hill everywhere
     const steady = standOn((x) => 0.2 * x, 0, 0, court, 0);
     expect(steady.y).toBeCloseTo(0.2 * 9.15 + PAD_CLEAR_M, 6);
     expect(steady.skirtM).toBeCloseTo(0.2 * 18.3 + PAD_CLEAR_M, 6);
-    // 5.5 m over its width does not: the wall stops at 4 m, the pad stays 4 m over the lowest ground, the top of its slope goes in
-    const steep = standOn((x) => 0.3 * x, 0, 0, court, 0);
-    expect(steep.skirtM).toBeCloseTo(MAX_SKIRT_M, 6);
-    expect(steep.y).toBeCloseTo(0.3 * -9.15 + MAX_SKIRT_M + PAD_CLEAR_M, 6);
+    // 14.6 m over its width: the wall stops at MAX_SKIRT_M, the pad stays that far over the lowest ground, the top of its slope goes in
+    const cliff = standOn((x) => 0.8 * x, 0, 0, court, 0);
+    expect(cliff.skirtM).toBeCloseTo(MAX_SKIRT_M, 6);
+    expect(cliff.y).toBeCloseTo(0.8 * -9.15 + MAX_SKIRT_M + PAD_CLEAR_M, 6);
+    expect(cliff.y).toBeGreaterThanOrEqual(0);
   });
   it("settles furniture on its feet as before, with no skirt", () => {
     const s = standOn(bank, 0, 0, square(0.5), 0);
