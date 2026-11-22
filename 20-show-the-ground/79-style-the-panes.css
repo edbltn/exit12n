@@ -73,7 +73,7 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-row[data-kind="value"] .key { flex: none; width: var(--pane-key, 9ch); color: var(--ink); }
 .pane-row[data-kind="value"] .val { flex: 1; min-width: 0; color: var(--ink-strong); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 /* a plain value (a name, an email, a list of names) is one line, cut; a field, a choice or a button is whole */
-.pane-row[data-kind="value"] .val:not(:has(input, textarea, button, .btn, .segs, .pane-choice, .pane-stepper)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-row[data-kind="value"] .val:not(:has(input, textarea, button, .btn, .segs, .pane-choice, .pane-stepper, .description)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-row[data-kind="value"] .val .sub { display: block; font-size: var(--type-quiet); line-height: 1.45; color: var(--ink-quiet); }
 .pane-row[data-kind="value"] .val a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .pane-row[data-kind="value"]:has(.pane-field, .pane-choice, .pane-stepper, .btn) { align-items: center; padding-top: 0; padding-bottom: 0; }
@@ -175,7 +175,7 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
 .pane-row[data-kind="value"]:has(.type-button, .segs, input, textarea, .textbtn) { align-items: center; padding-top: 2px; padding-bottom: 2px; }
 .pane-row[data-kind="value"].note { align-items: baseline; }
 .pane-row[data-kind="value"] .val:has(> input[type="range"]), .pane-row[data-kind="value"] .val:has(> .grow) { display: flex; align-items: center; gap: var(--space-2); }
-.pane-row[data-kind="value"] .description { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-row[data-kind="value"] .description { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .pane-part.type-tree { margin: 0 0 var(--space-2) calc(var(--pane-key, 9ch) + var(--space-2)); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); }
 .pane-part.card-details > .pane-section:first-child { margin-top: var(--pane-gap); }
 .pane-part.card-details > .pane-section + .pane-section { margin-top: var(--pane-gap); }

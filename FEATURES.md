@@ -250,6 +250,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - No selectable text except proposal text (11/1): `user-select: none` on the page; only the note, a proposal's name,
   the hover card's names, the map labels and inputs select. staged. Verify: double-click the toolbar: nothing selects;
   the note's text does.
+- A proposal's note wraps (11/21, Eric: "it should instead wrap up to ~500 characters before truncating"): in the proposal
+  view it takes as many lines as it needs, a long word breaks, and only past `NOTE_SHOWN_CHARS` (500) is it cut at a word
+  boundary with an ellipsis, the whole note in its title. List rows (Top proposals, the strip's title) stay one line.
+  staged. Verify: a proposal with a 400-letter note at 390 and 1280 px: all of it shows and the vote line is in reach.
 
 ## Data, export and process
 - Notes per drawing, hide others', live refresh, divisive sort, GeoJSON export, site features
