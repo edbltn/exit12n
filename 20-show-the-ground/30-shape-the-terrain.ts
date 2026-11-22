@@ -276,8 +276,7 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
 
     // A tile partly in the hole or off the board keeps only what is drawn: on Exit 12N's rotated board a third of the
     // inner grid's laid vertices were off it, 12 MB of a phone's GPU memory (2026-11-21). The lattice order stays.
-    let slot: Int32Array | null = null, keptGrid = gridVertices, P = pos, N = nrm;
-    if (holed && !keepAll) keptGrid = 0;
+    let slot: Int32Array | null = null, keptGrid = gridVertices, kept = count;
     if (holed && !keepAll) {
       const used = new Uint8Array(count);
       for (const s of strides) { const a = indexFor[s]!.array; for (let q = 0; q < a.length; q++) used[a[q]!] = 1; }
@@ -287,9 +286,9 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
       }
       slot = new Int32Array(count).fill(-1);
       let k = 0;
+      keptGrid = 0;
       for (let i = 0; i < count; i++) if (used[i]) { slot[i] = k++; if (i < gridVertices) keptGrid = k; }
-      P = new Float32Array(3 * k); N = new Int16Array(3 * k);
-      for (let i = 0; i < count; i++) { const j = slot[i]!; if (j < 0) continue; P.set(pos.subarray(3 * i, 3 * i + 3), 3 * j); N.set(nrm.subarray(3 * i, 3 * i + 3), 3 * j); }
+      kept = k;
       for (const s of strides) {
         const a = indexFor[s]!.array, out = new Uint16Array(a.length);
         for (let q = 0; q < a.length; q++) out[q] = slot[a[q]!]!;
@@ -298,17 +297,28 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
     }
     // 16 bits a value: each vertex's column and row in the tile, and its height in HEIGHT_STEP_M steps about the tile's
     // middle height; the mesh's matrix makes them metres. The lattice is linear in x and y, so the columns are exact.
+    // One pass over the kept vertices each (plain index arithmetic: this runs for every tile before the first frame).
     let lo = Infinity, hi = -Infinity;
-    for (let i = 1; i < P.length; i += 3) { lo = Math.min(lo, P[i]!); hi = Math.max(hi, P[i]!); }
+    for (let i = 0; i < count; i++) {
+      if (slot && slot[i]! < 0) continue;
+      const h = pos[3 * i + 1]!;
+      if (h < lo) lo = h;
+      if (h > hi) hi = h;
+    }
     const heightBase = Number.isFinite(lo) ? Math.fround((lo + hi) / 2) : 0;
     // with room for a lowering under the streets well below the tile's lowest vertex (HEIGHT_ROOM_M each way)
     const heightStep = Math.max(HEIGHT_STEP_M, (hi - lo + 2 * HEIGHT_ROOM_M) / 65000);
     const dxT = nc > 1 ? (xs[c0 + nc - 1]! - xs[c0]!) / (nc - 1) : 1, dyT = nr > 1 ? (ys[r0 + nr - 1]! - ys[r0]!) / (nr - 1) : 1;
-    const Q = new Int16Array(P.length);
-    for (let j = 0, n = P.length / 3; j < n; j++) {
-      Q[3 * j] = Math.round((P[3 * j]! - xs[c0]!) / dxT);
-      Q[3 * j + 1] = Math.round((P[3 * j + 1]! - heightBase) / heightStep);
-      Q[3 * j + 2] = Math.round((-P[3 * j + 2]! - ys[r0]!) / dyT);
+    const x0 = xs[c0]!, y0 = ys[r0]!;
+    const Q = new Int16Array(3 * kept), N = slot ? new Int16Array(3 * kept) : nrm;
+    for (let i = 0; i < count; i++) {
+      const j = slot ? slot[i]! : i;
+      if (j < 0) continue;
+      const a = 3 * i, b = 3 * j;
+      Q[b] = Math.round((pos[a]! - x0) / dxT);
+      Q[b + 1] = Math.round((pos[a + 1]! - heightBase) / heightStep);
+      Q[b + 2] = Math.round((-pos[a + 2]! - y0) / dyT);
+      if (slot) { N[b] = nrm[a]!; N[b + 1] = nrm[a + 1]!; N[b + 2] = nrm[a + 2]!; }
     }
     const geo = new BufferGeometry();
     geo.setAttribute("position", new BufferAttribute(Q, 3));
