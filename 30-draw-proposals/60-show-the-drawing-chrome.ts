@@ -803,7 +803,6 @@ export class DrawingChrome {
       input.addEventListener("keydown", (e) => this.onSearchKey(e));
     }
     this.renderList();
-    this.placePresets();
   }
   /** Add's list hangs under its button on a desk, moved left as far as it must to be all on the screen (63's keepOnScreen:
    *  on an iPad the button is at the bar's end and the list ran off the right edge); a phone's list is the sheet. */
@@ -812,7 +811,9 @@ export class DrawingChrome {
     const button = document.getElementById("tool-add");
     if (!button || onAPhone()) { this.presets.style.left = ""; return; }
     const gutter = parseFloat(getComputedStyle(this.presets).getPropertyValue("--float-gutter")) || 10;
-    this.presets.style.left = `${keepOnScreen(button.getBoundingClientRect().left, this.presets.getBoundingClientRect().width, window.innerWidth, gutter)}px`;
+    // (it ends left of the map's buttons, which stand at the right edge)
+    const cluster = document.getElementById("map-cluster")?.getBoundingClientRect(), right = cluster && cluster.width ? cluster.left : window.innerWidth;
+    this.presets.style.left = `${keepOnScreen(button.getBoundingClientRect().left, this.presets.getBoundingClientRect().width, right, gutter)}px`;
   }
   private typeRow(n: PresetNode, counts: Map<string, number>, trail = ""): string {
     const id = n.typeId!, on = !n.suggest && id === this.tool.style.typeId;
@@ -862,6 +863,7 @@ export class DrawingChrome {
     const activeNode = this.active ? this.nodeOf(this.active) : null;
     input?.setAttribute("aria-activedescendant", activeNode ? rowId(activeNode) : "");
     if (activeNode) document.getElementById(rowId(activeNode))?.scrollIntoView({ block: "nearest" });
+    this.placePresets();   // (a search makes the list another width: it is placed again)
   }
   private openGroup(key: string, close = false): void {
     const next = close ? pathTo(TREE, key).slice(0, -1) : pathTo(TREE, key);

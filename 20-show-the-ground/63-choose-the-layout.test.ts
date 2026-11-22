@@ -173,6 +173,10 @@ describe("what the middle sizes showed (the fault finder's list of 11/22), each 
     expect(rule(page, "body[data-one-bar] #presets")).toContain("max-height: calc(100vh - var(--windows-top, 78px) - var(--float-gutter) - var(--scale-strip))");
     expect(rule(page, "body[data-one-bar] #presets #preset-list")).toContain("min-height: 0");
   });
+  it("ends Add's list left of the map's buttons on a narrow desk (from 700 to 900 px with a mouse it lay over them)", () => {
+    expect(rule(page, "body[data-one-bar] #presets")).toContain("max-width: calc(100vw - 3 * var(--float-gutter) - var(--bar-control))");
+    expect(rule(page, "body[data-one-bar] #presets :is(#preset-list.columns, #preset-list.found)")).toContain("width: min(620px, calc(100vw - 3 * var(--float-gutter) - var(--bar-control) - 2 * var(--space-3)))");
+  });
   it("lets the first tip's phrases wrap in the narrow room beside an iPad mini's window, never past the screen's edge", () => {
     expect(rule(panes, "body[data-one-bar] .camera-tip .nowrap")).toContain("white-space: normal");
   });

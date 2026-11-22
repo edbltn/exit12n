@@ -607,7 +607,10 @@ try {
   for (const r of records.filter((r) => r.pass === "live" && r.boxes)) {
     const f = fresh.get(at(r)); if (!f) continue;
     // (the ruler's length is the camera's zoom and the strip's height is which suggestion came up: neither is the layout's; their place is)
-    const same = (k, a, b) => (k === "ruler" ? Math.abs(a[0] - b[0]) <= 1.5 && Math.abs(a[1] + a[3] - b[1] - b[3]) <= 1.5 : k === "strip" ? [0, 1, 2].every((i) => Math.abs(a[i] - b[i]) <= 1.5) : a.every((v, i) => Math.abs(v - b[i]) <= 1.5));
+    // (what hangs under the strip moves with it: where the strip is another height, its top follows and is not compared)
+    const stripMoved = Math.abs((f.boxes.strip?.[3] ?? 0) - (r.boxes.strip?.[3] ?? 0)) > 1.5 || !f.boxes.strip !== !r.boxes.strip;
+    const hung = new Set(["window", "add", "eye", "several", "says", "status"]);
+    const same = (k, a, b) => (stripMoved && hung.has(k) ? [0, 2, 3].every((i) => Math.abs(a[i] - b[i]) <= 1.5) : k === "ruler" ? Math.abs(a[0] - b[0]) <= 1.5 && Math.abs(a[1] + a[3] - b[1] - b[3]) <= 1.5 : k === "strip" ? [0, 1, 2].every((i) => Math.abs(a[i] - b[i]) <= 1.5) : a.every((v, i) => Math.abs(v - b[i]) <= 1.5));
     const differ = Object.keys({ ...f.boxes, ...r.boxes }).filter((k) => !f.boxes[k] || !r.boxes[k] || !same(k, f.boxes[k], r.boxes[k]));
     if (differ.length || f.view !== r.view) r.faults.push({ kind: "half state", what: `resized to this size, not as when opened at it: ${[...(f.view !== r.view ? ["the view"] : []), ...differ].join(", ")}`, detail: differ.map((k) => `${k} opened ${JSON.stringify(f.boxes[k] ?? null)} resized ${JSON.stringify(r.boxes[k] ?? null)}`).join("; ").slice(0, 300) });
   }

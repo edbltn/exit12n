@@ -103,6 +103,9 @@ body:not([data-one-bar]) .toolbar { min-width: 0; }
 @media (min-width: 700px) {
   body[data-one-bar] #presets { max-height: calc(100vh - var(--windows-top, 78px) - var(--float-gutter) - var(--scale-strip)); }   /* (and above the ruler, as the window) */
   body[data-one-bar] #presets #preset-list { min-height: 0; flex: 0 1 auto; }
+  /* and left of the map's buttons, which stand at the right edge (from 700 to 900 px it lay over them) */
+  body[data-one-bar] #presets { max-width: calc(100vw - 3 * var(--float-gutter) - var(--bar-control)); }
+  body[data-one-bar] #presets :is(#preset-list.columns, #preset-list.found) { width: min(620px, calc(100vw - 3 * var(--float-gutter) - var(--bar-control) - 2 * var(--space-3))); }
 }
 body:not([data-one-bar]) .toolbar #tools { min-width: 0; flex: 0 1 auto; }
 body:not([data-one-bar]) .toolbar .tool.add { flex-shrink: 1; min-width: 120px; }   /* (its 210 px width stays the basis: it shrinks only where the bar is short of room) */
