@@ -13,6 +13,7 @@ import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { FEATURES } from "./12-know-the-area";
 import { doRow, dressRow, sectionHtml, valueRow } from "./78-build-a-pane";
+import { askAreYouSure, type SureWords } from "./82-ask-are-you-sure";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
 const ACCOUNT_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="5.5" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
@@ -95,7 +96,8 @@ export function typedOver(field: Typed | null, saved: string): Typed | null {
  *  reveal / edit my name and see my votes"). Signed out, where the server can sign in, it starts with the view's one
  *  primary action, Sign in with Google (and says nothing of why: "that's obvious / implied"); then You: my name, a field
  *  that changes it here (Save shows once it differs), and signed in my email; then the place my votes are stood in (86
- *  draws that list: it was Mine's, and Mine's address lands here); and signed in, Account: Log out; then, for the
+ *  draws that list: it was Mine's, and Mine's address lands here); then Account: Log out, signed in or a name only (Eric,
+ *  11/22: an account's ends its session; either way the browser loads again as a new visitor); then, for the
  *  admin alone, the place of the Admin section (85 draws it: "it's just my account panel if it's me"). */
 export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name: string; email: string | null; admin: boolean }): string {
   const signIn = !o.signedIn && o.canSignIn ? `<div class="pane-actions peek-keep" id="sign-in-action"><button type="button" class="btn primary wide" id="panel-sign-in-button">Sign in with Google</button></div>` : "";
@@ -104,12 +106,31 @@ export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name
     // a session from before the address was kept has none, and the admin's section needs it: say so rather than show nothing
     o.signedIn ? valueRow({ key: "Email", valueHtml: o.email ? escapeHtml(o.email) : "Not kept. Sign in again to keep it.", id: "account-email" }) : "",
   ] });
-  const account = o.signedIn ? sectionHtml({ label: "Account", id: "account-actions", rows: [
-    doRow({ id: "log-out", label: "Log out", attrs: `title="Sign out on this browser"` }),
-  ] }) : "";
+  // Log out for everyone (Eric, 11/22): an account's ends its session; a name only's starts this browser as a new visitor
+  const account = sectionHtml({ label: "Account", id: "account-actions", rows: [o.signedIn
+    ? doRow({ id: "log-out", label: "Log out", attrs: `title="Sign out on this browser"` })
+    : doRow({ id: "log-out-name", label: "Log out", attrs: `title="Start as a new visitor on this browser: what you placed and voted for stays"` })] });
   // the admin's own section, last: 85 fills this place (the mode's switch, the turns, Show every proposal, Debug)
   const admin = o.signedIn && o.admin ? `<div class="pane-part" id="account-admin"></div>` : "";
   return `${signIn}${you}<div class="pane-part" id="account-votes"></div>${account}${admin}`;
+}
+
+/** What a name only's Log out asks first (x12-shepherd-3 for Eric, 11/22): a mistaken tap would lose this browser's hold on
+ *  what was placed under that name for good. Stay is the safe answer. */
+export const LOG_OUT_SURE: SureWords = { question: "Log out?", line: "What you placed and voted stays on the map, but this browser can no longer change or undo it.", yes: "Log out", no: "Stay" };
+/** Whether to go on with Log out: a signed-in account at once (signing in again brings everything back); a name only by
+ *  its answer to LOG_OUT_SURE. */
+export function mayLogOut(signedIn: boolean, ask: (words: SureWords) => Promise<boolean> = askAreYouSure): Promise<boolean> {
+  return signedIn ? Promise.resolve(true) : ask(LOG_OUT_SURE);
+}
+
+/** Where the page goes after Log out: here, without ?name= (it would name the new visitor after the one who left), the
+ *  local stand-in's ?fakeSub= and ?fakeEmail= (an address that carries them signs in again by itself) or a fragment. */
+export function afterLogOut(href: string): string {
+  const url = new URL(href);
+  for (const k of ["name", "fakeSub", "fakeEmail"]) url.searchParams.delete(k);
+  url.hash = "";
+  return url.href;
 }
 
 export function signInPromptHtml(): string { return `<button type="button" class="textbtn primary" id="prompt-sign-in">Sign in</button>`; }
@@ -199,8 +220,10 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
       field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveHere(); } else if (e.key === "Escape") { e.stopPropagation(); field.value = people.myName; save.hidden = true; } });
       save.addEventListener("click", saveHere);
       host.querySelector("#panel-sign-in-button")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
-      // identity never changes under a running page: after signing out the page reloads, a clean anonymous browser
-      host.querySelector("#log-out")?.addEventListener("click", () => { people.signOut(here()).then((logout) => { if (logout) location.assign(logout); else location.reload(); }, (e: unknown) => app.report(e, "Logging out")); });
+      // identity never changes under a running page: after logging out the page loads again, a new visitor's
+      for (const b of host.querySelectorAll("#log-out, #log-out-name")) b.addEventListener("click", () => {
+        void mayLogOut(b.id === "log-out").then((go) => { if (go) return people.logOut(afterLogOut(here())).then((logout) => location.assign(logout ?? afterLogOut(here()))); }).catch((e: unknown) => app.report(e, "Logging out"));
+      });
       window.dispatchEvent(new Event("exit12n-account-drawn")); // 86 stands the list of my votes in its place
       return true;
     };

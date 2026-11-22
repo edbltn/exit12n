@@ -5,8 +5,8 @@
 // someone who never chose. The votes API keeps the chosen names (48-know-the-people.py);
 // `People` reads them and names a drawing's author and the people for it, and `NamedStore`
 // fills those names into every submission a store hands out.
-import { identifyTheVoter, keepSession, rotateTheVoter } from "./30-identify-the-voter";
-import { API_BASE, callTheApi } from "./40-store-through-the-api";
+import { forgetThisBrowser, identifyTheVoter, keepSession, keptSession, rotateTheVoter } from "./30-identify-the-voter";
+import { API_BASE, FETCH_TIMEOUT_MS, callTheApi } from "./40-store-through-the-api";
 import type { Submission, SubmissionStore } from "./20-describe-a-submission";
 import { z } from "zod";
 
@@ -178,6 +178,26 @@ export class People {
       return `${this.base}/auth/fake?${new URLSearchParams({ ticket, returnTo, sub: q.get("fakeSub") ?? `local-${this.myId}`, name: this.myName, ...(email ? { email } : {}) })}`;
     }
     return `${this.base}/auth/login?${new URLSearchParams({ ticket, returnTo, ...(via ? { connection: via } : {}) })}`;
+  }
+  /** Log out (Eric, 11/22), for an account and for a name only alike: a session this browser holds is ended on the server
+   *  (whether or not the page learnt it was signed in; a server that cannot be reached leaves its hash to expire: the
+   *  token is gone from here either way); then this browser forgets who it was (forgetThisBrowser), so the next load is a
+   *  new visitor's. Nothing is deleted: an account's proposals and votes come back when it signs in again; a name's stay
+   *  on the map under that name. The request is a plain fetch, not callTheApi: an expired session's 401 there would set
+   *  off the page's own reload (SESSION_ENDED) beside this one's navigation. The Auth0 logout URL when one is configured
+   *  (it is not: signing out here signs nobody out of Google). */
+  async logOut(returnTo: string): Promise<string | null> {
+    let logoutUrl: string | null = null;
+    const token = keptSession();
+    if (token) {
+      try {
+        const r = await fetch(`${this.base}/auth/logout?${new URLSearchParams({ returnTo })}`, { method: "POST", headers: { "X-Voter-Id": this.voterId, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (r.ok) logoutUrl = logoutSchema.parse(await r.json()).logoutUrl;
+      } catch (e) { console.warn("Ending the session on the server", e); }
+    }
+    forgetThisBrowser();
+    this.signedIn = false;
+    return logoutUrl;
   }
   /** Untie this browser from the account; the Auth0 logout URL when one is configured. */
   async signOut(returnTo: string): Promise<string | null> {
