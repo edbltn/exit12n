@@ -79,8 +79,20 @@ const MINUS = svg(`<path d="M3 9h12" stroke="currentColor" stroke-width="1.6" fi
 const HOME = svg(`<path d="M2.5 8.5 9 3l6.5 5.5M4.5 7.5V15h3.5v-4h2v4h3.5V7.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
 /** Three lines: the hamburger. */
 const MENU = svg(`<path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/>`);
-/** City Edit's compact CITY-over-EDIT crossword mark. */
-const CITY_EDIT = `<svg viewBox="0 0 72 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4">${[0,18,36,54].map((x) => `<rect x="${x + 1}" y="1" width="16" height="16"/><rect x="${x + 1}" y="23" width="16" height="16"/>`).join("")}</g><g fill="currentColor" font-family="ui-monospace,monospace" font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central"><text x="9" y="9">C</text><text x="27" y="9">I</text><text x="45" y="9">T</text><text x="63" y="9">Y</text><text x="9" y="31">E</text><text x="27" y="31">D</text><text x="45" y="31">I</text><text x="63" y="31">T</text></g></svg>`;
+/** The mark's letters, each drawn in a 16-unit box with its middle at (8, 8) and about 7 wide by 7 tall (Eric, 2026-11-22: the
+ *  letters stood stuck to the top of their boxes on his iPad). They were text with dominant-baseline="central", which WebKit
+ *  ignores: the baseline sat at the box's middle and the letter hung above it, and the font's own height varied from one
+ *  device to the next. Drawn shapes have no font and no baseline, so they sit in the middle everywhere. */
+export const LOGO_GLYPHS: Record<string, string> = {
+  C: "M11.5 4.5H4.5V11.5H11.5",
+  I: "M5.5 4.5H10.5M8 4.5V11.5M5.5 11.5H10.5",
+  T: "M4.5 4.5H11.5M8 4.5V11.5",
+  Y: "M4.5 4.5L8 8L11.5 4.5M8 8V11.5",
+  E: "M11.5 4.5H4.5V11.5H11.5M4.5 8H10.5",
+  D: "M4.5 4.5H7.5Q11.5 4.5 11.5 8Q11.5 11.5 7.5 11.5H4.5Z",
+};
+/** City Edit's compact CITY-over-EDIT crossword mark: eight boxes, a letter drawn in the middle of each. */
+export const CITY_EDIT = `<svg viewBox="0 0 72 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4">${[0,18,36,54].map((x) => `<rect x="${x + 1}" y="1" width="16" height="16"/><rect x="${x + 1}" y="23" width="16" height="16"/>`).join("")}</g><g stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter">${["CITY", "EDIT"].map((word, row) => [...word].map((letter, i) => `<path data-letter="${letter}" transform="translate(${1 + 18 * i} ${row ? 23 : 1})" d="${LOGO_GLYPHS[letter]}"/>`).join("")).join("")}</g></svg>`;
 
 export function installCityMark(toolbar: HTMLElement): HTMLAnchorElement {
   const existing = toolbar.querySelector<HTMLAnchorElement>("#city-edit");
