@@ -179,7 +179,7 @@ export interface OtherHere { id: string; name: string; net: number; color: strin
 /** The "Other proposals" rows: each a button that selects that drawing; "" when there is none. */
 export function othersHereHtml(others: readonly OtherHere[], as: CardStyle = "card"): string {
   if (!others.length) return "";
-  if (as === "pane") return sectionHtml({ label: "Other proposals here", id: "others-here", rows: others.map((o) => proposalRow({ cls: "other", attrs: `data-id="${escapeHtml(o.id)}" title="Select it"`, color: o.color, name: o.name, count: `${o.net > 0 ? "+" : ""}${o.net}` })) });
+  if (as === "pane") return sectionHtml({ label: "Other proposals here", id: "others-here", rows: others.map((o) => proposalRow({ cls: "other", attrs: `data-id="${escapeHtml(o.id)}" title="Open it"`, color: o.color, name: o.name, count: `${o.net > 0 ? "+" : ""}${o.net}` })) });
   const rows = others.map((o) => `<button type="button" class="row other" data-id="${escapeHtml(o.id)}" title="Select it"><span class="swatch" style="background:${escapeHtml(o.color)}"></span><span class="name">${escapeHtml(o.name)}</span><span class="n net">${o.net > 0 ? "+" : ""}${o.net}</span></button>`).join("");
   return `<div class="group others-here" id="others-here"><div class="eyebrow">Other proposals</div><div class="rows list">${rows}</div></div>`;
 }

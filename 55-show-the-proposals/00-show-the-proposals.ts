@@ -109,7 +109,7 @@ export function showTheProposals(app: App, ground: Ground, opts: ProposalViewOpt
     const a = document.createElement("a");
     a.href = `${API_BASE}/export.geojson`; a.download = "exit12n-drawings.geojson"; a.click();
   }, 6);
-  exportRow.title = "Every drawing with its votes, lon/lat, for QGIS";
+  exportRow.title = "Every proposal with its votes, lon/lat, for QGIS";
 
   /** Every drawing on the map, the hidden ones too (the Proposals list's rows). */
   let listed: Submission[] = [];
