@@ -207,7 +207,7 @@ describe("the joint view on a phone (Eric, 11/21: \"the multi-selection linked p
     const html = jointViewHtml({ rows: [...three], note: null, allVoted: false, circle: false });
     for (const n of ["Bench by the water", "Tree", "Community garden"]) expect(html).toContain(n);
     expect(html.match(/data-member="/g)).toHaveLength(3);
-    expect(html).toMatch(/>\+2<[\s\S]*>linked</);
+    expect(html).toMatch(/>\+2<[\s\S]*>1 linked</);
     expect(html).toMatch(/id="joint-total"[\s\S]*>\+1</);   // +2 + 0 − 1
   });
   it("the total is the members' counts summed, for two as for three", () => {
