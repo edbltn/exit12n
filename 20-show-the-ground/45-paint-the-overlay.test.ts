@@ -97,3 +97,18 @@ describe("Overlay.layer: the canvas and its texture", () => {
     expect(drawings.texture.premultiplyAlpha).toBe(false);
   });
 });
+
+describe("Overlay.uniformOf: a layer is made only when something paints it", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("gives a clear 1 x 1 texture until the layer is made, then the layer's own, without a new uniform", () => {
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({}) }) });
+    const overlay = new Overlay([0, 0, 1000, 2000], 2048);
+    const u = overlay.uniformOf("features");
+    expect(overlay.layers.size).toBe(0);
+    expect(u.value).toBe(Overlay.blank);
+    expect([Overlay.blank.image.width, Overlay.blank.image.height]).toEqual([1, 1]);
+    expect(Array.from(Overlay.blank.image.data as Uint8Array)).toEqual([0, 0, 0, 0]);
+    const layer = overlay.layer("features", 4096);
+    expect(u.value).toBe(layer.texture);
+  });
+});

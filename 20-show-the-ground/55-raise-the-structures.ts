@@ -244,7 +244,8 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     const piers = pierMesh(piersOn, h);
     if (piers.mesh) layers.piers.add(piers.mesh);
     const features = [...site.features, ...digitised];
-    outlineTheSite(overlay.layer("features"), layers.features, features, landmarks, h, new Set(digitised));
+    // the features layer is made only for a digitisation to stroke (none on Exit 12N: 14 MB of a phone's memory, empty)
+    if (digitised.length || overlay.layers.has("features")) outlineTheSite(overlay.layer("features"), layers.features, features, landmarks, h, new Set(digitised));
 
     out.site = site;
     out.counts = {

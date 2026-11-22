@@ -8,7 +8,7 @@
 // Two signed distance fields drive the shading (metres to the easement's outline and to the
 // neighbourhood's, negative inside), coarse in a texture; near an edge the shaders measure the
 // exact distance from the outlines' own segments, handed to them in a second texture.
-import { DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, NearestFilter, RGBAFormat, RGFormat } from "three";
+import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, RGBAFormat, RGFormat } from "three";
 import { nearbyEdgeField } from "./26-measure-nearby-edges";
 import type { GroundGrid } from "./20-load-the-ground";
 import { COMPACT_STARTUP, GROUND_DATA_URL, fetchJson, regionFileSchema, type Bounds, type Landmark, type RegionFile, type XY } from "./15-read-the-data-files";
@@ -176,9 +176,7 @@ export class Region {
     // Half floats: half the bytes of floats (4 MB at 1024², not 8), and a format every WebGL2 phone filters without an
     // extension. They hold a distance to under a centimetre inside 16 m and to 0.05 % beyond; the shaders measure
     // exactly from the outlines' own segments inside 14 m, so the coarse field only has to say which side and how far.
-    const half = new Uint16Array(field.data.length);
-    for (let k = 0; k < half.length; k++) half[k] = DataUtils.toHalfFloat(field.data[k]!);
-    const tex = new DataTexture(half, field.size, field.size, RGFormat, HalfFloatType);
+    const tex = new DataTexture(halfFloats(field.data), field.size, field.size, RGFormat, HalfFloatType);
     tex.magFilter = tex.minFilter = LinearFilter;
     tex.needsUpdate = true;
     return tex;
@@ -193,6 +191,23 @@ export class Region {
     for (let k = 0; k < size * size; k++) { data[2 * k] = ease[k]!; data[2 * k + 1] = hood[k]!; }
     return { data, size };
   }
+}
+
+/** Floats as half floats (IEEE binary16, rounded to nearest), in one pass over their bits: three's DataUtils.toHalfFloat
+ *  is a call per value, and the distance field's 2 M values took about a third of a second that way on a phone's CPU. */
+export function halfFloats(data: Float32Array): Uint16Array<ArrayBuffer> {
+  const bits = new Uint32Array(data.buffer, data.byteOffset, data.length), out = new Uint16Array(data.length);
+  for (let i = 0; i < bits.length; i++) {
+    const x = bits[i]!, sign = (x >>> 16) & 0x8000, e = (x >>> 23) & 0xff, m = x & 0x7fffff;
+    let h: number;
+    if (e === 0xff) h = 0x7c00 | (m ? 0x200 : 0); // infinity, not a number
+    else if (e >= 143) h = 0x7c00; // beyond 65504: infinity
+    else if (e >= 113) h = Math.min(0x7c00, (((e - 112) << 10) | (m >>> 13)) + ((m >>> 12) & 1)); // normal, rounded (a carry steps the exponent)
+    else if (e >= 102) { const full = m | 0x800000, shift = 126 - e; h = (full >>> shift) + ((full >>> (shift - 1)) & 1); } // subnormal
+    else h = 0;
+    out[i] = sign | h;
+  }
+  return out;
 }
 
 /** The shaders walk at most this many edges each (40-drape-the-ortho's loop bound), laid EDGE_ROW to a texture row. */

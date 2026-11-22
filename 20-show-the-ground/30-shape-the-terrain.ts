@@ -27,6 +27,8 @@ export interface TileOptions {
   /** Cells either side for the central-difference normals (the hillshade's footprint). */
   normalSpan?: number;
   tileCells?: number;
+  /** Keep every vertex of a tile partly in the hole or off the board (the tests' reference; the map keeps only the drawn). */
+  keepAll?: boolean;
 }
 
 /** The tiles laid for one grid, and where its vertices are: column c at x0 + c·dx, row r at y0 + r·dy (local metres). */
@@ -64,14 +66,19 @@ export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike
           if (!t) continue;
           const ci = c - t.c0, ri = r - t.r0;
           if (ci < 0 || ri < 0 || ci >= t.nc || ri >= t.nr) continue;
-          const pos = (t.mesh.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, i = ri * t.nc + ci;
-          if (pos[i * 3 + 1]! <= target) continue;
+          const pos = (t.mesh.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, li = ri * t.nc + ci;
+          const i = t.slot ? t.slot[li]! : li;
+          if (i < 0 || pos[i * 3 + 1]! <= target) continue;
           pos[i * 3 + 1] = target;
           hit = true;
           dirty.add(t);
           // its skirt's vertices: north, south, west, east, after the grid's own
           const skirts = [ri === 0 ? ci : -1, ri === t.nr - 1 ? t.nc + ci : -1, ci === 0 ? 2 * t.nc + ri : -1, ci === t.nc - 1 ? 2 * t.nc + t.nr + ri : -1];
-          for (const k of skirts) if (k >= 0) { const j = (t.gridVertices + k) * 3 + 1; pos[j] = Math.min(pos[j]!, target - SKIRT_M); }
+          for (const k of skirts) {
+            if (k < 0) continue;
+            const sv = t.slot ? t.slot[t.nc * t.nr + k]! : t.gridVertices + k;
+            if (sv >= 0) pos[sv * 3 + 1] = Math.min(pos[sv * 3 + 1]!, target - SKIRT_M);
+          }
         }
       }
       if (hit) lowered++;
@@ -121,6 +128,10 @@ export interface TerrainTile {
   verticesFor: Record<number, number>;
   /** The tile's own grid vertices come first; its skirt's vertices follow. */
   gridVertices: number;
+  /** A tile partly in the hole or off the board keeps only the vertices something draws (and those inside a drawn quad,
+   *  which the phone's coarsening reads): `slot` gives each lattice vertex (row · nc + column, then the skirt's, from
+   *  nc · nr on) its place in the kept vertices, or −1. Null where the tile keeps them all, in lattice order. */
+  slot: Int32Array | null;
   /** The stride drawn now. */
   stride: number;
   /** Its first column and row in the grid, and how many vertices it has each way. */
@@ -138,7 +149,7 @@ function samples(n: number, s: number): number[] {
 /** The tiles of one grid: vertices at cell centres (heights straight from the grid), normals by central
  *  differences, uv left to the shader (it is linear in x and y), and index buffers shared between the
  *  full-size tiles that have no hole in them. */
-export function terrainTiles(grid: GroundGrid, material: Material, { strides, hole, drop, normalSpan = 1, tileCells = TILE_CELLS }: TileOptions): TerrainTile[] {
+export function terrainTiles(grid: GroundGrid, material: Material, { strides, hole, drop, normalSpan = 1, tileCells = TILE_CELLS, keepAll = false }: TileOptions): TerrainTile[] {
   const { width, height } = grid.meta;
   const hts = grid.heights;
   // The local frame is linear in lat/lon, so a column's x and a row's y hold across the grid.
@@ -206,6 +217,8 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
     }
 
     const indexFor: Record<number, BufferAttribute> = {}, verticesFor: Record<number, number> = {};
+    /** The quads drawn at any stride in a holed tile (corner column, row, and size in cells): what is inside them stays. */
+    const drawnQuads: number[] = [];
     for (const s of strides) {
       const key = `${nc}x${nr}/${s}`;
       const have = holed ? undefined : shared.get(key);
@@ -215,6 +228,7 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
       for (let j = 0; j + 1 < rs.length; j++) for (let i = 0; i + 1 < cs.length; i++) {
         const ci = cs[i]!, ri = rs[j]!, dc = cs[i + 1]! - ci, dr = rs[j + 1]! - ri;
         if (holed && dropped(ci, ri, dc, dr)) continue;
+        if (holed) drawnQuads.push(ci, ri, dc, dr);
         const a = ri * nc + ci, b = a + dc, d = a + dr * nc, f = d + dc;
         // Two triangles per quad, wound counter-clockwise seen from above (+y): east is +x and the
         // next row is +z (south), so (a, d, b) has its normal up.
@@ -241,9 +255,31 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
       if (!holed) shared.set(key, { index, vertices });
     }
 
+    // A tile partly in the hole or off the board keeps only what is drawn: on Exit 12N's rotated board a third of the
+    // inner grid's laid vertices were off it, 12 MB of a phone's GPU memory (2026-11-21). The lattice order stays.
+    let slot: Int32Array | null = null, keptGrid = gridVertices, P = pos, N = nrm;
+    if (holed && !keepAll) keptGrid = 0;
+    if (holed && !keepAll) {
+      const used = new Uint8Array(count);
+      for (const s of strides) { const a = indexFor[s]!.array; for (let q = 0; q < a.length; q++) used[a[q]!] = 1; }
+      for (let q = 0; q < drawnQuads.length; q += 4) {
+        const ci = drawnQuads[q]!, ri = drawnQuads[q + 1]!, dc = drawnQuads[q + 2]!, dr = drawnQuads[q + 3]!;
+        for (let r = ri; r <= ri + dr; r++) used.fill(1, r * nc + ci, r * nc + ci + dc + 1);
+      }
+      slot = new Int32Array(count).fill(-1);
+      let k = 0;
+      for (let i = 0; i < count; i++) if (used[i]) { slot[i] = k++; if (i < gridVertices) keptGrid = k; }
+      P = new Float32Array(3 * k); N = new Int16Array(3 * k);
+      for (let i = 0; i < count; i++) { const j = slot[i]!; if (j < 0) continue; P.set(pos.subarray(3 * i, 3 * i + 3), 3 * j); N.set(nrm.subarray(3 * i, 3 * i + 3), 3 * j); }
+      for (const s of strides) {
+        const a = indexFor[s]!.array, out = new Uint16Array(a.length);
+        for (let q = 0; q < a.length; q++) out[q] = slot[a[q]!]!;
+        indexFor[s] = new BufferAttribute(out, 1);
+      }
+    }
     const geo = new BufferGeometry();
-    geo.setAttribute("position", new BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new BufferAttribute(nrm, 3, true));
+    geo.setAttribute("position", new BufferAttribute(P, 3));
+    geo.setAttribute("normal", new BufferAttribute(N, 3, true));
     const s0 = strides[strides.length - 1]!;
     geo.setIndex(indexFor[s0]!);
     geo.computeBoundingSphere();
@@ -252,7 +288,7 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
     const mesh = new Mesh(geo, material);
     mesh.name = `tile-${c0}-${r0}`;
     mesh.matrixAutoUpdate = false;
-    tiles.push({ mesh, box, indexFor, verticesFor, gridVertices, stride: s0, c0, r0, nc, nr });
+    tiles.push({ mesh, box, indexFor, verticesFor, gridVertices: keptGrid, slot, stride: s0, c0, r0, nc, nr });
   }
   if (width > 1 && height > 1) {
     LAID.push({ tiles, heights: hts, x0: xs[0]!, dx: (xs[width - 1]! - xs[0]!) / (width - 1), y0: ys[0]!, dy: (ys[height - 1]! - ys[0]!) / (height - 1), width, height, tileCells,

@@ -88,10 +88,11 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
   return {
     uOverlayBounds: { value: new Vector4(b[0], b[1], b[2], b[3]) },
     uDrawBounds: { value: new Vector4(...fineBounds) },
-    uDraw: { value: overlay.layer("drawings", 4096, fineBounds).texture },
-    uDrawWide: { value: overlay.layer("drawings-wide", 4096).texture },
-    uFeat: { value: overlay.layer("features", 4096).texture },
-    uCut: { value: overlay.layer(CUT_LAYER, CUT_PX, fineBounds).texture }, uCutBounds: { value: new Vector4(...fineBounds) },
+    // each layer is made by what first paints it (the drawings' painter, the site's outline); a clear texture until then
+    uDraw: overlay.uniformOf("drawings"),
+    uDrawWide: overlay.uniformOf("drawings-wide"),
+    uFeat: overlay.uniformOf("features"),
+    uCut: overlay.uniformOf(CUT_LAYER), uCutBounds: { value: new Vector4(...fineBounds) },
     uDist: { value: region.distanceTexture(distBounds, field.size, field) },
     uDistBounds: { value: new Vector4(...distBounds) },
     uEdges: { value: edges.texture }, uHoodSegs: { value: edges.hoodCount }, uEaseStart: { value: edges.easementStart }, uEaseSegs: { value: edges.easementCount },
