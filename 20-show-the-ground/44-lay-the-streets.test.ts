@@ -101,3 +101,12 @@ describe("sinksTheGround", () => {
     expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].filter(sinksTheGround)).toEqual([0, 1, 2, 3, 4, 7, 8, 9, 10, 11]);
   });
 });
+
+describe("the streets' polygon budget (Eric, 2026-11-21: \"more memory optimized by reducing polygon counts\")", () => {
+  it("ships Exit 12N's streets thinned: at most 470,000 surface and 90,000 marking triangles (445,986 and 84,760 on 2026-11-21)", () => {
+    const meta = (stem: string) => JSON.parse(readFileSync(new URL(`../15-scan-the-structures/data/${stem}.json`, import.meta.url), "utf8")) as { triangleCount: number; vertexCount: number };
+    expect(meta("surfaces-ground").triangleCount).toBeLessThanOrEqual(470_000);
+    expect(meta("surfaces-lines").triangleCount).toBeLessThanOrEqual(90_000);
+    expect(meta("surfaces-ground").vertexCount).toBeLessThanOrEqual(380_000);
+  });
+});

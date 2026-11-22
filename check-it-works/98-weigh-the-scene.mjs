@@ -46,9 +46,10 @@ export const VIEWS = [
 ];
 
 /** The budgets `--budget phone` holds the phone profile to (every proposal shown): what was measured on 2026-11-21
- *  after the night's memory work (133.14 MB, 54.13 and 57.42 MB, 877,331 triangles and 237 calls as opened), plus
- *  about 5 %. A layer added, a format widened or a mesh grown fails here before it reaches a phone. */
-export const BUDGETS = { phone: { gpu_mb: 140, textures_mb: 57, buffers_mb: 60.5, triangles_first_as_opened: 921000, calls_first_as_opened: 260 } };
+ *  after the night's memory work (79.45 MB, 26.44 and 31.41 MB, 476,991 triangles and 235 calls as opened; 173.53 MB,
+ *  81.37, 70.55, 877,331 and 237 before it), plus about 5 %. A layer made for nothing, a format widened, a mesh
+ *  grown or a thinning undone fails here before it reaches a phone. */
+export const BUDGETS = { phone: { gpu_mb: 84, textures_mb: 28, buffers_mb: 33.5, triangles_first_as_opened: 501000, calls_first_as_opened: 250 } };
 
 /** Bytes a pixel takes on a GPU by WebGL internal format (three-channel formats are padded to four: no phone GPU and
  *  no Metal has a 24-bit texture). */
