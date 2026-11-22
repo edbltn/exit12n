@@ -305,16 +305,21 @@ try {
     await page.mouse.move(r.x0, r.y0); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(r.x0 + ((r.x1 - r.x0) * i) / 8, r.y0 + ((r.y1 - r.y0) * i) / 8); await page.mouse.up();
     await page.waitForTimeout(500); await d.frames(2);
     const boxed = await d.ids(), boxedKinds = await kinds();
+    // what I place carries my +, so the window offers "Take back my votes" first; with those taken back it offers "Vote for all together", which links the mix
+    const firstButton = (await page.evaluate(() => document.getElementById("joint-all")?.textContent ?? "")).trim();
+    await page.evaluate(() => document.getElementById("joint-all")?.click());
+    await page.waitForFunction(() => document.getElementById("joint-all")?.textContent?.trim() === "Vote for all together", null, { timeout: 8000 }).catch(() => {});
+    await d.settle();
     await page.evaluate(() => document.getElementById("joint-all")?.click());
     await page.waitForFunction(() => window.exit12n.tools.joints().length > 0, null, { timeout: 8000 }).catch(() => {});
     await d.settle();
-    const linked = await page.evaluate(() => window.exit12n.tools.joints().map((j) => j.members.length));
+    const linked = await page.evaluate(() => window.exit12n.tools.joints().map((j) => ({ n: j.members.length, kinds: j.members.map((id) => window.exit12n.tools.submissions().find((s) => s.id === id)?.kind).sort().join("+") })));
     await d.shot("mixed-linked");
     await page.evaluate(() => { document.getElementById("group-mode-done")?.click() ?? (window.exit12n.state.groupMode = false); });
     const ok = lane.kind === "line" && same(ab, [A.id, lane.path]) && joint.view === "joint" && joint.rows === 2 && same(three, [A.id, lane.path, B.id]) && same(back, [A.id, B.id])
       && same(ba, [lane.path, A.id]) && t1.length === 1 && [lane.bench, lane.path].includes(t1[0]) && crowd && t3.length === 1 && t2.includes(t3[0])
-      && boxed.includes(lane.bench) && boxed.includes(lane.path) && boxedKinds.includes("line") && boxedKinds.includes("point") && linked.length > 0 && linked.every((n) => n >= 2);
-    say("Mixed kinds", ok, "a bench and a path, in both orders, three things of two kinds, one given back, the window listing both; two taps on a bench standing on the path took it and the path, a third took one out; a box took both kinds and Vote for all together linked them", JSON.stringify({ ab, joint, three, back, ba, t1, t2, t3, boxed, boxedKinds, linked }));
+      && boxed.includes(lane.bench) && boxed.includes(lane.path) && boxedKinds.includes("line") && boxedKinds.includes("point") && firstButton === "Take back my votes" && linked.length > 0 && linked.every((j) => j.n >= 2) && linked.some((j) => j.kinds.includes("line") && j.kinds.includes("point"));
+    say("Mixed kinds", ok, "a bench and a path, in both orders, three things of two kinds, one given back, the window listing both; two taps on a bench standing on the path took it and the path, a third took one out; a box took both kinds, my votes were taken back and Vote for all together linked a joint holding a path and objects", JSON.stringify({ ab, joint, three, back, ba, t1, t2, t3, boxed, boxedKinds, firstButton, linked }));
   });
 
   // ── the phone ─────────────────────────────────────────────────────────
