@@ -1600,6 +1600,52 @@ describe("the selection is a set (multi-select)", () => {
   });
 });
 
+describe("objects and paths are selected together (Eric, 11/21)", () => {
+  /** A placed object and a drawn path of mine, and a second object. */
+  async function mixed() {
+    const m = mine();
+    const sq = await m.t.placeDot(at(10, 20));
+    m.t.setMode("path"); m.t.beginPath(at(0, 40)); await m.t.pathTo(at(30, 40));
+    const path = (await m.t.endPath())!;
+    m.t.setMode("select");
+    const sq2 = await m.t.placeDot(at(50, 20));
+    m.t.selectIds([]);
+    return { ...m, sq, path, sq2 };
+  }
+  it("takes an object and then a path by toggles, and the path and then the object", async () => {
+    const { t, sq, path } = await mixed();
+    expect(path.kind).toBe("line");
+    t.toggleSelected(sq.id); t.toggleSelected(path.id);
+    expect(t.selectedIds()).toEqual([sq.id, path.id]);
+    t.selectIds([]);
+    t.toggleSelected(path.id); t.toggleSelected(sq.id);
+    expect(t.selectedIds()).toEqual([path.id, sq.id]);
+  });
+  it("holds three things of mixed kinds, and gives one back without disturbing the others", async () => {
+    const { t, sq, path, sq2 } = await mixed();
+    t.toggleSelected(sq.id); t.toggleSelected(path.id); t.toggleSelected(sq2.id);
+    expect(t.selectedIds()).toEqual([sq.id, path.id, sq2.id]);
+    t.toggleSelected(path.id);
+    expect(t.selectedIds()).toEqual([sq.id, sq2.id]);
+    t.toggleSelected(path.id); t.toggleSelected(sq.id);
+    expect(t.selectedIds()).toEqual([sq2.id, path.id]);
+  });
+  it("shows each of them on the map even where the eye hides it, and the selected one of each kind is in the selection", async () => {
+    const { t, sq, path, sq2 } = await mixed();
+    t.viewerHidden.hide(sq.id); t.viewerHidden.hide(path.id); t.viewerHidden.hide(sq2.id);
+    expect(t.visible()).toEqual([]);
+    t.selectIds([sq.id, path.id]);
+    expect(t.visible().map((s) => s.id).sort()).toEqual([sq.id, path.id].sort());
+    expect(t.selectedIds().map((id) => t.subs.get(id)!.kind).sort()).toEqual(["line", "point"]);
+  });
+  it("sets no one style from a mixed selection and has no single selected drawing (the card's size controls are not for it)", async () => {
+    const { t, sq, path } = await mixed();
+    t.selectIds([sq.id, path.id]);
+    expect(t.selected()).toBeNull();
+    expect(t.selectedId).toBeNull();
+  });
+});
+
 describe("a box drawn on the map toggles what it touches", () => {
   const project = (x: number, y: number): [number, number] => [x, y];
   const point = (id: string, x: number, y: number, over: Partial<Submission> = {}): Submission => ({ id, kind: "point", typeId: "add-bench", widthM: 2, shape: "square", color: "#000", coords: [[x, y, 0]], authorId: "me", votes: [{ voterId: "me", dir: 1 }], createdAt: 1, ...over });
