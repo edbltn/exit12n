@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from decide_cheaply import Choice, caller_allowed, holds_the_secret, content_words, stem, decider_of, key_text, limit_address, log_line, match_locally, Answer
+from decide_cheaply import Choice, caller_allowed, holds_the_secret, content_words, stem, decider_of, key_text, log_line, match_locally, Answer
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEXES = ROOT / "65-speak-to-the-map" / "data"
@@ -227,9 +227,7 @@ async def place_route(body: PlaceIn, request: Request) -> dict:
         index_of(body.area)
     except KeyError:
         raise HTTPException(404, "no voice index for this area") from None
-    d = decider_of(request)
-    if not d.allow_client(limit_address(request.scope)[0]):
-        raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
+    d = decider_of(request)  # no limit by network address (Eric, 11/22; 51-decide-cheaply.py says what bounds the cost)
     started = time.perf_counter()
     tm = float(index_of(body.area).get("tileM", 20.0))
     found, top = await run_in_threadpool(find_and_rank, body.area, body.question, body.near)

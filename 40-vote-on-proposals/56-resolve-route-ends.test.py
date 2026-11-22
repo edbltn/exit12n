@@ -85,9 +85,10 @@ def test_endpoint_validation_and_caller_gate(client):
                        headers={'Origin': 'https://evil.example'}).status_code == 403
 
 
-def test_rate_limit_reuses_decider(client):
+def test_a_route_is_not_limited_by_address(client):
+    """Eric, 11/22: no limit by network address. The decider's per-client window is for servers now, never asked here."""
     client.app.state.decider.allow_client = lambda address: False
-    assert post(client).status_code == 429
+    assert post(client).status_code == 200
 
 
 @pytest.mark.parametrize('value,confidence,by', [('invented-id', 0.95, 'model'), ('osm-way:5669370', 0.4, 'model'), ('osm-way:5669370', 0.95, 'fallback')])

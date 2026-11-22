@@ -16,7 +16,8 @@ say `cached: true`.
 The model is bounded the way 52-resolve-the-type.py bounded Clef (that resolver now runs on this class): a few calls
 in flight on their own threads, a deadline per call, a breaker that rests the model after failures in a row; and,
 new here, a hard daily ceiling in dollars (DECIDE_DAILY_USD, $0.08; the type resolver has its own,
-DECIDE_TYPES_DAILY_USD, $0.03; kept per UTC day in `decision_spend` so every instance shares it, reserved before each call) past which only the fallback answers, a per-client request limit (429) and a per-instance limit on model
+DECIDE_TYPES_DAILY_USD, $0.03; kept per UTC day in `decision_spend` so every instance shares it, reserved before each call) past which only the fallback answers, a per-server request limit (429, for the servers that send whole requests;
+a page is not limited by its network address) and a per-instance limit on model
 calls a minute (past it, the fallback answers). Without CLOUDFLARE_API_TOKEN the fallback always answers: the local
 match's best guess when it has one, else null.
 
@@ -49,7 +50,6 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from hold_back_a_flood import limit_address
 
 logger = logging.getLogger(__name__)
 decisions_log = logging.getLogger("exit12n.decide")
@@ -641,11 +641,9 @@ async def decide_route(body: DecideIn, request: Request) -> dict:
     if not caller_allowed(request.headers.get("origin"), request.headers.get("x-decide-key")):
         raise HTTPException(403, "this caller is not allowed to ask for decisions")
     d = decider_of(request)
-    # by address, the one the API's rate limits count (49): the proxy's word, else the X-Forwarded-For entry Cloud Run
-    # appends, never the first one, which the caller writes; and never `app`, which is the caller's to choose
-    client = limit_address(request.scope)[0]
-    if not d.allow_client(client):
-        raise HTTPException(429, "too many decisions; try again in a minute", headers={"Retry-After": "60"})
+    # no limit by network address (Eric, 11/22: a workshop on one wifi is one address, and the room shared one person's
+    # 30 a minute). What bounds a page's calls: the model's calls a minute and the day's ceiling in dollars (past either
+    # the fallback answers, which costs nothing), and the API's own limits on one address's requests and writes (49).
     started = time.perf_counter()
     choices = [Choice(c.id, c.label, c.description, list(c.keywords)) for c in body.choices]
     a = await d.decide(body.app, body.kind, body.question, choices, body.context, body.instructions)
