@@ -282,6 +282,24 @@ def test_a_postgres_store_that_fails_to_start_closes_its_pool(pg_schema, monkeyp
     assert closed, "the pool stayed open after the store failed to start"
 
 
+def test_a_postgres_connection_that_died_while_idle_is_replaced_not_handed_out(pg_schema):
+    """The server's side of a pooled connection goes away during a quiet spell (production, 11/8 to 11/20: every 500
+    the API answered was "server closed the connection unexpectedly" on the first call after one). The next call gets
+    a working connection, not that one."""
+    import psycopg
+    mark = f"idle-{uuid.uuid4().hex[:8]}"  # this pool's sessions only: nothing else on the test server is ended
+    store = PostgresStore(f"{pg_schema}&application_name={mark}")
+    try:
+        store.ping()
+        with psycopg.connect(os.environ["EXIT12N_TEST_DATABASE_URL"], autocommit=True) as other:
+            ended = other.execute("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name = %s", (mark,)).fetchone()[0]
+        assert ended >= 1, "the test ended no session of the pool: it proves nothing"
+        store.ping()  # the first call after: psycopg.OperationalError before the pool checked what it hands out
+        assert store.list_submissions() == []
+    finally:
+        store.close()
+
+
 def changes(store) -> None:
     """A proposal about a thing already there keeps the thing (and, for a move, where it stands today) with the row."""
     thing = {"kind": "tree", "id": "tree:1.0:2.0", "footprint": {"x": 1, "y": 2, "radiusM": 3, "ring": None}}
