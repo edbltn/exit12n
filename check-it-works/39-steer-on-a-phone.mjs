@@ -284,8 +284,12 @@ try {
     await centreSelected();
     await settle();
     const pinchFrom = await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); const [x, y] = s.coords[0]; return { spot: e.screenOf(x, y), coords: [x, y], distance: e.rig.target.distance }; }, seed.id);
-    const pinchAt = { x: pinchFrom.spot.x + 70, y: pinchFrom.spot.y };
-    await play(pinchFrames(pinchAt, 140, 280, 0, 0));
+    // (one finger on the object, the other 140 px beside it; where the map beside a desk's window is too narrow for the
+    // fingers to spread to 280 px across, an upright iPad, they spread up and down instead)
+    const across = (vp.width - (await mapMidX()) ) * 2 >= 400;
+    const pinchAt = across ? { x: pinchFrom.spot.x + 70, y: pinchFrom.spot.y } : { x: pinchFrom.spot.x, y: pinchFrom.spot.y + 70 };
+    const angle = across ? 0 : Math.PI / 2;
+    await play(pinchFrames(pinchAt, 140, 280, angle, angle));
     await settle();
     const pinched = await page.evaluate(() => ({ distance: window.exit12n.rig.target.distance })), afterPinch = await coordsOf();
     const pinchObjM = Math.hypot(afterPinch[0] - pinchFrom.coords[0], afterPinch[1] - pinchFrom.coords[1]);

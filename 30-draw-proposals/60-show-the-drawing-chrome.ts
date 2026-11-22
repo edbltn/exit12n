@@ -627,8 +627,8 @@ export class DrawingChrome {
     this.card.querySelector("#card-details-button")?.addEventListener("click", () => {
       const rail = this.card.closest<HTMLElement>("#rail");   // a phone's sheet keeps its closed height while Details scrolls inside it
       this.detailsOpen = !this.nav().detailsOpen;
-      this.closedSheet = this.detailsOpen && rail && onAPhone() ? rail.offsetHeight : 0;
       if (rail && detailsNeedTheSheetOpen(rail.dataset.detent, this.detailsOpen, onAPhone())) rail.dispatchEvent(new Event(RAISE_THE_SHEET));   // in peek the details would be display: none
+      this.closedSheet = this.detailsOpen && rail && onAPhone() ? rail.offsetHeight : 0;   // (after the raise: the open sheet's height is the one held)
       this.holdTheSheet();
       this.renderCard();
     });

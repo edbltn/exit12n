@@ -28,14 +28,15 @@
 // 1440 in steps of 20 at heights 700 and 1000. It seeds its own proposals (others' and its visitor's own) on a scratch
 // stack and refuses anything else. Run it under the machine-wide lock, on the GPU (a sweep in software takes hours):
 //   lockf -k -t 3600 /tmp/exit12n-headless.lock node --import ./check-it-works/03-use-the-gpu.mjs check-it-works/99-fit-every-size.mjs --url …
-import { chromium, devices } from "playwright";
+import { chromium, devices, webkit } from "playwright";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const url = arg("url", "http://localhost:5173/"), shots = arg("shots", "shots/99-fit-every-size"), outFile = arg("out", `${shots}/faults.json`);
 const wantSizes = arg("sizes", "check"), wantPointer = arg("pointer", "both"), wantStates = arg("states", "all"), wantPasses = arg("passes", "fresh,live,cross,touch").split(",");
 const mineCount = Number(arg("mine", "2")), [partI, partN] = arg("part", "1/1").split("/").map(Number);
-const merge = arg("merge", "");   // --merge a.json,b.json: no browser; the records of earlier runs (a long sweep runs in parts), compared and listed as one
+const merge = arg("merge", "");
+const engine = arg("engine", "chromium");   // --engine webkit: Safari's engine, as an iPad has it (one launch; no touch pass, which drives Chromium's CDP)   // --merge a.json,b.json: no browser; the records of earlier runs (a long sweep runs in parts), compared and listed as one
 mkdirSync(shots, { recursive: true });
 if (!merge && (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url) || /:5112\b|:5173\b|:530\d\b/.test(url))) { console.error("99-fit-every-size places proposals and wants a scratch stack on this machine (not the shared :5173/:5112 or the preview)"); process.exit(2); }
 const origin = new URL(url).origin;
@@ -65,7 +66,7 @@ function sizesFor(pointer) {
 }
 
 // ── the browser, the people ─────────────────────────────────────────────────────────────────────
-const browser = merge ? null : await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const browser = merge ? null : engine === "webkit" ? await webkit.launch({ headless: true }) : await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
 const call = (path, voter, body, method = "POST") => fetch(`${origin}/api${path}`, { method, headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: body ? JSON.stringify(body) : undefined })
   .then(async (r) => { if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 160)}`); return r.status === 204 ? null : r.json(); });
 /** Who looks: a visitor with placements of their own (so others' proposals show), a newcomer at turn 0, the admin. */
@@ -531,7 +532,7 @@ try {
     }
 
     // touch: real touch events on the chrome at an iPad's sizes (one page, the visitor's)
-    if (wantPasses.includes("touch") && pointer === "coarse") for (const size of sizes.filter(([w]) => w >= deskFrom).slice(0, 2)) {
+    if (wantPasses.includes("touch") && pointer === "coarse" && engine === "chromium") for (const size of sizes.filter(([w]) => w >= deskFrom).slice(0, 2)) {
       if (late()) { left.push(`touch ${size[0]}x${size[1]}`); continue; }
       const page = await openPage("visitor", pointer, size);
       const faults = [], bad = (what, detail = "") => faults.push({ kind: "touch", what, detail });
