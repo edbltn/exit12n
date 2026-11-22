@@ -478,6 +478,11 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   always asking Clef, at $0.05 to $0.10 per 1,000 decisions against $1.60, 62% to 80% answered without a model in
   about a millisecond. done. Verify: `.venv/bin/python 65-speak-to-the-map/70-measure-the-decisions.py` (with the
   token for the model rows). Production has no Workers AI credential yet, so it answers from the local match.
+- "A voice index over the object kinds and path kinds ... 'bike path' -> the bike lane kind" (Eric, 11/22): the kinds as data, for the decision model to traverse instead of guessing from raw words
+  (`40-vote-on-proposals/58-voice-kinds.json`, read by `58-find-the-kind-said.py`): 17 families (seating, greening, play and sport, paths for walking, for cycling, for transit, removals, ...), every kind of the catalogue under them with the ways people say it,
+  `resolve(words)` to ranked kinds with a score and the path from the root (plurals, articles and hyphens by rule; words that fit two kinds come back together with the question to ask; "close the road", "no cars" and
+  "pedestrianize" are the road removal; "a bike path running the whole length" is the bike lane kind and leaves "the whole length" to the caller) and `outline()`, the compact text the model reads. A test fails when the catalogue gains a kind the file lacks.
+  Not wired to `/api/decide` here: x12-voicefix does that. done (branch voice-index-2026-11-22). Verify: `pytest 40-vote-on-proposals/58-find-the-kind-said.test.py`.
 
 ## The 11/19 round: one panel, phases, joint votes, accounts (on staging; production waits for Eric's "ship it")
 The plan, contract and results are in the shepherd's state folder (exit12n-panel/plan.md, contract.md, results-i.md,
