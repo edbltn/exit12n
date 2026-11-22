@@ -53,7 +53,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   nothing dark under a ghost, and the sun's shadow map is off. Hovering never lifts an object ("it pops it up off the
   ground. this should not happen"). Furniture settles on its own feet on a slope (a table's pedestals, a trunk); a pad
   wider than 3 m (a court, a pit, a plaza) stands on a plinth: its top at the highest ground under its footprint (read at
-  25 points, so a hump between corners counts), so no part of it is in the hill (Morwenna, 11/20; 11/21), its skirt down to the lowest
+  25 points, so a hump between corners counts) and 5 cm over it (the phone's coarser ground is within 5 cm of the grid), so no part of it is in the hill (Morwenna, 11/20; 11/21), its skirt down to the lowest
   ground, at most 4 m; past that the pad stays 4 m over the lowest ground, never lower than the ground at its centre (11/2). The ping-pong "plinth" was a full-size paved slab under the table; it is
   gone, the table stands on its two concrete pedestals. staged. Verify: `npx vitest run 30-draw-proposals/55-raise-the-objects`;
   a ping-pong table on the ramp's slope at `?view=ramp&distance=40`: no dark disc, no lift on hover or select.
@@ -506,6 +506,12 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   of type keeps the size set (Brook 3). staged.
 - Surfaces and ground (Brook 1, 2, 4; Morwenna 3): draped surfaces no longer fight for depth, the ground no longer
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
+- One winner where surfaces overlap (Brook 1 and 2, 11/21): a proposal's draped surface (a widened sidewalk, a lawn, a
+  bike lane) lies 20 cm over the ground, over everything the streets lay there (sidewalk and median tops 18 cm, curbs 15,
+  markings 8: at 8 cm it lay under the sidewalk it widened, was cut by the curbs and crossed by the markings, in patches
+  that moved with the angle), what stands on a lawn stands on its surface, and a court or a plaza is drawn after every
+  draped surface so it shows over a lawn or a path. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal`;
+  a 10 m widened sidewalk round a U-turn over a pavement, from four sides at `distance=22`.
 - Overlap you can read (Morwenna 10, 11/21): the selected drawing's draped surface, and the one under the pointer, lie
   over the others of their kind (a path still over a lawn, the highlights over both); only the draw order changes, nothing
   moves or changes colour. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal` ("lie over the others").

@@ -4,9 +4,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
-import { MODELS, ModelKit, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
+import { MODELS, ModelKit, PAD_ORDER, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
-import { DRAPE_LIFT_M, GhostObjectPool, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { PHONE_GROUND_ERROR_M } from "@show-the-ground/31-coarsen-phone-ground";
+import { DRAPE_LIFT_M, GhostObjectPool, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_CLEAR_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -70,30 +71,33 @@ describe("standOn", () => {
     expect(isPad([[-0.8, -0.3], [-0.8, 0.3], [0.8, -0.3], [0.8, 0.3]])).toBe(false); // a table's two pedestals
     expect(isPad([])).toBe(false);
   });
-  it("stands a pad at the ground at its centre, never below it, its skirt down to the lowest corner, at most 4 m", () => {
+  it("stands a pad at the ground at its centre at least, its skirt down to the lowest ground, at most 4 m, and PAD_CLEAR_M clear of the highest", () => {
     const s = standOn(bluff, -98, -116.9, court, 0);
-    expect(s.y).toBeCloseTo(12.89, 6);
+    expect(s.y).toBeGreaterThanOrEqual(12.89 + PAD_CLEAR_M - 1e-9);
     expect(MAX_SKIRT_M).toBe(4);
     expect(s.skirtM).toBeCloseTo(4, 6); // 12.89 − 7.95 = 4.94, capped
     const gentle = standOn((x) => (x > 0 ? 9 : 10), 0, 0, court, 0);
-    expect(gentle.y).toBe(10);
-    expect(gentle.skirtM).toBeCloseTo(1, 6);
+    expect(gentle.y).toBeCloseTo(10 + PAD_CLEAR_M, 6);
+    expect(gentle.skirtM).toBeCloseTo(1 + PAD_CLEAR_M, 6);
+  });
+  it("keeps a pad clear of what the drawn ground may be over the grid's: the phone's coarser mesh is within 5 cm of it", () => {
+    expect(PAD_CLEAR_M).toBeGreaterThanOrEqual(PHONE_GROUND_ERROR_M);
   });
   it("stands a pad over the highest ground under it, so no part of it is in the hill (Morwenna, 2026-11-20: \"some things disappear into the hill\")", () => {
     // a gentle slope: the ground rises 0.1 m per metre east; the pad's centre is at 10 m, its east end at 10.915 m
     const rising = (x: number) => 10 + 0.1 * x;
     const s = standOn((x) => rising(x), 0, 0, court, 0);
-    expect(s.y).toBeCloseTo(rising(9.15), 6); // its top at the uphill end's ground, not at the middle's
-    expect(s.skirtM).toBeCloseTo(rising(9.15) - rising(-9.15), 6); // the wall under the downhill end reaches the ground
+    expect(s.y).toBeCloseTo(rising(9.15) + PAD_CLEAR_M, 6); // its top at the uphill end's ground, not at the middle's
+    expect(s.skirtM).toBeCloseTo(rising(9.15) - rising(-9.15) + PAD_CLEAR_M, 6); // the wall under the downhill end reaches the ground
     // turned a quarter, the same slope runs across its short side
     const turned = standOn((x) => rising(x), 0, 0, court, 90);
-    expect(turned.y).toBeCloseTo(rising(4.55), 6);
+    expect(turned.y).toBeCloseTo(rising(4.55) + PAD_CLEAR_M, 6);
   });
   it("finds a rise between its corners too: a hump on one edge is covered", () => {
     const hump = (x: number, y: number) => 5 + (Math.abs(x) < 1 && y > 3 ? 0.8 : 0);
     const s = standOn(hump, 0, 0, court, 0);
-    expect(s.y).toBeCloseTo(5.8, 6);
-    expect(s.skirtM).toBeCloseTo(0.8, 6);
+    expect(s.y).toBeCloseTo(5.8 + PAD_CLEAR_M, 6);
+    expect(s.skirtM).toBeCloseTo(0.8 + PAD_CLEAR_M, 6);
   });
   it("never stands a pad lower than the ground at its centre, nor holds a wall past MAX_SKIRT_M: on a cliff the uphill end still goes in", () => {
     const s = standOn(bluff, -98, -116.9, court, 0);
@@ -101,12 +105,12 @@ describe("standOn", () => {
     expect(s.skirtM).toBeLessThanOrEqual(MAX_SKIRT_M + 1e-9);
     // 3.66 m over the pad's width: the whole slope fits a wall of 4 m, so the pad is clear of the hill everywhere
     const steady = standOn((x) => 0.2 * x, 0, 0, court, 0);
-    expect(steady.y).toBeCloseTo(0.2 * 9.15, 6);
-    expect(steady.skirtM).toBeCloseTo(0.2 * 18.3, 6);
+    expect(steady.y).toBeCloseTo(0.2 * 9.15 + PAD_CLEAR_M, 6);
+    expect(steady.skirtM).toBeCloseTo(0.2 * 18.3 + PAD_CLEAR_M, 6);
     // 5.5 m over its width does not: the wall stops at 4 m, the pad stays 4 m over the lowest ground, the top of its slope goes in
     const steep = standOn((x) => 0.3 * x, 0, 0, court, 0);
     expect(steep.skirtM).toBeCloseTo(MAX_SKIRT_M, 6);
-    expect(steep.y).toBeCloseTo(0.3 * -9.15 + MAX_SKIRT_M, 6);
+    expect(steep.y).toBeCloseTo(0.3 * -9.15 + MAX_SKIRT_M + PAD_CLEAR_M, 6);
   });
   it("settles furniture on its feet as before, with no skirt", () => {
     const s = standOn(bank, 0, 0, square(0.5), 0);
@@ -415,6 +419,31 @@ describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the 
     }
   });
 
+  it("stands what is on a soft area on its surface, DRAPE_LIFT_M over the ground, not under it", () => {
+    for (const [id, w] of [["pollinator-meadow", 24], ["picnic-area", 14], ["dog-run", 14]] as const) {
+      const obj = pointObject(fakeKit().kit, id, w, id === "dog-run" ? "square" : "circle");
+      const riders = obj.children.filter((c) => !c.userData.drape);
+      expect(riders.length, id).toBeGreaterThan(0);
+      const rest = new Map(riders.map((c) => [c, c.position.y]));
+      standAt(obj, () => 0, 0, 0, 0);
+      for (const [c, y0] of rest) expect(c.position.y, `${id}: ${c.name || c.type}`).toBeCloseTo(y0 + DRAPE_LIFT_M, 6);
+      standAt(obj, () => 0, 0, 0, 40); // stood again, it does not rise again
+      for (const [c, y0] of rest) expect(c.position.y, `${id}: ${c.name || c.type}`).toBeCloseTo(y0 + DRAPE_LIFT_M, 6);
+    }
+  });
+
+  it("draws a pad's meshes after every draped surface (15's PAD_ORDER), so it shows over a lawn or a path", () => {
+    for (const [id, w] of [["basketball-court", 14], ["add-pedestrian-plaza", 12]] as const) {
+      const pad = footed(pointObject(fakeKit().kit, id, w, "square"), id, "a-drawing");
+      expect(pad.userData.footing, id).toBe("pad");
+      let meshes = 0;
+      pad.traverse((o) => { if ((o as Mesh).isMesh && !o.userData.draped) { meshes++; expect(o.renderOrder, `${id}: ${o.name || o.type}`).toBe(PAD_ORDER); } });
+      expect(meshes, id).toBeGreaterThan(1);
+    }
+    const bench = footed(pointObject(fakeKit().kit, "add-bench", 1.8, "square"), "add-bench", "b");
+    bench.traverse((o) => expect(o.renderOrder).toBe(0)); // furniture is drawn as it was
+  });
+
   it("keeps a court flat on its pad, over the highest ground under it, with its skirt down the bank", () => {
     const court = pointObject(fakeKit().kit, "tennis-court", 30, "square");
     court.userData.feet = feetOf(court);
@@ -439,7 +468,7 @@ describe("a soft area on a slope (Eric, 2026-11-01: the meadow \"intersects the 
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(body.matrixWorld); const d = v.y - groundUnder(v); lo = Math.min(lo, d); hi = Math.max(hi, d); }
     expect(lo).toBeGreaterThan(-0.05);
-    expect(hi).toBeLessThan(1.2); // the tallest flower's top: 0.75 + 0.34 m
+    expect(hi).toBeLessThan(1.2 + DRAPE_LIFT_M); // the tallest flower's top: 0.75 + 0.34 m, on the ground's surface
   });
 });
 
@@ -538,7 +567,7 @@ describe("two pads at one height (Brook 2, 2026-11-20: overlapping objects show 
     expect(padLiftOf("3f2c")).toBe(a);
     const court = footed(pointObject(sizedKit(), "tennis-court", 30, "square"), "tennis-court", "3f2c");
     standAt(court, () => 5, 0, 0, 0);
-    expect(court.position.y).toBeCloseTo(5 + a, 9);
+    expect(court.position.y).toBeCloseTo(5 + PAD_CLEAR_M + a, 9); // on the flat: clear of the ground, then its own lift
     // furniture stands where it stood
     const bench = footed(pointObject(sizedKit(), "add-bench", 1.8, "square"), "add-bench", "3f2c");
     standAt(bench, () => 5, 0, 0, 0);

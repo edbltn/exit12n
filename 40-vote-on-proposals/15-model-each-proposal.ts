@@ -106,9 +106,14 @@ export const DRAPED: ReadonlySet<string> = new Set(["lawn", "pollinator-meadow",
  *  stood as one: level on a grey wedge, the uphill ones in the hill (Morwenna, 2026-11-20). */
 export const ARRANGED: ReadonlySet<string> = new Set(["add-seating", "market-stalls", "chess-tables", "litter-and-recycling-bins", "granite-blocks", "fix-dangerous-intersection", "daylight-this-corner"]);
 
-/** How far a soft area's ground lies over the terrain (m): the lane strips' lift, over the streets' own lawns (4 cm)
- *  and paths (6 cm), with the same polygon offset. */
-export const DRAPE_LIFT_M = 0.08;
+/** How far a draped surface (a soft area's ground, a line's strip) lies over the terrain (m): over everything the
+ *  streets lay on it there, so a proposal's surface is never under an existing one (Brook, 2026-11-19: "if you create
+ *  a turn in the widen sidewalk the shaders bug out"; Eric, 2026-11-21): the sidewalks' and the medians' tops stand
+ *  18 cm up, a curb's 15 cm, the lane markings 8 (15-scan-the-structures/70-lay-the-streets.py). At 8 cm the strip
+ *  of a widened sidewalk lay under the sidewalk it widens, was cut by the curbs' tops and was crossed by the
+ *  markings, in patches that changed with the angle. Rails stand 23 cm up, over a proposal. What stands on a soft
+ *  area stands on this surface (30-draw-proposals/55's layOnGround). */
+export const DRAPE_LIFT_M = 0.2;
 
 /** The draped surfaces (a line's strip, a soft area's ground) all lie one lift over the terrain. Two of them at one
  *  depth fought for it, in patches that moved with the camera (Brook, 2026-11-20: a fenced dog run over a widened
@@ -117,6 +122,10 @@ export const DRAPE_LIFT_M = 0.08;
  *  after the streets' surfaces and markings (20-show-the-ground/44's STREETS_ORDER, 1 and 2), before the highlights
  *  (30-draw-proposals/50, 3); the areas first, then the lines (a path shows across a lawn); within each the wider
  *  first, so the narrower one is never hidden; the same size to a centimetre in the order of their ids. */
+/** Where a pad (a court, a plaza, a stage: what stands on a slab) is drawn: after every draped surface, which write no
+ *  depth, so a pad shows over a lawn or a path whatever their heights (the slabs' tops stand 3 to 6 cm up, a draped
+ *  surface 20), and before the highlights (3). The pad's own overlaps are settled by its small lift (55's padLiftOf). */
+export const PAD_ORDER = 2.95;
 const DRAPE_ORDERS = { area: { from: 2.2, capM: 100 }, line: { from: 2.6, capM: 30 }, span: 0.3 } as const;
 export type DrapedKind = "area" | "line";
 /** Where a draped surface stands in its kind's order: normally by size, but the one selected, and the one under the
@@ -908,7 +917,7 @@ export function stripEdges(coords: readonly XYZ[], half: number): { left: [numbe
  *  a tree-lined street also gets trees along it. Built in world-local metres (x east, y up, z south). The strip is one
  *  layer wherever its path turns (`stripEdges`), every triangle facing up; a path that crosses itself lies over itself
  *  in the order drawn, the same from every side, since a draped surface writes no depth (`drapeOrder`). */
-export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number, typeId: string, color: string, liftM = 0.08): Group {
+export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number, typeId: string, color: string, liftM = DRAPE_LIFT_M): Group {
   const g = new Group();
   const n = coords.length;
   if (n < 2) return g;
