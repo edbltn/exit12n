@@ -1501,13 +1501,75 @@ describe('a path whose final drag has no route', () => {
 });
 
 describe('ribbon width when drawing and editing',()=>{
-  it('passes width through every route and refuses a saved width that cannot fit',async()=>{
+  it('passes width through every route, and keeps a width the surface cannot fit, the path laid anyway',async()=>{
     const widths:number[]=[];const store=new MemoryStore();
-    const route=async(a:LatLon,b:LatLon,widthM?:number)=>{widths.push(widthM!);if(widthM!>4)throw new Error('width does not fit');return straight(a,b);};
+    const route=async(a:LatLon,b:LatLon,widthM?:number,anyway?:boolean)=>{widths.push(widthM!);if(widthM!>4&&!anyway)throw new Error('width does not fit');return straight(a,b);};
     const t=new DrawingTool({store,authorId:'me',voterId:'me',toXYZ,toLatLon,inRegion:()=>true,onChange:()=>{},onError:()=>{},route});
     t.setMode('path');await t.setStyle({typeId:'widen-sidewalk'});await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(10,10));const line=(await t.endPath())!; // a sidewalk may be 10 m wide
-    expect(widths).toEqual([2]);await expect(t.setStyle({widthM:8})).rejects.toThrow(/width/);
-    expect((await store.list())[0]!.widthM).toBe(line.widthM);expect(t.selected()!.widthM).toBe(line.widthM);
+    expect(widths).toEqual([2]);await t.setStyle({widthM:8});
+    expect((await store.list())[0]!.widthM).toBe(8);expect(t.selected()!.widthM).toBe(8);
+    expect(t.selected()!.waypoints).toEqual(line.waypoints);expect(t.selected()!.coords.length).toBeGreaterThan(1);
+  });
+});
+
+// Eric, 11/21: "shaping the drawing: the path width or endpoint does not fit the permitted surface – this error should
+// never appear! I should always be allowed to reshape". The router refuses what the surface forbids unless told to lay
+// it anyway; a reshape tells it to, and keeps the end where it was dropped and the width as chosen.
+describe('reshaping a path the surface would refuse',()=>{
+  const xy=(w:readonly number[])=>[Math.round(w[0]!*1e4)/1e4,Math.round(w[1]!*1e4)/1e4];
+  const refusing=()=>{
+    const calls:{widthM?:number;anyway?:boolean}[]=[];
+    const route=async(a:LatLon,b:LatLon,widthM?:number,anyway?:boolean)=>{
+      calls.push({widthM,anyway});
+      if(!anyway&&(widthM!>4||toXYZ(a)[0]>=50||toXYZ(b)[0]>=50)) throw new Error('The path width or endpoint does not fit the permitted surface');
+      return straight(a,b);
+    };
+    const errors:unknown[]=[];const store=new MemoryStore('me');
+    const t=new DrawingTool({store,authorId:'me',voterId:'me',toXYZ,toLatLon,inRegion:()=>true,onChange:()=>{},onError:(e)=>errors.push(e),route});
+    return {t,store,errors,calls};
+  };
+  const drawn=async(t:DrawingTool)=>{t.setMode('path');await t.setStyle({typeId:'widen-sidewalk'});await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(20,0));return (await t.endPath())!;};
+  it('keeps an end dropped on a cell the surface refuses, where it was dropped',async()=>{
+    const {t,store,errors}=refusing();const line=await drawn(t);
+    expect(t.beginReshape(line.id,at(20,0),1)).toBe('move-end');
+    await t.reshapeTo(at(60,0));
+    const saved=(await t.endReshape())!;
+    expect(saved).not.toBeNull();expect(errors).toEqual([]);
+    expect(xy(saved.waypoints!.at(-1)!)).toEqual([60,0]);expect(xy(saved.waypoints![0]!)).toEqual([0,0]);
+    expect(saved.widthM).toBe(2);expect(xy(saved.coords.at(-1)!)).toEqual([60,0]);
+    expect(xy((await store.list()).find((s)=>s.id===line.id)!.waypoints!.at(-1)!)).toEqual([60,0]);
+  });
+  it('keeps a bend dropped there, and a start',async()=>{
+    const {t,errors}=refusing();const line=await drawn(t);
+    t.beginReshape(line.id,at(10,0),0.5);await t.reshapeTo(at(70,5));let saved=(await t.endReshape())!;
+    expect(saved.waypoints!.map(xy)).toEqual([[0,0],[70,5],[20,0]]);
+    t.beginReshape(line.id,at(0,0),1);await t.reshapeTo(at(55,-5));saved=(await t.endReshape())!;
+    expect(xy(saved.waypoints![0]!)).toEqual([55,-5]);expect(errors).toEqual([]);
+  });
+  it('keeps a width too wide for where the ends sit, and the ends',async()=>{
+    const {t,store,errors}=refusing();const line=await drawn(t);
+    await t.setStyle({widthM:8});
+    expect(errors).toEqual([]);expect(t.selected()!.widthM).toBe(8);
+    const stored=(await store.list()).find((s)=>s.id===line.id)!;
+    expect(stored.widthM).toBe(8);expect(stored.waypoints).toEqual(line.waypoints);
+  });
+  it('does the same while the width slider moves (quiet) and when a bend is removed',async()=>{
+    const {t,errors}=refusing();const line=await drawn(t);
+    await t.setStyle({widthM:9},true);expect(t.selected()!.widthM).toBe(9);
+    t.setStyle({widthM:2});t.beginReshape(line.id,at(10,0),0.5);await t.reshapeTo(at(10,3));await t.endReshape();
+    expect(await t.removeBend(line.id,1)).not.toBeNull();expect(errors).toEqual([]);
+  });
+  it('lays a first drawing the same way: a drag to a refused cell ends in a path',async()=>{
+    const {t,errors}=refusing();
+    t.setMode('path');await t.setStyle({typeId:'widen-sidewalk'});await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(80,0));
+    const line=(await t.endPath())!;
+    expect(xy(line.waypoints!.at(-1)!)).toEqual([80,0]);expect(errors).toEqual([]);
+  });
+  it('still routes an ordinary reshape through the route it was given',async()=>{
+    const {t,calls}=refusing();const line=await drawn(t);calls.length=0;
+    t.beginReshape(line.id,at(20,0),1);await t.reshapeTo(at(30,10));const saved=(await t.endReshape())!;
+    expect(xy(saved.waypoints!.at(-1)!)).toEqual([30,10]);
+    expect(calls.length).toBeGreaterThan(0);for(const c of calls) expect(c.widthM).toBe(2);
   });
 });
 

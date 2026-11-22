@@ -174,6 +174,12 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Spoken paths from two named or relative endpoints (11/18): paired map-derived place resolution, one Confirm, a surface-constrained curve and two editable end waypoints; failed/ambiguous ends place nothing. done; staging verified, shipped through PR #23. Verify: check 83; unit tests beside the voice flow, endpoint resolver and surface router. Riverside keeps its restricted point menu.
 - Press-and-drag draws along the terrain's shortest path; drag the body to reshape; two points make it votable;
   route presets with icons; hover state; kites while dragging (10/23 notes, 10/24). done, live.
+- A reshape never ends in "the path width or endpoint does not fit the permitted surface" (Eric, 11/21: "this error
+  should never appear! I should always be allowed to reshape"): an end, a bend or a width the permitted surface refuses
+  keeps where it was dropped and as chosen, and the leg that cannot be routed on the surface is laid over the ground
+  alone (least cost, ends exact); legs that route as before still do. A first drawing's drag is laid the same way. The
+  server holds no such rule (it checks a type's sizes only), so the path saves as drawn. staged. Verify: unit tests in
+  12-constrain-the-route, 30-request-a-route and 40-keep-the-drawing-state; not yet seen in a browser.
 - Hovered waypoint circles on a 0.5 m grid, filled while dragging, click to remove, only until others vote (10/24
   evening). done. Verify: check 20's Waypoints line; shots v11-waypoint-*.png.
 - Drag a path's start or end to move it (hollow circle on hover, filled while dragging, first or last leg re-routed,

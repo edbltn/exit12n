@@ -74,7 +74,9 @@ export interface ToolDeps {
   authorId: string;
   /** The id the store labels this browser's votes with (the counting identity). */
   voterId: string;
-  route(from: LatLon, to: LatLon, widthM?: number): Promise<Leg>;
+  /** `anyway`: where the permitted surface refuses the leg, lay it over the ground alone rather than refuse (every leg
+   *  the tool routes asks for it: a hand never meets "does not fit the permitted surface"). */
+  route(from: LatLon, to: LatLon, widthM?: number, anyway?: boolean): Promise<Leg>;
   /** Local metres of a lat/lon (z from the ground unless given) and back. */
   toXYZ(p: LatLon, z?: number): XYZ;
   toLatLon(p: XYZ): LatLon;
@@ -671,7 +673,7 @@ export class DrawingTool {
     await Promise.all(idx.map(async (i) => {
       const a = waypoints[i], b = waypoints[i + 1];
       if (!a || !b) return;
-      const leg = await this.deps.route(a, b, widthM);
+      const leg = await this.deps.route(a, b, widthM, true);
       legs[i] = leg; this.routeStats.legs++; this.routeStats.totalMs += leg.ms;
     }));
     const out = legs.slice(0, waypoints.length - 1);
