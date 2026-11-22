@@ -80,7 +80,7 @@ try {
     const during = await page.evaluate(READ_BARS);
     // at desk size the toolbar holds a button for each window: the card's closes with it, and the ones beside it shift along (a window
     // is not a control of the map's); on a phone there are no such buttons and every control must stay
-    const windows = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => touch || !/^(window-button|layers-button|voice-mic)/.test(k)));
+    const windows = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => touch || !/^(window-button|layers-button|voice-mic)/.test(k) && !/^suggest-/.test(k) /* the strip's suggestion steps down under the copy line, as under any notice (81, check 93: the strip grows by the notice and the gap) */));
     const moved = diff(windows(before), windows(during));
     say(`Copy on ${label}: nothing moves, appears or disappears`, moved.length === 0, moved.length ? `${moved.length} changed: ${moved.slice(0, 6).join("; ")}` : `${Object.keys(before).length} controls read, each where it was`);
     // the one line
