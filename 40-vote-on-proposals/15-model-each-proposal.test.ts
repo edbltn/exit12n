@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Box3, BoxGeometry, Group, type LOD, Mesh, MeshLambertMaterial, type Object3D, Texture, Vector3 } from "three";
+import { Box3, BoxGeometry, Group, type InstancedMesh, type LOD, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
@@ -362,7 +362,7 @@ describe("City Edit's tree in a proposal, at the map's own levels of detail", ()
   it("a tree-lined street's trees: the original nearer than 100 m, the medium model to 300 m, the low one beyond", () => {
     const coords: [number, number, number][] = [[0, 0, 10], [10, 0, 10], [20, 0, 10], [30, 0, 10]];
     const lods = levelsOf(laneStrip(kitWithTrees(), coords, 1.5, "add-tree-lined-street", "#3a7"));
-    expect(lods.length).toBeGreaterThan(1);
+    expect(lods.length).toBe(1); // a 30 m street is one chunk of its trees (below)
     for (const l of lods) expect(l).toEqual([{ distance: 0, name: "full" }, { distance: 100, name: "medium" }, { distance: 300, name: "low" }]);
   });
   it("a tree on its own, the same", () => {
@@ -405,5 +405,39 @@ describe("City Edit's decimated tree levels, made sound", () => {
     kit.failed = (name) => name !== "city-tree";
     kit.get = (name) => (name === "city-tree" ? made() : null);
     expect((cityTree(kit) as LOD).levels.map((l) => l.distance)).toEqual([0]);
+  });
+});
+
+describe("a tree-lined street's trees as the map's: instanced in chunks, each chunk at the levels of detail", () => {
+  const kitWithTrees = () => {
+    const kit = new ModelKit(); kit.onError = () => {};
+    const made = (name: string) => { const g = new Group(); const a = new Mesh(new BoxGeometry(1, 2, 1), new MeshLambertMaterial()); a.name = name; a.position.y = 1; const b = new Mesh(new BoxGeometry(0.2, 1, 0.2), new MeshLambertMaterial()); g.add(a, b); return g; };
+    const real = kit.get.bind(kit);
+    kit.get = (name) => (name === "city-tree" ? made("full") : name === "city-tree-medium" ? made("medium") : name === "city-tree-low" ? made("low") : real(name));
+    return kit;
+  };
+  // a street 400 m long, straight east
+  const coords: [number, number, number][] = Array.from({ length: 201 }, (_, i) => [i * 2, 0, 10]);
+  it("draws every tree once per chunk and level, two draws a chunk and level here, where each tree was two draws of its own", () => {
+    const g = laneStrip(kitWithTrees(), coords, 1.5, "add-tree-lined-street", "#3a7");
+    const lods: LOD[] = []; g.traverse((o) => { if ((o as LOD).isLOD) lods.push(o as LOD); });
+    expect(lods.length).toBeGreaterThanOrEqual(2); // 400 m in chunks of 150 m
+    let trees = 0;
+    for (const lod of lods) {
+      expect(lod.levels.map((l) => l.distance)).toEqual([0, 100, 300]);
+      const counts = lod.levels.map((l) => { const n: number[] = []; l.object.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) n.push((o as InstancedMesh).count); }); return n; });
+      for (const c of counts) { expect(c.length).toBe(2); expect(new Set(c).size).toBe(1); }
+      trees += counts[0]![0]!;
+    }
+    expect(trees).toBe(Math.floor((400 - 4) / 9) + 1);
+  });
+  it("stands each tree where it stood before, at its crown's size", () => {
+    const g = laneStrip(kitWithTrees(), coords, 1.5, "add-tree-lined-street", "#3a7");
+    g.updateMatrixWorld(true);
+    const lod = (() => { let l: LOD | null = null; g.traverse((o) => { if (!l && (o as LOD).isLOD) l = o as LOD; }); return l! })();
+    const inst = (() => { let m: InstancedMesh | null = null; lod.levels[0]!.object.traverse((o) => { if (!m && (o as InstancedMesh).isInstancedMesh && o.name === "full") m = o as InstancedMesh; }); return m! })();
+    const at = new Matrix4(); inst.getMatrixAt(0, at);
+    const p = new Vector3(0, 0, 0).applyMatrix4(at).applyMatrix4(inst.matrixWorld);
+    expect(p.x).toBeCloseTo(4, 3); expect(p.z).toBeCloseTo(0, 3); expect(p.y).toBeCloseTo(10 + 5, 3); // 4 m in, the crown mesh a model metre up, scaled to 5 m
   });
 });

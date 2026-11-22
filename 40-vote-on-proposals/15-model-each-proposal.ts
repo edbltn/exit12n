@@ -12,7 +12,7 @@
 // on it settles at its own feet; a court, a pad or a stage stays flat on its skirt.
 // Objects are built in metres about their own centre: x east, y up, z south.
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, LOD, type Material, Mesh, MeshLambertMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LOD, type Material, Mesh, MeshLambertMaterial,
   type Object3D, RepeatWrapping, SRGBColorSpace, type Side, SphereGeometry, type Texture, TorusGeometry, Vector3,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -103,6 +103,50 @@ export function cityTree(kit: ModelKit): Object3D | null {
   for (const [m, at] of levels) lod.addLevel(m, at, TREE_LOD.hysteresis);
   return lod;
 }
+
+/** A tree-lined street's trees the way the map draws its own (20/56): instanced in chunks of TREE_CHUNK_M, each chunk a
+ *  level-of-detail object at TREE_LOD's distances from its middle, each level one instanced mesh per part of the model.
+ *  Each tree stands where it stood as an object of its own, at `crownM`; a street's trees were each model part's own draw
+ *  call (1,045 of the whole board's 1,640 calls for production's three streets). Null while a level still loads. */
+export function streetTrees(kit: ModelKit, at: readonly XYZ[], crownM: number): Object3D[] | null {
+  const levels: [Object3D, number][] = [];
+  for (const [name, d] of [["city-tree", 0], ["city-tree-medium", TREE_LOD.fullM], ["city-tree-low", TREE_LOD.mediumM]] as const) {
+    const m = kit.get(name);
+    if (m) levels.push([m, d]);
+    else if (name === "city-tree" || !kit.failed(name)) return null;
+  }
+  const chunks = new Map<string, XYZ[]>();
+  for (const p of at) {
+    const key = `${Math.floor(p[0] / TREE_CHUNK_M)},${Math.floor(p[1] / TREE_CHUNK_M)}`;
+    const list = chunks.get(key) ?? [];
+    list.push(p);
+    chunks.set(key, list);
+  }
+  const out: Object3D[] = [];
+  for (const pts of chunks.values()) {
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length, cz = pts.reduce((a, p) => a + p[2], 0) / pts.length;
+    const lod = new LOD();
+    lod.position.set(cx, cz, -cy);
+    for (const [model, d] of levels) {
+      const meshes: Mesh[] = [];
+      model.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+      const parts = meshes.map((m) => { const inst = new InstancedMesh(m.geometry, m.material, pts.length); inst.name = m.name; inst.userData.shared = true; return inst; });
+      model.scale.setScalar(crownM);
+      pts.forEach((p, i) => {
+        model.position.set(p[0] - cx, p[2] - cz, -(p[1] - cy));
+        model.updateMatrixWorld(true);
+        meshes.forEach((m, k) => parts[k]!.setMatrixAt(i, m.matrixWorld));
+      });
+      const level = new Group();
+      for (const inst of parts) { inst.instanceMatrix.needsUpdate = true; inst.computeBoundingBox(); inst.computeBoundingSphere(); level.add(inst); }
+      lod.addLevel(level, d, TREE_LOD.hysteresis);
+    }
+    out.push(lod);
+  }
+  return out;
+}
+/** The side of a chunk of a street's trees (m): the map's own (20/56). */
+export const TREE_CHUNK_M = 150;
 
 /** City Edit's decimated levels wind about a third of their faces inside out (the map's 56 found it): each face is
  *  wound the way its normals point and drawn from both sides, as the map's own trees are. */
@@ -1009,19 +1053,19 @@ export function laneStrip(kit: ModelKit, coords: readonly XYZ[], widthM: number,
   strip.userData.ownMaterial = true;
   g.add(strip);
   if (typeId === "add-tree-lined-street") {
+    // a tree every 9 m from 4 m in, at the path's own points
+    const at: XYZ[] = [];
     let next = 4;
     along = 0;
     for (let i = 1; i < n; i++) {
       along += Math.hypot(coords[i]![0] - coords[i - 1]![0], coords[i]![1] - coords[i - 1]![1]);
       if (along < next) continue;
       next += 9;
-      const model = cityTree(kit);
-      model?.scale.setScalar(STREET_TREE_CROWN_M);
-      const tree = model ?? standIn("city-tree", STREET_TREE_CROWN_M);
-      const p = coords[i]!;
-      tree.position.set(p[0], p[2], -p[1]);
-      g.add(tree);
+      at.push(coords[i]!);
     }
+    const chunks = at.length ? streetTrees(kit, at, STREET_TREE_CROWN_M) : [];
+    if (chunks) { if (chunks.length) g.add(...chunks); }
+    else for (const p of at) { const tree = standIn("city-tree", STREET_TREE_CROWN_M); tree.position.set(p[0], p[2], -p[1]); g.add(tree); }
   }
   return g;
 }
