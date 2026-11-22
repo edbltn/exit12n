@@ -96,6 +96,11 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .tool.add .armed { flex: 1; min-width: 0; overflow: hidden; }
 .tool.add .hint { max-width: none; flex: 1; min-width: 0; white-space: nowrap; }
 .tool.add .caret { margin-left: auto; padding-left: 4px; opacity: .7; }
+/* Riverside's bar (no one bar) on a desk from 700 px: under a finger its parts are wider than an iPad mini's 744 px, and Add
+   (210 px, for the armed type's name) gives up room first, down to its + and word and caret (x12-ipad, 11/22) */
+body:not([data-one-bar]) .toolbar { min-width: 0; }
+body:not([data-one-bar]) .toolbar #tools { min-width: 0; flex: 0 1 auto; }
+body:not([data-one-bar]) .toolbar .tool.add { flex-shrink: 1; min-width: 120px; }   /* (its 210 px width stays the basis: it shrinks only where the bar is short of room) */
 /* the Add menu: a plate below the button; three columns (branches, families, types), or a sheet under 900 px */
 .presets.add-menu { width: auto; }
 #preset-list.columns, #preset-list.found { display: flex; height: min(380px, calc(100vh - 220px)); width: min(620px, calc(100vw - 2 * var(--float-gutter) - 2 * var(--space-3))); }

@@ -163,6 +163,12 @@ describe("what the middle sizes showed (the fault finder's list of 11/22), each 
   it("puts the ruler away with the map's buttons while Add's list is a phone's sheet (it was drawn across the sheet)", () => {
     expect(rule(page, "body[data-one-bar]:has(#presets:not([hidden])) .scale")).toContain("visibility: hidden");
   });
+  it("lets Riverside's bar of before (no one bar) fit a desk from 700 px under a finger: its 210 px Add gives up room first", () => {
+    // at 744 x 1133 with touch its parts came to 765 px in 724 (the hamburger ran off the screen); Add shrinks to 120 at the least
+    expect(rule(page, "body:not([data-one-bar]) .toolbar #tools")).toContain("min-width: 0");
+    expect(rule(page, "body:not([data-one-bar]) .toolbar .tool.add")).toContain("flex-shrink: 1");
+    expect(rule(page, "body:not([data-one-bar]) .toolbar .tool.add")).toContain("min-width: 120px");
+  });
   it("holds the views about the app to the 60% every other sheet has (the admin's Account took 70% of a phone)", () => {
     const r = [...panes.matchAll(/^\s*([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => /data-view="account"/.test(m[1] ?? "") && /data-detent/.test(m[1] ?? "")).map((m) => m[2]).join(" ");
     expect(r).toContain("max-height: 60vh");
