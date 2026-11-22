@@ -264,3 +264,18 @@ body[data-one-bar] .camera-tip .plate-head { padding: 0; border: 0; }
 body[data-one-bar] .camera-tip h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body[data-one-bar] .camera-tip .plate-head .close { margin: 0; }
 body[data-one-bar] .camera-tip .lines { flex: 1; min-width: 0; }
+
+/* ── a phone's two short sheets (Eric, 11/21: "show fewer top proposals on mobile too", "make the menu smaller too"; the numbers are
+   constants: 84's PHONE_TOP_ROWS and 68's MENU_SHEET_VH, published by 61 as --top-rows and --menu-sheet-max) ── */
+@media (max-width: 900px) {
+  /* Top proposals: the list is PHONE_TOP_ROWS rows tall and scrolls inside; the note stands under it, and the sheet is
+     as tall as that (the all-proposals section waits below, a scroll away) */
+  #rail[data-panel] .top-scroll { max-height: calc(var(--top-rows, 5) * var(--pane-row)); overflow-y: auto; overscroll-behavior: contain; }
+  body[data-one-bar] #rail[data-panel][data-view="top"][data-detent] { max-height: calc(var(--control-height) + var(--top-rows, 5) * var(--pane-row) + 2 * var(--pane-row) + var(--pane-inset)); }
+  /* the menu: rows as tall as the bar's buttons, a smaller gap between sections, the sheet no taller than --menu-sheet-max
+     (its panel body scrolls what does not fit); nothing is taken out */
+  body[data-one-bar] #rail[data-panel][data-view="menu"] { --pane-row: var(--bar-control); --pane-gap: var(--space-2); }
+  body[data-one-bar] #rail[data-panel][data-view="menu"][data-detent] { max-height: var(--menu-sheet-max, 40vh); }
+  body[data-one-bar] #rail[data-panel][data-view="menu"] #more-actions { margin-bottom: 0; }
+  #rail[data-panel][data-view="menu"] #more-actions #dock-select-several.pane-row[data-kind] { min-height: var(--pane-row); }
+}

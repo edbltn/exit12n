@@ -7,6 +7,10 @@ import { PANE_ICONS, proposalRow, sectionHtml, switchRow, valueRow } from "@show
 import { hasSupport, netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
 
 export const TOP_N = 10;
+/** On a phone the Top sheet is as tall as this many rows and the note under them; the rest of the ten are reached by
+ *  scrolling inside the list (Eric, 11/21: "show fewer top proposals on mobile too"; the five is the shepherd's reading
+ *  of "fewer", so change it here: 61 publishes it as --top-rows and 79 sizes the list by it). A desk keeps all ten. */
+export const PHONE_TOP_ROWS = 5;
 
 interface Ranked { id: string; createdAt: number; votes: readonly { dir: number }[] }
 
@@ -93,5 +97,5 @@ export function topViewHtml(o: { rows: readonly { id: string; name: string; net:
   const approximate = o.approximate ? "This is an approximate top map: there were too many close calls to try them all." : "";
   const where = o.phases && !o.admin ? whereWords(o.phase) : "";
   const hint = !o.rows.length ? emptyListWords(o.phases) : [where, approximate].filter(Boolean).join(" ") || null;
-  return sectionHtml({ id: "top-rows", rows: list, hint, hintId: !o.rows.length ? "top-empty" : where ? "top-where" : "top-approximate" });
+  return sectionHtml({ id: "top-rows", rows: list.length ? [`<div class="top-scroll">${list.join("")}</div>`] : [], hint, hintId: !o.rows.length ? "top-empty" : where ? "top-where" : "top-approximate" });
 }
