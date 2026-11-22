@@ -84,7 +84,7 @@ describe("the tokens, in one block at the top of the page's stylesheet", () => {
     for (const gone of ["--hairline", "--plate-shadow", "--plate-sheen", "--bar-radius", "--hover-bg-strong", "--selection"]) expect(root[gone], gone).toBeUndefined();
   });
   it("one radius, one border colour, one plate, the bar's square, one icon box and stroke", () => {
-    expect(root[RADIUS_TOKEN]).toBe("4px");
+    expect(root[RADIUS_TOKEN]).toBe("0"); // Eric, 11/22: "buttons must be square, not rounded"
     expect(root["--plate-line"]).toBeTruthy();
     expect(root["--plate-bg"]).toBeTruthy();
     expect(root[BUTTON_TOKEN]).toBe("32px");

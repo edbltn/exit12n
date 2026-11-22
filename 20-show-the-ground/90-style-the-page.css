@@ -29,8 +29,8 @@
   --map-ink: #000000; --map-halo: #ffffff; --marker-outline: rgba(0, 0, 0, .72);
   /* space: 4, 8, 12, 16, 20, 24 */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
-  /* controls: one corner, the bar's square for every button (71 sets it from the screen's width: 32 to 35), one icon box and stroke */
-  --pane-radius: 4px;
+  /* controls: one corner (square), the bar's square for every button (71 sets it from the screen's width: 32 to 35), one icon box and stroke */
+  --pane-radius: 0; /* Eric, 11/22: "buttons must be square, not rounded" */
   --bar-square: 32px; --bar-gap: 4px;
   --bar-icon: 18px; --icon-stroke: 1.5px;
   /* the panes' measures (79): the window's inner edge, a row's height, the gap between two sections */

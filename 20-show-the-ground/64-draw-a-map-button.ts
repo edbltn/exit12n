@@ -1,7 +1,7 @@
 // The one button (Eric, 2026-11-21: "do a pass to make all buttons have similar branding / style"). Every icon button a
 // visitor meets outside the panel window is drawn from this: the bar's and the cluster's (71-keep-one-bar.ts) and
 // voice mode's (65-speak-to-the-map/40-show-the-microphone.ts). It is a plain button with a class; the look is the
-// stylesheet's ("the one button" in 90-style-the-page.css): 44 px high, 18 px icons, 4 px corners, the plate's background
+// stylesheet's ("the one button" in 90-style-the-page.css): 44 px high, 18 px icons, square corners, the plate's background
 // and hairline, one pressed state, one focus ring, and at most one primary (the accent) on a surface (`primary`).
 
 const escapeAttribute = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
