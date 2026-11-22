@@ -14,18 +14,19 @@ import { flightMs, motionReduced } from "@show-the-ground/37-fly-the-camera";
 import { FEATURES } from "@show-the-ground/12-know-the-area";
 import { escapeHtml, nameThePanelWith, renderKeepingFocus, type Chrome } from "@show-the-ground/70-lay-out-the-chrome";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
-import { netVotes as netOf, jointOf, type Joint, type Me } from "@vote-on-proposals/20-describe-a-submission";
+import { netVotes as netOf, type Joint, type Me } from "@vote-on-proposals/20-describe-a-submission";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { typeColor } from "@vote-on-proposals/12-group-the-types";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawTools } from "./00-draw-proposals";
-import { framePose, framePoseAll, shiftForInset } from "./80-frame-a-proposal";
+import { framePose, framePoseAll, framePathNearest, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
+import { holdThePick } from "./67-hold-the-pick";
 import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
-import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, type MemberRow, type MyMark } from "./64-word-my-votes";
+import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, togglePlan, toggleState, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
 import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
 import { AreasOf } from "./69-find-the-areas";
@@ -57,6 +58,8 @@ interface PanelTools {
   joints?(): readonly Joint[];
   takeInstead?(mineId: string, targetId: string): Promise<void>;
   dismissSuggestion?(): void;
+  /** Keep mine on a placement's offer: the next proposal near it is offered in its place (nearest first), or the offer ends. */
+  nextSuggestion?(): void;
   outlineSuggested?(ids: readonly string[]): void;
   linkVote?(mineId: string, targetId: string): Promise<void>;
   topMap?(): TopMapLike | null;
@@ -102,13 +105,17 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
   async function flyTo(ids: readonly string[]): Promise<{ landed: boolean }> {
     const subs = ids.map(byId).filter((s): s is Submission => !!s);
     const ctx = { heightAt: (x: number, y: number) => ground.surfaceHeightAt(x, y), topAt, fromHeadingDeg: ground.rig.pose.headingDeg };
-    const framed = subs.length === 1 ? framePose(subs[0]!, ctx) : framePoseAll(subs, ctx);
-    if (!framed) return { landed: false };
+    const only = subs.length === 1 ? subs[0]! : null;
+    const framed = only && only.kind === "line" ? null : only ? framePose(only, ctx) : framePoseAll(subs, ctx);
+    if (!framed && !(only && only.kind === "line")) return { landed: false };
     const panel = ground.controls.panel?.panel, phone = window.matchMedia("(max-width: 900px)").matches;
     // the window a visit opens stands at the panel's side of a desk's map (the left under Exit 12N's bar), or is a phone's sheet
     const desk = phone ? 0 : DESK_PX;
     const covered = panel ? { left: panel.side === "left" ? desk : 0, right: panel.side === "left" ? 0 : desk, bottom: phone ? panel.inset().bottom || PEEK_PX : 0 } : { left: 0, right: 0, bottom: 0 };
-    const pose = shiftForInset(framed, { ...covered, viewW: window.innerWidth, viewH: window.innerHeight });
+    const inset = { ...covered, viewW: window.innerWidth, viewH: window.innerHeight };
+    // a path (Eric, 11/21): not framed whole; the camera keeps its zoom and heading and brings the path's point nearest the present view to the centre
+    const pose = framed ? shiftForInset(framed, inset) : framePathNearest(only!, ground.rig.pose, inset);
+    if (!pose) { lastFlight = { landed: true, ms: 0, plannedMs: 0 }; return { landed: true }; }
     const ms = flightMs(ground.rig.pose, pose, motionReduced());
     const t0 = performance.now();
     const landed = await ground.rig.fly(pose, ms);
@@ -517,12 +524,22 @@ function wireThePanel(w: PanelWiring): Visits {
     const members = view.ids.map(byId).filter((s): s is Submission => !!s);
     const got = myVotesIn(view.ids, subs(), joints, me, tools.topMap?.() ?? null);
     const rows = members.map((s) => row(s, got.marks[s.id] ?? { kind: "none" }));
-    const own = jointOf(joints, view.ids);
-    const allVoted = !!own && view.ids.every((id) => own.votes.some((v) => v.voterId === me && v.submissionId === id));
+    // the joints that hold the whole selection: a linked vote in any of them is my linked vote on a member here
+    const holding = joints.filter((j) => view.ids.every((id) => j.members.includes(id)));
+    const stateOf = (id: string) => toggleState(me, byId(id) ?? undefined, holding);
+    const allVoted = members.length > 0 && members.every((s) => stateOf(s.id).on);   // a vote of either kind counts as toggled (Eric, 2026-11-21)
     renderKeepingFocus(jointHost, jointViewHtml({ rows, note: got.note, allVoted, circle: FEATURES.conditionalMarker }));
-    const cast = (members: readonly string[], dir: 1 | 0) => { if (!tools.voteJoint) return; void tools.voteJoint(view.ids, members, dir).then(renderJoint, (e: unknown) => report(e, "Voting together")); };
-    jointHost.querySelector("#joint-all")?.addEventListener("click", () => cast(view.ids, allVoted ? 0 : 1));
-    jointHost.querySelectorAll<HTMLButtonElement>("[data-cond]").forEach((b) => b.addEventListener("click", () => cast([b.dataset.cond!], b.getAttribute("aria-pressed") === "true" ? 0 : 1)));
+    /** Flip the switches of `ids`: on takes back what is there, direct or linked; off casts a linked vote (counts if a partner wins), the linked ones in one write. */
+    const flip = async (ids: readonly string[]): Promise<void> => {
+      const plans = ids.map((id) => ({ id, steps: togglePlan(stateOf(id)) }));
+      for (const p of plans) if (p.steps.includes("unvote")) await tools.voteOn(p.id, 0);
+      for (const p of plans) if (p.steps.includes("unlink")) for (const j of holding.filter((x) => x.votes.some((v) => v.voterId === me && v.submissionId === p.id))) await tools.voteJoint?.(j.members, [p.id], 0);
+      const link = plans.filter((p) => p.steps.includes("link")).map((p) => p.id);
+      if (link.length) await tools.voteJoint?.(view.ids, link, 1);
+    };
+    const run = (ids: readonly string[]) => { void flip(ids).then(renderJoint, (e: unknown) => report(e, "Voting together")); };
+    jointHost.querySelector("#joint-all")?.addEventListener("click", () => run(members.filter((s) => stateOf(s.id).on === allVoted).map((s) => s.id)));
+    jointHost.querySelectorAll<HTMLButtonElement>("[data-cond]").forEach((b) => b.addEventListener("click", () => run([b.dataset.cond!])));
     jointHost.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) => b.addEventListener("click", () => { void visit(b.dataset.open!).catch((e: unknown) => report(e, "Opening the proposal")); }));
   }
   /** Under the card's vote row, a quiet line when my vote on this proposal is conditional ("Linked to Food truck: counts if it wins"; the vote row itself says not voted); tapping it selects that group. The card re-renders whole, so
@@ -559,6 +576,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // with a pane open or not; its X closes it for the session) ──
   if (FEATURES.suggestInstead) {
     const dismissed = dismissedThisSession((() => { try { return window.sessionStorage; } catch { return null; } })());
+    const held = holdThePick((() => { try { return window.sessionStorage; } catch { return null; } })());   // the vote suggestion's draw holds still, also through a reload
     const slot = mountSuggestions(shell.suggestions, {
       dismiss: (s, list) => {
         dismissed.add(s.id);
@@ -569,8 +587,9 @@ function wireThePanel(w: PanelWiring): Visits {
       failed: (e) => report(e, "Voting on a nearby proposal"),
       outline: (ids) => tools.outlineSuggested?.(ids),
     });
-    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after. */
-    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); tools.dismissSuggestion?.(); };
+    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after; the next
+     *  proposal near mine (nearest first) is offered in its place, one at a time, until none is left. */
+    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); if (tools.nextSuggestion) tools.nextSuggestion(); else tools.dismissSuggestion?.(); };
     const at = new Vector3();
     /** Where a point of the ground is on the screen, or null behind the camera. */
     const screenAt = (x: number, y: number) => {
@@ -600,11 +619,14 @@ function wireThePanel(w: PanelWiring): Visits {
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
           dismissed: dismissed.list(),
         }),
+        random: Math.random, heldId: held.get(),
         vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
+        open: (id) => visit(id),   // the Top list row's own path: fly there, select it (which opens its view)
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
         takeInstead: (m, t) => tools.takeInstead?.(m, t),
         link: (m, t) => tools.linkVote?.(m, t),
       });
+      if (!near) held.set(list[0]?.kind === "vote-in-view" ? list[0].proposalIds[0] ?? null : null);   // a nearby offer's twelve seconds keep the draw as it was
       slot.show(list);
     }
     // the map as it stands changes with the camera (looked at again a few times a second while it moves), the

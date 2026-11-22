@@ -2,10 +2,10 @@
 export interface Suggestion {
   /** Stable id for tests and for "don't suggest this again". */
   id: string;
-  kind: "vote-top-visible" | "go-elsewhere" | "vote-identical-instead" | "link-my-vote";
+  kind: "vote-in-view" | "go-elsewhere" | "vote-identical-instead" | "link-my-vote";
   /** The proposal's or the place's own name (Eric, 2026-11-21: "Vote on XYZ", "Move to XYZ"). */
   name: string;
-  /** One short line: what to do ("Vote on Tree", "Move to Pier 12"). */
+  /** One short line: what to do ("Vote on Tree", "Move to a hotspot 120 m away"). */
   title: string;
   /** One or two plain sentences: what happens if you do. */
   body: string;
@@ -15,6 +15,8 @@ export interface Suggestion {
   actionLabel: string;
   /** The proposal(s) it is about, to outline on the map while it shows. */
   proposalIds: string[];
+  /** A vote's Open proposal button: opens the proposal's view, selects it and takes the camera to it, as a row of the Top list does. */
+  open?: () => void | Promise<void>;
   /** Does it (a vote's +; a move's flight). */
   run: () => void | Promise<void>;
   /** A vote's other option, −: the same vote path as `run`, the other way. A suggestion that is no vote has none. */

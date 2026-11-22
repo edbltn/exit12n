@@ -34,6 +34,7 @@ export function chooseTopMap(
     phases: opts.phases ?? DEFAULT_TOP_OPTIONS.phases,
     budget: opts.budget ?? DEFAULT_TOP_OPTIONS.budget,
     split: opts.split ?? DEFAULT_TOP_OPTIONS.split,
+    removalsExempt: opts.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt,
   };
   const table = opts.overlaps ?? shared;
 
@@ -63,7 +64,7 @@ export function chooseTopMap(
   ids.forEach((id, i) => index.set(id, i));
   const phaseOf = list.map((p) => viewer ? Math.min(viewed, Math.max(0, p.phase ?? 0)) : (typeof p.phase === "number" && p.phase >= 0 ? Math.floor(p.phase) : 1));
 
-  const graph = table.conflictGraph(list, index, o.theta);
+  const graph = table.conflictGraph(list, index, o.theta, o.removalsExempt);
 
   const book = new VoteBook(ids, votes, ghosts, index);
   let maxPhase = 1;

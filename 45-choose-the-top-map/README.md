@@ -11,7 +11,7 @@ const top = chooseTopMap(proposals, votes, ghosts, { viewerId, viewerOwnIds, pha
 
 ## How it works
 
-Two proposals conflict when their footprints overlap by more than 10% of the smaller area. Exactly 10% is allowed. Removals conflict with nothing; moves compete at their new location. `OverlapTable` indexes candidate neighbours on a 10 m grid and caches measured areas by geometry key. It also reuses the most recent conflict graph while geometry, candidates, removal flags and threshold stay unchanged. Selection uses ordered score buckets and incremental linked-vote updates. Convex pairs are clipped; paths use scanline measurement.
+Two proposals conflict when their footprints overlap by more than 10% of the smaller area. Exactly 10% is allowed. Removals compete for their footprint like everything else (Eric, 11/21 18:38: "Proposals that overlap / collide should be tiebroken"): a remove-road and a boardwalk on the same strip conflict, and so do two removals. Before, a removal conflicted with nothing ("a road taken away under a new plaza is the plaza's ground"), and the final map showed a remove-road under a boardwalk, a rain garden and a basketball court; that rule is one constant away (`REMOVALS_STAND_ASIDE` in `05-define-the-contract.ts`, or the `removalsExempt` option). Moves compete at their new location. `OverlapTable` indexes candidate neighbours on a 10 m grid and caches measured areas by geometry key. It also reuses the most recent conflict graph while geometry, candidates, removal flags and threshold stay unchanged. Selection uses ordered score buckets and incremental linked-vote updates. Convex pairs are clipped; paths use scanline measurement.
 
 Votes are counted once per person per proposal. A counted direct vote, positive or negative, overrides that person's conditional votes. Several conditional votes through different groups count once. Conditional votes enter the ranking when another member wins (`ghosts: after`); `always` counts them from the start. Phase votes accumulate through the phase (`upto`) or count only that phase (`exact`).
 
@@ -23,9 +23,13 @@ Nothing about the visitor enters the choice but their turn and their own proposa
 
 Displayed scores are computed at the displayed phase after selection. Selected proposals receive all eligible conditional support, even if their linked partners lost; this affects display only. Unselected proposals receive only conditional votes activated by a winning partner. Counts remain deduplicated and direct votes retain precedence. `inherited` is the linked part of the displayed score. The default phase is the highest proposal phase with support; the page explicitly supplies its viewer phase.
 
+## The collision check
+
+`collisionsAmong(drawn)` (and `collisionsAmongSubmissions(feed, ids)`) takes what a view draws and returns the pairs that collide by the rule above, largest share first. It measures with its own overlap table, so it does not lean on the chooser's cache. The top map's tests assert it is empty for the final map and the last turn on production's 104 proposals of 11/21; check-it-works/68 asserts it on every replayed visitor. With `theta: 0` it lists every pair that overlaps at all: on production's data after the change, 15 pairs overlap by at most 8.0 % of the smaller footprint, which the 10 % rule allows.
+
 ## Checks
 
-Run `npx vitest run 45-choose-the-top-map`. Tests compare the search with a brute-force search of the definition (every tie branched, no split, no memo, scores recomputed from the raw votes) for N ≤ 10 under every switch and on tie-heavy cases with many joints, check split against unsplit, a tie decided through its cascade, pending linked support deciding a tie and losing one to more votes elsewhere, pending support never beating cast votes, zero-cast proposals and selected counts, the budget fallback, and that a stray seed or another visitor id changes nothing. The worked example of the spec (`fixtures/worked-example.json`) selects A, C and D without joints and A, D and C with the joint {A, D}.
+Run `npx vitest run 45-choose-the-top-map`. Tests compare the search with a brute-force search of the definition (every tie branched, no split, no memo, scores recomputed from the raw votes) for N ≤ 10 under every switch and on tie-heavy cases with many joints, check split against unsplit, a tie decided through its cascade, pending linked support deciding a tie and losing one to more votes elsewhere, pending support never beating cast votes, zero-cast proposals and selected counts, the budget fallback, and that a stray seed or another visitor id changes nothing. The worked example of the spec (`fixtures/worked-example.json`) selects A, C and D without joints and A, D and C with the joint {A, D}. On production's proposals of 11/21 (`fixtures/production-2026-11-21.json`, voter and author hashes replaced) the final map and the last turn show no colliding pair, and the choice takes well under 200 ms with a cold overlap table.
 
 The timing gate uses 1,000 proposals, 5,000 votes and 1,000 conditional votes, the visitor-aware page path, a warm overlap table, and requires a median below 1.5 ms. `npx vite-node 45-choose-the-top-map/check-it-works/10-time-it.ts` prints timings for every switch.
 
@@ -36,8 +40,9 @@ The timing gate uses 1,000 proposals, 5,000 votes and 1,000 conditional votes, t
 - `10-measure-the-overlaps.ts`: Footprint measurements and cached spatial lookup (test beside it).
 - `20-count-the-votes.ts`: Direct and conditional support, phase filtering and per-person deduplication (test beside it).
 - `30-place-the-proposals.ts`: Greedy placement with cascades and the search over conflicting ties (test beside it).
+- `40-find-the-collisions.ts`: The invariant from outside: the pairs of what a view draws that collide (test beside it).
 
-Also here: `fixtures/worked-example.json` and `check-it-works/10-time-it.ts` with its timing test.
+Also here: `fixtures/worked-example.json`, `fixtures/production-2026-11-21.json` and `check-it-works/10-time-it.ts` with its timing test.
 
 ## Viewer turns
 

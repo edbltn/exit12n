@@ -36,7 +36,7 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { drapeOnGround } from "@show-the-ground/54-shape-the-slabs";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
 import { TYPES_BY_ID, asShown, nameOf, withinLimits, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { DRAPE_LIFT_M, ModelKit, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped, type Front } from "@vote-on-proposals/15-model-each-proposal";
+import { DRAPE_LIFT_M, ModelKit, PAD_ORDER, WHITE_GHOST, footprint, laneStrip, pointObject, restyle, softGround, stackDraped, type Front } from "@vote-on-proposals/15-model-each-proposal";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 import type { ShownPin } from "./57-pin-every-proposal";
@@ -63,8 +63,15 @@ export const MAX_SINK_M = 0.3;
 
 /** Feet wider than this either way make an object a pad or slab (a court, a pit, a plaza): it stands, it does not settle (m). */
 export const PAD_M = 3;
-/** The deepest a pad's skirt runs down to the ground at its lowest corner (m). */
-export const MAX_SKIRT_M = 4;
+/** The deepest a pad's skirt runs down to the ground at its lowest corner (m). It reaches the ground under any slope a
+ *  court or a plaza is likely to be put on: where it stopped short (at 4 m) the ground cut away under the pad's base
+ *  (the streets' and the terrain's cut, 50's mask) showed through as a hole under its downhill wall and behind its
+ *  uphill edge. */
+export const MAX_SKIRT_M = 12;
+/** How far a pad stands clear over the highest ground under it (m): the drawn ground may lie over the grid's heights
+ *  an object stands by, by as much as the phone's coarser mesh (20-show-the-ground/31's PHONE_GROUND_ERROR_M, 5 cm),
+ *  and a slab's top stands only 3 to 6 cm over its base. */
+export const PAD_CLEAR_M = 0.05;
 
 /** Every vertex of an object in its own frame (x, y, z flat), and the mesh that holds the lowest. */
 function verticesOf(obj: Object3D): { pts: number[]; lowest: Mesh | null } {
@@ -151,7 +158,7 @@ export function standOn(heightAt: (x: number, y: number) => number, x: number, y
   const centre = heightAt(x, y);
   if (!Number.isFinite(low)) return { y: centre, skirtM: 0 };
   const top = Math.min(high, low + MAX_SKIRT_M);
-  const at = Number.isFinite(centre) ? Math.max(centre, top) : top;
+  const at = (Number.isFinite(centre) ? Math.max(centre, top) : top) + PAD_CLEAR_M;
   return { y: at, skirtM: Math.min(MAX_SKIRT_M, Math.max(0, at - low)) };
 }
 
@@ -205,7 +212,12 @@ export function footed<T extends Object3D>(body: T, typeId: string, id?: string)
   const footing: Footing = apart ? "apart" : !isPad(feet) ? "settle" : slab ? "pad" : "lean";
   body.userData.feet = feet;
   body.userData.footing = footing;
-  if (footing === "pad") { body.add(padSkirt(body, feet)); if (id) body.userData.liftM = padLiftOf(id); }
+  if (footing === "pad") {
+    body.add(padSkirt(body, feet));
+    if (id) body.userData.liftM = padLiftOf(id);
+    // drawn after the draped surfaces, which write no depth: the pad shows over them, whatever their heights
+    body.traverse((o) => { if ((o as Mesh).isMesh && !o.userData.draped) o.renderOrder = PAD_ORDER; });
+  }
   if (id) stackDraped(body, id);
   return body;
 }
@@ -440,13 +452,13 @@ export function standAt(obj: Object3D, heightAt: (x: number, y: number) => numbe
 
 /** A merged body over a soft area: each vertex as high over the ground under it as it was built over y = 0 (its heights
  *  kept from the first time), the object's base taken off; normals kept (a ghost's parts lean a little on a slope). */
-function followGround(m: Mesh, place: Matrix4, heightAt: (x: number, y: number) => number, base: number): void {
+function followGround(m: Mesh, place: Matrix4, heightAt: (x: number, y: number) => number, base: number, liftM: number): void {
   const pos = m.geometry.getAttribute("position");
   const rest = (m.userData.restHeights ??= Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i))) as Float32Array;
   for (let i = 0; i < pos.count; i++) {
     cornerV.set(pos.getX(i), 0, pos.getZ(i)).applyMatrix4(place);
     const h = heightAt(cornerV.x, -cornerV.z);
-    pos.setY(i, rest[i]! + (Number.isFinite(h) ? h - base : 0));
+    pos.setY(i, rest[i]! + (Number.isFinite(h) ? h - base : 0) + liftM);
   }
   pos.needsUpdate = true;
   m.geometry.computeBoundingBox();
@@ -477,6 +489,8 @@ function layOnGround(obj: Object3D, soft: Object3D, heightAt: (x: number, y: num
   const toObj = new Matrix4().copy(obj.matrixWorld).invert();
   const sceneOf = (o: Object3D) => toSceneM.multiplyMatrices(obj.matrix, relM.multiplyMatrices(toObj, o.matrixWorld));
   const base = Number.isFinite(baseY) ? baseY : 0;
+  // what stands on a soft area stands on its surface, DRAPE_LIFT_M over the ground; an arrangement has no surface under it
+  const lift = soft.userData.drapes || obj.userData.drapes ? DRAPE_LIFT_M : 0;
   for (const c of soft.children) {
     if (c.name === "skirt") continue;
     if (c.userData.drape) {
@@ -484,10 +498,10 @@ function layOnGround(obj: Object3D, soft: Object3D, heightAt: (x: number, y: num
       drapeOnGround(m.geometry, heightAt, DRAPE_LIFT_M, sceneOf(m));
       continue;
     }
-    if (c.userData.follow) { followGround(c as Mesh, sceneOf(c), heightAt, base); continue; }
+    if (c.userData.follow) { followGround(c as Mesh, sceneOf(c), heightAt, base, lift); continue; }
     c.userData.restY ??= c.position.y;
     const feet = (c.userData.feet ??= feetOf(c)) as [number, number][];
-    if (!feet.length) continue;
+    if (!feet.length) { c.position.y = (c.userData.restY as number) + lift; continue; }
     const place = sceneOf(c);
     const hs: number[] = [];
     let mx = 0, my = 0;
@@ -499,14 +513,14 @@ function layOnGround(obj: Object3D, soft: Object3D, heightAt: (x: number, y: num
     }
     const mid = heightAt(mx, my);
     const h = !Number.isFinite(mid) ? (hs.length ? Math.min(...hs) : base) : isPad(feet) || !hs.length ? mid : Math.max(Math.min(...hs), mid - MAX_SINK_M);
-    c.position.y = (c.userData.restY as number) + h - base;
+    c.position.y = (c.userData.restY as number) + h - base + lift;
   }
 }
 
 /** A line drawing's lane strip as a ghost: translucent, draped on the ground like the strip it will become. */
 function ghostStrip(kit: ModelKit, coords: Parameters<typeof laneStrip>[1], widthM: number, typeId: string, color: string): Group {
   const obj = new Group();
-  obj.add(shadowless(restyle(laneStrip(kit, coords, widthM, typeId, color, 0.08), { opacity: GHOST.opacity })));
+  obj.add(shadowless(restyle(laneStrip(kit, coords, widthM, typeId, color, DRAPE_LIFT_M), { opacity: GHOST.opacity })));
   return obj;
 }
 

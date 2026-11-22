@@ -116,12 +116,22 @@ describe("the front door", () => {
     expect(Object.keys(chooseTopMap(proposals, votes, [], { phase: 2 }).scores).sort()).toEqual(["A", "B", "C", "D", "E", "F"]);
   });
 
-  it("lets a removal stand beside anything: removals conflict with nothing", () => {
+  const removalCase = () => {
     const sq = (id: string, removal: boolean, t: number): TopProposal =>
       ({ id, createdAt: t, phase: 1, kind: "point", shape: "square", widthM: 4, coords: [[0, 0, 0]], removal, geometryKey: "sq4" });
     const props = [sq("plaza", false, 1), sq("road-gone", true, 2), sq("bench", false, 3)];
     const votes: TopVote[] = ["plaza", "road-gone", "bench"].map((proposalId, i) => ({ userId: `u${i}`, proposalId, dir: 1, phase: 1 }));
-    expect(chooseTopMap(props, votes, []).selected).toEqual(["plaza", "road-gone"]);
+    return { props, votes };
+  };
+  it("makes a removal compete for its footprint like any other proposal (Eric, 11/21 18:38)", () => {
+    const { props, votes } = removalCase();
+    expect(chooseTopMap(props, votes, []).selected).toEqual(["plaza"]); // a three-way tie: the earliest
+    votes.push({ userId: "u9", proposalId: "road-gone", dir: 1, phase: 1 });
+    expect(chooseTopMap(props, votes, []).selected).toEqual(["road-gone"]); // more votes take the ground
+  });
+  it("with removals standing aside (the rule before 11/21), lets a removal sit beside anything", () => {
+    const { props, votes } = removalCase();
+    expect(chooseTopMap(props, votes, [], { removalsExempt: true }).selected).toEqual(["plaza", "road-gone"]);
   });
 
   it("drops an id that arrives twice, keeping the newest copy", () => {

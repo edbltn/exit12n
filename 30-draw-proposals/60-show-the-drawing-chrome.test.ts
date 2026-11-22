@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { sizeStops, noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore } from "./60-show-the-drawing-chrome";
+import { readFileSync } from "node:fs";
+import { castPress, sizeFields, sizeStops, noticeFirst, noticeText, pickListHtml, proposalCardHtml, shapeFields, shortcutsApplyTo, thingCardHtml, undoKeyOf, undoKeysApplyTo, withdrawWordsBefore, removeVoteLine } from "./60-show-the-drawing-chrome";
 import { WIDTH_LIMITS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
 import { roadThing, treeThing } from "./65-pick-what-is-there";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -103,9 +104,9 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   const head = (html: string) => /<div class="head">([\s\S]*?)<\/div>\s*<!-- \/head -->/.exec(html)?.[1] ?? "";
   const details = (html: string) => /<div class="card-details"[^>]*>([\s\S]*)$/.exec(html)?.[1] ?? "";
 
-  it("mine, a point (a square): Type, Shape, Width, Length and Note rows under Details; the byline and size as its caption; no usage tip", () => {
+  it("mine, a point (a square): Width and Length above Details, then Type, Shape and Note rows under it; the byline and size as its caption; no usage tip", () => {
     const html = proposalCardHtml(bench, mineFacts);
-    expect(rows(html)).toEqual(["Type", "Shape", "Width", "Length", "Note"]);
+    expect(rows(html)).toEqual(["Width", "Length", "Type", "Shape", "Note"]);
     expect(fieldCount(html)).toBe(5);
     expect(details(html)).toMatch(/<div class="meta">By Shepherd · 3.5&nbsp;m radius, square<\/div>/);
     expect(html).not.toMatch(/turns and sizes|drag the line|No note|style="margin-top/);
@@ -121,13 +122,13 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   });
   it("someone else's without a note: no Note row and nothing that says so; with one, a Note row holding the words", () => {
     const bare = proposalCardHtml(theirs, theirFacts);
-    expect(rows(bare)).toEqual(["Type", "Shape", "Width", "Length"]);
+    expect(rows(bare)).toEqual(["Width", "Length", "Type", "Shape"]);
     expect(bare).not.toMatch(/Note|No note/);
     expect(bare).toMatch(/id="cast-count"[^>]*>\+1<\/span>/);
     expect(bare).toMatch(/<div class="tally">2&nbsp;for · 1&nbsp;against<\/div>/);
     expect(bare).toMatch(/id="supporters">For: Maya and Amber Capybara</);
     const noted = proposalCardHtml({ ...theirs, note: "Shade for the bus stop" }, theirFacts);
-    expect(rows(noted)).toEqual(["Type", "Shape", "Width", "Length", "Note"]);
+    expect(rows(noted)).toEqual(["Width", "Length", "Type", "Shape", "Note"]);
     // the note shows only behind Details (Eric, 2026-11-16), never as the card's one line: that is the type's description either way
     expect(head(noted)).not.toMatch(/Shade for the bus stop/);
     expect(head(noted)).toMatch(/<div class="what">A food truck or a food cart parked here<\/div>/);
@@ -148,7 +149,7 @@ describe("the selection card on one grid: a label cell and a control cell per ro
   });
   it("hidden (mine, no + left): a Hidden row whose control is the Show again button, before the Cast row", () => {
     const html = proposalCardHtml({ ...bench, votes: [] }, { ...mineFacts, myVote: 0 });
-    expect(rows(html)).toEqual(["Hidden", "Type", "Shape", "Width", "Length", "Note"]);
+    expect(rows(html)).toEqual(["Hidden", "Width", "Length", "Type", "Shape", "Note"]);
     expect(html.indexOf('id="hidden-hint"')).toBeLessThan(html.indexOf('id="cast"'));
     expect(html).toMatch(/id="hidden-hint"/);
     expect(html).toMatch(/<button type="button" class="textbtn" id="show-again">Show again<\/button>/);
@@ -186,12 +187,13 @@ describe("a rectangle on the card (Eric, 2026-11-04): its width and length", () 
     expect(html).toMatch(/id="pop-w-n"[^>]*value="4\.0"/);
     expect(html).toMatch(/id="pop-l-n"[^>]*value="6\.5"/);
   });
-  it("a square shows its side in both; a circle has one slider (its size), a fixed-size object none", () => {
+  it("a square shows its side in both; a circle has the same two sliders, held together; a fixed-size object none", () => {
     const sq = proposalCardHtml({ ...bench, lengthM: undefined }, f);
     expect(sq).toMatch(/id="pop-l-n"[^>]*value="4\.0"/);
     const circle = proposalCardHtml({ ...bench, shape: "circle", lengthM: undefined }, f);
-    expect(circle).toMatch(/id="pop-s" class="size" type="range"/);
-    expect(circle).not.toMatch(/id="pop-w"|id="pop-l"/);
+    expect(circle).toMatch(/id="pop-w" class="size" type="range"/);
+    expect(circle).toMatch(/id="pop-l" class="size" type="range"/);
+    expect(circle).not.toMatch(/id="pop-s"/);
     expect(proposalCardHtml(bench, f).match(/type="range"/g)).toHaveLength(2);
   });
 });
@@ -333,7 +335,7 @@ describe("the card's size fields carry the type's own limits (Brook 5, Morwenna 
   it("W and L go from the kind's smallest to the type's largest (a bench's shorter side is its depth)", () => {
     const max = sizeLimitsOf("add-bench", "point").max;
     expect(max).toBeLessThan(WIDTH_LIMITS.point.max);
-    const html = shapeFields(point({}), facts);
+    const html = sizeFields(point({}));
     expect(html).toMatch(new RegExp(`id="pop-w"[^>]* data-min="${WIDTH_LIMITS.point.min}" data-max="${max}"`));
     expect(html).toMatch(new RegExp(`id="pop-l"[^>]* data-min="${WIDTH_LIMITS.point.min}" data-max="${max}"`));
   });
@@ -397,11 +399,11 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
     expect(html).toMatch(/<span class="count" id="cast-count"[^>]*>\+1<\/span>/);
     expect(html).toMatch(/<span class="tally" id="cast-tally">1&nbsp;for · 0&nbsp;against<\/span>/);
   });
-  it("puts the fields in value rows under What it is: Type, Shape, Width, Length, Note", () => {
+  it("puts the fields in value rows under What it is: Type, Shape, Note", () => {
     const html = detailsOf(proposalCardHtml(bench, mineFacts, () => "", nav, "pane"));
     expect(html).toMatch(/^<section class="pane-section" id="card-fields"><h3 class="pane-label">What it is<\/h3>/);
     const fields = /<section class="pane-section" id="card-fields">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
-    expect([...fields.matchAll(/data-kind="value"[^>]*><(?:span|label) class="key"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(["Type", "Shape", "Width", "Length", "Note"]);
+    expect([...fields.matchAll(/data-kind="value"[^>]*><(?:span|label) class="key"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(["Type", "Shape", "Note"]);
     expect(html).toMatch(/<label class="key" for="note">Note<\/label>/);
   });
   it("names who is for and against as value rows under People, and lists the other proposals here as proposal rows", () => {
@@ -415,7 +417,7 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
   it("closes Details with the attribute the button names", () => {
     const html = proposalCardHtml(bench, mineFacts, () => "", { ...nav, detailsOpen: false }, "pane");
     expect(html).toMatch(/<div class="pane-part card-details" id="card-details" hidden>/);
-    expect(html).toMatch(/id="card-details-button" aria-expanded="false" aria-controls="card-details"/);
+    expect(html).toMatch(/id="card-details-button"[^>]*aria-expanded="false" aria-controls="card-details"/);
   });
   it("a create-your-own of mine: its name is a field in a value row, not in a head", () => {
     const own: Submission = { ...bench, typeId: "create-your-own", label: "Chess tables" };
@@ -435,5 +437,81 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
     expect(html).toMatch(/<div class="head">/);
     expect(html).toMatch(/<div class="vote" id="cast"/);
     expect(html).not.toContain("pane-row");
+  });
+});
+
+describe("+ on an object I placed asks Remove your vote? before it takes the vote back (Eric, 2026-11-21)", () => {
+  const bench: Submission = { id: "b1", kind: "point", typeId: "food-truck", widthM: 7, shape: "square", color: "#888888", coords: [[0, 0, 0]],
+    authorId: "me", authorName: "Shepherd", votes: [{ voterId: "me", dir: 1 }], createdAt: 1 };
+  const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  const nav = { share: true, steps: false, detailsOpen: true };
+
+  it("what a press does: + on mine with my + on it (or not saved yet) asks first; every other press is as before", () => {
+    expect(castPress("up", { mine: true, myVote: 1, provisional: false })).toEqual({ do: "ask" });
+    expect(castPress("up", { mine: true, myVote: 0, provisional: true })).toEqual({ do: "ask" });
+    expect(castPress("down", { mine: true, myVote: 1, provisional: false })).toEqual({ do: "withdraw", dir: -1 });
+    expect(castPress("down", { mine: true, myVote: 0, provisional: true })).toEqual({ do: "withdraw", dir: 0 });
+    // someone else's, or mine with my + already gone: a vote, never a question
+    expect(castPress("up", { mine: false, myVote: 1, provisional: false })).toEqual({ do: "cast", dir: 0 });
+    expect(castPress("up", { mine: false, myVote: 0, provisional: false })).toEqual({ do: "cast", dir: 1 });
+    expect(castPress("up", { mine: true, myVote: -1, provisional: false })).toEqual({ do: "cast", dir: 1 });
+    expect(castPress("down", { mine: false, myVote: -1, provisional: false })).toEqual({ do: "cast", dir: 0 });
+    expect(castPress("down", { mine: false, myVote: 0, provisional: false })).toEqual({ do: "cast", dir: -1 });
+  });
+  it("the card itself carries no question any more: it is the page's pop-up (82-ask-are-you-sure), whatever the style", () => {
+    for (const as of ["pane", "card"] as const) {
+      expect(proposalCardHtml(bench, mineFacts, () => "", nav, as), as).not.toMatch(/Remove your vote|remove-vote/);
+      expect(proposalCardHtml(bench, { ...mineFacts, confirmRemove: true } as typeof mineFacts, () => "", nav, as), as).not.toMatch(/Remove your vote|remove-vote/);
+    }
+  });
+  it("the line under the question says what withdrawal does, as the notice does", () => {
+    const sub = (votes: Submission["votes"], extra: Partial<Submission> = {}): Submission => ({ ...bench, votes, ...extra });
+    // saved, mine the only +: it is hidden with it, and Undo puts it back for the notice's 5 s
+    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }]), 1, false)).toBe("The object you placed is hidden with it. Undo brings it back for 5 seconds.");
+    // not saved yet: dropped
+    expect(removeVoteLine(sub([]), 0, true)).toBe("It is not saved yet, so it is dropped. Undo brings it back for 5 seconds.");
+    // others still for it: only my + goes, the object stays
+    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }, { voterId: "you", dir: 1 }]), 1, false)).toBe("Your + is taken back. The object stays, as others are for it.");
+    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }], { conditionalVotes: 1 }), 1, false)).toBe("Your + is taken back. The object stays, as others are for it.");
+    // it agrees with the notice: hidden exactly when withdrawWordsBefore says so
+    for (const [v, my] of [[[{ voterId: "me", dir: 1 }], 1], [[{ voterId: "me", dir: 1 }, { voterId: "you", dir: 1 }], 1]] as const)
+      expect(removeVoteLine(sub([...v]), my, false).startsWith("The object")).toBe(withdrawWordsBefore(sub([...v]), my).startsWith("Hidden"));
+  });
+});
+
+describe("every object has a Width and a Length slider, wherever the view puts them (Eric, 2026-11-21: \"all objects editable in both L and W, even on mobile\")", () => {
+  const facts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
+  const nav = { share: false, steps: false, detailsOpen: false };
+  const objects = (JSON.parse(readFileSync(new URL("../40-vote-on-proposals/proposal-sizes.json", import.meta.url), "utf8")).types as Record<string, { kind: string; min: number; max: number }>);
+  const ids = Object.entries(objects).filter(([, r]) => r.kind === "point" && r.min !== r.max).map(([id]) => id);
+  const at = (typeId: string, shape: "circle" | "square"): Submission => ({ id: "s1", kind: "point", typeId, widthM: 8, shape, color: "#888888", coords: [[0, 0, 0]], authorId: "me", votes: [], createdAt: 1 });
+  it("covers every sizeable object type", () => { expect(ids.length).toBeGreaterThan(20); expect(ids).toContain("add-pedestrian-bridge"); });
+  it("the pedestrian bridge, by name, in either shape: both sliders", () => {
+    for (const shape of ["circle", "square"] as const) {
+      const html = proposalCardHtml(at("add-pedestrian-bridge", shape), facts);
+      expect(html, shape).toMatch(/id="pop-w" class="size" type="range"/);
+      expect(html, shape).toMatch(/id="pop-l" class="size" type="range"/);
+    }
+  });
+  it("every object type, as a circle or a square: both sliders, in the card and in the pane", () => {
+    for (const id of ids) for (const shape of ["circle", "square"] as const) for (const as of ["card", "pane"] as const) {
+      const html = proposalCardHtml(at(id, shape), facts, () => "", nav, as);
+      expect(html, `${id} ${shape} ${as}`).toMatch(/id="pop-w" class="size" type="range"/);
+      expect(html, `${id} ${shape} ${as}`).toMatch(/id="pop-l" class="size" type="range"/);
+    }
+  });
+  it("on a phone (Details closed) the sliders are outside the hidden Details, in the pane and the card", () => {
+    for (const as of ["card", "pane"] as const) {
+      const html = proposalCardHtml(at("add-pedestrian-bridge", "circle"), facts, () => "", nav, as);
+      const hidden = /<div class="(?:pane-part )?card-details" id="card-details" hidden>/.exec(html);
+      expect(hidden, as).not.toBeNull();
+      expect(html.indexOf('id="pop-w"'), as).toBeGreaterThan(-1);
+      expect(html.indexOf('id="pop-w"'), as).toBeLessThan(hidden!.index);
+      expect(html.indexOf('id="pop-l"'), as).toBeLessThan(hidden!.index);
+    }
+  });
+  it("a drawn path keeps its one Width slider", () => {
+    const line = { ...at("widen-sidewalk", "square"), kind: "line" as const, shape: undefined, coords: [[0, 0, 0], [20, 0, 0]] as Submission["coords"] };
+    expect(proposalCardHtml(line, facts)).toMatch(/id="pop-wn" type="range"/);
   });
 });

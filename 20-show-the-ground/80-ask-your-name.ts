@@ -101,7 +101,8 @@ export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name
   const signIn = !o.signedIn && o.canSignIn ? `<div class="pane-actions peek-keep" id="sign-in-action"><button type="button" class="btn primary wide" id="panel-sign-in-button">Sign in with Google</button></div>` : "";
   const you = sectionHtml({ label: "You", id: "account-you", rows: [
     valueRow({ key: "Name", forId: "account-name-field", valueHtml: `<input class="pane-field" id="account-name-field" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" value="${escapeHtml(o.name)}"><button type="button" class="btn primary" id="account-save" hidden>Save</button>` }),
-    o.signedIn && o.email ? valueRow({ key: "Email", valueHtml: escapeHtml(o.email), id: "account-email" }) : "",
+    // a session from before the address was kept has none, and the admin's section needs it: say so rather than show nothing
+    o.signedIn ? valueRow({ key: "Email", valueHtml: o.email ? escapeHtml(o.email) : "Not kept. Sign in again to keep it.", id: "account-email" }) : "",
   ] });
   const account = o.signedIn ? sectionHtml({ label: "Account", id: "account-actions", rows: [
     doRow({ id: "log-out", label: "Log out", attrs: `title="Sign out on this browser"` }),
@@ -212,6 +213,10 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     };
     if (!draw()) { const observer = new MutationObserver(() => { if (draw()) observer.disconnect(); }); observer.observe(document.body, { childList: true, subtree: true }); }
     app.on("me", () => { draw(); });
+    // the local stand-in only: a session made without an address, opened on ?fakeEmail=, takes that address now (once;
+    // the page reloads to ask the server again, and an address now kept ends it)
+    const fakeEmail = new URLSearchParams(location.search).get("fakeEmail");
+    if (session.fake && fakeEmail) app.on("me", (me) => { if (me?.signedIn && !me.email) void people.keepFakeEmail(fakeEmail).then((ok) => { if (ok) location.reload(); }, () => { /* the account view says to sign in again */ }); });
   }
 
   // A signed-out load opens one closeable Sign in view. Closing it changes no identity state; a later reload is a new load.

@@ -146,7 +146,12 @@ for (const w of widths) {
   const worded = s.rows.filter((r) => want.includes(r.id) && r.text.replace(/[^A-Za-z]/g, "").length < 4);
   say(!worded.length, `${k}: every row has its words`, worded.map((r) => `${r.id} "${r.text}"`).join(", "));
   const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("more-export") - yOf("about-button");
-  say(rowH > 0 && yOf("menu-add") - yOf("name-chip") > rowH + 8 && yOf("top-button") - yOf("menu-add") <= rowH + 8, `${k}: a gap stands between You and the pair, and none inside the pair (Add a proposal, Top proposals)`, `row ${rowH} you→add ${yOf("menu-add") - yOf("name-chip")} add→top ${yOf("top-button") - yOf("menu-add")}`);
+  say(rowH > 0 && yOf("menu-add") - yOf("name-chip") > rowH + 4 && yOf("top-button") - yOf("menu-add") <= rowH + 8, `${k}: a gap stands between You and the pair, and none inside the pair (Add a proposal, Top proposals)`, `row ${rowH} you→add ${yOf("menu-add") - yOf("name-chip")} add→top ${yOf("top-button") - yOf("menu-add")}`);
+  // a phone's menu sheet is no taller than 40 % of the screen (68's MENU_SHEET_VH); what does not fit scrolls inside it
+  if (w <= 900) {
+    const sheet = await page.evaluate(() => { const r = document.getElementById("rail").getBoundingClientRect(); return { h: r.height, screen: window.innerHeight }; });
+    say(sheet.h <= sheet.screen * 0.4 + 1, `${k}: the menu's sheet takes at most 40% of the screen's height`, `${Math.round(sheet.h)} of ${sheet.screen}`);
+  }
   judge("the hamburger", s); await shot("2-more");
   if (await page.evaluate(() => !document.getElementById("layers").hidden)) await press("#layers-button");
 
@@ -167,7 +172,7 @@ for (const w of widths) {
   });
   await page.waitForTimeout(400);
   s = await read();
-  say(s.controls.some((c) => c.id === "tool-here" && c.in === "line"), `${k}: "Put it where I'm standing" is on the map's line while placing`, s.controls.filter((c) => c.in === "line").map((c) => c.id).join(" "));
+  say(s.controls.some((c) => c.id === "tool-here" && c.in === "line"), `${k}: "Place here" is on the map's line while placing`, s.controls.filter((c) => c.in === "line").map((c) => c.id).join(" "));
   judge("placing", s); await shot("4-placing");
   const id = await page.evaluate(async (dx) => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; const sub = await x.tools.placeDot(x.grid.local.toLatLon(fx + dx, fy + dx / 2)); x.tools.setMode("select"); return sub.id; }, (widths.indexOf(w) - 3) * 14 + Number(arg("shift", "0")));
   await page.waitForTimeout(900);

@@ -338,3 +338,24 @@ def test_a_sign_in_code_only_works_in_the_browser_that_asked_for_it(client):
     mine = c.post("/api/auth/redeem", json={"code": code}, headers=BOSS)                      # a wrong try did not burn it
     assert mine.status_code == 200 and mine.json()["token"]
     assert c.post("/api/auth/redeem", json={"code": code}, headers=BOSS).status_code == 401   # once only
+
+
+def test_the_stand_in_fills_a_missing_address_for_a_session_that_has_none(client):
+    """A stand-in session made without ?fakeEmail (or before the email column) has no address and so is no admin; the page's
+    ?fakeEmail names one, and this fills it at once, for this account only."""
+    c, _ = client
+    h = sign_in(c, BOSS, "google-oauth2|boss", "The Boss")          # signed in with no address
+    me = c.get("/api/me", headers=h).json()
+    assert me["signedIn"] and me["email"] is None and me["admin"] is False
+    assert c.post("/api/auth/fake-email", params={"email": "boss@example.org"}, headers=h).status_code == 200
+    me = c.get("/api/me", headers=h).json()
+    assert me["email"] == "boss@example.org" and me["admin"] is True
+
+
+def test_the_stand_in_fills_nothing_for_a_visitor_or_in_a_real_tenant(tmp_path, monkeypatch):
+    c, _ = start(tmp_path, monkeypatch)
+    with c:
+        assert c.post("/api/auth/fake-email", params={"email": "boss@example.org"}, headers=A).status_code == 401   # not signed in
+    c, _ = start(tmp_path, monkeypatch, auth0=True)
+    with c:
+        assert c.post("/api/auth/fake-email", params={"email": "boss@example.org"}, headers=A).status_code == 404   # no stand-in

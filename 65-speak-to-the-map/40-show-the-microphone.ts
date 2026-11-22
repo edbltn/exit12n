@@ -193,7 +193,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   });
 
   /** The live controls stand just above whatever is at the bottom of the screen: the bottom bar and, on a phone, the line
-   *  above it (the hint, "Put it where I'm standing"), or a sheet that is up (a card, the menu). Nothing moves for
+   *  above it (the hint, "Place here"), or a sheet that is up (a card, the menu). Nothing moves for
    *  them, and they and the words above them cover no control. Kept up to date while the mode lasts. */
   const standTheStage = () => {
     let top = window.innerHeight;

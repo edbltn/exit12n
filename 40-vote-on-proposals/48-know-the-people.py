@@ -246,6 +246,25 @@ def fake(request: Request, sub: str = "", name: str = "Local user", ticket: str 
     return RedirectResponse(back + "#signed-in=" + code, status_code=302)
 
 
+@router.post("/auth/fake-email")
+def fake_email(request: Request, email: str = "", x_voter_id: str | None = Header(default=None)) -> dict:
+    """The local stand-in only: give the signed-in account the address the page's ?fakeEmail names, for a session made
+    without one (the sign-in keeps an address only when it is given then), so it is not left without its admin section."""
+    if not auth.fake_enabled():
+        raise HTTPException(404, "not found")
+    device, _ = _identity(request, x_voter_id)
+    store = _store(request)
+    user = store.user_state(device)
+    kept = auth.verified_google_email({"sub": auth.GOOGLE_SUBJECT + "stand-in", "email": email, "email_verified": True})
+    if user["kind"] != "account":
+        raise HTTPException(401, "sign in first")
+    if kept is None:
+        raise HTTPException(400, "not an address")
+    with store._tx(write=True) as cur:
+        cur.execute(store._q("UPDATE users SET email=? WHERE id=?"), (kept, device))
+    return {"email": kept}
+
+
 @router.post("/auth/logout", response_model=LogoutOut)
 def logout(request: Request, x_voter_id: str | None = Header(default=None), returnTo: str = "") -> dict:
     _identity(request, x_voter_id)

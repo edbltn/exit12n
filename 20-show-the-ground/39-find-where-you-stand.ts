@@ -70,14 +70,30 @@ export function standingFrom(result: GeoResult, toLocal: (lat: number, lon: numb
   return { kind: "here", pose: { x, y, headingDeg: start.headingDeg, distance: Math.min(start.distance, STAND_DISTANCE_M) } };
 }
 
+/** Said when the browser's location is off for this page, and nothing after it (Eric, 11/21): the location button comes with it. */
+export const LOCATION_OFF = "Location is off for this page";
+
 /** One line for the status bar: why the view did not move to the visitor. No word in it is about a particular input. */
 export function sayWhere(s: Exclude<Standing, { kind: "here" }>, placeName: string): string {
   switch (s.kind) {
     case "outside": return `You are outside ${placeName}, so the map stays on its start view`;
     case "vague": return `Your phone can place you only to within ${Math.round(s.accuracyM)} m, too wide to centre the map on you`;
-    case "denied": return "Location is off for this page: allow it in your browser's settings to centre the map on you";
+    case "denied": return LOCATION_OFF;
     case "unavailable": return "Could not find where you are";
   }
+}
+
+/** The status line for an answer that did not move the view: its words, and, where location is off, the location button
+ *  (the cluster's icon and action: `find`) so it can be turned on from there. */
+export function tellWhere(s: Exclude<Standing, { kind: "here" }>, placeName: string, find: () => void): { text: string; action?: { label: string; icon: string; run(): void } } {
+  const text = sayWhere(s, placeName);
+  return s.kind === "denied" ? { text, action: { label: SHOW_WHERE_I_AM, icon: LOCATE_GLYPH, run: find } } : { text };
+}
+
+/** Moves the figure to the visitor: the blue figure stands at the rig's focus (73), so the view goes over the phone's
+ *  position (with the compass on or asked for, it keeps the heading the view has). */
+export function moveTheFigureTo(rig: CameraRig, pose: Pose, compassOn: boolean, ms: number = FLIGHT_MS): Promise<boolean> {
+  return rig.fly(compassOn ? { ...pose, headingDeg: rig.target.headingDeg } : pose, ms);
 }
 
 /** Whether the opening position may move the camera: the address names no view, and the camera is still on the start. */
@@ -244,10 +260,13 @@ function standAFigure(ground: Ground, mark: "person" | "pin"): Figure {
 }
 
 /** A crosshair: a ring with four ticks. */
-const LOCATE_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1.5v4M11 16.5v4M1.5 11h4M16.5 11h4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
+/** The map's locate glyph. */
+export const LOCATE_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1.5v4M11 16.5v4M1.5 11h4M16.5 11h4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
 
 /** The flight to the visitor takes this long (ms). */
 const FLIGHT_MS = 1200;
+/** The location button's name (and the status line's copy of it). */
+const SHOW_WHERE_I_AM = "Show where I am";
 /** How often the figure asks where the phone is (ms), while the page is in sight. */
 const FOLLOW_EVERY_MS = 4000;
 const FINDING = "Finding where you are…";
@@ -261,8 +280,8 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
   const button = document.createElement("button");
   const bar = ground.controls.bar; // the one bar: the button is the last of the map's cluster
   button.type = "button"; button.className = bar ? "map-button" : "dock-button icon"; button.id = "locate";
-  button.title = "Show where I am. Tap twice to turn the map the way you face";
-  button.setAttribute("aria-label", "Show where I am");
+  button.title = `${SHOW_WHERE_I_AM}. Tap twice to turn the map the way you face`;
+  button.setAttribute("aria-label", SHOW_WHERE_I_AM);
   button.setAttribute("aria-pressed", "false"); // pressed while the compass turns the map
   button.innerHTML = LOCATE_GLYPH;
   const end = ground.controls.dock?.end;
@@ -294,17 +313,17 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     else if (following && next === null) follow();
   });
   /** The view over the visitor; with the compass on (or asked for) it keeps the heading the view has. */
-  const flyTo = (pose: Pose): void => { void rig.fly(compass.on ? { ...pose, headingDeg: rig.target.headingDeg } : pose, FLIGHT_MS); };
+  const flyTo = (pose: Pose): void => { void moveTheFigureTo(rig, pose, compass.on); };
 
   /** The line now in the status bar, and the last one this button put there: found, its own line goes (an earlier
    *  "you are outside …" as much as "Finding …"), and nobody else's does. */
   let shownLine = "", mine = "";
   app.on("status", (s) => { shownLine = s.text; });
-  const tell = (line: string, level: "info" | "busy"): void => { mine = line; app.status(line, level); };
+  const tell = (line: string, level: "info" | "busy", action?: { label: string; icon: string; run(): void }): void => { mine = line; app.status(line, level, action); };
   let asking = false;
   const show = (r: GeoResult): void => {
     const s = standing(r);
-    if (s.kind !== "here") { tell(sayWhere(s, placeName), "info"); return; }
+    if (s.kind !== "here") { const t = tellWhere(s, placeName, find); tell(t.text, "info", t.action); return; }
     if (mine && shownLine === mine) app.clearStatus(); // found: the map and the figure say it
     mine = "";
     figure.put(s.pose.x, s.pose.y, true);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DOUBLE_TAP_MS, MAGNETIC_DECLINATION_DEG, STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, compassHeading, headingStep, hereGlyph, mapHeadingFor, sayWhere, standingFrom, tapIs, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
+import { PerspectiveCamera } from "three";
+import { CameraRig } from "./35-rig-the-camera";
+import { DOUBLE_TAP_MS, LOCATE_GLYPH, LOCATION_OFF, MAGNETIC_DECLINATION_DEG, STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, compassHeading, headingStep, hereGlyph, mapHeadingFor, moveTheFigureTo, sayWhere, standingFrom, tapIs, tellWhere, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
 
 const START = { x: -86, y: -86, headingDeg: 34, distance: 100 };
 const RIVERSIDE_START = { x: 293, y: 472, headingDeg: 209, distance: 650 };
@@ -150,5 +152,42 @@ describe("the mark where the visitor stands", () => {
     expect(g).toContain('width="26" height="40"');
     expect(g).toContain('class="ring"'); // it still pulses once on the tap
     expect(g).toMatch(/<path d="M13 37[^"]*z"\/>/); // drawn from its tip, the bottom middle of the box
+  });
+});
+
+describe("location off (Eric, 11/21: just say it, and offer the location button)", () => {
+  it("says exactly 'Location is off for this page', with nothing after it", () => {
+    expect(LOCATION_OFF).toBe("Location is off for this page");
+    expect(sayWhere({ kind: "denied" }, "Exit 12N")).toBe(LOCATION_OFF);
+  });
+  it("comes with the location button: the cluster's icon and its action, and no other outcome has one", () => {
+    let found = 0;
+    const told = tellWhere({ kind: "denied" }, "Exit 12N", () => { found++; });
+    expect(told.text).toBe(LOCATION_OFF);
+    expect(told.action).toMatchObject({ label: "Show where I am", icon: LOCATE_GLYPH });
+    told.action!.run();
+    expect(found).toBe(1);
+    for (const o of [{ kind: "outside" }, { kind: "vague", accuracyM: 800 }, { kind: "unavailable" }] as const) {
+      expect(tellWhere(o, "Exit 12N", () => {}).action).toBeUndefined();
+    }
+  });
+});
+
+describe("the location button and the blue figure", () => {
+  const BOUNDS: [number, number, number, number] = [-5000, -5000, 5000, 5000];
+  const rigAt = () => {
+    const rig = new CameraRig(new PerspectiveCamera(45, 1.6, 2, 30000), { heightAt: () => 0, bounds: BOUNDS });
+    rig.goTo({ x: 10, y: 20, headingDeg: 30, distance: 400 }, false);
+    return rig;
+  };
+  it("stands the figure (the rig's focus) on the position the location gave, within a metre", async () => {
+    for (const compassOn of [false, true]) {
+      const rig = rigAt();
+      const s = standingFrom({ fix: { lat: -86.4, lon: 93.7, accuracyM: 12 } }, toLocal, inside, START);
+      if (s.kind !== "here") throw new Error("expected inside");
+      await moveTheFigureTo(rig, s.pose, compassOn, 0);
+      expect(Math.hypot(rig.pose.x - 93.7, rig.pose.y - -86.4)).toBeLessThan(1);
+      expect(Math.hypot(rig.target.x - 93.7, rig.target.y - -86.4)).toBeLessThan(1);
+    }
   });
 });

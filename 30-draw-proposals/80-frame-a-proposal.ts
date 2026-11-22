@@ -2,7 +2,8 @@
 // along a path, facing the long side of a court or any oblong place, from the downhill side on a slope, never from
 // inside a building or under the viaduct's deck, and otherwise with the least turn from where the camera faces now.
 // Pure: the ground's heights and what stands over it come in as functions (00 wires the terrain and the structures).
-import { pitchDegFor, type Pose } from "@show-the-ground/35-rig-the-camera";
+import { PerspectiveCamera, Vector3 } from "three";
+import { RIG, pitchDegFor, placeCamera, type Pose } from "@show-the-ground/35-rig-the-camera";
 
 /** What framing needs of a drawing (a Submission is one). */
 export interface Framed {
@@ -111,22 +112,58 @@ export function framePose(s: Framed, ctx: FrameContext): Pose {
 /** What a panel covers of the map, in CSS px (the panel's `inset()`), and the view's size. */
 export interface ViewInset { left?: number; right: number; bottom: number; viewW: number; viewH: number }
 
-/** The pose that puts the framed thing in the middle of the map that is left over, not under the panel: the focus (the
- *  screen's middle) moves across the screen by half the difference of what is covered at the two sides (away from a
- *  window at the left, Exit 12N's since 2026-11-21, so the thing stands at its right; away from a panel at the right),
- *  and toward the camera by half what is covered at the bottom (the thing then stands above a phone's sheet), in
- *  ground metres at the focus (a screen's pixel
- *  is 2·d·tan(fov/2)/height metres, and a metre up the screen is 1/sin(pitch) metres along the ground). The camera
- *  stands at the heading from the focus (35's placeCamera), so on the ground toward the camera is (sin h, cos h) and
- *  the screen's left is (cos h, -sin h): the
- *  test beside this projects the thing through that camera and says where it lands. */
+/** Where on a screen's axis the framed thing stands: the screen's centre, unless a pane covers it (or comes within
+ *  `CLEAR_SHARE` of the size of it), and then the middle of what is left. */
+const CLEAR_SHARE = 0.06;
+export function standAt(size: number, coveredLow: number, coveredHigh: number): number {
+  const centre = size / 2, m = CLEAR_SHARE * size;
+  return centre >= coveredLow + m && centre <= size - coveredHigh - m ? centre : (coveredLow + size - coveredHigh) / 2;
+}
+
+/** The pose that puts the framed thing at the centre of the screen, or, where a panel covers the centre (a tall sheet,
+ *  a wide window), at the middle of the map it leaves (Eric, 2026-11-21: a clicked object comes to the centre, not the
+ *  top). The pose's focus is the screen's middle, so the focus moves by where a ray through the wanted pixel meets
+ *  the ground at the thing's height, found with the rig's own camera (35's placeCamera, the same fov and pitch): a
+ *  rigid move of the camera, so the thing lands exactly there at any heading, tilt and distance, not by an estimate
+ *  of metres to a pixel. The test beside this projects the thing through that camera and says where it lands. */
 export function shiftForInset(pose: Pose, inset: ViewInset, fovDeg = 50): Pose {
   const left = inset.left ?? 0;
   if (!left && !inset.right && !inset.bottom) return pose;
-  const mpp = (2 * pose.distance * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(1, inset.viewH);
-  const h = rad(pose.headingDeg), sin = Math.max(0.2, Math.sin(rad(pitchDegFor(pose.distance))));
-  const toLeft = ((left - inset.right) / 2) * mpp, along = ((inset.bottom / 2) * mpp) / sin;
-  return { ...pose, x: pose.x + Math.cos(h) * toLeft + Math.sin(h) * along, y: pose.y - Math.sin(h) * toLeft + Math.cos(h) * along };
+  const W = Math.max(1, inset.viewW), H = Math.max(1, inset.viewH);
+  const tx = standAt(W, left, inset.right), ty = standAt(H, 0, inset.bottom);
+  const cam = new PerspectiveCamera(fovDeg, W / H, 1, 1e6);
+  placeCamera(cam, pose, 0, pitchDegFor(pose.distance), { ...RIG, fovDeg });
+  const ray = new Vector3((tx / W) * 2 - 1, 1 - (ty / H) * 2, 0.5).unproject(cam).sub(cam.position);
+  if (ray.y >= -1e-6) return pose; // the wanted pixel is at or above the horizon: nothing to land on
+  const t = -cam.position.y / ray.y, hitX = cam.position.x + ray.x * t, hitY = -(cam.position.z + ray.z * t);
+  const dx = pose.x - hitX, dy = pose.y - hitY, far = 3 * pose.distance, len = Math.hypot(dx, dy), k = len > far ? far / len : 1;
+  return { ...pose, x: pose.x + dx * k, y: pose.y + dy * k };
+}
+
+/** The point of a path nearest a spot (local metres); of equal stretches the first along the path. */
+export function nearestOnPath(coords: Framed["coords"], x: number, y: number): { x: number; y: number } {
+  let best = { x: coords[0]![0]!, y: coords[0]![1]! }, bestD = Infinity;
+  for (let i = 1; i < coords.length; i++) {
+    const a = coords[i - 1]!, b = coords[i]!, dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]!) * dx + (y - a[1]!) * dy) / len2)) : 0;
+    const px = a[0]! + t * dx, py = a[1]! + t * dy, d = Math.hypot(x - px, y - py);
+    if (d < bestD - 1e-9) { bestD = d; best = { x: px, y: py }; }
+  }
+  return best;
+}
+
+/** A path is not framed whole (it is long): the camera keeps its zoom and heading and brings the path's point nearest
+ *  where it looks now (the focus) to the centre of the screen (or of the map a panel leaves, as `shiftForInset`). Null
+ *  when that point already stands in the middle fifth of the screen: the camera does not move. */
+export function framePathNearest(s: Framed, view: Pose, inset: ViewInset, fovDeg = 50): Pose | null {
+  const at = nearestOnPath(s.coords, view.x, view.y);
+  const W = Math.max(1, inset.viewW), H = Math.max(1, inset.viewH);
+  const cam = new PerspectiveCamera(fovDeg, W / H, 1, 1e6);
+  placeCamera(cam, view, 0, pitchDegFor(view.distance), { ...RIG, fovDeg });
+  const v = new Vector3(at.x, 0, -at.y).project(cam);
+  const sx = ((v.x + 1) / 2) * W, sy = ((1 - v.y) / 2) * H;
+  if (v.z < 1 && Math.abs(sx - W / 2) <= 0.1 * W && Math.abs(sy - H / 2) <= 0.1 * H) return null;
+  return shiftForInset({ ...view, x: at.x, y: at.y }, inset, fovDeg);
 }
 
 /** The pose that frames several proposals at once (a joint): their centres' middle, far enough to hold their spread. */

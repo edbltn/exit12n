@@ -13,8 +13,7 @@ import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { speakToTheMap, type Voice } from "./40-show-the-microphone";
 import type { VoiceActions } from "./30-follow-the-voice";
 import { TurnLog, deviceOf, queueFor, sendToTheApi, voiceLogIsOn, type Context } from "./35-record-each-turn";
-import { askWhereYouAre } from "@show-the-ground/39-find-where-you-stand";
-import { hereFrom, type Here } from "./24-find-where-here-is";
+import { hereAtTheFigure, type Here } from "./24-find-where-here-is";
 import { besideThe, type Obstacle } from "./26-put-it-beside";
 
 export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits: Visits): VoiceActions {
@@ -58,12 +57,8 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
         if (note) await tools.setNote(note).catch((e: unknown) => console.warn("Keeping the spoken note", e));
       } finally { tools.setMode("select"); }
     },
-    // where he stands, read when "here" is said: the phone's position (no older than 5 s), never kept
-    whereIAm: async (): Promise<Here> => hereFrom(await askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }), {
-      toLocal: (lat, lon) => ground.grids.toLocal(lat, lon),
-      contains: (x, y) => ground.region.contains(x, y),
-      nearestInside: (x, y) => ground.region.nearestInside(x, y),
-    }),
+    // "here": where the blue figure stands, the view's focus, as Place here puts it; the phone's location is not asked
+    whereTheFigureStands: async (): Promise<Here> => hereAtTheFigure({ x: ground.rig.state().focus[0], y: ground.rig.state().focus[1] }, { contains: (x, y) => ground.region.contains(x, y) }),
     // a few metres off the edge of what stands at a place, on ground the map holds, leaning toward where the camera was
     besideThe: async (centre) => {
       const there = await tools.whatIsThere().catch(() => null);

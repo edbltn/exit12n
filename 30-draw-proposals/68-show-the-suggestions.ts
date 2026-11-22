@@ -44,7 +44,7 @@ export interface MapFacts {
 }
 /** What the chooser asks for, without its callbacks: only the proposals that can be seen; the areas that hold a
  *  proposal, and which of them reach into view. While a placement's nearby proposal is offered (its twelve seconds),
- *  its answers stand alone: the most voted proposal in view is then that same one, and a third way to back it says
+ *  its answers stand alone: the proposal in view is then that same one, and a third way to back it says
  *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
   const dismissedIds = [...f.dismissed, ...f.openIds.map((id) => `vote:${id}`)];
@@ -60,11 +60,11 @@ export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas
 }
 
 /** Each kind's control, the same wherever it stands (the checks' `#suggest-take`). A vote has two, + and −. */
-const CONTROL: Record<Suggestion["kind"], string> = { "vote-top-visible": "suggest-plus", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
+const CONTROL: Record<Suggestion["kind"], string> = { "vote-in-view": "suggest-plus", "go-elsewhere": "suggest-go", "vote-identical-instead": "suggest-take", "link-my-vote": "suggest-link" };
 export const isNearby = (s: Suggestion) => s.kind === "vote-identical-instead" || s.kind === "link-my-vote";
 
 /** The strip's one suggestion: the first of what the chooser gave (a nearby proposal's answers come one after another, as
- *  each is closed). A vote reads "Vote on Tree" with + and −; a move "Move to Pier 12" with one button, Go; a nearby
+ *  each is closed). A vote reads "Vote on Tree" with + and −; a move "Move to a hotspot 120 m away" with one button, Go; a nearby
  *  proposal's answers keep their words and say what happens on a quiet second line (a placement's are announced to a screen
  *  reader as they come; the one that follows the camera is not, or every pan would speak). The X closes it. */
 export function suggestionsHtml(list: readonly Suggestion[]): string {
@@ -72,7 +72,7 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
   if (!first) return "";
   const name = escapeHtml(first.name);
   const live = isNearby(first) ? ` role="status" aria-live="polite"` : "";
-  const buttons = first.kind === "vote-top-visible"
+  const buttons = first.kind === "vote-in-view"
     ? voteHtml({
       id: "suggest-vote", label: `Vote on ${first.name}`,
       down: { id: "suggest-minus", attrs: `data-suggest="0" data-dir="down"`, title: `Vote − on ${name}`, aria: `Vote − on ${name}` },
@@ -80,11 +80,14 @@ export function suggestionsHtml(list: readonly Suggestion[]): string {
       ...(first.votes === undefined ? {} : { count: { id: "suggest-count", text: countWords(first.votes) } }),
     })
     : `<button type="button" class="btn primary" id="${CONTROL[first.kind]}" data-suggest="0">${escapeHtml(first.kind === "go-elsewhere" ? "Go" : first.actionLabel)}</button>`;
+  const open = first.kind === "vote-in-view" && first.open
+    ? `<button type="button" class="btn open-proposal" id="suggest-open" data-suggest="0" title="Open ${name}" aria-label="Open ${name}">${PANE_ICONS.open}</button>` : "";
   const closeTitle = isNearby(first) ? "Keep mine" : "Not now";
   return `<div class="strip-suggest" id="suggestions">`
-    + `<h3 class="pane-label strip-label" id="suggest-label">Suggestion</h3>`
+    + `<div class="strip-head"><h3 class="pane-label strip-label" id="suggest-label">Suggestion</h3>`
+    + `<button type="button" class="icon-btn pane-close" id="suggest-close" title="${closeTitle}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></div>`
     + `<span class="pane-lead strip-words" id="suggest-words"${live}>${escapeHtml(first.title)}</span>`
-    + `<span class="strip-actions">${buttons}<button type="button" class="icon-btn pane-close" id="suggest-close" title="${closeTitle}" aria-label="${isNearby(first) ? "Keep mine: do not suggest the nearby proposal" : `Not now: do not suggest ${name} again`}">${PANE_ICONS.close}</button></span>`
+    + `<span class="strip-actions">${buttons}${open}</span>`
     + (isNearby(first) ? `<p class="pane-hint strip-why">${escapeHtml(first.body)}</p>` : "")
     + `</div>`;
 }
@@ -100,6 +103,7 @@ export function actionOf(list: readonly Suggestion[], control: string): (() => v
   const s = list[0];
   if (!s) return null;
   if (control === "suggest-minus") return s.against ?? null;
+  if (control === "suggest-open") return s.open ?? null;
   return control === "suggest-close" ? null : s.run;
 }
 
@@ -130,7 +134,7 @@ export interface SuggestionsHost {
 export function mountSuggestions(slot: HTMLElement, host: SuggestionsHost): { show(list: readonly Suggestion[]): void } {
   let key = "", shown: readonly Suggestion[] = [];
   slot.addEventListener("click", (ev) => {
-    const hit = (ev.target as Element | null)?.closest<HTMLElement>("#suggest-plus, #suggest-minus, #suggest-go, #suggest-take, #suggest-link, #suggest-close");
+    const hit = (ev.target as Element | null)?.closest<HTMLElement>("#suggest-plus, #suggest-minus, #suggest-go, #suggest-take, #suggest-link, #suggest-open, #suggest-close");
     if (!hit || !slot.contains(hit)) return;
     const s = shown[0];
     if (!s) return;

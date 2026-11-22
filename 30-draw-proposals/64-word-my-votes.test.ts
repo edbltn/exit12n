@@ -127,7 +127,7 @@ describe("the words", () => {
   });
 });
 
-import { jointViewHtml, markHtml, mineViewHtml, placedWords } from "./64-word-my-votes";
+import { jointViewHtml, markHtml, mineViewHtml, placedWords, togglePlan, toggleState } from "./64-word-my-votes";
 import { paneFaults } from "@show-the-ground/78-build-a-pane";
 
 describe("the vote's mark", () => {
@@ -264,4 +264,43 @@ describe("the line that says Select several is on (Eric, 2026-11-20: nobody is l
 
 it("explains which proposal must win in the conditional note", () => {
   expect(noteWords({ kind: "conditional-in", jointId: "j", groupSize: 2, inherited: false, others: ["b"] })).toBe("Linked to the other proposal: counts if it wins");
+});
+
+describe("a proposal I voted for shows toggled in the view of linked proposals (Eric, 2026-11-21)", () => {
+  const joint = { id: "j", members: ["a", "b"], votes: [{ voterId: "me", submissionId: "b" }] };
+  const sub = (id: string, dir?: 1 | -1) => ({ id, votes: dir ? [{ voterId: "me", dir }, { voterId: "x", dir: 1 }] : [{ voterId: "x", dir: 1 }] });
+  it("the switch is pressed for a direct + as well as a linked one, and for neither a − nor no vote", () => {
+    const rows = [
+      { id: "a", name: "A", color: "#0a0", net: 1, mark: { kind: "direct", dir: 1 } as const },
+      { id: "b", name: "B", color: "#0a0", net: 1, mark: { kind: "conditional", jointId: "j", groupSize: 2, inherited: false } as const },
+      { id: "c", name: "C", color: "#0a0", net: 1, mark: { kind: "direct", dir: -1 } as const },
+      { id: "d", name: "D", color: "#0a0", net: 1, mark: { kind: "none" } as const },
+    ];
+    const html = jointViewHtml({ rows, note: null, allVoted: false, circle: false });
+    expect(html).toMatch(/data-cond="a"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/data-cond="b"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/data-cond="c"[^>]*aria-pressed="false"/);
+    expect(html).toMatch(/data-cond="d"[^>]*aria-pressed="false"/);
+  });
+  it("says what the switch does: a pressed one takes my vote back, an unpressed one links it", () => {
+    const html = jointViewHtml({ rows: [{ id: "a", name: "A", color: "#0a0", net: 1, mark: { kind: "direct", dir: 1 } }, { id: "d", name: "D", color: "#0a0", net: 0, mark: { kind: "none" } }], note: null, allVoted: false, circle: false });
+    expect(html).toMatch(/data-cond="a"[^>]*title="Take your vote back"/);
+    expect(html).toMatch(/data-cond="d"[^>]*title="Vote for it, linked: it counts if another of these wins"/);
+  });
+  it("reads my state on a member from the proposal's votes and the joint's", () => {
+    expect(toggleState("me", sub("a", 1), [joint])).toEqual({ direct: 1, linked: false, on: true });
+    expect(toggleState("me", sub("b"), [joint])).toEqual({ direct: 0, linked: true, on: true });
+    expect(toggleState("me", sub("b", 1), [joint])).toEqual({ direct: 1, linked: true, on: true });
+    expect(toggleState("me", sub("a", -1), [joint])).toEqual({ direct: -1, linked: false, on: false });
+    expect(toggleState("me", sub("a"), [joint])).toEqual({ direct: 0, linked: false, on: false });
+    expect(toggleState("me", sub("a"), [])).toEqual({ direct: 0, linked: false, on: false });
+  });
+  it("untoggling takes back what is there, whichever kind; toggling on casts a linked vote, never a direct one", () => {
+    expect(togglePlan({ direct: 1, linked: false, on: true })).toEqual(["unvote"]);
+    expect(togglePlan({ direct: 0, linked: true, on: true })).toEqual(["unlink"]);
+    expect(togglePlan({ direct: 1, linked: true, on: true })).toEqual(["unvote", "unlink"]);
+    expect(togglePlan({ direct: 0, linked: false, on: false })).toEqual(["link"]);
+    // a − against it and a linked + for it do not stand together: the − goes first
+    expect(togglePlan({ direct: -1, linked: false, on: false })).toEqual(["unvote", "link"]);
+  });
 });

@@ -46,6 +46,7 @@ import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, clampSide, clampWidth, defaultTypeFor, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { footprintGap } from "./41-measure-the-gap-between-footprints";
 import { changeOf, hasSupport, isChange, lengthOf, netVotes, newId, othersVoted as votedByOthers, type InsteadPair, type Joint, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SUGGESTION_MS, type Suggestion } from "@show-the-ground/05-keep-the-app-state";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -134,34 +135,42 @@ function kindKey(s: Pick<Submission, "typeId" | "label">): string | null {
   const l = s.label?.trim().toLowerCase();
   return l ? `${CUSTOM_TYPE_ID}:${l}` : null;
 }
-/** "Vote for this instead": someone else's proposal of the same kind whose footprint my new object's centre is within
- *  my own radius (half my larger side) of, or inside, that someone is for. The one with the most votes wins, then the
- *  nearest, then the older. Objects only. Null when there is none. */
-export function suggestionFor(mineSub: Submission, all: Iterable<Submission>, myId: string | readonly string[], now: number): Suggestion | null {
+/** "Vote for this instead": every proposal of the same kind that someone else is for and that lies near my new object:
+ *  its footprint overlaps mine or is within one of my own larger sides of it (the gap between their edges, whatever their
+ *  shapes and turns, 41), so a bridge placed 14 m from another is asked about it as well as one placed on it. Nearest
+ *  first (the gap, then the centres' distance), then the more votes, then the older; the page offers them one at a time. Objects only; one I am already for
+ *  is left out. Empty when there is none. */
+export function suggestionsFor(mineSub: Submission, all: Iterable<Submission>, myId: string | readonly string[], now: number): Suggestion[] {
   const me = new Set(typeof myId === "string" ? [myId] : myId);
-  const key = kindKey(mineSub), c = mineSub.coords[0];
-  if (mineSub.kind !== "point" || isChange(mineSub) || key === null || !c) return null;
-  const radius = Math.max(mineSub.widthM, mineSub.shape === "square" ? lengthOf(mineSub) : mineSub.widthM) / 2;
-  let best: { s: Submission; d: number; votes: number } | null = null;
+  const key = kindKey(mineSub);
+  if (mineSub.kind !== "point" || isChange(mineSub) || key === null || !mineSub.coords[0]) return [];
+  const reach = Math.max(mineSub.widthM, lengthOf(mineSub));
+  const found: { s: Submission; d: number; apart: number; votes: number }[] = [];
   for (const s of all) {
     if (s.id === mineSub.id || s.kind !== "point" || isChange(s) || me.has(s.authorId) || !hasSupport(s) || kindKey(s) !== key) continue;
     if (s.votes.some((v) => me.has(v.voterId) && v.dir === 1)) continue;
-    const d = Math.max(0, distanceTo(s, c[0], c[1]));
-    if (d > radius) continue;
-    const votes = s.votes.filter((v) => v.dir === 1).length;
-    if (!best || votes > best.votes || (votes === best.votes && (d < best.d || (d === best.d && (s.createdAt < best.s.createdAt || (s.createdAt === best.s.createdAt && s.id < best.s.id)))))) best = { s, d, votes };
+    const d = footprintGap(mineSub, s);
+    if (d > reach) continue;
+    found.push({ s, d, apart: Math.hypot(s.coords[0]![0] - mineSub.coords[0]![0], s.coords[0]![1] - mineSub.coords[0]![1]), votes: s.votes.filter((v) => v.dir === 1).length });
   }
-  return best ? { mineId: mineSub.id, targetId: best.s.id, distanceM: best.d, targetVotes: best.votes, expiresAt: now + SUGGEST_MS } : null;
+  found.sort((p, q) => p.d - q.d || p.apart - q.apart || q.votes - p.votes || p.s.createdAt - q.s.createdAt || (p.s.id < q.s.id ? -1 : p.s.id > q.s.id ? 1 : 0));
+  return found.map((f) => ({ mineId: mineSub.id, targetId: f.s.id, distanceM: f.d, targetVotes: f.votes, expiresAt: now + SUGGEST_MS }));
+}
+/** The nearest of them (the first offer), or null when there is none. */
+export function suggestionFor(mineSub: Submission, all: Iterable<Submission>, myId: string | readonly string[], now: number): Suggestion | null {
+  return suggestionsFor(mineSub, all, myId, now)[0] ?? null;
 }
 
 type TopSub = Pick<Submission, "id" | "phase" | "authorId">;
-/** What the top map lets a proposal show: the top map's choice at the phase, and the filter's phase. */
-export interface TopFilter { selected: ReadonlySet<string>; phase: number }
+/** What the top map lets a proposal show: the top map's choice at the phase, and the filter's phase. `onlyChosen`: the admin browsing a turn sees the map as chosen and nothing else, their own proposals included, so the
+ *  map they show is one set with no two colliding (Eric, 11/21 18:38). A visitor at their own turn keeps their own. */
+export interface TopFilter { selected: ReadonlySet<string>; phase: number; onlyChosen?: boolean }
 /** How strongly the top map shows a proposal: 1 if it was chosen, mine or protected (the selection, a suggestion's
  *  target); this phase's losers faint; everything else (earlier losers, later phases) 0. An empty selected set is blank;
  *  no filter shows all. */
 export function topShows(s: TopSub, filter: TopFilter | null, ctx: { mine(s: TopSub): boolean; protectedIds: ReadonlySet<string> }): number {
   if (!filter) return 1;
+  if (filter.onlyChosen) return filter.selected.has(s.id) ? 1 : 0;
   if (ctx.mine(s)) return 1;
   if ((s.phase ?? 0) >= filter.phase) return 0;
   return filter.selected.has(s.id) ? 1 : 0;
@@ -361,7 +370,7 @@ export class DrawingTool {
   /** The top map's filter (null shows everything: "Show all", or the feature off). */
   topFilter: TopFilter | null = null;
   setTopFilter(f: TopFilter | null): void {
-    const same = f === this.topFilter || (!!f && !!this.topFilter && f.phase === this.topFilter.phase && f.selected.size === this.topFilter.selected.size && [...f.selected].every((id) => this.topFilter!.selected.has(id)));
+    const same = f === this.topFilter || (!!f && !!this.topFilter && f.phase === this.topFilter.phase && !!f.onlyChosen === !!this.topFilter.onlyChosen && f.selected.size === this.topFilter.selected.size && [...f.selected].every((id) => this.topFilter!.selected.has(id)));
     if (same) return;
     this.topFilter = f;
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
@@ -950,6 +959,7 @@ export class DrawingTool {
       { kind: "place", ids: [sub.id], fade: { id: sub.id, undo: "out", redo: "in" } });
     // a new placement ends any suggestion on screen, and may offer one of its own once it has landed
     this.dismissSuggestion();
+    this.latestPlacement = sub.id;
     if (this.deps.suggest && sub.kind === "point" && !isChange(sub)) void done.then((saved) => { if (!this.isUnsaved(saved) && this.subs.has(saved.id)) this.offerInstead(saved); }, () => undefined);
     return done;
   }
@@ -1427,13 +1437,33 @@ export class DrawingTool {
   }
 
   // ── "Vote for this instead": the suggestion, and the take ─────────────
-  /** A placement landed: offer the nearest same-kind proposal someone is for. */
+  /** The offers still to come after the one on screen (nearest first): Keep mine brings the next (`nextSuggestion`). */
+  private queued: Suggestion[] = [];
+  /** The placement made last: a late save of an older one does not put its offer over a newer placement's. */
+  private latestPlacement: string | null = null;
+  /** A placement landed: offer the nearest proposal of its kind that someone is for (and this visitor's turn lets them see),
+   *  the others after it, one at a time. It replaces any offer on screen. */
   private offerInstead(saved: Submission): void {
     const mineNow = this.subs.get(saved.id);
-    if (!mineNow || !hasSupport(mineNow) || this.suggestion) return;
-    const others = [...this.subs.values()].filter((x) => hasSupport(x));
-    const s = suggestionFor(mineNow, others, [this.deps.authorId, this.deps.voterId], Date.now());
-    if (s) this.setSuggestion(s);
+    if (!mineNow || !hasSupport(mineNow) || saved.id !== this.latestPlacement) return;
+    const [first, ...rest] = suggestionsFor(mineNow, this.eligibleRows(), [this.deps.authorId, this.deps.voterId], Date.now());
+    if (!first) return;
+    this.queued = rest;
+    this.setSuggestion(first);
+  }
+  /** Whether an offer still holds: both proposals are here and mine is still for, the other is still for, seen by this visitor's
+   *  turn and not voted for by me. */
+  private offerHolds(o: Suggestion): boolean {
+    const mineNow = this.subs.get(o.mineId), target = this.subs.get(o.targetId);
+    if (!mineNow || !target || !hasSupport(mineNow) || !hasSupport(target) || this.pending.has(o.mineId)) return false;
+    if (target.votes.some((v) => (v.voterId === this.deps.voterId || v.voterId === this.deps.authorId) && v.dir === 1)) return false;
+    return this.eligibleRows().some((s) => s.id === o.targetId);
+  }
+  /** Keep mine: the next offer takes the place of the one on screen (the one shown goes), or none is left and the offer ends. */
+  nextSuggestion(): void {
+    let next: Suggestion | undefined;
+    while ((next = this.queued.shift()) && !this.offerHolds(next)) next = undefined;
+    if (next) this.setSuggestion(next); else this.dismissSuggestion();
   }
   private setSuggestion(offer: Suggestion | null, restored = false): void {
     if (this.suggestionTimer) { clearTimeout(this.suggestionTimer); this.suggestionTimer = null; }
@@ -1456,9 +1486,10 @@ export class DrawingTool {
     if (!offer || this.suggestion || now - offer.savedAt > OFFER_GOOD_MS || now < offer.savedAt - OFFER_GOOD_MS) return false;
     const mineNow = this.subs.get(offer.mineId);
     if (!mineNow || !hasSupport(mineNow) || this.pending.has(offer.mineId)) return false;
-    const found = suggestionFor(mineNow, [...this.subs.values()].filter((x) => hasSupport(x)), [this.deps.authorId, this.deps.voterId], now);
-    if (!found || found.targetId !== offer.targetId) return false;
-    this.setSuggestion(found, true);
+    const all = suggestionsFor(mineNow, this.eligibleRows(), [this.deps.authorId, this.deps.voterId], now), at = all.findIndex((x) => x.targetId === offer.targetId);
+    if (at < 0) return false;
+    this.queued = all.slice(at + 1);
+    this.setSuggestion(all[at]!, true);
     return true;
   }
   /** The proposals a suggestion in the window is about (68): each wears the suggestion's dotted ring while it shows. */
@@ -1469,7 +1500,7 @@ export class DrawingTool {
     this.deps.onChange({ paint: true });
   }
   /** Keep mine (or any other action, or 12 s): the suggestion goes, and what was placed stays. */
-  dismissSuggestion(): void { if (this.suggestion) this.setSuggestion(null); }
+  dismissSuggestion(): void { this.queued = []; if (this.suggestion) this.setSuggestion(null); }
   /** Take the suggestion: mine is converted in one write (hidden, never deleted; my + and my phase go to the other), the
    *  other is selected. One entry in the history; its undo puts mine back and takes my + off the other. */
   async takeInstead(mineId: string, targetId: string): Promise<void> {

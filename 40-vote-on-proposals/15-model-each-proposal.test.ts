@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_TYPES, asShown, isOneSize, placeable, sizeLimitsOf, withinLimits } from "./10-define-proposal-types";
-import { DRAPED, MODELS, ModelKit, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
+import { DRAPED, DRAPE_LIFT_M, MODELS, ModelKit, PAD_ORDER, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
 import { STREETS_ORDER } from "@show-the-ground/44-lay-the-streets";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
@@ -256,6 +256,21 @@ describe("draped surfaces: one wins, the same from every side (Brook 1 and 2, 20
     expect((lawn.children[0] as Mesh).renderOrder).toBeGreaterThan(rest);
     stackDraped(lawn, "one");
     expect((lawn.children[0] as Mesh).renderOrder).toBe(rest);
+  });
+  it("lies over everything the streets lay on the ground there: the sidewalks' and medians' tops (18 cm), the curbs (15), the markings (8): Brook 1 and 2, 2026-11-19", () => {
+    // 20-show-the-ground/44 and 15-scan-the-structures/70-lay-the-streets.py: LIFT sidewalk = median = 0.18, a curb's top 0.15, a marking 0.03 + 0.05
+    expect(DRAPE_LIFT_M).toBeGreaterThan(0.18);
+    const flat: P[] = [[0, 0, 0], [10, 0, 0], [20, 0, 0]];
+    const strip = laneStrip(new ModelKit(), flat, 3, "add-bike-lane", "#00a650").children[0] as Mesh;
+    strip.geometry.computeBoundingBox();
+    expect(strip.geometry.boundingBox!.min.y).toBeCloseTo(DRAPE_LIFT_M, 6);
+    const ground = softGround(12, "circle", "#a5b787");
+    ground.geometry.computeBoundingBox();
+    expect(ground.geometry.boundingBox!.min.y).toBeCloseTo(DRAPE_LIFT_M, 6);
+  });
+  it("draws a pad after every draped surface and before the highlights: a court or a plaza shows over a lawn or a path, not under it", () => {
+    for (const kind of ["area", "line"] as const) expect(PAD_ORDER).toBeGreaterThan(drapeOrder(kind, 0, "zzzz", "selected"));
+    expect(PAD_ORDER).toBeLessThan(3); // 30-draw-proposals/50's highlights
   });
   it("keeps a ghost of one writing no depth either", () => {
     const g = softGround(12, "circle", "#a5b787"), holder = new Group().add(g);

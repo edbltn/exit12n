@@ -160,6 +160,8 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .cast .down[aria-pressed="true"] { background: var(--color-end); color: var(--paper); } .cast .up[aria-pressed="true"] { background: var(--color-start); color: var(--paper); }
 .textbtn { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; cursor: pointer; font-size: var(--font-secondary); white-space: nowrap; flex: none; }
 .textbtn:hover { background: var(--hover-bg); }
+.textbtn.icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: var(--control-compact); }
+.textbtn.icon svg { width: 18px; height: 18px; flex: none; }
 .textbtn.primary { border-color: var(--accent); color: var(--accent); }
 
 /* the cards' tools: 28 px icon buttons */
@@ -286,6 +288,16 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .name-chip .word { overflow: hidden; text-overflow: ellipsis; }
 .name-chip .initials { display: none; }
 
+/* the are-you-sure pop-up (82-ask-are-you-sure.ts): centred over the map on a desk and a phone, above the sheet (--z-modal),
+   the page dimmed behind it; its two worded buttons are the bar's button height and as wide as their word and padding */
+.sure-backdrop { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 1); display: flex; align-items: center; justify-content: center; padding: var(--float-gutter); box-sizing: border-box;
+  background: color-mix(in srgb, var(--paper) 55%, transparent); --bar-square: 32px; }
+.sure { width: min(340px, 100%); box-sizing: border-box; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--font-secondary); line-height: 1.45; }
+.sure-question { margin: 0; font-size: var(--font-title); line-height: 1.3; font-weight: var(--weight-strong); color: var(--ink-strong); }
+.sure-line { margin: 0; color: var(--ink); }
+.sure-actions { display: flex; gap: var(--space-2); }
+.sure-actions .textbtn { flex: 1 1 auto; min-width: max-content; height: var(--bar-square, 32px); padding: 0 var(--space-3); }
+
 /* the About plate (85-credit-the-sources.ts): the map's sources over the middle of the map, behind the toolbar's ⓘ;
    the card hierarchy's sizes (title 15, body 13, captions 11, 12 px padding, an 8/12 rhythm), a hairline only under the title */
 .about-plate { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); top: 50%; transform: translate(-50%, -50%);
@@ -381,7 +393,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
     font-size: var(--font-caption); text-transform: uppercase; letter-spacing: .08em; }
   #zoom { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
   #zoom button { width: var(--control-height); height: var(--control-height); }
-  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + var(--scale-strip) + 60px); }
+  .camera-tip { left: 50%; max-width: calc(100% - 2 * var(--float-gutter)); bottom: calc(var(--sheet-height, 40vh) + 60px); }
   .name-plate { left: 50%; top: 30%; }
   .about-plate { left: 50%; }
   .name-chip { flex: none; }
@@ -666,7 +678,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 @media (max-width: 900px) { .card .window-minimize { display: inline-flex; } #draw-card .window-minimize { display: none; } }
 
 /* On a phone the page is used on a walk, by people over 65 and by teenagers (Harrison, RPC:SH 29:26): larger controls and
-   words, and "Put it where I'm standing" as wide as the screen. The same for every area: it follows the device's
+   words, and "Place here" as wide as the screen. The same for every area: it follows the device's
    pointer, not the area (2026-11-15: one interface for both sites). */
 @media (pointer: coarse) { body { --control-height: 52px; --control-compact: 48px; --font-secondary: 16px; --font-caption: 14px; } }
 .tool.here { border-color: var(--accent); background: var(--plate-bg); color: var(--accent); justify-content: center; }
@@ -714,7 +726,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
      the top bar (the name, the voice circle's slot, the menu): 8 px from the edges, one control high;
      the messages, rows under it and as wide as it, over the map: a voice question first, then the status line;
      the bottom bar: fixed slots that never change size (Top proposals; the trees, the location button, Add);
-     the line above it, one slot for the first-visit hint or "Put it where I'm standing";
+     the line above it, one slot for the first-visit hint or "Place here";
      and one sheet for every panel (the menu, Add, a card, Top proposals, your name, the tip, About):
      up from the bottom edge, full width, over the map and the bottom bar, never over the top bar.
    A state changes what a slot shows, never where it is. Sizes and gaps are whole 4 px steps. The page itself does not
@@ -803,6 +815,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   #draw-card > * { flex: none; }
   #draw-card > .card-details { order: 1; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: var(--space-3); }
   #draw-card > .card-details > .group + .group, #draw-card > .card-details > .people { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+  #draw-card > #card-size { order: 1; margin-top: var(--space-3); }
   #draw-card > .vote { order: 2; }
   /* with Details open, a hairline over the foot: what scrolls ends there (the vote's buttons stay where they are: the line takes the row's own top margin) */
   #draw-card:has(> .card-details:not([hidden])) > .vote { margin-top: 0; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
@@ -849,6 +862,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .panel-arrow:disabled { opacity: .25; cursor: default; }
 .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .panel-view[hidden] { display: none; }
+/* a view opened before its body is drawn (Sign in or Account while the session is in flight) is never a title over nothing */
+.panel-view:empty::before { content: "Loading…"; display: block; margin: var(--space-2) 0 0; font-size: var(--type-quiet); color: var(--ink-quiet); }
 /* the cards' own heads: the panel has the title and the ×, so the drawing's × and any ▁ go */
 #rail[data-panel] #draw-card .head .close, #rail[data-panel] .window-minimize { display: none; }
 
@@ -1000,10 +1015,14 @@ body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
   /* a phone: the bar spans the screen, the microphone at its right end; Add shows its + or what is armed, never both */
   body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; }
   body[data-one-bar] .one-bar #voice-slot { margin-left: 0; }
+  /* one floor for what stands on the sheet: the sheet's height, the foot, and the control gap only while a sheet is up (--panel-up, 61-keep-the-panel.ts);
+     the buttons, the line and the ruler (Eric, 11/21: flush with the bottom of those two buttons) all stand on it, so their bottoms are one y */
+  body[data-one-bar] { --map-stand: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--panel-up, 0) * var(--space-2)); }
+  body[data-one-bar] .scale { left: calc(var(--safe-left) + var(--float-gutter)); bottom: var(--map-stand); }
   /* the cluster is a row (Home, Show where I am: a pinch zooms), above the panel; the line runs from the left edge to it */
-  body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2)); }
+  body[data-one-bar] #map-cluster { flex-direction: row; right: calc(var(--safe-right) + var(--float-gutter)); bottom: var(--map-stand); }
   body[data-one-bar] #zoom-in, body[data-one-bar] #zoom-out { display: none; }
-  body[data-one-bar] #map-line { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter) + 2 * var(--bar-control) + 2 * var(--bar-gap)); bottom: calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2)); transform: none; height: var(--bar-control); }
+  body[data-one-bar] #map-line { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter) + 2 * var(--bar-control) + 2 * var(--bar-gap)); bottom: var(--map-stand); transform: none; height: var(--bar-control); }
   body[data-one-bar] #map-line #tool-here-slot { flex: 1; min-width: 0; }
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-control) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-control); }
@@ -1081,23 +1100,29 @@ body[data-one-bar] #rail[data-panel] { border: 1px solid var(--plate-line); }
    window starts under the strip (--windows-top follows its height), so nothing overlaps and the map, under the chrome,
    does not move. Plain: one typeface, no card, shadow or badge; the + and − are controls, so they have a border. ── */
 body[data-one-bar] #chrome { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); }
-body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0;
-  background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; font-size: var(--font-secondary); line-height: 1.4; }
+body[data-one-bar] #notice-strip { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; font-size: var(--font-secondary); line-height: 1.4; }
 body[data-one-bar] #notice-strip[hidden] { display: none; }
-body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; }
-body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: 0 var(--space-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+body[data-one-bar] #strip-notices { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
+body[data-one-bar] #strip-notices:not(:has(.status:not([hidden]))) { display: none; }
+body[data-one-bar] #notice-strip .status { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: none; min-height: var(--control-compact); padding: var(--space-1) var(--space-3); white-space: normal; overflow-wrap: anywhere;
   background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 body[data-one-bar] #notice-strip .status[hidden] { display: none; }
-body[data-one-bar] #notice-strip .status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .status > span { min-width: 0; }
 body[data-one-bar] #notice-strip .notice > span { display: flex; align-items: center; gap: var(--space-2); }
-body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-words, #copy-words) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-one-bar] #notice-strip .notice > span > :is(#undo-words, #unsaved-words, #copy-words) { min-width: 0; }
 body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
-body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; border: 0; background: none; box-sizing: border-box; }
+body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
 body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
-body[data-one-bar] .strip-label { flex: 1 1 100%; margin: 0; }
+body[data-one-bar] .strip-head { display: flex; flex: 1 1 100%; align-items: center; gap: var(--space-2); min-width: 0; }
+body[data-one-bar] .strip-label { flex: 1 1 auto; margin: 0; }
+/* every button of the suggestion is the bar's square (--bar-square, 71 sets it on the bar and 81 hands it on to the strip) */
+body[data-one-bar] #suggestions :is(.btn, .icon-btn) { box-sizing: border-box; width: auto; min-width: var(--bar-square); height: var(--bar-square); min-height: 0; padding: 0 var(--space-2); }
+body[data-one-bar] #suggestions :is(.pane-vote .btn, .icon-btn, .btn.open-proposal) { width: var(--bar-square); padding: 0; }
+body[data-one-bar] #suggestions .btn.open-proposal svg { width: 18px; height: 18px; }
+body[data-one-bar] #suggestions .strip-head .icon-btn { margin-right: calc(-1 * var(--space-1)); }
 body[data-one-bar] .strip-words { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: auto; padding-top: var(--space-1); }
+body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: 0; padding-top: var(--space-1); }
 body[data-one-bar] .strip-actions .pane-vote { margin-top: 0; }
 body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; }
 /* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
@@ -1112,7 +1137,7 @@ body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-back
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
   body[data-one-bar] .one-bar #tool-history { display: contents !important; border-top: 0; }
   body[data-one-bar] #rail[data-panel][data-detent] { height: auto; max-height: 60vh; }   /* the sheet is as tall as its content, up to the open sheet's 60 vh */
-  body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter) + var(--scale-strip)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
+  body[data-one-bar] #rail[data-panel] { left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); bottom: calc(var(--safe-bottom) + var(--float-gutter)); width: auto; border: 1px solid var(--plate-line); padding: 0 var(--pane-inset) var(--pane-inset); }
 }
 @media (max-width: 375px) { body[data-one-bar] { --float-gutter: 4px; } }
 

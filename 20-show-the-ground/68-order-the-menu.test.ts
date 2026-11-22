@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MENU_SECTIONS, afterWhich, menuFrameHtml, menuRowOf, placeOf } from "./68-order-the-menu";
+import { MENU_SHEET_VH, MENU_SECTIONS, afterWhich, menuFrameHtml, menuRowOf, placeOf } from "./68-order-the-menu";
 import { paneFaults, paneOutline } from "./78-build-a-pane";
 
 describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)", () => {
@@ -62,5 +62,11 @@ describe("the menu's frame", () => {
   });
   it("lets a section start with what the caller stands in it", () => {
     expect(menuFrameHtml({ colours: `<div class="pane-part" id="layers-key"></div>` })).toMatch(/<h3 class="pane-label">Colours<\/h3><div class="pane-part" id="layers-key"><\/div><\/section>/);
+  });
+});
+
+describe("the menu's sheet on a phone (Eric, 11/21: \"make the menu smaller too\")", () => {
+  it("is at most 40% of the screen's height (one constant); the sections scroll inside it", () => {
+    expect(MENU_SHEET_VH).toBe(40);
   });
 });

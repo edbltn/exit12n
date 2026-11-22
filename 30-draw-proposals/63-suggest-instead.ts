@@ -1,4 +1,4 @@
-// The words of a placement's nearby proposal: when I place an object that sits on another person's object of the same
+// The words of a placement's nearby proposal: when I place an object on or near another person's object of the same
 // kind, what the suggestion says of it ("Someone proposed a bench 3 m away, with 4 votes for it.") and what linking my
 // vote to it means, both ways. 67 puts them in the one format every suggestion shares; 68 draws them in the window.
 export interface SuggestionFacts { targetName: string; distanceM: number; targetVotes: number }
@@ -15,6 +15,12 @@ function proposedThing(name: string): string {
   if (moving) return `moving ${withArticle(plain(moving[1]!))}`;
   const thing = plain(adding ? adding[1]! : name);
   return /^(stairs|steps)$/i.test(thing) ? thing : withArticle(thing);
+}
+
+/** A far distance in words: to 10 m under a kilometre ("120 m"), in km above ("1.2 km"). */
+export function farDistanceWords(m: number): string {
+  const tens = Math.max(10, Math.round(m / 10) * 10);
+  return tens < 1000 ? `${tens} m` : `${(Math.round(m / 100) / 10).toFixed(1)} km`;
 }
 
 /** "Someone proposed a bench 3 m away, with 4 votes for it." */

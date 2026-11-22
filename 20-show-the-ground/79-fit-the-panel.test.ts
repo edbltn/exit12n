@@ -101,15 +101,44 @@ describe("the sheet's top and the gap between sections", () => {
 
 // On a phone the sheet floats (safe-bottom + gutter off the bottom) and --panel-inset-bottom is its height, so what stands
 // on its top edge sits at inset + safe + gutter: touching (Eric, 2026-11-21: "on mobile, add a tiny gap between the top of
-// the bottom pane modal and the home and location icons"). One control gap (--space-2, 8 px) goes into that one calc.
-describe("the gap between the sheet's top and what stands on it", () => {
-  const stand = "calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--scale-strip) + var(--space-2))"; // the sheet stands on the ruler's strip (--scale-strip), the buttons a control gap above it
-  it("lifts the map's buttons and the line by the control gap", () => {
-    expect(rule("body[data-one-bar] #map-cluster")).toContain(`bottom: ${stand}`);
-    expect(rule("body[data-one-bar] #map-line")).toContain(`bottom: ${stand}`);
+// the bottom pane modal and the home and location icons"). One control gap (--space-2, 8 px) goes into that one calc, and
+// only while a sheet is up (--panel-up is 1 then, 0 with none): with no sheet the buttons sit at the foot, not lifted over an
+// empty strip. The ruler rides with the buttons: Eric, 2026-11-21: "also move the ruler so it is flush with the bottom of those
+// two buttons" (6c7d479), which the ruler's own strip (e0e5ad8) had undone; one variable, --map-stand, is the floor of all three.
+describe("what stands on the sheet's top edge on a phone", () => {
+  const stand = "calc(var(--panel-inset-bottom, 0px) + var(--safe-bottom) + var(--float-gutter) + var(--panel-up, 0) * var(--space-2))";
+  it("defines one floor, the sheet's height plus the foot plus the control gap only while a sheet is up (Eric: the gap above the sheet)", () => {
+    expect(rule("body[data-one-bar]")).toContain(`--map-stand: ${stand}`);
   });
-  it("keeps the sheet and the window above the ruler's own strip, and the ruler where it is", () => {
-    expect(rule("body[data-one-bar] #rail[data-panel]")).toContain("bottom: calc(var(--safe-bottom) + var(--float-gutter) + var(--scale-strip))");
-    expect(css).not.toMatch(/body\[data-one-bar\] \.scale \{/);
+  it("stands the map's buttons and the line on that floor (Eric: the gap above the sheet)", () => {
+    expect(rule("body[data-one-bar] #map-cluster")).toContain("bottom: var(--map-stand)");
+    expect(rule("body[data-one-bar] #map-line")).toContain("bottom: var(--map-stand)");
+  });
+  it("stands the ruler on the same floor, so its bottom is the buttons' bottom (Eric: flush with the bottom of those two buttons)", () => {
+    const r = rule("body[data-one-bar] .scale");
+    expect(r).toContain("bottom: var(--map-stand)");
+    expect(r).toContain("left: calc(var(--safe-left) + var(--float-gutter))");
+  });
+  it("keeps the sheet on the foot, with no reserved strip under it, since nothing of the ruler's is under it now (the ruler is never covered)", () => {
+    const phone = /body\[data-one-bar\] #rail\[data-panel\] \{ left: calc\(var\(--safe-left\)[^}]*\}/.exec(css)?.[0] ?? ""; // the phone's rule, not the desk's window
+    expect(phone).toContain("bottom: calc(var(--safe-bottom) + var(--float-gutter))");
+    expect(phone).not.toContain("--scale-strip");
+  });
+  it("lifts nothing over the sheet by the sheet's height any more: not the ruler, not the tip (the strip is gone from the phone)", () => {
+    expect(rule("body[data-one-bar] .scale")).not.toContain("--sheet-height");
+    expect(rule(".camera-tip")).not.toContain("--scale-strip");
+    expect(css).not.toMatch(/#map-cluster \{[^}]*--scale-strip/);
+  });
+});
+
+// x12-scale's request (e0e5ad8, Eric 11/21: the ruler is back with its own place bottom left, and the window never covers it):
+// on a desk the window is above the ruler's strip, so the ruler stands in the corner under it, level with the cluster.
+describe("the desk keeps the ruler's own place (x12-scale's request)", () => {
+  it("stops the window above the ruler's strip, so the window never covers the ruler", () => {
+    expect(rule("body[data-one-bar] #rail[data-panel]")).toMatch(/max-height: calc\(100% - var\(--windows-top, 64px\) - 2 \* var\(--float-gutter\) - var\(--scale-strip\)\)/);
+  });
+  it("leaves the ruler and the cluster on the same foot (the gutter), so their bottoms are equal", () => {
+    expect(rule(".scale")).toContain("bottom: var(--float-gutter)");
+    expect(rule("body[data-one-bar] #map-cluster")).toContain("bottom: var(--float-gutter)");
   });
 });
