@@ -23,14 +23,20 @@
 //
 // The other reading, kept for comparison (`?marker=camera`): the figure straight under the camera, Eric's first words.
 // From the usual view that spot is behind the bottom of the screen, so nobody saw it; the default is the middle of the view.
-import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, Vector3, type Camera, type Object3D } from "three";
+import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CircleGeometry, CylinderGeometry, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, ShaderMaterial, SphereGeometry, Vector3, type Camera, type Object3D } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { palette } from "./38-choose-the-palette";
 
 /** The figure: its height (m), the material's colour
  *  (the shipped cyan is on the vertices), and its name in the scene. The grey-disc fields preserve `?figure=before`
  *  for a visual comparison only. */
-export const MARKER = { heightM: 1.75, colour: 0xffffff, grey: 0.34, baseM: 0.06, baseRadiusM: 0.5, baseGrey: 0.92, name: "camera-marker" };
+export const MARKER = { heightM: 1.75, colour: 0xffffff, grey: 0.34, baseM: 0.06, baseRadiusM: 0.5, baseGrey: 0.92, name: "camera-marker",
+  /** Eric, 2026-11-22: "make its blue a little more pronounced": how much white the cyan is mixed with (was 0.45) and how
+   *  opaque the figure is (was 0.55). */
+  blueWhite: 0.2, opacity: 0.8,
+  /** ...and "a small soft glow halo at its base, under its feet": its radius (m) and its strength at the feet (0 to 1),
+   *  fading to nothing at the edge. */
+  halo: { radiusM: 0.9, strength: 0.5 } };
 
 /** Where the figure stands: on the point the camera looks at (the middle of the view), or under the camera itself. */
 export type MarkerAt = "camera" | "focus";
@@ -43,6 +49,25 @@ export type FigureVariant = "before" | "a";
 export function figureVariantFrom(search: string): FigureVariant {
   const figure = new URLSearchParams(search).get("figure");
   return figure === "before" ? figure : "a";
+}
+
+/** The figure's blue: the study line's cyan, a little paler (MARKER.blueWhite), as one colour for the figure and its halo. */
+function figureBlue(): Color { return new Color(palette.study.line).lerp(new Color(0xffffff), MARKER.blueWhite); }
+
+/** The glow under the feet: a flat disc on the ground, the figure's blue at MARKER.halo.strength at the middle and
+ *  nothing at the rim, drawn just under the figure, as the figure is: in front of everything. */
+function glowAtTheFeet(): Mesh {
+  const { radiusM, strength } = MARKER.halo;
+  const material = new ShaderMaterial({
+    uniforms: { strength: { value: strength }, radius: { value: radiusM }, tint: { value: figureBlue() } },
+    vertexShader: "varying vec2 at; void main() { at = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform float strength; uniform float radius; uniform vec3 tint; varying vec2 at; void main() { float r = clamp(length(at) / radius, 0.0, 1.0); float soft = 1.0 - r * r * (3.0 - 2.0 * r); gl_FragColor = vec4(tint, strength * soft); }",
+    transparent: true, depthTest: false, depthWrite: false,
+  });
+  const glow = new Mesh(new CircleGeometry(radiusM, 32).rotateX(-Math.PI / 2).translate(0, 0.02, 0), material);
+  glow.name = `${MARKER.name}-halo`;
+  glow.renderOrder = 999;
+  return glow;
 }
 
 const forward = new Vector3(), up = new Vector3();
@@ -83,7 +108,7 @@ export function pegman(variant: FigureVariant = "a"): BufferGeometry {
   // In the order it is drawn (no depth test: see the mesh), from the ground up and the nose before the head. The
   // camera is always behind and above the figure (it faces the way the camera looks), so this order is the right one.
   const person = [legs, body, arm(-1), arm(1), ...(variant === "before" ? [nose] : []), head];
-  const grey = new Color().setScalar(MARKER.grey), blue = new Color(palette.study.line).lerp(new Color(0xffffff), 0.45);
+  const grey = new Color().setScalar(MARKER.grey), blue = figureBlue();
   const parts = variant === "before"
     ? [tinted(new CylinderGeometry(MARKER.baseRadiusM, MARKER.baseRadiusM, MARKER.baseM, segments.base).translate(0, MARKER.baseM / 2, 0), new Color().setScalar(MARKER.baseGrey)), ...person.map((p) => tinted(p, grey))]
     : person.map((p) => tinted(p, blue));
@@ -109,10 +134,11 @@ export function showWhereTheCameraIs(ground: MarkerGround, at: MarkerAt = marker
   // no depth test, and after everything else: in front of the crowns, the buildings and the ground between
   const material = figure === "before"
     ? new MeshLambertMaterial({ color: MARKER.colour, vertexColors: true, flatShading: true, depthTest: false, depthWrite: false, transparent: true })
-    : new MeshBasicMaterial({ color: new Color(palette.study.line).lerp(new Color(0xffffff), 0.45), vertexColors: true, depthTest: false, depthWrite: false, transparent: true, opacity: 0.55 });
+    : new MeshBasicMaterial({ color: figureBlue(), vertexColors: true, depthTest: false, depthWrite: false, transparent: true, opacity: MARKER.opacity });
   const mesh = new Mesh(pegman(figure), material);
   mesh.name = MARKER.name;
   mesh.renderOrder = 1000;
+  if (figure !== "before") mesh.add(glowAtTheFeet());
   const feet = new Vector3();
   const place = (): void => {
     const { camera } = ground, under = underTheCamera(camera);
@@ -126,5 +152,5 @@ export function showWhereTheCameraIs(ground: MarkerGround, at: MarkerAt = marker
   const off = ground.onFrame(place);
   ground.scene.add(mesh);
   ground.requestRender();
-  return { mesh, remove() { off(); ground.scene.remove(mesh); mesh.material.dispose(); ground.requestRender(); } };
+  return { mesh, remove() { off(); ground.scene.remove(mesh); mesh.material.dispose(); for (const c of mesh.children as Mesh[]) { c.geometry.dispose(); (c.material as ShaderMaterial).dispose(); } ground.requestRender(); } };
 }
