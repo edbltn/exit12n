@@ -75,18 +75,22 @@ export interface VoteOptions {
   down: VoteButton;
   up: VoteButton;
   count?: { id?: string; text: string; title?: string };
+  /** More buttons on the same line, after + (the proposal view's Share, Copy and Details): built by the same function as − and +, so they carry
+   *  the same class, size, border, fill and pressed and disabled states; only the glyph (markup) differs. */
+  more?: readonly (VoteButton & { icon: string })[];
   /** Beside the buttons, quiet, at the far end (markup). */
   tally?: { id?: string; html: string };
 }
-/** The vote: − count +, the view's primary action. The proposal view and the strip's suggestion both build it here, so
+/** The vote: − count +, the view's primary action (and, where the view has them, its other buttons on the same line). The proposal view and the strip's suggestion both build it here, so
  *  the two buttons, their order, their colours and their states are one. */
 export function voteHtml(o: VoteOptions): string {
-  const btn = (kind: "down" | "up", b: VoteButton): string =>
-    `<button type="button" class="btn ${kind}"${b.id ? ` id="${esc(b.id)}"` : ""}${b.pressed === undefined ? "" : ` aria-pressed="${b.pressed}"`}${b.disabled ? " disabled" : ""}${b.attrs ? ` ${b.attrs}` : ""} title="${b.title}" aria-label="${b.aria}">${kind === "down" ? PANE_ICONS.minus : PANE_ICONS.plus}</button>`;
+  const btn = (cls: string, b: VoteButton, glyph: string): string =>
+    `<button type="button" class="btn${cls}"${b.id ? ` id="${esc(b.id)}"` : ""}${b.pressed === undefined ? "" : ` aria-pressed="${b.pressed}"`}${b.disabled ? " disabled" : ""}${b.attrs ? ` ${b.attrs}` : ""} title="${b.title}" aria-label="${b.aria}">${glyph}</button>`;
   return `<div class="pane-vote${o.cls ? ` ${o.cls}` : ""}"${o.id ? ` id="${esc(o.id)}"` : ""} role="group" aria-label="${esc(o.label ?? "Your vote")}">`
-    + btn("down", o.down)
+    + btn(" down", o.down, PANE_ICONS.minus)
     + (o.count ? `<span class="count"${o.count.id ? ` id="${esc(o.count.id)}"` : ""} aria-live="polite"${o.count.title ? ` title="${o.count.title}"` : ""}>${o.count.text}</span>` : "")
-    + btn("up", o.up)
+    + btn(" up", o.up, PANE_ICONS.plus)
+    + (o.more ?? []).map((b) => btn("", b, b.icon)).join("")
     + (o.tally ? `<span class="tally"${o.tally.id ? ` id="${esc(o.tally.id)}"` : ""}>${o.tally.html}</span>` : "")
     + `</div>`;
 }
