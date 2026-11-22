@@ -77,6 +77,10 @@ describe("terrain tiles", () => {
       expect(pos.array).toBeInstanceOf(Int16Array);
       expect(t.heightStep).toBeCloseTo(0.002, 9);
       expect(t.mesh.matrixWorld.equals(t.mesh.matrix)).toBe(true); // set before anything picks or culls with it
+      // the sphere three.js culls with is the world box's own, not a 16-bit height range blown up by the matrix
+      const sphere = t.mesh.geometry.boundingSphere!.clone().applyMatrix4(t.mesh.matrixWorld);
+      expect(sphere.radius).toBeLessThanOrEqual(t.box.getSize(new Vector3()).length() / 2 + 1e-3);
+      for (const corner of [t.box.min, t.box.max]) expect(sphere.center.distanceTo(corner)).toBeLessThanOrEqual(sphere.radius + 1e-3);
       // the box the level of detail measures from is in the world
       expect(t.box.min.y).toBeGreaterThan(-2);
       expect(t.box.max.x).toBeGreaterThan(t.box.min.x + 50);
@@ -254,6 +258,8 @@ describe("the ground under a draped surface (Brook 4, 2026-11-20: ground showing
     const road = roadOver(grid, 96, 104, 46, 54);
     expect(sinkTheGroundUnder(road.position, road.index, undefined, laid)).toBeGreaterThanOrEqual(9);
     for (let r = 46; r <= 54; r++) for (const y of drawn(tiles, grid, 100, r)) expect(y).toBeLessThan(10.03);
+    const t = tiles[0]!, sphere = t.mesh.geometry.boundingSphere!.clone().applyMatrix4(t.mesh.matrixWorld);
+    expect(sphere.radius).toBeLessThanOrEqual(t.box.getSize(new Vector3()).length() / 2 + 1e-3); // refitted in the world after the sinking
     // a road off the board lowers nothing (its vertices are not kept) and breaks nothing
     expect(sinkTheGroundUnder(roadOver(grid, 200, 210, 46, 54).position, road.index, undefined, laid)).toBe(0);
   });

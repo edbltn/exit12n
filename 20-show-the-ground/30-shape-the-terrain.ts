@@ -8,6 +8,18 @@
 // (Brook, 2026-11-20: "where the roadway berm meets the landscape"). `sinkTheGroundUnder` lowers the drawn terrain's
 // vertices there to just under the surface; the heights everything stands on (the grid's) are not touched.
 import { Box3, BufferAttribute, BufferGeometry, Frustum, Matrix4, Mesh, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
+
+/** Fit a 16-bit tile's bounds in the world: its box in its own steps, and a sphere that, through the mesh's matrix,
+ *  is the world box's own (three.js scales a local sphere by the matrix's largest scale, and a height range counted in
+ *  2 mm steps would otherwise make every tile's sphere kilometres wide, and nothing would be culled). Returns the box. */
+function fitBounds(geo: BufferGeometry, matrix: Matrix4): Box3 {
+  geo.computeBoundingBox(); // the raycaster tests it, in the tile's own steps, before a tile's triangles
+  const box = geo.boundingBox!.clone().applyMatrix4(matrix), sphere = box.getBoundingSphere(new Sphere());
+  sphere.center.applyMatrix4(new Matrix4().copy(matrix).invert());
+  sphere.radius /= matrix.getMaxScaleOnAxis();
+  geo.boundingSphere = sphere;
+  return box;
+}
 import type { GroundGrid } from "./20-load-the-ground";
 
 /** Cells along a tile's side: 253 vertices, so a tile and its skirts fit 16-bit indices and strides 1, 2 and 4 all land on its edges. */
@@ -115,9 +127,7 @@ export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike
   for (const t of dirty) {
     const geo = t.mesh.geometry;
     geo.getAttribute("position").needsUpdate = true;
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox();
-    t.box.copy(geo.boundingBox!).applyMatrix4(t.mesh.matrix);
+    t.box.copy(fitBounds(geo, t.mesh.matrix));
   }
   return lowered;
 }
@@ -302,14 +312,12 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
     geo.setAttribute("normal", new BufferAttribute(N, 3, true));
     const s0 = strides[strides.length - 1]!;
     geo.setIndex(indexFor[s0]!);
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox(); // the raycaster tests it before a tile's triangles
     const mesh = new Mesh(geo, material);
     mesh.name = `tile-${c0}-${r0}`;
     mesh.matrixAutoUpdate = false;
     mesh.matrix.set(dxT, 0, 0, xs[c0]!, 0, heightStep, 0, heightBase, 0, 0, -dyT, -ys[r0]!, 0, 0, 0, 1);
     mesh.updateMatrixWorld(true); // before anything picks or culls with it (the tile has no parent yet)
-    const box = geo.boundingBox!.clone().applyMatrix4(mesh.matrix);
+    const box = fitBounds(geo, mesh.matrix);
     tiles.push({ mesh, box, indexFor, verticesFor, gridVertices: keptGrid, slot, heightBase, heightStep, stride: s0, c0, r0, nc, nr });
   }
   if (width > 1 && height > 1) {
