@@ -36,13 +36,18 @@ body:not([data-one-bar]) .toolbar .voice-mic svg { position: relative; }
    button, stand in the middle of the map at the bottom, above the bottom bar (40 sets `bottom` from where the bar is);
    over them what is heard, in full, like subtitles, as many lines as they need, the latest kept in view. Eric, 2026-11-21:
    "make the font smaller and italicized, and not have drop shadow like that": the panes' small size, italic, no shadow;
-   the words read over grass, paving and water on the page's own plain background, as the voice line does. The stage
+   the words read over grass, paving and water on the map itself, with the shadow below. The stage
    takes no taps but the controls'. */
 .voice-stage { position: fixed; left: 0; right: 0; bottom: calc(var(--safe-bottom, 0px) + 16px); z-index: var(--z-modal); display: flex; flex-direction: column; align-items: center;
   gap: var(--space-3); padding: 0 var(--space-4); pointer-events: none; touch-action: pan-x pan-y; }
 .voice-stage[hidden] { display: none; }
-.voice-subtitles, .voice-stage .voice-note { position: static; width: auto; max-width: 34ch; margin: 0; padding: var(--space-1) var(--space-2); background: var(--paper); text-align: center; color: var(--ink-strong);
-  font-size: var(--type-body); font-style: italic; text-shadow: none; overflow-wrap: anywhere; }
+/* Eric, 2026-11-22: "no black background; the letters float directly on the map with a light drop shadow for legibility;
+   no box". The one named exception to 89's no-shadow rule: no background, no plate, no blur; light letters on two soft
+   dark layers (a tight one for the edge, a wide one for the glow), so they read over lawn and concrete and over trees. */
+:root { --subtitle-shadow: color-mix(in srgb, var(--map-ink) 70%, transparent); }
+.voice-subtitles, .voice-stage .voice-note { position: static; width: auto; max-width: 34ch; margin: 0; padding: var(--space-1) var(--space-2); background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 0; box-shadow: none; text-align: center; color: var(--ink-strong); font-size: var(--type-body); font-style: italic;
+  text-shadow: 0 1px 2px var(--subtitle-shadow), 0 0 6px var(--subtitle-shadow); overflow-wrap: anywhere; }
 .voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: min(45vh, var(--words-room, 45vh)); overflow: hidden; line-height: 1.45; font-weight: var(--weight-body); }
 .voice-subtitles[data-waiting="true"] { color: var(--ink-quiet); }
 .voice-stage .voice-note { line-height: 1.5; }
