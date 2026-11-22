@@ -90,7 +90,7 @@ describe("the figure", () => {
     // The head is slightly forward, so the simplified, nose-less figure still faces one way.
     const pos = g.getAttribute("position"), col = g.getAttribute("color");
     let front = 0, back = 0, pale = 0, widest = 0;
-    const blue = new Color(palette.study.line).lerp(new Color(0xffffff), 0.45), blueVertex = [Math.fround(blue.r), Math.fround(blue.g), Math.fround(blue.b)];
+    const blue = new Color(palette.study.line).lerp(new Color(0xffffff), MARKER.blueWhite), blueVertex = [Math.fround(blue.r), Math.fround(blue.g), Math.fround(blue.b)];
     for (let i = 0; i < pos.count; i++) {
       if (pos.getY(i) > 1.4) { front = Math.max(front, pos.getZ(i)); back = Math.max(back, -pos.getZ(i)); }
       if (pos.getY(i) > 0.85 && pos.getY(i) < 1.35) widest = Math.max(widest, Math.abs(pos.getX(i)));
@@ -145,6 +145,39 @@ function fakeGround(pose: Pose, onBoard = true) {
 }
 const placeOf = (m: Mesh) => [m.position.x, m.position.y, m.position.z, m.rotation.y, m.scale.x, m.scale.y, m.scale.z, m.visible ? 1 : 0];
 
+// Eric, 11/22: "make its blue a little more pronounced, and add a small soft glow halo at its base, under its feet".
+describe("the figure's blue and its halo", () => {
+  it("is bluer than before (less white in the cyan, more opaque), by two named constants", () => {
+    expect(MARKER.blueWhite).toBeLessThan(0.45);
+    expect(MARKER.opacity).toBeGreaterThan(0.55);
+    expect(MARKER.opacity).toBeLessThanOrEqual(1);
+  });
+  it("stands on a soft glow at its feet: a flat disc of MARKER.halo's size, drawn under the figure, fading to nothing at its edge", () => {
+    const f = fakeGround({ x: 0, y: 0, headingDeg: 0, distance: 800 });
+    const marker = showWhereTheCameraIs(f.ground, "camera");
+    const halo = marker.mesh.children.find((c) => c.name === "camera-marker-halo") as Mesh;
+    expect(halo).toBeDefined();
+    halo.geometry.computeBoundingBox();
+    const box = halo.geometry.boundingBox!;
+    expect(box.max.x).toBeCloseTo(MARKER.halo.radiusM, 6);
+    expect(box.max.y - box.min.y).toBeLessThan(0.01);   // flat, on the ground
+    expect(box.min.y).toBeGreaterThanOrEqual(0);
+    expect(MARKER.halo.radiusM).toBeLessThan(1.5);       // small
+    expect(MARKER.halo.strength).toBeGreaterThan(0);
+    expect(MARKER.halo.strength).toBeLessThan(1);        // soft
+    expect(halo.renderOrder).toBeLessThan(marker.mesh.renderOrder + 1);
+    const m = halo.material as unknown as { depthTest: boolean; transparent: boolean; uniforms: { strength: { value: number } } };
+    expect([m.depthTest, m.transparent, m.uniforms.strength.value]).toEqual([false, true, MARKER.halo.strength]);
+    marker.remove();
+  });
+  it("goes with the figure", () => {
+    const f = fakeGround({ x: 0, y: 0, headingDeg: 0, distance: 800 });
+    const marker = showWhereTheCameraIs(f.ground, "camera");
+    marker.remove();
+    expect(f.scene.children).not.toContain(marker.mesh);
+  });
+});
+
 describe("the marker on the map", () => {
   it("stands on the ground under the camera, facing the way it looks, from the first frame", () => {
     const f = fakeGround({ x: 0, y: 0, headingDeg: 34, distance: 800 });
@@ -159,8 +192,8 @@ describe("the marker on the map", () => {
     expect(m.visible).toBe(true);
     // never hidden under a crown or behind a building: no depth test, drawn after everything else
     const mat = m.material as MeshBasicMaterial;
-    expect(mat.color.equals(new Color(palette.study.line).lerp(new Color(0xffffff), 0.45))).toBe(true); // the region token, mixed paler rather than a new hex
-    expect([mat.depthTest, mat.depthWrite, mat.transparent, mat.opacity]).toEqual([false, false, true, 0.55]);
+    expect(mat.color.equals(new Color(palette.study.line).lerp(new Color(0xffffff), MARKER.blueWhite))).toBe(true); // the region token, mixed paler rather than a new hex
+    expect([mat.depthTest, mat.depthWrite, mat.transparent, mat.opacity]).toEqual([false, false, true, MARKER.opacity]);
     expect(m.renderOrder).toBeGreaterThan(0);
   });
   it("does not move while the camera is still: 120 frames, the same numbers to the last bit", () => {
