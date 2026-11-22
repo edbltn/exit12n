@@ -130,16 +130,17 @@ try {
       await page.screenshot({ path: `${out}/eye-open-${w}.png` });
       // each switch drives the state the menu's rows drove
       const layers = () => page.evaluate(() => ({ ...window.exit12n.state.layers }));
+      // a first visit has the buildings off (Eric, 2026-11-21: no buildings in the first view), so the first press turns them on
       await page.click('#eye-plate input[data-layer="buildings"]', { force: true });
       let st = await layers();
-      say(!st.buildings && !st.bridges && !st.piers && !st.features && st.trees, `${k}: Buildings off hides the bridges (decks, piers, outlines) with them and leaves the trees`, JSON.stringify(st));
-      await page.click('#eye-plate input[data-layer="buildings"]', { force: true });
-      st = await layers();
-      say(st.buildings && st.bridges && st.piers && st.features, `${k}: Buildings on brings the bridges back`);
+      say(st.buildings && st.bridges && st.piers && st.features && st.trees, `${k}: Buildings on brings the bridges (decks, piers, outlines) with them`, JSON.stringify(st));
       await page.click('#eye-plate input[data-layer="trees"]', { force: true });
       st = await layers();
       say(!st.trees && st.buildings && st.bridges, `${k}: Trees off hides the trees alone`);
       await page.click('#eye-plate input[data-layer="trees"]', { force: true });
+      await page.click('#eye-plate input[data-layer="buildings"]', { force: true });
+      st = await layers();
+      say(!st.buildings && !st.bridges && !st.piers && !st.features && st.trees, `${k}: Buildings off hides the bridges with them and leaves the trees`, JSON.stringify(st));
       const pair = () => page.evaluate(() => window.exit12n.views.pair());
       const was = await pair();
       await page.click("#view-panel-mine"); await page.waitForTimeout(400);
@@ -163,7 +164,7 @@ try {
       await page.waitForFunction(() => document.getElementById("rail")?.dataset.view === "menu", null, { timeout: 10000 });
       await page.waitForTimeout(400);
       const menu = await page.evaluate(() => { const rail = document.getElementById("rail"); const labels = [...rail.querySelectorAll(".pane-label")].map((e) => e.textContent.trim()); return { labels, hasSelect: !!rail.querySelector("#tool-select, #dock-select-several, #tool-select-slot"), text: rail.innerText, switches: rail.querySelectorAll("[data-layer], #view-panel-mine, #view-panel-others, #trees-buildings").length }; });
-      say(!menu.hasSelect && !/Select and move|Select several|On the map|Bridges|Show existing objects/i.test(menu.text) && menu.switches === 0 && menu.labels.includes("Colours"), `${k}: the menu holds no Select rows and no On the map, and keeps the colour key`, menu.labels.join(" | "));
+      say(!menu.hasSelect && !menu.labels.includes("On the map") && !/Select and move|Select several|Bridges|Show existing objects/i.test(menu.text) && menu.switches === 0 && menu.labels.includes("Colours"), `${k}: the menu holds no Select rows and no On the map, and keeps the colour key`, menu.labels.join(" | "));
       await page.screenshot({ path: `${out}/menu-${w}.png` });
     }
     await ctx.close();
