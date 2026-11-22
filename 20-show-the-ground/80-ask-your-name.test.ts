@@ -180,7 +180,7 @@ describe("who I am is one view of the window, in the panes' one system (Eric, 20
     const { paneFaults } = await import("./78-build-a-pane");
     const html = accountViewHtml({ ...signedIn, email: null });
     expect(paneFaults(html)).toEqual([]);
-    expect(html).toMatch(/<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email<\/span><span class="val">Not kept\. Sign in again to keep it\.<\/span><\/div>/);
+    expect(html).toMatch(/<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email<\/span><span class="val" title="Not kept\. Sign in again to keep it\.">Not kept\. Sign in again to keep it\.<\/span><\/div>/);
     expect(html).not.toMatch(/account-admin|Admin/);   // still no trace of the section for someone the server does not take for the admin
   });
   it("where the server cannot sign anyone in, there is no button for it: my name and my votes are still mine", async () => {

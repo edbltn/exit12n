@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Suggestion } from "./66-word-a-suggestion";
 import { paneHeadHtml, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
-import { actionOf, areaName, dismissedThisSession, inputFrom, listKey, seenAt, suggestionsHtml, type MapFacts } from "./68-show-the-suggestions";
+import { actionOf, areaName, dismissedThisSession, inputFrom, listKey, mountSuggestions, seenAt, suggestionsHtml, type MapFacts } from "./68-show-the-suggestions";
 
 const frame = { left: 0, top: 0, right: 1280, bottom: 800, covered: { left: 8, top: 60, right: 398, bottom: 700 } };
 const noop = { random: () => 0, vote() {}, visitArea() {}, takeInstead() {}, link() {} };
@@ -231,5 +231,79 @@ describe("what I closed stays closed this session (the next suggestion may come)
     const tree = { id: "tree", name: "Tree", votes: 9, voted: false, at: { x: 900, y: 500 } };
     const input = inputFrom(facts({ proposals: [bench, tree], dismissed: d.list() }));
     expect(chooseSuggestions({ ...input, ...noop })[0]).toMatchObject({ id: "vote:bench", title: "Vote on Bench" });
+  });
+});
+
+describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions should replace the old ones\")", () => {
+  /** The strip's slot as far as `mountSuggestions` touches it: its markup, its hidden flag, its listeners. (No DOM library is
+   *  installed here; the checks in a browser look at the real element.) */
+  function strip() {
+    const slot = { innerHTML: "", hidden: true, addEventListener() {}, contains: () => true };
+    vi.stubGlobal("document", { activeElement: null, getElementById: () => null });
+    for (const name of ["HTMLElement", "HTMLInputElement", "HTMLTextAreaElement"]) vi.stubGlobal(name, class {});
+    const outlined: (readonly string[])[] = [];
+    const mounted = mountSuggestions(slot as unknown as HTMLElement, { dismiss() {}, failed() {}, outline: (ids) => outlined.push(ids) });
+    /** What is on screen: how many suggestion elements, which words. */
+    const shown = () => ({ boxes: (slot.innerHTML.match(/id="suggestions"/g) ?? []).length, labels: (slot.innerHTML.match(/id="suggest-label"/g) ?? []).length, words: /id="suggest-words"[^>]*>([^<]*)</.exec(slot.innerHTML)?.[1] ?? null, hidden: slot.hidden });
+    return { mounted, shown, outlined };
+  }
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const sug = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "A proposal in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
+  const vote = sug({}), vote2 = sug({ id: "vote:u", name: "Bench", title: "Vote on Bench", proposalIds: ["u"] });
+  const move = sug({ id: "area:a", kind: "go-elsewhere", name: "an area", title: "Move to an area 240 m away", actionLabel: "Go there", against: undefined, proposalIds: ["a", "b"] });
+  const instead = sug({ id: "instead:m:b", kind: "vote-identical-instead", title: "Support the nearby proposal instead", actionLabel: "Vote there instead", against: undefined, proposalIds: ["m", "b"] });
+  const link = sug({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", actionLabel: "Link my vote", against: undefined, proposalIds: ["m", "b"] });
+  const all = [vote, vote2, move, instead, link];
+
+  it("shows one box for one suggestion, none for none, and a new one replaces the one showing", () => {
+    const { mounted, shown } = strip();
+    mounted.show([]);
+    expect(shown()).toMatchObject({ boxes: 0, hidden: true });
+    mounted.show([vote]);
+    expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree", hidden: false });
+    mounted.show([instead, link]);   // a placement's offer arrives: it takes the place of the vote, the next answer is not drawn under it
+    expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Support the nearby proposal instead" });
+    mounted.show([vote]);            // the offer is over: the replaced one comes back, where it still applies
+    expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
+  });
+  it("never shows more than one, whatever the sequence of events and however long the list the chooser gives", () => {
+    const { mounted, shown, outlined } = strip();
+    let seed = 7;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let i = 0; i < 400; i++) {
+      const list = all.filter(() => next() < 0.45).sort(() => next() - 0.5);
+      mounted.show(list);
+      const now = shown();
+      expect(now.boxes, `after ${i} events, showing ${list.map((x) => x.id)}`).toBe(list.length ? 1 : 0);
+      expect(now.labels).toBe(list.length ? 1 : 0);
+      expect(now.hidden).toBe(!list.length);
+      if (list[0]) expect(now.words).toBe(list[0].title);
+    }
+    expect(outlined.length).toBeGreaterThan(0);
+  });
+  it("outlines on the map only what the one shown is about", () => {
+    const { mounted, outlined } = strip();
+    mounted.show([instead, link]);
+    expect(outlined.at(-1)).toEqual(["m", "b"]);
+    mounted.show([vote, move]);
+    expect(outlined.at(-1)).toEqual(["t"]);
+    mounted.show([]);
+    expect(outlined.at(-1)).toEqual([]);
+  });
+  it("is one at a time all the way from the map: a vote in view, then a placement's offers nearest first, then the vote again", () => {
+    const proposals = [{ id: "t", name: "Tree", votes: 3, voted: false, at: { x: 800, y: 300 } }];
+    const { mounted, shown } = strip();
+    const draw = (f: Partial<MapFacts>, dismissed: string[] = []) => mounted.show(chooseSuggestions({ ...inputFrom(facts({ proposals, ...f, dismissed })), ...noop }));
+    draw({});
+    expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
+    const nearby = { mineId: "m", targetId: "b1", targetName: "Add pedestrian bridge", distanceM: 4, targetVotes: 2, identical: true };
+    draw({ nearby });
+    expect(shown()).toMatchObject({ boxes: 1, words: "Support the nearby proposal instead" });
+    draw({ nearby }, ["instead:m:b1"]);
+    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });
+    draw({ nearby: { ...nearby, targetId: "b2", distanceM: 9 } }, ["instead:m:b1", "link:m:b1", "vote:b1"]);   // Keep mine: the next one, nearest first
+    expect(shown()).toMatchObject({ boxes: 1, words: "Support the nearby proposal instead" });
+    draw({ nearby: null }, ["instead:m:b1", "link:m:b1", "vote:b1", "instead:m:b2", "link:m:b2", "vote:b2"]);
+    expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
   });
 });

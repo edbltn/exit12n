@@ -33,8 +33,9 @@ export interface VoiceActions {
   startAdding(typeId: string, at?: [number, number], note?: string | null): Promise<void>;
   /** Draw one routed line after confirmation, through the same tools as a hand-drawn path. */
   startPath?(typeId: string, from: [number, number], to: [number, number], note: string | null): Promise<void>;
-  /** Where he stands, read from the phone's position (never kept); absent, "here" is not available. */
-  whereIAm?(): Promise<Here>;
+  /** Where "here" is: the spot the blue figure stands on (the view's focus), whether the editable board holds it; no
+   *  location is asked. Absent, "here" is not available. */
+  whereTheFigureStands?(): Promise<Here>;
   /** A point beside a place (local metres), a few metres off what stands there on ground that can hold it; null when there is none. */
   besideThe?(centre: [number, number]): Promise<[number, number] | null>;
   /** Fly the camera to a point (local metres) at a distance, keeping its heading. Without it, places are not looked up. */
@@ -160,10 +161,9 @@ export class VoiceFlow {
     const near = acts.focus?.() ?? null;
     const find = acts.goToSpot && split.where !== "here" ? this.deps.findPlace : undefined;
     const timed = async <T>(p: Promise<T>): Promise<[T, number]> => { const t = performance.now(); const v = await p; return [v, performance.now() - t]; };
-    // where he stands is asked only once the line has turned out to add something there (below): the words that split a
-    // line ("want", "need", "more" with "here") sit in questions too, and "show me what people want here" must not raise
-    // the browser's question about his position (the review of 2026-11-16). It costs "here" a short wait after the decision.
-    const standing = (): Promise<Here> | null => (acts.whereIAm ? acts.whereIAm().catch((): Here => ({ kind: "off", why: "unavailable" })) : null);
+    // where "here" is is asked only once the line has turned out to add something there (below): the words that split a
+    // line ("want", "need", "more" with "here") sit in questions too, and a question that holds "here" is not a placing.
+    const standing = (): Promise<Here> | null => (acts.whereTheFigureStands ? acts.whereTheFigureStands().catch((): Here => ({ kind: "off", why: "unavailable" })) : null);
     const looking = async (): Promise<FoundPlace | null> => {
       if (!find) return null;
       const f = await find(placeText, near, false);
@@ -281,20 +281,19 @@ export class VoiceFlow {
     return { outcome: { did: "asked", action, by: d.by }, source: "place", noted: !!note };
   }
 
-  /** "Here" said with a thing to add: the camera goes to where he stands (or, just outside the map, to its edge) and the
-   *  new proposal waits for the one tap. Where he cannot be placed, the line says why and nothing waits. */
+  /** "Here" said with a thing to add: the new proposal waits for the one tap at the spot the blue figure stands on, which
+   *  is already in view, so the camera stays. Where the figure is off the editable board, the line says what to do and
+   *  nothing waits. */
   private async askToAddHere(action: Extract<VoiceAction, { kind: "add" }>, d: Decided, note: string | null, here: Here | null, mine: number): Promise<{ outcome: Outcome; at?: [number, number]; superseded?: boolean; source?: Source; noted?: boolean }> {
     if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
     const h: Here = here ?? { kind: "off", why: "unavailable" };
-    if (h.kind === "off" || h.kind === "far") {
+    if (h.kind !== "figure") {
       this.set({ state: "said", line: sayHere(h)! });
       return { outcome: { did: "refused", action, by: d.by } };
     }
-    this.deps.actions.goToSpot?.(h.at[0], h.at[1], SPOT_DISTANCE.place);
-    const after = sayHere(h);
-    this.arm({ action, at: h.at, note, source: h.kind, after });
-    this.set({ state: "confirm", line: h.kind === "edge" ? `You are just outside the map. Put a new ${action.name} at its edge?` : `Put a new ${action.name} here?` });
-    return { outcome: { did: "asked", action, by: d.by }, source: h.kind, noted: !!note }; // the record keeps where it came from, never where
+    this.arm({ action, at: h.at, note, source: "view", after: null }); // the figure stands at the view's focus: the record's "view"
+    this.set({ state: "confirm", line: `Put a new ${action.name} here?` });
+    return { outcome: { did: "asked", action, by: d.by }, source: "view", noted: !!note }; // the record keeps where it came from, never where
   }
 
   private arm(p: Pending): void {
@@ -337,7 +336,11 @@ export class VoiceFlow {
     this.pending = null;
     this.pendingTurn = null;
     if (had && how) void turn?.confirm(how);
-    if (show && had) this.set({ state: "idle", heard: "", line: "" });
+    if (show && had) {
+      // a confirmation nobody tapped is said to have lapsed: a placing that quietly vanished looked like one that never heard
+      if (how === "lapsed") this.set({ state: "said", heard: "", line: `${had.action.kind === "vote" ? "Not voted" : "Not placed"}: no tap within ${CONFIRM_MS / 1000} seconds. Say it again, then tap Confirm` });
+      else this.set({ state: "idle", heard: "", line: "" });
+    }
   }
 
   private async run(a: VoiceAction): Promise<void> {

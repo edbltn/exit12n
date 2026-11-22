@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PanelStack, addressOf, readTrail, writeTrail, backIn, canGoIn, closeIn, forwardIn, openIn, replaceIn, startTrail, type Trail, detentAfterDrag, insetOf, panelUp, panelTitle, sameView, viewOfAddress, defaultDetent, type HistoryLike, type PanelView } from "./61-keep-the-panel";
+import { PanelStack, addressOf, readTrail, writeTrail, backIn, canGoIn, closeIn, forwardIn, openIn, replaceIn, startTrail, type Trail, detentAfterDrag, insetOf, panelUp, panelTitle, sameView, viewOfAddress, defaultDetent, sheetSizes, type HistoryLike, type PanelView } from "./61-keep-the-panel";
 
 /** A browser's session history in a few lines: entries with a state and a url, a position, popstate on back/forward. */
 class FakeHistory implements HistoryLike {
@@ -595,5 +595,11 @@ describe("whether a sheet stands under the map's buttons (--panel-up)", () => {
     expect(panelUp({ left: 0, right: 0, bottom: 0 })).toBe(0);
     expect(panelUp({ left: 0, right: 0, bottom: 332 })).toBe(1);
     expect(panelUp({ left: 390, right: 0, bottom: 0 })).toBe(0);
+  });
+});
+
+describe("the phone's sheet sizes (Eric, 11/21: fewer top proposals, a smaller menu)", () => {
+  it("are published once, from the two constants the views own", () => {
+    expect(sheetSizes()).toEqual({ "--top-rows": "5", "--menu-sheet-max": "40vh" });
   });
 });

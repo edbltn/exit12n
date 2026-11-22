@@ -357,6 +357,18 @@ def test_each_type_in_an_add_list_is_added_by_its_plain_names(area, type_id, nam
         assert got.confidence >= 0.3
 
 
+def test_a_basketball_court_already_on_the_map_does_not_swallow_a_request_to_place_one():
+    """2026-11-21, Eric's preview: the map held a basketball court, so the page offered its "Show me Basketball court"
+    beside "Put a new Basketball court here". With no model the local match decided every placing line as the add (at
+    0.6, the lowest a sure local answer gives), and only the bare name as the move to the one already there."""
+    choices = [dc.Choice(c["id"], c["label"], c.get("description", ""), list(c.get("keywords") or [])) for c in BY_AREA["exit12n"]["choices"]]
+    choices.append(dc.Choice("go:p3", "Show me Basketball court", "Find the existing proposal Basketball court already on the map and fly there (show me, where is, take me to).", ["Basketball court", "hoops", "basketball", "b ball court"]))
+    for said in ["place a basketball court", "put a basketball court", "add a basketball court", "place a basketball court here", "put a basketball court by the ramp"]:
+        got = dc.match_locally(said, choices)
+        assert got.sure and got.best.id == "add:basketball-court" and got.confidence == 0.6, f"{said!r}: {got.best.id if got.best else None} {got.confidence}"
+    assert dc.match_locally("basketball court", choices).best.id == "go:p3"
+
+
 def test_another_apps_server_gets_the_answer_in_the_shape_it_always_had(store, monkeypatch):
     """Review 2: the endpoint is shared. A caller that comes with the secret (a server) gets no `ms`; this app's page does."""
     monkeypatch.setattr(dc, "SHARED_SECRET", "s3cret")

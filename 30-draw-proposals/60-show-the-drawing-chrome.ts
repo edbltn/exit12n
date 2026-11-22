@@ -49,6 +49,7 @@ import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+import { holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
 
@@ -126,6 +127,8 @@ export interface CardView {
   meta: string;
   /** The shaping rows (type, shape or width; 60's `fieldRow`), or "". */
   fields: string;
+  /** The size rows (Width and Length sliders), kept outside Details so a phone shows them, or "". */
+  size?: string;
   /** The Note row, or "" for none (a thing that is there has no note; nor has someone else's drawing without one). */
   note: string;
   /** A row over the Cast row (hidden, "Show again"), or "". */
@@ -143,6 +146,24 @@ export interface CardView {
   /** The card's own actions: Share (a drawing with a link), Previous and Next (through the top proposals), and whether
    *  Details is open. */
   nav?: CardNav;
+  /** "Remove your vote?" under the vote, with Remove and Keep: a + pressed on an object I placed (Eric, 2026-11-21). */
+  confirmRemove?: boolean;
+}
+/** What a press on the card's + or − does for a drawing: cast (`dir` the vote to write), withdraw (take my + back, or turn
+ *  it into my −: the drawing is mine and carries my +, or is not saved yet), or ask first. Taking the + off an object I
+ *  placed takes the object off the map with it, so + asks "Remove your vote?" before it does (Eric, 2026-11-21); the −
+ *  and everyone else's presses are as they were. */
+export type Press = { do: "cast"; dir: 1 | -1 | 0 } | { do: "withdraw"; dir: 0 | -1 } | { do: "ask" };
+export function castPress(which: "up" | "down", f: { mine: boolean; myVote: -1 | 0 | 1; provisional: boolean }): Press {
+  const carries = f.mine && (f.myVote === 1 || f.provisional);
+  if (which === "up") return carries ? { do: "ask" } : { do: "cast", dir: f.myVote === 1 ? 0 : 1 };
+  return carries ? { do: "withdraw", dir: f.provisional ? 0 : -1 } : { do: "cast", dir: f.myVote === -1 ? 0 : -1 };
+}
+/** The question under the vote, in the card's own style: Remove (the vote, and with it the object, as + pressed again
+ *  did before) or Keep. */
+function removeVoteHtml(as: CardStyle): string {
+  if (as === "pane") return `<p class="pane-lead peek-keep" id="remove-vote-ask">Remove your vote?</p><div class="pane-actions peek-keep" id="remove-vote"><button type="button" class="btn primary" id="remove-vote-yes">Remove</button><button type="button" class="btn" id="remove-vote-no">Keep</button></div>`;
+  return `<div class="group" id="remove-vote"><div class="eyebrow" id="remove-vote-ask">Remove your vote?</div><button type="button" class="textbtn" id="remove-vote-yes">Remove</button> <button type="button" class="textbtn" id="remove-vote-no">Keep</button></div>`;
 }
 /** Which of the card's actions show, and whether Details is open (closed on a phone at first, open on a desk). */
 export interface CardNav { share: boolean; steps: boolean; detailsOpen: boolean }
@@ -205,7 +226,9 @@ export function cardHtml(v: CardView): string {
       </div><!-- /head -->
       ${v.hint ? `<div class="group">${v.hint}</div>` : ""}
       ${vote}
+      ${v.confirmRemove ? removeVoteHtml("card") : ""}
       ${actions}
+      ${v.size ? `<div class="group" id="card-size">${v.size}</div>` : ""}
       <div class="card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>
       <div class="group"><div class="eyebrow">${v.eyebrow}</div>${v.meta ? `<div class="meta">${v.meta}</div>` : ""}<div class="tally">${c.tally}</div></div>
       ${v.fields ? `<div class="group">${v.fields}</div>` : ""}
@@ -244,16 +267,17 @@ export function paneCardHtml(v: CardView): string {
   const details = sectionHtml({ label: "What it is", id: "card-fields", rows: [nameField ? paneFieldRow("Name", nameField) : "", v.fields, v.note] }) + people + (v.others ?? "");
   const actions = `<div class="pane-actions" id="card-actions">`
     + (nav.steps ? `<button type="button" class="btn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">${PANE_ICONS.prev}</button>` : "")
-    + (nav.share ? `<button type="button" class="btn" id="share" title="Share a link to it">Share</button>` : "")
-    + (v.copy ? `<button type="button" class="btn copy" id="copy" title="Place another like it: the next click on the map puts down a copy of yours (Escape cancels)">Copy</button>` : "")
-    + (details ? `<button type="button" class="btn" id="card-details-button" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">Details</button>` : "")
+    + (nav.share ? `<button type="button" class="btn" id="share" title="Share a link to it" aria-label="Share a link to it">${PANE_ICONS.link}</button>` : "")
+    + (v.copy ? `<button type="button" class="btn copy" id="copy" title="Copy: place another like it; the next click on the map puts down a copy of yours (Escape cancels)" aria-label="Copy: place another like it">${PANE_ICONS.copy}</button>` : "")
+    + (details ? `<button type="button" class="btn" id="card-details-button" title="Details" aria-label="Details" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">${PANE_ICONS.chevron}</button>` : "")
     + (nav.steps ? `<button type="button" class="btn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">${PANE_ICONS.next}</button>` : "")
     + `</div>`;
   return (v.line ? `<p class="pane-lead peek-keep" id="card-what">${v.line}</p>` : "")
     + (meta ? `<p class="pane-hint peek-keep" id="card-meta">${meta}</p>` : "")
     + (help ? `<p class="pane-hint" id="area-help">${help[1]}</p>` : "")
     + sectionHtml({ id: "card-hidden", rows: [hidden] })
-    + vote + (/<button/.test(actions) ? actions : "")
+    + vote + (v.confirmRemove ? removeVoteHtml("pane") : "") + (/<button/.test(actions) ? actions : "")
+    + sectionHtml({ id: "card-size", rows: [v.size ?? ""] })
     + (details ? `<div class="pane-part card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>${details}</div>` : "");
 }
 /** The here-today card of a thing that is there: "Here today", its name, the Cast row (its removal's votes read as keep
@@ -292,6 +316,8 @@ export interface CardFacts {
   mine: boolean; editable: boolean; shapeable: boolean; myVote: -1 | 0 | 1; provisional: boolean; unsaved: boolean;
   displayedScore?: number; inherited?: number;
   unsavedWhy?: string | null;
+  /** The question "Remove your vote?" is open under the vote. */
+  confirmRemove?: boolean;
   /** The type switcher's tree shown, and which of its families is open. */
   typesShown?: boolean; popupOpen?: string | null;
   /** The other proposals at this spot, for the "Other proposals" rows. */
@@ -346,12 +372,18 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
   if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon, as);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
-  const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
-  const size = s.shape === "square"
-    ? fieldRow("Width", sizeSlider("pop-w", "Width", s.widthM, lim), { forId: "pop-w" }) + fieldRow("Length", sizeSlider("pop-l", "Length", lengthOf(s), lim), { forId: "pop-l" })
-    : fieldRow("Size", sizeSlider("pop-s", "Size", s.widthM, lim), { forId: "pop-s" }); // a circle has one dimension: one slider
   return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
-    { attrs: `role="radiogroup" aria-label="Shape"` }) + size;
+    { attrs: `role="radiogroup" aria-label="Shape"` });
+}
+/** The size rows of an object (not a drawn path, which has its one Width): a Width and a Length slider, the same for every
+ *  type that may be sized, each from the kind's smallest to the type's largest. A square's two are its own sides; a circle
+ *  has one size, so its two sliders move together (a circle is as long as it is wide). "" for a fixed-size object. */
+export function sizeFields(s: Submission, as: CardStyle = "card"): string {
+  if (s.kind !== "point" || isFixedSize(s.typeId) || isOneSize(s.typeId)) return "";
+  const fieldRow = rowFor(as);
+  const lim = { min: WIDTH_LIMITS.point.min, max: sizeLimitsOf(s.typeId, "point").max };
+  const l = s.shape === "square" ? lengthOf(s) : s.widthM;
+  return fieldRow("Width", sizeSlider("pop-w", "Width", s.widthM, lim), { forId: "pop-w" }) + fieldRow("Length", sizeSlider("pop-l", "Length", l, lim), { forId: "pop-l" });
 }
 /** The selection's card for a drawing (cardHtml): the eyebrow (what it is, not saved yet, hidden), its name, by whom and
  *  its size as one caption, the shaping rows when it may be shaped, the Note row (mine to edit; someone else's only when
@@ -387,6 +419,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     name: custom ? `<input id="pop-name" class="name" maxlength="60" aria-label="Name" placeholder="What is it?" value="${escapeHtml(sel.label ?? "")}">` : `<div class="name">${escapeHtml(nameOf(sel))}</div>`,
     meta: `${sel.authorName ? `By ${escapeHtml(sel.authorName)} · ` : ""}${size}`,
     fields: (f.shapeable && !change ? shapeFields(sel, f, icon, as) : "") + (f.photo ? photoRowHtml(f.photo) : ""),
+    size: f.shapeable && !change ? sizeFields(sel, as) : "",
     note,
     copy: !change && !provisional,
     hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !hasSupport(sel) ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
@@ -402,6 +435,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
       tally: (removal ? `${nb(`Against keeping it: ${up}`)} · ${nb(`For keeping it: ${dn}`)}` : `${up}&nbsp;for · ${dn}&nbsp;against`) + (f.inherited ? ` · ${f.inherited} linked` : ""),
     },
     others: othersHereHtml(f.others ?? [], as),
+    confirmRemove: !!f.confirmRemove && mine && (myVote === 1 || provisional),
     names: provisional ? { forWord: "", supporters: "", againstWord: "", opponents: "" }
       : { forWord: removal ? "Against keeping it" : "For", supporters: namedVoters(sel.votes, 1), againstWord: removal ? "For keeping it" : "Against", opponents: namedVoters(sel.votes, -1) },
   });
@@ -450,7 +484,7 @@ export class DrawingChrome {
   /** The card's Copy: 00 arms the placement of a copy of the drawing. */
   onCopy: ((s: Submission) => void) | null = null;
   /** The one line shown while a copy is being placed ("Placing a copy of Bench. Tap on the map to put it down."), or null. While
-   *  it is, the chrome looks as it did before the Copy was tapped: no armed Add, no "Put it where I'm standing", no Add window. */
+   *  it is, the chrome looks as it did before the Copy was tapped: no armed Add, no "Place here", no Add window. */
   copyLine: string | null = null;
   onCancelCopy: (() => void) | null = null;
   setCopyLine(line: string | null): void {
@@ -460,7 +494,7 @@ export class DrawingChrome {
     this.renderTools();
     this.renderNotice();
   }
-  /** "Put it where I'm standing" (an area with its own menu): place the armed type at the phone's position (00 sets it). */
+  /** "Place here" (an area with its own menu): place the armed type at the phone's position (00 sets it). */
   onHere: (() => void) | null = null;
   /** The card's Share, and its Previous and Next (a swipe across it too): the proposals' visits (86) set them. */
   onShare: ((s: Submission) => void) | null = null;
@@ -470,7 +504,9 @@ export class DrawingChrome {
   /** The photos on ponding reports (88): which drawings have one; and the drawing a photo is on its way for. */
   private readonly photos = new PhotoClient(() => identifyTheVoter().id);
   private photoBusy: string | null = null;
-  /** With the one bar: grab and the pointer in its second row (66), and the slot on the map's line for "Put it where I'm standing". */
+  /** The drawing whose card asks "Remove your vote?" now (a + pressed on mine); it goes with the selection. */
+  private asking: string | null = null;
+  /** With the one bar: grab and the pointer in its second row (66), and the slot on the map's line for "Place here". */
   private selectSlot: HTMLElement | null = null;
   private severalSlot: HTMLElement | null = null;
   private hereSlot: HTMLElement | null = null;
@@ -556,7 +592,12 @@ export class DrawingChrome {
   }
   /** Details, Share, Previous and Next: the same on a drawing's card and a thing's. */
   private bindNav(sel: Submission | null): void {
-    this.card.querySelector("#card-details-button")?.addEventListener("click", () => { this.detailsOpen = !this.nav().detailsOpen; this.renderCard(); });
+    this.card.querySelector("#card-details-button")?.addEventListener("click", () => {
+      const rail = this.card.closest<HTMLElement>("#rail");   // a phone's sheet keeps its closed height while Details scrolls inside it
+      this.detailsOpen = !this.nav().detailsOpen;
+      if (rail) holdSheetHeight(rail, this.detailsOpen, window.matchMedia(NARROW).matches, Math.round(window.innerHeight * 0.45));
+      this.renderCard();
+    });
     if (sel) this.card.querySelector("#share")?.addEventListener("click", () => this.onShare?.(sel));
     this.card.querySelector("#card-prev")?.addEventListener("click", () => this.onStep?.(-1));
     this.card.querySelector("#card-next")?.addEventListener("click", () => this.onStep?.(1));
@@ -670,11 +711,11 @@ export class DrawingChrome {
         <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
     const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
-    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it at the spot your phone says you are standing"><span class="glyph" aria-hidden="true">◎</span> Put it where I’m standing</button>` : "";
+    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it where the blue figure stands" aria-label="Place here"><span class="glyph" aria-hidden="true">◎</span> Place here</button>` : "";
     const tools = this.ground.controls.tools;
     if (this.selectSlot && this.hereSlot) {
-      // the one bar: Add in the bar's first row, grab and the pointer in its second (the pair: 66), and "Put it where
-      // I'm standing" on the line at the foot of the map
+      // the one bar: Add in the bar's first row, grab and the pointer in its second (the pair: 66), and "Place here"
+      // on the line at the foot of the map
       const way = modeButtonsHtml({ mode: t.mode, groupMode: !!this.app.state.groupMode });
       renderKeepingFocus(tools, add);
       renderKeepingFocus(this.selectSlot, way.grab);
@@ -870,6 +911,7 @@ export class DrawingChrome {
     this.ground.controls.windows.setPresent("drawing", !!(sel || thing), sel ? nameOf(sel) : thing ? thingName(thing) : undefined, sel?.id ?? (thing ? `thing:${thing.id}` : null));
     const showing = sel?.id ?? (thing ? `thing:${thing.id}` : null);
     if (showing !== this.navFor) { this.navFor = showing; this.detailsOpen = null; }
+    if (this.asking && this.asking !== sel?.id) this.asking = null;   // the question goes with the selection it was asked on
     if (thing) { this.popupFor = null; this.typesShown = false; this.renderThingCard(thing); return; }
     if (!sel) {
       this.popupFor = null; this.typesShown = false;
@@ -907,7 +949,7 @@ export class DrawingChrome {
     const t = this.tool;
     return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
       displayedScore: this.app.state.topMap?.scores[sel.id], inherited: this.app.state.topMap?.inherited[sel.id],
-      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
+      unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), confirmRemove: this.asking === sel.id, typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
       photo: takesPhoto(sel.typeId) ? { url: this.photos.urlOf(sel.id), canAdd: t.isMine(sel) && !t.isProvisional(sel) && !t.isUnsaved(sel), busy: this.photoBusy === sel.id } : undefined },
     (id) => this.icon(id), this.nav(), CARD_STYLE);
   }
@@ -923,8 +965,18 @@ export class DrawingChrome {
     const cast = (dir: 1 | -1 | 0) => this.act(t.vote(dir), "Voting");
     const mine = t.isMine(sel), provisional = t.isProvisional(sel);
     const off = (dir: 0 | -1) => this.act(this.withdrawSelected(dir), dir === -1 ? "Voting against it" : "Taking your vote back");
-    card.querySelector("#cast-up")?.addEventListener("click", () => (mine && (myVote === 1 || provisional) ? off(0) : cast(myVote === 1 ? 0 : 1)));
-    card.querySelector("#cast-down")?.addEventListener("click", () => (mine && (myVote === 1 || provisional) ? off(provisional ? 0 : -1) : cast(myVote === -1 ? 0 : -1)));
+    const press = (which: "up" | "down") => {
+      const p = castPress(which, { mine, myVote, provisional });
+      if (p.do === "ask") { this.asking = sel.id; this.renderCard(); card.querySelector<HTMLButtonElement>("#remove-vote-no")?.focus(); }
+      else if (p.do === "withdraw") off(p.dir);
+      else cast(p.dir);
+    };
+    card.querySelector("#cast-up")?.addEventListener("click", () => press("up"));
+    card.querySelector("#cast-down")?.addEventListener("click", () => { this.asking = null; press("down"); });
+    // the question's two answers, in the card: Remove takes the + back as it always did (the object goes with it, the
+    // notice offers Undo); Keep puts the question away
+    card.querySelector("#remove-vote-yes")?.addEventListener("click", () => { this.asking = null; off(0); });
+    card.querySelector("#remove-vote-no")?.addEventListener("click", () => { this.asking = null; this.renderCard(); card.querySelector<HTMLButtonElement>("#cast-up")?.focus(); });
     card.querySelector("#show-again")?.addEventListener("click", () => this.act(t.showAgain(sel.id), "Showing it again"));
     card.querySelector("#copy")?.addEventListener("click", () => this.onCopy?.(sel));
     const note = card.querySelector<HTMLTextAreaElement>("#note");
@@ -989,9 +1041,17 @@ export class DrawingChrome {
       });
     };
     const val = (id: string) => +card.querySelector<HTMLInputElement>(`#${id}-n`)!.value;
-    const extent = (quiet: boolean) => this.act(t.setExtent({ widthM: val("pop-w"), lengthM: val("pop-l"), centre: null }, quiet), "Sizing the drawing");
-    sized(card.querySelector("#pop-w"), extent); sized(card.querySelector("#pop-l"), extent);
-    sized(card.querySelector("#pop-s"), (quiet) => this.act(t.setStyle({ widthM: val("pop-s") }, quiet), "Sizing the drawing"));
+    if (sel.shape === "square") {
+      const extent = (quiet: boolean) => this.act(t.setExtent({ widthM: val("pop-w"), lengthM: val("pop-l"), centre: null }, quiet), "Sizing the drawing");
+      sized(card.querySelector("#pop-w"), extent); sized(card.querySelector("#pop-l"), extent);
+    } else {
+      // a circle: its Width and Length are one size, so the one moved sets the other too
+      for (const [mine, other] of [["pop-w", "pop-l"], ["pop-l", "pop-w"]] as const) sized(card.querySelector(`#${mine}`), (quiet) => {
+        const v = val(mine), o = card.querySelector<HTMLInputElement>(`#${other}`), on = card.querySelector<HTMLInputElement>(`#${other}-n`);
+        if (o && on) { on.value = v.toFixed(1); o.value = String(sizeStops(+o.dataset.min!, +o.dataset.max!).reduce((at, x, i, a) => Math.abs(x - v) < Math.abs(a[at]! - v) ? i : at, 0)); }
+        this.act(t.setStyle({ widthM: v }, quiet), "Sizing the drawing");
+      });
+    }
     const name = card.querySelector<HTMLInputElement>("#pop-name");
     name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
     name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });

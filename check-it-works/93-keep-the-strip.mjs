@@ -40,12 +40,14 @@ const read = (page) => page.evaluate(() => {
   return {
     strip: strip && !strip.hidden ? box(strip) : null, bar: box(document.getElementById("toolbar")), rail: rail && !rail.dataset.closed ? box(rail) : null, canvas: box(document.querySelector("#scene canvas")),
     rows, windowsTop: getComputedStyle(document.documentElement).getPropertyValue("--windows-top"),
-    suggestion: sug ? { text: sug.querySelector("#suggest-words")?.textContent ?? "", plus: !!sug.querySelector("#suggest-plus"), minus: !!sug.querySelector("#suggest-minus"), go: !!sug.querySelector("#suggest-go"), close: !!sug.querySelector("#suggest-close"), locate: !!sug.querySelector("#suggest-locate"), sizes: [...sug.querySelectorAll("button")].map((b) => [b.id, Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]), barSquare: Math.round(document.getElementById("layers-button")?.getBoundingClientRect().height ?? 0), closeAtTop: (() => { const c = sug.querySelector("#suggest-close")?.getBoundingClientRect(), l = sug.querySelector("#suggest-label")?.getBoundingClientRect(), b = sug.getBoundingClientRect(); return !!c && !!l && c.top < l.bottom && b.right - c.right < 16; })(), words: (() => { const e = sug.querySelector("#suggest-words"); const r = e?.getBoundingClientRect(); return r ? { w: r.width, whole: e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1, visible: getComputedStyle(e).visibility !== "hidden" && !!e.textContent.trim() } : null; })(), box: box(sug), w: innerWidth } : null,
+    suggestion: sug ? { text: sug.querySelector("#suggest-words")?.textContent ?? "", plus: !!sug.querySelector("#suggest-plus"), minus: !!sug.querySelector("#suggest-minus"), go: !!sug.querySelector("#suggest-go"), close: !!sug.querySelector("#suggest-close"), locate: !!sug.querySelector("#suggest-locate"), sizes: [...sug.querySelectorAll("button")].map((b) => [b.id, Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]), barSquare: Math.round(document.getElementById("layers-button")?.getBoundingClientRect().height ?? 0), buttonsLeft: (() => { const w = sug.querySelector("#suggest-words")?.getBoundingClientRect(), m = sug.querySelector("#suggest-minus")?.getBoundingClientRect(); return !!w && !!m && Math.abs(m.left - w.left) < 2; })(), closeAtTop: (() => { const c = sug.querySelector("#suggest-close")?.getBoundingClientRect(), l = sug.querySelector("#suggest-label")?.getBoundingClientRect(), b = sug.getBoundingClientRect(); return !!c && !!l && c.top < l.bottom && b.right - c.right < 16; })(), words: (() => { const e = sug.querySelector("#suggest-words"); const r = e?.getBoundingClientRect(); return r ? { w: r.width, whole: e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1, visible: getComputedStyle(e).visibility !== "hidden" && !!e.textContent.trim() } : null; })(), box: box(sug), w: innerWidth } : null,
     view: rail?.dataset.view ?? null, scrollW: document.documentElement.scrollWidth, w: innerWidth, h: innerHeight,
   };
 });
 /** Every box of the strip's rows and of its suggestion, pairwise: none touches another (Eric, 2026-11-21: "the Failed to fetch message got blended onto the tool tip modal. Instead it should have moved it down"). */
 const stacked = (r) => { const boxes = [...r.rows.map((x) => [x.id, x.box]), ["suggestion", r.suggestion?.box ?? null]].filter(([, b]) => b); const bad = []; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (!clear(boxes[i][1], boxes[j][1])) bad.push(`${boxes[i][0]} x ${boxes[j][0]}`); return { bad, count: boxes.length }; };
+/** The px between the notices' box (the last row's foot, plus the box's border) and the suggestion's top. */
+const document_gap = (r) => { const last = r.rows.map((x) => x.box?.b ?? 0).sort((a, b) => b - a)[0]; return r.suggestion?.box && last ? Math.round(r.suggestion.box.t - last) - 2 : null; };
 const clear = (a, b) => !a || !b || a.b <= b.t + 0.5 || b.b <= a.t + 0.5 || a.r <= b.l + 0.5 || b.r <= a.l + 0.5;
 const settled = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 250)))));
 const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png`, timeout: 60_000 }).catch((e) => console.log(`screenshot ${name} skipped: ${firstLine(e)}`));
@@ -99,6 +101,7 @@ for (const w of widths) {
     say(!!sug?.words && sug.words.w > 40 && sug.words.visible && sug.words.whole, `${kind}: the suggestion's words have a width (${Math.round(sug?.words?.w ?? 0)} px) and show`, JSON.stringify(sug?.words));
     say(!!sug?.locate, `${kind}: a vote suggestion has a location button`);
     say(!!sug && sug.sizes.every(([, w, h]) => h === sug.barSquare && w >= sug.barSquare - 1), `${kind}: every button of the suggestion is the bar's ${sug?.barSquare} px high`, JSON.stringify(sug?.sizes));
+    say(!!sug?.buttonsLeft, `${kind}: the buttons start at the words' left edge, at the bottom left`);
     say(!!sug?.closeAtTop, `${kind}: the X is at the top right, on the label's line`);
     const one = stacked(v1);
     say(one.bad.length === 0, `${kind}: with no notice the suggestion is the strip's one box`, JSON.stringify(one));
@@ -126,7 +129,8 @@ for (const w of widths) {
     say(n1.rows.length === 1 && n1.rows[0].text === "Signed in" && n1.rows[0].lines <= 1, `${kind}: a notice is one line in the strip`, JSON.stringify(n1.rows));
     say(!!n1.strip && !!n1.suggestion?.box && n1.rows.length === 1 && n1.suggestion.box.t >= n1.strip.t && n1.strip.b > before.strip.b, `${kind}: the strip grew to hold the notice above the suggestion`, JSON.stringify({ was: before.strip.b, now: n1.strip.b }));
     say(stacked(n1).bad.length === 0, `${kind}: with one notice up it and the suggestion do not touch`, JSON.stringify(stacked(n1)));
-    say(Math.abs(n1.strip.b - before.strip.b - (n1.rows[0]?.h ?? 0)) < 2, `${kind}: it grew by the notice's own height`);
+    { const nb = document_gap(n1); say(nb !== null && nb >= 7 && nb <= 9, `${kind}: a gap of ${nb} px (the bar's 8) stands between the notice's box and the suggestion's`);
+      const grew = n1.strip.b - before.strip.b; say(grew >= (n1.rows[0]?.h ?? 0) && grew <= (n1.rows[0]?.h ?? 0) + 14, `${kind}: it grew by the notice's height and the gap (${Math.round(grew)} px)`); }
     if (!phone && before.rail && n1.rail) say(Math.abs(n1.rail.t - before.rail.t - (n1.strip.b - before.strip.b)) < 2 && clear(n1.rail, n1.strip), `${kind}: the window moved down with the strip, no overlap`, JSON.stringify({ was: before.rail.t, now: n1.rail.t }));
     say(JSON.stringify(n1.canvas) === JSON.stringify(before.canvas), `${kind}: the map did not move or resize`);
     await shot(page, `${kind}-3-notice`);

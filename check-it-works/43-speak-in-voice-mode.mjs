@@ -129,7 +129,7 @@ const layout = (p) => p.evaluate(() => {
   const live = id("voice-stage")?.hidden ? null : { mute: box(id("voice-mute")), send: box(id("voice-send")), close: box(id("voice-close")) };
   return { mic: box(id("voice-mic")), micPath: path(id("voice-mic")), live, stageHidden: !!id("voice-stage")?.hidden, belowTop: below.length ? Math.min(...below) : innerHeight,
     more: box(id("layers-button")),
-    subs: subs && !id("voice-stage").hidden ? { ...box(subs), text: subs.innerText, background: css.backgroundColor, border: css.borderTopWidth, shadow: css.textShadow !== "none", lines: Math.round(subs.getBoundingClientRect().height / parseFloat(css.lineHeight)) } : null,
+    subs: subs && !id("voice-stage").hidden ? { ...box(subs), text: subs.innerText, background: css.backgroundColor, border: css.borderTopWidth, shadow: css.textShadow !== "none", italic: css.fontStyle === "italic", size: parseFloat(css.fontSize), lines: Math.round(subs.getBoundingClientRect().height / parseFloat(css.lineHeight)) } : null,
     pressed: id("voice-mic")?.getAttribute("aria-pressed"), mutePressed: id("voice-mute")?.getAttribute("aria-pressed"), muteStruck: id("voice-mute") ? getComputedStyle(id("voice-mute").querySelector(".slash")).display !== "none" : null, vw: innerWidth, vh: innerHeight };
 });
 const same = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1;
@@ -176,8 +176,8 @@ try {
     const s = at.subs;
     const trees = await page.evaluate(() => window.exit12n.state.layers.trees);
     const ok = first.subs?.text === ONE && afterPause.on && afterPause.listening && afterPause.starts === 2 && s?.text === whole && m.words === whole && s.x >= 0 && s.x + s.w <= at.vw && s.y >= 0 && s.y + s.h <= at.live.send.y + 1
-      && s.lines >= 3 && /rgba\(0, 0, 0, 0\)|transparent/.test(s.background) && s.border === "0px" && s.shadow && asked.length === 0 && m.state === "listening" && trees === trees0;
-    say("Subtitles", ok, `"${ONE}", the recognizer ended, the microphone listened again (start ${afterPause.starts}), then the second phrase: all ${whole.length} characters show on ${s?.lines} lines, no box, inside the screen and above the controls; nothing asked or done yet`, JSON.stringify({ first: first.subs, afterPause, s, m, asked, trees }));
+      && s.lines >= 3 && !/rgba\(0, 0, 0, 0\)|transparent/.test(s.background) && s.border === "0px" && !s.shadow && s.italic && s.size <= 16 && asked.length === 0 && m.state === "listening" && trees === trees0;
+    say("Subtitles", ok, `"${ONE}", the recognizer ended, the microphone listened again (start ${afterPause.starts}), then the second phrase: all ${whole.length} characters show on ${s?.lines} lines, small, italic, no shadow, on the page's plain background (Eric, 2026-11-21), inside the screen and above the controls; nothing asked or done yet`, JSON.stringify({ first: first.subs, afterPause, s, m, asked, trees }));
   });
 
   await step("Mute", async () => {

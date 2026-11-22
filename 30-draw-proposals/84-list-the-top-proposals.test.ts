@@ -36,7 +36,7 @@ describe("the top proposals", () => {
   });
 });
 
-import { topViewHtml, inheritedWords, phaseStepperRow } from "./84-list-the-top-proposals";
+import { topViewHtml, inheritedWords, phaseStepperRow, PHONE_TOP_ROWS } from "./84-list-the-top-proposals";
 import { paneFaults, paneOutline } from "@show-the-ground/78-build-a-pane";
 
 describe("the Top view", () => {
@@ -125,4 +125,20 @@ it("R8 gives a visitor no turn navigation and no Show all, and the admin none he
   const o = { rows: [], current: null, phase: 0, maxPhase: 3, phases: true, approximate: false };
   expect(topViewHtml(o)).not.toMatch(/id="phase-prev"|id="phase-next"|id="top-show-all"/);
   expect(topViewHtml({ ...o, admin: true })).not.toMatch(/id="phase-prev"|id="phase-next"|id="top-show-all"/);
+});
+
+describe("the Top view on a phone (Eric, 11/21: \"show fewer top proposals on mobile too\")", () => {
+  const many = Array.from({ length: TOP_N }, (_, i) => ({ id: `p${i}`, name: `P${i}`, net: TOP_N - i, inherited: 0, color: "#0a0" }));
+  const html = topViewHtml({ rows: many, current: null, phase: 1, maxPhase: 3, phases: true, approximate: false });
+  it("shows fewer rows than the desk's ten: one constant, five", () => {
+    expect(PHONE_TOP_ROWS).toBe(5);
+    expect(PHONE_TOP_ROWS).toBeLessThan(TOP_N);
+  });
+  it("keeps every row, in one window the phone's CSS cuts at PHONE_TOP_ROWS and scrolls, with the note under the window, not in it", () => {
+    expect(html.match(/class="pane-row top-row"/g)).toHaveLength(TOP_N);
+    const window = /<div class="top-scroll">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "";
+    expect(window.match(/top-row-\d+"/g)).toHaveLength(TOP_N);
+    expect(window).not.toContain("pane-hint");
+    expect(html).toMatch(/<\/div><p class="pane-hint" id="top-where">/);
+  });
 });

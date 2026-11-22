@@ -53,7 +53,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   nothing dark under a ghost, and the sun's shadow map is off. Hovering never lifts an object ("it pops it up off the
   ground. this should not happen"). Furniture settles on its own feet on a slope (a table's pedestals, a trunk); a pad
   wider than 3 m (a court, a pit, a plaza) stands on a plinth: its top at the highest ground under its footprint (read at
-  25 points, so a hump between corners counts), so no part of it is in the hill (Morwenna, 11/20; 11/21), its skirt down to the lowest
+  25 points, so a hump between corners counts) and 5 cm over it (the phone's coarser ground is within 5 cm of the grid), so no part of it is in the hill (Morwenna, 11/20; 11/21), its skirt down to the lowest
   ground, at most 4 m; past that the pad stays 4 m over the lowest ground, never lower than the ground at its centre (11/2). The ping-pong "plinth" was a full-size paved slab under the table; it is
   gone, the table stands on its two concrete pedestals. staged. Verify: `npx vitest run 30-draw-proposals/55-raise-the-objects`;
   a ping-pong table on the ramp's slope at `?view=ramp&distance=40`: no dark disc, no lift on hover or select.
@@ -341,8 +341,8 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   rectangles (lengthM, schema change 95, midpoint handles, the object sized to the smaller side). live. Verify: checks
   24, 27, 72 and 20's box steps.
 - Phone navigation (11/21): a one-finger drag from empty ground, from someone else's proposal or from a path always
-  pans the map, with or without a selection. A drag that starts on one of your own placed objects moves it instead (it
-  follows the finger from where it was grabbed; a press without a drag only selects), on touch as with a mouse; there is
+  pans the map, with or without a selection. A drag that starts on one of your own placed objects, or on its pin, moves it instead (it
+  follows the finger or the mouse from where it was grabbed, a pin by where its object stands, and the pointer is a hand over either; a press without a drag only selects), on touch as with a mouse; there is
   no move dot (Eric, 11/21: "click and drag on the placed object to move the object in select and move mode"). Only the
   box's corners and edges resize it and its stem turns it. In Select several a drag draws the white box, and two fingers
   always pinch and twist the map. Page scale is locked through the
@@ -512,6 +512,12 @@ Contract and results: exit12n-panel/contract-2.md, results-admin-round.md, resul
   of type keeps the size set (Brook 3). staged.
 - Surfaces and ground (Brook 1, 2, 4; Morwenna 3): draped surfaces no longer fight for depth, the ground no longer
   shows through a road at a berm, objects stand on a slope instead of sinking. staged. Shots: exit12n-panel/render-fixes/.
+- One winner where surfaces overlap (Brook 1 and 2, 11/21): a proposal's draped surface (a widened sidewalk, a lawn, a
+  bike lane) lies 20 cm over the ground, over everything the streets lay there (sidewalk and median tops 18 cm, curbs 15,
+  markings 8: at 8 cm it lay under the sidewalk it widened, was cut by the curbs and crossed by the markings, in patches
+  that moved with the angle), what stands on a lawn stands on its surface, and a court or a plaza is drawn after every
+  draped surface so it shows over a lawn or a path. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal`;
+  a 10 m widened sidewalk round a U-turn over a pavement, from four sides at `distance=22`.
 - Overlap you can read (Morwenna 10, 11/21): the selected drawing's draped surface, and the one under the pointer, lie
   over the others of their kind (a path still over a lawn, the highlights over both); only the draw order changes, nothing
   moves or changes colour. Verify: `npx vitest run 40-vote-on-proposals/15-model-each-proposal` ("lie over the others").
@@ -568,8 +574,11 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
   my votes; Account adds Log out and, for the admin alone, an Admin section (Eric, 2026-11-21: "it's just my account panel if it's me"): the mode's switch, the turn stepper, Show every proposal and Debug, always there while signed in as admin; there is no separate Admin view, and `?panel=mine` and the old `?panel=admin` land here.
 - A proposal: the window's title is its name; then what it is, its family and author, the vote (− plain, + in the
-  accent, the tally beside it), Share, Copy, Details, and behind Details What it is, People, Other proposals here. On a
-  phone the vote is the sheet's foot and does not move when the sheet or Details opens.
+  accent, the tally beside it), then under them Share (a chain), Copy (two sheets) and Details (a > that turns down
+  when open), each an icon with its word as title and label, every button the bar's square (Eric, 2026-11-21); behind
+  Details What it is, People, Other proposals here. On a phone Details opens below the buttons inside the sheet, which
+  keeps its closed height (raised to 45% of the screen when it was lower, so some details show) and scrolls them; on a
+  desk the window grows to its max height, then scrolls.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
   empty list says what to do; the admin has the stepper and Show every proposal in a section at the view's foot.
 - One strip directly under the bar, as wide as the bar and in its plate (`20-show-the-ground/81-keep-the-strip.ts`),
@@ -579,8 +588,11 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
   not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
-  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place beside someone's same
-  thing, that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine".
+  path), else "Move to <name>" with one button that flies there; for twelve seconds after I place on or near someone's same
+  thing (the gap between the two footprints no more than my larger side, whatever their shapes and turns; only what my turn
+  lets me see), that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine",
+  then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
+  replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
   X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
   function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
@@ -673,3 +685,9 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
 - Exit 12N group selection takes precedence over an overlapping box handle, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.
 - A clicked object comes to the centre of the screen, not the top (Eric, 11/21: "move them to the *center* of screen"): a visit puts the object's focus at the screen's centre on a phone and a desk (the desk's left window and a phone's short sheet leave it uncovered); only where a pane covers the centre (a tall sheet, a wide window) does it go to the centre of the map left over, so it is never hidden (30-draw-proposals/80).
 - Clicking a path does not centre the whole path (Eric, 11/21: "just center on closest point on the path to the viewing angle"): the camera keeps its zoom and heading and brings the point of the path nearest where it is looking to the centre of the screen; if that point is already in the middle fifth, it does not move. A path's row in a list does the same (30-draw-proposals/80, 86).
+- Taking your vote off an object you placed asks first (Eric, 11/21: "hitting plus on an object you just placed should say \"Remove your vote?\""): the + on your own object, or on one not saved yet, shows "Remove your vote?" under the vote in the card, with Remove and Keep (the card's own buttons, no browser dialog). Remove does what the + did before (your + goes, the object is hidden, Undo in the notice for 5 s); Keep puts the question away. The − and Backspace / Delete are as they were. Verify: `60-show-the-drawing-chrome.test.ts`, check 24.
+- A proposal you voted for shows toggled in the view of linked proposals (Eric, 11/21: "If I already voted for something, it should appear toggled in all link proposals. Untoggling should unvote it, retoggling should vote as linked"): each row's switch in the joint view is on for a direct + as well as a linked one. Switching it off takes your vote back, direct and linked; switching it on casts a linked vote (it counts if a partner wins), never a direct one, and clears a − of yours first. "Vote for all together" reads the same way: it says "Take back my votes" once every row is on. Verify: `64-word-my-votes.test.ts`, `43-join-the-proposals.test.py`.
+- Place here (Eric, 11/21: "just put it where the blue guy is"; was "Put it where I'm standing"): the armed type goes where the blue figure stands, the view's focus, with no location asked and the usual refusal outside the editable area. With location off the line says only "Location is off for this page" and carries the location button (the cluster's icon and action); pressing a location button flies the view, and so the figure, to the phone's position, so Place here then places there. Not run in a browser by the worker. Verify: `90-keep-one-bar.mjs` (the button's place), `41-find-me-on-a-phone.mjs` (denied).
+- Two shorter sheets on a phone (Eric, 11/21: "show fewer top proposals on mobile too please", "make the menu smaller too"): Top proposals shows five rows and the note under them, the other five a scroll inside the list (84's PHONE_TOP_ROWS; a desk keeps ten); the menu's sheet takes at most 40% of the screen's height (68's MENU_SHEET_VH), its rows the bar's button height, its sections closer, the rest scrolling inside it, nothing removed. 61 publishes both as --top-rows and --menu-sheet-max; 79 holds the sheets to them. The five and the 40 are the shepherd's reading of "fewer" and "smaller". staged, unverified in a browser. Verify: open Top proposals and the menu at 390 px: five rows, then a scroll; the menu under 40% of the height; checks 84 and 90 count them.
+- Voice: a spoken placing with "here" (Eric, 11/21: "figure out why I didn't place the basketball court with my latest voice input on localhost"): "place a basketball court here" asked the phone for its position, a laptop on localhost had none, and the refusal line faded after 5 s unread (the log of that turn held one decide and no place lookup, which is what "here" does). "Here" is now where the blue figure stands, as Place here puts it, with no location asked; the one tap still puts it down. Off the editable area, a line says to move the map onto the park. A confirmation nobody taps says "Not placed: no tap within 10 seconds. Say it again, then tap Confirm" instead of vanishing. The preview's local decider (no model) picked the add at 0.6 for every phrasing; a basketball court already on the map does not swallow it. Not run in a browser by the worker. Verify: `npx vitest run 65-speak-to-the-map`, `76-find-a-place-by-voice.mjs` ("here" cases rewritten, not run).
+- Voice mode's words (Eric, 11/21: "make the font smaller and italicized, and not have drop shadow like that"): the subtitles and the note under them are the panes' small size (`--font-secondary`), italic, no text shadow, on the page's plain background (`--paper`) as the voice line is. Not run in a browser by the worker. Verify: `npx vitest run 65-speak-to-the-map/45`, `43-speak-in-voice-mode.mjs` (the subtitles' look, updated, not run).
