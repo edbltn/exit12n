@@ -26,6 +26,7 @@ import { API_BASE, retrying } from "@vote-on-proposals/40-store-through-the-api"
 import { FinalApi } from "./15-ask-the-votes-api";
 import type { Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { OverlapTable, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
+import { collisionsAmongSubmissions } from "@choose-the-top-map/40-find-the-collisions";
 import { chooseTheFinalMap, finalMapOf, type FinalMap } from "./10-choose-the-final-map";
 import { FinalChooser } from "./12-keep-the-map-chosen";
 import { FinalCard } from "./20-open-a-proposal";
@@ -55,6 +56,8 @@ export interface FinalDebug {
   openId(): string | null;
   /** Where a proposal's middle is on screen now (client px), for a check's tap; null when it is not on the map. */
   screenOfProposal(id: string): { x: number; y: number } | null;
+  /** The pairs among what the page draws now that collide by the top map's own rule (45/40): none on a sound map. */
+  collisions(): { a: string; b: string; share: number }[];
   /** Time the final map's computation on the proposals loaded: `runs` cold (a new overlap table each) and warm. */
   time(runs: number): { cold: { median: number; worst: number }; warm: { median: number; worst: number }; proposals: number; selected: number; samples: { cold: number[]; warm: number[] } };
 }
@@ -185,6 +188,7 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
   const final: FinalDebug = {
     map: () => finalMapOf(tool.submissions(), null, [], overlaps),
     top: () => top,
+    collisions: () => collisionsAmongSubmissions(tool.submissions(), [...tool.visible(), ...tool.visibleChanges()].map((s) => s.id)).map((c) => ({ a: c.a, b: c.b, share: c.share })),
     open: openCard,
     openId: () => card?.openId() ?? null,
     screenOfProposal: (id) => {

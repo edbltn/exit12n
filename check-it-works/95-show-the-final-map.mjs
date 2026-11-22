@@ -127,6 +127,10 @@ async function oneSize(size) {
       return { selected: top.selected.length, proposals: tool.submissions().length, phase: top.phase, maxPhase: top.maxPhase, approximate: top.approximate,
         drawnOutside: drawn.filter((id) => !top.selected.includes(id)), line: document.getElementById("final-line")?.textContent ?? "" };
     });
+    // Eric, 11/21 18:38: proposals that collide are tiebroken: no two drawn share more than the top map's threshold (45/40)
+    const collisions = await ev(page, () => window.exit12n.final.collisions?.() ?? null);
+    if (collisions === null) console.log(`SKIP [${size}] no two shown proposals collide: this build predates the collision check (the first publish, removals exempt)`);
+    else verdict(size, "no two shown proposals collide", collisions.length === 0, `${collisions.length} pairs${collisions.length ? `: ${collisions.slice(0, 3).map((c) => `${c.a.slice(0, 8)}×${c.b.slice(0, 8)} ${(c.share * 100).toFixed(1)}%`).join(", ")}` : ""}`);
     verdict(size, "the final map shows", info.selected > 0 && info.drawnOutside.length === 0, `${info.selected} of ${info.proposals} proposals in ${readyS.toFixed(1)} s, phase ${info.phase}/${info.maxPhase}${info.approximate ? ", approximate" : ""}; "${info.line}"`);
     if (shots) await page.screenshot({ path: join(shots, `${size}-map.png`) });
 
