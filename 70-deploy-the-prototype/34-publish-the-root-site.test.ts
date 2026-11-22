@@ -1,0 +1,101 @@
+// 34-publish-the-root-site.sh against a local repository standing in for edbltn/exit12n-site: the app's own files at the
+// root are replaced, added and deleted, and results/, final/, CNAME, .nojekyll, README.md and 404.html are never touched.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "34-publish-the-root-site.sh");
+const tmp = mkdtempSync(join(tmpdir(), "root-site-test-"));
+afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+const sh = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+const put = (root: string, files: Record<string, string>) => { for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), c); } };
+
+const PROTECTED = { "results/index.html": "results r6d", "results/fonts/a.woff2": "font", "final/index.html": "final map", "final/assets/x.js": "x", "CNAME": "exit12n.org\n", ".nojekyll": "", "README.md": "site readme", "404.html": "not found" };
+const OLD_APP = { "index.html": "old page #handoff=", "build.json": '{"build":"OLD"}', "assets/old.js": "old", "draco/d.js": "d", "10-fetch-the-ground/a.json": "1", "data-manifest.json": "{}" };
+
+let n = 0;
+/** A site (bare repository with `site` files committed) and a build folder; returns where they are. */
+function setup(site: Record<string, string>, build: Record<string, string>) {
+  const dir = join(tmp, `case-${++n}`);
+  const bare = join(dir, "site.git"), seed = join(dir, "seed"), buildDir = join(dir, "build");
+  mkdirSync(seed, { recursive: true });
+  sh(seed, "init", "-q", "-b", "main"); put(seed, site); sh(seed, "add", "-A"); sh(seed, "commit", "-q", "-m", "site");
+  sh(dir, "clone", "-q", "--bare", seed, bare);
+  put(buildDir, build);
+  return { dir, bare, buildDir, head: () => sh(bare, "rev-parse", "main").stdout.trim() };
+}
+const NEW_APP = { "index.html": "new page #handoff=", "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
+function run(s: ReturnType<typeof setup>, ...args: string[]) {
+  return spawnSync("bash", [SCRIPT, ...args], { encoding: "utf8", timeout: 120_000,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, EXIT12N_ROOT_SITE_URL: `file://${s.bare}`, EXIT12N_ROOT_BUILD: s.buildDir, EXIT12N_ROOT_WORK: join(s.dir, "work"), GIT_CONFIG_GLOBAL: "/dev/null" } });
+}
+const checkout = (s: ReturnType<typeof setup>) => { const d = join(s.dir, "check"); sh(s.dir, "clone", "-q", s.bare, d); return d; };
+
+describe("the root publish of exit12n.org", () => {
+  it("a dry run says what it would replace, add and delete, and pushes nothing", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP);
+    const before = s.head();
+    const r = run(s);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toMatch(/\d+ replaced, \d+ added, \d+ deleted/);
+    expect(r.stdout).toMatch(/- assets\/old\.js/);
+    expect(r.stdout).toMatch(/\+ assets\/new\.js/);
+    expect(r.stdout).toMatch(/~ index\.html/);
+    expect(r.stdout).toContain("not pushed");
+    expect(s.head()).toBe(before);
+  });
+
+  it("--push adds one commit that touches only the app's files: results/, final/ and the root files stay byte for byte", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP);
+    const before = s.head();
+    const r = run(s, "--push");
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(s.head()).not.toBe(before);
+    expect(sh(s.bare, "rev-list", "--count", `${before}..main`).stdout.trim()).toBe("1");
+    const c = checkout(s);
+    for (const [p, body] of Object.entries(PROTECTED)) expect(readFileSync(join(c, p), "utf8"), p).toBe(body);
+    expect(existsSync(join(c, "assets/old.js"))).toBe(false);
+    expect(readFileSync(join(c, "assets/new.js"), "utf8")).toBe("new");
+    const touched = sh(s.bare, "diff", "--name-only", before, "main").stdout.split("\n").filter(Boolean);
+    expect(touched.length).toBeGreaterThan(0);
+    expect(touched.filter((p) => /^(results|final)\//.test(p) || ["CNAME", ".nojekyll", "README.md", "404.html"].includes(p))).toEqual([]);
+  });
+
+  it("refuses a site whose root holds something that is neither protected nor in the build (the copy would delete it)", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED, "workshop/index.html": "someone else's page" }, NEW_APP);
+    const before = s.head();
+    const r = run(s, "--push");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/workshop.*neither protected nor in the new build/);
+    expect(s.head()).toBe(before);
+  });
+
+  it("refuses a build that carries a protected path of its own", () => {
+    for (const p of ["final/index.html", "results/index.html", "CNAME", "404.html"]) {
+      const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, [p]: "from the build" });
+      const r = run(s, "--push");
+      expect(r.status, p).toBe(1);
+      expect(r.stderr).toMatch(/never replaces/);
+    }
+  });
+
+  it("refuses a build that is not the domain export (no receiver for the old origin's handoff)", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": "a plain page" });
+    const r = run(s, "--push");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/not the domain export/);
+  });
+
+  it("says nothing to publish, and pushes nothing, when the site already has the build", () => {
+    const s = setup({ ...NEW_APP, ...PROTECTED }, NEW_APP);
+    const before = s.head();
+    const r = run(s, "--push");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/nothing to publish/);
+    expect(s.head()).toBe(before);
+  });
+});
