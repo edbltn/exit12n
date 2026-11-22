@@ -13,9 +13,9 @@ export type LayerName = "trees" | "buildings" | "bridges" | "piers" | "features"
 /** A line of the status line; `action`: one button after its words (Undo after an admin's delete), which the line runs
  *  and then clears itself; with an `icon` (an inline svg) the button is that icon, named by its label. */
 export interface Status { level: "info" | "busy" | "error"; text: string; action?: { label: string; run(): void; icon?: string } }
-/** The one menu open at a time: the place tool's presets, the More window (`layers`, its old name), the About plate, or
+/** The one menu open at a time: the place tool's presets, the What shows menu (`eye`), the More window (`layers`, its old name), the About plate, or
  *  the top proposals' list (the rail hides while any is open on a phone). */
-export type MenuName = "presets" | "layers" | "about" | "top";
+export type MenuName = "presets" | "layers" | "about" | "top" | "eye";
 /** The drawing under the pointer, and where the pointer is (the hover card sits beside it). */
 export interface Hover { id: string; clientX: number; clientY: number }
 

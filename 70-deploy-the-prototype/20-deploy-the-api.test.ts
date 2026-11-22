@@ -42,7 +42,7 @@ exit 0`);
     status: run.status ?? -1, stdout: run.stdout, stderr: run.stderr,
     secrets: at >= 0 ? args[at + 1]!.split(",") : [],
     described: log.filter((l) => l.startsWith("secrets describe")).map((l) => l.split(" ")[2]!),
-    env: Object.fromEntries(envAt >= 0 ? args[envAt + 1]!.split(",").map((pair) => { const i = pair.indexOf("="); return [pair.slice(0, i), pair.slice(i + 1)]; }) : []),
+    env: Object.fromEntries(envAt >= 0 ? args[envAt + 1]!.replace(/^\^\|\^/, "").split("|").map((pair) => { const i = pair.indexOf("="); return [pair.slice(0, i), pair.slice(i + 1)]; }) : []),
     deployed: log.some((l) => l.startsWith("run deploy")),
   };
 }
@@ -151,5 +151,20 @@ describe("the sign-in settings the API deploy passes", () => {
     expect(a.status, a.stderr).toBe(0);
     expect(a.env).toMatchObject({ AUTH0_DOMAIN: ON.AUTH0_DOMAIN, AUTH0_CLIENT_ID: "abc", AUTH0_REDIRECT_URI: "https://api.example.test/api/auth/callback", EXIT12N_ADMIN_EMAILS: "boss@example.org" });
     expect(a.secrets).toEqual(expect.arrayContaining([`${SESSION}=exit12n-session-secret:latest`, "AUTH0_CLIENT_SECRET=the-client-secret:latest"]));
+  });
+});
+
+describe("the origins the API deploy allows (exit12n.org is production's page since the domain handoff)", () => {
+  it("production allows both origins, and its env list is delimited by | so the comma between them survives", () => {
+    const a = deploy("production");
+    expect(a.status, a.stderr).toBe(0);
+    expect(a.env.EXIT12N_ALLOWED_ORIGINS).toBe("https://sphericalharmonics.org,https://exit12n.org");
+  });
+  it("staging and Riverside keep the old origin alone", () => {
+    for (const env of ["staging", "riverside"]) {
+      const a = deploy(env);
+      expect(a.status, a.stderr).toBe(0);
+      expect(a.env.EXIT12N_ALLOWED_ORIGINS).toBe("https://sphericalharmonics.org");
+    }
   });
 });

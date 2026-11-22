@@ -34,6 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { mountDropdown, type Dropdown } from "@show-the-ground/65-drop-a-menu";
 import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
@@ -50,7 +51,7 @@ import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { RAISE_THE_SHEET, detailsNeedTheSheetOpen, holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
-import { keepOnScreen, onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose-the-layout";
+import { onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose-the-layout";
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
@@ -470,7 +471,8 @@ export function selectionTip(kind: Submission["kind"]): string {
 }
 
 export class DrawingChrome {
-  private readonly presets = Object.assign(document.createElement("div"), { className: "plate popover presets", id: "presets" });
+  private readonly presets = Object.assign(document.createElement("div"), { className: "presets", id: "presets" });
+  private dropdown!: Dropdown;
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
   /** One line beside the status line: the drawings not saved yet, and Undo after a + is taken back, for as long as it shows. */
   private readonly notice = Object.assign(document.createElement("div"), { className: "plate status notice", id: "draw-notice" });
@@ -527,6 +529,9 @@ export class DrawingChrome {
     private readonly pictures: PresetPictures) {
     app.on("top-map", () => { if (this.tool.selected()) this.renderCard(); });
     document.body.append(this.presets);
+    // the Add menu is the dropdown (65) that What shows is too: its plate, its place under the button, its close by a press
+    // outside and by Escape; this step draws what is in it as it opens
+    this.dropdown = mountDropdown(app, { name: "presets", el: this.presets, buttonId: "tool-add", onOpen: () => this.renderPresets() });
     const bar = ground.controls.bar;
     if (bar) {
       this.selectSlot = Object.assign(document.createElement("span"), { id: "tool-select-slot" });
@@ -567,16 +572,10 @@ export class DrawingChrome {
     document.addEventListener("pointerdown", (e) => { if (!this.pickList.hidden && !this.pickList.contains(e.target as Node)) this.closePickList(); }, { capture: true });
     window.addEventListener("wheel", () => { if (!this.pickList.hidden) this.closePickList(); }, { capture: true, passive: true });
     this.pickList.addEventListener("keydown", (e) => this.onPickKey(e));
-    app.on("menu", () => this.renderPresets());
     app.on("status", (s) => { this.statusNow = s; });
     // a picture arrived: swap it in where City Edit's icon stood
     pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderCard(); };
-    // a click elsewhere closes the Add menu; the columns turn into a sheet under 900 px
-    document.addEventListener("pointerdown", (e) => {
-      const t = e.target as HTMLElement;
-      // (a press on the camera's tip, its × say, leaves the menu as it was: Morwenna, 2026-11-19)
-      if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t) && !t.closest?.("#camera-tip")) app.setMenu(null);
-    });
+    // (a click elsewhere closes the Add menu: the dropdown's, 65)
     // a window dragged across the breakpoint, an iPad turned or split (63): the list is the other layout's, Details is as that
     // layout has it unless the visitor chose, and a phone's sheet holds its height again
     watchTheLayout((now, was) => {
@@ -786,11 +785,7 @@ export class DrawingChrome {
     this.renderTools();
   }
   private renderPresets(): void {
-    const open = this.app.state.menu === "presets";
-    this.presets.hidden = !open;
-    const button = document.getElementById("tool-add");
-    button?.setAttribute("aria-expanded", String(open));
-    if (!open) return;
+    if (this.app.state.menu !== "presets") return;
     if (!this.presets.querySelector("#preset-search")) {
       this.presets.classList.add("add-menu");
       this.presets.innerHTML = `
@@ -804,17 +799,8 @@ export class DrawingChrome {
     }
     this.renderList();
   }
-  /** Add's list hangs under its button on a desk, moved left as far as it must to be all on the screen (63's keepOnScreen:
-   *  on an iPad the button is at the bar's end and the list ran off the right edge); a phone's list is the sheet. */
-  private placePresets(): void {
-    if (this.presets.hidden) return;
-    const button = document.getElementById("tool-add");
-    if (!button || onAPhone()) { this.presets.style.left = ""; return; }
-    const gutter = parseFloat(getComputedStyle(this.presets).getPropertyValue("--float-gutter")) || 10;
-    // (it ends left of the map's buttons, which stand at the right edge)
-    const cluster = document.getElementById("map-cluster")?.getBoundingClientRect(), right = cluster && cluster.width ? cluster.left : window.innerWidth;
-    this.presets.style.left = `${keepOnScreen(button.getBoundingClientRect().left, this.presets.getBoundingClientRect().width, right, gutter)}px`;
-  }
+  /** Add's list is placed by the dropdown (65): under its button, moved left as far as it must to be all on the screen. */
+  private placePresets(): void { this.dropdown.place(); }
   private typeRow(n: PresetNode, counts: Map<string, number>, trail = ""): string {
     const id = n.typeId!, on = !n.suggest && id === this.tool.style.typeId;
     return `<div class="row type ${n.suggest ? "suggest" : ""} ${on ? "active" : ""} ${n.key === this.active ? "cursor" : ""}" role="treeitem" aria-level="${n.level}" id="${rowId(n)}" data-key="${n.key}" data-type="${id}" aria-selected="${on}">

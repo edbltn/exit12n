@@ -112,13 +112,6 @@ export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name
   return `${signIn}${you}<div class="pane-part" id="account-votes"></div>${account}${admin}`;
 }
 
-/** A signed-out load opens a closeable panel view, rather than a freestanding prompt. Not over a shared link: an
- *  address that names a proposal or several (`?p=`, `?j=`) opens on what it links to, and the person in the bar is one
- *  tap away. */
-export function signInPromptShows(o: { accounts: boolean; enabled: boolean; signedIn: boolean; search?: string }): boolean {
-  const q = new URLSearchParams(o.search ?? "");
-  return o.accounts && o.enabled && !o.signedIn && !q.has("p") && !q.has("j");
-}
 export function signInPromptHtml(): string { return `<button type="button" class="textbtn primary" id="prompt-sign-in">Sign in</button>`; }
 
 export interface NamePlate {
@@ -219,11 +212,7 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
     if (session.fake && fakeEmail) app.on("me", (me) => { if (me?.signedIn && !me.email) void people.keepFakeEmail(fakeEmail).then((ok) => { if (ok) location.reload(); }, () => { /* the account view says to sign in again */ }); });
   }
 
-  // A signed-out load opens one closeable Sign in view. Closing it changes no identity state; a later reload is a new load.
-  if (FEATURES.oneBar && signInPromptShows({ accounts: FEATURES.accounts, enabled: session.enabled, signedIn: people.signedIn, search: location.search })) {
-    document.body.dataset.openSignIn = "1";
-    window.dispatchEvent(new Event("exit12n-open-sign-in")); // or the layout sees the marker if it has not mounted yet
-  }
+  // (a signed-out load opens nothing by itself, Eric, 2026-11-22: the person in the bar, or ?panel=sign-in, opens the Sign in view)
 
   const plate = document.createElement("div");
   plate.className = "plate name-plate";

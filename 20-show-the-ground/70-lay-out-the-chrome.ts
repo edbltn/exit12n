@@ -235,7 +235,7 @@ function viewWindow(app: App, hooks: ChromeHooks, bar: OneBar | null, inThePanel
   }
   // with the one bar the layers' switches are the eye's, in the bar (67): the same boxes, the same wiring
   const eye = bar && inThePanel
-    ? mountTheEye(bar, layerRows.filter((l) => l.layer !== "bridges"), { closeAll: () => app.setMenu(null), onOpen: (f) => app.on("menu", (m) => { if (m) f(); }) }).plate
+    ? mountTheEye(bar, layerRows.filter((l) => l.layer !== "bridges"), app).plate
     : null;
   const holders = eye ? [box, eye] : [box];
   holders.flatMap((h) => [...h.querySelectorAll<HTMLInputElement>("input[data-layer]")]).forEach((input) => input.addEventListener("change", () => {
@@ -821,16 +821,9 @@ export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement
     for (const kind of ["about", "help"] as const) window.addEventListener(`exit12n-open-${kind}`, () => shell.panel.open({ kind }));
     shell.hosts.about.innerHTML = aboutViewHtml();
     app.on("menu", (m) => { if (m === "about") { app.setMenu(null); shell.panel.open({ kind: "about" }); } });
-    // the one that opens by itself on a signed-out load is one entry like any other: it takes the page's own entry when
-    // nothing is open yet (no bare map is visited first; a reload that kept a later entry pushes), and its × shows the map
-    const openSignInAtLoad = () => {
-      delete document.body.dataset.openSignIn;
-      shell.panel.open({ kind: "sign-in" }, { push: !!shell.panel.current() || shell.panel.canBack() });
-    };
-    window.addEventListener("exit12n-open-sign-in", () => { if (document.body.dataset.openSignIn === "1") openSignInAtLoad(); else openSignIn(); });
+    window.addEventListener("exit12n-open-sign-in", openSignIn);
     window.addEventListener("exit12n-open-account", openAccount);
     window.addEventListener("exit12n-open-mine", openMine);
-    if (document.body.dataset.openSignIn === "1") queueMicrotask(() => { if (document.body.dataset.openSignIn === "1") openSignInAtLoad(); });
   }
   const list = (eye ?? layers).querySelector<HTMLElement>("#layers-list")!;
   return {

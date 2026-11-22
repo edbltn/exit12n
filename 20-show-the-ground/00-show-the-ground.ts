@@ -182,10 +182,10 @@ function cameraViews(region: Region, grid: GroundGrid, area: Area | null): Recor
 export async function showTheGround(app: App, container: HTMLElement, chrome: HTMLElement, rail: HTMLElement): Promise<Ground> {
   const params = new URLSearchParams(location.search);
   const profile = startupProfile();
-  // Set the first-visit default before the existing More-menu layer controls read app state.
+  // The buildings show unless this visitor switched them off (69); set before the existing More-menu layer controls read app state.
   let keptBuildings: string | null = null;
   try { keptBuildings = localStorage.getItem(BUILDINGS_KEY); } catch { /* storage can be unavailable */ }
-  if (!buildingsStartOn(AREA_KEY, keptBuildings)) app.setLayer("buildings", false);
+  if (!buildingsStartOn(keptBuildings)) app.setLayer("buildings", false);
   // the controls are laid out first so the status line is there; everything but the name and that line stays hidden until the map shows
   let zoomLater: (dir: "in" | "out" | "home") => void = () => {};
   const chromeParts = layOutTheChrome(app, chrome, rail, { setLayer, zoom: (dir) => zoomLater(dir) }); // (setLayer is hoisted: the chrome sets the kept layer choices as it is laid out)

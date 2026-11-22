@@ -121,20 +121,9 @@ describe("the account's rows in the hamburger", () => {
 });
 
 describe("the sign-in panel view", () => {
-  it("shows on a load while signed out, where the page has accounts and the server can sign in", async () => {
-    const { signInPromptShows } = await import("./80-ask-your-name");
-    expect(signInPromptShows({ accounts: true, enabled: true, signedIn: false })).toBe(true);
-    expect(signInPromptShows({ accounts: true, enabled: true, signedIn: true })).toBe(false);  // signed in: the menu says who, with Log out
-    expect(signInPromptShows({ accounts: true, enabled: false, signedIn: false })).toBe(false); // the server cannot sign in
-    expect(signInPromptShows({ accounts: false, enabled: true, signedIn: false })).toBe(false); // Riverside
-  });
-  it("stays away when the address names a proposal or several: a shared link opens on what it links to", async () => {
-    const { signInPromptShows } = await import("./80-ask-your-name");
-    const on = { accounts: true, enabled: true, signedIn: false };
-    expect(signInPromptShows({ ...on, search: "?p=bench-1a2b" })).toBe(false);
-    expect(signInPromptShows({ ...on, search: "?view=ramp&j=a.b" })).toBe(false);
-    expect(signInPromptShows({ ...on, search: "?view=ramp" })).toBe(true);
-    expect(signInPromptShows({ ...on, search: "" })).toBe(true);
+  it("does not open by itself on a load (Eric, 2026-11-22: nothing open at first load): the person in the bar and ?panel=sign-in open it", async () => {
+    const mod = await import("./80-ask-your-name");
+    expect("signInPromptShows" in mod).toBe(false);
   });
   it("has one plain Sign in action", async () => {
     const { signInPromptHtml } = await import("./80-ask-your-name");

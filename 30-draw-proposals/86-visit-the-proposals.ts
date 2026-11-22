@@ -308,8 +308,9 @@ function wireThePanel(w: PanelWiring): Visits {
   // ── the selection to the panel, and the panel to the selection ──
   let quiet = false;
   const selectQuietly = (ids: readonly string[]) => { quiet = true; try { selectIds(ids); } finally { quiet = false; } };
-  // a desk's page opens on the top proposals (its first entry); nothing else opens a view by itself
-  const home = (): PanelView | null => (phone() ? null : { kind: "top", phase: AREA ? null : app.state.mapPhase });
+  // nothing opens a view by itself (Eric, 2026-11-22: "nothing open by default", the top proposals included): a first load is
+  // the bar and the map, on a desk and on a phone; an address that names a view (?panel=top, ?p=) still opens it
+  const home = (): PanelView | null => null;
   // tapping the empty map deselects, and that closes the selection's view to the bare map, as the × does (Eric, 2026-11-21)
   const leaveSelection = () => { const v = panel.current(); if (v && (v.kind === "proposal" || v.kind === "joint")) panel.dismiss(); };
   app.on("selection", (ids) => {

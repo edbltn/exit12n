@@ -817,7 +817,7 @@ body:not([data-one-bar]) #locate[aria-pressed="true"] { background: var(--accent
   #dock:has(#tool-here) .first-hint { visibility: hidden; }
 
   /* one sheet */
-  #layers.popover, #top-list.popover, #presets.popover, #rail, #name-plate, #camera-tip, #about-plate {
+  #layers.popover, #top-list.popover, #presets.popover, #eye-plate.popover, #rail, #name-plate, #camera-tip, #about-plate {
     position: fixed; top: auto; left: 0; right: 0; bottom: var(--keyboard, 0px); width: auto; min-width: 0; max-width: none; margin: 0; transform: none; animation: none;
     max-height: 70vh; max-height: min(70svh, calc(100svh - var(--safe-top) - var(--float-gutter) - var(--control-height) - var(--space-2) - var(--keyboard, 0px)));
     overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; z-index: var(--z-dropdown);
@@ -827,7 +827,7 @@ body:not([data-one-bar]) #locate[aria-pressed="true"] { background: var(--accent
   body:has(#name-plate:not([hidden])) #rail, body:has(#camera-tip:not([hidden])) #rail { display: none; }
   /* while a field in the sheet is being typed in, the sheet may take all the room over the keyboard (the top bar too), and a
      card scrolls whole, foot and all, so the field can always be reached */
-  html[data-keyboard] #layers.popover, html[data-keyboard] #top-list.popover, html[data-keyboard] #presets.popover, html[data-keyboard] #rail, html[data-keyboard] #name-plate, html[data-keyboard] #camera-tip, html[data-keyboard] #about-plate {
+  html[data-keyboard] #layers.popover, html[data-keyboard] #top-list.popover, html[data-keyboard] #presets.popover, html[data-keyboard] #eye-plate.popover, html[data-keyboard] #rail, html[data-keyboard] #name-plate, html[data-keyboard] #camera-tip, html[data-keyboard] #about-plate {
     max-height: calc(100svh - var(--safe-top) - var(--keyboard, 0px)); padding-bottom: var(--space-3); }
   html[data-keyboard] #rail #draw-card:not([hidden]) { flex: none; overflow: visible; }
   html[data-keyboard] #draw-card > .card-details { flex: none; overflow: visible; }
@@ -1050,7 +1050,7 @@ body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
   body[data-one-bar] #map-line .tool.here { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0 var(--space-2); overflow: hidden; }
   body[data-one-bar] #map-line .first-hint { position: absolute; left: 0; right: calc(-2 * var(--bar-square) - 2 * var(--bar-gap)); bottom: calc(100% + var(--bar-gap)); display: grid; place-items: center; min-height: var(--bar-square); }
   /* they step aside while a sheet is up, as the dock did */
-  body[data-one-bar]:has(#layers.popover:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#presets:not([hidden])) :is(#map-cluster, #map-line),
+  body[data-one-bar]:has(#layers.popover:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#presets:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#eye-plate:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#name-plate:not([hidden])) :is(#map-cluster, #map-line), body[data-one-bar]:has(#camera-tip:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar]:has(#about-plate:not([hidden])) :is(#map-cluster, #map-line),
   body[data-one-bar][data-copying="from-card"] :is(#map-cluster, #map-line) { visibility: hidden; }
@@ -1112,11 +1112,12 @@ body[data-one-bar] .one-bar #tool-add { grid-area: 2 / 6 / span 1 / span 2; widt
 body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #undo-action, #redo-action, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button):hover:not(:disabled):not(.active, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--hover-bg); }
 body[data-one-bar] .one-bar :is(#layers-button, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button):is(.active, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar :is(#panel-back, #panel-forward):disabled { opacity: var(--dim); }
-/* the eye's plate (67-pick-what-shows.ts): a pane that drops under the bar, at its left edge; its X is the pane's own */
-body[data-one-bar] #eye-plate { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); z-index: var(--z-dropdown); top: var(--windows-top, 64px); left: calc(var(--safe-left, 0px) + var(--float-gutter)); width: min(300px, calc(100vw - 2 * var(--float-gutter))); }
-body[data-one-bar] #eye-plate[hidden] { display: none; }
-body[data-one-bar] #eye-plate .pane-body { overflow: visible; }
-body[data-one-bar] #eye-plate .view-switches { display: block; }
+/* the eye's menu (67-pick-what-shows.ts) is the Add menu's dropdown (65): the plate (.plate) and the place (.popover, and the
+   sheet under 900 px) are the Add menu's own rules; here only what it holds: the title line over the panes' switch rows, which
+   run the plate's full width as the Add menu's rows do. Its width is the Add menu's before it opens its columns. */
+#eye-plate { --pane-inset: var(--space-3); width: 300px; max-height: calc(100% - 150px); overflow-y: auto; }
+#eye-plate:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-2); }
+#eye-plate .view-switches { display: block; }
 /* Riverside keeps its existing bar, with the same compact first mark. */
 body:not([data-one-bar]) #toolbar .city-edit.area-mark { display: inline-flex; align-items: center; justify-content: center; width: 79px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-strong); }
 body:not([data-one-bar]) #toolbar .city-edit.area-mark svg { width: 79px; height: 44px; }

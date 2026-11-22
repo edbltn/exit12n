@@ -569,8 +569,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   states and the bare map is one of them: Back after an X reopens the view that was closed, then the one before it;
   Forward goes the other way, and a view opened from a past state drops what was forward. Back and Forward (the bar's)
   are dimmed, never hidden, when nothing is that way, and skip a proposal that no longer exists. Tapping the empty map
-  deselects, and that closes the proposal's view like an X. The Sign in view that opens by itself on a signed-out load
-  is the first entry; its X shows the map. staged. Verify: open Menu, Top proposals from it, X (the map is bare), Back
+  deselects, and that closes the proposal's view like an X. (Eric, 11/22: no view opens by itself on a load any more, the Sign in view included: the first entry is the bare map.) staged. Verify: open Menu, Top proposals from it, X (the map is bare), Back
   (Top proposals), Back (Menu), Forward, Forward; `84-keep-one-panel.mjs` ("History of states") and
   `90-keep-one-bar.mjs`.
 - A view is sections and rows and nothing else (`20-show-the-ground/78-build-a-pane.ts`, look in
@@ -593,9 +592,12 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   the type's icon, as before. Grab and the
   pointer are one choice, the chosen one pressed (`66-choose-how-to-select.ts`; they keep the ids `tool-select` and
   `dock-select-several`). The box a drag draws in select several is a thin solid white line with a faint white fill,
-  as the Mac draws its own, not a dotted line. The eye drops a small plate (`67-pick-what-shows.ts`): Trees, Buildings,
-  Others' proposals, Mine; bridges have no switch of their own, the Buildings switch shows and hides the decks and
-  piers with the buildings. The plate closes by the eye, its X, Escape and a press anywhere else.
+  as the Mac draws its own, not a dotted line. The eye opens a dropdown (`67-pick-what-shows.ts`, Eric, 11/22: "like the Add dropdown"; it is
+  the Add menu's own dropdown, `65-drop-a-menu.ts`): Trees, Buildings, Others' proposals, Mine; bridges have no switch of
+  their own, the Buildings switch shows and hides the decks and piers with the buildings. It closes by the eye, Escape and a
+  press anywhere else, as Add does, and has no X. Everything is on at a first visit (Eric, 11/22: buildings too; a visitor's
+  own switch press is kept), and nothing is open at a first load: the bar and the map, on a desk and on a phone; a link
+  that names a view (?panel=, ?p=) still opens it.
 - Who I am is one view (supersedes the Mine shortcut above): signed out it is Sign in (one button, no sentence of why)
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
   my votes; Account adds Log out and, for the admin alone, an Admin section (Eric, 2026-11-21: "it's just my account panel if it's me"): the mode's switch, the turn stepper, Show every proposal and Debug, always there while signed in as admin; there is no separate Admin view, and `?panel=mine` and the old `?panel=admin` land here.
