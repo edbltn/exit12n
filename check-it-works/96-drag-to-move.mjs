@@ -70,7 +70,7 @@ try {
     const s = await e.tools.placeDot({ lat, lon });
     e.tools.setMode("select");
     e.tools.select(null);
-    return { id: s.id };
+    return { id: s.id, voterId: e.tools.me()?.countingId ?? "" };
   });
   owned.push(seed);
   await page.waitForFunction((id) => window.exit12n.tools.visible().some((s) => s.id === id), seed.id, { timeout: 15_000 });
@@ -166,8 +166,7 @@ try {
 } catch (e) {
   say("Run", false, "", firstLine(e));
 } finally {
-  for (const s of owned) await page?.evaluate((id) => window.exit12n.tools.select(id).then?.(() => 0), s.id).catch(() => undefined);
-  for (const s of owned) await page?.evaluate(async (id) => { const t = window.exit12n.tools; t.select(id); await t.removeSelected(); }, s.id).catch((e) => console.log(`cleanup: ${firstLine(e)}`));
+  for (const { id, voterId } of owned) await fetch(`${api}/submissions/${id}`, { method: "DELETE", headers: { "X-Voter-Id": voterId } }).catch(() => undefined);
   await browser.close().catch(() => undefined);
 }
 say("No page errors", errors.length === 0, "no page or console errors", errors.slice(0, 3).join(" | "));
