@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { MemoryStore, hasSupport, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, TYPE_DEFAULTS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, LINK_NEAR_M, sameKind, boxHits, suggestionFor, suggestionsFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, LINK_NEAR_M, boxHits, suggestionFor, suggestionsFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -1737,14 +1737,11 @@ describe("the suggestion: Vote for this instead", () => {
     expect(suggestionFor(mineB, [bench("ten", 11.8, 0)], "me", 0), "10 m: still near").toMatchObject({ targetId: "ten", distanceM: expect.closeTo(10, 6) });
     expect(suggestionFor(mineB, [bench("far", 12.8, 0)], "me", 0), "11 m: not near").toBeNull();
   });
-  it("offers it for another kind of object too, which only the same kind may be taken instead of", () => {
+  it("offers it for another kind of object too (a link needs no matching type)", () => {
     const mineB = bench("m", 0, 0, { authorId: "me" }), tree = bench("t", 3, 0, { typeId: "add-tree" });
     expect(suggestionFor(mineB, [tree], "me", 0)).toMatchObject({ mineId: "m", targetId: "t" });
-    expect(sameKind(mineB, tree)).toBe(false);
-    expect(sameKind(mineB, bench("b", 3, 0))).toBe(true);
-    expect(sameKind({ typeId: "create-your-own", label: " Hammock" }, { typeId: "create-your-own", label: "hammock" })).toBe(true);
-    expect(sameKind({ typeId: "create-your-own", label: "Hammock" }, { typeId: "create-your-own", label: "Swing" })).toBe(false);
-    expect(sameKind({ typeId: "create-your-own", label: undefined }, { typeId: "create-your-own", label: undefined })).toBe(false);
+    const own = (id: string, label: string | null, over: Partial<Submission> = {}) => bench(id, 0, 0, { typeId: CUSTOM_TYPE_ID, label, ...over });
+    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)?.targetId).toBe("t");
   });
   it("counts a centre inside the other as distance 0", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 1, shape: "circle" });
@@ -1760,13 +1757,6 @@ describe("the suggestion: Vote for this instead", () => {
     expect(suggestionFor(mineB, [bench("o", 0.5, 0, { authorId: "me" })], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [bench("h", 0.5, 0, { votes: [] })], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [bench("r", 0.5, 0, { typeId: "remove-tree" })], "me", 0)).toBeNull();
-  });
-  it("never matches an unresolved create-your-own, and matches a resolved one on its label", () => {
-    const own = (id: string, label: string | null, over: Partial<Submission> = {}) => bench(id, 0, 0, { typeId: CUSTOM_TYPE_ID, label, ...over });
-    expect(sameKind(own("m", null), own("t", null))).toBe(false);
-    expect(sameKind(own("m", "Hammock"), own("t", "hammock"))).toBe(true);
-    expect(sameKind(own("m", "Hammock"), own("t", "Swing"))).toBe(false);
-    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)?.targetId, "still near enough to link").toBe("t");
   });
   it("prefers the nearest (the votes only break a tie), then the older", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 4 });
@@ -2319,6 +2309,77 @@ describe("accepting the offer to link (Eric, 11/21: \"selecting the two objects,
   });
 });
 
+describe("the offer's two answers on a placement on top of another's (Eric, 11/21: \"two suggestion boxes\")", () => {
+  async function onTop() {
+    const m = mine();
+    const a = await m.t.placeDot(at(10, 20)), b = await theirBench(m.store, "neighbour", 10.5, 20, { votes: [{ voterId: "them", dir: 1 }] });
+    m.t.absorb(await m.store.list());
+    return { ...m, a, b };
+  }
+  it("downvote casts my − on the existing proposal, then selects it alone (which opens its view)", async () => {
+    const { t, store, a, b, changes } = await onTop();
+    const calls: string[] = [];
+    const vote = store.vote.bind(store); store.vote = async (id, voter, dir) => { calls.push(`vote ${id} ${dir}`); return vote(id, voter, dir); };
+    const was = changes.length;
+    await t.downvoteNearby(b.id);
+    expect(calls).toEqual([`vote ${b.id} -1`]);
+    expect((await store.list()).find((x) => x.id === b.id)?.votes.some((v) => v.voterId === "me" && v.dir === -1)).toBe(true);
+    expect(t.selectedIds()).toEqual([b.id]);
+    expect(changes.slice(was).some((c) => c.selection)).toBe(true);
+    expect(t.suggestion).toBeNull();
+    expect((await store.list()).find((x) => x.id === a.id)?.votes.some((v) => v.voterId === "me" && v.dir === 1), "mine keeps its +").toBe(true);
+  });
+  it("downvote is one Undo step: my − comes off", async () => {
+    const { t, store, b } = await onTop();
+    await t.downvoteNearby(b.id);
+    await t.history.undo();
+    expect((await store.list()).find((x) => x.id === b.id)?.votes.some((v) => v.voterId === "me")).toBe(false);
+  });
+  it("link never leaves the object I placed without support, at any step on the store, and it stays listed and placed", async () => {
+    const { t, store, a, b } = await onTop();
+    const seen: string[] = [];
+    const watch = async (what: string) => { const row = (await store.list()).find((x) => x.id === a.id); seen.push(`${what}: ${row && hasSupport(row) ? "stands" : "GONE"}`); };
+    for (const k of ["link", "vote", "voteJoint", "saveJoint", "placement"] as const) {
+      const f = (store as any)[k]?.bind(store); if (!f) continue;
+      (store as any)[k] = async (...args: unknown[]) => { await watch(`before ${k}`); const r = await f(...args); await watch(`after ${k}`); return r; };
+    }
+    await t.linkVote(a.id, b.id);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((x) => x.endsWith("GONE"))).toEqual([]);
+    expect(seen.some((x) => x.startsWith("before placement") || x.startsWith("after placement")), "no withdrawal call").toBe(false);
+    const row = (await store.list()).find((x) => x.id === a.id)!;
+    expect(row.votes).toEqual([]);   // 0 direct
+    expect(row.conditionalVotes).toBe(1);   // 1 linked
+    expect(t.visible().map((x) => x.id)).toContain(a.id);
+    expect(t.submissions().find((x) => x.id === a.id)).toMatchObject({ conditionalVotes: 1, votes: [] });
+  });
+  it("Undo of a link brings my + back before it takes the linked votes off, so the object never stands without either", async () => {
+    const { t, store, a, b } = await onTop();
+    await t.linkVote(a.id, b.id);
+    const seen: string[] = [];
+    const watch = async (what: string) => { const row = (await store.list()).find((x) => x.id === a.id); seen.push(`${what}: ${row && hasSupport(row) ? "stands" : "GONE"}`); };
+    for (const k of ["vote", "voteJoint", "placement"] as const) {
+      const f = (store as any)[k].bind(store);
+      (store as any)[k] = async (...args: unknown[]) => { await watch(`before ${k}`); const r = await f(...args); await watch(`after ${k}`); return r; };
+    }
+    await t.history.undo();
+    expect(seen.filter((x) => x.endsWith("GONE"))).toEqual([]);
+    expect(seen.some((x) => x.includes("placement"))).toBe(false);
+    const row = (await store.list()).find((x) => x.id === a.id)!;
+    expect(row.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    expect(row.conditionalVotes ?? 0).toBe(0);
+  });
+  it("a failed link changes nothing: mine keeps its +, stands and is not withdrawn", async () => {
+    const { t, store, a, b } = await onTop();
+    store.link = async () => { throw new Error("down"); };
+    await expect(t.linkVote(a.id, b.id)).rejects.toThrow("down");
+    const row = (await store.list()).find((x) => x.id === a.id)!;
+    expect(row.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    expect(t.visible().map((x) => x.id)).toContain(a.id);
+    expect(t.myPhase()).toBe(1);
+  });
+});
+
 it("undoes and redoes reciprocal linking without erasing prior conditional support", async () => {
   const { t, store } = mine();
   const a = await t.placeDot(at(10, 20)), b = await theirBench(store, "neighbour", 11, 20);
@@ -2754,13 +2815,8 @@ describe("a placement near others of its kind is asked to vote for those instead
     expect(suggestionFor(mineR, [span("turned-far", 0, 60, { rotationDeg: 90 })], "me", 0), "turned and 43 m off").toBeNull();
     expect(suggestionFor(mineR, [span("far", 60, 0)], "me", 0)).toBeNull();
   });
-  it("takes the family's synonyms (footbridge, overpass and skybridge are this one type) as the same kind, and no other type: those are offered a link only", () => {
-    for (const [id, typeId] of [["t", "add-tree"], ["p", "add-pedestrian-plaza"]] as const) {
-      const other = bridge(id, 12, 0, { typeId });
-      expect(suggestionFor(myBridge(), [other], "me", 0)?.targetId).toBe(id);
-      expect(sameKind(myBridge(), other)).toBe(false);
-    }
-    expect(sameKind(myBridge(), bridge("b", 12, 0))).toBe(true);
+  it("offers another type's object near a bridge too", () => {
+    for (const [id, typeId] of [["t", "add-tree"], ["p", "add-pedestrian-plaza"]] as const) expect(suggestionFor(myBridge(), [bridge(id, 12, 0, { typeId })], "me", 0)?.targetId).toBe(id);
   });
   it("lists every near one, nearest first (the gap, then the centres, then the votes, then the older)", () => {
     const list = suggestionsFor(myBridge(), [bridge("c", 20, 0), bridge("a", 12, 0), bridge("b", 12, 3, { votes: [{ voterId: "x", dir: 1 }, { voterId: "y", dir: 1 }] }), bridge("a2", 0, 12, { createdAt: 0 }), bridge("mine-too", 12, 0, { authorId: "me" }), bridge("far", 45, 0)], "me", 0);
