@@ -27,6 +27,16 @@ describe("the collision check: what a view draws, as pairs that collide", () => 
     expect(collisionsAmong([sq("road-gone", 0, true), sq("plaza", 1)], { removalsExempt: true })).toEqual([]);
   });
 
+  it("never names a path and an object as colliding, whatever they share (Eric, 11/21 19:54)", () => {
+    const walk: TopProposal = { id: "walk", createdAt: 5, phase: 0, kind: "line", widthM: 2, coords: [[-10, 0, 0], [10, 0, 0]], removal: false, geometryKey: "walk" };
+    const lane: TopProposal = { ...walk, id: "lane", createdAt: 6, geometryKey: "lane" };
+    expect(collisionsAmong([sq("plaza", 0), walk])).toEqual([]);
+    expect(collisionsAmong([sq("plaza", 0), walk], { theta: 0 })).toEqual([]);
+    expect(collisionsAmong([sq("plaza", 0), walk], { pathsAndObjectsCompete: true }).length).toBe(1); // the old rule
+    expect(collisionsAmong([walk, lane]).map((c) => [c.a, c.b])).toEqual([["walk", "lane"]]); // path against path as before
+    expect(collisionsAmong([sq("plaza", 0), sq("court", 1)]).length).toBe(1);
+  });
+
   it("with a threshold of 0 lists every pair that overlaps at all (the largest first)", () => {
     const got = collisionsAmong([sq("a", 0), sq("b", 3.9), sq("c", 3)], { theta: 0 });
     expect(got.map((c) => `${c.a}-${c.b}`)).toEqual(["c-b", "a-c", "a-b"]); // c (made at 3) is earlier than b (3.9)
@@ -57,14 +67,30 @@ describe("the final map on production's 104 proposals (Eric, 11/21 18:38: overla
   });
 
   it("before the change it did not: with removals standing aside the same choice holds 12 colliding pairs, each with a removal", () => {
-    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, removalsExempt: true, overlaps: new OverlapTable() });
+    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, removalsExempt: true, pathsAndObjectsCompete: true, overlaps: new OverlapTable() });
     const shown = proposals.filter((p) => top.selected.includes(p.id));
     expect(top.selected.length).toBe(60);
-    const pairs = collisionsAmong(shown);
+    const pairs = collisionsAmong(shown, { pathsAndObjectsCompete: true });
     expect(pairs.length).toBe(12);
     const removal = new Set(proposals.filter((p) => p.removal).map((p) => p.id));
     for (const c of pairs) expect(removal.has(c.a) || removal.has(c.b)).toBe(true);
-    expect(collisionsAmong(shown, { removalsExempt: true })).toEqual([]);
+    expect(collisionsAmong(shown, { removalsExempt: true, pathsAndObjectsCompete: true })).toEqual([]);
+  });
+
+  it("lets a path and an object stand together (Eric, 11/21 19:54): 15 such pairs overlap by over 10 % on the final map, and the chooser never counted them", () => {
+    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, overlaps: new OverlapTable() });
+    expect(top.approximate).toBe(false);
+    expect(top.selected.length).toBe(62); // 54 while a path and an object competed
+    const shown = proposals.filter((p) => top.selected.includes(p.id));
+    expect(collisionsAmong(shown)).toEqual([]);
+    const crossing = collisionsAmong(shown, { pathsAndObjectsCompete: true });
+    expect(crossing.length).toBe(15);
+    const kindOf = new Map(proposals.map((p) => [p.id, p.kind]));
+    for (const c of crossing) expect(kindOf.get(c.a)).not.toBe(kindOf.get(c.b));
+    // the old setting: the same data, a path and an object competing, shows 54 and none of those pairs
+    const old = chooseTopMap(proposals, votes, ghosts, { phase: LAST, pathsAndObjectsCompete: true, overlaps: new OverlapTable() });
+    expect(old.selected.length).toBe(54);
+    expect(collisionsAmong(proposals.filter((p) => old.selected.includes(p.id)), { pathsAndObjectsCompete: true })).toEqual([]);
   });
 
   it("chooses fast: well under 200 ms with a cold overlap table, the tie search not cut short", () => {
