@@ -42,9 +42,18 @@ export function decodeTile(tile: SurfaceMesh["tiles"][number], vertices: Int16Ar
   return { position, code, index };
 }
 
+/** A unit normal (y up) as two numbers in −1..1, octahedrally (every direction, a face turned down too): the shader's
+ *  octDecode undoes it. */
+export function octEncode(x: number, y: number, z: number): [number, number] {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  let ex = x / l, ez = z / l;
+  if (y < 0) { const ox = ex; ex = (1 - Math.abs(ez)) * (ox >= 0 ? 1 : -1); ez = (1 - Math.abs(ox)) * (ez >= 0 ? 1 : -1); }
+  return [ex, ez];
+}
+
 /** A tile as the GPU holds it: the file's own 16 bits, not floats. Per vertex an int16 x, up and south in centimetres
  *  about the tile's origin (`matrix`, the mesh's own, scales and places them: world = origin + v / 100) and the class;
- *  the lit surfaces carry the unit normal's x and z too (its y is the positive root: a surface faces up or sideways).
+ *  the lit surfaces carry the unit normal too, octahedrally in two numbers (`octEncode`).
  *  That is 12 bytes a surface vertex and 8 a marking's where a float position, a float class and a float normal took
  *  28 and 16 (13 MB of the 30 the streets held on a phone's GPU, and as much again in the page). `world` is the tile
  *  in world floats, for lowering the terrain under it; nothing keeps it afterwards. */
@@ -65,7 +74,7 @@ export function streetGeometry(tile: SurfaceMesh["tiles"][number], vertices: Int
     const o = 4 * (tile.vertexOffset + i), p = stride * i;
     x = ((x + vertices[o]!) << 16) >> 16; y = ((y + vertices[o + 1]!) << 16) >> 16; z = ((z + vertices[o + 2]!) << 16) >> 16;
     packed[p] = x; packed[p + 1] = z; packed[p + 2] = Math.min(32767, -y); packed[p + 3] = vertices[o + 3]!;
-    if (normal) { packed[p + 4] = Math.round(normal[3 * i]! * 32767); packed[p + 5] = Math.round(normal[3 * i + 2]! * 32767); }
+    if (normal) { const [ex, ez] = octEncode(normal[3 * i]!, normal[3 * i + 1]!, normal[3 * i + 2]!); packed[p + 4] = Math.round(ex * 32767); packed[p + 5] = Math.round(ez * 32767); }
   }
   const buffer = new InterleavedBuffer(packed, stride), geometry = new BufferGeometry();
   geometry.setAttribute("position", new InterleavedBufferAttribute(buffer, 3, 0));
@@ -96,7 +105,10 @@ varying float vCode; varying vec3 vWorld; varying vec3 vNormalW;
 #include <shadowmap_pars_vertex>
 void main() {
   vCode = aCode;
-  vec3 unitNormal = vec3(aNormalXZ.x, sqrt(max(0.0, 1.0 - dot(aNormalXZ, aNormalXZ))), aNormalXZ.y);
+  // octahedral (44's octEncode): every direction, a face turned down too
+  vec3 unitNormal = vec3(aNormalXZ.x, 1.0 - abs(aNormalXZ.x) - abs(aNormalXZ.y), aNormalXZ.y);
+  if (unitNormal.y < 0.0) unitNormal.xz = (1.0 - abs(unitNormal.zx)) * vec2(unitNormal.x >= 0.0 ? 1.0 : -1.0, unitNormal.z >= 0.0 ? 1.0 : -1.0);
+  unitNormal = normalize(unitNormal);
   vec4 worldPosition = modelMatrix * vec4(position, 1.0);
   vWorld = worldPosition.xyz;
   vNormalW = normalize(mat3(modelMatrix) * unitNormal);

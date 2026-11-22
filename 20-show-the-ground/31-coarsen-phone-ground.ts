@@ -8,13 +8,13 @@ export const PHONE_GROUND_ERROR_M = 0.05;
 /** A tile's buffers as the coarsening reads them: in lattice order (row · nc + column, then the skirt). A tile that keeps
  *  only its drawn vertices (30's `slot`) is spread back over its lattice for it; the vertices it left out are never read. */
 function latticeBuffers(t: TerrainTile): PhoneTileBuffers {
-  const pos = t.mesh.geometry.getAttribute("position").array as Float32Array;
+  const pos = t.mesh.geometry.getAttribute("position").array as Int16Array;
   const indices = Object.fromEntries(Object.entries(t.indexFor).map(([s, index]) => [s, (index.array as Uint16Array).slice()]));
-  if (!t.slot) return { nc: t.nc, nr: t.nr, gridVertices: t.gridVertices, positions: pos.slice(), indices };
-  const slot = t.slot, lattice = new Uint16Array(pos.length / 3), positions = new Float32Array(3 * slot.length);
+  if (!t.slot) return { nc: t.nc, nr: t.nr, gridVertices: t.gridVertices, positions: pos.slice(), indices, heightStep: t.heightStep };
+  const slot = t.slot, lattice = new Uint16Array(pos.length / 3), positions = new Int16Array(3 * slot.length);
   for (let i = 0; i < slot.length; i++) { const j = slot[i]!; if (j < 0) continue; lattice[j] = i; positions.set(pos.subarray(3 * j, 3 * j + 3), 3 * i); }
   for (const a of Object.values(indices)) for (let q = 0; q < a.length; q++) a[q] = lattice[a[q]!]!;
-  return { nc: t.nc, nr: t.nr, gridVertices: t.nc * t.nr, positions, indices };
+  return { nc: t.nc, nr: t.nr, gridVertices: t.nc * t.nr, positions, indices, heightStep: t.heightStep };
 }
 
 export async function coarsenPhoneGroundOffThread(tiles: readonly TerrainTile[]) {

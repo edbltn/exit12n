@@ -1,9 +1,10 @@
 // Pure terrain simplification, shared by the phone worker and its tests.
-export interface PhoneTileBuffers { positions: Float32Array; nc: number; nr: number; gridVertices: number; indices: Record<number, Uint16Array> }
+/** `positions` in lattice order (x, height, z); a height is `heightStep` metres a unit (30's 16-bit tiles; 1 for metres). */
+export interface PhoneTileBuffers { positions: Float32Array | Int16Array; nc: number; nr: number; gridVertices: number; indices: Record<number, Uint16Array>; heightStep?: number }
 export function coarsenGroundBuffers(tiles: PhoneTileBuffers[]) {
   const stats = { trianglesBefore: 0, trianglesAfter: 0, maxErrorM: 0, rejected: 0 };
   for (const t of tiles) {
-    const heightAt = (i: number) => t.positions[3 * i + 1]!;
+    const step = t.heightStep ?? 1, heightAt = (i: number) => t.positions[3 * i + 1]! * step;
     for (const [key, old] of Object.entries(t.indices)) {
       const stride = Number(key), twice = 2 * stride;
       const active = new Uint8Array(t.gridVertices);

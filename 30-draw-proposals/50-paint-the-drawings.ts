@@ -39,7 +39,7 @@ import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
-import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted } from "@show-the-ground/45-paint-the-overlay";
+import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted, layerIsReached } from "@show-the-ground/45-paint-the-overlay";
 import { CUT_LAYER, CUT_PX } from "@show-the-ground/40-drape-the-ortho";
 import { CUSTOM_TYPE_ID, asShown } from "@vote-on-proposals/10-define-proposal-types";
 import { onSolidBases, solidBases, type SolidBase } from "./55-raise-the-objects";
@@ -208,8 +208,8 @@ export class DrawingPainter {
     this.painted = next;
     this.layers.forEach((spec, i) => {
       let layer = this.ground.overlay.layers.get(spec.name);
-      // a layer not made yet is made once a change reaches it (its texels are not known before: a generous margin)
-      if (!layer && !needsRepaint(spec.bounds, this.holes[i]!, dirty, 0)) return;
+      // a layer not made yet is made once a change reaches it, a stroke's spill included (45's layerIsReached)
+      if (!layer && !layerIsReached(spec.bounds, this.holes[i]!, dirty)) return;
       const made = !layer;
       layer ??= this.ground.overlay.layer(spec.name, 4096, spec.bounds);
       const pad = DIRTY_PAD_PX / layer.pxPerM;
