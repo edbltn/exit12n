@@ -270,8 +270,9 @@ body[data-one-bar] .camera-tip .nowrap { white-space: normal; }   /* beside an i
 /* ── the joint view on a phone (Eric, 11/21: "The multi-selection linked proposal doesn't have enough info on mobile"): the sheet shows
    the vote-for-all button, every member (one row: pin, name, count, mark, switch) and their total, as tall as that and no taller than
    the peek's 60 vh; more members than fit scroll inside, the sheet does not grow. The button is the bar's height and the sheet's width
-   (the rule for a view's buttons above makes every .btn of a .pane-actions the bar's square) ── */
-#rail[data-panel] #joint-vote .btn.wide { width: 100%; min-width: 0; padding: 0 var(--space-3); }
+   (the rule for a view's buttons above makes every .btn of a .pane-actions the bar's square). Sign in with Google too, at every width:
+   as a square it read "wit" (Eric, 11/22) ── */
+#rail[data-panel] :is(#joint-vote, #sign-in-action) .btn.wide { width: 100%; min-width: 0; padding: 0 var(--space-3); }
 @media (max-width: 699px) {
   #rail[data-panel][data-detent="peek"][data-view="joint"] .panel-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   #joint-view .pane-row-with-action > .pane-row[data-kind] .mark { min-width: 0; }

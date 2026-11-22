@@ -35,3 +35,19 @@ export function rotateTheVoter(): string {
   try { localStorage.setItem(KEY, id); } catch { /* retained for this page */ }
   return id;
 }
+
+/** What says who this browser is: its id, its session, the name it chose (35-name-the-voter.ts), whether each site
+ *  asked it (80-ask-your-name.ts, `exit12n.name.asked.<area>`) and admin mode (85-clear-up-as-admin.ts). */
+const IDENTITY_KEYS = [KEY, SESSION_KEY, "exit12n.name", "exit12n.admin.on"];
+const IDENTITY_PREFIX = "exit12n.name.";
+/** Log out (Eric, 11/22): forget who this browser is, so its next load is a new visitor's (a new voter id, the anonymous
+ *  default). Nothing on the server is touched: what this browser placed and voted stays, under the name it had. The
+ *  page's other settings (layers, camera, hints) stay too. */
+export function forgetThisBrowser(): void {
+  ephemeralId = null;
+  try {
+    const found: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(IDENTITY_PREFIX)) found.push(k); }
+    for (const k of [...IDENTITY_KEYS, ...found]) localStorage.removeItem(k);
+  } catch { /* storage off: the identity lasted only as long as the page */ }
+}
