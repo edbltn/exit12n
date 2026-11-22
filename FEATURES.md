@@ -750,3 +750,8 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   header, the local stand-in's ?fakeEmail= on a deployed API, an unverified or padded address, a subdomain or a
   look-alike. `is_admin` decides, on the server, on every admin request; the page never grants it. It takes effect the
   moment sign-in is on.
+- The location button on a wide fix (Eric, 11/22: "always go to his location"; an iPad without GPS often answers to
+  within a kilometre): past 300 m (APPROXIMATE_FIX_M) the map is centred on the position all the same and the status
+  line says "Your position is approximate, to within N m: the map is centred on it"; only past 2000 m (VAGUE_FIX_M, 300
+  until then) does it say the fix is too wide. Off the land it still says "You are outside …" and the view stays. The
+  page's own question at opening moves nothing on a wide fix.

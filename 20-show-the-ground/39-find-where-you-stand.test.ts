@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera } from "three";
 import { CameraRig } from "./35-rig-the-camera";
-import { DOUBLE_TAP_MS, LOCATE_GLYPH, LOCATION_OFF, MAGNETIC_DECLINATION_DEG, STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, compassHeading, headingStep, hereGlyph, mapHeadingFor, moveTheFigureTo, sayWhere, standingFrom, tapIs, tellWhere, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
+import { APPROXIMATE_FIX_M, DOUBLE_TAP_MS, LOCATE_GLYPH, sayApproximate, LOCATION_OFF, MAGNETIC_DECLINATION_DEG, STAND_DISTANCE_M, VAGUE_FIX_M, askWhereYouAre, compassHeading, headingStep, hereGlyph, mapHeadingFor, moveTheFigureTo, sayWhere, standingFrom, tapIs, tellWhere, willFlyOnOpen, type GeoLike } from "./39-find-where-you-stand";
 
 const START = { x: -86, y: -86, headingDeg: 34, distance: 100 };
 const RIVERSIDE_START = { x: 293, y: 472, headingDeg: 209, distance: 650 };
@@ -189,5 +189,28 @@ describe("the location button and the blue figure", () => {
       expect(Math.hypot(rig.pose.x - 93.7, rig.pose.y - -86.4)).toBeLessThan(1);
       expect(Math.hypot(rig.target.x - 93.7, rig.target.y - -86.4)).toBeLessThan(1);
     }
+  });
+});
+
+
+describe("a wide fix is centred on anyway, said to be approximate (Eric, 11/22: the location button always goes to him)", () => {
+  it("the bounds: approximate past 300 m, too wide only past 2000 m", () => {
+    expect(APPROXIMATE_FIX_M).toBe(300);
+    expect(VAGUE_FIX_M).toBe(2000);
+  });
+  it("a close fix on the land: the camera moves there, nothing said", () => {
+    expect(standingFrom({ fix: { lat: 20, lon: 30, accuracyM: 12 } }, toLocal, inside, START)).toEqual({ kind: "here", pose: { x: 30, y: 20, headingDeg: 34, distance: 100 } });
+  });
+  it("a wide fix (an iPad without GPS, 1200 m): the camera moves there too, and the notice says it is approximate", () => {
+    const s = standingFrom({ fix: { lat: 20, lon: 30, accuracyM: 1200 } }, toLocal, inside, START);
+    expect(s).toEqual({ kind: "here", pose: { x: 30, y: 20, headingDeg: 34, distance: 100 }, approximateM: 1200 });
+    expect(sayApproximate(1200)).toBe("Your position is approximate, to within 1200 m: the map is centred on it");
+    expect(standingFrom({ fix: { lat: 20, lon: 30, accuracyM: APPROXIMATE_FIX_M } }, toLocal, inside, START)).not.toHaveProperty("approximateM");
+  });
+  it("too wide (past 2000 m), or off the map: today's line, and the view stays", () => {
+    const wide = standingFrom({ fix: { lat: 0, lon: 0, accuracyM: 2500 } }, toLocal, inside, START);
+    expect(wide).toEqual({ kind: "vague", accuracyM: 2500 });
+    expect(sayWhere(wide as { kind: "vague"; accuracyM: number }, "Exit 12N")).toBe("Your phone can place you only to within 2500 m, too wide to centre the map on you");
+    expect(standingFrom({ fix: { lat: 500, lon: 0, accuracyM: 1200 } }, toLocal, inside, START)).toEqual({ kind: "outside" });
   });
 });
