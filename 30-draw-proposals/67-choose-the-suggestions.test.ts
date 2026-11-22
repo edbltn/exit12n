@@ -51,6 +51,16 @@ describe("the vote suggestion is drawn at random (Eric, 11/21: \"If it's a vote 
   });
 });
 describe("chooseSuggestions, the rest", () => {
+  it("gives the vote an open that calls the host's open once with the proposal's id, and the move none (Eric, 11/21)", async () => {
+    const open = vi.fn();
+    const [s] = chooseSuggestions({ ...make(), open, visible: [{ id: "b", name: "Tree", votes: 3 }] });
+    await s?.open?.();
+    expect(open).toHaveBeenCalledOnce(); expect(open).toHaveBeenCalledWith("b");
+    expect(s).not.toHaveProperty("locate");
+    const [move] = chooseSuggestions({ ...make(), open, currentAreaIds: [], areas: [{ id: "n", name: "Next", proposalIds: ["b"], distanceM: 20 }] });
+    expect(move?.kind).toBe("go-elsewhere"); expect(move?.open).toBeUndefined();
+    expect(chooseSuggestions({ ...make(), visible: [{ id: "b", name: "Tree", votes: 3 }] })[0]?.open).toBeUndefined();   // a host with no open offers none
+  });
   it("visits a different proposal-bearing indexed area only when none is visible", async () => {
     const input = { ...make(), currentAreaIds: ["here"], areas: [{ id: "here", name: "Here", proposalIds: ["a"], distanceM: 0 }, { id: "empty", name: "Empty", proposalIds: [], distanceM: 1 }, { id: "next", name: "Next", proposalIds: ["b"], distanceM: 20 }] };
     const [s] = chooseSuggestions(input); expect(s?.kind).toBe("go-elsewhere"); expect(s?.against).toBeUndefined(); expect(s).toMatchObject({ name: "Next", title: "Move to a hotspot 20 m away" }); await s?.run(); expect(input.visitArea).toHaveBeenCalledWith("next");

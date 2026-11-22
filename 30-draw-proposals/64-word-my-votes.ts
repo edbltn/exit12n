@@ -85,10 +85,11 @@ export function markWords(mark: MyMark): string {
  *  words (a screen reader and the hover); with the flag (`FEATURES.conditionalMarker`, on for Exit 12N since the pins
  *  of 2026-11-21) the pin's own mark for it, a + in a circle's outline, stands before the word, so the two agree. */
 const COND_RING = `<svg class="cond-ring" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 4v6M4 7h6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-export function markHtml(mark: MyMark, circle: boolean): string {
+export function markHtml(mark: MyMark, circle: boolean, linked = 1): string {
   if (mark.kind === "none") return "";
   if (mark.kind === "direct") return `<span class="mark direct" title="${markWords(mark)}" aria-label="${markWords(mark)}">${mark.dir === 1 ? "for" : "against"}</span>`;
-  return `<span class="mark conditional${circle ? " circle" : ""}" title="${markWords(mark)}" aria-label="${markWords(mark)}">${circle ? COND_RING : ""}linked</span>`;
+  const words = `${linked === 1 ? "1 linked vote" : `${linked} linked votes`}. ${markWords(mark)}`;   // the number of linked votes behind the mark (Eric, 11/21: "(+) 1 linked")
+  return `<span class="mark conditional${circle ? " circle" : ""}" title="${words}" aria-label="${words}">${circle ? COND_RING : ""}${linked} linked</span>`;
 }
 
 const countOf = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
@@ -104,11 +105,11 @@ export function placedOf(myPhase: number | undefined): { placements: number; pha
   return { placements: phase, phase };
 }
 
-export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark; typeId?: string }
+export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark; typeId?: string; linked?: number }
 /** One of my proposals, or one of the selected, as the system's proposal row (78): a button that opens it, its swatch,
  *  name and count, my mark after the count, and at most one small control after the row. */
 const rowHtml = (r: MemberRow, circle: boolean, actionHtml = "") =>
-  proposalRow({ cls: "member-open", attrs: `data-open="${escapeHtml(r.id)}" data-member="${escapeHtml(r.id)}" title="Open it"`, color: r.color, pinHtml: r.typeId ? rowPin(r.typeId) : undefined, name: r.name, count: countOf(r.net), markHtml: markHtml(r.mark, circle), actionHtml });
+  proposalRow({ cls: "member-open", attrs: `data-open="${escapeHtml(r.id)}" data-member="${escapeHtml(r.id)}" title="Open it"`, color: r.color, pinHtml: r.typeId ? rowPin(r.typeId) : undefined, name: r.name, count: countOf(r.net), markHtml: markHtml(r.mark, circle, r.linked), actionHtml });
 
 /** The joint view: the selection of two or more proposals as one thing, in the panes' system. The view's one primary
  *  action, "Vote for all together", casts a conditional + on every member (a ghost: it counts once one of them is on the

@@ -17,8 +17,8 @@ export interface SuggestionInput {
   /** Cast my vote on a proposal the way its own buttons do: + (1) or − (−1). */
   vote(id: string, dir: 1 | -1): void | Promise<void>;
   visitArea(id: string): void | Promise<void>;
-  /** Fly the camera to a proposal (a vote suggestion's location button). */
-  locate?(id: string): void | Promise<void>;
+  /** Open a proposal as a row of the Top list does: its view, the object selected, the camera there (a vote suggestion's Open proposal button). */
+  open?(id: string): void | Promise<void>;
   takeInstead(mineId: string, targetId: string): void | Promise<void>;
   link(mineId: string, targetId: string): void | Promise<void>;
 }
@@ -38,7 +38,7 @@ export function chooseSuggestions(input: SuggestionInput): Suggestion[] {
   // so that one random value always means the same proposal); the held pick stays while it is eligible.
   const eligible = [...input.visible].filter(p => !p.alreadyVoted && !dismissed.has(`vote:${p.id}`)).sort((a, b) => a.id.localeCompare(b.id));
   const pick = eligible.find(p => p.id === input.heldId) ?? eligible[Math.min(eligible.length - 1, Math.floor(input.random() * eligible.length))];
-  if (pick) push({ id: `vote:${pick.id}`, kind: "vote-in-view", name: pick.name, votes: pick.votes, title: `Vote on ${pick.name}`, body: "A proposal in view that you have not voted on. + backs it, − is against it.", actionLabel: "Add my vote", proposalIds: [pick.id], run: () => input.vote(pick.id, 1), against: () => input.vote(pick.id, -1), ...(input.locate ? { locate: () => input.locate!(pick.id) } : {}) });
+  if (pick) push({ id: `vote:${pick.id}`, kind: "vote-in-view", name: pick.name, votes: pick.votes, title: `Vote on ${pick.name}`, body: "A proposal in view that you have not voted on. + backs it, − is against it.", actionLabel: "Add my vote", proposalIds: [pick.id], run: () => input.vote(pick.id, 1), against: () => input.vote(pick.id, -1), ...(input.open ? { open: () => input.open!(pick.id) } : {}) });
   else if (!input.visible.length) {
     const area = [...input.areas].filter(a => a.proposalIds.length && !input.currentAreaIds.includes(a.id) && !dismissed.has(`area:${a.id}`)).sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id))[0];
     if (area) push({ id: `area:${area.id}`, kind: "go-elsewhere", name: area.name, title: `Move to a hotspot ${farDistanceWords(area.distanceM)} away`, body: "There are no proposals in view. Move to another part of the map where neighbours have proposed changes.", actionLabel: "Go there", proposalIds: [...area.proposalIds], run: () => input.visitArea(area.id) });
