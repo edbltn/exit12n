@@ -214,3 +214,47 @@ describe("a wide fix is centred on anyway, said to be approximate (Eric, 11/22: 
     expect(standingFrom({ fix: { lat: 500, lon: 0, accuracyM: 1200 } }, toLocal, inside, START)).toEqual({ kind: "outside" });
   });
 });
+
+describe("Eric at W 116th St and Riverside Drive (11/22, 40.8094, -73.9654): the point through the real map", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { LocalMetres } = await import("./10-measure-in-metres");
+  const { Region } = await import("./25-mark-the-region");
+  const region = Region.fromFile(JSON.parse(readFileSync(new URL("../10-fetch-the-ground/data/region.json", import.meta.url), "utf8")));
+  const grid = JSON.parse(readFileSync(new URL("../10-fetch-the-ground/data/heights.json", import.meta.url), "utf8"));
+  const local = new LocalMetres(grid.origin);
+  const toLocal = (lat: number, lon: number) => local.toLocal(lat, lon);
+  const at116 = (accuracyM: number) => ({ fix: { lat: 40.8094, lon: -73.9654, accuracyM } });
+  it("is on the land the page draws and places on (tier 1, the neighbourhood)", () => {
+    const [x, y] = toLocal(40.8094, -73.9654);
+    console.info("116th and Riverside in local metres", x, y, "tier", region.tierAt(x!, y!));
+    expect(region.contains(x!, y!)).toBe(true);
+  });
+  it("a close fix there moves the camera; a wide one (as an iPad gives) now does too, said to be approximate", () => {
+    const contains = (x: number, y: number) => region.contains(x, y);
+    expect(standingFrom(at116(20), toLocal, contains, START).kind).toBe("here");
+    const wide = standingFrom(at116(1200), toLocal, contains, START);
+    expect(wide.kind === "here" && wide.approximateM).toBe(1200);
+  });
+  it("clearly outside (40.80, -73.99): outside, and the view stays", () => {
+    expect(standingFrom({ fix: { lat: 40.80, lon: -73.99, accuracyM: 20 } }, toLocal, (x, y) => region.contains(x, y), START)).toEqual({ kind: "outside" });
+    expect(standingFrom({ fix: { lat: 40.80, lon: -73.99, accuracyM: 1500 } }, toLocal, (x, y) => region.contains(x, y), START, (x, y) => region.nearestInside(x, y))).toEqual({ kind: "outside" });
+  });
+  it("a fix whose centre falls just off the drawn area (100 m south-west of him, to within 150 m): centred on the nearest point inside, said to be approximate", () => {
+    const [x, y] = toLocal(40.8094, -73.9654);
+    const off = local.toLatLon(x! - 0.487 * 170, y! - 0.874 * 170);   // 170 m south-west: 100 m out past the edge
+    const s = standingFrom({ fix: { lat: off.lat, lon: off.lon, accuracyM: 150 } }, toLocal, (px, py) => region.contains(px, py), START, (px, py) => region.nearestInside(px, py));
+    const [ox, oy] = toLocal(off.lat, off.lon);
+    expect(region.contains(ox!, oy!)).toBe(false);
+    expect(s.kind).toBe("here");
+    if (s.kind !== "here") return;
+    expect(region.contains(s.pose.x, s.pose.y)).toBe(true);
+    expect(s.approximateM).toBe(150);
+    // its circle not reaching the drawn area (to within 20 m): outside, as before
+    expect(standingFrom({ fix: { lat: off.lat, lon: off.lon, accuracyM: 20 } }, toLocal, (px, py) => region.contains(px, py), START, (px, py) => region.nearestInside(px, py))).toEqual({ kind: "outside" });
+  });
+  it("placing there is allowed on the page: Place here at his point is on the land (inRegion)", async () => {
+    const { pickWhereTheFigureStands } = await import("@draw-proposals/16-place-where-the-figure-stands");
+    const [x, y] = toLocal(40.8094, -73.9654);
+    expect(pickWhereTheFigureStands({ x: x!, y: y! }, { toLatLon: (a, b) => local.toLatLon(a, b), heightAt: () => 10, tierAt: (a, b) => region.tierAt(a, b) }).inRegion).toBe(true);
+  });
+});
