@@ -352,7 +352,12 @@ class PostgresStore(SqlStore):
         super().__init__(count_by)
         from psycopg.rows import dict_row
         from psycopg_pool import ConnectionPool
-        self.pool = ConnectionPool(dsn, min_size=1, max_size=max_connections, kwargs={"row_factory": dict_row}, open=True)
+        # `check`: a connection is asked whether it still answers as it is handed out, and one that does not is thrown
+        # away for a new one. The database's side of an idle connection goes away during a quiet spell (the instance
+        # is kept, its processor is not), and the first call after it was a 500 ("server closed the connection
+        # unexpectedly"): every 500 the production API answered from 11/8 to 11/20.
+        self.pool = ConnectionPool(dsn, min_size=1, max_size=max_connections, kwargs={"row_factory": dict_row}, open=True,
+                                   check=ConnectionPool.check_connection)
         try:
             self.migrate()
         except BaseException:
