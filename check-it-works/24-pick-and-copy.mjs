@@ -3,7 +3,7 @@
 //   Votes on mine (Eric, 2026-11-04: − is a downvote, + an upvote): on a fresh drawing of mine the + is pressed and the
 //     − reads "−", titled "Vote against" (no "Remove" anywhere, no hint row); − sets my vote to −1 in the API and, with
 //     no + left, hides it with the notice "Hidden: your + is gone." and Undo puts my +1 back and shows it; + pressed
-//     again asks "Remove your vote?" (Remove / Keep, in the card): Keep leaves it, Remove takes my vote to 0 (hidden, the same notice); with someone else's + on it, − switches (− pressed, + not,
+//     again asks "Remove your vote?" (an are-you-sure pop-up over the map: Keep / Remove): Keep leaves it, Remove takes my vote to 0 (hidden, the same notice); with someone else's + on it, − switches (− pressed, + not,
 //     still on the map) and − again takes my vote back.
 //   Votes on theirs: on someone else's drawing + casts +1, − then switches to −1, − again clears it.
 //   Overlap: two drawings put down on the same spot, a click there opens a list at the pointer naming both (type,
@@ -406,11 +406,11 @@ try {
     await selectCard(pair.a);
     // the + asks first (Eric, 2026-11-21): "Remove your vote?"; Keep leaves my + as it was, Remove takes it back
     await page.click("#draw-card #cast-up");
-    log.asked = await page.evaluate(() => ({ words: document.getElementById("remove-vote-ask")?.textContent, yes: document.getElementById("remove-vote-yes")?.textContent, no: document.getElementById("remove-vote-no")?.textContent }));
-    await page.click("#draw-card #remove-vote-no");
-    log.kept = (await castIs({ up: "true", down: "false" })) && !(await page.evaluate(() => !!document.getElementById("remove-vote-ask")));
+    log.asked = await page.evaluate(() => ({ words: document.getElementById("sure-question")?.textContent, yes: document.getElementById("sure-yes")?.textContent, no: document.getElementById("sure-no")?.textContent }));
+    await page.click("#sure-no");
+    log.kept = (await castIs({ up: "true", down: "false" })) && !(await page.evaluate(() => !!document.getElementById("sure")));
     await page.click("#draw-card #cast-up");
-    await page.click("#draw-card #remove-vote-yes");
+    await page.click("#sure-yes");
     log.notice2 = await noticeNow();
     await rowUntil("my + taken back", pair.a, (r) => myVote(r) === 0 && r.votes.length === 0);
     log.hidden2 = (await onMap(pair.a)) === false;

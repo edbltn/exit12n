@@ -288,6 +288,16 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .name-chip .word { overflow: hidden; text-overflow: ellipsis; }
 .name-chip .initials { display: none; }
 
+/* the are-you-sure pop-up (82-ask-are-you-sure.ts): centred over the map on a desk and a phone, above the sheet (--z-modal),
+   the page dimmed behind it; its two worded buttons are the bar's button height and as wide as their word and padding */
+.sure-backdrop { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 1); display: flex; align-items: center; justify-content: center; padding: var(--float-gutter); box-sizing: border-box;
+  background: color-mix(in srgb, var(--paper) 55%, transparent); --bar-square: 32px; }
+.sure { width: min(340px, 100%); box-sizing: border-box; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--font-secondary); line-height: 1.45; }
+.sure-question { margin: 0; font-size: var(--font-title); line-height: 1.3; font-weight: var(--weight-strong); color: var(--ink-strong); }
+.sure-line { margin: 0; color: var(--ink); }
+.sure-actions { display: flex; gap: var(--space-2); }
+.sure-actions .textbtn { flex: 1 1 auto; min-width: max-content; height: var(--bar-square, 32px); padding: 0 var(--space-3); }
+
 /* the About plate (85-credit-the-sources.ts): the map's sources over the middle of the map, behind the toolbar's ⓘ;
    the card hierarchy's sizes (title 15, body 13, captions 11, 12 px padding, an 8/12 rhythm), a hairline only under the title */
 .about-plate { position: absolute; left: calc((100% - var(--panel-rail) - 2 * var(--float-gutter)) / 2); top: 50%; transform: translate(-50%, -50%);
