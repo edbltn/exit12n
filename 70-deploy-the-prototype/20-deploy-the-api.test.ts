@@ -138,10 +138,23 @@ describe("the sign-in settings the API deploy passes", () => {
     expect(bad.deployed).toBe(false);
   });
 
+  it("passes the admin domains once accounts are on (Eric, 11/22: every verified sphericalharmonics.org address): lower-cased, joined by semicolons", () => {
+    const a = deploy("production", { ...ON, EXIT12N_ACCOUNTS_SESSION_SECRET: "exit12n-session-secret", EXIT12N_ADMIN_DOMAINS: " SphericalHarmonics.org " });
+    expect(a.status, a.stderr).toBe(0);
+    expect(a.env.EXIT12N_ADMIN_DOMAINS).toBe("sphericalharmonics.org");
+    expect(a.stdout).toMatch(/1 admin domain/);
+    for (const bad of ["*.sphericalharmonics.org", "sphericalharmonics.org.", "eric@sphericalharmonics.org", "spherical harmonics=org"]) {
+      const b = deploy("production", { ...ON, EXIT12N_ACCOUNTS_SESSION_SECRET: "exit12n-session-secret", EXIT12N_ADMIN_DOMAINS: bad });
+      expect(b.status, bad).not.toBe(0);
+      expect(b.deployed).toBe(false);
+    }
+    expect(deploy("staging", ON).env).not.toHaveProperty("EXIT12N_ADMIN_DOMAINS");   // unset, no domain makes an admin
+  });
+
   it("passes none of it while accounts are off: production and Riverside with the tenant set, staging with half of it", () => {
-    for (const a of [deploy("production", { ...ON, EXIT12N_ADMIN_EMAILS: "boss@example.org" }), deploy("riverside", ON), deploy("staging", { AUTH0_DOMAIN: ON.AUTH0_DOMAIN, EXIT12N_ADMIN_EMAILS: "boss@example.org" })]) {
+    for (const a of [deploy("production", { ...ON, EXIT12N_ADMIN_EMAILS: "boss@example.org", EXIT12N_ADMIN_DOMAINS: "sphericalharmonics.org" }), deploy("riverside", ON), deploy("staging", { AUTH0_DOMAIN: ON.AUTH0_DOMAIN, EXIT12N_ADMIN_EMAILS: "boss@example.org" })]) {
       expect(a.status, a.stderr).toBe(0);
-      for (const name of AUTH0) expect(a.env).not.toHaveProperty(name);
+      for (const name of [...AUTH0, "EXIT12N_ADMIN_DOMAINS"]) expect(a.env).not.toHaveProperty(name);
       expect(names(a)).not.toContain("AUTH0_CLIENT_SECRET");
     }
   });

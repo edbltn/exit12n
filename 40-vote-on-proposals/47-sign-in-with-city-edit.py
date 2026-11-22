@@ -138,7 +138,19 @@ def logout_url(return_to: str) -> str | None:
     configured = _env(ENV_LOGOUT_RETURN)
     if not configured:
         return None
-    return f"https://{domain()}/v2/logout?{urlencode({'client_id': client_id(), 'returnTo': return_to or configured})}"
+    # Auth0 compares returnTo with the application's Allowed Logout URLs: the origin and path only, never the page's query
+    # or fragment (Eric, 11/22); a page that is not an absolute address (safe_return_to's "/") goes to the configured one
+    back = _origin_and_path(return_to) or _origin_and_path(configured)
+    if not back:
+        return None
+    return f"https://{domain()}/v2/logout?{urlencode({'client_id': client_id(), 'returnTo': back})}"
+
+
+def _origin_and_path(raw: str | None) -> str | None:
+    parts = urlsplit((raw or "").strip())
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    return f"{parts.scheme}://{parts.netloc.lower()}{parts.path or '/'}"
 
 
 def safe_return_to(raw: str | None, allowed_origins: list[str]) -> str:
@@ -210,9 +222,10 @@ def verified_google_email(claims: dict) -> str | None:
     if not str(claims.get("sub") or "").startswith(GOOGLE_SUBJECT) or claims.get("email_verified") is not True:
         return None
     # plain ASCII only: lower() folds a few other letters onto ASCII ones (the Kelvin sign onto k), and an admin is found by this string
-    if not isinstance(email, str) or len(email) > 254 or not email.isascii() or not EMAIL.match(email.strip()):
+    # and taken as it came: an address with space around it is refused, not trimmed into one that matches (Eric, 11/22)
+    if not isinstance(email, str) or len(email) > 254 or not email.isascii() or email != email.strip() or not EMAIL.fullmatch(email):
         return None
-    return email.strip().lower()
+    return email.lower()
 
 
 def admin_emails() -> frozenset[str]:
@@ -221,9 +234,40 @@ def admin_emails() -> frozenset[str]:
     return frozenset(e.lower() for e in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_EMAILS)) if e)
 
 
+ENV_ADMIN_DOMAINS = "EXIT12N_ADMIN_DOMAINS"
+DOMAIN = __import__("re").compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
+
+
+def admin_domains() -> frozenset[str]:
+    """The domains whose every verified Google address is an admin (Eric, 11/22: production's is sphericalharmonics.org):
+    EXIT12N_ADMIN_DOMAINS, separated like the list, lower-cased, a leading @ allowed. An entry that is not a plain domain
+    (a wildcard, a stray character) counts for nothing. Unset, no domain makes an admin."""
+    found = (d.lower().removeprefix("@") for d in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_DOMAINS)) if d)
+    return frozenset(d for d in found if DOMAIN.match(d))
+
+
+def _kept_email(user: dict) -> str | None:
+    """The account's kept address, read again as strictly as `verified_google_email` wrote it (one @, plain ASCII, lower
+    case, no space), or None. Its domain is everything after that one @, compared whole, never by suffix."""
+    email = user.get("email")
+    if not isinstance(email, str) or not email.isascii() or email != email.strip().lower() or email.count("@") != 1 or not EMAIL.fullmatch(email):
+        return None
+    return email
+
+
 def is_admin(user: dict | None) -> bool:
-    """A signed-in account whose kept (verified, Google) address is on the list. Asked on every admin request."""
-    return bool(user and user.get("kind") == "account" and user.get("email") and user["email"] in admin_emails())
+    """The one place that decides, on the server, on every admin request (Eric, 11/22 10:13): a signed-in account that
+    signed in with Google (its subject; the local stand-in, never on Cloud Run, has its own subjects) and whose kept address
+    (written only from a sign-in Google marked verified: `verified_google_email`) is on EXIT12N_ADMIN_EMAILS or at one of
+    EXIT12N_ADMIN_DOMAINS exactly. A name, a typed address, a header or a password sign-up never is."""
+    if not user or user.get("kind") != "account":
+        return False
+    if not str(user.get("subject") or "").startswith(GOOGLE_SUBJECT) and not fake_enabled():
+        return False
+    email = _kept_email(user)
+    if email is None:
+        return False
+    return email in admin_emails() or email.rpartition("@")[2] in admin_domains()
 
 
 # Durable sessions: only random secrets travel to the browser; only their hashes are kept.
