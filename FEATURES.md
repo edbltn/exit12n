@@ -753,5 +753,7 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
 - The location button on a wide fix (Eric, 11/22: "always go to his location"; an iPad without GPS often answers to
   within a kilometre): past 300 m (APPROXIMATE_FIX_M) the map is centred on the position all the same and the status
   line says "Your position is approximate, to within N m: the map is centred on it"; only past 2000 m (VAGUE_FIX_M, 300
-  until then) does it say the fix is too wide. Off the land it still says "You are outside …" and the view stays. The
-  page's own question at opening moves nothing on a wide fix.
+  until then) does it say the fix is too wide. A fix whose centre falls just off the drawn area but whose circle reaches
+  it (Eric was refused at W 116th St and Riverside Drive, 70 m inside the south-west edge) is centred on the nearest
+  point inside, also said to be approximate. Off the drawn area beyond the fix's reach it still says "You are outside …"
+  and the view stays. The page's own question at opening moves nothing on such a fix.

@@ -800,3 +800,11 @@ def test_a_signed_in_visitor_and_an_admin_count_turns_the_same_way(tmp_path, mon
     assert c.put(f"/api/submissions/{b['id']}/placement", json={"active": False}, headers=h).status_code == 200; turns.append(me_phase(c, h))
     assert c.put(f"/api/submissions/{b['id']}/placement", json={"active": True}, headers=h).status_code == 200; turns.append(me_phase(c, h))
     assert turns == [1, 1, 2, 1, 2] and [a["phase"], b["phase"]] == [0, 1]
+
+
+def test_a_proposal_at_116th_and_riverside_is_accepted(tmp_path, monkeypatch):
+    """Eric, 11/22: he stood at W 116th St and Riverside Drive (40.8094, -73.9654: local x -367.6, y -918.4) and must be
+    able to place there. The server keeps no rule of where; it takes it."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    r = c.post("/api/submissions", json={**SUB, "id": "sub-116th-rd", "coords": [[-367.6, -918.4, 12.0]]}, headers={"X-Voter-Id": "voter-eric-116"})
+    assert r.status_code == 201, r.text

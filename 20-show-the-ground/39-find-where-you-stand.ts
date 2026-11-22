@@ -15,7 +15,9 @@
 //
 // A wide fix (Eric, 2026-11-22: "always go to his location"; an iPad without GPS often answers to within a kilometre):
 // the button centres the map on it all the same and says the position is approximate; only past VAGUE_FIX_M (2 km) does
-// it say the fix is too wide. The page's own question at opening still moves nothing on a wide fix.
+// it say the fix is too wide. A fix whose centre falls just off the drawn area but whose circle reaches it (Eric, 11/22,
+// refused at W 116th St and Riverside Drive, 70 m inside the edge) is centred on the nearest point inside, also said to
+// be approximate. The page's own question at opening still moves nothing on such a fix.
 //
 // And which way the visitor faces (Eric, 2026-11-16): a double tap on the same button turns the compass on. The map
 // then turns so that what is ahead of the phone is up, and keeps turning with the phone, until the button is tapped
@@ -69,14 +71,21 @@ export function askWhereYouAre(geo: GeoLike | undefined = typeof navigator === "
 
 /** What the answer means for the view: over the visitor inside the area (the area's first-view heading, at a walking
  *  distance), or why not. `toLocal` and `contains` are the ground's (lat/lon to local metres; whether a local point is on the board). */
-export function standingFrom(result: GeoResult, toLocal: (lat: number, lon: number) => readonly number[], contains: (x: number, y: number) => boolean, start: Pose): Standing {
+export function standingFrom(result: GeoResult, toLocal: (lat: number, lon: number) => readonly number[], contains: (x: number, y: number) => boolean, start: Pose,
+  nearestInside?: (x: number, y: number) => { x: number; y: number; outsideM: number } | null): Standing {
   if ("error" in result) return { kind: result.error };
   const { fix } = result;
   if (fix.accuracyM > VAGUE_FIX_M) return { kind: "vague", accuracyM: fix.accuracyM };
-  const [x = 0, y = 0] = toLocal(fix.lat, fix.lon);
-  if (!contains(x, y)) return { kind: "outside" };
+  let [x = 0, y = 0] = toLocal(fix.lat, fix.lon), snapped = false;
+  if (!contains(x, y)) {
+    // the fix's centre is off the drawn area, but its circle reaches it (Eric, 11/22, at W 116th St and Riverside Drive,
+    // 70 m inside the edge): the nearest point inside, said to be approximate; a circle that does not reach is outside
+    const near = nearestInside?.(x, y);
+    if (!near || near.outsideM > fix.accuracyM) return { kind: "outside" };
+    [x, y, snapped] = [near.x, near.y, true];
+  }
   const pose = { x, y, headingDeg: start.headingDeg, distance: Math.min(start.distance, STAND_DISTANCE_M) };
-  return fix.accuracyM > APPROXIMATE_FIX_M ? { kind: "here", pose, approximateM: fix.accuracyM } : { kind: "here", pose };
+  return fix.accuracyM > APPROXIMATE_FIX_M || snapped ? { kind: "here", pose, approximateM: fix.accuracyM } : { kind: "here", pose };
 }
 
 /** The status line for a fix the map was centred on although it is wide. */
@@ -290,7 +299,7 @@ const FINDING = "Finding where you are…";
  *  One tap finds the visitor; two turn the compass on (see the head of this file). `mark` is what stands where the
  *  visitor is: a person, or a pin where the camera's figure is the person on the map (73). Returns the button. */
 export function standWhereYouStand(app: App, ground: Ground, opening: Promise<GeoResult>, placeName: string, mark: "person" | "pin" = "person"): HTMLButtonElement {
-  const standing = (r: GeoResult) => standingFrom(r, (lat, lon) => ground.grids.toLocal(lat, lon), (x, y) => ground.region.contains(x, y), ground.start);
+  const standing = (r: GeoResult) => standingFrom(r, (lat, lon) => ground.grids.toLocal(lat, lon), (x, y) => ground.region.contains(x, y), ground.start, (x, y) => ground.region.nearestInside(x, y));
   const button = document.createElement("button");
   const bar = ground.controls.bar; // the one bar: the button is the last of the map's cluster
   button.type = "button"; button.className = bar ? "map-button" : "dock-button icon"; button.id = "locate";
