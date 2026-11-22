@@ -30,9 +30,9 @@ export const BAR_CAP = 390;
 /** City Edit's mark, wide to tall: four columns of cells by two rows, 72 by 40. */
 export const LOGO_ASPECT = 72 / 40;
 const SMALLEST_SQUARE = 32;
-/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 6 px between, "Add" at 13 px (about 26 px)
- *  and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
-const ADD_WITH_WORD = 64;
+/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 4 px between, "Add" at the body size (15 px:
+ *  three letters of 9 px) and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
+const ADD_WITH_WORD = 18 + 4 + 27 + 2 * 8;
 export const addShowsItsWord = (rectangleWidth: number): boolean => rectangleWidth >= ADD_WITH_WORD;
 /** The bar's inside padding, and the screen's margin beside it (a narrow phone has less of both). */
 const PADDING = 8;

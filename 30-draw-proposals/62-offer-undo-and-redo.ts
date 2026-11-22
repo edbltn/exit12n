@@ -11,6 +11,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { DrawingTool } from "./40-keep-the-drawing-state";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 import { GONE, type Outcome } from "./45-remember-the-actions";
+import { PANE_ICONS } from "@show-the-ground/78-build-a-pane";
 
 /** A button's title: what it will undo or redo, or that there is nothing to. */
 export function undoTitle(how: "Undo" | "Redo", label: string | null): string {
@@ -34,8 +35,8 @@ export function refusedWords(how: "undo" | "redo", e: HttpError): string {
  *  pair to the hamburger, where a row is read, not guessed from an arrow. */
 export function undoButtonsHtml(words = false): string {
   const word = (w: string) => (words ? `<span class="word">${w}</span>` : "");
-  return `<button type="button" class="tool icon" id="undo-action" aria-keyshortcuts="Control+Z Meta+Z" aria-label="Undo"><span class="glyph" aria-hidden="true">↶</span>${word("Undo")}</button>`
-    + `<button type="button" class="tool icon" id="redo-action" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" aria-label="Redo"><span class="glyph" aria-hidden="true">↷</span>${word("Redo")}</button>`;
+  return `<button type="button" class="tool icon" id="undo-action" aria-keyshortcuts="Control+Z Meta+Z" aria-label="Undo"><span class="glyph" aria-hidden="true">${PANE_ICONS.undo}</span>${word("Undo")}</button>`
+    + `<button type="button" class="tool icon" id="redo-action" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" aria-label="Redo"><span class="glyph" aria-hidden="true">${PANE_ICONS.redo}</span>${word("Redo")}</button>`;
 }
 
 export class UndoButtons {
