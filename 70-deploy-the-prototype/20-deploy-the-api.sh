@@ -259,9 +259,9 @@ deploy() {
       fi
       callback="${base%/}/api/auth/callback"
     fi
-    env="$env,AUTH0_DOMAIN=$AUTH0_DOMAIN,AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID,AUTH0_REDIRECT_URI=$callback"
+    env="$env|AUTH0_DOMAIN=$AUTH0_DOMAIN|AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID|AUTH0_REDIRECT_URI=$callback"
     secrets="$secrets,AUTH0_CLIENT_SECRET=$AUTH0_CLIENT_SECRET_NAME:latest"
-    [ -z "$ADMIN_EMAILS" ] || env="$env,EXIT12N_ADMIN_EMAILS=$ADMIN_EMAILS"
+    [ -z "$ADMIN_EMAILS" ] || env="$env|EXIT12N_ADMIN_EMAILS=$ADMIN_EMAILS"
     echo "== accounts are on for $ENVIRONMENT: tenant $AUTH0_DOMAIN, a login comes back to $callback, $ADMIN_COUNT admins (allow that callback in the tenant's application)"
   elif [ -n "$SESSION_SECRET_NAME" ]; then
     echo "== accounts stay off on $ENVIRONMENT: a session secret is named but not the tenant (AUTH0_DOMAIN and AUTH0_CLIENT_ID), or the secret is missing"
