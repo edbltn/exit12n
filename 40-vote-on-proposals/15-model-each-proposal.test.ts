@@ -421,7 +421,7 @@ describe("a tree-lined street's trees as the map's: instanced in chunks, each ch
   it("draws every tree once per chunk and level, two draws a chunk and level here, where each tree was two draws of its own", () => {
     const g = laneStrip(kitWithTrees(), coords, 1.5, "add-tree-lined-street", "#3a7");
     const lods: LOD[] = []; g.traverse((o) => { if ((o as LOD).isLOD) lods.push(o as LOD); });
-    expect(lods.length).toBeGreaterThanOrEqual(2); // 400 m in chunks of 150 m
+    expect(lods.length).toBeGreaterThanOrEqual(4); // 400 m in chunks of 75 m
     let trees = 0;
     for (const lod of lods) {
       expect(lod.levels.map((l) => l.distance)).toEqual([0, 100, 300]);

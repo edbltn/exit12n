@@ -145,8 +145,8 @@ export function streetTrees(kit: ModelKit, at: readonly XYZ[], crownM: number): 
   }
   return out;
 }
-/** The side of a chunk of a street's trees (m): the map's own (20/56). */
-export const TREE_CHUNK_M = 150;
+/** The side of a chunk of a street's trees (m): half the map's 150 (20/56), so a chunk's level of detail, measured from its middle, is near each of its trees' own. */
+export const TREE_CHUNK_M = 75;
 
 /** City Edit's decimated levels wind about a third of their faces inside out (the map's 56 found it): each face is
  *  wound the way its normals point and drawn from both sides, as the map's own trees are. */
