@@ -132,14 +132,16 @@ async function oneSize(size) {
 
     // 2. no placing control, and the editor's shortcuts do nothing
     const controls = await ev(page, () => {
-      const names = [...document.querySelectorAll("button, [role=button], input, select, textarea")].filter((e) => e.offsetParent !== null || e.getClientRects().length > 0)
+      // the pins over small proposals are buttons named after them ("Add seating"): they open the card, nothing else
+      const names = [...document.querySelectorAll("button, [role=button], input, select, textarea")].filter((e) => !e.closest(".object-pin") && (e.offsetParent !== null || e.getClientRects().length > 0))
         .map((e) => (e.getAttribute("aria-label") || e.textContent || e.id || "").trim().replace(/\s+/g, " ")).filter(Boolean);
       const tools = document.getElementById("tools")?.children.length ?? 0;
       const editor = ["#draw-card", "#shape-popup", "#mic", ".mic-button", "#undo", "#redo", "[data-tool]", ".preset-menu", "#add-menu"].filter((s) => document.querySelector(s));
-      return { names, tools, editor };
+      const pins = document.querySelectorAll(".object-pin").length;
+      return { names, tools, editor, pins };
     });
     const placing = controls.names.filter((n) => /^(\+|add\b|add proposal|place|draw|undo|redo|copy|paste|delete|edit|move|select several|speak|microphone|mic)/i.test(n));
-    verdict(size, "no placing control", placing.length === 0 && controls.tools === 0 && controls.editor.length === 0, `controls: ${JSON.stringify(controls.names)}${controls.editor.length ? `; editor parts: ${controls.editor}` : ""}`);
+    verdict(size, "no placing control", placing.length === 0 && controls.tools === 0 && controls.editor.length === 0, `controls: ${JSON.stringify(controls.names)} (and ${controls.pins} pins over small proposals)${controls.editor.length ? `; editor parts: ${controls.editor}` : ""}`);
     const before = requests.length;
     const count = await ev(page, () => window.exit12n.tool.submissions().length);
     for (const k of ["Meta+v", "Control+v", "Delete", "Backspace", "Meta+z", "Control+z", "a", "p"]) await page.keyboard.press(k);
@@ -196,6 +198,10 @@ async function oneSize(size) {
     const allowed = new Set(["GET /api/me", "GET /api/submissions", ...(vote ? ["POST /api/submissions/{id}/vote"] : [])]);
     const origins = [...new Set(requests.map((r) => new URL(r.url).origin))];
     verdict(size, "the API calls are production's three routes", routes.every((r) => allowed.has(r)), `${routes.join(", ")} (${apiCalls.length} calls); origins: ${origins.join(", ")}`);
+    // the data files keep their names from build to build: each request names the build, so a republish is never the old data
+    const data = requests.filter((r) => /\/(10-fetch-the-ground|15-scan-the-structures)\/data\//.test(r.url));
+    const builds = [...new Set(data.map((r) => new URL(r.url).searchParams.get("v")))];
+    verdict(size, "every data request names the build", data.length > 0 && builds.length === 1 && !!builds[0], `${data.length} data requests, v = ${builds.join(", ")}`);
     verdict(size, "no console errors", errors.length === 0, errors.slice(0, 5).join(" | "));
 
     // 6. the timing
