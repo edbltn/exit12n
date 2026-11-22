@@ -35,7 +35,7 @@ import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
-import { pressOnOf, routeAPress } from "./46-route-a-press";
+import { pressOnOf, routeAPress, toggledByATap } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
@@ -635,15 +635,21 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function toggleInBox(box: { x0: number; y0: number; x1: number; y1: number }): void {
     tool.toggleIds(boxHits(tool.visible(), box, (x, y) => clientOf(x, y)));
   }
-  /** A modified click or a tap in group mode: toggle the proposal under the point (the topmost one); on empty ground, nothing. */
+  /** A modified click or a tap in group mode: toggle the proposal under the point; on empty ground, nothing. Where several lie
+   *  there (a crowd's pin stands for all of them, an object may stand on a path) each tap takes the next one not yet selected,
+   *  and once all are in it takes the first out (46). */
   function toggleAt(clientX: number, clientY: number): void {
     // a pin first, as a click does; a change to what is there is never one of several (the box leaves them out too)
     const pinned = pins.hitAt(clientX, clientY, lastPressTouch), onPin = pinned ? tool.subs.get(pinned) : undefined;
-    if (onPin) { if (!isChange(onPin)) tool.toggleSelected(onPin.id); return; }
+    if (onPin) {
+      if (isChange(onPin)) return;
+      const crowd = [onPin.id, ...pins.stackedWith(onPin.id)].filter((id) => { const s = tool.subs.get(id); return !!s && !isChange(s); });
+      tool.toggleIds(toggledByATap(crowd, tool.selectedIds()));
+      return;
+    }
     const p = ground.pick(clientX, clientY);
     if (!p) return;
-    const hit = drawingsUnder(clientX, clientY, p)[0];
-    if (hit) tool.toggleSelected(hit.id);
+    tool.toggleIds(toggledByATap(drawingsUnder(clientX, clientY, p).map((s) => s.id), tool.selectedIds()));
   }
   /** A line of mine to change within grabbing distance of a point (Draw path reshapes it rather than drawing over it). */
   function lineOfMineAt(p: Pick): Submission | null {
