@@ -569,7 +569,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - The menu is five named sections in the order a newcomer scans (`68-order-the-menu.ts`): You (one row: my name, with
   Sign in or Account), Make (Add a proposal), See (Top proposals), Colours (the key), Help and about (How to
   move the view, About this map, the download), and the build line last. The list of every proposal left it for Top
-  proposals (All proposals, with the eye that hides one). Select and move, Select several and what shows on the map
+  proposals (All proposals, with the eye that hides one; the menu parks its slot hidden, so 86 shows it when Top proposals takes it, `seatTheListSlot` in 84). Select and move, Select several and what shows on the map
   left it for the bar's second row (below).
 - The bar has two rows (Eric, 11/21: "enlarge City Edit, shrink the buttons to squares"; `71-keep-one-bar.ts`, in the
   top left inside a 390 px cap). City Edit's mark stands across both rows at its aspect ratio; every button is one

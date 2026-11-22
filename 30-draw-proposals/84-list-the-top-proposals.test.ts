@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOP_N, stepThrough, topListHtml, topProposals, rankTopMapProposals, rankSelectProposals } from "./84-list-the-top-proposals";
+import { TOP_N, seatTheListSlot, stepThrough, topListHtml, topProposals, rankTopMapProposals, rankSelectProposals } from "./84-list-the-top-proposals";
 
 type V = { voterId: string; dir: 1 | -1 };
 const sub = (id: string, ups: number, downs: number, createdAt = 0) => ({
@@ -140,5 +140,16 @@ describe("the Top view on a phone (Eric, 11/21: \"show fewer top proposals on mo
     expect(window.match(/top-row-\d+"/g)).toHaveLength(TOP_N);
     expect(window).not.toContain("pane-hint");
     expect(html).toMatch(/<\/div><p class="pane-hint" id="top-where">/);
+  });
+});
+
+describe("the All proposals list's slot in Top proposals (x12-alllist: the menu rebuild left it hidden)", () => {
+  it("is shown when Top proposals takes it, though the menu parks it hidden", () => {
+    const placed: unknown[] = [];
+    const host = { appendChild: (e: unknown) => { placed.push(e); return e; } };
+    const slot = { hidden: true };
+    seatTheListSlot(host, slot);
+    expect(placed).toEqual([slot]);
+    expect(slot.hidden).toBe(false);
   });
 });

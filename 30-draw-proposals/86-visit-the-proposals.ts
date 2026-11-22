@@ -28,7 +28,7 @@ import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, togglePlan, toggleState, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
-import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
+import { rankTopMapProposals, seatTheListSlot, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
 import { AreasOf } from "./69-find-the-areas";
 
 /** Said when a link names a proposal that is no longer on the map (cleared after a while). */
@@ -485,7 +485,7 @@ function wireThePanel(w: PanelWiring): Visits {
   const topHost = Object.assign(document.createElement("div"), { id: "top-view" }), mineHost = Object.assign(document.createElement("div"), { id: "mine-content" }), jointHost = Object.assign(document.createElement("div"), { id: "joint-view" });
   shell.hosts.top.appendChild(topHost); shell.hosts.mine.prepend(mineHost); shell.hosts.joint.appendChild(jointHost); // Mine's list stands before the sign-in row, which 80 appends
   // the list of every proposal leaves the menu for the view that owns it (Eric, 2026-11-21): a section of Top proposals (55 fills the slot)
-  shell.hosts.top.appendChild(chrome.viewSlots.proposals);
+  seatTheListSlot(shell.hosts.top, chrome.viewSlots.proposals); // the menu parks the slot hidden: seating it also shows it
   const colour = (s: Submission) => typeColor(s.typeId);
   const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId, linked: Math.max(1, tools.topMap?.()?.inherited[s.id] ?? 0) });
   const report = (e: unknown, what: string) => app.report(e, what);
