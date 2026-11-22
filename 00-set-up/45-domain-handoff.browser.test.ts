@@ -1,3 +1,6 @@
+// Browser test of the identity handoff between the old origin and exit12n.org: real chromium and webkit, its own API. It is
+// left out of the ordinary vitest run (vite.config.ts) because it starts a browser and servers, which only the headless lock
+// allows: run it inside the lock with  EXIT12N_BROWSER_TESTS=1 npx vitest run 00-set-up/45-domain-handoff.browser.test.ts
 import { createServer, type Server } from 'node:http';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -14,7 +17,7 @@ const payload=(at=Date.now())=>Buffer.from(JSON.stringify({type:'exit12n-handoff
 beforeAll(async () => {
   scratch=mkdtempSync(join(tmpdir(),'exit12n-handoff-'));
   const probe=createServer(); apiPort=await listen(probe); await new Promise<void>(r=>probe.close(()=>r()));
-  const code="import sys,runpy; sys.path.insert(0,'10-fetch-the-ground'); sys.path.insert(0,'40-vote-on-proposals'); sys.path.insert(0,'60-describe-hotspots'); runpy.run_path('00-set-up/05-find-numbered-modules.py'); import uvicorn; from serve_the_votes import app; uvicorn.run(app,host='127.0.0.1',port="+apiPort+",log_level='error')";
+  const code="import sys,runpy; sys.path.insert(0,'10-fetch-the-ground'); sys.path.insert(0,'40-vote-on-proposals'); runpy.run_path('00-set-up/05-find-numbered-modules.py'); import uvicorn; from serve_the_votes import app; uvicorn.run(app,host='127.0.0.1',port="+apiPort+",log_level='error')";
   api=spawn('uv',['run','--no-project','python','-c',code],{env:{...process.env,EXIT12N_DB_PATH:join(scratch,'test.sqlite'),EXIT12N_DATABASE_URL:'',EXIT12N_ENV:'test'},stdio:'ignore'});
   for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${apiPort}/api/health`)).ok)break;}catch{} await new Promise(r=>setTimeout(r,100)); if(i===99)throw new Error('local API did not start');}
   old=createServer((req,res)=>{

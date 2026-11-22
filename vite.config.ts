@@ -60,7 +60,7 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     include: ["**/*.test.ts"],
-    exclude: ["node_modules/**", "dist/**", ".venv/**"],
+    exclude: ["node_modules/**", "dist/**", ".venv/**", ...(process.env.EXIT12N_BROWSER_TESTS === "1" ? [] : ["**/*.browser.test.ts"])], // a browser test starts browsers and servers: only inside the headless lock, with EXIT12N_BROWSER_TESTS=1
     environment: "node",
   },
 }));
