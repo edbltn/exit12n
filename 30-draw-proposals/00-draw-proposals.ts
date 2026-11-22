@@ -33,6 +33,7 @@ import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-a
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { pressOnOf, routeAPress, toggledByATap } from "./46-route-a-press";
@@ -1026,7 +1027,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   await readJoints();
 
   // ── load existing, then keep in step with the room ─────────────────────
-  tool.absorb(await store.list());
+  // The first read is asked until it answers. Who-am-I answered a moment ago, so an answer lost here (a 500, none in
+  // time, a dropped connection) is the moment's trouble, and giving up on it was the whole start lost: "Failed to
+  // start", no tools and no proposals until a reload. A refusal (a 4xx) or a reply that fails its schema still fails it.
+  tool.absorb(await untilItAnswers(() => store.list(), { baseMs: 500, maxMs: 8000, onWake: (wake) => window.addEventListener("online", wake) }));
   chrome.render();
   app.setSubmissions(tool.submissions());
   // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before
