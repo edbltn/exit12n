@@ -222,7 +222,7 @@ async function run(kind, spots) {
     await touchTo("touchStart", x2, y2); for (let i = 1; i <= 6; i++) await touchTo("touchMove", x2, y2 + i * 30); await touchTo("touchEnd", x2, y2 + 180);
     await settled(page);
     const down = await look(page);
-    const ok = openOk && open.rail.box.height > peek.rail.box.height && peek.rail.detent === "peek" && dragged.rail.detent === "open" && down.rail.detent === "peek";
+    const ok = openOk && open.rail.box.height >= peek.rail.box.height - 1 /* a proposal whose whole line fits the peek (the card row, 2026-11-21) opens to the same height */ && peek.rail.detent === "peek" && dragged.rail.detent === "open" && down.rail.detent === "peek";
     const handleBox = await page.locator("#panel-handle").boundingBox();
     const handleOk = !!handleBox && handleBox.height >= 44 && handleBox.width >= 44;
     say("phone: Handle target", handleOk, "the handle is at least 44 × 44 px (a touch target)", JSON.stringify(handleBox));
