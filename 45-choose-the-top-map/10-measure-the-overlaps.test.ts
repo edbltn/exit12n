@@ -173,13 +173,42 @@ describe("the overlap table", () => {
     expect(t.conflicts(c, d, 0.04)).toBe(true);
     const removal = { ...b, removal: true };
     expect(t.conflicts(a, removal)).toBe(true); // a removal competes like anything else (Eric, 11/21)
-    expect(t.conflicts(a, removal, 0.1, true)).toBe(false); // the old rule: removals stand aside
+    expect(t.conflicts(a, removal, 0.1, { removalsExempt: true })).toBe(false); // the old rule: removals stand aside
     t.sync(props);
     const n = t.measured;
     expect(t.overlapM2(b, a)).toBeCloseTo(4, 9);
     expect(t.measured).toBe(n);
     t.forget("a");
     expect(t.neighbours("b").has("a")).toBe(false);
+  });
+
+  it("never counts a path and an object against each other (Eric, 11/21 19:54), path against path and object against object as before", () => {
+    const t = new OverlapTable();
+    const walk = path("walk", [[-10, 0], [10, 0]], 2);
+    const lane = path("lane", [[-10, 0.5], [10, 0.5]], 2);
+    const plaza = square("plaza", 0, 0, 4);
+    const court = square("court", 1, 0, 4);
+    expect(t.overlapM2(walk, plaza)).toBeCloseTo(8, 6); // 50 % of the object's footprint, and still no conflict:
+    expect(t.conflicts(walk, plaza)).toBe(false);
+    expect(t.conflicts(plaza, walk)).toBe(false);
+    expect(t.conflicts(walk, lane)).toBe(true);
+    expect(t.conflicts(plaza, court)).toBe(true);
+    expect(t.conflicts(walk, plaza, 0.1, { pathsAndObjectsCompete: true })).toBe(true); // the old rule, one option
+    // a removal is the kind it is drawn as; with removalsKeepTheirKind off it is neither and competes with both
+    const roadGone = { ...walk, id: "road-gone", removal: true, geometryKey: "road-gone" };
+    expect(t.conflicts(roadGone, plaza)).toBe(false);
+    expect(t.conflicts(roadGone, walk)).toBe(true);
+    expect(t.conflicts(roadGone, plaza, 0.1, { removalsKeepTheirKind: false })).toBe(true);
+    expect(t.conflicts(roadGone, walk, 0.1, { removalsKeepTheirKind: false })).toBe(true);
+  });
+
+  it("builds the conflict graph on the same rule, and a warm graph follows a change of rule", () => {
+    const t = new OverlapTable();
+    const ps = [square("plaza", 0, 0, 4), path("walk", [[-10, 0], [10, 0]], 2), square("court", 1, 0, 4), path("lane", [[-10, 0.5], [10, 0.5]], 2)];
+    const index = new Map(ps.map((p, i) => [p.id, i]));
+    expect(t.conflictGraph(ps, index, 0.1)).toEqual([[2], [3], [0], [1]]); // plaza–court and walk–lane only
+    expect(t.conflictGraph(ps, index, 0.1, { pathsAndObjectsCompete: true })).toEqual([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]);
+    expect(t.conflictGraph(ps, index, 0.1)).toEqual([[2], [3], [0], [1]]);
   });
 
   it("finds neighbours across grid cells and for long paths", () => {

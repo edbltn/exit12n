@@ -134,6 +134,63 @@ describe("the front door", () => {
     expect(chooseTopMap(props, votes, [], { removalsExempt: true }).selected).toEqual(["plaza", "road-gone"]);
   });
 
+  // Eric, 11/21 19:54: "make it so paths and objects can't conflict with each other in the top proposal ranking"
+  describe("a path and an object never conflict", () => {
+    const object = (id: string, t: number, removal = false): TopProposal =>
+      ({ id, createdAt: t, phase: 1, kind: "point", shape: "square", widthM: 4, coords: [[0, 0, 0]], removal, geometryKey: `object ${id}` });
+    // a 2 m wide walkway across the 4 m object: 8 m² shared, 50 % of the object's 16 m² and 20 % of its own 40 m²
+    const path = (id: string, t: number, y = 0, removal = false): TopProposal =>
+      ({ id, createdAt: t, phase: 1, kind: "line", widthM: 2, coords: [[-10, y, 0], [10, y, 0]], removal, geometryKey: `path ${id} ${y}` });
+    const votesFor = (...ids: string[]): TopVote[] => ids.flatMap((proposalId, i) => [{ userId: `u${i}`, proposalId, dir: 1 as const, phase: 1 }, { userId: `v${i}`, proposalId, dir: 1 as const, phase: 1 }]);
+
+    it("shows a path across an object, whatever the overlap: neither keeps the other out", () => {
+      const props = [object("plaza", 1), path("walk", 2)];
+      expect(chooseTopMap(props, votesFor("plaza", "walk"), []).selected.sort()).toEqual(["plaza", "walk"]);
+      // even when one has far more votes
+      const more = [...votesFor("plaza", "walk"), ...votesFor("walk", "walk")];
+      expect(chooseTopMap(props, more, []).selected.sort()).toEqual(["plaza", "walk"]);
+    });
+    it("shows a path lying right along an object the same", () => {
+      const props = [object("plaza", 1), path("walk", 2, 1.5)]; // the walkway's edge strip, 6 m² of the object's 16 m²: still over 10 %
+      expect(chooseTopMap(props, votesFor("plaza", "walk"), []).selected.sort()).toEqual(["plaza", "walk"]);
+    });
+    it("still lets two objects compete: one is shown", () => {
+      const props = [object("plaza", 1), object("court", 2)];
+      expect(chooseTopMap(props, votesFor("plaza", "court"), []).selected).toEqual(["plaza"]);
+    });
+    it("still lets two paths compete: one is shown", () => {
+      const props = [path("walk", 1), path("lane", 2)];
+      expect(chooseTopMap(props, votesFor("walk", "lane"), []).selected).toEqual(["walk"]);
+    });
+    it("settles each kind among its own, with the other kind there: two paths and two objects across one another leave one of each", () => {
+      const props = [object("plaza", 1), object("court", 2), path("walk", 3), path("lane", 4)];
+      expect(chooseTopMap(props, votesFor("plaza", "court", "walk", "lane"), []).selected.sort()).toEqual(["plaza", "walk"]);
+    });
+    it("with the old setting (pathsAndObjectsCompete) a path and an object compete again", () => {
+      const props = [object("plaza", 1), path("walk", 2)];
+      expect(chooseTopMap(props, votesFor("plaza", "walk"), [], { pathsAndObjectsCompete: true }).selected).toEqual(["plaza"]);
+    });
+    it("takes a removal for the kind it is drawn as: a road's removal is a path, a tree's an object", () => {
+      const removeRoad = path("road-gone", 2, 0, true);
+      expect(chooseTopMap([object("plaza", 1), removeRoad], votesFor("plaza", "road-gone"), []).selected.sort()).toEqual(["plaza", "road-gone"]);
+      expect(chooseTopMap([path("walk", 1), removeRoad], votesFor("walk", "road-gone"), []).selected).toEqual(["walk"]); // path against path
+      const removeTree = object("tree-gone", 2, true);
+      expect(chooseTopMap([path("walk", 1), removeTree], votesFor("walk", "tree-gone"), []).selected.sort()).toEqual(["tree-gone", "walk"]);
+      expect(chooseTopMap([object("plaza", 1), removeTree], votesFor("plaza", "tree-gone"), []).selected).toEqual(["plaza"]); // object against object
+    });
+    it("with removalsKeepTheirKind off, a removal is neither and competes with a path and an object alike", () => {
+      const o = { removalsKeepTheirKind: false };
+      expect(chooseTopMap([object("plaza", 1), path("road-gone", 2, 0, true)], votesFor("plaza", "road-gone"), [], o).selected).toEqual(["plaza"]);
+      expect(chooseTopMap([path("walk", 1), object("tree-gone", 2, true)], votesFor("walk", "tree-gone"), [], o).selected).toEqual(["walk"]);
+    });
+    it("gives one answer for any input order and any viewer at the same turn", () => {
+      const props = [object("plaza", 1), object("court", 2), path("walk", 3), path("lane", 4)];
+      const votes = votesFor("plaza", "court", "walk", "lane");
+      expect(chooseTopMap([...props].reverse(), [...votes].reverse(), []).selected).toEqual(chooseTopMap(props, votes, []).selected);
+      expect(chooseTopMap(props, votes, [], { viewerId: "me", phase: 2 }).selected.sort()).toEqual(["plaza", "walk"]);
+    });
+  });
+
   it("drops an id that arrives twice, keeping the newest copy", () => {
     const [proposals, votes] = inputs({ ghosts: false, phase2: false });
     const older = { ...proposals[2]!, id: "A", createdAt: -5, coords: [[50, 50, 0] as const], geometryKey: "old A" };
@@ -274,6 +331,7 @@ it("a warm graph follows moved geometry, removal flags, candidate changes and th
   const votes: TopVote[] = [{ userId: "u", proposalId: "a", dir: 1, phase: 0 }, { userId: "u", proposalId: "b", dir: 1, phase: 0 }];
   const steps: [TopProposal[], number][] = [
     [[a, b], .1], [[a, { ...b, removal: true }], .1], [[a, b], 1], [[a], .1],
+    [[a, { ...b, kind: "line", coords: [[-10, 0, 0], [10, 0, 0]], geometryKey: "b as a path" }], .1], [[a, b], .1], // a path over an object, then an object again
     [[a, { ...b, coords: [[20, 0, 0]], geometryKey: "b moved" }], .1], [[b, a], .1],
   ];
   for (const [proposals, theta] of steps) {
