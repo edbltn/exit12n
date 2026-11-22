@@ -12,7 +12,7 @@
 .voice-line { display: flex; align-items: center; gap: var(--space-2); margin: 0; max-width: min(70vw, 360px); min-height: var(--control-compact); padding: 0 var(--space-2);
   background: var(--paper); color: var(--ink-strong); font-size: var(--type-body); }
 .voice-line[hidden] { display: none; }
-.voice-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-words { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }   /* what was heard wraps, as a notice does */
 .voice-cancel { display: inline-grid; place-items: center; width: var(--bar-square); height: var(--bar-square); padding: 0; border: 0; border-radius: var(--pane-radius); background: none; color: var(--ink); font-size: var(--type-title); cursor: pointer; }
 .voice-cancel:hover { background: var(--hover-bg); color: var(--ink-strong); }
 .voice-confirm[hidden], .voice-cancel[hidden] { display: none; }

@@ -103,13 +103,13 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .build-id { margin: var(--space-2) 0 0; font-size: var(--type-quiet); color: var(--ink-quiet); user-select: text; }
 .popover[hidden] { display: none; }
 .presets { width: 300px; max-width: calc(100vw - 2 * var(--float-gutter)); max-height: calc(100% - 150px); display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
-.presets input { flex: none; background: none; border: 1px solid var(--plate-line); padding: 0 8px; height: var(--control-compact); box-sizing: border-box; }
+.presets input { flex: none; background: none; border: 1px solid var(--plate-line); border-radius: var(--pane-radius); padding: 0 var(--space-2); height: var(--bar-square); box-sizing: border-box; color: var(--ink-strong); }
 #preset-list { overflow: auto; margin: 0 calc(-1 * var(--space-3)); }
-#preset-list .row { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 9px; min-height: 32px; box-sizing: border-box; border-left: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+#preset-list .row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); min-height: var(--pane-row); box-sizing: border-box; cursor: pointer; white-space: nowrap; }
 #preset-list .row:hover { background: var(--hover-bg); }
-#preset-list .row.active { border-left-color: var(--accent); color: var(--ink-strong); }
+#preset-list .row.active { color: var(--ink-strong); font-weight: var(--weight-strong); }   /* the one in hand is strong, as a pane's current row (no accent bar: the accent is for links and the primary action) */
 #preset-list .row.cursor { background: var(--hover-bg); }
-#preset-list .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#preset-list .row .name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }   /* a long family's name takes a second line, never "…" */
 #preset-list .row .n { color: var(--ink-quiet); font-variant-numeric: tabular-nums; }
 /* the Add button keeps one size, open or closed, armed or not: the armed name is cut with an ellipsis */
 .tool.add { width: 210px; box-sizing: border-box; justify-content: flex-start; }
@@ -127,20 +127,20 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 #preset-list .row.group .more { margin-left: auto; color: var(--ink-quiet); }
 #preset-list .row.group.open { background: var(--hover-bg); color: var(--ink-strong); }
 #preset-list .row .trail { display: block; font-size: var(--type-quiet); color: var(--ink-quiet); }
-#preset-list .empty { padding: 8px 12px; font-size: var(--type-quiet); white-space: normal; }
-#preset-list.sheet .kids { margin-left: 14px; border-left: 1px solid var(--plate-line); }
+#preset-list .empty { padding: var(--space-2) var(--space-3); font-size: var(--type-quiet); white-space: normal; }
+#preset-list.sheet .kids { margin-left: var(--space-3); border-left: 1px solid var(--plate-line); }
 #preset-list .swatch, .type-tree .swatch { width: 6px; height: 6px; flex: none; border: 0; }
 /* the panel's type switcher: the same tree, opened in place */
-.type-button { flex: 1; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--control-compact); box-sizing: border-box; padding: 0 8px; background: none; border: 1px solid var(--plate-line); cursor: pointer; text-align: left; }
+.type-button { flex: 1; display: flex; align-items: center; gap: var(--space-2); width: 100%; height: var(--control-compact); box-sizing: border-box; padding: 0 var(--space-2); background: none; border: 1px solid var(--plate-line); cursor: pointer; text-align: left; }
 .type-button:hover { background: var(--hover-bg); }
 .type-button .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-tree { max-height: 240px; overflow: auto; margin-left: var(--label-column); border: 1px solid var(--plate-line); }
-.type-tree button.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-compact); padding: 0 8px; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.type-tree button.row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--pane-row); padding: 0 var(--space-2); border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .type-tree button.row:hover, .type-tree button.row.group.open { background: var(--hover-bg); }
 .type-tree button.row.active { color: var(--ink-strong); font-weight: var(--weight-strong); }   /* the one in use is strong, as a pane's current row */
-.type-tree button.row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-tree button.row .name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .type-tree button.row .more { color: var(--ink-quiet); }
-.type-tree .kids { margin-left: 12px; border-left: 1px solid var(--plate-line); }
+.type-tree .kids { margin-left: var(--space-3); border-left: 1px solid var(--plate-line); }
 .swatch { display: inline-block; width: 10px; height: 10px; flex: none; border: 1px solid var(--marker-outline); }
 
 /* the selection card (30/60) on one grid: each row a 56 px label cell (a caption whose text sits on the control's

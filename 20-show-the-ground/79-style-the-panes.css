@@ -54,7 +54,7 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-row[data-kind]:focus-visible { outline: 1px solid var(--ink-strong); outline-offset: -1px; }
 .pane-row[data-kind][disabled] { opacity: var(--dim); }
 /* value: a fact. Its label in a column, the value after it, strong, free to wrap; nothing to press */
-.pane-row[data-kind="value"] { align-items: baseline; padding-top: 5px; padding-bottom: 5px; }
+.pane-row[data-kind="value"] { align-items: baseline; padding-top: var(--space-1); padding-bottom: var(--space-1); }
 .pane-row[data-kind="value"] .key { flex: none; width: var(--pane-key, 9ch); color: var(--ink); }
 .pane-row[data-kind="value"] .val { flex: 1; min-width: 0; color: var(--ink-strong); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 /* a plain value (a name, an email, a list of names) is one line, cut; a field, a choice or a button is whole */
