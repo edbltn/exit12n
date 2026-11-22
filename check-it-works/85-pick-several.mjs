@@ -324,7 +324,8 @@ try {
 
   // ── the phone ─────────────────────────────────────────────────────────
   if (!args.includes("--no-phone")) {
-    const p = await open("phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+    // (a tall phone: with several selected the sheet lists them all, up to 60 % of the height, since 2026-11-21, and would lie over the benches in the middle of a 844 px screen)
+    const p = await open("phone", { viewport: { width: 390, height: 1100 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
     const cdp = await p.page.context().newCDPSession(p.page);
     const send = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i, radiusX: 6, radiusY: 6, force: 1 })) });
     const gesture = async (frames) => { await send("touchStart", frames[0]); for (const f of frames.slice(1)) { await p.page.waitForTimeout(16); await send("touchMove", f); } await p.page.waitForTimeout(16); await send("touchEnd", []); };
