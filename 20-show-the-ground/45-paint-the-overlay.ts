@@ -1,5 +1,5 @@
 // A canvas laid over the ground in local metres. Later steps paint into its layers
-// (heat, drawings, features) and the terrain and Google-tile shaders project the
+// (drawings, features, the cut mask) and the terrain and Google-tile shaders project the
 // result straight down onto whatever surface is showing, so a line drawn on the
 // leaf-off ground lands on the same street under Google's trees. Each layer is capped
 // by the device (4096 px a side on a desktop, 2048 on a touch or small screen, where
@@ -30,6 +30,25 @@ export function deviceLayerCap(): number {
 export function layerSize(widthM: number, heightM: number, maxPx: number): [number, number] {
   const scale = Math.min(maxPx / widthM, maxPx / heightM);
   return [Math.max(1, Math.round(widthM * scale)), Math.max(1, Math.round(heightM * scale))];
+}
+
+/** The layers every ground material reads (40-drape-the-ortho), each at most `maxPx` (and the device's cap) a side: over
+ *  the whole overlay, or `fine`: over the inner grid only. A layer is a canvas in the page and a texture of the same
+ *  size on the GPU (4 bytes a pixel, no mipmaps), so only what something paints belongs here: the heat's layer went
+ *  with the hotspots (2026-11-21), 14 MB of a phone's memory for an empty canvas. */
+export const GROUND_LAYERS = [
+  { name: "drawings", maxPx: 4096, fine: true },
+  { name: "drawings-wide", maxPx: 4096, fine: false },
+  { name: "features", maxPx: 4096, fine: false },
+  { name: "cut", maxPx: 4096, fine: true },
+] as const;
+/** What the ground's layers weigh as textures where a layer may be `cap` px a side (`fine`: the inner grid's box). */
+export function groundLayerBytes(overlay: Bounds, fine: Bounds, cap: number): { name: string; width: number; height: number; bytes: number }[] {
+  return GROUND_LAYERS.map((l) => {
+    const b = l.fine ? fine : overlay;
+    const [width, height] = layerSize(b[2] - b[0], b[3] - b[1], Math.min(l.maxPx, cap));
+    return { name: l.name, width, height, bytes: width * height * 4 };
+  });
 }
 
 /** One thing a painter put in a layer: what it looked like (any string that changes when its paint would) and its box. */

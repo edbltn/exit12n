@@ -23,7 +23,6 @@ export interface SurfaceUniforms {
   uOverlayBounds: IUniform<Vector4>;
   /** The fine drawings layer's box (the inner grid); the wide layer covers the rest of the overlay. */
   uDrawBounds: IUniform<Vector4>;
-  uHeat: IUniform<Texture | null>;
   uDraw: IUniform<Texture | null>;
   uDrawWide: IUniform<Texture | null>;
   uFeat: IUniform<Texture | null>;
@@ -89,7 +88,6 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
   return {
     uOverlayBounds: { value: new Vector4(b[0], b[1], b[2], b[3]) },
     uDrawBounds: { value: new Vector4(...fineBounds) },
-    uHeat: { value: overlay.layer("heat", 2048).texture },
     uDraw: { value: overlay.layer("drawings", 4096, fineBounds).texture },
     uDrawWide: { value: overlay.layer("drawings-wide", 4096).texture },
     uFeat: { value: overlay.layer("features", 4096).texture },
@@ -110,7 +108,7 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
 
 /** GLSL: declarations for the shared uniforms and the study areas' shading. */
 export const SURFACE_PARS = /* glsl */ `
-uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uHeat; uniform sampler2D uDraw; uniform sampler2D uDrawWide; uniform sampler2D uFeat;
+uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uDraw; uniform sampler2D uDrawWide; uniform sampler2D uFeat;
 uniform sampler2D uCut; uniform vec4 uCutBounds;
 uniform sampler2D uDist; uniform vec4 uDistBounds; uniform sampler2D uEdges; uniform int uHoodSegs; uniform int uEaseStart; uniform int uEaseSegs;
 uniform float uHoodGrey; uniform float uHoodLift; uniform vec3 uHoodTone; uniform float uLinePx; uniform vec3 uLineColor;
@@ -128,9 +126,6 @@ vec3 applyOverlay(vec3 col, vec3 world) {
   vec2 uv = (p - uOverlayBounds.xy) / (uOverlayBounds.zw - uOverlayBounds.xy);
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return col;
   col = blendLayer(col, uFeat, uv);
-  // the heat is the overview's story; up close, among the objects, it steps back to a third
-  vec4 heat = texture2D(uHeat, uv);
-  col = mix(col, heat.rgb, heat.a * mix(0.35, 1.0, smoothstep(60.0, 350.0, distance(cameraPosition, world))));
   vec2 fine = (p - uDrawBounds.xy) / (uDrawBounds.zw - uDrawBounds.xy);
   if (fine.x >= 0.0 && fine.y >= 0.0 && fine.x <= 1.0 && fine.y <= 1.0) col = blendLayer(col, uDraw, fine);
   else col = blendLayer(col, uDrawWide, uv);

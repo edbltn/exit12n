@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dirtyBox, layerCap, layerSize, needsRepaint, type Bounds, type Painted } from "./45-paint-the-overlay";
+import { GROUND_LAYERS, dirtyBox, groundLayerBytes, layerCap, layerSize, needsRepaint, type Bounds, type Painted } from "./45-paint-the-overlay";
 
 describe("layerCap: how big an overlay layer may be on this device", () => {
   it("keeps 4096 px on a desktop with a fine pointer", () => {
@@ -60,5 +60,18 @@ describe("needsRepaint: whether a layer sees the dirty box", () => {
   });
   it("is false when nothing is dirty", () => {
     expect(needsRepaint(layer, hole, null, 4)).toBe(false);
+  });
+});
+
+describe("GROUND_LAYERS: the canvases every ground material reads", () => {
+  it("holds only layers something paints (the heat went with the hotspots, 2026-11-21: 14 MB on a phone for an empty canvas)", () => {
+    expect(GROUND_LAYERS.map((l) => l.name)).toEqual(["drawings", "drawings-wide", "features", "cut"]);
+  });
+  it("says what they weigh as textures on a device: width × height × 4 bytes each, no mipmaps", () => {
+    // Exit 12N's rectangle (2026-11-21): the overlay 1,233 × 1,428 m, the inner grid 1,115 × 1,424 m
+    const overlay: Bounds = [-739, -1179, 494, 249], fine: Bounds = [-700, -1177, 415, 247];
+    const phone = groundLayerBytes(overlay, fine, 2048), desk = groundLayerBytes(overlay, fine, 4096);
+    expect(phone.reduce((n, l) => n + l.bytes, 0)).toBe(2 * 1768 * 2048 * 4 + 2 * 1604 * 2048 * 4);
+    expect(desk.find((l) => l.name === "drawings")!.width).toBe(3207);
   });
 });
