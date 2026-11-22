@@ -18,6 +18,7 @@
 // is the panel's element: it keeps the place, the sheet height the map's controls stand over, and the cards inside it.
 
 import { paneHeadHtml } from "@show-the-ground/78-build-a-pane";
+import { RAISE_THE_SHEET } from "@show-the-ground/79-hold-the-sheet";
 import { MENU_SHEET_VH } from "@show-the-ground/68-order-the-menu";
 import { PHONE_TOP_ROWS } from "./84-list-the-top-proposals";
 
@@ -427,6 +428,7 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   // the header line is the handle (a phone's sheet has no bar over it): a tap toggles the detents, a drag follows the finger and
   // settles on the nearer; the X and the slot's buttons keep their own presses, and a desk's window does not resize
   const phoneDetent = (d: Detent) => { detent = d; userDetent = d; paint(); };
+  rail.addEventListener(RAISE_THE_SHEET, () => { if (o.phone() && detent === "peek") phoneDetent("open"); });   // the card's Details, pressed in peek
   let drag: { y: number; t: number; from: Detent; moved: boolean } | null = null;
   const onControl = (e: Event) => !!(e.target as Element | null)?.closest?.("button, a, input, select, textarea");
   handle.addEventListener("pointerdown", (e) => { if (!o.phone() || onControl(e)) return; drag = { y: e.clientY, t: e.timeStamp, from: detent, moved: false }; try { handle.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } });

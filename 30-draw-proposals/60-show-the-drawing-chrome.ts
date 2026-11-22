@@ -49,7 +49,7 @@ import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
-import { holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
+import { RAISE_THE_SHEET, detailsNeedTheSheetOpen, holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
@@ -603,6 +603,7 @@ export class DrawingChrome {
     this.card.querySelector("#card-details-button")?.addEventListener("click", () => {
       const rail = this.card.closest<HTMLElement>("#rail");   // a phone's sheet keeps its closed height while Details scrolls inside it
       this.detailsOpen = !this.nav().detailsOpen;
+      if (rail && detailsNeedTheSheetOpen(rail.dataset.detent, this.detailsOpen, window.matchMedia(NARROW).matches)) rail.dispatchEvent(new Event(RAISE_THE_SHEET));   // in peek the details would be display: none
       if (rail) holdSheetHeight(rail, this.detailsOpen, window.matchMedia(NARROW).matches, Math.round(window.innerHeight * 0.45));
       this.renderCard();
     });

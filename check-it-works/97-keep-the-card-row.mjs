@@ -75,6 +75,19 @@ try {
     say(`one class on ${label}`, five.every((id) => /\bbtn\b/.test(k[id].cls)), five.map((id) => k[id].cls).join(" | "));
     if (touch) say(`the line is in what the sheet shows on ${label}`, d.row.b <= d.sheetBottom + 1 && d.railScroll.top === 0 && d.row.b <= d.vh, `row bottom ${Math.round(d.row.b)}, sheet shows to ${Math.round(d.sheetBottom)} of ${d.vh}, scrolled ${d.railScroll.top}`);
     if (d.tally) say(`the words give way, not the buttons on ${label}`, d.tally.l >= k["card-details-button"].r - 1 || d.tally.t >= d.row.t + k["cast-down"].h - 1, `tally ${Math.round(d.tally.l)},${Math.round(d.tally.t)} after the buttons end at ${Math.round(k["card-details-button"].r)}`);
+    // Details opened: its region shows its rows, high above zero, inside the sheet (Eric, 2026-11-21: "details looks empty on mobile")
+    // (on a desk Details is open already; on a phone the sheet is in peek and the tap must raise it)
+    if ((await page.locator("#card-details-button").getAttribute("aria-expanded")) !== "true") await (touch ? page.locator("#card-details-button").tap({ timeout: 8000 }) : page.locator("#card-details-button").click({ timeout: 8000 }));
+    await page.waitForTimeout(1000);
+    const o = await page.evaluate(() => {
+      const el = document.getElementById("card-details"), rail = document.getElementById("rail");
+      if (!el) return null;
+      const b = el.getBoundingClientRect(), rb = rail.getBoundingClientRect(), cs = getComputedStyle(el);
+      return { hidden: el.hidden, display: cs.display, h: b.height, top: b.top, bottom: b.bottom, rows: el.querySelectorAll(".pane-row").length, sections: el.querySelectorAll(".pane-section").length, text: el.innerText.length,
+        railTop: rb.top, railBottom: rb.bottom, railH: rb.height, vh: innerHeight, hold: rail.dataset.hold ?? null, scrollH: el.scrollHeight, clientH: el.clientHeight, expanded: document.getElementById("card-details-button").getAttribute("aria-expanded") };
+    });
+    await page.screenshot({ path: `${out}-${label}-details.png` });
+    say(`Details opened on ${label}`, !!o && !o.hidden && o.display !== "none" && o.h > 40 && o.rows > 0 && o.text > 0 && o.top < o.railBottom - 20, JSON.stringify(o));
     await ctx.close();
   }
 } catch (e) {

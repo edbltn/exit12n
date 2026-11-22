@@ -3,6 +3,7 @@
 // Share, Copy and Details, one parent row, one button class, the bar's square; the tally's words give way, not the buttons.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { detailsNeedTheSheetOpen, RAISE_THE_SHEET } from "../20-show-the-ground/79-hold-the-sheet";
 import { voteHtml } from "../20-show-the-ground/78-build-a-pane";
 import { proposalCardHtml } from "./60-show-the-drawing-chrome";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -84,5 +85,21 @@ describe("the line fits a phone, and the words give way", () => {
   it("five squares, the count and four gaps fit 390 px minus the sheet's padding", () => {
     const square = 32, gap = 12, count = 52, gutter = 8, inset = 16;   // --bar-square at its smallest, --space-3, the count's width, --float-gutter, the card's padding
     expect(5 * square + count + 5 * gap).toBeLessThanOrEqual(390 - 2 * (gutter + inset));
+  });
+});
+
+describe("Details opened from a phone's peek opens onto something (Eric: \"details looks empty on mobile\")", () => {
+  it("the peek keeps the vote row, so the Details button in it must raise the sheet before it opens", () => {
+    expect(doc(html()).byId("cast")!.classes).toContain("peek-keep");
+    expect(detailsNeedTheSheetOpen("peek", true, true)).toBe(true);
+    expect(detailsNeedTheSheetOpen("open", true, true)).toBe(false);
+    expect(detailsNeedTheSheetOpen("peek", false, true)).toBe(false);   // closing
+    expect(detailsNeedTheSheetOpen("peek", true, false)).toBe(false);   // a desk has no peek
+  });
+  it("the card asks the rail with that event, and the panel listens for it", () => {
+    const chrome = readFileSync(new URL("./60-show-the-drawing-chrome.ts", import.meta.url), "utf8");
+    const panel = readFileSync(new URL("./61-keep-the-panel.ts", import.meta.url), "utf8");
+    expect(chrome).toMatch(/detailsNeedTheSheetOpen\([^)]*\)[^;]*dispatchEvent\(new Event\(RAISE_THE_SHEET\)\)|dispatchEvent\(new Event\(RAISE_THE_SHEET\)\)/);
+    expect(panel).toMatch(/addEventListener\(RAISE_THE_SHEET/);
   });
 });
