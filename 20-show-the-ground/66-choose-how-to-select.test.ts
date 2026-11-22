@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GRAB, POINTER, chosenWay, modeButtonsHtml, pressWay } from "./66-choose-how-to-select";
 
@@ -62,5 +64,23 @@ describe("the pair's buttons", () => {
     const html = modeButtonsHtml({ mode: "place", groupMode: false });
     expect(html.grab).toContain('aria-pressed="false"');
     expect(html.pointer).toContain('aria-pressed="false"');
+  });
+});
+
+describe("the pair's pressed look is the bar's, with no accent on it (Eric, 2026-11-21: an orange highlight on the button when several is on)", () => {
+  const css = readFileSync(join(__dirname, "90-style-the-page.css"), "utf8");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? "").replace(/\/\*[\s\S]*?\*\//g, "").trim(), body: m[2] ?? "" }));
+
+  it("fills grab, the pointer and the microphone alike when pressed, in one rule", () => {
+    const rule = rules.find((r) => /#tool-select/.test(r.selector) && /#dock-select-several/.test(r.selector) && /#voice-mic/.test(r.selector) && /\[aria-pressed="true"\]/.test(r.selector));
+    expect(rule?.body).toContain("background: var(--ink-strong)");
+    expect(rule?.body).toContain("color: var(--paper)");
+  });
+  it("paints the accent bar on the pointer only inside the menu's rows, never on the bar's button", () => {
+    const leaks = rules
+      .filter((r) => /box-shadow:\s*inset[^;]*var\(--accent\)/.test(r.body))
+      .flatMap((r) => r.selector.split(",").map((s) => s.trim()))
+      .filter((s) => /#dock-select-several/.test(s) && !/#more-actions/.test(s));
+    expect(leaks).toEqual([]);
   });
 });
