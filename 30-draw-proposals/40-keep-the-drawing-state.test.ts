@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { MemoryStore, hasSupport, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, TYPE_DEFAULTS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, LINK_NEAR_M, sameKind, boxHits, suggestionFor, suggestionsFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, LINK_NEAR_M, boxHits, suggestionFor, suggestionsFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -812,22 +812,57 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
     expect(t.hiddenOfMine()).toEqual([]);
   });
-  it("puts the + back on Undo within 5 s, and not after", async () => {
+  it("puts the + back on Undo however long after, and takes it away again on Redo (Eric, 11/21: no time limit)", async () => {
     vi.useFakeTimers();
     try {
       const { t, store } = tool();
       t.setMode("place");
       const dot = await t.placeDot(at(10, 20));
       await t.withdrawSelected();
-      vi.advanceTimersByTime(4000);
-      expect(await t.undoWithdraw()).toBe(true);
+      expect((await store.list())[0]!.votes).toMatchObject([]);
+      vi.advanceTimersByTime(60 * 60 * 1000); // an hour: far past the old five seconds
+      // the bar's Undo is the history's undo
+      expect(t.history.undoLabel()).toMatch(/^take your \+ back from /);
+      expect((await t.history.undo()).did).toBe("done");
       expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
       expect(t.selectedId).toBe(dot.id);
       expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
-      await t.withdrawSelected();
-      vi.advanceTimersByTime(5001);
-      expect(await t.undoWithdraw()).toBe(false);
+      expect(t.hiddenOfMine()).toEqual([]);
+      expect((await t.history.redo()).did).toBe("done");
       expect((await store.list())[0]!.votes).toMatchObject([]);
+      expect(t.selectedId).toBeNull();
+      expect(t.hiddenOfMine().map((s) => s.id)).toEqual([dot.id]);
+      // and again, later still, through the notice's shortcut (the same entry)
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      expect(await t.undoWithdraw()).toBe(true); // Redo put the withdrawal back on top: it is the step to undo again
+      expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+      await t.withdrawSelected();
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+      expect(await t.undoWithdraw()).toBe(true);
+      expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("brings a drawing not saved yet back on Undo however long after, and drops it again on Redo", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, store } = tool();
+      const calls: string[] = [];
+      store.add = async () => { calls.push("add"); throw new TypeError("Failed to fetch"); };
+      store.vote = async () => { calls.push("vote"); throw new Error("not expected"); };
+      t.setMode("place");
+      const dot = await t.placeDot(at(10, 20));
+      expect(t.isProvisional(dot)).toBe(true);
+      await t.withdrawSelected();
+      expect(t.subs.has(dot.id)).toBe(false);
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      expect((await t.history.undo()).did).toBe("done");
+      expect(t.subs.has(dot.id)).toBe(true);
+      expect(t.selectedId).toBe(dot.id);
+      expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
+      expect((await t.history.redo()).did).toBe("done");
+      expect(t.subs.has(dot.id)).toBe(false);
+      expect(t.selectedId).toBeNull();
+      expect(calls.filter((c) => c === "vote")).toEqual([]);
     } finally { vi.useRealTimers(); }
   });
   it("only takes my + back when others are for it: it stays on the map, still selected", async () => {
@@ -1501,13 +1536,75 @@ describe('a path whose final drag has no route', () => {
 });
 
 describe('ribbon width when drawing and editing',()=>{
-  it('passes width through every route and refuses a saved width that cannot fit',async()=>{
+  it('passes width through every route, and keeps a width the surface cannot fit, the path laid anyway',async()=>{
     const widths:number[]=[];const store=new MemoryStore();
-    const route=async(a:LatLon,b:LatLon,widthM?:number)=>{widths.push(widthM!);if(widthM!>4)throw new Error('width does not fit');return straight(a,b);};
+    const route=async(a:LatLon,b:LatLon,widthM?:number,anyway?:boolean)=>{widths.push(widthM!);if(widthM!>4&&!anyway)throw new Error('width does not fit');return straight(a,b);};
     const t=new DrawingTool({store,authorId:'me',voterId:'me',toXYZ,toLatLon,inRegion:()=>true,onChange:()=>{},onError:()=>{},route});
     t.setMode('path');await t.setStyle({typeId:'widen-sidewalk'});await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(10,10));const line=(await t.endPath())!; // a sidewalk may be 10 m wide
-    expect(widths).toEqual([2]);await expect(t.setStyle({widthM:8})).rejects.toThrow(/width/);
-    expect((await store.list())[0]!.widthM).toBe(line.widthM);expect(t.selected()!.widthM).toBe(line.widthM);
+    expect(widths).toEqual([2]);await t.setStyle({widthM:8});
+    expect((await store.list())[0]!.widthM).toBe(8);expect(t.selected()!.widthM).toBe(8);
+    expect(t.selected()!.waypoints).toEqual(line.waypoints);expect(t.selected()!.coords.length).toBeGreaterThan(1);
+  });
+});
+
+// Eric, 11/21: "shaping the drawing: the path width or endpoint does not fit the permitted surface – this error should
+// never appear! I should always be allowed to reshape". The router refuses what the surface forbids unless told to lay
+// it anyway; a reshape tells it to, and keeps the end where it was dropped and the width as chosen.
+describe('reshaping a path the surface would refuse',()=>{
+  const xy=(w:readonly number[])=>[Math.round(w[0]!*1e4)/1e4,Math.round(w[1]!*1e4)/1e4];
+  const refusing=()=>{
+    const calls:{widthM?:number;anyway?:boolean}[]=[];
+    const route=async(a:LatLon,b:LatLon,widthM?:number,anyway?:boolean)=>{
+      calls.push({widthM,anyway});
+      if(!anyway&&(widthM!>4||toXYZ(a)[0]>=50||toXYZ(b)[0]>=50)) throw new Error('The path width or endpoint does not fit the permitted surface');
+      return straight(a,b);
+    };
+    const errors:unknown[]=[];const store=new MemoryStore('me');
+    const t=new DrawingTool({store,authorId:'me',voterId:'me',toXYZ,toLatLon,inRegion:()=>true,onChange:()=>{},onError:(e)=>errors.push(e),route});
+    return {t,store,errors,calls};
+  };
+  const drawn=async(t:DrawingTool)=>{t.setMode('path');await t.setStyle({typeId:'widen-sidewalk'});await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(20,0));return (await t.endPath())!;};
+  it('keeps an end dropped on a cell the surface refuses, where it was dropped',async()=>{
+    const {t,store,errors}=refusing();const line=await drawn(t);
+    expect(t.beginReshape(line.id,at(20,0),1)).toBe('move-end');
+    await t.reshapeTo(at(60,0));
+    const saved=(await t.endReshape())!;
+    expect(saved).not.toBeNull();expect(errors).toEqual([]);
+    expect(xy(saved.waypoints!.at(-1)!)).toEqual([60,0]);expect(xy(saved.waypoints![0]!)).toEqual([0,0]);
+    expect(saved.widthM).toBe(2);expect(xy(saved.coords.at(-1)!)).toEqual([60,0]);
+    expect(xy((await store.list()).find((s)=>s.id===line.id)!.waypoints!.at(-1)!)).toEqual([60,0]);
+  });
+  it('keeps a bend dropped there, and a start',async()=>{
+    const {t,errors}=refusing();const line=await drawn(t);
+    t.beginReshape(line.id,at(10,0),0.5);await t.reshapeTo(at(70,5));let saved=(await t.endReshape())!;
+    expect(saved.waypoints!.map(xy)).toEqual([[0,0],[70,5],[20,0]]);
+    t.beginReshape(line.id,at(0,0),1);await t.reshapeTo(at(55,-5));saved=(await t.endReshape())!;
+    expect(xy(saved.waypoints![0]!)).toEqual([55,-5]);expect(errors).toEqual([]);
+  });
+  it('keeps a width too wide for where the ends sit, and the ends',async()=>{
+    const {t,store,errors}=refusing();const line=await drawn(t);
+    await t.setStyle({widthM:8});
+    expect(errors).toEqual([]);expect(t.selected()!.widthM).toBe(8);
+    const stored=(await store.list()).find((s)=>s.id===line.id)!;
+    expect(stored.widthM).toBe(8);expect(stored.waypoints).toEqual(line.waypoints);
+  });
+  it('does the same while the width slider moves (quiet) and when a bend is removed',async()=>{
+    const {t,errors}=refusing();const line=await drawn(t);
+    await t.setStyle({widthM:9},true);expect(t.selected()!.widthM).toBe(9);
+    t.setStyle({widthM:2});t.beginReshape(line.id,at(10,0),0.5);await t.reshapeTo(at(10,3));await t.endReshape();
+    expect(await t.removeBend(line.id,1)).not.toBeNull();expect(errors).toEqual([]);
+  });
+  it('lays a first drawing the same way: a drag to a refused cell ends in a path',async()=>{
+    const {t,errors}=refusing();
+    t.setMode('path');await t.setStyle({typeId:'widen-sidewalk'});await t.setStyle({widthM:2});t.beginPath(at(0,0));await t.pathTo(at(80,0));
+    const line=(await t.endPath())!;
+    expect(xy(line.waypoints!.at(-1)!)).toEqual([80,0]);expect(errors).toEqual([]);
+  });
+  it('still routes an ordinary reshape through the route it was given',async()=>{
+    const {t,calls}=refusing();const line=await drawn(t);calls.length=0;
+    t.beginReshape(line.id,at(20,0),1);await t.reshapeTo(at(30,10));const saved=(await t.endReshape())!;
+    expect(xy(saved.waypoints!.at(-1)!)).toEqual([30,10]);
+    expect(calls.length).toBeGreaterThan(0);for(const c of calls) expect(c.widthM).toBe(2);
   });
 });
 
@@ -1737,14 +1834,11 @@ describe("the suggestion: Vote for this instead", () => {
     expect(suggestionFor(mineB, [bench("ten", 11.8, 0)], "me", 0), "10 m: still near").toMatchObject({ targetId: "ten", distanceM: expect.closeTo(10, 6) });
     expect(suggestionFor(mineB, [bench("far", 12.8, 0)], "me", 0), "11 m: not near").toBeNull();
   });
-  it("offers it for another kind of object too, which only the same kind may be taken instead of", () => {
+  it("offers it for another kind of object too (a link needs no matching type)", () => {
     const mineB = bench("m", 0, 0, { authorId: "me" }), tree = bench("t", 3, 0, { typeId: "add-tree" });
     expect(suggestionFor(mineB, [tree], "me", 0)).toMatchObject({ mineId: "m", targetId: "t" });
-    expect(sameKind(mineB, tree)).toBe(false);
-    expect(sameKind(mineB, bench("b", 3, 0))).toBe(true);
-    expect(sameKind({ typeId: "create-your-own", label: " Hammock" }, { typeId: "create-your-own", label: "hammock" })).toBe(true);
-    expect(sameKind({ typeId: "create-your-own", label: "Hammock" }, { typeId: "create-your-own", label: "Swing" })).toBe(false);
-    expect(sameKind({ typeId: "create-your-own", label: undefined }, { typeId: "create-your-own", label: undefined })).toBe(false);
+    const own = (id: string, label: string | null, over: Partial<Submission> = {}) => bench(id, 0, 0, { typeId: CUSTOM_TYPE_ID, label, ...over });
+    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)?.targetId).toBe("t");
   });
   it("counts a centre inside the other as distance 0", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 1, shape: "circle" });
@@ -1760,13 +1854,6 @@ describe("the suggestion: Vote for this instead", () => {
     expect(suggestionFor(mineB, [bench("o", 0.5, 0, { authorId: "me" })], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [bench("h", 0.5, 0, { votes: [] })], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [bench("r", 0.5, 0, { typeId: "remove-tree" })], "me", 0)).toBeNull();
-  });
-  it("never matches an unresolved create-your-own, and matches a resolved one on its label", () => {
-    const own = (id: string, label: string | null, over: Partial<Submission> = {}) => bench(id, 0, 0, { typeId: CUSTOM_TYPE_ID, label, ...over });
-    expect(sameKind(own("m", null), own("t", null))).toBe(false);
-    expect(sameKind(own("m", "Hammock"), own("t", "hammock"))).toBe(true);
-    expect(sameKind(own("m", "Hammock"), own("t", "Swing"))).toBe(false);
-    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)?.targetId, "still near enough to link").toBe("t");
   });
   it("prefers the nearest (the votes only break a tie), then the older", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 4 });
@@ -2319,6 +2406,77 @@ describe("accepting the offer to link (Eric, 11/21: \"selecting the two objects,
   });
 });
 
+describe("the offer's two answers on a placement on top of another's (Eric, 11/21: \"two suggestion boxes\")", () => {
+  async function onTop() {
+    const m = mine();
+    const a = await m.t.placeDot(at(10, 20)), b = await theirBench(m.store, "neighbour", 10.5, 20, { votes: [{ voterId: "them", dir: 1 }] });
+    m.t.absorb(await m.store.list());
+    return { ...m, a, b };
+  }
+  it("downvote casts my − on the existing proposal, then selects it alone (which opens its view)", async () => {
+    const { t, store, a, b, changes } = await onTop();
+    const calls: string[] = [];
+    const vote = store.vote.bind(store); store.vote = async (id, voter, dir) => { calls.push(`vote ${id} ${dir}`); return vote(id, voter, dir); };
+    const was = changes.length;
+    await t.downvoteNearby(b.id);
+    expect(calls).toEqual([`vote ${b.id} -1`]);
+    expect((await store.list()).find((x) => x.id === b.id)?.votes.some((v) => v.voterId === "me" && v.dir === -1)).toBe(true);
+    expect(t.selectedIds()).toEqual([b.id]);
+    expect(changes.slice(was).some((c) => c.selection)).toBe(true);
+    expect(t.suggestion).toBeNull();
+    expect((await store.list()).find((x) => x.id === a.id)?.votes.some((v) => v.voterId === "me" && v.dir === 1), "mine keeps its +").toBe(true);
+  });
+  it("downvote is one Undo step: my − comes off", async () => {
+    const { t, store, b } = await onTop();
+    await t.downvoteNearby(b.id);
+    await t.history.undo();
+    expect((await store.list()).find((x) => x.id === b.id)?.votes.some((v) => v.voterId === "me")).toBe(false);
+  });
+  it("link never leaves the object I placed without support, at any step on the store, and it stays listed and placed", async () => {
+    const { t, store, a, b } = await onTop();
+    const seen: string[] = [];
+    const watch = async (what: string) => { const row = (await store.list()).find((x) => x.id === a.id); seen.push(`${what}: ${row && hasSupport(row) ? "stands" : "GONE"}`); };
+    for (const k of ["link", "vote", "voteJoint", "saveJoint", "placement"] as const) {
+      const f = (store as any)[k]?.bind(store); if (!f) continue;
+      (store as any)[k] = async (...args: unknown[]) => { await watch(`before ${k}`); const r = await f(...args); await watch(`after ${k}`); return r; };
+    }
+    await t.linkVote(a.id, b.id);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((x) => x.endsWith("GONE"))).toEqual([]);
+    expect(seen.some((x) => x.startsWith("before placement") || x.startsWith("after placement")), "no withdrawal call").toBe(false);
+    const row = (await store.list()).find((x) => x.id === a.id)!;
+    expect(row.votes).toEqual([]);   // 0 direct
+    expect(row.conditionalVotes).toBe(1);   // 1 linked
+    expect(t.visible().map((x) => x.id)).toContain(a.id);
+    expect(t.submissions().find((x) => x.id === a.id)).toMatchObject({ conditionalVotes: 1, votes: [] });
+  });
+  it("Undo of a link brings my + back before it takes the linked votes off, so the object never stands without either", async () => {
+    const { t, store, a, b } = await onTop();
+    await t.linkVote(a.id, b.id);
+    const seen: string[] = [];
+    const watch = async (what: string) => { const row = (await store.list()).find((x) => x.id === a.id); seen.push(`${what}: ${row && hasSupport(row) ? "stands" : "GONE"}`); };
+    for (const k of ["vote", "voteJoint", "placement"] as const) {
+      const f = (store as any)[k].bind(store);
+      (store as any)[k] = async (...args: unknown[]) => { await watch(`before ${k}`); const r = await f(...args); await watch(`after ${k}`); return r; };
+    }
+    await t.history.undo();
+    expect(seen.filter((x) => x.endsWith("GONE"))).toEqual([]);
+    expect(seen.some((x) => x.includes("placement"))).toBe(false);
+    const row = (await store.list()).find((x) => x.id === a.id)!;
+    expect(row.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    expect(row.conditionalVotes ?? 0).toBe(0);
+  });
+  it("a failed link changes nothing: mine keeps its +, stands and is not withdrawn", async () => {
+    const { t, store, a, b } = await onTop();
+    store.link = async () => { throw new Error("down"); };
+    await expect(t.linkVote(a.id, b.id)).rejects.toThrow("down");
+    const row = (await store.list()).find((x) => x.id === a.id)!;
+    expect(row.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    expect(t.visible().map((x) => x.id)).toContain(a.id);
+    expect(t.myPhase()).toBe(1);
+  });
+});
+
 it("undoes and redoes reciprocal linking without erasing prior conditional support", async () => {
   const { t, store } = mine();
   const a = await t.placeDot(at(10, 20)), b = await theirBench(store, "neighbour", 11, 20);
@@ -2443,6 +2601,21 @@ describe("the undo and redo stacks through a reload (Eric, 2026-11-21: \"now I c
     await after.history.undo();
     expect((await rowOf(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(after.selectedId).toBe(b.id);
+    await after.history.redo();
+    expect((await rowOf(store, b.id))?.votes).toMatchObject([]);
+  });
+  it("loses a dropped unsaved drawing's Undo with the reload (the drawing was never kept anywhere), and nothing else", async () => {
+    const { t, store } = mine();
+    const kept = await benchAt(t);
+    store.add = async () => { throw new TypeError("Failed to fetch"); };
+    const dot = await benchAt(t, 30, 30);
+    expect(t.isProvisional(dot)).toBe(true);
+    await t.withdrawSelected();
+    expect(t.history.undoLabel()).toBe("drop Bench");
+    const { t: after } = await reloaded(store, writtenDown(t));
+    expect(after.history.undoLabel()).toBe("place Bench"); // the kept bench's own placement, still undoable
+    expect(after.subs.has(dot.id)).toBe(false);
+    expect(after.subs.has(kept.id)).toBe(true);
   });
 
   it("takes a vote on a thing that is there back after a reload", async () => {
@@ -2754,13 +2927,8 @@ describe("a placement near others of its kind is asked to vote for those instead
     expect(suggestionFor(mineR, [span("turned-far", 0, 60, { rotationDeg: 90 })], "me", 0), "turned and 43 m off").toBeNull();
     expect(suggestionFor(mineR, [span("far", 60, 0)], "me", 0)).toBeNull();
   });
-  it("takes the family's synonyms (footbridge, overpass and skybridge are this one type) as the same kind, and no other type: those are offered a link only", () => {
-    for (const [id, typeId] of [["t", "add-tree"], ["p", "add-pedestrian-plaza"]] as const) {
-      const other = bridge(id, 12, 0, { typeId });
-      expect(suggestionFor(myBridge(), [other], "me", 0)?.targetId).toBe(id);
-      expect(sameKind(myBridge(), other)).toBe(false);
-    }
-    expect(sameKind(myBridge(), bridge("b", 12, 0))).toBe(true);
+  it("offers another type's object near a bridge too", () => {
+    for (const [id, typeId] of [["t", "add-tree"], ["p", "add-pedestrian-plaza"]] as const) expect(suggestionFor(myBridge(), [bridge(id, 12, 0, { typeId })], "me", 0)?.targetId).toBe(id);
   });
   it("lists every near one, nearest first (the gap, then the centres, then the votes, then the older)", () => {
     const list = suggestionsFor(myBridge(), [bridge("c", 20, 0), bridge("a", 12, 0), bridge("b", 12, 3, { votes: [{ voterId: "x", dir: 1 }, { voterId: "y", dir: 1 }] }), bridge("a2", 0, 12, { createdAt: 0 }), bridge("mine-too", 12, 0, { authorId: "me" }), bridge("far", 45, 0)], "me", 0);

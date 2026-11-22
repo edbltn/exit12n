@@ -466,10 +466,11 @@ describe("+ on an object I placed asks Remove your vote? before it takes the vot
   });
   it("the line under the question says what withdrawal does, as the notice does", () => {
     const sub = (votes: Submission["votes"], extra: Partial<Submission> = {}): Submission => ({ ...bench, votes, ...extra });
-    // saved, mine the only +: it is hidden with it, and Undo puts it back for the notice's 5 s
-    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }]), 1, false)).toBe("The object you placed is hidden with it. Undo brings it back for 5 seconds.");
+    // saved, mine the only +: it is hidden with it, and Undo brings it back (no time limit, no number: Eric, 11/21)
+    expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }]), 1, false)).toBe("The object you placed is hidden with it. Undo brings it back.");
     // not saved yet: dropped
-    expect(removeVoteLine(sub([]), 0, true)).toBe("It is not saved yet, so it is dropped. Undo brings it back for 5 seconds.");
+    expect(removeVoteLine(sub([]), 0, true)).toBe("It is not saved yet, so it is dropped. Undo brings it back.");
+    for (const line of [removeVoteLine(sub([{ voterId: "me", dir: 1 }]), 1, false), removeVoteLine(sub([]), 0, true)]) expect(line).not.toMatch(/\d|second/i);
     // others still for it: only my + goes, the object stays
     expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }, { voterId: "you", dir: 1 }]), 1, false)).toBe("Your + is taken back. The object stays, as others are for it.");
     expect(removeVoteLine(sub([{ voterId: "me", dir: 1 }], { conditionalVotes: 1 }), 1, false)).toBe("Your + is taken back. The object stays, as others are for it.");
