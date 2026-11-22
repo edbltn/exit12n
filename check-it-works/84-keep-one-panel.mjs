@@ -174,14 +174,14 @@ async function run(kind, spots) {
           if (a.left < t.right - 0.5 && a.right > t.left + 0.5 && a.top < t.bottom - 0.5 && a.bottom > t.top + 0.5) clash.push(boxes[i].id + "/title");
           for (let j = i + 1; j < boxes.length; j++) { const b = boxes[j].r; if (a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5) clash.push(boxes[i].id + "/" + boxes[j].id); }
         }
-        const small = isPhone ? boxes.filter((b) => b.r.width < 44 - 0.5 || b.r.height < 44 - 0.5).map((b) => b.id + ":" + Math.round(b.r.width) + "x" + Math.round(b.r.height)) : [];
+        const small = isPhone ? boxes.filter((b) => b.r.width < 31.5 || b.r.height < 31.5).map((b) => b.id + ":" + Math.round(b.r.width) + "x" + Math.round(b.r.height)) : [];
         const headBox = head.getBoundingClientRect();
         return { text: title.textContent, cut: title.scrollWidth > title.clientWidth + 0.5, clash, small, within: boxes.every((b) => b.r.right <= window.innerWidth + 0.5 && b.r.left >= -0.5) && t.right <= headBox.right + 0.5, buttons: boxes.map((b) => b.id) };
       }, phone)) });
     }
     if (phone) { await page.setViewportSize({ width: 390, height: 844 }); await settled(page); }
     const ok = rows.every((r) => r.text === "Top proposals" && !r.cut && !r.clash.length && !r.small.length && r.within);
-    say(`${kind}: Top header`, ok, phone ? "at 360, 390 and 430 px the title reads Top proposals in full, nothing in the row overlaps, every button is at least 44 px" : "on a desk the title reads in full with nothing overlapping", JSON.stringify(rows));
+    say(`${kind}: Top header`, ok, phone ? "at 360, 390 and 430 px the title reads Top proposals in full, nothing in the row overlaps, every button is the bar's square, 32 px or more (a finger's 44 px of press reaches past it: x12-style 'every button the size of the bar's', Eric 11/21)" : "on a desk the title reads in full with nothing overlapping", JSON.stringify(rows));
   });
 
   // a row opens its proposal (a flight, then the card in the panel)
@@ -337,7 +337,7 @@ async function run(kind, spots) {
       await shot(page, tag("0c-selecting-several"));
       if (on.doneBox) { await pressAt(page, "#group-mode-done", touch); await settled(page); }
       const off = await facts();
-      const big = row.dockBox && row.dockBox.w >= 32 && row.dockBox.h >= 32 && Math.abs(row.dockBox.w - row.dockBox.h) <= 1 && (!on.doneBox || (on.doneBox.w >= 44 && on.doneBox.h >= 44) || !phone);
+      const big = row.dockBox && row.dockBox.w >= 32 && row.dockBox.h >= 32 && Math.abs(row.dockBox.w - row.dockBox.h) <= 1 && (!on.doneBox || (on.doneBox.w >= 31.5 && on.doneBox.h >= 31.5) || !phone);
       say(`${kind}: Select several`, !f0.head && f0.dock && f0.glyphs === 0 && !f0.line && inBar && big
         && on.group && on.line && /selecting several/i.test(on.lineText) && !!on.doneBox && on.glyphs === 0 && on.pressedDock === "true" && !off.group && !off.line && off.pressedDock === "false",
         `the dotted box is nowhere on screen; Select several is the pointer in the bar's second row (a 32 px square or more, an icon alone, no menu row); on, a line under the bar reads "${on.lineText.slice(0, 40)}…" with Done, and Done turns it off`, JSON.stringify({ f0, row, on, off }));
@@ -366,7 +366,8 @@ async function run(kind, spots) {
     const cdp = await page.context().newCDPSession(page);
     const swipe = async (dx) => {
       // (the proposal's name is the window's title since 2026-11-21: the card's own first line is what it is, or its family and author)
-      const b = await page.locator("#draw-card #card-what, #draw-card #card-meta, #draw-card .name").first().boundingBox();
+      // (those ids are gone: take the first line of words in the card that is not a button or in one)
+      const b = await page.evaluate(() => { const e = [...document.querySelectorAll("#draw-card *")].find((n) => !n.closest("button, input, select, textarea, a") && n.children.length === 0 && (n.textContent ?? "").trim().length > 3 && n.getBoundingClientRect().width > 20); const r = e?.getBoundingClientRect(); return r && { x: r.x, y: r.y, width: r.width, height: r.height }; });
       const x = b.x + b.width / 2, y = b.y + b.height / 2, send = (type, px) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: px, y }] });
       await send("touchStart", x); for (let i = 1; i <= 8; i++) await send("touchMove", x + (dx * i) / 8); await send("touchEnd", x);
     };
@@ -435,10 +436,10 @@ async function run(kind, spots) {
     await need(page, "the proposal again", (v) => document.getElementById("rail").dataset.view === v, before.rail.view, 10_000);
     await settled(page);
     const after = await look(page);
-    const target = !!x && (!phone || (x.width >= 44 && x.height >= 44));
+    const target = !!x && (!phone || (x.width >= 31.5 && x.height >= 31.5));
     const cameBack = bare.rail.closed && after.rail.shown && after.rail.view === before.rail.view && after.rail.detent === before.rail.detent && after.title === before.title;
     say(`${kind}: Tip over the panel`, target && cameBack && during.rail.shown && during.title === "How to move the view" && !(await page.evaluate(() => !!document.getElementById("camera-tip") && !document.getElementById("camera-tip").hidden && document.getElementById("camera-tip").classList.contains("plate"))),
-      `How to move the view opened in the window in place of the proposal, its close${phone ? " (44 px or more)" : ""} showed the bare map, and Back twice (the help, then the proposal) brought the proposal back as it was (same view, detent, title)`, JSON.stringify({ x, before: before.rail, during: { ...during.rail, title: during.title }, after: after.rail }));
+      `How to move the view opened in the window in place of the proposal, its close${phone ? " (the bar's square, 32 px or more)" : ""} showed the bare map, and Back twice (the help, then the proposal) brought the proposal back as it was (same view, detent, title)`, JSON.stringify({ x, before: before.rail, during: { ...during.rail, title: during.title }, after: after.rail }));
   });
 
   await step(`${kind}: No horizontal scroll`, async () => {

@@ -226,7 +226,7 @@ async function runAt(kind) {
   await step(tag("Trash"), async () => {
     await openTop();
     const sel = `#panel-top .admin-trash[data-id="${truck.id}"]`;
-    if (phone) { const b = await page.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; }, sel); if (b && (b.w < 44 || b.h < 44)) small.push(`admin-trash ${b.w}x${b.h}`); }
+    if (phone) { const b = await page.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; }, sel); if (b && (b.w < 31.5 || b.h < 31.5)) small.push(`admin-trash ${b.w}x${b.h}`); /* the bar's square since x12-style (Eric 11/21: buttons the size of the bar's) */ }
     if (!(await page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); return !!b; }, sel))) throw new Error("no trash on the truck's row");
     await onPage(false); await settled(page);
     const status = await page.evaluate(() => document.getElementById("status")?.textContent ?? "");
