@@ -170,12 +170,12 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
   });
   it("draws a nearby offer as two boxes, one under the other, each with its own X, label and words, and no id twice", () => {
     const html = suggestionsHtml([link, instead]);
-    expect(html.match(/class="strip-suggest"/g)).toHaveLength(2);
+    expect(html.match(/class="strip-suggest pair"/g)).toHaveLength(2);
     expect(html.indexOf("suggest-link")).toBeLessThan(html.indexOf("suggest-downvote"));
     for (const id of ["suggestions", "suggestions-2", "suggest-close", "suggest-close-2", "suggest-words", "suggest-words-2", "suggest-label", "suggest-label-2", "suggest-link", "suggest-downvote"]) expect(html.match(new RegExp(`id="${id}"`, "g")), id).toHaveLength(1);
     expect(html).toMatch(/id="suggest-close-2" data-suggest="1"/);
     expect(html).toMatch(/id="suggest-downvote" data-suggest="1">Downvote it</);
-    expect(suggestionsHtml([link, instead, s({})]).match(/class="strip-suggest"/g), "never a third").toHaveLength(2);
+    expect(suggestionsHtml([link, instead, s({})]).match(/class="strip-suggest/g), "never a third").toHaveLength(2);
     expect(suggestionsHtml([s({}), link, instead]).match(/class="strip-suggest"/g), "a vote in view stands alone").toHaveLength(1);
   });
   it("answers for the box pressed: the link box's button runs the link, the downvote box's the downvote", () => {
@@ -268,7 +268,7 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     const outlined: (readonly string[])[] = [];
     const mounted = mountSuggestions(slot as unknown as HTMLElement, { dismiss() {}, failed() {}, outline: (ids) => outlined.push(ids) });
     /** What is on screen: how many suggestion elements, which words. */
-    const shown = () => ({ boxes: (slot.innerHTML.match(/class="strip-suggest"/g) ?? []).length, labels: (slot.innerHTML.match(/id="suggest-label/g) ?? []).length, words: /id="suggest-words"[^>]*>([^<]*)</.exec(slot.innerHTML)?.[1] ?? null, hidden: slot.hidden });
+    const shown = () => ({ boxes: (slot.innerHTML.match(/class="strip-suggest/g) ?? []).length, labels: (slot.innerHTML.match(/id="suggest-label/g) ?? []).length, words: /id="suggest-words"[^>]*>([^<]*)</.exec(slot.innerHTML)?.[1] ?? null, hidden: slot.hidden });
     return { mounted, shown, outlined };
   }
   afterEach(() => { vi.unstubAllGlobals(); });
