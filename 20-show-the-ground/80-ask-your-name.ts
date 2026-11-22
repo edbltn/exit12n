@@ -13,6 +13,7 @@ import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { FEATURES } from "./12-know-the-area";
 import { doRow, dressRow, sectionHtml, valueRow } from "./78-build-a-pane";
+import { askAreYouSure, type SureWords } from "./82-ask-are-you-sure";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
 
 const ACCOUNT_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="5.5" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
@@ -112,6 +113,15 @@ export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name
   // the admin's own section, last: 85 fills this place (the mode's switch, the turns, Show every proposal, Debug)
   const admin = o.signedIn && o.admin ? `<div class="pane-part" id="account-admin"></div>` : "";
   return `${signIn}${you}<div class="pane-part" id="account-votes"></div>${account}${admin}`;
+}
+
+/** What a name only's Log out asks first (x12-shepherd-3 for Eric, 11/22): a mistaken tap would lose this browser's hold on
+ *  what was placed under that name for good. Stay is the safe answer. */
+export const LOG_OUT_SURE: SureWords = { question: "Log out?", line: "What you placed and voted stays on the map, but this browser can no longer change or undo it.", yes: "Log out", no: "Stay" };
+/** Whether to go on with Log out: a signed-in account at once (signing in again brings everything back); a name only by
+ *  its answer to LOG_OUT_SURE. */
+export function mayLogOut(signedIn: boolean, ask: (words: SureWords) => Promise<boolean> = askAreYouSure): Promise<boolean> {
+  return signedIn ? Promise.resolve(true) : ask(LOG_OUT_SURE);
 }
 
 /** Where the page goes after Log out: here, without ?name= (it would name the new visitor after the one who left), the
@@ -218,7 +228,9 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
       save.addEventListener("click", saveHere);
       host.querySelector("#panel-sign-in-button")?.addEventListener("click", () => { people.signInUrl(here(), "google").then((url) => location.assign(url), (e: unknown) => app.report(e, "Signing in")); });
       // identity never changes under a running page: after logging out the page loads again, a new visitor's
-      for (const b of host.querySelectorAll("#log-out, #log-out-name")) b.addEventListener("click", () => { people.logOut(afterLogOut(here())).then((logout) => location.assign(logout ?? afterLogOut(here())), (e: unknown) => app.report(e, "Logging out")); });
+      for (const b of host.querySelectorAll("#log-out, #log-out-name")) b.addEventListener("click", () => {
+        void mayLogOut(b.id === "log-out").then((go) => { if (go) return people.logOut(afterLogOut(here())).then((logout) => location.assign(logout ?? afterLogOut(here()))); }).catch((e: unknown) => app.report(e, "Logging out"));
+      });
       window.dispatchEvent(new Event("exit12n-account-drawn")); // 86 stands the list of my votes in its place
       return true;
     };

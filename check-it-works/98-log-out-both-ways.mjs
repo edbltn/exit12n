@@ -9,7 +9,9 @@
 //     the name's Log out are gone; the account's Log out is there.
 //   Log out: back to a signed-out view with Sign in with Google; no Admin section; the API refuses the old session (401).
 //   Reload: still signed out.
-//   A name only: I save a name and place a bench; Log out starts this browser as a new visitor (a new voter id, the
+//   (The account's Log out is not asked: the session goes with the one press.)
+//   A name only: I save a name and place a bench; Log out asks first ("Log out?", Stay focused), Stay keeps everything,
+//     and Log out then starts this browser as a new visitor (a new voter id, the
 //     anonymous default in the field), and a reload stays that way; the bench is still on the map with its votes, under
 //     the name it had (nothing deleted).
 // Every row is deleted in a `finally`. Refuses an API whose health does not say "accounts": "fake". Run it under the lock:
@@ -116,7 +118,7 @@ async function runAt(kind) {
     const v = await you(page), m = await me(page);
     const refused = await fetch(`${api}/me`, { headers: { "X-Voter-Id": `check98-${run}-old`, Authorization: `Bearer ${oldToken}` } }).then((r) => r.status);
     await shot(page, tag("3-logged-out"));
-    say(tag("Log out"), v.view === "sign-in" && v.google && !v.logOut && v.logOutName && !v.admin && !v.token && m.signedIn === false && m.admin === false && refused === 401,
+    say(tag("Log out"), /* no pop-up: the session went with the one press */ v.view === "sign-in" && v.google && !v.logOut && v.logOutName && !v.admin && !v.token && m.signedIn === false && m.admin === false && refused === 401,
       "signed out: Sign in with Google back, no Admin, no session; the API refuses the old session with 401", JSON.stringify({ v, m: { signedIn: m.signedIn, admin: m.admin }, refused }));
   });
   await step(tag("Reload"), async () => {
@@ -147,7 +149,17 @@ async function runAt(kind) {
     const votesBefore = (await fetch(`${api}/submissions`).then((r) => r.json())).find((s) => s.id === bench.id)?.votes.length;
     const before = await you(named);
     await shot(named, tag("4-name-only"));
+    // a name only's Log out asks first: Stay keeps everything as it was; Log out goes on
     await named.evaluate(() => document.getElementById("log-out-name")?.click());
+    await need(named, "the are-you-sure", () => !!document.getElementById("sure"));
+    const asked = await named.evaluate(() => ({ q: document.getElementById("sure-question")?.textContent, line: document.getElementById("sure-line")?.textContent, yes: document.getElementById("sure-yes")?.textContent, no: document.getElementById("sure-no")?.textContent, focus: document.activeElement?.id }));
+    await shot(named, tag("4b-are-you-sure"));
+    await named.evaluate(() => document.getElementById("sure-no")?.click());
+    await settled(named);
+    const stayed = await named.evaluate((v) => !document.getElementById("sure") && localStorage.getItem("exit12n.deviceId") === v && localStorage.getItem("exit12n.name") !== null, voter);
+    await named.evaluate(() => document.getElementById("log-out-name")?.click());
+    await need(named, "the are-you-sure again", () => !!document.getElementById("sure"));
+    await named.evaluate(() => document.getElementById("sure-yes")?.click());
     await need(named, "a new voter id", (old) => !!localStorage.getItem("exit12n.deviceId") && localStorage.getItem("exit12n.deviceId") !== old, voter, 30_000);
     await ready(named);
     const after = await you(named);
@@ -157,11 +169,12 @@ async function runAt(kind) {
     const reloaded = await you(named);
     const feed = await fetch(`${api}/submissions`).then((r) => r.json());
     const kept = feed.find((s) => s.id === bench.id), names = (await (await fetch(`${api}/people`)).json()).names;
-    const ok = before.logOutName && before.nameValue === who
+    const words = asked.q === "Log out?" && asked.line === "What you placed and voted stays on the map, but this browser can no longer change or undo it." && asked.yes === "Log out" && asked.no === "Stay" && asked.focus === "sure-no";
+    const ok = words && stayed && before.logOutName && before.nameValue === who
       && after.voter !== voter && after.nameValue !== who && !after.token && reloaded.voter === after.voter && reloaded.nameValue === after.nameValue
       && !!kept && kept.authorId === author && kept.votes.length === votesBefore && votesBefore >= 1 && names[author] === who;
-    say(tag("A name only"), ok, "Log out made this browser a new visitor (new id, the anonymous default), a reload kept it so; the bench, its vote and the old name stay",
-      JSON.stringify({ before: before.nameValue, after: after.nameValue, reloaded: reloaded.nameValue, newId: after.voter !== voter, kept: !!kept, votes: [votesBefore, kept?.votes.length], oldName: names[author] }));
+    say(tag("A name only"), ok, "Log out asked first (Log out?, Stay focused); Stay kept everything; Log out made this browser a new visitor (new id, the anonymous default), a reload kept it so; the bench, its vote and the old name stay",
+      JSON.stringify({ asked, stayed, before: before.nameValue, after: after.nameValue, reloaded: reloaded.nameValue, newId: after.voter !== voter, kept: !!kept, votes: [votesBefore, kept?.votes.length], oldName: names[author] }));
   });
   await ctxB.close();
 }

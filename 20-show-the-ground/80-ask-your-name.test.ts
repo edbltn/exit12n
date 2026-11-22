@@ -238,3 +238,18 @@ describe("Sign in with Google is a full-width button, not the bar's square (Eric
     expect(css).toMatch(/#rail\[data-panel\] :is\(#joint-vote, #sign-in-action\) \.btn\.wide \{ width: 100%; min-width: 0; padding: 0 var\(--space-3\); \}/);
   });
 });
+
+describe("a name only's Log out asks first; an account's does not (x12-shepherd-3 for Eric, 11/22)", () => {
+  it("asks in the repo's plain words, Stay the safe answer", async () => {
+    const { LOG_OUT_SURE } = await import("./80-ask-your-name");
+    expect(LOG_OUT_SURE).toEqual({ question: "Log out?", line: "What you placed and voted stays on the map, but this browser can no longer change or undo it.", yes: "Log out", no: "Stay" });
+  });
+  it("a name only goes by the answer; a signed-in account logs out at once (signing in again brings everything back)", async () => {
+    const { mayLogOut, LOG_OUT_SURE } = await import("./80-ask-your-name");
+    const asked: unknown[] = [];
+    expect(await mayLogOut(false, async (w) => { asked.push(w); return false; })).toBe(false);
+    expect(await mayLogOut(false, async (w) => { asked.push(w); return true; })).toBe(true);
+    expect(asked).toEqual([LOG_OUT_SURE, LOG_OUT_SURE]);
+    expect(await mayLogOut(true, async () => { throw new Error("an account is not asked"); })).toBe(true);
+  });
+});

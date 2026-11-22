@@ -729,8 +729,9 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
 - Voice mode's words (Eric, 11/21: "make the font smaller and italicized, and not have drop shadow like that"): the subtitles and the note under them are the panes' small size (`--font-secondary`), italic, no text shadow, on the page's plain background (`--paper`) as the voice line is. Not run in a browser by the worker. Verify: `npx vitest run 65-speak-to-the-map/45`, `43-speak-in-voice-mode.mjs` (the subtitles' look, updated, not run).
 - Log out for everyone, and Sign in with Google beside the name (Eric, 11/22: "a way to log out", a "Sign in with Google"
   button on the account page so he can sign in with his admin account, and keep the account that is just a name): the
-  person's view ends with Account: Log out whether signed in or not. An account's Log out ends its session on the server;
-  a name only's asks the server nothing. Either way the browser then forgets who it was (its voter id, session, chosen
+  person's view ends with Account: Log out whether signed in or not. An account's Log out ends its session on the server,
+  at once; a name only's asks first, with the are-you-sure pop-up ("Log out?", "What you placed and voted stays on the
+  map, but this browser can no longer change or undo it.", Log out or Stay), and asks the server nothing. Either way the browser then forgets who it was (its voter id, session, chosen
   name, whether it was asked, admin mode: `forgetThisBrowser` in `30-identify-the-voter.ts`) and loads again as a new
   visitor, and a reload stays so. Nothing is deleted: an account's proposals and votes come back when it signs in again;
   a name's stay on the map under that name, though this browser no longer acts as it. Sign in with Google is first in
