@@ -81,10 +81,10 @@ async function run(kind) {
     return s.id;
   }, { dx });
   const slot = () => page.evaluate(() => {
-    const el = document.getElementById("suggestions"), strip = document.getElementById("notice-strip"), bar = document.getElementById("toolbar");
+    const el = document.getElementById("suggestions"), all = [...document.querySelectorAll("#suggest-slot .strip-suggest")].map((e) => e.innerText).join("\n"), strip = document.getElementById("notice-strip"), bar = document.getElementById("toolbar");
     const r = el?.getBoundingClientRect(), sb = strip?.getBoundingClientRect(), bb = bar.getBoundingClientRect(), rail = document.getElementById("rail").getBoundingClientRect();
     const s = window.exit12n.state.suggestion;
-    return { shown: !!el && !!strip && !strip.hidden && r.width > 0, text: el?.innerText ?? "", right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, stripTop: sb?.top, stripLeft: sb?.left, stripWidth: sb?.width, stripBottom: sb?.bottom, barBottom: bb.bottom, barLeft: bb.left, barWidth: bb.width,
+    return { shown: !!el && !!strip && !strip.hidden && r.width > 0, text: all || (el?.innerText ?? ""), right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, stripTop: sb?.top, stripLeft: sb?.left, stripWidth: sb?.width, stripBottom: sb?.bottom, barBottom: bb.bottom, barLeft: bb.left, barWidth: bb.width,
       railTop: rail.top, railBottom: rail.bottom, railLeft: rail.left, railShown: !document.getElementById("rail").dataset.closed,
       nearby: !!document.getElementById("suggest-downvote") || !!document.getElementById("suggest-link"), take: !!document.getElementById("suggest-downvote"), link: !!document.getElementById("suggest-link"), close: !!document.getElementById("suggest-close"), inRail: !!document.getElementById("rail").querySelector("#suggest-slot"),
       suggestion: s ? { mine: s.mineId, target: s.targetId } : null, boxes: document.querySelectorAll("#suggest-slot .strip-suggest").length, second: (() => { const e = document.getElementById("suggestions-2")?.getBoundingClientRect(); return e ? { top: e.top, bottom: e.bottom } : null; })(), scrollW: document.documentElement.scrollWidth, w: innerWidth };

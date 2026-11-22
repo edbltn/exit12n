@@ -8,7 +8,7 @@
 // overlaps agree. The table finds candidate pairs on a uniform 10 m grid and keeps each pair's area under the two ids
 // and geometry keys, so a placement or an edit costs one proposal's neighbours.
 
-import { REMOVALS_STAND_ASIDE, type TopProposal, type XY } from "./05-define-the-contract";
+import { conflictRulesOf, mayCompete, type ConflictRules, type TopProposal, type XY } from "./05-define-the-contract";
 import { simplify, strokeOutline } from "../50-find-proposal-areas/07-measure-geometry";
 
 export interface Footprint {
@@ -235,7 +235,7 @@ const cellKey = (cx: number, cy: number) => (cx + 32768) * 65536 + (cy + 32768);
 export class OverlapTable {
   private entries = new Map<string, Entry>();
   private revision = 0;
-  private graphCache: { revision: number; theta: number; exempt: boolean; ids: string[]; removals: boolean[]; graph: number[][] } | null = null;
+  private graphCache: { revision: number; theta: number; rules: number; ids: string[]; lines: boolean[]; removals: boolean[]; graph: number[][] } | null = null;
   private grid = new Map<number, string[]>();
   /** How many pairs have been measured exactly (for tests and the timing check). */
   measured = 0;
@@ -245,25 +245,26 @@ export class OverlapTable {
     for (const p of proposals) this.ensure(p);
   }
 
-  /** Votes and turns can change without changing footprints. Reuse the graph only when geometry,
-   *  candidate order, removal flags, the removal rule and threshold all match; keep just the most recent graph. */
-  conflictGraph(proposals: readonly TopProposal[], index: ReadonlyMap<string, number>, theta: number, removalsExempt = REMOVALS_STAND_ASIDE): number[][] {
+  /** Votes and turns can change without changing footprints. Reuse the graph only when geometry, candidate order, each
+   *  proposal's kind and removal flag, the rules and the threshold all match; keep just the most recent graph. */
+  conflictGraph(proposals: readonly TopProposal[], index: ReadonlyMap<string, number>, theta: number, rules: Partial<ConflictRules> = {}): number[][] {
     this.sync(proposals);
+    const r = conflictRulesOf(rules);
+    const ruleKey = (r.removalsExempt ? 4 : 0) + (r.pathsAndObjectsCompete ? 2 : 0) + (r.removalsKeepTheirKind ? 1 : 0);
     const old = this.graphCache;
-    if (old && old.revision === this.revision && old.theta === theta && old.exempt === removalsExempt && old.ids.length === proposals.length &&
-        proposals.every((p, i) => p.id === old.ids[i] && !!p.removal === old.removals[i])) return old.graph;
+    if (old && old.revision === this.revision && old.theta === theta && old.rules === ruleKey && old.ids.length === proposals.length &&
+        proposals.every((p, i) => p.id === old.ids[i] && (p.kind === "line") === old.lines[i] && !!p.removal === old.removals[i])) return old.graph;
     const graph: number[][] = proposals.map(() => []);
     const areas = proposals.map(p => this.area(p.id));
     for (let i = 0; i < proposals.length; i++) {
-      if (removalsExempt && proposals[i]!.removal) continue;
       for (const [q, m2] of this.neighbours(proposals[i]!.id)) {
         const k = index.get(q);
-        if (k === undefined || k <= i || (removalsExempt && proposals[k]!.removal)) continue;
+        if (k === undefined || k <= i || !mayCompete(proposals[i]!, proposals[k]!, r)) continue;
         if (conflicts(m2, areas[i]!, areas[k]!, theta)) { graph[i]!.push(k); graph[k]!.push(i); }
       }
     }
     for (const edges of graph) edges.sort((a, b) => a - b);
-    this.graphCache = { revision: this.revision, theta, exempt: removalsExempt, ids: proposals.map(p => p.id), removals: proposals.map(p => !!p.removal), graph };
+    this.graphCache = { revision: this.revision, theta, rules: ruleKey, ids: proposals.map(p => p.id), lines: proposals.map(p => p.kind === "line"), removals: proposals.map(p => !!p.removal), graph };
     return graph;
   }
 
@@ -274,10 +275,10 @@ export class OverlapTable {
     return this.entries.get(a.id)!.nb.get(b.id) ?? 0;
   }
 
-  /** Whether two proposals conflict: they share over theta of the smaller one's area (and, removals standing aside,
-   *  neither is a removal). */
-  conflicts(a: TopProposal, b: TopProposal, theta = 0.1, removalsExempt = REMOVALS_STAND_ASIDE): boolean {
-    if ((removalsExempt && (a.removal || b.removal)) || a.id === b.id) return false;
+  /** Whether two proposals conflict: they may compete at all (mayCompete: not a path against an object, and removals
+   *  as the rules say) and share over theta of the smaller one's area. */
+  conflicts(a: TopProposal, b: TopProposal, theta = 0.1, rules: Partial<ConflictRules> = {}): boolean {
+    if (a.id === b.id || !mayCompete(a, b, conflictRulesOf(rules))) return false;
     const m2 = this.overlapM2(a, b);
     return m2 > 0 && conflicts(m2, this.area(a.id), this.area(b.id), theta);
   }
