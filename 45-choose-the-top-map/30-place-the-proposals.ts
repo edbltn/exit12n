@@ -51,11 +51,14 @@ export function chooseOnGraph(
   phaseOf: readonly number[],
   k: number,
   opts: ResolvedOptions,
+  /** Proposals that yield (downvoted, 05's DOWNVOTED_PROPOSALS_BLOCK off): left out of the choice, then placed last, at
+   *  the phase shown, wherever nothing placed shuts them out. */
+  last?: Uint8Array | null,
 ): Placement {
   const run: Run = { conflicts, book, opts, nodes: 0, work: 0, branchPoints: 0, approximate: false };
   const inS = new Uint8Array(conflicts.length);
   const selected: number[] = [];
-  const all = phaseOf.map((_, i) => i);
+  const all = phaseOf.map((_, i) => i).filter((i) => !last?.[i]);
   if (opts.phases === "pool") selected.push(...place(run, inS, all.filter((p) => phaseOf[p]! <= k), k));
   else {
     // Each phase on top of the last. A phase weighs its own proposals and the earlier ones not on the map yet: nobody
@@ -84,6 +87,7 @@ export function chooseOnGraph(
       }
     }
   }
+  if (last) selected.push(...place(run, inS, phaseOf.map((_, i) => i).filter((i) => last[i] && phaseOf[i]! <= k), k));
   return { selected, approximate: run.approximate, branchPoints: run.branchPoints };
 }
 

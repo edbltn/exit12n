@@ -28,6 +28,9 @@ export interface TopProposal {
   rotationDeg?: number;
   /** A point: its centre (the first coordinate). A line: its path. A move: where the thing would go. */
   coords: readonly (readonly [number, number, number])[];
+  /** What it is called (its own name, else its type's), compared without case or outer spaces: two proposals with one
+   *  name never conflict (SAME_NAME_PROPOSALS_COMPETE). Absent: it has no name to share. */
+  name?: string;
   /** A remove-<kind>: competes for its footprint like any other proposal (unless REMOVALS_STAND_ASIDE). */
   removal: boolean;
   /** Changes whenever the footprint does (the overlap cache's key with the id). */
@@ -77,9 +80,15 @@ export interface TopOptions {
   /** A path (a drawn line) and an object (a placed square or circle) compete when their footprints overlap (true) or
    *  never do (false, the default: PATHS_AND_OBJECTS_COMPETE). */
   pathsAndObjectsCompete?: boolean;
-  /** A removal is the kind it is drawn as, so a removal of a road is a path (true, the default:
-   *  REMOVALS_KEEP_THEIR_KIND), or neither kind, so it competes with paths and objects alike (false). */
-  removalsKeepTheirKind?: boolean;
+  /** A removal competes with other removals only, and shares the map with every path and object on its spot (true, the
+   *  default: REMOVALS_ONLY_AMONG_THEMSELVES), or competes with everything that shares its footprint (false). */
+  removalsOnlyAmongThemselves?: boolean;
+  /** Two proposals with the same name compete when they overlap (true) or never do (false, the default:
+   *  SAME_NAME_PROPOSALS_COMPETE). */
+  sameNamesCompete?: boolean;
+  /** A downvoted proposal (its direct votes, every turn counted, one count per person, below zero) competes like any
+   *  other (true) or yields to everything it overlaps (false, the default: DOWNVOTED_PROPOSALS_BLOCK). */
+  downvotedBlock?: boolean;
 }
 
 /** The three switches that decide which pairs may compete at all (the overlap decides the rest). One value of them
@@ -87,7 +96,8 @@ export interface TopOptions {
 export interface ConflictRules {
   removalsExempt: boolean;
   pathsAndObjectsCompete: boolean;
-  removalsKeepTheirKind: boolean;
+  removalsOnlyAmongThemselves: boolean;
+  sameNamesCompete: boolean;
 }
 
 export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps" | "viewerId" | "viewerOwnIds">>;
@@ -104,12 +114,25 @@ export const REMOVALS_STAND_ASIDE = false;
  *  object against object compete as before. true is the rule until then, one line back. */
 export const PATHS_AND_OBJECTS_COMPETE = false;
 
-/** Which kind a removal is. A remove-<kind> is drawn on the footprint of the thing it removes: a road, or a walk path, as
- *  the line it is (a path), a tree, a court or a building as the circle or square it is (an object). With this on a
- *  removal competes only with its own kind, so a removed road stands beside a plaza built on its strip and loses only
- *  to another path or removal of the road. false makes a removal neither kind: it competes with paths and objects
- *  alike, as it did at 18:38 on 11/21. */
-export const REMOVALS_KEEP_THEIR_KIND = true;
+/** Whom a removal competes with. Eric, 11/22 09:59: "Removals must not compete with paths or objects": removing a road
+ *  is what invites a new object or a new lane in its place, so a removal shares the map with whatever stands on its spot,
+ *  and only another removal of the same ground keeps it out. Eric, 11/22 11:10: the same in the live app, not only on
+ *  /final/. false makes a removal compete with everything, as at 18:38 on 11/21. */
+export const REMOVALS_ONLY_AMONG_THEMSELVES = true;
+
+/** Whether two proposals with the same name keep each other out. Eric, 11/22 10:25: "Same name never conflicts": two
+ *  boardwalks that share 84 % of a strip both show, as do two "Close it to cars". The name is the proposal's own label
+ *  when it has one (create-your-own, a removal's words), else its type's label (40-vote-on-proposals/10 nameOf).
+ *  true is the rule before, one line back. */
+export const SAME_NAME_PROPOSALS_COMPETE = false;
+
+/** Whether a downvoted proposal can keep another off the map. Eric, 11/22 11:10: "a downvoted proposal never blocks a new
+ *  placement at all". Downvoted: its direct votes, every turn counted whatever turn is viewed, one count per person (a
+ *  person's votes sum to their sign), come to below zero; a joint vote is not counted, and zero is not downvoted. Such a
+ *  proposal is placed last, only where nothing else is: it still shows on free ground, and it yields to everything it
+ *  overlaps. (A proposal with no + left, withdrawn or hidden, scores at most zero and was never placed unless linked
+ *  support was pending; it is downvoted only when a − is left on it.) true is the rule before, one line back. */
+export const DOWNVOTED_PROPOSALS_BLOCK = false;
 
 export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   theta: 0.1,
@@ -120,26 +143,32 @@ export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   split: true,
   removalsExempt: REMOVALS_STAND_ASIDE,
   pathsAndObjectsCompete: PATHS_AND_OBJECTS_COMPETE,
-  removalsKeepTheirKind: REMOVALS_KEEP_THEIR_KIND,
+  removalsOnlyAmongThemselves: REMOVALS_ONLY_AMONG_THEMSELVES,
+  sameNamesCompete: SAME_NAME_PROPOSALS_COMPETE,
+  downvotedBlock: DOWNVOTED_PROPOSALS_BLOCK,
 };
 
 /** The conflict rules of some options, the defaults where they say nothing. */
-export function conflictRulesOf(o: Pick<TopOptions, "removalsExempt" | "pathsAndObjectsCompete" | "removalsKeepTheirKind"> = {}): ConflictRules {
+export function conflictRulesOf(o: Pick<TopOptions, "removalsExempt" | "pathsAndObjectsCompete" | "removalsOnlyAmongThemselves" | "sameNamesCompete"> = {}): ConflictRules {
   return {
     removalsExempt: o.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt,
     pathsAndObjectsCompete: o.pathsAndObjectsCompete ?? DEFAULT_TOP_OPTIONS.pathsAndObjectsCompete,
-    removalsKeepTheirKind: o.removalsKeepTheirKind ?? DEFAULT_TOP_OPTIONS.removalsKeepTheirKind,
+    removalsOnlyAmongThemselves: o.removalsOnlyAmongThemselves ?? DEFAULT_TOP_OPTIONS.removalsOnlyAmongThemselves,
+    sameNamesCompete: o.sameNamesCompete ?? DEFAULT_TOP_OPTIONS.sameNamesCompete,
   };
 }
 
 /** The one rule that says whether two proposals may compete at all (when they overlap by more than theta they then
- *  do). A path and an object never do; a removal is the kind it is drawn as; with removals standing aside a removal
- *  never does. */
-export function mayCompete(a: Pick<TopProposal, "kind" | "removal">, b: Pick<TopProposal, "kind" | "removal">, rules: ConflictRules): boolean {
-  if (rules.removalsExempt && (a.removal || b.removal)) return false;
-  if (rules.pathsAndObjectsCompete || a.kind === b.kind) return true;
-  // a path against an object: unless a removal that is neither kind is one of them
-  return !rules.removalsKeepTheirKind && (!!a.removal || !!b.removal);
+ *  do). Two with the same name never do. A removal competes with removals only; a path and an object never compete;
+ *  path against path and object against object do. With removals standing aside a removal never competes. Votes do not
+ *  enter here: a downvoted proposal's yielding is the chooser's (00, DOWNVOTED_PROPOSALS_BLOCK). */
+export function mayCompete(a: Pick<TopProposal, "kind" | "removal" | "name">, b: Pick<TopProposal, "kind" | "removal" | "name">, rules: ConflictRules): boolean {
+  if (!rules.sameNamesCompete && a.name !== undefined && a.name === b.name) return false;
+  if (a.removal || b.removal) {
+    if (rules.removalsExempt) return false;
+    if (rules.removalsOnlyAmongThemselves) return !!a.removal && !!b.removal;
+  }
+  return rules.pathsAndObjectsCompete || a.kind === b.kind;
 }
 
 export interface TopResult {

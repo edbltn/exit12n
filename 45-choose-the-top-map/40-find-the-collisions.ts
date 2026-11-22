@@ -1,5 +1,5 @@
 // Step 4: the invariant, checked from outside. Given what a view draws, which pairs of it collide by the top map's own
-// rule (more than theta of the smaller footprint shared; never a path against an object; removals compete unless set to stand aside). The final map and
+// rule (more than theta of the smaller footprint shared; never a path against an object, a removal only against a removal, never two of one name). The final map and
 // the editor's Top proposals must give an empty list (Eric, 11/21 18:38: "Proposals that overlap / collide should be
 // tiebroken"); the unit tests assert it, and a check in check-it-works/ can call it on what a page drew.
 //
@@ -29,8 +29,10 @@ export interface CollisionOptions {
   removalsExempt?: TopOptions["removalsExempt"];
   /** Default the top map's (a path and an object never collide). */
   pathsAndObjectsCompete?: TopOptions["pathsAndObjectsCompete"];
-  /** Default the top map's (a removal is the kind it is drawn as). */
-  removalsKeepTheirKind?: TopOptions["removalsKeepTheirKind"];
+  /** Default the top map's (a removal collides with removals only). */
+  removalsOnlyAmongThemselves?: TopOptions["removalsOnlyAmongThemselves"];
+  /** Default the top map's (two proposals with one name never collide). */
+  sameNamesCompete?: TopOptions["sameNamesCompete"];
   /** A warm table to measure with (default a fresh one, so the check does not lean on the chooser's cache). */
   overlaps?: OverlapTable;
 }

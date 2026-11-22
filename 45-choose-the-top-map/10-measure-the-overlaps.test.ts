@@ -172,8 +172,10 @@ describe("the overlap table", () => {
     expect(t.conflicts(c, d)).toBe(false);
     expect(t.conflicts(c, d, 0.04)).toBe(true);
     const removal = { ...b, removal: true };
-    expect(t.conflicts(a, removal)).toBe(true); // a removal competes like anything else (Eric, 11/21)
-    expect(t.conflicts(a, removal, 0.1, { removalsExempt: true })).toBe(false); // the old rule: removals stand aside
+    expect(t.conflicts(a, removal)).toBe(false); // a removal competes with removals only (Eric, 11/22 09:59)
+    expect(t.conflicts({ ...a, removal: true }, removal)).toBe(true);
+    expect(t.conflicts(a, removal, 0.1, { removalsOnlyAmongThemselves: false })).toBe(true); // the rule of 11/21 18:38
+    expect(t.conflicts({ ...a, removal: true }, removal, 0.1, { removalsExempt: true })).toBe(false); // the older rule: removals stand aside
     t.sync(props);
     const n = t.measured;
     expect(t.overlapM2(b, a)).toBeCloseTo(4, 9);
@@ -194,12 +196,17 @@ describe("the overlap table", () => {
     expect(t.conflicts(walk, lane)).toBe(true);
     expect(t.conflicts(plaza, court)).toBe(true);
     expect(t.conflicts(walk, plaza, 0.1, { pathsAndObjectsCompete: true })).toBe(true); // the old rule, one option
-    // a removal is the kind it is drawn as; with removalsKeepTheirKind off it is neither and competes with both
+    // a removal competes with removals only (Eric, 11/22 09:59); with removalsOnlyAmongThemselves off, with its own kind
     const roadGone = { ...walk, id: "road-gone", removal: true, geometryKey: "road-gone" };
+    const laneGone = { ...lane, id: "lane-gone", removal: true, geometryKey: "lane-gone" };
     expect(t.conflicts(roadGone, plaza)).toBe(false);
-    expect(t.conflicts(roadGone, walk)).toBe(true);
-    expect(t.conflicts(roadGone, plaza, 0.1, { removalsKeepTheirKind: false })).toBe(true);
-    expect(t.conflicts(roadGone, walk, 0.1, { removalsKeepTheirKind: false })).toBe(true);
+    expect(t.conflicts(roadGone, walk)).toBe(false);
+    expect(t.conflicts(roadGone, laneGone)).toBe(true);
+    expect(t.conflicts(roadGone, plaza, 0.1, { removalsOnlyAmongThemselves: false })).toBe(false);
+    expect(t.conflicts(roadGone, walk, 0.1, { removalsOnlyAmongThemselves: false })).toBe(true);
+    // one name never conflicts (Eric, 11/22 10:25)
+    expect(t.conflicts({ ...walk, name: "add bike lane" }, { ...lane, name: "add bike lane" })).toBe(false);
+    expect(t.conflicts({ ...walk, name: "add bike lane" }, { ...lane, name: "add bike lane" }, 0.1, { sameNamesCompete: true })).toBe(true);
   });
 
   it("builds the conflict graph on the same rule, and a warm graph follows a change of rule", () => {
@@ -209,6 +216,9 @@ describe("the overlap table", () => {
     expect(t.conflictGraph(ps, index, 0.1)).toEqual([[2], [3], [0], [1]]); // plaza–court and walk–lane only
     expect(t.conflictGraph(ps, index, 0.1, { pathsAndObjectsCompete: true })).toEqual([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]);
     expect(t.conflictGraph(ps, index, 0.1)).toEqual([[2], [3], [0], [1]]);
+    // a warm graph follows a change of name: walk and lane named alike no longer conflict
+    const named = ps.map((p) => (p.id === "walk" || p.id === "lane" ? { ...p, name: "add bike lane" } : p));
+    expect(t.conflictGraph(named, index, 0.1)).toEqual([[2], [], [0], []]);
   });
 
   it("finds neighbours across grid cells and for long paths", () => {

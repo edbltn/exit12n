@@ -510,8 +510,12 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
   smaller footprint may both show. The admin browsing a turn sees only that turn's chosen proposals, their own losers
   off. A path and an object never conflict (Eric, 11/21 19:54: "make it so paths and objects can't conflict with each
   other in the top proposal ranking"): a walkway across a plaza shows both, whatever they share; path against path and
-  object against object compete as before, and a removal counts as the kind it is drawn as (a removed road is a path).
-  One constant each to go back (`PATHS_AND_OBJECTS_COMPETE`, `REMOVALS_KEEP_THEIR_KIND` in
+  object against object compete as before. This morning's rules, everywhere the app chooses (Eric, 11/22 09:59, 10:25
+  and 11:10: the live map, Top proposals, and so every placement and the voice's, as well as /final/): a removal
+  competes with other removals only, never with a path or an object; two proposals with the same name never conflict;
+  and a downvoted proposal (its votes, every turn counted, one per person, below zero) never blocks: it is placed last,
+  only on ground nothing else holds. One constant each to go back (`PATHS_AND_OBJECTS_COMPETE`,
+  `REMOVALS_ONLY_AMONG_THEMSELVES`, `SAME_NAME_PROPOSALS_COMPETE`, `DOWNVOTED_PROPOSALS_BLOCK` in
   `45-choose-the-top-map/05-define-the-contract.ts`). Verify: `45-choose-the-top-map/40-find-the-collisions.test.ts` (production's 104 proposals of 11/21),
   `check-it-works/68-check-the-phase-view.test.ts` (`PHASE_SNAPSHOTS`).
 - Undo and redo that fly to the spot and show the change. staged. Verify: `87-undo-shows-it.mjs` (on the real GPU).
