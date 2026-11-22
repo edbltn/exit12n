@@ -36,8 +36,13 @@ export function whyNoAnswer(e: unknown): string {
 /** A spoken command waits at most this long for its answer (the model's own deadline is 2 s on the server). */
 export const DECIDE_TIMEOUT_MS = 4000;
 
-export async function askForADecision(question: string, choices: readonly DecideChoice[], opts: { base?: string; fetchImpl?: typeof fetch } = {}): Promise<Decided> {
-  const body = JSON.stringify({ app: "exit12n", kind: "action", question: question.slice(0, 500), choices });
+/** The endpoint keeps at most this much of the recent conversation (51's DecideIn.context). */
+export const CONTEXT_MAX = 2000;
+
+/** `context` is the recent voice conversation (30's, bounded), which the model hears and the endpoint's cache keys on. */
+export async function askForADecision(question: string, choices: readonly DecideChoice[], opts: { base?: string; fetchImpl?: typeof fetch; context?: string } = {}): Promise<Decided> {
+  const context = (opts.context ?? "").slice(-CONTEXT_MAX);
+  const body = JSON.stringify({ app: "exit12n", kind: "action", question: question.slice(0, 500), choices, ...(context ? { context } : {}) });
   try {
     const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body };
     const r = opts.fetchImpl
