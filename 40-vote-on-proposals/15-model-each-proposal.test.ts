@@ -376,3 +376,34 @@ describe("City Edit's tree in a proposal, at the map's own levels of detail", ()
     expect(levelsOf(g)).toEqual([]);
   });
 });
+
+describe("City Edit's decimated tree levels, made sound", () => {
+  it("wind every face of a level the way its normals point, and draw it from both sides, as the map's own trees", async () => {
+    const { prepareTreeLevel } = await import("./15-model-each-proposal");
+    // one triangle wound against its normals (they point up, the winding points down)
+    const geo = new BoxGeometry(1, 1, 1).toNonIndexed();
+    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), nor = new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]);
+    const tri = new (await import("three")).BufferGeometry();
+    tri.setAttribute("position", new (await import("three")).BufferAttribute(pos, 3));
+    tri.setAttribute("normal", new (await import("three")).BufferAttribute(nor, 3));
+    tri.setIndex([0, 1, 2]);
+    const mesh = new Mesh(tri, new MeshLambertMaterial()), g = new Group(); g.add(mesh);
+    prepareTreeLevel(g);
+    expect(Array.from(tri.index!.array)).toEqual([0, 2, 1]);
+    expect(mesh.material.side).toBe(2); // DoubleSide
+    void geo;
+  });
+  it("falls back to the levels that came when one of them failed to load, so a tree is never a box for the session", async () => {
+    const { cityTree } = await import("./15-model-each-proposal");
+    const kit = new ModelKit(); kit.onError = () => {};
+    const made = () => { const g = new Group(); g.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial())); return g; };
+    kit.get = (name) => (name === "city-tree" || name === "city-tree-medium" ? made() : null);
+    kit.failed = (name) => name === "city-tree-low";
+    const t = cityTree(kit) as LOD;
+    expect(t.isLOD).toBe(true);
+    expect(t.levels.map((l) => l.distance)).toEqual([0, 100]);
+    kit.failed = (name) => name !== "city-tree";
+    kit.get = (name) => (name === "city-tree" ? made() : null);
+    expect((cityTree(kit) as LOD).levels.map((l) => l.distance)).toEqual([0]);
+  });
+});

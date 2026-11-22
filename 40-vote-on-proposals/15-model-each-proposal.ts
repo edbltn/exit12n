@@ -23,7 +23,7 @@ import { drapeCellM, footprintGrid } from "@show-the-ground/54-shape-the-slabs";
 import cityTreeUrl from "@show-the-ground/models/trees/tree5_cityedit.glb?url";
 import cityTreeMediumUrl from "@show-the-ground/models/trees/lod/tree5_cityedit-medium.glb?url";
 import cityTreeLowUrl from "@show-the-ground/models/trees/lod/tree5_cityedit-low.glb?url";
-import { TREE_LOD } from "@show-the-ground/56-raise-the-trees";
+import { TREE_LOD, windWithTheNormals } from "@show-the-ground/56-raise-the-trees";
 import { AREA_TYPES, TYPES_BY_ID, sizeLimitsOf, type Shape } from "./10-define-proposal-types";
 
 /** The models (./models/*.glb, built in metres by 35-model-the-furniture), each with the real size it stands for:
@@ -90,13 +90,30 @@ const MODEL_URLS: Record<string, string> = {
  *  original nearer than 100 m, the medium model to 300 m, the low one beyond. A tree-lined street's 1,540-triangle trees
  *  were drawn whole from anywhere (226,000 triangles for production's three streets). Null while any of the three loads. */
 export function cityTree(kit: ModelKit): Object3D | null {
-  const full = kit.get("city-tree"), medium = kit.get("city-tree-medium"), low = kit.get("city-tree-low");
-  if (!full || !medium || !low) return null;
+  const full = kit.get("city-tree");
+  const levels: [Object3D, number][] = [];
+  for (const [name, at] of [["city-tree-medium", TREE_LOD.fullM], ["city-tree-low", TREE_LOD.mediumM]] as const) {
+    const m = kit.get(name);
+    if (m) levels.push([m, at]);
+    else if (!kit.failed(name)) return null; // still coming: the stand-in meanwhile (a level that failed is left out)
+  }
+  if (!full) return null;
   const lod = new LOD();
   lod.addLevel(full, 0, TREE_LOD.hysteresis);
-  lod.addLevel(medium, TREE_LOD.fullM, TREE_LOD.hysteresis);
-  lod.addLevel(low, TREE_LOD.mediumM, TREE_LOD.hysteresis);
+  for (const [m, at] of levels) lod.addLevel(m, at, TREE_LOD.hysteresis);
   return lod;
+}
+
+/** City Edit's decimated levels wind about a third of their faces inside out (the map's 56 found it): each face is
+ *  wound the way its normals point and drawn from both sides, as the map's own trees are. */
+export function prepareTreeLevel(root: Object3D): Object3D {
+  root.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    windWithTheNormals(m.geometry);
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.side = DoubleSide;
+  });
+  return root;
 }
 /** A tree-lined street's trees: crowns this wide (m). */
 const STREET_TREE_CROWN_M = 5;
@@ -235,6 +252,7 @@ export function footprint(widthM: number, shape: Shape, color: string): Mesh {
 export class ModelKit {
   private readonly loaded = new Map<ModelName, Object3D>();
   private readonly loading = new Map<ModelName, Promise<void>>();
+  private readonly failedNames = new Set<ModelName>();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   /** Told whenever a model arrives (the objects that stood in for it are rebuilt). */
   onLoad: (name: ModelName) => void = () => {};
@@ -247,6 +265,8 @@ export class ModelKit {
     if (!this.loading.has(name)) this.loading.set(name, this.load(name));
     return null;
   }
+  /** Whether a model failed to load (it will not come this session). */
+  failed(name: ModelName): boolean { return this.failedNames.has(name); }
   /** Every model asked for so far has arrived (or failed). */
   async settled(): Promise<void> { await Promise.all(this.loading.values()); }
 
@@ -255,9 +275,15 @@ export class ModelKit {
     try {
       if (!url) throw new Error(`no ${name}.glb in 40-vote-on-proposals/models`);
       const gltf = await this.loader.loadAsync(url);
-      this.loaded.set(name, normalise(gltf.scene, MODELS[name]));
+      const root = normalise(gltf.scene, MODELS[name]);
+      this.loaded.set(name, name === "city-tree-medium" || name === "city-tree-low" ? prepareTreeLevel(root) : root);
       this.onLoad(name);
-    } catch (e) { this.onError(e, name); }
+    } catch (e) {
+      this.failedNames.add(name);
+      this.onError(e, name);
+      // a tree's level that failed: the trees standing in for it are built again without that level
+      if (name === "city-tree-medium" || name === "city-tree-low") this.onLoad(name);
+    }
   }
 }
 

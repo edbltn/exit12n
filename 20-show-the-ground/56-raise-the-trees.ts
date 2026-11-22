@@ -153,7 +153,7 @@ export function treeVariant(root: Object3D, lift = 1.3, tone: TreeTone = TREE_TO
 /** City Edit's decimated trunks (the -low and -medium files) wind about a third of their faces inside out; its
  *  double-sided materials hide that, but the lighting still takes such a face for a back face. The exports' normals
  *  still point out, so each face winds the way its vertices' normals say. */
-function windWithTheNormals(geo: BufferGeometry): void {
+export function windWithTheNormals(geo: BufferGeometry): void {
   const pos = geo.getAttribute("position"), nor = geo.getAttribute("normal"), idx = geo.index;
   if (!idx) return;
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), m = new Vector3();
