@@ -34,16 +34,18 @@ body:not([data-one-bar]) .toolbar .voice-mic[aria-pressed="true"]::before { back
 body:not([data-one-bar]) .toolbar .voice-mic svg { position: relative; }
 /* voice mode (Eric, 2026-11-16, and 2026-11-21: the microphone stays where it is): the live controls, three of the one
    button, stand in the middle of the map at the bottom, above the bottom bar (40 sets `bottom` from where the bar is);
-   over them what is heard, in full, like subtitles: no box, white letters with a dark edge so they read on grass, paving
-   and water, as many lines as they need, the latest kept in view. The stage takes no taps but the controls'. */
+   over them what is heard, in full, like subtitles, as many lines as they need, the latest kept in view. Eric, 2026-11-21:
+   "make the font smaller and italicized, and not have drop shadow like that": the panes' small size, italic, no shadow;
+   the words read over grass, paving and water on the page's own plain background, as the voice line does. The stage
+   takes no taps but the controls'. */
 .voice-stage { position: fixed; left: 0; right: 0; bottom: calc(var(--safe-bottom, 0px) + 16px); z-index: var(--z-modal); display: flex; flex-direction: column; align-items: center;
   gap: var(--space-3); padding: 0 var(--space-4); pointer-events: none; touch-action: pan-x pan-y; }
 .voice-stage[hidden] { display: none; }
-.voice-subtitles, .voice-stage .voice-note { position: static; width: auto; max-width: 34ch; margin: 0; padding: 0; background: none; text-align: center; color: #fff;
-  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 8px rgba(0, 0, 0, .85); overflow-wrap: anywhere; }
-.voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: min(45vh, var(--words-room, 45vh)); overflow: hidden; font-size: 18px; line-height: 1.45; font-weight: var(--weight-medium); }
+.voice-subtitles, .voice-stage .voice-note { position: static; width: auto; max-width: 34ch; margin: 0; padding: var(--space-1) var(--space-2); background: var(--paper); text-align: center; color: var(--ink-strong);
+  font-size: var(--font-secondary); font-style: italic; text-shadow: none; overflow-wrap: anywhere; }
+.voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: min(45vh, var(--words-room, 45vh)); overflow: hidden; line-height: 1.45; font-weight: var(--weight-medium); }
 .voice-subtitles[data-waiting="true"] { opacity: .85; }
-.voice-stage .voice-note { font-size: var(--font-secondary); line-height: 1.5; }
+.voice-stage .voice-note { line-height: 1.5; }
 .voice-live { display: flex; align-items: center; gap: var(--bar-gap); pointer-events: auto; animation: voice-live-arrives .2s ease-out; }
 .voice-live .map-button { touch-action: pan-x pan-y; }
 /* muted: the switch is pressed and the microphone struck through */

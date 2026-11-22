@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Decided, FoundPlace } from "./20-ask-for-a-decision";
@@ -348,7 +349,7 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
         submissions: () => [], openProposal: () => null, goToProposal: () => {}, goToPlace: () => {}, openTop: () => {}, firstView: () => {}, vote: async () => {}, setLayer: () => {},
         startAdding: async (t, at, note) => { did.push(`add ${t}${at ? ` at ${at.map((v) => Math.round(v)).join(",")}` : " at the middle of the view"}`); notes.push(note); },
         goToSpot: (x, y) => { did.push(`spot ${Math.round(x)},${Math.round(y)}`); }, focus: () => [0, 0],
-        whereIAm: here ? async () => here : undefined,
+        whereTheFigureStands: here ? async () => here : undefined,
         besideThe: async ([x, y]) => [x + 30, y],
       },
       decide: async (q) => { decided.push(q); return { action: /fountain|rack/i.test(q) ? "add:drinking-fountain" : null, confidence: 0.9, by: "local", cached: false, ...answer }; },
@@ -365,12 +366,12 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
     return { ...real, listTheActions: (...a: Parameters<typeof real.listTheActions>) => { const l = real.listTheActions(...a); return { ...l, actionOf: (id: string) => id === "add:drinking-fountain" ? { kind: "add" as const, typeId: "drinking-fountain", name: "Drinking fountain" } : l.actionOf(id) }; } };
   });
 
-  it("\"here\" is where he stands: the camera goes there and the one tap puts it there, not at the view's middle", async () => {
-    const r = rig(FOUNTAIN, { kind: "gps", at: [-250, 40] });
+  it("\"here\" is where the blue figure stands: no location is asked, and the one tap puts it there, not at the view's middle", async () => {
+    const r = rig(FOUNTAIN, { kind: "figure", at: [-250, 40] });
     expect((await r.flow.heard("Add a water fountain where I'm at")).did).toBe("asked");
     expect(r.decided).toEqual(["Add a water fountain"]); // the place words are not asked of the decision endpoint
     expect(r.asked).toEqual([]); // and "here" is not looked up in the voice index
-    expect(r.did).toEqual(["spot -250,40"]);
+    expect(r.did).toEqual([]); // the figure is already in view: the camera stays where it is
     expect(r.views.at(-1)).toMatchObject({ state: "confirm", line: "Put a new Drinking fountain here?" });
     await r.flow.confirm();
     expect(r.did.at(-1)).toBe("add drinking-fountain at -250,40");
@@ -378,35 +379,52 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
   });
 
   it("\"Place a water fountain here\" too", async () => {
-    const r = rig(FOUNTAIN, { kind: "gps", at: [5, 6] });
+    const r = rig(FOUNTAIN, { kind: "figure", at: [5, 6] });
     await spied(r, "Place a water fountain here");
     expect(r.did.at(-1)).toBe("add drinking-fountain at 5,6");
   });
 
-  it("just outside the map: at its edge, and says so once it is down", async () => {
-    const r = rig(FOUNTAIN, { kind: "edge", at: [10, 198], outsideM: 40 });
-    await r.flow.heard("Place a water fountain here");
-    expect(r.views.at(-1)?.line).toBe("You are just outside the map. Put a new Drinking fountain at its edge?");
-    await r.flow.confirm();
-    expect(r.did.at(-1)).toBe("add drinking-fountain at 10,198");
-    expect(r.views.at(-1)).toMatchObject({ state: "said", line: "You are just outside the map: placed at its edge" });
-  });
-
-  it("far outside the map, or with location off: nothing is placed and the line says why", async () => {
-    for (const [here, line] of [
-      [{ kind: "far", outsideM: 900 }, "You are too far from the map to place anything where you stand: tap the map instead"],
-      [{ kind: "off", why: "denied" }, "Location is off for this page"],
-      [{ kind: "off", why: "unavailable" }, "Could not find where you are: tap the map instead"],
-    ] as const) {
-      const r = rig(FOUNTAIN, here);
-      expect((await r.flow.heard("Add a water fountain where I'm at")).did).toBe("refused");
-      expect(r.views.at(-1)).toMatchObject({ state: "said", line });
-      expect(await r.flow.confirm()).toBe(false);
-      expect(r.did).toEqual([]);
-    }
-    const none = rig(FOUNTAIN, null); // a page with no way to read the position
+  it("a figure off the editable area: nothing is placed and the line says what to do, never silence", async () => {
+    const r = rig(FOUNTAIN, { kind: "outside" });
+    expect((await r.flow.heard("Place a water fountain here")).did).toBe("refused");
+    expect(r.views.at(-1)).toMatchObject({ state: "said", line: "The blue figure is outside the editable area: move the map onto the park, then say it again" });
+    expect(await r.flow.confirm()).toBe(false);
+    expect(r.did).toEqual([]);
+    const none = rig(FOUNTAIN, null); // a page with no way to tell where the figure is
     await none.flow.heard("add a water fountain here");
     expect(none.views.at(-1)?.line).toBe("Could not find where you are: tap the map instead");
+  });
+
+  // Eric, 11/21: "place a basketball court" on his localhost was not placed. The phone's position was asked for "here", a
+  // laptop on localhost had none, and the refusal fades after five seconds. The log of that turn: one decide, no place lookup.
+  it("a spoken placing with \"here\" never reads the phone's position", async () => {
+    for (const line of ["place a basketball court here", "put a basketball court here", "add a basketball court where I am", "place a basketball court near me"]) {
+      const r = rig(FOUNTAIN, { kind: "figure", at: [3, 4] });
+      expect((await r.flow.heard(line)).did, line).toBe("asked");
+      expect(r.views.at(-1)?.line, line).toBe("Put a new Drinking fountain here?");
+    }
+    const page = readFileSync(new URL("./00-speak-to-the-map.ts", import.meta.url), "utf8");
+    expect(page).not.toMatch(/askWhereYouAre|geolocation/);
+  });
+
+  it("a placing with no place said is put at the view's middle, where the blue figure stands, and says so", async () => {
+    const r = rig(FOUNTAIN, { kind: "figure", at: [3, 4] });
+    expect((await r.flow.heard("place a basketball court")).did).toBe("asked");
+    expect(r.views.at(-1)).toMatchObject({ state: "confirm", line: "Put a new Drinking fountain here?" });
+    await r.flow.confirm();
+    expect(r.did.at(-1)).toBe("add drinking-fountain at the middle of the view");
+  });
+
+  it("a placing nobody taps is not lost in silence: the line says it was not placed and what to do", async () => {
+    vi.useFakeTimers();
+    try {
+      const r = rig(FOUNTAIN, { kind: "figure", at: [3, 4] });
+      await r.flow.heard("place a water fountain here");
+      vi.advanceTimersByTime(10_001);
+      expect(r.views.at(-1)).toMatchObject({ state: "said", line: "Not placed: no tap within 10 seconds. Say it again, then tap Confirm" });
+      expect(await r.flow.confirm()).toBe(false);
+      expect(r.did).toEqual([]);
+    } finally { vi.useRealTimers(); }
   });
 
   it("a thing and a place in one line: the map goes to the place and the thing is put beside it, after the one tap", async () => {
@@ -446,16 +464,16 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
   // held one of them and "here": "show me what people want here" raised the browser's question about his position.
   it("asks where he stands only once the line has turned out to add something there, never for a question that holds \"here\"", async () => {
     for (const line of ["show me what people want here", "do people want more benches here", "what do people need here", "is there a new bench near me"]) {
-      const r = rig({ action: null }, { kind: "gps", at: [1, 2] });
+      const r = rig({ action: null }, { kind: "figure", at: [1, 2] });
       let asked = 0;
-      r.flow["deps"].actions.whereIAm = async () => { asked++; return { kind: "gps", at: [1, 2] }; };
+      r.flow["deps"].actions.whereTheFigureStands = async () => { asked++; return { kind: "figure", at: [1, 2] }; };
       await r.flow.heard(line);
       expect(asked, line).toBe(0);
       expect(r.did, line).toEqual([]);
     }
-    const add = rig(FOUNTAIN, { kind: "gps", at: [1, 2] });
+    const add = rig(FOUNTAIN, { kind: "figure", at: [1, 2] });
     let asked = 0;
-    add.flow["deps"].actions.whereIAm = async () => { asked++; return { kind: "gps", at: [1, 2] }; };
+    add.flow["deps"].actions.whereTheFigureStands = async () => { asked++; return { kind: "figure", at: [1, 2] }; };
     await add.flow.heard("add a water fountain here");
     expect(asked).toBe(1);
     expect(add.views.at(-1)?.state).toBe("confirm");
@@ -463,16 +481,16 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
 
   it("a position that fails to read is \"could not find where you are\", never an unhandled rejection", async () => {
     const r = rig(FOUNTAIN, null);
-    r.flow["deps"].actions.whereIAm = async () => { throw new Error("no sensor"); };
+    r.flow["deps"].actions.whereTheFigureStands = async () => { throw new Error("no sensor"); };
     await r.flow.heard("add a water fountain here");
     expect(r.views.at(-1)?.line).toBe("Could not find where you are: tap the map instead");
   });
 
   it("what was said beyond the type becomes the note; the type alone leaves none", async () => {
-    const a = rig(FOUNTAIN, { kind: "gps", at: [1, 2] });
+    const a = rig(FOUNTAIN, { kind: "figure", at: [1, 2] });
     await spied(a, "Place a drinking fountain with a bottle filler here");
     expect(a.notes).toEqual(["A drinking fountain with a bottle filler"]);
-    const b = rig(FOUNTAIN, { kind: "gps", at: [1, 2] });
+    const b = rig(FOUNTAIN, { kind: "figure", at: [1, 2] });
     await spied(b, "add a water fountain where I'm at");
     expect(b.notes).toEqual([null]);
   });
@@ -481,7 +499,7 @@ describe("VoiceFlow, \"here\", a place beside which, and the note (2026-11-16)",
     const r = rig({ action: "hide-trees" }, null);
     await r.flow.heard("hide the trees");
     expect(r.views.at(-1)).toEqual({ state: "idle", heard: "", line: "" });
-    const fail = rig(FOUNTAIN, { kind: "gps", at: [1, 2] });
+    const fail = rig(FOUNTAIN, { kind: "figure", at: [1, 2] });
     fail.flow["deps"].actions.startAdding = async () => { throw new Error("outside"); };
     await fail.flow.heard("add a water fountain here");
     expect(await fail.flow.confirm()).toBe(false);
