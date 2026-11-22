@@ -197,26 +197,30 @@ try {
       return s;
     }, [x, y, kind]);
     try {
-      // overlapping (Eric's case): two 8 m planters 6 m apart, A selected, a click in the band both hold, nearer A's middle
+      // overlapping (Eric's case): two 2 m planters (a planter box's largest, since the API holds sizes to the type) 1.2 m apart, A selected, a click in the band both hold, nearer A's middle
       // than B's edge: the press used to start a move of A (and swallow the click); it selects B
       {
         await clearSelection();
         // a spot clear on the canvas while a drawing is selected (its card stands over part of the map)
         await page.evaluate((id) => window.exit12n.tools.select(id), pair.a);
         await frames(2);
-        let o = null;
+        // the proposal's window stands over the left 400 px of a desk: bring the pair to the middle of the map it leaves
+        await page.evaluate(([x, y]) => { const { rig } = window.exit12n; rig.goTo({ x, y, headingDeg: rig.state().heading, distance: 40 }, false); }, [pair.x, pair.y]);
+        await page.waitForTimeout(1500); await frames(2);
+        let o = null; const tried = [];
         for (const dy of [10, 0, 20, -10]) for (const dx of [10, 20, 0, -10, -20]) {
           if (o) break;
           const ps = [await screenAt(pair.x + dx, pair.y + dy), await screenAt(pair.x + dx + 6, pair.y + dy)];
           const clear = await page.evaluate((ps) => ps.every((q) => document.elementFromPoint(q.x, q.y)?.tagName === "CANVAS" && q.y > 100 && q.y < 700), ps);
           if (clear) o = { x: pair.x + dx, y: pair.y + dy };
+          else tried.push(await page.evaluate((ps) => ps.map((q) => `${Math.round(q.x)},${Math.round(q.y)}:${document.elementFromPoint(q.x, q.y)?.id || document.elementFromPoint(q.x, q.y)?.tagName}`).join(" "), ps));
         }
-        if (!o) throw new Error("no spot clear of the card for the overlapping planters");
+        if (!o) throw new Error(`no spot clear of the card for the overlapping planters (tried ${tried.slice(0, 6).join(" | ")})`);
         const ox = o.x, oy = o.y;
         const two = await page.evaluate(async ([x, y]) => {
           const { tools, grid } = window.exit12n;
           const out = [];
-          for (const dx of [0, 6]) { tools.setMode("place"); await tools.setStyle({ typeId: "add-planter-boxes" }); await tools.setStyle({ widthM: 2 }); out.push(await tools.placeDot(grid.local.toLatLon(x + dx, y))); tools.select(null); }
+          for (const dx of [0, 1.2]) { tools.setMode("place"); await tools.setStyle({ typeId: "add-planter-boxes" }); await tools.setStyle({ widthM: 2 }); out.push(await tools.placeDot(grid.local.toLatLon(x + dx, y))); tools.select(null); }
           tools.setMode("select");
           return out;
         }, [ox, oy]);
@@ -227,7 +231,7 @@ try {
         // a point of the band (u across from A's centre, |v| <= u so A's footprint holds it deeper than B's) whose pixel is
         // on the canvas, clear of A's corner and edge handles
         let s = null;
-        for (const u of [2.8, 2.5, 2.2]) for (const v of [2, -2, 1, -1, 0, 2.4, -2.4]) {
+        for (const u of [0.9, 0.8, 0.7, 0.6]) for (const v of [0.4, -0.4, 0, 0.7, -0.7]) {
           if (s) break;
           const q = await screenAt(a.coords[0][0] + u, a.coords[0][1] + v);
           if (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === "CANVAS", [q.x, q.y])) s = q;
