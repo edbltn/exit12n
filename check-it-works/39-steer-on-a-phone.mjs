@@ -240,8 +240,18 @@ try {
     numbers.cameraMovedByTapM = +camMoved.toFixed(2);
     say("Select", afterExact === seed.id && afterTap === seed.id && Math.hypot(afterTapAt[0] - here[0], afterTapAt[1] - here[1]) < 0.01, "a tap selects the proposal, still or wandering 7 px, and moves nothing", `seeded ${seed.id}; after a still tap: ${afterExact}, after a wandering tap: ${afterTap}`);
 
+    // The selected proposal at the middle of the map the window leaves: a desk's window (an upright iPad) covers the
+    // screen's middle, where a press would be the window's; on a phone the inset is 0 and this is the screen's middle.
+    const mapMidX = () => page.evaluate(() => { const left = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-inset-left")) || 0; return left + (innerWidth - left) / 2; });
+    const centreSelected = async () => {
+      const mid = await mapMidX();
+      await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); if (s?.id === id) e.rig.goTo({ ...e.rig.target, x: s.coords[0][0], y: s.coords[0][1], distance: 100 }, false); }, seed.id);
+      if (mid <= vp.width / 2 + 1) return;
+      await settle();   // (the camera of that pose, drawn: screenOf reads it)
+      await page.evaluate((mid) => { const e = window.exit12n, [gx, gy] = window.__localAt(innerWidth - mid, innerHeight / 2); e.rig.goTo({ ...e.rig.target, x: gx, y: gy }, false); }, mid);
+    };
     // A drag from empty ground with the proposal selected is the map's, as it is with nothing selected.
-    await page.evaluate(() => { const e = window.exit12n; e.rig.goTo({ ...e.rig.target, distance: 100 }, false); });
+    await centreSelected();
     await settle();
     const selectedBody = await page.evaluate((id) => {
       const e = window.exit12n, s = e.tools.selected();
@@ -249,7 +259,7 @@ try {
       const [x, y] = s.coords[0];
       return { spot: e.screenOf(x, y), coords: [...s.coords[0]], pose: { ...e.rig.target } };
     }, seed.id);
-    const emptyAt = { x: vp.width * 0.5, y: Math.min(vp.height * 0.18, selectedBody.spot.y - 120) };
+    const emptyAt = { x: selectedBody.spot.x, y: Math.min(vp.height * 0.18, selectedBody.spot.y - 120) };
     const e0 = await camera(), ec0 = await coordsOf();
     await play(panFrames(emptyAt, { x: emptyAt.x + 60, y: emptyAt.y + 20 }, 8));
     await settle();
@@ -259,7 +269,7 @@ try {
     say("Empty ground pans", emptyCamM > 1 && emptyObjM < 0.01 && (await selected()) === seed.id, `with the proposal selected, a drag from empty ground moved the camera ${emptyCamM.toFixed(2)} m and the object ${emptyObjM.toFixed(3)} m`, JSON.stringify({ emptyAt, ec0, ec1 }));
 
     // The selected body carries the object, not the camera; the box offers resize and turn, and no move dot.
-    await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); if (s?.id === id) e.rig.goTo({ ...e.rig.target, x: s.coords[0][0], y: s.coords[0][1], distance: 100 }, false); }, seed.id);
+    await centreSelected();
     await settle();
     const body = await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); const [x, y] = s.coords[0]; return { spot: e.screenOf(x, y), coords: [x, y], pose: { ...e.rig.target } }; }, seed.id);
     await play(panFrames(body.spot, { x: body.spot.x + 76, y: body.spot.y - 58 }, 10));
@@ -271,7 +281,6 @@ try {
     say("Selection-box handles", !afterBody.moveHandle && afterBody.corner && afterBody.rotate, "the box has resize and turn handles and no move dot", JSON.stringify(afterBody));
 
     // Two fingers are the map's even with one on the selected object: they pinch, the object stays put.
-    const centreSelected = () => page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); if (s?.id === id) e.rig.goTo({ ...e.rig.target, x: s.coords[0][0], y: s.coords[0][1], distance: 100 }, false); }, seed.id);
     await centreSelected();
     await settle();
     const pinchFrom = await page.evaluate((id) => { const e = window.exit12n, s = e.tools.selected(); const [x, y] = s.coords[0]; return { spot: e.screenOf(x, y), coords: [x, y], distance: e.rig.target.distance }; }, seed.id);

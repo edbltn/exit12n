@@ -169,6 +169,13 @@ describe("what the middle sizes showed (the fault finder's list of 11/22), each 
     expect(rule(page, "body:not([data-one-bar]) .toolbar .tool.add")).toContain("flex-shrink: 1");
     expect(rule(page, "body:not([data-one-bar]) .toolbar .tool.add")).toContain("min-width: 120px");
   });
+  it("keeps Add's list above the screen's foot on a short desk (an iPad mini turned: it ran 36 px off)", () => {
+    expect(rule(page, "body[data-one-bar] #presets")).toContain("max-height: calc(100vh - var(--windows-top, 78px) - var(--float-gutter) - var(--scale-strip))");
+    expect(rule(page, "body[data-one-bar] #presets #preset-list")).toContain("min-height: 0");
+  });
+  it("lets the first tip's phrases wrap in the narrow room beside an iPad mini's window, never past the screen's edge", () => {
+    expect(rule(panes, "body[data-one-bar] .camera-tip .nowrap")).toContain("white-space: normal");
+  });
   it("holds the views about the app to the 60% every other sheet has (the admin's Account took 70% of a phone)", () => {
     const r = [...panes.matchAll(/^\s*([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => /data-view="account"/.test(m[1] ?? "") && /data-detent/.test(m[1] ?? "")).map((m) => m[2]).join(" ");
     expect(r).toContain("max-height: 60vh");
