@@ -11,7 +11,7 @@
 //   History of states (2026-11-21): one view at a time; × shows the bare map from every view; Back brings back what was closed,
 //     then the one before it, Forward goes the other way, and › is dimmed with nothing forward: Menu, Top from it, ×, ‹, ‹, ›, ×.
 //   Detents (phone): a proposal peeks (its title and vote row inside the panel, the map above it usable), the handle opens
-//     it to about 60 % of the height and back; Top opens; a drag of the handle moves it.
+//     it to its content (at most 60 % of the height, since 2026-11-21) and back; Top opens; a drag of the handle moves it.
 //   Select several: on a desk only the panel's own button shows; on a phone with the panel closed the dock's (44 px or
 //     more, clear of its neighbours) turns group mode on and off, aria-pressed in step with the head's.
 //   Swipe on the card (phone): the card keeps horizontal drags (touch-action pan-y), so a swipe right goes back, left forward.
@@ -203,7 +203,8 @@ async function run(kind, spots) {
     await press(page, "#panel-handle", true);
     await settled(page);
     const open = await look(page);
-    const openOk = open.rail.detent === "open" && Math.abs(open.rail.box.height - 0.6 * h) <= 0.08 * h;
+    // since 2026-11-21 (panel-fit) a sheet is as tall as its content, up to 60 % of the height: open is taller than peek and no taller than the cap
+    const openOk = open.rail.detent === "open" && open.rail.box.height <= 0.6 * h + 2;
     await shot(page, tag("3b-proposal-open"));
     await press(page, "#panel-handle", true);
     await settled(page);
@@ -221,11 +222,11 @@ async function run(kind, spots) {
     await touchTo("touchStart", x2, y2); for (let i = 1; i <= 6; i++) await touchTo("touchMove", x2, y2 + i * 30); await touchTo("touchEnd", x2, y2 + 180);
     await settled(page);
     const down = await look(page);
-    const ok = openOk && peek.rail.detent === "peek" && dragged.rail.detent === "open" && down.rail.detent === "peek";
+    const ok = openOk && open.rail.box.height > peek.rail.box.height && peek.rail.detent === "peek" && dragged.rail.detent === "open" && down.rail.detent === "peek";
     const handleBox = await page.locator("#panel-handle").boundingBox();
     const handleOk = !!handleBox && handleBox.height >= 44 && handleBox.width >= 44;
     say("phone: Handle target", handleOk, "the handle is at least 44 × 44 px (a touch target)", JSON.stringify(handleBox));
-    say("phone: Detents", ok, `the handle opens the proposal to ${Math.round(open.rail.box.height)} px (60 % of ${h}) and back to peek; a drag up opens it and a drag down peeks it`, JSON.stringify({ open: open.rail, peek: peek.rail, dragged: dragged.rail, down: down.rail }));
+    say("phone: Detents", ok, `the handle opens the proposal to ${Math.round(open.rail.box.height)} px (its content, at most 60 % of ${h}) and back to peek; a drag up opens it and a drag down peeks it`, JSON.stringify({ open: open.rail, peek: peek.rail, dragged: dragged.rail, down: down.rail }));
     await cdp.detach();
   });
 
