@@ -136,17 +136,25 @@ describe("the vote's mark", () => {
     expect(markHtml({ kind: "direct", dir: 1 }, false)).toMatch(/>for</);
     expect(markHtml({ kind: "direct", dir: -1 }, false)).toMatch(/>against</);
     const c = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false);
-    expect(c).toMatch(/>linked</);
+    expect(c).toMatch(/>1 linked</);
     expect(c).toMatch(/class="mark conditional"/);
     expect(c).not.toMatch(/circle/);
     expect(c).toMatch(/Linked to 2 others: counts if one of them wins/);
     expect(markHtml({ kind: "none" }, false)).toBe("");
   });
+  it("says how many linked votes stand behind it: 1 linked, 2 linked, and no mark for none (Eric, 11/21)", () => {
+    const m = { kind: "conditional", jointId: "j", groupSize: 3, inherited: false } as const;
+    expect(markHtml(m, true, 1)).toMatch(/<\/svg>1 linked<\/span>$/);
+    expect(markHtml(m, true, 1)).toContain('title="1 linked vote');
+    expect(markHtml(m, true, 2)).toMatch(/<\/svg>2 linked<\/span>$/);
+    expect(markHtml(m, false, 2)).toContain('aria-label="2 linked votes');
+    expect(markHtml({ kind: "none" }, true, 2)).toBe("");
+  });
   it("draws the conditional + in a circle outline only when the flag is on", () => {
     const ringed = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, true);
     expect(ringed).toMatch(/class="mark conditional circle"/);
     // the pin's own mark for a conditional vote, a + in a circle's outline, stands before the word (Eric, 2026-11-21: the two agree)
-    expect(ringed).toMatch(/<svg class="cond-ring" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6"[^>]*\/><path d="M7 4v6M4 7h6"[^>]*\/><\/svg>linked<\/span>$/);
+    expect(ringed).toMatch(/<svg class="cond-ring" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6"[^>]*\/><path d="M7 4v6M4 7h6"[^>]*\/><\/svg>1 linked<\/span>$/);
     expect(markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false)).not.toContain("cond-ring");
     expect(markHtml({ kind: "direct", dir: 1 }, true)).not.toMatch(/circle/);
   });

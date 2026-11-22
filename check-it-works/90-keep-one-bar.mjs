@@ -71,18 +71,19 @@ for (const w of widths) {
     const bar = s.controls.filter((c) => c.in === "bar"), cl = s.controls.filter((c) => c.in === "cluster"), line = s.controls.filter((c) => c.in === "line");
     const one = [...bar, ...cl, ...line];
     // the bar's buttons are one square each (32 px or more); the cluster and the line keep their 44 px
-    const squares = bar.filter((c) => c.id !== "city-edit"), side = squares[0]?.w ?? 0;
-    const tall = [...squares.filter((c) => Math.abs(c.w - c.h) > 0.6 || Math.abs(c.w - side) > 0.6 || c.w < 31.5), ...[...cl, ...line].filter((c) => Math.abs(c.h - 44) > 0.5)];
-    say(!tall.length, `${k} ${state}: every button of the bar is the same square (32 px or more); the cluster's and the line's are 44 px high`, tall.map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
+    const squares = bar.filter((c) => c.id !== "city-edit" && c.id !== "tool-add"), side = squares[0]?.w ?? 0, add = bar.find((c) => c.id === "tool-add");
+    // Add is a rectangle of the same height, two squares and the gap wide (Eric, 2026-11-21: "expand to a rectangle with Add")
+    const tall = [...squares.filter((c) => Math.abs(c.w - c.h) > 0.6 || Math.abs(c.w - side) > 0.6 || c.w < 31.5), ...(add && (Math.abs(add.h - side) > 0.6 || Math.abs(add.w - (2 * side + 4)) > 1) ? [add] : []), ...[...cl, ...line].filter((c) => Math.abs(c.h - 44) > 0.5)];
+    say(!tall.length, `${k} ${state}: every button of the bar is the same square (32 px or more), Add two squares and the gap wide; the cluster's and the line's are 44 px high`, tall.map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
     const round = one.filter((c) => c.id !== "city-edit" && c.radius !== "4px");
     say(!round.length, `${k} ${state}: each has 4 px corners`, round.map((c) => `${c.id} ${c.radius}`).join(", "));
     const icons = one.filter((c) => c.id !== "city-edit" && c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
     say(!icons.length, `${k} ${state}: every standard icon is 18 px (City Edit's letter mark is deliberately larger)`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
     const rows = new Set(bar.map((c) => Math.round(c.y)));
-    say(rows.size === 2 && s.toolbar.h <= 84.5 && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is two rows, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
+    say(rows.size === 2 && s.toolbar.h <= 2 * side + 4 + 2 * (8 + 1) + 0.5 /* two rows, the gap, the bar's 8 px padding and 1 px border (71-keep-one-bar.ts PADDING) */ && s.toolbar.w <= 390.5 && s.toolbar.scroll <= s.toolbar.client, `${k} ${state}: the bar is two rows, capped at 390 px, and nothing runs out of it`, `tops ${[...rows]} width ${s.toolbar.w} height ${s.toolbar.h} scroll ${s.toolbar.scroll}/${s.toolbar.client}`);
     const rowOne = bar.filter((c) => Math.round(c.y) === Math.min(...rows)).sort((a, b) => a.x - b.x), rowTwo = bar.filter((c) => Math.round(c.y) !== Math.min(...rows)).sort((a, b) => a.x - b.x);
     const gaps = [...rowOne.slice(1).map((c, i) => c.x - (rowOne[i].x + rowOne[i].w)), ...rowTwo.slice(1).map((c, i) => c.x - (rowTwo[i].x + rowTwo[i].w))];
-    say(rowOne.map((c) => c.id).join(",") === "city-edit,layers-button,panel-back,panel-forward,undo-action,redo-action,tool-add,bar-account-button" && rowTwo.map((c) => c.id).join(",") === "tool-select,dock-select-several,voice-mic,eye-button" && gaps.every((n) => n >= 3.5 && Math.abs(n - gaps[0]) < 1), `${k} ${state}: row 1 is City Edit and seven buttons, row 2 four more; every gap, across the rows, is equal`, `${[...rowOne, ...rowTwo].map((c) => `${c.id}:${Math.round(c.w)}`).join(",")} gaps ${gaps.map((n) => n.toFixed(1)).join(",")}`);
+    say(rowOne.map((c) => c.id).join(",") === "city-edit,layers-button,panel-back,panel-forward,undo-action,redo-action,bar-account-button" && rowTwo.map((c) => c.id).join(",") === "tool-select,dock-select-several,voice-mic,eye-button,tool-add" && gaps.every((n) => n >= 3.5 && Math.abs(n - gaps[0]) < 1), `${k} ${state}: row 1 is City Edit and six buttons, row 2 four squares and Add; every gap, across the rows, is equal`, `${[...rowOne, ...rowTwo].map((c) => `${c.id}:${Math.round(c.w)}`).join(",")} gaps ${gaps.map((n) => n.toFixed(1)).join(",")}`);
     const blank = bar.filter((c) => c.textBox[0] < 0.5 && !c.icon && !(c.glyph?.[0] > 0 && c.glyph?.[1] > 0));
     say(!blank.length, `${k} ${state}: every bar control has visible words or a non-zero icon`, blank.map((c) => c.id).join(", "));
     const shown = s.controls.filter((c) => c.in !== "other" || true);
@@ -121,7 +122,7 @@ for (const w of widths) {
   let s = await read();
   say(!s.dock && !s.zoom, `${k}: the dock and the old zoom cluster are gone`);
   const inBar = s.controls.filter((c) => c.in === "bar").map((c) => c.id);
-  say(JSON.stringify(inBar) === JSON.stringify(["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "tool-add", "bar-account-button", "tool-select", "dock-select-several", "voice-mic", "eye-button"]), `${k}: all twelve controls show in the bar, in the keyboard's order (row 1, then row 2)`, inBar.join(" "));
+  say(JSON.stringify(inBar) === JSON.stringify(["city-edit", "layers-button", "panel-back", "panel-forward", "undo-action", "redo-action", "bar-account-button", "tool-select", "dock-select-several", "voice-mic", "eye-button", "tool-add"]), `${k}: all twelve controls show in the bar, in the keyboard's order (row 1, then row 2)`, inBar.join(" "));
   const city = await page.evaluate(() => { const el = document.getElementById("city-edit"), svg = el?.querySelector("svg"), r = el?.getBoundingClientRect(), s = svg?.getBoundingClientRect(); return { href: el?.getAttribute("href"), target: el?.getAttribute("target"), rel: el?.getAttribute("rel"), label: el?.getAttribute("aria-label"), viewBox: svg?.getAttribute("viewBox"), border: getComputedStyle(el).borderWidth, w: r?.width, h: r?.height, sw: s?.width, sh: s?.height }; });
   say(city.href === "https://cityedit.org" && city.target === "_blank" && city.rel === "noopener" && city.label === "City Edit" && city.viewBox === "0 0 72 40" && city.border === "0px" && city.h >= 66 && city.sh <= city.h + 0.5 && Math.abs(city.sw / city.sh - 1.8) < 0.02, `${k}: City Edit uses the inline mark, borderless, across both rows at its aspect ratio`, JSON.stringify(city));
   say(s.dotted === 0 && !s.headSeveral, `${k}: the dotted Select several box is nowhere on screen, the panel's head included`, `dotted ${s.dotted} head ${s.headSeveral}`);
@@ -136,16 +137,16 @@ for (const w of widths) {
   await press("#layers-button");
   s = await read();
   say(s.view === "menu" && s.menuInPanel && s.title === "Menu" && s.rail !== null, `${k}: the hamburger opens the menu as a view of the side panel, titled Menu`, `view ${s.view} in panel ${s.menuInPanel} title "${s.title}"`);
-  // the menu's named sections (2026-11-21): You (who I am, one row), Make, See, Colours, Help and about (what shows is the eye's)
+  // the menu's named sections (2026-11-21): You (who I am, one row), then Add a proposal and Top proposals together under no label (Eric: "remove Make and See"), Colours, Help and about (what shows is the eye's)
   const want = ["name-chip", "menu-add", "top-button", "about-button", "more-export"];
   const rows = s.rows.map((r) => r.id).filter((id) => want.includes(id));
-  say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every control that is not in the bar is a row of the hamburger, in its sections' order (you, make, see, help and about)`, rows.join(" "));
+  say(JSON.stringify(rows) === JSON.stringify(want), `${k}: every control that is not in the bar is a row of the hamburger, in its sections' order (you, add and top together, help and about)`, rows.join(" "));
   const sections = await page.evaluate(() => [...document.querySelectorAll("#more-actions .pane-label")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.textContent.trim()));
-  say(JSON.stringify(sections) === JSON.stringify(["You", "Make", "See", "Colours", "Help and about"]), `${k}: the menu's sections are named, in the order a newcomer scans`, sections.join(" | "));
+  say(JSON.stringify(sections) === JSON.stringify(["You", "Colours", "Help and about"]), `${k}: the menu's sections are named (no Make, no See), in the order a newcomer scans`, sections.join(" | "));
   const worded = s.rows.filter((r) => want.includes(r.id) && r.text.replace(/[^A-Za-z]/g, "").length < 4);
   say(!worded.length, `${k}: every row has its words`, worded.map((r) => `${r.id} "${r.text}"`).join(", "));
   const yOf = (id) => s.rows.find((r) => r.id === id)?.y ?? 0, rowH = yOf("more-export") - yOf("about-button");
-  say(rowH > 0 && yOf("menu-add") - yOf("name-chip") > rowH + 4 && yOf("top-button") - yOf("menu-add") > rowH + 4, `${k}: a gap (and its label) stands between the sections, and none inside one`, `row ${rowH} you→make ${yOf("menu-add") - yOf("name-chip")} make→see ${yOf("top-button") - yOf("dock-select-several")}`);
+  say(rowH > 0 && yOf("menu-add") - yOf("name-chip") > rowH + 4 && yOf("top-button") - yOf("menu-add") <= rowH + 8, `${k}: a gap stands between You and the pair, and none inside the pair (Add a proposal, Top proposals)`, `row ${rowH} you→add ${yOf("menu-add") - yOf("name-chip")} add→top ${yOf("top-button") - yOf("menu-add")}`);
   // a phone's menu sheet is no taller than 40 % of the screen (68's MENU_SHEET_VH); what does not fit scrolls inside it
   if (w <= 900) {
     const sheet = await page.evaluate(() => { const r = document.getElementById("rail").getBoundingClientRect(); return { h: r.height, screen: window.innerHeight }; });

@@ -563,8 +563,12 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   left it for the bar's second row (below).
 - The bar has two rows (Eric, 11/21: "enlarge City Edit, shrink the buttons to squares"; `71-keep-one-bar.ts`, in the
   top left inside a 390 px cap). City Edit's mark stands across both rows at its aspect ratio; every button is one
-  square of 32 px or more with 4 px between any two. Row 1: the menu, Back, Forward, Undo, Redo, Add, the person
-  (rightmost). Row 2: grab (select and move), the pointer (select several), the microphone, the eye. Grab and the
+  square of 32 px or more with 4 px between any two, except Add. Row 1: the menu, Back, Forward, Undo, Redo, the
+  person (rightmost). Row 2: grab (select and move), the pointer (select several), the microphone, the eye, then Add
+  (Eric, 11/21: "bring the plus down one row, and expand to a rectangle with 'Add' so that it aligns with the top row
+  buttons"): a rectangle of two columns holding the + and the word, ending where the person ends, so the two rows are
+  the same width. Where the rectangle cannot hold the word it shows the + alone; armed with a type it shows the + and
+  the type's icon, as before. Grab and the
   pointer are one choice, the chosen one pressed (`66-choose-how-to-select.ts`; they keep the ids `tool-select` and
   `dock-select-several`). The box a drag draws in select several is a thin solid white line with a faint white fill,
   as the Mac draws its own, not a dotted line. The eye drops a small plate (`67-pick-what-shows.ts`): Trees, Buildings,
@@ -593,6 +597,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   lets me see), that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine",
   then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
   replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
+  A vote suggestion also has an Open proposal button after its + (Eric, 11/21: "instead of "go to proposal" ... a button to "open proposal""; id `suggest-open`, title and label "Open <name>", the arrow-leaving-a-box glyph, the bar's square size): it takes the Top list row's own path (`visit` in `30-draw-proposals/86`), so the proposal's view opens, the object is selected and the camera goes to it by the usual centring rule. The go-elsewhere and nearby-proposal suggestions have none. Once the view is open the proposal is the view's own and the suggestion leaves the strip (the next may come). Not run in a browser by the worker. Verify: `check-it-works/93-keep-the-strip.mjs` (its presence).
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
   X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
   function, `voteHtml` in `20-show-the-ground/78-build-a-pane.ts`); a notice and the suggestion never share a box.
@@ -606,7 +611,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).
-  The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline.
+  The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline. The word carries the number of linked votes behind it: "(+) 1 linked", "(+) 2 linked" (the tally's count, at least my own vote); its hover and screen-reader words begin "1 linked vote" / "2 linked votes" (Eric, 11/21).
 - Small rules of the window: the Sign in view does not open by itself over a shared link to a proposal; an address that
   names the person's other view lands on the right one; a name being typed survives a redraw; Select several, turned
   on from the menu, takes the Select tool; the one switch for trees and buildings together keeps its row and its id.

@@ -31,6 +31,8 @@ export const PANE_ICONS = {
   link: icon(`<path d="M7.5 10.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.8.8"/><path d="M10.5 7.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.8-.8"/>`),
   copy: icon(`<rect x="6.5" y="6.5" width="8.5" height="8.5" rx="1.5"/><path d="M11.5 6.5V4.5A1.5 1.5 0 0 0 10 3H4.5A1.5 1.5 0 0 0 3 4.5V10a1.5 1.5 0 0 0 1.5 1.5h2"/>`),
   chevron: icon(`<path d="M7 4l5 5-5 5"/>`),
+  /** Open: an arrow leaving a box (a suggestion's Open proposal button). */
+  open: icon(`<path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5v7A1.5 1.5 0 0 0 5.5 14h7a1.5 1.5 0 0 0 1.5-1.5V10"/><path d="M10.5 3.5h4v4M14.5 3.5 8.5 9.5"/>`),
 } as const;
 
 /** The five rows: the whole set. */

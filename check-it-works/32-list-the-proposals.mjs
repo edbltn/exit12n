@@ -131,7 +131,7 @@ try {
   await openMenu();
   const groups = await page.evaluate(() => [...document.querySelectorAll("#more-actions .pane-label")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.textContent.trim()));
   await openView();
-  verdict("Window", /^All proposals · \d+$/.test(listHead) && JSON.stringify(groups) === JSON.stringify(["You", "Make", "See", "On the map", "Colours", "Help and about"]),
+  verdict("Window", /^All proposals · \d+$/.test(listHead) && JSON.stringify(groups) === JSON.stringify(["You", "Colours", "Help and about"]),
     `the list's head "${listHead}"; the menu's sections ${JSON.stringify(groups)}`);
   // frame the three places
   await page.evaluate(() => window.exit12n.rig.goTo({ x: 0, y: 10, headingDeg: 0, distance: 420 }, false));

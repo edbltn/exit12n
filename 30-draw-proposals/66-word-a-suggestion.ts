@@ -15,8 +15,8 @@ export interface Suggestion {
   actionLabel: string;
   /** The proposal(s) it is about, to outline on the map while it shows. */
   proposalIds: string[];
-  /** A vote's location button: takes the camera to the proposal, as a visit from the Top list does. */
-  locate?: () => void | Promise<void>;
+  /** A vote's Open proposal button: opens the proposal's view, selects it and takes the camera to it, as a row of the Top list does. */
+  open?: () => void | Promise<void>;
   /** Does it (a vote's +; a move's flight). */
   run: () => void | Promise<void>;
   /** A vote's other option, −: the same vote path as `run`, the other way. A suggestion that is no vote has none. */
