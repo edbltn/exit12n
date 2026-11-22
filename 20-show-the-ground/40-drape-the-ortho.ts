@@ -23,7 +23,6 @@ export interface SurfaceUniforms {
   uOverlayBounds: IUniform<Vector4>;
   /** The fine drawings layer's box (the inner grid); the wide layer covers the rest of the overlay. */
   uDrawBounds: IUniform<Vector4>;
-  uHeat: IUniform<Texture | null>;
   uDraw: IUniform<Texture | null>;
   uDrawWide: IUniform<Texture | null>;
   uFeat: IUniform<Texture | null>;
@@ -83,18 +82,18 @@ export const DETAIL = 0.15;
 
 /** The shared uniforms. The overlay covers the neighbourhood; `fineBounds` (the inner grid) gets the fine drawings
  *  layer; the coarse distance fields cover `distBounds`. */
-export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bounds, distBounds: Bounds): SurfaceUniforms {
+export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bounds, distBounds: Bounds, field = region.distanceField(distBounds)): SurfaceUniforms {
   const b = overlay.bounds, S = palette.study;
   const edges = edgeSegments(region);
   return {
     uOverlayBounds: { value: new Vector4(b[0], b[1], b[2], b[3]) },
     uDrawBounds: { value: new Vector4(...fineBounds) },
-    uHeat: { value: overlay.layer("heat", 2048).texture },
-    uDraw: { value: overlay.layer("drawings", 4096, fineBounds).texture },
-    uDrawWide: { value: overlay.layer("drawings-wide", 4096).texture },
-    uFeat: { value: overlay.layer("features", 4096).texture },
-    uCut: { value: overlay.layer(CUT_LAYER, CUT_PX, fineBounds).texture }, uCutBounds: { value: new Vector4(...fineBounds) },
-    uDist: { value: region.distanceTexture(distBounds) },
+    // each layer is made by what first paints it (the drawings' painter, the site's outline); a clear texture until then
+    uDraw: overlay.uniformOf("drawings"),
+    uDrawWide: overlay.uniformOf("drawings-wide"),
+    uFeat: overlay.uniformOf("features"),
+    uCut: overlay.uniformOf(CUT_LAYER), uCutBounds: { value: new Vector4(...fineBounds) },
+    uDist: { value: region.distanceTexture(distBounds, field.size, field) },
     uDistBounds: { value: new Vector4(...distBounds) },
     uEdges: { value: edges.texture }, uHoodSegs: { value: edges.hoodCount }, uEaseStart: { value: edges.easementStart }, uEaseSegs: { value: edges.easementCount },
     // greyed 35 % and lifted toward a light grey (until 2026-10-28 greyed 30 %, eased toward a mid grey and 12 % darker)
@@ -110,7 +109,7 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
 
 /** GLSL: declarations for the shared uniforms and the study areas' shading. */
 export const SURFACE_PARS = /* glsl */ `
-uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uHeat; uniform sampler2D uDraw; uniform sampler2D uDrawWide; uniform sampler2D uFeat;
+uniform vec4 uOverlayBounds; uniform vec4 uDrawBounds; uniform sampler2D uDraw; uniform sampler2D uDrawWide; uniform sampler2D uFeat;
 uniform sampler2D uCut; uniform vec4 uCutBounds;
 uniform sampler2D uDist; uniform vec4 uDistBounds; uniform sampler2D uEdges; uniform int uHoodSegs; uniform int uEaseStart; uniform int uEaseSegs;
 uniform float uHoodGrey; uniform float uHoodLift; uniform vec3 uHoodTone; uniform float uLinePx; uniform vec3 uLineColor;
@@ -128,20 +127,18 @@ vec3 applyOverlay(vec3 col, vec3 world) {
   vec2 uv = (p - uOverlayBounds.xy) / (uOverlayBounds.zw - uOverlayBounds.xy);
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return col;
   col = blendLayer(col, uFeat, uv);
-  // the heat is the overview's story; up close, among the objects, it steps back to a third
-  vec4 heat = texture2D(uHeat, uv);
-  col = mix(col, heat.rgb, heat.a * mix(0.35, 1.0, smoothstep(60.0, 350.0, distance(cameraPosition, world))));
   vec2 fine = (p - uDrawBounds.xy) / (uDrawBounds.zw - uDrawBounds.xy);
   if (fine.x >= 0.0 && fine.y >= 0.0 && fine.x <= 1.0 && fine.y <= 1.0) col = blendLayer(col, uDraw, fine);
   else col = blendLayer(col, uDrawWide, uv);
   return col;
 }
-// Whether the ground here lies under a placed solid object's base or pad (the cut mask over the inner grid; its paint
-// is the base shrunk 0.1 m, so the half-cover contour stays inside the object): the terrain and the streets discard it.
+// Whether the ground here lies under a placed solid object's base or pad (the cut mask over the inner grid, one
+// channel: its paint's cover; the paint is the base shrunk 0.1 m, so the half-cover contour stays inside the object):
+// the terrain and the streets discard it.
 bool underSolid(vec3 world) {
   vec2 uv = (localOf(world) - uCutBounds.xy) / (uCutBounds.zw - uCutBounds.xy);
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
-  return texture2D(uCut, uv).a > 0.5;
+  return texture2D(uCut, uv).r > 0.5;
 }
 // The exact signed distance (negative inside, even-odd) to count of the outline segments from start.
 float exactSigned(vec2 p, int start, int count) {
@@ -242,11 +239,13 @@ varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
 #include <common>
 #include <shadowmap_pars_vertex>
 void main() {
-  vUv = (vec2(position.x, -position.z) - uUvBounds.xy) / (uUvBounds.zw - uUvBounds.xy);
+  // the terrain's positions are its tile's 16-bit steps and its normals are the world's: the model matrix scales the one
+  // and must not touch the other
   vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vUv = (vec2(worldPosition.x, -worldPosition.z) - uUvBounds.xy) / (uUvBounds.zw - uUvBounds.xy);
   vWorld = worldPosition.xyz;
-  vNormalW = normalize(mat3(modelMatrix) * normal);
-  vec3 transformedNormal = normalMatrix * normal;
+  vNormalW = normalize(normal);
+  vec3 transformedNormal = (viewMatrix * vec4(normal, 0.0)).xyz; // view space, from the world normal (the shadow map's bias)
   vec4 mvPosition = viewMatrix * worldPosition;
   gl_Position = projectionMatrix * mvPosition;
   #include <shadowmap_vertex>

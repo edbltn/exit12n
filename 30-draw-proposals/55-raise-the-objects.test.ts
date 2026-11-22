@@ -3,11 +3,11 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { Box3, BoxGeometry, type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
+import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, LOD, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, PAD_ORDER, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { PHONE_GROUND_ERROR_M } from "@show-the-ground/31-coarsen-phone-ground";
-import { DRAPE_LIFT_M, GhostObjectPool, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_CLEAR_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { DRAPE_LIFT_M, GhostObjectPool, instanceRepeats, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_CLEAR_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -313,6 +313,8 @@ describe("whiteGhostOf on the real (quantized) models", () => {
     await loadReal("food-truck", "../40-vote-on-proposals/models/food-truck.glb");
     await loadReal("pickleball-net", "../40-vote-on-proposals/models/pickleball-net.glb");
     await loadReal("city-tree", "../20-show-the-ground/models/trees/tree5_cityedit.glb");
+    await loadReal("city-tree-medium", "../20-show-the-ground/models/trees/lod/tree5_cityedit-medium.glb");
+    await loadReal("city-tree-low", "../20-show-the-ground/models/trees/lod/tree5_cityedit-low.glb");
   });
   it("keeps each object's real shape and size when its parts are merged (a model's quantized parts, and a court's slab with its net)", () => {
     for (const [typeId, widthM] of [["add-bench", 1.8], ["food-truck", 7], ["add-tree", 5], ["pickleball-court", 18.3]] as const) {
@@ -322,6 +324,9 @@ describe("whiteGhostOf on the real (quantized) models", () => {
       expect(obj, typeId).not.toBeNull();
       const got = sizeOf(obj!);
       for (const k of ["x", "y", "z"] as const) expect(Math.abs(got[k] - want[k]), `${typeId} ${k}`).toBeLessThan(0.02);
+      let bodies = 0;
+      obj!.traverse((o) => { if (o.name === "white-ghost-body") bodies++; });
+      expect(bodies, `${typeId}: one merged body (a tree's nearest level only, not its three superimposed)`).toBe(1);
       obj!.traverse((o) => {
         const m = o as Mesh;
         if (!m.isMesh) return;
@@ -596,5 +601,65 @@ describe("a rectangle's object (Eric, 2026-11-04: sized to the smallest cross-le
     expect(objectSizeOf(place({ widthM: 6, lengthM: 2.5 }))).toBe(2.5);
     expect(objectSizeOf(place({}))).toBe(4);
     expect(objectSizeOf(place({ shape: "circle", lengthM: 1 }))).toBe(4);
+  });
+});
+
+it("ghosts a tree from its nearest level alone: the triangles of the original, not of its three levels together", async () => {
+  await loadReal("city-tree", "../20-show-the-ground/models/trees/tree5_cityedit.glb");
+  await loadReal("city-tree-medium", "../20-show-the-ground/models/trees/lod/tree5_cityedit-medium.glb");
+  await loadReal("city-tree-low", "../20-show-the-ground/models/trees/lod/tree5_cityedit-low.glb");
+  const tris = (o: Object3D) => { let n = 0; o.traverse((c) => { const m = c as Mesh; if (m.isMesh) n += (m.geometry.index?.count ?? m.geometry.getAttribute("position").count) / 3; }); return n; };
+  const full = tris(REAL.get("city-tree")!), ghost = tris(whiteGhostOf(realKit(), "add-tree", 5, "circle")!);
+  expect(ghost).toBe(full);
+});
+
+describe("instanceRepeats: one draw for each repeated piece of an object (a garden's beds, a rain garden's tufts)", () => {
+  const piece = (geo: BoxGeometry, mat: MeshLambertMaterial, x: number, z: number, y = 0) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); return m; };
+  it("turns the meshes that share a geometry and a material into one instanced mesh, each where it stood", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial(), other = new MeshLambertMaterial();
+    const obj = new Group(), soft = new Group(); obj.add(soft); obj.position.set(100, 5, -40); obj.rotation.y = 0.3;
+    soft.add(piece(geo, mat, 0, 0), piece(geo, mat, 3, 0, 0.4), piece(geo, mat, 0, 2), piece(geo, other, 5, 5));
+    const before = new Box3().setFromObject(obj);
+    instanceRepeats(obj);
+    const meshes: Mesh[] = []; obj.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes.length).toBe(2);
+    const inst = meshes.find((m) => (m as InstancedMesh).isInstancedMesh) as InstancedMesh;
+    expect(inst.count).toBe(3);
+    const after = new Box3().setFromObject(obj);
+    for (const k of ["min", "max"] as const) expect(after[k].distanceTo(before[k])).toBeLessThan(1e-6);
+  });
+  it("leaves alone what is laid or shaped one by one: a draped ground, a following body, a tree's levels of detail, a skirt", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial();
+    const obj = new Group();
+    const a = piece(geo, mat, 0, 0), b = piece(geo, mat, 2, 0); a.userData.drape = true; b.userData.drape = true;
+    const lod = new LOD(); lod.addLevel(piece(geo, mat, 0, 0), 0); lod.addLevel(piece(geo, mat, 0, 0), 100);
+    obj.add(a, b, lod);
+    instanceRepeats(obj);
+    let instanced = 0; obj.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) instanced++; });
+    expect(instanced).toBe(0);
+  });
+});
+
+describe("instanceRepeats, after the second review", () => {
+  const piece = (geo: BoxGeometry, mat: MeshLambertMaterial, x: number) => { const m = new Mesh(geo, mat); m.position.x = x; return m; };
+  it("leaves a hidden piece hidden (it is not instanced), and keeps a mirrored piece apart from the others", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial();
+    const obj = new Group(), hidden = new Group(); hidden.visible = false;
+    hidden.add(piece(geo, mat, 0), piece(geo, mat, 2));
+    const mirrored = piece(geo, mat, 4); mirrored.scale.x = -1;
+    obj.add(hidden, piece(geo, mat, 6), piece(geo, mat, 8), mirrored);
+    instanceRepeats(obj);
+    const inst: InstancedMesh[] = []; obj.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) inst.push(o as InstancedMesh); });
+    expect(inst.map((m) => m.count)).toEqual([2]); // the two plain visible ones; the hidden ones and the mirrored one stay meshes
+    expect(hidden.children.length).toBe(2);
+  });
+  it("keeps only the disposal flags of its pieces, and marks itself instanced", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial();
+    const obj = new Group(), a = piece(geo, mat, 0), b = piece(geo, mat, 2);
+    a.userData = { shared: true, restY: 3, feet: [[0, 0]], laidAt: "x" }; b.userData = { shared: true };
+    obj.add(a, b);
+    instanceRepeats(obj);
+    const inst = obj.children.find((o) => (o as InstancedMesh).isInstancedMesh)!;
+    expect(inst.userData).toEqual({ shared: true, instanced: true });
   });
 });

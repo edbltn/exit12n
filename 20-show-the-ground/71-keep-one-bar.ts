@@ -8,11 +8,12 @@
 // worded row of the menu (68), a control keeping its id as a row. The sizes are `barSizesAt`'s, one tested function.
 // On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home, Show where I am (a phone: Home
 // and Show where I am, since a pinch zooms), and one line at the bottom for "Place here" and the first
-// visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, 4 px corners.
+// visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, square corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
 import { mountTheStrip, type Strip } from "./81-keep-the-strip";
 import { iconSvg, mapButtonHtml } from "./64-draw-a-map-button";
+import { BAR_CAP, barCapNow, watchTheLayout } from "./63-choose-the-layout";
 
 /** What stays on screen in the bar's first row, after City Edit and the hamburger. */
 export const ON_SCREEN = ["back", "forward", "undo", "redo", "account"] as const;
@@ -25,14 +26,14 @@ export const BAR_COLUMNS = 6;
 export type BarSlot = (typeof ON_SCREEN)[number] | (typeof ROW_TWO)[number] | "history";
 /** Px between two controls, across and down. */
 export const BAR_GAP = 4;
-/** The one bar is a phone-wide object even on a wide desktop. */
-export const BAR_CAP = 390;
+/** The one bar is a phone-wide object even on a wide desktop (63 holds the number, and the wider one a finger gets where there is room). */
+export { BAR_CAP };
 /** City Edit's mark, wide to tall: four columns of cells by two rows, 72 by 40. */
 export const LOGO_ASPECT = 72 / 40;
 const SMALLEST_SQUARE = 32;
-/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 6 px between, "Add" at 13 px (about 26 px)
- *  and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
-const ADD_WITH_WORD = 64;
+/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 4 px between, "Add" at the body size (15 px:
+ *  three letters of 9 px) and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
+const ADD_WITH_WORD = 18 + 4 + 27 + 2 * 8;
 export const addShowsItsWord = (rectangleWidth: number): boolean => rectangleWidth >= ADD_WITH_WORD;
 /** The bar's inside padding, and the screen's margin beside it (a narrow phone has less of both). */
 const PADDING = 8;
@@ -115,9 +116,12 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   more.title = "More";
   logo.after(more);
   const setSizes = () => {
-    const sizes = barSizesAt(window.innerWidth);
+    const sizes = barSizesAt(window.innerWidth, barCapNow());
     toolbar.style.setProperty("--bar-gap", `${sizes.gap}px`);
     toolbar.style.setProperty("--bar-square", `${sizes.square}px`);
+    // the bar's square is the size of every button on the page (the map's, the window's, the pop-up's, voice mode's):
+    // the page's root carries it, so a button anywhere reads the one value (90's token block holds 32 px until this runs)
+    document.documentElement.style.setProperty("--bar-square", `${sizes.square}px`);
     toolbar.style.setProperty("--bar-logo-w", `${sizes.logoWidth}px`);
     toolbar.style.setProperty("--bar-logo-h", `${sizes.logoHeight}px`);
     toolbar.dataset.addWord = String(addShowsItsWord(2 * sizes.square + sizes.gap));
@@ -125,6 +129,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     if (cityEdit.parentElement !== toolbar) toolbar.prepend(cityEdit);
   };
   window.addEventListener("resize", setSizes);
+  watchTheLayout(setSizes);   // the pointer changed, or the width crossed where the finger's bar fits (63): the squares follow
   setSizes();
   if (!document.getElementById("voice-says")) toolbar.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
   document.getElementById("dock")?.remove(); // the dock is gone: its controls are rows of the hamburger, or in the cluster

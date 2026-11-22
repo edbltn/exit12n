@@ -34,7 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { mountDropdown } from "@show-the-ground/65-drop-a-menu";
+import { mountDropdown, type Dropdown } from "@show-the-ground/65-drop-a-menu";
 import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
@@ -51,6 +51,7 @@ import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { RAISE_THE_SHEET, detailsNeedTheSheetOpen, holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
+import { onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose-the-layout";
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
@@ -179,7 +180,7 @@ export interface OtherHere { id: string; name: string; net: number; color: strin
 /** The "Other proposals" rows: each a button that selects that drawing; "" when there is none. */
 export function othersHereHtml(others: readonly OtherHere[], as: CardStyle = "card"): string {
   if (!others.length) return "";
-  if (as === "pane") return sectionHtml({ label: "Other proposals here", id: "others-here", rows: others.map((o) => proposalRow({ cls: "other", attrs: `data-id="${escapeHtml(o.id)}" title="Select it"`, color: o.color, name: o.name, count: `${o.net > 0 ? "+" : ""}${o.net}` })) });
+  if (as === "pane") return sectionHtml({ label: "Other proposals here", id: "others-here", rows: others.map((o) => proposalRow({ cls: "other", attrs: `data-id="${escapeHtml(o.id)}" title="Open it"`, color: o.color, name: o.name, count: `${o.net > 0 ? "+" : ""}${o.net}` })) });
   const rows = others.map((o) => `<button type="button" class="row other" data-id="${escapeHtml(o.id)}" title="Select it"><span class="swatch" style="background:${escapeHtml(o.color)}"></span><span class="name">${escapeHtml(o.name)}</span><span class="n net">${o.net > 0 ? "+" : ""}${o.net}</span></button>`).join("");
   return `<div class="group others-here" id="others-here"><div class="eyebrow">Other proposals</div><div class="rows list">${rows}</div></div>`;
 }
@@ -344,7 +345,7 @@ function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => str
   const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
     ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
     : `<button type="button" class="row group ${f.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${f.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${f.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
-  return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button>`)
+  return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span>${PANE_ICONS.down}</button>`)
     + (f.typesShown ? `<div class="${as === "pane" ? "pane-part " : ""}type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
 }
 /** The values a size slider can take: from `min` to `max`, 0.1 m apart under 5 m and 0.5 m apart above, the last one the
@@ -378,7 +379,7 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
   if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon, as);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
-  return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
+  return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">${PANE_ICONS.circle}Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">${PANE_ICONS.square}Square</button></span>`,
     { attrs: `role="radiogroup" aria-label="Shape"` });
 }
 /** The size rows of an object (not a drawn path, which has its one Width): a Width and a Length slider, the same for every
@@ -471,6 +472,7 @@ export function selectionTip(kind: Submission["kind"]): string {
 
 export class DrawingChrome {
   private readonly presets = Object.assign(document.createElement("div"), { className: "presets", id: "presets" });
+  private dropdown!: Dropdown;
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
   /** One line beside the status line: the drawings not saved yet, and Undo after a + is taken back, for as long as it shows. */
   private readonly notice = Object.assign(document.createElement("div"), { className: "plate status notice", id: "draw-notice" });
@@ -529,7 +531,7 @@ export class DrawingChrome {
     document.body.append(this.presets);
     // the Add menu is the dropdown (65) that What shows is too: its plate, its place under the button, its close by a press
     // outside and by Escape; this step draws what is in it as it opens
-    mountDropdown(app, { name: "presets", el: this.presets, buttonId: "tool-add", narrow: NARROW, onOpen: () => this.renderPresets() });
+    this.dropdown = mountDropdown(app, { name: "presets", el: this.presets, buttonId: "tool-add", onOpen: () => this.renderPresets() });
     const bar = ground.controls.bar;
     if (bar) {
       this.selectSlot = Object.assign(document.createElement("span"), { id: "tool-select-slot" });
@@ -573,8 +575,20 @@ export class DrawingChrome {
     app.on("status", (s) => { this.statusNow = s; });
     // a picture arrived: swap it in where City Edit's icon stood
     pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderCard(); };
-    // (a click elsewhere closes the Add menu: the dropdown's, 65); the columns turn into a sheet under 900 px
-    window.matchMedia(NARROW).addEventListener("change", () => this.renderList());
+    // (a click elsewhere closes the Add menu: the dropdown's, 65)
+    // a window dragged across the breakpoint, an iPad turned or split (63): the list is the other layout's, Details is as that
+    // layout has it unless the visitor chose, and a phone's sheet holds its height again
+    watchTheLayout((now, was) => {
+      if (now.layout !== was.layout) {
+        // (a field in Details being typed in keeps Details open, whatever the new layout's habit: the field must not go)
+        if (this.card.querySelector(".card-details")?.contains(document.activeElement)) this.detailsOpen = true;
+        this.renderList();
+        if (this.tool.selected()) this.renderCard();
+        this.placePresets();
+      }
+      this.holdTheSheet();
+    });
+    window.addEventListener("resize", () => { this.holdTheSheet(); this.placePresets(); });   // the held height is a share of the window's, and Add's list keeps to the screen: both follow it
     // the notice's Undo is the history's undo of the withdrawal: once another action (or ↶) takes the top, it goes
     tool.history.onChange(() => {
       const u = this.undo;
@@ -599,13 +613,22 @@ export class DrawingChrome {
     // with the panel its ‹ › are the history's, so the card's own steps through the top list go (a swipe still steps)
     return { share: !!this.onShare, steps: !!this.onStep && !FEATURES.panel, detailsOpen: this.detailsOpen ?? !window.matchMedia(NARROW).matches };
   }
+  /** The sheet's height when Details was opened on a phone (what the sheet then holds), or 0 where it was never seen closed. */
+  private closedSheet = 0;
+  /** A phone's sheet keeps its height while Details is open (79-hold-the-sheet): the closed height, or 45% of the window's
+   *  where that is more. Called when Details is pressed, and again when the window is resized or changes layout. */
+  private holdTheSheet(): void {
+    const rail = this.card.closest<HTMLElement>("#rail");
+    if (rail) holdSheetHeight(rail, this.nav().detailsOpen, onAPhone(), Math.round(window.innerHeight * 0.45), this.closedSheet);
+  }
   /** Details, Share, Previous and Next: the same on a drawing's card and a thing's. */
   private bindNav(sel: Submission | null): void {
     this.card.querySelector("#card-details-button")?.addEventListener("click", () => {
       const rail = this.card.closest<HTMLElement>("#rail");   // a phone's sheet keeps its closed height while Details scrolls inside it
       this.detailsOpen = !this.nav().detailsOpen;
-      if (rail && detailsNeedTheSheetOpen(rail.dataset.detent, this.detailsOpen, window.matchMedia(NARROW).matches)) rail.dispatchEvent(new Event(RAISE_THE_SHEET));   // in peek the details would be display: none
-      if (rail) holdSheetHeight(rail, this.detailsOpen, window.matchMedia(NARROW).matches, Math.round(window.innerHeight * 0.45));
+      if (rail && detailsNeedTheSheetOpen(rail.dataset.detent, this.detailsOpen, onAPhone())) rail.dispatchEvent(new Event(RAISE_THE_SHEET));   // in peek the details would be display: none
+      this.closedSheet = this.detailsOpen && rail && onAPhone() ? rail.offsetHeight : 0;   // (after the raise: the open sheet's height is the one held)
+      this.holdTheSheet();
       this.renderCard();
     });
     if (sel) this.card.querySelector("#share")?.addEventListener("click", () => this.onShare?.(sel));
@@ -718,10 +741,10 @@ export class DrawingChrome {
     const open = this.app.state.menu === "presets";
     const add = `<button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
         title="${MENU_IS_LIMITED ? "Add something to the map" : "Add a proposal: an object to place or a path to draw"}">
-        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
+        <span class="glyph" aria-hidden="true">${PANE_ICONS.plus}</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
     const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
-    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it where the blue figure stands" aria-label="Place here"><span class="glyph" aria-hidden="true">◎</span> Place here</button>` : "";
+    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it where the blue figure stands" aria-label="Place here"><span class="glyph" aria-hidden="true">${PANE_ICONS.here}</span> Place here</button>` : "";
     const tools = this.ground.controls.tools;
     if (this.selectSlot && this.hereSlot) {
       // the one bar: Add in the bar's first row, grab and the pointer in its second (the pair: 66), and "Place here"
@@ -756,8 +779,9 @@ export class DrawingChrome {
     if (open && this.copyLine) return;
     this.search = ""; this.active = null;
     this.app.setMenu(open ? "presets" : null);
-    // on a phone the field is not focused for him: the keyboard would come up over the list he opened (layout pass, 2026-11-16)
-    if (open && !window.matchMedia(NARROW).matches) this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
+    // on a phone the field is not focused for him: the keyboard would come up over the list he opened (layout pass, 2026-11-16);
+    // nor under a finger at any width (an iPad has the desk's layout and the same keyboard on the screen)
+    if (open && !window.matchMedia(NARROW).matches && pointerNow() === "fine") this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
     this.renderTools();
   }
   private renderPresets(): void {
@@ -775,6 +799,8 @@ export class DrawingChrome {
     }
     this.renderList();
   }
+  /** Add's list is placed by the dropdown (65): under its button, moved left as far as it must to be all on the screen. */
+  private placePresets(): void { this.dropdown.place(); }
   private typeRow(n: PresetNode, counts: Map<string, number>, trail = ""): string {
     const id = n.typeId!, on = !n.suggest && id === this.tool.style.typeId;
     return `<div class="row type ${n.suggest ? "suggest" : ""} ${on ? "active" : ""} ${n.key === this.active ? "cursor" : ""}" role="treeitem" aria-level="${n.level}" id="${rowId(n)}" data-key="${n.key}" data-type="${id}" aria-selected="${on}">
@@ -823,6 +849,7 @@ export class DrawingChrome {
     const activeNode = this.active ? this.nodeOf(this.active) : null;
     input?.setAttribute("aria-activedescendant", activeNode ? rowId(activeNode) : "");
     if (activeNode) document.getElementById(rowId(activeNode))?.scrollIntoView({ block: "nearest" });
+    this.placePresets();   // (a search makes the list another width: it is placed again)
   }
   private openGroup(key: string, close = false): void {
     const next = close ? pathTo(TREE, key).slice(0, -1) : pathTo(TREE, key);

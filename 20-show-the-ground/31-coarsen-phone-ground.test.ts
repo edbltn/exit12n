@@ -32,7 +32,8 @@ it("keeps a sharp height change and bounds every newly merged face to five centi
 });
 it("checks the road-adjusted positions, so a sunk road is not bridged over", async () => {
   const { tiles } = ground();
-  tiles[0]!.mesh.geometry.getAttribute("position").setY(8 * 17 + 8, -1);
+  const t0 = tiles[0]!; // a metre down, in the tile's own height steps
+  t0.mesh.geometry.getAttribute("position").setY(8 * 17 + 8, Math.round((-1 - t0.heightBase) / t0.heightStep));
   const result = await coarsenPhoneGroundOffThread(tiles);
   expect(result.rejected).toBeGreaterThan(0);
   expect(Array.from(tiles[0]!.indexFor[1]!.array)).toContain(8 * 17 + 8);
@@ -69,4 +70,21 @@ it("shares every interior edge with its neighbour, without T-junction cracks", a
     const ac=a%t.nc,bc=b%t.nc,ar=Math.floor(a/t.nc),br=Math.floor(b/t.nc);
     expect((ac === bc && (ac === 0 || ac === t.nc-1)) || (ar === br && (ar === 0 || ar === t.nr-1)), key).toBe(true);
   }
+});
+
+it("coarsens a tile that keeps only the vertices something draws (partly off the board) to the same triangles", async () => {
+  const n = 17, cell = 1 / 111320;
+  const meta = { width: n, height: n, bbox: [-74, 40, -74 + n * cell, 40 + n * cell], cellLatDeg: cell, cellLonDeg: cell, cellNorthM: 1, cellEastM: 1, origin: { lat: 40, lon: -74 }, rowOrder: "north-first" } as GroundMeta;
+  const grid = new GroundGrid(meta, new Float32Array(n * n));
+  const edge = grid.cellToLocal(10, 0)[0];
+  const opts = { strides: [1, 2, 4], drop: (x: number) => x > edge + 0.5 };
+  const kept = terrainTiles(grid, new MeshBasicMaterial(), opts), whole = terrainTiles(grid, new MeshBasicMaterial(), { ...opts, keepAll: true });
+  expect(kept[0]!.slot).toBeTruthy();
+  const a = await coarsenPhoneGroundOffThread(kept), b = await coarsenPhoneGroundOffThread(whole);
+  expect(a).toEqual(b);
+  const places = (t: typeof kept[number]) => {
+    const pos = t.mesh.geometry.getAttribute("position"), idx = t.indexFor[1]!;
+    return Array.from({ length: idx.count / 3 }, (_, k) => [0, 1, 2].map((j) => { const i = idx.getX(3 * k + j); return `${pos.getX(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`; }).join(" ")).sort();
+  };
+  expect(places(kept[0]!)).toEqual(places(whole[0]!));
 });

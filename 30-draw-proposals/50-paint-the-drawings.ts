@@ -39,7 +39,7 @@ import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
-import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted } from "@show-the-ground/45-paint-the-overlay";
+import { dirtyBox, needsRepaint, unionBox, type Bounds, type OverlayLayer, type Painted, layerIsReached } from "@show-the-ground/45-paint-the-overlay";
 import { CUT_LAYER, CUT_PX } from "@show-the-ground/40-drape-the-ortho";
 import { CUSTOM_TYPE_ID, asShown } from "@vote-on-proposals/10-define-proposal-types";
 import { onSolidBases, solidBases, type SolidBase } from "./55-raise-the-objects";
@@ -138,7 +138,9 @@ export const TOUCH_CUE_MS = 1500;
 const coarsePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 export class DrawingPainter {
-  private readonly layers: OverlayLayer[];
+  /** The two drawings layers, fine (the inner grid) then wide (the rest of the overlay), each made the first time
+   *  something is painted in it (an empty one was 14 MB on a phone): name, the box it covers, the box the other draws. */
+  private readonly layers: { name: string; bounds: Bounds }[];
   /** Per layer, the box the shaders take from a finer layer instead (the wide layer's hole is the fine layer). */
   private readonly holes: (Bounds | null)[];
   /** What the layers hold now, by item id: what it looked like and where. */
@@ -154,7 +156,7 @@ export class DrawingPainter {
   private readonly handles: CSS2DObject[] = [];
   private paintQueued = false;
   /** The cut mask (40-drape-the-ortho's uCut) and the bases it holds now, by drawing id. */
-  private readonly cut: OverlayLayer;
+  private readonly cutBounds: Bounds;
   private cutPainted = new Map<string, Painted>();
   private cursor: CSS2DObject | null = null;
   /** The hollow circle under the pointer, and where it stands (kept through a redraw of the handles). */
@@ -178,10 +180,10 @@ export class DrawingPainter {
   constructor(private readonly ground: Ground, private readonly tool: DrawingTool,
     private readonly onHandleDown: (ev: PointerEvent, subId: string, kind: HandleKind, index: number) => void) {
     // The same layers the surface shaders were given (see 40-drape-the-ortho).
-    const fine = ground.overlay.layer("drawings", 4096, ground.grid.localBounds());
-    this.layers = [fine, ground.overlay.layer("drawings-wide", 4096)];
-    this.holes = [null, fine.bounds];
-    this.cut = ground.overlay.layer(CUT_LAYER, CUT_PX, ground.grid.localBounds());
+    const fine = ground.grid.localBounds();
+    this.layers = [{ name: "drawings", bounds: fine }, { name: "drawings-wide", bounds: ground.overlay.bounds }];
+    this.holes = [null, fine];
+    this.cutBounds = fine;
     onSolidBases(() => this.paint()); // a solid object built, moved, resized, turned or gone (55)
     window.addEventListener("resize", () => { for (const m of this.materials.values()) m.resolution.set(...this.resolution()); });
     // a touch screen has no hover: a finger's touch on a node of a path I may shape shows its cue for a moment. It only
@@ -204,10 +206,16 @@ export class DrawingPainter {
     const next = new Map<string, Painted>(items.map((it) => [it.key.slice(0, it.key.indexOf("|")), { key: it.key, box: it.box }]));
     const dirty = dirtyBox(this.painted, next);
     this.painted = next;
-    this.layers.forEach((layer, i) => {
+    this.layers.forEach((spec, i) => {
+      let layer = this.ground.overlay.layers.get(spec.name);
+      // a layer not made yet is made once a change reaches it, a stroke's spill included (45's layerIsReached)
+      if (!layer && !layerIsReached(spec.bounds, this.holes[i]!, dirty)) return;
+      const made = !layer;
+      layer ??= this.ground.overlay.layer(spec.name, 4096, spec.bounds);
       const pad = DIRTY_PAD_PX / layer.pxPerM;
-      if (!needsRepaint(layer.bounds, this.holes[i]!, dirty, pad + 2 / layer.pxPerM)) return; // two of its own texels in from the hole's edge
-      const box: Bounds = [dirty![0] - pad, dirty![1] - pad, dirty![2] + pad, dirty![3] + pad];
+      if (!made && !needsRepaint(layer.bounds, this.holes[i]!, dirty, pad + 2 / layer.pxPerM)) return; // two of its own texels in from the hole's edge
+      // a new layer is empty: everything that reaches it is painted in it
+      const box: Bounds = made ? [...layer.bounds] : [dirty![0] - pad, dirty![1] - pad, dirty![2] + pad, dirty![3] + pad];
       // the dirty box in canvas pixels (y down), whole pixels, inside the canvas
       const [ax, ay] = layer.toPx(box[0], box[3]), [bx, by] = layer.toPx(box[2], box[1]);
       const x0 = Math.max(0, Math.floor(ax)), y0 = Math.max(0, Math.floor(ay));
@@ -233,8 +241,9 @@ export class DrawingPainter {
     const next = new Map<string, Painted>([...solidBases].map(([id, b]) => [id, { key: baseKey(b), box: baseBox(b) }]));
     const dirty = dirtyBox(this.cutPainted, next);
     this.cutPainted = next;
-    const layer = this.cut;
-    if (!needsRepaint(layer.bounds, null, dirty, 0)) return;
+    if (!needsRepaint(this.cutBounds, null, dirty, 0)) return;
+    // made the first time a base is painted (until then the surfaces read a clear mask: nothing cut)
+    const layer = this.ground.overlay.layers.get(CUT_LAYER) ?? this.ground.overlay.layer(CUT_LAYER, CUT_PX, this.cutBounds);
     const pad = 2 / layer.pxPerM, box: Bounds = [dirty![0] - pad, dirty![1] - pad, dirty![2] + pad, dirty![3] + pad];
     const [ax, ay] = layer.toPx(box[0], box[3]), [bx, by] = layer.toPx(box[2], box[1]);
     const x0 = Math.max(0, Math.floor(ax)), y0 = Math.max(0, Math.floor(ay));

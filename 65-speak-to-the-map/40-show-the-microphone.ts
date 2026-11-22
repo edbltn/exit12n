@@ -17,6 +17,7 @@ import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
 import { iconSvg, mapButtonHtml } from "@show-the-ground/64-draw-a-map-button";
+import { PANE_ICONS } from "@show-the-ground/78-build-a-pane";
 import { askForADecision, askForAPlace, askForRouteEnds } from "./20-ask-for-a-decision";
 import { voiceControls } from "./39-pick-the-voice-controls";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
@@ -97,7 +98,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   root.innerHTML = mapButtonHtml({ id: "voice-mic", label: "Speak a command", icon: MIC, pressed: false, className: "voice-mic" })
     + `<p class="voice-line" id="voice-line" aria-live="polite" hidden><span class="voice-words"></span>`
     + `<button type="button" class="voice-confirm" id="voice-confirm" hidden>Confirm</button>`
-    + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>×</button></p>`
+    + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>${PANE_ICONS.close}</button></p>`
     + `<form class="voice-type" id="voice-type" hidden><input type="text" id="voice-input" enterkeyhint="go" autocomplete="off" autocapitalize="off"`
     + ` aria-label="Type a command" placeholder="Where to? e.g. the 96th St steps" maxlength="200"><button type="submit">Go</button></form>`
     + `<p class="voice-note" id="voice-note" hidden></p>`;
@@ -211,6 +212,8 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (phone) for (const sheet of document.querySelectorAll(SHEETS)) see(sheet);
     // the tip about moving the view stands along the bottom on a desk, and the controls stand above it
     see(document.getElementById("camera-tip"));
+    // and the ruler, at the map's foot beside a desk's window, where the controls (in the middle of that map) would cross it
+    see(document.querySelector(".scale"));
     // Between the top bar and whatever is at the bottom there must be room for the live controls and a line of words. Where a
     // tall sheet leaves less (a card with Details open on a small phone, a phone on its side), the controls stand at the
     // bottom edge instead, over the sheet's foot: they cover it for as long as he speaks, but never the top bar.
@@ -224,6 +227,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (stage.style.getPropertyValue("--words-room") !== words) stage.style.setProperty("--words-room", words);
   };
   let standing: ReturnType<typeof setInterval> | null = null;
+  window.addEventListener("resize", () => { if (standing !== null) standTheStage(); });   // a window dragged to another size: at once, not at the next tick
 
   /** Start a listening: its words are added to the ones this voice mode already has. Throws when it cannot start. */
   const listen = () => {

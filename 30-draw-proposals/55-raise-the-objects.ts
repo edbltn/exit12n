@@ -29,7 +29,7 @@
 // A press is picked here too: the first thing under it among the drawings' objects and what
 // stands on the board (scanned trees, buildings, bridges, piers), so a tree in front of a
 // drawing takes the press and nothing but a drawing can be dragged.
-import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Quaternion, Raycaster, Vector2, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedMesh, type LOD, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Quaternion, Raycaster, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
@@ -260,6 +260,58 @@ function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg"> & { wi
   return obj;
 }
 
+/** One draw for each repeated piece of a placed object: the meshes under `obj` that share a geometry and a material (a
+ *  community garden's raised beds, a rain garden's or a meadow's tufts, a fence's posts) become one instanced mesh, each
+ *  instance where its mesh stood relative to `obj`. Run once the object stands and its pieces are laid on the ground.
+ *  Left alone: what is laid or shaped one by one (a draped ground, a following body, a skirt) and a tree's levels of
+ *  detail. Production's gardens drew 643 of the first view's 1,301 calls, one per piece (2026-11-21). */
+export function instanceRepeats(obj: Object3D): void {
+  obj.updateMatrixWorld(true);
+  const groups = new Map<string, Mesh[]>();
+  const visit = (o: Object3D): void => {
+    if ((o as LOD).isLOD || !o.visible) return; // each level shows on its own; what is hidden stays hidden, as it is
+    const m = o as Mesh;
+    if (m.isMesh && !(m as InstancedMesh).isInstancedMesh && !m.userData.drape && !m.userData.follow && !m.userData.ghost && m.name !== "skirt" && !Array.isArray(m.material)) {
+      // a mirrored piece apart: three.js winds an instanced mesh's faces by its own matrix, not each instance's
+      const mirrored = m.matrixWorld.determinant() < 0;
+      const key = `${m.geometry.uuid}|${(m.material as Material).uuid}|${m.renderOrder}|${mirrored}`;
+      const list = groups.get(key) ?? [];
+      list.push(m);
+      groups.set(key, list);
+    }
+    for (const c of o.children) visit(c);
+  };
+  for (const c of obj.children) visit(c);
+  const toObj = new Matrix4().copy(obj.matrixWorld).invert(), rel = new Matrix4();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const first = list[0]!;
+    const inst = new InstancedMesh(first.geometry, first.material as Material, list.length);
+    inst.name = `${first.name || "piece"}-instanced`;
+    inst.renderOrder = first.renderOrder;
+    // disposed as its pieces would have been (a model's shared geometry is flagged so); no piece's placement data, and
+    // layOnGround passes it by (its pieces were laid already; an object laid somewhere new is built again)
+    inst.userData = { ...(first.userData.shared ? { shared: true } : {}), ...(first.userData.ownMaterial ? { ownMaterial: true } : {}), instanced: true };
+    list.forEach((m, i) => inst.setMatrixAt(i, rel.multiplyMatrices(toObj, m.matrixWorld)));
+    inst.instanceMatrix.needsUpdate = true;
+    for (const m of list) m.removeFromParent();
+    obj.add(inst);
+    inst.computeBoundingBox();
+    inst.computeBoundingSphere();
+  }
+}
+
+/** Keep only each level-of-detail object's nearest level (a proposal's tree, 15's cityTree): what is merged into one
+ *  body must be one shape. */
+function nearestLevelsOnly(root: Object3D): void {
+  const lods: LOD[] = [];
+  root.traverse((o) => { if ((o as LOD).isLOD) lods.push(o as LOD); });
+  for (const lod of lods) {
+    for (const level of lod.levels.slice(1)) lod.remove(level.object); // shared with the kit: not disposed
+    lod.levels.length = Math.min(1, lod.levels.length);
+  }
+}
+
 /** Another person's placement under way (75's live ghosts): the type's object in translucent white, no colour of the
  *  type's anywhere and no shadow, over no footprint of its own (75 draws a white outline under it). Null for a route (75
  *  draws its strip), for create-your-own (nothing stands) and while the model loads (the white outline alone shows
@@ -267,6 +319,7 @@ function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg"> & { wi
 export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group | null {
   if (TYPES_BY_ID.get(typeId)?.kind === "line") return null;
   const body = pointObject(kit, typeId, widthM, shape);
+  nearestLevelsOnly(body); // a tree's ghost is its original, merged once, not its three levels of detail together
   let standIn = false, meshes = 0;
   body.traverse((o) => { if (o.userData.standIn) standIn = true; if ((o as Mesh).isMesh) meshes++; });
   if (standIn || !meshes) { dispose(body); return null; }
@@ -492,7 +545,7 @@ function layOnGround(obj: Object3D, soft: Object3D, heightAt: (x: number, y: num
   // what stands on a soft area stands on its surface, DRAPE_LIFT_M over the ground; an arrangement has no surface under it
   const lift = soft.userData.drapes || obj.userData.drapes ? DRAPE_LIFT_M : 0;
   for (const c of soft.children) {
-    if (c.name === "skirt") continue;
+    if (c.name === "skirt" || c.userData.instanced) continue;
     if (c.userData.drape) {
       const m = c as Mesh;
       drapeOnGround(m.geometry, heightAt, DRAPE_LIFT_M, sceneOf(m));
@@ -631,7 +684,8 @@ export class DrawingObjects {
     if (!b) return null;
     let meshes = 0, vertices = 0;
     b.obj.updateMatrixWorld(true);
-    b.obj.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.visible) { meshes++; vertices += (m.geometry as BufferGeometry).getAttribute("position")?.count ?? 0; } });
+    // an instanced mesh counts as the pieces it draws
+    b.obj.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.visible) { const n = (m as InstancedMesh).isInstancedMesh ? (m as InstancedMesh).count : 1; meshes += n; vertices += n * ((m.geometry as BufferGeometry).getAttribute("position")?.count ?? 0); } });
     const size = new Box3().setFromObject(b.obj).getSize(new Vector3());
     return { meshes, vertices, sizeM: [size.x, size.y, size.z] };
   }
@@ -761,7 +815,7 @@ export class DrawingObjects {
     const within = withinLimits(s);
     const obj = provisional ? stackDraped(ghostOf(this.kit, { typeId: s.typeId, widthM: size, shape, color: s.color, ok: true, within }), s.id) : footed(pointObject(this.kit, s.typeId, size, shape, within), s.typeId, s.id);
     this.stand(obj, x, y, s.rotationDeg ?? 0);
-    if (!provisional) this.ground.shadeByTier(shadowless(obj));
+    if (!provisional) { instanceRepeats(obj); this.ground.shadeByTier(shadowless(obj)); } // laid on the ground: its repeated pieces drawn once each
     return obj;
   }
 
@@ -832,6 +886,7 @@ function keyOf(s: Submission): string {
 function dispose(obj: Object3D): void {
   obj.traverse((o) => {
     const m = o as Mesh;
+    if ((m as InstancedMesh).isInstancedMesh) (m as InstancedMesh).dispose(); // its instance matrices' buffer, shared geometry or not
     if (!m.isMesh || m.userData.shared) return;
     m.geometry.dispose();
     if (m.userData.ownMaterial) (m.material as Material).dispose();

@@ -11,6 +11,7 @@ import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { Structures } from "@show-the-ground/55-raise-the-structures";
 import { AREA } from "@show-the-ground/12-know-the-area";
 import { flightMs, motionReduced } from "@show-the-ground/37-fly-the-camera";
+import { deskWindowPx, onAPhone, pointerNow } from "@show-the-ground/63-choose-the-layout";
 import { FEATURES } from "@show-the-ground/12-know-the-area";
 import { escapeHtml, nameThePanelWith, renderKeepingFocus, type Chrome } from "@show-the-ground/70-lay-out-the-chrome";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
@@ -79,8 +80,9 @@ interface TopMapLike { selected: readonly string[]; scores: Record<string, numbe
 /** The dock's Select several: a dashed box with a plus (a box drawn round proposals, one added). */
 const SELECT_SEVERAL_GLYPH = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3.2 3"/><path d="M12 8.5v7M8.5 12h7"/></svg>`;
 
-/** A phone's peek: the panel's height before it has been measured (px), and a desk's width. */
-const PEEK_PX = 150, DESK_PX = 398;
+/** A phone's peek: the panel's height before it has been measured (px); and what a desk's window covers at the map's
+ *  left, its width (63: the bar's, wider under a finger) and the 8 px beside it. */
+const PEEK_PX = 150, deskPx = () => deskWindowPx(pointerNow()) + 8;
 
 export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, opts: { structures: () => Structures | null; voterId?: string }): Visits {
   const byId = (id: string) => tools.submissions().find((s) => s.id === id) ?? null;
@@ -109,9 +111,9 @@ export function visitTheProposals(app: App, ground: Ground, tools: DrawTools, op
     const only = subs.length === 1 ? subs[0]! : null;
     const framed = only && only.kind === "line" ? null : only ? framePose(only, ctx) : framePoseAll(subs, ctx);
     if (!framed && !(only && only.kind === "line")) return { landed: false };
-    const panel = ground.controls.panel?.panel, phone = window.matchMedia("(max-width: 900px)").matches;
+    const panel = ground.controls.panel?.panel, phone = onAPhone();
     // the window a visit opens stands at the panel's side of a desk's map (the left under Exit 12N's bar), or is a phone's sheet
-    const desk = phone ? 0 : DESK_PX;
+    const desk = phone ? 0 : deskPx();
     const covered = panel ? { left: panel.side === "left" ? desk : 0, right: panel.side === "left" ? 0 : desk, bottom: phone ? panel.inset().bottom || PEEK_PX : 0 } : { left: 0, right: 0, bottom: 0 };
     const inset = { ...covered, viewW: window.innerWidth, viewH: window.innerHeight };
     // a path (Eric, 11/21): not framed whole; the camera keeps its zoom and heading and brings the path's point nearest the present view to the centre
@@ -288,7 +290,7 @@ function wireThePanel(w: PanelWiring): Visits {
   const { app, ground, shell, chrome, byId, onMap, top, flyTo } = w;
   const tools = w.tools as DrawTools & PanelTools;
   const panel = shell.panel, stack = shell.stack, card = chrome.card!;
-  const phone = () => window.matchMedia("(max-width: 900px)").matches;
+  const phone = () => onAPhone();
   const subs = () => tools.submissions();
   const myId = () => tools.me?.()?.countingId ?? w.voterId ?? identifyTheVoter().id;
   const selectIds = (ids: readonly string[]) => { if (tools.selectIds) tools.selectIds(ids); else tools.select(ids[0] ?? null); };
@@ -336,7 +338,7 @@ function wireThePanel(w: PanelWiring): Visits {
   const inView = (s: Submission): boolean => {
     const c = s.kind === "point" ? s.coords[0]! : s.coords[Math.floor(s.coords.length / 2)]!;
     const v = new Vector3(c[0], ground.surfaceHeightAt(c[0], c[1]), -c[1]).project(ground.camera);
-    const under = phone() ? 0 : (2 * DESK_PX) / window.innerWidth, left = panel.side === "left";
+    const under = phone() ? 0 : (2 * deskPx()) / window.innerWidth, left = panel.side === "left";
     return v.z < 1 && Math.abs(v.y) < 0.9 && v.x > -0.9 + (left ? under : 0) && v.x < 0.9 - (left ? 0 : under);
   };
   // Mine's address (?panel=mine) keeps working: with the one bar it lands on the view of who I am, in its place in the history
@@ -560,9 +562,9 @@ function wireThePanel(w: PanelWiring): Visits {
       const note = got.note;
       if (note?.kind !== "conditional-in" || got.marks[id]?.kind === "direct") return;
       const group = joints.find((j) => j.id === note.jointId);
-      const line = Object.assign(document.createElement("button"), { type: "button", className: "my-note", id: "my-note", textContent: noteWords(note, (i) => { const o = byId(i); return o ? nameOf(o) : undefined; }), title: "Select the linked proposals" });
+      const line = Object.assign(document.createElement("button"), { type: "button", className: "pane-hint my-note", id: "my-note", textContent: noteWords(note, (i) => { const o = byId(i); return o ? nameOf(o) : undefined; }), title: "Select the linked proposals" });
       line.addEventListener("click", () => { if (group) selectIds(group.members); });
-      vote.after(line);
+      vote.after(line); // the view's quiet line under the vote (`pane-hint` first, so the panes' check reads it as one), in the accent as a link
     } finally { painting = false; noteObserver?.takeRecords(); }
   }
   noteObserver?.observe(cardEl!, { childList: true });

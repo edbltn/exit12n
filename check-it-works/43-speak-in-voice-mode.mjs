@@ -154,10 +154,10 @@ try {
     const centre = L ? (L.mute.x + L.close.x + L.close.w) / 2 : 0;
     const ok = m.on && !m.muted && m.state === "listening" && m.starts === 1 && !!L
       && same(at.mic, rest.mic) && at.micPath === rest.micPath && at.pressed === "true"
-      && [L.mute, L.send, L.close].every((b) => Math.abs(b.w - 44) < 1 && Math.abs(b.h - 44) < 1 && Math.abs(b.y - L.send.y) < 1)
+      && [L.mute, L.send, L.close].every((b) => b.w >= 31.5 && Math.abs(b.w - b.h) < 1 && Math.abs(b.w - at.more.w) < 1 && Math.abs(b.y - L.send.y) < 1) /* the bar's square (x12-style, Eric 11/21: buttons the size of the bar's), once 44 */
       && L.mute.x < L.send.x && L.send.x < L.close.x && Math.abs(centre - at.vw / 2) < 2 && L.send.y > at.vh / 2 && L.send.y + L.send.h <= at.belowTop + 1
       && same(at.more, rest.more) && at.mutePressed === "false";
-    say("Enter", ok, `the microphone stayed at (${rest.mic.x}, ${rest.mic.y}), ${rest.mic.w}×${rest.mic.h}, where it hangs (${rest.micPath}), pressed, and listens; mute, send and leave stand in the middle of the screen, 44 px each, ${Math.round(at.belowTop - L.send.y - L.send.h)} px above the bottom; the hamburger did not move`, JSON.stringify({ m, at, rest }));
+    say("Enter", ok, `the microphone stayed at (${rest.mic.x}, ${rest.mic.y}), ${rest.mic.w}×${rest.mic.h}, where it hangs (${rest.micPath}), pressed, and listens; mute, send and leave stand in the middle of the screen, the bar's square each, ${Math.round(at.belowTop - L.send.y - L.send.h)} px above the bottom; the hamburger did not move`, JSON.stringify({ m, at, rest }));
   });
 
   await step("Subtitles", async () => {

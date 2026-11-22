@@ -101,7 +101,7 @@ describe("the buttons are not the square icon buttons", () => {
     expect(back).toMatch(/z-index:\s*calc\(var\(--z-modal\)/);
     expect(back).toMatch(/align-items:\s*center/);
     expect(back).toMatch(/justify-content:\s*center/);
-    expect(back).toMatch(/background:\s*color-mix/);
+    expect(back).toMatch(/background:\s*var\(--veil\)/);
   });
 });
 

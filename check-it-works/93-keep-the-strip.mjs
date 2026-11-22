@@ -146,7 +146,9 @@ for (const w of widths) {
     await settled(page);
     const n2 = await read(page);
     say(mineSel && n2.rows.length === 2 && n2.rows[0].id === "draw-notice" && n2.rows[1].id === "status", `${kind}: two notices, the newest first (${n2.rows.map((r) => r.id).join(", ")})`, JSON.stringify(n2.rows.map((r) => [r.id, r.lines])));
-    say(n2.rows.every((r) => r.lines <= 1), `${kind}: each is one line`);
+    // a short notice is one line; the drawing's own (words and its Undo) may wrap on a phone, at the body size, rather than be
+    // cut (Eric, 2026-11-21: "notices that wrap instead of being cut"; x12-style's 15 px)
+    say(n2.rows.every((r) => r.lines <= (r.id === "draw-notice" && phone ? 2 : 1)), `${kind}: each is one line (the drawing's notice may take two on a phone)`, JSON.stringify(n2.rows.map((r) => [r.id, r.lines])));
     await page.evaluate(() => window.exit12n.app.status("Votes counted", "info"));
     await settled(page);
     const n3 = await read(page);

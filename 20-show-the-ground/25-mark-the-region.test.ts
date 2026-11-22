@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Region, edgeSegments, insideRings, signedDistanceToRings, type XY } from "./25-mark-the-region";
+import { DataUtils, HalfFloatType, LinearFilter, RGFormat } from "three";
+import { Region, edgeSegments, halfFloats, insideRings, signedDistanceToRings, type XY } from "./25-mark-the-region";
 
 // A ramp along y = 0 from x = 0 to 100, its footprint a 10 m-wide strip, and an L-shaped neighbourhood around it.
 const ramp: XY[][] = [[[0, 0], [100, 0]]];
@@ -93,5 +94,43 @@ describe("Region.nearestInside", () => {
     const n = region.nearestInside(150, 150)!; // in the L's notch: 50 from the arm's east edge (x = 50), 100 from the foot's top (y = 50)
     expect(n.outsideM).toBeCloseTo(100, 0);
     expect(region.contains(n.x, n.y)).toBe(true);
+  });
+});
+
+describe("Region.distanceTexture: the coarse field the shaders read", () => {
+  const b: [number, number, number, number] = [-60, -60, 160, 60], size = 32;
+  it("is half floats, two channels: half the bytes of floats, and filtered on every WebGL2 phone without an extension", () => {
+    const t = region.distanceTexture(b, size);
+    expect(t.type).toBe(HalfFloatType);
+    expect(t.format).toBe(RGFormat);
+    expect(t.image.data).toBeInstanceOf(Uint16Array);
+    expect(t.image.data!.byteLength).toBe(size * size * 4);
+    expect(t.minFilter).toBe(LinearFilter);
+  });
+  it("holds the float field's distances: to under a centimetre within 16 m of an edge (the shaders measure exactly inside 14 m), to 0.1 % beyond", () => {
+    const f = region.distanceField(b, size), t = region.distanceTexture(b, size), half = t.image.data as unknown as Uint16Array;
+    expect(f.data.length).toBe(size * size * 2);
+    let near = 0, far = 0;
+    for (let i = 0; i < f.data.length; i++) {
+      const d = f.data[i]!, h = DataUtils.fromHalfFloat(half[i]!);
+      if (Math.abs(d) < 16) near = Math.max(near, Math.abs(h - d)); else far = Math.max(far, Math.abs(h - d) / Math.abs(d));
+      expect(Math.sign(h)).toBe(Math.sign(d));
+    }
+    expect(near).toBeLessThan(0.01);
+    expect(far).toBeLessThan(0.001);
+  });
+});
+
+describe("halfFloats: floats to half floats in one pass, without a call per value (2 M values on a phone at start)", () => {
+  it("matches three's own conversion to within one step of the last digit, signs and zeros included", () => {
+    const xs = [0, -0, 1, -1, 0.5, 13.99, -13.99, 14.01, 399.9, -400, 1e-3, -2.5e-5, 6e-8, 65504, 1e-9];
+    for (let k = 0; k < 2000; k++) xs.push((k - 1000) * 0.4137);
+    const out = halfFloats(new Float32Array(xs));
+    xs.forEach((x, i) => {
+      const mine = DataUtils.fromHalfFloat(out[i]!), theirs = DataUtils.fromHalfFloat(DataUtils.toHalfFloat(x));
+      expect(Math.abs(mine - x)).toBeLessThanOrEqual(Math.abs(theirs - x) + 1e-12);
+      expect(Math.abs(out[i]! - DataUtils.toHalfFloat(x))).toBeLessThanOrEqual(1);
+    });
+    expect(out[1]).toBe(0x8000);
   });
 });

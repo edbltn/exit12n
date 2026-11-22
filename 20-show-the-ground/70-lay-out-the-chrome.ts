@@ -20,6 +20,7 @@ import type { StructureLayer } from "./55-raise-the-structures";
 import { aboutViewHtml, creditTheSources } from "./85-credit-the-sources";
 import { FEATURES } from "./12-know-the-area";
 import { menuFrameHtml } from "./68-order-the-menu";
+import { PHONE, watchTheLayout } from "./63-choose-the-layout";
 import { dressRow, labelAndHint, switchInputRow, switchRow } from "./78-build-a-pane";
 import { mountTheEye } from "./67-pick-what-shows";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
@@ -110,7 +111,7 @@ export function switchEyeHtml(on: boolean): string {
 export function viewSwitchesHtml(pair: ViewSwitches, idPrefix: string): string {
   const button = (key: keyof ViewSwitches, label: string, title: string) =>
     `<button type="button" class="tool switch" id="${idPrefix}-${key}" data-switch="${key}" aria-pressed="${pair[key]}" title="${title}">${switchEyeHtml(pair[key])}${label}</button>`;
-  return button("mine", "Mine", "Show your drawings and votes") + button("others", "Others'", "Show everyone else's drawings");
+  return button("mine", "Mine", "Show your proposals and votes") + button("others", "Others'", "Show everyone else's proposals");
 }
 
 /** The More window's markup (the View window it was, at its old ids): its head (the title and the switches' slot), the
@@ -134,7 +135,7 @@ export function viewWindowHtml(layers: readonly { layer: string; label: string; 
 export function viewSwitchRowsHtml(pair: ViewSwitches, idPrefix: string): string {
   const row = (key: keyof ViewSwitches, label: string, hint: string, title: string) =>
     switchRow({ id: `${idPrefix}-${key}`, cls: "switch", label, hint, on: pair[key], attrs: `data-switch="${key}" title="${title}"` });
-  return row("others", "Others' proposals", "Everyone else's", "Show everyone else's drawings") + row("mine", "Mine", "My proposals and votes", "Show your drawings and votes");
+  return row("others", "Others' proposals", "Everyone else's", "Show everyone else's proposals") + row("mine", "Mine", "My proposals and votes", "Show your proposals and votes");
 }
 /** The menu as a view of the window, in the panes' one system (Eric, 2026-11-21: "clearer visual hierarchy and
  *  sections"): 68's five named sections inside `#more-actions`, where every step's row is stood by the bar (71). Colours
@@ -234,7 +235,7 @@ function viewWindow(app: App, hooks: ChromeHooks, bar: OneBar | null, inThePanel
   }
   // with the one bar the layers' switches are the eye's, in the bar (67): the same boxes, the same wiring
   const eye = bar && inThePanel
-    ? mountTheEye(bar, layerRows.filter((l) => l.layer !== "bridges"), app, PHONE).plate
+    ? mountTheEye(bar, layerRows.filter((l) => l.layer !== "bridges"), app).plate
     : null;
   const holders = eye ? [box, eye] : [box];
   holders.flatMap((h) => [...h.querySelectorAll<HTMLInputElement>("input[data-layer]")]).forEach((input) => input.addEventListener("change", () => {
@@ -302,14 +303,17 @@ function followTheKeyboard(): void {
   const view = window.visualViewport;
   if (!view) return;
   let last = -1;
-  const set = (): void => {
+  const bringIntoView = (): void => { requestAnimationFrame(() => { const f = document.activeElement; if (f instanceof HTMLElement && f.closest(SHEETS)) f.scrollIntoView({ block: "nearest" }); }); };
+  const set = (ev?: Event): void => {
     const typing = document.activeElement instanceof HTMLElement && !!document.activeElement.closest(SHEETS);
     const now = typing ? keyboardInset(window.innerHeight, view.height, view.offsetTop, view.scale) : 0;
-    if (now === last) return;
+    if (now === last) { if (now && (ev?.type === "focusin" || ev?.type === "resize")) bringIntoView(); return; }   // another field, or the window resized under the same keyboard: the field is brought into view again
     last = now;
     const root = document.documentElement;
     root.style.setProperty("--keyboard", `${now}px`);
     if (now) root.dataset.keyboard = "up"; else delete root.dataset.keyboard;
+    // what holds the field now ends above the keyboard and scrolls inside: bring the field into what is left of it
+    if (now) bringIntoView();
   };
   view.addEventListener("resize", set);
   view.addEventListener("scroll", set);
@@ -437,8 +441,8 @@ export class WindowStates {
 /** Where the window stack starts: 8 px under the toolbar's bottom edge. */
 export const WINDOWS_GAP = 8;
 /** A phone's width (the bottom sheet, one window at a time, the dock's Add; mobile-minimal's second tier): every step's
- *  test for "on a phone" reads it from here. */
-export const PHONE = "(max-width: 900px)";
+ *  test for "on a phone" reads it from here, and here it is 63's (the one function for a width, a height and a pointer). */
+export { PHONE };
 const NARROW_WINDOWS = PHONE;
 
 /** The windows pinned to the right edge below the toolbar, and their buttons at the toolbar's right end. */
@@ -601,12 +605,21 @@ export const CAN_HOVER = "(hover: hover) and (pointer: fine)";
 export function tipsFor(pointerType: string, canHover: boolean): boolean {
   return pointerType === "mouse" && canHover;
 }
+/** How long a finger holds a control before its tip shows (ms), and how far it may slide meanwhile (px). */
+export const TIP_HOLD_MS = 500;
+const TIP_HOLD_SLOP_PX = 10;
+/** A finger's way to the words a mouse gets by hovering: a press held `ms` on a control without sliding more than
+ *  `movedPx` shows its tip, and that press then does not press the control. A mouse has the hover, a tap is a press. */
+export function heldForATip(pointerType: string, ms: number, movedPx: number): boolean {
+  return pointerType !== "mouse" && ms >= TIP_HOLD_MS && movedPx <= TIP_HOLD_SLOP_PX;
+}
 
 /** Every control's hover text, at once (Eric, 2026-11-04: "make the buttons hover text fire immediately"). A browser
  *  shows a `title` after about a second; this shows the same words in a small plate the moment the pointer enters a
  *  control, and keeps the native tip from doubling it by holding the title in `data-title` while the pointer is there.
- *  Touch has no hover: a finger never gets the plate (`tipsFor`), and gets the title on a long press. The words stay the control's `title` for
- *  everyone reading the DOM (the checks, the tests). */
+ *  Touch has no hover: a finger never gets the plate by entering a control (`tipsFor`); it gets it by holding the control
+ *  half a second (`heldForATip`: Safari on an iPad shows no `title` of its own), and the press that showed it presses
+ *  nothing. The words stay the control's `title` for everyone reading the DOM (the checks, the tests). */
 function instantTips(): void {
   const tip = document.createElement("div");
   tip.className = "plate instant-tip";
@@ -636,6 +649,36 @@ function instantTips(): void {
   });
   document.addEventListener("pointerout", (e) => { if (held && e.target === held && !(held.contains(e.relatedTarget as Node | null))) hide(); });
   document.addEventListener("pointerdown", hide, true);
+  // a finger: hold a control and its words show; the release of that hold is not a press of the control
+  const TITLED = "button[title], [role=button][title], button[data-title], input[title], label[title]";
+  let hold: { el: HTMLElement; x: number; y: number; t: number; type: string; timer: ReturnType<typeof setTimeout> } | null = null, shownByHold = false, away: ReturnType<typeof setTimeout> | null = null;
+  const letGo = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
+  document.addEventListener("pointerdown", (e) => {
+    letGo(); shownByHold = false;
+    if (e.pointerType === "mouse" || !e.isPrimary) return;
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(TITLED) ?? null;
+    if (!el) return;
+    const h = { el, x: e.clientX, y: e.clientY, t: e.timeStamp, type: e.pointerType, timer: setTimeout(() => {
+      if (hold !== h || !el.isConnected || !heldForATip(h.type, TIP_HOLD_MS, 0)) return;
+      show(el); shownByHold = true;
+      if (away) clearTimeout(away);
+      away = setTimeout(() => { if (held === el) hide(); }, 2500);
+    }, TIP_HOLD_MS) };
+    hold = h;
+  }, true);
+  document.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > TIP_HOLD_SLOP_PX) letGo(); }, true);
+  // the click that follows the hold's own release is not a press; nothing else is held back (a cancelled touch leaves no
+  // click, and a key's press or a script's click later must go through)
+  let swallow: ReturnType<typeof setTimeout> | null = null;
+  document.addEventListener("pointerup", () => {
+    letGo();
+    if (!shownByHold) return;
+    shownByHold = false;
+    if (swallow) clearTimeout(swallow);
+    swallow = setTimeout(() => { swallow = null; }, 400);
+  }, true);
+  document.addEventListener("pointercancel", () => { letGo(); shownByHold = false; }, true);
+  document.addEventListener("click", (e) => { if (!swallow) return; clearTimeout(swallow); swallow = null; e.preventDefault(); e.stopPropagation(); }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
   window.addEventListener("blur", hide);
 }
@@ -722,6 +765,7 @@ export function nameThePanelWith(f: (id: string) => string | null): void { panel
 export function layOutTheChrome(app: App, chrome: HTMLElement, rail: HTMLElement, hooks: ChromeHooks): Chrome {
   capTheZoom();
   followTheKeyboard();
+  watchTheLayout(); // phone or desk, a finger's controls or a mouse's (63): written on the page's root now and whenever it changes
   // the one bar where the area has it (Exit 12N); else the bar's end, the zoom cluster and the dock of before
   const toolbar = document.getElementById("toolbar")!;
   installCityMark(toolbar); // Riverside keeps its own bar and dock after the shared first mark.

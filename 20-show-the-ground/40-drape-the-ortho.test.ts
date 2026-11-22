@@ -42,6 +42,16 @@ describe("terrainMaterial's ortho", () => {
   });
 });
 
+it("reads no heat layer: nothing paints one since the hotspots went (2026-11-21)", () => {
+  const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0, 0, 1, 1] });
+  expect(mat.fragmentShader).not.toContain("uHeat");
+});
+
+it("reads the cut mask's one channel", () => {
+  const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0, 0, 1, 1] });
+  expect(mat.fragmentShader).toContain("texture2D(uCut, uv).r > 0.5");
+});
+
 it("keeps terrain faces unchanged on Exit 12N and Riverside", () => {
   const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0, 0, 1, 1] });
   expect(mat.fragmentShader).not.toContain("cutEdgeWall");
@@ -76,4 +86,15 @@ it("uses real edge distances outside the field, avoiding false cyan antialiased 
   const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0,0,1,1] });
   expect(mat.fragmentShader).not.toContain("return vec2(1e5)");
   expect(mat.fragmentShader).toContain("return vec2(exactSigned(p, uEaseStart, uEaseSegs), exactSigned(p, 0, uHoodSegs))");
+});
+
+it("makes none of the overlay's layers itself: each is made by what first paints it (an empty layer was 14 MB on a phone)", async () => {
+  const { surfaceUniforms } = await import("./40-drape-the-ortho");
+  const { Overlay } = await import("./45-paint-the-overlay");
+  const { Region } = await import("./25-mark-the-region");
+  const region = new Region([[[0, 0], [10, 0]]], [[[40, -5], [60, -5], [60, 5], [40, 5]]], [[[-50, -50], [150, -50], [150, 50], [-50, 50]]]);
+  const overlay = new Overlay([-60, -60, 160, 60], 2048);
+  const u = surfaceUniforms(overlay, region, [-50, -50, 50, 50], [-60, -60, 160, 60]);
+  expect(overlay.layers.size).toBe(0);
+  for (const k of ["uDraw", "uDrawWide", "uFeat", "uCut"] as const) expect(u[k].value).toBe(Overlay.blank);
 });

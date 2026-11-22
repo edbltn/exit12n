@@ -76,10 +76,10 @@ describe("the panes never scroll sideways", () => {
     expect(paneRule(".pane-lead")).toContain("overflow-wrap: anywhere");
     expect(paneRule(".pane-row[data-kind] .sub")).toContain("overflow-wrap: anywhere");
   });
-  it("a button is cut, never widened, by its words", () => {
+  it("a button is never wider than its row and never cut: its words wrap first (Eric, 11/21: buttons wide enough for their words)", () => {
     const r = paneRule(".btn");
     expect(r).toContain("max-width: 100%");
-    expect(r).toContain("min-width: 0");
+    expect(r).not.toMatch(/text-overflow:\s*ellipsis|white-space:\s*nowrap|overflow:\s*hidden/);
   });
 });
 
@@ -93,9 +93,9 @@ describe("the sheet's top and the gap between sections", () => {
     }
   });
   it("puts 16 px (--space-4, one step under 24) between two sections, still more than 0 between two rows", () => {
-    expect(panes).toMatch(/--pane-gap: var\(--space-4\)/);
+    expect(css).toMatch(/--pane-gap: var\(--space-4\)/);   // the panes' measures are tokens of the page's one block
     expect(css).toMatch(/--space-4: 16px/);
-    expect(panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
+    expect(css + panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
   });
 });
 
@@ -140,5 +140,57 @@ describe("the desk keeps the ruler's own place (x12-scale's request)", () => {
   it("leaves the ruler and the cluster on the same foot (the gutter), so their bottoms are equal", () => {
     expect(rule(".scale")).toContain("bottom: var(--float-gutter)");
     expect(rule("body[data-one-bar] #map-cluster")).toContain("bottom: var(--float-gutter)");
+  });
+});
+
+// Outside the panes' rows, which cut a long name with "..." as Eric asked, a line of words wraps before it is ever cut (Eric,
+// 2026-11-21: notices "should wrap", "I see ... a truncated message"): the names in Add's list (a family's name was cut at
+// 1280 px: "Sitting and gathe…") and the words of the voice line under the bar.
+describe("words outside the panes' rows wrap, never cut", () => {
+  const page = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
+  const voice = readFileSync(new URL("../65-speak-to-the-map/45-style-the-microphone.css", import.meta.url), "utf8");
+  const ruleIn = (css: string, sel: string): string => [...css.matchAll(/^(\s*)([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => m[2]?.trim() === sel).map((m) => m[3] ?? "").join(" ");
+  it("a name in Add's list", () => {
+    const r = ruleIn(page, "#preset-list .row .name");
+    expect(r).not.toMatch(/text-overflow:\s*ellipsis|white-space:\s*nowrap/);
+    expect(r).toContain("white-space: normal");
+    expect(r).toContain("overflow-wrap: anywhere");
+  });
+  it("the voice line's words", () => {
+    const r = ruleIn(voice, ".voice-words");
+    expect(r).not.toMatch(/text-overflow:\s*ellipsis|white-space:\s*nowrap/);
+    expect(r).toContain("white-space: normal");
+  });
+});
+
+// The one button's states, as the review of 11/22 found them broken by specificity: a pressed button keeps its fill under the
+// pointer, a hidden X stays hidden, the location button is pressed like any other square, and a finger has 44 px to hit.
+describe("the one button's states", () => {
+  const page = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
+  const all = page + "\n" + panes;
+  const ON = ':not(.active, [aria-pressed="true"], [aria-expanded="true"])';
+  it("hover never replaces a pressed or open button's fill (its icon is in the paper colour)", () => {
+    for (const m of all.matchAll(/^([^{}\n]*:hover[^{}\n]*)\{[^}]*background: var\(--hover-bg\)/gm)) {
+      const sel = m[1]!;
+      if (/\.(btn|icon-btn)\b|\.one-bar\b[^{]*(\.tool|#layers-button)/.test(sel)) expect(sel, sel).toContain(ON);
+    }
+  });
+  it("the voice line's X keeps the hidden its script gives it", () => {
+    expect(panes).toMatch(/\.voice-cancel:not\(\[hidden\]\) \{ display: inline-grid;/);
+  });
+  it("the location button wears the accent only on Riverside's page", () => {
+    expect(page).not.toMatch(/^#locate\[aria-pressed="true"\]/m);
+    expect(page).toMatch(/^body:not\(\[data-one-bar\]\) #locate\[aria-pressed="true"\]/m);
+  });
+  it("a finger has 44 px to press on every button, whatever the bar's square", () => {
+    expect(panes).toMatch(/@media \(pointer: coarse\) \{\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\) \{ position: relative; --press-reach: [^;]+; \}\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\)::before \{ content: ""; position: absolute; inset: /);
+    expect(panes).toContain("--press-reach: min(0px, calc((var(--bar-square) - 44px) / 2))");
+  });
+  it("the press area never reaches past the screen's edge: sideways it stops at the float gutter (4 px on a 320 or 360 px phone), so the page does not scroll sideways", () => {
+    // inset is "top/bottom left/right": up and down the full reach, sideways no more than the gutter an edge button stands in
+    expect(panes).toContain('::before { content: ""; position: absolute; inset: var(--press-reach) max(calc(-1 * var(--float-gutter)), var(--press-reach)); }');
+  });
+  it("the pop-up's buttons read the bar's square from the root, with no number of their own", () => {
+    expect(page).not.toMatch(/\.sure-backdrop \{[^}]*--bar-square:/);
   });
 });

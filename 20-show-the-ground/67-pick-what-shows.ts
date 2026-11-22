@@ -6,6 +6,7 @@
 // (65: the same plate, place, close by a press outside and by Escape), with the Add menu's small title line over its rows
 // and no window header or X. Pure markup, then the glue.
 import type { App } from "./05-keep-the-app-state";
+import { onAPhone, pointerNow } from "./63-choose-the-layout";
 import { DROPDOWN_CLASS, mountDropdown } from "./65-drop-a-menu";
 import { switchInputRow } from "./78-build-a-pane";
 import type { OneBar } from "./71-keep-one-bar";
@@ -31,7 +32,7 @@ export function eyePlateHtml(layers: readonly { layer: string; label: string; co
 export const EYE_PLATE_CLASS = `${DROPDOWN_CLASS} eye-menu`;
 
 /** The eye in the bar and its menu on the page, closed. Returns both, and the plate's two slots' parent for 70's wiring. */
-export function mountTheEye(bar: Pick<OneBar, "place">, layers: readonly { layer: string; label: string; count: string; on: boolean }[], app: App, narrow: string): { button: HTMLButtonElement; plate: HTMLElement } {
+export function mountTheEye(bar: Pick<OneBar, "place">, layers: readonly { layer: string; label: string; count: string; on: boolean }[], app: App): { button: HTMLButtonElement; plate: HTMLElement } {
   const holder = document.createElement("span");
   holder.innerHTML = EYE_BUTTON;
   const button = holder.firstElementChild as HTMLButtonElement;
@@ -41,8 +42,8 @@ export function mountTheEye(bar: Pick<OneBar, "place">, layers: readonly { layer
   plate.setAttribute("role", "dialog"); plate.setAttribute("aria-labelledby", "eye-title");
   plate.innerHTML = eyePlateHtml(layers);
   document.body.append(plate);
-  // on a desk the first switch takes the focus, as the Add menu's search field does; on a phone it does not
-  const drop = mountDropdown(app, { name: "eye", el: plate, buttonId: "eye-button", narrow, onOpen: () => { if (!window.matchMedia(narrow).matches) plate.querySelector<HTMLInputElement>("input")?.focus(); } });
+  // on a desk with a mouse the first switch takes the focus, as the Add menu's search field does; under a finger it does not
+  const drop = mountDropdown(app, { name: "eye", el: plate, buttonId: "eye-button", onOpen: () => { if (!onAPhone() && pointerNow() === "fine") plate.querySelector<HTMLInputElement>("input")?.focus(); } });
   button.addEventListener("click", () => drop.toggle());
   return { button, plate };
 }

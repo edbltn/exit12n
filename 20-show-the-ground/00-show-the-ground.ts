@@ -202,8 +202,10 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const overlayBounds = unionBounds(pad(region.bounds(), 40), grid.localBounds());
   const overlay = new Overlay(overlayBounds);
   const distBounds = pad(overlayBounds, 60);
-  const shared = surfaceUniforms(overlay, region, grid.localBounds(), distBounds);
-  const boardAt = fieldSampler(shared.uDist.value!.image.data as Float32Array, shared.uDist.value!.image.width, distBounds, 1);
+  // the coarse distance fields: half floats for the shaders, the floats themselves for laying the ground (then let go)
+  const field = region.distanceField(distBounds);
+  const shared = surfaceUniforms(overlay, region, grid.localBounds(), distBounds, field);
+  const boardAt = fieldSampler(field.data, field.size, distBounds, 1);
 
   // ── renderer, scene, camera ────────────────────────────────────────────
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });

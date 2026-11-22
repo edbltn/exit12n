@@ -33,7 +33,8 @@ const READ_ROW = () => {
   const row = document.getElementById("cast"), rail = document.getElementById("rail");
   if (!row) return null;
   const ids = ["cast-down", "cast-count", "cast-up", "share", "copy", "card-details-button"];
-  const kids = Object.fromEntries(ids.map((id) => { const e = document.getElementById(id); return [id, e && { ...r(e), cls: e.className, cut: e.scrollWidth > e.clientWidth + 1 }]; }));
+  const kids = Object.fromEntries(ids.map((id) => { const e = document.getElementById(id); return [id, e && { ...r(e), cls: e.className, cut: [...e.children].some((c) => { const a = c.getBoundingClientRect(), b = e.getBoundingClientRect(); return a.width > 0 && (a.left < b.left - 1 || a.right > b.right + 1); }), why: `scroll ${e.scrollWidth}x${e.scrollHeight} client ${e.clientWidth}x${e.clientHeight} kids ${[...e.children].map((c) => { const a = c.getBoundingClientRect(); return `${c.tagName}:${Math.round(a.left - e.getBoundingClientRect().left)},${Math.round(a.width)}`; })}` }]; }));
+  // (not scrollWidth or scrollHeight: the 44 px press area the buttons reach with on a phone is a ::before past their edge, x12-style 9ca0306, and counts there)
   const tally = document.getElementById("cast-tally");
   return { row: r(row), rail: r(rail), railScroll: { top: rail.scrollTop, scrollH: rail.scrollHeight, clientH: rail.clientHeight }, kids, tally: tally && r(tally), vw: innerWidth, vh: innerHeight,
     sheetBottom: Math.min(rail.getBoundingClientRect().bottom, innerHeight) };
@@ -71,7 +72,7 @@ try {
     const tops = five.concat("cast-count").map((id) => k[id].t + k[id].h / 2);
     say(`one line on ${label}`, Math.max(...tops) - Math.min(...tops) <= 2, `centres ${tops.map((v) => Math.round(v)).join(", ")}`);
     const inside = Object.values(k).every((e) => e && e.l >= d.row.l - 1 && e.r <= d.row.r + 1) && d.row.r <= d.vw + 1;
-    say(`nothing cut or off the page on ${label}`, inside && Object.values(k).every((e) => !e.cut), `row ${Math.round(d.row.l)}..${Math.round(d.row.r)} of ${d.vw}; buttons end at ${Math.round(Math.max(...five.map((id) => k[id].r)))}`);
+    say(`nothing cut or off the page on ${label}`, inside && Object.values(k).every((e) => !e.cut), `row ${Math.round(d.row.l)}..${Math.round(d.row.r)} of ${d.vw}; buttons end at ${Math.round(Math.max(...five.map((id) => k[id].r)))}; outside ${JSON.stringify(Object.entries(k).filter(([, e]) => e && (e.l < d.row.l - 1 || e.r > d.row.r + 1)).map(([i, e]) => [i, Math.round(e.l), Math.round(e.r)]))}; cut ${JSON.stringify(Object.entries(k).filter(([, e]) => e && e.cut).map(([i, e]) => [i, e.why]))}`);
     say(`one class on ${label}`, five.every((id) => /\bbtn\b/.test(k[id].cls)), five.map((id) => k[id].cls).join(" | "));
     if (touch) say(`the line is in what the sheet shows on ${label}`, d.row.b <= d.sheetBottom + 1 && d.railScroll.top === 0 && d.row.b <= d.vh, `row bottom ${Math.round(d.row.b)}, sheet shows to ${Math.round(d.sheetBottom)} of ${d.vh}, scrolled ${d.railScroll.top}`);
     if (d.tally) say(`the words give way, not the buttons on ${label}`, d.tally.l >= k["card-details-button"].r - 1 || d.tally.t >= d.row.t + k["cast-down"].h - 1, `tally ${Math.round(d.tally.l)},${Math.round(d.tally.t)} after the buttons end at ${Math.round(k["card-details-button"].r)}`);

@@ -73,7 +73,7 @@ export function signInRowHtml(o: { accounts: boolean; enabled: boolean; signedIn
 export function accountRowsHtml(o: { enabled: boolean; signedIn: boolean; name: string | null }): string {
   if (!o.enabled) return "";
   return o.signedIn
-    ? `<span class="account-name" id="account-name">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="tool" id="log-out" title="Sign out on this browser">Log out</button>`
+    ? `<span class="account-name" id="account-name">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="tool" id="log-out" title="Log out on this browser">Log out</button>`
     : `<button type="button" class="tool" id="sign-in-google" title="Sign in">Sign in</button>`;
 }
 

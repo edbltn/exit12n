@@ -1,5 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { ROW_KINDS, doRow, goRow, paneFaults, paneHeadHtml, paneOutline, proposalRow, sectionHtml, switchInputRow, switchRow, valueRow, voteHtml } from "./78-build-a-pane";
+import { PANE_ICONS, ROW_KINDS, doRow, dressRow, goRow, paneFaults, paneHeadHtml, paneOutline, proposalRow, sectionHtml, switchInputRow, switchRow, valueRow, voteHtml } from "./78-build-a-pane";
+
+describe("the icons (Eric, 2026-11-21: consistent)", () => {
+  it("are all drawn on the bar's 18 px grid at the one stroke, in the ink of what holds them, round at their ends", () => {
+    for (const [name, svg] of Object.entries(PANE_ICONS)) {
+      expect(svg, name).toMatch(/^<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1\.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"/);
+      expect(svg, name).not.toMatch(/stroke-width="(?!1\.5")/);
+    }
+  });
+  it("have a drawing for what was a letter: Undo and Redo, a list that opens down, the two shapes, the dot to stand on", () => {
+    for (const name of ["undo", "redo", "down", "circle", "square", "here", "close", "plus", "minus", "go"] as const) expect(PANE_ICONS[name], name).toContain("<svg");
+    expect(PANE_ICONS.undo).not.toBe(PANE_ICONS.redo);
+  });
+});
+
+describe("a row another step made", () => {
+  it("is a row of the system first: its row class leads, so the panes' check reads it as one (the live menu's Name, About and Download rows)", () => {
+    const classes = new Set(["more-row", "about"]);
+    const el = { classList: { add: (c: string) => classes.add(c), contains: (c: string) => classes.has(c) }, get className() { return [...classes].join(" "); }, set className(v: string) { classes.clear(); for (const c of v.split(/\s+/).filter(Boolean)) classes.add(c); }, dataset: {} as Record<string, string>, innerHTML: "" };
+    dressRow(el as unknown as HTMLElement, "go", { label: "About this map" });
+    expect(el.className.split(" ")[0]).toBe("pane-row");
+    expect(el.className.split(" ").sort()).toEqual(["about", "more-row", "pane-row"]);
+    expect(el.dataset.kind).toBe("go");
+  });
+});
 
 describe("the one header", () => {
   const html = paneHeadHtml({ title: "Top proposals", place: "EXIT 12N", ids: { title: "panel-title", slot: "panel-actions", close: "panel-close" }, closeLabel: "Close the panel" });

@@ -1,11 +1,11 @@
 // A canvas laid over the ground in local metres. Later steps paint into its layers
-// (heat, drawings, features) and the terrain and Google-tile shaders project the
+// (drawings, features, the cut mask) and the terrain and Google-tile shaders project the
 // result straight down onto whatever surface is showing, so a line drawn on the
 // leaf-off ground lands on the same street under Google's trees. Each layer is capped
 // by the device (4096 px a side on a desktop, 2048 on a touch or small screen, where
 // four 4096 layers would be most of the memory a page may hold), and a painter that
 // knows what changed repaints only the dirty box, and only in the layers that show it.
-import { CanvasTexture, LinearFilter, SRGBColorSpace } from "three";
+import { CanvasTexture, DataTexture, type IUniform, LinearFilter, NoColorSpace, RedFormat, SRGBColorSpace, type Texture } from "three";
 
 export type Bounds = [number, number, number, number]; // west, south, east, north, local metres
 
@@ -30,6 +30,26 @@ export function deviceLayerCap(): number {
 export function layerSize(widthM: number, heightM: number, maxPx: number): [number, number] {
   const scale = Math.min(maxPx / widthM, maxPx / heightM);
   return [Math.max(1, Math.round(widthM * scale)), Math.max(1, Math.round(heightM * scale))];
+}
+
+/** The layers every ground material reads (40-drape-the-ortho), each at most `maxPx` (and the device's cap) a side: over
+ *  the whole overlay, or `fine`: over the inner grid only. A layer is a canvas in the page and a texture of the same
+ *  size on the GPU (no mipmaps), so only what something paints belongs here: the heat's layer went with the hotspots
+ *  (2026-11-21), 14 MB of a phone's memory for an empty canvas. A `mask` is read for its cover alone (the cut: is the
+ *  ground cut here or not), so its texture is one byte a pixel, not four. */
+export const GROUND_LAYERS = [
+  { name: "drawings", maxPx: 4096, fine: true, mask: false },
+  { name: "drawings-wide", maxPx: 4096, fine: false, mask: false },
+  { name: "features", maxPx: 4096, fine: false, mask: false },
+  { name: "cut", maxPx: 4096, fine: true, mask: true },
+] as const;
+/** What the ground's layers weigh as textures where a layer may be `cap` px a side (`fine`: the inner grid's box). */
+export function groundLayerBytes(overlay: Bounds, fine: Bounds, cap: number): { name: string; width: number; height: number; bytes: number }[] {
+  return GROUND_LAYERS.map((l) => {
+    const b = l.fine ? fine : overlay;
+    const [width, height] = layerSize(b[2] - b[0], b[3] - b[1], Math.min(l.maxPx, cap));
+    return { name: l.name, width, height, bytes: width * height * (l.mask ? 1 : 4) };
+  });
 }
 
 /** One thing a painter put in a layer: what it looked like (any string that changes when its paint would) and its box. */
@@ -61,6 +81,17 @@ export function needsRepaint(layer: Bounds, hole: Bounds | null, dirty: Bounds |
   return true;
 }
 
+/** How far (m) a drawing's paint may spill past its box (its stroke's half width and smoothing at the coarsest layer):
+ *  a layer not made yet is made for a change this near it. */
+export const LAYER_REACH_M = 5;
+/** Whether a change (`dirty`) reaches a layer that is not made yet over `layer`, whose `hole` a finer layer draws:
+ *  the change grown by LAYER_REACH_M, and inside the hole only from LAYER_REACH_M off its edge. */
+export function layerIsReached(layer: Bounds, hole: Bounds | null, dirty: Bounds | null): boolean {
+  if (!dirty) return false;
+  const r = LAYER_REACH_M, grown: Bounds = [dirty[0] - r, dirty[1] - r, dirty[2] + r, dirty[3] + r];
+  return needsRepaint(layer, hole, grown, r);
+}
+
 export interface OverlayLayer {
   readonly name: string;
   /** The local box this layer covers (the overlay's, unless the layer asked for a finer one). */
@@ -79,6 +110,8 @@ export interface OverlayLayer {
 }
 
 export class Overlay {
+  /** A clear 1 x 1 texture: what a surface samples for a layer nothing has painted yet. */
+  static readonly blank: DataTexture = (() => { const t = new DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
   readonly layers = new Map<string, OverlayLayer>();
   /** Told after every layer's commit (the scene renders on demand, so a fresh paint asks for a frame). */
   onCommit: () => void = () => {};
@@ -87,6 +120,14 @@ export class Overlay {
 
   get widthM() { return this.bounds[2] - this.bounds[0]; }
   get heightM() { return this.bounds[3] - this.bounds[1]; }
+
+  /** A uniform for the shaders that reads `name`'s texture once something has made the layer, and the clear texture
+   *  until then: a layer is a canvas and a texture as big as the device allows (14 MB on a phone), so none is made for
+   *  nothing (2026-11-21: the features layer was never painted on Exit 12N, the wide drawings layer seldom). */
+  uniformOf(name: string): IUniform<Texture> {
+    const layers = this.layers;
+    return { get value(): Texture { return layers.get(name)?.texture ?? Overlay.blank; }, set value(_: Texture) { /* the layer's own */ } };
+  }
 
   /** A layer at most `maxPx` (and the device's cap) wide or tall over `bounds` (default: the whole overlay); "drawings"
    *  wants ~3 px/m, so it keeps a fine layer over the inner grid and a coarser one over the rest. */
@@ -99,7 +140,10 @@ export class Overlay {
     const scale = Math.min(canvas.width / widthM, canvas.height / heightM);
     const ctx = canvas.getContext("2d")!;
     const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
+    // a mask goes up as its red channel alone, premultiplied: white paint's red is then the paint's own cover (its
+    // alpha), where the unpremultiplied red would be full white out to the last faint pixel of an edge
+    if (GROUND_LAYERS.some((l) => l.name === name && l.mask)) { texture.format = RedFormat; texture.premultiplyAlpha = true; texture.colorSpace = NoColorSpace; }
+    else texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter; // no mipmaps: the canvas re-uploads often
     texture.generateMipmaps = false;
     texture.flipY = true; // canvas row 0 is north; uv v=1 is north

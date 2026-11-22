@@ -70,6 +70,9 @@ try {
   // the card's remove: the + of mine, pressed again
   await need("the card's +", () => !!document.getElementById("cast-up"), null, 15_000);
   await page.click("#cast-up");
+  // the + on an object I placed asks first (Eric, 2026-11-21: an are-you-sure pop-up, "Remove your vote?"): Remove takes it back
+  await need("the pop-up asking Remove your vote?", () => document.getElementById("sure-question")?.textContent === "Remove your vote?", null, 10_000);
+  await page.click("#sure-yes");
   await need("the object gone from the map", (id) => !window.exit12n.tools.visible?.().some((s) => s.id === id), a, 15_000);
   await settle(); seen.push(await both());
   const b = await placeOne(6); await settle(); seen.push(await both());

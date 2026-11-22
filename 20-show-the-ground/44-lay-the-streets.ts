@@ -12,7 +12,7 @@
 // horizon, the ortho a 15 % detail over them, lit and shaded by study area like the terrain; the markings smooth
 // their own edges and fade as they narrow under a pixel. They load after the ground has
 // shown; without step 15's surfaces-ground.json the terrain shows its own grass and litter.
-import { BufferAttribute, BufferGeometry, Group, type IUniform, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from "three";
+import { BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, type IUniform, Matrix4, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from "three";
 import { SCAN_DATA_URL, fetchBinary, fetchOptionalJson, surfaceMeshSchema, type SurfaceMesh } from "./15-read-the-data-files";
 import { sinkTheGroundUnder } from "./30-shape-the-terrain";
 import { glslColour as glsl, palette } from "./38-choose-the-palette";
@@ -42,6 +42,50 @@ export function decodeTile(tile: SurfaceMesh["tiles"][number], vertices: Int16Ar
   return { position, code, index };
 }
 
+/** A unit normal (y up) as two numbers in −1..1, octahedrally (every direction, a face turned down too): the shader's
+ *  octDecode undoes it. */
+export function octEncode(x: number, y: number, z: number): [number, number] {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  let ex = x / l, ez = z / l;
+  if (y < 0) { const ox = ex; ex = (1 - Math.abs(ez)) * (ox >= 0 ? 1 : -1); ez = (1 - Math.abs(ox)) * (ez >= 0 ? 1 : -1); }
+  return [ex, ez];
+}
+
+/** A tile as the GPU holds it: the file's own 16 bits, not floats. Per vertex an int16 x, up and south in centimetres
+ *  about the tile's origin (`matrix`, the mesh's own, scales and places them: world = origin + v / 100) and the class;
+ *  the lit surfaces carry the unit normal too, octahedrally in two numbers (`octEncode`).
+ *  That is 12 bytes a surface vertex and 8 a marking's where a float position, a float class and a float normal took
+ *  28 and 16 (13 MB of the 30 the streets held on a phone's GPU, and as much again in the page). `world` is the tile
+ *  in world floats, for lowering the terrain under it; nothing keeps it afterwards. */
+export function streetGeometry(tile: SurfaceMesh["tiles"][number], vertices: Int16Array, indices: Uint16Array, lines: boolean): { geometry: BufferGeometry; matrix: number[]; world: ReturnType<typeof decodeTile> } {
+  const world = decodeTile(tile, vertices, indices);
+  const n = tile.vertexCount, stride = lines ? 4 : 6, packed = new Int16Array(stride * n);
+  let normal: ArrayLike<number> | null = null;
+  if (!lines) {
+    // the same normals as before (three's, area-weighted, from the world floats), kept as two 16-bit numbers
+    const lit = new BufferGeometry();
+    lit.setAttribute("position", new BufferAttribute(world.position, 3));
+    lit.setIndex(new BufferAttribute(world.index, 1));
+    lit.computeVertexNormals();
+    normal = lit.getAttribute("normal").array;
+  }
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < n; i++) {
+    const o = 4 * (tile.vertexOffset + i), p = stride * i;
+    x = ((x + vertices[o]!) << 16) >> 16; y = ((y + vertices[o + 1]!) << 16) >> 16; z = ((z + vertices[o + 2]!) << 16) >> 16;
+    packed[p] = x; packed[p + 1] = z; packed[p + 2] = Math.min(32767, -y); packed[p + 3] = vertices[o + 3]!;
+    if (normal) { const [ex, ez] = octEncode(normal[3 * i]!, normal[3 * i + 1]!, normal[3 * i + 2]!); packed[p + 4] = Math.round(ex * 32767); packed[p + 5] = Math.round(ez * 32767); }
+  }
+  const buffer = new InterleavedBuffer(packed, stride), geometry = new BufferGeometry();
+  geometry.setAttribute("position", new InterleavedBufferAttribute(buffer, 3, 0));
+  geometry.setAttribute("aCode", new InterleavedBufferAttribute(buffer, 1, 3));
+  if (!lines) geometry.setAttribute("aNormalXZ", new InterleavedBufferAttribute(buffer, 2, 4, true));
+  geometry.setIndex(new BufferAttribute(world.index, 1));
+  geometry.computeBoundingSphere();
+  const [ox, oy, oz] = tile.origin;
+  return { geometry, matrix: new Matrix4().makeScale(0.01, 0.01, 0.01).setPosition(ox, oz, -oy).toArray(), world };
+}
+
 /** Whether the terrain is lowered under a surface class where it stands over it (30-shape-the-terrain's
  *  sinkTheGroundUnder; Brook, 2026-11-20: ground showing through the road at a berm): every class but the river (5: flat,
  *  and its shore is the terrain's to draw) and the curbs' faces (6: upright). */
@@ -53,17 +97,22 @@ export function sinksTheGround(code: number): boolean {
 /** The draw order: the surfaces, then the markings over them (the ground's names, 62-letter-the-ground, come after). */
 export const STREETS_ORDER = { surfaces: 1, markings: 2 } as const;
 
+// the position is in the tile's centimetres (its mesh's matrix makes them world metres); the normal comes octahedrally in two numbers (octEncode), a face turned down kept down
 const VERT = /* glsl */ `
-attribute float aCode;
+attribute float aCode; attribute vec2 aNormalXZ;
 varying float vCode; varying vec3 vWorld; varying vec3 vNormalW;
 #include <common>
 #include <shadowmap_pars_vertex>
 void main() {
   vCode = aCode;
+  // octahedral (44's octEncode): every direction, a face turned down too
+  vec3 unitNormal = vec3(aNormalXZ.x, 1.0 - abs(aNormalXZ.x) - abs(aNormalXZ.y), aNormalXZ.y);
+  if (unitNormal.y < 0.0) unitNormal.xz = (1.0 - abs(unitNormal.zx)) * vec2(unitNormal.x >= 0.0 ? 1.0 : -1.0, unitNormal.z >= 0.0 ? 1.0 : -1.0);
+  unitNormal = normalize(unitNormal);
   vec4 worldPosition = modelMatrix * vec4(position, 1.0);
   vWorld = worldPosition.xyz;
-  vNormalW = normalize(mat3(modelMatrix) * normal);
-  vec3 transformedNormal = normalMatrix * normal;
+  vNormalW = normalize(mat3(modelMatrix) * unitNormal);
+  vec3 transformedNormal = normalize(normalMatrix * unitNormal);
   vec4 mvPosition = viewMatrix * worldPosition;
   gl_Position = projectionMatrix * mvPosition;
   #include <shadowmap_vertex>
@@ -207,7 +256,7 @@ async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean)
   let done = 0;
   let sunk = 0, sinkMs = 0;
   for (const tile of meta.tiles) {
-    const { position, code, index } = decodeTile(tile, vertices, indices);
+    const { geometry: geo, matrix, world: { position, code, index } } = streetGeometry(tile, vertices, indices, lines); // the markings are unlit: no normals
     // the terrain's own vertices that stand over this tile's surfaces go just under them (a few thousand in all)
     if (!lines) {
       const t0 = performance.now();
@@ -215,13 +264,9 @@ async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean)
       sinkMs += performance.now() - t0;
       if (++done % 4 === 0) await new Promise((r) => setTimeout(r, 0)); // a breath for the page between tiles
     }
-    const geo = new BufferGeometry();
-    geo.setAttribute("position", new BufferAttribute(position, 3));
-    geo.setAttribute("aCode", new BufferAttribute(code, 1));
-    geo.setIndex(new BufferAttribute(index, 1));
-    if (!lines) geo.computeVertexNormals(); // the markings are unlit
-    geo.computeBoundingSphere();
     const mesh = new Mesh(geo, mat);
+    mesh.matrix.fromArray(matrix); // the tile's centimetres about its origin, as world metres
+    mesh.matrixWorldNeedsUpdate = true;
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = !lines;
     mesh.renderOrder = lines ? STREETS_ORDER.markings : STREETS_ORDER.surfaces;

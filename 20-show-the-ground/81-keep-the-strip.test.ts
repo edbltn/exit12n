@@ -114,7 +114,9 @@ describe("the strip's look (the bar's plate, as wide as the bar, a line for each
     const strip = [...css.matchAll(/^body\[data-one-bar\] \.strip-[^{]*\{([^}]*)\}/gm)].map((m) => m[1]).join(" ");
     expect(strip).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|border:|background:|color:/i);   // the controls and the inks are the pane system's
     const panes = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
-    expect(panes).toMatch(/^\.pane, #rail\[data-panel\], #notice-strip(, #eye-plate)? \{/m);   // the strip reads the panes' type tokens
+    expect(css).toMatch(/^:root \{[^}]*--type-body: 15px;/m);   // the strip reads the same type tokens as the panes: the page's one block
+    expect(panes).not.toMatch(/--type-(display|title|body|quiet)\s*:/);
+    expect(rule("body[data-one-bar] .strip-suggest")).toContain("font-size: var(--type-body)");
   });
   it("gives the suggestion's words their own full line, wrapping, never cut with an ellipsis (a 30-character name stays whole at 388 px)", () => {
     const r = rule("body[data-one-bar] .strip-words");

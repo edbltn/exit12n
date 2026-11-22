@@ -18,7 +18,7 @@
 //     Undo once more restores it.
 //   Log out: back to "Sign in"; Admin, the debug panel and the trash are gone, and the API refuses the old
 //     session.
-//   Phone: every one of these controls that shows is at least 44 px in both directions.
+//   Phone: every one of these controls that shows is at least 44 px in both directions (the sign-in button is the bar's square, 32 px or more, since 2026-11-21).
 //   No horizontal scroll at either width.
 // Every row goes to the page's own API (or --api) and is deleted in a `finally`. Refuses the shared API (:5112) and any
 // API whose health does not say "accounts": "fake". Run it under the machine-wide lock:
@@ -138,7 +138,7 @@ async function runAt(kind) {
   await step(tag("Prompt"), async () => {
     const facts = () => page.evaluate(() => { const rail = document.getElementById("rail"), b = document.getElementById("panel-sign-in-button")?.getBoundingClientRect(); return { shown: rail?.dataset.view === "sign-in" && !!b && b.width > 0, signIn: b ? [Math.round(b.width), Math.round(b.height)] : null }; });
     const first = await facts();
-    if (phone && first.signIn && (first.signIn[0] < 44 || first.signIn[1] < 44)) small.push(`panel-sign-in-button ${first.signIn[0]}x${first.signIn[1]}`);
+    if (phone && first.signIn && (first.signIn[0] < 31.5 || first.signIn[1] < 31.5)) small.push(`panel-sign-in-button ${first.signIn[0]}x${first.signIn[1]}`);
     await shot(page, tag("0-prompt"));
     await page.evaluate(() => document.getElementById("panel-close")?.click()); await settled(page);
     const away = await facts();
@@ -148,7 +148,7 @@ async function runAt(kind) {
   });
   await step(tag("Signed out"), async () => {
     const has = await reach(page, "panel-sign-in-button"), bits = await adminBits(page), out = await page.evaluate(() => !!document.getElementById("log-out"));
-    if (phone && has) { const b = await box(page, "panel-sign-in-button"); if (b && (b.w < 44 || b.h < 44)) small.push(`panel-sign-in-button ${b.w}x${b.h}`); }
+    if (phone && has) { const b = await box(page, "panel-sign-in-button"); if (b && (b.w < 31.5 || b.h < 31.5)) small.push(`panel-sign-in-button ${b.w}x${b.h}`); }
     await shot(page, tag("1-signed-out"));
     await closeMenu(page);
     say(tag("Signed out"), has && !out && noAdmin(bits), "Sign in offered; no Log out, Admin section, debug panel or trash", `sign-in ${has}, log-out ${out}, ${JSON.stringify(bits)}`);
@@ -226,7 +226,7 @@ async function runAt(kind) {
   await step(tag("Trash"), async () => {
     await openTop();
     const sel = `#panel-top .admin-trash[data-id="${truck.id}"]`;
-    if (phone) { const b = await page.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; }, sel); if (b && (b.w < 44 || b.h < 44)) small.push(`admin-trash ${b.w}x${b.h}`); }
+    if (phone) { const b = await page.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; }, sel); if (b && (b.w < 31.5 || b.h < 31.5)) small.push(`admin-trash ${b.w}x${b.h}`); /* the bar's square since x12-style (Eric 11/21: buttons the size of the bar's) */ }
     if (!(await page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); return !!b; }, sel))) throw new Error("no trash on the truck's row");
     await onPage(false); await settled(page);
     const status = await page.evaluate(() => document.getElementById("status")?.textContent ?? "");

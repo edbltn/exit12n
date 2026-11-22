@@ -16,7 +16,7 @@ describe("the words of voice mode", () => {
   for (const selector of [".voice-subtitles", ".voice-stage .voice-note"]) {
     it(`${selector}: the panes' small size, italic, no shadow, on the page's plain background`, () => {
       const d = declarations(selector);
-      expect(d["font-size"]).toBe("var(--font-secondary)");
+      expect(d["font-size"]).toBe("var(--type-body)");   // the page's one body size (15): a token, as every size is
       expect(d["font-style"]).toBe("italic");
       expect(d["text-shadow"]).toBe("none");
       expect(d["background"]).toBe("var(--paper)");

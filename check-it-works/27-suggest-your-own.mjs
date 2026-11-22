@@ -133,7 +133,8 @@ try {
     const cursor = await page.evaluate(() => document.querySelector("#preset-list .row.cursor")?.id ?? null);
     await page.keyboard.press("Enter");
     await need("Place armed", () => document.getElementById("tool-add")?.getAttribute("aria-pressed") === "true" && document.getElementById("presets").hidden);
-    const toolbar = await page.evaluate(() => document.getElementById("tool-add")?.innerText.replace(/\s+/g, " ").trim());
+    // the armed type is named in the strip ("Click the ground to place “…”"): Add is the plus and the type's icon since the two-row bar (Eric, 2026-11-21)
+    const toolbar = await page.evaluate(() => document.getElementById("status")?.innerText.replace(/\s+/g, " ").trim());
     const at = await freeSpot(ramp.x, ramp.y);
     await page.mouse.click(at.s.x, at.s.y);
     const row = await rowUntil("the object", (s) => s.kind === "point" && s.label === NAME);
@@ -153,7 +154,8 @@ try {
     await need("the path suggestion", () => !!document.querySelector("#preset-suggest-path"));
     await page.click("#preset-suggest-path");
     await need("Draw path armed", () => document.getElementById("tool-add")?.getAttribute("aria-pressed") === "true" && document.getElementById("presets").hidden);
-    const toolbar = await page.evaluate(() => document.getElementById("tool-add")?.innerText.replace(/\s+/g, " ").trim());
+    // the armed type is named in the strip ("Click the ground to place “…”"): Add is the plus and the type's icon since the two-row bar (Eric, 2026-11-21)
+    const toolbar = await page.evaluate(() => document.getElementById("status")?.innerText.replace(/\s+/g, " ").trim());
     const a = await freeSpot(ramp.x - 30, ramp.y + 20);
     const b = await screenAt(a.x + 25, a.y);
     await page.mouse.move(a.s.x, a.s.y);

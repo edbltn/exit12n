@@ -39,11 +39,17 @@ describe("Share, Copy and Details are icon buttons", () => {
 });
 
 describe("every button of the view is the bar's square", () => {
-  it("the vote and the icon row take --bar-square, with no second number", () => {
-    const r = rules(panes, "#rail[data-panel] :is(.pane-vote, .pane-actions) .btn");
+  it("a button that holds an icon alone is --bar-square each way, with no second number: the vote's two and the icon row", () => {
+    const r = rules(panes, ".btn:has(> svg:only-child)");
     expect(r).toContain("width: var(--bar-square");
     expect(r).toContain("height: var(--bar-square");
     expect(r).not.toMatch(/\b\d+px/);
+    expect(rules(panes, ".btn")).toMatch(/min-height: var\(--bar-square\)/);
+  });
+  it("a worded button in a row of buttons keeps its words' width (\"Sign in with Google\" was cut to the square)", () => {
+    // no rule of the window squares every .btn of .pane-actions any more: only the icon-alone rule sets a width
+    for (const sel of ["#rail[data-panel] :is(.pane-vote, .pane-actions) .btn", ".pane-actions .btn", ".btn"]) expect(rules(panes, sel), sel).not.toMatch(/(^|[;\s])width:\s*var\(--bar-square\)/);
+    expect(rules(panes, ".btn")).not.toMatch(/text-overflow:\s*ellipsis/);
   });
   it("the rail takes the bar's square from the bar", () => {
     expect(readFileSync(new URL("../20-show-the-ground/81-keep-the-strip.ts", import.meta.url), "utf8")).toMatch(/getElementById\("rail"\)[^;]*--bar-square/);
@@ -62,8 +68,8 @@ describe("Details opens inside the sheet and scrolls", () => {
     expect(r).toContain("min-height: 0");
   });
   it("a phone's sheet holds the height it had closed", () => {
-    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-hold]')).toMatch(/height: var\(--sheet-hold\)/);
-    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-hold]')).toMatch(/max-height: var\(--sheet-hold\)/);
+    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-view="proposal"][data-hold]')).toMatch(/height: var\(--sheet-hold\)/);
+    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-view="proposal"][data-hold]')).toMatch(/max-height: var\(--sheet-hold\)/);
   });
   it("holdSheetHeight pins the closed height on a phone (390 x 844) and lets go on closing", () => {
     const el = fakeSheet();

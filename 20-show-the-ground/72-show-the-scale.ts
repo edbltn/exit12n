@@ -5,6 +5,7 @@
 // An area shows either part or both (`ScaleParts`): Exit 12N shows the bar alone from 2026-11-20 (Eric: "Remove the
 // little person icon in the bottom-left corner"; its person stands on the map instead, 73).
 import type { Ground } from "./00-show-the-ground";
+import { onAPhone } from "./63-choose-the-layout";
 import { metresPerPixel } from "@draw-proposals/50-paint-the-drawings";
 
 /** How tall the figure stands (m), and the least it is drawn at (px). */
@@ -152,7 +153,7 @@ export function showTheScale(ground: Ground, show: Partial<ScaleParts> = {}): ()
     box.style.left = ""; box.style.bottom = ""; // measure where the CSS puts it: on a phone the buttons' floor (--map-stand), on a desk the corner
     const origin = parent.getBoundingClientRect(), mine = box.getBoundingClientRect();
     if (!origin.width || !mine.width) return;
-    const phone = window.matchMedia("(max-width: 900px)").matches;
+    const phone = onAPhone();
     const rail = document.getElementById("rail");
     const window_ = rail && !rail.hidden && !("closed" in rail.dataset) ? rectOf(rail, origin) : null;
     const avoid = ["#map-line .tool", "#map-cluster", "#zoom", ".first-hint"].map((q) => rectOf(document.querySelector(q), origin)).filter((r): r is Rect => !!r);
