@@ -212,6 +212,8 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (phone) for (const sheet of document.querySelectorAll(SHEETS)) see(sheet);
     // the tip about moving the view stands along the bottom on a desk, and the controls stand above it
     see(document.getElementById("camera-tip"));
+    // and the ruler, at the map's foot beside a desk's window, where the controls (in the middle of that map) would cross it
+    see(document.querySelector(".scale"));
     // Between the top bar and whatever is at the bottom there must be room for the live controls and a line of words. Where a
     // tall sheet leaves less (a card with Details open on a small phone, a phone on its side), the controls stand at the
     // bottom edge instead, over the sheet's foot: they cover it for as long as he speaks, but never the top bar.
@@ -225,6 +227,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     if (stage.style.getPropertyValue("--words-room") !== words) stage.style.setProperty("--words-room", words);
   };
   let standing: ReturnType<typeof setInterval> | null = null;
+  window.addEventListener("resize", () => { if (standing !== null) standTheStage(); });   // a window dragged to another size: at once, not at the next tick
 
   /** Start a listening: its words are added to the ones this voice mode already has. Throws when it cannot start. */
   const listen = () => {
