@@ -1408,7 +1408,10 @@ export class DrawingTool {
     if (i >= 0) this.jointList[i] = j; else this.jointList.push(j);
     this.refreshLinkedSupport();
   }
-  /** Link both votes in one write, preserving the former votes for Undo. */
+  /** Link both votes in one write, preserving the former votes for Undo (the one write also withdraws my separate + on each: the
+   *  API deletes my direct votes in the same transaction that casts the joint ones, the turn does not move), then select the
+   *  two, mine first, as a click on the linked proposal would: the page opens the linked view on two selected ids (Eric, 11/21:
+   *  "selecting the two objects, and opening that linked proposal"). A link that fails selects nothing. */
   async linkVote(mineId: string, targetId: string): Promise<void> {
     const link = this.deps.store.link;
     if (!link) throw new Error("Linking votes needs an updated votes API");
@@ -1420,6 +1423,7 @@ export class DrawingTool {
     const done = this.applyLink(mineId, targetId);
     this.rememberWrite(done, "link your votes", (result) => ({ t: "link", mineId, targetId, jointId: result.joint.id, had: [...had], before }), { kind: "joint-vote", ids });
     await done;
+    this.setSelectionTo(ids);
   }
   /** The one write of a link: both votes tied to each other; the suggestion it answers goes. */
   private async applyLink(mineId: string, targetId: string) {

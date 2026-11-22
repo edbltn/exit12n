@@ -2263,6 +2263,62 @@ describe("linking a placement (Eric, 11/21)", () => {
   });
 });
 
+describe("accepting the offer to link (Eric, 11/21: \"selecting the two objects, and opening that linked proposal\")", () => {
+  /** A placement beside someone's bench, its offer on screen. */
+  async function offered() {
+    const m = mine();
+    const a = await m.t.placeDot(at(10, 20)), b = await theirBench(m.store, "neighbour", 12, 20, { votes: [{ voterId: "them", dir: 1 }] });
+    m.t.absorb(await m.store.list());
+    return { ...m, a, b };
+  }
+  it("withdraws my separate + on the new object, makes the linked proposal of the two, then selects both, mine first", async () => {
+    const { t, store, a, b, changes } = await offered();
+    const calls: string[] = [];
+    const link = store.link!.bind(store); store.link = async (m, o) => { calls.push("link"); return link(m, o); };
+    const was = changes.length;
+    await t.linkVote(a.id, b.id);
+    expect(calls).toEqual(["link"]);   // the one write: both joint votes cast and my direct + on mine deleted by the API together
+    expect((await store.list()).find((x) => x.id === a.id)?.votes).toEqual([]);   // the separate vote is gone
+    const [joint] = await store.joints();
+    expect(joint?.members.slice().sort()).toEqual([a.id, b.id].sort());
+    expect(joint?.votes.map((v) => v.submissionId).sort()).toEqual([a.id, b.id].sort());
+    expect(t.selectedIds()).toEqual([a.id, b.id]);   // the two objects selected: the page opens the linked view on two ids
+    expect(changes.slice(was).some((c) => c.selection)).toBe(true);   // and says so, so the panel follows
+    expect(t.suggestion).toBeNull();   // the offer is answered
+  });
+  it("selects the two even when the link was a re-link of one already made (another member's vote already there)", async () => {
+    const { t, a, b } = await offered();
+    await t.voteJoint([a.id, b.id], [b.id], 1);
+    t.select(null);
+    await t.linkVote(a.id, b.id);
+    expect(t.selectedIds()).toEqual([a.id, b.id]);
+  });
+  it("is undone as one step: my + comes back and the joint votes go; the selection is not part of it", async () => {
+    const { t, store, a, b } = await offered();
+    await t.linkVote(a.id, b.id);
+    await t.history.undo();
+    expect((await store.list()).find((x) => x.id === a.id)?.votes.some((v) => v.voterId === "me" && v.dir === 1)).toBe(true);
+    expect((await store.joints())[0]?.votes).toEqual([]);
+    await t.history.redo();
+    expect((await store.list()).find((x) => x.id === a.id)?.votes).toEqual([]);
+    expect((await store.joints())[0]?.votes).toHaveLength(2);
+  });
+  it("leaves the turn where placing put it (a link does not spend one)", async () => {
+    const { t, a, b, phases } = await offered();
+    const was = t.myPhase();
+    await t.linkVote(a.id, b.id);
+    expect(t.myPhase()).toBe(was);
+    expect(phases.at(-1)).toBe(was);
+  });
+  it("selects nothing when the link fails, and keeps the offer's objects as they were", async () => {
+    const { t, store, a, b } = await offered();
+    store.link = async () => { throw new Error("down"); };
+    t.select(null);
+    await expect(t.linkVote(a.id, b.id)).rejects.toThrow("down");
+    expect(t.selectedIds()).toEqual([]);
+  });
+});
+
 it("undoes and redoes reciprocal linking without erasing prior conditional support", async () => {
   const { t, store } = mine();
   const a = await t.placeDot(at(10, 20)), b = await theirBench(store, "neighbour", 11, 20);

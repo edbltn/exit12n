@@ -57,8 +57,8 @@ describe("the panes never scroll sideways", () => {
     expect(paneRule(".pane-row[data-kind]")).toContain("max-width: calc(100% + 2 * var(--pane-inset))");
     expect(paneRule(".pane-row[data-kind] .main")).toContain("min-width: 0");
   });
-  it("a label, a value, a trailing value and a note are cut with an ellipsis on one line", () => {
-    for (const sel of [".pane-row[data-kind] .label", ".pane-row[data-kind] .trail .value", ".pane-row[data-kind=\"value\"] .val:not(:has(input, textarea, button, .btn, .segs, .pane-choice, .pane-stepper))", ".pane-row[data-kind=\"value\"] .description"]) {
+  it("a label, a value, and a trailing value are cut with an ellipsis on one line", () => {
+    for (const sel of [".pane-row[data-kind] .label", ".pane-row[data-kind] .trail .value", ".pane-row[data-kind=\"value\"] .val:not(:has(input, textarea, button, .btn, .segs, .pane-choice, .pane-stepper, .description))"]) {
       const r = paneRule(sel);
       expect(r, sel).toMatch(CUT);
       expect(r, sel).toContain("overflow: hidden");

@@ -8,7 +8,7 @@
 // panel's views, the joint's and Mine's (plain rows on the panel's own background, no cards).
 import { rowPin } from "./56-design-the-pins";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
-import { proposalRow, sectionHtml } from "@show-the-ground/78-build-a-pane";
+import { proposalRow, sectionHtml, valueRow } from "@show-the-ground/78-build-a-pane";
 
 /** The parts of a proposal this needs (a Submission has them). */
 export interface MySub { id: string; votes: readonly { voterId: string; dir: number }[] }
@@ -114,7 +114,7 @@ const rowHtml = (r: MemberRow, circle: boolean, actionHtml = "") =>
 /** The joint view: the selection of two or more proposals as one thing, in the panes' system. The view's one primary
  *  action, "Vote for all together", casts a conditional + on every member (a ghost: it counts once one of them is on the
  *  top map); then a note when there is one; then "Selected", each member a proposal row whose one small control is the
- *  switch for my conditional + on that member alone. A direct vote stays in each proposal's own view, one tap away. */
+ *  switch for my conditional + on that member alone, and a last row, their total. A direct vote stays in each proposal's own view, one tap away. */
 export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; allVoted: boolean; circle: boolean }): string {
   const note = noteWords(o.note);
   const members = o.rows.map((r) => {
@@ -124,8 +124,12 @@ export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; all
   });
   return `<div class="pane-actions peek-keep" id="joint-vote"><button type="button" class="btn primary wide" id="joint-all" aria-pressed="${o.allVoted}">${o.allVoted ? "Take back my votes" : "Vote for all together"}</button></div>`
     + (note ? `<p class="pane-hint" id="joint-note">${escapeHtml(note)}</p>` : "")
-    + sectionHtml({ label: "Selected", id: "joint-members", rows: members, hint: JOINT_HELP, hintId: "joint-help" });
+    + sectionHtml({ label: "Selected", id: "joint-members", rows: [...members, jointTotalHtml(o.rows)], hint: JOINT_HELP, hintId: "joint-help" });
 }
+
+/** The whole, under the members: their counts summed (a phone's sheet shows the members and this at a glance, 2026-11-21). */
+export const jointTotal = (rows: readonly { net: number }[]): number => rows.reduce((n, r) => n + r.net, 0);
+const jointTotalHtml = (rows: readonly MemberRow[]) => valueRow({ key: "Total", id: "joint-total", valueHtml: countOf(jointTotal(rows)) });
 
 /** What I have on one member of a joint: my direct vote (+1, −1 or none), my linked vote in any of the joints given (the
  *  ones holding the whole selection), and whether the switch reads on (a + of either kind; a − does not). */

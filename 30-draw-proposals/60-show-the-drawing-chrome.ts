@@ -399,6 +399,15 @@ export function oneLineOf(sel: Pick<Submission, "typeId" | "authorName">): strin
   if (sel.typeId === CUSTOM_TYPE_ID) return sel.authorName ? `Proposed by ${sel.authorName}` : "Someone's own idea";
   return TYPES_BY_ID.get(sel.typeId)?.description.replace(/\.$/, "") ?? "";
 }
+/** How many characters of a proposal's note the proposal view shows before it cuts the rest (Eric, 11/21: it wraps, up to about 500). */
+export const NOTE_SHOWN_CHARS = 500;
+/** The note as the proposal view shows it: whole up to NOTE_SHOWN_CHARS, else cut at the last word boundary within that with an ellipsis
+ *  (a single word longer than the limit is cut hard). Plain text (the caller escapes it). */
+export function noteShown(note: string): string {
+  if (note.length <= NOTE_SHOWN_CHARS) return note;
+  const head = note.slice(0, NOTE_SHOWN_CHARS), edge = /\s/.test(note[NOTE_SHOWN_CHARS] ?? "") ? head.length : head.search(/\s\S*$/);
+  return `${(edge > 0 ? head.slice(0, edge) : head).trimEnd()}…`;
+}
 export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: string) => string = () => "", nav: CardNav = NO_NAV, as: CardStyle = "card"): string {
   const fieldRow = rowFor(as);
   const { mine, editable, myVote, provisional, unsaved } = f;
@@ -409,7 +418,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
   const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
   const note = editable
     ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
-    : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
+    : sel.note ? fieldRow("Note", `<div class="description"${sel.note.length > NOTE_SHOWN_CHARS ? ` title="${escapeHtml(sel.note)}"` : ""}>${escapeHtml(noteShown(sel.note))}</div>`, { cls: "note" }) : "";
   const family = familyOf(sel.typeId);
   return (as === "pane" ? paneCardHtml : cardHtml)({
     icon: icon(sel.typeId),
