@@ -299,7 +299,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   };
   const tool = new DrawingTool({
     store, authorId: opts.authorId, voterId: opts.voterId ?? opts.authorId,
-    route: (a, b, widthM) => router.route(a, b, widthM),
+    route: (a, b, widthM, anyway) => router.route(a, b, widthM, anyway),
     toXYZ: (p, z) => grids.toLocal(p.lat, p.lon, z),
     toLatLon: ([x, y]) => grid.local.toLatLon(x, y),
     inRegion: (x, y) => region.contains(x, y),

@@ -65,6 +65,25 @@ describe("SurfaceRouter when a worker never answers or breaks", () => {
     expect(sent[0]).toMatchObject({ domain: undefined });
   });
 
+  it("asks the worker to lay a leg anyway when told to, and goes on without a support it cannot infer", async () => {
+    const sent: { domain?: unknown; anyway?: boolean }[] = [];
+    FakeWorker.reply = (msg, w) => { if (msg.type === "route") sent.push(msg as never); answers(msg, w); };
+    const deck = { id: "way:1", points: [[0, 0], [400, 400]] as [number, number][], widthM: 400, raised: true };
+    const router = new SurfaceRouter([inner], { features: [deck], board: [], forbidden: [] });
+    await expect(router.route(a, b, 2)).rejects.toThrow(/no routable height surface/);
+    const leg = await router.route(a, b, 2, true);
+    expect(leg.points).toHaveLength(2);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ anyway: true, domain: undefined });
+  });
+
+  it("does not ask for anyway on an ordinary route", async () => {
+    const sent: { anyway?: boolean }[] = [];
+    FakeWorker.reply = (msg, w) => { if (msg.type === "route") sent.push(msg as never); answers(msg, w); };
+    await new SurfaceRouter([inner]).route(a, b, 2);
+    expect(sent[0]!.anyway).toBeFalsy();
+  });
+
   it("preserves fractional endpoint cells and refuses off-grid ends", async () => {
     const sent: unknown[]=[];
     FakeWorker.reply=(msg,w)=>{if(msg.type==='route')sent.push(msg);answers(msg,w);};
