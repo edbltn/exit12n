@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildingsStartOn } from "./69-default-buildings";
 
-describe("building visibility on arrival", () => {
-  it("starts Exit 12N without buildings on a first visit", () => {
-    expect(buildingsStartOn("", null)).toBe(false);
+describe("building visibility on arrival (Eric, 2026-11-22: everything on by default, replacing 11/20's buildings off)", () => {
+  it("starts the buildings on for a visitor who has chosen nothing", () => {
+    expect(buildingsStartOn(null)).toBe(true);
   });
-  it("respects a visitor's saved choice", () => {
-    expect(buildingsStartOn("", "1")).toBe(true);
-    expect(buildingsStartOn("", "0")).toBe(false);
+  it("keeps a choice the visitor made: only a switch press writes the kept value, so '0' is theirs and stays off", () => {
+    expect(buildingsStartOn("1")).toBe(true);
+    expect(buildingsStartOn("0")).toBe(false);
   });
-  it("preserves other areas' default and saved choices", () => {
-    expect(buildingsStartOn("riverside-85-120", null)).toBe(true);
-    expect(buildingsStartOn("riverside-85-120", "0")).toBe(false);
+  it("reads anything else kept as nothing chosen", () => {
+    expect(buildingsStartOn("")).toBe(true);
+    expect(buildingsStartOn("off")).toBe(true);
   });
 });

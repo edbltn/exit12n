@@ -30,12 +30,12 @@ describe("the View window", () => {
     expect(html).toMatch(/data-layer="trees" >/);
     expect(html).toMatch(/data-layer="buildings" checked>/);
   });
-  it("offers one Buildings switch at the bottom, off on first visit and respecting saved choices", () => {
-    const html = (saved: string | null) => viewWindowHtml(["trees", "buildings", "bridges"].map((layer) => ({ layer, label: layer[0]!.toUpperCase() + layer.slice(1), count: layer, on: layer !== "buildings" || buildingsStartOn("", saved) })), true, true);
+  it("offers one Buildings switch at the bottom, on at a first visit and respecting saved choices", () => {
+    const html = (saved: string | null) => viewWindowHtml(["trees", "buildings", "bridges"].map((layer) => ({ layer, label: layer[0]!.toUpperCase() + layer.slice(1), count: layer, on: layer !== "buildings" || buildingsStartOn(saved) })), true, true);
     for (const saved of [null, "0", "1"]) expect(html(saved).match(/data-layer="buildings"/g)).toHaveLength(1);
-    expect(html(null)).toMatch(/data-layer="buildings" >/);
+    expect(html(null)).toMatch(/data-layer="buildings" checked>/);
     expect(html("1")).toMatch(/data-layer="buildings" checked>/);
-    expect(buildingsStartOn("riverside-85-120", null)).toBe(true);
+    expect(html("0")).toMatch(/data-layer="buildings" >/);
   });
   it("puts three distinct layer switches at the bottom of the Exit 12N menu", () => {
     const layers = ["trees", "buildings", "bridges"].map((layer) => ({ layer, label: layer[0]!.toUpperCase() + layer.slice(1), count: layer, on: true }));

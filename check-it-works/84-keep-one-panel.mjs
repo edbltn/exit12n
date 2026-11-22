@@ -1,8 +1,8 @@
 // node check-it-works/84-keep-one-panel.mjs --url http://127.0.0.1:<vite>/ [--api <own votes API>] [--shots dir] [--gl swiftshader|metal]
 // The panel+phases round's one panel (Track C), at 1280 px and at 390 px (an iPhone 13), driven headlessly:
 //   One panel: exactly one panel element (#rail[data-panel]), no window buttons, no top-list popover, no horizontal scroll;
-//     on a desk it is a 390 px floating panel at the left below the two-row bar and opens on Top proposals; on a phone it is closed
-//     until a view is opened, then a bottom panel.
+//     closed at the first load on a desk and on a phone (Eric, 2026-11-22: nothing open by default); Top proposals opens it, on a desk
+//     as a 390 px floating panel at the left below the two-row bar, on a phone as a bottom panel.
 //   Views: a proposal (the card, in the panel's proposal view), Top (rows, the stepper where there is more than one
 //     phase), Mine ("N objects placed · turn N"), and, where the
 //     selection of several is there (Track D), the joint ("N selected", Vote for all together).
@@ -134,12 +134,20 @@ async function run(kind, spots) {
   const tag = (s) => `${kind}-${s}`;
 
   await step(`${kind}: One panel`, async () => {
+    // nothing opens by itself (Eric, 2026-11-22): the first load is the bar and the map, on a desk as on a phone
     const f = await look(page);
-    const rb = f.rail.box;
-    const ok = f.panels === 1 && f.windowButtons === 0 && !f.topList && f.scrollW <= f.w
-      && (phone ? f.rail.closed && !f.rail.shown : f.rail.shown && f.viewShown === "top" && f.title === "Top proposals" && rb.left >= -0.5 && rb.top >= f.toolbar.bottom - 0.5 && Math.abs(rb.width - 390) <= 2);
-    say(`${kind}: One panel`, ok, phone ? "one panel element, closed on a phone's first view, no window buttons, no popover, no horizontal scroll" : `one panel element, ${Math.round(rb.width)} px at the left below the bar, open on Top proposals, no window buttons, no horizontal scroll`, JSON.stringify(f));
-    await shot(page, tag(phone ? "0-closed" : "1-top"));
+    const ok = f.panels === 1 && f.windowButtons === 0 && !f.topList && f.scrollW <= f.w && f.rail.closed && !f.rail.shown;
+    say(`${kind}: One panel`, ok, "one panel element, closed at the first load (the bar and the map only), no window buttons, no popover, no horizontal scroll", JSON.stringify(f));
+    await shot(page, tag("0-closed"));
+    if (!phone) {
+      // a desk's Top proposals is one press away: a 390 px floating panel at the left below the two-row bar
+      await press(page, "#top-button", false);
+      await need(page, "the Top view", () => document.getElementById("rail").dataset.view === "top" && !document.getElementById("rail").dataset.closed, null, 10_000);
+      await settled(page);
+      const g = await look(page), rb = g.rail.box;
+      say(`${kind}: Top from its row`, g.rail.shown && g.viewShown === "top" && g.title === "Top proposals" && rb.left >= -0.5 && rb.top >= g.toolbar.bottom - 0.5 && Math.abs(rb.width - 390) <= 2, `${Math.round(rb.width)} px at the left below the bar, on Top proposals`, JSON.stringify(g));
+      await shot(page, tag("1-top"));
+    }
   });
 
   // Top: its control on a phone (a row of the hamburger with the one bar, the dock's button before); already there on a desk

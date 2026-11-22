@@ -34,6 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { mountDropdown } from "@show-the-ground/65-drop-a-menu";
 import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
@@ -469,7 +470,7 @@ export function selectionTip(kind: Submission["kind"]): string {
 }
 
 export class DrawingChrome {
-  private readonly presets = Object.assign(document.createElement("div"), { className: "plate popover presets", id: "presets" });
+  private readonly presets = Object.assign(document.createElement("div"), { className: "presets", id: "presets" });
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
   /** One line beside the status line: the drawings not saved yet, and Undo after a + is taken back, for as long as it shows. */
   private readonly notice = Object.assign(document.createElement("div"), { className: "plate status notice", id: "draw-notice" });
@@ -526,6 +527,9 @@ export class DrawingChrome {
     private readonly pictures: PresetPictures) {
     app.on("top-map", () => { if (this.tool.selected()) this.renderCard(); });
     document.body.append(this.presets);
+    // the Add menu is the dropdown (65) that What shows is too: its plate, its place under the button, its close by a press
+    // outside and by Escape; this step draws what is in it as it opens
+    mountDropdown(app, { name: "presets", el: this.presets, buttonId: "tool-add", narrow: NARROW, onOpen: () => this.renderPresets() });
     const bar = ground.controls.bar;
     if (bar) {
       this.selectSlot = Object.assign(document.createElement("span"), { id: "tool-select-slot" });
@@ -566,16 +570,10 @@ export class DrawingChrome {
     document.addEventListener("pointerdown", (e) => { if (!this.pickList.hidden && !this.pickList.contains(e.target as Node)) this.closePickList(); }, { capture: true });
     window.addEventListener("wheel", () => { if (!this.pickList.hidden) this.closePickList(); }, { capture: true, passive: true });
     this.pickList.addEventListener("keydown", (e) => this.onPickKey(e));
-    app.on("menu", () => this.renderPresets());
     app.on("status", (s) => { this.statusNow = s; });
     // a picture arrived: swap it in where City Edit's icon stood
     pictures.onChange = () => { this.renderTools(); this.renderList(); this.renderCard(); };
-    // a click elsewhere closes the Add menu; the columns turn into a sheet under 900 px
-    document.addEventListener("pointerdown", (e) => {
-      const t = e.target as HTMLElement;
-      // (a press on the camera's tip, its × say, leaves the menu as it was: Morwenna, 2026-11-19)
-      if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t) && !t.closest?.("#camera-tip")) app.setMenu(null);
-    });
+    // (a click elsewhere closes the Add menu: the dropdown's, 65); the columns turn into a sheet under 900 px
     window.matchMedia(NARROW).addEventListener("change", () => this.renderList());
     // the notice's Undo is the history's undo of the withdrawal: once another action (or ↶) takes the top, it goes
     tool.history.onChange(() => {
@@ -763,13 +761,7 @@ export class DrawingChrome {
     this.renderTools();
   }
   private renderPresets(): void {
-    const open = this.app.state.menu === "presets";
-    this.presets.hidden = !open;
-    const button = document.getElementById("tool-add");
-    button?.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    // anchored under the Add button (under 900 px the sheet spans the screen)
-    this.presets.style.left = button && !window.matchMedia(NARROW).matches ? `${Math.round(button.getBoundingClientRect().left)}px` : "";
+    if (this.app.state.menu !== "presets") return;
     if (!this.presets.querySelector("#preset-search")) {
       this.presets.classList.add("add-menu");
       this.presets.innerHTML = `
