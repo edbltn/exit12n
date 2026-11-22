@@ -240,7 +240,7 @@ export function cardHtml(v: CardView): string {
 /** The same view in the panes' one system (Eric, 2026-11-21): no head (the window's header carries the name) and no
  *  close of its own. In order: one sentence of what it is; a quiet line (its family's swatch and name, what kind of
  *  thing it is when that says something, by whom and how big); a hidden row or the area's help when there is one; the
- *  vote (− count +, its tally beside it), the view's primary action; a row of buttons (Share, Copy, Details); and behind
+ *  vote (− count +, its tally beside it), the view's primary action; on the same line Share, Copy and Details, the same button as − and + (a row of its own only for Previous and Next); and behind
  *  Details the sections What it is (the name of a create-your-own, the shaping fields, the note), People (who is for and
  *  against) and Other proposals here. A phone keeps the vote at the sheet's foot (79's order), so it never moves. */
 export function paneCardHtml(v: CardView): string {
@@ -252,31 +252,35 @@ export function paneCardHtml(v: CardView): string {
   const meta = [family, kind, v.meta].filter(Boolean).join(" · ");
   const help = /<div class="caption help" id="area-help">([\s\S]*?)<\/div>/.exec(v.hint);
   const hidden = help ? v.hint.replace(help[0], "") : v.hint;
-  const vote = voteHtml({
-    id: "cast", cls: "peek-keep",
-    down: { id: "cast-down", pressed: c.downPressed, disabled: c.downDisabled, title: c.downTitle, aria: c.downAria },
-    up: { id: "cast-up", pressed: c.upPressed, title: c.upTitle, aria: c.upAria },
-    count: { id: "cast-count", text: countWords(c.net), title: c.tally.replace(/&nbsp;/g, " ") },
-    tally: { id: "cast-tally", html: c.tally },
-  });
   const people = sectionHtml({ label: "People", id: "card-people", rows: [
     v.names.supporters ? valueRow({ key: v.names.forWord, valueHtml: escapeHtml(v.names.supporters), id: "supporters" }) : "",
     v.names.opponents ? valueRow({ key: v.names.againstWord, valueHtml: escapeHtml(v.names.opponents), id: "opponents" }) : "",
   ] });
   // with nothing behind it (a thing that is there, nobody yet for or against), Details is not drawn
   const details = sectionHtml({ label: "What it is", id: "card-fields", rows: [nameField ? paneFieldRow("Name", nameField) : "", v.fields, v.note] }) + people + (v.others ?? "");
-  const actions = `<div class="pane-actions" id="card-actions">`
-    + (nav.steps ? `<button type="button" class="btn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">${PANE_ICONS.prev}</button>` : "")
-    + (nav.share ? `<button type="button" class="btn" id="share" title="Share a link to it" aria-label="Share a link to it">${PANE_ICONS.link}</button>` : "")
-    + (v.copy ? `<button type="button" class="btn copy" id="copy" title="Copy: place another like it; the next click on the map puts down a copy of yours (Escape cancels)" aria-label="Copy: place another like it">${PANE_ICONS.copy}</button>` : "")
-    + (details ? `<button type="button" class="btn" id="card-details-button" title="Details" aria-label="Details" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">${PANE_ICONS.chevron}</button>` : "")
-    + (nav.steps ? `<button type="button" class="btn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">${PANE_ICONS.next}</button>` : "")
-    + `</div>`;
+  const vote = voteHtml({
+    id: "cast", cls: "peek-keep",
+    down: { id: "cast-down", pressed: c.downPressed, disabled: c.downDisabled, title: c.downTitle, aria: c.downAria },
+    up: { id: "cast-up", pressed: c.upPressed, title: c.upTitle, aria: c.upAria },
+    count: { id: "cast-count", text: countWords(c.net), title: c.tally.replace(/&nbsp;/g, " ") },
+    tally: { id: "cast-tally", html: c.tally },
+    more: [
+      ...(nav.share ? [{ id: "share", icon: PANE_ICONS.link, title: "Share a link to it", aria: "Share a link to it" }] : []),
+      ...(v.copy ? [{ id: "copy", icon: PANE_ICONS.copy, title: "Copy: place another like it; the next click on the map puts down a copy of yours (Escape cancels)", aria: "Copy: place another like it" }] : []),
+      ...(details ? [{ id: "card-details-button", icon: PANE_ICONS.chevron, title: "Details", aria: "Details", attrs: `aria-expanded="${nav.detailsOpen}" aria-controls="card-details"` }] : []),
+    ],
+  });
+  const actions = nav.steps
+    ? `<div class="pane-actions" id="card-actions">`
+      + `<button type="button" class="btn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">${PANE_ICONS.prev}</button>`
+      + `<button type="button" class="btn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">${PANE_ICONS.next}</button>`
+      + `</div>`
+    : "";
   return (v.line ? `<p class="pane-lead peek-keep" id="card-what">${v.line}</p>` : "")
     + (meta ? `<p class="pane-hint peek-keep" id="card-meta">${meta}</p>` : "")
     + (help ? `<p class="pane-hint" id="area-help">${help[1]}</p>` : "")
     + sectionHtml({ id: "card-hidden", rows: [hidden] })
-    + vote + (/<button/.test(actions) ? actions : "")
+    + vote + actions
     + sectionHtml({ id: "card-size", rows: [v.size ?? ""] })
     + (details ? `<div class="pane-part card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>${details}</div>` : "");
 }
@@ -395,6 +399,15 @@ export function oneLineOf(sel: Pick<Submission, "typeId" | "authorName">): strin
   if (sel.typeId === CUSTOM_TYPE_ID) return sel.authorName ? `Proposed by ${sel.authorName}` : "Someone's own idea";
   return TYPES_BY_ID.get(sel.typeId)?.description.replace(/\.$/, "") ?? "";
 }
+/** How many characters of a proposal's note the proposal view shows before it cuts the rest (Eric, 11/21: it wraps, up to about 500). */
+export const NOTE_SHOWN_CHARS = 500;
+/** The note as the proposal view shows it: whole up to NOTE_SHOWN_CHARS, else cut at the last word boundary within that with an ellipsis
+ *  (a single word longer than the limit is cut hard). Plain text (the caller escapes it). */
+export function noteShown(note: string): string {
+  if (note.length <= NOTE_SHOWN_CHARS) return note;
+  const head = note.slice(0, NOTE_SHOWN_CHARS), edge = /\s/.test(note[NOTE_SHOWN_CHARS] ?? "") ? head.length : head.search(/\s\S*$/);
+  return `${(edge > 0 ? head.slice(0, edge) : head).trimEnd()}…`;
+}
 export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: string) => string = () => "", nav: CardNav = NO_NAV, as: CardStyle = "card"): string {
   const fieldRow = rowFor(as);
   const { mine, editable, myVote, provisional, unsaved } = f;
@@ -405,7 +418,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
   const custom = sel.typeId === CUSTOM_TYPE_ID && editable;
   const note = editable
     ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
-    : sel.note ? fieldRow("Note", `<div class="description">${escapeHtml(sel.note)}</div>`, { cls: "note" }) : "";
+    : sel.note ? fieldRow("Note", `<div class="description"${sel.note.length > NOTE_SHOWN_CHARS ? ` title="${escapeHtml(sel.note)}"` : ""}>${escapeHtml(noteShown(sel.note))}</div>`, { cls: "note" }) : "";
   const family = familyOf(sel.typeId);
   return (as === "pane" ? paneCardHtml : cardHtml)({
     icon: icon(sel.typeId),

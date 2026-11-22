@@ -19,6 +19,7 @@ import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { typeColor } from "@vote-on-proposals/12-group-the-types";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawTools } from "./00-draw-proposals";
+import { sameKind } from "./40-keep-the-drawing-state";
 import { framePose, framePoseAll, framePathNearest, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
@@ -486,7 +487,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // the list of every proposal leaves the menu for the view that owns it (Eric, 2026-11-21): a section of Top proposals (55 fills the slot)
   shell.hosts.top.appendChild(chrome.viewSlots.proposals);
   const colour = (s: Submission) => typeColor(s.typeId);
-  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId });
+  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId, linked: Math.max(1, tools.topMap?.()?.inherited[s.id] ?? 0) });
   const report = (e: unknown, what: string) => app.report(e, what);
 
   function renderTop(): void {
@@ -615,13 +616,13 @@ function wireThePanel(w: PanelWiring): Visits {
           areas: w.areas().map((a) => ({ id: a.id, proposalIds: a.allocatedIds.filter((id) => ids.has(id)), at: screenAt(a.center[0], a.center[1]),
             outline: a.footprint.map(([x, y]) => screenAt(x, y)), distanceM: Math.hypot(a.center[0] - pose.x, a.center[1] - pose.y) })),
           frame: { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom, covered: rail && rail.width > 0 ? rail : null },
-          nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: true } : null,
+          nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: sameKind(byId(near.mineId) ?? target, target) } : null,   // only the same kind is offered to be taken instead; any kind is offered a link
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
           dismissed: dismissed.list(),
         }),
         random: Math.random, heldId: held.get(),
         vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
-        locate: async (id) => { await flyTo([id]); },
+        open: (id) => visit(id),   // the Top list row's own path: fly there, select it (which opens its view)
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
         takeInstead: (m, t) => tools.takeInstead?.(m, t),
         link: (m, t) => tools.linkVote?.(m, t),

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { App } from "@show-the-ground/05-keep-the-app-state";
 import { describe, expect, it } from "vitest";
 import { myVotesIn, noteWords, placedOf, markWords, type MyJoint, type MySub } from "./64-word-my-votes";
@@ -135,17 +136,25 @@ describe("the vote's mark", () => {
     expect(markHtml({ kind: "direct", dir: 1 }, false)).toMatch(/>for</);
     expect(markHtml({ kind: "direct", dir: -1 }, false)).toMatch(/>against</);
     const c = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false);
-    expect(c).toMatch(/>linked</);
+    expect(c).toMatch(/>1 linked</);
     expect(c).toMatch(/class="mark conditional"/);
     expect(c).not.toMatch(/circle/);
     expect(c).toMatch(/Linked to 2 others: counts if one of them wins/);
     expect(markHtml({ kind: "none" }, false)).toBe("");
   });
+  it("says how many linked votes stand behind it: 1 linked, 2 linked, and no mark for none (Eric, 11/21)", () => {
+    const m = { kind: "conditional", jointId: "j", groupSize: 3, inherited: false } as const;
+    expect(markHtml(m, true, 1)).toMatch(/<\/svg>1 linked<\/span>$/);
+    expect(markHtml(m, true, 1)).toContain('title="1 linked vote');
+    expect(markHtml(m, true, 2)).toMatch(/<\/svg>2 linked<\/span>$/);
+    expect(markHtml(m, false, 2)).toContain('aria-label="2 linked votes');
+    expect(markHtml({ kind: "none" }, true, 2)).toBe("");
+  });
   it("draws the conditional + in a circle outline only when the flag is on", () => {
     const ringed = markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, true);
     expect(ringed).toMatch(/class="mark conditional circle"/);
     // the pin's own mark for a conditional vote, a + in a circle's outline, stands before the word (Eric, 2026-11-21: the two agree)
-    expect(ringed).toMatch(/<svg class="cond-ring" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6"[^>]*\/><path d="M7 4v6M4 7h6"[^>]*\/><\/svg>linked<\/span>$/);
+    expect(ringed).toMatch(/<svg class="cond-ring" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6"[^>]*\/><path d="M7 4v6M4 7h6"[^>]*\/><\/svg>1 linked<\/span>$/);
     expect(markHtml({ kind: "conditional", jointId: "j", groupSize: 3, inherited: false }, false)).not.toContain("cond-ring");
     expect(markHtml({ kind: "direct", dir: 1 }, true)).not.toMatch(/circle/);
   });
@@ -197,6 +206,39 @@ describe("the joint view", () => {
     const html = jointViewHtml({ rows: [...rows], note: { kind: "together-on", jointId: "j", count: 3 }, allVoted: false, circle: false });
     expect(html).toContain("You voted together on 3 of these");
     expect(html).toMatch(/linked: it counts only if another of these proposals wins/i);
+  });
+});
+
+describe("the joint view on a phone (Eric, 11/21: \"the multi-selection linked proposal doesn't have enough info on mobile\")", () => {
+  const three = [
+    { id: "a", name: "Bench by the water", color: "#0a0", net: 2, mark: { kind: "conditional", jointId: "j", groupSize: 3, inherited: false } as const },
+    { id: "b", name: "Tree", color: "#0a0", net: 0, mark: { kind: "none" } as const },
+    { id: "c", name: "A very long name that a phone's row has to cut: Community garden with raised beds and a tool shed", color: "#0a0", net: -1, mark: { kind: "direct", dir: 1 } as const },
+  ];
+  it("puts every member, with its count and its mark, and the total in the one section a peek shows", () => {
+    const html = jointViewHtml({ rows: [...three], note: null, allVoted: false, circle: false });
+    for (const n of ["Bench by the water", "Tree", "Community garden"]) expect(html).toContain(n);
+    expect(html.match(/data-member="/g)).toHaveLength(3);
+    expect(html).toMatch(/>\+2<[\s\S]*>1 linked</);
+    expect(html).toMatch(/id="joint-total"[\s\S]*>\+1</);   // +2 + 0 − 1
+  });
+  it("the total is the members' counts summed, for two as for three", () => {
+    expect(jointViewHtml({ rows: three.slice(0, 2), note: null, allVoted: false, circle: false })).toMatch(/id="joint-total"[\s\S]*>\+2</);
+    expect(jointViewHtml({ rows: [three[2]!, { ...three[1]!, net: -3 }], note: null, allVoted: false, circle: false })).toMatch(/id="joint-total"[\s\S]*>−4</);
+  });
+  it("a long name keeps its full text as the row's title, to be cut with an ellipsis", () => {
+    expect(jointViewHtml({ rows: [...three], note: null, allVoted: false, circle: false })).toMatch(/title="A very long name[^"]*raised beds and a tool shed"/);
+  });
+  it("stays inside the pane system", () => {
+    expect(paneFaults(jointViewHtml({ rows: [...three], note: null, allVoted: false, circle: false }))).toEqual([]);
+  });
+  it("the phone's peek hides none of the joint view, and scrolls it when it is taller than the sheet", () => {
+    const css = readFileSync(new URL("../20-show-the-ground/90-style-the-page.css", import.meta.url), "utf8");
+    const hides = [...css.matchAll(/^\s*#rail\[data-detent="peek"\] ([^{]+) > :not\(\.peek-keep\) \{/gm)].map((m) => m[1]!);
+    expect(hides.length).toBeGreaterThan(0);
+    expect(hides.join(" ")).not.toContain("#joint-view");
+    const panes = readFileSync(new URL("../20-show-the-ground/79-style-the-panes.css", import.meta.url), "utf8");
+    expect(panes).toMatch(/#rail\[data-panel\]\[data-detent="peek"\]\[data-view="joint"\] \.panel-body \{[^}]*overflow-y: auto/);
   });
 });
 

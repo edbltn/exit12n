@@ -31,6 +31,8 @@ export const PANE_ICONS = {
   link: icon(`<path d="M7.5 10.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.8.8"/><path d="M10.5 7.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.8-.8"/>`),
   copy: icon(`<rect x="6.5" y="6.5" width="8.5" height="8.5" rx="1.5"/><path d="M11.5 6.5V4.5A1.5 1.5 0 0 0 10 3H4.5A1.5 1.5 0 0 0 3 4.5V10a1.5 1.5 0 0 0 1.5 1.5h2"/>`),
   chevron: icon(`<path d="M7 4l5 5-5 5"/>`),
+  /** Open: an arrow leaving a box (a suggestion's Open proposal button). */
+  open: icon(`<path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5v7A1.5 1.5 0 0 0 5.5 14h7a1.5 1.5 0 0 0 1.5-1.5V10"/><path d="M10.5 3.5h4v4M14.5 3.5 8.5 9.5"/>`),
 } as const;
 
 /** The five rows: the whole set. */
@@ -73,18 +75,22 @@ export interface VoteOptions {
   down: VoteButton;
   up: VoteButton;
   count?: { id?: string; text: string; title?: string };
+  /** More buttons on the same line, after + (the proposal view's Share, Copy and Details): built by the same function as − and +, so they carry
+   *  the same class, size, border, fill and pressed and disabled states; only the glyph (markup) differs. */
+  more?: readonly (VoteButton & { icon: string })[];
   /** Beside the buttons, quiet, at the far end (markup). */
   tally?: { id?: string; html: string };
 }
-/** The vote: − count +, the view's primary action. The proposal view and the strip's suggestion both build it here, so
+/** The vote: − count +, the view's primary action (and, where the view has them, its other buttons on the same line). The proposal view and the strip's suggestion both build it here, so
  *  the two buttons, their order, their colours and their states are one. */
 export function voteHtml(o: VoteOptions): string {
-  const btn = (kind: "down" | "up", b: VoteButton): string =>
-    `<button type="button" class="btn ${kind}"${b.id ? ` id="${esc(b.id)}"` : ""}${b.pressed === undefined ? "" : ` aria-pressed="${b.pressed}"`}${b.disabled ? " disabled" : ""}${b.attrs ? ` ${b.attrs}` : ""} title="${b.title}" aria-label="${b.aria}">${kind === "down" ? PANE_ICONS.minus : PANE_ICONS.plus}</button>`;
+  const btn = (cls: string, b: VoteButton, glyph: string): string =>
+    `<button type="button" class="btn${cls}"${b.id ? ` id="${esc(b.id)}"` : ""}${b.pressed === undefined ? "" : ` aria-pressed="${b.pressed}"`}${b.disabled ? " disabled" : ""}${b.attrs ? ` ${b.attrs}` : ""} title="${b.title}" aria-label="${b.aria}">${glyph}</button>`;
   return `<div class="pane-vote${o.cls ? ` ${o.cls}` : ""}"${o.id ? ` id="${esc(o.id)}"` : ""} role="group" aria-label="${esc(o.label ?? "Your vote")}">`
-    + btn("down", o.down)
+    + btn(" down", o.down, PANE_ICONS.minus)
     + (o.count ? `<span class="count"${o.count.id ? ` id="${esc(o.count.id)}"` : ""} aria-live="polite"${o.count.title ? ` title="${o.count.title}"` : ""}>${o.count.text}</span>` : "")
-    + btn("up", o.up)
+    + btn(" up", o.up, PANE_ICONS.plus)
+    + (o.more ?? []).map((b) => btn("", b, b.icon)).join("")
     + (o.tally ? `<span class="tally"${o.tally.id ? ` id="${esc(o.tally.id)}"` : ""}>${o.tally.html}</span>` : "")
     + `</div>`;
 }

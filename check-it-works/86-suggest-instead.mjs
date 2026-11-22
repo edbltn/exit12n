@@ -1,14 +1,16 @@
 // node check-it-works/86-suggest-instead.mjs --url http://127.0.0.1:<vite>/ [--api <own votes API>] [--shots dir] [--gl swiftshader|metal]
 // "Vote for this instead" (Track C's slot, Track D's flow, Track B's take), at 1280 px and 390 px (an iPhone 13):
 //   Another voter's bench, with two votes behind it, stands on the map. I place a bench touching it:
-//   Suggestion: the strip directly under the bar (2026-11-21: one strip, as wide as the bar) says "Support the nearby
-//     proposal instead" with its button "Vote there instead" and, on a quiet second line, "Someone proposed a bench …";
-//     its X is "Keep mine" and the next answer ("Link your vote to the nearby proposal", with what linking means) comes
-//     when that one is closed; the app holds the suggestion (mine and the target) and the map paints the other bench's
+//   Suggestion: the strip directly under the bar (2026-11-21: one strip, as wide as the bar) says "Link your vote to the
+//     nearby proposal" (Eric, 11/21: "I never get a suggestion to link a vote") with its button "Link my vote" and, on a quiet
+//     second line, "Someone proposed a bench …" and what linking means; its X closes it and the next answer ("Support the
+//     nearby proposal instead", the same kind) comes; the app holds the suggestion (mine and the target) and the map paints the other bench's
 //     dotted outline (the overlay's `dotted` id, read from the tool). My phase is one higher.
 //   Take: "Vote for this instead" casts my + on the other bench and hides mine (my + withdrawn, the row kept), my phase
 //     stays where placing put it (+1 once, not twice), the other bench is selected and opened in the panel.
 //   Undo: Ctrl+Z restores both: my + back on mine, my + off the other, my phase unchanged.
+//   Link: placing a bench beside it offers "Link my vote" first; accepting takes my + off the new bench, makes the linked proposal
+//     with my vote on both, leaves my turn, selects both and opens the linked view; Ctrl+Z brings my + back and the linked votes go.
 //   Keep: placing another touching it and closing both answers ("Keep mine", the X) clears the strip and leaves my bench with its + (phase +1 once more).
 //   No horizontal scroll at either width.
 // The benches go to the page's own API (or --api) under voters of their own and are deleted in a `finally`. Refuses the
@@ -85,7 +87,7 @@ async function run(kind) {
     const s = window.exit12n.state.suggestion;
     return { shown: !!el && !!strip && !strip.hidden && r.width > 0, text: el?.innerText ?? "", right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, stripTop: sb?.top, stripLeft: sb?.left, stripWidth: sb?.width, stripBottom: sb?.bottom, barBottom: bb.bottom, barLeft: bb.left, barWidth: bb.width,
       railTop: rail.top, railBottom: rail.bottom, railLeft: rail.left, railShown: !document.getElementById("rail").dataset.closed,
-      nearby: !!document.getElementById("suggest-take") || !!document.getElementById("suggest-link"), take: !!document.getElementById("suggest-take"), close: !!document.getElementById("suggest-close"), inRail: !!document.getElementById("rail").querySelector("#suggest-slot"),
+      nearby: !!document.getElementById("suggest-take") || !!document.getElementById("suggest-link"), take: !!document.getElementById("suggest-take"), link: !!document.getElementById("suggest-link"), close: !!document.getElementById("suggest-close"), inRail: !!document.getElementById("rail").querySelector("#suggest-slot"),
       suggestion: s ? { mine: s.mineId, target: s.targetId } : null, boxes: document.querySelectorAll("#suggestions").length, scrollW: document.documentElement.scrollWidth, w: innerWidth };
   });
   // Keep mine: the X of the first answer, then the X of the next ("Link your vote to the nearby proposal"), then, for each other proposal
@@ -101,14 +103,16 @@ async function run(kind) {
     const p1 = await myPhase();
     const words = /Someone proposed an? .* (right there|\d+ m away), with 3 votes for it\./.test(s.text);
     // the strip is directly under the bar, as wide as it, and not in the window (2026-11-21): the nearby proposal's answers
-    // come one at a time, the first "Support the nearby proposal instead" with its button; its X is Keep mine
-    const answers = /Support the nearby proposal instead/.test(s.text) && /Vote there instead/.test(s.text) && s.take && s.nearby && s.close && !s.inRail;
+    // come one at a time, the first "Link your vote to the nearby proposal" with its button; its X closes it
+    const answers = /Link your vote to the nearby proposal/.test(s.text) && /Link my vote/.test(s.text) && s.link && s.nearby && s.close && !s.inRail;
     const placed = Math.abs(s.stripLeft - s.barLeft) < 1.5 && Math.abs(s.stripWidth - s.barWidth) < 1.5 && s.stripTop >= s.barBottom - 1 && s.stripTop - s.barBottom <= 12 && (!s.railShown || phone || s.railTop >= s.stripBottom - 0.5);
     const ok = s.shown && words && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w && s.boxes === 1;   // one suggestion at a time: never a second box
     say(`${kind}: Suggestion`, ok, `the strip under the bar says "${s.text.split("\n").find((l) => /nearby|Someone/.test(l)) ?? s.text.split("\n")[0]}" with its button and its X (Keep mine), as wide as the bar, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
   });
 
   await step(`${kind}: Take`, async () => {
+    await page.evaluate(() => document.getElementById("suggest-close").click());   // the link answer closes: the same kind's "vote there instead" is next
+    await need(page, "the take answer", () => !!document.getElementById("suggest-take"), null, 10_000);
     await page.evaluate(() => document.querySelector("#suggest-take").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
     await need(page, "the other bench selected", (id) => window.exit12n.state.selectedSubmissionId === id, target.id, 20_000);
     await settled(page);
@@ -141,6 +145,34 @@ async function run(kind) {
     const asksForTheSame = /Vote for /.test(s.text) && s.text.includes(target.name ?? "\u0000");
     say(`${kind}: Keep mine`, kept && !s.nearby && !s.suggestion && p4 === p0 + 2, `the nearby proposal's answers left the strip, my second bench keeps its +, phase ${p0 + 2} (+1 more, once)`, JSON.stringify({ kept, slotShown: s.shown, text: s.text.slice(0, 80), asksForTheSame, p4 }));
     await shot(page, tag("3-kept"));
+  });
+
+  // Link (Eric, 11/21: "it should suggest to link it to that proposal (which would unvote and instead create a linked proposal,
+  // selecting the two objects, and opening that linked proposal)"): a bench placed beside the other's offers to link first; the link
+  // takes my + off mine, makes the joint of the two with my votes on both, leaves my turn, selects both and opens the linked view; Undo brings it back
+  await step(`${kind}: Link`, async () => {
+    const linked = await placeBeside(0.6); created.set(linked, me);
+    await need(page, "the offer to link", () => !!window.exit12n.state.suggestion && !!document.getElementById("suggest-link"), null, 20_000);
+    const pBefore = await myPhase();
+    await page.evaluate(() => document.getElementById("suggest-link").click());   // in the page: the 12 s must not go on a click's waits
+    await need(page, "both selected", (ids) => { const s = window.exit12n.state.selectedIds ?? []; return s.length === 2 && ids.every((i) => s.includes(i)); }, [linked, target.id], 20_000);
+    await need(page, "the linked view", () => document.getElementById("rail").dataset.view === "joint", null, 10_000);
+    await settled(page);
+    const [m, pAfter, s, joints] = [await mine(linked), await myPhase(), await slot(), await call("/joints", me, null, "GET")];
+    const view = await page.evaluate(() => ({ view: document.getElementById("rail").dataset.view, selected: window.exit12n.state.selectedIds }));
+    const withdrawn = !!m && !m.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m.authorId));
+    const joint = joints.find((j) => j.members.includes(linked) && j.members.includes(target.id));
+    const mineLinked = !!joint && [linked, target.id].every((id) => joint.votes.some((v) => v.submissionId === id && v.voterId === me));
+    say(`${kind}: Link`, withdrawn && mineLinked && pAfter === pBefore && view.view === "joint" && view.selected.join() === [linked, target.id].join() && !s.nearby && !s.suggestion && s.scrollW <= s.w,
+      "my separate + is off the new bench, the linked proposal holds my vote on both, my turn did not move, both are selected and the linked view is open", JSON.stringify({ withdrawn, mineLinked, pBefore, pAfter, view, nearby: s.nearby }));
+    await shot(page, tag("5-linked"));
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(2500);
+    const [m2, joints2, p4] = [await mine(linked), await call("/joints", me, null, "GET"), await myPhase()];
+    const back = !!m2 && m2.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m2.authorId));
+    const gone = !(joints2.find((j) => j.members.includes(linked) && j.members.includes(target.id))?.votes ?? []).some((v) => v.voterId === me);
+    say(`${kind}: Link, undone`, back && gone && p4 === pBefore, "Ctrl+Z put my + back on the new bench and took my votes off the linked proposal, my turn unchanged", JSON.stringify({ back, gone, p4, pBefore }));
   });
 
   // the picture of the suggestion, last: a third placement offers one again (my + is off the other bench since Undo), and the shot is the only thing waiting

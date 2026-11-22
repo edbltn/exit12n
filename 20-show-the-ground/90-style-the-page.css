@@ -897,7 +897,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .panel-head > .pane-head { touch-action: none; }
   /* in peek: the title and the vote row, nothing else */
   #rail[data-detent="peek"] #draw-card > :not(.peek-keep):not(.my-note) { display: none; }
-  #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
+  #rail[data-detent="peek"] :is(#top-view, #mine-content) > :not(.peek-keep) { display: none; }   /* (the joint view shows all of itself: its members and their total are what it is, 2026-11-21) */
   #rail[data-panel] #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
   /* the dock's Select several keeps its 44 px; Top proposals gives up its second word to make the room */
   #dock-select-several { flex: none; width: 44px; min-width: 44px; padding: 0; }
@@ -981,7 +981,7 @@ body[data-one-bar] #more-actions .tool:disabled { opacity: .45; cursor: default;
 body[data-one-bar] #more-actions .tool .glyph { display: inline-block; width: var(--bar-icon); font-size: var(--bar-icon); line-height: 1; text-align: center; }
 body[data-one-bar] #more-actions .tool svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 body[data-one-bar] #more-actions .tool .word, body[data-one-bar] #more-actions #top-button .top-rest { display: inline; }
-body[data-one-bar] #more-actions .tool[aria-pressed="true"], body[data-one-bar] #dock-select-several[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent); }
+body[data-one-bar] #more-actions .tool[aria-pressed="true"], body[data-one-bar] #more-actions #dock-select-several[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent); }
 body[data-one-bar] #more-actions .tool[aria-pressed="false"] { color: var(--ink); }
 /* Select several is a worded row at every width (it was the dock's dotted glyph on a phone, and a desk's dock left it out) */
 body[data-one-bar] #dock-select-several { display: flex; flex: none; width: 100%; min-width: 0; padding: 0 var(--space-3); }
@@ -1118,8 +1118,8 @@ body[data-one-bar] .strip-head { display: flex; flex: 1 1 100%; align-items: cen
 body[data-one-bar] .strip-label { flex: 1 1 auto; margin: 0; }
 /* every button of the suggestion is the bar's square (--bar-square, 71 sets it on the bar and 81 hands it on to the strip) */
 body[data-one-bar] #suggestions :is(.btn, .icon-btn) { box-sizing: border-box; width: auto; min-width: var(--bar-square); height: var(--bar-square); min-height: 0; padding: 0 var(--space-2); }
-body[data-one-bar] #suggestions :is(.pane-vote .btn, .icon-btn, .btn.locate) { width: var(--bar-square); padding: 0; }
-body[data-one-bar] #suggestions .btn.locate svg { width: 18px; height: 18px; }
+body[data-one-bar] #suggestions :is(.pane-vote .btn, .icon-btn, .btn.open-proposal) { width: var(--bar-square); padding: 0; }
+body[data-one-bar] #suggestions .btn.open-proposal svg { width: 18px; height: 18px; }
 body[data-one-bar] #suggestions .strip-head .icon-btn { margin-right: calc(-1 * var(--space-1)); }
 body[data-one-bar] .strip-words { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 body[data-one-bar] .strip-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: 0; padding-top: var(--space-1); }

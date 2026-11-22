@@ -2,7 +2,7 @@
 // A reload takes nothing (Eric, 2026-11-21: "I placed the performance stage just now and the app refreshed due to
 // changes. And now I can't undo, and I also lost the modal that said vote on the nearby proposal instead"), at 1280 px:
 //   Offer + Undo: another voter's bench, with two votes behind it, stands on the map. I place a bench touching it, the
-//     strip says "Support the nearby proposal instead", and the page is reloaded (Playwright's reload: the same tab, the
+//     strip says "Link your vote to the nearby proposal", and the page is reloaded (Playwright's reload: the same tab, the
 //     same session storage, as Vite's reload on a file change and the page's own for a new build are). After it the strip
 //     says the same, for the same two proposals, the Undo button is on ("Undo: place Bench"), the camera is where it was,
 //     and pressing Undo takes my + off the new bench and my turn back by one.
@@ -105,7 +105,7 @@ try {
     await need(page, "the page up", () => window.exit12n.state.phase === "ready" && !!window.exit12n.visits, null, 240_000);
     const [b, now] = [await buttons(), await pose()];
     const near = Math.hypot(now.x - before.x, now.y - before.y) < 3 && Math.abs(now.distance - before.distance) / before.distance < 0.05;
-    const same = after.suggestion?.mine === mineId && after.suggestion?.target === target.id && /Support the nearby proposal instead/.test(after.text) && /Someone proposed an? .*, with 3 votes for it\./.test(after.text);
+    const same = after.suggestion?.mine === mineId && after.suggestion?.target === target.id && /Link your vote to the nearby proposal/.test(after.text) && /Someone proposed an? .*, with 3 votes for it\./.test(after.text);
     say("Offer after the reload", same && first.suggestion?.mine === mineId, `the strip says "${after.text.split("\n").find((l) => /nearby|Someone/.test(l)) ?? after.text.split("\n")[0]}" for the same two benches`, JSON.stringify({ first, after }));
     say("Camera after the reload", near, `the camera is back within 3 m of (${before.x.toFixed(1)}, ${before.y.toFixed(1)}), distance ${before.distance.toFixed(0)} m`, JSON.stringify({ before, now }));
     say("Undo after the reload", !!b.undo && /^Undo: place Bench$/.test(b.undoTitle ?? ""), `the Undo button is on: "${b.undoTitle}"`, JSON.stringify(b));

@@ -60,7 +60,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     const input = inputFrom(facts({ proposals: [mine], nearby, dismissed: ["vote:x"] }));
     expect(input.nearby).toEqual(nearby);
     expect(input.dismissedIds).toEqual(["vote:x"]);
-    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["vote-identical-instead", "link-my-vote"]);
+    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-identical-instead"]);
   });
   it("while a placement's nearby proposal is offered, offers its answers alone: not a vote for the same thing a third way", () => {
     const nearby = { mineId: "mine", targetId: "bench", targetName: "Bench", distanceM: 3, targetVotes: 4, identical: true };
@@ -68,7 +68,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     const input = inputFrom(facts({ proposals: [bench, tree, mine], areas, nearby }));
     expect(input.visible).toEqual([]);
     expect(input.areas).toEqual([]);
-    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["vote-identical-instead", "link-my-vote"]);
+    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-identical-instead"]);
   });
   it("names an area by how far it is", () => {
     expect(areaName(243)).toBe("an area 240 m away");
@@ -103,11 +103,15 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(html.indexOf("suggest-label")).toBeLessThan(html.indexOf("suggest-words"));
     expect(html).not.toContain("<p ");             // no second line: the vote is the whole of it
   });
-  it("gives a vote a location button that takes me to the proposal, and no other kind", () => {
-    const html = suggestionsHtml([s({ votes: 3, locate() {} })]);
-    expect(html).toMatch(/<button type="button" class="btn locate" id="suggest-locate" data-suggest="0" title="Go to Tree" aria-label="Go to Tree">\s*<svg/);
-    expect(html.indexOf("suggest-plus")).toBeLessThan(html.indexOf("suggest-locate"));
-    for (const k of [move, instead, link]) expect(suggestionsHtml([k])).not.toContain("suggest-locate");
+  it("gives a vote an Open proposal button that opens it, and no other kind (Eric, 11/21)", () => {
+    const html = suggestionsHtml([s({ votes: 3, open() {} })]);
+    expect(html).toMatch(/<button type="button" class="btn open-proposal" id="suggest-open" data-suggest="0" title="Open Tree" aria-label="Open Tree">\s*<svg/);
+    expect(html).not.toContain("LOCATE");
+    expect(html).not.toContain("suggest-locate");
+    expect(html).not.toContain("Go to Tree");
+    expect(html).not.toMatch(/<circle/);   // not the locate target: that keeps meaning "where you stand"
+    expect(html.indexOf("suggest-plus")).toBeLessThan(html.indexOf("suggest-open"));
+    for (const k of [move, instead, link]) expect(suggestionsHtml([k])).not.toContain("suggest-open");
   });
   it("stands the X in the header, on the label's line at the right, not in the row of buttons", () => {
     const html = suggestionsHtml([s({})]);
@@ -117,11 +121,13 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(head.indexOf("suggest-label")).toBeLessThan(head.indexOf("suggest-close"));
     expect(/<span class="strip-actions">([\s\S]*?)<\/span>/.exec(html)![1]).not.toContain("suggest-close");
   });
-  it("runs the location button's flight for a vote", async () => {
-    const locate = vi.fn();
-    await actionOf([s({ locate })], "suggest-locate")?.();
-    expect(locate).toHaveBeenCalledOnce();
-    expect(actionOf([s({})], "suggest-locate")).toBeNull();
+  it("runs the Open proposal button's open for a vote, once, and for no other control", async () => {
+    const open = vi.fn(), run = vi.fn();
+    await actionOf([s({ open, run })], "suggest-open")?.();
+    expect(open).toHaveBeenCalledOnce();
+    expect(run).not.toHaveBeenCalled();
+    expect(actionOf([s({})], "suggest-open")).toBeNull();
+    expect(actionOf([move], "suggest-open")).toBeNull();
   });
   it("builds the vote and the X with the pane system's own functions: the same markup as the proposal view's", () => {
     const html = suggestionsHtml([s({ votes: 3 })]);
@@ -298,11 +304,11 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
     const nearby = { mineId: "m", targetId: "b1", targetName: "Add pedestrian bridge", distanceM: 4, targetVotes: 2, identical: true };
     draw({ nearby });
+    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });   // the offer to link outranks the vote in view
+    draw({ nearby }, ["link:m:b1"]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Support the nearby proposal instead" });
-    draw({ nearby }, ["instead:m:b1"]);
-    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });
     draw({ nearby: { ...nearby, targetId: "b2", distanceM: 9 } }, ["instead:m:b1", "link:m:b1", "vote:b1"]);   // Keep mine: the next one, nearest first
-    expect(shown()).toMatchObject({ boxes: 1, words: "Support the nearby proposal instead" });
+    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });
     draw({ nearby: null }, ["instead:m:b1", "link:m:b1", "vote:b1", "instead:m:b2", "link:m:b2", "vote:b2"]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
   });
