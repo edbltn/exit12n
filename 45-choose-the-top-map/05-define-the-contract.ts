@@ -69,6 +69,20 @@ export interface TopOptions {
   /** Removals conflict with nothing (true) or compete for their footprint like everything else (false, the default:
    *  REMOVALS_STAND_ASIDE). */
   removalsExempt?: boolean;
+  /** A path (a drawn line) and an object (a placed square or circle) compete when their footprints overlap (true) or
+   *  never do (false, the default: PATHS_AND_OBJECTS_COMPETE). */
+  pathsAndObjectsCompete?: boolean;
+  /** A removal competes with other removals only, and shares the map with every path and object on its spot (true, the
+   *  default: REMOVALS_ONLY_AMONG_THEMSELVES), or competes with everything that shares its footprint (false). */
+  removalsOnlyAmongThemselves?: boolean;
+}
+
+/** The three switches that decide which pairs may compete at all (the overlap decides the rest). One value of them
+ *  travels with each run, so the conflict graph, the pair check and the collision check read the same rule. */
+export interface ConflictRules {
+  removalsExempt: boolean;
+  pathsAndObjectsCompete: boolean;
+  removalsOnlyAmongThemselves: boolean;
 }
 
 export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps">>;
@@ -79,6 +93,17 @@ export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps">>;
  *  removal now competes like every other proposal and the search decides. true is the old rule, one line back. */
 export const REMOVALS_STAND_ASIDE = false;
 
+/** Whether a drawn path (a walkway, a lane, a crossing) and a placed object (a square, a model) can keep each other out
+ *  of the top proposals when their footprints overlap. Eric, 11/21 19:54: "make it so paths and objects can't conflict
+ *  with each other in the top proposal ranking": they cannot, whatever their footprints do. Path against path and
+ *  object against object compete as before. true is the rule until then, one line back. */
+export const PATHS_AND_OBJECTS_COMPETE = false;
+
+/** Whom a removal competes with. Eric, 11/22 09:59: "Removals must not compete with paths or objects": removing a road
+ *  is what invites a new object in its place, so a removal shares the map with whatever stands on its spot, and only
+ *  another removal of the same ground keeps it out. false makes a removal compete with everything, as at 18:38 on 11/21. */
+export const REMOVALS_ONLY_AMONG_THEMSELVES = true;
+
 export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   theta: 0.1,
   phaseVotes: "upto",
@@ -87,7 +112,29 @@ export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   budget: 5000,
   split: true,
   removalsExempt: REMOVALS_STAND_ASIDE,
+  pathsAndObjectsCompete: PATHS_AND_OBJECTS_COMPETE,
+  removalsOnlyAmongThemselves: REMOVALS_ONLY_AMONG_THEMSELVES,
 };
+
+/** The conflict rules of some options, the defaults where they say nothing. */
+export function conflictRulesOf(o: Pick<TopOptions, "removalsExempt" | "pathsAndObjectsCompete" | "removalsOnlyAmongThemselves"> = {}): ConflictRules {
+  return {
+    removalsExempt: o.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt,
+    pathsAndObjectsCompete: o.pathsAndObjectsCompete ?? DEFAULT_TOP_OPTIONS.pathsAndObjectsCompete,
+    removalsOnlyAmongThemselves: o.removalsOnlyAmongThemselves ?? DEFAULT_TOP_OPTIONS.removalsOnlyAmongThemselves,
+  };
+}
+
+/** The one rule that says whether two proposals may compete at all (when they overlap by more than theta they then
+ *  do). A removal competes with removals only; a path and an object never compete; path against path and object
+ *  against object do. With removals standing aside a removal never competes. */
+export function mayCompete(a: Pick<TopProposal, "kind" | "removal">, b: Pick<TopProposal, "kind" | "removal">, rules: ConflictRules): boolean {
+  if (a.removal || b.removal) {
+    if (rules.removalsExempt) return false;
+    if (rules.removalsOnlyAmongThemselves) return !!a.removal && !!b.removal;
+  }
+  return rules.pathsAndObjectsCompete || a.kind === b.kind;
+}
 
 export interface TopResult {
   /** In the order placed. */

@@ -122,15 +122,38 @@ describe("the front door", () => {
     const votes: TopVote[] = ["plaza", "road-gone", "bench"].map((proposalId, i) => ({ userId: `u${i}`, proposalId, dir: 1, phase: 1 }));
     return { props, votes };
   };
-  it("makes a removal compete for its footprint like any other proposal (Eric, 11/21 18:38)", () => {
+  it("lets a removal share the map with what stands on its spot (Eric, 11/22 09:59), and the 18:38 rule is one switch away", () => {
     const { props, votes } = removalCase();
-    expect(chooseTopMap(props, votes, []).selected).toEqual(["plaza"]); // a three-way tie: the earliest
-    votes.push({ userId: "u9", proposalId: "road-gone", dir: 1, phase: 1 });
-    expect(chooseTopMap(props, votes, []).selected).toEqual(["road-gone"]); // more votes take the ground
+    expect(chooseTopMap(props, votes, []).selected).toEqual(["plaza", "road-gone"]); // bench loses to plaza, the removal is beside it
+    expect(chooseTopMap(props, votes, [], { removalsOnlyAmongThemselves: false }).selected).toEqual(["plaza"]); // a three-way tie
   });
   it("with removals standing aside (the rule before 11/21), lets a removal sit beside anything", () => {
     const { props, votes } = removalCase();
-    expect(chooseTopMap(props, votes, [], { removalsExempt: true }).selected).toEqual(["plaza", "road-gone"]);
+    expect(chooseTopMap(props, votes, [], { removalsExempt: true, removalsOnlyAmongThemselves: false }).selected).toEqual(["plaza", "road-gone"]);
+  });
+
+  describe("a path and an object never conflict (Eric, 11/21 19:54)", () => {
+    const obj = (id: string, t: number, removal = false): TopProposal =>
+      ({ id, createdAt: t, phase: 1, kind: "point", shape: "square", widthM: 10, coords: [[0, 0, 0]], removal, geometryKey: `obj${id}` });
+    const path = (id: string, t: number, removal = false): TopProposal =>
+      ({ id, createdAt: t, phase: 1, kind: "line", widthM: 4, coords: [[-20, 0, 0], [20, 0, 0]], removal, geometryKey: `path${id}` });
+    const vote = (proposalId: string, n: number, u = ""): TopVote[] => Array.from({ length: n }, (_, i) => ({ userId: `${u}${proposalId}${i}`, proposalId, dir: 1 as const, phase: 1 }));
+    it("shows a walkway across a plaza together with it, even when the path has twice the votes", () => {
+      const props = [obj("plaza", 1), path("walk", 2)];
+      expect(chooseTopMap(props, [...vote("plaza", 1), ...vote("walk", 2)], []).selected.sort()).toEqual(["plaza", "walk"]);
+      expect(chooseTopMap(props, [...vote("plaza", 1), ...vote("walk", 2)], [], { pathsAndObjectsCompete: true }).selected).toEqual(["walk"]); // the old rule
+    });
+    it("still makes two objects, and two paths, on one spot compete", () => {
+      expect(chooseTopMap([obj("a", 1), obj("b", 2)], [...vote("a", 1), ...vote("b", 1)], []).selected).toEqual(["a"]);
+      expect(chooseTopMap([path("a", 1), path("b", 2)], [...vote("a", 1), ...vote("b", 1)], []).selected).toEqual(["a"]);
+    });
+    it("lets a removal share the map with an object or a path on its spot, and competes with another removal", () => {
+      expect(chooseTopMap([path("road-gone", 1, true), obj("plaza", 2)], [...vote("road-gone", 1), ...vote("plaza", 1)], []).selected.sort()).toEqual(["plaza", "road-gone"]);
+      expect(chooseTopMap([path("road-gone", 1, true), path("walk", 2)], [...vote("road-gone", 1), ...vote("walk", 1)], []).selected.sort()).toEqual(["road-gone", "walk"]);
+      expect(chooseTopMap([obj("tree-gone", 1, true), obj("plaza", 2)], [...vote("tree-gone", 1), ...vote("plaza", 1)], []).selected.sort()).toEqual(["plaza", "tree-gone"]);
+      expect(chooseTopMap([path("road-gone", 1, true), path("road-gone2", 2, true)], [...vote("road-gone", 1), ...vote("road-gone2", 2)], []).selected).toEqual(["road-gone2"]);
+      expect(chooseTopMap([path("road-gone", 1, true), obj("plaza", 2)], [...vote("road-gone", 1), ...vote("plaza", 2)], [], { removalsOnlyAmongThemselves: false, pathsAndObjectsCompete: true }).selected).toEqual(["plaza"]); // the 18:38 rule
+    });
   });
 
   it("drops an id that arrives twice, keeping the newest copy", () => {

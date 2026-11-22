@@ -22,9 +22,10 @@ describe("the collision check: what a view draws, as pairs that collide", () => 
     expect(got[0]!.overlapM2).toBeCloseTo(2, 6);
   });
 
-  it("counts a removal like anything else, unless removals are set to stand aside", () => {
-    expect(collisionsAmong([sq("road-gone", 0, true), sq("plaza", 1)]).length).toBe(1);
-    expect(collisionsAmong([sq("road-gone", 0, true), sq("plaza", 1)], { removalsExempt: true })).toEqual([]);
+  it("counts a removal against another removal only, unless set to compete with everything", () => {
+    expect(collisionsAmong([sq("road-gone", 0, true), sq("plaza", 1)])).toEqual([]);
+    expect(collisionsAmong([sq("road-gone", 0, true), sq("road-gone2", 1, true)]).length).toBe(1);
+    expect(collisionsAmong([sq("road-gone", 0, true), sq("plaza", 1)], { removalsOnlyAmongThemselves: false }).length).toBe(1);
   });
 
   it("with a threshold of 0 lists every pair that overlaps at all (the largest first)", () => {
@@ -55,14 +56,24 @@ describe("the final map on production's 104 proposals (Eric, 11/21 18:38: overla
   });
 
   it("before the change it did not: with removals standing aside the same choice holds 12 colliding pairs, each with a removal", () => {
-    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, removalsExempt: true, overlaps: new OverlapTable() });
+    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, removalsExempt: true, pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false, overlaps: new OverlapTable() });
     const shown = proposals.filter((p) => top.selected.includes(p.id));
     expect(top.selected.length).toBe(60);
-    const pairs = collisionsAmong(shown);
+    const pairs = collisionsAmong(shown, { pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false });
     expect(pairs.length).toBe(12);
     const removal = new Set(proposals.filter((p) => p.removal).map((p) => p.id));
     for (const c of pairs) expect(removal.has(c.a) || removal.has(c.b)).toBe(true);
-    expect(collisionsAmong(shown, { removalsExempt: true })).toEqual([]);
+    expect(collisionsAmong(shown, { removalsExempt: true, pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false })).toEqual([]);
+  });
+
+  it("with a path and an object never conflicting, and a removal competing with removals only (Eric, 11/22 09:59): 65 shown, no colliding pair, the boardwalk and the road's removal both in", () => {
+    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, overlaps: new OverlapTable() });
+    expect(top.approximate).toBe(false);
+    expect(top.selected.length).toBe(65);
+    expect(collisionsAmong(proposals.filter((p) => top.selected.includes(p.id)))).toEqual([]);
+    const shown = (id: string) => top.selected.some((s) => s.startsWith(id));
+    expect(shown("83a341ea")).toBe(true); // the boardwalk
+    expect(shown("1765cbb8")).toBe(true); // remove-road
   });
 
   it("chooses fast: well under 200 ms with a cold overlap table, the tie search not cut short", () => {

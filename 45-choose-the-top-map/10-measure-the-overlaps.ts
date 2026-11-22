@@ -8,7 +8,7 @@
 // overlaps agree. The table finds candidate pairs on a uniform 10 m grid and keeps each pair's area under the two ids
 // and geometry keys, so a placement or an edit costs one proposal's neighbours.
 
-import { REMOVALS_STAND_ASIDE, type TopProposal, type XY } from "./05-define-the-contract";
+import { conflictRulesOf, mayCompete, type ConflictRules, type TopProposal, type XY } from "./05-define-the-contract";
 import { simplify, strokeOutline } from "../50-find-hotspots/07-measure-geometry";
 
 export interface Footprint {
@@ -250,10 +250,10 @@ export class OverlapTable {
     return this.entries.get(a.id)!.nb.get(b.id) ?? 0;
   }
 
-  /** Whether two proposals conflict: they share over theta of the smaller one's area (and, removals standing aside,
-   *  neither is a removal). */
-  conflicts(a: TopProposal, b: TopProposal, theta = 0.1, removalsExempt = REMOVALS_STAND_ASIDE): boolean {
-    if ((removalsExempt && (a.removal || b.removal)) || a.id === b.id) return false;
+  /** Whether two proposals conflict: they may compete at all (05: mayCompete) and share over theta of the smaller one's
+   *  area. */
+  conflicts(a: TopProposal, b: TopProposal, theta = 0.1, rules: Partial<ConflictRules> = {}): boolean {
+    if (a.id === b.id || !mayCompete(a, b, conflictRulesOf(rules))) return false;
     const m2 = this.overlapM2(a, b);
     return m2 > 0 && conflicts(m2, this.area(a.id), this.area(b.id), theta);
   }

@@ -133,10 +133,10 @@ describe("the rows the results page reads", () => {
 
 describe("the final map on production's proposals of 11/21 shows no two that collide (Eric, 11/21 18:38)", () => {
   const feed = JSON.parse(readFileSync(join(__dirname, "fixtures/production-2026-11-21.json"), "utf8")) as FinalSubmission[];
-  it("its rows hold no colliding pair, removals competing like everything else", () => {
+  it("its rows hold no colliding pair, a path and an object never colliding, a removal colliding with removals only", () => {
     const map = finalMapOf(feed);
-    expect(map.selected.length).toBe(54); // 60 while removals stood aside, 12 pairs of them colliding
+    expect(map.selected.length).toBe(65); // 54 at 18:38, 60 while removals stood aside
     expect(collisionsAmongSubmissions(feed, map.rows.map((r) => r.id))).toEqual([]);
-    expect(collisionsAmongSubmissions(feed, map.rows.map((r) => r.id), { removalsExempt: true })).toEqual([]);
+    expect(collisionsAmongSubmissions(feed, map.rows.map((r) => r.id), { removalsExempt: true, removalsOnlyAmongThemselves: false })).toEqual([]);
   });
 });

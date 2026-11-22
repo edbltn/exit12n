@@ -1,5 +1,5 @@
 // Step 4: the invariant, checked from outside. Given what a view draws, which pairs of it collide by the top map's own
-// rule (more than theta of the smaller footprint shared; removals compete unless set to stand aside). The final map and
+// rule (more than theta of the smaller footprint shared; never a path against an object; removals compete unless set to stand aside). The final map and
 // the editor's Top proposals must give an empty list (Eric, 11/21 18:38: "Proposals that overlap / collide should be
 // tiebroken"); the unit tests assert it, and a check in check-it-works/ can call it on what a page drew.
 //
@@ -8,7 +8,7 @@
 //
 // With theta 0 it lists every pair that overlaps at all, largest share first: what the 10 % rule still lets stand.
 
-import { DEFAULT_TOP_OPTIONS, type TopProposal } from "./05-define-the-contract";
+import { DEFAULT_TOP_OPTIONS, conflictRulesOf, mayCompete, type TopOptions, type TopProposal } from "./05-define-the-contract";
 import { OverlapTable, conflicts } from "./10-measure-the-overlaps";
 import { topInputOf, type FeedSubmission } from "./00-choose-the-top-map";
 
@@ -26,7 +26,11 @@ export interface CollisionOptions {
   /** Default the top map's (0.10). 0 lists every pair that overlaps at all. */
   theta?: number;
   /** Default the top map's (removals compete). */
-  removalsExempt?: boolean;
+  removalsExempt?: TopOptions["removalsExempt"];
+  /** Default the top map's (a path and an object never collide). */
+  pathsAndObjectsCompete?: TopOptions["pathsAndObjectsCompete"];
+  /** Default the top map's (a removal collides with removals only). */
+  removalsOnlyAmongThemselves?: TopOptions["removalsOnlyAmongThemselves"];
   /** A warm table to measure with (default a fresh one, so the check does not lean on the chooser's cache). */
   overlaps?: OverlapTable;
 }
@@ -34,7 +38,7 @@ export interface CollisionOptions {
 /** The pairs among the drawn proposals that collide, largest share first, then by the ids. */
 export function collisionsAmong(drawn: readonly TopProposal[], opts: CollisionOptions = {}): Collision[] {
   const theta = opts.theta ?? DEFAULT_TOP_OPTIONS.theta;
-  const exempt = opts.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt;
+  const rules = conflictRulesOf(opts);
   const table = opts.overlaps ?? new OverlapTable();
   table.sync(drawn);
   const byId = new Map(drawn.map((p) => [p.id, p]));
@@ -44,7 +48,7 @@ export function collisionsAmong(drawn: readonly TopProposal[], opts: CollisionOp
     for (const [qid, m2] of table.neighbours(p.id)) {
       const q = byId.get(qid);
       if (!q || before(p, q) >= 0) continue; // each pair once, from its earlier member
-      if (exempt && (p.removal || q.removal)) continue;
+      if (!mayCompete(p, q, rules)) continue;
       const ap = table.area(p.id), aq = table.area(q.id);
       if (!(m2 > 0) || (theta > 0 && !conflicts(m2, ap, aq, theta))) continue;
       out.push({ a: p.id, b: q.id, overlapM2: m2, share: m2 / Math.min(ap, aq) });
