@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, SUGGESTION_MS, isNetworkFailure, retryDelayMs } from "./05-keep-the-app-state";
+import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
 
 describe("the selection set", () => {
   it("starts empty and keeps the order the proposals were chosen in", () => {
@@ -236,11 +237,30 @@ describe("a request that fails", () => {
     expect(lines.join(" ")).not.toMatch(/fetch|Redoing:|Undoing:/);
   });
 
-  it("still reports an error that is not the network's, as before", () => {
+  it("says nothing when the server answers work nobody asked for with an error (Eric, 11/22: \"on coupe l'affichage des erreurs\"); the console and the state keep it", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {}); vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(new HttpError("GET /submissions", 500, "Internal Server Error"), "Refreshing the drawings");
+    app.report(new HttpError("GET /submissions", 429, "too many requests"), "Refreshing the drawings");
+    app.report(new HttpError("GET /me", 503, "busy"), "Connecting to the votes API");
+    app.report(new Error("GET /submissions does not match its schema: 3.shape: Invalid enum value"), "Refreshing the drawings");
+    expect(lines).toEqual([]);
+    expect(app.state.error).toBe("Refreshing the drawings: GET /submissions does not match its schema: 3.shape: Invalid enum value");
+    expect(warn).toHaveBeenCalledTimes(4);
+  });
+
+  it("still says the server's error to something the visitor did", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
-    app.report(new Error("GET /submissions: 500 boom"), "Refreshing the drawings");
-    expect(lines).toEqual(["Refreshing the drawings: GET /submissions: 500 boom"]);
+    app.report(new HttpError("POST /submissions/p1/vote", 500, "boom"), "Voting");
+    expect(lines).toEqual(["Voting: POST /submissions/p1/vote: 500 boom"]);
+  });
+
+  it("still reports an error of the page's own in the background, as before", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = new App(); const lines = seen(app);
+    app.report(new Error("the top map cannot be chosen"), "Choosing the top map");
+    expect(lines).toEqual(["Choosing the top map: the top map cannot be chosen"]);
   });
 
   it("is tried again after 3, 6, 12 then every 15 s", () => {

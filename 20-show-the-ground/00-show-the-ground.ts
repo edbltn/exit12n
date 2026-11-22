@@ -36,6 +36,7 @@ import { BUILDINGS_KEY, layOutTheChrome, type Chrome } from "./70-lay-out-the-ch
 import { explainTheCamera } from "./75-explain-the-camera";
 import { pixelRatios } from "./77-mobile-render";
 import { holdTheMapBack, LOADING_LINE, MAP_WAIT_MS, sayWhatIsMissing, type Curtain } from "./46-reveal-the-map";
+import { redrawWhenTheContextIsBack, runEachStep } from "./47-keep-the-map-drawing";
 import { startupProfile } from "./18-profile-startup";
 
 /** A point on the visible surface. tier: 0 = the easement, 1 = the neighbourhood, 2 = outside;
@@ -216,6 +217,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   renderer.setPixelRatio(restRatio);
   renderer.setSize(container.clientWidth, container.clientHeight);
   container.appendChild(renderer.domElement);
+  redrawWhenTheContextIsBack(renderer.domElement, () => requestRender()); // a context the browser took and gave back: the map draws again without a touch (47)
   const labels = new CSS2DRenderer();
   labels.setSize(container.clientWidth, container.clientHeight);
   labels.domElement.id = "labels";
@@ -316,6 +318,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
 
   // ── rendering on demand ────────────────────────────────────────────────
   const frameHooks = new Set<() => void>();
+  const failedHooks = new Set<() => void>();
   const focusPoint = new Vector3();
   /** Whether the last frame still had something changing (the camera, a tree chunk's level, a name's fade). */
   let frameBusy = true;
@@ -348,7 +351,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     if (!light && roadbedClear) { roadbedClear = false; structures?.leaveOutTrees(null); }
     frameStats.verticesInView = terrain.lod.update(camera, container.clientHeight, light ? FIRST_VIEW_DETAIL.terrain : undefined).verticesInView;
     const zoomed = structures?.setZoom(rig.pose.distance, camera.position, light ? FIRST_VIEW_DETAIL.trees : undefined) ?? false;
-    frameHooks.forEach((cb) => cb());
+    runEachStep(frameHooks, failedHooks, (e) => app.report(e, "Drawing the map")); // one that throws is left out and said once: the frame goes on (47)
     const fading = groundText.update(camera, rig.pose, rig.pose.distance, { width: container.clientWidth, height: container.clientHeight });
     if (fading) requestRender();
     frameBusy = stillMoving || zoomed || fading;
