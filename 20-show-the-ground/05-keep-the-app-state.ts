@@ -98,10 +98,15 @@ export interface AppEvents {
 export function isNetworkFailure(e: unknown): boolean {
   return e instanceof Error && (e.name === "NoAnswerError" || /failed to fetch|load failed|networkerror|network request failed|no answer in/i.test(e.message));
 }
+/** Whether an error is the server's own answer: an error status (40-store-through-the-api's HttpError, known by its name:
+ *  this module is below it) or a reply that does not match its schema. */
+export function isServersError(e: unknown): boolean {
+  return e instanceof Error && (e.name === "HttpError" || / does not match its schema: /.test(e.message));
+}
 /** When the next try is, after this many failed tries in a row: 3 s, 3 s, 6 s, 12 s, then every 15 s. */
 export function retryDelayMs(failures: number): number { return Math.min(15_000, 3_000 * 2 ** Math.max(0, failures - 1)); }
 /** Work nobody asked for: a failed attempt says nothing, however long the server stays away (Eric, 11/21: nothing about
- *  being offline unless something he did could not be sent). */
+ *  being offline unless something he did could not be sent), and neither does the server's own error to it (11/22). */
 const BACKGROUND = new Set(["Refreshing the drawings", "Connecting to the votes API", "The live channel", "Photos", "What is there", "Choosing the top map", "Asking your name", "The tree models"]);
 /** What a visitor just did, said in words about it: what happens next. */
 const KEPT = "Your drawing is kept on this device and will be saved when the server is back.";
@@ -233,6 +238,9 @@ export class App {
     }
     const message = error instanceof Error ? error.message : String(error);
     const text = `${context}: ${message}`;
+    // The server's own error to work nobody asked for is not shown either (Eric, 11/22: "on coupe l'affichage des
+    // erreurs"): there is nothing the visitor can do about it, and the work is tried again. The console and the state keep it.
+    if (BACKGROUND.has(context) && isServersError(error)) { console.warn(text); this.state.error = text; return; }
     console.error(text, error);
     this.state.error = text;
     this.emit("status", { level: "error", text });

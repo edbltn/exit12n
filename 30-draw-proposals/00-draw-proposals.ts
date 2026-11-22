@@ -25,7 +25,7 @@
 // the objects (55), the chrome (60) and what is there (65), keeps the drawings in step with
 // the store, and tells the app when the submissions, the selection or the hovered drawing change.
 import { Vector3 } from "three";
-import { isNetworkFailure, retryDelayMs, type App } from "@show-the-ground/05-keep-the-app-state";
+import { isNetworkFailure, type App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import type { Session, Way } from "@show-the-ground/06-keep-the-session";
@@ -33,10 +33,12 @@ import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-a
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { pressOnOf, routeAPress, toggledByATap } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
+import { keepInStep } from "./72-keep-in-step-with-the-room";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
@@ -1026,7 +1028,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   await readJoints();
 
   // ── load existing, then keep in step with the room ─────────────────────
-  tool.absorb(await store.list());
+  // The first read is asked until it answers. Who-am-I answered a moment ago, so an answer lost here (a 500, none in
+  // time, a dropped connection) is the moment's trouble, and giving up on it was the whole start lost: "Failed to
+  // start", no tools and no proposals until a reload. A refusal (a 4xx) or a reply that fails its schema still fails it.
+  tool.absorb(await untilItAnswers(() => store.list(), { baseMs: 500, maxMs: 8000, onWake: (wake) => window.addEventListener("online", wake) }));
   chrome.render();
   app.setSubmissions(tool.submissions());
   // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before
@@ -1048,36 +1053,23 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // stored note or width back under their cursor), a write still on its
   // way (the list may carry the old version); and a list asked for before the tool's last change is stale.
   const editing = () => { const a = document.activeElement; return !!a && !!a.closest("#draw-card, #shape-popup") && a.matches("input, textarea, select"); };
-  let retry: ReturnType<typeof setTimeout> | null = null;
-  async function refresh(): Promise<void> {
-    const asked = Date.now();
-    const fresh = await store.list();
-    if (gesture || tool.busy() || editing() || tool.writesInFlight() > 0 || tool.lastChangeAt >= asked) {
-      retry ??= setTimeout(() => { retry = null; void refresh().catch((e: unknown) => app.report(e, "Refreshing the drawings")); }, 1000);
-      return;
-    }
-    tool.absorb(fresh);
-    await readJoints();
-    const askedMe = Date.now();
-    me = await store.me(); tool.absorbMe(me, askedMe); app.setMe(me);   // a /me asked before a placement of mine landed must not set the turn back
-  }
-  // A failed poll is not said (nothing the visitor did is waiting on it), and tried
-  // again after 3, 3, 6, 12, then every 15 s (retryDelayMs), whatever the poll's own pace.
-  let failures = 0, notBefore = 0, poll: ReturnType<typeof setInterval> | null = null;
-  const tick = async () => {
-    if (Date.now() < notBefore) return;
-    try {
-      await refresh();
-      failures = 0; notBefore = 0; app.requestAnswered();
-      // the store answers: the drawings whose save failed get another go
-      if (tool.unsavedDrawings().length) void tool.retrySaves();
-    } catch (e) {
-      // the network's trouble is counted every time (quietly); any other error is said once, not every try
-      if (isNetworkFailure(e) || failures === 0) app.report(e, "Refreshing the drawings");
-      notBefore = Date.now() + retryDelayMs(++failures);
-    }
-  };
-  const setPollMs = (ms: number) => { if (poll) clearInterval(poll); poll = ms > 0 ? setInterval(() => void tick(), ms) : null; };
+  // when the list is read and taken in is 72's: one read at a time, the newest answer only, none while a hand is busy
+  const { refresh, setPollMs } = keepInStep<Submission[]>({
+    list: () => store.list(),
+    absorb: async (fresh) => {
+      tool.absorb(fresh);
+      await readJoints();
+      const askedMe = Date.now();
+      me = await store.me(); tool.absorbMe(me, askedMe); app.setMe(me);   // a /me asked before a placement of mine landed must not set the turn back
+    },
+    inHand: () => !!gesture || tool.busy() || editing() || tool.writesInFlight() > 0,
+    lastChangeAt: () => tool.lastChangeAt,
+    // the store answers: the line about what could not be sent goes, and the drawings whose save failed get another go
+    answered: () => { app.requestAnswered(); if (tool.unsavedDrawings().length) void tool.retrySaves(); },
+    // a failed poll is not said (nothing the visitor did is waiting on it): the app keeps it quiet (20/05)
+    report: (e) => app.report(e, "Refreshing the drawings"),
+    isNetworkFailure,
+  });
   setPollMs(opts.pollMs ?? 0);
   // back online: the drawings not saved yet go now, not at the next backoff
   window.addEventListener("online", () => { if (tool.unsavedDrawings().length) void tool.retrySaves(); });

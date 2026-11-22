@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, LOD, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from "three";
 import { MODELS, ModelKit, PAD_ORDER, normalise, pointObject } from "@vote-on-proposals/15-model-each-proposal";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { PHONE_GROUND_ERROR_M } from "@show-the-ground/31-coarsen-phone-ground";
-import { DRAPE_LIFT_M, GhostObjectPool, instanceRepeats, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_CLEAR_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
+import { DRAPE_LIFT_M, DrawingObjects, GhostObjectPool, instanceRepeats, MAX_LEAN_DEG, MAX_SINK_M, MAX_SKIRT_M, PAD_CLEAR_M, PAD_M, feetOf, footed, isPad, leanOn, objectSizeOf, padLiftOf, padSkirt, pressPick, pressPicks, settleHeight, solidBaseOf, solidFootprint, standAt, standOn, whiteGhostOf, type RayHit } from "./55-raise-the-objects";
 
 // ground rising half a metre per metre to the north
 const bank = (_x: number, y: number) => 0.5 * y;
@@ -663,3 +663,33 @@ describe("instanceRepeats, after the second review", () => {
     expect(inst.userData).toEqual({ shared: true, instanced: true });
   });
 });
+
+describe("a proposal whose object cannot be built", () => {
+  const bench = (id: string): Submission => ({ id, kind: "point", typeId: "add-bench", widthM: 2, shape: "circle", color: "#777777", coords: [[1, 2, 0]], waypoints: null,
+    authorId: "a", authorName: "A", votes: [{ voterId: "a", dir: 1 }], createdAt: 1, note: null } as unknown as Submission);
+  type Inside = { build(s: Submission): Object3D; renderNow(): void };
+
+  it("is left out and said once: every other proposal still gets its object, the pins are brought in step and the frame is asked for", () => {
+    const shown = [bench("first"), bench("bad"), bench("last")];
+    const requestRender = vi.fn(), sync = vi.fn(), said: string[] = [];
+    const ground = { scene: new Group(), requestRender, surfaceHeightAt: () => 0, shadeByTier: () => {} } as unknown as ConstructorParameters<typeof DrawingObjects>[0];
+    const tool = { visible: () => shown, visibleChanges: () => [], objectStrength: () => 1, isProvisional: () => false, selectedIds: () => [], selected: () => null, draft: null,
+      subs: new Map(shown.map((s) => [s.id, s])) } as unknown as ConstructorParameters<typeof DrawingObjects>[1];
+    const objects = new DrawingObjects(ground, tool, (e, what) => { said.push(`${what}: ${(e as Error).message}`); });
+    objects.pins = { sync };
+    (objects as unknown as Inside).build = (s) => { if (s.id === "bad") throw new Error("a part of its model is missing"); return new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()); };
+    (objects as unknown as Inside).renderNow();
+    expect(objects.stats("first")).not.toBeNull();
+    expect(objects.stats("last")).not.toBeNull();      // the one after the bad one: it was never built
+    expect(objects.stats("bad")).toBeNull();
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect((sync.mock.calls[0]![0] as Submission[]).map((s) => s.id)).toEqual(["first", "bad", "last"]);  // its pin still stands: the proposal can be opened
+    expect(requestRender).toHaveBeenCalledTimes(1);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/a part of its model is missing/);
+    (objects as unknown as Inside).renderNow();        // every later frame tries it again, quietly
+    expect(said).toHaveLength(1);
+    expect(sync).toHaveBeenCalledTimes(2);
+  });
+});
+

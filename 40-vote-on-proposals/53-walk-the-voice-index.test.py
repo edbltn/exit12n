@@ -109,6 +109,13 @@ def test_without_the_model_vague_words_find_nothing(store):
     assert out["status"] == "none" and out["place"] is None and out["node"] is None
 
 
+def test_a_place_is_not_limited_by_address(store):
+    """Eric, 11/22: no limit by network address. The decider's per-client window is for servers now, never asked here."""
+    c = client(store, None)
+    c.app.state.decider.allow_client = lambda address: False
+    assert place(c, "the tennis courts").status_code == 200
+
+
 def test_an_unknown_area_or_caller_is_refused(store):
     c = client(store, LevelModel())
     assert place(c, "the steps", area="../etc").status_code == 422

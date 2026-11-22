@@ -233,3 +233,37 @@ describe("a placement's Undo and Redo are sent again when the connection drops (
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("a vote is sent again when its first try fails for the moment (the API treats a repeat as the same vote)", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const row = { id: "p1", kind: "point", typeId: "add-bench", widthM: 2, shape: "circle", color: "#777777", coords: [[1, 2, 0]], authorId: "a", votes: [{ voterId: "v", dir: 1, phase: 0 }], createdAt: 1, phase: 0 };
+
+  it("goes through after a dropped connection and a 500 (the same POST, sent again), and answers the proposal as voted", async () => {
+    const fetchSpy = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(json(500, "Internal Server Error"))
+      .mockResolvedValue(json(200, row));
+    vi.stubGlobal("fetch", fetchSpy);
+    const p = new ApiStore("v1", "/api").vote("p1", "v", 1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(p).resolves.toMatchObject({ id: "p1", votes: [{ voterId: "v", dir: 1 }] });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    for (const call of fetchSpy.mock.calls) { expect(call[0]).toBe("/api/submissions/p1/vote"); expect(call[1]!.method).toBe("POST"); expect(call[1]!.body).toBe('{"dir":1}'); }
+  });
+  it("gives up with the last error when the server stays away, so the page can say so and put the vote back", async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetchSpy);
+    const p = new ApiStore("v1", "/api").vote("p1", "v", -1);
+    const seen = expect(p).rejects.toThrow("Failed to fetch");
+    await vi.advanceTimersByTimeAsync(30_000);
+    await seen;
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+  it("is not sent again when the API refuses it (a 404: the proposal is gone)", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(json(404, { detail: "unknown submission" }));
+    vi.stubGlobal("fetch", fetchSpy);
+    await expect(new ApiStore("v1", "/api").vote("p1", "v", 1)).rejects.toMatchObject({ status: 404 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});

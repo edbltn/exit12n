@@ -154,14 +154,14 @@ def test_the_daily_ceiling_stops_the_model_and_survives_a_restart(store):
     assert dc.spent_today(store) == pytest.approx(0.076, abs=1e-6)
 
 
-def test_per_client_and_global_limits(store):
+def test_a_room_behind_one_address_is_never_refused_and_the_models_rate_still_holds(store):
+    """Eric, 11/22: no limit by network address (a workshop on one wifi is one address, and the whole room shared one
+    person's 30 decisions a minute). What bounds the cost stays: the model's calls a minute (here), the day's ceiling."""
     model = FakeModel("vote-up")
     c = client_with(store, model, per_client_per_min=3, model_per_min=2)
-    codes = [ask(c, f"show me the tennis court {i}").status_code for i in range(4)]
-    assert codes == [200, 200, 200, 429]
-    other = {**ORIGIN, "X-Forwarded-For": "10.0.0.9"}
-    c2 = client_with(store, model, per_client_per_min=100, model_per_min=2)
-    bys = [ask(c2, f"unsure thing number {i}", headers=other).json()["by"] for i in range(4)]
+    codes = [ask(c, f"show me the tennis court {i}").status_code for i in range(8)]
+    assert codes == [200] * 8
+    bys = [ask(c, f"unsure thing number {i}").json()["by"] for i in range(4)]
     assert bys == ["model", "model", "fallback", "fallback"] and model.calls == 2
 
 
@@ -293,22 +293,11 @@ def test_a_failed_call_still_counts_and_one_never_sent_does_not(store):
     assert dc.spent_today(store) == kept
 
 
-def test_the_client_limit_is_by_address_whatever_the_app_says(store):
+def test_no_address_is_limited_whatever_the_app_or_the_forwarded_chain_says(store):
     c = client_with(store, FakeModel(), per_client_per_min=2)
-    codes = [c.post("/api/decide", json={"app": f"app{i}", "question": "show me the tennis court", "kind": "action", "choices": ACTIONS}, headers=ORIGIN).status_code for i in range(3)]
-    assert codes == [200, 200, 429]
-
-
-def test_the_client_limit_counts_the_address_the_rate_limits_count(store):
-    # Cloud Run appends the caller's real address last; the first X-Forwarded-For entry is the caller's to write
-    # (49-hold-back-a-flood.py). Rotating it must not buy a fresh allowance.
-    c = client_with(store, FakeModel(), per_client_per_min=2)
-    codes = [c.post("/api/decide", json={"app": "exit12n", "question": "show me the tennis court", "kind": "action", "choices": ACTIONS},
-                    headers={**ORIGIN, "X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7"}).status_code for i in range(3)]
-    assert codes == [200, 200, 429]
-    other = c.post("/api/decide", json={"app": "exit12n", "question": "show me the tennis court", "kind": "action", "choices": ACTIONS},
-                   headers={**ORIGIN, "X-Forwarded-For": "203.0.113.8"})
-    assert other.status_code == 200
+    codes = [c.post("/api/decide", json={"app": f"app{i}", "question": "show me the tennis court", "kind": "action", "choices": ACTIONS},
+                    headers={**ORIGIN, "X-Forwarded-For": f"10.0.0.{i % 2}, 203.0.113.7"}).status_code for i in range(6)]
+    assert codes == [200] * 6
 
 
 def test_the_type_resolver_spends_from_its_own_bucket(store):

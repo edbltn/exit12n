@@ -275,5 +275,32 @@ def test_photos_have_limits_of_their_own():
     from hold_back_a_flood import DEFAULT_RULES, PHOTO_READS, PHOTO_UPLOADS
     assert PHOTO_UPLOADS("PUT", "/api/submissions/abc12345/photo", "http") and not PHOTO_UPLOADS("PUT", "/api/submissions/abc12345", "http")
     assert not PHOTO_UPLOADS("GET", "/api/submissions/abc12345/photo", "http") and PHOTO_READS("GET", "/api/submissions/abc12345/photo", "http")
-    up = next(r for r in DEFAULT_RULES if r.name == "photo uploads from one address")
-    assert up.limit <= 30 and up.window_s >= 600     # a handful of photos a person takes on a walk, not a stream
+    up = next(r for r in DEFAULT_RULES if r.name == "photo uploads from everyone")
+    assert up.limit <= 300 and up.window_s >= 3600   # what every address sends together: photos taken on walks, not a stream
+
+
+
+def test_names_and_photos_are_not_limited_by_address():
+    """Eric, 11/22: "on enlève les limites par adresse réseau" (custom names, photos, voice). A workshop on one wifi is
+    one address: the whole room shared one person's budget (60 names and 20 photos in ten minutes). What every address
+    sends together keeps its ceiling, and so do one address's requests and writes."""
+    hb = importlib.import_module("hold_back_a_flood")
+    clock = [0.0]
+    limits = hb.Limits.from_env(clock=lambda: clock[0])
+    room = "198.51.100.7"
+    refused = []
+    for i in range(200):  # a room's ten minutes: 200 names, 100 photos sent, 400 photos read
+        clock[0] = i * 3.0
+        refused.append(limits.check("POST", "/api/resolve-type", "http", room))
+        if i % 2 == 0:
+            refused.append(limits.check("PUT", f"/api/submissions/abc{i:05d}/photo", "http", room))
+        for _ in range(2):
+            refused.append(limits.check("GET", f"/api/submissions/abc{i:05d}/photo", "http", room))
+    assert [r.rule for r in refused if r is not None] == []
+    names = {r.name for r in hb.DEFAULT_RULES}
+    assert not {"names from one address", "photo uploads from one address", "photo reads from one address"} & names
+    assert {"requests from one address", "writes from one address", "names from everyone", "photo uploads from everyone", "photo reads from everyone"} <= names
+    # the ceiling on what everyone sends together still refuses: the 601st name of the hour
+    clock[0] = 10_000.0
+    over = [limits.check("POST", "/api/resolve-type", "http", f"203.0.113.{i % 250}") for i in range(601)]
+    assert over[599] is None and over[600] is not None and over[600].rule == "names from everyone"
