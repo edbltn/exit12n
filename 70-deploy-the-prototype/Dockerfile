@@ -9,6 +9,8 @@ COPY 00-set-up/05-find-numbered-modules.py 00-set-up/
 COPY 40-vote-on-proposals 40-vote-on-proposals
 # the voice indexes POST /api/decide/place walks (65-speak-to-the-map/data/[<area>/]voice-index.json)
 COPY 65-speak-to-the-map 65-speak-to-the-map
+# every area's own types, which the voice index of kinds (40-vote-on-proposals/58) reads beside the catalogue
+COPY 10-fetch-the-ground 10-fetch-the-ground
 # The numbered-module import hook, as 00-start-everything.sh installs it in the venv: `import serve_the_votes`
 # finds 40-vote-on-proposals/50-serve-the-votes.py.
 RUN echo "import runpy; runpy.run_path('/app/00-set-up/05-find-numbered-modules.py')" \
