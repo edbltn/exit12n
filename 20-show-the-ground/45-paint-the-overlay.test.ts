@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { GROUND_LAYERS, dirtyBox, groundLayerBytes, layerCap, layerSize, needsRepaint, type Bounds, type Painted } from "./45-paint-the-overlay";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RGBAFormat, RedFormat } from "three";
+import { GROUND_LAYERS, Overlay, dirtyBox, groundLayerBytes, layerCap, layerSize, needsRepaint, type Bounds, type Painted } from "./45-paint-the-overlay";
 
 describe("layerCap: how big an overlay layer may be on this device", () => {
   it("keeps 4096 px on a desktop with a fine pointer", () => {
@@ -71,7 +72,28 @@ describe("GROUND_LAYERS: the canvases every ground material reads", () => {
     // Exit 12N's rectangle (2026-11-21): the overlay 1,233 × 1,428 m, the inner grid 1,115 × 1,424 m
     const overlay: Bounds = [-739, -1179, 494, 249], fine: Bounds = [-700, -1177, 415, 247];
     const phone = groundLayerBytes(overlay, fine, 2048), desk = groundLayerBytes(overlay, fine, 4096);
-    expect(phone.reduce((n, l) => n + l.bytes, 0)).toBe(2 * 1768 * 2048 * 4 + 2 * 1604 * 2048 * 4);
+    // the cut mask is one byte a pixel (the shaders read whether the ground is cut there, nothing else)
+    expect(phone.reduce((n, l) => n + l.bytes, 0)).toBe(2 * 1768 * 2048 * 4 + 1604 * 2048 * 4 + 1604 * 2048);
+    expect(phone.find((l) => l.name === "cut")!.bytes).toBe(1604 * 2048);
     expect(desk.find((l) => l.name === "drawings")!.width).toBe(3207);
+  });
+});
+
+describe("Overlay.layer: the canvas and its texture", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const stubCanvas = () => vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({}) }) });
+  it("uploads the cut mask as one channel, premultiplied so its red is the paint's own cover (a quarter of the bytes)", () => {
+    stubCanvas();
+    const cut = new Overlay([0, 0, 1000, 2000], 2048).layer("cut", 4096);
+    expect(cut.texture.format).toBe(RedFormat);
+    expect(cut.texture.premultiplyAlpha).toBe(true);
+    expect(cut.texture.generateMipmaps).toBe(false);
+    expect([cut.canvas.width, cut.canvas.height]).toEqual([1024, 2048]);
+  });
+  it("keeps the painted layers in colour", () => {
+    stubCanvas();
+    const drawings = new Overlay([0, 0, 1000, 2000], 2048).layer("drawings", 4096);
+    expect(drawings.texture.format).toBe(RGBAFormat);
+    expect(drawings.texture.premultiplyAlpha).toBe(false);
   });
 });

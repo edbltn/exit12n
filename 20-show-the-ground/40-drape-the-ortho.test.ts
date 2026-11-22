@@ -47,6 +47,11 @@ it("reads no heat layer: nothing paints one since the hotspots went (2026-11-21)
   expect(mat.fragmentShader).not.toContain("uHeat");
 });
 
+it("reads the cut mask's one channel", () => {
+  const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0, 0, 1, 1] });
+  expect(mat.fragmentShader).toContain("texture2D(uCut, uv).r > 0.5");
+});
+
 it("keeps terrain faces unchanged on Exit 12N and Riverside", () => {
   const mat = terrainMaterial("data/ortho-web.jpg", { shared: {} as Shared, uvBounds: [0, 0, 1, 1] });
   expect(mat.fragmentShader).not.toContain("cutEdgeWall");

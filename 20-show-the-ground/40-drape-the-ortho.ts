@@ -131,12 +131,13 @@ vec3 applyOverlay(vec3 col, vec3 world) {
   else col = blendLayer(col, uDrawWide, uv);
   return col;
 }
-// Whether the ground here lies under a placed solid object's base or pad (the cut mask over the inner grid; its paint
-// is the base shrunk 0.1 m, so the half-cover contour stays inside the object): the terrain and the streets discard it.
+// Whether the ground here lies under a placed solid object's base or pad (the cut mask over the inner grid, one
+// channel: its paint's cover; the paint is the base shrunk 0.1 m, so the half-cover contour stays inside the object):
+// the terrain and the streets discard it.
 bool underSolid(vec3 world) {
   vec2 uv = (localOf(world) - uCutBounds.xy) / (uCutBounds.zw - uCutBounds.xy);
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
-  return texture2D(uCut, uv).a > 0.5;
+  return texture2D(uCut, uv).r > 0.5;
 }
 // The exact signed distance (negative inside, even-odd) to count of the outline segments from start.
 float exactSigned(vec2 p, int start, int count) {
