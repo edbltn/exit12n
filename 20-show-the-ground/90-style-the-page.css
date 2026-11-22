@@ -1,32 +1,64 @@
-/* City Edit's look, copied token for token from client-react/src/styles/globals.css
-   (monospace "terminal" plates over the map, square corners, cyan for / red against).
-   See BORROWED.md. */
+/* City Edit's look (monospace "terminal" plates over the map, square corners), first copied from
+   client-react/src/styles/globals.css: see BORROWED.md.
+
+   ── the tokens ── Every named value of the look is set in this block and nowhere else (Eric, 2026-11-21: "clean the
+   styling / make things consistent"); 89-keep-to-the-tokens.ts holds the three stylesheets to them, so a size, a
+   colour, a corner or a shadow of its own fails its test. The panes' system named most of them (79); its names stand. */
 :root {
+  /* type: one typeface, four sizes, two weights */
   --font-main: "Red Hat Mono", "Courier New", Courier, monospace;
-  --font-display: 22px; --font-heading: 18px; --font-body: 15px; --font-secondary: 13px; --font-caption: 11px;
-  --weight-body: 400; --weight-medium: 500; --weight-strong: 600; --weight-heavy: 700;
+  --type-display: 22px;   /* the vote's count, nothing else */
+  --type-title: 18px;     /* a view's title */
+  --type-body: 15px;      /* rows, names, sentences, buttons, fields, notices */
+  --type-quiet: 11px;     /* section labels, explanations, units, the place's name */
+  --weight-body: 400; --weight-strong: 600;
+  /* ink: black, white and greys, and the one accent (links and a view's primary action) */
   --paper: #0d0d0d; --ink: #d4d4d4; --ink-strong: #ffffff;
-  --hairline: rgba(212, 212, 212, .2); --hover-bg: rgba(212, 212, 212, .06); --hover-bg-strong: rgba(212, 212, 212, .12);
-  --selection: #ffffff; --marker-outline: rgba(0, 0, 0, .72); --notice-alert: #C4841D;
-  --color-start: #00C4D4; --color-start-wash: rgba(0, 196, 212, .15);
-  --color-end: #DC343B; --color-end-wash: rgba(220, 52, 59, .15);
+  --ink-quiet: color-mix(in srgb, var(--ink) 80%, transparent);   /* 62 % was 2.8:1 over a pale ground through the see-through plate */
   --accent: #E0A23A;
-  /* Proposal families (40-vote-on-proposals/proposal-families.json): one hue each, 30° apart from the bike-lane green; types step in lightness. */
-  --family-food: hsl(29 72% 50%); --family-walking: hsl(59 72% 50%); --family-greening: hsl(89 72% 50%); --family-cycling: hsl(149 72% 50%);
-  --family-nature: hsl(179 72% 50%); --family-access: hsl(209 72% 50%); --family-art: hsl(239 72% 50%); --family-sitting: hsl(269 72% 50%);
-  --family-play: hsl(299 72% 50%); --family-traffic: hsl(359 72% 50%); --family-other: hsl(0 0% 62%);
+  --vote-for: var(--accent); --vote-against: var(--ink-strong);   /* the vote: + is the view's primary action, − is plain (say the word and two colours come back here) */
+  --dim: .45;             /* what cannot be pressed now */
+  /* the one plate over the map: its background, its blur and its line. The line is every control's border too */
   --plate-tint: color-mix(in srgb, var(--paper) 92%, var(--ink));
   --plate-bg: color-mix(in srgb, var(--plate-tint) 72%, transparent);
   --plate-blur: blur(18px) saturate(1.25);
   --plate-line: color-mix(in srgb, var(--ink) 26%, transparent);
-  --plate-sheen: rgba(255, 255, 255, .07);
-  --plate-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .08);
+  --hover-bg: color-mix(in srgb, var(--ink) 6%, transparent);
+  --veil: color-mix(in srgb, var(--paper) 55%, transparent);     /* the page behind the are-you-sure pop-up */
+  /* marks drawn over the map itself, which must read on any ground: black with a white halo, and the pins' dark edge */
+  --map-ink: #000000; --map-halo: #ffffff; --marker-outline: rgba(0, 0, 0, .72);
+  /* space: 4, 8, 12, 16, 20, 24 */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
-  --control-height: 44px; --bar-control: 44px; --bar-radius: 4px; --bar-icon: 18px; --control-compact: 32px; --font-title: 15px; --label-column: 56px; --float-gutter: 10px; --scale-strip: 30px; --panel-rail: 380px; --map-control-cell: 28px; --tool-size: 22px;
-  --heat-gradient: linear-gradient(90deg, rgb(92,118,250), rgb(74,84,190) 18%, rgb(96,56,120) 25%, rgb(196,96,56) 51%, rgb(232,154,54) 74%, rgb(250,214,120) 89%, rgb(252,240,203));
+  /* controls: one corner, the bar's square for every button (71 sets it from the screen's width: 32 to 35), one icon box and stroke */
+  --pane-radius: 4px;
+  --bar-square: 32px; --bar-gap: 4px;
+  --bar-icon: 18px; --icon-stroke: 1.5px;
+  /* the panes' measures (79): the window's inner edge, a row's height, the gap between two sections */
+  --pane-inset: var(--space-2); --pane-row: var(--control-compact); --pane-gap: var(--space-4);
+  --control-height: 44px; --control-compact: 32px; --bar-control: 44px;
+  --float-gutter: 10px; --scale-strip: 30px; --panel-rail: 380px;
   --z-map: 1; --z-overlay: 100; --z-chrome: 600; --z-dropdown: 700; --z-modal: 1000;
 }
-@media (pointer: coarse) { :root { --control-compact: 44px; } }
+/* a finger: the type one step down (Eric, 2026-11-21: "make the fonts smaller": a title 18 to 16, quiet 14 to 12, body 15), rows and
+   targets taller. What is typed stays 16 (below), so iOS does not zoom into a field */
+@media (pointer: coarse) { :root { --type-title: 16px; --type-quiet: 12px; --control-height: 52px; --control-compact: 48px; } }
+/* Riverside's own chrome (the area without the one bar) keeps the denser sizes and the two vote colours it was drawn
+   with, as its values of the same names: take this block out and it wears Exit 12N's */
+body:not([data-one-bar]) { --type-display: 24px; --type-title: 15px; --type-body: 13px; --type-quiet: 11px; --vote-for: #00C4D4; --vote-against: #DC343B; }
+@media (pointer: coarse) { body:not([data-one-bar]) { --type-body: 16px; --type-quiet: 14px; } }
+/* going: the names the rules below still use until each view is brought to the tokens (then this block goes) */
+:root {
+  --font-display: 22px; --font-heading: 18px; --font-body: 15px; --font-secondary: 13px; --font-caption: 11px; --font-title: 15px;
+  --weight-medium: 500; --weight-heavy: 700;
+  --hairline: rgba(212, 212, 212, .2); --hover-bg-strong: rgba(212, 212, 212, .12);
+  --selection: #ffffff; --notice-alert: #C4841D;
+  --color-start: #00C4D4; --color-start-wash: rgba(0, 196, 212, .15);
+  --color-end: #DC343B; --color-end-wash: rgba(220, 52, 59, .15);
+  --plate-sheen: rgba(255, 255, 255, .07);
+  --plate-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .08);
+  --bar-radius: 4px; --label-column: 56px; --map-control-cell: 28px; --tool-size: 22px;
+}
+@media (pointer: coarse) { :root { --font-secondary: 16px; --font-caption: 14px; } }
 
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main);
   -webkit-user-select: none; user-select: none; }
@@ -680,7 +712,6 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 /* On a phone the page is used on a walk, by people over 65 and by teenagers (Harrison, RPC:SH 29:26): larger controls and
    words, and "Place here" as wide as the screen. The same for every area: it follows the device's
    pointer, not the area (2026-11-15: one interface for both sites). */
-@media (pointer: coarse) { body { --control-height: 52px; --control-compact: 48px; --font-secondary: 16px; --font-caption: 14px; } }
 .tool.here { border-color: var(--accent); background: var(--plate-bg); color: var(--accent); justify-content: center; }
 .tool.here:hover { background: var(--plate-tint); }
 .caption.help { margin: 6px 0; line-height: 1.45; }
@@ -935,7 +966,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
    is a worded row of the hamburger, in three groups a gap apart. On the map: one cluster, bottom right, clear of the
    panel, and one line at its foot. One style for the bar and the cluster: 44 px high, 18 px icons, 8 px apart, 4 px
    corners, one border, one pressed state. */
-body[data-one-bar] { --bar-cap: 390px; --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; }
+body[data-one-bar] { --bar-cap: 390px; --bar-logo-w: 52px; --bar-logo-h: 29px; }
 body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
 body[data-one-bar] .one-bar .logo, body[data-one-bar] .one-bar .bar-control { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box; min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0 var(--space-3); overflow: hidden; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -1054,7 +1085,6 @@ body[data-one-bar] .panel-view li:has(> .admin-trash) > :is(.top-row, .member-op
    Undo, Redo, the person. Row 2: grab, pointer, the microphone, the eye, then Add: a rectangle over the last two columns, so
    both rows end flush at the person's right edge. The wrappers the steps render into stand
    aside (display: contents), so every control is a cell of the grid and every gap, across and down, is the one gap. */
-body[data-one-bar] { --bar-square: 32px; }
 body[data-one-bar] .toolbar.one-bar { display: grid; grid-template-columns: var(--bar-logo-w) repeat(6, var(--bar-square)); grid-template-rows: repeat(2, var(--bar-square)); gap: var(--bar-gap); justify-content: start; align-items: stretch; width: min(var(--bar-cap), calc(100vw - 2 * var(--float-gutter))); height: auto; padding: 8px; box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar[data-finalized="false"] { visibility: hidden; pointer-events: none; }
 body[data-one-bar] .one-bar .logo { display: none; }

@@ -93,9 +93,9 @@ describe("the sheet's top and the gap between sections", () => {
     }
   });
   it("puts 16 px (--space-4, one step under 24) between two sections, still more than 0 between two rows", () => {
-    expect(panes).toMatch(/--pane-gap: var\(--space-4\)/);
+    expect(css).toMatch(/--pane-gap: var\(--space-4\)/);   // the panes' measures are tokens of the page's one block
     expect(css).toMatch(/--space-4: 16px/);
-    expect(panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
+    expect(css + panes).not.toMatch(/--pane-gap: var\(--space-6\)/);
   });
 });
 

@@ -3,25 +3,10 @@
    line, the close at the far end), sections (a quiet label, 24 px before each, none between its rows), five rows of one
    layout (a lead, the words, a trail), and controls, the only things with a line round them. One typeface, four sizes,
    three inks, one accent (links and a view's primary action); no cards, shadows, tints or lines between sections. The
-   family swatches are data and stay. Every size and space is a token of 90-style-the-page.css. */
-.pane, #rail[data-panel], #notice-strip {
-  /* one type scale: four sizes, each a token the page already has */
-  --type-display: var(--font-display);   /* 22: the vote's count, nothing else */
-  --type-title: var(--font-heading);     /* 18: a view's title */
-  --type-body: var(--font-body);         /* 15 (16 under a finger): rows, names, sentences, buttons, fields */
-  --type-quiet: var(--font-caption);     /* 11 (14 under a finger): section labels, explanations, units, the place's name */
-  /* three inks: --ink-strong, --ink and this */
-  --ink-quiet: color-mix(in srgb, var(--ink) 80%, transparent);   /* 62 % was 2.8:1 over a pale ground through the see-through plate */
-  /* one spacing scale: --space-1, 2, 3, 4 and 6 (4, 8, 12, 16, 24) */
-  --pane-inset: var(--space-2);          /* the bar's own padding: the title stands under the logo's left edge */
-  --pane-row: var(--control-compact);    /* 32 (48 under a finger) */
-  --pane-gap: var(--space-4);            /* between two sections: 16 (24 before 2026-11-21), against 0 between two rows */
-  --pane-radius: 4px;                    /* the bar's corner, on every control */
-}
-/* a finger's type, one step down from the 16 / 14 the page gives under a finger (Eric, 2026-11-21: "make the fonts smaller"):
-   body 16 to 15 (the desk's own --font-body), quiet 14 to 12, a view's title 18 to 16; the vote's count stays 22. Inputs
-   stay 16 (90's max(16px, 1em), so iOS does not zoom on focus) and a row is still --pane-row, 48. */
-@media (pointer: coarse) { .pane, #rail[data-panel], #notice-strip { --type-body: var(--font-body); --type-quiet: 12px; --type-title: var(--font-secondary); } }
+   family swatches are data and stay. Every size, ink and space is a token, set in the one block at the top of
+   90-style-the-page.css: the four type sizes (--type-display, --type-title, --type-body, --type-quiet; a finger's title
+   and quiet one step down), the three inks (--ink-strong, --ink, --ink-quiet), the spaces (--space-1 to 6), and the
+   panes' own sizes (--pane-inset, --pane-row, --pane-gap, --pane-radius). */
 #rail[data-panel], #rail[data-panel] .card { font-size: var(--type-body); line-height: 1.4; }
 /* ── nothing scrolls sideways (Eric, 2026-11-21): the window and the sheet hold overflow-x hidden as the last line of
    defence; the rule that keeps a row inside is below: its words take what its fixed parts leave and are cut with an
@@ -101,7 +86,6 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
 .pane-actions .btn { flex: none; }
 /* every button of the proposal view is the bar's square (71 sets --bar-square on the bar, 81 hands it on to the window; 32 px until it does) */
-#rail[data-panel] { --bar-square: 32px; }
 #rail[data-panel] :is(.pane-vote, .pane-actions) .btn { box-sizing: border-box; flex: none; width: var(--bar-square); min-width: var(--bar-square); height: var(--bar-square); min-height: 0; padding: 0; }
 #rail[data-panel] :is(.pane-vote, .pane-actions) .btn svg { width: var(--bar-icon); height: var(--bar-icon); }
 #card-details-button svg { transition: transform .15s; }
