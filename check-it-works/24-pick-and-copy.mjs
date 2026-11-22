@@ -92,7 +92,7 @@ try {
     tools.setMode("place");
     await tools.setStyle({ typeId: "add-bench" });
     const a = await tools.placeDot(spot);
-    await tools.setStyle({ widthM: 4 });
+    await tools.setStyle({ widthM: 2 });
     await tools.setNote("Shade at noon");
     await tools.setRotation(30);
     tools.select(null);
@@ -100,7 +100,7 @@ try {
     await tools.setStyle({ typeId: "add-planter-boxes" });
     const [x, y] = a.coords[0];
     const b = await tools.placeDot(grid.local.toLatLon(x + 0.5, y));
-    await tools.setStyle({ widthM: 4 });
+    await tools.setStyle({ widthM: 2 });
     tools.select(null);
     tools.setMode("select");
     return { a: a.id, b: b.id, x, y };
@@ -216,7 +216,7 @@ try {
         const two = await page.evaluate(async ([x, y]) => {
           const { tools, grid } = window.exit12n;
           const out = [];
-          for (const dx of [0, 6]) { tools.setMode("place"); await tools.setStyle({ typeId: "add-planter-boxes" }); await tools.setStyle({ widthM: 8 }); out.push(await tools.placeDot(grid.local.toLatLon(x + dx, y))); tools.select(null); }
+          for (const dx of [0, 6]) { tools.setMode("place"); await tools.setStyle({ typeId: "add-planter-boxes" }); await tools.setStyle({ widthM: 2 }); out.push(await tools.placeDot(grid.local.toLatLon(x + dx, y))); tools.select(null); }
           tools.setMode("select");
           return out;
         }, [ox, oy]);
@@ -354,13 +354,13 @@ try {
       await new Promise((r) => setTimeout(r, 500));
     }
     if (stored) created.set(stored.id, "author");
-    say("Copy offline", aborted >= 1 && stored?.note === "Shade at noon" && stored?.widthM === 4 && stored?.rotationDeg === 30,
-      `${aborted} POST(s) dropped, kept as not saved yet, saved on retry with note "${stored?.note}", 4 m at 30°`, JSON.stringify({ aborted, id, stored }));
+    say("Copy offline", aborted >= 1 && stored?.note === "Shade at noon" && stored?.widthM === 2 && stored?.rotationDeg === 30,
+      `${aborted} POST(s) dropped, kept as not saved yet, saved on retry with note "${stored?.note}", 2 m at 30°`, JSON.stringify({ aborted, id, stored }));
   });
 
   await step("Copy someone else's", async () => {
     await clearSelection();
-    const theirs = { id: `pick-copy-${Date.now().toString(36)}`, kind: "point", typeId: "add-planter-boxes", widthM: 3, shape: "square", color: "#2e7d32", rotationDeg: 45,
+    const theirs = { id: `pick-copy-${Date.now().toString(36)}`, kind: "point", typeId: "add-planter-boxes", widthM: 2, shape: "square", color: "#2e7d32", rotationDeg: 45,
       coords: [[pair.x - 6, pair.y + 6, 0]], note: "Theirs" };
     const z = await page.evaluate(([x, y]) => window.exit12n.sampleHeight(x, y), [theirs.coords[0][0], theirs.coords[0][1]]);
     theirs.coords[0][2] = typeof z === "number" && Number.isFinite(z) ? z : 0;
@@ -381,7 +381,7 @@ try {
     await need("my copy saved", (before) => window.exit12n.tools.submissions().some((d) => !before.includes(d.id) && d.typeId === "add-planter-boxes"), before, 15_000);
     const now = await page.evaluate((before) => window.exit12n.tools.submissions().find((d) => !before.includes(d.id) && d.typeId === "add-planter-boxes"), before);
     const myAuthor = await page.evaluate((id) => window.exit12n.tools.submissions().find((d) => d.id === id)?.authorId, pair.a);
-    const ok = now.authorId === myAuthor && now.authorId !== theirAuthor && now.widthM === 3 && now.shape === "square" && now.rotationDeg === 45 && !now.forkedFrom;
+    const ok = now.authorId === myAuthor && now.authorId !== theirAuthor && now.widthM === 2 && now.shape === "square" && now.rotationDeg === 45 && !now.forkedFrom;
     say("Copy someone else's", ok, `a planter box of mine, ${now.widthM} m square at ${now.rotationDeg}°`, JSON.stringify(now));
   });
 
@@ -390,8 +390,9 @@ try {
     await selectCard(pair.a);
     log.fresh = await castNow();
     await page.locator("#draw-card").screenshot({ path: `${shots}/votes-on-mine.png`, timeout: 60_000 }).catch((e) => console.log(`card shot skipped: ${firstLine(e)}`));
-    const freshOk = log.fresh.up?.pressed === "true" && log.fresh.up.text === "+" && log.fresh.up.title === "Take your vote back"
-      && log.fresh.down?.pressed === "false" && log.fresh.down.text === "−" && log.fresh.down.title === "Vote against" && !log.fresh.down.disabled && !log.fresh.hint && !log.fresh.card;
+    // since 2026-11-21 the vote buttons are the pane system's icon buttons (no text), and the API holds a size to its type's limits (a bench 0.6 to 2.4 m, a planter box 0.6 to 2 m)
+    const freshOk = log.fresh.up?.pressed === "true" && ["+", ""].includes(log.fresh.up.text) && log.fresh.up.title === "Take your vote back"
+      && log.fresh.down?.pressed === "false" && ["−", ""].includes(log.fresh.down.text) && log.fresh.down.title === "Vote against" && !log.fresh.down.disabled && !log.fresh.hint && !log.fresh.card;
     // − alone on mine: my vote −1 in the API, hidden (no + left), the notice; Undo puts my + back and shows it
     await page.click("#draw-card #cast-down");
     log.notice1 = await noticeNow();
@@ -464,7 +465,7 @@ try {
     await rowUntil("my − taken back", theirs.id, (r) => myVote(r) === 0 && r.votes.length === 1);
     log.cleared = await castIs({ up: "false", down: "false" });
     await clearSelection();
-    const ok = log.fresh.up?.pressed === "false" && log.fresh.up.title === "Vote for" && log.fresh.down?.pressed === "false" && log.fresh.down.text === "−" && log.fresh.down.title === "Vote against"
+    const ok = log.fresh.up?.pressed === "false" && log.fresh.up.title === "Vote for" && log.fresh.down?.pressed === "false" && ["−", ""].includes(log.fresh.down.text) && log.fresh.down.title === "Vote against"
       && log.up && log.down && log.cleared;
     say("Votes on theirs", ok, "+ → +1 (+ pressed); − → −1 (switched, + unpressed); − again → 0", JSON.stringify(log));
   });

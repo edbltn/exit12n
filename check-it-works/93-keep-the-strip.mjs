@@ -35,7 +35,7 @@ console.log(`${new Date().toISOString()} 93-keep-the-strip started`);
 const read = (page) => page.evaluate(() => {
   const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height } : null; };
   const strip = document.getElementById("notice-strip"), rail = document.getElementById("rail");
-  const rows = [...document.querySelectorAll("#strip-notices > *")].filter((e) => !e.hidden).sort((a, b) => Number(a.style.order) - Number(b.style.order)).map((e) => ({ id: e.id, text: e.textContent.trim(), lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || "20")), h: e.getBoundingClientRect().height, box: box(e) }));
+  const rows = [...document.querySelectorAll("#strip-notices > *")].filter((e) => !e.hidden).sort((a, b) => Number(a.style.order) - Number(b.style.order)).map((e) => ({ id: e.id, text: e.textContent.trim(), lines: (() => { /* the text's own lines (a row has a 32 px minimum for its Undo button since 2026-11-21): the distinct tops of the text nodes' boxes */ const tops = new Set(); const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.trim()) continue; const r = document.createRange(); r.selectNodeContents(n); for (const q of r.getClientRects()) if (q.width > 0) tops.add(Math.round(q.top / 4)); } return tops.size; })(), h: e.getBoundingClientRect().height, box: box(e) }));
   const sug = document.getElementById("suggestions");
   return {
     strip: strip && !strip.hidden ? box(strip) : null, bar: box(document.getElementById("toolbar")), rail: rail && !rail.dataset.closed ? box(rail) : null, canvas: box(document.querySelector("#scene canvas")),
@@ -91,6 +91,9 @@ for (const w of widths) {
       const { lat, lon } = grid.local.toLatLon(-60, -80); return (await tools.placeDot({ lat, lon })).id;
     });
     created.set(mineId, me);
+    // the API names a vote by its voter's storage identity (a hash of the device id), which is the author id of my own proposal
+    const meKey = (await call("/submissions", me, null, "GET")).find((s) => s.id === mineId)?.authorId;
+    const isMe = (v) => v.voterId === me || v.voterId === meKey;
     await until(page, "a suggestion to vote", () => !!document.getElementById("suggest-plus"), null, 30_000);
     await settled(page);
     const v1 = await read(page);
@@ -100,7 +103,8 @@ for (const w of widths) {
     const one = stacked(v1);
     say(one.bad.length === 0, `${kind}: with no notice the suggestion is the strip's one box`, JSON.stringify(one));
     say(!!strip && Math.abs(strip.l - bar.l) < 1.5 && Math.abs(strip.w - bar.w) < 1.5 && strip.t >= bar.b - 1 && strip.t - bar.b <= 12, `${kind}: the strip is as wide as the bar and directly under it`, JSON.stringify({ bar: [bar.l, bar.b, bar.w], strip: strip && [strip.l, strip.t, strip.w] }));
-    say(!!sug?.box && sug.box.h <= 88 && v1.scrollW <= v1.w, `${kind}: the suggestion is a label and one line (${sug?.box?.h} px high)`);
+    // since 2026-11-21 (Eric: the strip looks like a proposal's card) the suggestion is its label, its words on their own line, and the vote row under them
+    say(!!sug?.box && sug.box.h <= 120 && v1.scrollW <= v1.w, `${kind}: the suggestion is a small card, its label, its words and the vote row (${sug?.box?.h} px high)`);
     say(clear(v1.rail, v1.strip) && clear(v1.strip, v1.bar), `${kind}: the window does not touch the strip`, JSON.stringify({ rail: v1.rail && [v1.rail.t, v1.rail.b], strip: v1.strip && [v1.strip.t, v1.strip.b] }));
     if (!phone && v1.rail) say(v1.rail.t >= v1.strip.b + 6 && v1.rail.t <= v1.strip.b + 12, `${kind}: the window starts under the strip, ${Math.round(v1.rail.t - v1.strip.b)} px below it`);
     await shot(page, `${kind}-2-vote`);
@@ -168,14 +172,14 @@ for (const w of widths) {
     await page.evaluate(() => document.getElementById("suggest-plus")?.click());
     await page.waitForTimeout(1500);
     const afterPlus = await proposals();
-    const votedPlus = afterPlus.filter((s) => s.votes.some((v) => v.voterId === me && v.dir === 1));
+    const votedPlus = afterPlus.filter((s) => s.votes.some((v) => isMe(v) && v.dir === 1));
     const second = (await read(page)).suggestion;
     say(votedPlus.length === 1 && (!second || second.text !== first?.text), `${kind}: + cast my + on one proposal and the next suggestion took its place (${first?.text} -> ${second?.text ?? "none"})`, JSON.stringify({ voted: votedPlus.length }));
     if (second?.minus) {
       await page.evaluate(() => document.getElementById("suggest-minus")?.click());
       await page.waitForTimeout(1500);
       const afterMinus = await proposals();
-      say(afterMinus.filter((s) => s.votes.some((v) => v.voterId === me && v.dir === -1)).length === 1, `${kind}: − cast my − on the next one`);
+      say(afterMinus.filter((s) => s.votes.some((v) => isMe(v) && v.dir === -1)).length === 1, `${kind}: − cast my − on the next one`);
     } else say(false, `${kind}: a second vote suggestion to press − on`, JSON.stringify(second));
 
     // the X: it does not come back this session, also after a reload; the next one may

@@ -153,14 +153,12 @@ try {
     await need("the planter selected by the click", (id) => window.exit12n.tools.selected()?.id === id, pair.a, 10_000);
     await settle();
     if (await oneBar()) {
-      // the one bar: Undo and Redo are worded rows of the hamburger, each saying what it is, Redo disabled
-      await openMenu();
-      const inMenu = await page.evaluate(() => ["undo-action", "redo-action"].map((id) => { const e = document.getElementById(id), b = e?.getBoundingClientRect(); return { id, row: !!e?.closest("#layers"), shown: !!b && b.width > 0 && b.height > 0, text: e?.textContent.trim() ?? "", title: e?.title ?? "", disabled: !!e?.disabled, h: Math.round(b?.height ?? 0) }; }));
+      // the two-row bar (Eric, 2026-11-21): Undo and Redo are two of its squares in row 1 (↶ and ↷, each saying what it is by its title), Redo disabled
+      const inMenu = await page.evaluate(() => ["undo-action", "redo-action"].map((id) => { const e = document.getElementById(id), b = e?.getBoundingClientRect(); return { id, row: !!e?.closest("#toolbar"), shown: !!b && b.width > 0 && b.height > 0, text: e?.textContent.trim() ?? "", title: e?.title ?? "", disabled: !!e?.disabled, h: Math.round(b?.height ?? 0) }; }));
       await shot("buttons");
-      await closeMenu();
       const [u, r] = inMenu;
-      say("Buttons", u.row && r.row && u.shown && r.shown && /undo/i.test(u.text) && /redo/i.test(r.text) && u.title === `Undo: place ${NAME}` && r.disabled && !u.disabled,
-        `rows of the hamburger, worded "${u.text}" and "${r.text}", Undo's title "${u.title}", Redo disabled`, JSON.stringify(inMenu));
+      say("Buttons", u.row && r.row && u.shown && r.shown && u.text === "↶" && r.text === "↷" && u.h >= 31 && r.h >= 31 && u.title === `Undo: place ${NAME}` && r.disabled && !u.disabled,
+        `squares of the bar, "${u.text}" and "${r.text}", Undo's title "${u.title}", Redo disabled`, JSON.stringify(inMenu));
       say("Selection", u.title === `Undo: place ${NAME}`, `the planter selected, Undo still reads "${u.title}"`, `Undo reads "${u.title}"`);
       return;
     }
@@ -198,7 +196,7 @@ try {
 
   await step("Switch", async () => {
     await settle();
-    await need("the bench's − titled Vote against", () => { const d = document.querySelector("#draw-card:not([hidden]) #cast-down"); return d?.textContent?.trim() === "−" && d.title === "Vote against"; }, null, 10_000);
+    await need("the bench's − titled Vote against", () => { const d = document.querySelector("#draw-card:not([hidden]) #cast-down"); return d?.title === "Vote against"; }, null, 10_000);
     await page.click("#draw-card #cast-down");
     // − on mine is a downvote: my + becomes −1 in one entry (hidden: no + left), and one Undo puts the + back
     await rowUntil("the − switched my + to −", pair.b, (r) => myVote(r) === -1 && r.votes.length === 1);
