@@ -25,7 +25,7 @@
 // (`setStore`: the memory store is a buffer, not a mode); it is dropped only on a 4xx or when its author withdraws it.
 // A saved drawing whose last + is taken back is hidden from the map (hasSupport), but kept: nothing in the tool
 // deletes from a tap (`withdrawSelected` takes the + back, or with −1 turns it into my − (Eric, 2026-11-04: − is a
-// downvote, on mine too), `undoWithdraw` puts it back within UNDO_MS, `showAgain` later); `removeSelected` stays for
+// downvote, on mine too), `undoWithdraw` puts it back, as the history's Undo does, however long after; `showAgain` when something else came after); `removeSelected` stays for
 // the admin path only.
 //
 // The selection is a set (2026-11-19): a click selects one, a modified click or box toggles (`toggleSelected`, `toggleIds`),
@@ -74,7 +74,9 @@ export interface ToolDeps {
   authorId: string;
   /** The id the store labels this browser's votes with (the counting identity). */
   voterId: string;
-  route(from: LatLon, to: LatLon, widthM?: number): Promise<Leg>;
+  /** `anyway`: where the permitted surface refuses the leg, lay it over the ground alone rather than refuse (every leg
+   *  the tool routes asks for it: a hand never meets "does not fit the permitted surface"). */
+  route(from: LatLon, to: LatLon, widthM?: number, anyway?: boolean): Promise<Leg>;
   /** Local metres of a lat/lon (z from the ground unless given) and back. */
   toXYZ(p: LatLon, z?: number): XYZ;
   toLatLon(p: XYZ): LatLon;
@@ -128,26 +130,23 @@ export function boxHits(subs: Iterable<Submission>, box: ScreenBox, project: (x:
   return out;
 }
 
-/** The name two proposals must share to be "the same kind": a type's id, or for create-your-own its label (trimmed, any
- *  case); an unresolved create-your-own (no label) has none and never matches. */
-function kindKey(s: Pick<Submission, "typeId" | "label">): string | null {
-  if (s.typeId !== CUSTOM_TYPE_ID) return s.typeId;
-  const l = s.label?.trim().toLowerCase();
-  return l ? `${CUSTOM_TYPE_ID}:${l}` : null;
-}
-/** "Vote for this instead": every proposal of the same kind that someone else is for and that lies near my new object:
- *  its footprint overlaps mine or is within one of my own larger sides of it (the gap between their edges, whatever their
- *  shapes and turns, 41), so a bridge placed 14 m from another is asked about it as well as one placed on it. Nearest
- *  first (the gap, then the centres' distance), then the more votes, then the older; the page offers them one at a time. Objects only; one I am already for
- *  is left out. Empty when there is none. */
+/** How near another object must be to be offered a link: the gap between the two footprints' edges, in metres. A new object's
+ *  own larger side counts instead where it is longer (a 15 m bridge is near anything within 15 m), so a 1.8 m bench is not
+ *  offered a link only to what it touches (Eric, 11/21: "I never get a suggestion to link a vote"). */
+export const LINK_NEAR_M = 10;
+/** "Link your vote" / "Vote for this instead": every other person's object that lies near my new object and that someone is
+ *  for: its footprint overlaps mine or is within LINK_NEAR_M of it, or within one of my own larger sides (the gap between
+ *  their edges, whatever their shapes and turns, 41), so a bridge placed 14 m from another is asked about it as well as one
+ *  placed on it. Any kind of object is near enough to link to; the page offers only the same kind to be taken instead
+ *  (`sameKind`). Nearest first (the gap, then the centres' distance), then the more votes, then the older; the page offers
+ *  them one at a time. Objects only; one I am already for is left out. Empty when there is none. */
 export function suggestionsFor(mineSub: Submission, all: Iterable<Submission>, myId: string | readonly string[], now: number): Suggestion[] {
   const me = new Set(typeof myId === "string" ? [myId] : myId);
-  const key = kindKey(mineSub);
-  if (mineSub.kind !== "point" || isChange(mineSub) || key === null || !mineSub.coords[0]) return [];
-  const reach = Math.max(mineSub.widthM, lengthOf(mineSub));
+  if (mineSub.kind !== "point" || isChange(mineSub) || !mineSub.coords[0]) return [];
+  const reach = Math.max(LINK_NEAR_M, mineSub.widthM, lengthOf(mineSub));
   const found: { s: Submission; d: number; apart: number; votes: number }[] = [];
   for (const s of all) {
-    if (s.id === mineSub.id || s.kind !== "point" || isChange(s) || me.has(s.authorId) || !hasSupport(s) || kindKey(s) !== key) continue;
+    if (s.id === mineSub.id || s.kind !== "point" || isChange(s) || me.has(s.authorId) || !hasSupport(s)) continue;
     if (s.votes.some((v) => me.has(v.voterId) && v.dir === 1)) continue;
     const d = footprintGap(mineSub, s);
     if (d > reach) continue;
@@ -254,8 +253,6 @@ function keptHidden(): Set<string> {
 function rememberHidden(ids: ReadonlySet<string>): void {
   try { if (ids.size) globalThis.localStorage?.setItem(HIDDEN_KEY, JSON.stringify([...ids])); else globalThis.localStorage?.removeItem(HIDDEN_KEY); } catch { /* a private window */ }
 }
-/** How long after a withdrawal its Undo still puts the + back. */
-export const UNDO_MS = 5000;
 /** The waits between tries of a save that failed: doubling from the first to the last. */
 export const RETRY_FIRST_MS = 1000, RETRY_MAX_MS = 30000;
 /** A failed save the store will never take (a 4xx but 429: refused, not lost); anything else is tried again. */
@@ -399,7 +396,7 @@ export class DrawingTool {
   private retryWait = RETRY_FIRST_MS;
   private retryingNow = false;
   /** The last + taken back (or the last unsaved drawing dropped), for Undo. */
-  private lastWithdrawn: { sub: Submission; at: number; wasUnsaved: boolean; entry?: Action | null } | null = null;
+  private lastWithdrawn: { sub: Submission; wasUnsaved: boolean; entry?: Action | null } | null = null;
   /** Store writes on their way (a poll that lands meanwhile may carry the old version: 00's refresh waits). */
   private inflight = 0;
   /** The writes, one after another, so a later change never lands before an earlier one. */
@@ -537,12 +534,13 @@ export class DrawingTool {
       }
       case "link": {
         if (!undo) { await this.applyLink(rec.mineId, rec.targetId); return "done"; }
+        // my + goes back on each first and the linked votes come off after, so the object I placed never stands on nothing for a moment
         const ids = [rec.mineId, rec.targetId], had = new Set(rec.had);
-        this.keepJoint(await this.writing(() => this.deps.store.voteJoint(rec.jointId, ids.filter((id) => !had.has(id)), 0)));
         for (let i = 0; i < ids.length; i++) {
           const id = ids[i]!;
           this.subs.set(id, await this.writing(() => this.deps.store.vote(id, this.deps.voterId, rec.before[i]! as -1 | 0 | 1)));
         }
+        this.keepJoint(await this.writing(() => this.deps.store.voteJoint(rec.jointId, ids.filter((id) => !had.has(id)), 0)));
         this.refreshLinkedSupport();
         this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
         return "done";
@@ -662,7 +660,7 @@ export class DrawingTool {
     await Promise.all(idx.map(async (i) => {
       const a = waypoints[i], b = waypoints[i + 1];
       if (!a || !b) return;
-      const leg = await this.deps.route(a, b, widthM);
+      const leg = await this.deps.route(a, b, widthM, true);
       legs[i] = leg; this.routeStats.legs++; this.routeStats.totalMs += leg.ms;
     }));
     const out = legs.slice(0, waypoints.length - 1);
@@ -1033,7 +1031,7 @@ export class DrawingTool {
   /** Take my + back from the selection (`dir` 0), or switch it to my − (`dir` −1, the card's − on mine: one vote
    *  through the store, one entry whose undo puts the + back): with no + left on it the drawing is hidden (kept in
    *  the store) and unselected; with others still for it only my vote changes. A drawing not saved yet is dropped
-   *  here, with no store call. Either way Undo (undoWithdraw) puts the + back for UNDO_MS. Null when nothing of mine
+   *  here, with no store call. Either way Undo puts the + back, whenever it is pressed while this is the step to undo: it is an entry of the history (the bar's Undo and the notice's shortcut, `undoWithdraw`, are one). Null when nothing of mine
    *  is selected. The map shows it at once as it will stand (a slow answer left it selected and shown for seconds); a
    *  store that refuses puts it back as it was, selected again if nothing else is. */
   async withdrawSelected(dir: 0 | -1 = 0): Promise<Submission | null> {
@@ -1055,7 +1053,7 @@ export class DrawingTool {
   private async withdraw(sel: Submission, dir: 0 | -1 = 0): Promise<Submission | null> {
     if (this.pending.has(sel.id)) {
       // the notice's Undo is for this viewer's own −, not an undo or redo replaying one
-      if (!this.history.replaying) this.lastWithdrawn = { sub: sel, at: Date.now(), wasUnsaved: true };
+      if (!this.history.replaying) this.lastWithdrawn = { sub: sel, wasUnsaved: true };
       this.discardPending(sel.id);
       return sel;
     }
@@ -1063,7 +1061,7 @@ export class DrawingTool {
     this.subs.set(sel.id, without);
     if (!hasSupport(without) && this.selectedId === sel.id) this.setSelection(null);
     // Undo works from now (the notice shows before the store answers): its + is written after this withdrawal
-    const mark = { sub: sel, at: Date.now(), wasUnsaved: false };
+    const mark = { sub: sel, wasUnsaved: false };
     if (!this.history.replaying) this.lastWithdrawn = mark;
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
     let saved: Submission;
@@ -1080,10 +1078,11 @@ export class DrawingTool {
     this.deps.onChange({ paint: true, chrome: true, submissions: true });
     return saved;
   }
-  /** Put back the + just taken (or the unsaved drawing just dropped), within UNDO_MS; false when there is nothing to undo. */
+  /** Put back the + just taken (or the unsaved drawing just dropped); false when something was done after it (the
+   *  history's Undo goes back in order) or there is nothing to undo. No time limit (Eric, 11/21). */
   async undoWithdraw(): Promise<boolean> {
     const w = this.lastWithdrawn;
-    if (!w || Date.now() - w.at > UNDO_MS) return false;
+    if (!w) return false;
     this.lastWithdrawn = null;
     // the history's own undo, while the withdrawal is still the last action (the notice's Undo and ↶ are one)
     if (w.entry !== undefined) {
@@ -1399,7 +1398,10 @@ export class DrawingTool {
     if (i >= 0) this.jointList[i] = j; else this.jointList.push(j);
     this.refreshLinkedSupport();
   }
-  /** Link both votes in one write, preserving the former votes for Undo. */
+  /** Link both votes in one write, preserving the former votes for Undo (the one write also withdraws my separate + on each: the
+   *  API deletes my direct votes in the same transaction that casts the joint ones, the turn does not move), then select the
+   *  two, mine first, as a click on the linked proposal would: the page opens the linked view on two selected ids (Eric, 11/21:
+   *  "selecting the two objects, and opening that linked proposal"). A link that fails selects nothing. */
   async linkVote(mineId: string, targetId: string): Promise<void> {
     const link = this.deps.store.link;
     if (!link) throw new Error("Linking votes needs an updated votes API");
@@ -1411,6 +1413,13 @@ export class DrawingTool {
     const done = this.applyLink(mineId, targetId);
     this.rememberWrite(done, "link your votes", (result) => ({ t: "link", mineId, targetId, jointId: result.joint.id, had: [...had], before }), { kind: "joint-vote", ids });
     await done;
+    this.setSelectionTo(ids);
+  }
+  /** The offer's other answer (Eric, 11/21: "downvote downvotes the existing proposal, and selects that one"): my − on the proposal
+   *  it was placed on or near, one step of the history (Undo takes it off), then that proposal alone selected, which opens its view. */
+  async downvoteNearby(targetId: string): Promise<void> {
+    await this.voteOn(targetId, -1);
+    this.selectIds([targetId]);
   }
   /** The one write of a link: both votes tied to each other; the suggestion it answers goes. */
   private async applyLink(mineId: string, targetId: string) {

@@ -93,6 +93,22 @@ def test_link_replaces_my_direct_vote_atomically_and_preserves_zero_vote_proposa
     assert c.get('/api/joints').json() == [data['joint']]
 
 
+def test_link_never_withdraws_the_object_i_placed_and_leaves_it_at_0_plus_1_linked(client):
+    """Eric, 11/21: linking unvotes but recasts it as a linked vote, as one operation, so the placed object is never removed."""
+    c, api = client
+    mine = c.post('/api/submissions', json=SUB, headers=A).json()
+    c.post('/api/submissions', json={**SUB, 'id': 'proposal-0002'}, headers=B)
+    me = c.get('/api/me', headers=A).json()
+    assert 'proposal-0001' in me.get('placementIds', ['proposal-0001'])
+    result = c.post('/api/submissions/proposal-0001/link', json={'target': 'proposal-0002'}, headers=A).json()
+    row = next(r for r in c.get('/api/submissions').json() if r['id'] == 'proposal-0001')
+    assert row == result['mine']
+    assert row['votes'] == [] and row['conditionalVotes'] == 1          # 0 direct, 1 linked: it stands, listed
+    after = c.get('/api/me', headers=A).json()
+    assert after['phase'] == me['phase']                                  # no turn spent, none given back
+    assert after.get('placementIds') == me.get('placementIds')            # still my placement: not withdrawn
+
+
 @pytest.mark.parametrize('target,headers,status', [('missing', A, 404), ('proposal-0001', A, 400), ('proposal-0002', B, 409)])
 def test_link_guards_are_atomic(client, target, headers, status):
     c, api = client

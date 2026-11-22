@@ -57,6 +57,7 @@ interface PanelTools {
   voteJoint?(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void>;
   joints?(): readonly Joint[];
   takeInstead?(mineId: string, targetId: string): Promise<void>;
+  downvoteNearby?(targetId: string): Promise<void>;
   dismissSuggestion?(): void;
   /** Keep mine on a placement's offer: the next proposal near it is offered in its place (nearest first), or the offer ends. */
   nextSuggestion?(): void;
@@ -486,7 +487,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // the list of every proposal leaves the menu for the view that owns it (Eric, 2026-11-21): a section of Top proposals (55 fills the slot)
   shell.hosts.top.appendChild(chrome.viewSlots.proposals);
   const colour = (s: Submission) => typeColor(s.typeId);
-  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId });
+  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId, linked: Math.max(1, tools.topMap?.()?.inherited[s.id] ?? 0) });
   const report = (e: unknown, what: string) => app.report(e, what);
 
   function renderTop(): void {
@@ -581,7 +582,7 @@ function wireThePanel(w: PanelWiring): Visits {
       dismiss: (s, list) => {
         dismissed.add(s.id);
         // a placement's nearby offer goes with the last of its answers (the X on the offer is "keep mine")
-        if ((s.kind === "vote-identical-instead" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "vote-identical-instead" || x.kind === "link-my-vote"))) keepMine();
+        if ((s.kind === "downvote-nearby" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "downvote-nearby" || x.kind === "link-my-vote"))) keepMine();
         suggest();
       },
       failed: (e) => report(e, "Voting on a nearby proposal"),
@@ -615,7 +616,7 @@ function wireThePanel(w: PanelWiring): Visits {
           areas: w.areas().map((a) => ({ id: a.id, proposalIds: a.allocatedIds.filter((id) => ids.has(id)), at: screenAt(a.center[0], a.center[1]),
             outline: a.footprint.map(([x, y]) => screenAt(x, y)), distanceM: Math.hypot(a.center[0] - pose.x, a.center[1] - pose.y) })),
           frame: { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom, covered: rail && rail.width > 0 ? rail : null },
-          nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: true } : null,
+          nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes } : null,
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
           dismissed: dismissed.list(),
         }),
@@ -623,7 +624,7 @@ function wireThePanel(w: PanelWiring): Visits {
         vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
         open: (id) => visit(id),   // the Top list row's own path: fly there, select it (which opens its view)
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
-        takeInstead: (m, t) => tools.takeInstead?.(m, t),
+        downvote: (id) => tools.downvoteNearby?.(id),   // my − on the proposal I placed on or near, then it is selected and its view opens
         link: (m, t) => tools.linkVote?.(m, t),
       });
       if (!near) held.set(list[0]?.kind === "vote-in-view" ? list[0].proposalIds[0] ?? null : null);   // a nearby offer's twelve seconds keep the draw as it was

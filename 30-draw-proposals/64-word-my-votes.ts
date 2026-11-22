@@ -8,7 +8,7 @@
 // panel's views, the joint's and Mine's (plain rows on the panel's own background, no cards).
 import { rowPin } from "./56-design-the-pins";
 import { escapeHtml } from "@show-the-ground/70-lay-out-the-chrome";
-import { proposalRow, sectionHtml } from "@show-the-ground/78-build-a-pane";
+import { proposalRow, sectionHtml, valueRow } from "@show-the-ground/78-build-a-pane";
 
 /** The parts of a proposal this needs (a Submission has them). */
 export interface MySub { id: string; votes: readonly { voterId: string; dir: number }[] }
@@ -85,10 +85,11 @@ export function markWords(mark: MyMark): string {
  *  words (a screen reader and the hover); with the flag (`FEATURES.conditionalMarker`, on for Exit 12N since the pins
  *  of 2026-11-21) the pin's own mark for it, a + in a circle's outline, stands before the word, so the two agree. */
 const COND_RING = `<svg class="cond-ring" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 4v6M4 7h6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-export function markHtml(mark: MyMark, circle: boolean): string {
+export function markHtml(mark: MyMark, circle: boolean, linked = 1): string {
   if (mark.kind === "none") return "";
   if (mark.kind === "direct") return `<span class="mark direct" title="${markWords(mark)}" aria-label="${markWords(mark)}">${mark.dir === 1 ? "for" : "against"}</span>`;
-  return `<span class="mark conditional${circle ? " circle" : ""}" title="${markWords(mark)}" aria-label="${markWords(mark)}">${circle ? COND_RING : ""}linked</span>`;
+  const words = `${linked === 1 ? "1 linked vote" : `${linked} linked votes`}. ${markWords(mark)}`;   // the number of linked votes behind the mark (Eric, 11/21: "(+) 1 linked")
+  return `<span class="mark conditional${circle ? " circle" : ""}" title="${words}" aria-label="${words}">${circle ? COND_RING : ""}${linked} linked</span>`;
 }
 
 const countOf = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
@@ -104,16 +105,16 @@ export function placedOf(myPhase: number | undefined): { placements: number; pha
   return { placements: phase, phase };
 }
 
-export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark; typeId?: string }
+export interface MemberRow { id: string; name: string; color: string; net: number; mark: MyMark; typeId?: string; linked?: number }
 /** One of my proposals, or one of the selected, as the system's proposal row (78): a button that opens it, its swatch,
  *  name and count, my mark after the count, and at most one small control after the row. */
 const rowHtml = (r: MemberRow, circle: boolean, actionHtml = "") =>
-  proposalRow({ cls: "member-open", attrs: `data-open="${escapeHtml(r.id)}" data-member="${escapeHtml(r.id)}" title="Open it"`, color: r.color, pinHtml: r.typeId ? rowPin(r.typeId) : undefined, name: r.name, count: countOf(r.net), markHtml: markHtml(r.mark, circle), actionHtml });
+  proposalRow({ cls: "member-open", attrs: `data-open="${escapeHtml(r.id)}" data-member="${escapeHtml(r.id)}" title="Open it"`, color: r.color, pinHtml: r.typeId ? rowPin(r.typeId) : undefined, name: r.name, count: countOf(r.net), markHtml: markHtml(r.mark, circle, r.linked), actionHtml });
 
 /** The joint view: the selection of two or more proposals as one thing, in the panes' system. The view's one primary
  *  action, "Vote for all together", casts a conditional + on every member (a ghost: it counts once one of them is on the
  *  top map); then a note when there is one; then "Selected", each member a proposal row whose one small control is the
- *  switch for my conditional + on that member alone. A direct vote stays in each proposal's own view, one tap away. */
+ *  switch for my conditional + on that member alone, and a last row, their total. A direct vote stays in each proposal's own view, one tap away. */
 export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; allVoted: boolean; circle: boolean }): string {
   const note = noteWords(o.note);
   const members = o.rows.map((r) => {
@@ -123,8 +124,12 @@ export function jointViewHtml(o: { rows: readonly MemberRow[]; note: MyNote; all
   });
   return `<div class="pane-actions peek-keep" id="joint-vote"><button type="button" class="btn primary wide" id="joint-all" aria-pressed="${o.allVoted}">${o.allVoted ? "Take back my votes" : "Vote for all together"}</button></div>`
     + (note ? `<p class="pane-hint" id="joint-note">${escapeHtml(note)}</p>` : "")
-    + sectionHtml({ label: "Selected", id: "joint-members", rows: members, hint: JOINT_HELP, hintId: "joint-help" });
+    + sectionHtml({ label: "Selected", id: "joint-members", rows: [...members, jointTotalHtml(o.rows)], hint: JOINT_HELP, hintId: "joint-help" });
 }
+
+/** The whole, under the members: their counts summed (a phone's sheet shows the members and this at a glance, 2026-11-21). */
+export const jointTotal = (rows: readonly { net: number }[]): number => rows.reduce((n, r) => n + r.net, 0);
+const jointTotalHtml = (rows: readonly MemberRow[]) => valueRow({ key: "Total", id: "joint-total", valueHtml: countOf(jointTotal(rows)) });
 
 /** What I have on one member of a joint: my direct vote (+1, −1 or none), my linked vote in any of the joints given (the
  *  ones holding the whole selection), and whether the switch reads on (a + of either kind; a − does not). */

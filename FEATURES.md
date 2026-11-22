@@ -174,6 +174,12 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - Spoken paths from two named or relative endpoints (11/18): paired map-derived place resolution, one Confirm, a surface-constrained curve and two editable end waypoints; failed/ambiguous ends place nothing. done; staging verified, shipped through PR #23. Verify: check 83; unit tests beside the voice flow, endpoint resolver and surface router. Riverside keeps its restricted point menu.
 - Press-and-drag draws along the terrain's shortest path; drag the body to reshape; two points make it votable;
   route presets with icons; hover state; kites while dragging (10/23 notes, 10/24). done, live.
+- A reshape never ends in "the path width or endpoint does not fit the permitted surface" (Eric, 11/21: "this error
+  should never appear! I should always be allowed to reshape"): an end, a bend or a width the permitted surface refuses
+  keeps where it was dropped and as chosen, and the leg that cannot be routed on the surface is laid over the ground
+  alone (least cost, ends exact); legs that route as before still do. A first drawing's drag is laid the same way. The
+  server holds no such rule (it checks a type's sizes only), so the path saves as drawn. staged. Verify: unit tests in
+  12-constrain-the-route, 30-request-a-route and 40-keep-the-drawing-state; not yet seen in a browser.
 - Hovered waypoint circles on a 0.5 m grid, filled while dragging, click to remove, only until others vote (10/24
   evening). done. Verify: check 20's Waypoints line; shots v11-waypoint-*.png.
 - Drag a path's start or end to move it (hollow circle on hover, filled while dragging, first or last leg re-routed,
@@ -250,6 +256,10 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 - No selectable text except proposal text (11/1): `user-select: none` on the page; only the note, a proposal's name,
   the hover card's names, the map labels and inputs select. staged. Verify: double-click the toolbar: nothing selects;
   the note's text does.
+- A proposal's note wraps (11/21, Eric: "it should instead wrap up to ~500 characters before truncating"): in the proposal
+  view it takes as many lines as it needs, a long word breaks, and only past `NOTE_SHOWN_CHARS` (500) is it cut at a word
+  boundary with an ellipsis, the whole note in its title. List rows (Top proposals, the strip's title) stay one line.
+  staged. Verify: a proposal with a 400-letter note at 390 and 1280 px: all of it shows and the vote line is in reach.
 
 ## Data, export and process
 - Notes per drawing, hide others', live refresh, divisive sort, GeoJSON export, site features
@@ -292,7 +302,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   first save retries); Cmd/Ctrl+C and V outside text fields. live. Verify: `24-pick-and-copy.mjs`.
 - Cast is two votes (11/4, "the − should be explicitly a downvote"; replaces the 11/3 "− Remove"): + upvote (pressed by
   default on what you placed), − downvote, on your own drawings too; pressing the other switches, pressing the pressed one
-  takes the vote back; no Remove, no hint. A drawing of yours with no + left is hidden (never deleted, Undo 5 s, Show
+  takes the vote back; no Remove, no hint. A drawing of yours with no + left is hidden (never deleted, Undo brings it back, Show
   again). live. Verify: `24-pick-and-copy.mjs` "Votes on mine".
 - Mine and Others' on the toolbar, one View window (11/3 addendum: "surface the toggle for self and other to the main
   menu ... an expandable view toggle window"): two switches, both on by default (both on = others' as the Others' view
@@ -445,7 +455,7 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   now. The page never shows a browser's "Failed to fetch": a poll or
   presence refresh that fails is silent and tried again after 3, 3, 6, 12 s, then every 15 s; however long the server is away nothing is said, and the bar never says Offline; a vote or
   sign-in that fails says so in words about it ("Your vote didn't go through. Please try again."). − on your own drawing (or Backspace / Delete with it selected, never in a text field) takes your + back; with no
-  + left it is hidden, never deleted, with a 5 s "Hidden. Undo" notice, then Show again in its card and a "Yours,
+  + left it is hidden, never deleted, with a short "Hidden. Undo" notice (a shortcut for the bar's Undo, which brings it back whenever it is the step to undo), then Show again in its card and a "Yours,
   hidden: N" rail line. No key or button sends a DELETE. staged. Verify: `npx vitest run 30-draw-proposals/40-keep-the-drawing-state`;
   the auditor's probes a to d in the 11/2 frontend-saves report (one unreproduced double withdrawal after an Undo under
   load is the open eye).
@@ -577,10 +587,13 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - Who I am is one view (supersedes the Mine shortcut above): signed out it is Sign in (one button, no sentence of why)
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
   my votes; Account adds Log out and, for the admin alone, an Admin section (Eric, 2026-11-21: "it's just my account panel if it's me"): the mode's switch, the turn stepper, Show every proposal and Debug, always there while signed in as admin; there is no separate Admin view, and `?panel=mine` and the old `?panel=admin` land here.
-- A proposal: the window's title is its name; then what it is, its family and author, the vote (− plain, + in the
-  accent, the tally beside it), then under them Share (a chain), Copy (two sheets) and Details (a > that turns down
-  when open), each an icon with its word as title and label, every button the bar's square (Eric, 2026-11-21); behind
-  Details What it is, People, Other proposals here. On a phone Details opens below the buttons inside the sheet, which
+- A proposal: the window's title is its name; then what it is, its family and author, then one line: − (plain), the count,
+  + (in the accent), Share (a chain), Copy (two sheets) and Details (a > that turns down when open), all five the one
+  button class built by the same function (`voteHtml`'s `more`), each an icon with its word as title and label, every one
+  the bar's square (Eric, 2026-11-21, 19:41: "same as the - / + buttons ... so that they could appear on mobile ... on
+  same line as the - / +"); the tally's words follow on the line, or fall to the line below when they do not fit beside
+  the buttons, never the buttons; Previous and Next, where there are any, keep a row of their own. Behind
+  Details What it is, People, Other proposals here. On a phone Details opens below that line inside the sheet, which
   keeps its closed height (raised to 45% of the screen when it was lower, so some details show) and scrolls them; on a
   desk the window grows to its max height, then scrolls.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
@@ -592,10 +605,15 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
   not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
-  path), else "Move to a hotspot X m away" (X to 10 m under a km, "1.2 km" above; Eric, 11/21) with one button that flies there; for twelve seconds after I place on or near someone's same
-  thing (the gap between the two footprints no more than my larger side, whatever their shapes and turns; only what my turn
-  lets me see), that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine",
-  then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
+  path), else "Move to a hotspot X m away" (X to 10 m under a km, "1.2 km" above; Eric, 11/21) with one button that flies there; for twelve seconds after I place an object near someone's (any
+  kind; the gap between the two footprints no more than `LINK_NEAR_M` = 10 m or my larger side if that is more, whatever
+  their shapes and turns; only what my turn lets me see; Eric, 11/21: "I never get a suggestion to link a vote"), that
+  proposal's two answers at once, two boxes one under the other, the offer to link my vote above "Downvote the nearby
+  proposal", both ahead of any vote in view and each with its own X (it stays until taken or closed; Eric, 11/21: "two
+  suggestion boxes: one to downvote the thing I placed it on top of, another to link what I just placed to it"); the
+  downvote casts my − on that proposal (one Undo step) and selects it, which opens its view; the X on the last box
+  closes the offer ("keep mine"), then the next nearest such proposal's comes. Taking my + to the other instead is no
+  longer offered. Everywhere else the strip has one suggestion. Only ever one suggestion on screen: a new one replaces the one showing, and the
   replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
   A vote suggestion also has an Open proposal button after its + (Eric, 11/21: "instead of "go to proposal" ... a button to "open proposal""; id `suggest-open`, title and label "Open <name>", the arrow-leaving-a-box glyph, the bar's square size): it takes the Top list row's own path (`visit` in `30-draw-proposals/86`), so the proposal's view opens, the object is selected and the camera goes to it by the usual centring rule. The go-elsewhere and nearby-proposal suggestions have none. Once the view is open the proposal is the view's own and the suggestion leaves the strip (the next may come). Not run in a browser by the worker. Verify: `check-it-works/93-keep-the-strip.mjs` (its presence).
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
@@ -605,13 +623,13 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): a proposal in view I have not voted on, drawn at
   random (every eligible one equally likely whatever its votes; the draw holds still while it is eligible, also through a
-  reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
-  proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
+  reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place near someone's object only that
+  proposal's two boxes (link my vote, downvote it; each with its X, "keep mine" when both are closed). The first is drawn whole, the rest a row each; the
   map outlines what they are about; a phone's peek shows the first on one line.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).
-  The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline.
+  The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline. The word carries the number of linked votes behind it: "(+) 1 linked", "(+) 2 linked" (the tally's count, at least my own vote); its hover and screen-reader words begin "1 linked vote" / "2 linked votes" (Eric, 11/21).
 - Small rules of the window: the Sign in view does not open by itself over a shared link to a proposal; an address that
   names the person's other view lands on the right one; a name being typed survives a redraw; Select several, turned
   on from the menu, takes the Select tool; the one switch for trees and buildings together keeps its row and its id.
@@ -679,9 +697,9 @@ The latest-phase opening and its automatic follow-up fix are superseded by the 1
 
 ## The 11/21 linked-vote rules (integrated locally)
 
-Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
+Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then, before them all, a placement's two nearby boxes: reciprocal linking and a downvote. The pure chooser and callbacks are ready for the panel's slot.
 
-Reciprocal linking makes both votes conditional in one API transaction and preserves zero-cast proposals in the feed, map, lists and admin. Undo restores prior votes. A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
+Reciprocal linking makes both votes conditional in one API transaction (my separate + on each is replaced by a linked one in the same write, so the placed object is never without support and is never withdrawn: it persists as 0 + 1 linked, "1 linked"; my turn does not move; Undo restores my + before it takes the linked votes off) and preserves zero-cast proposals in the feed, map, lists and admin. Accepting the placement's offer to link then selects the two objects, mine first, and the linked proposal's view opens (Eric, 11/21). Undo restores prior votes (it does not change the selection). Verify: `check-it-works/86-suggest-instead.mjs` (Link). A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 
 Conflicting top-map ties go back to the spec's search (Eric, 11/21 16:53, replacing the visitor draw of 13:00): among tied proposals that all overlap, each is tried in turn, linked votes cascading as members win, and the map that shows the most votes wins, then the one with more proposals, then the earlier proposal. A placed proposal's shown count includes its pending linked support, so that support decides a tie only by adding to what the map shows. Every visitor at the same turn on the same data sees the same map: no browser id reaches the choice. Tests: step 45 (the spec's worked example, a brute-force search of the definition, the timing gate) and check 88.
 
@@ -690,8 +708,9 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
 - Exit 12N group selection takes precedence over an overlapping box handle, so tapping a neighboring proposal adds it to the selection on a phone (Eric, 11/21). Verify: check 85.
 - A clicked object comes to the centre of the screen, not the top (Eric, 11/21: "move them to the *center* of screen"): a visit puts the object's focus at the screen's centre on a phone and a desk (the desk's left window and a phone's short sheet leave it uncovered); only where a pane covers the centre (a tall sheet, a wide window) does it go to the centre of the map left over, so it is never hidden (30-draw-proposals/80).
 - Clicking a path does not centre the whole path (Eric, 11/21: "just center on closest point on the path to the viewing angle"): the camera keeps its zoom and heading and brings the point of the path nearest where it is looking to the centre of the screen; if that point is already in the middle fifth, it does not move. A path's row in a list does the same (30-draw-proposals/80, 86).
-- Taking your vote off an object you placed asks first (Eric, 11/21: "hitting plus on an object you just placed should say \"Remove your vote?\""; "it should have shown it on an are you sure pop-up where the buttons were wide enough to show the text"): the + on your own object, or on one not saved yet, opens an are-you-sure pop-up (`20-show-the-ground/82-ask-are-you-sure.ts`, the page's own dialog, no browser one) centred over the map on a desk and a phone, above the sheet, the page dimmed behind it. "Remove your vote?", one line of what happens (the object you placed is hidden with it; dropped if it is not saved yet; or only your + goes when others are for it; Undo brings it back for 5 s), and two worded buttons at the bar's button height, wide enough for their words down to 320 px: Keep (focused, the default) and Remove (the action, in the accent). Remove does what the + did before (your + goes, the object is hidden, Undo in the notice for 5 s); Keep, Escape and a tap on the backdrop leave it, and focus goes back to the +. The − and Backspace / Delete are as they were. Verify: `82-ask-are-you-sure.test.ts`, `60-show-the-drawing-chrome.test.ts`, check 24.
+- Taking your vote off an object you placed asks first (Eric, 11/21: "hitting plus on an object you just placed should say \"Remove your vote?\""; "it should have shown it on an are you sure pop-up where the buttons were wide enough to show the text"): the + on your own object, or on one not saved yet, opens an are-you-sure pop-up (`20-show-the-ground/82-ask-are-you-sure.ts`, the page's own dialog, no browser one) centred over the map on a desk and a phone, above the sheet, the page dimmed behind it. "Remove your vote?", one line of what happens (the object you placed is hidden with it; dropped if it is not saved yet; or only your + goes when others are for it; Undo brings it back), and two worded buttons at the bar's button height, wide enough for their words down to 320 px: Keep (focused, the default) and Remove (the action, in the accent). Remove does what the + did before (your + goes, the object is hidden, one step of the history: the bar's Undo, #undo-action and its key, brings it back with your + exactly as they were however long after, as long as it is the step to undo; Redo takes it away again; the notice's Undo is a shortcut for the same step while the notice shows); Keep, Escape and a tap on the backdrop leave it, and focus goes back to the +. The − and Backspace / Delete are as they were. Verify: `82-ask-are-you-sure.test.ts`, `60-show-the-drawing-chrome.test.ts`, check 24.
 - A proposal you voted for shows toggled in the view of linked proposals (Eric, 11/21: "If I already voted for something, it should appear toggled in all link proposals. Untoggling should unvote it, retoggling should vote as linked"): each row's switch in the joint view is on for a direct + as well as a linked one. Switching it off takes your vote back, direct and linked; switching it on casts a linked vote (it counts if a partner wins), never a direct one, and clears a − of yours first. "Vote for all together" reads the same way: it says "Take back my votes" once every row is on. Verify: `64-word-my-votes.test.ts`, `43-join-the-proposals.test.py`.
+- The view of linked proposals says as much on a phone as on a desk (Eric, 11/21: "The multi-selection linked proposal doesn't have enough info on mobile. please fix / optimize"): the sheet peeks, and the peek used to hide all but the "Vote for all together" button, so the members were one drag away. Now the peek shows the whole view: the button (the bar's height, the sheet's width), then "Selected", one row per member (pin, name cut with an ellipsis and whole in its title, count, "linked" mark, switch) and a last row, "Total", the members' counts summed. The sheet is as tall as that, at most 60 vh; more members than fit scroll inside it. Verify: `64-word-my-votes.test.ts` ("the joint view on a phone").
 - Place here (Eric, 11/21: "just put it where the blue guy is"; was "Put it where I'm standing"): the armed type goes where the blue figure stands, the view's focus, with no location asked and the usual refusal outside the editable area. With location off the line says only "Location is off for this page" and carries the location button (the cluster's icon and action); pressing a location button flies the view, and so the figure, to the phone's position, so Place here then places there. Not run in a browser by the worker. Verify: `90-keep-one-bar.mjs` (the button's place), `41-find-me-on-a-phone.mjs` (denied).
 - Two shorter sheets on a phone (Eric, 11/21: "show fewer top proposals on mobile too please", "make the menu smaller too"): Top proposals shows five rows and the note under them, the other five a scroll inside the list (84's PHONE_TOP_ROWS; a desk keeps ten); the menu's sheet takes at most 40% of the screen's height (68's MENU_SHEET_VH), its rows the bar's button height, its sections closer, the rest scrolling inside it, nothing removed. 61 publishes both as --top-rows and --menu-sheet-max; 79 holds the sheets to them. The five and the 40 are the shepherd's reading of "fewer" and "smaller". staged, unverified in a browser. Verify: open Top proposals and the menu at 390 px: five rows, then a scroll; the menu under 40% of the height; checks 84 and 90 count them.
 - Voice: a spoken placing with "here" (Eric, 11/21: "figure out why I didn't place the basketball court with my latest voice input on localhost"): "place a basketball court here" asked the phone for its position, a laptop on localhost had none, and the refusal line faded after 5 s unread (the log of that turn held one decide and no place lookup, which is what "here" does). "Here" is now where the blue figure stands, as Place here puts it, with no location asked; the one tap still puts it down. Off the editable area, a line says to move the map onto the park. A confirmation nobody taps says "Not placed: no tap within 10 seconds. Say it again, then tap Confirm" instead of vanishing. The preview's local decider (no model) picked the add at 0.6 for every phrasing; a basketball court already on the map does not swallow it. Not run in a browser by the worker. Verify: `npx vitest run 65-speak-to-the-map`, `76-find-a-place-by-voice.mjs` ("here" cases rewritten, not run).
