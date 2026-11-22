@@ -1,6 +1,6 @@
 // node check-it-works/98-weigh-the-scene.mjs --url http://127.0.0.1:5640/ [--profile phone|small-2|small-3|desktop]
 //   [--out weigh.json] [--shots dir] [--reference dir] [--admin boss@example.org] [--expect-proposals 104]
-//   [--gl metal|swiftshader] [--tree] [--no-path] [--session seconds] [--budget file.json]
+//   [--gl metal|swiftshader] [--tree] [--no-path] [--session seconds] [--budget phone|file.json]
 // Weigh the 3D scene as a phone holds it: how much GPU memory the page asks for (every buffer, texture and
 // renderbuffer the page allocates through WebGL, counted at the call, with the high-water mark, plus the drawing
 // buffer at the profile's pixel ratio), how many triangles and draw calls each fixed view draws and which kind of
@@ -44,6 +44,11 @@ export const VIEWS = [
   // the opening view again after the camera has moved (full detail from then on)
   { name: "first-full", pose: null },
 ];
+
+/** The budgets `--budget phone` holds the phone profile to (every proposal shown): what was measured on 2026-11-21
+ *  after the night's memory work (133.14 MB, 54.13 and 57.42 MB, 877,331 triangles and 237 calls as opened), plus
+ *  about 5 %. A layer added, a format widened or a mesh grown fails here before it reaches a phone. */
+export const BUDGETS = { phone: { gpu_mb: 140, textures_mb: 57, buffers_mb: 60.5, triangles_first_as_opened: 921000, calls_first_as_opened: 260 } };
 
 /** Bytes a pixel takes on a GPU by WebGL internal format (three-channel formats are padded to four: no phone GPU and
  *  no Metal has a 24-bit texture). */
@@ -560,7 +565,7 @@ async function main() {
   // budgets: a file of { name: most } over the headline numbers
   const budgetFile = opt("--budget", null);
   if (budgetFile && result.headline) {
-    const budget = JSON.parse(readFileSync(budgetFile, "utf8"));
+    const budget = BUDGETS[budgetFile] ?? JSON.parse(readFileSync(budgetFile, "utf8"));
     for (const [name, most] of Object.entries(budget.most ?? budget)) {
       const value = result.headline[name];
       if (typeof most === "number" && typeof value === "number" && value > most) failures.push(`${name} is ${value}, over its budget of ${most}`);
