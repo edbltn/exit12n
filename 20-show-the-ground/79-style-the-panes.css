@@ -54,7 +54,7 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-row[data-kind]:focus-visible { outline: 1px solid var(--ink-strong); outline-offset: -1px; }
 .pane-row[data-kind][disabled] { opacity: var(--dim); }
 /* value: a fact. Its label in a column, the value after it, strong, free to wrap; nothing to press */
-.pane-row[data-kind="value"] { align-items: baseline; padding-top: 5px; padding-bottom: 5px; }
+.pane-row[data-kind="value"] { align-items: baseline; padding-top: var(--space-1); padding-bottom: var(--space-1); }
 .pane-row[data-kind="value"] .key { flex: none; width: var(--pane-key, 9ch); color: var(--ink); }
 .pane-row[data-kind="value"] .val { flex: 1; min-width: 0; color: var(--ink-strong); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 /* a plain value (a name, an email, a list of names) is one line, cut; a field, a choice or a button is whole */
@@ -105,12 +105,6 @@ textarea.pane-field { height: auto; padding: var(--space-2); line-height: 1.4; r
 [aria-pressed="true"] > .trail .sw, [aria-checked="true"] > .trail .sw, input:checked ~ .trail .sw, .icon-btn[aria-pressed="true"] > .sw { border-color: var(--ink-strong); }
 [aria-pressed="true"] > .trail .sw::after, [aria-checked="true"] > .trail .sw::after, input:checked ~ .trail .sw::after, .icon-btn[aria-pressed="true"] > .sw::after { left: 19px; border-color: var(--ink-strong); background: var(--ink-strong); }
 .pane-row[data-kind] input[type="checkbox"] { position: absolute; opacity: 0; pointer-events: none; }
-.pane-choice { display: inline-flex; }
-.pane-choice .btn { border-radius: 0; }
-.pane-choice .btn:first-child { border-radius: var(--pane-radius) 0 0 var(--pane-radius); }
-.pane-choice .btn:last-child { border-radius: 0 var(--pane-radius) var(--pane-radius) 0; }
-.pane-choice .btn + .btn { border-left: 0; }
-.pane-choice .btn[aria-checked="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 .pane-stepper { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
 .pane-stepper .icon-btn { border: 1px solid var(--plate-line); }
 .pane-stepper { border: 0; margin: 0; font-size: inherit; }

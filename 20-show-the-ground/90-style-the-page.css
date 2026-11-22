@@ -103,13 +103,13 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .build-id { margin: var(--space-2) 0 0; font-size: var(--type-quiet); color: var(--ink-quiet); user-select: text; }
 .popover[hidden] { display: none; }
 .presets { width: 300px; max-width: calc(100vw - 2 * var(--float-gutter)); max-height: calc(100% - 150px); display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
-.presets input { flex: none; background: none; border: 1px solid var(--plate-line); padding: 0 8px; height: var(--control-compact); box-sizing: border-box; }
+.presets input { flex: none; background: none; border: 1px solid var(--plate-line); border-radius: var(--pane-radius); padding: 0 var(--space-2); height: var(--bar-square); box-sizing: border-box; color: var(--ink-strong); }
 #preset-list { overflow: auto; margin: 0 calc(-1 * var(--space-3)); }
-#preset-list .row { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 9px; min-height: 32px; box-sizing: border-box; border-left: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+#preset-list .row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); min-height: var(--pane-row); box-sizing: border-box; cursor: pointer; white-space: nowrap; }
 #preset-list .row:hover { background: var(--hover-bg); }
-#preset-list .row.active { border-left-color: var(--accent); color: var(--ink-strong); }
+#preset-list .row.active { color: var(--ink-strong); font-weight: var(--weight-strong); }   /* the one in hand is strong, as a pane's current row (no accent bar: the accent is for links and the primary action) */
 #preset-list .row.cursor { background: var(--hover-bg); }
-#preset-list .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#preset-list .row .name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }   /* a long family's name takes a second line, never "…" */
 #preset-list .row .n { color: var(--ink-quiet); font-variant-numeric: tabular-nums; }
 /* the Add button keeps one size, open or closed, armed or not: the armed name is cut with an ellipsis */
 .tool.add { width: 210px; box-sizing: border-box; justify-content: flex-start; }
@@ -127,20 +127,20 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 #preset-list .row.group .more { margin-left: auto; color: var(--ink-quiet); }
 #preset-list .row.group.open { background: var(--hover-bg); color: var(--ink-strong); }
 #preset-list .row .trail { display: block; font-size: var(--type-quiet); color: var(--ink-quiet); }
-#preset-list .empty { padding: 8px 12px; font-size: var(--type-quiet); white-space: normal; }
-#preset-list.sheet .kids { margin-left: 14px; border-left: 1px solid var(--plate-line); }
+#preset-list .empty { padding: var(--space-2) var(--space-3); font-size: var(--type-quiet); white-space: normal; }
+#preset-list.sheet .kids { margin-left: var(--space-3); border-left: 1px solid var(--plate-line); }
 #preset-list .swatch, .type-tree .swatch { width: 6px; height: 6px; flex: none; border: 0; }
 /* the panel's type switcher: the same tree, opened in place */
-.type-button { flex: 1; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--control-compact); box-sizing: border-box; padding: 0 8px; background: none; border: 1px solid var(--plate-line); cursor: pointer; text-align: left; }
+.type-button { flex: 1; display: flex; align-items: center; gap: var(--space-2); width: 100%; height: var(--control-compact); box-sizing: border-box; padding: 0 var(--space-2); background: none; border: 1px solid var(--plate-line); cursor: pointer; text-align: left; }
 .type-button:hover { background: var(--hover-bg); }
 .type-button .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-tree { max-height: 240px; overflow: auto; margin-left: var(--label-column); border: 1px solid var(--plate-line); }
-.type-tree button.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-compact); padding: 0 8px; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.type-tree button.row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--pane-row); padding: 0 var(--space-2); border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .type-tree button.row:hover, .type-tree button.row.group.open { background: var(--hover-bg); }
 .type-tree button.row.active { color: var(--ink-strong); font-weight: var(--weight-strong); }   /* the one in use is strong, as a pane's current row */
-.type-tree button.row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-tree button.row .name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .type-tree button.row .more { color: var(--ink-quiet); }
-.type-tree .kids { margin-left: 12px; border-left: 1px solid var(--plate-line); }
+.type-tree .kids { margin-left: var(--space-3); border-left: 1px solid var(--plate-line); }
 .swatch { display: inline-block; width: 10px; height: 10px; flex: none; border: 1px solid var(--marker-outline); }
 
 /* the selection card (30/60) on one grid: each row a 56 px label cell (a caption whose text sits on the control's
@@ -167,14 +167,9 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .seg + .seg { border-left: 0; }
 .seg[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 
-/* the Cast row, on the selection's card: − and + at the left, the net and the tally right-aligned on their line */
-.card .cast-row .control { align-items: flex-start; }
-.cast-row .tally { margin-left: auto; min-width: 0; padding-top: calc((var(--control-compact) - 1.45em) / 2); text-align: right; font-variant-numeric: tabular-nums; }
 .card .title input.name { width: 100%; font-weight: var(--weight-strong); }
 .cast button:disabled { opacity: var(--dim); cursor: default; }
 .cast button:disabled:hover { background: none; }
-.tallies > span { white-space: nowrap; }
-.cast-row .tally .net { color: var(--ink-strong); font-weight: var(--weight-strong); }
 .cast { display: flex; }
 .cast button { width: var(--control-compact); height: var(--control-compact); padding: 0; border: 1px solid var(--plate-line); background: none; font-size: var(--type-title); line-height: 1; font-weight: var(--weight-strong); cursor: pointer; }
 .cast button + button { border-left: 0; }
@@ -216,9 +211,6 @@ a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; c
 @keyframes indicator-modal-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .card .head { display: flex; gap: 10px; align-items: center; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--plate-line); }
 .card .head .preset-icon { width: 28px; height: 28px; }
-.card .glyphbox { width: 28px; height: 28px; border: 1px solid var(--plate-line); display: grid; place-items: center; flex: none; }
-.card .glyphbox img { width: 22px; height: 22px; }
-.card .glyphbox .badge { font-size: var(--type-body); }
 .card .title { flex: 1; min-width: 0; }
 .card .title .name { font-weight: var(--weight-strong); color: var(--ink-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eyebrow { font-size: var(--type-quiet); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-quiet); }
@@ -233,8 +225,6 @@ a.textbtn { display: inline-flex; align-items: center; box-sizing: border-box; c
 .card .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .row.top .name { font-weight: var(--weight-strong); }
 .card .row .n { color: var(--ink-quiet); font-variant-numeric: tabular-nums; }
-.badge-square, .badge-diamond { display: inline-block; width: 6px; height: 6px; background: currentColor; flex: none; }
-.badge-diamond { transform: rotate(45deg) scale(.9); }
 .card .field input[type=range] { flex: 1; min-width: 0; height: var(--control-compact); margin: 0; accent-color: var(--accent); }
 /* a size slider: the thumb is a 16 px dot in a 44 px touch target on a phone, and a drag on it never pans the map or scrolls the sheet */
 .card .field input[type=range].size { touch-action: none; }
@@ -587,10 +577,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--type-quiet);
   .toolbar .window-buttons { order: 12; margin-left: 0; border-left: 0; border-top: 1px solid var(--plate-line); }
 }
 
-/* ── lead (2026-11-04): the hairline after the ? in the toolbar, before the windows' buttons ── */
-.toolbar-divider { width: 1px; flex: none; align-self: stretch; margin: 0 var(--space-2); background: var(--plate-line); }
 .toolbar > .tool.help { border-right: 0; } /* the ? keeps no border of its own: the divider after it is the one line */
-@media (max-width: 480px) { .toolbar-divider { display: none; } }
 
 /* ── lead (2026-11-04): the hover text at once, a small plate under the control (instantTips in 70) ── */
 .instant-tip { position: fixed; z-index: calc(var(--z-chrome) + 5); max-width: 36ch; padding: var(--space-1) var(--space-2); font-size: var(--type-body); line-height: 1.4; pointer-events: none; white-space: normal; }
@@ -992,7 +979,6 @@ body[data-one-bar] .one-bar .tool:disabled { opacity: var(--dim); cursor: defaul
 body[data-one-bar] .one-bar .tool.add { justify-content: flex-start; }
 
 /* the hamburger: every other control is a row with its words; a gap stands between two groups (make, see, the account and the rest) */
-body[data-one-bar] #more-actions .more-gap { flex: none; height: var(--space-3); }
 body[data-one-bar] #more-actions > .row-slot, body[data-one-bar] #more-actions > #tool-history { display: flex !important; flex-direction: column; align-items: stretch; flex: none; width: 100%; gap: 0; border: 0; }
 body[data-one-bar] #more-actions > .row-slot:empty { display: none !important; }
 body[data-one-bar] #more-actions .tool { display: flex !important; align-items: center; justify-content: flex-start; gap: var(--space-2); flex: none; box-sizing: border-box; width: 100%; max-width: none; height: auto; min-height: var(--control-compact); margin: 0; padding: 0 var(--space-3);
@@ -1185,18 +1171,6 @@ body[data-one-bar] #rail[data-panel] #more-actions { margin: 0 calc(-1 * var(--s
 body[data-one-bar] #rail[data-panel] #more-actions .tool[aria-pressed="true"], body[data-one-bar] #rail[data-panel] #dock-select-several[aria-pressed="true"] { box-shadow: none; }
 body[data-one-bar] #rail[data-panel] #more-actions :is(.tool, #dock-select-several)[aria-pressed="true"]::after { content: "✓"; margin-left: auto; padding-left: var(--space-2); color: var(--accent); }
 
-/* Retained compatibility selectors for a host that may still render the former sign-in prompt. Exit 12N uses a panel view. */
-body[data-one-bar] .sign-in-prompt { order: 9; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); box-sizing: border-box; max-width: 100%; padding: var(--space-2) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
-body[data-one-bar] .sign-in-prompt .prompt-words .narrow { display: none; }
-body[data-one-bar] .sign-in-prompt .prompt-actions { display: flex; gap: var(--space-2); flex: none; }
-body[data-one-bar] .sign-in-prompt .textbtn { min-height: var(--control-compact); }
-body[data-one-bar] .sign-in-prompt .textbtn.primary { border-color: var(--accent); color: var(--accent); font-weight: var(--weight-body); }
-@media (max-width: 699px) {
-  body[data-one-bar] .sign-in-prompt { flex: 1 1 100%; }
-  body[data-one-bar] .sign-in-prompt .prompt-words { flex: 1 1 100%; }
-  body[data-one-bar] .sign-in-prompt .prompt-words .wide { display: none; }
-  body[data-one-bar] .sign-in-prompt .prompt-words .narrow { display: inline; }
-}
 
 /* ── the on-screen keyboard under the one bar (x12-ipad, 11/22; 70's followTheKeyboard keeps --keyboard and
    html[data-keyboard] while a field in the window, the sheet or Add's list is typed in). An iPad has the desk's layout

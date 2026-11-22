@@ -72,7 +72,7 @@ export function signInRowHtml(o: { accounts: boolean; enabled: boolean; signedIn
 export function accountRowsHtml(o: { enabled: boolean; signedIn: boolean; name: string | null }): string {
   if (!o.enabled) return "";
   return o.signedIn
-    ? `<span class="account-name" id="account-name">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="tool" id="log-out" title="Sign out on this browser">Log out</button>`
+    ? `<span class="account-name" id="account-name">Signed in as ${escapeHtml(o.name ?? "you")}</span><button type="button" class="tool" id="log-out" title="Log out on this browser">Log out</button>`
     : `<button type="button" class="tool" id="sign-in-google" title="Sign in">Sign in</button>`;
 }
 
@@ -105,7 +105,7 @@ export function accountViewHtml(o: { signedIn: boolean; canSignIn: boolean; name
     o.signedIn ? valueRow({ key: "Email", valueHtml: o.email ? escapeHtml(o.email) : "Not kept. Sign in again to keep it.", id: "account-email" }) : "",
   ] });
   const account = o.signedIn ? sectionHtml({ label: "Account", id: "account-actions", rows: [
-    doRow({ id: "log-out", label: "Log out", attrs: `title="Sign out on this browser"` }),
+    doRow({ id: "log-out", label: "Log out", attrs: `title="Log out on this browser"` }),
   ] }) : "";
   // the admin's own section, last: 85 fills this place (the mode's switch, the turns, Show every proposal, Debug)
   const admin = o.signedIn && o.admin ? `<div class="pane-part" id="account-admin"></div>` : "";

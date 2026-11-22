@@ -111,7 +111,7 @@ export function switchEyeHtml(on: boolean): string {
 export function viewSwitchesHtml(pair: ViewSwitches, idPrefix: string): string {
   const button = (key: keyof ViewSwitches, label: string, title: string) =>
     `<button type="button" class="tool switch" id="${idPrefix}-${key}" data-switch="${key}" aria-pressed="${pair[key]}" title="${title}">${switchEyeHtml(pair[key])}${label}</button>`;
-  return button("mine", "Mine", "Show your drawings and votes") + button("others", "Others'", "Show everyone else's drawings");
+  return button("mine", "Mine", "Show your proposals and votes") + button("others", "Others'", "Show everyone else's proposals");
 }
 
 /** The More window's markup (the View window it was, at its old ids): its head (the title and the switches' slot), the
@@ -135,7 +135,7 @@ export function viewWindowHtml(layers: readonly { layer: string; label: string; 
 export function viewSwitchRowsHtml(pair: ViewSwitches, idPrefix: string): string {
   const row = (key: keyof ViewSwitches, label: string, hint: string, title: string) =>
     switchRow({ id: `${idPrefix}-${key}`, cls: "switch", label, hint, on: pair[key], attrs: `data-switch="${key}" title="${title}"` });
-  return row("others", "Others' proposals", "Everyone else's", "Show everyone else's drawings") + row("mine", "Mine", "My proposals and votes", "Show your drawings and votes");
+  return row("others", "Others' proposals", "Everyone else's", "Show everyone else's proposals") + row("mine", "Mine", "My proposals and votes", "Show your proposals and votes");
 }
 /** The menu as a view of the window, in the panes' one system (Eric, 2026-11-21: "clearer visual hierarchy and
  *  sections"): 68's five named sections inside `#more-actions`, where every step's row is stood by the bar (71). Colours

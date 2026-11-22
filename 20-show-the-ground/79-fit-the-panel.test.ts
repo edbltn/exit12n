@@ -142,3 +142,23 @@ describe("the desk keeps the ruler's own place (x12-scale's request)", () => {
     expect(rule("body[data-one-bar] #map-cluster")).toContain("bottom: var(--float-gutter)");
   });
 });
+
+// Outside the panes' rows, which cut a long name with "..." as Eric asked, a line of words wraps before it is ever cut (Eric,
+// 2026-11-21: notices "should wrap", "I see ... a truncated message"): the names in Add's list (a family's name was cut at
+// 1280 px: "Sitting and gathe…") and the words of the voice line under the bar.
+describe("words outside the panes' rows wrap, never cut", () => {
+  const page = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
+  const voice = readFileSync(new URL("../65-speak-to-the-map/45-style-the-microphone.css", import.meta.url), "utf8");
+  const ruleIn = (css: string, sel: string): string => [...css.matchAll(/^(\s*)([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => m[2]?.trim() === sel).map((m) => m[3] ?? "").join(" ");
+  it("a name in Add's list", () => {
+    const r = ruleIn(page, "#preset-list .row .name");
+    expect(r).not.toMatch(/text-overflow:\s*ellipsis|white-space:\s*nowrap/);
+    expect(r).toContain("white-space: normal");
+    expect(r).toContain("overflow-wrap: anywhere");
+  });
+  it("the voice line's words", () => {
+    const r = ruleIn(voice, ".voice-words");
+    expect(r).not.toMatch(/text-overflow:\s*ellipsis|white-space:\s*nowrap/);
+    expect(r).toContain("white-space: normal");
+  });
+});
