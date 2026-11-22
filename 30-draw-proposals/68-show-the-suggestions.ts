@@ -72,7 +72,7 @@ export function shownOf(list: readonly Suggestion[]): Suggestion[] {
 }
 
 /** One box of the strip. The first keeps the ids the checks know; a second box has `-2` on the ids that would repeat. */
-function boxHtml(s: Suggestion, i: number): string {
+function boxHtml(s: Suggestion, i: number, all: readonly Suggestion[]): string {
   const name = escapeHtml(s.name), at = i === 0 ? "" : `-${i + 1}`, near = isNearby(s);
   const live = near ? ` role="status" aria-live="polite"` : "";
   const buttons = s.kind === "vote-in-view"
@@ -87,7 +87,7 @@ function boxHtml(s: Suggestion, i: number): string {
     ? `<button type="button" class="btn open-proposal" id="suggest-open" data-suggest="${i}" title="Open ${name}" aria-label="Open ${name}">${PANE_ICONS.open}</button>` : "";
   const closeTitle = near ? "Keep mine" : "Not now";
   const closeWords = near ? `Keep mine: do not suggest ${s.kind === "link-my-vote" ? "linking to" : "downvoting"} the nearby proposal` : `Not now: do not suggest ${name} again`;
-  return `<div class="strip-suggest" id="suggestions${at}">`
+  return `<div class="strip-suggest${all.length > 1 ? " pair" : ""}" id="suggestions${at}">`
     + `<div class="strip-head"><h3 class="pane-label strip-label" id="suggest-label${at}">Suggestion</h3>`
     + `<button type="button" class="icon-btn pane-close" id="suggest-close${at}" data-suggest="${i}" title="${closeTitle}" aria-label="${closeWords}">${PANE_ICONS.close}</button></div>`
     + `<span class="pane-lead strip-words" id="suggest-words${at}"${live}>${escapeHtml(s.title)}</span>`
@@ -101,7 +101,8 @@ function boxHtml(s: Suggestion, i: number): string {
  *  second line (a placement's are announced to a screen reader as they come; the one that follows the camera is not, or every
  *  pan would speak). Each has its X. */
 export function suggestionsHtml(list: readonly Suggestion[]): string {
-  return shownOf(list).map(boxHtml).join("");
+  const boxes = shownOf(list);
+  return boxes.map((s, i) => boxHtml(s, i, boxes)).join("");
 }
 
 /** What the strip says: it is drawn again only when this changes (the camera moves many times a second). */
