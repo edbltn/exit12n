@@ -343,7 +343,7 @@ function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => str
   const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
     ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
     : `<button type="button" class="row group ${f.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${f.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${f.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
-  return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button>`)
+  return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span>${PANE_ICONS.down}</button>`)
     + (f.typesShown ? `<div class="${as === "pane" ? "pane-part " : ""}type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
 }
 /** The values a size slider can take: from `min` to `max`, 0.1 m apart under 5 m and 0.5 m apart above, the last one the
@@ -377,7 +377,7 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
   if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon, as);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
-  return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
+  return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">${PANE_ICONS.circle}Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">${PANE_ICONS.square}Square</button></span>`,
     { attrs: `role="radiogroup" aria-label="Shape"` });
 }
 /** The size rows of an object (not a drawn path, which has its one Width): a Width and a Length slider, the same for every

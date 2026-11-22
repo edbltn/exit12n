@@ -156,7 +156,7 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 /* one surface for every control: the plate's own background and a hairline; the primary action a stronger line */
 .primary { height: var(--control-compact); padding: 0 12px; border: 1px solid var(--accent); border-radius: var(--pane-radius); background: none; color: var(--accent); cursor: pointer; white-space: nowrap; flex: none; }
 .primary:hover { background: var(--hover-bg); }
-.seg { height: var(--control-compact); padding: 0 10px; border: 1px solid var(--plate-line); border-radius: 0; background: none; cursor: pointer; white-space: nowrap; }
+.seg { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: 0; background: none; cursor: pointer; white-space: nowrap; }
 .seg:first-child { border-radius: var(--pane-radius) 0 0 var(--pane-radius); } .seg:last-child { border-radius: 0 var(--pane-radius) var(--pane-radius) 0; }
 .card .seg { flex: 1; }
 .seg:hover { background: var(--hover-bg); }

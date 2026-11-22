@@ -274,3 +274,6 @@ body[data-one-bar] .camera-tip .lines { flex: 1; min-width: 0; }
   #joint-view .pane-row-with-action > .pane-row[data-kind] .mark { min-width: 0; }
   #joint-members .pane-hint { margin-top: var(--space-2); }
 }
+
+/* ── every close is the same X, the bar's square: the tip's line and what the microphone asks wear the window's own ── */
+body[data-one-bar] .camera-tip .plate-head .close, body[data-one-bar] .voice-cancel { display: inline-grid; place-items: center; width: var(--bar-square); height: var(--bar-square); margin: 0; color: var(--ink); }
