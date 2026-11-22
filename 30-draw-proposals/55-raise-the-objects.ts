@@ -269,10 +269,12 @@ export function instanceRepeats(obj: Object3D): void {
   obj.updateMatrixWorld(true);
   const groups = new Map<string, Mesh[]>();
   const visit = (o: Object3D): void => {
-    if ((o as LOD).isLOD) return; // each level shows on its own
+    if ((o as LOD).isLOD || !o.visible) return; // each level shows on its own; what is hidden stays hidden, as it is
     const m = o as Mesh;
     if (m.isMesh && !(m as InstancedMesh).isInstancedMesh && !m.userData.drape && !m.userData.follow && !m.userData.ghost && m.name !== "skirt" && !Array.isArray(m.material)) {
-      const key = `${m.geometry.uuid}|${(m.material as Material).uuid}|${m.renderOrder}|${m.visible}`;
+      // a mirrored piece apart: three.js winds an instanced mesh's faces by its own matrix, not each instance's
+      const mirrored = m.matrixWorld.determinant() < 0;
+      const key = `${m.geometry.uuid}|${(m.material as Material).uuid}|${m.renderOrder}|${mirrored}`;
       const list = groups.get(key) ?? [];
       list.push(m);
       groups.set(key, list);
@@ -287,7 +289,9 @@ export function instanceRepeats(obj: Object3D): void {
     const inst = new InstancedMesh(first.geometry, first.material as Material, list.length);
     inst.name = `${first.name || "piece"}-instanced`;
     inst.renderOrder = first.renderOrder;
-    inst.userData = { ...first.userData }; // disposed as its pieces would have been (a model's shared geometry is flagged so)
+    // disposed as its pieces would have been (a model's shared geometry is flagged so); no piece's placement data, and
+    // layOnGround passes it by (its pieces were laid already; an object laid somewhere new is built again)
+    inst.userData = { ...(first.userData.shared ? { shared: true } : {}), ...(first.userData.ownMaterial ? { ownMaterial: true } : {}), instanced: true };
     list.forEach((m, i) => inst.setMatrixAt(i, rel.multiplyMatrices(toObj, m.matrixWorld)));
     inst.instanceMatrix.needsUpdate = true;
     for (const m of list) m.removeFromParent();
@@ -541,7 +545,7 @@ function layOnGround(obj: Object3D, soft: Object3D, heightAt: (x: number, y: num
   // what stands on a soft area stands on its surface, DRAPE_LIFT_M over the ground; an arrangement has no surface under it
   const lift = soft.userData.drapes || obj.userData.drapes ? DRAPE_LIFT_M : 0;
   for (const c of soft.children) {
-    if (c.name === "skirt") continue;
+    if (c.name === "skirt" || c.userData.instanced) continue;
     if (c.userData.drape) {
       const m = c as Mesh;
       drapeOnGround(m.geometry, heightAt, DRAPE_LIFT_M, sceneOf(m));
@@ -680,7 +684,8 @@ export class DrawingObjects {
     if (!b) return null;
     let meshes = 0, vertices = 0;
     b.obj.updateMatrixWorld(true);
-    b.obj.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.visible) { meshes++; vertices += (m.geometry as BufferGeometry).getAttribute("position")?.count ?? 0; } });
+    // an instanced mesh counts as the pieces it draws
+    b.obj.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.visible) { const n = (m as InstancedMesh).isInstancedMesh ? (m as InstancedMesh).count : 1; meshes += n; vertices += n * ((m.geometry as BufferGeometry).getAttribute("position")?.count ?? 0); } });
     const size = new Box3().setFromObject(b.obj).getSize(new Vector3());
     return { meshes, vertices, sizeM: [size.x, size.y, size.z] };
   }
@@ -881,6 +886,7 @@ function keyOf(s: Submission): string {
 function dispose(obj: Object3D): void {
   obj.traverse((o) => {
     const m = o as Mesh;
+    if ((m as InstancedMesh).isInstancedMesh) (m as InstancedMesh).dispose(); // its instance matrices' buffer, shared geometry or not
     if (!m.isMesh || m.userData.shared) return;
     m.geometry.dispose();
     if (m.userData.ownMaterial) (m.material as Material).dispose();

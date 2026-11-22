@@ -4,6 +4,7 @@
 // code) into 64 px, at first use, one at a time; the pictures are kept in memory and in
 // localStorage under a version key. While a picture is on its way, City Edit's icon stands in.
 import {
+  type InstancedMesh,
   Box3, DirectionalLight, Group, HemisphereLight, type Material, Mesh, MeshLambertMaterial, type Object3D, PerspectiveCamera, Scene,
   Sphere, TorusGeometry, Vector3, WebGLRenderer,
 } from "three";
@@ -126,6 +127,7 @@ function standsIn(obj: Object3D): boolean {
 function dispose(obj: Object3D): void {
   obj.traverse((o) => {
     const m = o as Mesh;
+    if ((m as InstancedMesh).isInstancedMesh) (m as InstancedMesh).dispose(); // its instance matrices' buffer
     if (!m.isMesh || m.userData.shared) return;
     m.geometry.dispose();
     if (m.userData.ownMaterial) (m.material as Material).dispose();

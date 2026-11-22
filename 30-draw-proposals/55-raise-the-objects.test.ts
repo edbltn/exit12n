@@ -639,3 +639,27 @@ describe("instanceRepeats: one draw for each repeated piece of an object (a gard
     expect(instanced).toBe(0);
   });
 });
+
+describe("instanceRepeats, after the second review", () => {
+  const piece = (geo: BoxGeometry, mat: MeshLambertMaterial, x: number) => { const m = new Mesh(geo, mat); m.position.x = x; return m; };
+  it("leaves a hidden piece hidden (it is not instanced), and keeps a mirrored piece apart from the others", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial();
+    const obj = new Group(), hidden = new Group(); hidden.visible = false;
+    hidden.add(piece(geo, mat, 0), piece(geo, mat, 2));
+    const mirrored = piece(geo, mat, 4); mirrored.scale.x = -1;
+    obj.add(hidden, piece(geo, mat, 6), piece(geo, mat, 8), mirrored);
+    instanceRepeats(obj);
+    const inst: InstancedMesh[] = []; obj.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) inst.push(o as InstancedMesh); });
+    expect(inst.map((m) => m.count)).toEqual([2]); // the two plain visible ones; the hidden ones and the mirrored one stay meshes
+    expect(hidden.children.length).toBe(2);
+  });
+  it("keeps only the disposal flags of its pieces, and marks itself instanced", () => {
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshLambertMaterial();
+    const obj = new Group(), a = piece(geo, mat, 0), b = piece(geo, mat, 2);
+    a.userData = { shared: true, restY: 3, feet: [[0, 0]], laidAt: "x" }; b.userData = { shared: true };
+    obj.add(a, b);
+    instanceRepeats(obj);
+    const inst = obj.children.find((o) => (o as InstancedMesh).isInstancedMesh)!;
+    expect(inst.userData).toEqual({ shared: true, instanced: true });
+  });
+});

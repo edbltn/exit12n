@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_TYPES, asShown, isOneSize, placeable, sizeLimitsOf, withinLimits } from "./10-define-proposal-types";
-import { DRAPED, DRAPE_LIFT_M, MODELS, ModelKit, PAD_ORDER, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
+import { DRAPED, DRAPE_LIFT_M, MODELS, ModelKit, PAD_ORDER, cityTree, streetTrees, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
 import { STREETS_ORDER } from "@show-the-ground/44-lay-the-streets";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
@@ -439,5 +439,18 @@ describe("a tree-lined street's trees as the map's: instanced in chunks, each ch
     const at = new Matrix4(); inst.getMatrixAt(0, at);
     const p = new Vector3(0, 0, 0).applyMatrix4(at).applyMatrix4(inst.matrixWorld);
     expect(p.x).toBeCloseTo(4, 3); expect(p.z).toBeCloseTo(0, 3); expect(p.y).toBeCloseTo(10 + 5, 3); // 4 m in, the crown mesh a model metre up, scaled to 5 m
+  });
+});
+
+describe("the tree levels are asked for together", () => {
+  it("asks for all three on the first build, not one after another", () => {
+    const asked: string[] = [];
+    const kit = new ModelKit(); kit.onError = () => {};
+    kit.get = (name) => { asked.push(name); return null; };
+    expect(cityTree(kit)).toBeNull();
+    expect(new Set(asked)).toEqual(new Set(["city-tree", "city-tree-medium", "city-tree-low"]));
+    asked.length = 0;
+    expect(streetTrees(kit, [[0, 0, 0]], 5)).toBeNull();
+    expect(new Set(asked)).toEqual(new Set(["city-tree", "city-tree-medium", "city-tree-low"]));
   });
 });

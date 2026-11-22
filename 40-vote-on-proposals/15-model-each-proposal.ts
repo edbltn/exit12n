@@ -90,12 +90,12 @@ const MODEL_URLS: Record<string, string> = {
  *  original nearer than 100 m, the medium model to 300 m, the low one beyond. A tree-lined street's 1,540-triangle trees
  *  were drawn whole from anywhere (226,000 triangles for production's three streets). Null while any of the three loads. */
 export function cityTree(kit: ModelKit): Object3D | null {
-  const full = kit.get("city-tree");
+  // all three asked for at once (a model is fetched on its first ask), then the tree built only when they are in
+  const full = kit.get("city-tree"), got = [["city-tree-medium", TREE_LOD.fullM], ["city-tree-low", TREE_LOD.mediumM]].map(([name, at]) => [kit.get(name as ModelName), name, at] as const);
   const levels: [Object3D, number][] = [];
-  for (const [name, at] of [["city-tree-medium", TREE_LOD.fullM], ["city-tree-low", TREE_LOD.mediumM]] as const) {
-    const m = kit.get(name);
-    if (m) levels.push([m, at]);
-    else if (!kit.failed(name)) return null; // still coming: the stand-in meanwhile (a level that failed is left out)
+  for (const [m, name, at] of got) {
+    if (m) levels.push([m, at as number]);
+    else if (!kit.failed(name as ModelName)) return null; // still coming: the stand-in meanwhile (a level that failed is left out)
   }
   if (!full) return null;
   const lod = new LOD();
@@ -110,8 +110,9 @@ export function cityTree(kit: ModelKit): Object3D | null {
  *  call (1,045 of the whole board's 1,640 calls for production's three streets). Null while a level still loads. */
 export function streetTrees(kit: ModelKit, at: readonly XYZ[], crownM: number): Object3D[] | null {
   const levels: [Object3D, number][] = [];
-  for (const [name, d] of [["city-tree", 0], ["city-tree-medium", TREE_LOD.fullM], ["city-tree-low", TREE_LOD.mediumM]] as const) {
-    const m = kit.get(name);
+  // all three asked for at once (a model is fetched on its first ask), then built only when they are in
+  const got = ([["city-tree", 0], ["city-tree-medium", TREE_LOD.fullM], ["city-tree-low", TREE_LOD.mediumM]] as const).map(([name, d]) => [kit.get(name), name, d] as const);
+  for (const [m, name, d] of got) {
     if (m) levels.push([m, d]);
     else if (name === "city-tree" || !kit.failed(name)) return null;
   }
