@@ -29,7 +29,7 @@
 // A press is picked here too: the first thing under it among the drawings' objects and what
 // stands on the board (scanned trees, buildings, bridges, piers), so a tree in front of a
 // drawing takes the press and nothing but a drawing can be dragged.
-import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Quaternion, Raycaster, Vector2, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type LOD, type Material, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Quaternion, Raycaster, Vector2, Vector3 } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
@@ -260,6 +260,17 @@ function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg"> & { wi
   return obj;
 }
 
+/** Keep only each level-of-detail object's nearest level (a proposal's tree, 15's cityTree): what is merged into one
+ *  body must be one shape. */
+function nearestLevelsOnly(root: Object3D): void {
+  const lods: LOD[] = [];
+  root.traverse((o) => { if ((o as LOD).isLOD) lods.push(o as LOD); });
+  for (const lod of lods) {
+    for (const level of lod.levels.slice(1)) lod.remove(level.object); // shared with the kit: not disposed
+    lod.levels.length = Math.min(1, lod.levels.length);
+  }
+}
+
 /** Another person's placement under way (75's live ghosts): the type's object in translucent white, no colour of the
  *  type's anywhere and no shadow, over no footprint of its own (75 draws a white outline under it). Null for a route (75
  *  draws its strip), for create-your-own (nothing stands) and while the model loads (the white outline alone shows
@@ -267,6 +278,7 @@ function ghostOf(kit: ModelKit, g: Omit<Ghost, "x" | "y" | "rotationDeg"> & { wi
 export function whiteGhostOf(kit: ModelKit, typeId: string, widthM: number, shape: Shape): Group | null {
   if (TYPES_BY_ID.get(typeId)?.kind === "line") return null;
   const body = pointObject(kit, typeId, widthM, shape);
+  nearestLevelsOnly(body); // a tree's ghost is its original, merged once, not its three levels of detail together
   let standIn = false, meshes = 0;
   body.traverse((o) => { if (o.userData.standIn) standIn = true; if ((o as Mesh).isMesh) meshes++; });
   if (standIn || !meshes) { dispose(body); return null; }
