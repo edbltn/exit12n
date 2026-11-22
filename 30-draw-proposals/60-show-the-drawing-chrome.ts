@@ -17,7 +17,7 @@
 // Cast buttons on every drawing, mine or not (Eric, 2026-11-04: + is my upvote, already pressed on
 // what I placed, − my downvote; pressing the other one switches my vote, pressing the pressed one
 // takes it back; on mine, with no + left the drawing is hidden, never deleted, and a notice offers
-// Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
+// Undo; "Show again" on a hidden one of mine puts the + back; there is no Delete)
 // and who is for it by name (a change to someone else's is saved as my own version). A drawing
 // whose save failed says "not saved yet" in its card, and one notice beside the status line counts
 // them ("2 drawings not saved yet") until they are saved. A thing that is there (65),
@@ -38,7 +38,7 @@ import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
-import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
+import { type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
@@ -53,6 +53,9 @@ import { holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
+/** How long the notice after a withdrawal shows its Undo shortcut: how long it is on screen, not a limit on Undo (the bar's
+ *  Undo, #undo-action, brings it back whenever it is the step to undo). */
+const NOTICE_MS = 5000;
 
 const NARROW = PHONE;
 /** How this page draws a card: the panes' system where the area has the panel (Exit 12N), the plate of before elsewhere. */
@@ -160,9 +163,9 @@ export function castPress(which: "up" | "down", f: { mine: boolean; myVote: -1 |
 }
 /** The line under "Remove your vote?": what taking the + back does to the object, as the notice after it says (and
  *  withdrawWordsBefore decides): hidden with it while no one else is for it, dropped if it is not saved yet, kept with
- *  only my + gone otherwise; Undo puts it back for UNDO_MS. */
+ *  only my + gone otherwise; Undo (the bar's too, whenever) puts it back. */
 export function removeVoteLine(s: Pick<Submission, "votes" | "conditionalVotes">, myVote: -1 | 0 | 1, provisional: boolean): string {
-  const undo = `Undo brings it back for ${UNDO_MS / 1000} seconds.`;
+  const undo = `Undo brings it back.`;
   if (provisional) return `It is not saved yet, so it is dropped. ${undo}`;
   return withdrawWordsBefore(s, myVote).startsWith("Hidden") ? `The object you placed is hidden with it. ${undo}` : "Your + is taken back. The object stays, as others are for it.";
 }
@@ -435,7 +438,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     copy: !change && !provisional,
     hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !hasSupport(sel) ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
     // + is my upvote and − my downvote on every drawing, mine too (Eric, 2026-11-04); the pressed one takes my vote back
-    // (on mine, with no + left it is hidden, Undo for 5 s); one of mine not saved yet is dropped by its −
+    // (on mine, with no + left it is hidden, Undo brings it back); one of mine not saved yet is dropped by its −
     cast: {
       downPressed: !provisional && myVote === -1, downDisabled: false,
       downTitle: provisional ? "Drop it (it is not saved yet)" : myVote === -1 ? "Take your vote back" : removal ? "Keep it" : "Vote against",
@@ -468,7 +471,7 @@ export function selectionTip(kind: Submission["kind"]): string {
 export class DrawingChrome {
   private readonly presets = Object.assign(document.createElement("div"), { className: "plate popover presets", id: "presets" });
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
-  /** One line beside the status line: the drawings not saved yet, and Undo for 5 s after a + is taken back. */
+  /** One line beside the status line: the drawings not saved yet, and Undo after a + is taken back, for as long as it shows. */
   private readonly notice = Object.assign(document.createElement("div"), { className: "plate status notice", id: "draw-notice" });
   private undo: { words: string; timer: ReturnType<typeof setTimeout>; entry?: unknown } | null = null;
   /** The notice as last rendered (it is redrawn only when its words change, so its buttons stay put under a click). */
@@ -678,7 +681,7 @@ export class DrawingChrome {
   }
   /** Take my + back from the selection of mine (`dir` 0: the "+" pressed again, Backspace, Delete) or switch it to my −
    *  (`dir` −1: the "−" while my + is on it): the tool hides it at once when no + is left (or drops one not saved yet),
-   *  and the notice offers Undo for UNDO_MS from then, before the store answers (the tool writes the Undo's + after
+   *  and the notice offers Undo as a shortcut for NOTICE_MS from then (the bar's Undo does the same afterwards), before the store answers (the tool writes the Undo's + after
    *  the withdrawal); a refusal takes the notice down (the tool puts the drawing back). */
   async withdrawSelected(dir: 0 | -1 = 0): Promise<void> {
     const sel = this.tool.selected();
@@ -687,7 +690,7 @@ export class DrawingChrome {
     let shown: { words: string; timer: ReturnType<typeof setTimeout> } | null = null;
     await noticeFirst(words, (w) => {
       if (this.undo) clearTimeout(this.undo.timer);
-      shown = this.undo = { words: w, timer: setTimeout(() => { if (this.undo === shown) { this.undo = null; this.renderNotice(); } }, UNDO_MS) };
+      shown = this.undo = { words: w, timer: setTimeout(() => { if (this.undo === shown) { this.undo = null; this.renderNotice(); } }, NOTICE_MS) };
       this.renderNotice();
     }, () => {
       if (shown && this.undo === shown) { clearTimeout(shown.timer); this.undo = null; this.renderNotice(); }
@@ -703,7 +706,7 @@ export class DrawingChrome {
     if (this.undo) { clearTimeout(this.undo.timer); this.undo = null; }
     const done = await this.tool.undoWithdraw();
     this.renderNotice();
-    if (!done) this.app.status("Too late to undo: the + can be cast again from the drawing's card", "info");
+    if (!done) this.app.status("Something was done after it: the bar's Undo goes back through the steps in order", "info");
   }
 
   // ── the toolbar's tools: Add ▾ and Select ──────────────────────────────

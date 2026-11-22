@@ -67,7 +67,7 @@ class GridWorker {
     for (const p of waiting) p.reject(e);
   }
 
-  route(from: LatLon, to: LatLon, domain?: RouteDomain): Promise<Leg> {
+  route(from: LatLon, to: LatLon, domain?: RouteDomain, anyway = false): Promise<Leg> {
     const worker = this.worker ?? this.start();
     const ready = this.ready;
     const id = ++this.seq;
@@ -83,7 +83,7 @@ class GridWorker {
       const done = { resolve: (l: Leg) => { clearTimeout(timer); resolve(l); }, reject: (e: Error) => { clearTimeout(timer); reject(e); } };
       this.pending.set(id, done);
       ready.then(
-        () => { if (this.pending.has(id)) worker.postMessage({ type: "route", id, from: toCell(from), to: toCell(to), domain }); },
+        () => { if (this.pending.has(id)) worker.postMessage({ type: "route", id, from: toCell(from), to: toCell(to), domain, ...(anyway ? { anyway } : {}) }); },
         (e: Error) => { if (this.pending.delete(id)) done.reject(e); },
       );
     });
@@ -102,8 +102,10 @@ export class SurfaceRouter {
     return this.grids.find((g) => g.contains(from.lat, from.lon) && g.contains(to.lat, to.lon)) ?? this.grids[this.grids.length - 1]!;
   }
 
-  /** A leg draped every cell or so (~1 m on the inner grid, ~2 m on the neighbourhood's). */
-  route(from: LatLon, to: LatLon, widthM = 0): Promise<Leg> {
+  /** A leg draped every cell or so (~1 m on the inner grid, ~2 m on the neighbourhood's). `anyway` (a reshape): where
+   *  the permitted surface refuses the leg (an end it forbids, a width it cannot hold, a support with no height
+   *  surface) the leg is laid over the ground alone rather than refused. */
+  route(from: LatLon, to: LatLon, widthM = 0, anyway = false): Promise<Leg> {
     const grid = this.gridFor(from, to);
     let w = this.workers.get(grid);
     if (!w) { w = new GridWorker(grid); this.workers.set(grid, w); }
@@ -111,13 +113,13 @@ export class SurfaceRouter {
     let domain:RouteDomain|undefined;
     if(this.surfaceMap) {
       const local=(p:LatLon):XY=>{const [x,y]=grid.local.toLocal(p.lat,p.lon);return [x,y];};
-      try { domain=inferDomain(this.surfaceMap,local(from),local(to),widthM); } catch(e) { return Promise.reject(e); }
+      try { domain=inferDomain(this.surfaceMap,local(from),local(to),widthM); } catch(e) { if (!anyway) return Promise.reject(e); }
       // The approved hand-drawing change is inference on a shared support.
       // Keep existing free-ground behavior when no such feature is identified;
       // projected building/deck geometry cannot establish a new navigation policy.
-      domain=domain.corridor ? domainOnGrid(grid,domain) : undefined;
+      domain=domain?.corridor ? domainOnGrid(grid,domain) : undefined;
     }
-    return w.route(from, to, domain);
+    return w.route(from, to, domain, anyway);
   }
 }
 
