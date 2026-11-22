@@ -897,7 +897,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .panel-head > .pane-head { touch-action: none; }
   /* in peek: the title and the vote row, nothing else */
   #rail[data-detent="peek"] #draw-card > :not(.peek-keep):not(.my-note) { display: none; }
-  #rail[data-detent="peek"] :is(#top-view, #joint-view, #mine-content) > :not(.peek-keep) { display: none; }
+  #rail[data-detent="peek"] :is(#top-view, #mine-content) > :not(.peek-keep) { display: none; }   /* (the joint view shows all of itself: its members and their total are what it is, 2026-11-21) */
   #rail[data-panel] #draw-card .head { position: static; margin: 0; padding: 0 0 var(--space-2); background: none; }
   /* the dock's Select several keeps its 44 px; Top proposals gives up its second word to make the room */
   #dock-select-several { flex: none; width: 44px; min-width: 44px; padding: 0; }

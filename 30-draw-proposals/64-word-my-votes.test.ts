@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { App } from "@show-the-ground/05-keep-the-app-state";
 import { describe, expect, it } from "vitest";
 import { myVotesIn, noteWords, placedOf, markWords, type MyJoint, type MySub } from "./64-word-my-votes";
@@ -185,6 +186,39 @@ describe("the joint view", () => {
     const html = jointViewHtml({ rows: [...rows], note: { kind: "together-on", jointId: "j", count: 3 }, allVoted: false, circle: false });
     expect(html).toContain("You voted together on 3 of these");
     expect(html).toMatch(/linked: it counts only if another of these proposals wins/i);
+  });
+});
+
+describe("the joint view on a phone (Eric, 11/21: \"the multi-selection linked proposal doesn't have enough info on mobile\")", () => {
+  const three = [
+    { id: "a", name: "Bench by the water", color: "#0a0", net: 2, mark: { kind: "conditional", jointId: "j", groupSize: 3, inherited: false } as const },
+    { id: "b", name: "Tree", color: "#0a0", net: 0, mark: { kind: "none" } as const },
+    { id: "c", name: "A very long name that a phone's row has to cut: Community garden with raised beds and a tool shed", color: "#0a0", net: -1, mark: { kind: "direct", dir: 1 } as const },
+  ];
+  it("puts every member, with its count and its mark, and the total in the one section a peek shows", () => {
+    const html = jointViewHtml({ rows: [...three], note: null, allVoted: false, circle: false });
+    for (const n of ["Bench by the water", "Tree", "Community garden"]) expect(html).toContain(n);
+    expect(html.match(/data-member="/g)).toHaveLength(3);
+    expect(html).toMatch(/>\+2<[\s\S]*>linked</);
+    expect(html).toMatch(/id="joint-total"[\s\S]*>\+1</);   // +2 + 0 − 1
+  });
+  it("the total is the members' counts summed, for two as for three", () => {
+    expect(jointViewHtml({ rows: three.slice(0, 2), note: null, allVoted: false, circle: false })).toMatch(/id="joint-total"[\s\S]*>\+2</);
+    expect(jointViewHtml({ rows: [three[2]!, { ...three[1]!, net: -3 }], note: null, allVoted: false, circle: false })).toMatch(/id="joint-total"[\s\S]*>−4</);
+  });
+  it("a long name keeps its full text as the row's title, to be cut with an ellipsis", () => {
+    expect(jointViewHtml({ rows: [...three], note: null, allVoted: false, circle: false })).toMatch(/title="A very long name[^"]*raised beds and a tool shed"/);
+  });
+  it("stays inside the pane system", () => {
+    expect(paneFaults(jointViewHtml({ rows: [...three], note: null, allVoted: false, circle: false }))).toEqual([]);
+  });
+  it("the phone's peek hides none of the joint view, and scrolls it when it is taller than the sheet", () => {
+    const css = readFileSync(new URL("../20-show-the-ground/90-style-the-page.css", import.meta.url), "utf8");
+    const hides = [...css.matchAll(/^\s*#rail\[data-detent="peek"\] ([^{]+) > :not\(\.peek-keep\) \{/gm)].map((m) => m[1]!);
+    expect(hides.length).toBeGreaterThan(0);
+    expect(hides.join(" ")).not.toContain("#joint-view");
+    const panes = readFileSync(new URL("../20-show-the-ground/79-style-the-panes.css", import.meta.url), "utf8");
+    expect(panes).toMatch(/#rail\[data-panel\]\[data-detent="peek"\]\[data-view="joint"\] \.panel-body \{[^}]*overflow-y: auto/);
   });
 });
 
