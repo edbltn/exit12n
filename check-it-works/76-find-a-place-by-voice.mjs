@@ -204,42 +204,41 @@ try {
     const hd = bench && hippo ? Math.hypot(bench.at[0] - hippo.x, bench.at[1] - hippo.y) : null;
     say("\"add a bench by the hippo playground\"", bench?.typeId === "add-bench" && hd !== null && hd > 3 && hd < 80, `asked "${vb.line}"; the bench ${hd === null ? "not placed" : `${hd.toFixed(0)} m from the playground's centre`}`);
 
-    // "here": inside the map, just outside it, far outside it, and with location off (a context of its own for each)
+    // "here" is where the blue figure stands, the view's focus (Eric, 2026-11-21): no location is granted to any of these
+    // pages and none is asked. The figure inside the map: placed on it, nothing said after; outside it: a line, nothing placed.
     const region = JSON.parse(readFileSync(new URL("../10-fetch-the-ground/data/riverside-85-120/region.json", import.meta.url), "utf8")).neighbourhood.outlines[0];
     const tip = region.reduce((a, p) => (p[1] > a[1] ? p : a));
     const out = (d) => { const m = Math.hypot(tip[0], tip[1]); return [tip[0] + (tip[0] / m) * d, tip[1] + (tip[1] / m) * d]; };
-    const inside = [tennisCentre(there)[0], tennisCentre(there)[1]];
-    function tennisCentre(list) { return [list[0].x, list[0].y]; }
-    const toGeo = (xy) => page.evaluate((p) => { const ll = window.exit12n.grid.local.toLatLon(p[0], p[1]); return { latitude: ll.lat, longitude: ll.lon, accuracy: 10 }; }, xy);
-    const geos = { inside: await toGeo(inside), edge: await toGeo(out(60)), far: await toGeo(out(1500)) };
+    const inside = [there[0].x, there[0].y];
     await ctx.close();
-    for (const [name, g] of Object.entries(geos)) {
+    for (const name of ["inside", "outside"]) {
+      const figure = name === "inside" ? inside : out(400);
       for (const line of ["Add a water fountain where I'm at", "Place a water fountain here"]) {
-        ({ ctx, page } = await open(FAKE_RECOGNITION, g));
+        ({ ctx, page } = await open(FAKE_RECOGNITION));
         me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
+        await page.evaluate((p) => window.exit12n.rig.goTo({ x: p[0], y: p[1], headingDeg: window.exit12n.rig.state().heading, distance: 140 }, false), figure);
+        await settle(page, figure);
         const s = await state();
         const v = await say1(line);
         let made1 = null;
         if (v.state === "confirm") made1 = await confirmAndRead(s.n);
         if (made1) made.push([made1.id, me]);
-        const d = made1 ? Math.hypot(made1.at[0] - (name === "inside" ? inside[0] : out(60)[0]), made1.at[1] - (name === "inside" ? inside[1] : out(60)[1])) : null;
+        const d = made1 ? Math.hypot(made1.at[0] - figure[0], made1.at[1] - figure[1]) : null;
         const after = await page.evaluate(() => window.exit12n.voice.view().line);
-        const want = name === "far" ? v.state === "said" && /too far/.test(v.line) && !made1
-          : name === "inside" ? !!made1 && made1.typeId === "drinking-fountain" && made1.widthM < 3 && d < 6 && made1.note === null && after === ""
-          : !!made1 && made1.typeId === "drinking-fountain" && /just outside the map/.test(v.line) && /placed at its edge/.test(after) && d < 80;
-        say(`"${line}", ${name === "inside" ? "inside the map" : name === "edge" ? "just outside it" : "far outside it"}`, want,
-          `asked "${v.line}"; ${made1 ? `placed ${made1.typeId} ${made1.widthM} m wide ${d.toFixed(0)} m from where expected, shown after: "${after}"` : "nothing placed"}`);
+        const want = name === "outside" ? v.state === "said" && /outside the editable area/.test(v.line) && !made1 && !(await page.locator("#voice-confirm").isVisible())
+          : !!made1 && made1.typeId === "drinking-fountain" && made1.widthM < 3 && d < 6 && made1.note === null && after === "";
+        say(`"${line}", the figure ${name === "inside" ? "inside the map" : "outside it"}, no location`, want,
+          `asked "${v.line}"; ${made1 ? `placed ${made1.typeId} ${made1.widthM} m wide ${d.toFixed(0)} m from the figure, shown after: "${after}"` : "nothing placed"}`);
         await ctx.close();
       }
     }
     ({ ctx, page } = await open(FAKE_RECOGNITION));
     me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
     await page.waitForTimeout(3000); // the drawings read in
-    const nOff = (await state()).n;
-    const off = await say1("Place a water fountain here");
-    say("\"here\" with location off", off.state === "said" && /Location is off|Could not find/.test(off.line) && (await state()).n === nOff && !(await page.locator("#voice-confirm").isVisible()), `"${off.line}"; nothing placed, no tap offered`);
     // the spoken description is the note, only a plain name leaves it empty
-    ({ ctx, page } = await open(FAKE_RECOGNITION, geos.inside));
+    ({ ctx, page } = await open(FAKE_RECOGNITION));
+    await page.evaluate((p) => window.exit12n.rig.goTo({ x: p[0], y: p[1], headingDeg: window.exit12n.rig.state().heading, distance: 140 }, false), inside);
+    await settle(page, inside);
     me = await page.evaluate(() => localStorage.getItem("exit12n.deviceId"));
     const s2 = await state();
     const vn = await say1("Place a drinking fountain with a bottle filler here");
