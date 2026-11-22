@@ -125,6 +125,21 @@ export class VoteBook {
     return this.hasPlus[p] === 1 && this.score(p, NOBODY, Infinity, "upto", "always").score > 0;
   }
 
+  /** Whether p is downvoted (05, DOWNVOTED_PROPOSALS_BLOCK): its direct votes, every phase counted, one count per user
+   *  (a user's votes sum to their sign), come to below zero. Joint votes are not counted. No allocation. */
+  downvoted(p: number): boolean {
+    const d = this.direct;
+    const end = d.from[p + 1]!;
+    let total = 0;
+    for (let i = d.from[p]!; i < end;) {
+      const u = d.user[i];
+      let sum = 0;
+      for (; i < end && d.user[i] === u; i++) sum += d.a[i]!;
+      total += Math.sign(sum);
+    }
+    return total < 0;
+  }
+
   /** p's direct total and its pending ghost entries at phase j. */
   tally(p: number, j: number, mode: PhaseVotes): Tally {
     const d = this.direct;

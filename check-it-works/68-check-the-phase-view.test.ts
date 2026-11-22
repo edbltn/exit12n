@@ -74,7 +74,7 @@ it.skipIf(!process.env.PHASE_SNAPSHOTS)('R3/R5: every recorded visitor sees only
 
 it('R5: future-phase votes cannot decide an overlapping contest at phase one', () => {
   const a = row('a', 0, 'a');
-  const b = row('b', 0, 'b');
+  const b = { ...row('b', 0, 'b'), typeId: 'add-planter-boxes' }; // another name: one name never conflicts (Eric, 11/22 10:25)
   a.votes = [{ voterId: 'a', dir: 1, phase: 0 }, { voterId: 'c', dir: 1, phase: 1 }];
   b.votes = [{ voterId: 'b', dir: 1, phase: 0 }, ...['d','e','f'].map(voterId => ({ voterId, dir: 1 as const, phase: 2 }))];
   const { proposals, votes, ghosts } = topInputOf([a,b], []);

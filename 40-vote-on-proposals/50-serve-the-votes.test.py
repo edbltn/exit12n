@@ -182,6 +182,26 @@ def test_a_road_is_closed_to_cars_by_a_remove_road_along_its_line(tmp_path, monk
     assert c.post("/api/submissions", json={**body, "id": "rm-road-003", "kind": "point", "coords": [[50, 0, 3]], "waypoints": None}, headers=a).status_code == 400  # a road's change is a line
     assert c.post("/api/submissions", json={**body, "id": "mv-road-001", "typeId": "move-road", "from": [50, 0, 3]}, headers=a).status_code == 400  # a road is closed, never moved
 
+def test_a_bike_lane_goes_down_on_a_downvoted_road_removal(tmp_path, monkeypatch):
+    """Eric, 11/22 11:10: a downvoted road removal kept a bike path off. The server never judges what lies under a new
+    drawing: the bike lane along the closed road's strip is saved like any other, and the removal keeps its votes."""
+    c, _ = make_client(tmp_path, monkeypatch)
+    a, b, e = ({"X-Voter-Id": f"voter-{x * 8}"} for x in "abe")
+    road = {"kind": "road", "id": "way:5668966", "footprint": {"x": 50, "y": 0, "radiusM": 3.25, "path": [[0, 0], [100, 0]]}}
+    removal = {"id": "rm-road-001", "kind": "line", "typeId": "remove-road", "widthM": 6.5, "color": "#aa3377", "coords": [[0, 0, 3], [100, 0, 3]],
+               "waypoints": [[0, 0, 3], [100, 0, 3]], "label": "Close it to cars", "existing": road}
+    assert c.post("/api/submissions", json=removal, headers=a).status_code == 201
+    for who in (b, e):
+        assert c.post("/api/submissions/rm-road-001/vote", json={"dir": -1}, headers=who).status_code == 200
+    lane = {"id": "lane-000001", "kind": "line", "typeId": "add-bike-lane", "widthM": 2, "color": "#22aa77", "coords": [[10, 0, 3], [90, 0, 3]],
+            "waypoints": [[10, 0, 3], [90, 0, 3]]}
+    r = c.post("/api/submissions", json=lane, headers=e)
+    assert r.status_code == 201, r.text
+    feed = {s["id"]: s for s in c.get("/api/submissions").json()}
+    assert set(feed) == {"rm-road-001", "lane-000001"}
+    assert sum(v["dir"] for v in feed["rm-road-001"]["votes"]) == -1 and sum(v["dir"] for v in feed["lane-000001"]["votes"]) == 1
+
+
 def test_a_piece_of_a_long_road_is_closed_by_its_own_id(tmp_path, monkeypatch):
     """A way longer than 200 m is cut into pieces (30-draw-proposals/65's SEGMENT_M), each a road of its own: way:<id>:<k>
     (the Henry Hudson Parkway, 2026-11-02). Only a road is cut: a walk path's piece, or a piece that is not a number, is refused."""
