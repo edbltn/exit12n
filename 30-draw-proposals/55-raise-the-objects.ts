@@ -649,6 +649,8 @@ export class DrawingObjects {
   readonly group = new Group();
   readonly kit = new ModelKit();
   private readonly built = new Map<string, { key: string; obj: Object3D; topM?: number; front?: Front }>();
+  /** The proposals whose object could not be built, as they stood then (said once each). */
+  private readonly unbuilt = new Set<string>();
   private label: CSS2DObject | null = null;
   private queued = false;
   private ghostObj: { key: string; obj: Object3D } | null = null;
@@ -661,7 +663,7 @@ export class DrawingObjects {
    *  here, and the changes to what is there (which have no object of their own). */
   pins: { sync(shown: readonly Submission[]): void; shown?(): ShownPin[] } | null = null;
 
-  constructor(private readonly ground: Ground, private readonly tool: DrawingTool, onError: (e: unknown, what: string) => void) {
+  constructor(private readonly ground: Ground, private readonly tool: DrawingTool, private readonly onError: (e: unknown, what: string) => void) {
     this.group.name = "proposals";
     ground.scene.add(this.group);
     // a model that arrives replaces the shapes that stood in for it
@@ -772,8 +774,15 @@ export class DrawingObjects {
       const key = keyOf(s) + (this.tool.isProvisional(s) ? "|provisional" : "") + (fade < 1 ? `|fade${fade}` : "");
       let b = this.built.get(s.id);
       if (!b || b.key !== key) {
-        if (b) { this.group.remove(b.obj); dispose(b.obj); }
-        b = { key, obj: fade < 1 ? restyle(this.build(s), { opacity: fade }) : this.build(s) };
+        if (b) { this.group.remove(b.obj); dispose(b.obj); this.built.delete(s.id); }
+        // A proposal whose object cannot be built is left out and said once: the loop ended at the first throw, and with
+        // it every proposal after it, the pins and the frame. Its pin still stands, so it can be opened.
+        let obj: Object3D;
+        try { obj = fade < 1 ? restyle(this.build(s), { opacity: fade }) : this.build(s); } catch (e) {
+          if (!this.unbuilt.has(`${s.id}|${key}`)) { this.unbuilt.add(`${s.id}|${key}`); this.onError(e, "Drawing a proposal"); }
+          continue;
+        }
+        b = { key, obj };
         this.built.set(s.id, b);
         this.group.add(b.obj);
       }
