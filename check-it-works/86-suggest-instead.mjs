@@ -9,6 +9,8 @@
 //   Take: "Vote for this instead" casts my + on the other bench and hides mine (my + withdrawn, the row kept), my phase
 //     stays where placing put it (+1 once, not twice), the other bench is selected and opened in the panel.
 //   Undo: Ctrl+Z restores both: my + back on mine, my + off the other, my phase unchanged.
+//   Link: placing a bench beside it offers "Link my vote" first; accepting takes my + off the new bench, makes the linked proposal
+//     with my vote on both, leaves my turn, selects both and opens the linked view; Ctrl+Z brings my + back and the linked votes go.
 //   Keep: placing another touching it and closing both answers ("Keep mine", the X) clears the strip and leaves my bench with its + (phase +1 once more).
 //   No horizontal scroll at either width.
 // The benches go to the page's own API (or --api) under voters of their own and are deleted in a `finally`. Refuses the
@@ -143,6 +145,34 @@ async function run(kind) {
     const asksForTheSame = /Vote for /.test(s.text) && s.text.includes(target.name ?? "\u0000");
     say(`${kind}: Keep mine`, kept && !s.nearby && !s.suggestion && p4 === p0 + 2, `the nearby proposal's answers left the strip, my second bench keeps its +, phase ${p0 + 2} (+1 more, once)`, JSON.stringify({ kept, slotShown: s.shown, text: s.text.slice(0, 80), asksForTheSame, p4 }));
     await shot(page, tag("3-kept"));
+  });
+
+  // Link (Eric, 11/21: "it should suggest to link it to that proposal (which would unvote and instead create a linked proposal,
+  // selecting the two objects, and opening that linked proposal)"): a bench placed beside the other's offers to link first; the link
+  // takes my + off mine, makes the joint of the two with my votes on both, leaves my turn, selects both and opens the linked view; Undo brings it back
+  await step(`${kind}: Link`, async () => {
+    const linked = await placeBeside(0.6); created.set(linked, me);
+    await need(page, "the offer to link", () => !!window.exit12n.state.suggestion && !!document.getElementById("suggest-link"), null, 20_000);
+    const pBefore = await myPhase();
+    await page.evaluate(() => document.getElementById("suggest-link").click());   // in the page: the 12 s must not go on a click's waits
+    await need(page, "both selected", (ids) => { const s = window.exit12n.state.selectedIds ?? []; return s.length === 2 && ids.every((i) => s.includes(i)); }, [linked, target.id], 20_000);
+    await need(page, "the linked view", () => document.getElementById("rail").dataset.view === "joint", null, 10_000);
+    await settled(page);
+    const [m, pAfter, s, joints] = [await mine(linked), await myPhase(), await slot(), await call("/joints", me, null, "GET")];
+    const view = await page.evaluate(() => ({ view: document.getElementById("rail").dataset.view, selected: window.exit12n.state.selectedIds }));
+    const withdrawn = !!m && !m.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m.authorId));
+    const joint = joints.find((j) => j.members.includes(linked) && j.members.includes(target.id));
+    const mineLinked = !!joint && [linked, target.id].every((id) => joint.votes.some((v) => v.submissionId === id && v.voterId === me));
+    say(`${kind}: Link`, withdrawn && mineLinked && pAfter === pBefore && view.view === "joint" && view.selected.join() === [linked, target.id].join() && !s.nearby && !s.suggestion && s.scrollW <= s.w,
+      "my separate + is off the new bench, the linked proposal holds my vote on both, my turn did not move, both are selected and the linked view is open", JSON.stringify({ withdrawn, mineLinked, pBefore, pAfter, view, nearby: s.nearby }));
+    await shot(page, tag("5-linked"));
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(2500);
+    const [m2, joints2, p4] = [await mine(linked), await call("/joints", me, null, "GET"), await myPhase()];
+    const back = !!m2 && m2.votes.some((v) => v.dir === 1 && (v.voterId === me || v.voterId === m2.authorId));
+    const gone = !(joints2.find((j) => j.members.includes(linked) && j.members.includes(target.id))?.votes ?? []).some((v) => v.voterId === me);
+    say(`${kind}: Link, undone`, back && gone && p4 === pBefore, "Ctrl+Z put my + back on the new bench and took my votes off the linked proposal, my turn unchanged", JSON.stringify({ back, gone, p4, pBefore }));
   });
 
   // the picture of the suggestion, last: a third placement offers one again (my + is off the other bench since Undo), and the shot is the only thing waiting
