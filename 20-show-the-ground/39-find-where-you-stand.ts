@@ -4,7 +4,7 @@
 // area's file) differs.
 //
 // The page asks once, while the ground loads, so the browser's prompt is up early. A position inside the area, from a
-// phone that knows where it is to within VAGUE_FIX_M, flies the camera there, but only while the camera is still where
+// phone that knows where it is to within APPROXIMATE_FIX_M, flies the camera there, but only while the camera is still where
 // the page put it and the address names no view of its own (`?view=`, `?p=`, `?distance=`): a visitor who has already
 // pinched or opened a proposal is never moved. Every other answer leaves the first view alone and says nothing. The
 // button in the dock asks again (the position may have changed, or the permission been given since) and says why when
@@ -12,6 +12,10 @@
 // "Showing where you are" line; a person on the map, pulsing once on the tap), and the figure follows the phone as it
 // moves. Where the camera's own figure stands on the map (73: Exit 12N from 2026-11-20) this mark is a pin, so that
 // there is one person on the map and not two; an area without that figure keeps the standing person.
+//
+// A wide fix (Eric, 2026-11-22: "always go to his location"; an iPad without GPS often answers to within a kilometre):
+// the button centres the map on it all the same and says the position is approximate; only past VAGUE_FIX_M (2 km) does
+// it say the fix is too wide. The page's own question at opening still moves nothing on a wide fix.
 //
 // And which way the visitor faces (Eric, 2026-11-16): a double tap on the same button turns the compass on. The map
 // then turns so that what is ahead of the phone is up, and keeps turning with the phone, until the button is tapped
@@ -27,13 +31,17 @@ import { atFirstView } from "./36-open-at-the-ramp";
 /** How far out the view over the visitor stands (m): a first view wider than this (a whole park) comes in to it; a
  *  nearer one stays. 300 m shows a block or so of park around them on a phone (150 until 2026-11-16: "a bit too far in"). */
 export const STAND_DISTANCE_M = 300;
-/** A fix this wide (m) cannot say where in the area the visitor is: the view stays, and the button says so. */
-export const VAGUE_FIX_M = 300;
+/** A fix wider than this (m) is approximate (Eric, 11/22: the location button always goes to him; an iPad without GPS
+ *  often answers wider): the map is centred on it all the same, and the status line says it is approximate. */
+export const APPROXIMATE_FIX_M = 300;
+/** A fix this wide (m) cannot say where in the area the visitor is: the view stays, and the button says so (300 until
+ *  11/22; a large finite bound now, so a wide fix is centred on with a notice). */
+export const VAGUE_FIX_M = 2000;
 
 export interface Fix { lat: number; lon: number; accuracyM: number }
 export type GeoResult = { fix: Fix } | { error: "denied" | "unavailable" };
 export type Standing =
-  | { kind: "here"; pose: Pose }
+  | { kind: "here"; pose: Pose; approximateM?: number }
   | { kind: "outside" }
   | { kind: "vague"; accuracyM: number }
   | { kind: "denied" }
@@ -67,7 +75,13 @@ export function standingFrom(result: GeoResult, toLocal: (lat: number, lon: numb
   if (fix.accuracyM > VAGUE_FIX_M) return { kind: "vague", accuracyM: fix.accuracyM };
   const [x = 0, y = 0] = toLocal(fix.lat, fix.lon);
   if (!contains(x, y)) return { kind: "outside" };
-  return { kind: "here", pose: { x, y, headingDeg: start.headingDeg, distance: Math.min(start.distance, STAND_DISTANCE_M) } };
+  const pose = { x, y, headingDeg: start.headingDeg, distance: Math.min(start.distance, STAND_DISTANCE_M) };
+  return fix.accuracyM > APPROXIMATE_FIX_M ? { kind: "here", pose, approximateM: fix.accuracyM } : { kind: "here", pose };
+}
+
+/** The status line for a fix the map was centred on although it is wide. */
+export function sayApproximate(accuracyM: number): string {
+  return `Your position is approximate, to within ${Math.round(accuracyM)} m: the map is centred on it`;
 }
 
 /** Said when the browser's location is off for this page, and nothing after it (Eric, 11/21): the location button comes with it. */
@@ -324,8 +338,8 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
   const show = (r: GeoResult): void => {
     const s = standing(r);
     if (s.kind !== "here") { const t = tellWhere(s, placeName, find); tell(t.text, "info", t.action); return; }
-    if (mine && shownLine === mine) app.clearStatus(); // found: the map and the figure say it
-    mine = "";
+    if (s.approximateM !== undefined) tell(sayApproximate(s.approximateM), "info");   // centred on all the same, and said so
+    else { if (mine && shownLine === mine) app.clearStatus(); mine = ""; } // found: the map and the figure say it
     figure.put(s.pose.x, s.pose.y, true);
     watch();
     flyTo(s.pose);
@@ -354,7 +368,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
   // Opening: the answer was asked for while the ground loaded; use it if it still helps.
   void opening.then((r) => {
     const s = standing(r);
-    if (s.kind !== "here") return;
+    if (s.kind !== "here" || s.approximateM !== undefined) return;   // a wide fix moves nothing by itself: the button, asked, does
     figure.put(s.pose.x, s.pose.y, false);
     watch();
     if (willFlyOnOpen(location.search, rig.target, ground.start)) flyTo(s.pose);
