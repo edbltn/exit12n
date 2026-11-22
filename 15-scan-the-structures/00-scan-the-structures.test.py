@@ -32,3 +32,27 @@ def test_lines_only_compacts_exit12n_tiles_after_generation(monkeypatch, tmp_pat
     monkeypatch.setattr(scan, "compact_surface_tiles", lambda out, region, stems: calls.append((out, region, stems)) or {}, raising=False)
     assert scan.main(["--lines-only", "--out", str(tmp_path)]) == 0
     assert calls == ["lay", (tmp_path, tmp_path / "ground" / "region.json", ("surfaces-lines",))]
+
+
+def test_exit12n_street_tiles_are_thinned_after_they_are_compacted(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(scan, "AREA", None)
+    monkeypatch.setattr(scan, "GROUND", tmp_path / "ground")
+    monkeypatch.setattr(scan, "lay_streets", lambda *args, **kwargs: calls.append("lay"))
+    monkeypatch.setattr(scan, "compact_surface_tiles", lambda out, region, stems=None: calls.append(("compact", stems)) or {}, raising=False)
+    monkeypatch.setattr(scan, "thin_surface_tiles", lambda out, stems=None: calls.append(("thin", out, stems)) or {}, raising=False)
+    assert scan.main(["--lines-only", "--out", str(tmp_path)]) == 0
+    assert calls == ["lay", ("compact", ("surfaces-lines",)), ("thin", tmp_path, ("surfaces-lines",))]
+    calls.clear()
+    monkeypatch.setattr(scan, "paint_surfaces", lambda *a, **kw: calls.append("paint"))
+    assert scan.main(["--surfaces-only", "--out", str(tmp_path)]) == 0
+    assert calls == ["paint", "lay", ("compact", None), ("thin", tmp_path, ("surfaces-ground", "surfaces-lines"))]
+
+
+def test_other_areas_street_tiles_are_not_thinned(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(scan, "AREA", object())
+    monkeypatch.setattr(scan, "lay_streets", lambda *args, **kwargs: calls.append("lay"))
+    monkeypatch.setattr(scan, "thin_surface_tiles", lambda *a, **kw: calls.append("thin") or {}, raising=False)
+    assert scan.main(["--lines-only", "--out", str(tmp_path)]) == 0
+    assert calls == ["lay"]
