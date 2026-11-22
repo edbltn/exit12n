@@ -237,7 +237,8 @@ def kind_said(question: str, choices: list[Choice]) -> Answer | None:
     m = found[0]
     if m.score < KIND_SURE or m.ambiguous or m.change or m.id not in adds:
         return None
-    opens = re.match(r"^(?:(?:a|an|the|another|some|more|new|one)\s+)*" + re.escape(key_text(m.said)) + r"\b", text)
+    said = key_text(m.said)
+    opens = bool(said) and re.match(r"^(?:(?:a|an|the|another|some|more|new|one)\s+)*" + re.escape(said) + r"\b", text)
     if not (ADDING_WORDS.search(text) or opens):
         return None
     return Answer(f"add:{m.id}", round(min(0.95, max(0.6, m.score)), 3), "local")
