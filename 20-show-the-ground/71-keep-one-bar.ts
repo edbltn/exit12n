@@ -8,7 +8,7 @@
 // worded row of the menu (68), a control keeping its id as a row. The sizes are `barSizesAt`'s, one tested function.
 // On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home, Show where I am (a phone: Home
 // and Show where I am, since a pinch zooms), and one line at the bottom for "Place here" and the first
-// visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, 4 px corners.
+// visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, square corners.
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
 import { mountTheStrip, type Strip } from "./81-keep-the-strip";

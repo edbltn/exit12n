@@ -75,8 +75,8 @@ for (const w of widths) {
     // Add is a rectangle of the same height, two squares and the gap wide (Eric, 2026-11-21: "expand to a rectangle with Add")
     const tall = [...squares.filter((c) => Math.abs(c.w - c.h) > 0.6 || Math.abs(c.w - side) > 0.6 || c.w < 31.5), ...(add && (Math.abs(add.h - side) > 0.6 || Math.abs(add.w - (2 * side + 4)) > 1) ? [add] : []), ...[...cl, ...line].filter((c) => Math.abs(c.h - side) > 0.6 && Math.abs(c.h - 44) > 0.5)];
     say(!tall.length, `${k} ${state}: every button of the bar is the same square (32 px or more), Add two squares and the gap wide; the cluster's and the line's are the bar's square high (Eric 11/21: "make the buttons the same size as the menu bar buttons"; 44 under a finger on an iPad)`, tall.map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
-    const round = one.filter((c) => c.id !== "city-edit" && c.radius !== "4px");
-    say(!round.length, `${k} ${state}: each has 4 px corners`, round.map((c) => `${c.id} ${c.radius}`).join(", "));
+    const round = one.filter((c) => c.id !== "city-edit" && c.radius !== "0px");
+    say(!round.length, `${k} ${state}: each has square corners (Eric 11/22)`, round.map((c) => `${c.id} ${c.radius}`).join(", "));
     const icons = one.filter((c) => c.id !== "city-edit" && c.icon && (Math.abs(c.icon[0] - 18) > 0.5 || Math.abs(c.icon[1] - 18) > 0.5));
     say(!icons.length, `${k} ${state}: every standard icon is 18 px (City Edit's letter mark is deliberately larger)`, icons.map((c) => `${c.id} ${c.icon}`).join(", "));
     const rows = new Set(bar.map((c) => Math.round(c.y)));
