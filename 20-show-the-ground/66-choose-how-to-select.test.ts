@@ -72,7 +72,7 @@ describe("the pair's pressed look is the bar's, with no accent on it (Eric, 2026
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? "").replace(/\/\*[\s\S]*?\*\//g, "").trim(), body: m[2] ?? "" }));
 
   it("fills grab, the pointer and the microphone alike when pressed, in one rule", () => {
-    const rule = rules.find((r) => /#tool-select/.test(r.selector) && /#dock-select-several/.test(r.selector) && /#voice-mic/.test(r.selector) && /\[aria-pressed="true"\]/.test(r.selector));
+    const rule = rules.find((r) => /#tool-select/.test(r.selector) && /#dock-select-several/.test(r.selector) && /#voice-mic/.test(r.selector) && /\[aria-pressed="true"\]/.test(r.selector) && !/:hover/.test(r.selector));   // (the hover rule names the pressed state only to leave it alone)
     expect(rule?.body).toContain("background: var(--ink-strong)");
     expect(rule?.body).toContain("color: var(--paper)");
   });

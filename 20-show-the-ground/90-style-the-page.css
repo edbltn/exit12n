@@ -90,7 +90,8 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .toolbar > .tool:last-child { border-right: 0; }
 .tool:hover { background: var(--hover-bg); }
 .tool.active { background: var(--hover-bg); color: var(--ink-strong); }
-.tool .glyph { font-size: var(--type-body); width: 14px; text-align: center; }
+.tool .glyph { display: inline-flex; align-items: center; justify-content: center; font-size: var(--type-body); }
+.tool .glyph svg { width: var(--bar-icon); height: var(--bar-icon); }   /* Undo, Redo and Add's + are icons of the set on Riverside's toolbar too */
 .tool.help { font-weight: var(--weight-strong); padding: 0 14px; }
 .tool .armed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .tool .hint { font-size: var(--type-quiet); color: var(--ink-quiet); margin: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
@@ -181,6 +182,7 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 /* with the one bar it is the window's own button (79's .btn): the bar's square high, as wide as its words, strong ink */
 body[data-one-bar] .textbtn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: auto; min-height: var(--bar-square); min-width: var(--bar-square); color: var(--ink-strong); line-height: 1.2; }
 .textbtn.icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: var(--control-compact); }
+body[data-one-bar] .textbtn.icon { width: var(--bar-square); }
 .textbtn.icon svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 .textbtn.primary { border-color: var(--accent); color: var(--accent); }
 
@@ -307,7 +309,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--type-quiet);
 /* the are-you-sure pop-up (82-ask-are-you-sure.ts): centred over the map on a desk and a phone, above the sheet (--z-modal),
    the page dimmed behind it; its two worded buttons are the bar's button height and as wide as their word and padding */
 .sure-backdrop { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 1); display: flex; align-items: center; justify-content: center; padding: var(--float-gutter); box-sizing: border-box;
-  background: var(--veil); --bar-square: 32px; }
+  background: var(--veil); }
 .sure { width: min(340px, 100%); box-sizing: border-box; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--type-body); line-height: 1.45; }
 .sure-question { margin: 0; font-size: var(--type-title); line-height: 1.3; font-weight: var(--weight-strong); color: var(--ink-strong); }
 .sure-line { margin: 0; color: var(--ink); }
@@ -722,7 +724,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--type-quiet);
 /* on a desk the windows hang from the bar's right end (the cards, 70): what the microphone says keeps to the left, over the status line */
 @media (min-width: 700px) { #voice-says { align-items: flex-start; } }
 /* the location button while the compass turns the map */
-#locate[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+/* (in the dock of Riverside's page the accent fills it; in the one bar's cluster it is the one button, pressed like any other) */
+body:not([data-one-bar]) #locate[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 /* the figure where the visitor stands (39): feet on the spot, the page's one accent with a dark edge and a thin white
    edge under it so it reads on grass and on paving; its ring widens once when the location button is tapped, then it is still */
 .you-are-here { width: 26px; height: 40px; }
@@ -770,7 +773,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--type-quiet);
     border: 1px solid var(--plate-line); }
   #voice-says .voice-words { white-space: normal; padding: var(--space-2) var(--space-3) var(--space-2) 0; line-height: 1.4; }
   #voice-says .voice-confirm { align-self: stretch; min-height: calc(var(--control-height) - 2px); padding: 0 var(--space-4); }
-  #voice-says .voice-cancel { width: var(--control-height); height: calc(var(--control-height) - 2px); }
+  #voice-says .voice-cancel { width: var(--bar-square); height: var(--bar-square); }
   #voice-says .voice-type input { flex: 1; min-width: 0; width: auto; min-height: var(--control-height); }
   #voice-says .voice-type button { min-height: var(--control-height); padding: 0 var(--space-4); }
 
@@ -973,7 +976,7 @@ body[data-one-bar] #layers-button { width: var(--bar-square); min-width: var(--b
 body[data-one-bar] .one-bar svg, body[data-one-bar] #layers-button svg { width: var(--bar-icon); height: var(--bar-icon); flex: none; }
 body[data-one-bar] .one-bar .tool .glyph, body[data-one-bar] #map-line .tool .glyph { display: inline-flex; flex: none; }
 body[data-one-bar] .one-bar .tool .preset-icon { width: var(--bar-icon); height: var(--bar-icon); }
-body[data-one-bar] .one-bar .tool:hover:not(:disabled) { background: var(--hover-bg); }
+body[data-one-bar] .one-bar .tool:hover:not(:disabled):not(.active, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--hover-bg); }
 body[data-one-bar] .one-bar .tool.active, body[data-one-bar] .one-bar .tool[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar .tool:disabled { opacity: var(--dim); cursor: default; }
 body[data-one-bar] .one-bar .tool.add { justify-content: flex-start; }
@@ -1093,7 +1096,7 @@ body[data-one-bar] .one-bar #tool-add { grid-area: 2 / 6 / span 1 / span 2; widt
 /* one hover and one "on" for every square (the rule above names them by id, so these do too, or it would win): on is filled with
    the ink, the icon in the paper: the menu while it is open, grab or the pointer in hand, the microphone listening, the eye's plate open,
    Add while its list is open or a type is in hand */
-body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #undo-action, #redo-action, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button):hover:not(:disabled) { background: var(--hover-bg); }
+body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #undo-action, #redo-action, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button):hover:not(:disabled):not(.active, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--hover-bg); }
 body[data-one-bar] .one-bar :is(#layers-button, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button):is(.active, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 body[data-one-bar] .one-bar :is(#panel-back, #panel-forward):disabled { opacity: var(--dim); }
 /* the eye's plate (67-pick-what-shows.ts): a pane that drops under the bar, at its left edge; its X is the pane's own */

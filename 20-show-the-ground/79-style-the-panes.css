@@ -84,7 +84,7 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
   border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; line-height: 1.2; text-align: center; cursor: pointer; }
 .btn:has(> svg:only-child) { width: var(--bar-square); height: var(--bar-square); padding: 0; }
 .btn[hidden] { display: none; }
-.btn:hover:not(:disabled), .icon-btn:hover:not(:disabled) { background: var(--hover-bg); }
+.btn:hover:not(:disabled):not(.active, [aria-pressed="true"], [aria-expanded="true"]), .icon-btn:hover:not(:disabled):not(.active, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--hover-bg); }   /* a pressed one keeps its fill under the pointer */
 .btn:disabled, .icon-btn:disabled { opacity: var(--dim); cursor: default; }
 .btn.primary { border-color: var(--accent); color: var(--accent); }
 .btn[aria-expanded="true"], .btn[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
@@ -278,4 +278,10 @@ body[data-one-bar] .camera-tip .lines { flex: 1; min-width: 0; }
 }
 
 /* ── every close is the same X, the bar's square: the tip's line and what the microphone asks wear the window's own ── */
-body[data-one-bar] .camera-tip .plate-head .close, body[data-one-bar] .voice-cancel { display: inline-grid; place-items: center; width: var(--bar-square); height: var(--bar-square); margin: 0; color: var(--ink); }
+body[data-one-bar] .camera-tip .plate-head .close, body[data-one-bar] .voice-cancel:not([hidden]) { display: inline-grid; place-items: center; width: var(--bar-square); height: var(--bar-square); margin: 0; color: var(--ink); }
+/* ── a finger's target: every button is the bar's square to the eye (34 px on a 390 px phone), but under a finger it takes
+   44 px of presses, reaching into the gap round it (the page's rule for a phone: every target at least 44 px) ── */
+@media (pointer: coarse) {
+  body[data-one-bar] :is(.btn, .icon-btn, .map-button, .textbtn) { position: relative; }
+  body[data-one-bar] :is(.btn, .icon-btn, .map-button, .textbtn)::before { content: ""; position: absolute; inset: min(0px, calc((var(--bar-square) - 44px) / 2)); }
+}

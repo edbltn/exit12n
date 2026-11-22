@@ -162,3 +162,30 @@ describe("words outside the panes' rows wrap, never cut", () => {
     expect(r).toContain("white-space: normal");
   });
 });
+
+// The one button's states, as the review of 11/22 found them broken by specificity: a pressed button keeps its fill under the
+// pointer, a hidden X stays hidden, the location button is pressed like any other square, and a finger has 44 px to hit.
+describe("the one button's states", () => {
+  const page = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
+  const all = page + "\n" + panes;
+  const ON = ':not(.active, [aria-pressed="true"], [aria-expanded="true"])';
+  it("hover never replaces a pressed or open button's fill (its icon is in the paper colour)", () => {
+    for (const m of all.matchAll(/^([^{}\n]*:hover[^{}\n]*)\{[^}]*background: var\(--hover-bg\)/gm)) {
+      const sel = m[1]!;
+      if (/\.(btn|icon-btn)\b|\.one-bar\b[^{]*(\.tool|#layers-button)/.test(sel)) expect(sel, sel).toContain(ON);
+    }
+  });
+  it("the voice line's X keeps the hidden its script gives it", () => {
+    expect(panes).toMatch(/\.voice-cancel:not\(\[hidden\]\) \{ display: inline-grid;/);
+  });
+  it("the location button wears the accent only on Riverside's page", () => {
+    expect(page).not.toMatch(/^#locate\[aria-pressed="true"\]/m);
+    expect(page).toMatch(/^body:not\(\[data-one-bar\]\) #locate\[aria-pressed="true"\]/m);
+  });
+  it("a finger has 44 px to press on every button, whatever the bar's square", () => {
+    expect(panes).toMatch(/@media \(pointer: coarse\) \{\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\) \{ position: relative; \}\n  body\[data-one-bar\] :is\(\.btn, \.icon-btn, \.map-button, \.textbtn\)::before \{ content: ""; position: absolute; inset: min\(0px, calc\(\(var\(--bar-square\) - 44px\) \/ 2\)\); \}/);
+  });
+  it("the pop-up's buttons read the bar's square from the root, with no number of their own", () => {
+    expect(page).not.toMatch(/\.sure-backdrop \{[^}]*--bar-square:/);
+  });
+});
