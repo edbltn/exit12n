@@ -45,7 +45,7 @@ echo "== building $BUILD_ID for $BASE with the API at $API_URL"
 # which environment it is (and so whether there is a fast lane to ask). EXIT12N_SKIP_TYPES=1 leaves the type check to
 # the caller (80-ship-a-fix.sh runs it beside the other gates).
 export EXIT12N_AREA="$AREA" EXIT12N_DEPLOY_ENV="$ENVIRONMENT" VITE_API_URL="$API_URL" VITE_BUILD_ID="$BUILD_ID" VITE_VOICE_LOG="$VOICE_LOG" EXIT12N_COMMIT="$(git rev-parse HEAD)"
-if [ -n "${EXIT12N_SKIP_TYPES:-}" ]; then npx vite build; else npm run build; fi
+if [ -n "${EXIT12N_SKIP_TYPES:-}" ]; then "$ROOT/00-set-up/50-wait-for-room.sh" npx vite build; else npm run build; fi   # one build or full suite at a time on the Mac
 
 # The web copies of the data are tracked (see .gitignore); one that is not would be missing from the Actions' build.
 untracked=""
