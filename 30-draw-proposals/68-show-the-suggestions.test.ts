@@ -103,11 +103,15 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(html.indexOf("suggest-label")).toBeLessThan(html.indexOf("suggest-words"));
     expect(html).not.toContain("<p ");             // no second line: the vote is the whole of it
   });
-  it("gives a vote a location button that takes me to the proposal, and no other kind", () => {
-    const html = suggestionsHtml([s({ votes: 3, locate() {} })]);
-    expect(html).toMatch(/<button type="button" class="btn locate" id="suggest-locate" data-suggest="0" title="Go to Tree" aria-label="Go to Tree">\s*<svg/);
-    expect(html.indexOf("suggest-plus")).toBeLessThan(html.indexOf("suggest-locate"));
-    for (const k of [move, instead, link]) expect(suggestionsHtml([k])).not.toContain("suggest-locate");
+  it("gives a vote an Open proposal button that opens it, and no other kind (Eric, 11/21)", () => {
+    const html = suggestionsHtml([s({ votes: 3, open() {} })]);
+    expect(html).toMatch(/<button type="button" class="btn open-proposal" id="suggest-open" data-suggest="0" title="Open Tree" aria-label="Open Tree">\s*<svg/);
+    expect(html).not.toContain("LOCATE");
+    expect(html).not.toContain("suggest-locate");
+    expect(html).not.toContain("Go to Tree");
+    expect(html).not.toMatch(/<circle/);   // not the locate target: that keeps meaning "where you stand"
+    expect(html.indexOf("suggest-plus")).toBeLessThan(html.indexOf("suggest-open"));
+    for (const k of [move, instead, link]) expect(suggestionsHtml([k])).not.toContain("suggest-open");
   });
   it("stands the X in the header, on the label's line at the right, not in the row of buttons", () => {
     const html = suggestionsHtml([s({})]);
@@ -117,11 +121,13 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(head.indexOf("suggest-label")).toBeLessThan(head.indexOf("suggest-close"));
     expect(/<span class="strip-actions">([\s\S]*?)<\/span>/.exec(html)![1]).not.toContain("suggest-close");
   });
-  it("runs the location button's flight for a vote", async () => {
-    const locate = vi.fn();
-    await actionOf([s({ locate })], "suggest-locate")?.();
-    expect(locate).toHaveBeenCalledOnce();
-    expect(actionOf([s({})], "suggest-locate")).toBeNull();
+  it("runs the Open proposal button's open for a vote, once, and for no other control", async () => {
+    const open = vi.fn(), run = vi.fn();
+    await actionOf([s({ open, run })], "suggest-open")?.();
+    expect(open).toHaveBeenCalledOnce();
+    expect(run).not.toHaveBeenCalled();
+    expect(actionOf([s({})], "suggest-open")).toBeNull();
+    expect(actionOf([move], "suggest-open")).toBeNull();
   });
   it("builds the vote and the X with the pane system's own functions: the same markup as the proposal view's", () => {
     const html = suggestionsHtml([s({ votes: 3 })]);

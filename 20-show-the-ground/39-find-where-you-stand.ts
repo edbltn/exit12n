@@ -260,7 +260,7 @@ function standAFigure(ground: Ground, mark: "person" | "pin"): Figure {
 }
 
 /** A crosshair: a ring with four ticks. */
-/** The map's locate glyph (the suggestion's "go there" button wears it too). */
+/** The map's locate glyph. */
 export const LOCATE_GLYPH = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1.5v4M11 16.5v4M1.5 11h4M16.5 11h4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
 
 /** The flight to the visitor takes this long (ms). */
