@@ -32,7 +32,8 @@ it("keeps a sharp height change and bounds every newly merged face to five centi
 });
 it("checks the road-adjusted positions, so a sunk road is not bridged over", async () => {
   const { tiles } = ground();
-  tiles[0]!.mesh.geometry.getAttribute("position").setY(8 * 17 + 8, -1);
+  const t0 = tiles[0]!; // a metre down, in the tile's own height steps
+  t0.mesh.geometry.getAttribute("position").setY(8 * 17 + 8, Math.round((-1 - t0.heightBase) / t0.heightStep));
   const result = await coarsenPhoneGroundOffThread(tiles);
   expect(result.rejected).toBeGreaterThan(0);
   expect(Array.from(tiles[0]!.indexFor[1]!.array)).toContain(8 * 17 + 8);

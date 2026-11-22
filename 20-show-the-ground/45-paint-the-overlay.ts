@@ -81,6 +81,17 @@ export function needsRepaint(layer: Bounds, hole: Bounds | null, dirty: Bounds |
   return true;
 }
 
+/** How far (m) a drawing's paint may spill past its box (its stroke's half width and smoothing at the coarsest layer):
+ *  a layer not made yet is made for a change this near it. */
+export const LAYER_REACH_M = 5;
+/** Whether a change (`dirty`) reaches a layer that is not made yet over `layer`, whose `hole` a finer layer draws:
+ *  the change grown by LAYER_REACH_M, and inside the hole only from LAYER_REACH_M off its edge. */
+export function layerIsReached(layer: Bounds, hole: Bounds | null, dirty: Bounds | null): boolean {
+  if (!dirty) return false;
+  const r = LAYER_REACH_M, grown: Bounds = [dirty[0] - r, dirty[1] - r, dirty[2] + r, dirty[3] + r];
+  return needsRepaint(layer, hole, grown, r);
+}
+
 export interface OverlayLayer {
   readonly name: string;
   /** The local box this layer covers (the overlay's, unless the layer asked for a finer one). */

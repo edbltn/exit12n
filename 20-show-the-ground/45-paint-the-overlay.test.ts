@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RGBAFormat, RedFormat } from "three";
-import { GROUND_LAYERS, Overlay, dirtyBox, groundLayerBytes, layerCap, layerSize, needsRepaint, type Bounds, type Painted } from "./45-paint-the-overlay";
+import { GROUND_LAYERS, LAYER_REACH_M, Overlay, dirtyBox, groundLayerBytes, layerIsReached, layerCap, layerSize, needsRepaint, type Bounds, type Painted } from "./45-paint-the-overlay";
 
 describe("layerCap: how big an overlay layer may be on this device", () => {
   it("keeps 4096 px on a desktop with a fine pointer", () => {
@@ -111,4 +111,17 @@ describe("Overlay.uniformOf: a layer is made only when something paints it", () 
     const layer = overlay.layer("features", 4096);
     expect(u.value).toBe(layer.texture);
   });
+});
+
+describe("layerIsReached: whether a change reaches a layer not made yet (a stroke spills past its box)", () => {
+  const fine: Bounds = [0, 0, 100, 100], wide: Bounds = [-200, -200, 300, 300];
+  it("makes the wide layer for a drawing near the inner grid's edge, whose stroke spills over it", () => {
+    expect(layerIsReached(wide, fine, [90, 40, 99.5, 50])).toBe(true);
+    expect(layerIsReached(wide, fine, [40, 40, 50, 50])).toBe(false);
+  });
+  it("makes the fine layer for a drawing just outside the inner grid", () => {
+    expect(layerIsReached(fine, null, [100.5, 40, 110, 50])).toBe(true);
+    expect(layerIsReached(fine, null, [100 + LAYER_REACH_M + 1, 40, 150, 50])).toBe(false);
+  });
+  it("makes nothing for no change", () => { expect(layerIsReached(wide, fine, null)).toBe(false); });
 });

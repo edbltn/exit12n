@@ -313,6 +313,8 @@ describe("whiteGhostOf on the real (quantized) models", () => {
     await loadReal("food-truck", "../40-vote-on-proposals/models/food-truck.glb");
     await loadReal("pickleball-net", "../40-vote-on-proposals/models/pickleball-net.glb");
     await loadReal("city-tree", "../20-show-the-ground/models/trees/tree5_cityedit.glb");
+    await loadReal("city-tree-medium", "../20-show-the-ground/models/trees/lod/tree5_cityedit-medium.glb");
+    await loadReal("city-tree-low", "../20-show-the-ground/models/trees/lod/tree5_cityedit-low.glb");
   });
   it("keeps each object's real shape and size when its parts are merged (a model's quantized parts, and a court's slab with its net)", () => {
     for (const [typeId, widthM] of [["add-bench", 1.8], ["food-truck", 7], ["add-tree", 5], ["pickleball-court", 18.3]] as const) {
@@ -322,6 +324,9 @@ describe("whiteGhostOf on the real (quantized) models", () => {
       expect(obj, typeId).not.toBeNull();
       const got = sizeOf(obj!);
       for (const k of ["x", "y", "z"] as const) expect(Math.abs(got[k] - want[k]), `${typeId} ${k}`).toBeLessThan(0.02);
+      let bodies = 0;
+      obj!.traverse((o) => { if (o.name === "white-ghost-body") bodies++; });
+      expect(bodies, `${typeId}: one merged body (a tree's nearest level only, not its three superimposed)`).toBe(1);
       obj!.traverse((o) => {
         const m = o as Mesh;
         if (!m.isMesh) return;
@@ -597,4 +602,13 @@ describe("a rectangle's object (Eric, 2026-11-04: sized to the smallest cross-le
     expect(objectSizeOf(place({}))).toBe(4);
     expect(objectSizeOf(place({ shape: "circle", lengthM: 1 }))).toBe(4);
   });
+});
+
+it("ghosts a tree from its nearest level alone: the triangles of the original, not of its three levels together", async () => {
+  await loadReal("city-tree", "../20-show-the-ground/models/trees/tree5_cityedit.glb");
+  await loadReal("city-tree-medium", "../20-show-the-ground/models/trees/lod/tree5_cityedit-medium.glb");
+  await loadReal("city-tree-low", "../20-show-the-ground/models/trees/lod/tree5_cityedit-low.glb");
+  const tris = (o: Object3D) => { let n = 0; o.traverse((c) => { const m = c as Mesh; if (m.isMesh) n += (m.geometry.index?.count ?? m.geometry.getAttribute("position").count) / 3; }); return n; };
+  const full = tris(REAL.get("city-tree")!), ghost = tris(whiteGhostOf(realKit(), "add-tree", 5, "circle")!);
+  expect(ghost).toBe(full);
 });

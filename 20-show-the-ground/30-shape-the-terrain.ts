@@ -8,12 +8,28 @@
 // (Brook, 2026-11-20: "where the roadway berm meets the landscape"). `sinkTheGroundUnder` lowers the drawn terrain's
 // vertices there to just under the surface; the heights everything stands on (the grid's) are not touched.
 import { Box3, BufferAttribute, BufferGeometry, Frustum, Matrix4, Mesh, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
+
+/** Fit a 16-bit tile's bounds in the world: its box in its own steps, and a sphere that, through the mesh's matrix,
+ *  is the world box's own (three.js scales a local sphere by the matrix's largest scale, and a height range counted in
+ *  2 mm steps would otherwise make every tile's sphere kilometres wide, and nothing would be culled). Returns the box. */
+function fitBounds(geo: BufferGeometry, matrix: Matrix4): Box3 {
+  geo.computeBoundingBox(); // the raycaster tests it, in the tile's own steps, before a tile's triangles
+  const box = geo.boundingBox!.clone().applyMatrix4(matrix), sphere = box.getBoundingSphere(new Sphere());
+  sphere.center.applyMatrix4(new Matrix4().copy(matrix).invert());
+  sphere.radius /= matrix.getMaxScaleOnAxis();
+  geo.boundingSphere = sphere;
+  return box;
+}
 import type { GroundGrid } from "./20-load-the-ground";
 
 /** Cells along a tile's side: 253 vertices, so a tile and its skirts fit 16-bit indices and strides 1, 2 and 4 all land on its edges. */
 export const TILE_CELLS = 252;
 /** A skirt hangs this far below the lowest edge height within a coarse cell of it (m). */
 const SKIRT_M = 1;
+/** The drawn heights' step (m): a vertex's height is a 16-bit count of these about its tile's middle height. */
+export const HEIGHT_STEP_M = 0.002;
+/** The room (m) a tile's 16-bit heights keep below its lowest vertex and above its highest. */
+const HEIGHT_ROOM_M = 10;
 /** Each edge's outward direction in (x, z): north, south, west, east. */
 const OUTWARD: readonly (readonly [number, number])[] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 
@@ -66,10 +82,11 @@ export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike
           if (!t) continue;
           const ci = c - t.c0, ri = r - t.r0;
           if (ci < 0 || ri < 0 || ci >= t.nc || ri >= t.nr) continue;
-          const pos = (t.mesh.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, li = ri * t.nc + ci;
+          const pos = (t.mesh.geometry.getAttribute("position") as BufferAttribute).array as Int16Array, li = ri * t.nc + ci;
           const i = t.slot ? t.slot[li]! : li;
-          if (i < 0 || pos[i * 3 + 1]! <= target) continue;
-          pos[i * 3 + 1] = target;
+          const q = Math.max(-32768, Math.floor((target - t.heightBase) / t.heightStep)); // in the tile's height steps, never above the target
+          if (i < 0 || pos[i * 3 + 1]! <= q) continue;
+          pos[i * 3 + 1] = q;
           hit = true;
           dirty.add(t);
           // its skirt's vertices: north, south, west, east, after the grid's own
@@ -77,7 +94,7 @@ export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike
           for (const k of skirts) {
             if (k < 0) continue;
             const sv = t.slot ? t.slot[t.nc * t.nr + k]! : t.gridVertices + k;
-            if (sv >= 0) pos[sv * 3 + 1] = Math.min(pos[sv * 3 + 1]!, target - SKIRT_M);
+            if (sv >= 0) pos[sv * 3 + 1] = Math.min(pos[sv * 3 + 1]!, Math.max(-32768, Math.floor((target - SKIRT_M - t.heightBase) / t.heightStep)));
           }
         }
       }
@@ -112,9 +129,7 @@ export function sinkTheGroundUnder(position: ArrayLike<number>, index: ArrayLike
   for (const t of dirty) {
     const geo = t.mesh.geometry;
     geo.getAttribute("position").needsUpdate = true;
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox();
-    t.box.copy(geo.boundingBox!);
+    t.box.copy(fitBounds(geo, t.mesh.matrix));
   }
   return lowered;
 }
@@ -132,6 +147,10 @@ export interface TerrainTile {
    *  which the phone's coarsening reads): `slot` gives each lattice vertex (row · nc + column, then the skirt's, from
    *  nc · nr on) its place in the kept vertices, or −1. Null where the tile keeps them all, in lattice order. */
   slot: Int32Array | null;
+  /** Its vertices are 16-bit: column and row in the tile, and height in steps of `heightStep` metres over
+   *  `heightBase`; the mesh's matrix makes them metres (12 bytes a vertex, where float positions took 18). */
+  heightBase: number;
+  heightStep: number;
   /** The stride drawn now. */
   stride: number;
   /** Its first column and row in the grid, and how many vertices it has each way. */
@@ -277,18 +296,32 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
         indexFor[s] = new BufferAttribute(out, 1);
       }
     }
+    // 16 bits a value: each vertex's column and row in the tile, and its height in HEIGHT_STEP_M steps about the tile's
+    // middle height; the mesh's matrix makes them metres. The lattice is linear in x and y, so the columns are exact.
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 1; i < P.length; i += 3) { lo = Math.min(lo, P[i]!); hi = Math.max(hi, P[i]!); }
+    const heightBase = Number.isFinite(lo) ? Math.fround((lo + hi) / 2) : 0;
+    // with room for a lowering under the streets well below the tile's lowest vertex (HEIGHT_ROOM_M each way)
+    const heightStep = Math.max(HEIGHT_STEP_M, (hi - lo + 2 * HEIGHT_ROOM_M) / 65000);
+    const dxT = nc > 1 ? (xs[c0 + nc - 1]! - xs[c0]!) / (nc - 1) : 1, dyT = nr > 1 ? (ys[r0 + nr - 1]! - ys[r0]!) / (nr - 1) : 1;
+    const Q = new Int16Array(P.length);
+    for (let j = 0, n = P.length / 3; j < n; j++) {
+      Q[3 * j] = Math.round((P[3 * j]! - xs[c0]!) / dxT);
+      Q[3 * j + 1] = Math.round((P[3 * j + 1]! - heightBase) / heightStep);
+      Q[3 * j + 2] = Math.round((-P[3 * j + 2]! - ys[r0]!) / dyT);
+    }
     const geo = new BufferGeometry();
-    geo.setAttribute("position", new BufferAttribute(P, 3));
+    geo.setAttribute("position", new BufferAttribute(Q, 3));
     geo.setAttribute("normal", new BufferAttribute(N, 3, true));
     const s0 = strides[strides.length - 1]!;
     geo.setIndex(indexFor[s0]!);
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox(); // the raycaster tests it before a tile's triangles
-    const box = new Box3().setFromBufferAttribute(geo.getAttribute("position") as BufferAttribute);
     const mesh = new Mesh(geo, material);
     mesh.name = `tile-${c0}-${r0}`;
     mesh.matrixAutoUpdate = false;
-    tiles.push({ mesh, box, indexFor, verticesFor, gridVertices: keptGrid, slot, stride: s0, c0, r0, nc, nr });
+    mesh.matrix.set(dxT, 0, 0, xs[c0]!, 0, heightStep, 0, heightBase, 0, 0, -dyT, -ys[r0]!, 0, 0, 0, 1);
+    mesh.updateMatrixWorld(true); // before anything picks or culls with it (the tile has no parent yet)
+    const box = fitBounds(geo, mesh.matrix);
+    tiles.push({ mesh, box, indexFor, verticesFor, gridVertices: keptGrid, slot, heightBase, heightStep, stride: s0, c0, r0, nc, nr });
   }
   if (width > 1 && height > 1) {
     LAID.push({ tiles, heights: hts, x0: xs[0]!, dx: (xs[width - 1]! - xs[0]!) / (width - 1), y0: ys[0]!, dy: (ys[height - 1]! - ys[0]!) / (height - 1), width, height, tileCells,
