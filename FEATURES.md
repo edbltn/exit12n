@@ -606,7 +606,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
 - A row shows a proposal as the map does: the pin's head in the family's colour with the type's icon (56's `rowPin`).
-  The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline.
+  The conditional vote's circle is on for Exit 12N: a linked vote's word wears the pin's + in a circle's outline. The word carries the number of linked votes behind it: "(+) 1 linked", "(+) 2 linked" (the tally's count, at least my own vote); its hover and screen-reader words begin "1 linked vote" / "2 linked votes" (Eric, 11/21).
 - Small rules of the window: the Sign in view does not open by itself over a shared link to a proposal; an address that
   names the person's other view lands on the right one; a name being typed survives a redraw; Select several, turned
   on from the menu, takes the Select tool; the one switch for trees and buildings together keeps its row and its id.

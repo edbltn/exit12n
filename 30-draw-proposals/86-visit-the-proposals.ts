@@ -486,7 +486,7 @@ function wireThePanel(w: PanelWiring): Visits {
   // the list of every proposal leaves the menu for the view that owns it (Eric, 2026-11-21): a section of Top proposals (55 fills the slot)
   shell.hosts.top.appendChild(chrome.viewSlots.proposals);
   const colour = (s: Submission) => typeColor(s.typeId);
-  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId });
+  const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId, linked: Math.max(1, tools.topMap?.()?.inherited[s.id] ?? 0) });
   const report = (e: unknown, what: string) => app.report(e, what);
 
   function renderTop(): void {
