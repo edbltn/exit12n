@@ -31,9 +31,9 @@ export { BAR_CAP };
 /** City Edit's mark, wide to tall: four columns of cells by two rows, 72 by 40. */
 export const LOGO_ASPECT = 72 / 40;
 const SMALLEST_SQUARE = 32;
-/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 6 px between, "Add" at 13 px (about 26 px)
- *  and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
-const ADD_WITH_WORD = 64;
+/** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 4 px between, "Add" at the body size (15 px:
+ *  three letters of 9 px) and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
+const ADD_WITH_WORD = 18 + 4 + 27 + 2 * 8;
 export const addShowsItsWord = (rectangleWidth: number): boolean => rectangleWidth >= ADD_WITH_WORD;
 /** The bar's inside padding, and the screen's margin beside it (a narrow phone has less of both). */
 const PADDING = 8;
@@ -119,6 +119,9 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     const sizes = barSizesAt(window.innerWidth, barCapNow());
     toolbar.style.setProperty("--bar-gap", `${sizes.gap}px`);
     toolbar.style.setProperty("--bar-square", `${sizes.square}px`);
+    // the bar's square is the size of every button on the page (the map's, the window's, the pop-up's, voice mode's):
+    // the page's root carries it, so a button anywhere reads the one value (90's token block holds 32 px until this runs)
+    document.documentElement.style.setProperty("--bar-square", `${sizes.square}px`);
     toolbar.style.setProperty("--bar-logo-w", `${sizes.logoWidth}px`);
     toolbar.style.setProperty("--bar-logo-h", `${sizes.logoHeight}px`);
     toolbar.dataset.addWord = String(addShowsItsWord(2 * sizes.square + sizes.gap));

@@ -155,12 +155,12 @@ try {
     await need("the planter selected by the click", (id) => window.exit12n.tools.selected()?.id === id, pair.a, 10_000);
     await settle();
     if (await oneBar()) {
-      // the two-row bar (Eric, 2026-11-21): Undo and Redo are two of its squares in row 1 (↶ and ↷, each saying what it is by its title), Redo disabled
-      const inMenu = await page.evaluate(() => ["undo-action", "redo-action"].map((id) => { const e = document.getElementById(id), b = e?.getBoundingClientRect(); return { id, row: !!e?.closest("#toolbar"), shown: !!b && b.width > 0 && b.height > 0, text: e?.textContent.trim() ?? "", title: e?.title ?? "", disabled: !!e?.disabled, h: Math.round(b?.height ?? 0) }; }));
+      // the two-row bar (Eric, 2026-11-21): Undo and Redo are two of its squares in row 1 (an icon each, of the bar's own set, saying what it is by its title), Redo disabled
+      const inMenu = await page.evaluate(() => ["undo-action", "redo-action"].map((id) => { const e = document.getElementById(id), b = e?.getBoundingClientRect(); return { id, row: !!e?.closest("#toolbar"), shown: !!b && b.width > 0 && b.height > 0, text: e?.textContent.trim() ?? "", icon: !!e?.querySelector("svg"), title: e?.title ?? "", disabled: !!e?.disabled, h: Math.round(b?.height ?? 0) }; }));
       await shot("buttons");
       const [u, r] = inMenu;
-      say("Buttons", u.row && r.row && u.shown && r.shown && u.text === "↶" && r.text === "↷" && u.h >= 31 && r.h >= 31 && u.title === `Undo: place ${NAME}` && r.disabled && !u.disabled,
-        `squares of the bar, "${u.text}" and "${r.text}", Undo's title "${u.title}", Redo disabled`, JSON.stringify(inMenu));
+      say("Buttons", u.row && r.row && u.shown && r.shown && u.icon && r.icon && u.text === "" && r.text === "" && u.h >= 31 && r.h >= 31 && u.title === `Undo: place ${NAME}` && r.disabled && !u.disabled,
+        `squares of the bar, an icon each and no letter, Undo's title "${u.title}", Redo disabled`, JSON.stringify(inMenu));
       say("Selection", u.title === `Undo: place ${NAME}`, `the planter selected, Undo still reads "${u.title}"`, `Undo reads "${u.title}"`);
       return;
     }

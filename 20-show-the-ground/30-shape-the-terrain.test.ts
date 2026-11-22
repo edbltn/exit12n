@@ -113,6 +113,27 @@ describe("terrain tiles", () => {
     expect(share).toBeLessThan(0.53);
     for (const t of tiles) expect(t.box.min.x).toBeLessThan(mid + 3);
   });
+  it("keep only the vertices something draws in a tile partly off the board (half a phone's ground was off it)", () => {
+    const mid = (w + e) / 2;
+    const tiles = terrainTiles(grid, mat, { strides: [1, 2, 4], drop: (x) => x > mid + 2 });
+    const all = terrainTiles(grid, mat, { strides: [1, 2, 4] });
+    const count = (ts: TerrainTile[]) => ts.reduce((n, t) => n + t.mesh.geometry.getAttribute("position").count, 0);
+    expect(count(tiles)).toBeLessThan(0.6 * count(all));
+    for (const t of tiles) {
+      const pos = t.mesh.geometry.getAttribute("position");
+      const used = new Uint8Array(pos.count);
+      for (const st of [1, 2, 4]) { const idx = t.indexFor[st]!; for (let q = 0; q < idx.count; q++) used[idx.getX(q)] = 1; }
+      // every vertex kept is drawn at some stride, or stands inside a quad that is (the phone's coarsening reads it)
+      if (t.slot) expect(used.reduce((n, u) => n + u, 0)).toBeGreaterThan(0.9 * pos.count);
+      for (const st of [1, 2, 4]) expect(t.indexFor[st]!.array).toBeInstanceOf(Uint16Array);
+    }
+    // the same ground at every stride as before the vertices went
+    for (const st of [1, 2, 4]) {
+      const a = terrainTiles(grid, mat, { strides: [1, 2, 4], drop: (x) => x > mid + 2, keepAll: true });
+      expect(coveredArea(tiles, st)).toBeCloseTo(coveredArea(a, st), 3);
+    }
+  });
+
   it("pick a coarser stride farther away, and keep the vertices in view under the budget", () => {
     expect(strideFor([1, 2, 4], 1, 50, 858, 5)).toBe(1);
     expect(strideFor([1, 2, 4], 1, 300, 858, 5)).toBe(1);
@@ -199,6 +220,20 @@ describe("the ground under a draped surface (Brook 4, 2026-11-20: ground showing
       const pos = t.mesh.geometry.getAttribute("position") as BufferAttribute;
       for (let i = t.gridVertices; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < 1e-3 && Math.abs(pos.getZ(i) + yN) < 1e-3) expect(pos.getY(i)).toBeLessThan(10.03 - 0.5);
     }
+  });
+
+  it("lowers the ground in a tile that keeps only some of its vertices, as in a whole one", () => {
+    const grid = flatWithARidge();
+    // the board ends at x of cell 150: the tile keeps its western half
+    const edge = grid.cellToLocal(150, 0)[0];
+    const tiles = terrainTiles(grid, new MeshBasicMaterial(), { strides: [1, 2, 4], drop: (x) => x > edge + 2 });
+    const laid = laidGround().filter((l) => l.tiles === tiles);
+    expect(tiles[0]!.slot).toBeTruthy();
+    const road = roadOver(grid, 96, 104, 46, 54);
+    expect(sinkTheGroundUnder(road.position, road.index, undefined, laid)).toBeGreaterThanOrEqual(9);
+    for (let r = 46; r <= 54; r++) for (const y of drawn(tiles, grid, 100, r)) expect(y).toBeLessThan(10.03);
+    // a road off the board lowers nothing (its vertices are not kept) and breaks nothing
+    expect(sinkTheGroundUnder(roadOver(grid, 200, 210, 46, 54).position, road.index, undefined, laid)).toBe(0);
   });
 
   it("skips the triangles it is told to (the river, a curb's face)", () => {

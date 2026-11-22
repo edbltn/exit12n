@@ -17,6 +17,7 @@ import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
 import { iconSvg, mapButtonHtml } from "@show-the-ground/64-draw-a-map-button";
+import { PANE_ICONS } from "@show-the-ground/78-build-a-pane";
 import { askForADecision, askForAPlace, askForRouteEnds } from "./20-ask-for-a-decision";
 import { voiceControls } from "./39-pick-the-voice-controls";
 import { VoiceFlow, type Outcome, type VoiceActions, type VoiceView } from "./30-follow-the-voice";
@@ -97,7 +98,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   root.innerHTML = mapButtonHtml({ id: "voice-mic", label: "Speak a command", icon: MIC, pressed: false, className: "voice-mic" })
     + `<p class="voice-line" id="voice-line" aria-live="polite" hidden><span class="voice-words"></span>`
     + `<button type="button" class="voice-confirm" id="voice-confirm" hidden>Confirm</button>`
-    + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>×</button></p>`
+    + `<button type="button" class="voice-cancel" id="voice-cancel" aria-label="Cancel" hidden>${PANE_ICONS.close}</button></p>`
     + `<form class="voice-type" id="voice-type" hidden><input type="text" id="voice-input" enterkeyhint="go" autocomplete="off" autocapitalize="off"`
     + ` aria-label="Type a command" placeholder="Where to? e.g. the 96th St steps" maxlength="200"><button type="submit">Go</button></form>`
     + `<p class="voice-note" id="voice-note" hidden></p>`;

@@ -561,9 +561,9 @@ function wireThePanel(w: PanelWiring): Visits {
       const note = got.note;
       if (note?.kind !== "conditional-in" || got.marks[id]?.kind === "direct") return;
       const group = joints.find((j) => j.id === note.jointId);
-      const line = Object.assign(document.createElement("button"), { type: "button", className: "my-note", id: "my-note", textContent: noteWords(note, (i) => { const o = byId(i); return o ? nameOf(o) : undefined; }), title: "Select the linked proposals" });
+      const line = Object.assign(document.createElement("button"), { type: "button", className: "pane-hint my-note", id: "my-note", textContent: noteWords(note, (i) => { const o = byId(i); return o ? nameOf(o) : undefined; }), title: "Select the linked proposals" });
       line.addEventListener("click", () => { if (group) selectIds(group.members); });
-      vote.after(line);
+      vote.after(line); // the view's quiet line under the vote (`pane-hint` first, so the panes' check reads it as one), in the accent as a link
     } finally { painting = false; noteObserver?.takeRecords(); }
   }
   noteObserver?.observe(cardEl!, { childList: true });

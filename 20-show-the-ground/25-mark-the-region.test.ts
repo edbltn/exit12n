@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DataUtils, HalfFloatType, LinearFilter, RGFormat } from "three";
-import { Region, edgeSegments, insideRings, signedDistanceToRings, type XY } from "./25-mark-the-region";
+import { Region, edgeSegments, halfFloats, insideRings, signedDistanceToRings, type XY } from "./25-mark-the-region";
 
 // A ramp along y = 0 from x = 0 to 100, its footprint a 10 m-wide strip, and an L-shaped neighbourhood around it.
 const ramp: XY[][] = [[[0, 0], [100, 0]]];
@@ -118,5 +118,19 @@ describe("Region.distanceTexture: the coarse field the shaders read", () => {
     }
     expect(near).toBeLessThan(0.01);
     expect(far).toBeLessThan(0.001);
+  });
+});
+
+describe("halfFloats: floats to half floats in one pass, without a call per value (2 M values on a phone at start)", () => {
+  it("matches three's own conversion to within one step of the last digit, signs and zeros included", () => {
+    const xs = [0, -0, 1, -1, 0.5, 13.99, -13.99, 14.01, 399.9, -400, 1e-3, -2.5e-5, 6e-8, 65504, 1e-9];
+    for (let k = 0; k < 2000; k++) xs.push((k - 1000) * 0.4137);
+    const out = halfFloats(new Float32Array(xs));
+    xs.forEach((x, i) => {
+      const mine = DataUtils.fromHalfFloat(out[i]!), theirs = DataUtils.fromHalfFloat(DataUtils.toHalfFloat(x));
+      expect(Math.abs(mine - x)).toBeLessThanOrEqual(Math.abs(theirs - x) + 1e-12);
+      expect(Math.abs(out[i]! - DataUtils.toHalfFloat(x))).toBeLessThanOrEqual(1);
+    });
+    expect(out[1]).toBe(0x8000);
   });
 });
