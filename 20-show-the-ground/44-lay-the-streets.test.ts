@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Matrix4, Vector3, type InterleavedBufferAttribute } from "three";
-import { LINE_KINDS, decodeTile, sinksTheGround, streetGeometry } from "./44-lay-the-streets";
+import { LINE_KINDS, decodeTile, octEncode, sinksTheGround, streetGeometry } from "./44-lay-the-streets";
 import { palette } from "./38-choose-the-palette";
 
 describe("decodeTile", () => {
@@ -20,6 +20,13 @@ describe("decodeTile", () => {
   });
 });
 
+/** The shader's decoding of an octahedral normal (normalized int16 pair), y up. */
+function octDecode(ex: number, ez: number): [number, number, number] {
+  let x = ex, z = ez; const y = 1 - Math.abs(x) - Math.abs(z);
+  if (y < 0) { const ox = x; x = (1 - Math.abs(z)) * Math.sign(ox || 1); z = (1 - Math.abs(ox)) * Math.sign(z || 1); }
+  const l = Math.hypot(x, y, z); return [x / l, y / l, z / l];
+}
+
 describe("streetGeometry: a tile as the GPU holds it", () => {
   // a 10 m square of sidewalk tilted 5 % up to the east, two triangles, as the Python writes them (centimetres, delta-coded)
   const abs = [[0, 0, 0, 2], [1000, 0, 50, 2], [1000, 1000, 50, 2], [0, 1000, 0, 2]];
@@ -29,7 +36,7 @@ describe("streetGeometry: a tile as the GPU holds it", () => {
   const tile = { origin: [100, 200, 5] as [number, number, number], vertexOffset: 0, vertexCount: 4, indexOffset: 0, indexCount: 6 };
   const worldOf = (g: ReturnType<typeof streetGeometry>, i: number) => new Vector3().fromBufferAttribute(g.geometry.getAttribute("position"), i).applyMatrix4(new Matrix4().fromArray(g.matrix));
 
-  it("keeps the file's 16 bits: 12 bytes a surface vertex (place, class, the normal's x and z), where floats took 28", () => {
+  it("keeps the file's 16 bits: 12 bytes a surface vertex (place, class, the normal in two numbers), where floats took 28", () => {
     const g = streetGeometry(tile, v, idx, false);
     const position = g.geometry.getAttribute("position") as InterleavedBufferAttribute;
     expect(position.data.array).toBeInstanceOf(Int16Array);
@@ -46,11 +53,16 @@ describe("streetGeometry: a tile as the GPU holds it", () => {
       expect(w.x).toBeCloseTo(t.position[3 * i]!, 4); expect(w.y).toBeCloseTo(t.position[3 * i + 1]!, 4); expect(w.z).toBeCloseTo(t.position[3 * i + 2]!, 4);
     }
   });
-  it("carries the lit surfaces' normals as x and z, the y the positive root: up and a little west on a slope rising east", () => {
+  it("carries the lit surfaces' normals in two numbers, octahedrally: up and a little west on a slope rising east", () => {
     const n = streetGeometry(tile, v, idx, false).geometry.getAttribute("aNormalXZ");
-    const slope = 0.05, len = Math.hypot(slope, 1);
-    expect(n.getX(0)).toBeCloseTo(-slope / len, 4);
-    expect(n.getY(0)).toBeCloseTo(0, 4);
+    const slope = 0.05, len = Math.hypot(slope, 1), back = octDecode(n.getX(0), n.getY(0));
+    expect(back[0]).toBeCloseTo(-slope / len, 3); expect(back[1]).toBeCloseTo(1 / len, 3); expect(back[2]).toBeCloseTo(0, 3);
+  });
+  it("keeps a normal that faces down facing down (a face wound the other way stays dark, as it was)", () => {
+    for (const n of [[0, -1, 0], [0.6, -0.8, 0], [-0.3, -0.5, 0.8124], [0.2, 0.9, -0.3873]] as const) {
+      const [x, y] = octEncode(n[0], n[1], n[2]), back = octDecode(x, y);
+      for (let k = 0; k < 3; k++) expect(back[k]).toBeCloseTo(n[k]! / Math.hypot(...n), 3);
+    }
   });
   it("gives the unlit markings 8 bytes a vertex and no normal", () => {
     const g = streetGeometry(tile, v, idx, true);

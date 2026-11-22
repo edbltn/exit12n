@@ -28,6 +28,8 @@ export const TILE_CELLS = 252;
 const SKIRT_M = 1;
 /** The drawn heights' step (m): a vertex's height is a 16-bit count of these about its tile's middle height. */
 export const HEIGHT_STEP_M = 0.002;
+/** The room (m) a tile's 16-bit heights keep below its lowest vertex and above its highest. */
+const HEIGHT_ROOM_M = 10;
 /** Each edge's outward direction in (x, z): north, south, west, east. */
 const OUTWARD: readonly (readonly [number, number])[] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 
@@ -299,7 +301,8 @@ export function terrainTiles(grid: GroundGrid, material: Material, { strides, ho
     let lo = Infinity, hi = -Infinity;
     for (let i = 1; i < P.length; i += 3) { lo = Math.min(lo, P[i]!); hi = Math.max(hi, P[i]!); }
     const heightBase = Number.isFinite(lo) ? Math.fround((lo + hi) / 2) : 0;
-    const heightStep = Math.max(HEIGHT_STEP_M, (hi - lo + 4 * SKIRT_M) / 60000);
+    // with room for a lowering under the streets well below the tile's lowest vertex (HEIGHT_ROOM_M each way)
+    const heightStep = Math.max(HEIGHT_STEP_M, (hi - lo + 2 * HEIGHT_ROOM_M) / 65000);
     const dxT = nc > 1 ? (xs[c0 + nc - 1]! - xs[c0]!) / (nc - 1) : 1, dyT = nr > 1 ? (ys[r0 + nr - 1]! - ys[r0]!) / (nr - 1) : 1;
     const Q = new Int16Array(P.length);
     for (let j = 0, n = P.length / 3; j < n; j++) {

@@ -245,7 +245,7 @@ void main() {
   vUv = (vec2(worldPosition.x, -worldPosition.z) - uUvBounds.xy) / (uUvBounds.zw - uUvBounds.xy);
   vWorld = worldPosition.xyz;
   vNormalW = normalize(normal);
-  vec3 transformedNormal = normalMatrix * normal;
+  vec3 transformedNormal = (viewMatrix * vec4(normal, 0.0)).xyz; // view space, from the world normal (the shadow map's bias)
   vec4 mvPosition = viewMatrix * worldPosition;
   gl_Position = projectionMatrix * mvPosition;
   #include <shadowmap_vertex>
