@@ -25,6 +25,13 @@ describe("what holds the field ends above the keyboard", () => {
   it("Add's list under the bar: the same room", () => {
     expect(rule("html[data-keyboard] body[data-one-bar] #presets")).toContain(`max-height: ${ABOVE}`);
   });
+  it("puts the strip away while a field is typed in, so the window starts under the bar (an iPad mini turned has 324 px above its keyboard)", () => {
+    expect(rule("html[data-keyboard] body[data-one-bar] #notice-strip")).toContain("display: none");
+  });
+  it("lets the whole proposal view scroll while a field in it is typed in: the note is under Details, below the vote", () => {
+    expect(rule("html[data-keyboard] body[data-one-bar] #rail[data-panel][data-view=\"proposal\"] .panel-body")).toContain("overflow-y: auto");
+    expect(rule("html[data-keyboard] body[data-one-bar] #rail[data-panel] #draw-card > .pane-part.card-details")).toContain("overflow: visible");
+  });
   it("counts the window and Add's list among the sheets a field lifts", () => {
     expect(SHEETS.split(",").map((s) => s.trim())).toEqual(expect.arrayContaining(["#rail", "#presets"]));
   });

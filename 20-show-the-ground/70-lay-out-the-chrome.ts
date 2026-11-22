@@ -303,16 +303,17 @@ function followTheKeyboard(): void {
   const view = window.visualViewport;
   if (!view) return;
   let last = -1;
-  const set = (): void => {
+  const bringIntoView = (): void => { requestAnimationFrame(() => { const f = document.activeElement; if (f instanceof HTMLElement && f.closest(SHEETS)) f.scrollIntoView({ block: "nearest" }); }); };
+  const set = (ev?: Event): void => {
     const typing = document.activeElement instanceof HTMLElement && !!document.activeElement.closest(SHEETS);
     const now = typing ? keyboardInset(window.innerHeight, view.height, view.offsetTop, view.scale) : 0;
-    if (now === last) return;
+    if (now === last) { if (now && ev?.type === "focusin") bringIntoView(); return; }   // another field, the same keyboard: it is brought into view too
     last = now;
     const root = document.documentElement;
     root.style.setProperty("--keyboard", `${now}px`);
     if (now) root.dataset.keyboard = "up"; else delete root.dataset.keyboard;
     // what holds the field now ends above the keyboard and scrolls inside: bring the field into what is left of it
-    if (now) requestAnimationFrame(() => { const f = document.activeElement; if (f instanceof HTMLElement && f.closest(SHEETS)) f.scrollIntoView({ block: "nearest" }); });
+    if (now) bringIntoView();
   };
   view.addEventListener("resize", set);
   view.addEventListener("scroll", set);
@@ -661,13 +662,23 @@ function instantTips(): void {
       if (hold !== h || !el.isConnected || !heldForATip(h.type, TIP_HOLD_MS, 0)) return;
       show(el); shownByHold = true;
       if (away) clearTimeout(away);
-      away = setTimeout(() => { if (shownByHold) { hide(); shownByHold = false; } }, 2500);
+      away = setTimeout(() => { if (held === el) hide(); }, 2500);
     }, TIP_HOLD_MS) };
     hold = h;
   }, true);
   document.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > TIP_HOLD_SLOP_PX) letGo(); }, true);
-  for (const type of ["pointerup", "pointercancel"] as const) document.addEventListener(type, letGo, true);
-  document.addEventListener("click", (e) => { if (!shownByHold) return; e.preventDefault(); e.stopPropagation(); }, true);
+  // the click that follows the hold's own release is not a press; nothing else is held back (a cancelled touch leaves no
+  // click, and a key's press or a script's click later must go through)
+  let swallow: ReturnType<typeof setTimeout> | null = null;
+  document.addEventListener("pointerup", () => {
+    letGo();
+    if (!shownByHold) return;
+    shownByHold = false;
+    if (swallow) clearTimeout(swallow);
+    swallow = setTimeout(() => { swallow = null; }, 400);
+  }, true);
+  document.addEventListener("pointercancel", () => { letGo(); shownByHold = false; }, true);
+  document.addEventListener("click", (e) => { if (!swallow) return; clearTimeout(swallow); swallow = null; e.preventDefault(); e.stopPropagation(); }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
   window.addEventListener("blur", hide);
 }

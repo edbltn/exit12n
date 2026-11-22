@@ -250,6 +250,7 @@ body[data-one-bar] .camera-tip .plate-head { padding: 0; border: 0; }
 body[data-one-bar] .camera-tip h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body[data-one-bar] .camera-tip .plate-head .close { margin: 0; }
 body[data-one-bar] .camera-tip .lines { flex: 1; min-width: 0; }
+body[data-one-bar] .camera-tip .nowrap { white-space: normal; }   /* beside an iPad mini's window there are 190 px: a phrase wraps rather than run off the screen */
 
 /* ── a phone's two short sheets (Eric, 11/21: "show fewer top proposals on mobile too", "make the menu smaller too"; the numbers are
    constants: 84's PHONE_TOP_ROWS and 68's MENU_SHEET_VH, published by 61 as --top-rows and --menu-sheet-max) ── */

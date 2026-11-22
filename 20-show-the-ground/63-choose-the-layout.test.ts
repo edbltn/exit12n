@@ -3,7 +3,7 @@
 // to the same numbers. The look is CSS, so this reads the rules that mirror it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BAR_CAP, BAR_CAP_TOUCH, DESK_FROM, PHONE, PHONE_TIERS, TOUCH_BAR_FROM, TOUCH_TARGET, barCapFor, deskWindowPx, keepOnScreen, layoutFor, publishTheLayout } from "./63-choose-the-layout";
+import { BAR_CAP, BAR_CAP_TOUCH, DESK_FROM, PHONE, PHONE_TIERS, TOUCH_BAR_FROM, TOUCH_TARGET, barCapFor, deskWindowPx, keepOnScreen, layoutFor, layoutSettled, publishTheLayout } from "./63-choose-the-layout";
 import { barSizesAt } from "./71-keep-one-bar";
 
 const sheets = ["./90-style-the-page.css", "./79-style-the-panes.css", "../65-speak-to-the-map/45-style-the-microphone.css"];
@@ -62,6 +62,16 @@ describe("the bar and the window on a finger's screen", () => {
     const gutters = 2 * 10;
     expect(744 - deskWindowPx("coarse") - gutters).toBeGreaterThanOrEqual(240);
     expect(DESK_FROM - deskWindowPx("fine") - gutters).toBeGreaterThanOrEqual(280);
+  });
+});
+
+describe("a layout on its way", () => {
+  it("is not settled between the stylesheet's switch and the script's: a scroll seen then is the browser clamping it, not the visitor's", () => {
+    expect(layoutSettled("desk", false)).toBe(true);
+    expect(layoutSettled("phone", true)).toBe(true);
+    expect(layoutSettled("desk", true)).toBe(false);    // the window narrowed: the media query matches, the page is not told yet
+    expect(layoutSettled("phone", false)).toBe(false);
+    expect(layoutSettled(undefined, true)).toBe(false); // before the first reading
   });
 });
 
@@ -152,6 +162,23 @@ describe("what the middle sizes showed (the fault finder's list of 11/22), each 
   });
   it("puts the ruler away with the map's buttons while Add's list is a phone's sheet (it was drawn across the sheet)", () => {
     expect(rule(page, "body[data-one-bar]:has(#presets:not([hidden])) .scale")).toContain("visibility: hidden");
+  });
+  it("lets Riverside's bar of before (no one bar) fit a desk from 700 px under a finger: its 210 px Add gives up room first", () => {
+    // at 744 x 1133 with touch its parts came to 765 px in 724 (the hamburger ran off the screen); Add shrinks to 120 at the least
+    expect(rule(page, "body:not([data-one-bar]) .toolbar #tools")).toContain("min-width: 0");
+    expect(rule(page, "body:not([data-one-bar]) .toolbar .tool.add")).toContain("flex-shrink: 1");
+    expect(rule(page, "body:not([data-one-bar]) .toolbar .tool.add")).toContain("min-width: 120px");
+  });
+  it("keeps Add's list above the screen's foot on a short desk (an iPad mini turned: it ran 36 px off)", () => {
+    expect(rule(page, "body[data-one-bar] #presets")).toContain("max-height: calc(100vh - var(--windows-top, 78px) - var(--float-gutter) - var(--scale-strip))");
+    expect(rule(page, "body[data-one-bar] #presets #preset-list")).toContain("min-height: 0");
+  });
+  it("ends Add's list left of the map's buttons on a narrow desk (from 700 to 900 px with a mouse it lay over them)", () => {
+    expect(rule(page, "body[data-one-bar] #presets")).toContain("max-width: calc(100vw - 3 * var(--float-gutter) - var(--bar-control))");
+    expect(rule(page, "body[data-one-bar] #presets :is(#preset-list.columns, #preset-list.found)")).toContain("width: min(620px, calc(100vw - 3 * var(--float-gutter) - var(--bar-control) - 2 * var(--space-3)))");
+  });
+  it("lets the first tip's phrases wrap in the narrow room beside an iPad mini's window, never past the screen's edge", () => {
+    expect(rule(panes, "body[data-one-bar] .camera-tip .nowrap")).toContain("white-space: normal");
   });
   it("holds the views about the app to the 60% every other sheet has (the admin's Account took 70% of a phone)", () => {
     const r = [...panes.matchAll(/^\s*([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => /data-view="account"/.test(m[1] ?? "") && /data-detent/.test(m[1] ?? "")).map((m) => m[2]).join(" ");

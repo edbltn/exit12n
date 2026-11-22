@@ -28,14 +28,15 @@
 // 1440 in steps of 20 at heights 700 and 1000. It seeds its own proposals (others' and its visitor's own) on a scratch
 // stack and refuses anything else. Run it under the machine-wide lock, on the GPU (a sweep in software takes hours):
 //   lockf -k -t 3600 /tmp/exit12n-headless.lock node --import ./check-it-works/03-use-the-gpu.mjs check-it-works/99-fit-every-size.mjs --url …
-import { chromium, devices } from "playwright";
+import { chromium, devices, webkit } from "playwright";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const url = arg("url", "http://localhost:5173/"), shots = arg("shots", "shots/99-fit-every-size"), outFile = arg("out", `${shots}/faults.json`);
 const wantSizes = arg("sizes", "check"), wantPointer = arg("pointer", "both"), wantStates = arg("states", "all"), wantPasses = arg("passes", "fresh,live,cross,touch").split(",");
 const mineCount = Number(arg("mine", "2")), [partI, partN] = arg("part", "1/1").split("/").map(Number);
-const merge = arg("merge", "");   // --merge a.json,b.json: no browser; the records of earlier runs (a long sweep runs in parts), compared and listed as one
+const merge = arg("merge", "");
+const engine = arg("engine", "chromium");   // --engine webkit: Safari's engine, as an iPad has it (one launch; no touch pass, which drives Chromium's CDP)   // --merge a.json,b.json: no browser; the records of earlier runs (a long sweep runs in parts), compared and listed as one
 mkdirSync(shots, { recursive: true });
 if (!merge && (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url) || /:5112\b|:5173\b|:530\d\b/.test(url))) { console.error("99-fit-every-size places proposals and wants a scratch stack on this machine (not the shared :5173/:5112 or the preview)"); process.exit(2); }
 const origin = new URL(url).origin;
@@ -65,7 +66,7 @@ function sizesFor(pointer) {
 }
 
 // ── the browser, the people ─────────────────────────────────────────────────────────────────────
-const browser = merge ? null : await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const browser = merge ? null : engine === "webkit" ? await webkit.launch({ headless: true }) : await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
 const call = (path, voter, body, method = "POST") => fetch(`${origin}/api${path}`, { method, headers: { "Content-Type": "application/json", "X-Voter-Id": voter }, body: body ? JSON.stringify(body) : undefined })
   .then(async (r) => { if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 160)}`); return r.status === 204 ? null : r.json(); });
 /** Who looks: a visitor with placements of their own (so others' proposals show), a newcomer at turn 0, the admin. */
@@ -531,7 +532,7 @@ try {
     }
 
     // touch: real touch events on the chrome at an iPad's sizes (one page, the visitor's)
-    if (wantPasses.includes("touch") && pointer === "coarse") for (const size of sizes.filter(([w]) => w >= deskFrom).slice(0, 2)) {
+    if (wantPasses.includes("touch") && pointer === "coarse" && engine === "chromium") for (const size of sizes.filter(([w]) => w >= deskFrom).slice(0, 2)) {
       if (late()) { left.push(`touch ${size[0]}x${size[1]}`); continue; }
       const page = await openPage("visitor", pointer, size);
       const faults = [], bad = (what, detail = "") => faults.push({ kind: "touch", what, detail });
@@ -607,7 +608,10 @@ try {
   for (const r of records.filter((r) => r.pass === "live" && r.boxes)) {
     const f = fresh.get(at(r)); if (!f) continue;
     // (the ruler's length is the camera's zoom and the strip's height is which suggestion came up: neither is the layout's; their place is)
-    const same = (k, a, b) => (k === "ruler" ? Math.abs(a[0] - b[0]) <= 1.5 && Math.abs(a[1] + a[3] - b[1] - b[3]) <= 1.5 : k === "strip" ? [0, 1, 2].every((i) => Math.abs(a[i] - b[i]) <= 1.5) : a.every((v, i) => Math.abs(v - b[i]) <= 1.5));
+    // (what hangs under the strip moves with it: where the strip is another height, its top follows and is not compared)
+    const stripMoved = Math.abs((f.boxes.strip?.[3] ?? 0) - (r.boxes.strip?.[3] ?? 0)) > 1.5 || !f.boxes.strip !== !r.boxes.strip;
+    const hung = new Set(["window", "add", "eye", "several", "says", "status"]);
+    const same = (k, a, b) => (stripMoved && hung.has(k) ? [0, 2, 3].every((i) => Math.abs(a[i] - b[i]) <= 1.5) : k === "ruler" ? Math.abs(a[0] - b[0]) <= 1.5 && Math.abs(a[1] + a[3] - b[1] - b[3]) <= 1.5 : k === "strip" ? [0, 1, 2].every((i) => Math.abs(a[i] - b[i]) <= 1.5) : a.every((v, i) => Math.abs(v - b[i]) <= 1.5));
     const differ = Object.keys({ ...f.boxes, ...r.boxes }).filter((k) => !f.boxes[k] || !r.boxes[k] || !same(k, f.boxes[k], r.boxes[k]));
     if (differ.length || f.view !== r.view) r.faults.push({ kind: "half state", what: `resized to this size, not as when opened at it: ${[...(f.view !== r.view ? ["the view"] : []), ...differ].join(", ")}`, detail: differ.map((k) => `${k} opened ${JSON.stringify(f.boxes[k] ?? null)} resized ${JSON.stringify(r.boxes[k] ?? null)}`).join("; ").slice(0, 300) });
   }
