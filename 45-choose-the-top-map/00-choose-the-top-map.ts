@@ -13,6 +13,7 @@ import { OverlapTable } from "./10-measure-the-overlaps";
 import { VoteBook } from "./20-count-the-votes";
 import { chooseOnGraph } from "./30-place-the-proposals";
 import { changeOf } from "../40-vote-on-proposals/20-describe-a-submission";
+import { nameOf } from "../40-vote-on-proposals/10-define-proposal-types";
 
 export type { TopGhost, TopOptions, TopProposal, TopResult, TopVote } from "./05-define-the-contract";
 export { DEFAULT_TOP_OPTIONS } from "./05-define-the-contract";
@@ -36,7 +37,9 @@ export function chooseTopMap(
     split: opts.split ?? DEFAULT_TOP_OPTIONS.split,
     removalsExempt: opts.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt,
     pathsAndObjectsCompete: opts.pathsAndObjectsCompete ?? DEFAULT_TOP_OPTIONS.pathsAndObjectsCompete,
-    removalsKeepTheirKind: opts.removalsKeepTheirKind ?? DEFAULT_TOP_OPTIONS.removalsKeepTheirKind,
+    removalsOnlyAmongThemselves: opts.removalsOnlyAmongThemselves ?? DEFAULT_TOP_OPTIONS.removalsOnlyAmongThemselves,
+    sameNamesCompete: opts.sameNamesCompete ?? DEFAULT_TOP_OPTIONS.sameNamesCompete,
+    downvotedBlock: opts.downvotedBlock ?? DEFAULT_TOP_OPTIONS.downvotedBlock,
   };
   const table = opts.overlaps ?? shared;
 
@@ -85,7 +88,7 @@ export function chooseTopMap(
   const k = viewer ? viewed : Math.min(maxPhase, opts.phase !== undefined && Number.isFinite(opts.phase) ? Math.max(0, Math.floor(opts.phase)) : wanted);
   if (viewer) maxPhase = Math.max(end, viewed);
 
-  const placed = chooseOnGraph(graph, book, phaseOf, k, o);
+  const placed = chooseOnGraph(graph, book, phaseOf, k, o, o.downvotedBlock ? null : downvotedIn(book));
   const inS = new Uint8Array(list.length);
   for (const i of placed.selected) inS[i] = 1;
   const scores: Record<string, number> = {};
@@ -105,6 +108,13 @@ export function chooseTopMap(
     phase: k,
     maxPhase,
   };
+}
+
+/** Which proposals yield (05, DOWNVOTED_PROPOSALS_BLOCK): the downvoted ones. Null when none is. */
+function downvotedIn(book: VoteBook): Uint8Array | null {
+  let out: Uint8Array | null = null;
+  for (let i = 0; i < book.n; i++) if (book.downvoted(i)) (out ??= new Uint8Array(book.n))[i] = 1;
+  return out;
 }
 
 type XYZ = readonly [number, number, number];
@@ -155,6 +165,7 @@ export function topInputOf(
       lengthM: s.lengthM,
       rotationDeg: s.rotationDeg,
       coords: s.coords,
+      name: nameOf(s).toLowerCase(),
       removal: changeOf(s.typeId)?.action === "remove",
       geometryKey: geometryKeyOf(s),
     });

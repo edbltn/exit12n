@@ -26,7 +26,7 @@ done
 case "$ENVIRONMENT" in
   # VOICE_LOG: whether the page keeps a record of each line said to the map (65-speak-to-the-map/35-record-each-turn.ts);
   # off unless an environment turns it on, and the same word as in 20-deploy-the-api.sh
-  production) FOLDER=exit12n SERVICE=exit12n-api VOICE_LOG=off ;;
+  production) FOLDER=exit12n SERVICE=exit12n-api VOICE_LOG=on ;;
   staging) FOLDER=exit12n-staging SERVICE=exit12n-api-staging VOICE_LOG=on ;;
   riverside) FOLDER=riverside SERVICE=exit12n-api-riverside AREA=riverside-85-120 VOICE_LOG=on ;;
   *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;

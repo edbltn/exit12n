@@ -172,6 +172,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Paths
 - Spoken paths from two named or relative endpoints (11/18): paired map-derived place resolution, one Confirm, a surface-constrained curve and two editable end waypoints; failed/ambiguous ends place nothing. done; staging verified, shipped through PR #23. Verify: check 83; unit tests beside the voice flow, endpoint resolver and surface router. Riverside keeps its restricted point menu.
+- Every voice request like Eric's succeeds (11/22: six tries on exit12n.org placed nothing): a path along "the whole length" (said alone, as both ends, or with the road named) runs end to end along the road or strip in view, or asks which road; a kind of path said outright stands over an unsure model, and the endpoint's voice index of kinds answers it before the model; a missing end asks for it; the last four turns within three minutes go to the model and a later line ("the whole length", "to the top") finishes an unfinished request, cleared once a write is confirmed; the voice log is on for exit12n.org with Riverside's sentence. in progress (branch voicefix-2026-11-22). Verify: say or type "a bike path running the whole length" with the ramp in view, then Confirm; then "add a bike path" and "the whole length" as two turns; `/api/health` says `"voiceLog": true`; unit tests beside the voice flow, the line splitter, the route resolver and the decision endpoint.
 - Press-and-drag draws along the terrain's shortest path; drag the body to reshape; two points make it votable;
   route presets with icons; hover state; kites while dragging (10/23 notes, 10/24). done, live.
 - A reshape never ends in "the path width or endpoint does not fit the permitted surface" (Eric, 11/21: "this error
@@ -478,6 +479,11 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   always asking Clef, at $0.05 to $0.10 per 1,000 decisions against $1.60, 62% to 80% answered without a model in
   about a millisecond. done. Verify: `.venv/bin/python 65-speak-to-the-map/70-measure-the-decisions.py` (with the
   token for the model rows). Production has no Workers AI credential yet, so it answers from the local match.
+- "A voice index over the object kinds and path kinds ... 'bike path' -> the bike lane kind" (Eric, 11/22): the kinds as data, for the decision model to traverse instead of guessing from raw words
+  (`40-vote-on-proposals/58-voice-kinds.json`, read by `58-find-the-kind-said.py`): 17 families (seating, greening, play and sport, paths for walking, for cycling, for transit, removals, ...), every kind of the catalogue under them with the ways people say it,
+  `resolve(words)` to ranked kinds with a score and the path from the root (plurals, articles and hyphens by rule; words that fit two kinds come back together with the question to ask; "close the road", "no cars" and
+  "pedestrianize" are the road removal; "a bike path running the whole length" is the bike lane kind and leaves "the whole length" to the caller) and `outline()`, the compact text the model reads. A test fails when the catalogue gains a kind the file lacks.
+  Not wired to `/api/decide` here: x12-voicefix does that. done (branch voice-index-2026-11-22). Verify: `pytest 40-vote-on-proposals/58-find-the-kind-said.test.py`.
 
 ## The 11/19 round: one panel, phases, joint votes, accounts (on staging; production waits for Eric's "ship it")
 The plan, contract and results are in the shepherd's state folder (exit12n-panel/plan.md, contract.md, results-i.md,
@@ -504,8 +510,12 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
   smaller footprint may both show. The admin browsing a turn sees only that turn's chosen proposals, their own losers
   off. A path and an object never conflict (Eric, 11/21 19:54: "make it so paths and objects can't conflict with each
   other in the top proposal ranking"): a walkway across a plaza shows both, whatever they share; path against path and
-  object against object compete as before, and a removal counts as the kind it is drawn as (a removed road is a path).
-  One constant each to go back (`PATHS_AND_OBJECTS_COMPETE`, `REMOVALS_KEEP_THEIR_KIND` in
+  object against object compete as before. This morning's rules, everywhere the app chooses (Eric, 11/22 09:59, 10:25
+  and 11:10: the live map, Top proposals, and so every placement and the voice's, as well as /final/): a removal
+  competes with other removals only, never with a path or an object; two proposals with the same name never conflict;
+  and a downvoted proposal (its votes, every turn counted, one per person, below zero) never blocks: it is placed last,
+  only on ground nothing else holds. One constant each to go back (`PATHS_AND_OBJECTS_COMPETE`,
+  `REMOVALS_ONLY_AMONG_THEMSELVES`, `SAME_NAME_PROPOSALS_COMPETE`, `DOWNVOTED_PROPOSALS_BLOCK` in
   `45-choose-the-top-map/05-define-the-contract.ts`). Verify: `45-choose-the-top-map/40-find-the-collisions.test.ts` (production's 104 proposals of 11/21),
   `check-it-works/68-check-the-phase-view.test.ts` (`PHASE_SNAPSHOTS`).
 - Undo and redo that fly to the spot and show the change. staged. Verify: `87-undo-shows-it.mjs` (on the real GPU).
@@ -750,3 +760,8 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   header, the local stand-in's ?fakeEmail= on a deployed API, an unverified or padded address, a subdomain or a
   look-alike. `is_admin` decides, on the server, on every admin request; the page never grants it. It takes effect the
   moment sign-in is on.
+- The location button on a wide fix (Eric, 11/22: "always go to his location"; an iPad without GPS often answers to
+  within a kilometre): past 300 m (APPROXIMATE_FIX_M) the map is centred on the position all the same and the status
+  line says "Your position is approximate, to within N m: the map is centred on it"; only past 2000 m (VAGUE_FIX_M, 300
+  until then) does it say the fix is too wide. Off the land it still says "You are outside …" and the view stays. The
+  page's own question at opening moves nothing on a wide fix.

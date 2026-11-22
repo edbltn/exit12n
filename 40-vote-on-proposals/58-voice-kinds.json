@@ -1,0 +1,1864 @@
+{
+ "format": "exit12n.voice_kinds/1",
+ "about": "The voice index over the type catalogue: families, then kinds, each with the everyday phrasings people say aloud. The lookup is 58-find-the-kind-said.py; a kind's own label is always one of its phrases (added there), plurals and articles are the lookup's work. A phrase that fits two kinds must be listed under `ambiguous`. A removal or move kind is found by its noun with a change verb (`noun`, `changes`), or by its own whole phrasing (`say`).",
+ "families": [
+  {
+   "id": "seating",
+   "label": "Sitting and gathering",
+   "kinds": [
+    {
+     "id": "add-bench",
+     "kind": "point",
+     "say": [
+      "bench",
+      "park bench",
+      "public bench",
+      "a place to sit",
+      "somewhere to sit",
+      "somewhere to sit down",
+      "a spot to sit",
+      "a place to rest",
+      "a place to sit down"
+     ]
+    },
+    {
+     "id": "add-seating",
+     "kind": "point",
+     "say": [
+      "seating",
+      "chairs",
+      "movable chairs",
+      "tables and chairs",
+      "cafe tables",
+      "lounge chairs",
+      "deck chairs",
+      "outdoor seating",
+      "patio seating",
+      "hammock",
+      "umbrellas",
+      "movable seating",
+      "seating area"
+     ]
+    },
+    {
+     "id": "picnic-area",
+     "kind": "point",
+     "say": [
+      "picnic area",
+      "picnic table",
+      "picnic spot",
+      "picnic",
+      "picnic bench",
+      "a place for a picnic",
+      "place to picnic"
+     ]
+    },
+    {
+     "id": "pergola",
+     "kind": "point",
+     "say": [
+      "pergola",
+      "arbor",
+      "trellis",
+      "gazebo",
+      "vine covered walkway"
+     ]
+    },
+    {
+     "id": "shade-sail",
+     "kind": "point",
+     "say": [
+      "shade sail",
+      "shade structure",
+      "sun shade",
+      "shade cloth",
+      "canopy",
+      "a shady spot",
+      "something for shade"
+     ]
+    },
+    {
+     "id": "scenic-overlook",
+     "kind": "point",
+     "say": [
+      "overlook",
+      "lookout",
+      "viewing platform",
+      "viewpoint",
+      "view of the river",
+      "observation deck",
+      "belvedere",
+      "vista",
+      "a place to look at the river",
+      "scenic view",
+      "a deck over the water"
+     ]
+    },
+    {
+     "id": "amphitheater",
+     "kind": "point",
+     "say": [
+      "amphitheater",
+      "amphitheatre",
+      "tiered seating",
+      "stepped seating",
+      "steps to sit on",
+      "bleachers",
+      "grandstand",
+      "seating steps",
+      "outdoor seating steps"
+     ]
+    },
+    {
+     "id": "add-pedestrian-plaza",
+     "kind": "point",
+     "say": [
+      "plaza",
+      "pedestrian plaza",
+      "public square",
+      "piazza",
+      "gathering space",
+      "car free plaza",
+      "town square",
+      "a place to gather",
+      "open street"
+     ],
+     "change_noun": "plaza"
+    }
+   ]
+  },
+  {
+   "id": "greening",
+   "label": "Greening",
+   "kinds": [
+    {
+     "id": "add-tree",
+     "kind": "point",
+     "say": [
+      "tree",
+      "shade tree",
+      "street tree",
+      "plant a tree",
+      "fruit tree",
+      "orchard",
+      "more trees",
+      "sapling",
+      "new tree",
+      "planting a tree"
+     ],
+     "change_noun": "tree"
+    },
+    {
+     "id": "add-tree-lined-street",
+     "kind": "line",
+     "say": [
+      "tree lined street",
+      "tree lined",
+      "tree lined avenue",
+      "row of trees",
+      "line of trees",
+      "trees along the street",
+      "trees along the road",
+      "boulevard trees",
+      "allee",
+      "trees all along"
+     ]
+    },
+    {
+     "id": "add-planter-boxes",
+     "kind": "point",
+     "say": [
+      "planter",
+      "planter box",
+      "flower box",
+      "flower bed",
+      "flowers",
+      "hedge",
+      "shrubs",
+      "bushes",
+      "flower pot",
+      "window box",
+      "planting beds",
+      "plants in boxes"
+     ]
+    },
+    {
+     "id": "community-garden",
+     "kind": "point",
+     "say": [
+      "community garden",
+      "raised bed",
+      "garden plots",
+      "allotment",
+      "vegetable garden",
+      "veggie garden",
+      "urban farm",
+      "greenthumb",
+      "a garden to grow vegetables",
+      "grow vegetables",
+      "grow food"
+     ]
+    },
+    {
+     "id": "lawn",
+     "kind": "point",
+     "say": [
+      "lawn",
+      "open lawn",
+      "grass",
+      "grassy area",
+      "great lawn",
+      "green space",
+      "open grass",
+      "a lawn to lie on",
+      "picnic lawn",
+      "grass to lie on"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nature-and-water",
+   "label": "Nature and water",
+   "kinds": [
+    {
+     "id": "rain-garden",
+     "kind": "point",
+     "say": [
+      "rain garden",
+      "bioswale",
+      "swale",
+      "stormwater garden",
+      "storm water garden",
+      "wetland",
+      "pond",
+      "soak up rain",
+      "planted hollow",
+      "rain catching garden"
+     ]
+    },
+    {
+     "id": "pollinator-meadow",
+     "kind": "point",
+     "say": [
+      "pollinator meadow",
+      "meadow",
+      "wildflowers",
+      "wildflower meadow",
+      "pollinator garden",
+      "bee garden",
+      "butterfly garden",
+      "bird garden",
+      "native plants",
+      "prairie",
+      "wildlife habitat",
+      "habitat",
+      "wild garden"
+     ]
+    },
+    {
+     "id": "kayak-launch",
+     "kind": "point",
+     "say": [
+      "kayak launch",
+      "kayak",
+      "canoe",
+      "boat launch",
+      "kayaking",
+      "water access",
+      "fishing pier",
+      "dock",
+      "a place to launch boats",
+      "boat ramp",
+      "pier",
+      "a place to put a kayak in the water",
+      "launch for kayaks"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "play-and-sport",
+   "label": "Play and sport",
+   "kinds": [
+    {
+     "id": "playground",
+     "kind": "point",
+     "say": [
+      "playground",
+      "play area",
+      "play structure",
+      "jungle gym",
+      "slide",
+      "climbing frame",
+      "a place for kids to play",
+      "kids play area",
+      "children's playground",
+      "play space",
+      "somewhere for kids to play"
+     ],
+     "change_noun": "playground"
+    },
+    {
+     "id": "swings",
+     "kind": "point",
+     "say": [
+      "swings",
+      "swing set",
+      "adult swings",
+      "tire swing"
+     ]
+    },
+    {
+     "id": "skate-park",
+     "kind": "point",
+     "say": [
+      "skate park",
+      "skatepark",
+      "skate spot",
+      "skateboard park",
+      "a place to skateboard",
+      "skateboarding",
+      "skate",
+      "bmx",
+      "pump track",
+      "roller rink",
+      "roller skating rink"
+     ]
+    },
+    {
+     "id": "ping-pong-table",
+     "kind": "point",
+     "say": [
+      "ping pong",
+      "ping pong table",
+      "table tennis",
+      "pingpong",
+      "pingpong table"
+     ]
+    },
+    {
+     "id": "tennis-court",
+     "kind": "point",
+     "say": [
+      "tennis court",
+      "tennis",
+      "a place to play tennis"
+     ],
+     "change_noun": "court"
+    },
+    {
+     "id": "clay-tennis-court",
+     "kind": "point",
+     "say": [
+      "clay court",
+      "clay tennis court",
+      "clay tennis",
+      "red clay",
+      "red clay court",
+      "clay"
+     ],
+     "change_noun": "court"
+    },
+    {
+     "id": "basketball-court",
+     "kind": "point",
+     "say": [
+      "basketball court",
+      "basketball",
+      "hoops",
+      "basketball hoops",
+      "shoot hoops",
+      "half court",
+      "a place to play basketball",
+      "street ball"
+     ],
+     "change_noun": "court"
+    },
+    {
+     "id": "pickleball-court",
+     "kind": "point",
+     "say": [
+      "pickleball court",
+      "pickleball",
+      "pickle ball",
+      "pickle ball court"
+     ],
+     "change_noun": "court"
+    },
+    {
+     "id": "sand-volleyball-court",
+     "kind": "point",
+     "say": [
+      "volleyball",
+      "volleyball court",
+      "beach volleyball",
+      "sand volleyball",
+      "sand court",
+      "sand pit",
+      "volleyball pit",
+      "volleyball net"
+     ],
+     "change_noun": "court"
+    },
+    {
+     "id": "handball-court",
+     "kind": "point",
+     "say": [
+      "handball",
+      "handball court",
+      "one wall handball",
+      "wall ball",
+      "wallball",
+      "handball wall",
+      "a wall to hit a ball against"
+     ],
+     "change_noun": "court"
+    },
+    {
+     "id": "bocce-court",
+     "kind": "point",
+     "say": [
+      "bocce",
+      "bocce court",
+      "bocce ball",
+      "boules",
+      "petanque",
+      "bocci",
+      "bocci ball",
+      "boccie"
+     ],
+     "change_noun": "court"
+    },
+    {
+     "id": "ring-trek",
+     "kind": "point",
+     "say": [
+      "ring trek",
+      "monkey bars",
+      "monkey rings",
+      "overhead rings",
+      "overhead ladder",
+      "rings",
+      "hand over hand rings"
+     ]
+    },
+    {
+     "id": "fitness-station",
+     "kind": "point",
+     "say": [
+      "fitness station",
+      "fitness equipment",
+      "outdoor gym",
+      "exercise equipment",
+      "pull up bars",
+      "pullup bars",
+      "calisthenics",
+      "workout station",
+      "workout area",
+      "exercise station",
+      "parallel bars",
+      "sit up bench",
+      "a place to work out",
+      "gym"
+     ]
+    },
+    {
+     "id": "climbing-boulder",
+     "kind": "point",
+     "say": [
+      "climbing boulder",
+      "boulder",
+      "bouldering",
+      "climbing wall",
+      "climbing rocks",
+      "rock climbing",
+      "a rock to climb"
+     ]
+    },
+    {
+     "id": "chess-tables",
+     "kind": "point",
+     "say": [
+      "chess tables",
+      "chess",
+      "checkers",
+      "game tables",
+      "dominoes",
+      "table for chess",
+      "a place to play chess",
+      "board games"
+     ]
+    },
+    {
+     "id": "spray-shower",
+     "kind": "point",
+     "say": [
+      "spray shower",
+      "splash pad",
+      "sprinkler",
+      "water play",
+      "spray park",
+      "splash park",
+      "a place to cool off",
+      "water playground",
+      "sprinklers for kids"
+     ]
+    },
+    {
+     "id": "mini-pitch",
+     "kind": "point",
+     "say": [
+      "mini pitch",
+      "soccer field",
+      "soccer pitch",
+      "soccer",
+      "futsal",
+      "football pitch",
+      "turf field",
+      "cricket",
+      "ball field",
+      "pitch",
+      "soccer goals",
+      "a field to play soccer"
+     ]
+    },
+    {
+     "id": "jogging-loop",
+     "kind": "line",
+     "say": [
+      "jogging loop",
+      "running track",
+      "jogging path",
+      "running path",
+      "running trail",
+      "fitness trail",
+      "a loop to run",
+      "run loop",
+      "a track to run on",
+      "athletics track",
+      "running loop"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "food",
+   "label": "Food and markets",
+   "kinds": [
+    {
+     "id": "food-truck",
+     "kind": "point",
+     "say": [
+      "food truck",
+      "food cart",
+      "taco truck",
+      "ice cream truck",
+      "street food",
+      "hot dog cart",
+      "hot dog stand",
+      "coffee truck",
+      "food vendor",
+      "food trucks parked here"
+     ]
+    },
+    {
+     "id": "market-stalls",
+     "kind": "point",
+     "say": [
+      "market",
+      "farmers market",
+      "greenmarket",
+      "flea market",
+      "stall",
+      "vendors",
+      "pop up shop",
+      "pop up market",
+      "weekly market",
+      "craft fair",
+      "row of stalls"
+     ]
+    },
+    {
+     "id": "barbecue-area",
+     "kind": "point",
+     "say": [
+      "barbecue",
+      "barbeque",
+      "bbq",
+      "grill",
+      "barbecue area",
+      "cookout",
+      "grilling",
+      "barbecue grills",
+      "bbq pit",
+      "bbq area"
+     ]
+    },
+    {
+     "id": "cafe-kiosk",
+     "kind": "point",
+     "say": [
+      "cafe",
+      "kiosk",
+      "coffee kiosk",
+      "coffee stand",
+      "coffee shop",
+      "snack bar",
+      "snack stand",
+      "concession",
+      "concession stand",
+      "refreshment stand",
+      "a place to buy coffee",
+      "a place to buy snacks"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "art-and-culture",
+   "label": "Art and culture",
+   "kinds": [
+    {
+     "id": "public-art",
+     "kind": "point",
+     "say": [
+      "public art",
+      "art",
+      "mural",
+      "sculpture",
+      "statue",
+      "art installation",
+      "memorial",
+      "monument",
+      "plaque",
+      "history plaque",
+      "light art",
+      "artwork"
+     ]
+    },
+    {
+     "id": "performance-stage",
+     "kind": "point",
+     "say": [
+      "stage",
+      "bandshell",
+      "band shell",
+      "performance space",
+      "concert stage",
+      "bandstand",
+      "outdoor theater",
+      "outdoor theatre",
+      "performance stage",
+      "live music",
+      "concert",
+      "theater",
+      "outdoor movies",
+      "movie screen",
+      "a place for concerts"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "park-facilities",
+   "label": "Park facilities",
+   "kinds": [
+    {
+     "id": "comfort-station",
+     "kind": "point",
+     "say": [
+      "comfort station",
+      "restroom",
+      "bathroom",
+      "toilet",
+      "public toilet",
+      "public restroom",
+      "public bathroom",
+      "loo",
+      "washroom",
+      "porta potty",
+      "a place to go to the bathroom"
+     ]
+    },
+    {
+     "id": "drinking-fountain",
+     "kind": "point",
+     "say": [
+      "drinking fountain",
+      "water fountain",
+      "fountain",
+      "bottle filler",
+      "hydration station",
+      "water bottle refill",
+      "bubbler",
+      "water bottle filling station",
+      "a place to get water",
+      "fresh water",
+      "water refill"
+     ]
+    },
+    {
+     "id": "litter-and-recycling-bins",
+     "kind": "point",
+     "say": [
+      "trash can",
+      "garbage can",
+      "litter basket",
+      "litter bin",
+      "recycling",
+      "recycling bin",
+      "bin",
+      "trash",
+      "garbage",
+      "waste",
+      "rubbish",
+      "waste basket",
+      "trash bin",
+      "litter",
+      "somewhere to throw trash"
+     ]
+    },
+    {
+     "id": "dog-run",
+     "kind": "point",
+     "say": [
+      "dog run",
+      "dog park",
+      "dog",
+      "off leash",
+      "off leash area",
+      "dog area",
+      "a place for dogs",
+      "dog friendly area",
+      "somewhere for dogs to run"
+     ]
+    },
+    {
+     "id": "wayfinding-sign",
+     "kind": "point",
+     "say": [
+      "wayfinding",
+      "sign",
+      "signage",
+      "map sign",
+      "signpost",
+      "info sign",
+      "park map",
+      "directional sign",
+      "information board",
+      "a sign with a map"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "paths-for-walking",
+   "label": "Paths for walking",
+   "kinds": [
+    {
+     "id": "add-a-path",
+     "kind": "line",
+     "say": [
+      "path",
+      "footpath",
+      "foot path",
+      "walking path",
+      "walkway",
+      "trail",
+      "walking trail",
+      "pathway",
+      "promenade",
+      "a path for walking",
+      "a path for people walking",
+      "a place to walk",
+      "pedestrian path",
+      "walk path",
+      "garden path",
+      "nature trail",
+      "path for pedestrians"
+     ],
+     "change_noun": "path"
+    },
+    {
+     "id": "add-stairs",
+     "kind": "line",
+     "say": [
+      "stairs",
+      "steps",
+      "staircase",
+      "stairway",
+      "flight of stairs",
+      "steps down the slope",
+      "steps up the hill"
+     ]
+    },
+    {
+     "id": "boardwalk",
+     "kind": "line",
+     "say": [
+      "boardwalk",
+      "board walk",
+      "timber walkway",
+      "wooden walkway",
+      "wooden path",
+      "decking",
+      "wood walkway",
+      "plank walk"
+     ],
+     "change_noun": "path"
+    },
+    {
+     "id": "add-pedestrian-bridge",
+     "kind": "point",
+     "say": [
+      "pedestrian bridge",
+      "footbridge",
+      "foot bridge",
+      "bridge",
+      "overpass",
+      "skybridge",
+      "walking bridge",
+      "a bridge for people walking",
+      "bridge over the road",
+      "bridge over the tracks"
+     ]
+    },
+    {
+     "id": "widen-sidewalk",
+     "kind": "line",
+     "say": [
+      "wider sidewalk",
+      "more sidewalk",
+      "widen the sidewalk",
+      "bigger sidewalk",
+      "wider pavement",
+      "sidewalk is too narrow",
+      "narrow sidewalk"
+     ]
+    },
+    {
+     "id": "improve-sidewalk",
+     "kind": "line",
+     "say": [
+      "better sidewalk",
+      "improve the sidewalk",
+      "nicer sidewalk",
+      "repave sidewalk",
+      "sidewalk improvement",
+      "smoother sidewalk"
+     ]
+    },
+    {
+     "id": "fix-broken-sidewalk",
+     "kind": "line",
+     "say": [
+      "cracked sidewalk",
+      "broken sidewalk",
+      "broken pavement",
+      "trip hazard",
+      "fix the sidewalk",
+      "repair the sidewalk",
+      "uneven sidewalk",
+      "pavement is broken",
+      "cracked pavement"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "crossings-and-safety",
+   "label": "Crossings and safety",
+   "kinds": [
+    {
+     "id": "add-crosswalk",
+     "kind": "line",
+     "say": [
+      "crosswalk",
+      "zebra crossing",
+      "zebra",
+      "pedestrian crossing",
+      "marked crossing",
+      "a place to cross",
+      "a place to cross the street",
+      "crossing",
+      "cross walk",
+      "painted crossing",
+      "striped crosswalk",
+      "somewhere to cross safely"
+     ]
+    },
+    {
+     "id": "add-raised-crosswalk",
+     "kind": "point",
+     "say": [
+      "raised crosswalk",
+      "raised crossing",
+      "speed table crossing",
+      "table crossing",
+      "crosswalk raised to the sidewalk"
+     ]
+    },
+    {
+     "id": "add-curb-extension",
+     "kind": "point",
+     "say": [
+      "curb extension",
+      "bulb out",
+      "bulbout",
+      "neckdown",
+      "neck down",
+      "sidewalk extension",
+      "extend the curb",
+      "bump out",
+      "kerb extension",
+      "curb bump out"
+     ]
+    },
+    {
+     "id": "add-pedestrian-refuge-island",
+     "kind": "point",
+     "say": [
+      "refuge island",
+      "refuge",
+      "median island",
+      "pedestrian island",
+      "island in the street",
+      "safe island",
+      "traffic island",
+      "island for crossing"
+     ]
+    },
+    {
+     "id": "add-pedestrian-signal",
+     "kind": "point",
+     "say": [
+      "walk signal",
+      "pedestrian signal",
+      "crossing signal",
+      "leading pedestrian interval",
+      "walk light",
+      "crossing light",
+      "pedestrian light",
+      "walk sign",
+      "signal for people crossing"
+     ]
+    },
+    {
+     "id": "fix-signal-timing",
+     "kind": "point",
+     "say": [
+      "signal timing",
+      "light timing",
+      "traffic light timing",
+      "green wave",
+      "retime the light",
+      "change the traffic light timing",
+      "fix the light timing",
+      "retime the signal"
+     ]
+    },
+    {
+     "id": "extend-crossing-time",
+     "kind": "point",
+     "say": [
+      "more crossing time",
+      "longer walk signal",
+      "longer crossing time",
+      "longer to cross",
+      "extend the crossing time",
+      "more time to cross",
+      "crossing time",
+      "longer green for walkers"
+     ]
+    },
+    {
+     "id": "ban-turn-on-red",
+     "kind": "point",
+     "say": [
+      "no turn on red",
+      "turn on red",
+      "turn ban",
+      "no right on red",
+      "right on red",
+      "stop cars turning on red"
+     ]
+    },
+    {
+     "id": "add-intersection-lighting",
+     "kind": "point",
+     "say": [
+      "intersection lighting",
+      "street light",
+      "streetlight",
+      "lighting",
+      "lamp post",
+      "lamppost",
+      "lights",
+      "light at night",
+      "dark corner",
+      "more light",
+      "street lamp",
+      "lamp",
+      "better lighting",
+      "it is too dark"
+     ]
+    },
+    {
+     "id": "daylight-this-corner",
+     "kind": "point",
+     "say": [
+      "daylight this corner",
+      "daylighting",
+      "daylight",
+      "clear the corner",
+      "remove parking at the corner",
+      "see around the corner",
+      "visibility at the corner",
+      "sight lines"
+     ]
+    },
+    {
+     "id": "fix-dangerous-intersection",
+     "kind": "point",
+     "say": [
+      "dangerous intersection",
+      "dangerous crossing",
+      "safer intersection",
+      "unsafe intersection",
+      "dangerous corner",
+      "intersection is dangerous",
+      "fix the intersection",
+      "intersection",
+      "dangerous junction",
+      "unsafe crossing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "streets-and-traffic",
+   "label": "Streets and traffic",
+   "kinds": [
+    {
+     "id": "add-traffic-calming",
+     "kind": "line",
+     "say": [
+      "traffic calming",
+      "speed bump",
+      "speed hump",
+      "chicane",
+      "road diet",
+      "narrow the road",
+      "slow down the cars",
+      "slow the traffic",
+      "slow cars down",
+      "slow down traffic",
+      "rumble strips",
+      "slower traffic",
+      "slow street"
+     ]
+    },
+    {
+     "id": "lower-speed-limit",
+     "kind": "line",
+     "say": [
+      "speed limit",
+      "lower speed limit",
+      "slow zone",
+      "20 mph",
+      "20 miles per hour",
+      "slower speed limit",
+      "reduce the speed limit",
+      "15 mph",
+      "25 mph",
+      "30 mph",
+      "twenty miles an hour",
+      "20 miles an hour"
+     ]
+    },
+    {
+     "id": "street-redesign",
+     "kind": "point",
+     "say": [
+      "street redesign",
+      "complete street",
+      "road redesign",
+      "redesign the street",
+      "redesign the road",
+      "rethink the street",
+      "redo the street",
+      "corridor redesign",
+      "street makeover",
+      "redesign of the road"
+     ]
+    },
+    {
+     "id": "granite-blocks",
+     "kind": "point",
+     "say": [
+      "granite blocks",
+      "bollards",
+      "car barrier",
+      "block cars",
+      "jersey barrier",
+      "barrier",
+      "concrete barrier",
+      "blocks to stop cars",
+      "blocks across the street"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "paths-for-cycling",
+   "label": "Paths for cycling",
+   "kinds": [
+    {
+     "id": "add-protected-bike-lane",
+     "kind": "line",
+     "say": [
+      "protected bike lane",
+      "separated bike lane",
+      "cycle track",
+      "two way bike lane",
+      "protected bicycle lane",
+      "bike lane with a barrier",
+      "bike lane separated from cars",
+      "physically separated bike lane",
+      "protected cycle lane",
+      "raised bike lane",
+      "bike path separated from cars",
+      "segregated bike lane",
+      "two way cycle track",
+      "protected bike path"
+     ]
+    },
+    {
+     "id": "add-bike-lane",
+     "kind": "line",
+     "say": [
+      "bike lane",
+      "bike path",
+      "bike route",
+      "bike trail",
+      "cycle lane",
+      "cycle path",
+      "cycle route",
+      "bicycle lane",
+      "bicycle path",
+      "bicycle route",
+      "a path for bikes",
+      "a lane for bikes",
+      "a path for bicycles",
+      "a path for cyclists",
+      "a path for cycling",
+      "painted bike lane",
+      "bikeway",
+      "bike way",
+      "cycleway",
+      "cycling lane",
+      "cycling path",
+      "bike greenway"
+     ]
+    },
+    {
+     "id": "add-bike-parking",
+     "kind": "point",
+     "say": [
+      "bike rack",
+      "bike parking",
+      "bike corral",
+      "bike locker",
+      "scooter parking",
+      "somewhere to lock a bike",
+      "a place to lock bikes",
+      "bicycle rack",
+      "bicycle parking",
+      "bike stand",
+      "bike hoop",
+      "lock up bikes",
+      "a place to park bikes",
+      "bike storage",
+      "rack for bikes"
+     ]
+    },
+    {
+     "id": "add-citibike-station",
+     "kind": "point",
+     "say": [
+      "citibike",
+      "citi bike",
+      "bike share",
+      "bikeshare",
+      "bike dock",
+      "bike docking station",
+      "bike rental",
+      "rent a bike",
+      "rental bikes",
+      "share bikes",
+      "bike sharing",
+      "citibike station"
+     ]
+    },
+    {
+     "id": "bike-repair-stand",
+     "kind": "point",
+     "say": [
+      "bike repair",
+      "repair stand",
+      "fix it station",
+      "fixit station",
+      "bike pump",
+      "air pump",
+      "repair station",
+      "a pump for bike tires",
+      "bike tool stand",
+      "bike repair station",
+      "a place to fix a bike",
+      "tire pump"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "paths-for-transit",
+   "label": "Paths for transit",
+   "kinds": [
+    {
+     "id": "add-bus-lane",
+     "kind": "line",
+     "say": [
+      "bus lane",
+      "busway",
+      "bus only lane",
+      "transit lane",
+      "bus priority",
+      "dedicated bus lane",
+      "a lane for buses",
+      "bus rapid transit",
+      "brt"
+     ]
+    },
+    {
+     "id": "add-bus-shelter",
+     "kind": "point",
+     "say": [
+      "bus shelter",
+      "bus stop",
+      "shelter",
+      "transit stop",
+      "bus bench",
+      "a shelter for the bus",
+      "bus stop shelter",
+      "a place to wait for the bus"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "access",
+   "label": "Access",
+   "kinds": [
+    {
+     "id": "improve-accessibility",
+     "kind": "line",
+     "say": [
+      "accessible route",
+      "wheelchair access",
+      "accessible ramp",
+      "handrail",
+      "railing",
+      "accessibility",
+      "make it accessible",
+      "wheelchair accessible",
+      "step free",
+      "step free route",
+      "wheelchair ramp",
+      "disability access",
+      "a ramp for wheelchairs"
+     ]
+    },
+    {
+     "id": "add-curb-cut",
+     "kind": "point",
+     "say": [
+      "curb cut",
+      "curb ramp",
+      "pram ramp",
+      "kerb cut",
+      "dropped curb",
+      "ramp at the crossing",
+      "ramp at the curb",
+      "stroller ramp",
+      "dip in the curb",
+      "wheelchair ramp at the corner"
+     ]
+    },
+    {
+     "id": "fix-curb-cut",
+     "kind": "point",
+     "say": [
+      "broken curb ramp",
+      "broken curb cut",
+      "fix the curb ramp",
+      "repair the curb cut",
+      "missing curb ramp",
+      "damaged curb ramp"
+     ]
+    },
+    {
+     "id": "add-tactile-paving",
+     "kind": "point",
+     "say": [
+      "tactile",
+      "tactile paving",
+      "warning strip",
+      "detectable warning",
+      "bumpy paving",
+      "textured paving",
+      "paving for blind people",
+      "tactile strip",
+      "blind paving",
+      "truncated domes"
+     ]
+    },
+    {
+     "id": "add-audible-pedestrian-signal",
+     "kind": "point",
+     "say": [
+      "audible signal",
+      "accessible pedestrian signal",
+      "talking signal",
+      "aps",
+      "beeping signal",
+      "beeping crosswalk signal",
+      "a signal that talks",
+      "signal for blind people",
+      "sound for blind people at the crossing"
+     ]
+    },
+    {
+     "id": "add-subway-elevator",
+     "kind": "point",
+     "say": [
+      "elevator",
+      "lift",
+      "subway elevator",
+      "elevator at the subway",
+      "station elevator",
+      "elevator for the station",
+      "lift at the subway"
+     ]
+    },
+    {
+     "id": "fix-broken-elevator",
+     "kind": "point",
+     "say": [
+      "broken elevator",
+      "elevator out",
+      "elevator out of service",
+      "elevator is broken",
+      "fix the elevator",
+      "repair the elevator",
+      "elevator not working",
+      "broken lift"
+     ]
+    },
+    {
+     "id": "add-accessible-parking-space",
+     "kind": "point",
+     "say": [
+      "disabled parking",
+      "accessible parking",
+      "handicap parking",
+      "handicapped parking",
+      "parking for disabled people",
+      "disabled parking space",
+      "accessible parking space",
+      "handicap spot",
+      "parking space for wheelchair users"
+     ]
+    },
+    {
+     "id": "clear-sidewalk-obstruction",
+     "kind": "point",
+     "say": [
+      "obstruction",
+      "blocked sidewalk",
+      "scaffolding",
+      "clutter",
+      "something blocking the sidewalk",
+      "clear the sidewalk",
+      "sidewalk blocked",
+      "sidewalk obstruction",
+      "stuff on the sidewalk",
+      "remove scaffolding",
+      "blocked pavement",
+      "clear the obstruction"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "reports",
+   "label": "Reports about what is here",
+   "kinds": [
+    {
+     "id": "ponding-after-rain",
+     "kind": "point",
+     "say": [
+      "ponding after rain",
+      "ponding",
+      "puddle",
+      "flooding",
+      "water pooling",
+      "standing water",
+      "flooded path",
+      "water collects here"
+     ]
+    },
+    {
+     "id": "tree-wanted",
+     "kind": "point",
+     "say": [
+      "tree wanted",
+      "tree wanted here",
+      "tree needed",
+      "tree is wanted",
+      "needs a tree",
+      "wants a tree",
+      "we need a tree here"
+     ]
+    },
+    {
+     "id": "tree-not-doing-well",
+     "kind": "point",
+     "say": [
+      "tree not doing well",
+      "sick tree",
+      "dying tree",
+      "dead tree",
+      "unhealthy tree",
+      "tree is sick",
+      "tree is dying",
+      "tree is dead",
+      "this tree is not doing well",
+      "diseased tree",
+      "tree problem"
+     ]
+    },
+    {
+     "id": "bathroom-wanted",
+     "kind": "point",
+     "say": [
+      "bathroom wanted",
+      "bathroom wanted near here",
+      "need a bathroom",
+      "bathroom needed",
+      "toilet wanted",
+      "no bathroom",
+      "we need a bathroom here"
+     ]
+    },
+    {
+     "id": "bathroom-problem",
+     "kind": "point",
+     "say": [
+      "bathroom problem",
+      "bathroom is broken",
+      "broken bathroom",
+      "dirty bathroom",
+      "bathroom closed",
+      "toilet problem",
+      "restroom is out of order",
+      "bathroom out of order",
+      "bathroom is locked"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "removals",
+   "label": "Take out what is here today",
+   "kinds": [
+    {
+     "id": "remove-tree",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "tree"
+     ]
+    },
+    {
+     "id": "remove-court",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "court"
+     ]
+    },
+    {
+     "id": "remove-playground",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "playground"
+     ]
+    },
+    {
+     "id": "remove-plaza",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "plaza"
+     ]
+    },
+    {
+     "id": "remove-path",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "path"
+     ]
+    },
+    {
+     "id": "remove-road",
+     "kind": "point",
+     "say": [
+      "close the road",
+      "close the road to cars",
+      "close the road to traffic",
+      "close the street",
+      "close the street to cars",
+      "close the ramp",
+      "close the off ramp",
+      "close it to cars",
+      "no cars",
+      "no more cars",
+      "car free",
+      "car free street",
+      "car free road",
+      "make it car free",
+      "pedestrianize",
+      "pedestrianise",
+      "pedestrianization",
+      "pedestrianisation",
+      "ban cars",
+      "ban cars from the road",
+      "block the road",
+      "shut the road",
+      "cars out",
+      "closed to traffic",
+      "traffic free",
+      "closed to cars",
+      "remove the road"
+     ],
+     "noun": [
+      "road",
+      "roadway",
+      "street",
+      "ramp",
+      "off ramp",
+      "on ramp",
+      "parkway",
+      "highway",
+      "exit 12n",
+      "the exit",
+      "avenue"
+     ]
+    },
+    {
+     "id": "remove-building",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "building",
+      "park building",
+      "shed",
+      "pavilion",
+      "hut"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "moves",
+   "label": "Move what is here today",
+   "kinds": [
+    {
+     "id": "move-tree",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "tree"
+     ]
+    },
+    {
+     "id": "move-court",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "court"
+     ]
+    },
+    {
+     "id": "move-playground",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "playground"
+     ]
+    },
+    {
+     "id": "move-plaza",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "plaza"
+     ]
+    },
+    {
+     "id": "move-path",
+     "kind": "point",
+     "say": [],
+     "noun": [
+      "path"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "something-else",
+   "label": "Something else",
+   "kinds": [
+    {
+     "id": "create-your-own",
+     "kind": "point",
+     "say": [
+      "something else",
+      "create your own",
+      "custom",
+      "anything else",
+      "something different",
+      "something not on the list"
+     ]
+    }
+   ]
+  }
+ ],
+ "changes": {
+  "remove": [
+   "remove",
+   "take out",
+   "take away",
+   "get rid of",
+   "delete",
+   "demolish",
+   "tear down",
+   "knock down",
+   "cut down",
+   "chop down",
+   "bulldoze",
+   "close",
+   "close off",
+   "shut",
+   "shut down",
+   "eliminate",
+   "scrap",
+   "pull out",
+   "dig up",
+   "rip out"
+  ],
+  "move": [
+   "move",
+   "relocate",
+   "shift",
+   "put somewhere else",
+   "reposition",
+   "push over"
+  ],
+  "not_before": [
+   "to",
+   "by",
+   "enough",
+   "together",
+   "up",
+   "behind",
+   "friend",
+   "friends"
+  ]
+ },
+ "ambiguous": {
+  "court": {
+   "kinds": [
+    "tennis-court",
+    "clay-tennis-court",
+    "basketball-court",
+    "pickleball-court",
+    "sand-volleyball-court",
+    "handball-court",
+    "bocce-court"
+   ],
+   "likely": null,
+   "ask": "Which court: tennis, clay tennis, basketball, pickleball, sand volleyball, handball or bocce?"
+  },
+  "field": {
+   "kinds": [
+    "mini-pitch",
+    "lawn"
+   ],
+   "likely": "mini-pitch",
+   "ask": "A mini pitch for ball games, or an open lawn?"
+  },
+  "seat": {
+   "kinds": [
+    "add-bench",
+    "add-seating"
+   ],
+   "likely": "add-bench",
+   "ask": "A bench, or movable tables and chairs?"
+  },
+  "table": {
+   "kinds": [
+    "add-seating",
+    "picnic-area",
+    "chess-tables",
+    "ping-pong-table"
+   ],
+   "likely": null,
+   "ask": "Which table: movable seating, a picnic table, chess tables or a ping-pong table?"
+  },
+  "shade": {
+   "kinds": [
+    "shade-sail",
+    "add-tree",
+    "pergola"
+   ],
+   "likely": "shade-sail",
+   "ask": "A shade sail, a tree or a pergola?"
+  },
+  "garden": {
+   "kinds": [
+    "community-garden",
+    "add-planter-boxes",
+    "rain-garden",
+    "pollinator-meadow"
+   ],
+   "likely": "community-garden",
+   "ask": "Which garden: a community garden, planters, a rain garden or a pollinator meadow?"
+  },
+  "bike": {
+   "kinds": [
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "bike-repair-stand"
+   ],
+   "likely": null,
+   "ask": "For bikes: a bike lane, bike parking, a Citi Bike station or a repair stand?"
+  },
+  "bicycle": {
+   "kinds": [
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "bike-repair-stand"
+   ],
+   "likely": null,
+   "ask": "For bikes: a bike lane, bike parking, a Citi Bike station or a repair stand?"
+  },
+  "cycling": {
+   "kinds": [
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "bike-repair-stand"
+   ],
+   "likely": null,
+   "ask": "For bikes: a bike lane, bike parking, a Citi Bike station or a repair stand?"
+  },
+  "greenway": {
+   "kinds": [
+    "add-bike-lane",
+    "add-a-path"
+   ],
+   "likely": "add-bike-lane",
+   "ask": "A bike lane, or a footpath?"
+  },
+  "sidewalk": {
+   "kinds": [
+    "widen-sidewalk",
+    "improve-sidewalk",
+    "fix-broken-sidewalk"
+   ],
+   "likely": "improve-sidewalk",
+   "ask": "Widen the sidewalk, improve it or fix a broken one?"
+  },
+  "pavement": {
+   "kinds": [
+    "widen-sidewalk",
+    "improve-sidewalk",
+    "fix-broken-sidewalk"
+   ],
+   "likely": "improve-sidewalk",
+   "ask": "Widen the sidewalk, improve it or fix a broken one?"
+  },
+  "ramp": {
+   "kinds": [
+    "improve-accessibility",
+    "add-curb-cut"
+   ],
+   "likely": "improve-accessibility",
+   "ask": "An accessible route, or a curb ramp at a crossing?"
+  },
+  "traffic light": {
+   "kinds": [
+    "add-pedestrian-signal",
+    "fix-signal-timing"
+   ],
+   "likely": "add-pedestrian-signal",
+   "ask": "A walk signal, or a change to how the light is timed?"
+  },
+  "stoplight": {
+   "kinds": [
+    "add-pedestrian-signal",
+    "fix-signal-timing"
+   ],
+   "likely": "add-pedestrian-signal",
+   "ask": "A walk signal, or a change to how the light is timed?"
+  },
+  "traffic signal": {
+   "kinds": [
+    "add-pedestrian-signal",
+    "fix-signal-timing"
+   ],
+   "likely": "add-pedestrian-signal",
+   "ask": "A walk signal, or a change to how the light is timed?"
+  },
+  "keep cars out": {
+   "kinds": [
+    "granite-blocks",
+    "remove-road"
+   ],
+   "likely": "remove-road",
+   "ask": "Close the road to cars, or put blocks and bollards across it?"
+  },
+  "place to sit": {
+   "kinds": [
+    "add-bench",
+    "add-seating"
+   ],
+   "likely": "add-bench",
+   "ask": "A bench, or movable tables and chairs?"
+  },
+  "somewhere to sit": {
+   "kinds": [
+    "add-bench",
+    "add-seating"
+   ],
+   "likely": "add-bench",
+   "ask": "A bench, or movable tables and chairs?"
+  }
+ }
+}

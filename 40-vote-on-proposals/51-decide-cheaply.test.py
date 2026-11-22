@@ -366,3 +366,60 @@ def test_another_apps_server_gets_the_answer_in_the_shape_it_always_had(store, m
     assert set(theirs) == {"action", "confidence", "by", "cached"}
     ours = ask(c, "show me the basketball court").json()
     assert set(ours) == {"action", "confidence", "by", "cached", "ms"}
+
+
+def test_a_weak_answer_kept_for_one_conversation_is_not_reused_in_another(store):
+    """Eric, 11/22, try 6: the same words for the kind of path got the model's weak 0.124 from the cache. With the recent
+    conversation sent as the context, the same words after other turns are a new question, and the model hears them."""
+    model = FakeModel("vote-up", p=0.124)
+    c = client_with(store, model)
+    alone = ask(c, "I want a bike path running").json()
+    assert alone["action"] is None and alone["by"] == "model" and model.calls == 1
+    assert ask(c, "I want a bike path running").json()["cached"] is True and model.calls == 1
+    later = ask(c, "I want a bike path running", context="Earlier in this voice conversation, oldest first:\n“the whole length” → Which kind of path should run there?").json()
+    assert later["cached"] is False and model.calls == 2
+    assert "the whole length" in json.dumps(model.bodies[-1])
+
+
+# ── the kind said outright, from the voice index of kinds (58), before the cache and the model ──────────────────────────
+# Eric, 11/22, tries 4 to 6: "bike path" said without "add", "put" or "place" was unsure locally, the model's pick among
+# 143 choices was weak (0.051, 0.124), and that weak answer was kept and reused. A kind the index names outright, among the
+# kinds the page offers, is answered locally and never reaches the model.
+EXIT12N_CHOICES = [{"id": c["id"], "label": c["label"], "description": c.get("description", ""), "keywords": list(c.get("keywords") or [])} for c in BY_AREA["exit12n"]["choices"]]
+
+
+@pytest.mark.parametrize("said,kind", [
+    ("I want a bike path running", "add:add-bike-lane"), ("a bike path running", "add:add-bike-lane"),
+    ("build a bike path", "add:add-bike-lane"), ("make a cycle path", "add:add-bike-lane"), ("a bike path", "add:add-bike-lane"),
+    ("I'd like a bike lane", "add:add-bike-lane"), ("we need a protected bike lane", "add:add-protected-bike-lane"),
+    ("create a bike path", "add:add-bike-lane"), ("build a footpath", "add:add-a-path"),
+])
+def test_a_kind_said_outright_is_answered_locally_even_where_the_model_is_weak(store, said, kind):
+    model = FakeModel("vote-up", p=0.124)
+    c = client_with(store, model)
+    r = ask(c, said, choices=EXIT12N_CHOICES).json()
+    assert (r["action"], r["by"]) == (kind, "local"), r
+    assert r["confidence"] >= 0.6 and model.calls == 0
+
+
+def test_a_weak_answer_already_kept_does_not_stand_over_a_kind_said_outright(store):
+    model = FakeModel("vote-up", p=0.124)
+    c = client_with(store, model)
+    key = dc.decision_key("exit12n", "action", "I want a bike path running", "", [dc.Choice(**x) for x in EXIT12N_CHOICES], model.model)
+    dc.remember(store, key, "exit12n", None, 0.124)  # what try 5 left in the cache
+    assert ask(c, "I want a bike path running", choices=EXIT12N_CHOICES).json()["action"] == "add:add-bike-lane"
+
+
+def test_the_index_never_turns_a_command_a_question_or_a_vague_word_into_a_new_proposal(store):
+    model = FakeModel("none", p=0.9)
+    c = client_with(store, model)
+    for said in ["show me the bike path", "where is the bike lane", "remove the bike lane", "a court", "what about the trees"]:
+        r = ask(c, said, choices=EXIT12N_CHOICES).json()
+        assert not (r["action"] or "").startswith("add:") or r["by"] != "local", (said, r)
+
+
+def test_the_model_is_shown_the_kinds_the_words_may_name(store):
+    model = FakeModel("none", p=0.9)
+    c = client_with(store, model)
+    ask(c, "something for people on two wheels", choices=EXIT12N_CHOICES)
+    assert model.calls == 1 and "KINDS" in json.dumps(model.bodies[-1])

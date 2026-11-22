@@ -3058,3 +3058,56 @@ describe("a placement near others of its kind is asked to vote for those instead
     expect(t.suggestion).toMatchObject({ mineId: m2.id, targetId: "t2" });
   });
 });
+
+// Eric, 11/22 11:10: "on the live app a DOWNVOTED road removal still blocks a bike path from being placed". A placement is
+// kept off when the page's one run of the top map (00's recomputeTopMap: the live map's filter and Top proposals) leaves
+// it out; for an admin browsing a turn it is then not drawn at all. Each of this morning's rules, as the page asks.
+describe("this morning's conflict rules where I place (Eric, 11/22 11:10)", () => {
+  type V = { voterId: string; dir: 1 | -1; phase: number };
+  const theirs = (id: string, typeId: string, widthM: number, y: number, votes: V[], over: Partial<Submission> = {}): Submission =>
+    ({ id, kind: "line", typeId, widthM, color: "#000000", coords: [[-30, y, 0], [30, y, 0]], waypoints: [[-30, y, 0], [30, y, 0]], authorId: "them", votes, createdAt: 1, phase: 2, ...over }) as Submission;
+  const plus = (phase: number, who = "them"): V => ({ voterId: who, dir: 1, phase });
+  const minus = (who: string, phase: number): V => ({ voterId: who, dir: -1, phase });
+  /** My new bike lane across their row(s), and how the page then shows it: in Top proposals, and drawn for me browsing as an admin. */
+  async function placeMine(...rows: Submission[]) {
+    const store = new MemoryStore("eric");
+    let myPhase = 5;
+    const t = new DrawingTool({ store, authorId: "eric", voterId: "eric", route: straight, toXYZ, toLatLon, inRegion: () => true, onChange: () => {}, onError: (e) => { throw e; }, onPhase: (n) => { myPhase = n; } });
+    (store as unknown as { counts: Map<string, number> }).counts.set("eric", 5); // I am at turn 5
+    t.setMyPhase(5);
+    t.setMode("path");
+    await t.setStyle({ typeId: "add-bike-lane" });
+    t.beginPath(at(-20, 0)); await t.pathTo(at(20, 0));
+    const lane = (await t.endPath())!;
+    t.selectIds([]); // the selection is always drawn: look at the map as it stands
+    t.absorb([...(await store.list()), ...rows]);
+    const { proposals, votes, ghosts } = topInputOf(t.submissions(), t.joints());
+    const top = chooseTopMap(proposals, votes, ghosts, { phase: myPhase, viewerId: "eric", viewerOwnIds: t.placementIds() });
+    t.setTopFilter({ selected: new Set(top.selected), phase: top.phase, onlyChosen: true });
+    return { lane, top, drawn: (id: string) => t.strength(t.submissions().find((s) => s.id === id)!) };
+  }
+
+  it("a downvoted road removal under it: my bike lane is placed, listed and drawn", async () => {
+    // "Close it to cars" on the strip: its + from turn 2, two −s cast at turn 9
+    const removal = theirs("road-gone", "remove-road", 8, 0, [plus(2), minus("x", 9), minus("y", 9)], { label: "Close it to cars" });
+    const { lane, top, drawn } = await placeMine(removal);
+    expect(top.selected).toContain(lane.id);
+    expect(drawn(lane.id)).toBe(1);
+  });
+  it("a removal never competes with a path: a well-voted road removal and my bike lane both show", async () => {
+    const removal = theirs("road-gone", "remove-road", 8, 0, [plus(2), plus(2, "b")], { label: "Close it to cars" });
+    const { lane, top } = await placeMine(removal);
+    expect(top.selected.sort()).toEqual([lane.id, "road-gone"].sort());
+  });
+  it("a conflict needs more than 10 %: a bus lane just touching mine leaves both, one on top of it keeps mine off", async () => {
+    const touching = await placeMine(theirs("bus", "add-bus-lane", 3.35, 2.4, [plus(2), plus(2, "b")]));
+    expect(touching.top.selected.sort()).toEqual([touching.lane.id, "bus"].sort());
+    const over = await placeMine(theirs("bus", "add-bus-lane", 3.35, 0, [plus(2), plus(2, "b")]));
+    expect(over.top.selected).toEqual(["bus"]);
+    expect(over.drawn(over.lane.id)).toBe(0);
+  });
+  it("the same name is never a conflict: their bike lane on the same strip and mine both show", async () => {
+    const { lane, top } = await placeMine(theirs("their-lane", "add-bike-lane", 1.5, 0, [plus(2), plus(2, "b")]));
+    expect(top.selected.sort()).toEqual([lane.id, "their-lane"].sort());
+  });
+});

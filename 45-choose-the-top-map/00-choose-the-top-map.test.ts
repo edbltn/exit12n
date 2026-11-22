@@ -123,11 +123,16 @@ describe("the front door", () => {
     const votes: TopVote[] = ["plaza", "road-gone", "bench"].map((proposalId, i) => ({ userId: `u${i}`, proposalId, dir: 1, phase: 1 }));
     return { props, votes };
   };
-  it("makes a removal compete for its footprint like any other proposal (Eric, 11/21 18:38)", () => {
+  it("with removalsOnlyAmongThemselves off (the rule of 11/21 18:38), makes a removal compete for its footprint like any other", () => {
     const { props, votes } = removalCase();
-    expect(chooseTopMap(props, votes, []).selected).toEqual(["plaza"]); // a three-way tie: the earliest
+    const o = { removalsOnlyAmongThemselves: false };
+    expect(chooseTopMap(props, votes, [], o).selected).toEqual(["plaza"]); // a three-way tie: the earliest
     votes.push({ userId: "u9", proposalId: "road-gone", dir: 1, phase: 1 });
-    expect(chooseTopMap(props, votes, []).selected).toEqual(["road-gone"]); // more votes take the ground
+    expect(chooseTopMap(props, votes, [], o).selected).toEqual(["road-gone"]); // more votes take the ground
+  });
+  it("lets a removal stand beside the one object that wins its spot (Eric, 11/22 09:59)", () => {
+    const { props, votes } = removalCase();
+    expect(chooseTopMap(props, votes, []).selected.sort()).toEqual(["plaza", "road-gone"]);
   });
   it("with removals standing aside (the rule before 11/21), lets a removal sit beside anything", () => {
     const { props, votes } = removalCase();
@@ -170,18 +175,30 @@ describe("the front door", () => {
       const props = [object("plaza", 1), path("walk", 2)];
       expect(chooseTopMap(props, votesFor("plaza", "walk"), [], { pathsAndObjectsCompete: true }).selected).toEqual(["plaza"]);
     });
-    it("takes a removal for the kind it is drawn as: a road's removal is a path, a tree's an object", () => {
+    it("never makes a removal compete with a path or an object, only with another removal (Eric, 11/22 09:59)", () => {
       const removeRoad = path("road-gone", 2, 0, true);
       expect(chooseTopMap([object("plaza", 1), removeRoad], votesFor("plaza", "road-gone"), []).selected.sort()).toEqual(["plaza", "road-gone"]);
-      expect(chooseTopMap([path("walk", 1), removeRoad], votesFor("walk", "road-gone"), []).selected).toEqual(["walk"]); // path against path
+      expect(chooseTopMap([path("walk", 1), removeRoad], votesFor("walk", "road-gone"), []).selected.sort()).toEqual(["road-gone", "walk"]);
       const removeTree = object("tree-gone", 2, true);
       expect(chooseTopMap([path("walk", 1), removeTree], votesFor("walk", "tree-gone"), []).selected.sort()).toEqual(["tree-gone", "walk"]);
-      expect(chooseTopMap([object("plaza", 1), removeTree], votesFor("plaza", "tree-gone"), []).selected).toEqual(["plaza"]); // object against object
+      expect(chooseTopMap([object("plaza", 1), removeTree], votesFor("plaza", "tree-gone"), []).selected.sort()).toEqual(["plaza", "tree-gone"]);
+      // two removals of one spot, with different names, still compete
+      expect(chooseTopMap([path("road-gone", 1, 0, true), path("lane-gone", 2, 0, true)], votesFor("road-gone", "lane-gone"), []).selected).toEqual(["road-gone"]);
     });
-    it("with removalsKeepTheirKind off, a removal is neither and competes with a path and an object alike", () => {
-      const o = { removalsKeepTheirKind: false };
-      expect(chooseTopMap([object("plaza", 1), path("road-gone", 2, 0, true)], votesFor("plaza", "road-gone"), [], o).selected).toEqual(["plaza"]);
-      expect(chooseTopMap([path("walk", 1), object("tree-gone", 2, true)], votesFor("walk", "tree-gone"), [], o).selected).toEqual(["walk"]);
+    it("with removalsOnlyAmongThemselves off, a removal competes again with its own kind (a road's removal is a path)", () => {
+      const o = { removalsOnlyAmongThemselves: false };
+      expect(chooseTopMap([path("walk", 1), path("road-gone", 2, 0, true)], votesFor("walk", "road-gone"), [], o).selected).toEqual(["walk"]);
+      expect(chooseTopMap([object("plaza", 1), object("tree-gone", 2, true)], votesFor("plaza", "tree-gone"), [], o).selected).toEqual(["plaza"]);
+    });
+    it("never makes two proposals with the same name compete, though they share a spot (Eric, 11/22 10:25)", () => {
+      const named = (p: TopProposal, name: string): TopProposal => ({ ...p, name });
+      const props = [named(path("a", 1), "add bike lane"), named(path("b", 2), "add bike lane")];
+      expect(chooseTopMap(props, votesFor("a", "b"), []).selected.sort()).toEqual(["a", "b"]);
+      expect(chooseTopMap(props, votesFor("a", "b"), [], { sameNamesCompete: true }).selected).toEqual(["a"]);
+      const other = [named(path("a", 1), "add bike lane"), named(path("b", 2), "add bus lane")];
+      expect(chooseTopMap(other, votesFor("a", "b"), []).selected).toEqual(["a"]);
+      const removals = [named(path("a", 1, 0, true), "close it to cars"), named(path("b", 2, 0, true), "close it to cars")];
+      expect(chooseTopMap(removals, votesFor("a", "b"), []).selected.sort()).toEqual(["a", "b"]);
     });
     it("gives one answer for any input order and any viewer at the same turn", () => {
       const props = [object("plaza", 1), object("court", 2), path("walk", 3), path("lane", 4)];
@@ -237,8 +254,8 @@ describe("the adapter", () => {
     const joints = [{ id: "j", members: ["a", "b"], votes: [{ voterId: "u3", submissionId: "b" }, { voterId: "u3", submissionId: "a", phase: 4 }] }];
     const got = topInputOf(subs, joints);
     expect(got.proposals.map(({ geometryKey, ...p }) => p)).toEqual([
-      { id: "a", createdAt: 5, phase: 2, kind: "point", shape: "square", widthM: 2, lengthM: 3, rotationDeg: 30, coords: [[1, 2, 3]], removal: false },
-      { id: "b", createdAt: 6, phase: 0, kind: "point", shape: undefined, widthM: 4, lengthM: undefined, rotationDeg: undefined, coords: [[0, 0, 0]], removal: true },
+      { id: "a", createdAt: 5, phase: 2, kind: "point", shape: "square", widthM: 2, lengthM: 3, rotationDeg: 30, coords: [[1, 2, 3]], name: "bench", removal: false },
+      { id: "b", createdAt: 6, phase: 0, kind: "point", shape: undefined, widthM: 4, lengthM: undefined, rotationDeg: undefined, coords: [[0, 0, 0]], name: "remove tree", removal: true },
     ]);
     expect(got.votes).toEqual([{ userId: "u1", proposalId: "a", dir: 1, phase: 2 }, { userId: "u2", proposalId: "a", dir: -1, phase: 0 }]);
     expect(got.ghosts).toEqual([
@@ -338,4 +355,56 @@ it("a warm graph follows moved geometry, removal flags, candidate changes and th
     const options = { viewerId: "me", phase: 1, theta };
     expect(chooseTopMap(proposals, votes, [], { ...options, overlaps })).toEqual(chooseTopMap(proposals, votes, [], { ...options, overlaps: new OverlapTable() }));
   }
+});
+
+// Eric, 11/22 11:10: "a DOWNVOTED road removal still blocks a bike path from being placed": this morning's rules in the
+// live app, and a downvoted proposal (its votes, all counted, below zero) never blocks a new placement at all.
+describe("a downvoted proposal never blocks", () => {
+  const line = (id: string, t: number, phase: number, removal: boolean, authorId: string, widthM: number, name: string): TopProposal =>
+    ({ id, createdAt: t, phase, authorId, kind: "line", widthM, coords: [[-30, 0, 0], [30, 0, 0]], removal, name, geometryKey: id });
+  const square = (id: string, t: number, phase: number, name: string): TopProposal =>
+    ({ id, createdAt: t, phase, kind: "point", shape: "square", widthM: 6, coords: [[0, 0, 0]], removal: false, name, geometryKey: id });
+  const v = (userId: string, proposalId: string, dir: 1 | -1, phase: number): TopVote => ({ userId, proposalId, dir, phase });
+
+  it("lets a new bike lane on a downvoted road removal's strip onto the map, for its author at their turn", () => {
+    // the removal's + is of turn 2, its two −s of turn 9; the bike lane is placed at turn 5 and its author looks at turn 6
+    const props = [line("road-gone", 1, 2, true, "a", 8, "close it to cars"), line("lane", 2, 5, false, "eric", 2, "add bike lane")];
+    const votes = [v("a", "road-gone", 1, 2), v("x", "road-gone", -1, 9), v("y", "road-gone", -1, 9), v("eric", "lane", 1, 5)];
+    // a removal never competes with a path: both stand (the removal on ground nothing else holds)
+    expect(chooseTopMap(props, votes, [], { viewerId: "eric", phase: 6 }).selected.sort()).toEqual(["lane", "road-gone"]);
+    expect(chooseTopMap(props, votes, [], { viewerId: "someone", phase: 6 }).selected.sort()).toEqual(["lane", "road-gone"]);
+    // and were removals to compete with paths again, the downvoted one would still yield
+    const old = { removalsOnlyAmongThemselves: false };
+    expect(chooseTopMap(props, votes, [], { viewerId: "eric", phase: 6, ...old }).selected).toEqual(["lane"]);
+    expect(chooseTopMap(props, votes, [], { viewerId: "eric", phase: 6, ...old, downvotedBlock: true }).selected).toEqual(["road-gone"]); // the live bug
+    // on the final tally the removal's −s all count: it scores −1 and only the lane shows
+    expect(chooseTopMap(props, votes, [], { phases: "pool", phase: 9 }).selected).toEqual(["lane"]);
+  });
+  it("lets a new object onto a downvoted object's spot, though the turn counts the downvoted one's votes only up to it", () => {
+    const props = [square("old", 1, 1, "add pergola"), square("new", 2, 5, "add lawn")];
+    const votes = [v("a", "old", 1, 1), v("b", "old", 1, 1), v("x", "old", -1, 9), v("y", "old", -1, 9), v("z", "old", -1, 9), v("eric", "new", 1, 5)];
+    expect(chooseTopMap(props, votes, [], { viewerId: "eric", phase: 6 }).selected).toEqual(["new"]);
+    // stacked phases (the default without a viewer): the old one, placed in phase 1 on its two +s, no longer keeps the new one off
+    expect(chooseTopMap(props, votes, []).selected).toEqual(["new"]);
+    // the old rule, one option back: the downvoted one keeps it off
+    expect(chooseTopMap(props, votes, [], { viewerId: "eric", phase: 6, downvotedBlock: true }).selected).toEqual(["old"]);
+  });
+  it("reads downvoted as below zero: one count per person, every turn; zero is not downvoted", () => {
+    const props = [square("old", 1, 1, "add pergola"), square("new", 2, 5, "add lawn")];
+    // + and − from two people: net zero, at the viewer's turn it still counts +1 and, being older, keeps its spot
+    const even = [v("a", "old", 1, 1), v("x", "old", -1, 9), v("eric", "new", 1, 5)];
+    expect(chooseTopMap(props, even, [], { viewerId: "eric", phase: 6 }).selected).toEqual(["old"]);
+    // a person's two −s are one count: still zero
+    const twice = [...even, v("x", "old", -1, 9)];
+    expect(chooseTopMap(props, twice, [], { viewerId: "eric", phase: 6 }).selected).toEqual(["old"]);
+  });
+  it("still shows a downvoted proposal that keeps nothing off: it only yields, on free ground it stands as before", () => {
+    const votes = [v("a", "old", 1, 1), v("x", "old", -1, 9), v("y", "old", -1, 9)];
+    const alone = chooseTopMap([square("old", 1, 1, "add pergola")], votes, [], { viewerId: "eric", phase: 6 });
+    expect(alone.selected).toEqual(["old"]);
+    expect(alone.scores.old).toBe(1);
+    // beside a new one it does not touch: both
+    const apart = { ...square("new", 2, 5, "add lawn"), coords: [[40, 0, 0] as const], geometryKey: "new apart" };
+    expect(chooseTopMap([square("old", 1, 1, "add pergola"), apart], [...votes, v("eric", "new", 1, 5)], [], { viewerId: "eric", phase: 6 }).selected.sort()).toEqual(["new", "old"]);
+  });
 });

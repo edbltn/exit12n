@@ -65,11 +65,33 @@ export function splitTheLine(said: string): Split {
 
 /** A route keeps two endpoint descriptions for one contextual lookup. Missing ends are empty strings. */
 export interface SplitRoute { thing: string; from: string; to: string }
+/** "The whole length (of the ramp)", "the full stretch", "end to end", with the verb that runs it ("running", "that runs",
+ *  "along", "down"): the road's two ends, said once (Eric, 11/22: "a bike path running the whole length"). */
+const WHOLE = /\s*\b(?:(?:(?:that|which)\s+)?(?:running|runs|run|going|goes|go|along|down|up|over|across|for|covering|spanning)\s+)?(?:(?:the|its)\s+)?(?:(?:whole|full|entire)\s+(?:length|way|stretch)|length)(?:\s+of\s+(.+))?$|\s*\b(?:(?:running|going|all the way)\s+)?(?:from\s+)?end\s+to\s+end\b(.*)$/i;
+/** The words that start a command, not a request for something new ("show me the whole length of the ramp"). */
+export const COMMAND_START = /^(?:please\s+)?(?:show|find|where|go|take|hide|what|turn|fly|zoom|open|vote)\b/i;
+
+/** A line asking for a path along a road's whole length, as two ends the route lookup reads: "the whole length of X"
+ *  and "the whole length". The verb for adding is not needed: "a bike path running the whole length" asks for one. */
+export function splitWholeLength(said: string): SplitRoute | null {
+  if (COMMAND_START.test(said)) return null;
+  const clean = tidy(said.replace(POLITE, ""));
+  const m = WHOLE.exec(clean);
+  if (!m) return null;
+  if (!/whole|full|entire|end\s+to\s+end/i.test(m[0]) && !/\blength\s+of\b/i.test(m[0])) return null;
+  const of = tidy(m[1] ?? m[2] ?? "").replace(/^(?:of|along)\s+/i, "");
+  return { thing: tidy(clean.slice(0, m.index)), from: of ? `the whole length of ${of}` : "the whole length", to: "the whole length" };
+}
+
 export function splitRouteLine(said: string): SplitRoute | null {
-  if (!ADDING.test(said) || /^(?:please\s+)?(?:show|find|where|go|take|hide|what)\b/i.test(said)) return null;
+  if (COMMAND_START.test(said)) return null;
+  const whole = splitWholeLength(said);
+  if (whole) return whole;
   const clean = tidy(said.replace(POLITE, ""));
   const join = /\b(from|between)\s+/i.exec(clean);
   if (!join || /\bacross\s+$/i.test(clean.slice(0, join.index))) return null;
+  // the ends need a thing before them ("a bike path from ... to ..."); ends alone are a later turn's (30 joins them)
+  if (!ADDING.test(said) && !clean.slice(0, join.index).trim()) return null;
   const thing = tidy(clean.slice(0, join.index));
   const ends = clean.slice(join.index + join[0].length);
   const delimiter = join[1]!.toLowerCase() === "between" ? /\s+and(?:\s+|$)/i : /\s+to(?:\s+|$)/i;

@@ -96,3 +96,20 @@ describe("splitting spoken routes", () => {
     for (const text of ["put a bench across from the tennis courts", "show me a path from the courts to the river", "add a bike rack to the tennis courts"]) expect(splitRouteLine(text)).toBeNull();
   });
 });
+
+describe("a path along the whole length (Eric, 11/22)", () => {
+  it("reads the whole length, and the road it names, as both ends", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    expect(splitRouteLine("a bike path running the whole length")).toEqual({ thing: "a bike path", from: "the whole length", to: "the whole length" });
+    expect(splitRouteLine("add a bike path that runs the full length of the ramp")).toEqual({ thing: "add a bike path", from: "the whole length of the ramp", to: "the whole length" });
+    expect(splitRouteLine("put a bike lane along the entire stretch of exit 12n please")).toEqual({ thing: "put a bike lane", from: "the whole length of exit 12n", to: "the whole length" });
+    expect(splitRouteLine("I want a bike path end to end")).toEqual({ thing: "I want a bike path", from: "the whole length", to: "the whole length" });
+    expect(splitRouteLine("the whole length")).toEqual({ thing: "", from: "the whole length", to: "the whole length" });
+  });
+  it("takes ends said without a verb for adding, and leaves commands alone", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    expect(splitRouteLine("a bike path from the bottom of exit 12n to the top")).toEqual({ thing: "a bike path", from: "the bottom of exit 12n", to: "the top" });
+    expect(splitRouteLine("to the top")).toBeNull();
+    for (const said of ["show me the whole length of the ramp", "go along the whole length", "take me from the ramp to the river"]) expect(splitRouteLine(said), said).toBeNull();
+  });
+});
