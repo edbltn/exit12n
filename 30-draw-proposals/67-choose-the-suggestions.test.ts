@@ -62,14 +62,37 @@ describe("chooseSuggestions, the rest", () => {
     expect(title(126)).toBe("Move to a hotspot 130 m away");
     expect(title(1240)).toBe("Move to a hotspot 1.2 km away");
   });
-  it("offers replacement then linking in the same format with both directions in the card", async () => {
+  it("offers linking then replacement in the same format with both directions in the card", async () => {
     const input = { ...make(), nearby: { mineId: "mine", targetId: "theirs", targetName: "Bench", distanceM: 2, targetVotes: 0, identical: true } };
     const suggestions = chooseSuggestions(input);
-    expect(suggestions.map(s => s.kind)).toEqual(["vote-identical-instead", "link-my-vote"]);
-    expect(suggestions[1]?.body).toContain("Your vote here is only cast if that proposal wins");
-    expect(suggestions[1]?.body).toContain("if yours wins, your vote is cast on that one too");
+    expect(suggestions.map(s => s.kind)).toEqual(["link-my-vote", "vote-identical-instead"]);
+    expect(suggestions[0]?.body).toContain("Your vote here is only cast if that proposal wins");
+    expect(suggestions[0]?.body).toContain("if yours wins, your vote is cast on that one too");
     for (const s of suggestions) { expect(s.title && s.body && s.actionLabel && s.id).toBeTruthy(); await s.run(); }
     expect(input.link).toHaveBeenCalledWith("mine", "theirs"); expect(input.takeInstead).toHaveBeenCalledWith("mine", "theirs");
     expect(chooseSuggestions({ ...input, dismissedIds: suggestions.map(s => s.id) })).toEqual([]);
+  });
+});
+
+describe("a nearby placement's offer (Eric, 11/21: \"I never get a suggestion to link a vote\")", () => {
+  const near = (identical: boolean) => ({ mineId: "mine", targetId: "other", targetName: "Add bench", distanceM: 3, targetVotes: 4, identical });
+  const inView = [{ id: "a", name: "Tree", votes: 2 }];
+  it("shows the offer to link first, before taking the other's side instead and before any vote in view", () => {
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(true) }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-identical-instead", "vote-in-view"]);
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(false) }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-in-view"]);
+  });
+  it("says which proposal it is about before what linking means", () => {
+    const [s] = chooseSuggestions({ ...make(), nearby: near(false) });
+    expect(s?.body).toBe("Someone proposed a bench 3 m away, with 4 votes for it. Your vote here is only cast if that proposal wins; if yours wins, your vote is cast on that one too. Until then, your proposal can show 0 votes.");
+  });
+  it("links my vote and the other's through the link call, mine first", async () => {
+    const input = { ...make(), nearby: near(false) };
+    const [s] = chooseSuggestions(input); await s?.run();
+    expect(input.link).toHaveBeenCalledWith("mine", "other");
+    expect(input.takeInstead).not.toHaveBeenCalled();
+  });
+  it("is closed for that pair by its X (the dismissed id), and the rest follow", () => {
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(true), dismissedIds: ["link:mine:other"] }).map((s) => s.kind)).toEqual(["vote-identical-instead", "vote-in-view"]);
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(false), dismissedIds: ["link:mine:other"] }).map((s) => s.kind)).toEqual(["vote-in-view"]);
   });
 });

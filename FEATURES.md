@@ -588,10 +588,12 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
   not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
-  path), else "Move to a hotspot X m away" (X to 10 m under a km, "1.2 km" above; Eric, 11/21) with one button that flies there; for twelve seconds after I place on or near someone's same
-  thing (the gap between the two footprints no more than my larger side, whatever their shapes and turns; only what my turn
-  lets me see), that proposal's answers (vote there instead, link my vote) one at a time, the X on the first being "keep mine",
-  then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
+  path), else "Move to a hotspot X m away" (X to 10 m under a km, "1.2 km" above; Eric, 11/21) with one button that flies there; for twelve seconds after I place an object near someone's (any
+  kind; the gap between the two footprints no more than `LINK_NEAR_M` = 10 m or my larger side if that is more, whatever
+  their shapes and turns; only what my turn lets me see; Eric, 11/21: "I never get a suggestion to link a vote"), that
+  proposal's answers one at a time, the offer to link my vote first and ahead of any vote in view (it stays until taken or
+  closed), then, if it is the same kind, vote there instead; the X on an answer closes it for that pair, the X on the last
+  being "keep mine", then the next nearest such proposal's. Only ever one suggestion on screen: a new one replaces the one showing, and the
   replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
   X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
@@ -600,8 +602,8 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - Suggested actions stand in the window's slot, between its header and its view, on the views about the map
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): a proposal in view I have not voted on, drawn at
   random (every eligible one equally likely whatever its votes; the draw holds still while it is eligible, also through a
-  reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place beside someone's same thing only that
-  proposal's answers (vote there instead, link my vote, keep mine). The first is drawn whole, the rest a row each; the
+  reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place near someone's object only that
+  proposal's answers (link my vote, vote there instead where the same kind, keep mine). The first is drawn whole, the rest a row each; the
   map outlines what they are about; a phone's peek shows the first on one line.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).
@@ -674,7 +676,7 @@ The latest-phase opening and its automatic follow-up fix are superseded by the 1
 
 ## The 11/21 linked-vote rules (integrated locally)
 
-Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then nearby replacement or reciprocal linking. The pure chooser and callbacks are ready for the panel's slot.
+Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then nearby reciprocal linking, which comes before them all, or replacement. The pure chooser and callbacks are ready for the panel's slot.
 
 Reciprocal linking makes both votes conditional in one API transaction and preserves zero-cast proposals in the feed, map, lists and admin. Undo restores prior votes. A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 

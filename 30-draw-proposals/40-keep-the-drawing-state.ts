@@ -135,19 +135,28 @@ function kindKey(s: Pick<Submission, "typeId" | "label">): string | null {
   const l = s.label?.trim().toLowerCase();
   return l ? `${CUSTOM_TYPE_ID}:${l}` : null;
 }
-/** "Vote for this instead": every proposal of the same kind that someone else is for and that lies near my new object:
- *  its footprint overlaps mine or is within one of my own larger sides of it (the gap between their edges, whatever their
- *  shapes and turns, 41), so a bridge placed 14 m from another is asked about it as well as one placed on it. Nearest
- *  first (the gap, then the centres' distance), then the more votes, then the older; the page offers them one at a time. Objects only; one I am already for
- *  is left out. Empty when there is none. */
+/** Whether two proposals are the same kind of thing: only then may my vote be taken to the other instead; a link needs no such match. */
+export function sameKind(a: Pick<Submission, "typeId" | "label">, b: Pick<Submission, "typeId" | "label">): boolean {
+  const k = kindKey(a);
+  return k !== null && k === kindKey(b);
+}
+/** How near another object must be to be offered a link: the gap between the two footprints' edges, in metres. A new object's
+ *  own larger side counts instead where it is longer (a 15 m bridge is near anything within 15 m), so a 1.8 m bench is not
+ *  offered a link only to what it touches (Eric, 11/21: "I never get a suggestion to link a vote"). */
+export const LINK_NEAR_M = 10;
+/** "Link your vote" / "Vote for this instead": every other person's object that lies near my new object and that someone is
+ *  for: its footprint overlaps mine or is within LINK_NEAR_M of it, or within one of my own larger sides (the gap between
+ *  their edges, whatever their shapes and turns, 41), so a bridge placed 14 m from another is asked about it as well as one
+ *  placed on it. Any kind of object is near enough to link to; the page offers only the same kind to be taken instead
+ *  (`sameKind`). Nearest first (the gap, then the centres' distance), then the more votes, then the older; the page offers
+ *  them one at a time. Objects only; one I am already for is left out. Empty when there is none. */
 export function suggestionsFor(mineSub: Submission, all: Iterable<Submission>, myId: string | readonly string[], now: number): Suggestion[] {
   const me = new Set(typeof myId === "string" ? [myId] : myId);
-  const key = kindKey(mineSub);
-  if (mineSub.kind !== "point" || isChange(mineSub) || key === null || !mineSub.coords[0]) return [];
-  const reach = Math.max(mineSub.widthM, lengthOf(mineSub));
+  if (mineSub.kind !== "point" || isChange(mineSub) || !mineSub.coords[0]) return [];
+  const reach = Math.max(LINK_NEAR_M, mineSub.widthM, lengthOf(mineSub));
   const found: { s: Submission; d: number; apart: number; votes: number }[] = [];
   for (const s of all) {
-    if (s.id === mineSub.id || s.kind !== "point" || isChange(s) || me.has(s.authorId) || !hasSupport(s) || kindKey(s) !== key) continue;
+    if (s.id === mineSub.id || s.kind !== "point" || isChange(s) || me.has(s.authorId) || !hasSupport(s)) continue;
     if (s.votes.some((v) => me.has(v.voterId) && v.dir === 1)) continue;
     const d = footprintGap(mineSub, s);
     if (d > reach) continue;

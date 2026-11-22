@@ -60,7 +60,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     const input = inputFrom(facts({ proposals: [mine], nearby, dismissed: ["vote:x"] }));
     expect(input.nearby).toEqual(nearby);
     expect(input.dismissedIds).toEqual(["vote:x"]);
-    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["vote-identical-instead", "link-my-vote"]);
+    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-identical-instead"]);
   });
   it("while a placement's nearby proposal is offered, offers its answers alone: not a vote for the same thing a third way", () => {
     const nearby = { mineId: "mine", targetId: "bench", targetName: "Bench", distanceM: 3, targetVotes: 4, identical: true };
@@ -68,7 +68,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     const input = inputFrom(facts({ proposals: [bench, tree, mine], areas, nearby }));
     expect(input.visible).toEqual([]);
     expect(input.areas).toEqual([]);
-    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["vote-identical-instead", "link-my-vote"]);
+    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-identical-instead"]);
   });
   it("names an area by how far it is", () => {
     expect(areaName(243)).toBe("an area 240 m away");
@@ -298,11 +298,11 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
     const nearby = { mineId: "m", targetId: "b1", targetName: "Add pedestrian bridge", distanceM: 4, targetVotes: 2, identical: true };
     draw({ nearby });
+    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });   // the offer to link outranks the vote in view
+    draw({ nearby }, ["link:m:b1"]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Support the nearby proposal instead" });
-    draw({ nearby }, ["instead:m:b1"]);
-    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });
     draw({ nearby: { ...nearby, targetId: "b2", distanceM: 9 } }, ["instead:m:b1", "link:m:b1", "vote:b1"]);   // Keep mine: the next one, nearest first
-    expect(shown()).toMatchObject({ boxes: 1, words: "Support the nearby proposal instead" });
+    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });
     draw({ nearby: null }, ["instead:m:b1", "link:m:b1", "vote:b1", "instead:m:b2", "link:m:b2", "vote:b2"]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
   });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, TYPE_DEFAULTS, sizeLimitsOf } from "@vote-on-proposals/10-define-proposal-types";
-import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, boxHits, suggestionFor, suggestionsFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
+import { DrawingTool, OUTSIDE, FADE_MS, SUGGEST_MS, LINK_NEAR_M, sameKind, boxHits, suggestionFor, suggestionsFor, topShows, distanceTo, edgeResized, editLabel, extendSpots, removalLeadsOn, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon } from "./40-keep-the-drawing-state";
 import type { Leg } from "./30-request-a-route";
 import type { Thing } from "./65-pick-what-is-there";
 import { HttpError } from "@vote-on-proposals/40-store-through-the-api";
@@ -1722,13 +1722,29 @@ describe("joint votes", () => {
 
 describe("the suggestion: Vote for this instead", () => {
   const bench = (id: string, x: number, y: number, over: Partial<Submission> = {}): Submission => ({ id, kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#000", coords: [[x, y, 0]], authorId: "them", votes: [{ voterId: "them", dir: 1 }], createdAt: 1, ...over });
-  it("finds the same type within my own radius of its edge (a circle: touching counts)", () => {
+  it("finds a type within the reach of its edge (a circle: touching counts)", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", votes: [{ voterId: "me", dir: 1 }], widthM: 2, shape: "circle" });
     const near = bench("n", 1.5, 0, { widthM: 1, shape: "circle" });   // footprints just touch: my centre is 1 m from its edge, my radius 1
-    const far = bench("f", 5, 0, { widthM: 1, shape: "circle" });
+    const far = bench("f", 15, 0, { widthM: 1, shape: "circle" });   // 13.5 m off its edge: past LINK_NEAR_M and my radius
     expect(suggestionFor(mineB, [near], "me", 0)?.targetId).toBe("n");
     expect(suggestionFor(mineB, [far], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [near], "me", 1000)).toMatchObject({ mineId: "m", targetId: "n", expiresAt: 13000, targetVotes: 1 });
+  });
+  it("offers a link to any other object within LINK_NEAR_M of the gap, however small mine is (Eric, 11/21: \"I never get a suggestion to link a vote\")", () => {
+    expect(LINK_NEAR_M).toBe(10);
+    const mineB = bench("m", 0, 0, { authorId: "me", votes: [{ voterId: "me", dir: 1 }] });   // a 1.8 m bench: its own side is no reach at all
+    expect(suggestionFor(mineB, [bench("six", 7.8, 0)], "me", 0), "a bench 6 m off its edge").toMatchObject({ targetId: "six", distanceM: expect.closeTo(6, 6) });
+    expect(suggestionFor(mineB, [bench("ten", 11.8, 0)], "me", 0), "10 m: still near").toMatchObject({ targetId: "ten", distanceM: expect.closeTo(10, 6) });
+    expect(suggestionFor(mineB, [bench("far", 12.8, 0)], "me", 0), "11 m: not near").toBeNull();
+  });
+  it("offers it for another kind of object too, which only the same kind may be taken instead of", () => {
+    const mineB = bench("m", 0, 0, { authorId: "me" }), tree = bench("t", 3, 0, { typeId: "add-tree" });
+    expect(suggestionFor(mineB, [tree], "me", 0)).toMatchObject({ mineId: "m", targetId: "t" });
+    expect(sameKind(mineB, tree)).toBe(false);
+    expect(sameKind(mineB, bench("b", 3, 0))).toBe(true);
+    expect(sameKind({ typeId: "create-your-own", label: " Hammock" }, { typeId: "create-your-own", label: "hammock" })).toBe(true);
+    expect(sameKind({ typeId: "create-your-own", label: "Hammock" }, { typeId: "create-your-own", label: "Swing" })).toBe(false);
+    expect(sameKind({ typeId: "create-your-own", label: undefined }, { typeId: "create-your-own", label: undefined })).toBe(false);
   });
   it("counts a centre inside the other as distance 0", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 1, shape: "circle" });
@@ -1738,9 +1754,8 @@ describe("the suggestion: Vote for this instead", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 1, lengthM: 6, shape: "square" });
     expect(suggestionFor(mineB, [bench("n", 3, 0, { widthM: 1, shape: "circle" })], "me", 0)?.targetId).toBe("n");
   });
-  it("wants the same type id, an object (not a path), someone else's, with a + left on it", () => {
+  it("wants an object (not a path), someone else's, with a + left on it, and not a removal", () => {
     const mineB = bench("m", 0, 0, { authorId: "me" });
-    expect(suggestionFor(mineB, [bench("t", 0.5, 0, { typeId: "add-tree" })], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [bench("l", 0.5, 0, { kind: "line" })], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [bench("o", 0.5, 0, { authorId: "me" })], "me", 0)).toBeNull();
     expect(suggestionFor(mineB, [bench("h", 0.5, 0, { votes: [] })], "me", 0)).toBeNull();
@@ -1748,9 +1763,10 @@ describe("the suggestion: Vote for this instead", () => {
   });
   it("never matches an unresolved create-your-own, and matches a resolved one on its label", () => {
     const own = (id: string, label: string | null, over: Partial<Submission> = {}) => bench(id, 0, 0, { typeId: CUSTOM_TYPE_ID, label, ...over });
-    expect(suggestionFor(own("m", null, { authorId: "me" }), [own("t", null)], "me", 0)).toBeNull();
-    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "hammock")], "me", 0)?.targetId).toBe("t");
-    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)).toBeNull();
+    expect(sameKind(own("m", null), own("t", null))).toBe(false);
+    expect(sameKind(own("m", "Hammock"), own("t", "hammock"))).toBe(true);
+    expect(sameKind(own("m", "Hammock"), own("t", "Swing"))).toBe(false);
+    expect(suggestionFor(own("m", "Hammock", { authorId: "me" }), [own("t", "Swing")], "me", 0)?.targetId, "still near enough to link").toBe("t");
   });
   it("prefers the nearest (the votes only break a tie), then the older", () => {
     const mineB = bench("m", 0, 0, { authorId: "me", widthM: 4 });
@@ -2682,9 +2698,13 @@ describe("a placement near others of its kind is asked to vote for those instead
     expect(suggestionFor(mineR, [span("turned-far", 0, 60, { rotationDeg: 90 })], "me", 0), "turned and 43 m off").toBeNull();
     expect(suggestionFor(mineR, [span("far", 60, 0)], "me", 0)).toBeNull();
   });
-  it("answers to the same type id for the family's synonyms (footbridge, overpass and skybridge are this one type): no other type", () => {
-    expect(suggestionFor(myBridge(), [bridge("t", 12, 0, { typeId: "add-tree" })], "me", 0)).toBeNull();
-    expect(suggestionFor(myBridge(), [bridge("p", 12, 0, { typeId: "add-pedestrian-plaza" })], "me", 0)).toBeNull();
+  it("takes the family's synonyms (footbridge, overpass and skybridge are this one type) as the same kind, and no other type: those are offered a link only", () => {
+    for (const [id, typeId] of [["t", "add-tree"], ["p", "add-pedestrian-plaza"]] as const) {
+      const other = bridge(id, 12, 0, { typeId });
+      expect(suggestionFor(myBridge(), [other], "me", 0)?.targetId).toBe(id);
+      expect(sameKind(myBridge(), other)).toBe(false);
+    }
+    expect(sameKind(myBridge(), bridge("b", 12, 0))).toBe(true);
   });
   it("lists every near one, nearest first (the gap, then the centres, then the votes, then the older)", () => {
     const list = suggestionsFor(myBridge(), [bridge("c", 20, 0), bridge("a", 12, 0), bridge("b", 12, 3, { votes: [{ voterId: "x", dir: 1 }, { voterId: "y", dir: 1 }] }), bridge("a2", 0, 12, { createdAt: 0 }), bridge("mine-too", 12, 0, { authorId: "me" }), bridge("far", 45, 0)], "me", 0);

@@ -27,6 +27,13 @@ export function chooseSuggestions(input: SuggestionInput): Suggestion[] {
   const out: Suggestion[] = [];
   const dismissed = new Set(input.dismissedIds);
   const push = (s: Suggestion) => { if (!dismissed.has(s.id)) out.push(s); };
+  // A placement's nearby offer comes before everything else: the link first (what Eric asked for: "I never get a suggestion to
+  // link a vote"), then, when the two are the same kind, taking the other's side instead; the random vote in view only after.
+  const n = input.nearby;
+  if (n) {
+    push({ id: `link:${n.mineId}:${n.targetId}`, kind: "link-my-vote", name: n.targetName, title: "Link your vote to the nearby proposal", body: `${suggestionWords(n)} ${linkedVoteWords()}`, actionLabel: "Link my vote", proposalIds: [n.mineId, n.targetId], run: () => input.link(n.mineId, n.targetId) });
+    if (n.identical) push({ id: `instead:${n.mineId}:${n.targetId}`, kind: "vote-identical-instead", name: n.targetName, title: "Support the nearby proposal instead", body: `${suggestionWords(n)} Your vote moves there and your separate proposal is withdrawn.`, actionLabel: "Vote there instead", proposalIds: [n.mineId, n.targetId], run: () => input.takeInstead(n.mineId, n.targetId) });
+  }
   // Eligible: in view, not voted on by me, not closed. Drawn uniformly, whatever the votes, order, age or id (sorted by id only
   // so that one random value always means the same proposal); the held pick stays while it is eligible.
   const eligible = [...input.visible].filter(p => !p.alreadyVoted && !dismissed.has(`vote:${p.id}`)).sort((a, b) => a.id.localeCompare(b.id));
@@ -35,11 +42,6 @@ export function chooseSuggestions(input: SuggestionInput): Suggestion[] {
   else if (!input.visible.length) {
     const area = [...input.areas].filter(a => a.proposalIds.length && !input.currentAreaIds.includes(a.id) && !dismissed.has(`area:${a.id}`)).sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id))[0];
     if (area) push({ id: `area:${area.id}`, kind: "go-elsewhere", name: area.name, title: `Move to a hotspot ${farDistanceWords(area.distanceM)} away`, body: "There are no proposals in view. Move to another part of the map where neighbours have proposed changes.", actionLabel: "Go there", proposalIds: [...area.proposalIds], run: () => input.visitArea(area.id) });
-  }
-  const n = input.nearby;
-  if (n) {
-    if (n.identical) push({ id: `instead:${n.mineId}:${n.targetId}`, kind: "vote-identical-instead", name: n.targetName, title: "Support the nearby proposal instead", body: `${suggestionWords(n)} Your vote moves there and your separate proposal is withdrawn.`, actionLabel: "Vote there instead", proposalIds: [n.mineId, n.targetId], run: () => input.takeInstead(n.mineId, n.targetId) });
-    push({ id: `link:${n.mineId}:${n.targetId}`, kind: "link-my-vote", name: n.targetName, title: "Link your vote to the nearby proposal", body: linkedVoteWords(), actionLabel: "Link my vote", proposalIds: [n.mineId, n.targetId], run: () => input.link(n.mineId, n.targetId) });
   }
   return out;
 }

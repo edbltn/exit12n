@@ -1,10 +1,10 @@
 // node check-it-works/86-suggest-instead.mjs --url http://127.0.0.1:<vite>/ [--api <own votes API>] [--shots dir] [--gl swiftshader|metal]
 // "Vote for this instead" (Track C's slot, Track D's flow, Track B's take), at 1280 px and 390 px (an iPhone 13):
 //   Another voter's bench, with two votes behind it, stands on the map. I place a bench touching it:
-//   Suggestion: the strip directly under the bar (2026-11-21: one strip, as wide as the bar) says "Support the nearby
-//     proposal instead" with its button "Vote there instead" and, on a quiet second line, "Someone proposed a bench …";
-//     its X is "Keep mine" and the next answer ("Link your vote to the nearby proposal", with what linking means) comes
-//     when that one is closed; the app holds the suggestion (mine and the target) and the map paints the other bench's
+//   Suggestion: the strip directly under the bar (2026-11-21: one strip, as wide as the bar) says "Link your vote to the
+//     nearby proposal" (Eric, 11/21: "I never get a suggestion to link a vote") with its button "Link my vote" and, on a quiet
+//     second line, "Someone proposed a bench …" and what linking means; its X closes it and the next answer ("Support the
+//     nearby proposal instead", the same kind) comes; the app holds the suggestion (mine and the target) and the map paints the other bench's
 //     dotted outline (the overlay's `dotted` id, read from the tool). My phase is one higher.
 //   Take: "Vote for this instead" casts my + on the other bench and hides mine (my + withdrawn, the row kept), my phase
 //     stays where placing put it (+1 once, not twice), the other bench is selected and opened in the panel.
@@ -85,7 +85,7 @@ async function run(kind) {
     const s = window.exit12n.state.suggestion;
     return { shown: !!el && !!strip && !strip.hidden && r.width > 0, text: el?.innerText ?? "", right: r?.right, bottom: r?.bottom, top: r?.top, left: r?.left, stripTop: sb?.top, stripLeft: sb?.left, stripWidth: sb?.width, stripBottom: sb?.bottom, barBottom: bb.bottom, barLeft: bb.left, barWidth: bb.width,
       railTop: rail.top, railBottom: rail.bottom, railLeft: rail.left, railShown: !document.getElementById("rail").dataset.closed,
-      nearby: !!document.getElementById("suggest-take") || !!document.getElementById("suggest-link"), take: !!document.getElementById("suggest-take"), close: !!document.getElementById("suggest-close"), inRail: !!document.getElementById("rail").querySelector("#suggest-slot"),
+      nearby: !!document.getElementById("suggest-take") || !!document.getElementById("suggest-link"), take: !!document.getElementById("suggest-take"), link: !!document.getElementById("suggest-link"), close: !!document.getElementById("suggest-close"), inRail: !!document.getElementById("rail").querySelector("#suggest-slot"),
       suggestion: s ? { mine: s.mineId, target: s.targetId } : null, boxes: document.querySelectorAll("#suggestions").length, scrollW: document.documentElement.scrollWidth, w: innerWidth };
   });
   // Keep mine: the X of the first answer, then the X of the next ("Link your vote to the nearby proposal"), then, for each other proposal
@@ -101,14 +101,16 @@ async function run(kind) {
     const p1 = await myPhase();
     const words = /Someone proposed an? .* (right there|\d+ m away), with 3 votes for it\./.test(s.text);
     // the strip is directly under the bar, as wide as it, and not in the window (2026-11-21): the nearby proposal's answers
-    // come one at a time, the first "Support the nearby proposal instead" with its button; its X is Keep mine
-    const answers = /Support the nearby proposal instead/.test(s.text) && /Vote there instead/.test(s.text) && s.take && s.nearby && s.close && !s.inRail;
+    // come one at a time, the first "Link your vote to the nearby proposal" with its button; its X closes it
+    const answers = /Link your vote to the nearby proposal/.test(s.text) && /Link my vote/.test(s.text) && s.link && s.nearby && s.close && !s.inRail;
     const placed = Math.abs(s.stripLeft - s.barLeft) < 1.5 && Math.abs(s.stripWidth - s.barWidth) < 1.5 && s.stripTop >= s.barBottom - 1 && s.stripTop - s.barBottom <= 12 && (!s.railShown || phone || s.railTop >= s.stripBottom - 0.5);
     const ok = s.shown && words && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w && s.boxes === 1;   // one suggestion at a time: never a second box
     say(`${kind}: Suggestion`, ok, `the strip under the bar says "${s.text.split("\n").find((l) => /nearby|Someone/.test(l)) ?? s.text.split("\n")[0]}" with its button and its X (Keep mine), as wide as the bar, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
   });
 
   await step(`${kind}: Take`, async () => {
+    await page.evaluate(() => document.getElementById("suggest-close").click());   // the link answer closes: the same kind's "vote there instead" is next
+    await need(page, "the take answer", () => !!document.getElementById("suggest-take"), null, 10_000);
     await page.evaluate(() => document.querySelector("#suggest-take").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
     await need(page, "the other bench selected", (id) => window.exit12n.state.selectedSubmissionId === id, target.id, 20_000);
     await settled(page);
