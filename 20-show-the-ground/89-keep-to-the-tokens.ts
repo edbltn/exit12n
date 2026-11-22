@@ -28,7 +28,7 @@ export const ROUND_MARKS = [/\.handle\b/, /\.waypoint-node\b/, /\.node-dot\b/, /
 export const MARK_GLYPHS = [/\.kite-glyph\b/, /\.handle\b/] as const;
 /** What is drawn over the map itself and has to read on any ground: the scale's halo and the kite's outline, both from
  *  a token. Everything else has no shadow. */
-export const MAP_HALOS = [/^\.scale$/, /\.kite-glyph\b/, /\.kite-stem\b/] as const;
+export const MAP_HALOS = [/^\.scale$/, /\.kite-glyph\b/, /\.kite-stem\b/, /\.first-hint\b/] as const;
 
 const COLOUR_PROPS = /^(color|background|background-color|background-image|border|border-(top|right|bottom|left)|border-(top|right|bottom|left)?-?color|outline|outline-color|fill|stroke|accent-color|caret-color|text-decoration|text-decoration-color|box-shadow|text-shadow|filter|-webkit-text-fill-color)$/;
 const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color)\(/;

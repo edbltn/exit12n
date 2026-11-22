@@ -4,22 +4,22 @@
 .voice { display: flex; align-items: center; gap: var(--space-2); pointer-events: auto; }
 .voice-type { display: flex; gap: var(--space-1); margin: 0; }
 .voice-type[hidden] { display: none; }
-.voice-type input { width: min(62vw, 300px); min-height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--bar-radius);
-  background: var(--paper); color: var(--ink-strong); font: inherit; font-size: 16px; } /* 16px: Safari zooms the page into a smaller field */
-.voice-type button, .voice-confirm { min-height: var(--control-compact); padding: 0 var(--space-3); border: 1px solid var(--accent); border-radius: var(--bar-radius); background: var(--paper); color: var(--accent); font: inherit; cursor: pointer; }
+.voice-type input { width: min(62vw, 300px); min-height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--pane-radius);
+  background: var(--paper); color: var(--ink-strong); font: inherit; font-size: var(--type-body); } /* 16px: Safari zooms the page into a smaller field */
+.voice-type button, .voice-confirm { min-height: var(--control-compact); padding: 0 var(--space-3); border: 1px solid var(--accent); border-radius: var(--pane-radius); background: var(--paper); color: var(--accent); font: inherit; cursor: pointer; }
 .voice-type button:hover, .voice-confirm:hover { background: var(--plate-tint); }
 /* the line is text, not a panel: the page's own plain background behind it, for legibility over the map */
 .voice-line { display: flex; align-items: center; gap: var(--space-2); margin: 0; max-width: min(70vw, 360px); min-height: var(--control-compact); padding: 0 var(--space-2);
-  background: var(--paper); color: var(--ink-strong); font-size: var(--font-secondary); }
+  background: var(--paper); color: var(--ink-strong); font-size: var(--type-body); }
 .voice-line[hidden] { display: none; }
 .voice-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.voice-cancel { width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; border-radius: var(--bar-radius); background: none; color: var(--ink); font-size: var(--font-title); cursor: pointer; }
+.voice-cancel { width: var(--control-compact); height: var(--control-compact); padding: 0; border: 0; border-radius: var(--pane-radius); background: none; color: var(--ink); font-size: var(--type-title); cursor: pointer; }
 .voice-cancel:hover { background: var(--hover-bg); color: var(--ink-strong); }
 .voice-confirm[hidden], .voice-cancel[hidden] { display: none; }
 /* the one sentence about the voice log, the first time the microphone is tapped: plain text under the button */
 .voice { position: relative; }
 .voice-note { position: absolute; top: calc(100% + var(--space-1)); left: 0; width: min(78vw, 340px); margin: 0; padding: var(--space-1) var(--space-2);
-  background: var(--paper); color: var(--ink-strong); font-size: var(--font-secondary); line-height: 1.5; }
+  background: var(--paper); color: var(--ink-strong); font-size: var(--type-body); line-height: 1.5; }
 .voice-note[hidden] { display: none; }
 /* The microphone and every button of voice mode are the one button (.map-button: 20-show-the-ground/66, 90's "the one
    button"); nothing of their look is set here. The microphone sits in the map's cluster, where it stays in voice mode
@@ -28,7 +28,7 @@
 body:not([data-one-bar]) .toolbar .voice { gap: 0; width: var(--control-height); height: var(--control-height); }
 body:not([data-one-bar]) .toolbar .voice-mic { position: relative; width: var(--control-height); height: var(--control-height); border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 body:not([data-one-bar]) .toolbar .voice-mic:hover:not(:disabled) { background: var(--hover-bg); }
-body:not([data-one-bar]) .toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); }
+body:not([data-one-bar]) .toolbar .voice-mic::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--plate-line); border-radius: var(--pane-radius); }
 body:not([data-one-bar]) .toolbar .voice-mic[aria-pressed="true"] { background: none; color: var(--paper); }
 body:not([data-one-bar]) .toolbar .voice-mic[aria-pressed="true"]::before { background: var(--ink-strong); border-color: var(--ink-strong); }
 body:not([data-one-bar]) .toolbar .voice-mic svg { position: relative; }
@@ -42,9 +42,9 @@ body:not([data-one-bar]) .toolbar .voice-mic svg { position: relative; }
   gap: var(--space-3); padding: 0 var(--space-4); pointer-events: none; touch-action: pan-x pan-y; }
 .voice-stage[hidden] { display: none; }
 .voice-subtitles, .voice-stage .voice-note { position: static; width: auto; max-width: 34ch; margin: 0; padding: var(--space-1) var(--space-2); background: var(--paper); text-align: center; color: var(--ink-strong);
-  font-size: var(--font-secondary); font-style: italic; text-shadow: none; overflow-wrap: anywhere; }
-.voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: min(45vh, var(--words-room, 45vh)); overflow: hidden; line-height: 1.45; font-weight: var(--weight-medium); }
-.voice-subtitles[data-waiting="true"] { opacity: .85; }
+  font-size: var(--type-body); font-style: italic; text-shadow: none; overflow-wrap: anywhere; }
+.voice-subtitles { display: flex; flex-direction: column; justify-content: flex-end; max-height: min(45vh, var(--words-room, 45vh)); overflow: hidden; line-height: 1.45; font-weight: var(--weight-body); }
+.voice-subtitles[data-waiting="true"] { color: var(--ink-quiet); }
 .voice-stage .voice-note { line-height: 1.5; }
 .voice-live { display: flex; align-items: center; gap: var(--bar-gap); pointer-events: auto; animation: voice-live-arrives .2s ease-out; }
 .voice-live .map-button { touch-action: pan-x pan-y; }
