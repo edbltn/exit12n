@@ -4,7 +4,8 @@
 // the other. It is centred over the map, above the sheet, with a dimmed backdrop; an alertdialog labelled by its
 // question; focus goes to the safe answer (`no`, "Keep") and returns to where it was;
 // Escape and a tap on the backdrop mean the safe answer; Tab stays between the two buttons. One at a time: a second
-// question while one is open gets that one's answer. Used by the card's "Remove your vote?" (30/60).
+// question while one is open gets that one's answer. Used by the card's "Remove your vote?" (30/60) and a name only's
+// "Log out?" (80).
 
 /** What is asked: the question, the line under it, and the two words: `no` the safe answer (the default), `yes` the action. */
 export interface SureWords { question: string; line: string; yes: string; no: string }
