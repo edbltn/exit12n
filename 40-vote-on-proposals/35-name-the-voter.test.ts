@@ -159,3 +159,69 @@ describe("the local fake sign-in (a server started with EXIT12N_FAKE_AUTH=1 says
     expect(plain.searchParams.has("email")).toBe(false);
   });
 });
+
+describe("Log out (Eric, 11/22: a way to log out, for an account and for a name only)", () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const memory = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => { memory.set(k, v); }, removeItem: (k: string) => { memory.delete(k); },
+    key: (i: number) => [...memory.keys()][i] ?? null, get length() { return memory.size; },
+  };
+  const kept = () => ({
+    "exit12n.deviceId": "old-voter", "exit12n.session": "secret", "exit12n.name": "Maya", "exit12n.name.asked.exit12n": "1",
+    "exit12n.name.asked.riverside": "1", "exit12n.admin.on": "1", "exit12n.layers.trees": "1", "exit12n.camera": "{}",
+  });
+  beforeEach(() => { memory.clear(); for (const [k, v] of Object.entries(kept())) memory.set(k, v); vi.stubGlobal("localStorage", storage); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("signed in: ends the session on the server, then forgets who this browser was (id, session, name, asked, admin mode) and nothing else", async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => json({ logoutUrl: null })); vi.stubGlobal("fetch", fetch);
+    const people = new People("old-voter", "a1", true, "/api");
+    people.signedIn = true;
+    expect(await people.logOut("https://exit12n.org/")).toBeNull();
+    expect(String(fetch.mock.calls[0]?.[0])).toBe("/api/auth/logout?returnTo=https%3A%2F%2Fexit12n.org%2F");
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "POST", headers: { Authorization: "Bearer secret" } });
+    expect([...memory.keys()].sort()).toEqual(["exit12n.camera", "exit12n.layers.trees"]);
+    expect(people.signedIn).toBe(false);
+  });
+  it("a name only: asks the server nothing (no session to end; the proposals and votes stay as they are) and forgets the same", async () => {
+    const fetch = vi.fn(async () => json({})); vi.stubGlobal("fetch", fetch);
+    const people = new People("old-voter", "a1", true, "/api");
+    memory.delete("exit12n.session");
+    expect(await people.logOut("https://exit12n.org/")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect([...memory.keys()].sort()).toEqual(["exit12n.camera", "exit12n.layers.trees"]);
+  });
+  it("after it, the next load is a new visitor's: a new voter id, no name kept", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({})));
+    await new People("old-voter", "a1", true, "/api").logOut("/");
+    const { identifyTheVoter } = await import("./30-identify-the-voter");
+    const next = identifyTheVoter();
+    expect(next.fresh).toBe(true);
+    expect(next.id).not.toBe("old-voter");
+    expect(new People(next.id, next.id, true, "/api").myName).toBe(anonymousName(next.id));
+  });
+  it("a session this browser holds is ended even when the page did not learn it was signed in (its session call failed)", async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => json({ logoutUrl: null })); vi.stubGlobal("fetch", fetch);
+    const people = new People("old-voter", "a1", true, "/api");   // signedIn stays false, as after a failed session()
+    await people.logOut("/");
+    expect(String(fetch.mock.calls[0]?.[0])).toBe("/api/auth/logout?returnTo=%2F");
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "POST", headers: { Authorization: "Bearer secret", "X-Voter-Id": "old-voter" } });
+  });
+  it("an expired session's 401 does not set off the page's own reload (SESSION_ENDED): Log out does the one navigation", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "session ended" }), { status: 401, headers: { "Content-Type": "application/json" } })));
+    const heard = vi.fn(); vi.stubGlobal("window", { dispatchEvent: heard, addEventListener: () => {}, removeEventListener: () => {} });
+    const people = new People("old-voter", "a1", true, "/api");
+    people.signedIn = true;
+    expect(await people.logOut("/")).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+    expect(memory.has("exit12n.session")).toBe(false);
+  });
+  it("a server that cannot be reached still logs this browser out (the session's hash is left to expire)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    const people = new People("old-voter", "a1", true, "/api");
+    people.signedIn = true;
+    expect(await people.logOut("/")).toBeNull();
+    expect(memory.has("exit12n.session")).toBe(false);
+    expect(memory.has("exit12n.deviceId")).toBe(false);
+  });
+});

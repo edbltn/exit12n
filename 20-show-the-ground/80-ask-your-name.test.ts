@@ -154,8 +154,8 @@ describe("who I am is one view of the window, in the panes' one system (Eric, 20
     expect(paneFaults(html)).toEqual([]);
     expect(html).toMatch(/^<div class="pane-actions peek-keep" id="sign-in-action"><button type="button" class="btn primary wide" id="panel-sign-in-button">Sign in with Google<\/button><\/div>/);
     expect(html).toMatch(/<h3 class="pane-label">You<\/h3><div class="pane-row" data-kind="value"><label class="key" for="account-name-field">Name<\/label><span class="val"><input class="pane-field" id="account-name-field"[^>]*value="Amber &lt;Capybara&gt;"><button type="button" class="btn primary" id="account-save" hidden>Save<\/button><\/span><\/div>/);
-    expect(html).toMatch(/<div class="pane-part" id="account-votes"><\/div>$/);
-    expect(html).not.toMatch(/log-out|account-admin|Email/);
+    expect(html).toMatch(/<div class="pane-part" id="account-votes"><\/div><section class="pane-section" id="account-actions">/);   // then a name only's Log out
+    expect(html).not.toMatch(/id="log-out"|account-admin|Email/);
     // it never says why to sign in (Eric: "that's obvious / implied")
     expect(html).not.toMatch(/votes follow|every device|save your votes/i);
   });
@@ -183,6 +183,19 @@ describe("who I am is one view of the window, in the panes' one system (Eric, 20
     expect(html).toMatch(/<div class="pane-row" data-kind="value" id="account-email"><span class="key">Email<\/span><span class="val" title="Not kept\. Sign in again to keep it\.">Not kept\. Sign in again to keep it\.<\/span><\/div>/);
     expect(html).not.toMatch(/account-admin|Admin/);   // still no trace of the section for someone the server does not take for the admin
   });
+  it("a name only has its Log out too, last (Eric, 11/22: a way to log out; it starts this browser as a new visitor)", async () => {
+    const { accountViewHtml } = await import("./80-ask-your-name");
+    const { paneFaults } = await import("./78-build-a-pane");
+    for (const canSignIn of [true, false]) {
+      const html = accountViewHtml({ ...signedOut, canSignIn });
+      expect(paneFaults(html)).toEqual([]);
+      expect(html).toMatch(/<h3 class="pane-label">Account<\/h3><button type="button" class="pane-row" data-kind="do" id="log-out-name"[^>]*>.*Log out/);
+      expect(html.indexOf('id="account-votes"')).toBeLessThan(html.indexOf('id="log-out-name"'));
+      expect(html.startsWith('<div class="pane-actions peek-keep" id="sign-in-action">')).toBe(canSignIn);   // Sign in with Google stays first where it can work
+      expect(html.includes("panel-sign-in-button")).toBe(canSignIn);
+    }
+    expect(accountViewHtml(signedIn)).not.toContain("log-out-name");   // signed in, the one Log out is the account's
+  });
   it("where the server cannot sign anyone in, there is no button for it: my name and my votes are still mine", async () => {
     const { accountViewHtml } = await import("./80-ask-your-name");
     const html = accountViewHtml({ ...signedOut, canSignIn: false });
@@ -204,5 +217,24 @@ describe("which of the window's two views is who I am (one rule, for the bar's p
     expect(typedOver({ value: "Maya", focused: false, start: 4, end: 4 }, "Maya")).toBeNull();                 // nothing typed, not in hand
     expect(typedOver({ value: "Maya O", focused: false, start: 6, end: 6 }, "Maya")).toEqual({ value: "Maya O", focused: false, start: 6, end: 6 });
     expect(typedOver({ value: "Maya", focused: true, start: 2, end: 2 }, "Maya")).toEqual({ value: "Maya", focused: true, start: 2, end: 2 });
+  });
+});
+
+describe("where the page goes after Log out", () => {
+  it("here, without the stand-in's sign-in parameters (they would sign in again) or a fragment", async () => {
+    const { afterLogOut } = await import("./80-ask-your-name");
+    expect(afterLogOut("https://exit12n.org/")).toBe("https://exit12n.org/");
+    expect(afterLogOut("http://127.0.0.1:5840/?tip=0&fakeSub=boss&fakeEmail=boss%40example.org#x")).toBe("http://127.0.0.1:5840/?tip=0");
+    expect(afterLogOut("https://exit12n.org/?p=abc")).toBe("https://exit12n.org/?p=abc");
+    // ?name= sets the name silently: kept, it would name the new visitor after the one who logged out
+    expect(afterLogOut("https://exit12n.org/?name=Maya&p=abc")).toBe("https://exit12n.org/?p=abc");
+  });
+});
+
+describe("Sign in with Google is a full-width button, not the bar's square (Eric, 11/22: the button he signs in with)", () => {
+  it("the view's square-button rule exempts it, as it does the joint vote's", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("./79-style-the-panes.css", import.meta.url), "utf8");
+    expect(css).toMatch(/#rail\[data-panel\] :is\(#joint-vote, #sign-in-action\) \.btn\.wide \{ width: 100%; min-width: 0; padding: 0 var\(--space-3\); \}/);
   });
 });
