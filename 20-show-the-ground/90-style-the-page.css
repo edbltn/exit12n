@@ -1145,7 +1145,7 @@ body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-back
   body[data-one-bar] #map-cluster { right: var(--float-gutter); }
   body[data-one-bar] .camera-tip { left: calc(var(--bar-cap) + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - var(--bar-cap) - 4 * var(--float-gutter) - var(--bar-control)); }   /* between the window and the map's buttons */
   /* voice mode's words and its three buttons: in the middle of the map beside the window (61 keeps --panel-inset-left), not of the screen */
-  body[data-one-bar] .voice-stage { left: var(--panel-inset-left, 0px); }
+  body[data-one-bar] .voice-stage { left: var(--panel-inset-left, 0px); right: calc(2 * var(--float-gutter) + var(--bar-control)); }
 }
 @media (max-width: 699px) {
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
@@ -1190,6 +1190,7 @@ html[data-keyboard] body[data-one-bar] #rail[data-panel] { max-height: calc(100%
 html[data-keyboard] body[data-one-bar] #presets { max-height: calc(100% - var(--windows-top, 110px) - var(--keyboard, 0px) - var(--float-gutter)); }
 @media (max-width: 699px) {
   html[data-keyboard] body[data-one-bar] #rail[data-panel][data-detent] { bottom: calc(var(--keyboard, 0px) + var(--float-gutter)); height: auto; max-height: calc(100% - var(--windows-top, 110px) - var(--keyboard, 0px) - var(--float-gutter)); }
+  body[data-one-bar]:has(#presets:not([hidden])) .scale { visibility: hidden; }   /* the ruler steps aside with the map's buttons while Add's list is the sheet */
   /* the map's buttons, its line and the ruler stand on the sheet's top edge, which is now where the bar ends: they step aside, as they do for Add's list */
   html[data-keyboard] body[data-one-bar] :is(#map-cluster, #map-line, .scale) { visibility: hidden; }
 }

@@ -148,6 +148,10 @@ describe("what the middle sizes showed (the fault finder's list of 11/22), each 
   });
   it("stands voice mode's controls in the middle of the map beside the desk's window, not of the screen (under 1100 px that middle is the window)", () => {
     expect(rule(page, "body[data-one-bar] .voice-stage")).toContain("left: var(--panel-inset-left, 0px)");
+    expect(rule(page, "body[data-one-bar] .voice-stage")).toContain("right: calc(2 * var(--float-gutter) + var(--bar-control))");   // and clear of the map's buttons
+  });
+  it("puts the ruler away with the map's buttons while Add's list is a phone's sheet (it was drawn across the sheet)", () => {
+    expect(rule(page, "body[data-one-bar]:has(#presets:not([hidden])) .scale")).toContain("visibility: hidden");
   });
   it("holds the views about the app to the 60% every other sheet has (the admin's Account took 70% of a phone)", () => {
     const r = [...panes.matchAll(/^\s*([^{}\n]+?) \{([^}]*)\}/gm)].filter((m) => /data-view="account"/.test(m[1] ?? "") && /data-detent/.test(m[1] ?? "")).map((m) => m[2]).join(" ");

@@ -463,8 +463,9 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
     const view = stack.current(), key = JSON.stringify(view), at = body.scrollTop, typing = body.contains(document.activeElement);
     const want = scrollToCarry(carried, key, at);
     userDetent = null; detent = detentAfterLayoutChange(view, o.phone(), typing); paint();
-    body.scrollTop = want;
-    carried = { view: key, want, got: body.scrollTop };
+    // (on the next frame: the view's own listener redraws it for the new layout first, a proposal's Details among it, and
+    // a scroll set before that is cut to the shorter view of the moment)
+    requestAnimationFrame(() => { body.scrollTop = want; carried = { view: key, want, got: body.scrollTop }; });
   });
 
   const panel: Panel = {
