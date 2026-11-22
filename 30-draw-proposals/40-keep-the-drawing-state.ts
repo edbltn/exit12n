@@ -74,7 +74,9 @@ export interface ToolDeps {
   authorId: string;
   /** The id the store labels this browser's votes with (the counting identity). */
   voterId: string;
-  route(from: LatLon, to: LatLon, widthM?: number): Promise<Leg>;
+  /** `anyway`: where the permitted surface refuses the leg, lay it over the ground alone rather than refuse (every leg
+   *  the tool routes asks for it: a hand never meets "does not fit the permitted surface"). */
+  route(from: LatLon, to: LatLon, widthM?: number, anyway?: boolean): Promise<Leg>;
   /** Local metres of a lat/lon (z from the ground unless given) and back. */
   toXYZ(p: LatLon, z?: number): XYZ;
   toLatLon(p: XYZ): LatLon;
@@ -128,18 +130,6 @@ export function boxHits(subs: Iterable<Submission>, box: ScreenBox, project: (x:
   return out;
 }
 
-/** The name two proposals must share to be "the same kind": a type's id, or for create-your-own its label (trimmed, any
- *  case); an unresolved create-your-own (no label) has none and never matches. */
-function kindKey(s: Pick<Submission, "typeId" | "label">): string | null {
-  if (s.typeId !== CUSTOM_TYPE_ID) return s.typeId;
-  const l = s.label?.trim().toLowerCase();
-  return l ? `${CUSTOM_TYPE_ID}:${l}` : null;
-}
-/** Whether two proposals are the same kind of thing: only then may my vote be taken to the other instead; a link needs no such match. */
-export function sameKind(a: Pick<Submission, "typeId" | "label">, b: Pick<Submission, "typeId" | "label">): boolean {
-  const k = kindKey(a);
-  return k !== null && k === kindKey(b);
-}
 /** How near another object must be to be offered a link: the gap between the two footprints' edges, in metres. A new object's
  *  own larger side counts instead where it is longer (a 15 m bridge is near anything within 15 m), so a 1.8 m bench is not
  *  offered a link only to what it touches (Eric, 11/21: "I never get a suggestion to link a vote"). */
@@ -544,12 +534,13 @@ export class DrawingTool {
       }
       case "link": {
         if (!undo) { await this.applyLink(rec.mineId, rec.targetId); return "done"; }
+        // my + goes back on each first and the linked votes come off after, so the object I placed never stands on nothing for a moment
         const ids = [rec.mineId, rec.targetId], had = new Set(rec.had);
-        this.keepJoint(await this.writing(() => this.deps.store.voteJoint(rec.jointId, ids.filter((id) => !had.has(id)), 0)));
         for (let i = 0; i < ids.length; i++) {
           const id = ids[i]!;
           this.subs.set(id, await this.writing(() => this.deps.store.vote(id, this.deps.voterId, rec.before[i]! as -1 | 0 | 1)));
         }
+        this.keepJoint(await this.writing(() => this.deps.store.voteJoint(rec.jointId, ids.filter((id) => !had.has(id)), 0)));
         this.refreshLinkedSupport();
         this.deps.onChange({ submissions: true, chrome: true, paint: true, handles: true });
         return "done";
@@ -669,7 +660,7 @@ export class DrawingTool {
     await Promise.all(idx.map(async (i) => {
       const a = waypoints[i], b = waypoints[i + 1];
       if (!a || !b) return;
-      const leg = await this.deps.route(a, b, widthM);
+      const leg = await this.deps.route(a, b, widthM, true);
       legs[i] = leg; this.routeStats.legs++; this.routeStats.totalMs += leg.ms;
     }));
     const out = legs.slice(0, waypoints.length - 1);
@@ -1423,6 +1414,12 @@ export class DrawingTool {
     this.rememberWrite(done, "link your votes", (result) => ({ t: "link", mineId, targetId, jointId: result.joint.id, had: [...had], before }), { kind: "joint-vote", ids });
     await done;
     this.setSelectionTo(ids);
+  }
+  /** The offer's other answer (Eric, 11/21: "downvote downvotes the existing proposal, and selects that one"): my − on the proposal
+   *  it was placed on or near, one step of the history (Undo takes it off), then that proposal alone selected, which opens its view. */
+  async downvoteNearby(targetId: string): Promise<void> {
+    await this.voteOn(targetId, -1);
+    this.selectIds([targetId]);
   }
   /** The one write of a link: both votes tied to each other; the suggestion it answers goes. */
   private async applyLink(mineId: string, targetId: string) {

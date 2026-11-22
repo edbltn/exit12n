@@ -7,6 +7,13 @@ import { PANE_ICONS, proposalRow, sectionHtml, switchRow, valueRow } from "@show
 import { hasSupport, netVotes as net } from "@vote-on-proposals/20-describe-a-submission";
 
 export const TOP_N = 10;
+
+/** Top proposals takes the All proposals list's slot from the menu, which parks it hidden: the slot's own hidden state is
+ *  what keeps the list (and each row's Hide eye) from showing, so taking it is also showing it. */
+export function seatTheListSlot(host: { appendChild(e: never): unknown }, slot: { hidden: boolean }): void {
+  host.appendChild(slot as never);
+  slot.hidden = false;
+}
 /** On a phone the Top sheet is as tall as this many rows and the note under them; the rest of the ten are reached by
  *  scrolling inside the list (Eric, 11/21: "show fewer top proposals on mobile too"; the five is the shepherd's reading
  *  of "fewer", so change it here: 61 publishes it as --top-rows and 79 sizes the list by it). A desk keeps all ten. */

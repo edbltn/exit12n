@@ -240,3 +240,14 @@ function smoothPlan(f:HeightField,cells:Cell[],allowed:(a:Cell,b:Cell)=>boolean)
   }
   out.push(cells[cells.length-1]!);return out;
 }
+
+/** The route over the permitted surface, and where the surface refuses it (an end on a cell it forbids, a width the
+ *  support cannot hold, no way round) the least-cost way over the ground alone, ends where they were put. A reshape
+ *  always ends in a drawn path (Eric, 11/21); ends off the routing surface altogether still throw. */
+export function shortestSurfacePathAnyway(f: HeightField, start: Cell, goal: Cell, domain?: RouteDomain): SurfacePath {
+  try { return shortestSurfacePath(f, start, goal, domain); }
+  catch (e) {
+    if (!domain || /outside the routing surface/.test(String((e as Error)?.message))) throw e;
+    return shortestSurfacePath(f, start, goal);
+  }
+}

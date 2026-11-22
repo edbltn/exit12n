@@ -103,6 +103,8 @@ export interface DrawTools {
   voteOn(id: string, dir: 1 | -1 | 0): Promise<void>;
   /** Joint votes: the joint of exactly `ids` is made if needed; dir 1 sets, 0 clears my conditional votes on `members`. */
   linkVote(mineId: string, targetId: string): Promise<void>;
+  /** The offer's downvote: my − on the proposal a placement was put near, then it is selected (its view opens). */
+  downvoteNearby(targetId: string): Promise<void>;
   voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void>;
   joints(): readonly Joint[];
   /** The suggestion's two answers (the panel's modal calls them): "Vote for this instead" and "Keep mine". */
@@ -297,7 +299,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   };
   const tool = new DrawingTool({
     store, authorId: opts.authorId, voterId: opts.voterId ?? opts.authorId,
-    route: (a, b, widthM) => router.route(a, b, widthM),
+    route: (a, b, widthM, anyway) => router.route(a, b, widthM, anyway),
     toXYZ: (p, z) => grids.toLocal(p.lat, p.lon, z),
     toLatLon: ([x, y]) => grid.local.toLatLon(x, y),
     inRegion: (x, y) => region.contains(x, y),
@@ -1100,7 +1102,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     },
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
-    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
+    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), downvoteNearby: (id) => tool.downvoteNearby(id), joints: () => tool.joints(),
     takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(), nextSuggestion: () => tool.nextSuggestion(), outlineSuggested: (ids) => tool.outlineSuggested(ids),
     topMap: () => app.state.topMap, recomputeTopMap, me: () => me,
     setFlight(fly) { flyThere = fly; tool.setFlight(FEATURES.undoFlight ? fly : null); },
