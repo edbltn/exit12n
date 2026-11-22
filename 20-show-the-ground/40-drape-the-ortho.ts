@@ -82,7 +82,7 @@ export const DETAIL = 0.15;
 
 /** The shared uniforms. The overlay covers the neighbourhood; `fineBounds` (the inner grid) gets the fine drawings
  *  layer; the coarse distance fields cover `distBounds`. */
-export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bounds, distBounds: Bounds): SurfaceUniforms {
+export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bounds, distBounds: Bounds, field = region.distanceField(distBounds)): SurfaceUniforms {
   const b = overlay.bounds, S = palette.study;
   const edges = edgeSegments(region);
   return {
@@ -92,7 +92,7 @@ export function surfaceUniforms(overlay: Overlay, region: Region, fineBounds: Bo
     uDrawWide: { value: overlay.layer("drawings-wide", 4096).texture },
     uFeat: { value: overlay.layer("features", 4096).texture },
     uCut: { value: overlay.layer(CUT_LAYER, CUT_PX, fineBounds).texture }, uCutBounds: { value: new Vector4(...fineBounds) },
-    uDist: { value: region.distanceTexture(distBounds) },
+    uDist: { value: region.distanceTexture(distBounds, field.size, field) },
     uDistBounds: { value: new Vector4(...distBounds) },
     uEdges: { value: edges.texture }, uHoodSegs: { value: edges.hoodCount }, uEaseStart: { value: edges.easementStart }, uEaseSegs: { value: edges.easementCount },
     // greyed 35 % and lifted toward a light grey (until 2026-10-28 greyed 30 %, eased toward a mid grey and 12 % darker)
