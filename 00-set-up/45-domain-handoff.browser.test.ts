@@ -1,6 +1,7 @@
 // Browser test of the identity handoff between the old origin and exit12n.org: real chromium and webkit, its own API. It is
-// left out of the ordinary vitest run (vite.config.ts) because it starts a browser and servers, which only the headless lock
-// allows: run it inside the lock with  EXIT12N_BROWSER_TESTS=1 npx vitest run 00-set-up/45-domain-handoff.browser.test.ts
+// skipped in the ordinary vitest run because it starts a browser and servers, which only the headless lock allows: run it
+// inside the lock with  EXIT12N_BROWSER_TESTS=1 npx vitest run --maxWorkers=2 00-set-up/45-domain-handoff.browser.test.ts
+const on = process.env.EXIT12N_BROWSER_TESTS === '1';
 import { createServer, type Server } from 'node:http';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -15,6 +16,7 @@ const id='11111111-1111-4111-8111-111111111111', own='22222222-2222-4222-8222-22
 const listen = (s: Server) => new Promise<number>(resolve => s.listen(0,'127.0.0.1',()=>resolve((s.address() as {port:number}).port)));
 const payload=(at=Date.now())=>Buffer.from(JSON.stringify({type:'exit12n-handoff',version:1,at,hash:'#view',values:{'exit12n.deviceId':id,'exit12n.name':'Maya'}})).toString('base64url');
 beforeAll(async () => {
+  if (!on) return;
   scratch=mkdtempSync(join(tmpdir(),'exit12n-handoff-'));
   const probe=createServer(); apiPort=await listen(probe); await new Promise<void>(r=>probe.close(()=>r()));
   const code="import sys,runpy; sys.path.insert(0,'10-fetch-the-ground'); sys.path.insert(0,'40-vote-on-proposals'); runpy.run_path('00-set-up/05-find-numbered-modules.py'); import uvicorn; from serve_the_votes import app; uvicorn.run(app,host='127.0.0.1',port="+apiPort+",log_level='error')";
@@ -33,9 +35,9 @@ beforeAll(async () => {
   });
   const a=await listen(old),b=await listen(next);oldOrigin=`http://127.0.0.1:${a}`;newOrigin=`http://127.0.0.1:${b}`;
 });
-afterAll(async()=>{await Promise.all([new Promise<void>(r=>old.close(()=>r())),new Promise<void>(r=>next.close(()=>r()))]);api?.kill('SIGTERM');rmSync(scratch,{recursive:true,force:true});});
+afterAll(async()=>{if(!on)return;await Promise.all([new Promise<void>(r=>old.close(()=>r())),new Promise<void>(r=>next.close(()=>r()))]);api?.kill('SIGTERM');rmSync(scratch,{recursive:true,force:true});});
 
-for(const [name,engine] of [['chromium',chromium],['webkit',webkit]] as const) describe(name,()=>{
+for(const [name,engine] of [['chromium',chromium],['webkit',webkit]] as const) describe.skipIf(!on)(name,()=>{
   it('moves an old identity, preserves path/query/hash and rejects fixation, replay and expiry',async()=>{
     const browser=await (engine as BrowserType).launch({headless:true});
     try {
