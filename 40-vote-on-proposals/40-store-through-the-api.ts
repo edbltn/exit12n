@@ -118,5 +118,10 @@ export class ApiStore implements SubmissionStore {
   /** Admin mode (44-remove-as-admin.py): the server asks who I am on each call, so anyone else gets a 403 here. */
   async adminDelete(id: string): Promise<void> { await this.call("DELETE", `/admin/submissions/${encodeURIComponent(id)}`, null); }
   adminRestore(id: string): Promise<Submission> { return this.call("POST", `/admin/submissions/${encodeURIComponent(id)}/restore`, submissionSchema).then(atItsOwnSize); }
-  vote(id: string, _voterId: string, dir: 1 | -1 | 0): Promise<Submission> { return this.call("POST", `/submissions/${id}/vote`, submissionSchema, { dir }).then(atItsOwnSize); }
+  /** A vote says where it ends up (+, − or none), and the API answers a repeat as the first (it replaces this voter's
+   *  vote on the proposal), so a try that fails for the moment (a dropped connection, no answer, a 5xx, a 429) is sent
+   *  again, twice at most, before the page says so and puts the vote back. A refusal (a 4xx) is not. */
+  vote(id: string, _voterId: string, dir: 1 | -1 | 0): Promise<Submission> {
+    return retrying(() => this.call("POST", `/submissions/${id}/vote`, submissionSchema, { dir }), { tries: 3, baseMs: 400 }).then(atItsOwnSize);
+  }
 }
