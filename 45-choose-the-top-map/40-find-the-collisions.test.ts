@@ -56,20 +56,20 @@ describe("the final map on production's 104 proposals (Eric, 11/21 18:38: overla
   });
 
   it("before the change it did not: with removals standing aside the same choice holds 12 colliding pairs, each with a removal", () => {
-    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, removalsExempt: true, pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false, overlaps: new OverlapTable() });
+    const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, removalsExempt: true, pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false, sameNamesCompete: true, overlaps: new OverlapTable() });
     const shown = proposals.filter((p) => top.selected.includes(p.id));
     expect(top.selected.length).toBe(60);
-    const pairs = collisionsAmong(shown, { pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false });
+    const pairs = collisionsAmong(shown, { pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false, sameNamesCompete: true });
     expect(pairs.length).toBe(12);
     const removal = new Set(proposals.filter((p) => p.removal).map((p) => p.id));
     for (const c of pairs) expect(removal.has(c.a) || removal.has(c.b)).toBe(true);
-    expect(collisionsAmong(shown, { removalsExempt: true, pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false })).toEqual([]);
+    expect(collisionsAmong(shown, { removalsExempt: true, pathsAndObjectsCompete: true, removalsOnlyAmongThemselves: false, sameNamesCompete: true })).toEqual([]);
   });
 
-  it("with a path and an object never conflicting, and a removal competing with removals only (Eric, 11/22 09:59): 65 shown, no colliding pair, the boardwalk and the road's removal both in", () => {
+  it("with a path and an object never conflicting, a removal competing with removals only (Eric, 11/22 09:59), and one name never colliding (10:25): 77 shown on last night's feed, no colliding pair, the boardwalk and the road's removal both in", () => {
     const top = chooseTopMap(proposals, votes, ghosts, { phase: LAST, overlaps: new OverlapTable() });
     expect(top.approximate).toBe(false);
-    expect(top.selected.length).toBe(65);
+    expect(top.selected.length).toBe(77);
     expect(collisionsAmong(proposals.filter((p) => top.selected.includes(p.id)))).toEqual([]);
     const shown = (id: string) => top.selected.some((s) => s.startsWith(id));
     expect(shown("83a341ea")).toBe(true); // the boardwalk

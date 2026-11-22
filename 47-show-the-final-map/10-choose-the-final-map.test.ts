@@ -8,7 +8,7 @@ import { collisionsAmongSubmissions } from "@choose-the-top-map/40-find-the-coll
 
 /** A 10 m circle at (x, y): two of them 4 m apart overlap by far more than 10 %, 30 m apart not at all. */
 function place(id: string, x: number, y: number, createdAt: number, votes: [string, 1 | -1][], phase?: number): FinalSubmission {
-  return { id, kind: "point", typeId: "add-seating", shape: "circle", widthM: 10, coords: [[x, y, 0]], createdAt, ...(phase ? { phase } : {}), votes: votes.map(([voterId, dir]) => ({ voterId, dir })) };
+  return { id, kind: "point", typeId: "add-seating", label: `seat ${id}`, shape: "circle", widthM: 10, coords: [[x, y, 0]], createdAt, ...(phase ? { phase } : {}), votes: votes.map(([voterId, dir]) => ({ voterId, dir })) };
 }
 const plus = (...who: string[]) => who.map((w) => [w, 1] as [string, 1]);
 
@@ -25,6 +25,35 @@ describe("the final map: the top map at the last phase", () => {
     expect(top.phase).toBe(top.maxPhase);
     expect(new Set(top.selected)).toEqual(new Set(["a", "b", "d"]));
     expect(Object.keys(top.scores).sort()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("is the final tally: every vote of every phase counts, phases are not stacked earliest first (Eric, 11/22 10:25)", () => {
+    // two different proposals on one spot: the one with more votes shows, though the other came in an earlier phase
+    const early = place("early", 0, 0, 1, plus("u1"), 1);
+    const late = place("late", 4, 0, 2, plus("u2", "u3"), 4);
+    expect(chooseTheFinalMap([early, late]).selected).toEqual(["late"]);
+  });
+
+  it("never lets two proposals with the same name conflict, however much they overlap (Eric, 11/22 10:25)", () => {
+    const first = { ...place("first", 0, 0, 1, plus("u1"), 1), label: "Boardwalk" };
+    const second = { ...place("second", 4, 0, 2, plus("u2", "u3"), 4), label: "Boardwalk" }; // 84 % of one another's area on one spot: the same name below
+    expect(new Set(chooseTheFinalMap([first, second]).selected)).toEqual(new Set(["first", "second"]));
+    const named = (id: string, label: string) => ({ ...place(id, 0, 0, id === "x" ? 1 : 2, plus(id)), label });
+    expect(new Set(chooseTheFinalMap([named("x", "Pond"), named("y", "pond ")]).selected)).toEqual(new Set(["x", "y"])); // a name: its label, any case
+    expect(chooseTheFinalMap([named("x", "Pond"), named("y", "Lake")]).selected.length).toBe(1);
+  });
+
+  it("conflicts only when the overlap is over 10 % of either one's area", () => {
+    // a 10 m circle against a 10 m circle 8.6 m away shares about 8 % of each: both show; 6 m away shares about 28 %: one shows
+    const a = place("a", 0, 0, 1, plus("u1"));
+    const far = place("b", 8.6, 0, 2, plus("u2"));
+    const near = place("b", 6, 0, 2, plus("u2"));
+    expect(chooseTheFinalMap([a, far]).selected.length).toBe(2);
+    expect(chooseTheFinalMap([a, near]).selected.length).toBe(1);
+    // a small one inside a big one: 100 % of the small one's area but 4 % of the big one's: still a conflict (either one's)
+    const big = { ...place("big", 0, 0, 1, plus("u1")), widthM: 50 };
+    const small = { ...place("small", 0, 0, 2, plus("u2")), widthM: 10 };
+    expect(chooseTheFinalMap([big, small]).selected.length).toBe(1);
   });
 
   it("reads production's feed (no phase on a proposal or a vote) as one phase, the last", () => {
@@ -81,7 +110,7 @@ describe("the tiebreak among conflicting proposals is the DFS that lets the most
   it("is exactly chooseTopMap at the last phase with Eric's switches (one library, not a fork)", () => {
     const subs = [place("b", 0, 0, 1, plus("u1"), 1), place("a", -6, 0, 2, plus("u2"), 2), place("c", 6, 0, 3, plus("u3"), 2)];
     const { proposals, votes, ghosts } = topInputOf(subs, []);
-    const direct = chooseTopMap(proposals, votes, ghosts, { phase: 99, overlaps: new OverlapTable() });
+    const direct = chooseTopMap(proposals, votes, ghosts, { phase: 99, phases: "pool", overlaps: new OverlapTable() });
     expect(chooseTheFinalMap(subs).selected).toEqual(direct.selected);
   });
 });
@@ -133,9 +162,9 @@ describe("the rows the results page reads", () => {
 
 describe("the final map on production's proposals of 11/21 shows no two that collide (Eric, 11/21 18:38)", () => {
   const feed = JSON.parse(readFileSync(join(__dirname, "fixtures/production-2026-11-21.json"), "utf8")) as FinalSubmission[];
-  it("its rows hold no colliding pair, a path and an object never colliding, a removal colliding with removals only", () => {
+  it("its rows hold no colliding pair, a path and an object never colliding, a removal colliding with removals only, one name never colliding", () => {
     const map = finalMapOf(feed);
-    expect(map.selected.length).toBe(65); // 54 at 18:38, 60 while removals stood aside
+    expect(map.selected.length).toBe(77); // 54 at 18:38, 60 while removals stood aside, 65 before one name never collided
     expect(collisionsAmongSubmissions(feed, map.rows.map((r) => r.id))).toEqual([]);
     expect(collisionsAmongSubmissions(feed, map.rows.map((r) => r.id), { removalsExempt: true, removalsOnlyAmongThemselves: false })).toEqual([]);
   });

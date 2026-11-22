@@ -26,6 +26,9 @@ export interface TopProposal {
   rotationDeg?: number;
   /** A point: its centre (the first coordinate). A line: its path. A move: where the thing would go. */
   coords: readonly (readonly [number, number, number])[];
+  /** What it is called (its own name, else its type's), compared without case or outer spaces: two proposals with one
+   *  name never conflict (SAME_NAME_PROPOSALS_COMPETE). Absent: it has no name to share. */
+  name?: string;
   /** A remove-<kind>: competes for its footprint like any other proposal (unless REMOVALS_STAND_ASIDE). */
   removal: boolean;
   /** Changes whenever the footprint does (the overlap cache's key with the id). */
@@ -75,6 +78,9 @@ export interface TopOptions {
   /** A removal competes with other removals only, and shares the map with every path and object on its spot (true, the
    *  default: REMOVALS_ONLY_AMONG_THEMSELVES), or competes with everything that shares its footprint (false). */
   removalsOnlyAmongThemselves?: boolean;
+  /** Two proposals with the same name compete when they overlap (true) or never do (false, the default:
+   *  SAME_NAME_PROPOSALS_COMPETE). */
+  sameNamesCompete?: boolean;
 }
 
 /** The three switches that decide which pairs may compete at all (the overlap decides the rest). One value of them
@@ -83,6 +89,7 @@ export interface ConflictRules {
   removalsExempt: boolean;
   pathsAndObjectsCompete: boolean;
   removalsOnlyAmongThemselves: boolean;
+  sameNamesCompete: boolean;
 }
 
 export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps">>;
@@ -104,6 +111,12 @@ export const PATHS_AND_OBJECTS_COMPETE = false;
  *  another removal of the same ground keeps it out. false makes a removal compete with everything, as at 18:38 on 11/21. */
 export const REMOVALS_ONLY_AMONG_THEMSELVES = true;
 
+/** Whether two proposals with the same name keep each other out. Eric, 11/22 10:25: "Same name never conflicts": two
+ *  boardwalks that share 84 % of a strip both show, as do two "Close it to cars". The name is the proposal's own label
+ *  when it has one (create-your-own), else its type's label (40-vote-on-proposals/10-define-proposal-types.ts nameOf).
+ *  true is the rule before, one line back. */
+export const SAME_NAME_PROPOSALS_COMPETE = false;
+
 export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   theta: 0.1,
   phaseVotes: "upto",
@@ -114,21 +127,24 @@ export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   removalsExempt: REMOVALS_STAND_ASIDE,
   pathsAndObjectsCompete: PATHS_AND_OBJECTS_COMPETE,
   removalsOnlyAmongThemselves: REMOVALS_ONLY_AMONG_THEMSELVES,
+  sameNamesCompete: SAME_NAME_PROPOSALS_COMPETE,
 };
 
 /** The conflict rules of some options, the defaults where they say nothing. */
-export function conflictRulesOf(o: Pick<TopOptions, "removalsExempt" | "pathsAndObjectsCompete" | "removalsOnlyAmongThemselves"> = {}): ConflictRules {
+export function conflictRulesOf(o: Pick<TopOptions, "removalsExempt" | "pathsAndObjectsCompete" | "removalsOnlyAmongThemselves" | "sameNamesCompete"> = {}): ConflictRules {
   return {
     removalsExempt: o.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt,
     pathsAndObjectsCompete: o.pathsAndObjectsCompete ?? DEFAULT_TOP_OPTIONS.pathsAndObjectsCompete,
     removalsOnlyAmongThemselves: o.removalsOnlyAmongThemselves ?? DEFAULT_TOP_OPTIONS.removalsOnlyAmongThemselves,
+    sameNamesCompete: o.sameNamesCompete ?? DEFAULT_TOP_OPTIONS.sameNamesCompete,
   };
 }
 
 /** The one rule that says whether two proposals may compete at all (when they overlap by more than theta they then
- *  do). A removal competes with removals only; a path and an object never compete; path against path and object
+ *  do). Two with the same name never do. A removal competes with removals only; a path and an object never compete; path against path and object
  *  against object do. With removals standing aside a removal never competes. */
-export function mayCompete(a: Pick<TopProposal, "kind" | "removal">, b: Pick<TopProposal, "kind" | "removal">, rules: ConflictRules): boolean {
+export function mayCompete(a: Pick<TopProposal, "kind" | "removal" | "name">, b: Pick<TopProposal, "kind" | "removal" | "name">, rules: ConflictRules): boolean {
+  if (!rules.sameNamesCompete && a.name !== undefined && a.name === b.name) return false;
   if (a.removal || b.removal) {
     if (rules.removalsExempt) return false;
     if (rules.removalsOnlyAmongThemselves) return !!a.removal && !!b.removal;

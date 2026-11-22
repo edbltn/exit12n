@@ -3,13 +3,13 @@ import { asThePageReadsIt, decodeGround, encodeCover, topProposals } from "./30-
 import { finalMapOf, type CoverGrid, type FinalSubmission } from "./10-choose-the-final-map";
 
 const place = (id: string, x: number, createdAt: number, plus: number): FinalSubmission => ({
-  id, kind: "point", typeId: "add-seating", shape: "circle", widthM: 10, coords: [[x, 0, 0]], createdAt, votes: Array.from({ length: plus }, (_, i) => ({ voterId: `u${i}`, dir: 1 })),
+  id, kind: "point", typeId: "add-seating", label: `seat ${id}`, shape: "circle", widthM: 10, coords: [[x, 0, 0]], createdAt, votes: Array.from({ length: plus }, (_, i) => ({ voterId: `u${i}`, dir: 1 })),
 });
 
 describe("final/top-proposals.js", () => {
   it("reads GET /submissions only and returns the page's own selection", async () => {
     // as production serves them (every field the page's schema reads)
-    const full = (p: FinalSubmission) => ({ ...p, color: "#888888", waypoints: null, authorId: "x", note: null, rotationDeg: 0, label: null, lengthM: null, othersVoted: false, forkedFrom: null, existing: null, from: null });
+    const full = (p: FinalSubmission) => ({ ...p, color: "#888888", waypoints: null, authorId: "x", note: null, rotationDeg: 0, lengthM: null, othersVoted: false, forkedFrom: null, existing: null, from: null });
     const subs = [place("a", 0, 1, 1), place("b", 4, 2, 2), place("c", 100, 3, 1)].map(full);
     const asked: string[] = [];
     const fake = (async (url: string | URL | Request, init?: RequestInit) => {

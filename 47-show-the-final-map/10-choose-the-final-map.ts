@@ -6,7 +6,7 @@
 //
 // Production's API serves no phases and no joint votes: a feed without them reads as phase 1 everywhere (topInputOf),
 // which is the last phase, and no joints. The switches are Eric's answers (votes up to the phase, joint votes once a
-// fellow member is in, phases stacked); at the last phase with one phase, stacked and pooled are the same.
+// fellow member is in, phases pooled: every vote of every phase counts and no phase goes first, Eric 11/22 10:25).
 import { OverlapTable, chooseTopMap, topInputOf, type FeedJoint, type FeedSubmission, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { footprintOf, type Footprint } from "@choose-the-top-map/10-measure-the-overlaps";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
@@ -23,7 +23,7 @@ export type FinalSubmission = FeedSubmission & { label?: string | null; note?: s
  *  measures nothing new). */
 export function chooseTheFinalMap(subs: readonly FinalSubmission[], joints: readonly FeedJoint[] = [], overlaps: OverlapTable = new OverlapTable()): TopResult {
   const { proposals, votes, ghosts } = topInputOf(subs, joints);
-  return chooseTopMap(proposals, votes, ghosts, { phase: LAST_PHASE, phaseVotes: "upto", ghosts: "after", phases: "stack", overlaps });
+  return chooseTopMap(proposals, votes, ghosts, { phase: LAST_PHASE, phaseVotes: "upto", ghosts: "after", phases: "pool", overlaps });
 }
 
 /** The ground the rows are placed on: the project origin (for lat/lon), the ramp's centrelines in local metres (site.json's

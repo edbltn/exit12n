@@ -31,6 +31,8 @@ export interface CollisionOptions {
   pathsAndObjectsCompete?: TopOptions["pathsAndObjectsCompete"];
   /** Default the top map's (a removal collides with removals only). */
   removalsOnlyAmongThemselves?: TopOptions["removalsOnlyAmongThemselves"];
+  /** Default the top map's (two proposals with one name never collide). */
+  sameNamesCompete?: TopOptions["sameNamesCompete"];
   /** A warm table to measure with (default a fresh one, so the check does not lean on the chooser's cache). */
   overlaps?: OverlapTable;
 }

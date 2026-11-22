@@ -143,6 +143,16 @@ describe("the front door", () => {
       expect(chooseTopMap(props, [...vote("plaza", 1), ...vote("walk", 2)], []).selected.sort()).toEqual(["plaza", "walk"]);
       expect(chooseTopMap(props, [...vote("plaza", 1), ...vote("walk", 2)], [], { pathsAndObjectsCompete: true }).selected).toEqual(["walk"]); // the old rule
     });
+    it("never makes two proposals with the same name compete, though they share a spot (Eric, 11/22 10:25)", () => {
+      const named = (p: TopProposal, name: string): TopProposal => ({ ...p, name });
+      const props = [named(path("a", 1), "boardwalk"), named(path("b", 2), "boardwalk")];
+      expect(chooseTopMap(props, [...vote("a", 1), ...vote("b", 2)], []).selected.sort()).toEqual(["a", "b"]);
+      expect(chooseTopMap(props, [...vote("a", 1), ...vote("b", 2)], [], { sameNamesCompete: true }).selected).toEqual(["b"]);
+      const other = [named(path("a", 1), "boardwalk"), named(path("b", 2), "bike lane")];
+      expect(chooseTopMap(other, [...vote("a", 1), ...vote("b", 2)], []).selected).toEqual(["b"]);
+      const removals = [named(path("a", 1, true), "close it to cars"), named(path("b", 2, true), "close it to cars")];
+      expect(chooseTopMap(removals, [...vote("a", 1), ...vote("b", 1)], []).selected.sort()).toEqual(["a", "b"]);
+    });
     it("still makes two objects, and two paths, on one spot compete", () => {
       expect(chooseTopMap([obj("a", 1), obj("b", 2)], [...vote("a", 1), ...vote("b", 1)], []).selected).toEqual(["a"]);
       expect(chooseTopMap([path("a", 1), path("b", 2)], [...vote("a", 1), ...vote("b", 1)], []).selected).toEqual(["a"]);
@@ -202,8 +212,8 @@ describe("the adapter", () => {
     const joints = [{ id: "j", members: ["a", "b"], votes: [{ voterId: "u3", submissionId: "b" }, { voterId: "u3", submissionId: "a", phase: 4 }] }];
     const got = topInputOf(subs, joints);
     expect(got.proposals.map(({ geometryKey, ...p }) => p)).toEqual([
-      { id: "a", createdAt: 5, phase: 2, kind: "point", shape: "square", widthM: 2, lengthM: 3, rotationDeg: 30, coords: [[1, 2, 3]], removal: false },
-      { id: "b", createdAt: 6, phase: 1, kind: "point", shape: undefined, widthM: 4, lengthM: undefined, rotationDeg: undefined, coords: [[0, 0, 0]], removal: true },
+      { id: "a", createdAt: 5, phase: 2, kind: "point", shape: "square", widthM: 2, lengthM: 3, rotationDeg: 30, coords: [[1, 2, 3]], name: "bench", removal: false },
+      { id: "b", createdAt: 6, phase: 1, kind: "point", shape: undefined, widthM: 4, lengthM: undefined, rotationDeg: undefined, coords: [[0, 0, 0]], name: "remove tree", removal: true },
     ]);
     expect(got.votes).toEqual([{ userId: "u1", proposalId: "a", dir: 1, phase: 2 }, { userId: "u2", proposalId: "a", dir: -1, phase: 1 }]);
     expect(got.ghosts).toEqual([
