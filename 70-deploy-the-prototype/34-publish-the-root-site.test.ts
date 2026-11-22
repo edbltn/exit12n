@@ -99,3 +99,18 @@ describe("the root publish of exit12n.org", () => {
     expect(s.head()).toBe(before);
   });
 });
+
+describe("the Actions' deploy leaves the old path alone", () => {
+  const workflow = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../.github/workflows/deploy.yml"), "utf8");
+  const step = (name: string) => workflow.split("\n      - ").find((s) => s.startsWith(`name: ${name}`)) ?? "";
+  it("publishes and smokes staging only: a push to main (production) writes no site, and the redirect at the old path stays", () => {
+    for (const name of ["Publish on the site", "Smoke the live page"]) {
+      expect(step(name), name).not.toBe("");
+      expect(step(name), name).toMatch(/if: \$\{\{ env\.ENVIRONMENT != 'production' \}\}/);
+    }
+  });
+  it("still deploys production's API on a push to main", () => {
+    expect(workflow).toMatch(/push:\n    branches: \[main\]/);
+    expect(step("Deploy the API")).not.toMatch(/\bif:/);
+  });
+});

@@ -1,6 +1,6 @@
 # Deploy the prototype: the votes API to Cloud Run, the client to the site's GitHub Pages repo, then a smoke of
 # the live page. A push to main (merging the staged PR) deploys production; a manual run picks the environment:
-#   production → exit12n-api,          https://sphericalharmonics.org/exit12n/          (only from main)
+#   production → exit12n-api (its API only; the page, exit12n.org, is published by 34-publish-the-root-site.sh)  (only from main)
 #   staging    → exit12n-api-staging,  https://sphericalharmonics.org/exit12n-staging/  (any ref)
 # The same scripts run by hand from a laptop (70-deploy-the-prototype/README.md).
 name: deploy
@@ -131,7 +131,12 @@ jobs:
           EXIT12N_API_URL: ${{ steps.shield.outputs.url || steps.api.outputs.api_url }}/api
         run: 70-deploy-the-prototype/10-build-the-client.sh --env "$ENVIRONMENT"
 
+      # Production's page is exit12n.org, published by hand from a laptop (70-deploy-the-prototype/34-publish-the-root-site.sh):
+      # the Actions hold no key for that repository. sphericalharmonics.org/exit12n/ now holds the redirect to it and the
+      # old app under legacy/, which this publish (rsync --delete over that folder) would replace with the app again.
+      # So a push to main deploys production's API and builds the client as a check, and publishes and smokes nothing.
       - name: Publish on the site
+        if: ${{ env.ENVIRONMENT != 'production' }}
         env:
           SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
         run: |
@@ -146,6 +151,7 @@ jobs:
           EXIT12N_SITE_REPO="$RUNNER_TEMP/site" 70-deploy-the-prototype/30-publish-the-site.sh --env "$ENVIRONMENT" --wait
 
       - name: Smoke the live page
+        if: ${{ env.ENVIRONMENT != 'production' }}
         run: |
           npx playwright install --with-deps chromium
           folder=exit12n; [ "$ENVIRONMENT" = production ] || folder=exit12n-staging
