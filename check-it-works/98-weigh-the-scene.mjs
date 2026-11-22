@@ -372,6 +372,16 @@ async function main() {
   try {
     const context = await browser.newContext({ viewport: { width: profile.width, height: profile.height }, deviceScaleFactor: profile.dpr, isMobile: profile.mobile, hasTouch: profile.mobile });
     await context.addInitScript(trackTheGpu, BPP);
+    // The strip under the bar offers a proposal in view, drawn at random, and rings it on the map: every such offer is
+    // put on the page's own "not again this session" list up front, so two runs of one build draw the same pictures.
+    let offers = [];
+    try {
+      const build = await (await fetch(new URL("build.json", url))).json().catch(() => ({}));
+      const api = String(build.api ?? new URL("api", url).href).replace(/\/$/, "");
+      offers = (await (await fetch(`${api}/submissions`)).json()).map((sub) => `vote:${sub.id}`);
+    } catch (e) { console.error(`[weigh] the proposals could not be read to put their offers away: ${e.message}`); }
+    await context.addInitScript((ids) => { try { sessionStorage.setItem("exit12n-closed-suggestions", JSON.stringify(ids)); } catch { /* storage off */ } }, offers);
+    result.offersPutAway = offers.length;
     const READY = () => window.exit12n?.state?.phase === "ready" && !!window.exit12n.visits && !!window.exit12n.scene;
     // sign in as the admin on a page of its own, so the measured load is one load
     if (admin) {
