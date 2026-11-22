@@ -34,6 +34,7 @@ export function chooseTopMap(
     phases: opts.phases ?? DEFAULT_TOP_OPTIONS.phases,
     budget: opts.budget ?? DEFAULT_TOP_OPTIONS.budget,
     split: opts.split ?? DEFAULT_TOP_OPTIONS.split,
+    removalsExempt: opts.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt,
   };
   const table = opts.overlaps ?? shared;
 
@@ -58,11 +59,11 @@ export function chooseTopMap(
   table.sync(list);
   const graph: number[][] = list.map(() => []);
   for (let i = 0; i < list.length; i++) {
-    if (list[i]!.removal) continue;
+    if (o.removalsExempt && list[i]!.removal) continue; // removals compete unless they stand aside (05: REMOVALS_STAND_ASIDE)
     const ai = table.area(ids[i]!);
     for (const [q, m2] of table.neighbours(ids[i]!)) {
       const k = index.get(q);
-      if (k === undefined || k <= i || list[k]!.removal) continue;
+      if (k === undefined || k <= i || (o.removalsExempt && list[k]!.removal)) continue;
       if (conflicts(m2, ai, table.area(q), o.theta)) (graph[i]!.push(k), graph[k]!.push(i));
     }
   }

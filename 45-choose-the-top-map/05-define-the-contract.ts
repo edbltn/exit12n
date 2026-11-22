@@ -26,7 +26,7 @@ export interface TopProposal {
   rotationDeg?: number;
   /** A point: its centre (the first coordinate). A line: its path. A move: where the thing would go. */
   coords: readonly (readonly [number, number, number])[];
-  /** A remove-<kind>: conflicts with nothing. */
+  /** A remove-<kind>: competes for its footprint like any other proposal (unless REMOVALS_STAND_ASIDE). */
   removal: boolean;
   /** Changes whenever the footprint does (the overlap cache's key with the id). */
   geometryKey: string;
@@ -66,9 +66,18 @@ export interface TopOptions {
   overlaps?: OverlapTable;
   /** Solve each part of the conflict graph that no joint links on its own. Exact; off only to test that it is. */
   split?: boolean;
+  /** Removals conflict with nothing (true) or compete for their footprint like everything else (false, the default:
+   *  REMOVALS_STAND_ASIDE). */
+  removalsExempt?: boolean;
 }
 
 export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps">>;
+
+/** Whether a removal (remove-road, remove-tree…) sits beside whatever shares its footprint. Until 11/21 it did ("a road
+ *  taken away under a new plaza is the plaza's ground"), and the final map showed a remove-road under a boardwalk, a
+ *  rain garden and a basketball court. Eric, 11/21 18:38: "Proposals that overlap / collide should be tiebroken", so a
+ *  removal now competes like every other proposal and the search decides. true is the old rule, one line back. */
+export const REMOVALS_STAND_ASIDE = false;
 
 export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   theta: 0.1,
@@ -77,6 +86,7 @@ export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   phases: "stack",
   budget: 5000,
   split: true,
+  removalsExempt: REMOVALS_STAND_ASIDE,
 };
 
 export interface TopResult {

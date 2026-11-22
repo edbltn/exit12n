@@ -172,7 +172,8 @@ describe("the overlap table", () => {
     expect(t.conflicts(c, d)).toBe(false);
     expect(t.conflicts(c, d, 0.04)).toBe(true);
     const removal = { ...b, removal: true };
-    expect(t.conflicts(a, removal)).toBe(false);
+    expect(t.conflicts(a, removal)).toBe(true); // a removal competes like anything else (Eric, 11/21)
+    expect(t.conflicts(a, removal, 0.1, true)).toBe(false); // the old rule: removals stand aside
     t.sync(props);
     const n = t.measured;
     expect(t.overlapM2(b, a)).toBeCloseTo(4, 9);

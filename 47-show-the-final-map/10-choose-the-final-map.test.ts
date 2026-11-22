@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { OverlapTable, chooseTopMap, topInputOf, type FeedJoint } from "@choose-the-top-map/00-choose-the-top-map";
 import { BARE_GROUND, alongTheRamp, chooseTheFinalMap, coverUnder, finalMapOf, type CoverGrid, type FinalSubmission } from "./10-choose-the-final-map";
 import { footprintOf } from "@choose-the-top-map/10-measure-the-overlaps";
+import { collisionsAmongSubmissions } from "@choose-the-top-map/40-find-the-collisions";
 
 /** A 10 m circle at (x, y): two of them 4 m apart overlap by far more than 10 %, 30 m apart not at all. */
 function place(id: string, x: number, y: number, createdAt: number, votes: [string, 1 | -1][], phase?: number): FinalSubmission {
@@ -127,5 +128,15 @@ describe("the rows the results page reads", () => {
   it("finds the nearest ramp way and the distance along it", () => {
     expect(alongTheRamp([[[0, 0], [100, 0]], [[0, 50], [0, 150]]], [30, 5])).toEqual({ way: 0, alongM: 30, offM: 5 });
     expect(alongTheRamp([[[0, 0], [100, 0]], [[0, 50], [0, 150]]], [2, 120])).toEqual({ way: 1, alongM: 70, offM: 2 });
+  });
+});
+
+describe("the final map on production's proposals of 11/21 shows no two that collide (Eric, 11/21 18:38)", () => {
+  const feed = JSON.parse(readFileSync(join(__dirname, "fixtures/production-2026-11-21.json"), "utf8")) as FinalSubmission[];
+  it("its rows hold no colliding pair, removals competing like everything else", () => {
+    const map = finalMapOf(feed);
+    expect(map.selected.length).toBe(54); // 60 while removals stood aside, 12 pairs of them colliding
+    expect(collisionsAmongSubmissions(feed, map.rows.map((r) => r.id))).toEqual([]);
+    expect(collisionsAmongSubmissions(feed, map.rows.map((r) => r.id), { removalsExempt: true })).toEqual([]);
   });
 });
