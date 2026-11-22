@@ -17,7 +17,7 @@
 // Cast buttons on every drawing, mine or not (Eric, 2026-11-04: + is my upvote, already pressed on
 // what I placed, − my downvote; pressing the other one switches my vote, pressing the pressed one
 // takes it back; on mine, with no + left the drawing is hidden, never deleted, and a notice offers
-// Undo for 5 s; "Show again" on a hidden one of mine puts the + back; there is no Delete)
+// Undo; "Show again" on a hidden one of mine puts the + back; there is no Delete)
 // and who is for it by name (a change to someone else's is saved as my own version). A drawing
 // whose save failed says "not saved yet" in its card, and one notice beside the status line counts
 // them ("2 drawings not saved yet") until they are saved. A thing that is there (65),
@@ -38,7 +38,7 @@ import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
-import { UNDO_MS, type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
+import { type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
@@ -49,11 +49,14 @@ import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
-import { holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
+import { RAISE_THE_SHEET, detailsNeedTheSheetOpen, holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
 import { keepOnScreen, onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose-the-layout";
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
+/** How long the notice after a withdrawal shows its Undo shortcut: how long it is on screen, not a limit on Undo (the bar's
+ *  Undo, #undo-action, brings it back whenever it is the step to undo). */
+const NOTICE_MS = 5000;
 
 const NARROW = PHONE;
 /** How this page draws a card: the panes' system where the area has the panel (Exit 12N), the plate of before elsewhere. */
@@ -161,9 +164,9 @@ export function castPress(which: "up" | "down", f: { mine: boolean; myVote: -1 |
 }
 /** The line under "Remove your vote?": what taking the + back does to the object, as the notice after it says (and
  *  withdrawWordsBefore decides): hidden with it while no one else is for it, dropped if it is not saved yet, kept with
- *  only my + gone otherwise; Undo puts it back for UNDO_MS. */
+ *  only my + gone otherwise; Undo (the bar's too, whenever) puts it back. */
 export function removeVoteLine(s: Pick<Submission, "votes" | "conditionalVotes">, myVote: -1 | 0 | 1, provisional: boolean): string {
-  const undo = `Undo brings it back for ${UNDO_MS / 1000} seconds.`;
+  const undo = `Undo brings it back.`;
   if (provisional) return `It is not saved yet, so it is dropped. ${undo}`;
   return withdrawWordsBefore(s, myVote).startsWith("Hidden") ? `The object you placed is hidden with it. ${undo}` : "Your + is taken back. The object stays, as others are for it.";
 }
@@ -241,7 +244,7 @@ export function cardHtml(v: CardView): string {
 /** The same view in the panes' one system (Eric, 2026-11-21): no head (the window's header carries the name) and no
  *  close of its own. In order: one sentence of what it is; a quiet line (its family's swatch and name, what kind of
  *  thing it is when that says something, by whom and how big); a hidden row or the area's help when there is one; the
- *  vote (− count +, its tally beside it), the view's primary action; a row of buttons (Share, Copy, Details); and behind
+ *  vote (− count +, its tally beside it), the view's primary action; on the same line Share, Copy and Details, the same button as − and + (a row of its own only for Previous and Next); and behind
  *  Details the sections What it is (the name of a create-your-own, the shaping fields, the note), People (who is for and
  *  against) and Other proposals here. A phone keeps the vote at the sheet's foot (79's order), so it never moves. */
 export function paneCardHtml(v: CardView): string {
@@ -253,31 +256,35 @@ export function paneCardHtml(v: CardView): string {
   const meta = [family, kind, v.meta].filter(Boolean).join(" · ");
   const help = /<div class="caption help" id="area-help">([\s\S]*?)<\/div>/.exec(v.hint);
   const hidden = help ? v.hint.replace(help[0], "") : v.hint;
-  const vote = voteHtml({
-    id: "cast", cls: "peek-keep",
-    down: { id: "cast-down", pressed: c.downPressed, disabled: c.downDisabled, title: c.downTitle, aria: c.downAria },
-    up: { id: "cast-up", pressed: c.upPressed, title: c.upTitle, aria: c.upAria },
-    count: { id: "cast-count", text: countWords(c.net), title: c.tally.replace(/&nbsp;/g, " ") },
-    tally: { id: "cast-tally", html: c.tally },
-  });
   const people = sectionHtml({ label: "People", id: "card-people", rows: [
     v.names.supporters ? valueRow({ key: v.names.forWord, valueHtml: escapeHtml(v.names.supporters), id: "supporters" }) : "",
     v.names.opponents ? valueRow({ key: v.names.againstWord, valueHtml: escapeHtml(v.names.opponents), id: "opponents" }) : "",
   ] });
   // with nothing behind it (a thing that is there, nobody yet for or against), Details is not drawn
   const details = sectionHtml({ label: "What it is", id: "card-fields", rows: [nameField ? paneFieldRow("Name", nameField) : "", v.fields, v.note] }) + people + (v.others ?? "");
-  const actions = `<div class="pane-actions" id="card-actions">`
-    + (nav.steps ? `<button type="button" class="btn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">${PANE_ICONS.prev}</button>` : "")
-    + (nav.share ? `<button type="button" class="btn" id="share" title="Share a link to it" aria-label="Share a link to it">${PANE_ICONS.link}</button>` : "")
-    + (v.copy ? `<button type="button" class="btn copy" id="copy" title="Copy: place another like it; the next click on the map puts down a copy of yours (Escape cancels)" aria-label="Copy: place another like it">${PANE_ICONS.copy}</button>` : "")
-    + (details ? `<button type="button" class="btn" id="card-details-button" title="Details" aria-label="Details" aria-expanded="${nav.detailsOpen}" aria-controls="card-details">${PANE_ICONS.chevron}</button>` : "")
-    + (nav.steps ? `<button type="button" class="btn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">${PANE_ICONS.next}</button>` : "")
-    + `</div>`;
+  const vote = voteHtml({
+    id: "cast", cls: "peek-keep",
+    down: { id: "cast-down", pressed: c.downPressed, disabled: c.downDisabled, title: c.downTitle, aria: c.downAria },
+    up: { id: "cast-up", pressed: c.upPressed, title: c.upTitle, aria: c.upAria },
+    count: { id: "cast-count", text: countWords(c.net), title: c.tally.replace(/&nbsp;/g, " ") },
+    tally: { id: "cast-tally", html: c.tally },
+    more: [
+      ...(nav.share ? [{ id: "share", icon: PANE_ICONS.link, title: "Share a link to it", aria: "Share a link to it" }] : []),
+      ...(v.copy ? [{ id: "copy", icon: PANE_ICONS.copy, title: "Copy: place another like it; the next click on the map puts down a copy of yours (Escape cancels)", aria: "Copy: place another like it" }] : []),
+      ...(details ? [{ id: "card-details-button", icon: PANE_ICONS.chevron, title: "Details", aria: "Details", attrs: `aria-expanded="${nav.detailsOpen}" aria-controls="card-details"` }] : []),
+    ],
+  });
+  const actions = nav.steps
+    ? `<div class="pane-actions" id="card-actions">`
+      + `<button type="button" class="btn step" id="card-prev" title="The proposal before it in the top list" aria-label="Previous proposal">${PANE_ICONS.prev}</button>`
+      + `<button type="button" class="btn step" id="card-next" title="The next proposal in the top list" aria-label="Next proposal">${PANE_ICONS.next}</button>`
+      + `</div>`
+    : "";
   return (v.line ? `<p class="pane-lead peek-keep" id="card-what">${v.line}</p>` : "")
     + (meta ? `<p class="pane-hint peek-keep" id="card-meta">${meta}</p>` : "")
     + (help ? `<p class="pane-hint" id="area-help">${help[1]}</p>` : "")
     + sectionHtml({ id: "card-hidden", rows: [hidden] })
-    + vote + (/<button/.test(actions) ? actions : "")
+    + vote + actions
     + sectionHtml({ id: "card-size", rows: [v.size ?? ""] })
     + (details ? `<div class="pane-part card-details" id="card-details"${nav.detailsOpen ? "" : " hidden"}>${details}</div>` : "");
 }
@@ -432,7 +439,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     copy: !change && !provisional,
     hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !hasSupport(sel) ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
     // + is my upvote and − my downvote on every drawing, mine too (Eric, 2026-11-04); the pressed one takes my vote back
-    // (on mine, with no + left it is hidden, Undo for 5 s); one of mine not saved yet is dropped by its −
+    // (on mine, with no + left it is hidden, Undo brings it back); one of mine not saved yet is dropped by its −
     cast: {
       downPressed: !provisional && myVote === -1, downDisabled: false,
       downTitle: provisional ? "Drop it (it is not saved yet)" : myVote === -1 ? "Take your vote back" : removal ? "Keep it" : "Vote against",
@@ -465,7 +472,7 @@ export function selectionTip(kind: Submission["kind"]): string {
 export class DrawingChrome {
   private readonly presets = Object.assign(document.createElement("div"), { className: "plate popover presets", id: "presets" });
   private readonly card = Object.assign(document.createElement("div"), { className: "plate card", id: "draw-card" });
-  /** One line beside the status line: the drawings not saved yet, and Undo for 5 s after a + is taken back. */
+  /** One line beside the status line: the drawings not saved yet, and Undo after a + is taken back, for as long as it shows. */
   private readonly notice = Object.assign(document.createElement("div"), { className: "plate status notice", id: "draw-notice" });
   private undo: { words: string; timer: ReturnType<typeof setTimeout>; entry?: unknown } | null = null;
   /** The notice as last rendered (it is redrawn only when its words change, so its buttons stay put under a click). */
@@ -621,6 +628,7 @@ export class DrawingChrome {
       const rail = this.card.closest<HTMLElement>("#rail");   // a phone's sheet keeps its closed height while Details scrolls inside it
       this.detailsOpen = !this.nav().detailsOpen;
       this.closedSheet = this.detailsOpen && rail && onAPhone() ? rail.offsetHeight : 0;
+      if (rail && detailsNeedTheSheetOpen(rail.dataset.detent, this.detailsOpen, onAPhone())) rail.dispatchEvent(new Event(RAISE_THE_SHEET));   // in peek the details would be display: none
       this.holdTheSheet();
       this.renderCard();
     });
@@ -696,7 +704,7 @@ export class DrawingChrome {
   }
   /** Take my + back from the selection of mine (`dir` 0: the "+" pressed again, Backspace, Delete) or switch it to my −
    *  (`dir` −1: the "−" while my + is on it): the tool hides it at once when no + is left (or drops one not saved yet),
-   *  and the notice offers Undo for UNDO_MS from then, before the store answers (the tool writes the Undo's + after
+   *  and the notice offers Undo as a shortcut for NOTICE_MS from then (the bar's Undo does the same afterwards), before the store answers (the tool writes the Undo's + after
    *  the withdrawal); a refusal takes the notice down (the tool puts the drawing back). */
   async withdrawSelected(dir: 0 | -1 = 0): Promise<void> {
     const sel = this.tool.selected();
@@ -705,7 +713,7 @@ export class DrawingChrome {
     let shown: { words: string; timer: ReturnType<typeof setTimeout> } | null = null;
     await noticeFirst(words, (w) => {
       if (this.undo) clearTimeout(this.undo.timer);
-      shown = this.undo = { words: w, timer: setTimeout(() => { if (this.undo === shown) { this.undo = null; this.renderNotice(); } }, UNDO_MS) };
+      shown = this.undo = { words: w, timer: setTimeout(() => { if (this.undo === shown) { this.undo = null; this.renderNotice(); } }, NOTICE_MS) };
       this.renderNotice();
     }, () => {
       if (shown && this.undo === shown) { clearTimeout(shown.timer); this.undo = null; this.renderNotice(); }
@@ -721,7 +729,7 @@ export class DrawingChrome {
     if (this.undo) { clearTimeout(this.undo.timer); this.undo = null; }
     const done = await this.tool.undoWithdraw();
     this.renderNotice();
-    if (!done) this.app.status("Too late to undo: the + can be cast again from the drawing's card", "info");
+    if (!done) this.app.status("Something was done after it: the bar's Undo goes back through the steps in order", "info");
   }
 
   // ── the toolbar's tools: Add ▾ and Select ──────────────────────────────

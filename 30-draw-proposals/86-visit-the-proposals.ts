@@ -20,7 +20,6 @@ import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { typeColor } from "@vote-on-proposals/12-group-the-types";
 import { netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { DrawTools } from "./00-draw-proposals";
-import { sameKind } from "./40-keep-the-drawing-state";
 import { framePose, framePoseAll, framePathNearest, shiftForInset } from "./80-frame-a-proposal";
 import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, type PanelView } from "./61-keep-the-panel";
 import { dressRow } from "@show-the-ground/78-build-a-pane";
@@ -30,7 +29,7 @@ import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, togglePlan, toggleState, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
-import { rankTopMapProposals, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
+import { rankTopMapProposals, seatTheListSlot, stepThrough, topListHtml, topProposals, topViewHtml } from "./84-list-the-top-proposals";
 import { AreasOf } from "./69-find-the-areas";
 
 /** Said when a link names a proposal that is no longer on the map (cleared after a while). */
@@ -59,6 +58,7 @@ interface PanelTools {
   voteJoint?(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void>;
   joints?(): readonly Joint[];
   takeInstead?(mineId: string, targetId: string): Promise<void>;
+  downvoteNearby?(targetId: string): Promise<void>;
   dismissSuggestion?(): void;
   /** Keep mine on a placement's offer: the next proposal near it is offered in its place (nearest first), or the offer ends. */
   nextSuggestion?(): void;
@@ -487,7 +487,7 @@ function wireThePanel(w: PanelWiring): Visits {
   const topHost = Object.assign(document.createElement("div"), { id: "top-view" }), mineHost = Object.assign(document.createElement("div"), { id: "mine-content" }), jointHost = Object.assign(document.createElement("div"), { id: "joint-view" });
   shell.hosts.top.appendChild(topHost); shell.hosts.mine.prepend(mineHost); shell.hosts.joint.appendChild(jointHost); // Mine's list stands before the sign-in row, which 80 appends
   // the list of every proposal leaves the menu for the view that owns it (Eric, 2026-11-21): a section of Top proposals (55 fills the slot)
-  shell.hosts.top.appendChild(chrome.viewSlots.proposals);
+  seatTheListSlot(shell.hosts.top, chrome.viewSlots.proposals); // the menu parks the slot hidden: seating it also shows it
   const colour = (s: Submission) => typeColor(s.typeId);
   const row = (s: Submission, mark: MyMark): MemberRow => ({ id: s.id, name: nameOf(s), color: colour(s), net: netOf(s), mark, typeId: s.typeId, linked: Math.max(1, tools.topMap?.()?.inherited[s.id] ?? 0) });
   const report = (e: unknown, what: string) => app.report(e, what);
@@ -584,7 +584,7 @@ function wireThePanel(w: PanelWiring): Visits {
       dismiss: (s, list) => {
         dismissed.add(s.id);
         // a placement's nearby offer goes with the last of its answers (the X on the offer is "keep mine")
-        if ((s.kind === "vote-identical-instead" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "vote-identical-instead" || x.kind === "link-my-vote"))) keepMine();
+        if ((s.kind === "downvote-nearby" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "downvote-nearby" || x.kind === "link-my-vote"))) keepMine();
         suggest();
       },
       failed: (e) => report(e, "Voting on a nearby proposal"),
@@ -618,7 +618,7 @@ function wireThePanel(w: PanelWiring): Visits {
           areas: w.areas().map((a) => ({ id: a.id, proposalIds: a.allocatedIds.filter((id) => ids.has(id)), at: screenAt(a.center[0], a.center[1]),
             outline: a.footprint.map(([x, y]) => screenAt(x, y)), distanceM: Math.hypot(a.center[0] - pose.x, a.center[1] - pose.y) })),
           frame: { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom, covered: rail && rail.width > 0 ? rail : null },
-          nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes, identical: sameKind(byId(near.mineId) ?? target, target) } : null,   // only the same kind is offered to be taken instead; any kind is offered a link
+          nearby: near && target ? { mineId: near.mineId, targetId: near.targetId, targetName: nameOf(target), distanceM: near.distanceM, targetVotes: near.targetVotes } : null,
           openIds: view?.kind === "proposal" ? [view.id] : view?.kind === "joint" ? view.ids : [],
           dismissed: dismissed.list(),
         }),
@@ -626,7 +626,7 @@ function wireThePanel(w: PanelWiring): Visits {
         vote: (id, dir) => tools.voteOn(id, dir),   // + and −: the proposal's own buttons' path, the same turn rules
         open: (id) => visit(id),   // the Top list row's own path: fly there, select it (which opens its view)
         visitArea: async (id) => { const a = w.areas().find((x) => x.id === id); if (a) await flyTo(a.allocatedIds.filter((x) => ids.has(x))); },
-        takeInstead: (m, t) => tools.takeInstead?.(m, t),
+        downvote: (id) => tools.downvoteNearby?.(id),   // my − on the proposal I placed on or near, then it is selected and its view opens
         link: (m, t) => tools.linkVote?.(m, t),
       });
       if (!near) held.set(list[0]?.kind === "vote-in-view" ? list[0].proposalIds[0] ?? null : null);   // a nearby offer's twelve seconds keep the draw as it was
