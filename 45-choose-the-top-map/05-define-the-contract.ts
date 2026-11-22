@@ -74,6 +74,20 @@ export interface TopOptions {
   /** Removals conflict with nothing (true) or compete for their footprint like everything else (false, the default:
    *  REMOVALS_STAND_ASIDE). */
   removalsExempt?: boolean;
+  /** A path (a drawn line) and an object (a placed square or circle) compete when their footprints overlap (true) or
+   *  never do (false, the default: PATHS_AND_OBJECTS_COMPETE). */
+  pathsAndObjectsCompete?: boolean;
+  /** A removal is the kind it is drawn as, so a removal of a road is a path (true, the default:
+   *  REMOVALS_KEEP_THEIR_KIND), or neither kind, so it competes with paths and objects alike (false). */
+  removalsKeepTheirKind?: boolean;
+}
+
+/** The three switches that decide which pairs may compete at all (the overlap decides the rest). One value of them
+ *  travels with each run, so the conflict graph, the pair check and the collision check read the same rule. */
+export interface ConflictRules {
+  removalsExempt: boolean;
+  pathsAndObjectsCompete: boolean;
+  removalsKeepTheirKind: boolean;
 }
 
 export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps" | "viewerId" | "viewerOwnIds">>;
@@ -84,6 +98,19 @@ export type ResolvedOptions = Required<Omit<TopOptions, "phase" | "overlaps" | "
  *  removal now competes like every other proposal and the search decides. true is the old rule, one line back. */
 export const REMOVALS_STAND_ASIDE = false;
 
+/** Whether a drawn path (a walkway, a lane, a crossing) and a placed object (a square, a model) can keep each other out
+ *  of the top proposals when their footprints overlap. Eric, 11/21 19:54: "make it so paths and objects can't conflict
+ *  with each other in the top proposal ranking": they cannot, whatever their footprints do. Path against path and
+ *  object against object compete as before. true is the rule until then, one line back. */
+export const PATHS_AND_OBJECTS_COMPETE = false;
+
+/** Which kind a removal is. A remove-<kind> is drawn on the footprint of the thing it removes: a road, or a walk path, as
+ *  the line it is (a path), a tree, a court or a building as the circle or square it is (an object). With this on a
+ *  removal competes only with its own kind, so a removed road stands beside a plaza built on its strip and loses only
+ *  to another path or removal of the road. false makes a removal neither kind: it competes with paths and objects
+ *  alike, as it did at 18:38 on 11/21. */
+export const REMOVALS_KEEP_THEIR_KIND = true;
+
 export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   theta: 0.1,
   phaseVotes: "upto",
@@ -92,7 +119,28 @@ export const DEFAULT_TOP_OPTIONS: ResolvedOptions = {
   budget: 5000,
   split: true,
   removalsExempt: REMOVALS_STAND_ASIDE,
+  pathsAndObjectsCompete: PATHS_AND_OBJECTS_COMPETE,
+  removalsKeepTheirKind: REMOVALS_KEEP_THEIR_KIND,
 };
+
+/** The conflict rules of some options, the defaults where they say nothing. */
+export function conflictRulesOf(o: Pick<TopOptions, "removalsExempt" | "pathsAndObjectsCompete" | "removalsKeepTheirKind"> = {}): ConflictRules {
+  return {
+    removalsExempt: o.removalsExempt ?? DEFAULT_TOP_OPTIONS.removalsExempt,
+    pathsAndObjectsCompete: o.pathsAndObjectsCompete ?? DEFAULT_TOP_OPTIONS.pathsAndObjectsCompete,
+    removalsKeepTheirKind: o.removalsKeepTheirKind ?? DEFAULT_TOP_OPTIONS.removalsKeepTheirKind,
+  };
+}
+
+/** The one rule that says whether two proposals may compete at all (when they overlap by more than theta they then
+ *  do). A path and an object never do; a removal is the kind it is drawn as; with removals standing aside a removal
+ *  never does. */
+export function mayCompete(a: Pick<TopProposal, "kind" | "removal">, b: Pick<TopProposal, "kind" | "removal">, rules: ConflictRules): boolean {
+  if (rules.removalsExempt && (a.removal || b.removal)) return false;
+  if (rules.pathsAndObjectsCompete || a.kind === b.kind) return true;
+  // a path against an object: unless a removal that is neither kind is one of them
+  return !rules.removalsKeepTheirKind && (!!a.removal || !!b.removal);
+}
 
 export interface TopResult {
   /** In the order placed. */
