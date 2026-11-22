@@ -41,7 +41,7 @@ class FakeDoc implements SureDoc {
   }
   get open(): FakeEl | undefined { return this.body.find("sure-backdrop"); }
 }
-const WORDS = { question: "Remove your vote?", line: "The object you placed is hidden with it. Undo brings it back for 5 seconds.", yes: "Remove", no: "Keep" };
+const WORDS = { question: "Remove your vote?", line: "The object you placed is hidden with it. Undo brings it back.", yes: "Remove", no: "Keep" };
 const ask = (doc: FakeDoc, w = WORDS) => askAreYouSure(w, doc);
 const el = (doc: FakeDoc, id: string): FakeEl => { const e = doc.body.find(id); expect(e, id).toBeTruthy(); return e as FakeEl; };
 

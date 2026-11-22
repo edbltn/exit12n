@@ -812,22 +812,57 @@ describe("taking my + back hides my drawing, never deletes it (F-03)", () => {
     expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
     expect(t.hiddenOfMine()).toEqual([]);
   });
-  it("puts the + back on Undo within 5 s, and not after", async () => {
+  it("puts the + back on Undo however long after, and takes it away again on Redo (Eric, 11/21: no time limit)", async () => {
     vi.useFakeTimers();
     try {
       const { t, store } = tool();
       t.setMode("place");
       const dot = await t.placeDot(at(10, 20));
       await t.withdrawSelected();
-      vi.advanceTimersByTime(4000);
-      expect(await t.undoWithdraw()).toBe(true);
+      expect((await store.list())[0]!.votes).toMatchObject([]);
+      vi.advanceTimersByTime(60 * 60 * 1000); // an hour: far past the old five seconds
+      // the bar's Undo is the history's undo
+      expect(t.history.undoLabel()).toMatch(/^take your \+ back from /);
+      expect((await t.history.undo()).did).toBe("done");
       expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
       expect(t.selectedId).toBe(dot.id);
       expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
-      await t.withdrawSelected();
-      vi.advanceTimersByTime(5001);
-      expect(await t.undoWithdraw()).toBe(false);
+      expect(t.hiddenOfMine()).toEqual([]);
+      expect((await t.history.redo()).did).toBe("done");
       expect((await store.list())[0]!.votes).toMatchObject([]);
+      expect(t.selectedId).toBeNull();
+      expect(t.hiddenOfMine().map((s) => s.id)).toEqual([dot.id]);
+      // and again, later still, through the notice's shortcut (the same entry)
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      expect(await t.undoWithdraw()).toBe(true); // Redo put the withdrawal back on top: it is the step to undo again
+      expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+      await t.withdrawSelected();
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+      expect(await t.undoWithdraw()).toBe(true);
+      expect((await store.list())[0]!.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("brings a drawing not saved yet back on Undo however long after, and drops it again on Redo", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, store } = tool();
+      const calls: string[] = [];
+      store.add = async () => { calls.push("add"); throw new TypeError("Failed to fetch"); };
+      store.vote = async () => { calls.push("vote"); throw new Error("not expected"); };
+      t.setMode("place");
+      const dot = await t.placeDot(at(10, 20));
+      expect(t.isProvisional(dot)).toBe(true);
+      await t.withdrawSelected();
+      expect(t.subs.has(dot.id)).toBe(false);
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      expect((await t.history.undo()).did).toBe("done");
+      expect(t.subs.has(dot.id)).toBe(true);
+      expect(t.selectedId).toBe(dot.id);
+      expect(t.visible().map((s) => s.id)).toEqual([dot.id]);
+      expect((await t.history.redo()).did).toBe("done");
+      expect(t.subs.has(dot.id)).toBe(false);
+      expect(t.selectedId).toBeNull();
+      expect(calls.filter((c) => c === "vote")).toEqual([]);
     } finally { vi.useRealTimers(); }
   });
   it("only takes my + back when others are for it: it stays on the map, still selected", async () => {
@@ -2566,6 +2601,21 @@ describe("the undo and redo stacks through a reload (Eric, 2026-11-21: \"now I c
     await after.history.undo();
     expect((await rowOf(store, b.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
     expect(after.selectedId).toBe(b.id);
+    await after.history.redo();
+    expect((await rowOf(store, b.id))?.votes).toMatchObject([]);
+  });
+  it("loses a dropped unsaved drawing's Undo with the reload (the drawing was never kept anywhere), and nothing else", async () => {
+    const { t, store } = mine();
+    const kept = await benchAt(t);
+    store.add = async () => { throw new TypeError("Failed to fetch"); };
+    const dot = await benchAt(t, 30, 30);
+    expect(t.isProvisional(dot)).toBe(true);
+    await t.withdrawSelected();
+    expect(t.history.undoLabel()).toBe("drop Bench");
+    const { t: after } = await reloaded(store, writtenDown(t));
+    expect(after.history.undoLabel()).toBe("place Bench"); // the kept bench's own placement, still undoable
+    expect(after.subs.has(dot.id)).toBe(false);
+    expect(after.subs.has(kept.id)).toBe(true);
   });
 
   it("takes a vote on a thing that is there back after a reload", async () => {

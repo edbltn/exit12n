@@ -155,7 +155,7 @@ export interface DrawTools {
   /** My saved drawings with no + left on them (hidden from the map); `showAgain` casts my + back on one. */
   hiddenOfMine(): Submission[];
   showAgain(id: string): Promise<void>;
-  /** Take my + back from the selection (hidden, never deleted; Undo for 5 s), as Backspace and the card's "−" do. */
+  /** Take my + back from the selection (hidden, never deleted; Undo brings it back), as Backspace and the card's "−" do. */
   withdrawSelected(): Promise<void>;
   undoWithdraw(): Promise<boolean>;
   /** Click the bend `index` of a line I may shape: it is removed and the path re-routed (null when nothing changed). */
@@ -989,7 +989,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     const sel = tool.selected();
-    // Delete and Backspace take my + back (hidden, never deleted; Undo in the notice for 5 s), the same as the card's "−"
+    // Delete and Backspace take my + back (hidden, never deleted; Undo brings it back), the same as the card's "−"
     if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.editable(sel)) { ev.preventDefault(); act(chrome!.withdrawSelected(), "Taking your + back"); }
   });
 
