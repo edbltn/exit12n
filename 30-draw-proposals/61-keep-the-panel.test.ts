@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PanelStack, addressOf, readTrail, writeTrail, backIn, canGoIn, closeIn, forwardIn, openIn, replaceIn, startTrail, type Trail, detentAfterDrag, insetOf, panelUp, panelTitle, sameView, viewOfAddress, defaultDetent, sheetSizes, type HistoryLike, type PanelView } from "./61-keep-the-panel";
+import { PanelStack, addressOf, readTrail, writeTrail, backIn, canGoIn, closeIn, forwardIn, openIn, replaceIn, startTrail, type Trail, detentAfterDrag, insetOf, panelUp, panelTitle, sameView, viewOfAddress, defaultDetent, detentAfterLayoutChange, scrollToCarry, sheetSizes, type HistoryLike, type PanelView } from "./61-keep-the-panel";
 
 /** A browser's session history in a few lines: entries with a state and a url, a position, popstate on back/forward. */
 class FakeHistory implements HistoryLike {
@@ -601,5 +601,29 @@ describe("whether a sheet stands under the map's buttons (--panel-up)", () => {
 describe("the phone's sheet sizes (Eric, 11/21: fewer top proposals, a smaller menu)", () => {
   it("are published once, from the two constants the views own", () => {
     expect(sheetSizes()).toEqual({ "--top-rows": "5", "--menu-sheet-max": "40vh" });
+  });
+});
+
+describe("a view while the layout changes under it (a window dragged across the breakpoint, an iPad split)", () => {
+  it("lands where its kind lands in the new layout", () => {
+    expect(detentAfterLayoutChange({ kind: "proposal", id: "a" }, true, false)).toBe("peek");
+    expect(detentAfterLayoutChange({ kind: "top", phase: null }, true, false)).toBe("open");
+    expect(detentAfterLayoutChange({ kind: "proposal", id: "a" }, false, false)).toBe("open");
+  });
+  it("stays open while a field in it is typed in: a phone's peek would hide the field and take the focus", () => {
+    expect(detentAfterLayoutChange({ kind: "proposal", id: "a" }, true, true)).toBe("open");
+    expect(detentAfterLayoutChange({ kind: "sign-in" }, true, true)).toBe("open");
+    expect(detentAfterLayoutChange({ kind: "proposal", id: "a" }, false, true)).toBe("open");
+  });
+  it("takes its scroll with it", () => {
+    expect(scrollToCarry(null, "top", 120)).toBe(120);
+  });
+  it("gets back the scroll a peek could not show, when the window comes back and nothing scrolled meanwhile", () => {
+    // the desk's window stood at 120; the phone's peek took 0 of it; back on the desk it is 120 again
+    expect(scrollToCarry({ view: "p", want: 120, got: 0 }, "p", 0)).toBe(120);
+    // the visitor scrolled the sheet meanwhile: that is where the view is now
+    expect(scrollToCarry({ view: "p", want: 120, got: 0 }, "p", 40)).toBe(40);
+    // another view opened meanwhile: nothing of the old one is put on it
+    expect(scrollToCarry({ view: "p", want: 120, got: 0 }, "top", 0)).toBe(0);
   });
 });

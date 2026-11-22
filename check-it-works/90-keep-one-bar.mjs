@@ -110,7 +110,7 @@ for (const w of widths) {
     }
     if (phone) {
       // (the bar's buttons are squares of at least 32 px, Eric 2026-11-21, judged above; a pin is the map's mark, whose target is the canvas's own hit test, a finger's 8 px wider)
-      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && !String(c.id).includes("object-pin") && !(c.in === "bar" && c.h >= 31.5 && c.w >= 31.5) && (c.w < 43.5 || c.h < 43.5));
+      const small = shown.filter((c) => c.reach && c.tag === "BUTTON" && !String(c.id).includes("object-pin") && !(c.in === "bar" && c.h >= 31.5 && c.w >= 31.5) && !(c.h >= 31.5 && c.w >= 31.5 && Math.abs(c.w - side) < 0.6 && Math.abs(c.h - side) < 0.6) /* the bar's square, wherever it is used: the bar, the proposal view's row, the sign-in button (Eric, 2026-11-21: every button the bar's square) */ && (c.w < 43.5 || c.h < 43.5));
       say(!small.length, `${k} ${state}: every button a finger can reach is at least 44 px`, small.slice(0, 8).map((c) => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)}`).join(", "));
     }
   };

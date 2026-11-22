@@ -17,7 +17,8 @@ import "./79-style-the-panes.css";
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 const icon = (body: string, cls = ""): string => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${cls ? ` class="${cls}"` : ""}>${body}</svg>`;
-/** The system's own glyphs, on the bar's grid and at its weight: the close, and the chevron of a row that opens a view. */
+/** The system's own icons, on the bar's 18 px grid and at the one stroke (90's --icon-stroke holds every icon on the page to it):
+ *  the close, the chevron of a row that opens a view, and the drawings that stand where a letter once did. */
 export const PANE_ICONS = {
   close: icon(`<path d="M4 4l10 10M14 4 4 14"/>`),
   go: icon(`<path d="M7 4l5 5-5 5"/>`, "go"),
@@ -33,6 +34,16 @@ export const PANE_ICONS = {
   chevron: icon(`<path d="M7 4l5 5-5 5"/>`),
   /** Open: an arrow leaving a box (a suggestion's Open proposal button). */
   open: icon(`<path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5v7A1.5 1.5 0 0 0 5.5 14h7a1.5 1.5 0 0 0 1.5-1.5V10"/><path d="M10.5 3.5h4v4M14.5 3.5 8.5 9.5"/>`),
+  /** One step back in what was done, and one step on again (the bar's Undo and Redo): an arrow that turns round. */
+  undo: icon(`<path d="M6.5 4.5 3 8l3.5 3.5"/><path d="M3 8h7.5a4 4 0 0 1 0 8H8"/>`),
+  redo: icon(`<path d="M11.5 4.5 15 8l-3.5 3.5"/><path d="M15 8H7.5a4 4 0 0 0 0 8H10"/>`),
+  /** A list that opens under its button (the type's own list). */
+  down: icon(`<path d="M4 7l5 5 5-5"/>`),
+  /** The two shapes an object can take. */
+  circle: icon(`<circle cx="9" cy="9" r="5.5"/>`),
+  square: icon(`<rect x="3.5" y="3.5" width="11" height="11"/>`),
+  /** Here, where the figure stands (the map line's "Place here"): a spot in a ring. */
+  here: icon(`<circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="2"/>`),
 } as const;
 
 /** The five rows: the whole set. */
@@ -146,7 +157,8 @@ export function labelAndHint(text: string): { label: string; hint?: string } {
 /** Dress an element another step made (a button it keeps hold of) as one of the rows: the row's class, its kind and its
  *  inside. Its id, its listeners and its other attributes stay as they are. */
 export function dressRow(el: HTMLElement, kind: "go" | "do" | "switch", o: RowWords): void {
-  el.classList.add("pane-row");
+  // the row's class leads, as on a row built here: `paneFaults` reads an element by its first class, and a row is a row whoever made it
+  el.className = ["pane-row", ...el.className.split(/\s+/).filter((c) => c && c !== "pane-row")].join(" ");
   el.dataset.kind = kind;
   el.innerHTML = rowInnerHtml(kind, o);
 }

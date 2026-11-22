@@ -50,6 +50,7 @@ import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { RAISE_THE_SHEET, detailsNeedTheSheetOpen, holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
+import { keepOnScreen, onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose-the-layout";
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
@@ -343,7 +344,7 @@ function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => str
   const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
     ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
     : `<button type="button" class="row group ${f.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${f.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${f.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
-  return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span><span aria-hidden="true">▾</span></button>`)
+  return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span>${PANE_ICONS.down}</button>`)
     + (f.typesShown ? `<div class="${as === "pane" ? "pane-part " : ""}type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
 }
 /** The values a size slider can take: from `min` to `max`, 0.1 m apart under 5 m and 0.5 m apart above, the last one the
@@ -377,7 +378,7 @@ export function shapeFields(s: Submission, f: CardFacts, icon: (typeId: string) 
   if (isFixedSize(s.typeId) || isOneSize(s.typeId)) return typeSwitcher(s, f, icon, as);
   // a square's width (W, across its turned frame) and length (L, along it): different, it is a rectangle (Eric, 2026-11-04)
   // a side goes from the kind's smallest (a bench's depth is its shorter side) to the type's largest
-  return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">○&nbsp;Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">□&nbsp;Square</button></span>`,
+  return typeSwitcher(s, f, icon, as) + fieldRow("Shape", `<span class="segs"><button type="button" class="seg" id="pop-circle" role="radio" aria-checked="${s.shape !== "square"}">${PANE_ICONS.circle}Circle</button><button type="button" class="seg" id="pop-square" role="radio" aria-checked="${s.shape === "square"}">${PANE_ICONS.square}Square</button></span>`,
     { attrs: `role="radiogroup" aria-label="Shape"` });
 }
 /** The size rows of an object (not a drawn path, which has its one Width): a Width and a Length slider, the same for every
@@ -576,7 +577,19 @@ export class DrawingChrome {
       // (a press on the camera's tip, its × say, leaves the menu as it was: Morwenna, 2026-11-19)
       if (app.state.menu === "presets" && !this.presets.contains(t) && !document.getElementById("tool-add")?.contains(t) && !t.closest?.("#camera-tip")) app.setMenu(null);
     });
-    window.matchMedia(NARROW).addEventListener("change", () => this.renderList());
+    // a window dragged across the breakpoint, an iPad turned or split (63): the list is the other layout's, Details is as that
+    // layout has it unless the visitor chose, and a phone's sheet holds its height again
+    watchTheLayout((now, was) => {
+      if (now.layout !== was.layout) {
+        // (a field in Details being typed in keeps Details open, whatever the new layout's habit: the field must not go)
+        if (this.card.querySelector(".card-details")?.contains(document.activeElement)) this.detailsOpen = true;
+        this.renderList();
+        if (this.tool.selected()) this.renderCard();
+        this.placePresets();
+      }
+      this.holdTheSheet();
+    });
+    window.addEventListener("resize", () => { this.holdTheSheet(); this.placePresets(); });   // the held height is a share of the window's, and Add's list keeps to the screen: both follow it
     // the notice's Undo is the history's undo of the withdrawal: once another action (or ↶) takes the top, it goes
     tool.history.onChange(() => {
       const u = this.undo;
@@ -601,13 +614,22 @@ export class DrawingChrome {
     // with the panel its ‹ › are the history's, so the card's own steps through the top list go (a swipe still steps)
     return { share: !!this.onShare, steps: !!this.onStep && !FEATURES.panel, detailsOpen: this.detailsOpen ?? !window.matchMedia(NARROW).matches };
   }
+  /** The sheet's height when Details was opened on a phone (what the sheet then holds), or 0 where it was never seen closed. */
+  private closedSheet = 0;
+  /** A phone's sheet keeps its height while Details is open (79-hold-the-sheet): the closed height, or 45% of the window's
+   *  where that is more. Called when Details is pressed, and again when the window is resized or changes layout. */
+  private holdTheSheet(): void {
+    const rail = this.card.closest<HTMLElement>("#rail");
+    if (rail) holdSheetHeight(rail, this.nav().detailsOpen, onAPhone(), Math.round(window.innerHeight * 0.45), this.closedSheet);
+  }
   /** Details, Share, Previous and Next: the same on a drawing's card and a thing's. */
   private bindNav(sel: Submission | null): void {
     this.card.querySelector("#card-details-button")?.addEventListener("click", () => {
       const rail = this.card.closest<HTMLElement>("#rail");   // a phone's sheet keeps its closed height while Details scrolls inside it
       this.detailsOpen = !this.nav().detailsOpen;
-      if (rail && detailsNeedTheSheetOpen(rail.dataset.detent, this.detailsOpen, window.matchMedia(NARROW).matches)) rail.dispatchEvent(new Event(RAISE_THE_SHEET));   // in peek the details would be display: none
-      if (rail) holdSheetHeight(rail, this.detailsOpen, window.matchMedia(NARROW).matches, Math.round(window.innerHeight * 0.45));
+      this.closedSheet = this.detailsOpen && rail && onAPhone() ? rail.offsetHeight : 0;
+      if (rail && detailsNeedTheSheetOpen(rail.dataset.detent, this.detailsOpen, onAPhone())) rail.dispatchEvent(new Event(RAISE_THE_SHEET));   // in peek the details would be display: none
+      this.holdTheSheet();
       this.renderCard();
     });
     if (sel) this.card.querySelector("#share")?.addEventListener("click", () => this.onShare?.(sel));
@@ -720,10 +742,10 @@ export class DrawingChrome {
     const open = this.app.state.menu === "presets";
     const add = `<button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
         title="${MENU_IS_LIMITED ? "Add something to the map" : "Add a proposal: an object to place or a path to draw"}">
-        <span class="glyph" aria-hidden="true">＋</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
+        <span class="glyph" aria-hidden="true">${PANE_ICONS.plus}</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
     const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
-    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it where the blue figure stands" aria-label="Place here"><span class="glyph" aria-hidden="true">◎</span> Place here</button>` : "";
+    const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it where the blue figure stands" aria-label="Place here"><span class="glyph" aria-hidden="true">${PANE_ICONS.here}</span> Place here</button>` : "";
     const tools = this.ground.controls.tools;
     if (this.selectSlot && this.hereSlot) {
       // the one bar: Add in the bar's first row, grab and the pointer in its second (the pair: 66), and "Place here"
@@ -758,8 +780,9 @@ export class DrawingChrome {
     if (open && this.copyLine) return;
     this.search = ""; this.active = null;
     this.app.setMenu(open ? "presets" : null);
-    // on a phone the field is not focused for him: the keyboard would come up over the list he opened (layout pass, 2026-11-16)
-    if (open && !window.matchMedia(NARROW).matches) this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
+    // on a phone the field is not focused for him: the keyboard would come up over the list he opened (layout pass, 2026-11-16);
+    // nor under a finger at any width (an iPad has the desk's layout and the same keyboard on the screen)
+    if (open && !window.matchMedia(NARROW).matches && pointerNow() === "fine") this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
     this.renderTools();
   }
   private renderPresets(): void {
@@ -768,8 +791,6 @@ export class DrawingChrome {
     const button = document.getElementById("tool-add");
     button?.setAttribute("aria-expanded", String(open));
     if (!open) return;
-    // anchored under the Add button (under 900 px the sheet spans the screen)
-    this.presets.style.left = button && !window.matchMedia(NARROW).matches ? `${Math.round(button.getBoundingClientRect().left)}px` : "";
     if (!this.presets.querySelector("#preset-search")) {
       this.presets.classList.add("add-menu");
       this.presets.innerHTML = `
@@ -782,6 +803,16 @@ export class DrawingChrome {
       input.addEventListener("keydown", (e) => this.onSearchKey(e));
     }
     this.renderList();
+    this.placePresets();
+  }
+  /** Add's list hangs under its button on a desk, moved left as far as it must to be all on the screen (63's keepOnScreen:
+   *  on an iPad the button is at the bar's end and the list ran off the right edge); a phone's list is the sheet. */
+  private placePresets(): void {
+    if (this.presets.hidden) return;
+    const button = document.getElementById("tool-add");
+    if (!button || onAPhone()) { this.presets.style.left = ""; return; }
+    const gutter = parseFloat(getComputedStyle(this.presets).getPropertyValue("--float-gutter")) || 10;
+    this.presets.style.left = `${keepOnScreen(button.getBoundingClientRect().left, this.presets.getBoundingClientRect().width, window.innerWidth, gutter)}px`;
   }
   private typeRow(n: PresetNode, counts: Map<string, number>, trail = ""): string {
     const id = n.typeId!, on = !n.suggest && id === this.tool.style.typeId;

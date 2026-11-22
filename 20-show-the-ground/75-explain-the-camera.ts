@@ -7,7 +7,7 @@
 // on a phone it never opens by itself (pinch and drag are what phones already do; mobile-minimal, 2026-11-10).
 import type { App } from "./05-keep-the-app-state";
 import { PHONE, escapeHtml } from "./70-lay-out-the-chrome";
-import { dressRow, sectionHtml, switchInputRow, valueRow } from "./78-build-a-pane";
+import { PANE_ICONS, dressRow, sectionHtml, switchInputRow, valueRow } from "./78-build-a-pane";
 
 /** Where "Don't show this again" is kept. */
 export const TIP_KEY = "exit12n.camera-tip.dismissed";
@@ -97,7 +97,7 @@ export function explainTheCamera(app: App, _scene: HTMLElement, suppressed = fal
     // a line breaks only between gestures, never inside one ("Double-click" stays whole)
     const phrases = gestures.split(" · ").map((g) => `<span class="nowrap">${escapeHtml(g)}</span>`).join(" · ");
     // the card's system: a title under a hairline with its ×, the gestures (and the selection's turn) as body, one row of controls
-    tip.innerHTML = `<div class="plate-head"><h2 id="camera-tip-title">How to move the view</h2><button type="button" class="close" id="camera-tip-close" title="Close" aria-label="Close the tip">×</button></div>
+    tip.innerHTML = `<div class="plate-head"><h2 id="camera-tip-title">How to move the view</h2><button type="button" class="close" id="camera-tip-close" title="Close" aria-label="Close the tip">${PANE_ICONS.close}</button></div>
       <div class="lines">${phrases}${selection ? `<div class="sel">${escapeHtml(selection)}</div>` : ""}</div>
       ${document.getElementById("panel-help") ? "" : `<label class="forever"><input type="checkbox" id="camera-tip-forever" ${tipDismissed(storage) ? "checked" : ""}> Don't show this again</label>`}`;
     tip.querySelector("#camera-tip-close")!.addEventListener("click", close);

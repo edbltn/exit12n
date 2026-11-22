@@ -31,8 +31,11 @@ describe("the Undo and Redo buttons", () => {
     expect(html).toContain(`id="undo-action"`);
     expect(html).toContain(`id="redo-action"`);
     expect(html.match(/class="tool icon"/g)).toHaveLength(2);
-    expect(html).toMatch(/aria-label="Undo"><span class="glyph" aria-hidden="true">↶<\/span><\/button>/);
-    expect(html).toMatch(/aria-label="Redo"><span class="glyph" aria-hidden="true">↷<\/span><\/button>/);
+    // each is an icon of the bar's own set (the panes' 18 px box and stroke), not a letter that looks like one (Eric, 11/21: consistent)
+    expect(html).toMatch(/aria-label="Undo"><span class="glyph" aria-hidden="true"><svg [^>]*viewBox="0 0 18 18"[^>]*>.*?<\/svg><\/span><\/button>/);
+    expect(html).toMatch(/aria-label="Redo"><span class="glyph" aria-hidden="true"><svg [^>]*viewBox="0 0 18 18"[^>]*>.*?<\/svg><\/span><\/button>/);
+    expect(html).not.toMatch(/[↶↷]/);
+    expect(html.match(/<svg/g)).toHaveLength(2);
     expect(html).toContain(`aria-keyshortcuts="Control+Z Meta+Z"`);
   });
 });
