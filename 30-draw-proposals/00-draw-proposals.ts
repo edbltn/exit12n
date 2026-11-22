@@ -1001,7 +1001,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
     const top = chooseTopMap(proposals, votes, ghosts, { ...switches, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase: app.state.me?.admin ? (app.state.mapPhase ?? app.state.myPhase) : app.state.myPhase, overlaps });
     app.setTopMap(top);
-    tool.setTopFilter(app.state.me?.admin && app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase });
+    // the admin browsing a turn (the stepper) sees that turn's map and nothing else, their own losers included
+    const browsing = !!app.state.me?.admin && app.state.mapPhase !== null;
+    tool.setTopFilter(app.state.me?.admin && app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase, onlyChosen: browsing });
     return top;
   }
   /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */

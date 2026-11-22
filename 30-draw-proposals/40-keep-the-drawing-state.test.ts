@@ -2043,6 +2043,25 @@ describe("the top map decides what the map shows", () => {
   it("with no filter (Show all) everything shows as it did", () => {
     expect(topShows(sub("z"), null, ctx)).toBe(1);
   });
+  it("draws only what was chosen when the admin browses a turn: not even their own losers (Eric, 11/21 18:38)", () => {
+    const own = { ...ctx, mine: (s: { authorId?: string }) => s.authorId === "me" };
+    const only = { ...filter(["chosen", "my-winner"], 3), onlyChosen: true };
+    expect(topShows(sub("my-loser", { authorId: "me", phase: 1 }), only, own)).toBe(0);
+    expect(topShows(sub("my-winner", { authorId: "me", phase: 1 }), only, own)).toBe(1);
+    expect(topShows(sub("chosen", { phase: 1 }), only, own)).toBe(1);
+    expect(topShows(sub("my-loser", { authorId: "me", phase: 1 }), filter(["chosen"], 3), own)).toBe(1); // at my own turn, mine stay
+  });
+  it("leaves the admin's own losing proposal off the map and its outlines while they browse a turn", async () => {
+    const { t, store } = mine();
+    await store.add({ id: "my-loser", kind: "point", typeId: "add-bench", widthM: 1.8, shape: "square", color: "#000", coords: [[10, 10, 0]], authorId: "me", votes: [{ voterId: "me", dir: 1 }], createdAt: 2 });
+    await theirBench(store, "winner", 10, 10, { votes: [{ voterId: "them", dir: 1 }, { voterId: "x", dir: 1 }] });
+    t.absorb(await store.list());
+    t.setTopFilter({ selected: new Set(["winner"]), phase: 5, onlyChosen: true });
+    expect(t.visible().map((s) => s.id)).toEqual(["winner"]);
+    expect(t.phaseRows().map((s) => s.id)).toEqual(["winner"]);
+    t.setTopFilter({ selected: new Set(["winner"]), phase: 5 });
+    expect(t.visible().map((s) => s.id).sort()).toEqual(["my-loser", "winner"]);
+  });
   it("lists for a visitor the proposals their turn lets them see (R3), chosen for the top map or not: none of anyone else's at turn 0", () => {
     const { t } = mine();
     const early = sub("early", { phase: 0 }), loser = sub("loser", { phase: 0 }), later = sub("later", { phase: 1 }), own = sub("own", { authorId: "me", phase: 3 });

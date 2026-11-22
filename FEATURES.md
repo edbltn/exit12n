@@ -480,6 +480,12 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
 - Several selected at once (Shift, Ctrl or Cmd click and box; Select several on a phone), joint proposals and
   conditional ("ghost") votes. staged. Verify: `85-pick-several.mjs`, `88-vote-together.mjs`.
 - The top map: greedy by votes, an overlap threshold, a search on ties (`45-choose-the-top-map/`). staged.
+- The map never shows two proposals that collide (Eric, 11/21 18:38: "Proposals that overlap / collide should be
+  tiebroken"): a removal (remove-road and the rest) competes for its footprint like every other proposal, the search
+  deciding, where before it stood aside; the 10 % threshold stays, so two proposals sharing at most a tenth of the
+  smaller footprint may both show. The admin browsing a turn sees only that turn's chosen proposals, their own losers
+  off. Verify: `45-choose-the-top-map/40-find-the-collisions.test.ts` (production's 104 proposals of 11/21),
+  `check-it-works/68-check-the-phase-view.test.ts` (`PHASE_SNAPSHOTS`).
 - Undo and redo that fly to the spot and show the change. staged. Verify: `87-undo-shows-it.mjs` (on the real GPU).
 - A reload takes nothing (Eric, 11/21: "I can't undo, and I lost the modal that said vote on the nearby proposal instead"): this tab's camera, grab or pointer and the armed Add type, the nearby proposal's offer, the undo and redo stacks (an entry whose row is gone is dropped) and the panel's trail come back as the page starts; a build waits for a suggestion, an edited card, an armed tool, a drag or the voice, and comes at most once a minute. staged. Verify: `check-it-works/94-keep-the-session.mjs`.
 - Accounts: the logged-out state kept per browser and carried into a new account. staged since 11/20 (below).

@@ -155,13 +155,15 @@ export function suggestionFor(mineSub: Submission, all: Iterable<Submission>, my
 }
 
 type TopSub = Pick<Submission, "id" | "phase" | "authorId">;
-/** What the top map lets a proposal show: the top map's choice at the phase, and the filter's phase. */
-export interface TopFilter { selected: ReadonlySet<string>; phase: number }
+/** What the top map lets a proposal show: the top map's choice at the phase, and the filter's phase. `onlyChosen`: the admin browsing a turn sees the map as chosen and nothing else, their own proposals included, so the
+ *  map they show is one set with no two colliding (Eric, 11/21 18:38). A visitor at their own turn keeps their own. */
+export interface TopFilter { selected: ReadonlySet<string>; phase: number; onlyChosen?: boolean }
 /** How strongly the top map shows a proposal: 1 if it was chosen, mine or protected (the selection, a suggestion's
  *  target); this phase's losers faint; everything else (earlier losers, later phases) 0. An empty selected set is blank;
  *  no filter shows all. */
 export function topShows(s: TopSub, filter: TopFilter | null, ctx: { mine(s: TopSub): boolean; protectedIds: ReadonlySet<string> }): number {
   if (!filter) return 1;
+  if (filter.onlyChosen) return filter.selected.has(s.id) ? 1 : 0;
   if (ctx.mine(s)) return 1;
   if ((s.phase ?? 0) >= filter.phase) return 0;
   return filter.selected.has(s.id) ? 1 : 0;
@@ -361,7 +363,7 @@ export class DrawingTool {
   /** The top map's filter (null shows everything: "Show all", or the feature off). */
   topFilter: TopFilter | null = null;
   setTopFilter(f: TopFilter | null): void {
-    const same = f === this.topFilter || (!!f && !!this.topFilter && f.phase === this.topFilter.phase && f.selected.size === this.topFilter.selected.size && [...f.selected].every((id) => this.topFilter!.selected.has(id)));
+    const same = f === this.topFilter || (!!f && !!this.topFilter && f.phase === this.topFilter.phase && !!f.onlyChosen === !!this.topFilter.onlyChosen && f.selected.size === this.topFilter.selected.size && [...f.selected].every((id) => this.topFilter!.selected.has(id)));
     if (same) return;
     this.topFilter = f;
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });

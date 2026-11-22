@@ -2,7 +2,8 @@
 import { expect, it } from 'vitest';
 import { topShows } from '../30-draw-proposals/40-keep-the-drawing-state';
 import { topViewHtml } from '../30-draw-proposals/84-list-the-top-proposals';
-import { chooseTopMap, topInputOf } from '../45-choose-the-top-map/00-choose-the-top-map';
+import { OverlapTable, chooseTopMap, topInputOf } from '../45-choose-the-top-map/00-choose-the-top-map';
+import { collisionsAmongSubmissions } from '../45-choose-the-top-map/40-find-the-collisions';
 import type { Submission } from '../40-vote-on-proposals/20-describe-a-submission';
 
 const row = (id: string, phase: number, authorId = 'other'): Submission => ({
@@ -37,6 +38,7 @@ import { readFileSync } from 'node:fs';
 it.skipIf(!process.env.PHASE_SNAPSHOTS)('R3/R5: every recorded visitor sees only eligible selected proposals', () => {
   const evidence = JSON.parse(readFileSync(process.env.PHASE_SNAPSHOTS!, 'utf8'));
   const failures: unknown[] = [];
+  const measured = new OverlapTable(); // one table for the collision check: each proposal is measured once
   for (const run of evidence.runs) for (const snapshot of run.snapshots) {
     for (const visitor of snapshot.people) {
       const feed: Submission[] = snapshot.feeds?.[visitor.feedIndex] ?? snapshot.feed;
@@ -59,6 +61,8 @@ it.skipIf(!process.env.PHASE_SNAPSHOTS)('R3/R5: every recorded visitor sees only
       const selectedRows = feed.filter(s => result.selected.includes(s.id));
       const geometry = selectedRows.map(s => JSON.stringify([s.kind,s.coords,s.widthM,s.lengthM,s.rotationDeg]));
       if (new Set(geometry).size !== geometry.length && failures.length < 8) failures.push({ rule: 'R5', step: snapshot.step, reason: 'identical overlapping geometry selected twice' });
+      const collisions = collisionsAmongSubmissions(feed, result.selected, { overlaps: measured });
+      if (collisions.length && failures.length < 8) failures.push({ rule: 'R5', step: snapshot.step, reason: 'colliding proposals selected together', collisions });
       const ctx = { mine: (s: { authorId?: string }) => s.authorId === visitor.me.authorId || (visitor.me.placementIds ?? []).includes((s as Submission).id), protectedIds: new Set<string>() };
       const filter = { selected: new Set(result.selected), phase: result.phase };
       const leaked = feed.filter(s => !ctx.mine(s) && (s.phase ?? 0) >= visitor.expectedPhase && topShows(s, filter, ctx) > 0).map(s => s.id);
