@@ -186,6 +186,18 @@ describe("the joint view", () => {
     expect(html).toMatch(/data-cond="a"[^>]*aria-pressed="true"/);
     expect(html).toMatch(/data-cond="b"[^>]*aria-pressed="false"/);
   });
+  it("lists a path and objects alike: each opens, each has its own switch, and no size control comes with the path (Eric, 11/21)", () => {
+    const mix = [
+      { id: "bench", name: "Bench", color: "#0a0", net: 1, mark: { kind: "none" } as const, typeId: "add-bench" },
+      { id: "lane", name: "Add bike lane", color: "#0a0", net: 0, mark: { kind: "conditional", jointId: "j", groupSize: 2, inherited: false } as const, typeId: "add-bike-lane" },
+      { id: "tree", name: "Tree", color: "#0a0", net: 0, mark: { kind: "none" } as const, typeId: "add-tree" },
+    ];
+    const html = jointViewHtml({ rows: mix, note: null, allVoted: false, circle: false });
+    expect(html.match(/data-member="/g)).toHaveLength(3);
+    for (const id of ["bench", "lane", "tree"]) { expect(html).toMatch(new RegExp(`data-open="${id}"`)); expect(html).toMatch(new RegExp(`data-cond="${id}"`)); }
+    expect(html).toMatch(/data-cond="lane"[^>]*aria-pressed="true"/);
+    expect(html).not.toMatch(/type="range"|slider|width-m|length-m/i);
+  });
   it("once all are voted the button takes the votes back", () => {
     const html = jointViewHtml({ rows: [...rows], note: null, allVoted: true, circle: false });
     expect(html).toMatch(/id="joint-all"[^>]*aria-pressed="true"[^>]*>Take back my votes</);

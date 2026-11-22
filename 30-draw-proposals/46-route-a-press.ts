@@ -7,7 +7,8 @@
 // without a selection, so the map always scrolls the same way (Eric, 11/21: "click and drag on the placed
 // object to move the object in select and move mode"). A press on a box handle belongs to that handle: the
 // corners and edges resize, the stem turns, and nothing else does. In Select several (or with Shift, Ctrl or
-// Cmd held) any press draws the white box. A second finger is the camera's whatever it lands on; the gesture
+// Cmd held) any press draws the white box, and its tap toggles one drawing, objects and paths alike, an object before a
+// path where both lie under it (toggledByATap). A second finger is the camera's whatever it lands on; the gesture
 // code lets the first go, so it is not asked here.
 
 /** What lies under a press: one of my placed objects (the selected one or another), someone else's (a selected
@@ -45,4 +46,15 @@ export function pressOnOf(pin: PressUnder | null, body: PressUnder | null, selec
   if (!under) return "empty";
   if (under.kind === "line") return "line";
   return under.mine ? (under.id === selectedId ? "mine-selected" : "mine") : under.id === selectedId ? "theirs-selected" : "theirs";
+}
+
+/** What a tap in Select several (or a click with a modifier held) toggles, from every drawing that lies where it landed,
+ *  in the order they are offered: a crowd's pin stands for several (its lead first, and the lead alone is what the pin
+ *  names), and an object may stand on a path. The next one not yet selected is taken, so tapping the one pin twice takes
+ *  the path and then the bench beside it, as a click in single Select takes another drawing than the selected one; when
+ *  every one there is in, the first is taken out (a selected pin stands alone, so a pin never has all of them in).
+ *  One drawing alone is simply toggled. The rest of the selection is never touched. */
+export function toggledByATap(there: readonly string[], selected: readonly string[]): string[] {
+  const first = there.find((id) => !selected.includes(id)) ?? there[0];
+  return first === undefined ? [] : [first];
 }

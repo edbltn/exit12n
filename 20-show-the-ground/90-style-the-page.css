@@ -1114,6 +1114,12 @@ body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
 body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--type-body); line-height: 1.4; }
+body[data-one-bar] .strip-suggest + .strip-suggest { margin-top: var(--space-2); }   /* a placement's offer is two boxes, one under the other */
+/* the two boxes of a placement's offer are tight, so both stand above the phone's sheet: the X sits on the title's row, no label */
+body[data-one-bar] .strip-suggest.pair { position: relative; }
+body[data-one-bar] .strip-suggest.pair .strip-head { position: absolute; top: var(--space-1); right: var(--space-1); flex: none; width: auto; }
+body[data-one-bar] .strip-suggest.pair .strip-label { display: none; }
+body[data-one-bar] .strip-suggest.pair .strip-words { padding-right: var(--bar-square); }
 body[data-one-bar] .strip-head { display: flex; flex: 1 1 100%; align-items: center; gap: var(--space-2); min-width: 0; }
 body[data-one-bar] .strip-label { flex: 1 1 auto; margin: 0; }
 /* every button of the suggestion is the bar's square (--bar-square, 71 sets it on the bar and 81 hands it on to the strip) */

@@ -35,7 +35,7 @@ import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
-import { pressOnOf, routeAPress } from "./46-route-a-press";
+import { pressOnOf, routeAPress, toggledByATap } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
@@ -103,6 +103,8 @@ export interface DrawTools {
   voteOn(id: string, dir: 1 | -1 | 0): Promise<void>;
   /** Joint votes: the joint of exactly `ids` is made if needed; dir 1 sets, 0 clears my conditional votes on `members`. */
   linkVote(mineId: string, targetId: string): Promise<void>;
+  /** The offer's downvote: my − on the proposal a placement was put near, then it is selected (its view opens). */
+  downvoteNearby(targetId: string): Promise<void>;
   voteJoint(ids: readonly string[], members: readonly string[], dir: 1 | 0): Promise<void>;
   joints(): readonly Joint[];
   /** The suggestion's two answers (the panel's modal calls them): "Vote for this instead" and "Keep mine". */
@@ -153,7 +155,7 @@ export interface DrawTools {
   /** My saved drawings with no + left on them (hidden from the map); `showAgain` casts my + back on one. */
   hiddenOfMine(): Submission[];
   showAgain(id: string): Promise<void>;
-  /** Take my + back from the selection (hidden, never deleted; Undo for 5 s), as Backspace and the card's "−" do. */
+  /** Take my + back from the selection (hidden, never deleted; Undo brings it back), as Backspace and the card's "−" do. */
   withdrawSelected(): Promise<void>;
   undoWithdraw(): Promise<boolean>;
   /** Click the bend `index` of a line I may shape: it is removed and the path re-routed (null when nothing changed). */
@@ -297,7 +299,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   };
   const tool = new DrawingTool({
     store, authorId: opts.authorId, voterId: opts.voterId ?? opts.authorId,
-    route: (a, b, widthM) => router.route(a, b, widthM),
+    route: (a, b, widthM, anyway) => router.route(a, b, widthM, anyway),
     toXYZ: (p, z) => grids.toLocal(p.lat, p.lon, z),
     toLatLon: ([x, y]) => grid.local.toLatLon(x, y),
     inRegion: (x, y) => region.contains(x, y),
@@ -633,15 +635,21 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function toggleInBox(box: { x0: number; y0: number; x1: number; y1: number }): void {
     tool.toggleIds(boxHits(tool.visible(), box, (x, y) => clientOf(x, y)));
   }
-  /** A modified click or a tap in group mode: toggle the proposal under the point (the topmost one); on empty ground, nothing. */
+  /** A modified click or a tap in group mode: toggle the proposal under the point; on empty ground, nothing. Where several lie
+   *  there (a crowd's pin stands for all of them, an object may stand on a path) each tap takes the next one not yet selected,
+   *  and once all are in it takes the first out (46). */
   function toggleAt(clientX: number, clientY: number): void {
     // a pin first, as a click does; a change to what is there is never one of several (the box leaves them out too)
     const pinned = pins.hitAt(clientX, clientY, lastPressTouch), onPin = pinned ? tool.subs.get(pinned) : undefined;
-    if (onPin) { if (!isChange(onPin)) tool.toggleSelected(onPin.id); return; }
+    if (onPin) {
+      if (isChange(onPin)) return;
+      const crowd = [onPin.id, ...pins.stackedWith(onPin.id)].filter((id) => { const s = tool.subs.get(id); return !!s && !isChange(s); });
+      tool.toggleIds(toggledByATap(crowd, tool.selectedIds()));
+      return;
+    }
     const p = ground.pick(clientX, clientY);
     if (!p) return;
-    const hit = drawingsUnder(clientX, clientY, p)[0];
-    if (hit) tool.toggleSelected(hit.id);
+    tool.toggleIds(toggledByATap(drawingsUnder(clientX, clientY, p).map((s) => s.id), tool.selectedIds()));
   }
   /** A line of mine to change within grabbing distance of a point (Draw path reshapes it rather than drawing over it). */
   function lineOfMineAt(p: Pick): Submission | null {
@@ -987,7 +995,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     const sel = tool.selected();
-    // Delete and Backspace take my + back (hidden, never deleted; Undo in the notice for 5 s), the same as the card's "−"
+    // Delete and Backspace take my + back (hidden, never deleted; Undo brings it back), the same as the card's "−"
     if ((ev.key === "Delete" || ev.key === "Backspace") && sel && tool.editable(sel)) { ev.preventDefault(); act(chrome!.withdrawSelected(), "Taking your + back"); }
   });
 
@@ -1100,7 +1108,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     },
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
-    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), joints: () => tool.joints(),
+    voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), downvoteNearby: (id) => tool.downvoteNearby(id), joints: () => tool.joints(),
     takeInstead: (mineId, targetId) => tool.takeInstead(mineId, targetId), dismissSuggestion: () => tool.dismissSuggestion(), nextSuggestion: () => tool.nextSuggestion(), outlineSuggested: (ids) => tool.outlineSuggested(ids),
     topMap: () => app.state.topMap, recomputeTopMap, me: () => me,
     setFlight(fly) { flyThere = fly; tool.setFlight(FEATURES.undoFlight ? fly : null); },

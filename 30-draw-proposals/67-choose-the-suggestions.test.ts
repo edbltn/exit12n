@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { chooseSuggestions, type SuggestionInput } from "./67-choose-the-suggestions";
 const first = () => 0;
-const make = (): SuggestionInput => ({ visible: [], areas: [], currentAreaIds: [], random: first, vote: vi.fn(), visitArea: vi.fn(), takeInstead: vi.fn(), link: vi.fn() });
+const make = (): SuggestionInput => ({ visible: [], areas: [], currentAreaIds: [], random: first, vote: vi.fn(), visitArea: vi.fn(), downvote: vi.fn(), link: vi.fn() });
 describe("chooseSuggestions", () => {
   it("draws the vote suggestion from what is in view, whatever its votes, including zero votes", async () => {
     const input = { ...make(), visible: [{ id: "a", name: "Bench", votes: 0 }, { id: "b", name: "Tree", votes: 3 }] };
@@ -72,37 +72,42 @@ describe("chooseSuggestions, the rest", () => {
     expect(title(126)).toBe("Move to a hotspot 130 m away");
     expect(title(1240)).toBe("Move to a hotspot 1.2 km away");
   });
-  it("offers linking then replacement in the same format with both directions in the card", async () => {
-    const input = { ...make(), nearby: { mineId: "mine", targetId: "theirs", targetName: "Bench", distanceM: 2, targetVotes: 0, identical: true } };
+  it("offers linking then downvoting in the same format with both directions in the card", async () => {
+    const input = { ...make(), nearby: { mineId: "mine", targetId: "theirs", targetName: "Bench", distanceM: 2, targetVotes: 0 } };
     const suggestions = chooseSuggestions(input);
-    expect(suggestions.map(s => s.kind)).toEqual(["link-my-vote", "vote-identical-instead"]);
+    expect(suggestions.map(s => s.kind)).toEqual(["link-my-vote", "downvote-nearby"]);
     expect(suggestions[0]?.body).toContain("Your vote here is only cast if that proposal wins");
     expect(suggestions[0]?.body).toContain("if yours wins, your vote is cast on that one too");
     for (const s of suggestions) { expect(s.title && s.body && s.actionLabel && s.id).toBeTruthy(); await s.run(); }
-    expect(input.link).toHaveBeenCalledWith("mine", "theirs"); expect(input.takeInstead).toHaveBeenCalledWith("mine", "theirs");
+    expect(input.link).toHaveBeenCalledWith("mine", "theirs"); expect(input.downvote).toHaveBeenCalledWith("theirs");
     expect(chooseSuggestions({ ...input, dismissedIds: suggestions.map(s => s.id) })).toEqual([]);
   });
 });
 
-describe("a nearby placement's offer (Eric, 11/21: \"I never get a suggestion to link a vote\")", () => {
-  const near = (identical: boolean) => ({ mineId: "mine", targetId: "other", targetName: "Add bench", distanceM: 3, targetVotes: 4, identical });
+describe("a nearby placement's two boxes (Eric, 11/21: \"I never get a suggestion to link a vote\"; \"two suggestion boxes\")", () => {
+  const near = { mineId: "mine", targetId: "other", targetName: "Add bench", distanceM: 3, targetVotes: 4 };
   const inView = [{ id: "a", name: "Tree", votes: 2 }];
-  it("shows the offer to link first, before taking the other's side instead and before any vote in view", () => {
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(true) }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-identical-instead", "vote-in-view"]);
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(false) }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-in-view"]);
+  it("gives the link, then the downvote, both before any vote in view", () => {
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near }).map((s) => s.kind)).toEqual(["link-my-vote", "downvote-nearby", "vote-in-view"]);
   });
-  it("says which proposal it is about before what linking means", () => {
-    const [s] = chooseSuggestions({ ...make(), nearby: near(false) });
-    expect(s?.body).toBe("Someone proposed a bench 3 m away, with 4 votes for it. Your vote here is only cast if that proposal wins; if yours wins, your vote is cast on that one too. Until then, your proposal can show 0 votes.");
-  });
-  it("links my vote and the other's through the link call, mine first", async () => {
-    const input = { ...make(), nearby: near(false) };
-    const [s] = chooseSuggestions(input); await s?.run();
+  it("links mine to the other (mine first); the downvote is on the other alone", async () => {
+    const input = { ...make(), nearby: near };
+    const [link, down] = chooseSuggestions(input);
+    await link?.run();
     expect(input.link).toHaveBeenCalledWith("mine", "other");
-    expect(input.takeInstead).not.toHaveBeenCalled();
+    expect(input.downvote).not.toHaveBeenCalled();
+    await down?.run();
+    expect(input.downvote).toHaveBeenCalledWith("other");
+    expect(input.link).toHaveBeenCalledTimes(1);
   });
-  it("is closed for that pair by its X (the dismissed id), and the rest follow", () => {
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(true), dismissedIds: ["link:mine:other"] }).map((s) => s.kind)).toEqual(["vote-identical-instead", "vote-in-view"]);
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near(false), dismissedIds: ["link:mine:other"] }).map((s) => s.kind)).toEqual(["vote-in-view"]);
+  it("says which proposal each is about, before what happens", () => {
+    const [link, down] = chooseSuggestions({ ...make(), nearby: near });
+    expect(link?.body).toBe("Someone proposed a bench 3 m away, with 4 votes for it. Your vote here is only cast if that proposal wins; if yours wins, your vote is cast on that one too. Until then, your proposal can show 0 votes.");
+    expect(down?.body).toBe("Someone proposed a bench 3 m away, with 4 votes for it. Your − goes on that proposal and it opens; yours stays as it is.");
+  });
+  it("closes each box on its own: the X of one (its dismissed id) leaves the other", () => {
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["link:mine:other"] }).map((s) => s.kind)).toEqual(["downvote-nearby", "vote-in-view"]);
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["downvote:mine:other"] }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-in-view"]);
+    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["link:mine:other", "downvote:mine:other"] }).map((s) => s.kind)).toEqual(["vote-in-view"]);
   });
 });
