@@ -48,11 +48,11 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .pane-row[data-kind] .trail { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); max-width: 50%; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pane-row[data-kind] .trail .value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-row[data-kind] .trail .unit { color: var(--ink-quiet); }
-.pane-row[data-kind] .go { width: 18px; height: 18px; color: var(--ink-quiet); }
+.pane-row[data-kind] .go { width: var(--bar-icon); height: var(--bar-icon); color: var(--ink-quiet); }
 .pane-row[data-kind][aria-current="true"] { background: none; }
 .pane-row[data-kind][aria-current="true"] .label { font-weight: var(--weight-strong); }
-.pane-row[data-kind]:focus-visible { outline: 1px solid var(--selection); outline-offset: -1px; }
-.pane-row[data-kind][disabled] { opacity: .4; }
+.pane-row[data-kind]:focus-visible { outline: 1px solid var(--ink-strong); outline-offset: -1px; }
+.pane-row[data-kind][disabled] { opacity: var(--dim); }
 /* value: a fact. Its label in a column, the value after it, strong, free to wrap; nothing to press */
 .pane-row[data-kind="value"] { align-items: baseline; padding-top: 5px; padding-bottom: 5px; }
 .pane-row[data-kind="value"] .key { flex: none; width: var(--pane-key, 9ch); color: var(--ink); }
@@ -76,29 +76,32 @@ button.pane-row[data-kind]:hover, label.pane-row[data-kind]:hover, .pane-row[dat
 .mark .cond-ring { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
 .pane-hint .swatch { width: 9px; height: 9px; margin: 0 6px 0 0; vertical-align: baseline; }
 
-/* ── controls: the only things with a line round them ── */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); box-sizing: border-box; min-height: var(--pane-row); padding: 0 var(--space-3); border: 1px solid var(--plate-line);
-  border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; white-space: nowrap; cursor: pointer; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* ── controls: the only things with a line round them. Every button is as high as the bar's (--bar-square, which the bar
+   publishes on the page's root; Eric, 11/21: "make the buttons the same size as the menu bar buttons"): one that holds an icon
+   alone is the square, one with words is as wide as its words and wraps before it is ever cut. One hover, one pressed look
+   (filled with the ink, as the bar's), one primary (the accent), one dim for what cannot be pressed. ── */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; box-sizing: border-box; min-width: var(--bar-square); max-width: 100%; min-height: var(--bar-square); padding: 0 var(--space-3);
+  border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; line-height: 1.2; text-align: center; cursor: pointer; }
+.btn:has(> svg:only-child) { width: var(--bar-square); height: var(--bar-square); padding: 0; }
 .btn[hidden] { display: none; }
+.btn:hover:not(:disabled), .icon-btn:hover:not(:disabled) { background: var(--hover-bg); }
+.btn:disabled, .icon-btn:disabled { opacity: var(--dim); cursor: default; }
 .btn.primary { border-color: var(--accent); color: var(--accent); }
-.btn[aria-expanded="true"], .btn[aria-pressed="true"] { border-color: var(--ink); }
+.btn[aria-expanded="true"], .btn[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 .btn.wide { width: 100%; }
-.pane-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
-.pane-actions .btn { flex: none; }
-/* every button of the proposal view is the bar's square (71 sets --bar-square on the bar, 81 hands it on to the window; 32 px until it does) */
-#rail[data-panel] :is(.pane-vote, .pane-actions) .btn { box-sizing: border-box; flex: none; width: var(--bar-square); min-width: var(--bar-square); height: var(--bar-square); min-height: 0; padding: 0; }
-#rail[data-panel] :is(.pane-vote, .pane-actions) .btn svg { width: var(--bar-icon); height: var(--bar-icon); }
+.pane-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+/* in the vote's row and a row of buttons none gives way to its neighbours */
+#rail[data-panel] :is(.pane-vote, .pane-actions) .btn { flex: none; }
 #card-details-button svg { transition: transform .15s; }
 #card-details-button[aria-expanded="true"] svg { transform: rotate(90deg); }
-.icon-btn { flex: none; display: inline-grid; place-items: center; width: var(--pane-row); height: var(--pane-row); padding: 0; border: 0; border-radius: var(--pane-radius); background: none; color: var(--ink); cursor: pointer; }
-.icon-btn svg, .pane-row[data-kind] .lead svg { width: 18px; height: 18px; }
-.icon-btn[disabled] { opacity: .3; }
+.icon-btn { flex: none; display: inline-grid; place-items: center; width: var(--bar-square); height: var(--bar-square); padding: 0; border: 0; border-radius: var(--pane-radius); background: none; color: var(--ink); cursor: pointer; }
+.pane-row[data-kind] .lead svg:not(.row-pin) { width: var(--bar-icon); height: var(--bar-icon); }
 .icon-btn:has(> .sw) { width: auto; padding: 0 0 0 var(--space-2); }
-.pane-field { flex: 1; min-width: 0; box-sizing: border-box; height: var(--pane-row); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; }
-textarea.pane-field { height: auto; padding: 6px var(--space-2); line-height: 1.45; resize: none; width: 100%; }
+.pane-field { flex: 1; min-width: 0; box-sizing: border-box; height: var(--bar-square); padding: 0 var(--space-2); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; }
+textarea.pane-field { height: auto; padding: var(--space-2); line-height: 1.4; resize: none; width: 100%; }
 /* the switch: drawn, never a tick, an eye or a checkbox */
 .sw { position: relative; flex: none; box-sizing: border-box; width: 36px; height: 20px; border: 1px solid var(--ink-quiet); border-radius: var(--pane-radius); }
-.sw::after { content: ""; position: absolute; top: 3px; left: 3px; box-sizing: border-box; width: 12px; height: 12px; border: 1px solid var(--ink-quiet); border-radius: 2px; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; box-sizing: border-box; width: 12px; height: 12px; border: 1px solid var(--ink-quiet); border-radius: 0; }
 [aria-pressed="true"] > .trail .sw, [aria-checked="true"] > .trail .sw, input:checked ~ .trail .sw, .icon-btn[aria-pressed="true"] > .sw { border-color: var(--ink-strong); }
 [aria-pressed="true"] > .trail .sw::after, [aria-checked="true"] > .trail .sw::after, input:checked ~ .trail .sw::after, .icon-btn[aria-pressed="true"] > .sw::after { left: 19px; border-color: var(--ink-strong); background: var(--ink-strong); }
 .pane-row[data-kind] input[type="checkbox"] { position: absolute; opacity: 0; pointer-events: none; }
@@ -107,18 +110,16 @@ textarea.pane-field { height: auto; padding: 6px var(--space-2); line-height: 1.
 .pane-choice .btn:first-child { border-radius: var(--pane-radius) 0 0 var(--pane-radius); }
 .pane-choice .btn:last-child { border-radius: 0 var(--pane-radius) var(--pane-radius) 0; }
 .pane-choice .btn + .btn { border-left: 0; }
-.pane-choice .btn[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.pane-choice .btn[aria-checked="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 .pane-stepper { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
 .pane-stepper .icon-btn { border: 1px solid var(--plate-line); }
 .pane-stepper { border: 0; margin: 0; font-size: inherit; }
 input[type="range"].slider { flex: 1; min-width: 0; margin: 0; accent-color: var(--ink-strong); }
-/* the vote: the view's primary action is +, the page's one accent */
+/* the vote: − count +. Its two colours are two tokens (--vote-for, --vote-against: + the page's one accent, − plain) */
 .pane-vote { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }   /* wraps only for the tally: the buttons are flex: none and stand first */
-.pane-vote .btn { flex: none; width: 56px; min-height: var(--control-height); padding: 0; }
-.pane-vote .btn svg { width: 20px; height: 20px; }
-.pane-vote .up { border-color: var(--accent); color: var(--accent); }
-.pane-vote .up[aria-pressed="true"] { background: var(--accent); color: var(--paper); }
-.pane-vote .down[aria-pressed="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
+.pane-vote .up { border-color: var(--vote-for); color: var(--vote-for); }
+.pane-vote .up[aria-pressed="true"] { background: var(--vote-for); border-color: var(--vote-for); color: var(--paper); }
+.pane-vote .down[aria-pressed="true"] { background: var(--vote-against); border-color: var(--vote-against); color: var(--paper); }
 .pane-vote .count { min-width: 3.2ch; text-align: center; font-size: var(--type-display); font-weight: var(--weight-strong); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
 .pane-vote .tally { flex: 1 1 max-content; margin-left: auto; font-size: var(--type-quiet); color: var(--ink-quiet); text-align: right; }
 a.link, .link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
@@ -136,27 +137,26 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
 }
 
 /* ── a proposal's view (30-draw-proposals/60's paneCardHtml) ── its fields are value rows whose controls keep the names
-   they had on the card of before; here they take the system's one control look. The vote's colours are in this one
-   place: − is plain, + is the view's primary action in the accent (say the word and the two colours come back here). */
+   they had on the card of before; here they take the system's one control look, as high as the bar's buttons. */
 #rail[data-panel] #draw-card { line-height: 1.4; }
 #rail[data-panel] #draw-card > .pane-lead { color: var(--ink); }
 #rail[data-panel] #draw-card .my-note { margin: var(--space-2) 0 0; font-size: var(--type-quiet); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .pane-row[data-kind="value"] .type-button, .pane-row[data-kind="value"] .textbtn, .pane-row[data-kind="value"] .seg, .pane-row[data-kind="value"] input[type="number"], .pane-row[data-kind="value"] input.name, .pane-row[data-kind="value"] textarea {
-  box-sizing: border-box; min-height: var(--pane-row); height: auto; border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; }
+  box-sizing: border-box; min-height: var(--bar-square); height: auto; border: 1px solid var(--plate-line); border-radius: var(--pane-radius); background: none; color: var(--ink-strong); font: inherit; }
 .pane-row[data-kind="value"] .type-button { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 0 var(--space-2); text-align: left; cursor: pointer; }
 .pane-row[data-kind="value"] .type-button .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-row[data-kind="value"] .textbtn { padding: 0 var(--space-3); cursor: pointer; }
 .pane-row[data-kind="value"] input.name, .pane-row[data-kind="value"] textarea { width: 100%; padding: 0 var(--space-2); }
-.pane-row[data-kind="value"] textarea { padding: 6px var(--space-2); line-height: 1.45; }
+.pane-row[data-kind="value"] textarea { padding: var(--space-2); line-height: 1.4; }
 .pane-row[data-kind="value"] input[type="number"] { width: 5.4em; padding: 0 var(--space-2); text-align: right; }
 .pane-row[data-kind="value"] .segs { display: flex; flex: 1; }
 .pane-row[data-kind="value"] .seg { flex: 1; padding: 0 var(--space-2); border-radius: 0; cursor: pointer; }
 .pane-row[data-kind="value"] .seg:first-child { border-radius: var(--pane-radius) 0 0 var(--pane-radius); }
 .pane-row[data-kind="value"] .seg:last-child { border-radius: 0 var(--pane-radius) var(--pane-radius) 0; }
 .pane-row[data-kind="value"] .seg + .seg { border-left: 0; }
-.pane-row[data-kind="value"] .seg[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.pane-row[data-kind="value"] .seg[aria-checked="true"] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
 .pane-row[data-kind="value"] input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--ink-strong); }
-.pane-row[data-kind="value"]:has(.type-button, .segs, input, textarea, .textbtn) { align-items: center; padding-top: 2px; padding-bottom: 2px; }
+.pane-row[data-kind="value"]:has(.type-button, .segs, input, textarea, .textbtn) { align-items: center; padding-top: 0; padding-bottom: 0; }
 .pane-row[data-kind="value"].note { align-items: baseline; }
 .pane-row[data-kind="value"] .val:has(> input[type="range"]), .pane-row[data-kind="value"] .val:has(> .grow) { display: flex; align-items: center; gap: var(--space-2); }
 .pane-row[data-kind="value"] .description { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -186,7 +186,7 @@ a.pane-row[data-kind]:hover { background: var(--hover-bg); }
 /* the list of every proposal is a section of Top proposals (55's proposalsPaneHtml); the menu's folded group it left is not drawn */
 #rail[data-panel] #view-proposals { display: none; }
 #panel-top > #view-proposals-list:not(:empty) { margin-top: var(--pane-gap); }
-.pane-row[data-kind].hidden-for-me .label { opacity: .45; }
+.pane-row[data-kind].hidden-for-me .label { color: var(--ink-quiet); }
 .pane-row-with-action > .icon-btn.eye { color: var(--ink-strong); }
 .pane-row-with-action > .icon-btn.eye[aria-pressed="true"] { color: var(--ink-quiet); }
 
@@ -195,7 +195,7 @@ a.pane-row[data-kind]:hover { background: var(--hover-bg); }
 .pane-slot:empty { display: none; }
 #rail[data-panel] .panel-body { padding-bottom: var(--space-1); }
 #rail[data-panel] .pane-head .icon-btn { color: var(--ink-strong); }
-#rail[data-panel] .admin-trash { width: var(--pane-row); height: var(--pane-row); color: var(--ink); }
+#rail[data-panel] .admin-trash { width: var(--bar-square); height: var(--bar-square); color: var(--ink); }
 /* a view about the app is as tall as what it holds (the sign-in view is two lines): the map keeps the rest */
 @media (min-width: 901px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"]) { height: auto; bottom: auto; } }
 @media (max-width: 900px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"])[data-detent] { height: auto; max-height: 70vh; } }

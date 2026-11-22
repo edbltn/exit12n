@@ -76,10 +76,10 @@ describe("the panes never scroll sideways", () => {
     expect(paneRule(".pane-lead")).toContain("overflow-wrap: anywhere");
     expect(paneRule(".pane-row[data-kind] .sub")).toContain("overflow-wrap: anywhere");
   });
-  it("a button is cut, never widened, by its words", () => {
+  it("a button is never wider than its row and never cut: its words wrap first (Eric, 11/21: buttons wide enough for their words)", () => {
     const r = paneRule(".btn");
     expect(r).toContain("max-width: 100%");
-    expect(r).toContain("min-width: 0");
+    expect(r).not.toMatch(/text-overflow:\s*ellipsis|white-space:\s*nowrap|overflow:\s*hidden/);
   });
 });
 
