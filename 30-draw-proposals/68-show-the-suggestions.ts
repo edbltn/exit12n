@@ -65,7 +65,7 @@ const CONTROL: Record<Suggestion["kind"], string> = { "vote-in-view": "suggest-p
 export const isNearby = (s: Suggestion) => s.kind === "vote-identical-instead" || s.kind === "link-my-vote";
 
 /** The strip's one suggestion: the first of what the chooser gave (a nearby proposal's answers come one after another, as
- *  each is closed). A vote reads "Vote on Tree" with + and −; a move "Move to Pier 12" with one button, Go; a nearby
+ *  each is closed). A vote reads "Vote on Tree" with + and −; a move "Move to a hotspot 120 m away" with one button, Go; a nearby
  *  proposal's answers keep their words and say what happens on a quiet second line (a placement's are announced to a screen
  *  reader as they come; the one that follows the camera is not, or every pan would speak). The X closes it. */
 export function suggestionsHtml(list: readonly Suggestion[]): string {

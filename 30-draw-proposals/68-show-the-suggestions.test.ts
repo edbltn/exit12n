@@ -52,7 +52,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     expect(input.currentAreaIds).toEqual(["here"]);
     expect(input.areas.map((a) => a.id)).toEqual(["here", "far", "near"]);
     const [first, ...rest] = chooseSuggestions({ ...input, ...noop });
-    expect(first).toMatchObject({ id: "area:near", kind: "go-elsewhere", title: "Move to an area 240 m away", proposalIds: ["d"] });
+    expect(first).toMatchObject({ id: "area:near", kind: "go-elsewhere", title: "Move to a hotspot 240 m away", proposalIds: ["d"] });
     expect(rest).toEqual([]);
   });
   it("passes on the nearby proposal a placement found, and what I closed", () => {

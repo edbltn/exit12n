@@ -1,6 +1,6 @@
 // Choose the next useful action from viewport proposals, the areas that hold proposals and a nearby placement. Pure.
 import type { Suggestion } from "./66-word-a-suggestion";
-import { suggestionWords, linkedVoteWords } from "./63-suggest-instead";
+import { suggestionWords, linkedVoteWords, farDistanceWords } from "./63-suggest-instead";
 
 export interface SuggestionInput {
   /** Only proposals actually in the viewport, with the top map's displayed counts when available. */
@@ -34,7 +34,7 @@ export function chooseSuggestions(input: SuggestionInput): Suggestion[] {
   if (pick) push({ id: `vote:${pick.id}`, kind: "vote-in-view", name: pick.name, votes: pick.votes, title: `Vote on ${pick.name}`, body: "A proposal in view that you have not voted on. + backs it, − is against it.", actionLabel: "Add my vote", proposalIds: [pick.id], run: () => input.vote(pick.id, 1), against: () => input.vote(pick.id, -1), ...(input.locate ? { locate: () => input.locate!(pick.id) } : {}) });
   else if (!input.visible.length) {
     const area = [...input.areas].filter(a => a.proposalIds.length && !input.currentAreaIds.includes(a.id) && !dismissed.has(`area:${a.id}`)).sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id))[0];
-    if (area) push({ id: `area:${area.id}`, kind: "go-elsewhere", name: area.name, title: `Move to ${area.name}`, body: "There are no proposals in view. Move to another part of the map where neighbours have proposed changes.", actionLabel: "Go there", proposalIds: [...area.proposalIds], run: () => input.visitArea(area.id) });
+    if (area) push({ id: `area:${area.id}`, kind: "go-elsewhere", name: area.name, title: `Move to a hotspot ${farDistanceWords(area.distanceM)} away`, body: "There are no proposals in view. Move to another part of the map where neighbours have proposed changes.", actionLabel: "Go there", proposalIds: [...area.proposalIds], run: () => input.visitArea(area.id) });
   }
   const n = input.nearby;
   if (n) {

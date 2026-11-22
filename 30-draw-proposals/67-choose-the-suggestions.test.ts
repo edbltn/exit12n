@@ -53,8 +53,14 @@ describe("the vote suggestion is drawn at random (Eric, 11/21: \"If it's a vote 
 describe("chooseSuggestions, the rest", () => {
   it("visits a different proposal-bearing indexed area only when none is visible", async () => {
     const input = { ...make(), currentAreaIds: ["here"], areas: [{ id: "here", name: "Here", proposalIds: ["a"], distanceM: 0 }, { id: "empty", name: "Empty", proposalIds: [], distanceM: 1 }, { id: "next", name: "Next", proposalIds: ["b"], distanceM: 20 }] };
-    const [s] = chooseSuggestions(input); expect(s?.kind).toBe("go-elsewhere"); expect(s?.against).toBeUndefined(); expect(s).toMatchObject({ name: "Next", title: "Move to Next" }); await s?.run(); expect(input.visitArea).toHaveBeenCalledWith("next");
+    const [s] = chooseSuggestions(input); expect(s?.kind).toBe("go-elsewhere"); expect(s?.against).toBeUndefined(); expect(s).toMatchObject({ name: "Next", title: "Move to a hotspot 20 m away" }); await s?.run(); expect(input.visitArea).toHaveBeenCalledWith("next");
     expect(chooseSuggestions({ ...input, visible: [{ id: "a", name: "A", votes: 1, alreadyVoted: true }] })).toEqual([]);
+  });
+  it("words the move by its distance: to 10 m under a km, in km above", () => {
+    const title = (distanceM: number) => chooseSuggestions({ ...make(), currentAreaIds: [], areas: [{ id: "n", name: "Next", proposalIds: ["b"], distanceM }] })[0]?.title;
+    expect(title(40)).toBe("Move to a hotspot 40 m away");
+    expect(title(126)).toBe("Move to a hotspot 130 m away");
+    expect(title(1240)).toBe("Move to a hotspot 1.2 km away");
   });
   it("offers replacement then linking in the same format with both directions in the card", async () => {
     const input = { ...make(), nearby: { mineId: "mine", targetId: "theirs", targetName: "Bench", distanceM: 2, targetVotes: 0, identical: true } };

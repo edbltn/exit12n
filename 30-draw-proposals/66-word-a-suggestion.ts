@@ -5,7 +5,7 @@ export interface Suggestion {
   kind: "vote-in-view" | "go-elsewhere" | "vote-identical-instead" | "link-my-vote";
   /** The proposal's or the place's own name (Eric, 2026-11-21: "Vote on XYZ", "Move to XYZ"). */
   name: string;
-  /** One short line: what to do ("Vote on Tree", "Move to Pier 12"). */
+  /** One short line: what to do ("Vote on Tree", "Move to a hotspot 120 m away"). */
   title: string;
   /** One or two plain sentences: what happens if you do. */
   body: string;

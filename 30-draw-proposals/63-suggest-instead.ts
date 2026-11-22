@@ -17,6 +17,12 @@ function proposedThing(name: string): string {
   return /^(stairs|steps)$/i.test(thing) ? thing : withArticle(thing);
 }
 
+/** A far distance in words: to 10 m under a kilometre ("120 m"), in km above ("1.2 km"). */
+export function farDistanceWords(m: number): string {
+  const tens = Math.max(10, Math.round(m / 10) * 10);
+  return tens < 1000 ? `${tens} m` : `${(Math.round(m / 100) / 10).toFixed(1)} km`;
+}
+
 /** "Someone proposed a bench 3 m away, with 4 votes for it." */
 export function suggestionWords(f: SuggestionFacts): string {
   const where = f.distanceM < 1 ? "right there" : `${Math.round(f.distanceM)} m away`;
