@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_TYPES, asShown, isOneSize, placeable, sizeLimitsOf, withinLimits } from "./10-define-proposal-types";
-import { DRAPED, DRAPE_LIFT_M, MODELS, ModelKit, PAD_ORDER, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
+import { DRAPED, DRAPE_LIFT_M, MODELS, ModelKit, streetTrees, PAD_ORDER, WHITE_GHOST, drapeOrder, laneStrip, lanePaint, normalise, pointObject, restyle, softGround, stackDraped } from "./15-model-each-proposal";
 import { STREETS_ORDER } from "@show-the-ground/44-lay-the-streets";
 
 const dir = fileURLToPath(new URL("./models/", import.meta.url));
@@ -430,6 +430,14 @@ describe("a tree-lined street's trees as the map's: instanced in chunks, each ch
       trees += counts[0]![0]!;
     }
     expect(trees).toBe(Math.floor((400 - 4) / 9) + 1);
+  });
+  it("lets the parts of a level that stand alike share one matrix buffer", () => {
+    const kit = new ModelKit(); kit.onError = () => {};
+    const made = () => { const g = new Group(); g.add(new Mesh(new BoxGeometry(1, 2, 1), new MeshLambertMaterial()), new Mesh(new BoxGeometry(0.2, 1, 0.2), new MeshLambertMaterial())); return g; };
+    kit.get = () => made();
+    const lod = streetTrees(kit, [[0, 0, 0], [9, 0, 0], [18, 0, 0]], 5)![0] as LOD;
+    const parts = lod.levels[0]!.object.children as InstancedMesh[];
+    expect(parts[1]!.instanceMatrix).toBe(parts[0]!.instanceMatrix);
   });
   it("stands each tree where it stood before, at its crown's size", () => {
     const g = laneStrip(kitWithTrees(), coords, 1.5, "add-tree-lined-street", "#3a7");

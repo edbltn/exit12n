@@ -137,6 +137,12 @@ export function streetTrees(kit: ModelKit, at: readonly XYZ[], crownM: number): 
         model.updateMatrixWorld(true);
         meshes.forEach((m, k) => parts[k]!.setMatrixAt(i, m.matrixWorld));
       });
+      // parts that stand alike in the model (most do) share one matrix buffer: one upload for the level, not one per part
+      const same = (a: Float32Array, b: Float32Array) => a.every((v, i) => Math.abs(v - b[i]!) < 1e-6);
+      for (let k = 1; k < parts.length; k++) {
+        const first = parts.slice(0, k).find((q) => same(q.instanceMatrix.array as Float32Array, parts[k]!.instanceMatrix.array as Float32Array));
+        if (first) parts[k]!.instanceMatrix = first.instanceMatrix;
+      }
       const level = new Group();
       for (const inst of parts) { inst.instanceMatrix.needsUpdate = true; inst.computeBoundingBox(); inst.computeBoundingSphere(); level.add(inst); }
       lod.addLevel(level, d, TREE_LOD.hysteresis);
