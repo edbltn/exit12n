@@ -307,7 +307,7 @@ function followTheKeyboard(): void {
   const set = (ev?: Event): void => {
     const typing = document.activeElement instanceof HTMLElement && !!document.activeElement.closest(SHEETS);
     const now = typing ? keyboardInset(window.innerHeight, view.height, view.offsetTop, view.scale) : 0;
-    if (now === last) { if (now && ev?.type === "focusin") bringIntoView(); return; }   // another field, the same keyboard: it is brought into view too
+    if (now === last) { if (now && (ev?.type === "focusin" || ev?.type === "resize")) bringIntoView(); return; }   // another field, or the window resized under the same keyboard: the field is brought into view again
     last = now;
     const root = document.documentElement;
     root.style.setProperty("--keyboard", `${now}px`);
