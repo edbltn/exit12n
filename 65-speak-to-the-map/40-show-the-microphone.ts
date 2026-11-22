@@ -183,7 +183,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     confirm.hidden = cancel.hidden = v.state !== "confirm";
     if (v.state === "said") clearTimer = setTimeout(() => flow.idle(), LINE_MS);
   };
-  const flow = new VoiceFlow({ actions, decide: (q, choices) => askForADecision(q, choices), findPlace: (q, near, walk) => askForAPlace(q, AREA_KEY, near, { walk }), findRoute: (from, to, near) => askForRouteEnds(from, to, AREA_KEY, near), show, turns });
+  const flow = new VoiceFlow({ actions, decide: (q, choices, context) => askForADecision(q, choices, { context }), findPlace: (q, near, walk) => askForAPlace(q, AREA_KEY, near, { walk }), findRoute: (from, to, near) => askForRouteEnds(from, to, AREA_KEY, near), show, turns });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();

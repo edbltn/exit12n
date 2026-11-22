@@ -5,7 +5,7 @@
 // (the bench by the 96th Street steps) is where the camera goes, or where a new proposal said with it is put.
 import { listTheActions, namesOf, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
 import type { Decided, FoundPlace, FoundRoute, Spot } from "./20-ask-for-a-decision";
-import { ADDING, noteOf, splitTheLine, splitRouteLine, startsWithType, type SplitRoute } from "./22-split-the-line";
+import { ADDING, COMMAND_START, noteOf, splitTheLine, splitRouteLine, splitWholeLength, startsWithType, type SplitRoute } from "./22-split-the-line";
 import { sayHere, type Here } from "./24-find-where-here-is";
 import type { DecideChoice } from "./10-list-the-actions";
 import { TYPES_BY_ID, MENU_IS_LIMITED, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
@@ -15,6 +15,29 @@ import type { Input, Source, Turn } from "./35-record-each-turn";
 export { ADDING };
 
 const describesPath = (thing: string): boolean => typesOfKind("line").some((t) => startsWithType(thing, namesOf(t.id)));
+
+/** The one kind of path the words name outright ("I want a bike path", "make a cycle path", "a protected bike lane"):
+ *  the type whose longest spoken name the words start with; null when none, or two tie. The words said outright stand
+ *  over an unsure model (Eric, 11/22: "bike path" got 0.124 from the model and the page refused a path it had read). */
+export function pathTypeSaid(thing: string): string | null {
+  const named = typesOfKind("line").map((t) => ({ id: t.id, len: Math.max(0, ...namesOf(t.id).filter((n) => startsWithType(thing, [n])).map((n) => n.length)) }))
+    .filter((t) => t.len > 0).sort((a, b) => b.len - a.len);
+  return named.length && (named.length === 1 || named[0]!.len > named[1]!.len) ? named[0]!.id : null;
+}
+
+/** The recent voice conversation the model hears, and a later line may finish (Eric, 11/22: "a bike path" in one turn,
+ *  "the whole length" in the next): at most this many turns, none older than this, cleared once a write is confirmed. */
+export const CONVERSATION_TURNS = 4;
+export const CONVERSATION_MS = 180_000;
+/** One turn of it: what was decided (a joined line's whole words), what the map answered, and whether it asked for more. */
+interface SaidTurn { said: string; at: number; answer: string; open: boolean }
+
+/** A line that carries on an unfinished request rather than making a new one: the whole length, or ends and places
+ *  that begin with their joining word ("to the top", "from the bottom of the ramp", "by the tennis courts"). */
+export function carriesOn(said: string): boolean {
+  if (ADDING.test(said) || COMMAND_START.test(said)) return false;
+  return !!splitWholeLength(said) || /^(?:and\s+)?(?:from|between|to|along|across|down|up|near|by|next to|beside|behind|in front of|at|on|in|around|through|over)\b/i.test(said.trim());
+}
 
 /** What the map does for voice; 05-start-the-app.ts fills it from the steps. */
 export interface VoiceActions {
@@ -78,6 +101,7 @@ interface Pending { route?: { from: [number, number]; to: [number, number] }; ac
 
 export class VoiceFlow {
   private pending: Pending | null = null;
+  private recent: SaidTurn[] = [];
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   /** The record of the turn that is waiting for its tap (35): the tap, the cancel or the lapse settles it. */
   private pendingTurn: Turn | null = null;
@@ -87,7 +111,8 @@ export class VoiceFlow {
 
   constructor(private readonly deps: {
     actions: VoiceActions;
-    decide(question: string, choices: readonly DecideChoice[]): Promise<Decided>;
+    /** `context`: the recent conversation, oldest first, for the model (empty when there is none). */
+    decide(question: string, choices: readonly DecideChoice[], context?: string): Promise<Decided>;
     /** The place the words describe, in the area's voice index; `walk` false: the free local steps only. Absent, no
      *  place is looked up. */
     findPlace?(question: string, near: [number, number] | null, walk: boolean): Promise<FoundPlace>;
@@ -95,7 +120,26 @@ export class VoiceFlow {
     show(v: VoiceView): void;
     /** The voice log (35): a record for each line heard. Absent, nothing is recorded. */
     turns?: { begin(input: Input): Turn };
+    /** The clock for the conversation's bound (tests). */
+    now?: () => number;
   }) {}
+
+  /** The recent conversation as it stands: within its bound of turns and time. */
+  private conversation(): SaidTurn[] {
+    const t = (this.deps.now ?? Date.now)();
+    this.recent = this.recent.filter((r) => t - r.at <= CONVERSATION_MS).slice(-CONVERSATION_TURNS);
+    return [...this.recent];
+  }
+
+  /** The words of this turn sent with each decision: the earlier turns, never the line itself. */
+  private context = "";
+
+  /** Keep a turn for the conversation: open when it asked for more of a new proposal or path (a question, a missing end). */
+  private remember(said: string, o: Outcome): void {
+    const open = (o.did === "refused" || o.did === "asked" || o.did === "not-understood") && (o.action?.kind === "add" || !!pathTypeSaid(splitRouteLine(said)?.thing ?? said));
+    this.recent.push({ said, at: (this.deps.now ?? Date.now)(), answer: o.did === "done" ? "" : this.view.line, open });
+    this.conversation();
+  }
 
   private set(v: Partial<VoiceView>): void {
     this.view = { ...this.view, ...v };
@@ -129,8 +173,21 @@ export class VoiceFlow {
   async heard(text: string, turn: Turn | null = this.deps.turns?.begin("injected") ?? null): Promise<Outcome> {
     const said = text.trim();
     if (turn && !turn.record.heard) turn.final(said);
-    const got = await this.decideAndAct(said, turn);
+    const earlier = this.conversation();
+    this.context = earlier.map((t) => `“${t.said.slice(0, 200)}” → ${t.answer.slice(0, 160) || "done"}`).join("\n");
+    if (this.context) this.context = "Earlier in this voice conversation, oldest first:\n" + this.context;
+    // a line that finishes an unfinished request is decided with it: "add a bike path", then "the whole length"
+    const open = [...earlier].reverse().find((t) => t.open) ?? null;
+    let line = open && carriesOn(said) ? `${open.said} ${said}` : said;
+    let got = await this.decideAndAct(line, turn);
+    if (open && line === said && got.outcome.did === "not-understood" && !got.superseded && !COMMAND_START.test(said)) {
+      line = `${open.said} ${said}`; // not understood alone: it may still finish what was asked before
+      const again = await this.decideAndAct(line, turn);
+      if (again.outcome.did !== "not-understood") got = again; else line = said;
+    }
+    if (line !== said && open) open.open = false; // carried on: the joined line is the request now
     const o = got.outcome;
+    if (!got.superseded) this.remember(line, o);
     const asked = o.did === "asked";
     if (asked) this.pendingTurn = turn;
     // a line a newer one overtook did nothing and showed nothing of its own
@@ -170,11 +227,13 @@ export class VoiceFlow {
       // the place words found nothing: the whole line may still be a name ("the bench by the 96th Street steps")
       return f.status === "none" && placeText !== said ? await find(said, near, false) : f;
     };
-    let [[d, decideMs], looked] = await Promise.all([timed(this.deps.decide(thingText, list.choices)), find ? timed(looking()) : Promise.resolve(null)]);
+    let [[d, decideMs], looked] = await Promise.all([timed(this.deps.decide(thingText, list.choices, this.context)), find ? timed(looking()) : Promise.resolve(null)]);
     let action = d.action ? list.actionOf(d.action) ?? null : null;
     if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
+    const pathNamed = action ? null : pathTypeSaid(thingText); // "build a bike path": a path said outright, the endpoint unsure
+    if (pathNamed) action = list.actionOf(`add:${pathNamed}`) ?? null;
     if (split.where && action?.kind !== "add") { // the thing alone was not an addition: the whole line may be something else
-      const [again, againMs] = await timed(this.deps.decide(said, list.choices));
+      const [again, againMs] = await timed(this.deps.decide(said, list.choices, this.context));
       const other = again.action ? list.actionOf(again.action) ?? null : null;
       if (other && again.confidence >= MIN_ACT_CONFIDENCE) { d = again; decideMs = againMs; action = other; }
     }
@@ -196,7 +255,7 @@ export class VoiceFlow {
     }
     // A path without two endpoint descriptions can never fall through to point placement.
     if (action?.kind === "add" && TYPES_BY_ID.get(action.typeId)?.kind === "line") {
-      this.set({ state: "said", line: "Where should the path start and end? Say from one place to another." });
+      this.set({ state: "said", line: `Where should the ${action.name} run? Say from one place to another, or the whole length.` });
       return { outcome: { did: "refused", action, by: d.by } };
     }
     const target = found ? targetOf(found) : null;
@@ -255,11 +314,15 @@ export class VoiceFlow {
 
   private async askForPath(route: SplitRoute, list: ReturnType<typeof listTheActions>, turn: Turn | null, mine: number, said: string): Promise<{ outcome: Outcome; superseded?: boolean; source?: Source; noted?: boolean }> {
     const started = performance.now();
+    const nothing: Decided = { action: null, confidence: 0, by: "local", cached: false };
     const [d, found] = await Promise.all([
-      this.deps.decide(route.thing, list.choices),
-      route.from && route.to && this.deps.findRoute ? this.deps.findRoute(route.from, route.to, this.deps.actions.focus?.() ?? null) : Promise.resolve(null),
+      route.thing ? this.deps.decide(route.thing, list.choices, this.context) : Promise.resolve(nothing),
+      route.thing && route.from && route.to && this.deps.findRoute ? this.deps.findRoute(route.from, route.to, this.deps.actions.focus?.() ?? null) : Promise.resolve(null),
     ]);
-    const action = d.action && d.confidence >= MIN_ACT_CONFIDENCE ? list.actionOf(d.action) ?? null : null;
+    const decided = d.action && d.confidence >= MIN_ACT_CONFIDENCE ? list.actionOf(d.action) ?? null : null;
+    // the kind of path the words name outright goes before the endpoint's pick (the model's, when it was unsure)
+    const named = pathTypeSaid(route.thing);
+    const action = (named ? list.actionOf(`add:${named}`) : null) ?? decided;
     turn?.decided(d, performance.now() - started);
     if (mine !== this.latest) return { outcome: { did: "not-understood", action: null, by: d.by }, superseded: true };
     const refuse = (line: string) => {
@@ -269,8 +332,8 @@ export class VoiceFlow {
     // A point can describe its material or a position between places. Its decoded kind,
     // rather than an ever-growing list of words before "from", selects the ordinary flow.
     if (action?.kind === "add" && TYPES_BY_ID.get(action.typeId)?.kind === "point" && !describesPath(route.thing)) return this.decideAndAct(said, turn, false);
-    if (action?.kind !== "add" || TYPES_BY_ID.get(action.typeId)?.kind !== "line") return refuse("Which kind of path should connect those places?");
-    if (!route.from || !route.to) return refuse("Where should the path start and end? Say from one place to another.");
+    if (action?.kind !== "add" || TYPES_BY_ID.get(action.typeId)?.kind !== "line") return refuse(route.thing ? "Which kind of path should connect those places? Say bike lane, footpath, boardwalk ..." : "Which kind of path should run there? Say bike lane, footpath, boardwalk ...");
+    if (!route.from || !route.to) return refuse(`From ${route.from || route.to || "where"} to where? Say the other end, or the whole length.`);
     if (!this.deps.actions.startPath) return refuse("Paths are not available on this map.");
     if (!found || found.status !== "route" || !found.from || !found.to || found.confidence < MIN_PLACE_CONFIDENCE) return refuse(found?.message ?? "Could not find both path ends. Please name the start and end.");
     const from: [number, number] = [found.from.x, found.from.y], to: [number, number] = [found.to.x, found.to.y];
@@ -320,6 +383,7 @@ export class VoiceFlow {
       void turn?.confirm("failed", this.view.line);
       return false;
     }
+    this.recent = []; // the request is finished: what was said before it is no part of the next one
     // it is down, and the card or the object shows it: only what he could not see (the edge it was put at) is said
     if (p.after) this.set({ state: "said", line: p.after }); else this.done();
     void turn?.confirm("confirmed", this.view.line);

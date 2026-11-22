@@ -24,7 +24,7 @@ describe("the fast lane's environments", () => {
   it("are Riverside as it was, Exit 12N's staging (its branch, the light gate) and Exit 12N itself (main, only on a go)", () => {
     expect(lane.envs.riverside).toEqual({ folder: "riverside", area: "riverside-85-120", apiService: "exit12n-api-riverside", voiceLog: true });
     expect(lane.envs.staging).toEqual({ folder: "exit12n-staging", area: "", apiService: "exit12n-api-staging", voiceLog: true, branch: "staging", gate: "light", site: "newer" });
-    expect(lane.envs.production).toEqual({ folder: "exit12n", area: "", apiService: "exit12n-api", voiceLog: false, branch: "main", confirm: true, site: "newer" });
+    expect(lane.envs.production).toEqual({ folder: "exit12n", area: "", apiService: "exit12n-api", voiceLog: true, branch: "main", confirm: true, site: "newer" });
   });
   it("leave production guarded: no entry that serves /exit12n/ or exit12n-api ships without a go", () => {
     for (const [env, e] of Object.entries(lane.envs)) if (e.folder === "exit12n" || e.apiService === "exit12n-api") expect(e.confirm, env).toBe(true);

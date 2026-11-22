@@ -43,7 +43,7 @@ while [ $# -gt 0 ]; do
 done
 case "$ENVIRONMENT" in
   # VOICE_LOG: whether the API keeps the voice log (54-keep-the-voice-log.py); off unless an environment turns it on
-  production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api VOICE_LOG=off ;;
+  production) NAME=exit12n DB=exit12n APP_ENV=prod MAX=3 DEFAULT_SERVICE=exit12n-api VOICE_LOG=on ;;
   staging) NAME=exit12n-staging DB=exit12n_staging APP_ENV=staging MAX=2 DEFAULT_SERVICE=exit12n-api-staging VOICE_LOG=on ;;
   # the Riverside Park prototype: its own service, database, user and secrets; EXIT12N_AREA turns on its photos (kept in its
   # Postgres) and its data folder; at most 2 instances

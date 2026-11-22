@@ -3,7 +3,7 @@
 heard, what the voice index and the decision endpoint made of it, what the app did, how long each step took, and which
 build of the page and of the API were running.
 
-The log is off unless the environment turns it on (EXIT12N_VOICE_LOG=on: Riverside and staging); where it is off both
+The log is off unless the environment turns it on (EXIT12N_VOICE_LOG=on: Riverside, staging and production); where it is off both
 routes answer 404, nothing is kept, and /api/health says so.
 
 POST /api/voice/log takes writes only, from the pages the API allows (the same Origin rule as /api/decide). The body is
@@ -48,8 +48,8 @@ router = APIRouter(prefix="/api")
 
 
 def is_on(env: Any = os.environ) -> bool:
-    """Whether this environment keeps a voice log: only where the deploy says EXIT12N_VOICE_LOG=on (Riverside and
-    staging; 70-deploy-the-prototype). Everywhere else both routes answer 404 and nothing is kept; the table may exist."""
+    """Whether this environment keeps a voice log: only where the deploy says EXIT12N_VOICE_LOG=on (Riverside,
+    staging and production; 70-deploy-the-prototype). Everywhere else both routes answer 404 and nothing is kept; the table may exist."""
     return env.get("EXIT12N_VOICE_LOG", "") == "on"
 
 Id = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{11,63}$")  # a random id the page made: a turn's, a page load's, a device's

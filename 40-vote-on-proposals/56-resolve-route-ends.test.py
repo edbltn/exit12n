@@ -139,3 +139,44 @@ def test_disconnected_parts_have_no_invented_start_end_order():
 def test_unsupported_relations_do_not_silently_become_feature_anchor(start):
     out = resolve(start, 'top of exit 12n')
     assert out['status'] == 'none' and out['from'] is None and out['to'] is None
+
+
+# Eric, 11/22: "a bike path running the whole length" and its kin found no ends (route confidence 0 twice). The whole
+# length is the full length of the road or strip in view, or of the one named; its two ends, never a guess between two.
+RAMP_VIEW = [-282.8, -417.02]  # the camera's focus on the middle of the off-ramp
+
+
+@pytest.mark.parametrize('a, b', [('the whole length', 'the whole length'), ('one end', 'the other end'),
+                                  ('one end', 'the other'), ('start', 'finish'), ('the beginning', 'the end'),
+                                  ('end', 'end')])
+def test_the_whole_length_is_the_strip_in_view_end_to_end(a, b):
+    out = resolve(a, b, near=RAMP_VIEW)
+    assert out['status'] == 'route', out
+    assert {(out['from']['x'], out['from']['y']), (out['to']['x'], out['to']['y'])} == {(-521.1, -789.1), (-24.2, -15.8)}
+    assert out['from']['id'] == out['to']['id'] == 'osm-way:5669370'
+
+
+def test_the_whole_length_of_a_named_road_needs_no_view():
+    out = resolve('the whole length of exit 12n', 'the whole length')
+    assert out['status'] == 'route', out
+    assert [out['from'][k] for k in ('x', 'y')] == [-521.1, -789.1]
+    assert [out['to'][k] for k in ('x', 'y')] == [-24.2, -15.8]
+
+
+def test_the_whole_length_of_a_road_without_a_start_runs_along_its_longer_axis():
+    index = {'features': [{'id': 'split', 'label': 'Split Walk', 'kind': 'path', 'geometry': 'line',
+                           'parts': [[[0, 0], [1, 40]], [[2, 60], [3, 200]]], 'x': 0, 'y': 0}]}
+    out = rr.resolve_pair(index, 'the whole length', 'the whole length', near=[1, 50])
+    assert out['status'] == 'route', out
+    assert [out['from'][k] for k in ('x', 'y')] == [0, 0] and [out['to'][k] for k in ('x', 'y')] == [3, 200]
+
+
+def test_the_whole_length_asks_which_road_when_none_or_two_are_in_view():
+    assert resolve('the whole length', 'the whole length')['status'] != 'route'  # no view: which road?
+    assert 'road' in resolve('the whole length', 'the whole length')['message'].lower()
+    far = resolve('one end', 'the other end', near=[5000, 5000])
+    assert far['status'] != 'route' and far['from'] is None and 'road' in far['message'].lower()
+    cross = {'features': [{'id': f, 'label': f, 'kind': 'street', 'geometry': 'line', 'parts': [p], 'x': 0, 'y': 0}
+                          for f, p in [('A St', [[-100, 0], [100, 0]]), ('B Ave', [[0, -100], [0, 100]])]]}
+    tie = rr.resolve_pair(cross, 'the whole length', 'the whole length', near=[0, 0])
+    assert tie['status'] == 'ambiguous' and 'A St' in tie['message'] and 'B Ave' in tie['message']

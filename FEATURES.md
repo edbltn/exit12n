@@ -172,6 +172,7 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
 
 ## Paths
 - Spoken paths from two named or relative endpoints (11/18): paired map-derived place resolution, one Confirm, a surface-constrained curve and two editable end waypoints; failed/ambiguous ends place nothing. done; staging verified, shipped through PR #23. Verify: check 83; unit tests beside the voice flow, endpoint resolver and surface router. Riverside keeps its restricted point menu.
+- Every voice request like Eric's succeeds (11/22: six tries on exit12n.org placed nothing): a path along "the whole length" (said alone, as both ends, or with the road named) runs end to end along the road or strip in view, or asks which road; a kind of path said outright stands over an unsure model, and the endpoint's voice index of kinds answers it before the model; a missing end asks for it; the last four turns within three minutes go to the model and a later line ("the whole length", "to the top") finishes an unfinished request, cleared once a write is confirmed; the voice log is on for exit12n.org with Riverside's sentence. in progress (branch voicefix-2026-11-22). Verify: say or type "a bike path running the whole length" with the ramp in view, then Confirm; then "add a bike path" and "the whole length" as two turns; `/api/health` says `"voiceLog": true`; unit tests beside the voice flow, the line splitter, the route resolver and the decision endpoint.
 - Press-and-drag draws along the terrain's shortest path; drag the body to reshape; two points make it votable;
   route presets with icons; hover state; kites while dragging (10/23 notes, 10/24). done, live.
 - A reshape never ends in "the path width or endpoint does not fit the permitted surface" (Eric, 11/21: "this error
@@ -478,6 +479,11 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   always asking Clef, at $0.05 to $0.10 per 1,000 decisions against $1.60, 62% to 80% answered without a model in
   about a millisecond. done. Verify: `.venv/bin/python 65-speak-to-the-map/70-measure-the-decisions.py` (with the
   token for the model rows). Production has no Workers AI credential yet, so it answers from the local match.
+- "A voice index over the object kinds and path kinds ... 'bike path' -> the bike lane kind" (Eric, 11/22): the kinds as data, for the decision model to traverse instead of guessing from raw words
+  (`40-vote-on-proposals/58-voice-kinds.json`, read by `58-find-the-kind-said.py`): 17 families (seating, greening, play and sport, paths for walking, for cycling, for transit, removals, ...), every kind of the catalogue under them with the ways people say it,
+  `resolve(words)` to ranked kinds with a score and the path from the root (plurals, articles and hyphens by rule; words that fit two kinds come back together with the question to ask; "close the road", "no cars" and
+  "pedestrianize" are the road removal; "a bike path running the whole length" is the bike lane kind and leaves "the whole length" to the caller) and `outline()`, the compact text the model reads. A test fails when the catalogue gains a kind the file lacks.
+  Not wired to `/api/decide` here: x12-voicefix does that. done (branch voice-index-2026-11-22). Verify: `pytest 40-vote-on-proposals/58-find-the-kind-said.test.py`.
 
 ## The 11/19 round: one panel, phases, joint votes, accounts (on staging; production waits for Eric's "ship it")
 The plan, contract and results are in the shepherd's state folder (exit12n-panel/plan.md, contract.md, results-i.md,

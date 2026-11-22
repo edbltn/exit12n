@@ -259,6 +259,20 @@ describe("VoiceFlow, with the voice log", () => {
     return { flow, sent, log, settle };
   }
 
+  it("records each turn of a path said over two turns, with the words heard and what was decided (Eric, 11/22)", async () => {
+    const { flow, sent, settle } = await logged({ action: "add:add-bike-lane", confidence: 0.739, by: "local" });
+    (flow as unknown as { deps: { actions: VoiceActions; findRoute: unknown } }).deps.actions.startPath = async () => {};
+    (flow as unknown as { deps: { findRoute: unknown } }).deps.findRoute = async () => ({ status: "route", from: { id: "r", label: "start of R", kind: "ramp", x: 0, y: 0 }, to: { id: "r", label: "end of R", kind: "ramp", x: 90, y: 0 }, confidence: 0.9, by: "local" });
+    await flow.heard("add a bike path");
+    await flow.heard("the whole length");
+    expect(await flow.confirm()).toBe(true);
+    await settle();
+    const turns = [...new Map(sent.map((r) => [r.id, r])).values()];
+    expect(turns.map((r) => r.heard)).toEqual(["add a bike path", "the whole length"]);
+    expect(turns[0]).toMatchObject({ decide: { action: "add:add-bike-lane", by: "local" }, outcome: { did: "refused" } });
+    expect(turns[1]).toMatchObject({ outcome: { did: "asked", confirm: "confirmed" } });
+  });
+
   it("records a line done at once, with the action and the line shown", async () => {
     const { flow, sent, settle } = await logged({ action: "go:p3" });
     await flow.heard("show me the basketball court");
@@ -540,7 +554,7 @@ describe("VoiceFlow with two path ends", () => {
   });
   it("asks for missing ends, and cancels an unconfirmed path", async () => {
     const { flow, points, lines, findRoute } = pathFlow();
-    await flow.heard("add a bike path"); expect(flow.view.line).toMatch(/start.*end/i); expect(await flow.confirm()).toBe(false);
+    await flow.heard("add a bike path"); expect(flow.view.line).toMatch(/where.*run/i); expect(await flow.confirm()).toBe(false);
     await flow.heard("add a bike path from the courts"); expect(flow.view.line).toMatch(/end/i); expect(findRoute).not.toHaveBeenCalled();
     await flow.heard("add a bike path from bottom of Cedar Ramp to the top"); flow.cancel(); expect(await flow.confirm()).toBe(false);
     expect(points).toEqual([]); expect(lines).toEqual([]);
@@ -554,7 +568,7 @@ describe("VoiceFlow with two path ends", () => {
     const old = flow.heard("add a bike path from the courts to 120th street");
     await flow.heard("add a bike path");
     finish({ status: "route", from: {id:"a",label:"a",kind:"ramp",x:1,y:2},to:{id:"b",label:"b",kind:"ramp",x:4,y:5},by:"local",confidence:1,message:"" });
-    await old; expect(flow.view.line).toMatch(/start.*end/i); expect(await flow.confirm()).toBe(false);
+    await old; expect(flow.view.line).toMatch(/where.*run/i); expect(await flow.confirm()).toBe(false);
     expect(points).toEqual([]); expect(lines).toEqual([]);
   });
 });
@@ -611,5 +625,118 @@ describe("an explicit path that the action model mistypes as a point", () => {
       expect((await flow.heard("add a bike path from the bottom of exit 12n to the top")).did).toBe("refused");
       expect(flow.view.line).toContain("not available"); expect(await flow.confirm()).toBe(false); expect(decide).not.toHaveBeenCalled();
     } finally { vi.unstubAllEnvs(); vi.resetModules(); }
+  });
+});
+
+// Eric's six tries of 11/22 (paraphrases of their shapes; "a bike path running the whole length" is his own): each must
+// end in a path waiting for its one tap, or in a question, never in a flat refusal.
+describe("his six tries: paths said in the ways he said them", () => {
+  const RAMP = { start: { id: "ramp", label: "start of Exit 12N off-ramp", kind: "ramp", x: -521, y: -789 }, end: { id: "ramp", label: "end of Exit 12N off-ramp", kind: "ramp", x: -24, y: -16 } };
+  function tries(answer: Partial<Decided> = { action: "add:add-bike-lane", confidence: 0.633, by: "local" }, now = { t: 0 }) {
+    const lines: unknown[] = [], points: unknown[] = [];
+    const decide = vi.fn(async (_q: string, _c: unknown, _context?: string) => ({ action: null, confidence: 0, by: "local" as const, cached: false, ...answer }));
+    const findRoute = vi.fn(async (_a: string, _b: string) => ({ status: "route" as const, from: RAMP.start, to: RAMP.end, confidence: 0.9, by: "local" as const }));
+    const flow = new VoiceFlow({
+      actions: { submissions: () => [], openProposal: () => null, goToProposal() {}, goToPlace() {}, openTop() {}, firstView() {}, vote: async () => {}, setLayer() {},
+        startAdding: async (...a) => { points.push(a); }, startPath: async (...a) => { lines.push(a); }, focus: () => [-283, -417], goToSpot() {} },
+      decide, findRoute, findPlace: async () => ({ status: "none", place: null, node: null, by: "local", confidence: 0 }), show() {}, now: () => now.t,
+    });
+    return { flow, lines, points, decide, findRoute, now };
+  }
+
+  it("tries 1 and 2: the whole length is the road in view, end to end", async () => {
+    for (const said of ["a bike path running the whole length", "add a bike path running the whole length", "put a bike path down the full length",
+      "add a bike lane the entire length of the ramp", "I want a bike path end to end"]) {
+      const { flow, lines, findRoute } = tries();
+      expect((await flow.heard(said)).did, said).toBe("asked");
+      const [a, b] = findRoute.mock.calls[0]!;
+      expect([a, b].every((e) => /whole length|end to end/.test(e)), said).toBe(true);
+      expect(flow.view.line).toBe("Draw a new bike lane from start of Exit 12N off-ramp to end of Exit 12N off-ramp?");
+      expect(await flow.confirm()).toBe(true);
+      expect(lines).toEqual([["add-bike-lane", [-521, -789], [-24, -16], null]]);
+    }
+    const named = tries();
+    await named.flow.heard("add a bike lane the entire length of the ramp");
+    expect(named.findRoute.mock.calls[0]![0]).toBe("the whole length of the ramp");
+  });
+
+  it("tries 3 and 5: one end to the other goes to the ends lookup as said", async () => {
+    const { flow, findRoute } = tries();
+    expect((await flow.heard("add a bike path from one end to the other")).did).toBe("asked");
+    expect(findRoute).toHaveBeenCalledWith("one end", "the other", [-283, -417]);
+  });
+
+  it("tries 5 and 6: the kind of path said outright stands when the model is unsure", async () => {
+    for (const said of ["I want a bike path from the bottom of exit 12n to the top", "build a bike path from the bottom of exit 12n to the top",
+      "a bike path from the bottom of exit 12n to the top", "make a cycle path from one end to the other"]) {
+      const { flow, lines } = tries({ action: null, confidence: 0.124, by: "model" });
+      expect((await flow.heard(said)).did, said).toBe("asked");
+      expect(await flow.confirm()).toBe(true);
+      expect((lines[0] as unknown[])[0]).toBe("add-bike-lane");
+    }
+    // a protected bike lane said outright is that kind, not the painted one
+    const p = tries({ action: null, confidence: 0.05, by: "model" });
+    await p.flow.heard("I want a protected bike lane from one end to the other"); await p.flow.confirm();
+    expect((p.lines[0] as unknown[])[0]).toBe("add-protected-bike-lane");
+  });
+
+  it("try 4: one end said asks for the other, and the next line finishes the path", async () => {
+    const { flow, lines, findRoute } = tries({ action: null, confidence: 0.051, by: "model" });
+    expect((await flow.heard("I want a bike path from the bottom of exit 12n")).did).toBe("refused");
+    expect(flow.view.line).toMatch(/where/i); expect(flow.view.line).toMatch(/whole length/i);
+    expect(findRoute).not.toHaveBeenCalled();
+    expect((await flow.heard("to the top")).did).toBe("asked");
+    expect(findRoute).toHaveBeenCalledWith("the bottom of exit 12n", "the top", [-283, -417]);
+    expect(await flow.confirm()).toBe(true); expect(lines).toHaveLength(1);
+  });
+
+  it("a path said outright with no ends asks where, even when the endpoint was unsure of it", async () => {
+    const { flow } = tries({ action: null, confidence: 0.124, by: "model" });
+    expect((await flow.heard("build a bike path")).did).toBe("refused");
+    expect(flow.view.line).toBe("Where should the bike lane run? Say from one place to another, or the whole length.");
+  });
+
+  it("a path asked with no ends asks where, and the whole length said next draws it", async () => {
+    const { flow, lines, decide } = tries();
+    expect((await flow.heard("add a bike path")).did).toBe("refused");
+    expect(flow.view.line).toBe("Where should the bike lane run? Say from one place to another, or the whole length.");
+    expect(decide.mock.calls[0]![2] ?? "").toBe("");
+    expect((await flow.heard("the whole length")).did).toBe("asked");
+    expect(await flow.confirm()).toBe(true); expect(lines).toHaveLength(1);
+  });
+
+  it("the model hears the recent conversation, oldest first, bounded", async () => {
+    const { flow, decide, now } = tries({ action: null, confidence: 0.05, by: "model" });
+    await flow.heard("something about bikes"); now.t += 1000;
+    await flow.heard("maybe along the ramp");
+    const context = decide.mock.calls.at(-1)![2]!;
+    expect(context).toContain("something about bikes");
+    expect(context).not.toContain("maybe along the ramp"); // the line itself is the question, not its own context
+    for (let i = 0; i < 6; i++) { now.t += 1000; await flow.heard(`line ${i}`); }
+    const last = decide.mock.calls.at(-1)![2]!;
+    expect(last).not.toContain("something about bikes"); // only the last 4 turns
+    expect(last).toContain("line 4"); expect(last).toContain("line 1"); expect(last).not.toContain("line 0");
+    now.t += 181_000;
+    await flow.heard("anything");
+    expect(decide.mock.calls.at(-1)![2] ?? "").toBe(""); // and nothing older than 3 minutes
+  });
+
+  it("a finished request leaves nothing behind for the next one", async () => {
+    const { flow, lines, findRoute } = tries();
+    await flow.heard("add a bike path running the whole length"); expect(await flow.confirm()).toBe(true);
+    const asked = (await flow.heard("the whole length")).did;
+    expect(asked).not.toBe("asked"); expect(findRoute).toHaveBeenCalledTimes(1); expect(lines).toHaveLength(1);
+    // and an unfinished one older than the bound is not joined either
+    const old = tries();
+    await old.flow.heard("add a bike path"); old.now.t += 181_000;
+    expect((await old.flow.heard("the whole length")).did).not.toBe("asked");
+  });
+
+  it("an unrelated command after an unfinished path is not joined to it", async () => {
+    const { flow, findRoute, decide } = tries({ action: "hide-trees", confidence: 0.9, by: "local" });
+    await flow.heard("add a bike path");
+    await flow.heard("hide the trees");
+    expect(findRoute).not.toHaveBeenCalled();
+    expect(decide.mock.calls.at(-1)![0]).toBe("hide the trees");
   });
 });

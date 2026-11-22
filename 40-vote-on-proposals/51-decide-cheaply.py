@@ -50,6 +50,7 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from hold_back_a_flood import limit_address
+from find_the_kind_said import resolve as resolve_kind, shortlist as kinds_shortlist
 
 logger = logging.getLogger(__name__)
 decisions_log = logging.getLogger("exit12n.decide")
@@ -214,6 +215,33 @@ def match_locally(question: str, choices: list[Choice]) -> Local:
 
 YES = {"yes", "yeah", "yep", "yup", "sure", "ok", "okay", "confirm", "correct", "do it", "go ahead", "please do", "absolutely", "definitely"}
 NO = {"no", "nope", "nah", "cancel", "stop", "dont", "never mind", "nevermind", "not now", "wrong"}
+
+
+# ── the kind said outright (the voice index of kinds, 58) ────────────────
+# A kind the index names whole (its score at least this, unambiguous, no "remove" or "move"), among the kinds the page
+# offers as "add:<kind>" choices, and asked for (a word for adding, or the line opening with the kind's name: "a bike path
+# running the whole length") is answered locally: the model is not asked to guess it among a hundred choices (Eric, 11/22).
+KIND_SURE = 0.5
+ADDING_WORDS = re.compile(r"\b(?:add|put|new|build|place|plant|install|want|need|more|another|could use|should have|wish|id like|would like|create|make|draw|get|give us)\b")
+NOT_A_REQUEST = re.compile(r"^(?:please )?(?:show|find|where|go|take|hide|what|which|how|is|are|remove|delete|move|vote|turn|fly|zoom|open)\b")
+
+
+def kind_said(question: str, choices: list[Choice]) -> Answer | None:
+    adds = {c.id[4:] for c in choices if c.id.startswith("add:")}
+    text = key_text(question)
+    if not adds or not text or NOT_A_REQUEST.match(text):
+        return None
+    found = resolve_kind(question, limit=2, only=adds)
+    if not found:
+        return None
+    m = found[0]
+    if m.score < KIND_SURE or m.ambiguous or m.change or m.id not in adds:
+        return None
+    said = key_text(m.said)
+    opens = bool(said) and re.match(r"^(?:(?:a|an|the|another|some|more|new|one)\s+)*" + re.escape(said) + r"\b", text)
+    if not (ADDING_WORDS.search(text) or opens):
+        return None
+    return Answer(f"add:{m.id}", round(min(0.95, max(0.6, m.score)), 3), "local")
 
 
 def yes_or_no_locally(question: str) -> bool | None:
@@ -551,6 +579,10 @@ class Decider:
         return d
 
     async def decide(self, app: str, kind: Kind, question: str, choices: list[Choice], context: str = "", hint: str = "") -> Answer:
+        if kind == "action":  # a kind said outright stands over the cache's and the model's guesses (58)
+            said = await run_in_threadpool(kind_said, question, choices)
+            if said is not None:
+                return said
         key = decision_key(app, kind, question, context, choices, self.model.model)
         if key:
             hit = self._memo_get(key) or await run_in_threadpool(cached, self.store, key)
@@ -566,7 +598,10 @@ class Decider:
             local = await run_in_threadpool(match_locally, question, choices)  # off the event loop
             if local.sure:
                 return Answer(local.best.id, local.confidence, "local")  # type: ignore[union-attr]
-        d = await self.ask_model(model_state(app, question, context), model_questions(kind, hint, choices))
+        state = model_state(app, question, context)
+        if kind == "action" and any(c.id.startswith("add:") for c in choices):  # the kinds' hierarchy for the words, to traverse
+            state += "\n\nKINDS THE WORDS MAY NAME (family, then kind: everyday phrasings; a new proposal's choice is add:<kind>):\n" + kinds_shortlist(question)
+        d = await self.ask_model(state, model_questions(kind, hint, choices))
         got = read_model(kind, d)
         if got is not None:
             if key:
