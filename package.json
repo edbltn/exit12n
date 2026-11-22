@@ -6,9 +6,9 @@
   "description": "Edit the street in 3D: draw and vote. Pilot of the purpose-tree convention.",
   "scripts": {
     "dev": "vite --port ${EXIT12N_WEB_PORT:-5173} --strictPort",
-    "build": "tsc --noEmit && vite build",
+    "build": "00-set-up/50-wait-for-room.sh sh -c 'tsc --noEmit && vite build \"$@\"' build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "00-set-up/50-wait-for-room.sh vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "check:build": "node check-it-works/05-serve-the-build.mjs"
