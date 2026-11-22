@@ -35,7 +35,8 @@ for (const file of readdirSync(new URL("10-fetch-the-ground/areas/", root)).filt
 }
 const rows = groups.flatMap((g) => g.ids.map((id) => ({ id, name: labels.get(id) ?? id, family: g.label, colour: g.colour })));
 
-const bundle = await build({ entryPoints: [fileURLToPath(new URL("30-draw-proposals/56-design-the-pins.ts", root))], bundle: true, format: "iife", globalName: "PINS", write: false, target: "es2022" });
+const bundle = await build({ entryPoints: [fileURLToPath(new URL("30-draw-proposals/56-design-the-pins.ts", root))], bundle: true, format: "iife", globalName: "PINS", write: false, target: "es2022", define: { "import.meta.env": "{}" }, /* the pins' module reaches the area key and the types' table, which Vite fills in (import.meta.env, import.meta.glob): neither is wanted for a drawing (2026-11-21) */
+  plugins: [{ name: "no-vite-glob", setup(b) { b.onLoad({ filter: /\.ts$/ }, async (a) => { const { readFile } = await import("node:fs/promises"); const s = await readFile(a.path, "utf8"); return s.includes("import.meta.glob") ? { contents: s.replaceAll("import.meta.glob", "((..._a) => ({}))"), loader: "ts" } : null; }); } }] });
 const font = readFileSync(new URL("20-show-the-ground/fonts/RedHatMono.ttf", root)).toString("base64");
 
 const browser = await chromium.launch({ headless: true });
