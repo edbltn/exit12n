@@ -19,6 +19,7 @@
 
 import { paneHeadHtml } from "@show-the-ground/78-build-a-pane";
 import { MENU_SHEET_VH } from "@show-the-ground/68-order-the-menu";
+import { watchTheLayout } from "@show-the-ground/63-choose-the-layout";
 import { PHONE_TOP_ROWS } from "./84-list-the-top-proposals";
 
 /** The two phone sheet sizes the views own, as the CSS custom properties 79 reads (published on the page's root). */
@@ -275,6 +276,19 @@ export function defaultDetent(view: PanelView | null, phone: boolean): Detent {
   // (the sign-in view opens by itself on a signed-out load: in peek it is its title and its one button)
   return view.kind === "proposal" || view.kind === "joint" || view.kind === "sign-in" ? "peek" : "open";
 }
+/** Where a view lands when the layout changes under it (a window dragged across the breakpoint, an iPad split beside
+ *  another app): where its kind lands in the new layout, except that a view being typed in stays open, since a phone's
+ *  peek would hide the field and take the focus from it. */
+export function detentAfterLayoutChange(view: PanelView | null, phone: boolean, typing: boolean): Detent {
+  return phone && typing ? "open" : defaultDetent(view, phone);
+}
+/** A view's scroll kept across a layout change: the view it was, the place it was asked to keep, the place the layout took. */
+export interface CarriedScroll { view: string; want: number; got: number }
+/** Where a view's body scrolls to after a layout change: its scroll goes with it; and where the layout before could not
+ *  take all of it (a phone's peek shows no body) and nothing has scrolled since, the place it was asked to keep comes back. */
+export function scrollToCarry(carried: CarriedScroll | null, view: string, at: number): number {
+  return carried && carried.view === view && at === carried.got ? carried.want : at;
+}
 /** Where a handle ends up after a drag of `dy` px (negative: up) at `velocity` px/ms, or a tap: a flick decides, a tap
  *  toggles, else a drag of a tenth of the screen's height moves it. */
 export function detentAfterDrag(from: Detent, dy: number, viewH: number, velocity: number, tap = false): Detent {
@@ -439,7 +453,17 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   };
   handle.addEventListener("pointerup", release);
   handle.addEventListener("pointercancel", () => { drag = null; });
-  window.matchMedia("(max-width: 900px)").addEventListener("change", () => { userDetent = null; detent = defaultDetent(stack.current(), o.phone()); paint(); });
+  // a window dragged across the breakpoint, an iPad split: the view lands where its kind lands in the layout it now has,
+  // open if a field in it is being typed in, and its scroll goes with it (63 tells of the pointer and the bar too: not this)
+  let carried: CarriedScroll | null = null;
+  watchTheLayout((now, was) => {
+    if (now.layout === was.layout) return;
+    const view = stack.current(), key = JSON.stringify(view), at = body.scrollTop, typing = body.contains(document.activeElement);
+    const want = scrollToCarry(carried, key, at);
+    userDetent = null; detent = detentAfterLayoutChange(view, o.phone(), typing); paint();
+    body.scrollTop = want;
+    carried = { view: key, want, got: body.scrollTop };
+  });
 
   const panel: Panel = {
     open: (v, how) => stack.open(v, how),

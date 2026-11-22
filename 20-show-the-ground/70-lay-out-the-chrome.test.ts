@@ -1,6 +1,6 @@
 import { buildingsStartOn } from "./69-default-buildings";
 import { describe, expect, it } from "vitest";
-import { keyboardInset, tipPlace, tipsFor, WindowStates, EYE, EYE_SHUT, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
+import { TIP_HOLD_MS, heldForATip, keyboardInset, tipPlace, tipsFor, WindowStates, EYE, EYE_SHUT, YOURS_HIDDEN_CLASS, bothLayersNext, keptLayer, switchEyeHtml, viewSwitchesHtml, viewWindowHtml, yoursHiddenHtml, yoursHiddenWords } from "./70-lay-out-the-chrome";
 
 describe("the rail's 'Yours, hidden' line", () => {
   it("counts my hidden drawings and names the first two", () => {
@@ -142,6 +142,14 @@ describe("the instant tips (follow-up of 2026-11-10: none after a tap)", () => {
     expect(tipsFor("touch", true)).toBe(false);
     expect(tipsFor("pen", true)).toBe(false);
     expect(tipsFor("mouse", false)).toBe(false); // a phone's compatibility mouse events after a tap
+  });
+  it("show for a finger that holds a control: half a second, without sliding off (an iPad has no hover, and the bar's buttons are icons)", () => {
+    expect(TIP_HOLD_MS).toBe(500);
+    expect(heldForATip("touch", 500, 0)).toBe(true);
+    expect(heldForATip("pen", 650, 6)).toBe(true);
+    expect(heldForATip("touch", 499, 0)).toBe(false);    // a tap presses the control
+    expect(heldForATip("touch", 800, 14)).toBe(false);   // a finger that slid is a drag or a scroll
+    expect(heldForATip("mouse", 800, 0)).toBe(false);    // a mouse has the hover
   });
 });
 

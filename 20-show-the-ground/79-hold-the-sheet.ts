@@ -4,8 +4,11 @@
 interface Sheet { offsetHeight: number; dataset: Record<string, string | undefined>; style: { setProperty(k: string, v: string): void; removeProperty(k: string): void } }
 /** Call with the sheet as it is before the change: `open` says whether Details is about to be open. A closed sheet whose
  *  content fills it leaves the details no room to scroll in, so `floor` (the least that shows some of them) lifts the
- *  pinned height when the closed one is lower; with floor 0 the sheet keeps exactly its closed height. */
-export function holdSheetHeight(sheet: Sheet, open: boolean, phone: boolean, floor = 0): void {
-  if (open && phone) { sheet.style.setProperty("--sheet-hold", `${Math.max(sheet.offsetHeight, floor)}px`); sheet.dataset.hold = ""; }
+ *  pinned height when the closed one is lower; with floor 0 the sheet keeps exactly its closed height.
+ *  Called again when the window is resized or changes layout (Details already open), the sheet's own height is no longer
+ *  its closed one: the caller passes the `closed` height it remembers, or 0 where it never saw the sheet closed (Details
+ *  opened in a desk's window that then narrowed), which holds the floor alone. */
+export function holdSheetHeight(sheet: Sheet, open: boolean, phone: boolean, floor = 0, closed: number = sheet.offsetHeight): void {
+  if (open && phone) { sheet.style.setProperty("--sheet-hold", `${Math.max(closed, floor)}px`); sheet.dataset.hold = ""; }
   else { sheet.style.removeProperty("--sheet-hold"); delete sheet.dataset.hold; }
 }

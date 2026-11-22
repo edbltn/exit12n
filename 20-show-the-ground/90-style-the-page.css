@@ -27,6 +27,9 @@
   --z-map: 1; --z-overlay: 100; --z-chrome: 600; --z-dropdown: 700; --z-modal: 1000;
 }
 @media (pointer: coarse) { :root { --control-compact: 44px; } }
+/* the one bar's width, which the strip under it and the desk's window share: 390 px under a mouse; under a finger, where the
+   screen has the room, 63-choose-the-layout.ts writes 470 px on the root (44 px squares) */
+:root { --bar-cap: 390px; }
 
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--font-body)/1.4 var(--font-main);
   -webkit-user-select: none; user-select: none; }
@@ -79,7 +82,7 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 /* which build this page runs, small at the foot of the More menu (16-take-a-new-build.ts) */
 .build-id { margin: var(--space-2) 0 0; font-size: var(--font-caption); color: var(--ink); opacity: .75; user-select: text; }
 .popover[hidden] { display: none; }
-.presets { width: 300px; max-height: calc(100% - 150px); display: flex; flex-direction: column; gap: var(--space-2); }
+.presets { width: 300px; max-width: calc(100vw - 2 * var(--float-gutter)); max-height: calc(100% - 150px); display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
 .presets input { flex: none; background: none; border: 1px solid var(--hairline); padding: 0 8px; height: var(--control-compact); box-sizing: border-box; }
 #preset-list { overflow: auto; margin: 0 calc(-1 * var(--space-3)); }
 #preset-list .row { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 9px; min-height: 32px; box-sizing: border-box; border-left: 3px solid transparent; cursor: pointer; white-space: nowrap; }
@@ -95,7 +98,7 @@ html, body, #chrome, #chrome *, #dock, #dock *, #rail, .plate, .popover, button,
 .tool.add .caret { margin-left: auto; padding-left: 4px; opacity: .7; }
 /* the Add menu: a plate below the button; three columns (branches, families, types), or a sheet under 900 px */
 .presets.add-menu { width: auto; }
-#preset-list.columns, #preset-list.found { display: flex; height: min(380px, calc(100vh - 220px)); width: 620px; }
+#preset-list.columns, #preset-list.found { display: flex; height: min(380px, calc(100vh - 220px)); width: min(620px, calc(100vw - 2 * var(--float-gutter) - 2 * var(--space-3))); }
 #preset-list.columns .col { overflow: auto; border-left: 1px solid var(--hairline); }
 #preset-list.columns .col:first-child { border-left: 0; width: 150px; flex: none; }
 #preset-list.columns .col[data-col="2"] { width: 210px; flex: none; }
@@ -365,7 +368,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #layers input:focus-visible { outline-offset: 1px; }
 
 /* ── narrow screens: the rail is a bottom sheet on the bottom edge; the layers fold to their title ── */
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   :root { --panel-rail: 300px; }
   #chrome { right: var(--float-gutter); }
   #chrome > * { max-width: 100%; box-sizing: border-box; }
@@ -418,7 +421,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .scale-figure polyline { fill: none; stroke: #000; stroke-width: 1px; stroke-linejoin: round; }
 .scale-measure { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .scale-bar { box-sizing: border-box; height: 6px; border: 1px solid #000; border-top: 0; }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   .scale { bottom: calc(var(--sheet-height, 40vh) + var(--float-gutter)); }
 }
 .colour-key-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
@@ -439,6 +442,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .pick-list .row .n { min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .pick-list .swatch.here { border-style: dashed; background: none; }
 @media (pointer: coarse) { .pick-list .row { min-height: var(--control-height); } }
+/* Add's list under a finger, at any width (an iPad has the desk's columns): rows a finger hits, a name on a second line where its column is too narrow for it */
+@media (pointer: coarse) { #preset-list .row { min-height: 44px; white-space: normal; } #preset-list .row .name { overflow: visible; overflow-wrap: anywhere; } }
 
 /* ── path-cues (2026-11-03): a path's node under the pointer says what a drag there does (50-paint-the-drawings.ts).
    The circle grows to 14 px, a 2 px ring in the path's colour (--path) over white, filled with it while dragged; a plate
@@ -486,7 +491,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #layers .row.proposal.hidden .open { opacity: .4; }
 #layers .row.proposal.hidden .eye { color: var(--ink); }
 #layers .empty { margin: 0; opacity: .55; }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   #layers { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 60vh; border-left: 0; border-right: 0; border-bottom: 0; }
   .view-switches .tool.switch { flex: none; }
 }
@@ -545,13 +550,13 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .window-buttons .tool.window-button[aria-pressed="true"] { background: var(--hover-bg-strong); color: var(--ink-strong); }
 .window-buttons .tool:last-child { border-right: 0; }
 .card .window-minimize { line-height: 1; }
-@media (min-width: 901px) {
+@media (min-width: 700px) {
   #chrome { right: var(--float-gutter); }
   .toolbar { flex: 1 1 100%; }
   #rail { top: var(--windows-top, 64px); max-height: calc(100% - var(--windows-top, 64px) - 70px); }
   #rail.menu-open { display: flex; }
 }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   #rail:not(:has(> .card:not([hidden]), > .yours-hidden:not([hidden]))) { display: none; }
   .window-buttons .tool.window-button { flex: none; }
 }
@@ -633,7 +638,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .top-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-strong); }
 .top-row .count { font-weight: var(--weight-strong); color: var(--ink-strong); font-variant-numeric: tabular-nums; }
 
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   /* the top bar: the name and More; nothing under the notch */
   #chrome { top: calc(var(--safe-top) + var(--float-gutter)); left: calc(var(--safe-left) + var(--float-gutter)); right: calc(var(--safe-right) + var(--float-gutter)); }
   .toolbar .logo { display: flex; flex: 1; border-right: 0; }
@@ -672,10 +677,10 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   .card .card-actions .step { width: var(--control-height); }
 }
 .more-row.name-chip .word { display: inline; }
-@media (max-width: 900px) { .card .window-minimize { display: none; } }
+@media (max-width: 699px) { .card .window-minimize { display: none; } }
 .more-row.name-chip { max-width: none; }
 /* on a phone the drawing's card closes by its × */
-@media (max-width: 900px) { .card .window-minimize { display: inline-flex; } #draw-card .window-minimize { display: none; } }
+@media (max-width: 699px) { .card .window-minimize { display: inline-flex; } #draw-card .window-minimize { display: none; } }
 
 /* On a phone the page is used on a walk, by people over 65 and by teenagers (Harrison, RPC:SH 29:26): larger controls and
    words, and "Place here" as wide as the screen. The same for every area: it follows the device's
@@ -686,7 +691,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .caption.help { margin: 6px 0; line-height: 1.45; }
 .photo-img { display: block; max-width: 100%; max-height: 260px; margin: 4px 0 8px; }
 .photo-add .textbtn { display: inline-block; min-height: var(--control-compact); line-height: var(--control-compact); cursor: pointer; }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   .toolbar { flex-wrap: wrap; }
   #tools { flex-wrap: wrap; }
   .tool.here { flex: 1 1 100%; border-right: 0; min-height: 56px; }
@@ -706,7 +711,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 #voice-says .voice-line { max-width: 100%; box-sizing: border-box; }
 #voice-says .voice-note { position: static; width: auto; max-width: min(100%, 340px); }
 /* on a desk the windows hang from the bar's right end (the cards, 70): what the microphone says keeps to the left, over the status line */
-@media (min-width: 901px) { #voice-says { align-items: flex-start; } }
+@media (min-width: 700px) { #voice-says { align-items: flex-start; } }
 /* the location button while the compass turns the map */
 #locate[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 /* the figure where the visitor stands (39): feet on the spot, the page's one accent with a dark edge and a thin white
@@ -733,7 +738,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
    scroll. The safe-area insets come through --safe-* (set from env() here; a check can set them). Check 44 holds all
    of it. Nothing here applies wider than 900 px. ── */
 :root { --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   :root { --float-gutter: 8px; }
   /* the page itself does not scroll (so a browser's toolbar has nothing to slide away for), and is as tall as what shows */
   html, body { overflow: hidden; overscroll-behavior: none; }
@@ -879,7 +884,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
 .sign-in-row .textbtn.primary { color: var(--accent); }
 
 
-@media (min-width: 901px) {
+@media (min-width: 700px) {
   #dock-select-several { display: none; }   /* a desk has the panel's own button */
   #rail[data-panel] { top: var(--windows-top, 64px); right: 0; bottom: 0; width: var(--panel-rail); max-height: none; }
   /* the map's own controls stand in the map that is left over */
@@ -887,7 +892,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
   /* the dock is centred once, on the map beside the open panel, and stays there when the panel closes (the controls stay put) */
   body:has(#rail[data-panel]) #dock { left: calc((100% - var(--panel-rail)) / 2); }
 }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   #rail[data-panel] { top: auto; left: 0; right: 0; bottom: 0; width: auto; padding: 0 calc(var(--safe-right) + var(--space-4)) calc(var(--safe-bottom) + var(--space-3)) calc(var(--safe-left) + var(--space-4)); }
   #rail[data-panel]:not([data-closed]) { display: flex !important; }
   #rail[data-panel][data-detent="open"] { height: 60vh; max-height: none; }
@@ -935,7 +940,7 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--font-caption
    is a worded row of the hamburger, in three groups a gap apart. On the map: one cluster, bottom right, clear of the
    panel, and one line at its foot. One style for the bar and the cluster: 44 px high, 18 px icons, 8 px apart, 4 px
    corners, one border, one pressed state. */
-body[data-one-bar] { --bar-cap: 390px; --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; }
+body[data-one-bar] { --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; }
 body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
 body[data-one-bar] .one-bar .logo, body[data-one-bar] .one-bar .bar-control { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box; min-width: var(--bar-control); height: var(--bar-control); margin: 0; padding: 0 var(--space-3); overflow: hidden; border: 1px solid var(--plate-line); border-radius: var(--bar-radius); background: none; color: var(--ink-strong); font: inherit; font-size: var(--font-secondary); font-weight: var(--weight-body); line-height: 1; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -1002,7 +1007,7 @@ body[data-one-bar] #map-line #tool-here-slot { display: flex; }
 body[data-one-bar] #map-line .tool.here { border-color: var(--accent); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); color: var(--accent); }
 body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
 
-@media (min-width: 901px) {
+@media (min-width: 700px) {
   /* a desk: the bar is as wide as what it holds, at the top left; the panel has the right edge from the top, and the
      bar's rows (the status line, what the microphone says) keep to the map beside it */
   body[data-one-bar] #chrome { right: calc(var(--panel-inset-right, 0px) + var(--float-gutter)); }
@@ -1011,7 +1016,7 @@ body[data-one-bar] #map-line .tool.here:hover { background: var(--plate-tint); }
   body[data-one-bar] .popover { top: var(--windows-top, 78px); }
   body[data-one-bar] #layers { max-height: calc(100vh - var(--windows-top, 78px) - var(--float-gutter) - 16px); }
 }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   /* a phone: the bar spans the screen, the microphone at its right end; Add shows its + or what is armed, never both */
   body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; }
   body[data-one-bar] .one-bar #voice-slot { margin-left: 0; }
@@ -1068,6 +1073,7 @@ body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #un
 body[data-one-bar] .one-bar #tool-add { width: auto; gap: 6px; padding: 0 8px; font-size: var(--font-secondary); }
 body[data-one-bar] .one-bar #tool-add :is(.caret, .armed:empty), body[data-one-bar] .one-bar #tool-history .word { display: none; }
 body[data-one-bar] .one-bar #tool-add .armed { font-size: 0; }
+body[data-one-bar] .one-bar #tool-add .armed .hint { display: none; }   /* (the name does not fit: in the wider bar a finger gets it showed two letters of it) */
 /* armed with a type, Add shows the + and the type's icon (as it did); the word steps aside, and where the rectangle cannot hold it (71's addShowsItsWord) */
 body[data-one-bar] .one-bar #tool-add:has(.armed:not(:empty)) .word, body[data-one-bar] .one-bar[data-add-word="false"] #tool-add .word { display: none; }
 /* (a phone's older rule hides #tool-select with !important: in the bar it is grab) */
@@ -1127,13 +1133,15 @@ body[data-one-bar] .strip-actions .pane-vote { margin-top: 0; }
 body[data-one-bar] .strip-why { flex: 1 1 100%; margin: 0; padding: 0 var(--space-3) var(--space-2) 0; }
 /* the window is a plate like the bar: its background and blur are the bar's tokens, and it is as tall as its content, capped (below) */
 body[data-one-bar] #rail[data-panel] { background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); }
-@media (min-width: 901px) {
+@media (min-width: 700px) {
   body[data-one-bar] #chrome { right: var(--float-gutter); }
-  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: auto; height: auto; width: 390px; max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter) - var(--scale-strip)); }
+  body[data-one-bar] #rail[data-panel] { top: var(--windows-top, 64px); left: var(--float-gutter); right: auto; bottom: auto; height: auto; width: var(--bar-cap); max-height: calc(100% - var(--windows-top, 64px) - 2 * var(--float-gutter) - var(--scale-strip)); }
   body[data-one-bar] #map-cluster { right: var(--float-gutter); }
-  body[data-one-bar] .camera-tip { left: calc(390px + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - 390px - 3 * var(--float-gutter)); }
+  body[data-one-bar] .camera-tip { left: calc(var(--bar-cap) + 2 * var(--float-gutter)); transform: none; max-width: calc(100vw - var(--bar-cap) - 4 * var(--float-gutter) - var(--bar-control)); }   /* between the window and the map's buttons */
+  /* voice mode's words and its three buttons: in the middle of the map beside the window (61 keeps --panel-inset-left), not of the screen */
+  body[data-one-bar] .voice-stage { left: var(--panel-inset-left, 0px); }
 }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   /* (no line over it: the older phone rule gave the history a top line, which made the bar's row a pixel taller) */
   body[data-one-bar] .one-bar #tool-history { display: contents !important; border-top: 0; }
   body[data-one-bar] #rail[data-panel][data-detent] { height: auto; max-height: 60vh; }   /* the sheet is as tall as its content, up to the open sheet's 60 vh */
@@ -1149,7 +1157,7 @@ body[data-one-bar] #rail[data-panel] #layers[hidden] { display: none; }
 body[data-one-bar] #rail[data-panel] #layers #layers-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body[data-one-bar] #rail[data-panel] #layers .view-head { justify-content: flex-start; }
 body[data-one-bar] #rail[data-panel] #more-actions { margin: 0 calc(-1 * var(--space-3)) var(--space-3); }
-@media (max-width: 900px) { body[data-one-bar] #rail[data-detent="peek"] #layers > :not(.view-head) { display: none; } }
+@media (max-width: 699px) { body[data-one-bar] #rail[data-detent="peek"] #layers > :not(.view-head) { display: none; } }
 /* a row that is on says so with a tick at its right end (in the panel the rows' left edge is the panel's own, and the
    popover's bar of accent along it was cut off there) */
 body[data-one-bar] #rail[data-panel] #more-actions .tool[aria-pressed="true"], body[data-one-bar] #rail[data-panel] #dock-select-several[aria-pressed="true"] { box-shadow: none; }
@@ -1161,9 +1169,21 @@ body[data-one-bar] .sign-in-prompt .prompt-words .narrow { display: none; }
 body[data-one-bar] .sign-in-prompt .prompt-actions { display: flex; gap: var(--space-2); flex: none; }
 body[data-one-bar] .sign-in-prompt .textbtn { min-height: var(--control-compact); }
 body[data-one-bar] .sign-in-prompt .textbtn.primary { border-color: var(--accent); color: var(--accent); font-weight: var(--weight-body); }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   body[data-one-bar] .sign-in-prompt { flex: 1 1 100%; }
   body[data-one-bar] .sign-in-prompt .prompt-words { flex: 1 1 100%; }
   body[data-one-bar] .sign-in-prompt .prompt-words .wide { display: none; }
   body[data-one-bar] .sign-in-prompt .prompt-words .narrow { display: inline; }
+}
+
+/* ── the on-screen keyboard under the one bar (x12-ipad, 11/22; 70's followTheKeyboard keeps --keyboard and
+   html[data-keyboard] while a field in the window, the sheet or Add's list is typed in). An iPad has the desk's layout
+   and a keyboard on its screen; a phone's sheet floats over the foot. What holds the field ends above the keyboard and
+   scrolls inside, and the bar stays where it is (70 scrolls the field into view). ── */
+html[data-keyboard] body[data-one-bar] #rail[data-panel] { max-height: calc(100% - var(--windows-top, 110px) - var(--keyboard, 0px) - var(--float-gutter)); }
+html[data-keyboard] body[data-one-bar] #presets { max-height: calc(100% - var(--windows-top, 110px) - var(--keyboard, 0px) - var(--float-gutter)); }
+@media (max-width: 699px) {
+  html[data-keyboard] body[data-one-bar] #rail[data-panel][data-detent] { bottom: calc(var(--keyboard, 0px) + var(--float-gutter)); height: auto; max-height: calc(100% - var(--windows-top, 110px) - var(--keyboard, 0px) - var(--float-gutter)); }
+  /* the map's buttons, its line and the ruler stand on the sheet's top edge, which is now where the bar ends: they step aside, as they do for Add's list */
+  html[data-keyboard] body[data-one-bar] :is(#map-cluster, #map-line, .scale) { visibility: hidden; }
 }

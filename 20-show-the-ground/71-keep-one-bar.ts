@@ -13,6 +13,7 @@ import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
 import { mountTheStrip, type Strip } from "./81-keep-the-strip";
 import { iconSvg, mapButtonHtml } from "./64-draw-a-map-button";
+import { BAR_CAP, barCapNow, watchTheLayout } from "./63-choose-the-layout";
 
 /** What stays on screen in the bar's first row, after City Edit and the hamburger. */
 export const ON_SCREEN = ["back", "forward", "undo", "redo", "account"] as const;
@@ -25,8 +26,8 @@ export const BAR_COLUMNS = 6;
 export type BarSlot = (typeof ON_SCREEN)[number] | (typeof ROW_TWO)[number] | "history";
 /** Px between two controls, across and down. */
 export const BAR_GAP = 4;
-/** The one bar is a phone-wide object even on a wide desktop. */
-export const BAR_CAP = 390;
+/** The one bar is a phone-wide object even on a wide desktop (63 holds the number, and the wider one a finger gets where there is room). */
+export { BAR_CAP };
 /** City Edit's mark, wide to tall: four columns of cells by two rows, 72 by 40. */
 export const LOGO_ASPECT = 72 / 40;
 const SMALLEST_SQUARE = 32;
@@ -115,7 +116,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
   more.title = "More";
   logo.after(more);
   const setSizes = () => {
-    const sizes = barSizesAt(window.innerWidth);
+    const sizes = barSizesAt(window.innerWidth, barCapNow());
     toolbar.style.setProperty("--bar-gap", `${sizes.gap}px`);
     toolbar.style.setProperty("--bar-square", `${sizes.square}px`);
     toolbar.style.setProperty("--bar-logo-w", `${sizes.logoWidth}px`);
@@ -125,6 +126,7 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     if (cityEdit.parentElement !== toolbar) toolbar.prepend(cityEdit);
   };
   window.addEventListener("resize", setSizes);
+  watchTheLayout(setSizes);   // the pointer changed, or the width crossed where the finger's bar fits (63): the squares follow
   setSizes();
   if (!document.getElementById("voice-says")) toolbar.after(Object.assign(document.createElement("div"), { id: "voice-says" }));
   document.getElementById("dock")?.remove(); // the dock is gone: its controls are rows of the hamburger, or in the cluster

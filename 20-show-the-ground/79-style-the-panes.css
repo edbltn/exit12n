@@ -149,6 +149,13 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
 @media (pointer: coarse) {
   .pane-head { min-height: 44px; }
   .key-grid li { min-height: 28px; }
+  /* a slider under a finger, in the phone's sheet and an iPad's window alike: the row is 44 px to the touch and so is the
+     knob, drawn at its own 16 px in the middle (the old card's sliders had the same: 90's `.card .field input[type=range].size`) */
+  .pane-row[data-kind="value"] input[type="range"], input[type="range"].slider { -webkit-appearance: none; appearance: none; height: 44px; background: none; touch-action: none; }
+  :is(.pane-row[data-kind="value"] input[type="range"], input[type="range"].slider)::-webkit-slider-runnable-track { height: 2px; background: var(--ink-quiet); }
+  :is(.pane-row[data-kind="value"] input[type="range"], input[type="range"].slider)::-moz-range-track { height: 2px; background: var(--ink-quiet); }
+  :is(.pane-row[data-kind="value"] input[type="range"], input[type="range"].slider)::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 44px; height: 44px; margin-top: -21px; border: 14px solid transparent; border-radius: 50%; background: var(--ink-strong); background-clip: padding-box; }
+  :is(.pane-row[data-kind="value"] input[type="range"], input[type="range"].slider)::-moz-range-thumb { box-sizing: border-box; width: 44px; height: 44px; border: 14px solid transparent; border-radius: 50%; background: var(--ink-strong); background-clip: padding-box; }
 }
 
 /* ── a proposal's view (30-draw-proposals/60's paneCardHtml) ── its fields are value rows whose controls keep the names
@@ -179,7 +186,7 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
 .pane-part.type-tree { margin: 0 0 var(--space-2) calc(var(--pane-key, 9ch) + var(--space-2)); border: 1px solid var(--plate-line); border-radius: var(--pane-radius); }
 .pane-part.card-details > .pane-section:first-child { margin-top: var(--pane-gap); }
 .pane-part.card-details > .pane-section + .pane-section { margin-top: var(--pane-gap); }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   /* a phone: the vote is the sheet's foot and the buttons stand just over it, so neither moves when the sheet opens or
      Details does; what Details shows scrolls above them */
   #rail[data-panel] #draw-card > #card-size { order: 1; margin-top: var(--space-3); } /* Width and Length: outside Details, so a phone shows them */
@@ -188,7 +195,7 @@ a.link, .link { color: var(--accent); text-decoration: underline; text-underline
   /* Details opens below the vote and the buttons, inside the sheet, and is the one thing that scrolls (the sheet keeps the height it had closed: 79-hold-the-sheet) */
   #rail[data-panel] #draw-card > .pane-part.card-details { order: 4; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   #rail[data-panel] #draw-card > .pane-part.card-details > .pane-section:first-child { margin-top: var(--space-3); }
-  body[data-one-bar] #rail[data-panel][data-hold] { height: var(--sheet-hold); max-height: var(--sheet-hold); }
+  body[data-one-bar] #rail[data-panel][data-view="proposal"][data-hold] { height: var(--sheet-hold); max-height: var(--sheet-hold); }   /* the proposal's sheet only: another view opened next has its own height */
   /* the view fills the sheet and only what Details shows scrolls: the sentence stays at the top and the vote at the foot */
   #rail[data-panel][data-view="proposal"] .panel-body { display: flex; flex-direction: column; overflow: hidden; }
   #rail[data-panel][data-view="proposal"] #panel-proposal { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
@@ -213,8 +220,9 @@ a.pane-row[data-kind]:hover { background: var(--hover-bg); }
 #rail[data-panel] .pane-head .icon-btn { color: var(--ink-strong); }
 #rail[data-panel] .admin-trash { width: var(--pane-row); height: var(--pane-row); color: var(--ink); }
 /* a view about the app is as tall as what it holds (the sign-in view is two lines): the map keeps the rest */
-@media (min-width: 901px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"]) { height: auto; bottom: auto; } }
-@media (max-width: 900px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"])[data-detent] { height: auto; max-height: 70vh; } }
+@media (min-width: 700px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"]) { height: auto; bottom: auto; } }
+/* (a phone: 60% at most, as every sheet; at 70 the admin's Account left the map 17% of the height) */
+@media (max-width: 699px) { body[data-one-bar] #rail[data-panel]:is([data-view="sign-in"], [data-view="account"], [data-view="about"], [data-view="help"], [data-view="admin"])[data-detent] { height: auto; max-height: 60vh; } }
 
 /* ── the menu (70's menuWindowHtml): 68's sections in the rows' element, each step's row stood in its own by the bar ── */
 body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; margin: 0; padding: 0; border: 0; }
@@ -222,7 +230,7 @@ body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; mar
 #more-actions > .pane-section:not(:has(> :not(.pane-label))) { display: none; }        /* a section with no row is not drawn */
 /* a phone's peek is as tall as what it shows: the menu's first two sections (who I am, Add a proposal and Top proposals), the rest
    waits for the sheet; and no view's peek is taller than the open sheet, whatever it holds */
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   #rail[data-panel][data-detent="peek"] #more-actions > .pane-section:not([data-section="you"]):not([data-section="propose"]) { display: none; }
   #rail[data-panel][data-detent="peek"] #layers > :not(#more-actions) { display: none; }
   body[data-one-bar] #rail[data-panel][data-detent="peek"] { max-height: 60vh; }
@@ -256,7 +264,7 @@ body[data-one-bar] #rail[data-panel] #layers #more-actions { display: block; mar
 #admin-debug .val { font-variant-numeric: tabular-nums; }
 
 /* ── a phone's peek of who I am: the title and the one button (the sign-in view opens by itself on a signed-out load) ── */
-@media (max-width: 900px) { #rail[data-panel][data-detent="peek"] :is(#panel-sign-in, #panel-account) > :not(.peek-keep) { display: none; } }
+@media (max-width: 699px) { #rail[data-panel][data-detent="peek"] :is(#panel-sign-in, #panel-account) > :not(.peek-keep) { display: none; } }
 
 /* ── the tip that opens by itself on a desk, where the window has the view of it (75): one line of the gestures and its X ── */
 body[data-one-bar] .camera-tip { flex-direction: row-reverse; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); }
@@ -267,7 +275,7 @@ body[data-one-bar] .camera-tip .lines { flex: 1; min-width: 0; }
 
 /* ── a phone's two short sheets (Eric, 11/21: "show fewer top proposals on mobile too", "make the menu smaller too"; the numbers are
    constants: 84's PHONE_TOP_ROWS and 68's MENU_SHEET_VH, published by 61 as --top-rows and --menu-sheet-max) ── */
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   /* Top proposals: the list is PHONE_TOP_ROWS rows tall and scrolls inside; the note stands under it, and the sheet is
      as tall as that (the all-proposals section waits below, a scroll away) */
   #rail[data-panel] .top-scroll { max-height: calc(var(--top-rows, 5) * var(--pane-row)); overflow-y: auto; overscroll-behavior: contain; }
@@ -285,7 +293,7 @@ body[data-one-bar] .camera-tip .lines { flex: 1; min-width: 0; }
    the peek's 60 vh; more members than fit scroll inside, the sheet does not grow. The button is the bar's height and the sheet's width
    (the rule for a view's buttons above makes every .btn of a .pane-actions the bar's square) ── */
 #rail[data-panel] #joint-vote .btn.wide { width: 100%; min-width: 0; padding: 0 var(--space-3); }
-@media (max-width: 900px) {
+@media (max-width: 699px) {
   #rail[data-panel][data-detent="peek"][data-view="joint"] .panel-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   #joint-view .pane-row-with-action > .pane-row[data-kind] .mark { min-width: 0; }
   #joint-members .pane-hint { margin-top: var(--space-2); }

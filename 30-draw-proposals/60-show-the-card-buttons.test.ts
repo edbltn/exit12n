@@ -62,8 +62,8 @@ describe("Details opens inside the sheet and scrolls", () => {
     expect(r).toContain("min-height: 0");
   });
   it("a phone's sheet holds the height it had closed", () => {
-    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-hold]')).toMatch(/height: var\(--sheet-hold\)/);
-    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-hold]')).toMatch(/max-height: var\(--sheet-hold\)/);
+    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-view="proposal"][data-hold]')).toMatch(/height: var\(--sheet-hold\)/);
+    expect(rules(panes, 'body[data-one-bar] #rail[data-panel][data-view="proposal"][data-hold]')).toMatch(/max-height: var\(--sheet-hold\)/);
   });
   it("holdSheetHeight pins the closed height on a phone (390 x 844) and lets go on closing", () => {
     const el = fakeSheet();
