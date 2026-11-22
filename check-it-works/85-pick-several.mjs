@@ -10,6 +10,9 @@
 //     object it touches (so it can deselect); Shift-drag does not turn the camera, and a right-drag still does.
 //   Escape: with "Select several" on a plain drag draws a box and the camera stays; Escape leaves the mode and the next
 //     plain drag pans again.
+//   Mixed kinds (Eric, 11/21): in Select several a tap or a box takes objects and paths together, in either order, three
+//     things of two kinds, one given back; the window lists both kinds; a bench standing on a path is the bench, the path
+//     is tapped elsewhere along it; "Vote for all together" links the mix.
 //   Phone (390 px, touch): with "Select several" on, a tap toggles, a tap on empty ground does nothing, a one-finger
 //     drag draws a box that toggles what it touches, two fingers pan and pinch without changing the selection; leaving
 //     group mode keeps the selection.
@@ -130,6 +133,7 @@ try {
   for (const [k, p] of Object.entries({ A, B, C, D })) at[k] = await d.onCanvas(p.x, p.y);
   const gap = Math.min(at.B.x - at.A.x, at.C.x - at.B.x, at.D.x - at.C.x);
   log(`benches ${Object.entries(at).map(([k, s]) => `${k}@${s.x.toFixed(0)},${s.y.toFixed(0)}`).join(" ")} (gap ${gap.toFixed(0)} px)`);
+  const pose0 = await d.pose(); // where the benches stand on the screen: the mixed step puts the camera back here
   const empty = { x: at.A.x, y: at.A.y + 140 }; // ground south of the row, off every object
   const withKeys = async (keys, fn) => { for (const k of keys) await page.keyboard.down(k); try { await fn(); } finally { for (const k of [...keys].reverse()) await page.keyboard.up(k); } };
   const clickAt = async (s, keys = []) => withKeys(keys, () => page.mouse.click(s.x, s.y));
@@ -252,6 +256,65 @@ try {
     const left = await page.evaluate(() => window.exit12n.state.groupMode === false);
     const off = await drag();
     say("Escape leaves Select several", on.boxed && on.moved < 0.5 && left && !off.boxed && off.moved > 1, `with it on a drag drew a box and the camera stayed; Escape left the mode; the next drag panned ${off.moved.toFixed(1)} m and drew no box`, JSON.stringify({ on, left, off }));
+  });
+
+  // Objects and paths together (Eric, 11/21): the selection is one set of any kind; a path of mine and a bench standing on it
+  await step("Mixed kinds", async () => {
+    await page.evaluate((q) => { window.exit12n.rig.goTo({ x: q.x, y: q.y, headingDeg: q.h, distance: q.d }, false); window.exit12n.tools.selectIds([]); window.exit12n.tools.setMode("select"); }, pose0);
+    const lane = await page.evaluate(async ([fx, fy]) => {
+      const { tools, grid } = window.exit12n, ll = (dx, dy) => grid.local.toLatLon(fx + dx, fy + dy);
+      const p = await tools.drawPath(ll(12, -8), ll(12, 8));
+      tools.setMode("place"); await tools.setStyle({ typeId: "add-bench" });
+      const s = await tools.placeDot(ll(12, 3));
+      tools.select(null); tools.dismissSuggestion?.(); tools.setMode("select");
+      const quarter = p.coords[Math.floor(p.coords.length * 0.2)];
+      return { path: p.id, kind: p.kind, near: [quarter[0], quarter[1]], bench: s.id, on: [s.coords[0][0], s.coords[0][1]] };
+    }, [setup.fx, setup.fy]);
+    await d.settle();
+    await d.frames(3);
+    const PA = await d.screenAt(A.x, A.y), PB = await d.screenAt(B.x, B.y), PL = await d.screenAt(...lane.near), PS = await d.screenAt(...lane.on);
+    await page.evaluate(() => { document.querySelector("#dock-select-several, #select-several")?.click(); });
+    await page.waitForFunction(() => window.exit12n.state.groupMode === true, null, { timeout: 5000 });
+    await d.frames(2);
+    const kinds = () => page.evaluate(() => window.exit12n.tools.selectedIds().map((id) => window.exit12n.tools.submissions().find((s) => s.id === id)?.kind));
+    const one = async (s) => { await page.mouse.click(s.x, s.y); await page.waitForTimeout(500); await d.frames(2); };
+    // object then path, then a second object, then the path given back
+    await d.page.evaluate(() => window.exit12n.tools.selectIds([]));
+    await one(PA); await one(PL);
+    const ab = await settleTo([A.id, lane.path]);
+    const joint = await page.evaluate(() => ({ view: document.getElementById("rail")?.dataset.view, rows: document.querySelectorAll("#joint-members [data-member]").length }));
+    await one(PB);
+    const three = await settleTo([A.id, lane.path, B.id]);
+    await d.shot("mixed-three");
+    await one(PL);
+    const back = await settleTo([A.id, B.id]);
+    // path then object
+    await d.page.evaluate(() => window.exit12n.tools.selectIds([]));
+    await one(PL); await one(PA);
+    const ba = await settleTo([lane.path, A.id]);
+    // a bench standing on the path: its pin and the path's are one crowd, and each tap on it takes the next one not yet in
+    // (the lead alone stood for the crowd before, so the other could only be had by a box); a third takes one out
+    await d.page.evaluate(() => window.exit12n.tools.selectIds([]));
+    await one(PS); const t1 = await d.ids();
+    await one(PS); const t2 = await d.ids();
+    const crowd = same([...t2].sort(), [lane.bench, lane.path].sort());
+    await one(PS); const t3 = await d.ids();
+    // a box round the bench and the path takes both kinds; the window links them
+    await d.page.evaluate(() => window.exit12n.tools.selectIds([]));
+    const r = { x0: Math.min(PL.x, PS.x, PA.x) - 40, y0: Math.min(PL.y, PS.y, PA.y) - 80, x1: Math.max(PL.x, PS.x, PA.x) + 40, y1: Math.max(PL.y, PS.y, PA.y) + 80 };
+    await page.mouse.move(r.x0, r.y0); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(r.x0 + ((r.x1 - r.x0) * i) / 8, r.y0 + ((r.y1 - r.y0) * i) / 8); await page.mouse.up();
+    await page.waitForTimeout(500); await d.frames(2);
+    const boxed = await d.ids(), boxedKinds = await kinds();
+    await page.evaluate(() => document.getElementById("joint-all")?.click());
+    await page.waitForFunction(() => window.exit12n.tools.joints().length > 0, null, { timeout: 8000 }).catch(() => {});
+    await d.settle();
+    const linked = await page.evaluate(() => window.exit12n.tools.joints().map((j) => j.members.length));
+    await d.shot("mixed-linked");
+    await page.evaluate(() => { document.getElementById("group-mode-done")?.click() ?? (window.exit12n.state.groupMode = false); });
+    const ok = lane.kind === "line" && same(ab, [A.id, lane.path]) && joint.view === "joint" && joint.rows === 2 && same(three, [A.id, lane.path, B.id]) && same(back, [A.id, B.id])
+      && same(ba, [lane.path, A.id]) && t1.length === 1 && [lane.bench, lane.path].includes(t1[0]) && crowd && t3.length === 1 && t2.includes(t3[0])
+      && boxed.includes(lane.bench) && boxed.includes(lane.path) && boxedKinds.includes("line") && boxedKinds.includes("point") && linked.length > 0 && linked.every((n) => n >= 2);
+    say("Mixed kinds", ok, "a bench and a path, in both orders, three things of two kinds, one given back, the window listing both; two taps on a bench standing on the path took it and the path, a third took one out; a box took both kinds and Vote for all together linked them", JSON.stringify({ ab, joint, three, back, ba, t1, t2, t3, boxed, boxedKinds, linked }));
   });
 
   // ── the phone ─────────────────────────────────────────────────────────

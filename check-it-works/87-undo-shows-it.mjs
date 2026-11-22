@@ -73,6 +73,8 @@ async function open(label, contextOptions = {}, who = label) {
   const pose = () => page.evaluate(() => { const p = window.exit12n.rig.pose; return { x: p.x, y: p.y, h: p.headingDeg, d: p.distance }; });
   const settle = () => page.waitForFunction(() => window.exit12n.tools.history?.busy() === false && window.exit12n.tools.writesInFlight?.() === 0, null, { timeout: 20_000 }).catch(() => {});
   const status = () => page.evaluate(() => document.querySelector("#status [role=status]")?.textContent ?? "");
+  // since 2026-11-21 an action notice goes by itself after 6 s (10 s with a button): the words are read as they stand, soon after the press
+  const saidSoon = async (ms = 3000) => { const until = Date.now() + ms; let w = ""; while (!w && Date.now() < until) { w = await status(); if (!w) await new Promise((r) => setTimeout(r, 100)); } return w; };
   const onMap = (id) => page.evaluate((id) => window.exit12n.tools.visible().some((s) => s.id === id), id);
   /** Undo's flight, the way the page does it: the tool's hook is the visits' flyTo (05 wires it in the finished app). */
   const wire = () => page.evaluate(() => { const { tools, visits } = window.exit12n; tools.setFlight((ids) => visits.flyTo(ids)); });
@@ -97,7 +99,7 @@ async function open(label, contextOptions = {}, who = label) {
     rig.goTo({ x: x - away, y, headingDeg: rig.pose.headingDeg, distance: 45 }, false);
     return { id: b.id, x, y };
   }, [east, away]);
-  return { page, device: () => device, need, frames, pose, settle, status, onMap, wire, press, shot, lay };
+  return { page, device: () => device, need, frames, pose, settle, status, saidSoon, onMap, wire, press, shot, lay };
 }
 
 const row = (id) => fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.find((s) => s.id === id) ?? null);
@@ -150,13 +152,14 @@ try {
     const was = await a.onMap(one.id);
     const pressedAt = Date.now();
     await a.press("undo");
+    const wordsAtPress = await a.saidSoon();
     const gone = await rowUntil("my + taken back at the press", one.id, (r) => !!r && myVote(r) === 0, 4000);
     const writeMs = Date.now() - pressedAt;
     // the camera flies there while the bench still stands
     const w = await watch(a, start, one);
     const stoodDuringFlight = w.stoodWhileFlying, flew = w.flew, arrived = w.nearer, seenFading = w.onAtRest && w.goneAfter, goneFromMap = !w.final.on, last = w.final;
     await a.settle();
-    const words = await a.status();
+    const words = wordsAtPress || (await a.status());
     await a.shot("after-undo");
     say("Placement undone", was && gone.votes.length === 0 && flew && stoodDuringFlight && arrived && seenFading && goneFromMap && /Undone: place Bench/.test(words),
       `the API had my + off after ${writeMs} ms (at the press), the camera flew to within ${last.d.toFixed(0)} m of the bench (from ${away(start, one).toFixed(0)}) while it stood, it faded and left the map, status "${words}"`,
@@ -235,11 +238,12 @@ try {
     await r.frames(2);
     const from = await r.pose();
     await r.press("undo");
+    const wordsAtPress = await r.saidSoon();
     await rowUntil("my + taken back", mine.id, (x) => !!x && (x.votes.find((v) => v.voterId === voterR)?.dir ?? 0) === 0, 4000);
     await sleep(1200);
     const after = await r.pose();
     const off = !(await r.onMap(mine.id));
-    const words = await r.status();
+    const words = wordsAtPress || (await r.status());
     say("Reduced motion", away(from, after) < 0.5 && off && /Undone: place Bench/.test(words), `with reduced motion the camera stayed put, the bench left the map at once, status "${words}"`, JSON.stringify({ moved: away(from, after), off, words }));
   });
 } catch (e) {
