@@ -20,7 +20,7 @@
 import { paneHeadHtml } from "@show-the-ground/78-build-a-pane";
 import { RAISE_THE_SHEET } from "@show-the-ground/79-hold-the-sheet";
 import { MENU_SHEET_VH } from "@show-the-ground/68-order-the-menu";
-import { watchTheLayout } from "@show-the-ground/63-choose-the-layout";
+import { layoutSettled, onAPhone, watchTheLayout } from "@show-the-ground/63-choose-the-layout";
 import { PHONE_TOP_ROWS } from "./84-list-the-top-proposals";
 
 /** The two phone sheet sizes the views own, as the CSS custom properties 79 reads (published on the page's root). */
@@ -458,14 +458,18 @@ export function mountPanel(rail: HTMLElement, o: MountOptions): PanelShell {
   // a window dragged across the breakpoint, an iPad split: the view lands where its kind lands in the layout it now has,
   // open if a field in it is being typed in, and its scroll goes with it (63 tells of the pointer and the bar too: not this)
   let carried: CarriedScroll | null = null;
+  // the view's scroll as the visitor left it: the browser clamps it with the resize, before this hears of the change
+  let steady = { key: "", top: 0 };
+  body.addEventListener("scroll", () => { if (layoutSettled(document.documentElement.dataset.layout, onAPhone())) steady = { key: JSON.stringify(stack.current()), top: body.scrollTop }; }, { passive: true });
   watchTheLayout((now, was) => {
     if (now.layout === was.layout) return;
-    const view = stack.current(), key = JSON.stringify(view), at = body.scrollTop, typing = body.contains(document.activeElement);
+    const view = stack.current(), key = JSON.stringify(view), typing = body.contains(document.activeElement);
+    const at = steady.key === key ? steady.top : body.scrollTop;
     const want = scrollToCarry(carried, key, at);
     userDetent = null; detent = detentAfterLayoutChange(view, o.phone(), typing); paint();
     // (on the next frame: the view's own listener redraws it for the new layout first, a proposal's Details among it, and
     // a scroll set before that is cut to the shorter view of the moment)
-    requestAnimationFrame(() => { body.scrollTop = want; carried = { view: key, want, got: body.scrollTop }; });
+    requestAnimationFrame(() => { body.scrollTop = want; carried = { view: key, want, got: body.scrollTop }; steady = { key, top: body.scrollTop }; });
   });
 
   const panel: Panel = {

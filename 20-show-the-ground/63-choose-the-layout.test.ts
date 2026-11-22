@@ -3,7 +3,7 @@
 // to the same numbers. The look is CSS, so this reads the rules that mirror it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BAR_CAP, BAR_CAP_TOUCH, DESK_FROM, PHONE, PHONE_TIERS, TOUCH_BAR_FROM, TOUCH_TARGET, barCapFor, deskWindowPx, keepOnScreen, layoutFor, publishTheLayout } from "./63-choose-the-layout";
+import { BAR_CAP, BAR_CAP_TOUCH, DESK_FROM, PHONE, PHONE_TIERS, TOUCH_BAR_FROM, TOUCH_TARGET, barCapFor, deskWindowPx, keepOnScreen, layoutFor, layoutSettled, publishTheLayout } from "./63-choose-the-layout";
 import { barSizesAt } from "./71-keep-one-bar";
 
 const sheets = ["./90-style-the-page.css", "./79-style-the-panes.css", "../65-speak-to-the-map/45-style-the-microphone.css"];
@@ -62,6 +62,16 @@ describe("the bar and the window on a finger's screen", () => {
     const gutters = 2 * 10;
     expect(744 - deskWindowPx("coarse") - gutters).toBeGreaterThanOrEqual(240);
     expect(DESK_FROM - deskWindowPx("fine") - gutters).toBeGreaterThanOrEqual(280);
+  });
+});
+
+describe("a layout on its way", () => {
+  it("is not settled between the stylesheet's switch and the script's: a scroll seen then is the browser clamping it, not the visitor's", () => {
+    expect(layoutSettled("desk", false)).toBe(true);
+    expect(layoutSettled("phone", true)).toBe(true);
+    expect(layoutSettled("desk", true)).toBe(false);    // the window narrowed: the media query matches, the page is not told yet
+    expect(layoutSettled("phone", false)).toBe(false);
+    expect(layoutSettled(undefined, true)).toBe(false); // before the first reading
   });
 });
 

@@ -72,6 +72,13 @@ export function keepOnScreen(anchorLeft: number, width: number, viewWidth: numbe
   return Math.round(Math.max(gutter, Math.min(anchorLeft, viewWidth - width - gutter)));
 }
 
+/** Whether the layout the page was told (`published`, the root's data-layout) is the one the stylesheet now applies. The
+ *  stylesheet switches with the resize itself and the browser clamps a scroll the new layout cannot hold before the
+ *  script hears of the change: a scroll seen while the two differ is that clamp, not the visitor's. */
+export function layoutSettled(published: string | undefined, phoneNow: boolean): boolean {
+  return published === (phoneNow ? "phone" : "desk");
+}
+
 interface Root { style: { setProperty(name: string, value: string): void }; dataset: Record<string, string | undefined> }
 /** Write the choice on the page's root: `data-layout`, `data-controls`, the breakpoint and the bar's width on a screen
  *  `width` px wide, for the stylesheets (the bar, the strip and the desk's window are `--bar-cap` wide) and for the checks. */
