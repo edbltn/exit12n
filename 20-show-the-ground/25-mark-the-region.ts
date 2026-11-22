@@ -8,7 +8,7 @@
 // Two signed distance fields drive the shading (metres to the easement's outline and to the
 // neighbourhood's, negative inside), coarse in a texture; near an edge the shaders measure the
 // exact distance from the outlines' own segments, handed to them in a second texture.
-import { DataTexture, FloatType, LinearFilter, NearestFilter, RGBAFormat, RGFormat } from "three";
+import { DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, NearestFilter, RGBAFormat, RGFormat } from "three";
 import { nearbyEdgeField } from "./26-measure-nearby-edges";
 import type { GroundGrid } from "./20-load-the-ground";
 import { COMPACT_STARTUP, GROUND_DATA_URL, fetchJson, regionFileSchema, type Bounds, type Landmark, type RegionFile, type XY } from "./15-read-the-data-files";
@@ -172,16 +172,26 @@ export class Region {
   /** The shaders' coarse distance texture over `bounds`: red = signed metres to the easement's outline, green =
    *  signed metres to the neighbourhood's (negative inside). 1024² over the neighbourhood is ~4 m a texel; near an
    *  edge the shaders measure exactly from `edgeSegments`. */
-  distanceTexture(bounds: Bounds, size = 1024): DataTexture {
+  distanceTexture(bounds: Bounds, size = 1024, field = this.distanceField(bounds, size)): DataTexture {
+    // Half floats: half the bytes of floats (4 MB at 1024², not 8), and a format every WebGL2 phone filters without an
+    // extension. They hold a distance to under a centimetre inside 16 m and to 0.05 % beyond; the shaders measure
+    // exactly from the outlines' own segments inside 14 m, so the coarse field only has to say which side and how far.
+    const half = new Uint16Array(field.data.length);
+    for (let k = 0; k < half.length; k++) half[k] = DataUtils.toHalfFloat(field.data[k]!);
+    const tex = new DataTexture(half, field.size, field.size, RGFormat, HalfFloatType);
+    tex.magFilter = tex.minFilter = LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  /** The same two fields as floats, interleaved (red, green): the ground's own sampler reads them while it is built
+   *  (which cells lie off the board); nothing needs them afterwards. */
+  distanceField(bounds: Bounds, size = 1024): { data: Float32Array; size: number } {
     // The build removes the new path entirely for Riverside, preserving its shipped bytes.
     const ease = !COMPACT_STARTUP ? this.signedField(this.easement, bounds, size) : nearbyEdgeField(this.easement, bounds, size);
     const hood = !COMPACT_STARTUP ? this.signedField(this.outlines, bounds, size) : nearbyEdgeField(this.outlines, bounds, size);
     const data = new Float32Array(size * size * 2);
     for (let k = 0; k < size * size; k++) { data[2 * k] = ease[k]!; data[2 * k + 1] = hood[k]!; }
-    const tex = new DataTexture(data, size, size, RGFormat, FloatType);
-    tex.magFilter = tex.minFilter = LinearFilter;
-    tex.needsUpdate = true;
-    return tex;
+    return { data, size };
   }
 }
 

@@ -1,11 +1,11 @@
 // A canvas laid over the ground in local metres. Later steps paint into its layers
-// (heat, drawings, features) and the terrain and Google-tile shaders project the
+// (drawings, features, the cut mask) and the terrain and Google-tile shaders project the
 // result straight down onto whatever surface is showing, so a line drawn on the
 // leaf-off ground lands on the same street under Google's trees. Each layer is capped
 // by the device (4096 px a side on a desktop, 2048 on a touch or small screen, where
 // four 4096 layers would be most of the memory a page may hold), and a painter that
 // knows what changed repaints only the dirty box, and only in the layers that show it.
-import { CanvasTexture, LinearFilter, SRGBColorSpace } from "three";
+import { CanvasTexture, LinearFilter, NoColorSpace, RedFormat, SRGBColorSpace } from "three";
 
 export type Bounds = [number, number, number, number]; // west, south, east, north, local metres
 
@@ -30,6 +30,26 @@ export function deviceLayerCap(): number {
 export function layerSize(widthM: number, heightM: number, maxPx: number): [number, number] {
   const scale = Math.min(maxPx / widthM, maxPx / heightM);
   return [Math.max(1, Math.round(widthM * scale)), Math.max(1, Math.round(heightM * scale))];
+}
+
+/** The layers every ground material reads (40-drape-the-ortho), each at most `maxPx` (and the device's cap) a side: over
+ *  the whole overlay, or `fine`: over the inner grid only. A layer is a canvas in the page and a texture of the same
+ *  size on the GPU (no mipmaps), so only what something paints belongs here: the heat's layer went with the hotspots
+ *  (2026-11-21), 14 MB of a phone's memory for an empty canvas. A `mask` is read for its cover alone (the cut: is the
+ *  ground cut here or not), so its texture is one byte a pixel, not four. */
+export const GROUND_LAYERS = [
+  { name: "drawings", maxPx: 4096, fine: true, mask: false },
+  { name: "drawings-wide", maxPx: 4096, fine: false, mask: false },
+  { name: "features", maxPx: 4096, fine: false, mask: false },
+  { name: "cut", maxPx: 4096, fine: true, mask: true },
+] as const;
+/** What the ground's layers weigh as textures where a layer may be `cap` px a side (`fine`: the inner grid's box). */
+export function groundLayerBytes(overlay: Bounds, fine: Bounds, cap: number): { name: string; width: number; height: number; bytes: number }[] {
+  return GROUND_LAYERS.map((l) => {
+    const b = l.fine ? fine : overlay;
+    const [width, height] = layerSize(b[2] - b[0], b[3] - b[1], Math.min(l.maxPx, cap));
+    return { name: l.name, width, height, bytes: width * height * (l.mask ? 1 : 4) };
+  });
 }
 
 /** One thing a painter put in a layer: what it looked like (any string that changes when its paint would) and its box. */
@@ -99,7 +119,10 @@ export class Overlay {
     const scale = Math.min(canvas.width / widthM, canvas.height / heightM);
     const ctx = canvas.getContext("2d")!;
     const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
+    // a mask goes up as its red channel alone, premultiplied: white paint's red is then the paint's own cover (its
+    // alpha), where the unpremultiplied red would be full white out to the last faint pixel of an edge
+    if (GROUND_LAYERS.some((l) => l.name === name && l.mask)) { texture.format = RedFormat; texture.premultiplyAlpha = true; texture.colorSpace = NoColorSpace; }
+    else texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter; // no mipmaps: the canvas re-uploads often
     texture.generateMipmaps = false;
     texture.flipY = true; // canvas row 0 is north; uv v=1 is north

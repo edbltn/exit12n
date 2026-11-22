@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { LINE_KINDS, decodeTile, sinksTheGround } from "./44-lay-the-streets";
+import { Matrix4, Vector3, type InterleavedBufferAttribute } from "three";
+import { LINE_KINDS, decodeTile, sinksTheGround, streetGeometry } from "./44-lay-the-streets";
 import { palette } from "./38-choose-the-palette";
 
 describe("decodeTile", () => {
@@ -16,6 +17,52 @@ describe("decodeTile", () => {
     expect(t.position[9]).toBeCloseTo(100 - 320, 6);
     expect(Array.from(t.index)).toEqual([0, 1, 2, 0, 2, 3]);
     expect(Array.from(t.code)).toEqual([2, 2, 2, 6]);
+  });
+});
+
+describe("streetGeometry: a tile as the GPU holds it", () => {
+  // a 10 m square of sidewalk tilted 5 % up to the east, two triangles, as the Python writes them (centimetres, delta-coded)
+  const abs = [[0, 0, 0, 2], [1000, 0, 50, 2], [1000, 1000, 50, 2], [0, 1000, 0, 2]];
+  const v = new Int16Array(16);
+  abs.forEach((r, i) => r.forEach((c, j) => { v[4 * i + j] = j < 3 && i ? c - abs[i - 1]![j]! : c; }));
+  const idx = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  const tile = { origin: [100, 200, 5] as [number, number, number], vertexOffset: 0, vertexCount: 4, indexOffset: 0, indexCount: 6 };
+  const worldOf = (g: ReturnType<typeof streetGeometry>, i: number) => new Vector3().fromBufferAttribute(g.geometry.getAttribute("position"), i).applyMatrix4(new Matrix4().fromArray(g.matrix));
+
+  it("keeps the file's 16 bits: 12 bytes a surface vertex (place, class, the normal's x and z), where floats took 28", () => {
+    const g = streetGeometry(tile, v, idx, false);
+    const position = g.geometry.getAttribute("position") as InterleavedBufferAttribute;
+    expect(position.data.array).toBeInstanceOf(Int16Array);
+    expect(position.data.stride).toBe(6);
+    expect(position.data.array.byteLength / 4).toBe(12);
+    expect(g.geometry.getAttribute("normal")).toBeUndefined();
+    expect(g.geometry.getAttribute("aNormalXZ").normalized).toBe(true);
+    expect(Array.from({ length: 4 }, (_, i) => g.geometry.getAttribute("aCode").getX(i))).toEqual([2, 2, 2, 2]);
+  });
+  it("puts every vertex where the floats put it, by the tile's own matrix (centimetres about its origin)", () => {
+    const g = streetGeometry(tile, v, idx, false), t = decodeTile(tile, v, idx);
+    for (let i = 0; i < 4; i++) {
+      const w = worldOf(g, i);
+      expect(w.x).toBeCloseTo(t.position[3 * i]!, 4); expect(w.y).toBeCloseTo(t.position[3 * i + 1]!, 4); expect(w.z).toBeCloseTo(t.position[3 * i + 2]!, 4);
+    }
+  });
+  it("carries the lit surfaces' normals as x and z, the y the positive root: up and a little west on a slope rising east", () => {
+    const n = streetGeometry(tile, v, idx, false).geometry.getAttribute("aNormalXZ");
+    const slope = 0.05, len = Math.hypot(slope, 1);
+    expect(n.getX(0)).toBeCloseTo(-slope / len, 4);
+    expect(n.getY(0)).toBeCloseTo(0, 4);
+  });
+  it("gives the unlit markings 8 bytes a vertex and no normal", () => {
+    const g = streetGeometry(tile, v, idx, true);
+    const position = g.geometry.getAttribute("position") as InterleavedBufferAttribute;
+    expect(position.data.stride).toBe(4);
+    expect(g.geometry.getAttribute("aNormalXZ")).toBeUndefined();
+    expect(g.geometry.boundingSphere).not.toBeNull();
+  });
+  it("hands back the world positions the ground is sunk under, and keeps none of them in the geometry", () => {
+    const g = streetGeometry(tile, v, idx, false);
+    expect(Array.from(g.world.position.slice(3, 6))).toEqual([110, 5.5, -200]);
+    expect(Array.from(g.world.code)).toEqual([2, 2, 2, 2]);
   });
 });
 
