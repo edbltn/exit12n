@@ -9,3 +9,10 @@ export function holdSheetHeight(sheet: Sheet, open: boolean, phone: boolean, flo
   if (open && phone) { sheet.style.setProperty("--sheet-hold", `${Math.max(sheet.offsetHeight, floor)}px`); sheet.dataset.hold = ""; }
   else { sheet.style.removeProperty("--sheet-hold"); delete sheet.dataset.hold; }
 }
+
+/** Details now stands on the vote line, which a phone's peek keeps (`peek-keep`), so the button can be pressed while the sheet is in peek, and in peek
+ *  everything but the vote row is display: none. Opening Details there must raise the sheet first or it opens onto nothing (Eric, 2026-11-21: "details looks
+ *  empty on mobile"). True when Details is about to open on a phone whose sheet is in peek. */
+export function detailsNeedTheSheetOpen(detent: string | undefined, open: boolean, phone: boolean): boolean { return open && phone && detent === "peek"; }
+/** The card asks, the panel (61) answers: it listens for this on the rail and takes the open detent. */
+export const RAISE_THE_SHEET = "raise-the-sheet";
