@@ -577,10 +577,13 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
 - Who I am is one view (supersedes the Mine shortcut above): signed out it is Sign in (one button, no sentence of why)
   and opens by itself once a load (a phone: in peek); signed in it is Account. Both hold my name, changed in place, and
   my votes; Account adds Log out and, for the admin alone, an Admin section (Eric, 2026-11-21: "it's just my account panel if it's me"): the mode's switch, the turn stepper, Show every proposal and Debug, always there while signed in as admin; there is no separate Admin view, and `?panel=mine` and the old `?panel=admin` land here.
-- A proposal: the window's title is its name; then what it is, its family and author, the vote (− plain, + in the
-  accent, the tally beside it), then under them Share (a chain), Copy (two sheets) and Details (a > that turns down
-  when open), each an icon with its word as title and label, every button the bar's square (Eric, 2026-11-21); behind
-  Details What it is, People, Other proposals here. On a phone Details opens below the buttons inside the sheet, which
+- A proposal: the window's title is its name; then what it is, its family and author, then one line: − (plain), the count,
+  + (in the accent), Share (a chain), Copy (two sheets) and Details (a > that turns down when open), all five the one
+  button class built by the same function (`voteHtml`'s `more`), each an icon with its word as title and label, every one
+  the bar's square (Eric, 2026-11-21, 19:41: "same as the - / + buttons ... so that they could appear on mobile ... on
+  same line as the - / +"); the tally's words follow on the line, or fall to the line below when they do not fit beside
+  the buttons, never the buttons; Previous and Next, where there are any, keep a row of their own. Behind
+  Details What it is, People, Other proposals here. On a phone Details opens below that line inside the sheet, which
   keeps its closed height (raised to 45% of the screen when it was lower, so some details show) and scrolls them; on a
   desk the window grows to its max height, then scrolls.
 - Top proposals: a visitor has no control that moves between phases (R8): one quiet line says where they are, and an
