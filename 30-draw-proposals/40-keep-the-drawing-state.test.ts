@@ -2538,18 +2538,20 @@ it("undoes and redoes reciprocal linking without erasing prior conditional suppo
 });
 
 describe("the proposals a suggestion in the window is about (68)", () => {
-  it("are kept for the painter's dotted ring, and a change of them asks for a repaint: the same ones again do not", () => {
+  it("are kept with each one's tie colour for the painter's dotted ring, and a change of them asks for a repaint: the same ones again do not", () => {
     const { t, changes } = tool();
     expect(t.suggested).toEqual([]);
     changes.length = 0;
-    t.outlineSuggested(["a", "b"]);
-    expect(t.suggested).toEqual(["a", "b"]);
+    t.outlineSuggested([{ id: "a", tie: 0 }, { id: "b", tie: 0 }]);
+    expect(t.suggested).toEqual([{ id: "a", tie: 0 }, { id: "b", tie: 0 }]);
     expect(changes).toEqual([{ paint: true }]);
-    t.outlineSuggested(["a", "b"]);
+    t.outlineSuggested([{ id: "a", tie: 0 }, { id: "b", tie: 0 }]);
     expect(changes).toHaveLength(1);
+    t.outlineSuggested([{ id: "a", tie: 0 }, { id: "b", tie: 1 }]);
+    expect(changes).toHaveLength(2);
     t.outlineSuggested([]);
     expect(t.suggested).toEqual([]);
-    expect(changes).toHaveLength(2);
+    expect(changes).toHaveLength(3);
   });
 });
 
@@ -3005,30 +3007,35 @@ describe("a placement near others of its kind is asked to vote for those instead
     await seen.t.placeDot(at(10, 20));
     expect(seen.t.suggestion).toMatchObject({ targetId: "t1" });
   });
-  it("offers them one at a time, nearest first: Keep mine brings the next, the last one ends the offer", async () => {
+  it("offers the nearest one only (Eric, 11/23: new suggestions replace the old ones, no backlog to X out): Keep mine ends the offer, no next one comes", async () => {
     const { t, suggestions } = await placing({ others: [{ id: "far", x: 30, y: 20 }, { id: "near", x: 22, y: 20 }, { id: "mid", x: 10, y: 33 }] });
     await t.placeDot(at(10, 20));
     expect(t.suggestion?.targetId).toBe("near");
-    t.nextSuggestion();
-    expect(t.suggestion?.targetId).toBe("mid");
-    t.nextSuggestion();
-    expect(t.suggestion?.targetId).toBe("far");
-    t.nextSuggestion();
+    t.dismissSuggestion();
     expect(t.suggestion).toBeNull();
-    expect(suggestions.filter(Boolean).map((s) => s!.targetId)).toEqual(["near", "mid", "far"]);
+    expect(suggestions.filter(Boolean).map((s) => s!.targetId)).toEqual(["near"]);
     expect(suggestions.at(-1)).toBeNull();
   });
-  it("skips a queued one I have voted for meanwhile, and any other action drops the whole queue", async () => {
-    const a = await placing({ others: [{ id: "near", x: 22, y: 20 }, { id: "mid", x: 10, y: 33 }, { id: "far", x: 30, y: 20 }] });
+  it("a new placement with nothing to offer still takes the old placement's offer away", async () => {
+    const { t } = await placing({ others: [{ id: "t1", x: 24, y: 20 }] });
+    await t.placeDot(at(10, 20));
+    expect(t.suggestion?.targetId).toBe("t1");
+    t.setMode("place"); await t.setStyle({ typeId: BRIDGE });
+    await t.placeDot(at(10, 80));
+    expect(t.suggestion).toBeNull();
+  });
+  it("an offer whose other proposal has gone, or that I have voted for meanwhile, goes at the next look (checkSuggestion); one that still holds stays", async () => {
+    const a = await placing({ others: [{ id: "near", x: 22, y: 20 }] });
     await a.t.placeDot(at(10, 20));
-    await a.store.vote("mid", "me", 1); a.t.absorb(await a.store.list());
-    a.t.nextSuggestion();
-    expect(a.t.suggestion?.targetId).toBe("far");
-    const b = await placing({ others: [{ id: "near", x: 22, y: 20 }, { id: "far", x: 30, y: 20 }] });
+    a.t.checkSuggestion();
+    expect(a.t.suggestion?.targetId).toBe("near");
+    await a.store.vote("near", "me", 1); a.t.absorb(await a.store.list());
+    a.t.checkSuggestion();
+    expect(a.t.suggestion).toBeNull();
+    const b = await placing({ others: [{ id: "near", x: 22, y: 20 }] });
     await b.t.placeDot(at(10, 20));
-    b.t.select(null);
-    expect(b.t.suggestion).toBeNull();
-    b.t.nextSuggestion();
+    b.t.absorb((await b.store.list()).filter((s) => s.id !== "near"));
+    b.t.checkSuggestion();
     expect(b.t.suggestion).toBeNull();
   });
   it("never lets a late save put an older placement's offer over a newer one's", async () => {

@@ -110,4 +110,9 @@ describe("a nearby placement's two boxes (Eric, 11/21: \"I never get a suggestio
     expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["downvote:mine:other"] }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-in-view"]);
     expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["link:mine:other", "downvote:mine:other"] }).map((s) => s.kind)).toEqual(["vote-in-view"]);
   });
+  it("ties the downvote to the nearby proposal alone, and the link to both (each box says what it is about)", () => {
+    const [link, down] = chooseSuggestions({ ...make(), nearby: { mineId: "m", targetId: "t", targetName: "Add bench", distanceM: 3, targetVotes: 2 } });
+    expect(link?.proposalIds).toEqual(["m", "t"]);
+    expect(down?.proposalIds).toEqual(["t"]);
+  });
 });

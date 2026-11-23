@@ -1446,18 +1446,15 @@ export class DrawingTool {
   }
 
   // ── "Vote for this instead": the suggestion, and the take ─────────────
-  /** The offers still to come after the one on screen (nearest first): Keep mine brings the next (`nextSuggestion`). */
-  private queued: Suggestion[] = [];
   /** The placement made last: a late save of an older one does not put its offer over a newer placement's. */
   private latestPlacement: string | null = null;
-  /** A placement landed: offer the nearest proposal of its kind that someone is for (and this visitor's turn lets them see),
-   *  the others after it, one at a time. It replaces any offer on screen. */
+  /** A placement landed: offer the nearest proposal near it that someone is for (and this visitor's turn lets them see), that one
+   *  only (Eric, 11/23: new suggestions replace the old ones, not a backlog to X out one after another). It replaces any offer on screen. */
   private offerInstead(saved: Submission): void {
     const mineNow = this.subs.get(saved.id);
     if (!mineNow || !hasSupport(mineNow) || saved.id !== this.latestPlacement) return;
-    const [first, ...rest] = suggestionsFor(mineNow, this.eligibleRows(), [this.deps.authorId, this.deps.voterId], Date.now());
+    const [first] = suggestionsFor(mineNow, this.eligibleRows(), [this.deps.authorId, this.deps.voterId], Date.now());
     if (!first) return;
-    this.queued = rest;
     this.setSuggestion(first);
   }
   /** Whether an offer still holds: both proposals are here and mine is still for, the other is still for, seen by this visitor's
@@ -1468,12 +1465,9 @@ export class DrawingTool {
     if (target.votes.some((v) => (v.voterId === this.deps.voterId || v.voterId === this.deps.authorId) && v.dir === 1)) return false;
     return this.eligibleRows().some((s) => s.id === o.targetId);
   }
-  /** Keep mine: the next offer takes the place of the one on screen (the one shown goes), or none is left and the offer ends. */
-  nextSuggestion(): void {
-    let next: Suggestion | undefined;
-    while ((next = this.queued.shift()) && !this.offerHolds(next)) next = undefined;
-    if (next) this.setSuggestion(next); else this.dismissSuggestion();
-  }
+  /** The offer on screen goes when it no longer holds (the other proposal is gone, or I have voted for it, or mine is not for any more):
+   *  the page looks at every change of the proposals. One that holds stays. */
+  checkSuggestion(): void { const s = this.suggestion; if (s && !this.offerHolds(s)) this.dismissSuggestion(); }
   private setSuggestion(offer: Suggestion | null, restored = false): void {
     if (this.suggestionTimer) { clearTimeout(this.suggestionTimer); this.suggestionTimer = null; }
     const s = offer && { ...offer, expiresAt: Date.now() + SUGGEST_MS };   // the 12 s run from now, whenever it was worked out
@@ -1497,19 +1491,19 @@ export class DrawingTool {
     if (!mineNow || !hasSupport(mineNow) || this.pending.has(offer.mineId)) return false;
     const all = suggestionsFor(mineNow, this.eligibleRows(), [this.deps.authorId, this.deps.voterId], now), at = all.findIndex((x) => x.targetId === offer.targetId);
     if (at < 0) return false;
-    this.queued = all.slice(at + 1);
     this.setSuggestion(all[at]!, true);
     return true;
   }
-  /** The proposals a suggestion in the window is about (68): each wears the suggestion's dotted ring while it shows. */
-  suggested: readonly string[] = [];
-  outlineSuggested(ids: readonly string[]): void {
-    if (ids.length === this.suggested.length && ids.every((id, i) => id === this.suggested[i])) return;
-    this.suggested = [...ids];
+  /** The proposals the suggestions in the window are about (68), each with the tie colour of its box: each wears that dotted ring
+   *  while its suggestion shows. */
+  suggested: readonly { id: string; tie: number }[] = [];
+  outlineSuggested(ties: readonly { id: string; tie: number }[]): void {
+    if (ties.length === this.suggested.length && ties.every((t, i) => t.id === this.suggested[i]!.id && t.tie === this.suggested[i]!.tie)) return;
+    this.suggested = ties.map((t) => ({ ...t }));
     this.deps.onChange({ paint: true });
   }
   /** Keep mine (or any other action, or 12 s): the suggestion goes, and what was placed stays. */
-  dismissSuggestion(): void { this.queued = []; if (this.suggestion) this.setSuggestion(null); }
+  dismissSuggestion(): void { if (this.suggestion) this.setSuggestion(null); }
   /** Take the suggestion: mine is converted in one write (hidden, never deleted; my + and my phase go to the other), the
    *  other is selected. One entry in the history; its undo puts mine back and takes my + off the other. */
   async takeInstead(mineId: string, targetId: string): Promise<void> {

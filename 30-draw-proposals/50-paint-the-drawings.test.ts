@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NODE_PX, SELECT_BOX_CSS, SELECTION_BOX_INK, mayWearSuggestionRing, handleSizes, squaresFor, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
+import { outsetRing, NODE_PX, SELECT_BOX_CSS, SELECTION_BOX_INK, mayWearSuggestionRing, handleSizes, squaresFor, heldRole, nodeCue, nodeMark, nodeRole, outlineOf } from "./50-paint-the-drawings";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
 describe("the selection box's squares are a fingertip's, not the object's (Eric, 2026-11-16: far too big)", () => {
@@ -79,5 +79,15 @@ describe("the selection box carries no orange (Eric, 2026-11-21)", () => {
   it("a selected proposal keeps its white ring: no dotted accent ring on it", () => {
     expect(mayWearSuggestionRing("a", ["a", "b"])).toBe(false);
     expect(mayWearSuggestionRing("c", ["a", "b"])).toBe(true);
+  });
+});
+
+describe("the suggestion's tie ring (Eric, 11/23: a colour link from each suggestion to what it is about)", () => {
+  it("is pushed outward from the middle by the outset, so two rings round one object are both seen", () => {
+    const square: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const out = outsetRing(square, 0.5);
+    expect(out[0]![0]).toBeCloseTo(-1 - 0.5 / Math.SQRT2);
+    expect(out[0]![1]).toBeCloseTo(-1 - 0.5 / Math.SQRT2);
+    expect(outsetRing(square, 0)).toEqual(square);
   });
 });

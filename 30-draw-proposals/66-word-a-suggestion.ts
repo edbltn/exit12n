@@ -1,3 +1,9 @@
+/** The colour that ties a suggestion's box in the strip to what it is about on the map (Eric, 11/23: "a color link so each
+ *  suggestion is visually tied to what it suggests"): the page's one accent for the first box, a light grey for a second box
+ *  shown with it (a placement's link and downvote), so neither is mistaken for the other. Dotted rings on the map, a rule at
+ *  the box's left edge. */
+export const TIE_COLOURS = ["#E0A23A", "#d9d9d9"] as const;
+
 /** One suggested action, in the one format every suggestion shares. */
 export interface Suggestion {
   /** Stable id for tests and for "don't suggest this again". */

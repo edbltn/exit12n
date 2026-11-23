@@ -7,7 +7,7 @@
 import { PANE_ICONS, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { countWords } from "./84-list-the-top-proposals";
-import type { Suggestion } from "./66-word-a-suggestion";
+import { TIE_COLOURS, type Suggestion } from "./66-word-a-suggestion";
 import type { SuggestionInput } from "./67-choose-the-suggestions";
 
 interface Point { x: number; y: number }
@@ -87,7 +87,7 @@ function boxHtml(s: Suggestion, i: number, all: readonly Suggestion[]): string {
     ? `<button type="button" class="btn open-proposal" id="suggest-open" data-suggest="${i}" title="Open ${name}" aria-label="Open ${name}">${PANE_ICONS.open}</button>` : "";
   const closeTitle = near ? "Keep mine" : "Not now";
   const closeWords = near ? `Keep mine: do not suggest ${s.kind === "link-my-vote" ? "linking to" : "downvoting"} the nearby proposal` : `Not now: do not suggest ${name} again`;
-  return `<div class="strip-suggest${all.length > 1 ? " pair" : ""}" id="suggestions${at}">`
+  return `<div class="strip-suggest${all.length > 1 ? " pair" : ""}" id="suggestions${at}" style="--tie:${TIE_COLOURS[Math.min(i, TIE_COLOURS.length - 1)]}">`
     + `<div class="strip-head"><h3 class="pane-label strip-label" id="suggest-label${at}">Suggestion</h3>`
     + `<button type="button" class="icon-btn pane-close" id="suggest-close${at}" data-suggest="${i}" title="${closeTitle}" aria-label="${closeWords}">${PANE_ICONS.close}</button></div>`
     + `<span class="pane-lead strip-words" id="suggest-words${at}"${live}>${escapeHtml(s.title)}</span>`
@@ -120,6 +120,8 @@ export function actionOf(list: readonly Suggestion[], control: string, index = 0
   return control.startsWith("suggest-close") ? null : s.run;
 }
 
+/** The most proposals one suggestion rings on the map (a move to an area that holds dozens rings its first). */
+const TIE_MAX_IDS = 30;
 const CLOSED_KEY = "exit12n-closed-suggestions";
 /** What I closed this session: it is not suggested again (the next one may be), also after a reload (a new build takes one
  *  by itself). Kept in the session's storage where there is one, and in memory where there is not. */
@@ -139,8 +141,9 @@ export interface SuggestionsHost {
   dismiss(s: Suggestion, list: readonly Suggestion[]): void;
   /** A suggestion's action failed. */
   failed(e: unknown, s: Suggestion): void;
-  /** The proposals the suggestion shown is about, to outline on the map while it shows (none: nothing shown). */
-  outline(ids: readonly string[]): void;
+  /** The proposals each suggestion shown is about, with the tie colour of its box (an index into TIE_COLOURS), to ring on the
+   *  map while it shows (none: nothing shown). */
+  outline(ties: readonly { ids: readonly string[]; tie: number }[]): void;
 }
 /** The strip's hands: draw the suggestion when what it says changed, run its action on its control, and tell the host of
  *  the X. */
@@ -163,7 +166,7 @@ export function mountSuggestions(slot: HTMLElement, host: SuggestionsHost): { sh
       key = next;
       renderKeepingFocus(slot, suggestionsHtml(list));   // a keyboard's place stays on the control of the same kind (+, then the next one's +)
       slot.hidden = !list.length;
-      host.outline(list[0] && list[0].kind !== "go-elsewhere" ? [...new Set(shownOf(list).flatMap((x) => x.proposalIds))] : []);
+      host.outline(shownOf(list).map((x, i) => ({ ids: x.proposalIds.slice(0, TIE_MAX_IDS), tie: i })));
     },
   };
 }
