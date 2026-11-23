@@ -1,0 +1,170 @@
+{
+  "key": "harlem-esplanade",
+  "name": "Harlem River Esplanade, E 125th St to W 145th St",
+  "shortName": "Harlem River Esplanade",
+  "description": "Place benches, fountains and reports along the Harlem River Esplanade from E 125th St to W 145th St, and vote on what others place.",
+  "about": "The third area of the prototype: the Harlem River Esplanade, NYC Parks' Harlem River Park (M039, the strip along Harlem River Drive, with M208A to M208G beside it) between E 125th St and W 145th St. The origin is the middle of that stretch; the cuts are the two streets' own lines (OpenStreetMap ways named East 125th Street and West 145th Street, read 2026-11-23) extended across the park.",
+  "origin": {
+    "lat": 40.8115,
+    "lon": -73.934
+  },
+  "park": {
+    "id": "M039",
+    "alsoIds": [
+      "M208A",
+      "M208B",
+      "M208C",
+      "M208D",
+      "M208E",
+      "M208F",
+      "M208G"
+    ],
+    "marginM": 150,
+    "cuts": {
+      "south": {
+        "name": "E 125th St",
+        "from": [
+          -73.93121,
+          40.80177
+        ],
+        "to": [
+          -73.94227,
+          40.80642
+        ]
+      },
+      "north": {
+        "name": "W 145th St",
+        "from": [
+          -73.93625,
+          40.82045
+        ],
+        "to": [
+          -73.94389,
+          40.82367
+        ]
+      }
+    }
+  },
+  "scanBox": {
+    "south": 40.801,
+    "north": 40.8225,
+    "west": -73.9425,
+    "east": -73.925
+  },
+  "views": {
+    "start": {
+      "x": 17,
+      "y": -590,
+      "headingDeg": 0,
+      "distance": 650
+    },
+    "pilot": {
+      "x": 17,
+      "y": -590,
+      "headingDeg": 0,
+      "distance": 650
+    },
+    "whole": {
+      "x": 0,
+      "y": 0,
+      "headingDeg": 0,
+      "distance": 2300
+    }
+  },
+  "placeable": [
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "add-pedestrian-bridge",
+    "add-protected-bike-lane",
+    "add-traffic-calming",
+    "ban-turn-on-red",
+    "bike-repair-stand",
+    "daylight-this-corner",
+    "drinking-fountain",
+    "fix-dangerous-intersection",
+    "lower-speed-limit",
+    "remove-road",
+    "street-redesign",
+    "add-a-path",
+    "add-crosswalk",
+    "add-intersection-lighting",
+    "add-stairs",
+    "comfort-station",
+    "fitness-station",
+    "jogging-loop",
+    "move-path",
+    "remove-path",
+    "add-bus-lane",
+    "add-bus-shelter",
+    "add-subway-elevator",
+    "fix-broken-elevator",
+    "fix-signal-timing",
+    "add-accessible-parking-space",
+    "add-curb-cut",
+    "add-raised-crosswalk",
+    "clear-sidewalk-obstruction",
+    "extend-crossing-time",
+    "fix-broken-sidewalk",
+    "fix-curb-cut",
+    "improve-accessibility",
+    "improve-sidewalk",
+    "widen-sidewalk",
+    "barbecue-area",
+    "lawn",
+    "litter-and-recycling-bins",
+    "picnic-area",
+    "shade-sail",
+    "add-curb-extension",
+    "add-pedestrian-refuge-island",
+    "add-pedestrian-signal",
+    "add-tree",
+    "add-tree-lined-street",
+    "boardwalk",
+    "create-your-own",
+    "granite-blocks",
+    "remove-building",
+    "wayfinding-sign",
+    "pollinator-meadow",
+    "rain-garden",
+    "scenic-overlook",
+    "add-bench",
+    "handball-court",
+    "move-court",
+    "remove-court",
+    "basketball-court",
+    "public-art",
+    "mini-pitch",
+    "cafe-kiosk",
+    "climbing-boulder",
+    "move-playground",
+    "playground",
+    "remove-playground",
+    "ring-trek",
+    "spray-shower",
+    "swings",
+    "clay-tennis-court",
+    "pickleball-court",
+    "tennis-court",
+    "bocce-court",
+    "chess-tables",
+    "add-pedestrian-plaza",
+    "market-stalls",
+    "move-plaza",
+    "remove-plaza",
+    "food-truck",
+    "add-planter-boxes",
+    "community-garden",
+    "dog-run",
+    "sand-volleyball-court",
+    "skate-park",
+    "ping-pong-table",
+    "add-seating",
+    "pergola",
+    "amphitheater",
+    "performance-stage"
+  ],
+  "fixedSizes": true,
+  "askName": true,
+  "help": {}
+}

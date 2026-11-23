@@ -97,3 +97,22 @@ def test_a_park_the_pieces_lack_is_an_error():
     a.definition["park"]["id"] = "P2"
     with pytest.raises(Exception):   # a property with no polygons has nothing between the cuts
         build_park_area(a, park_pieces())
+
+
+def test_a_park_made_of_several_properties_takes_them_all_and_only_those_named():
+    """Harlem River Park is one strip (M039) and several pieces beside it (M208A to G): `alsoIds` names the rest."""
+    extra = [lonlat(x, y) for x, y in [(200, -100), (240, -100), (240, 100), (200, 100), (200, -100)]]
+    pieces = park_pieces()
+    pieces["parks"].append({"id": "P3", "name": "Beside it", "polygons": [[extra]]})
+    pieces["parks"].append({"id": "P4", "name": "Not named", "polygons": [[[lonlat(x, y) for x, y in [(-240, -100), (-200, -100), (-200, 100), (-240, 100), (-240, -100)]]]]})
+    a = area()
+    plain = build_park_area(a, pieces)["easement"]["outlines"]
+    assert not point_in_polygons((220, 0), plain)
+    a.definition["park"]["alsoIds"] = ["P3"]
+    both = build_park_area(a, pieces)
+    assert point_in_polygons((220, 0), both["easement"]["outlines"]) and point_in_polygons((-60, 0), both["easement"]["outlines"])
+    assert not point_in_polygons((-220, 0), both["easement"]["outlines"])   # P4 is not named
+    assert both["easement"]["source"].startswith("Test Park (P1 with P3)")
+    a.definition["park"]["alsoIds"] = ["P3", "GONE"]
+    with pytest.raises(ValueError, match="GONE"):
+        build_park_area(a, pieces)

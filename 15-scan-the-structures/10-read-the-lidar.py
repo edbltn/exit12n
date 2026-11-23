@@ -52,7 +52,8 @@ def tiles_for_box(frame: Frame, south: float, north: float, west: float, east: f
                     inside ^= point_in_ring(bx, by, ring)
                 wanted = inside
             if wanted.any():
-                out.append(f"{x0 // 1000}{y0 // 1000}")
+                # the city's name: x thousands (from 0 again at 1,000,000 ft, east of Harlem's river) then y thousands, as one number
+                out.append(str((x0 // 1000 % 1000) * 1000 + y0 // 1000))
     return out
 
 

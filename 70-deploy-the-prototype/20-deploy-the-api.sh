@@ -2,7 +2,7 @@
 # Deploy the votes API to Cloud Run with its rows in Postgres, for one environment. The same code runs on a
 # laptop and in the Actions (.github/workflows/deploy.yml):
 #
-#   20-deploy-the-api.sh [--env production|staging|riverside] [--service NAME] [--provision-only | --deploy-only]
+#   20-deploy-the-api.sh [--env production|staging|riverside|harlem-esplanade] [--service NAME] [--provision-only | --deploy-only]
 #
 # By default it provisions, then deploys. Provisioning (an owner's step, idempotent) makes the database, its
 # user, the DSN secret and the identity-salt secret when missing and lets the runtime account read them.
@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
     --service) SERVICE="$2"; shift 2 ;;
     --deploy-only) MODE=deploy; shift ;;
     --provision-only) MODE=provision; shift ;;
-    *) echo "usage: $0 [--env production|staging|riverside] [--service NAME] [--provision-only | --deploy-only]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--env production|staging|riverside|harlem-esplanade] [--service NAME] [--provision-only | --deploy-only]" >&2; exit 2 ;;
   esac
 done
 case "$ENVIRONMENT" in
@@ -48,7 +48,9 @@ case "$ENVIRONMENT" in
   # the Riverside Park prototype: its own service, database, user and secrets; EXIT12N_AREA turns on its photos (kept in its
   # Postgres) and its data folder; at most 2 instances
   riverside) NAME=exit12n-riverside DB=exit12n_riverside APP_ENV=prod MAX=2 DEFAULT_SERVICE=exit12n-api-riverside AREA=riverside-85-120 VOICE_LOG=on ;;
-  *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
+  # the Harlem River Esplanade prototype, as Riverside's: its own service, database, user and secrets, at most 2 instances
+  harlem-esplanade) NAME=exit12n-harlem-esplanade DB=exit12n_harlem_esplanade APP_ENV=prod MAX=2 DEFAULT_SERVICE=exit12n-api-harlem-esplanade AREA=harlem-esplanade VOICE_LOG=on ;;
+  *) echo "--env is production, staging, riverside or harlem-esplanade, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 SERVICE="${SERVICE:-$DEFAULT_SERVICE}"
 DB_USER="$DB"

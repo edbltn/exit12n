@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the client for one environment and check the payload:
 #
-#   10-build-the-client.sh [--env production|staging|riverside]
+#   10-build-the-client.sh [--env production|staging|riverside|harlem-esplanade]
 #
 # production: https://sphericalharmonics.org/exit12n/ against exit12n-api; staging: /exit12n-staging/ against
 # exit12n-api-staging; riverside: /riverside/ against exit12n-api-riverside, built for the area riverside-85-120 (its data
@@ -20,7 +20,7 @@ AREA=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENVIRONMENT="$2"; shift 2 ;;
-    *) echo "usage: $0 [--env production|staging|riverside]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--env production|staging|riverside|harlem-esplanade]" >&2; exit 2 ;;
   esac
 done
 case "$ENVIRONMENT" in
@@ -29,7 +29,8 @@ case "$ENVIRONMENT" in
   production) FOLDER=exit12n SERVICE=exit12n-api VOICE_LOG=on ;;
   staging) FOLDER=exit12n-staging SERVICE=exit12n-api-staging VOICE_LOG=on ;;
   riverside) FOLDER=riverside SERVICE=exit12n-api-riverside AREA=riverside-85-120 VOICE_LOG=on ;;
-  *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
+  harlem-esplanade) FOLDER=harlem-esplanade SERVICE=exit12n-api-harlem-esplanade AREA=harlem-esplanade VOICE_LOG=on ;;
+  *) echo "--env is production, staging, riverside or harlem-esplanade, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 BASE="${EXIT12N_BASE_PATH:-/$FOLDER/}"
 API_URL="${EXIT12N_API_URL:-$(gcloud run services describe "$SERVICE" --region us-central1 \

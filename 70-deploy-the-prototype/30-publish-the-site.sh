@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publish dist/ (10-build-the-client.sh) on the site:
 #
-#   30-publish-the-site.sh [--env production|staging|riverside] [--wait]
+#   30-publish-the-site.sh [--env production|staging|riverside|harlem-esplanade] [--wait]
 #
 # production → https://sphericalharmonics.org/exit12n/, staging → /exit12n-staging/, riverside → /riverside/. Copies dist/ into that
 # folder of the GitHub Pages repo, commits only that folder and pushes. The repo is the laptop's checkout
@@ -21,14 +21,15 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENVIRONMENT="$2"; shift 2 ;;
     --wait) WAIT=1; shift ;;
-    *) echo "usage: $0 [--env production|staging|riverside] [--wait]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--env production|staging|riverside|harlem-esplanade] [--wait]" >&2; exit 2 ;;
   esac
 done
 case "$ENVIRONMENT" in
   production) FOLDER=exit12n ;;
   staging) FOLDER=exit12n-staging ;;
   riverside) FOLDER=riverside ;;
-  *) echo "--env is production, staging or riverside, not '$ENVIRONMENT'" >&2; exit 2 ;;
+  harlem-esplanade) FOLDER=harlem-esplanade ;;
+  *) echo "--env is production, staging, riverside or harlem-esplanade, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 
 # An environment that only the fast lane publishes (fast-lane.json: Riverside) is published by 80-ship-a-fix.sh: its

@@ -72,6 +72,20 @@ def clip_to_the_cuts(rings: list[list[list[tuple[float, float]]]], south: tuple[
     return out
 
 
+def the_park(d: dict, pieces: dict) -> dict:
+    """The park's one record: the property `id` names and, where the park is more than one property (Harlem River Park is a
+    strip and pieces beside it), the ones `alsoIds` names, their polygons together, under the first one's name."""
+    ids = [d["id"], *d.get("alsoIds", [])]
+    found = {p["id"]: p for p in pieces["parks"]}
+    for i in ids:
+        if i not in found:
+            raise ValueError(f"the park pieces have no property {i}")
+    first = found[ids[0]]
+    if len(ids) == 1:
+        return first
+    return {"id": first["id"], "name": first["name"], "ids": ids, "polygons": [poly for i in ids for poly in found[i]["polygons"]]}
+
+
 def build_park_area(area: Area, pieces: dict, planimetrics: list[dict] | None = None, cell_m: float = 2.0, margin_m: float | None = None) -> dict:
     """region.json's content for a park area: the park (from `pieces["parks"]`, the property the area names) between its
     two cuts, and the board round it. The property's polygons take in the parkway and Riverside Drive along its edges;
@@ -82,9 +96,7 @@ def build_park_area(area: Area, pieces: dict, planimetrics: list[dict] | None = 
     margin = float(d["marginM"] if margin_m is None else margin_m)
     origin = area.origin
     xy: XYFn = lambda lon, lat: local_xy(lat, lon, origin)
-    park = next((p for p in pieces["parks"] if p["id"] == d["id"]), None)
-    if park is None:
-        raise ValueError(f"the park pieces have no property {d['id']}")
+    park = the_park(d, pieces)
     rings = [[[xy(*c) for c in ring] for ring in poly] for poly in park["polygons"]]
     south, north = cut_line(d["cuts"]["south"], xy), cut_line(d["cuts"]["north"], xy)
 
@@ -120,7 +132,7 @@ def build_park_area(area: Area, pieces: dict, planimetrics: list[dict] | None = 
     return {
         "origin": {"lat": origin[0], "lon": origin[1]},
         "cellM": cell_m,
-        "easement": {"kind": "editable", "source": f"{park['name']} ({d['id']}), NYC Parks Properties enfh-gkve, between {d['cuts']['south']['name']} and {d['cuts']['north']['name']}",
+        "easement": {"kind": "editable", "source": f"{park['name']} ({d['id']}{''.join(' with ' + ', '.join(park['ids'][1:]) if 'ids' in park else '')}), NYC Parks Properties enfh-gkve, between {d['cuts']['south']['name']} and {d['cuts']['north']['name']}",
                      "marginM": 0, "osmWays": [], "ramp": [], "outlines": park_rings,
                      "outline": max(park_rings, key=lambda r: abs(signed_area(np.array(r)))) if park_rings else [],
                      "areaM2": round(even_odd_area(park_rings), 1)},

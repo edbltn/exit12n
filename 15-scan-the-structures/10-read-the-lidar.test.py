@@ -35,3 +35,15 @@ def test_accumulate_points_means_ground_and_keeps_vegetation_maxima():
     assert acc["bld_max"][3, 3] == 31.0
     assert acc["dsm_max"][0, 0] == 25.0 and acc["dsm_max"][3, 3] == 31.0
     assert np.isnan(acc["veg_max"][1, 1])
+
+
+def test_a_tile_east_of_the_wrap_is_named_as_the_city_names_it():
+    """The city's tiles are named x-thousands then y-thousands with x taken from 0 again at 1,000,000 ft (and no leading zero kept):
+    x 1,000,000..1,002,500 ft, y 230,000 is tile 230; x 1,002,500 is 2230; x 1,010,000 is 10230. Harlem is east of the wrap."""
+    frame = Frame(ORIGIN)
+    names = tiles_for_box(frame, south=40.8030, north=40.8040, west=-73.9330, east=-73.9322)
+    x, y = frame.to_2263(np.array([-73.9326]), np.array([40.8035]))
+    assert 1_000_000 <= x[0] < 1_010_000
+    x0, y0 = int(x[0] // 2500 * 2500), int(y[0] // 2500 * 2500)
+    assert names == [str((x0 // 1000 % 1000) * 1000 + y0 // 1000)]
+    assert 1 <= len(names[0]) <= 5          # not "1000232": that name is on no server

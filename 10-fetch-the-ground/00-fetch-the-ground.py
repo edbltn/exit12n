@@ -132,7 +132,7 @@ def write_grid(out: Path, stem: str, ortho_file: str, role: str, arr: np.ndarray
 def read_study_area_sources(client: httpx.Client) -> tuple[dict, str, dict, dict]:
     """What the study areas are drawn from: the ramps (none in a park area) and the pieces, each with where it was read."""
     if AREA:
-        pieces, used = fetch_park_pieces(client, AREA.definition["park"]["id"])
+        pieces, used = fetch_park_pieces(client, [AREA.definition["park"]["id"], *AREA.definition["park"].get("alsoIds", [])])
         return {}, "none (a park area has no ramp)", pieces, used
     ramp, ramp_source = fetch_ramp(client)
     pieces, used = fetch_study_area_pieces(client)
