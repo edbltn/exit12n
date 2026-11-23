@@ -19,6 +19,24 @@ export interface Split {
   place: string | null;
   /** The joining word says beside ("near", "by", "next to", "to") rather than on or at the place. */
   beside: boolean;
+  /** Why it is wanted, said after the place ("to stop people from reaching the road", "so that people can sit"): cut
+   *  from the place, kept for the note. Absent when none was said. */
+  purpose?: string;
+}
+
+/** Where a reason begins: "to stop / keep / prevent ...", "so that", "so people ...", "because", "that stops ...".
+ *  A place's own "to" ("the path to the river") is followed by a place, never by one of these verbs. */
+const PURPOSE_VERBS = "prevent|stop|keep|protect|block|bar|discourage|deter|separate|shield|guard|let|help|give|make|allow|provide|reduce|slow|calm|"
+  + "improve|encourage|mark|show|guide|catch|collect|absorb|cool|create|offer|hide|screen|connect|support|attract|invite|warn|enjoy|watch|see";
+const PURPOSE_SUBJECTS = "people|kids|children|cars|bikes|cyclists|runners|drivers|visitors|families|dogs|we|you|they|nobody|no one|everyone|it";
+const PURPOSE = new RegExp(`[\\s,;]+(?:(?:in order |so as )?to\\s+(?:${PURPOSE_VERBS})\\b|so\\s+that\\b|so\\s+(?:${PURPOSE_SUBJECTS})\\b|because\\b|since\\b|`
+  + `(?:that|which)\\s+(?:would\\s+|will\\s+|could\\s+)?(?:stops?|keeps?|prevents?|blocks?|protects?|lets?|helps?|separates?)\\b)`, "i");
+
+/** A text cut where its reason begins: [the text before, the reason or null]. */
+export function cutThePurpose(text: string): [string, string | null] {
+  const m = PURPOSE.exec(text);
+  if (!m || m.index === 0) return [text, null];
+  return [tidy(text.slice(0, m.index)), tidy(text.slice(m.index))];
 }
 
 /** Where he stands, said: "here", "right here", "where I'm at / standing / am / stand", "at my location", "near me" and their kin. */
@@ -56,9 +74,9 @@ export function splitTheLine(said: string): Split {
     const after = said.slice(m.index + m[0].length);
     if (NEEDS_DETERMINER.has(word) && !/^(?:the|a|an|my|this|that|our|these|those|\d|w\s|e\s|west|east|saint|st\.?\s)/i.test(after) && !/^[A-Z]/.test(after)) continue;
     const thing = tidy(said.slice(0, m.index));
-    const place = tidy(after.replace(POLITE, ""));
+    const [place, purpose] = cutThePurpose(tidy(after.replace(POLITE, "")));
     if (!thing || !place) continue;
-    return { thing, where: "place", place, beside: JOINS.find((j) => j.re === word)!.beside };
+    return { thing, where: "place", place, beside: JOINS.find((j) => j.re === word)!.beside, ...(purpose ? { purpose } : {}) };
   }
   return whole;
 }
@@ -90,13 +108,18 @@ export function splitRouteLine(said: string): SplitRoute | null {
   const clean = tidy(said.replace(POLITE, ""));
   const join = /\b(from|between)\s+/i.exec(clean);
   if (!join || /\bacross\s+$/i.test(clean.slice(0, join.index))) return null;
+  // a "from" inside a reason ("to stop people from reaching the road") or before a verb ("from crossing") is no start (log, 11/22)
+  const reason = PURPOSE.exec(clean);
+  if (reason && reason.index < join.index) return null;
+  if (/^[a-z]+ing\b/i.test(clean.slice(join.index + join[0].length))) return null;
   // the ends need a thing before them ("a bike path from ... to ..."); ends alone are a later turn's (30 joins them)
   if (!ADDING.test(said) && !clean.slice(0, join.index).trim()) return null;
   const thing = tidy(clean.slice(0, join.index));
   const ends = clean.slice(join.index + join[0].length);
   const delimiter = join[1]!.toLowerCase() === "between" ? /\s+and(?:\s+|$)/i : /\s+to(?:\s+|$)/i;
   const d = delimiter.exec(ends);
-  return { thing, from: tidy(d ? ends.slice(0, d.index) : ends), to: tidy(d ? ends.slice(d.index + d[0].length) : "") };
+  const end = (t: string) => cutThePurpose(tidy(t))[0];
+  return { thing, from: end(d ? ends.slice(0, d.index) : ends), to: end(d ? ends.slice(d.index + d[0].length) : "") };
 }
 
 // what comes before the thing: "add", "put", "place" ... or "I want", "we need", "could you add", "I'd like" ... and "please"
@@ -116,9 +139,28 @@ export function startsWithType(said: string, names: readonly string[]): boolean 
 /** The note a line leaves: what was said beyond the type's own name, as heard, without the command ("add", "place",
  *  "put") and without the place ("here", "by the tennis courts"). Null when the line said nothing more than the type. */
 export function noteOf(said: string, names: readonly string[]): string | null {
-  const described = tidy(splitTheLine(said).thing).replace(COMMAND, "").replace(/[\s,]+please$/i, "");
+  const split = splitTheLine(said);
+  const [thing, ownReason] = split.where ? [split.thing, null] : cutThePurpose(split.thing);
+  const purpose = split.purpose ?? ownReason;
+  const described = tidy(thing).replace(COMMAND, "").replace(/[\s,]+please$/i, "");
   const plain = normal(described).replace(ARTICLES, "");
   const plural = (w: string) => w.replace(/(?:es|s)$/, "");
-  if (!plain || names.some((n) => normal(n) === plain || plural(normal(n)) === plural(plain))) return null;
-  return (described.charAt(0).toUpperCase() + described.slice(1)).slice(0, 500);
+  if (!purpose && (!plain || names.some((n) => normal(n) === plain || plural(normal(n)) === plural(plain)))) return null;
+  const note = [described, purpose].filter(Boolean).join(" ");
+  return (note.charAt(0).toUpperCase() + note.slice(1)).slice(0, 500);
+}
+
+/** What a thing the Add menu has no kind for is called, from the words that ask for it ("add a fence by the tunnel"
+ *  is "Fence"): only after a word for adding and "a", "an", "some", "another" or "more", at most five words, without
+ *  its place, its reason or what it is made of. Null when the words name nothing ("add it", "I want to go there"). The
+ *  map offers it as a create-your-own of that name, as the Add menu's search offers what was typed (log, 11/22). */
+export function thingNamed(said: string): string | null {
+  const split = splitTheLine(said);
+  const asked = cutThePurpose(tidy(split.where ? split.thing : said))[0];
+  const m = /^(?:(?:please|can you|could you|would you|let(?:'|’)s|we should|we could)\s+)*(?:add|put|place|build|install|create|make|(?:i|we)\s+(?:want|need|would like|(?:'|’)d like|could use)|(?:we|i)(?:'|’)d like|there should be|we need|i need|i want)\s+(?:(?:a|an|some|another|one more|more)\s+)(?:new\s+)?(.+)$/i.exec(asked);
+  if (!m) return null;
+  const words = m[1]!.split(/\s+(?:between|from|with|that|which|for|made of|so|to|here|there|please)\b/i)[0]!.replace(/[^\p{L}\p{N}' -]+/gu, " ").trim().split(/\s+/);
+  if (!words[0] || words.length > 5 || /^(?:thing|things|something|stuff|one|it|this|that|more|else)$/i.test(words.join(" "))) return null;
+  const name = words.join(" ").slice(0, 60);
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }

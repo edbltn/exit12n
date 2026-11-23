@@ -68,6 +68,7 @@ NICKNAMES = {
     "Hippo Playground": ["hippo park", "the hippos", "hippo playground"],
     "Dinosaur Playground": ["dinosaur park", "the dinosaur playground"],
     "Pollinator Meadow": ["the meadow", "pollinator garden"],
+    "Sakura Park": ["the cherry trees", "cherry trees", "the cherry blossoms", "cherry blossom park"],
 }
 ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
         "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
@@ -487,6 +488,33 @@ def build(key: str, root: Path = ROOT) -> dict:
         if once(name, x, y):
             places.add(name, "bridge", *nearest_on(b["pts"], x, y), name_variants(name)[1:], what="bridge")
 
+    # the railway (not the subway): its open tracks once, and each mouth where it leaves a tunnel on the board, as people
+    # name them ("the tunnel", "the train tracks", "Amtrak"); the production log of 2026-11-22 asked for a thing at the mouth
+    rails = [f for f in site["features"] if f.get("kind") == "rail" and f.get("name") and not re.match(r"(IRT|IND|BMT)\b|.*\b(Yard|layup)\b", f["name"])]
+    for name in sorted({f["name"] for f in rails}):
+        open_parts = [f["pts"] for f in rails if f["name"] == name and not f["underground"]]
+        under_parts = [f["pts"] for f in rails if f["name"] == name and f["underground"]]
+        mouths: list[tuple[float, float]] = []
+        for u in under_parts:
+            for p in (u[0], u[-1]):
+                if any(math.hypot(p[0] - q[0], p[1] - q[1]) < 8 for o in open_parts for q in (o[0], o[-1])) and places.inside(*p):
+                    if all(math.hypot(p[0] - m[0], p[1] - m[1]) > 30 for m in mouths):
+                        mouths.append((p[0], p[1]))
+        for x, y in mouths:
+            places.add("Railway tunnel mouth", "landmark", x, y, [
+                "the tunnel", "tunnel", "the railway tunnel", "railway tunnel", "rail tunnel", "railroad tunnel", "train tunnel",
+                "amtrak tunnel", "the amtrak tunnel", "tunnel mouth", "tunnel portal", "tunnel exit", "tunnel entrance", "tunnel opening",
+                "the mouth of the tunnel", "the end of the tunnel", "where the trains come out", "where the train comes out of the tunnel",
+                "where the tracks come out", f"{name.lower()} tunnel"], what="where the railway comes out of its tunnel")
+        on_board = [p for o in open_parts for p in o if places.inside(*p)]
+        if on_board:
+            cx, cy = centroid(on_board)
+            x, y = min(on_board, key=lambda p: math.hypot(p[0] - cx, p[1] - cy))
+            places.add("Railway tracks", "landmark", x, y, [
+                "the tracks", "the train tracks", "train tracks", "railway tracks", "the railway", "railway", "the railroad", "railroad",
+                "the rail line", "rail line", "the train line", "amtrak", "the amtrak line", "amtrak tracks", "the amtrak tracks",
+                "the rail", "the rails", "the empire connection", name.lower()], what="the railway's open tracks")
+
     # the landmarks the region names; the off-ramp's two ends and middle (Exit 12N)
     for lm in region.get("landmarks") or []:
         if once(lm["name"], lm["x"], lm["y"]):
@@ -516,6 +544,16 @@ def build(key: str, root: Path = ROOT) -> dict:
                    what="the off-ramp's south end and bottom, where it leaves the parkway")
         places.add("The middle of the ramp", "ramp", *nearest_on(ramp, mx, my), ["the ramp", "middle of the ramp", "the off ramp", "exit 12", "the exit ramp",
                                                                                  "halfway along the ramp"], what="the off-ramp's middle")
+        # the two roads the ramp joins, once each where they pass nearest it: "the highway" is the parkway it leaves (at
+        # its middle), 12th Avenue the road it comes down to (at its north end) (log and workshop, 11/22); the long roads are
+        # otherwise only their cross streets
+        for road, label, said, (ax, ay) in (("Henry Hudson Parkway", "Henry Hudson Parkway at the ramp", ["the highway", "highway", "the parkway", "henry hudson parkway",
+                                   "the henry hudson", "henry hudson", "the west side highway", "west side highway", "route 9a", "9a", "the hudson parkway"], (mx, my)),
+                                  ("12th Avenue", "12th Avenue at the ramp", ["12th avenue", "twelfth avenue", "12th ave", "twelfth ave", "the avenue under the viaduct"], north)):
+            pts = [p for part in named_lines.get(road, []) for p in part] or [p for w in streets if w.get("name") == road for p in w["pts"]]
+            on = [p for p in pts if places.inside(*p)]
+            if on:
+                places.add(label, "street", *min(on, key=lambda p: math.hypot(p[0] - ax, p[1] - ay)), said, what=f"{road} beside the ramp")
 
     # the park's courts, fields, named facilities and buildings (every area's in-the-park.json, carried into this area's
     # metres: Exit 12N's board holds Riverside Park north of W 96th St, whose facilities the Riverside area surveyed)

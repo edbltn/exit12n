@@ -142,7 +142,19 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   const input = root.querySelector<HTMLInputElement>("#voice-input")!;
   const says = opts.says ?? root;
   if (says !== root) says.append(line, form, note);
-  const openTyping = () => { form.hidden = false; line.hidden = true; input.focus(); };
+  /** The record of a typing line the microphone's tap opened (35): every try leaves one, even when nothing is typed (log, 11/22). */
+  let typingTurn: Turn | null = null;
+  const typingWhy = () => (Rec ? "typing after a mic error" : "no speech recognition here");
+  const openTyping = (byTap = false) => {
+    form.hidden = false; line.hidden = true; input.focus();
+    if (byTap && !typingTurn) typingTurn = turns?.begin("typed") ?? null;
+  };
+  /** The typing line's record ends without words: closed, or the page went away. */
+  const endTyping = (how: string) => {
+    const t = typingTurn;
+    typingTurn = null;
+    void t?.end({ did: "error", action: null, line: "", error: `${typingWhy()}: ${how}` });
+  };
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ── voice mode: from the tap on the microphone to send (or leave) ──
@@ -190,7 +202,10 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     form.hidden = true;
     input.value = "";
     input.blur();
-    if (text) void flow.heard(text, turns?.begin("typed") ?? null);
+    const t = typingTurn;
+    typingTurn = null;
+    if (text) void flow.heard(text, t ?? turns?.begin("typed") ?? null);
+    else void t?.end({ did: "error", action: null, line: "", error: `${typingWhy()}: sent empty` });
   });
 
   /** The live controls stand just above whatever is at the bottom of the screen: the bottom bar and, on a phone, the line
@@ -356,9 +371,27 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
   mic.addEventListener("click", () => {
     if (inVoice) { close(); return; } // the pressed microphone is a switch: pressed again, voice mode is left
     tellOnce();
-    if (typing || !Rec) { if (form.hidden) openTyping(); else form.hidden = true; return; }
+    if (typing || !Rec) { if (form.hidden) openTyping(true); else { form.hidden = true; endTyping("closed"); } return; }
     enter();
   });
+  /** The page hidden or closed: a voice mode still open ends, with what it heard so far, and so does a typing line's
+   *  record, so no try goes unrecorded (log, 11/22). A phone stops the microphone of a page it hides anyway. */
+  const away = (how: string) => {
+    if (inVoice && !sending) {
+      const r = rec;
+      rec = null;
+      if (r) { try { r.abort(); } catch { /* already gone */ } }
+      const t = turn, said = heardSoFar().trim();
+      turn = null;
+      if (said) t?.final(said, confidence);
+      leave(); flow.idle();
+      void t?.end({ did: "error", action: null, line: "", error: `${how} in voice mode` });
+    }
+    if (typingTurn) endTyping(how);
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") away("page hidden"); });
+  window.addEventListener("pagehide", () => away("page closed"));
+
   confirm.addEventListener("click", () => { void flow.confirm(); });
   cancel.addEventListener("click", () => flow.cancel());
 

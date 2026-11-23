@@ -3,16 +3,27 @@
 // alone, and a line the endpoint is not sure of is said to be not understood and does nothing.
 // Each line is also looked up in the area's voice index (POST /api/decide/place) at the same time: a place it names
 // (the bench by the 96th Street steps) is where the camera goes, or where a new proposal said with it is put.
-import { listTheActions, namesOf, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
+import { ADDABLE_TYPES, listTheActions, namesOf, placesFor, sayBack, writes, type LayerSwitch, type VoiceAction } from "./10-list-the-actions";
 import type { Decided, FoundPlace, FoundRoute, Spot } from "./20-ask-for-a-decision";
-import { ADDING, COMMAND_START, noteOf, splitTheLine, splitRouteLine, splitWholeLength, startsWithType, type SplitRoute } from "./22-split-the-line";
+import { ADDING, COMMAND_START, noteOf, splitTheLine, splitRouteLine, splitWholeLength, startsWithType, thingNamed, type SplitRoute } from "./22-split-the-line";
 import { sayHere, type Here } from "./24-find-where-here-is";
 import type { DecideChoice } from "./10-list-the-actions";
-import { TYPES_BY_ID, MENU_IS_LIMITED, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID, MENU_IS_LIMITED, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Input, Source, Turn } from "./35-record-each-turn";
 
 export { ADDING };
+
+/** A thing the area's Add menu has no kind for, asked for outright ("add a fence by the tunnel"): a create-your-own
+ *  under the name said, where the menu offers create-your-own. Null when the words name no thing (log, 11/22). */
+export function customOf(said: string): Extract<VoiceAction, { kind: "add" }> | null {
+  if (COMMAND_START.test(said) || !ADDABLE_TYPES.some((t) => t.id === CUSTOM_TYPE_ID)) return null;
+  const label = thingNamed(said);
+  return label ? { kind: "add", typeId: CUSTOM_TYPE_ID, name: label.charAt(0).toLowerCase() + label.slice(1), label } : null;
+}
+
+/** The names a new proposal's words are told apart from its note by: a create-your-own's own name, else its kind's. */
+const namesFor = (a: Extract<VoiceAction, { kind: "add" }>): string[] => (a.label ? [a.name] : namesOf(a.typeId));
 
 const describesPath = (thing: string): boolean => typesOfKind("line").some((t) => startsWithType(thing, namesOf(t.id)));
 
@@ -53,7 +64,7 @@ export interface VoiceActions {
   setLayer(layer: Exclude<LayerSwitch, "both">, on: boolean): void | Promise<void>;
   /** Arm the type and put it down at `at` (local metres), else the middle of the view, as the Add menu and a tap would;
    *  `note` is what was said beyond the type's name, kept as the new proposal's note. */
-  startAdding(typeId: string, at?: [number, number], note?: string | null): Promise<void>;
+  startAdding(typeId: string, at?: [number, number], note?: string | null, label?: string): Promise<void>;
   /** Draw one routed line after confirmation, through the same tools as a hand-drawn path. */
   startPath?(typeId: string, from: [number, number], to: [number, number], note: string | null): Promise<void>;
   /** Where "here" is: the spot the blue figure stands on (the view's focus), whether the editable board holds it; no
@@ -179,11 +190,20 @@ export class VoiceFlow {
     // a line that finishes an unfinished request is decided with it: "add a bike path", then "the whole length"
     const open = [...earlier].reverse().find((t) => t.open) ?? null;
     let line = open && carriesOn(said) ? `${open.said} ${said}` : said;
-    let got = await this.decideAndAct(line, turn);
-    if (open && line === said && got.outcome.did === "not-understood" && !got.superseded && !COMMAND_START.test(said)) {
-      line = `${open.said} ${said}`; // not understood alone: it may still finish what was asked before
-      const again = await this.decideAndAct(line, turn);
-      if (again.outcome.did !== "not-understood") got = again; else line = said;
+    let got: Awaited<ReturnType<VoiceFlow["decideAndAct"]>>;
+    try {
+      got = await this.decideAndAct(line, turn);
+      if (open && line === said && got.outcome.did === "not-understood" && !got.superseded && !COMMAND_START.test(said)) {
+        line = `${open.said} ${said}`; // not understood alone: it may still finish what was asked before
+        const again = await this.decideAndAct(line, turn);
+        if (again.outcome.did !== "not-understood") got = again; else line = said;
+      }
+    } catch (e) {
+      // what the map was to do threw: the turn still leaves its record, and he is asked to say it again (log, 11/22)
+      console.warn("Voice", e);
+      this.set({ state: "said", line: "That did not work. Please say it again." });
+      void turn?.end({ did: "error", action: null, line: this.view.line, error: `flow: ${e instanceof Error ? e.message : String(e)}` });
+      return { did: "not-understood", action: null, by: "local" };
     }
     if (line !== said && open) open.open = false; // carried on: the joined line is the request now
     const o = got.outcome;
@@ -232,11 +252,14 @@ export class VoiceFlow {
     if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
     const pathNamed = action ? null : pathTypeSaid(thingText); // "build a bike path": a path said outright, the endpoint unsure
     if (pathNamed) action = list.actionOf(`add:${pathNamed}`) ?? null;
+    // a thing asked for outright that no kind is (a fence, a little free library): a create-your-own of that name
+    const unlisted = action ? null : customOf(said);
     if (split.where && action?.kind !== "add") { // the thing alone was not an addition: the whole line may be something else
       const [again, againMs] = await timed(this.deps.decide(said, list.choices, this.context));
       const other = again.action ? list.actionOf(again.action) ?? null : null;
       if (other && again.confidence >= MIN_ACT_CONFIDENCE) { d = again; decideMs = againMs; action = other; }
     }
+    if (!action && unlisted) action = unlisted;
     const quick: FoundPlace | null = looked ? looked[0] : null;
     turn?.decided(d, decideMs);
     if (looked && quick) turn?.placed(quick, looked[1], false);
@@ -265,7 +288,7 @@ export class VoiceFlow {
       return { outcome: { did: "done", action: { kind: "go-place", view: target.spot.id, name: target.spot.label }, by: found!.by, place: target.spot.id }, at: target.at };
     }
     if (action?.kind === "add") {
-      const note = noteOf(said, namesOf(action.typeId));
+      const note = noteOf(said, namesFor(action));
       if (split.where === "here") return this.askToAddHere(action, d, note, await standing(), mine);
       if (split.where === "place" && !(target && found?.status === "place")) {
         // a place was said and the index has none like it ("by the moon", "in a shady spot"): say so, and offer the middle of the view
@@ -300,7 +323,7 @@ export class VoiceFlow {
       return { outcome: { did: "needs-open", action, by: d.by } };
     }
     if (writes(action)) {
-      const note = action.kind === "add" ? noteOf(said, namesOf(action.typeId)) : null;
+      const note = action.kind === "add" ? noteOf(said, namesFor(action)) : null;
       this.arm({ action: action.kind === "vote" ? { ...action, id: open!.id } : action, note, source: action.kind === "add" ? "view" : null, after: null }); // the vote stays with the proposal it named
       this.set({ state: "confirm", line: sayBack(action, open?.name ?? null) });
       // the record names the proposal the vote is on; a new proposal "here" has no place in it (the middle of the view
@@ -332,6 +355,8 @@ export class VoiceFlow {
     // A point can describe its material or a position between places. Its decoded kind,
     // rather than an ever-growing list of words before "from", selects the ordinary flow.
     if (action?.kind === "add" && TYPES_BY_ID.get(action.typeId)?.kind === "point" && !describesPath(route.thing)) return this.decideAndAct(said, turn, false);
+    // no kind at all and no path named: its "from" or "between" was not a path's ends, and the ordinary flow decides it (log, 11/22)
+    if (!action && !describesPath(route.thing)) return this.decideAndAct(said, turn, false);
     if (action?.kind !== "add" || TYPES_BY_ID.get(action.typeId)?.kind !== "line") return refuse(route.thing ? "Which kind of path should connect those places? Say bike lane, footpath, boardwalk ..." : "Which kind of path should run there? Say bike lane, footpath, boardwalk ...");
     if (!route.from || !route.to) return refuse(`From ${route.from || route.to || "where"} to where? Say the other end, or the whole length.`);
     if (!this.deps.actions.startPath) return refuse("Paths are not available on this map.");
@@ -375,7 +400,7 @@ export class VoiceFlow {
       if (a.kind === "add" && p.route) {
         if (!this.deps.actions.startPath) throw new Error("Paths are not available");
         await this.deps.actions.startPath(a.typeId, p.route.from, p.route.to, p.note);
-      } else if (a.kind === "add") await this.deps.actions.startAdding(a.typeId, p.at, p.note);
+      } else if (a.kind === "add") await this.deps.actions.startAdding(a.typeId, p.at, p.note, a.label);
       else await this.run(a);
     } catch (e) {
       console.warn("Voice", e);

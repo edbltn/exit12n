@@ -17,7 +17,7 @@ export type VoiceAction =
   | { kind: "first-view" }
   | { kind: "vote"; dir: 1 | -1; id?: string }
   | { kind: "layer"; layer: LayerSwitch; on: boolean }
-  | { kind: "add"; typeId: string; name: string };
+  | { kind: "add"; typeId: string; name: string; /** A create-your-own's name as saved ("Fence"); `name` is how a line says it. */ label?: string };
 
 /** The places a visitor may ask for by the camera's named views, for Exit 12N (20-show-the-ground names them); an area
  *  offers only its whole map, and every other place comes from its voice index (50-build-the-voice-index.py). */

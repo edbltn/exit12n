@@ -113,3 +113,33 @@ describe("a path along the whole length (Eric, 11/22)", () => {
     for (const said of ["show me the whole length of the ramp", "go along the whole length", "take me from the ramp to the river"]) expect(splitRouteLine(said), said).toBeNull();
   });
 });
+
+// The production log of 2026-11-22 (13:44): a line asking for a thing by a place, with why it was wanted ("... to stop
+// people from reaching the road"), was read as a path whose start was "reaching the road". A "from" inside a purpose,
+// or before a verb, is not where a path starts; the purpose is the note, never the place. (Made-up lines of its shape.)
+describe("a reason said with the thing (Exit 12N log, 11/22)", () => {
+  it("is not a path's ends", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    for (const said of [
+      "Add a fence by the old pier to stop people from reaching the highway",
+      "put a railing near the steps to keep kids from falling onto the tracks",
+      "add a gate by the lawn so dogs are kept from running into the street",
+      "add a hedge that stops people from crossing the ramp",
+      "put a barrier at the corner to prevent cars from parking on the grass",
+    ]) expect(splitRouteLine(said), said).toBeNull();
+    // a path's own ends still split
+    expect(splitRouteLine("add a footpath from the tennis courts to the river to keep runners off the road")).toEqual({ thing: "add a footpath", from: "the tennis courts", to: "the river" }); // and its reason is not the far end
+  });
+  it("is cut from the place and kept apart", () => {
+    expect(splitTheLine("Add a fence by the old pier to stop people from reaching the highway")).toMatchObject({ thing: "Add a fence", where: "place", place: "the old pier", purpose: "to stop people from reaching the highway" });
+    expect(splitTheLine("put a bench by the 96th Street steps so that people can watch the boats")).toMatchObject({ thing: "put a bench", place: "the 96th Street steps", purpose: "so that people can watch the boats" });
+    expect(splitTheLine("add a fountain near the lawn because it gets hot in summer")).toMatchObject({ place: "the lawn", purpose: "because it gets hot in summer" });
+    expect(splitTheLine("add a bike rack to the tennis courts on the north end")).toMatchObject({ place: "the tennis courts on the north end" });
+    expect(splitTheLine("put a bench by the path to the river")).toMatchObject({ place: "the path to the river" }); // "to the" names a place
+  });
+  it("goes into the note, after what was said of the thing", () => {
+    expect(noteOf("Add a hedge by the old pier to stop people from reaching the highway", ["hedge"])).toBe("A hedge to stop people from reaching the highway");
+    expect(noteOf("add a tall hedge with flowers near the lawn so that dogs stay in", ["hedge"])).toBe("A tall hedge with flowers so that dogs stay in");
+    expect(noteOf("add a hedge near the lawn", ["hedge"])).toBeNull();
+  });
+});

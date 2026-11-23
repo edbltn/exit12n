@@ -34,12 +34,12 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
     goToSpot: (x, y, distance) => ground.rig.goTo({ x, y, headingDeg: ground.rig.state().heading, distance }, true),
     focus: () => { const [x, y] = ground.rig.state().focus; return [x, y]; },
     areaViews: AREA ? Object.keys(AREA.views) : null,
-    startAdding: async (typeId, at, note) => {
+    startAdding: async (typeId, at, note, label) => {
       // the type armed as the Add menu arms it, and put down at the place said (else where the view is centred), as a tap there would
       if (TYPES_BY_ID.get(typeId)?.kind === "line") throw new Error("A path needs two ends");
       tools.select(null);
       tools.setMode("place");
-      await tools.setStyle({ typeId });
+      await tools.setStyle({ typeId, ...(label ? { label } : {}) }); // a create-your-own said by name ("a fence") is saved under it
       const [x, y] = at ?? ground.rig.state().focus;
       try {
         await tools.placeDot(ground.grid.local.toLatLon(x, y));
