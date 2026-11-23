@@ -11,7 +11,7 @@ describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)
     const all = MENU_SECTIONS.flatMap((s) => [...s.rows]);
     expect(new Set(all).size).toBe(all.length);
     expect(MENU_SECTIONS.find((s) => s.key === "you")!.rows).toEqual(["account"]);
-    expect(MENU_SECTIONS.find((s) => s.key === "propose")!.rows).toEqual(["add", "top"]);
+    expect(MENU_SECTIONS.find((s) => s.key === "propose")!.rows).toEqual(["add", "top", "vote"]);   // Vote mode joined them (Eric, 2026-11-23)
     expect(MENU_SECTIONS.find((s) => s.key === "help")!.rows).toEqual(["help", "about", "export"]);
   });
   it("no longer hold what has another home: Undo and Redo, grab and the pointer, the eye's four switches and their section (the bar), my votes, Log out and Admin (the account view), the list of every proposal (Top proposals)", () => {

@@ -11,6 +11,7 @@ import type { ResolvedOptions, TopGhost, TopOptions, TopProposal, TopResult, Top
 import { DEFAULT_TOP_OPTIONS, conflictRulesOf } from "./05-define-the-contract";
 import { OverlapTable } from "./10-measure-the-overlaps";
 import { VoteBook } from "./20-count-the-votes";
+import { finalTurnOf } from "./25-find-the-final-turn";
 import { chooseOnGraph } from "./30-place-the-proposals";
 import { changeOf } from "../40-vote-on-proposals/20-describe-a-submission";
 import { nameOf } from "../40-vote-on-proposals/10-define-proposal-types";
@@ -18,6 +19,7 @@ import { nameOf } from "../40-vote-on-proposals/10-define-proposal-types";
 export type { TopGhost, TopOptions, TopProposal, TopResult, TopVote } from "./05-define-the-contract";
 export { DEFAULT_TOP_OPTIONS } from "./05-define-the-contract";
 export { OverlapTable } from "./10-measure-the-overlaps";
+export { finalTurnOf } from "./25-find-the-final-turn";
 
 /** The table runs share when the caller keeps none. */
 const shared = new OverlapTable();
@@ -52,10 +54,7 @@ export function chooseTopMap(
   }
   const viewer = opts.viewerId !== undefined;
   const all = [...byId.values()];
-  let end = 0;
-  for (const p of all) end = Math.max(end, (p.phase ?? 0) + 1);
-  for (const v of votes) end = Math.max(end, v.phase);
-  for (const g of ghosts) end = Math.max(end, g.phase);
+  const end = finalTurnOf(all, votes, ghosts);
   const viewed = Math.max(0, Math.floor(opts.phase ?? end));
   const list = viewer ? all.filter(p => p.authorId === opts.viewerId || opts.viewerOwnIds?.includes(p.id) || (p.phase ?? 0) < viewed) : all;
   if (viewer) { o.phases = "pool"; o.phaseVotes = "upto"; }

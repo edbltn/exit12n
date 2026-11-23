@@ -93,7 +93,12 @@ export interface ToolDeps {
   onSuggestion?(s: Suggestion | null, restored?: boolean): void;
   /** My phase changed (a placement landed in phase n - 1). */
   onPhase?(phase: number): void;
+  /** Vote mode (87): nothing new is made. Place and Draw path are not armed, and a placement, a path, a move of a
+   *  thing that is there and a fork of someone else's are refused; votes and my own proposals go on as they are. */
+  votesOnly?(): boolean;
 }
+/** Why the tool refuses to make anything new in Vote mode (87 says the same in the bar's line). */
+export const VOTES_ONLY = "Vote mode takes votes only. Leave it to add a proposal.";
 
 /** At most this many proposals in a selection (the same guard as a joint). */
 export const MAX_SELECTED = 50;
@@ -706,6 +711,7 @@ export class DrawingTool {
   /** Release: the line exists (two points), saved with its author's +. Null when nothing was routed. `label` names it in
    *  the history ("place a copy of Bus lane"); by default "draw Bus lane". */
   async endPath(label?: string): Promise<Submission | null> {
+    if (this.deps.votesOnly?.()) { this.cancelDraft(); throw new Error(VOTES_ONLY); }
     const d = this.draft;
     if (!d) return null;
     await this.pathRoutes.settled();
@@ -1176,6 +1182,7 @@ export class DrawingTool {
   private async forkNow(changed: Submission): Promise<Submission> {
     const original = this.stored.get(changed.id);
     if (original) this.subs.set(original.id, original);
+    if (this.deps.votesOnly?.()) { this.deps.onChange({ paint: true, handles: true }); throw new Error(VOTES_ONLY); }
     const copy: Submission = { ...changed, id: newId(), authorId: this.deps.authorId, authorName: undefined, votes: [], createdAt: Date.now(), note: null, othersVoted: undefined, forkedFrom: changed.id };
     let saved: Submission;
     try { saved = await this.writing(() => this.deps.store.add(copy)); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
@@ -1189,6 +1196,7 @@ export class DrawingTool {
   /** Place the armed preset at a point, at the placement turn (refused in the fog of war): saved with my + and selected.
    *  With a thing being moved, the placement is its move: the thing's size at the point, from where it stands today. */
   async placeDot(p: LatLon, label?: string): Promise<Submission> {
+    if (this.deps.votesOnly?.()) throw new Error(VOTES_ONLY);
     this.assertInRegion(p);
     const moving = this.movingThing;
     if (moving) {
@@ -1275,7 +1283,7 @@ export class DrawingTool {
    *  move-<kind> type; the next placement is its move. */
   beginMoveExisting(): void {
     const t = this.selectedThing;
-    if (!t) return;
+    if (!t || this.deps.votesOnly?.()) return;
     this.selectedThing = null;
     this.movingThing = t;
     const typeId = `move-${t.kind}`;
@@ -1671,6 +1679,7 @@ export class DrawingTool {
     this.deps.onChange({ submissions: true });
   }
   setMode(m: Mode): void {
+    if (m !== "select" && this.deps.votesOnly?.()) m = "select";   // Vote mode: Place and Draw path are not armed
     this.dismissSuggestion();
     this.cancelDraft();
     this.cancelReshape();
