@@ -44,6 +44,7 @@ import type { PresetPictures } from "./58-picture-the-presets";
 import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
 import { countWords } from "./84-list-the-top-proposals";
+import { openAddAt } from "./47-tell-a-tap";
 import { sourcesLine } from "./66-find-the-park-things";
 import { PhotoClient, photoRowHtml, takesPhoto } from "./88-attach-a-photo";
 import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
@@ -503,6 +504,17 @@ export class DrawingChrome {
    *  it is, the chrome looks as it did before the Copy was tapped: no armed Add, no "Place here", no Add window. */
   copyLine: string | null = null;
   onCancelCopy: (() => void) | null = null;
+  /** The one line a path chosen at a tap shows while it waits for its second waypoint ("Tap to place the second waypoint"),
+   *  with its Cancel; null when none waits (00 sets it). */
+  private promptLine: { text: string; cancel: () => void } | null = null;
+  setPromptLine(line: { text: string; cancel: () => void } | null): void {
+    if ((line?.text ?? null) === (this.promptLine?.text ?? null)) { this.promptLine = line; return; }
+    this.promptLine = line;
+    this.renderNotice();
+  }
+  /** Add opened by a tap on the map (47): what is chosen there is handed here, to go down at the tapped point, instead of
+   *  arming a click. Null once the menu closes without a choice. */
+  private chosenAt: ((kind: "point" | "line") => void) | null = null;
   setCopyLine(line: string | null): void {
     if (line === this.copyLine) return;
     this.copyLine = line;
@@ -532,6 +544,8 @@ export class DrawingChrome {
     // the Add menu is the dropdown (65) that What shows is too: its plate, its place under the button, its close by a press
     // outside and by Escape; this step draws what is in it as it opens
     this.dropdown = mountDropdown(app, { name: "presets", el: this.presets, buttonId: "tool-add", onOpen: () => this.renderPresets() });
+    // closed without a choice: a tap's Add hands nothing on (the next opening is the button's unless a tap opens it again)
+    app.on("menu", (m) => { if (m !== "presets") this.chosenAt = null; });
     const bar = ground.controls.bar;
     if (bar) {
       this.selectSlot = Object.assign(document.createElement("span"), { id: "tool-select-slot" });
@@ -686,7 +700,8 @@ export class DrawingChrome {
   private renderNotice(): void {
     const standing = noticeText(this.app.state.storeKind, this.tool.unsavedDrawings().length);
     // while a copy is placed the notice is that one line, with its way out on the same line, and nothing else
-    const parts = this.copyLine ? [`<span id="copy-words">${escapeHtml(this.copyLine)}</span> <button type="button" class="textbtn" id="copy-cancel">Cancel</button>`] : [
+    const parts = this.copyLine ? [`<span id="copy-words">${escapeHtml(this.copyLine)}</span> <button type="button" class="textbtn" id="copy-cancel">Cancel</button>`]
+      : this.promptLine ? [`<span id="prompt-words">${escapeHtml(this.promptLine.text)}</span> <button type="button" class="textbtn" id="prompt-cancel">Cancel</button>`] : [
       this.undo ? `<span id="undo-words">${escapeHtml(this.undo.words)}.</span> <button type="button" class="textbtn" id="undo">Undo</button>` : "",
       standing ? `<span id="unsaved-words">${escapeHtml(standing)}</span>${this.tool.unsavedDrawings().length ? ` <button type="button" class="textbtn" id="retry-saves">Try now</button>` : ""}` : "",
     ].filter(Boolean);
@@ -695,9 +710,10 @@ export class DrawingChrome {
     if (html === this.noticeHtml) return;
     this.noticeHtml = html;
     if (!html) { this.notice.innerHTML = ""; return; }
-    this.notice.dataset.level = standing && !this.undo && !this.copyLine ? "error" : "info";
+    this.notice.dataset.level = standing && !this.undo && !this.copyLine && !this.promptLine ? "error" : "info";
     renderKeepingFocus(this.notice, html);
     this.notice.querySelector("#copy-cancel")?.addEventListener("click", () => this.onCancelCopy?.());
+    this.notice.querySelector("#prompt-cancel")?.addEventListener("click", () => this.promptLine?.cancel());
     this.notice.querySelector("#undo")?.addEventListener("click", () => this.act(this.undoWithdraw(), "Putting your + back"));
     this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the drawings"));
   }
@@ -778,11 +794,32 @@ export class DrawingChrome {
   private openPresets(open: boolean): void {
     if (open && this.copyLine) return;
     this.search = ""; this.active = null;
+    this.chosenAt = null;
     this.app.setMenu(open ? "presets" : null);
     // on a phone the field is not focused for him: the keyboard would come up over the list he opened (layout pass, 2026-11-16);
     // nor under a finger at any width (an iPad has the desk's layout and the same keyboard on the screen)
     if (open && !window.matchMedia(NARROW).matches && pointerNow() === "fine") this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus();
     this.renderTools();
+  }
+  /** A tap on empty ground (00, 47): Add opens at that point (a desk's plate beside it, a phone's sheet), its search focused
+   *  in the same call so a phone's keyboard comes up, and what is chosen is handed to `chosen` to go down there. */
+  openPresetsAt(at: { x: number; y: number }, chosen: (kind: "point" | "line") => void): void {
+    if (this.copyLine) return;
+    this.search = ""; this.active = null;
+    const input = this.presets.querySelector<HTMLInputElement>("#preset-search");
+    if (input) input.value = "";
+    openAddAt(at, {
+      open: (p) => { this.dropdown.openAt(p); this.chosenAt = chosen; this.renderHint(); },
+      focusSearch: () => this.presets.querySelector<HTMLInputElement>("#preset-search")?.focus({ preventScroll: true }),
+    });
+    this.renderTools();
+  }
+  /** The menu's last line: how what is chosen goes down (where the tap was, when it opened at one). */
+  private renderHint(): void {
+    const hint = this.presets.querySelector<HTMLElement>("#preset-hint");
+    if (!hint) return;
+    hint.textContent = this.chosenAt ? `It goes where you ${forTheHand({ touch: "tapped", mouse: "clicked" })}${MENU_IS_LIMITED ? "." : "; a path starts there."}`
+      : MENU_IS_LIMITED ? "Choose one, then tap the map where it goes." : `An object: ${clickOrTap()} the ground. A path: press on the ground and drag.`;
   }
   private renderPresets(): void {
     if (this.app.state.menu !== "presets") return;
@@ -792,11 +829,12 @@ export class DrawingChrome {
         <div class="eyebrow" id="preset-title">Add a proposal</div>
         <input id="preset-search" placeholder="${MENU_IS_LIMITED ? "Search what to add…" : "Search objects and paths…"}" aria-label="${MENU_IS_LIMITED ? "Search what to add" : "Search the objects and paths"}" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
         <div id="preset-list" role="tree" aria-labelledby="preset-title"></div>
-        <div class="hint">${MENU_IS_LIMITED ? "Choose one, then tap the map where it goes." : `An object: ${clickOrTap()} the ground. A path: press on the ground and drag.`}</div>`;
+        <div class="hint" id="preset-hint"></div>`;
       const input = this.presets.querySelector<HTMLInputElement>("#preset-search")!;
       input.addEventListener("input", () => { this.search = input.value; this.active = null; this.renderList(); });
       input.addEventListener("keydown", (e) => this.onSearchKey(e));
     }
+    this.renderHint();
     this.renderList();
   }
   /** Add's list is placed by the dropdown (65): under its button, moved left as far as it must to be all on the screen. */
@@ -869,10 +907,13 @@ export class DrawingChrome {
   /** What was typed, as an object (Place) or a path (Draw path): create-your-own, grey and small, named as typed. */
   private chooseSuggestion(kind: "point" | "line", named: string): void {
     // a new drawing, not a restyle of the selection: the mode (which lets the selection go), then the style
+    const at = this.chosenAt;
+    this.chosenAt = null;
     this.tool.setMode(kind === "line" ? "path" : "place");
     this.tool.style = suggestedStyle(kind, named);
     this.app.setMenu(null);
     this.renderTools();
+    if (at) { at(kind); return; }
     this.app.status(kind === "line" ? `Press on the ground and drag to draw “${named}”; let go to finish` : `${clickOrTap(undefined, true)} the ground to place “${named}”`, "info");
     this.ground.canvas.focus();
   }
@@ -880,6 +921,8 @@ export class DrawingChrome {
     const t = TYPES_BY_ID.get(typeId);
     if (!t) return;
     // an Object arms Place, a Path arms Draw path; the groups it came from open next time
+    const at = this.chosenAt;
+    this.chosenAt = null;
     const mode: Mode = t.kind === "line" ? "path" : "place";
     if (this.tool.mode !== mode) this.tool.setMode(mode);
     this.act(this.tool.pickType(t), "Choosing the preset");
@@ -887,6 +930,8 @@ export class DrawingChrome {
     if (leaf?.parent) { this.open = pathTo(TREE, leaf.parent); try { localStorage.setItem(OPEN_KEY, JSON.stringify(this.open)); } catch { /* a private window */ } }
     // the menu steps aside so the ground is free to click; Add reopens it
     this.app.setMenu(null);
+    // opened by a tap: it goes down where the tap was (00 places it, or starts the path there)
+    if (at) { at(t.kind === "line" ? "line" : "point"); return; }
     this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : `${MENU_IS_LIMITED ? "Tap the map" : `${clickOrTap(undefined, true)} the ground`} to place it${helpFor(typeId) ? `. ${helpFor(typeId)}` : ""}`, "info");
     this.ground.canvas.focus();
   }

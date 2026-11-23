@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pressClosesTheDropdown } from "./65-drop-a-menu";
+import { placeAtAPoint, pressClosesTheDropdown } from "./65-drop-a-menu";
 
 describe("what closes a dropdown", () => {
   const dropdown = { contains: (t: unknown) => t === "inside" };
@@ -27,5 +27,22 @@ describe("the Add menu and the What shows menu are one dropdown, built by one pi
     expect(add).not.toMatch(/this\.presets\.style\.left/);
     expect(add).not.toMatch(/keepOnScreen/);
     expect(eye).not.toMatch(/pointerdown/);
+  });
+});
+
+describe("a dropdown opened at a point on the map (a tap's Add)", () => {
+  const view = { width: 1280, height: 800, top: 70, gutter: 10 };
+  it("hangs just below and right of the point when it fits there", () => {
+    expect(placeAtAPoint({ x: 400, y: 300 }, { width: 300, height: 320 }, view)).toEqual({ left: 408, top: 308 });
+  });
+  it("stands above the point when there is no room below, and left of it when there is none to the right", () => {
+    expect(placeAtAPoint({ x: 1200, y: 700 }, { width: 300, height: 320 }, view)).toEqual({ left: 892, top: 372 });
+  });
+  it("is kept on the screen and under the bar, whatever the point", () => {
+    // too tall for either side: as low as it fits (its foot a gutter above the screen's), never over the bar
+    expect(placeAtAPoint({ x: 640, y: 90 }, { width: 300, height: 700 }, view).top).toBe(90);
+    expect(placeAtAPoint({ x: 640, y: 90 }, { width: 300, height: 760 }, view).top).toBe(70);
+    // too wide for either side: from the gutter
+    expect(placeAtAPoint({ x: 640, y: 300 }, { width: 1270, height: 300 }, view).left).toBe(10);
   });
 });

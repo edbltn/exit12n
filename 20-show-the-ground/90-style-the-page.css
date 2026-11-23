@@ -381,6 +381,10 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--type-quiet);
 .kite.active { transform: scale(1.4); }
 .kite.active .kite-glyph { text-shadow: 0 1px 0 var(--ink-strong), 0 -1px 0 var(--ink-strong), 1px 0 0 var(--ink-strong), -1px 0 0 var(--ink-strong); }
 #labels .cursor-kite .kite { pointer-events: none; }
+.tap-spot .kite { color: var(--ink-strong); }   /* where a tap opened Add (30/47): grey until something is chosen */
+/* a path chosen at a tap waits for its second waypoint (30/47): every press goes to the map, the live end's kite under the
+   cursor and the pins too, so the next tap is that waypoint wherever it lands */
+body[data-second-waypoint] #labels * { pointer-events: none; }
 /* a finger's kites: 32 px wide in a 44 px hit area (the box's corners and stem size themselves, 50) */
 @media (pointer: coarse) {
   .kite { left: -16px; width: 32px; height: 46px; }
