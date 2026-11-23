@@ -150,8 +150,8 @@ export function noteOf(said: string, names: readonly string[]): string | null {
   return (note.charAt(0).toUpperCase() + note.slice(1)).slice(0, 500);
 }
 
-/** What a thing the Add menu has no kind for is called, from the words that ask for it ("add a fence by the tunnel"
- *  is "Fence"): only after a word for adding and "a", "an", "some", "another" or "more", at most five words, without
+/** What a thing the Add menu has no kind for is called, from the words that ask for it ("add a gate by the tunnel"
+ *  is "Gate"): only after a word for adding and "a", "an", "some", "another" or "more", at most five words, without
  *  its place, its reason or what it is made of. Null when the words name nothing ("add it", "I want to go there"). The
  *  map offers it as a create-your-own of that name, as the Add menu's search offers what was typed (log, 11/22). */
 export function thingNamed(said: string): string | null {

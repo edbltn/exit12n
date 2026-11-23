@@ -14,7 +14,7 @@ import type { Input, Source, Turn } from "./35-record-each-turn";
 
 export { ADDING };
 
-/** A thing the area's Add menu has no kind for, asked for outright ("add a fence by the tunnel"): a create-your-own
+/** A thing the area's Add menu has no kind for, asked for outright ("add a gate by the tunnel"): a create-your-own
  *  under the name said, where the menu offers create-your-own. Null when the words name no thing (log, 11/22). */
 export function customOf(said: string): Extract<VoiceAction, { kind: "add" }> | null {
   if (COMMAND_START.test(said) || !ADDABLE_TYPES.some((t) => t.id === CUSTOM_TYPE_ID)) return null;
@@ -252,7 +252,7 @@ export class VoiceFlow {
     if (action && d.confidence < MIN_ACT_CONFIDENCE) action = null;
     const pathNamed = action ? null : pathTypeSaid(thingText); // "build a bike path": a path said outright, the endpoint unsure
     if (pathNamed) action = list.actionOf(`add:${pathNamed}`) ?? null;
-    // a thing asked for outright that no kind is (a fence, a little free library): a create-your-own of that name
+    // a thing asked for outright that no kind is (a gate, a little free library): a create-your-own of that name
     const unlisted = action ? null : customOf(said);
     if (split.where && action?.kind !== "add") { // the thing alone was not an addition: the whole line may be something else
       const [again, againMs] = await timed(this.deps.decide(said, list.choices, this.context));

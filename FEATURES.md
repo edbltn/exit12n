@@ -489,13 +489,13 @@ with the QR code hangs at the north end of the ramp. Branch `mobile-minimal-2026
   log went on (12:21, 11/22) production kept one line, and it failed; no voice line reached the API during the workshop.
   That line asked for a thing by a place with a reason ("... to stop people from ..."), and was refused with a question
   about paths. Now a "from" inside a reason or before a verb is never a path's start, the reason is the note and not
-  the place; a thing the Add menu has no kind for, asked for outright ("add a fence by the tunnel"), is offered as a
+  the place; a thing the Add menu has no kind for, asked for outright with an adding verb and "a", is offered as a
   create-your-own of that name, for one Confirm; with no kind and no path named the map never asks which kind of path;
   the railway's tunnel mouth and open tracks, the parkway and 12th Avenue at the ramp, and Sakura Park's cherry trees
   are places in Exit 12N's voice index. Every try leaves a record: a typing line opened and left, a page hidden or
   closed in voice mode, an action that threw. in progress (branch voicelog-2026-11-23). Verify: the tests in
-  65-speak-to-the-map/22, 30 and 50 named for the log of 11/22; on the page, type "add a fence by the tunnel to stop
-  people from reaching the road" into the microphone's line: "Put a new fence at Railway tunnel mouth?".
+  65-speak-to-the-map/22, 30 and 50 named for the log of 11/22; on the page, type "add a gate by the tunnel to keep
+  kids from climbing onto the tracks" into the microphone's line: "Put a new gate beside Railway tunnel mouth?".
 
 ## The 11/19 round: one panel, phases, joint votes, accounts (on staging; production waits for Eric's "ship it")
 The plan, contract and results are in the shepherd's state folder (exit12n-panel/plan.md, contract.md, results-i.md,

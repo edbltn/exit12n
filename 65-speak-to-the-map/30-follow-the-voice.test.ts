@@ -752,7 +752,7 @@ describe("his six tries: paths said in the ways he said them", () => {
 });
 
 // The production log of 2026-11-22 (13:44): a thing the Add menu has no kind for, asked for by a place with a reason
-// ("add a fence by the tunnel to stop people from reaching the road"), was refused with "Which kind of path should
+// with a reason holding "from", was refused with "Which kind of path should
 // connect those places?". The workshop drew the same thing by hand as a create-your-own. Made-up lines of its shape.
 describe("a thing the menu has no kind for (Exit 12N log, 11/22)", () => {
   const pier = { id: "old-pier", label: "Old pier", kind: "landmark", x: 40, y: -60 };
@@ -776,12 +776,12 @@ describe("a thing the menu has no kind for (Exit 12N log, 11/22)", () => {
 
   it("offers it under its own name at the place said, with the reason as its note, after the tap", async () => {
     const { flow, did } = custom({ status: "place", place: pier, confidence: 0.9, how: "named" });
-    const o = await flow.heard("Add a fence by the old pier to stop people from reaching the highway");
-    expect(o).toMatchObject({ did: "asked", action: { kind: "add", typeId: "create-your-own", name: "fence", label: "Fence" } });
-    expect(flow.view.line).toBe("Put a new fence at Old pier?");
+    const o = await flow.heard("Add a gate by the old pier to keep kids from climbing onto the rocks");
+    expect(o).toMatchObject({ did: "asked", action: { kind: "add", typeId: "create-your-own", name: "gate", label: "Gate" } });
+    expect(flow.view.line).toBe("Put a new gate at Old pier?");
     expect(did).toEqual(["spot 40,-60"]);
     expect(await flow.confirm()).toBe(true);
-    expect(did.at(-1)).toBe("add create-your-own at 40,-60 named Fence note A fence to stop people from reaching the highway");
+    expect(did.at(-1)).toBe("add create-your-own at 40,-60 named Gate note A gate to keep kids from climbing onto the rocks");
   });
 
   it("never asks which kind of path when no path was named", async () => {
