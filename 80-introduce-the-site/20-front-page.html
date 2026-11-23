@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!--RECEIVER-->
+<!--DISPATCHER-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exit 12N</title>
+<meta name="description" content="The closed off-ramp by Riverside Park, and what neighbours could make of it. Draw a proposal, vote on others, see what the map says.">
+<link rel="canonical" href="https://exit12n.org/">
+<meta property="og:title" content="Exit 12N">
+<meta property="og:description" content="The closed off-ramp by Riverside Park, and what neighbours could make of it. Draw a proposal, vote on others, see what the map says.">
+<meta property="og:url" content="https://exit12n.org/">
+<link rel="icon" href="logo.png">
+<style>
+:root { --ink: #1a1a1a; --paper: #ffffff; --quiet: #666666; --rule: #d6d6d6; --link: #1a56db; }
+@media (prefers-color-scheme: dark) { :root { --ink: #ececec; --paper: #151515; --quiet: #a0a0a0; --rule: #3a3a3a; --link: #7aa7ff; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 38rem; margin: 0 auto; padding: 3rem 1rem 5rem; }
+h1 { font-size: 2.2rem; line-height: 1.15; margin: 0 0 .5rem; font-weight: 700; }
+h2 { font-size: 1.3rem; line-height: 1.3; margin: 3.2rem 0 .8rem; font-weight: 700; }
+p { margin: 0 0 1.1rem; }
+a { color: var(--link); }
+.lead { font-size: 1.25rem; line-height: 1.45; margin-bottom: 1.6rem; }
+.quiet { color: var(--quiet); font-size: .95rem; }
+.go { display: inline-block; margin: .4rem 0 1.4rem; padding: .6rem 1.1rem; border: 1px solid var(--link); border-radius: 4px; font-weight: 600; text-decoration: none; }
+.go:hover, .go:focus-visible { background: var(--link); color: var(--paper); }
+footer { margin-top: 4rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+</style>
+</head>
+<body>
+<main>
+<h1>Exit 12N</h1>
+<p class="lead">The off-ramp from the Henry Hudson Parkway at the foot of Riverside Park has been closed to cars since July 2025. Neighbours have been walking and biking into the park through it ever since. What should it become?</p>
+<p><a class="go" href="/map/">Open the map and vote</a></p>
+<p class="quiet" id="count">&nbsp;</p>
+
+<h2 id="what">What this is</h2>
+<p>Exit 12N is a map you can use on a phone or a laptop. It shows the ramp and the streets and the park around it in 3D, as they are today. You can place something on it, such as a garden, a bench, a ball court or a bike lane, or draw a path, and you can add your vote to what others have drawn. A drawing with many votes behind it is easy to see, and so is one that only a few people want.</p>
+<p>The map does not decide anything. It shows what people would like to see, so that the people who do decide, and everyone else, can look at it together.</p>
+
+<h2 id="story">How it came about</h2>
+<p>People near the ramp had been organizing for it before we arrived. Neighbours keep a website about it and a petition is open, and the community board's parks committee heard the neighbours' plan in February 2025. Not everyone wants the same thing: some neighbours would like to see the ramp reopened to cars, others would like it to stay closed to cars and open to people on foot and on bikes. The community board's parks committee has said it will not take a position until it has heard both sides.</p>
+<p>In October 2026 we, Brook Constantz and Eric Bolton of <a href="https://sphericalharmonics.org">Spherical Harmonics</a>, wrote to the neighbours, the community board and others who were already working on it, and offered a way for more people to take part: a shared map anyone could draw on. On November 4 we held an online workshop on it. On Sunday, November 22, neighbours and street advocacy groups held a public walk from 116th Street and Riverside Drive to the ramp, with thirty-one people registered. Afterwards we held a workshop to work on the map together.</p>
+<p>We plan to bring what the map shows to Community Board 9 in December.</p>
+
+<h2 id="results">What the map says so far</h2>
+<p>The results page reads the live votes and shows them along the length of the ramp, one kind of neighbour at a time: someone who walks, someone who climbs, someone who gardens, someone who plays ball. It updates as people vote.</p>
+<p><a href="/results/">See the results</a></p>
+
+<h2 id="vote">Add your voice</h2>
+<p>Open the map, find a drawing and press the plus or the minus. You do not need an account. If you want to draw something of your own, use the add button on the map and choose what to put down. You can take a vote back later.</p>
+<p><a class="go" href="/map/">Open the map and vote</a></p>
+
+<h2 id="thanks">Thank you</h2>
+<p>This was started by people who live here and care about the ramp, and the map has been shaped by their time and knowledge. Thank you to the neighbours who have worked for years to make this ramp a place for people and who shared what they know, to the advocates and organisations who walked it with us and told their readers about it, to the thirty-one people who registered for the walk, and to everyone who joined a workshop, drew a proposal or cast a vote.</p>
+<p class="quiet">If we left someone out, or you would rather not be named here, tell us and we will change this page.</p>
+
+<footer>
+<p class="quiet">A project of <a href="https://sphericalharmonics.org">Spherical Harmonics</a>. The map and its votes are kept in the open: <a href="/results/">results</a>, <a href="/final/">the final map</a>.</p>
+</footer>
+</main>
+<script>
+(function () {
+  // How much the map holds so far; the line stays empty if the count cannot be read.
+  var API = "https://exit12n-api-katze52zaq-uc.a.run.app/api";
+  fetch(API + "/submissions").then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (all) {
+    if (!Array.isArray(all) || !all.length) return;
+    var votes = all.reduce(function (n, s) { return n + (s.votes ? s.votes.length : 0); }, 0);
+    document.getElementById("count").textContent = all.length + " proposals drawn so far, and " + votes + " votes on them.";
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>

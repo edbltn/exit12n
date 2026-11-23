@@ -90,7 +90,9 @@ export function redirectPage(destination = 'https://exit12n.org', oldPath = '/ex
   const script = `(${sender.toString()})(${JSON.stringify(destination)},${JSON.stringify(oldPath)},${MAX},${JSON.stringify(UUID.source)},${JSON.stringify(KEYS)});`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="origin"><title>Exit 12N has moved</title></head><body><p>Exit 12N has moved. <a href="${destination}/">Open the new site</a>.</p><script>${script.replace(/<\/script/gi,'<\\/script')}</script></body></html>`;
 }
-export function rootMetadata(html: string): string {
-  const tags = '<link rel="canonical" href="https://exit12n.org/">\n<meta property="og:url" content="https://exit12n.org/">';
+/** The canonical address and the preview's: the page's own path on the domain ("/" when the app was the root, "/map/" under the front page). */
+export function rootMetadata(html: string, path = '/'): string {
+  const url = 'https://exit12n.org' + path;
+  const tags = `<link rel="canonical" href="${url}">\n<meta property="og:url" content="${url}">`;
   return html.replace('</head>', `${tags}\n</head>`);
 }

@@ -47,6 +47,9 @@ Let a visitor tap a microphone and say what the map should do (go to a proposal 
 ### 70-deploy-the-prototype
 Put the prototype on the web for the workshop: the votes API on Cloud Run with its rows in Postgres, the client at https://sphericalharmonics.org/exit12n/, and a smoke check of the live page.
 
+### 80-introduce-the-site
+Say in plain words, at exit12n.org's front page, what Exit 12N is and who made it possible, link the map (under /map/), the results and the final map, and send every address the app used to answer at the root to the same query and hash under /map/.
+
 ## Fixing a line the voice got wrong
 
 `FIX-VOICE.md` is the loop for "voice input didn't work for this": read what the phone heard (the voice log), reproduce the line as a failing test, fix it, ship it to the Riverside page by the fast lane (`70-deploy-the-prototype/80-ship-a-fix.sh --env riverside`, about a minute to a phone that has the page open), confirm it in the log, open the pull request.

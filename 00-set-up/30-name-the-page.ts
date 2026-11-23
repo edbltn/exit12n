@@ -38,6 +38,6 @@ export function nameThePage(): Plugin {
     const area = areaFile((process.env.EXIT12N_AREA ?? "").trim());
     const named = namedHtml(html, area);
     if (area || process.env.EXIT12N_DOMAIN_EXPORT !== "1") return named;
-    return rootMetadata(named).replace("<head>", `<head><script>${receiverSource().replace(/<\/script/gi, "<\\/script")}</script>`);
+    return rootMetadata(named, (process.env.EXIT12N_BASE_PATH || "/").replace(/\/?$/, "/")).replace("<head>", `<head><script>${receiverSource().replace(/<\/script/gi, "<\\/script")}</script>`);
   } };
 }

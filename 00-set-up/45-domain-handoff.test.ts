@@ -7,6 +7,11 @@ describe('domain handoff pages', () => {
     expect(html).toContain('<link rel="canonical" href="https://exit12n.org/">');
     expect(html).toContain('<meta property="og:url" content="https://exit12n.org/">');
   });
+  it('names the page at its own path when the app lives under /map/', () => {
+    const html = rootMetadata('<html><head><title>Exit</title></head></html>', '/map/');
+    expect(html).toContain('<link rel="canonical" href="https://exit12n.org/map/">');
+    expect(html).toContain('<meta property="og:url" content="https://exit12n.org/map/">');
+  });
   it('makes a static redirect with an origin referrer policy and bounded migration', () => {
     const html = redirectPage();
     expect(html).toContain('<meta name="referrer" content="origin">');

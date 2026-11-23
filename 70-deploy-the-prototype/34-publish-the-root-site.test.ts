@@ -1,5 +1,6 @@
-// 34-publish-the-root-site.sh against a local repository standing in for edbltn/exit12n-site: the app's own files at the
-// root are replaced, added and deleted, and results/, final/, CNAME, .nojekyll, README.md and 404.html are never touched.
+// 34-publish-the-root-site.sh against a local repository standing in for edbltn/exit12n-site: the front page replaces the app at
+// the root, the app is published under map/, the app's old root files stay until a later publish retires them, and results/, final/, CNAME, .nojekyll and
+// README.md are never touched.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,23 +16,25 @@ const sh = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, enc
 const put = (root: string, files: Record<string, string>) => { for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), c); } };
 
 const PROTECTED = { "results/index.html": "results r6d", "results/fonts/a.woff2": "font", "final/index.html": "final map", "final/assets/x.js": "x", "CNAME": "exit12n.org\n", ".nojekyll": "", "README.md": "site readme", "404.html": "not found" };
-const OLD_APP = { "index.html": "old page #handoff=", "build.json": '{"build":"OLD"}', "assets/old.js": "old", "draco/d.js": "d", "10-fetch-the-ground/a.json": "1", "data-manifest.json": "{}" };
+const OLD_APP = { "index.html": "old app page #handoff=", "404.html": "old app 404", "build.json": '{"build":"OLD"}', "assets/old.js": "old", "draco/d.js": "d", "10-fetch-the-ground/a.json": "1", "15-scan-the-structures/s.json": "1", "data-manifest.json": "{}" };
 
 let n = 0;
 /** A site (bare repository with `site` files committed) and a build folder; returns where they are. */
-function setup(site: Record<string, string>, build: Record<string, string>) {
+function setup(site: Record<string, string>, build: Record<string, string>, front: Record<string, string> = FRONT) {
   const dir = join(tmp, `case-${++n}`);
   const bare = join(dir, "site.git"), seed = join(dir, "seed"), buildDir = join(dir, "build");
   mkdirSync(seed, { recursive: true });
   sh(seed, "init", "-q", "-b", "main"); put(seed, site); sh(seed, "add", "-A"); sh(seed, "commit", "-q", "-m", "site");
   sh(dir, "clone", "-q", "--bare", seed, bare);
   put(buildDir, build);
-  return { dir, bare, buildDir, head: () => sh(bare, "rev-parse", "main").stdout.trim() };
+  const frontDir = join(dir, "front"); put(frontDir, front);
+  return { dir, bare, buildDir, frontDir, head: () => sh(bare, "rev-parse", "main").stdout.trim() };
 }
-const NEW_APP = { "index.html": "new page #handoff=", "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
+const NEW_APP = { "index.html": '<link href="/map/assets/new.css"> new app page #handoff=', "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
+const FRONT = { "index.html": "front page #handoff= location.replace(go) /map/", "404.html": "not found #handoff= location.replace(go) /map/", "logo.png": "png" };
 function run(s: ReturnType<typeof setup>, ...args: string[]) {
   return spawnSync("bash", [SCRIPT, ...args], { encoding: "utf8", timeout: 120_000,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, EXIT12N_ROOT_SITE_URL: `file://${s.bare}`, EXIT12N_ROOT_BUILD: s.buildDir, EXIT12N_ROOT_WORK: join(s.dir, "work"), GIT_CONFIG_GLOBAL: "/dev/null" } });
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, EXIT12N_ROOT_SITE_URL: `file://${s.bare}`, EXIT12N_ROOT_BUILD: s.buildDir, EXIT12N_ROOT_FRONT: s.frontDir, EXIT12N_ROOT_WORK: join(s.dir, "work"), GIT_CONFIG_GLOBAL: "/dev/null" } });
 }
 const checkout = (s: ReturnType<typeof setup>) => { const d = join(s.dir, "check"); sh(s.dir, "clone", "-q", s.bare, d); return d; };
 
@@ -42,14 +45,15 @@ describe("the root publish of exit12n.org", () => {
     const r = run(s);
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.stdout).toMatch(/\d+ replaced, \d+ added, \d+ deleted/);
-    expect(r.stdout).toMatch(/- assets\/old\.js/);
-    expect(r.stdout).toMatch(/\+ assets\/new\.js/);
+    expect(r.stdout).not.toMatch(/- assets\/old\.js/);
+    expect(r.stdout).toMatch(/left in place/);
+    expect(r.stdout).toMatch(/\+ map\/assets\/new\.js/);
     expect(r.stdout).toMatch(/~ index\.html/);
     expect(r.stdout).toContain("not pushed");
     expect(s.head()).toBe(before);
   });
 
-  it("--push adds one commit that touches only the app's files: results/, final/ and the root files stay byte for byte", () => {
+  it("--push adds one commit: the front page at the root, the app under map/, the app's old root files still there, the protected paths byte for byte the same", () => {
     const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP);
     const before = s.head();
     const r = run(s, "--push");
@@ -57,25 +61,51 @@ describe("the root publish of exit12n.org", () => {
     expect(s.head()).not.toBe(before);
     expect(sh(s.bare, "rev-list", "--count", `${before}..main`).stdout.trim()).toBe("1");
     const c = checkout(s);
-    for (const [p, body] of Object.entries(PROTECTED)) expect(readFileSync(join(c, p), "utf8"), p).toBe(body);
-    expect(existsSync(join(c, "assets/old.js"))).toBe(false);
-    expect(readFileSync(join(c, "assets/new.js"), "utf8")).toBe("new");
+    for (const [p, body] of Object.entries(PROTECTED)) if (p !== "404.html") expect(readFileSync(join(c, p), "utf8"), p).toBe(body);
+    for (const [p, body] of Object.entries(FRONT)) expect(readFileSync(join(c, p), "utf8"), p).toBe(body);
+    expect(readFileSync(join(c, "map/assets/new.js"), "utf8")).toBe("new");
+    expect(readFileSync(join(c, "map/build.json"), "utf8")).toContain("NEW-1");
+    for (const stays of ["assets/old.js", "build.json", "data-manifest.json", "draco/d.js", "10-fetch-the-ground/a.json", "15-scan-the-structures/s.json"]) expect(existsSync(join(c, stays)), stays).toBe(true);
     const touched = sh(s.bare, "diff", "--name-only", before, "main").stdout.split("\n").filter(Boolean);
     expect(touched.length).toBeGreaterThan(0);
-    expect(touched.filter((p) => /^(results|final)\//.test(p) || ["CNAME", ".nojekyll", "README.md", "404.html"].includes(p))).toEqual([]);
+    expect(touched.filter((p) => /^(results|final)\//.test(p) || ["CNAME", ".nojekyll", "README.md"].includes(p))).toEqual([]);
   });
 
-  it("refuses a site whose root holds something that is neither protected nor in the build (the copy would delete it)", () => {
+  it("--retire-the-old-root, a later publish, deletes the old root files and nothing else", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP);
+    expect(run(s, "--push").status).toBe(0);
+    const before = s.head();
+    const r = run(s, "--push", "--retire-the-old-root");
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    const c = checkout(s);
+    for (const gone of ["assets", "build.json", "data-manifest.json", "draco", "10-fetch-the-ground", "15-scan-the-structures"]) expect(existsSync(join(c, gone)), gone).toBe(false);
+    for (const [p, body] of Object.entries(FRONT)) expect(readFileSync(join(c, p), "utf8"), p).toBe(body);
+    expect(readFileSync(join(c, "map/assets/new.js"), "utf8")).toBe("new");
+    const touched = sh(s.bare, "diff", "--name-only", before, "main").stdout.split("\n").filter(Boolean);
+    expect(touched.filter((p) => /^(map|results|final)\//.test(p) || ["index.html", "404.html", "CNAME", ".nojekyll", "README.md"].includes(p))).toEqual([]);
+  });
+
+  it("a second publish of the same builds changes nothing", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP);
+    expect(run(s, "--push").status).toBe(0);
+    const after = s.head();
+    const again = run(s, "--push");
+    expect(again.status, again.stderr).toBe(0);
+    expect(again.stdout).toMatch(/nothing to publish/);
+    expect(s.head()).toBe(after);
+  });
+
+  it("refuses a site whose root holds something that is not protected, owned or legacy", () => {
     const s = setup({ ...OLD_APP, ...PROTECTED, "workshop/index.html": "someone else's page" }, NEW_APP);
     const before = s.head();
     const r = run(s, "--push");
     expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/workshop.*neither protected nor in the new build/);
+    expect(r.stderr).toMatch(/workshop.*not protected, owned or legacy/);
     expect(s.head()).toBe(before);
   });
 
-  it("refuses a build that carries a protected path of its own", () => {
-    for (const p of ["final/index.html", "results/index.html", "CNAME", "404.html"]) {
+  it("refuses an app build that carries a protected path of its own", () => {
+    for (const p of ["final/index.html", "results/index.html", "CNAME"]) {
       const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, [p]: "from the build" });
       const r = run(s, "--push");
       expect(r.status, p).toBe(1);
@@ -83,15 +113,31 @@ describe("the root publish of exit12n.org", () => {
     }
   });
 
-  it("refuses a build that is not the domain export (no receiver for the old origin's handoff)", () => {
-    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": "a plain page" });
+  it("refuses an app build that is not the domain export (no receiver for the old origin's handoff)", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": '<link href="/map/assets/x.css"> a plain page' });
     const r = run(s, "--push");
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/not the domain export/);
   });
 
-  it("says nothing to publish, and pushes nothing, when the site already has the build", () => {
-    const s = setup({ ...NEW_APP, ...PROTECTED }, NEW_APP);
+  it("refuses an app build made for the root (its files would not load under /map/)", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": '<link href="/assets/x.css"> page #handoff=' });
+    const r = run(s, "--push");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/not for \/map\//);
+  });
+
+  it("refuses a front page without the receiver, or without the dispatcher", () => {
+    for (const bad of [{ ...FRONT, "index.html": "front /map/ location.replace" }, { ...FRONT, "index.html": "front #handoff= /map/" }]) {
+      const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP, bad);
+      const r = run(s, "--push");
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/front page has no/);
+    }
+  });
+
+  it("says nothing to publish, and pushes nothing, when the site already has the builds", () => {
+    const s = setup({ ...PROTECTED, "map/index.html": NEW_APP["index.html"], "map/build.json": NEW_APP["build.json"], "map/assets/new.js": "new", "map/draco/d.js": "d", "map/10-fetch-the-ground/a.json": "2", "map/data-manifest.json": "{}", ...FRONT }, NEW_APP);
     const before = s.head();
     const r = run(s, "--push");
     expect(r.status, r.stderr).toBe(0);
