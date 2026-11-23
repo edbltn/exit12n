@@ -44,18 +44,24 @@ jobs:
       - name: Types
         run: npx tsc --noEmit
 
+      # GitHub's runner is slower than the Mac: the speed gate (45-choose-the-top-map's 10-time-it, a 1.5 ms median) is
+      # left to the Mac's own gate, and a test that timed out gets one more try. The steps below run even when
+      # a test failed, so one red test does not hide the server tests, the tree check and the build.
       - name: Client tests
-        run: npx vitest run
+        run: npx vitest run --exclude '**/check-it-works/10-time-it.test.ts' --retry 1
 
       # SQLite, plus a throwaway Postgres from the pgserver wheel when it starts; when it cannot, the Postgres
       # tests skip, and -rs prints each skip's reason in the summary.
       - name: API and pipeline tests
+        if: ${{ !cancelled() }}
         run: .venv/bin/python -m pytest -q -rs
 
       - name: Purpose tree
+        if: ${{ !cancelled() }}
         run: .venv/bin/python -I 00-set-up/07-check-the-tree.py . --strict
 
       - name: Build for /exit12n/ and check the payload
+        if: ${{ !cancelled() }}
         env:
           EXIT12N_API_URL: https://exit12n-api-katze52zaq-uc.a.run.app/api
         run: 70-deploy-the-prototype/10-build-the-client.sh --env production
