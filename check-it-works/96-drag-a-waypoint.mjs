@@ -1,4 +1,4 @@
-// node check-it-works/96-drag-a-waypoint.mjs [--url http://localhost:5173/] [--api <the votes API>] [--shots dir] [--touch] [--only a,b]
+// node check-it-works/96-drag-a-waypoint.mjs [--url http://localhost:5173/] [--api <the votes API>] [--shots dir] [--touch] [--only "a|b"]
 // Eric's bug of 2026-11-23: "dragging a path waypoint is interpreted as panning the map. Fix the drag hierarchy so
 // waypoint drags take priority." With a real mouse at 1280 × 800, or with --touch real CDP touch at 390 × 844 (device
 // scale 1, as 39 does), in Select: one path of mine with a bend, then each verdict reads the camera before and after
@@ -19,7 +19,7 @@ const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] :
 const touch = args.includes("--touch");
 const shots = opt("--shots", "shots/96-drag-a-waypoint");
 const tag = opt("--tag", touch ? "touch" : "mouse");
-const only = opt("--only", null)?.split(",") ?? null;
+const only = opt("--only", null)?.split("|") ?? null;
 mkdirSync(shots, { recursive: true });
 const base = new URL(opt("--url", "http://localhost:5173/"));
 let api = opt("--api", null);
