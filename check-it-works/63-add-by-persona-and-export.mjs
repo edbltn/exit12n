@@ -8,6 +8,7 @@
 //   People       each person opens to three or more types and nothing deeper (Riverside: none to open)
 //   Search       a search still finds by a type's name and a person's
 //   Choose       a type row arms Place and closes the menu
+//   Card         the selection's Type list is the same tree, its own person open
 //   Photo        (Riverside) the placed Sinkhole's card offers a photo
 //   CSV          the hamburger's Export CSV downloads one row a proposal on the map: the header, this check's things with
 //                their persona, place, votes and link
@@ -133,6 +134,23 @@ try {
     say("Choose", st.mode === "place" && st.pressed === "true", `${want}: ${JSON.stringify(st)}`);
     await page.keyboard.press("Escape");
     await page.evaluate(() => { window.exit12n.tools.select(null); window.exit12n.tools.setMode("select"); });
+  });
+
+  await step("Card's type list", async () => {
+    // the selection's card: its Type opens the same tree, the selection's own person open (none on Riverside: one level)
+    await page.evaluate((id) => window.exit12n.tools.select(id), mine[0].id);
+    await page.waitForSelector("#pop-type", { state: "visible", timeout: 10_000 });
+    await press("#pop-type");
+    await page.waitForSelector("#pop-types", { timeout: 5_000 });
+    const t = await page.evaluate(() => {
+      const box = document.getElementById("pop-types");
+      return { persons: [...box.querySelectorAll(".row.group")].map((r) => ({ text: r.innerText.trim(), open: r.getAttribute("aria-expanded") === "true" })),
+        active: box.querySelector(".row.type.active")?.dataset.type ?? null, inKids: !!box.querySelector(".kids .row.type.active"), types: box.querySelectorAll(".row.type").length };
+    });
+    await shoot(page, "card-types");
+    const ok = t.active === mine[0].typeId && (riverside ? !t.persons.length && t.types === 12 : t.persons.filter((p) => p.open).length === 1 && t.inKids);
+    say("Card's type list", ok, `${mine[0].typeId}: ${t.types} types shown, ${t.persons.length} people${t.persons.filter((p) => p.open).map((p) => `, ${p.text} open`).join("")}, the selection's type marked${t.inKids ? " inside its person" : ""}`);
+    await page.evaluate(() => window.exit12n.tools.select(null));
   });
 
   if (riverside) await step("Photo", async () => {
