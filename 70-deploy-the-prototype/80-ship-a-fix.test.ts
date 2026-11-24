@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
+// a world names its own gate: the real lane's Riverside entry (light since 11/24) gives only the folder, the area and the service
+const withoutGate = ({ gate: _gate, ...rest }: Record<string, unknown>) => rest;
+
 // The ship command itself, run from its first line to its last with stand-ins for everything outside it: git, gcloud,
 // the release tool and the gate (node), npx, curl, lockf, the build and the site's publish. What it asks of each, in
 // what order, and what it does when the flip fails, when its gate fails, and when it is interrupted between moving the
@@ -62,7 +65,7 @@ function ship(world: World, interruptWhen?: (did: string[]) => boolean) {
   for (const d of [dir, bin, state, join(root, ".venv", "bin")]) mkdirSync(d, { recursive: true });
   for (const f of ["80-ship-a-fix.sh", "07-ship-in-turn.sh"]) { copyFileSync(join(HERE, f), join(dir, f)); chmodSync(join(dir, f), 0o755); }
   const lane = JSON.parse(readFileSync(join(HERE, "fast-lane.json"), "utf8")) as { envs: Record<string, unknown> };
-  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ ...lane, envs: { [env]: { ...(lane.envs.riverside as object), ...world.lane } } }));
+  writeFileSync(join(dir, "fast-lane.json"), JSON.stringify({ ...lane, envs: { [env]: { ...withoutGate(lane.envs.riverside as Record<string, unknown>), ...world.lane } } }));
   if (world.go) writeFileSync(join(state, `go-${env}`), `${world.go}\n`);
   const fake = (at: string, body: string) => { writeFileSync(at, `#!/bin/bash\n${body}\n`); chmodSync(at, 0o755); };
   writeFileSync(join(state, "serving"), "rev-old");
