@@ -1,5 +1,5 @@
 // Which neighbour each kind of proposal helps (Eric, 2026-11-23: "recolor Exit 12N: group by type of neighbourhood person it
-// helps instead of object type; the Add menu grouped the same way"). The data is personas.json (46 personas in six groups,
+// helps instead of object type; the Add menu grouped the same way"). The data is personas.json (v1: 51 personas in six groups,
 // every kind mapped to its personas, the first its primary one; its `source` and `version` say where it came from) and, for
 // the site, personas-exit12n.json (the picker's file: which personas the site has; an area with no file of its own, Riverside,
 // has them all). A kind's
@@ -21,8 +21,8 @@ export interface SiteFile { personas: { id: string; applies: boolean }[] }
  *  deutan and tritan eyes), all on the dark ground, none near the suggestions' amber, the easement's cyan or white. */
 export const GROUP_COLOURS: Record<string, string> = {
   "getting-around": "#0072b2", // blue
-  "daily-regulars": "#cc79a7", // reddish purple
-  "players": "#d55e00", // vermillion
+  "daily-regulars": "#d55e00", // vermillion (the results page draws these neighbours in reds)
+  "players": "#cc79a7", // reddish purple (the results page: purples)
   "gathering": "#f0e442", // yellow
   "nature-and-water": "#009e73", // bluish green
   "heat-and-rain": "#56b4e9", // sky blue

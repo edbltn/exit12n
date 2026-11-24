@@ -31,7 +31,7 @@ if (/:5112\b/.test(api) && !flag("--allow-shared")) { console.log("Refusing the 
 // the unresolved create-your-own is the grey of Other.
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const personas = JSON.parse(readFileSync(join(root, "40-vote-on-proposals/personas.json"), "utf8"));
-const GROUP_HEX = { "getting-around": "#0072b2", "daily-regulars": "#cc79a7", players: "#d55e00", gathering: "#f0e442", "nature-and-water": "#009e73", "heat-and-rain": "#56b4e9", other: "#9e9e9e" };
+const GROUP_HEX = { "getting-around": "#0072b2", "daily-regulars": "#d55e00", players: "#cc79a7", gathering: "#f0e442", "nature-and-water": "#009e73", "heat-and-rain": "#56b4e9", other: "#9e9e9e" };
 const chosen = new Set(JSON.parse(readFileSync(join(root, "40-vote-on-proposals/personas-exit12n.json"), "utf8")).personas.filter((p) => p.applies).map((p) => p.id));
 const groupOfType = (typeId) => { const list = personas.kinds[typeId]?.personas; if (typeId === "create-your-own" || !list) return "other"; const first = list.find((id) => chosen.has(id) && id !== "unhoused-neighbour") ?? "walker"; return personas.personas.find((p) => p.id === first).group; };
 const groupHex = (id) => GROUP_HEX[id] ?? GROUP_HEX.other;

@@ -25,8 +25,8 @@ const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (
 
 describe("the persona data", () => {
   it("says where it came from and which version it is", () => {
-    expect(library.version).toBe("v0");
-    expect(library.source).toMatch(/personas-v0\.json/);
+    expect(library.version).toBe("v1");
+    expect(library.source).toMatch(/personas-v1\.json/);
   });
   it("gives every proposal type of the page a persona and a group", () => {
     for (const t of PROPOSAL_TYPES) {

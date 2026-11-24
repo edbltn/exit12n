@@ -55,7 +55,10 @@ describe("searchPresets", () => {
   it("flattens the tree to the types whose name matches, each with its trail (group and person)", () => {
     const hits = searchPresets(tree, "bike").filter((h) => !h.node.suggest);
     expect(hits.length).toBeGreaterThan(1);
-    expect(hits.every((h) => /bike/i.test(h.node.label))).toBe(true);
+    // the types named for it first; then (v1) the Bike commuter's other kinds, found by the person's name
+    const named = hits.findIndex((h) => !/bike/i.test(h.node.label));
+    expect(named).toBeGreaterThan(0);
+    expect(hits.slice(named).every((h) => h.trail === "Bike commuter")).toBe(true);
     expect(hits.find((h) => h.node.typeId === "add-bike-lane")!.trail).toBe("Getting around › Cyclist");
     expect(searchPresets(tree, "  ")).toEqual([]);
   });

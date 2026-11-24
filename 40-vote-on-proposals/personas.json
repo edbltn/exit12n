@@ -1,7 +1,7 @@
 {
- "version": "v0",
- "source": "Copied from ~/.local/state/herdr-shepherds/coding/batch-1123/personas/personas-v0.json (the coding shepherd's park personas, 2026-11-23, built from exit12n origin/main 810f8f8). A v1 has the same shape: copy it over this file.",
- "format": "park-personas/0",
+ "version": "v1",
+ "source": "Copied from ~/.local/state/herdr-shepherds/coding/batch-1123/personas/personas-v1.json (the coding shepherd's park personas v1, 2026-11-23, the workshop notes folded in; 51 personas, built from exit12n origin/main 810f8f8). A later version has the same shape: copy it over this file.",
+ "format": "park-personas/1",
  "about": "Who uses NYC parks (personas), what each uses, and which Exit 12N object kinds serve each. kinds[kind].personas is ordered: the first is the kind's primary persona (its colour and Add-menu group), the rest also benefit. Persona ids are stable across versions. `signal` is the rule the picker applies, in plain words; the picker's output per site (personas-<site>.json) says which personas apply there, with evidence.",
  "kindsFrom": "exit12n origin/main 810f8f8 (2026-11-22): 40-vote-on-proposals/nyc-proposal-types.json, proposal-families.json (kind id = slug of the label, as 10-define-proposal-types.ts), and the five voice-only report kinds of 58-voice-kinds.json",
  "groups": [
@@ -94,7 +94,7 @@
     "move-path",
     "remove-road"
    ],
-   "signal": "Homes within 800 m: enough residents that the site is on somebody's daily walk."
+   "signal": "The neighbourhood within a ten-minute walk is at least as dense as the city on average."
   },
   {
    "id": "school-run-family",
@@ -124,7 +124,7 @@
     "add-traffic-calming",
     "lower-speed-limit"
    ],
-   "signal": "A school (K-12) within 400 m."
+   "signal": "A school within a five-minute walk."
   },
   {
    "id": "wheelchair-user",
@@ -161,7 +161,7 @@
     "add-accessible-parking-space",
     "clear-sidewalk-obstruction"
    ],
-   "signal": "Share of residents with an ambulatory difficulty in the surrounding census tracts, or a hospital, nursing home or rehabilitation centre within 800 m."
+   "signal": "As many residents with an ambulatory difficulty as the city average, or more; or a hospital or nursing home within a ten-minute walk."
   },
   {
    "id": "blind-walker",
@@ -183,13 +183,13 @@
     "add-tactile-paving",
     "add-audible-pedestrian-signal"
    ],
-   "signal": "Share of residents with a vision difficulty in the surrounding tracts, or signalised crossings on the site with no audible signal."
+   "signal": "As many residents with a vision difficulty as the city average, or more."
   },
   {
    "id": "cyclist",
    "name": "Cyclist",
    "group": "getting-around",
-   "who": "Rides the greenway to work or for the loop, on their own bike or a Citi Bike.",
+   "who": "Rides the greenway for the loop, alone or with a club, on their own bike or a Citi Bike.",
    "uses": [
     "bike lanes",
     "greenway links",
@@ -221,7 +221,70 @@
     "add-citibike-station",
     "bike-repair-stand"
    ],
-   "signal": "A bike lane or greenway within 400 m, or a Citi Bike dock within 400 m."
+   "signal": "A bike lane or path within a five-minute walk; or a Citi Bike dock within a five-minute walk."
+  },
+  {
+   "id": "bike-commuter",
+   "name": "Bike commuter",
+   "group": "getting-around",
+   "who": "Rides to work every day at commuting speed and wants a direct lane of their own, apart from people strolling.",
+   "uses": [
+    "a direct bike lane apart from walkers",
+    "lighting",
+    "bike parking",
+    "Citi Bike docks"
+   ],
+   "kinds": [
+    "add-intersection-lighting",
+    "add-protected-bike-lane",
+    "street-redesign",
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "bike-repair-stand"
+   ],
+   "primaryKinds": [],
+   "signal": "A bike lane or path within a five-minute walk, and as many people cycling to work as the city average or more."
+  },
+  {
+   "id": "learner-rider",
+   "name": "Kid learning to ride",
+   "group": "getting-around",
+   "who": "Four to ten, wobbling on a first bike or a scooter with a parent jogging behind; in the way on the greenway.",
+   "uses": [
+    "a flat car-free path apart from fast bikes",
+    "car-free streets",
+    "plazas"
+   ],
+   "kinds": [
+    "add-protected-bike-lane",
+    "add-traffic-calming",
+    "add-pedestrian-plaza",
+    "add-a-path",
+    "granite-blocks",
+    "remove-road"
+   ],
+   "primaryKinds": [],
+   "signal": "A playground or school and a traffic-free path, both within a five-minute walk."
+  },
+  {
+   "id": "taxi-driver",
+   "name": "Taxi driver",
+   "group": "getting-around",
+   "who": "Drives a yellow cab or for-hire car for a living; knows every ramp and loses money when one closes.",
+   "uses": [
+    "ramps and signals",
+    "relief stands",
+    "a bathroom"
+   ],
+   "kinds": [
+    "fix-signal-timing",
+    "street-redesign",
+    "comfort-station",
+    "remove-road"
+   ],
+   "primaryKinds": [],
+   "signal": "A taxi relief stand within a ten-minute walk; or a highway or ramp on or beside the site, and a taxi stand or gas station within a ten-minute walk."
   },
   {
    "id": "delivery-rider",
@@ -244,7 +307,7 @@
     "bathroom-wanted"
    ],
    "primaryKinds": [],
-   "signal": "Many restaurants and fast-food places within 800 m."
+   "signal": "Thirty or more restaurants and fast-food places within a ten-minute walk."
   },
   {
    "id": "transit-rider",
@@ -269,7 +332,7 @@
     "add-bus-lane",
     "add-bus-shelter"
    ],
-   "signal": "A bus stop within 400 m or a subway entrance within 800 m."
+   "signal": "A bus stop within a five-minute walk; or a subway station within a ten-minute walk."
   },
   {
    "id": "driver",
@@ -291,7 +354,7 @@
    "primaryKinds": [
     "fix-signal-timing"
    ],
-   "signal": "A highway ramp or arterial on the site, or a high share of households with a car in the surrounding tracts."
+   "signal": "A highway or highway ramp on or beside the site; or as many households with a car as the city average, or more."
   },
   {
    "id": "night-shift-worker",
@@ -311,7 +374,7 @@
    "primaryKinds": [
     "add-intersection-lighting"
    ],
-   "signal": "A hospital, a bus or train depot or another round-the-clock workplace within 800 m."
+   "signal": "A hospital or a bus or train depot within a ten-minute walk."
   },
   {
    "id": "dog-walker",
@@ -337,7 +400,7 @@
    "primaryKinds": [
     "dog-run"
    ],
-   "signal": "A dog run or off-leash area within 800 m, a vet, groomer or pet shop within 800 m, or many dog licences in the ZIP code."
+   "signal": "A dog run within a ten-minute walk; or a vet, groomer or pet shop within a ten-minute walk."
   },
   {
    "id": "runner",
@@ -370,7 +433,7 @@
     "jogging-loop",
     "drinking-fountain"
    ],
-   "signal": "A greenway, waterfront path or running track within 400 m."
+   "signal": "A traffic-free path within a five-minute walk; or a running track within a ten-minute walk."
   },
   {
    "id": "stroller-parent",
@@ -410,7 +473,7 @@
     "remove-playground",
     "move-playground"
    ],
-   "signal": "Share of residents under 5 in the surrounding tracts, or a daycare or pre-K within 400 m."
+   "signal": "As many children under 5 as the city average, or more; or a daycare or pre-K within a five-minute walk; or a playground within a five-minute walk."
   },
   {
    "id": "school-kid",
@@ -437,7 +500,7 @@
    "primaryKinds": [
     "spray-shower"
    ],
-   "signal": "An elementary or middle school within 400 m, or the share of residents aged 5 to 14."
+   "signal": "A school within a five-minute walk; or as many children aged 5 to 14 as the city average, or more."
   },
   {
    "id": "teenager",
@@ -459,7 +522,7 @@
     "mini-pitch"
    ],
    "primaryKinds": [],
-   "signal": "A high school within 800 m, or the share of residents aged 15 to 19."
+   "signal": "A high school within a ten-minute walk; or as many residents aged 15 to 17 as the city average, or more."
   },
   {
    "id": "older-adult",
@@ -499,7 +562,7 @@
     "comfort-station",
     "bathroom-wanted"
    ],
-   "signal": "Share of residents 65 and over in the surrounding tracts, or an older adult centre or senior housing within 800 m."
+   "signal": "As many residents 65 and over as the city average, or more; or an older adult centre or a nursing home within a ten-minute walk."
   },
   {
    "id": "bench-regular",
@@ -527,7 +590,7 @@
     "remove-plaza",
     "move-plaza"
    ],
-   "signal": "Dense apartment housing within 400 m (people whose living room is small and whose stoop is the park)."
+   "signal": "Half or more of the homes nearby are in buildings of 20 or more units."
   },
   {
    "id": "remote-worker",
@@ -545,7 +608,7 @@
     "cafe-kiosk"
    ],
    "primaryKinds": [],
-   "signal": "Share of workers who work from home in the surrounding tracts."
+   "signal": "As many people working from home as the city average, or more."
   },
   {
    "id": "student",
@@ -570,7 +633,7 @@
     "lawn"
    ],
    "primaryKinds": [],
-   "signal": "A college or university within 800 m, or the share of residents aged 18 to 24."
+   "signal": "A college or university within a ten-minute walk; or as many residents aged 18 to 24 as the city average, or more."
   },
   {
    "id": "lunch-break-worker",
@@ -591,7 +654,7 @@
    "primaryKinds": [
     "cafe-kiosk"
    ],
-   "signal": "A large daytime workplace within 400 m: a hospital, a campus, offices."
+   "signal": "A hospital or a campus within a five-minute walk; or ten or more offices within a five-minute walk."
   },
   {
    "id": "unhoused-neighbour",
@@ -610,7 +673,7 @@
     "bathroom-wanted"
    ],
    "primaryKinds": [],
-   "signal": "A drop-in centre or shelter within 800 m. Sensitive: never a kind's primary persona; show it only if Eric wants it shown.",
+   "signal": "A shelter or drop-in centre within a ten-minute walk.",
    "sensitive": true
   },
   {
@@ -631,7 +694,7 @@
    "primaryKinds": [
     "climbing-boulder"
    ],
-   "signal": "A climbing gym within 1,600 m, or outdoor climbing rock within 1,600 m."
+   "signal": "A climbing gym or climbing rock within a twenty-minute walk."
   },
   {
    "id": "outdoor-gym-regular",
@@ -651,7 +714,7 @@
     "ring-trek",
     "fitness-station"
    ],
-   "signal": "Outdoor fitness equipment within 800 m, or a gym within 400 m."
+   "signal": "Outdoor fitness equipment within a ten-minute walk."
   },
   {
    "id": "basketball-player",
@@ -674,7 +737,7 @@
     "remove-court",
     "move-court"
    ],
-   "signal": "A basketball court within 800 m."
+   "signal": "A basketball court within a ten-minute walk."
   },
   {
    "id": "handball-player",
@@ -692,7 +755,7 @@
    "primaryKinds": [
     "handball-court"
    ],
-   "signal": "A handball court within 800 m."
+   "signal": "A handball court within a ten-minute walk."
   },
   {
    "id": "racquet-player",
@@ -716,7 +779,7 @@
     "pickleball-court",
     "clay-tennis-court"
    ],
-   "signal": "A tennis or pickleball court within 1,600 m."
+   "signal": "A tennis or pickleball court within a twenty-minute walk."
   },
   {
    "id": "soccer-player",
@@ -734,7 +797,7 @@
    "primaryKinds": [
     "mini-pitch"
    ],
-   "signal": "A soccer or multi-purpose field within 800 m."
+   "signal": "A soccer field within a ten-minute walk."
   },
   {
    "id": "volleyball-player",
@@ -753,7 +816,7 @@
    "primaryKinds": [
     "sand-volleyball-court"
    ],
-   "signal": "A volleyball court within 1,600 m."
+   "signal": "A volleyball court within a twenty-minute walk."
   },
   {
    "id": "skater",
@@ -771,7 +834,7 @@
    "primaryKinds": [
     "skate-park"
    ],
-   "signal": "A skate park or skate shop within 1,600 m."
+   "signal": "A skate park within a twenty-minute walk."
   },
   {
    "id": "table-game-player",
@@ -793,7 +856,7 @@
     "ping-pong-table",
     "chess-tables"
    ],
-   "signal": "Game tables or ping-pong tables within 800 m, or an older adult centre within 400 m."
+   "signal": "Chess or ping-pong tables within a ten-minute walk; or an older adult centre within a five-minute walk."
   },
   {
    "id": "group-exerciser",
@@ -812,7 +875,7 @@
     "lawn"
    ],
    "primaryKinds": [],
-   "signal": "A dance, yoga or martial-arts studio or a recreation centre within 800 m."
+   "signal": "A dance, yoga or martial-arts studio within a ten-minute walk."
   },
   {
    "id": "picnicker",
@@ -839,7 +902,7 @@
     "lawn",
     "barbecue-area"
    ],
-   "signal": "Most homes within 800 m are in apartment buildings, or a Parks barbecuing area within 1,600 m."
+   "signal": "A barbecue or picnic spot within a twenty-minute walk; or nine in ten homes nearby are apartments, not houses with a yard."
   },
   {
    "id": "congregation-member",
@@ -858,7 +921,7 @@
     "barbecue-area"
    ],
    "primaryKinds": [],
-   "signal": "Several places of worship within 400 m."
+   "signal": "Three or more places of worship within a five-minute walk."
   },
   {
    "id": "performer",
@@ -878,7 +941,25 @@
     "performance-stage",
     "amphitheater"
    ],
-   "signal": "A music school, theatre or arts centre within 800 m."
+   "signal": "A music school, theatre or arts centre within a ten-minute walk."
+  },
+  {
+   "id": "audience",
+   "name": "Outdoor movie-goer",
+   "group": "gathering",
+   "who": "Brings a blanket to the film night, the summer concert or the play in the park.",
+   "uses": [
+    "a lawn facing a screen or stage",
+    "amphitheater steps",
+    "movable chairs"
+   ],
+   "kinds": [
+    "performance-stage",
+    "amphitheater",
+    "lawn"
+   ],
+   "primaryKinds": [],
+   "signal": "A theatre, cinema, music school or arts centre within a ten-minute walk."
   },
   {
    "id": "artist",
@@ -896,7 +977,7 @@
    "primaryKinds": [
     "public-art"
    ],
-   "signal": "A gallery, museum, art school or existing public artwork within 800 m."
+   "signal": "A gallery, museum or public artwork within a ten-minute walk."
   },
   {
    "id": "market-shopper",
@@ -918,7 +999,7 @@
    "primaryKinds": [
     "market-stalls"
    ],
-   "signal": "A farmers' market within 1,600 m."
+   "signal": "A farmers' market or market within a twenty-minute walk."
   },
   {
    "id": "street-vendor",
@@ -944,7 +1025,7 @@
    "primaryKinds": [
     "food-truck"
    ],
-   "signal": "A busy foot-traffic generator within 400 m: a subway station, a campus gate, a hospital entrance, a market."
+   "signal": "A subway station, campus, hospital or market within a five-minute walk."
   },
   {
    "id": "tourist",
@@ -968,7 +1049,7 @@
    "primaryKinds": [
     "wayfinding-sign"
    ],
-   "signal": "A landmark, museum or hotel within 800 m."
+   "signal": "A landmark, museum or hotel within a ten-minute walk."
   },
   {
    "id": "gardener",
@@ -991,7 +1072,24 @@
     "add-planter-boxes",
     "community-garden"
    ],
-   "signal": "A community garden (GreenThumb) within 800 m."
+   "signal": "A community garden within a ten-minute walk."
+  },
+  {
+   "id": "composter",
+   "name": "Composter",
+   "group": "nature-and-water",
+   "who": "Carries the week's food scraps to the drop-off and turns the piles with the park's compost crew.",
+   "uses": [
+    "compost bins and drop-off sites",
+    "garden beds",
+    "tool sheds"
+   ],
+   "kinds": [
+    "community-garden",
+    "litter-and-recycling-bins"
+   ],
+   "primaryKinds": [],
+   "signal": "A food-scrap drop-off site within a ten-minute walk."
   },
   {
    "id": "tree-steward",
@@ -1020,7 +1118,7 @@
     "tree-wanted",
     "tree-not-doing-well"
    ],
-   "signal": "Street trees with signs of stewardship within 400 m in the city's tree census."
+   "signal": "As many street trees showing stewardship as the city average, or more."
   },
   {
    "id": "park-volunteer",
@@ -1045,7 +1143,7 @@
     "remove-building",
     "bathroom-problem"
    ],
-   "signal": "A park on or beside the site (every NYC park has stewards or needs them)."
+   "signal": "A park on or beside the site."
   },
   {
    "id": "birdwatcher",
@@ -1066,7 +1164,7 @@
    "primaryKinds": [
     "pollinator-meadow"
    ],
-   "signal": "Woodland, wetland or a nature reserve within 800 m, or open water within 400 m."
+   "signal": "Woodland, wetland or a nature reserve within a ten-minute walk; or the shoreline within a five-minute walk."
   },
   {
    "id": "paddler",
@@ -1084,7 +1182,7 @@
    "primaryKinds": [
     "kayak-launch"
    ],
-   "signal": "The shoreline within 400 m and a boathouse or launch within 1,600 m."
+   "signal": "The shoreline within a five-minute walk and a boathouse or launch within a twenty-minute walk."
   },
   {
    "id": "angler",
@@ -1102,7 +1200,7 @@
     "boardwalk"
    ],
    "primaryKinds": [],
-   "signal": "The shoreline within 400 m, or a pier or fishing spot within 800 m."
+   "signal": "A pier or fishing spot within a ten-minute walk."
   },
   {
    "id": "river-watcher",
@@ -1124,7 +1222,7 @@
     "scenic-overlook",
     "boardwalk"
    ],
-   "signal": "The shoreline within 400 m."
+   "signal": "The shoreline within a five-minute walk."
   },
   {
    "id": "shade-seeker",
@@ -1151,7 +1249,7 @@
     "pergola",
     "shade-sail"
    ],
-   "signal": "The city's Heat Vulnerability Index is 4 or 5 for the neighbourhood."
+   "signal": "The city's Heat Vulnerability Index is 4 or 5 here."
   },
   {
    "id": "flood-neighbour",
@@ -1171,7 +1269,7 @@
     "rain-garden",
     "ponding-after-rain"
    ],
-   "signal": "Street-flooding complaints to 311 within 400 m, or the site in the city's stormwater flood map."
+   "signal": "More street-flooding complaints per km2 than the city average."
   }
  ],
  "kinds": {
@@ -1206,7 +1304,8 @@
    "personas": [
     "driver",
     "walker",
-    "transit-rider"
+    "transit-rider",
+    "taxi-driver"
    ]
   },
   "daylight-this-corner": {
@@ -1271,7 +1370,8 @@
    "personas": [
     "night-shift-worker",
     "walker",
-    "runner"
+    "runner",
+    "bike-commuter"
    ]
   },
   "add-protected-bike-lane": {
@@ -1281,7 +1381,9 @@
    "source": "catalogue",
    "personas": [
     "cyclist",
-    "delivery-rider"
+    "delivery-rider",
+    "bike-commuter",
+    "learner-rider"
    ]
   },
   "add-traffic-calming": {
@@ -1292,7 +1394,8 @@
    "personas": [
     "school-run-family",
     "walker",
-    "cyclist"
+    "cyclist",
+    "learner-rider"
    ]
   },
   "add-crosswalk": {
@@ -1357,7 +1460,8 @@
     "bench-regular",
     "group-exerciser",
     "street-vendor",
-    "market-shopper"
+    "market-shopper",
+    "learner-rider"
    ]
   },
   "street-redesign": {
@@ -1369,7 +1473,9 @@
     "walker",
     "cyclist",
     "driver",
-    "transit-rider"
+    "transit-rider",
+    "bike-commuter",
+    "taxi-driver"
    ]
   },
   "add-bike-lane": {
@@ -1379,7 +1485,8 @@
    "source": "catalogue",
    "personas": [
     "cyclist",
-    "delivery-rider"
+    "delivery-rider",
+    "bike-commuter"
    ]
   },
   "add-bike-parking": {
@@ -1390,7 +1497,8 @@
    "personas": [
     "cyclist",
     "delivery-rider",
-    "student"
+    "student",
+    "bike-commuter"
    ]
   },
   "add-citibike-station": {
@@ -1401,7 +1509,8 @@
    "personas": [
     "cyclist",
     "student",
-    "tourist"
+    "tourist",
+    "bike-commuter"
    ]
   },
   "improve-sidewalk": {
@@ -1636,7 +1745,8 @@
    "personas": [
     "walker",
     "runner",
-    "dog-walker"
+    "dog-walker",
+    "learner-rider"
    ]
   },
   "create-your-own": {
@@ -1883,7 +1993,8 @@
    "source": "catalogue",
    "personas": [
     "performer",
-    "congregation-member"
+    "congregation-member",
+    "audience"
    ]
   },
   "amphitheater": {
@@ -1894,7 +2005,8 @@
    "personas": [
     "performer",
     "student",
-    "congregation-member"
+    "congregation-member",
+    "audience"
    ]
   },
   "community-garden": {
@@ -1903,7 +2015,8 @@
    "family": "greening",
    "source": "catalogue",
    "personas": [
-    "gardener"
+    "gardener",
+    "composter"
    ]
   },
   "lawn": {
@@ -1915,7 +2028,8 @@
     "picnicker",
     "group-exerciser",
     "dog-walker",
-    "student"
+    "student",
+    "audience"
    ]
   },
   "pollinator-meadow": {
@@ -1966,7 +2080,8 @@
    "source": "catalogue",
    "personas": [
     "cyclist",
-    "delivery-rider"
+    "delivery-rider",
+    "bike-commuter"
    ]
   },
   "wayfinding-sign": {
@@ -2011,6 +2126,7 @@
     "delivery-rider",
     "runner",
     "street-vendor",
+    "taxi-driver",
     "unhoused-neighbour"
    ]
   },
@@ -2035,7 +2151,8 @@
    "personas": [
     "park-volunteer",
     "picnicker",
-    "dog-walker"
+    "dog-walker",
+    "composter"
    ]
   },
   "dog-run": {
@@ -2055,7 +2172,8 @@
    "personas": [
     "walker",
     "school-run-family",
-    "market-shopper"
+    "market-shopper",
+    "learner-rider"
    ]
   },
   "clay-tennis-court": {
@@ -2184,9 +2302,11 @@
    "personas": [
     "walker",
     "driver",
-    "cyclist"
+    "cyclist",
+    "learner-rider",
+    "taxi-driver"
    ],
-   "note": "The driver has a stake against it; the walker and the cyclist for it."
+   "note": "The driver and the taxi driver have a stake against it; the walker, the cyclist and the kid learning to ride for it."
   },
   "remove-building": {
    "label": "Remove building",

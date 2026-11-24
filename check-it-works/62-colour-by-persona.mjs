@@ -30,7 +30,7 @@ const stamp = () => new Date().toTimeString().slice(0, 8);
 console.log(`[${stamp()}] 62-colour-by-persona ${name}${riverside ? " riverside" : ""}${shotsOnly ? " shots-only" : ""}`);
 
 // The six colours as 13-serve-by-persona.ts names them, written out here so the check is its own witness.
-const HEX = { "getting-around": "#0072b2", "daily-regulars": "#cc79a7", players: "#d55e00", gathering: "#f0e442", "nature-and-water": "#009e73", "heat-and-rain": "#56b4e9" };
+const HEX = { "getting-around": "#0072b2", "daily-regulars": "#d55e00", players: "#cc79a7", gathering: "#f0e442", "nature-and-water": "#009e73", "heat-and-rain": "#56b4e9" };
 // What each group's example is (its first persona's first kind): the objects the check places.
 const EXIT12N_KINDS = { "getting-around": "add-crosswalk", "daily-regulars": "dog-run", players: "basketball-court", gathering: "picnic-area", "nature-and-water": "community-garden", "heat-and-rain": "shade-sail" };
 const RIVERSIDE_KINDS = { "getting-around": "add-bike-parking", "daily-regulars": "add-bench", "nature-and-water": "add-planter-boxes", gathering: "wayfinding-sign", "heat-and-rain": "ponding-after-rain" };
