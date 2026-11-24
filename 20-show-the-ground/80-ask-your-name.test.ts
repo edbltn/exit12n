@@ -40,8 +40,9 @@ describe("the first visit's question is an area's own", () => {
     const m = new Map(Object.entries(kept));
     return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); }, keys: () => [...m.keys()].sort() };
   };
-  it("Riverside asks; Exit 12N does not, as before", () => {
-    expect(asksYourName(areaOf("riverside-85-120"))).toBe(true);
+  it("neither Riverside nor Exit 12N asks (parity, Eric 11/24); an area file that says askName still can", () => {
+    expect(asksYourName(areaOf("riverside-85-120"))).toBe(false);
+    expect(asksYourName({ askName: true })).toBe(true);
     expect(asksYourName(null)).toBe(false);
   });
   it("a site that does not ask never asks: a first visit goes by the anonymous default, a kept name is kept", () => {

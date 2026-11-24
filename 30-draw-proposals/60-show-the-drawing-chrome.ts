@@ -56,6 +56,9 @@ import { onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
+/** Whether this page's catalogue has paths (Riverside's has none). The Add menu's words are one set for every app
+ *  (Eric, 11/24: the same menus everywhere); only this noun follows the catalogue. */
+const HAS_PATHS = !MENU_IS_LIMITED;
 /** How long the notice after a withdrawal shows its Undo shortcut: how long it is on screen, not a limit on Undo (the bar's
  *  Undo, #undo-action, brings it back whenever it is the step to undo). */
 const NOTICE_MS = 5000;
@@ -756,7 +759,7 @@ export class DrawingChrome {
     const named = adding && armed && (own || (t.mode === "place" ? armed.kind === "point" : armed.kind === "line"));
     const open = this.app.state.menu === "presets";
     const add = `<button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
-        title="${MENU_IS_LIMITED ? "Add something to the map" : "Add a proposal: an object to place or a path to draw"}">
+        title="Add a proposal: an object to place${HAS_PATHS ? " or a path to draw" : ""}">
         <span class="glyph" aria-hidden="true">${PANE_ICONS.plus}</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
     const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
@@ -818,8 +821,8 @@ export class DrawingChrome {
   private renderHint(): void {
     const hint = this.presets.querySelector<HTMLElement>("#preset-hint");
     if (!hint) return;
-    hint.textContent = this.chosenAt ? `It goes where you ${forTheHand({ touch: "tapped", mouse: "clicked" })}${MENU_IS_LIMITED ? "." : "; a path starts there."}`
-      : MENU_IS_LIMITED ? "Choose one, then tap the map where it goes." : `An object: ${clickOrTap()} the ground. A path: press on the ground and drag.`;
+    hint.textContent = this.chosenAt ? `It goes where you ${forTheHand({ touch: "tapped", mouse: "clicked" })}${HAS_PATHS ? "; a path starts there." : "."}`
+      : `An object: ${clickOrTap()} the ground.${HAS_PATHS ? " A path: press on the ground and drag." : ""}`;
   }
   private renderPresets(): void {
     if (this.app.state.menu !== "presets") return;
@@ -827,7 +830,7 @@ export class DrawingChrome {
       this.presets.classList.add("add-menu");
       this.presets.innerHTML = `
         <div class="eyebrow" id="preset-title">Add a proposal</div>
-        <input id="preset-search" placeholder="${MENU_IS_LIMITED ? "Search what to add…" : "Search objects and paths…"}" aria-label="${MENU_IS_LIMITED ? "Search what to add" : "Search the objects and paths"}" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
+        <input id="preset-search" placeholder="Search objects${HAS_PATHS ? " and paths" : ""}…" aria-label="Search the objects${HAS_PATHS ? " and paths" : ""}" aria-controls="preset-list" aria-autocomplete="list" role="combobox" aria-expanded="true">
         <div id="preset-list" role="tree" aria-labelledby="preset-title"></div>
         <div class="hint" id="preset-hint"></div>`;
       const input = this.presets.querySelector<HTMLInputElement>("#preset-search")!;
@@ -932,7 +935,7 @@ export class DrawingChrome {
     this.app.setMenu(null);
     // opened by a tap: it goes down where the tap was (00 places it, or starts the path there)
     if (at) { at(t.kind === "line" ? "line" : "point"); return; }
-    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : `${MENU_IS_LIMITED ? "Tap the map" : `${clickOrTap(undefined, true)} the ground`} to place it${helpFor(typeId) ? `. ${helpFor(typeId)}` : ""}`, "info");
+    this.app.status(t.kind === "line" ? "Press on the ground and drag to draw it; let go to finish" : `${clickOrTap(undefined, true)} the ground to place it${helpFor(typeId) ? `. ${helpFor(typeId)}` : ""}`, "info");
     this.ground.canvas.focus();
   }
   /** The arrows walk the tree (or the matches), Right and Left open and close a group, Enter picks the type reached (or

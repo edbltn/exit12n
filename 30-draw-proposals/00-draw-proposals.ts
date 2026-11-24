@@ -560,9 +560,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
     secondFinger(ev);
     // In Select several a press on a handle (it can overlap a neighbour on a phone) belongs to the selection beneath it,
-    // not to editing the selected drawing. Keep the existing area builds unchanged.
+    // not to editing the selected drawing. The same on every area (Eric, 11/24: same behaviour as Exit 12N).
     const severalMode = FEATURES.multiSelect && app.state.groupMode, modifier = FEATURES.multiSelect && modified(ev);
-    if (!import.meta.env.VITE_AREA && severalMode && tool.mode === "select" && !app.state.menu
+    if (severalMode && tool.mode === "select" && !app.state.menu
       && ev.button === 0 && ev.isPrimary && !gesture && ev.target instanceof Element && ev.target.closest(".handle")
       && routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on: "handle" }) === "box") {
       take(ev, "box", null);
