@@ -125,7 +125,8 @@ export function showTheProposals(app: App, ground: Ground, opts: ProposalViewOpt
       toLatLon: (x, y) => ground.grid.local.toLatLon(x, y),
       personaOf: (typeId) => serving.personaOf(typeId)?.name ?? null,
       typeLabel: (typeId) => TYPES_BY_ID.get(typeId)?.label ?? typeId,
-      linkOf: (s) => urlWith(location.href, linkParam(s, nameOf(s), listed)),
+      // the page's own address with only the proposal on it (not this visitor's menu or tip)
+      linkOf: (s) => urlWith(location.origin + location.pathname, linkParam(s, nameOf(s), listed)),
     });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));

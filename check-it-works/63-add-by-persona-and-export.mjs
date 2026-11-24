@@ -127,7 +127,9 @@ try {
 
   await step("Choose", async () => {
     const want = riverside ? "sinkhole" : "add-bench";
-    await page.locator(`#preset-${want}`).scrollIntoViewIfNeeded();
+    // (a type inside a person shows once the person is open: the search finds it wherever it is)
+    await page.locator("#preset-search").fill(riverside ? "sinkhole" : "bench");
+    await page.waitForSelector(`#preset-${want}`, { state: "visible", timeout: 5_000 });
     await press(`#preset-${want}`);
     await page.waitForFunction(() => document.getElementById("presets")?.hidden, null, { timeout: 8_000 });
     const st = await page.evaluate(() => ({ mode: window.exit12n.tools.mode(), type: window.exit12n.tools.style?.typeId ?? null, pressed: document.getElementById("tool-add")?.getAttribute("aria-pressed") }));
@@ -139,6 +141,9 @@ try {
   await step("Card's type list", async () => {
     // the selection's card: its Type opens the same tree, the selection's own person open (none on Riverside: one level)
     await page.evaluate((id) => window.exit12n.tools.select(id), mine[0].id);
+    // (a phone opens the card with its Details shut: the Type is in them)
+    await page.waitForSelector("#card-details-button", { timeout: 10_000 });
+    if (await page.evaluate(() => document.getElementById("card-details")?.hidden)) await press("#card-details-button");
     await page.waitForSelector("#pop-type", { state: "visible", timeout: 10_000 });
     await press("#pop-type");
     await page.waitForSelector("#pop-types", { timeout: 5_000 });
@@ -180,7 +185,7 @@ try {
     const onMap = await page.evaluate(() => window.exit12n.state.submissions.length);
     const ours = mine.map((m) => body.find((r) => r.id === m.id));
     const ok = JSON.stringify(head) === JSON.stringify(COLUMNS) && body.length >= mine.length && body.length <= onMap && ours.every((r, i) => r && r.type_id === mine[i].typeId && r.persona && r.kind === "object"
-      && Math.abs(Number(r.lat) - (riverside ? 40.80 : 40.817)) < 0.03 && Number(r.votes_for) >= 1 && Number(r.net) >= 1 && /[?&]p=/.test(r.link) && !Number.isNaN(Date.parse(r.created)));
+      && Math.abs(Number(r.lat) - (riverside ? 40.80 : 40.817)) < 0.03 && Number(r.votes_for) >= 1 && Number(r.net) >= 1 && /^https?:\/\/[^?]+\?p=[^&]+$/.test(r.link) && !Number.isNaN(Date.parse(r.created)));
     say("CSV", ok, `${download.suggestedFilename()}: ${body.length} rows of ${onMap} on the map; this check's: ${ours.map((r) => r ? `${r.type} (${r.persona}) ${r.lat},${r.lon} +${r.votes_for}/−${r.votes_against} ${r.link}` : "missing").join("; ")}`);
   });
 } catch (e) {
