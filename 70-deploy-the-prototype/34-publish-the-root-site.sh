@@ -4,11 +4,11 @@
 #
 #   34-publish-the-root-site.sh [--push] [--wait] [--retire-the-old-root]
 #
-# Since the front page (2026-11-23) the site is laid out as: the front page at the root (index.html, 404.html, logo.png from
+# Since the front page (2026-11-23) the site is laid out as: the front page at the root (index.html, 404.html, logo.png, style/, data/ from
 # 80-introduce-the-site), the app under map/ (built with base /map/), and results/ and final/ as before. The root holds, besides
 # those, CNAME, .nojekyll and README.md. Never replaced or deleted here: results, final, CNAME, .nojekyll, README.md (every byte of
 # them is hashed before and after, and the commit's diff against the site's head is checked to touch none of them). Owned here:
-# index.html, 404.html, logo.png and map/. The app's old home, the site's root itself (assets, build.json, data-manifest.json,
+# index.html, 404.html, logo.png, style/, data/ and map/. The app's old home, the site's root itself (assets, build.json, data-manifest.json,
 # draco, 10-fetch-the-ground, 15-scan-the-structures), is legacy: the cutover leaves those entries where they are (a tab open on
 # the old root app keeps working for a day; nothing links to them) and a later publish with --retire-the-old-root deletes them.
 # A top-level entry that is none of protected, owned or legacy stops the run, so a page someone else added is never touched by
@@ -42,7 +42,7 @@ done
 PAGE=https://exit12n.org/
 MAP=/map/
 PROTECTED=(results final CNAME .nojekyll README.md)
-OWNED=(index.html 404.html logo.png map)
+OWNED=(index.html 404.html logo.png style data map)
 LEGACY=(assets build.json data-manifest.json draco 10-fetch-the-ground 15-scan-the-structures)
 READ_URL="${EXIT12N_ROOT_SITE_URL:-https://github.com/edbltn/exit12n-site.git}"
 PUSH_URL="${EXIT12N_ROOT_SITE_URL:-git@github.com:edbltn/exit12n-site.git}"
@@ -103,6 +103,8 @@ done
 mkdir -p "$SITE/map"
 rsync -a --checksum --delete --exclude .DS_Store "$DIST/" "$SITE/map/"
 for f in index.html 404.html logo.png; do [ ! -f "$FRONT/$f" ] || cp "$FRONT/$f" "$SITE/$f"; done
+# The front page's own folders (its stylesheet and fonts, the data posts) are replaced whole.
+for d in style data; do rm -rf "$SITE/$d"; [ ! -d "$FRONT/$d" ] || cp -R "$FRONT/$d" "$SITE/$d"; done
 [ "$RETIRE" != 1 ] || for r in "${LEGACY[@]}"; do rm -rf "${SITE:?}/$r"; done
 guarded > "$WORK/protected-after.txt"
 cmp -s "$WORK/protected-before.txt" "$WORK/protected-after.txt" || { diff "$WORK/protected-before.txt" "$WORK/protected-after.txt" | head >&2; fail "a protected path changed"; }

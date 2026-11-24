@@ -31,7 +31,7 @@ function setup(site: Record<string, string>, build: Record<string, string>, fron
   return { dir, bare, buildDir, frontDir, head: () => sh(bare, "rev-parse", "main").stdout.trim() };
 }
 const NEW_APP = { "index.html": '<link rel="canonical" href="https://exit12n.org/map/"> new app page #handoff=', "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
-const FRONT = { "index.html": "front page #handoff= location.replace(go) /map/", "404.html": "not found #handoff= location.replace(go) /map/", "logo.png": "png" };
+const FRONT = { "index.html": "front page #handoff= location.replace(go) /map/", "404.html": "not found #handoff= location.replace(go) /map/", "logo.png": "png", "style/site.css": "css", "data/index.html": "data" };
 function run(s: ReturnType<typeof setup>, ...args: string[]) {
   return spawnSync("bash", [SCRIPT, ...args], { encoding: "utf8", timeout: 120_000,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, EXIT12N_ROOT_SITE_URL: `file://${s.bare}`, EXIT12N_ROOT_BUILD: s.buildDir, EXIT12N_ROOT_FRONT: s.frontDir, EXIT12N_ROOT_WORK: join(s.dir, "work"), GIT_CONFIG_GLOBAL: "/dev/null" } });

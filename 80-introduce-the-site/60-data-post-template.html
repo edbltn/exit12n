@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- The template for one data post. To write a post: copy this file to posts/<slug>/index.html beside it (pictures go in the
+     same folder), replace every line marked TEMPLATE, add the post's <li> to 50-data-index.html, and have the prose read
+     once for plain wording before it is published. The build publishes it at /data/<slug>/.
+     A post is one question, a few paragraphs, one or two charts and its sources.
+     Charts: an inline <svg> or an image inside <figure class="chart">. Draw them in currentColor (ink) and greys, with
+     var(--lane-green) for the one series the post is about, so they follow the page in light and dark.
+     This file itself is not published; the build writes it to /data/template/ only with --with-template, for looking at. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Title of the analysis: Exit 12N</title><!-- TEMPLATE -->
+<meta name="description" content="One sentence saying what the analysis found."><!-- TEMPLATE -->
+<link rel="canonical" href="https://exit12n.org/data/template/"><!-- TEMPLATE: the post's own address -->
+<meta name="robots" content="noindex"><!-- TEMPLATE: delete this line in a real post -->
+<!--FRAME:head-->
+</head>
+<body>
+<!--FRAME:masthead-->
+<main class="container" id="main">
+  <article class="post">
+    <p class="kicker"><a href="/data/">Data</a></p>
+    <h1>Title of the analysis, as a plain question or statement</h1><!-- TEMPLATE -->
+    <p class="dateline">Month day, year &middot; by the author's name</p><!-- TEMPLATE -->
+
+    <!-- TEMPLATE: the first paragraph says what was asked and what was found. -->
+    <p class="drop">This is a template, not a published analysis. The first paragraph of a post says what question it asks and what the numbers show, in two or three sentences, so that a reader who stops here still has the answer.</p>
+    <p>The second paragraph says where the numbers come from, which period and which area they cover, and what was left out and why.</p>
+
+    <!-- TEMPLATE: one or two charts. The caption says what the chart shows and names the source. -->
+    <figure class="chart">
+      <svg viewBox="0 0 660 260" role="img" aria-label="Placeholder chart: two lines over twelve months, one for the area the post is about and one for the comparison.">
+        <g fill="none" stroke="currentColor" stroke-width="0.5" opacity="0.45">
+          <path d="M50 40H640M50 100H640M50 160H640"/>
+        </g>
+        <path d="M50 220H640" fill="none" stroke="currentColor" stroke-width="1"/>
+        <path d="M50 150 L104 146 L157 152 L211 140 L264 143 L318 137 L372 139 L425 131 L479 134 L532 128 L586 130 L640 124" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.55"/>
+        <path d="M50 120 L104 126 L157 112 L211 118 L264 102 L318 108 L372 92 L425 96 L479 84 L532 88 L586 74 L640 70" fill="none" stroke="var(--lane-green)" stroke-width="2"/>
+        <g font-size="13" fill="currentColor">
+          <text x="50" y="240">start of period</text>
+          <text x="640" y="240" text-anchor="end">end of period</text>
+          <text x="44" y="44" text-anchor="end">30</text>
+          <text x="44" y="104" text-anchor="end">20</text>
+          <text x="44" y="164" text-anchor="end">10</text>
+          <text x="44" y="224" text-anchor="end">0</text>
+          <text x="632" y="60" text-anchor="end" fill="var(--lane-green)">the area in question</text>
+          <text x="632" y="146" text-anchor="end" opacity="0.7">the comparison</text>
+        </g>
+      </svg>
+      <figcaption>Figure 1. What the chart shows, in the unit it is measured in. Source: the dataset's name and publisher.</figcaption>
+    </figure>
+
+    <p>The paragraphs after a chart say what to read from it, and what it cannot tell us: a change that happens at the same time as the closure is not shown to be caused by it.</p>
+
+    <h2 class="kicker">Sources</h2>
+    <ul class="sources">
+      <li>Publisher, <a href="https://example.org/">name of the dataset</a>, the date it was read, and the filter used.</li><!-- TEMPLATE -->
+      <li>The code or spreadsheet behind the charts, if it is public.</li><!-- TEMPLATE -->
+    </ul>
+  </article>
+</main>
+<!--FRAME:footer-->
+</body>
+</html>
